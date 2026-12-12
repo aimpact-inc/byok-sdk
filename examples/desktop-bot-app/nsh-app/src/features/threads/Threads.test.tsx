@@ -115,6 +115,87 @@ const threadRead = (calls: Call[]) => calls.filter((call) => call.method === "bo
 const TAB_INPUT = "id:inspector-thread >> id:conv-composer-input";
 
 describe("Threads (#2711, DESIGN.md §23)", () => {
+  test("a quiet overview wakes for the first reminder and again after Later without a state hint (#3144)", async () => {
+    const start = Date.UTC(2026, 0, 1), day = 86_400_000;
+    const calls: Call[] = [];
+    const modules = shell(calls);
+    const invoke = modules["byok-nsh-adapter"]["ByokShell.call"];
+    const row = { threadId: "quiet", title: "Quiet result", botId: "w", endSeq: 23, parked: false };
+    let nextReviewAt = start + 3 * day;
+    let due = false;
+    const app = await open("../../../App.tsx", {
+      platform: "macos", width: 1280, height: 900, clock: { time: start },
+      modules: {
+        "byok-nsh-adapter": {
+          ...modules["byok-nsh-adapter"],
+          "ByokShell.call": (method: string, params: any) => {
+            if (method === "board.view") {
+              return { ...view(params), busy: false, ...(due ? { reviews: [row] } : { nextReviewAt }) };
+            }
+            if (method === "thread.review") {
+              calls.push({ method, params });
+              due = false;
+              nextReviewAt = start + 4 * day;
+              return true;
+            }
+            return invoke(method, params);
+          },
+        },
+      },
+    });
+    await app.waitFor("id:overview");
+    const clock = app.clock;
+    if (clock === null) throw new Error("The reminder test requires a manual clock");
+    await clock.fastForward(3 * day - 60_000);
+    expect(app.shows("id:inbox-review")).toBe(false);
+    due = true;
+    await clock.fastForward(60_000);
+    await app.waitFor("id:review-later-quiet");
+    await app.press("id:review-later-quiet");
+    await app.waitFor("id:inbox-review", { state: "gone" });
+    expect(commands(calls, "thread.review")).toEqual([{ threadId: "quiet", endSeq: 23, action: "later" }]);
+    await clock.fastForward(day - 60_000);
+    expect(app.shows("id:inbox-review")).toBe(false);
+    due = true;
+    await clock.fastForward(60_000);
+    await app.waitFor("id:review-later-quiet");
+  });
+
+  test("one reminder reaches results beyond 16 and parks the selected result without hiding approvals (#3144)", async () => {
+    const calls: Call[] = [];
+    const modules = shell(calls);
+    const invoke = modules["byok-nsh-adapter"]["ByokShell.call"];
+    let reviews = Array.from({ length: 19 }, (_, i) => ({
+      threadId: "result-" + i, botId: "w", title: "Report " + i, endSeq: i + 1, parked: false,
+    }));
+    const app = await open("../../../App.tsx", {
+      platform: "macos", width: 1280, height: 900,
+      modules: {
+        "byok-nsh-adapter": {
+          ...modules["byok-nsh-adapter"],
+          "ByokShell.call": (method: string, params: any) => {
+            if (method === "board.view") return { ...view(params), reviews };
+            if (method === "thread.review") {
+              calls.push({ method, params });
+              reviews = reviews.map((row) => row.threadId === params.threadId ? { ...row, parked: true } : row);
+              return true;
+            }
+            return invoke(method, params);
+          },
+        },
+      },
+    });
+    await app.waitFor("id:inbox-review");
+    await app.press("id:review-more");
+    await app.press("id:review-more");
+    await app.press("id:review-park-result-18");
+    await app.waitFor("id:review-toggle");
+    await app.press("id:review-toggle");
+    await app.waitFor("id:review-resume-result-18");
+    expect(commands(calls, "thread.review")).toEqual([{ threadId: "result-18", endSeq: 19, action: "park" }]);
+    expect(app.shows("id:inbox-item-ak:a0")).toBe(true);
+  });
+
   test("the overview opens first: a greeting, where things stand, what needs the owner and each Bot's state", async () => {
     const calls: Call[] = [];
     const app = await openApp(calls);
@@ -622,7 +703,7 @@ describe("Owner threads (#2712, ADR-057 D4a, D7)", () => {
     expect(second.requestId).toBe(first.requestId);
   });
 
-  test("Close takes the composer away and offers Reopen; Reopen brings it back", async () => {
+  test("a closed thread keeps its composer: a message reopens it and then sends; Reopen reopens it (#3144)", async () => {
     const calls: Call[] = [];
     const app = await openWriter(calls);
     await app.keyboard.press("mod+alt+1");
@@ -634,14 +715,25 @@ describe("Owner threads (#2712, ADR-057 D4a, D7)", () => {
     await app.press("id:conv-thread-close");
     await app.waitFor("id:conv-thread-closed");
     expect(commands(calls, "thread.close")).toEqual([{ threadId: id }]);
-    expect(app.shows(TAB_INPUT)).toBe(false);
     expect(app.shows("id:conv-thread-row >> text:Resolved")).toBe(true);
-    expect(app.shows("id:conv-thread-closed >> text:Closed")).toBe(true);
+    expect(app.shows("id:conv-thread-closed >> text:Closed. Sending a message reopens it.")).toBe(true);
+    expect(app.shows(TAB_INPUT)).toBe(true);
 
+    await app.type(TAB_INPUT, "One more thing");
+    await app.submit(TAB_INPUT);
+    await app.waitUntil(() => commands(calls, "thread.send").length === 1);
+    const chain = calls.filter((call) => call.method === "thread.reopen" || call.method === "thread.send");
+    expect(chain.map((call) => call.method)).toEqual(["thread.reopen", "thread.send"]);
+    expect(chain[0]!.params).toEqual({ threadId: id });
+    expect(chain[1]!.params).toMatchObject({ botId: "w", threadId: id, text: "One more thing" });
+    await app.waitFor("id:conv-thread-close");
+
+    await app.press("id:conv-thread-close");
+    await app.waitFor("id:conv-thread-closed");
     await app.press("id:conv-thread-closed-reopen");
-    await app.waitFor(TAB_INPUT);
-    expect(commands(calls, "thread.reopen")).toEqual([{ threadId: id }]);
-    expect(app.shows("id:conv-thread-close")).toBe(true);
+    await app.waitFor("id:conv-thread-close");
+    expect(commands(calls, "thread.reopen")).toEqual([{ threadId: id }, { threadId: id }]);
+    expect(commands(calls, "thread.send")).toHaveLength(1);
   });
 
   test("showing a thread that is ready for review marks it viewed once", async () => {

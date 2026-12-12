@@ -539,7 +539,7 @@ it('recovers one self continuation from a durable pre-submit failure with the sa
   expect(Object.values(bot.snapshot().turns).filter(turn => turn.source === 'continuation')).toHaveLength(1);
 });
 
-it('ADR-0082: answers overdue expiring questions on recovery, lets owner answers win before expiry, and stores resolve_thread evidence', async () => {
+it('ADR-0082: answers overdue expiring questions on recovery, lets owner answers win before expiry, and refuses resolve_thread even with evidence', async () => {
   let now = Date.now();
   const options = await setup({ now: () => now });
   const mainThread = bot.mainThreadId();
@@ -604,7 +604,7 @@ it('ADR-0082: answers overdue expiring questions on recovery, lets owner answers
   await bot.drain();
   expect(bot.snapshot().questions[q2.id]).toMatchObject({ answer: 'fast', answeredBy: 'owner', answeredAt: ownerAnsweredAt });
 
-  // 3. confirmable_action card records decidedAt on confirm and exposes it via threadFacts.cardFacts; resolve_thread stores evidence.
+  // 3. confirmable_action card records decidedAt on confirm and exposes it via threadFacts.cardFacts; resolve_thread with evidence is refused (#3144).
   const threadId = await workThread('evidence-work');
   const cardTurn = await bot.input('card-decide', 'Propose action', { threadId });
   await finish(cardTurn, { confirmable_action: [{ action: 'send_message', summary: 'Send update', draft: { text: 'done' } }] });
@@ -625,7 +625,9 @@ it('ADR-0082: answers overdue expiring questions on recovery, lets owner answers
     { kind: 'diff' as const, ref: 'abc1234', note: 'core change' },
     { kind: 'test' as const, ref: 'vitest: 8 passed' },
   ];
-  await finish(workTurn, { resolve_thread: [{ threadId, evidence }] });
-  expect(bot.snapshot().threads[threadId]).toMatchObject({ state: 'closed', evidence });
-  expect(threadFacts(extra.snapshot(), threadId, 'owner', []).evidence).toEqual(evidence);
+  // The offered schema has no resolve_thread, so the device refuses the submission and the Turn fails; K8 stores nothing.
+  await (await running(workTurn)).finish({ resolve_thread: [{ threadId, evidence }] });
+  await vi.waitFor(async () => { await bot.drain(); expect(bot.snapshot().turns[workTurn]?.status).toBe('failed'); }, { timeout: 5000 });
+  expect(bot.snapshot().threads[threadId]).toMatchObject({ state: 'open' });
+  expect(bot.snapshot().threads[threadId]).not.toHaveProperty('evidence');
 });

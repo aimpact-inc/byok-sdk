@@ -40,7 +40,7 @@ export const k8LedgerTenant = (productId: string): string => `product:${productI
 /** All Bot Turn actions offered on this Host (K8 places `confirmable_action` on executor thread Turns only). */
 const TURN_ACTIONS = [
   'delegate', 'cancel_delegation', 'ask_user', 'confirmable_action', 'propose_rule', 'create_routine', 'update_routine', 'cancel_routine',
-  'open_thread', 'message_thread', 'forward_to_thread', 'resolve_thread', 'retitle_thread', 'retarget_thread', 'react',
+  'open_thread', 'message_thread', 'forward_to_thread', 'retitle_thread', 'retarget_thread', 'react',
 ] as const satisfies readonly NonNullable<NonNullable<OutcomeOffer['actions']>['turn']>[number][];
 
 /**
@@ -284,6 +284,12 @@ export class Conversation {
   /** ADR-057 D7 / ADR-064 D4: opens an owner thread under the renderer's request id (reused on retry), optionally pinning a provider. It starts no Turn. */
   openThread(botId: string, requestId: string, title: string, provider?: string): Promise<string> {
     return this.bot.openThread(botId, { requestId, title, ...(provider === undefined ? {} : { provider }) });
+  }
+
+  async reviewThread(threadId: string, endSeq: number, action: 'close' | 'park' | 'later' | 'resume'): Promise<boolean> {
+    const applied = await this.bot.reviewThread(threadId, endSeq, action);
+    if (applied && action === 'close') await this.settleThreadCleanups();
+    return applied;
   }
 
   /** ADR-057 D4a / D7: K8 disposes of what is open in the thread and finishes any immediately ready session cleanups. */
@@ -612,7 +618,7 @@ export class Conversation {
     if (!bot) return;
     const refs = new Set<string>();
     for (const thread of Object.values(state.threads)) {
-      if (thread.botId === botId && thread.origin !== 'main' && thread.state === 'open' && thread.session) {
+      if (thread.botId === botId && thread.origin !== 'main' && thread.state === 'open' && thread.review?.kind !== 'park' && thread.session) {
         refs.add(thread.session.sessionRef);
       }
     }

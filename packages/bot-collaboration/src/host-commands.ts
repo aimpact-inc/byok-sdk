@@ -122,14 +122,17 @@ export async function openHostThread(
   return valueOf<string>(result);
 }
 
-export async function closeHostThread(ctx: HostCommandContext, threadId: string): Promise<void> {
-  const result = ctx.commitOwner(randomUUID(), { kind: 'close_thread', threadId }, s => ({
+export async function closeHostThread(
+  ctx: HostCommandContext, command: Extract<Command, { kind: 'close_thread' | 'review_thread' }>,
+): Promise<boolean> {
+  const result = ctx.commitOwner(randomUUID(), command, s => ({
     submitted: turnId => { const intent = intentFor(s, turnId); return !!intent && !(intent.phase === 'queued' && intent.attempts === 0); },
     routineOpen: id => botRoutines(Object.values(s.routines)).some(r => r.lifecycle !== 'completed' && routineThreadId(r.owner, r.id) === id),
   }));
-  const { cancel } = valueOf<{ cancel: string[]; deliver: boolean }>(result);
+  const { cancel, applied } = valueOf<{ cancel: string[]; deliver: boolean; applied?: boolean }>(result);
   for (const id of cancel) await ctx.core.cancel(intentKeyFor(ctx.ledger.snapshot(), id));
   await ctx.settleChain(result);
+  return applied !== false;
 }
 
 export function recordHostWatchHits(ctx: HostCommandContext, bindingId: string, hits: readonly WatchInboxHit[]): number {

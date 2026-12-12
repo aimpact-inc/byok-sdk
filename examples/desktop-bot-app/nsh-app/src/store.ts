@@ -168,6 +168,7 @@ export {
   openNewThread,
   renameThread,
   reopenThread,
+  reviewThread,
   reportBlockRetry,
   reportPayloadOf,
   reportRead,

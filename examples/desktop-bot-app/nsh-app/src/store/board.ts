@@ -48,6 +48,7 @@ const overviewReloadSignal = signal(0);
 const unfoldedBotsSignal = signal<ReadonlySet<string>>(new Set());
 
 let busyRereadTimer: ReturnType<typeof setTimeout> | undefined;
+let reviewTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * The app's one `board.view` load for the selected Bot and its `main` (the centre): it starts once the Host runs and
@@ -67,6 +68,11 @@ export const boardView = resource(
     const snapshot = await bridge.call("board.view", { botId: source.botId, threadId: null });
     if (!info.signal.aborted) {
       armBusyReread(snapshot.busy);
+      // Wake at the first deadline even when all Bots are quiet. Only the Host decides eligibility.
+      clearTimeout(reviewTimer);
+      if (snapshot.nextReviewAt !== undefined) {
+        reviewTimer = setTimeout(reloadBoardView, Math.min(2_147_483_647, Math.max(0, snapshot.nextReviewAt - Date.now())));
+      }
       // Drop the Bots the snapshot no longer lists, so the set does not grow with every Bot ever seen.
       const live = new Set(snapshot.bots.map((bot) => bot.id));
       unfoldedBotsSignal.update((current) =>

@@ -1457,6 +1457,17 @@ describe('Bot threads on the desktop (ADR-057, #2712)', () => {
       await service.reopenThread({ threadId: topic });
       const afterRetain = (await service.view({ botId: WRITER.id, threadId: topic })).thread!.items;
       expect(afterRetain.find(item => item.key === input.key)).toMatchObject({ kind: 'input', forwardable: false, reactions: [] });
+
+      // #3144: the first offer after the reopen starts fresh, and its digest still respects the clear.
+      const fourth = (await service.send({ actionId: 'r4', botId: WRITER.id, threadId: topic, text: 'After reopen' })).turnId;
+      const fourthSession = await running(fx, fourth);
+      const reopened = fx.conversation.bot.core.intent(fourth)!;
+      expect(reopened.execution.payload.session).toEqual({ mode: 'fresh' });
+      expect(fx.conversation.bot.snapshot().turns[fourth]?.sessionReset).toBe('reopen');
+      const digest = JSON.parse(String(reopened.execution.payload.instruction).split('\n\nContextPack:\n')[1]!).threadDigest as { conclusions: Array<{ turnId: string }> };
+      expect(digest.conclusions.map(row => row.turnId)).toEqual([third]);
+      await fourthSession.finish({}, true, 'Back.');
+      await ended(fx, fourth);
     } finally { service.close(); }
   }, 60_000);
 
@@ -2495,7 +2506,7 @@ describe('hostOffer', () => {
     const offer = (connectedNow: boolean | undefined) => hostOffer({ timeZones: ['UTC'], ...(connectedNow === undefined ? {} : { watches: watches(connectedNow) }) });
     for (const off of [offer(undefined), offer(false)]) {
       expect(off.actions?.turn).toContain('confirmable_action');
-      expect(off.actions?.turn).toEqual(expect.arrayContaining(['message_thread', 'resolve_thread', 'retitle_thread', 'retarget_thread']));
+      expect(off.actions?.turn).toEqual(expect.arrayContaining(['message_thread', 'retitle_thread', 'retarget_thread']));
       expect(off.confirmable).toEqual([CREATE_BOT_BRANCH]);
       expect(off.timeZones).toEqual(['UTC']);
     }

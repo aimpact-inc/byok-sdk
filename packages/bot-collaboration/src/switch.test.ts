@@ -58,6 +58,12 @@ async function work(): Promise<void> {
   await bot.drain();
   const reportTurn = Object.values(bot.snapshot().turns).find(t => t.source === 'thread_report' && t.root === first)!;
   await settled(reportTurn.id);
+  // A closed thread keeps its last `contextTurnLimit` ended Turns for a reopen's digest (ADR-057 D4), so a later Turn moves `first` out.
+  const second = await bot.input('k1b', 'again', { threadId: thread });
+  await settled(second);
+  offset += 3_000;
+  await bot.drain();
+  await settled(Object.values(bot.snapshot().turns).find(t => t.source === 'thread_report' && t.root === second)!.id);
   const keep = await bot.input('k2', 'x'.repeat(220), { threadId: bot.mainThreadId() });
   await settled(keep);
   await bot.enqueueHostIntent(hostInput('host-1'), 'research');
@@ -67,7 +73,7 @@ async function work(): Promise<void> {
   await deliverRoutine(bot, id, now());
   const occurrence = Object.values(fixture!.ledger.snapshot().intents).find(intent => intent.source === 'routine')!;
   await settled(occurrence.key);
-  // A closed thread has no ContextPack window (ADR-057 §4), so the first root moves to K4 rows, and K4 compacts its intents.
+  // Outside every ContextPack window, the first root moves to K4 rows, and K4 compacts its intents.
   await bot.closeThread(thread);
   await bot.drain();
   expect(await bot.retain({ acknowledgedRoots: [first], now: now(), retentionMs: MIN_TOMBSTONE_RETENTION_MS })).toMatchObject({ archivedRoots: 1 });
@@ -93,7 +99,7 @@ it('exports a drained L domain and commits the old owner on its receipt', async 
   exported = await exportDomain();
   expect(verifySwitchExport(exported).digest).toBe(exported.manifest.digest);
   expect(exported).toMatchObject({ source: 'L', domain: fixture!.ledger.tenant, devices: [{ deviceId: device(), frozenRevision: 1 }] });
-  expect(exported.manifest.counts).toMatchObject({ intents: 3, routines: 2, occurrences: 1, outbox: 0 });
+  expect(exported.manifest.counts).toMatchObject({ intents: 5, routines: 2, occurrences: 1, outbox: 0 });
   expect(exported.archived.map(row => row.namespace)).toContain('turns');
   expect(exported.tombstones.map(row => row.kind)).toContain('intent');
   expect(exported.intents.find(row => row.key === 'host-1')).toMatchObject({ handler: 'research' });

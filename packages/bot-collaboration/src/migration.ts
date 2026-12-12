@@ -1,4 +1,3 @@
-import { BOT_TURN_OUTCOME_LIMITS, RESOLVE_EVIDENCE_KINDS } from '@byok-sdk/protocol';
 import { canonical, hash } from '@byok-sdk/server/execution-core/canonical';
 import { isOccurrenceIntentKey, occurrenceIntentKey, routineWakeKey, taskId as taskIdOf, validateJson, validateRetry, type Conclusion, type Intent, type Json, type Occurrence, type RetryPolicy, type Routine,
   type RoutineDefinition } from '@byok-sdk/server/execution-core';
@@ -472,8 +471,8 @@ function checkCollaboration(content: SwitchContent): void {
     ensure(optional(thread.session, session => object(session) && text(session.provider) && text(session.runtimeId)
       && optional(session.account, text) && text(session.profileRevision) && text(session.sessionRef)), 'thread session');
     ensure(optional(thread.account, account => account === null || text(account)), 'thread account');
-    ensure(optional(thread.evidence, list => Array.isArray(list) && list.length > 0 && list.length <= BOT_TURN_OUTCOME_LIMITS.resolveEvidenceMaxItems
-      && list.every(item => object(item) && oneOf(RESOLVE_EVIDENCE_KINDS)(item.kind) && text(item.ref) && optional(item.note, text))), 'thread evidence');
+    ensure(optional(thread.review, review => object(review) && time(review.endSeq) && review.endSeq > 0
+      && (review.kind === 'park' || (review.kind === 'later' && time(review.until)))), 'thread review');
   }
   for (const bot of Object.values(state.team.bots)) {
     const main = Object.values(state.threads).find(thread => thread.botId === bot.id && thread.origin === 'main');

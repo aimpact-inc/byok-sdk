@@ -1,9 +1,10 @@
 import { signal, Text, View } from "nsh";
 import { formatAgo, formatNumber, t, tCount } from "../../i18n.ts";
 import type { ThreadApproval, ThreadSummary } from "../../../../src/host/threads/project.ts";
+import type { InboxReview } from "../../../../src/host/conversation/types.ts";
 import type { Undoability } from "../../../../src/host/task-links.ts";
 import { errorText } from "../../statusCopy.ts";
-import { actOnItem, botById, decideCard, itemActionDraft, markThreadViewed, openThread, reloadBoardView, setItemActionValues } from "../../store.ts";
+import { actOnItem, botById, decideCard, itemActionDraft, markThreadViewed, openThread, reloadBoardView, reviewThread, setItemActionValues } from "../../store.ts";
 import { approvalDecisionControl } from "../conversation/decision.ts";
 import { detailText, threadBotName, threadName } from "./copy.ts";
 import { StatusGlyph } from "./StatusGlyph.tsx";
@@ -115,31 +116,119 @@ const cardBusySignal = signal<ReadonlyMap<string, string | null>>(new Map());
  * one "handle as suggested" press, and what cannot be undone never does. Each item can come back later. **FYI** holds
  * results waiting for a look, with Mark all as read. Nothing here: the section is not drawn.
  */
-export function Inbox(props: { threads: readonly ThreadSummary[]; unloaded: number }) {
+export function Inbox(props: { threads: readonly ThreadSummary[]; unloaded: number; reviews: readonly InboxReview[] }) {
   const all = () => inboxEntries(props.threads);
   const asks = () => all().filter((entry) => snoozedUntil(entry.key) === undefined);
   const snoozed = () => all().filter((entry) => snoozedUntil(entry.key) !== undefined);
-  const fyi = () => props.threads.filter((thread) => thread.status === "ready_for_review");
+  const fyi = () => {
+    const grouped = new Set(props.reviews.map((row) => row.threadId));
+    return props.threads.filter((thread) => thread.status === "ready_for_review" && !grouped.has(thread.id));
+  };
   const tab = () => tabSignal() ?? (asks().length > 0 || fyi().length === 0 ? "asks" : "fyi");
   return (
-    <If when={all().length > 0 || fyi().length > 0 || props.unloaded > 0}>
-      <View testID="overview-inbox" role="region" accessibilityLabel={t("inbox.title")} class="gap-2.5">
-        <View class="flex-row items-center gap-1.5">
-          <Icon name="inbox" class="size-3.5 text-status-attention" />
-          <Text role="header" accessibilityLevel={3} class="flex-1 text-xs font-medium text-muted-foreground">{t("inbox.title")}</Text>
-          <Tabs value={tab()} onValueChange={(value) => tabSignal.set(value as "asks" | "fyi")} class="gap-0">
-            <TabsList accessibilityLabel={t("inbox.title")} testID="inbox-tabs" class="h-8">
-              <TabsTrigger value="asks" testID="inbox-tab-asks" class="h-[26px] px-2.5">
-                <Text>{t("inbox.asks", { count: formatNumber(asks().length + props.unloaded) })}</Text>
-              </TabsTrigger>
-              <TabsTrigger value="fyi" testID="inbox-tab-fyi" class="h-[26px] px-2.5">
-                <Text>{t("inbox.fyi", { count: formatNumber(fyi().length) })}</Text>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+    <>
+      <If when={all().length > 0 || fyi().length > 0 || props.unloaded > 0}>
+        <View testID="overview-inbox" role="region" accessibilityLabel={t("inbox.title")} class="gap-2.5">
+          <View class="flex-row items-center gap-1.5">
+            <Icon name="inbox" class="size-3.5 text-status-attention" />
+            <Text role="header" accessibilityLevel={3} class="flex-1 text-xs font-medium text-muted-foreground">{t("inbox.title")}</Text>
+            <Tabs value={tab()} onValueChange={(value) => tabSignal.set(value as "asks" | "fyi")} class="gap-0">
+              <TabsList accessibilityLabel={t("inbox.title")} testID="inbox-tabs" class="h-8">
+                <TabsTrigger value="asks" testID="inbox-tab-asks" class="h-[26px] px-2.5">
+                  <Text>{t("inbox.asks", { count: formatNumber(asks().length + props.unloaded) })}</Text>
+                </TabsTrigger>
+                <TabsTrigger value="fyi" testID="inbox-tab-fyi" class="h-[26px] px-2.5">
+                  <Text>{t("inbox.fyi", { count: formatNumber(fyi().length) })}</Text>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </View>
+          <If when={tab() === "asks"} else={<FyiList threads={fyi()} />}>
+            <AskList entries={asks()} snoozed={snoozed()} unloaded={props.unloaded} />
+          </If>
         </View>
-        <If when={tab() === "asks"} else={<FyiList threads={fyi()} />}>
-          <AskList entries={asks()} snoozed={snoozed()} unloaded={props.unloaded} />
+      </If>
+      <ReviewList rows={props.reviews} />
+    </>
+  );
+}
+
+/** One owner-only reminder, plus a collapsed shelf where parked results can be resumed. */
+function ReviewList(props: { rows: readonly InboxReview[] }) {
+  const parked = signal(false);
+  const limit = signal(INBOX_LIMIT);
+  const busy = signal(false);
+  const error = signal("");
+  const rows = () => props.rows.filter((row) => row.parked === parked());
+  const choose = async (row: InboxReview, action: "close" | "park" | "later" | "resume") => {
+    if (busy()) return;
+    busy.set(true);
+    error.set("");
+    try {
+      const applied = await reviewThread({ threadId: row.threadId, endSeq: row.endSeq, action });
+      if (!applied) error.set(t("inbox.reviewChanged"));
+      else if (action === "resume") openThread(row.botId, row.threadId);
+    } catch (e) {
+      error.set(errorText((e as { code?: string }).code ?? "internal"));
+    } finally {
+      busy.set(false);
+    }
+  };
+  const toggle = () => {
+    parked.set(!parked());
+    limit.set(INBOX_LIMIT);
+    error.set("");
+  };
+  return (
+    <If when={props.rows.length > 0 || error() !== ""}>
+      <View testID="inbox-review" class="gap-2">
+        <View class="flex-row items-center gap-2">
+          <If when={rows().length > 0}>
+            <Text role="header" accessibilityLevel={3} class="flex-1 text-xs font-medium text-muted-foreground">
+              {parked() ? t("inbox.parked") : t("inbox.reviewTitle")} · {formatNumber(rows().length)}
+            </Text>
+          </If>
+          <If when={parked() || props.rows.some((row) => row.parked)}>
+            <Button testID="review-toggle" variant="link" size="xs" onPress={toggle}>
+              {parked() ? t("inbox.reviewBack") : t("inbox.parked")}
+            </Button>
+          </If>
+        </View>
+        <If when={error() !== ""}>
+          <Text class="text-xs text-destructive">{error()}</Text>
+        </If>
+        <Each of={rows().slice(0, limit())} key={(row) => row.threadId}>
+          {(row) => (
+            <Card size="sm" class="flex-row items-center gap-2 py-2">
+              <Item size="sm" class="flex-1" onPress={() => openThread(row().botId, row().threadId)}>
+                <ItemContent>
+                  <Text class="text-sm text-foreground truncate">{threadBotName(row().botId)} · {row().title}</Text>
+                </ItemContent>
+              </Item>
+              <If when={row().parked} else={
+                <View class="flex-row items-center gap-1">
+                  <Button testID={`review-later-${row().threadId}`} disabled={busy()} variant="ghost" size="sm" onPress={() => void choose(row(), "later")}>
+                    {t("inbox.reviewLater")}
+                  </Button>
+                  <Button testID={`review-park-${row().threadId}`} disabled={busy()} variant="outline" size="sm" onPress={() => void choose(row(), "park")}>
+                    {t("inbox.park")}
+                  </Button>
+                  <Button testID={`review-close-${row().threadId}`} disabled={busy()} variant="outline" size="sm" onPress={() => void choose(row(), "close")}>
+                    {t("inbox.reviewClose")}
+                  </Button>
+                </View>
+              }>
+                <Button testID={`review-resume-${row().threadId}`} disabled={busy()} variant="outline" size="sm" onPress={() => void choose(row(), "resume")}>
+                  {t("inbox.resume")}
+                </Button>
+              </If>
+            </Card>
+          )}
+        </Each>
+        <If when={rows().length > limit()}>
+          <Button testID="review-more" variant="link" size="sm" onPress={() => limit.update((n) => n + INBOX_LIMIT)}>
+            {t("inbox.reviewMore")}
+          </Button>
         </If>
       </View>
     </If>

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { botRoutines, stateOf, threadFacts, ThreadError, type Autonomy, type CollaborationState, type MessageRef, type Turn, type TurnCancelResult, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
 import { buildReportEnvelope, REPORT_LAYOUT_SCHEMA_VERSION } from '@byok-sdk/protocol/report-layout';
 import { todoProgress, type ByokServer, type TodoProgress } from '@byok-sdk/server';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
@@ -205,6 +205,21 @@ export class ConversationService {
     });
     const listed = bots.filter(bot => !bot.archived).map(bot => bot.id);
     const groups = index.groups(listed, { omitIdle: true });
+    // The owner's full board, independent of the bounded overview sent to a model.
+    const now = Date.now();
+    let nextReviewAt: number | undefined;
+    const reviews = botId === null ? listed.flatMap(id => index.threads(id).flatMap(row => {
+      const status = statuses.get(row.id);
+      if (!status) return [];
+      const endedAt = status.reason?.kind === 'reply' ? state.turns[status.reason.turnId]?.endedAt : undefined;
+      const entry = threadReview(state.threads[row.id]!, status, endedAt);
+      if (!entry || (!entry.parked && row.approvals.length > 0)) return [];
+      if (entry.dueAt !== null && entry.dueAt > now) {
+        nextReviewAt = Math.min(nextReviewAt ?? entry.dueAt, entry.dueAt);
+        return [];
+      }
+      return [{ threadId: row.id, botId: id, title: row.title ?? '', parked: entry.parked, endSeq: entry.endSeq }];
+    })).sort((a, b) => Number(a.parked) - Number(b.parked) || a.endSeq - b.endSeq) : [];
     const selected = bots.find(bot => bot.id === botId);
     const shown = selected ? index.thread(threadId ?? selected.mainThreadId) : undefined;
     const thread = shown?.botId === selected?.id ? shown : undefined;
@@ -290,6 +305,8 @@ export class ConversationService {
     const topicNeedsYou = this.#topicNeedsYou?.() ?? [];
     return {
       bots, roles: this.#roles, models: this.#models(), groups,
+      ...(reviews.length ? { reviews } : {}),
+      ...(nextReviewAt === undefined ? {} : { nextReviewAt }),
       needsYou: (groups.find(group => group.status === 'needs_you')?.total ?? 0) + topicNeedsYou.length,
       topicNeedsYou,
       ...(selected ? { bot: { botId: selected.id, groups: groupThreads(index.threads(selected.id)) } } : {}),
@@ -397,6 +414,26 @@ export class ConversationService {
     await threadCommand(() => this.#conversation.closeThread(threadId));
     this.changed();
     return null;
+  }
+
+  async reviewThread(params: unknown): Promise<boolean> {
+    const { threadId, endSeq, action } = record(params, 'thread.review');
+    if (typeof endSeq !== 'number' || !Number.isSafeInteger(endSeq) || endSeq < 1
+      || (action !== 'close' && action !== 'park' && action !== 'later' && action !== 'resume')) {
+      throw new BridgeError('invalid_params', 'Invalid result or inbox action');
+    }
+    const id = text(threadId, 'threadId');
+    if (action !== 'resume') {
+      const approvals = await this.#pendingApprovals();
+      const owners = this.#conversation.taskOwners(), state = this.#conversation.bot.snapshot();
+      for (const [taskId, pending] of approvals.byTask) {
+        const turn = owners.get(taskId)?.turnId;
+        if (pending.length && turn && state.turns[turn]?.threadId === id) return false;
+      }
+    }
+    const applied = await threadCommand(() => this.#conversation.reviewThread(id, endSeq, action));
+    this.changed();
+    return applied;
   }
 
   async reopenThread(params: unknown): Promise<null> {

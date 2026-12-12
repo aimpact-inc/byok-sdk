@@ -193,7 +193,7 @@ async function loadIntentFacts(client: PoolClient, scope: string, keys: readonly
 }
 /**
  * Turn ids among `turnIds` whose K4 intent has been submitted or has attempt evidence (`tries > 0`).
- * Used by thread close disposal (`close_thread`, `resolve_thread`, `autoCloseIdleThreads`, ADR-057 D4a/D7).
+ * Used by thread close disposal (`close_thread`, `autoCloseIdleThreads`, ADR-057 D4a/D7).
  */
 export async function submittedIntents(client: PoolClient, scope: string, turns: Turns, turnIds: readonly string[]): Promise<Set<string>> {
   if (!turnIds.length) return new Set();

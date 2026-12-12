@@ -442,16 +442,18 @@ export class HostedCollaborationStore {
       // The store admits each input with its own policy, so the admission and the sync's
       // seal use one policy.
       const { manage, providerAvailable, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
-      const slice = request.command.kind === 'end_routine' || request.command.kind === 'close_thread' ? await loadSlice(client, key) : undefined;
+      const closing = request.command.kind === 'close_thread'
+        || (request.command.kind === 'review_thread' && request.command.action === 'close');
+      const slice = request.command.kind === 'end_routine' || closing ? await loadSlice(client, key) : undefined;
       const commands = slice && hostedRoutineCommands(slice, own.now());
-      const submitted = request.command.kind === 'close_thread' ? await submittedIntents(client, scope, state.turns, Object.keys(state.turns)) : undefined;
+      const submitted = closing ? await submittedIntents(client, scope, state.turns, Object.keys(state.turns)) : undefined;
       // Read before the commit, thrown by `admit` after its replay lookup.
       const refusal = entry && await switchRefusal(client, key, commandDevices(state, request.command));
       const base = { ...own, ...extra?.(state, { ...own, manage, ...(providerAvailable ? { providerAvailable } : {}) }),
         admitInput: (fields: InputFields) => admitUserInput(state, fields, this.coalesce, own.now()),
         routines: commands && { end: (id: string) => commands.lifecycle(endable(commands.list(), id).definition.id, 'completed') },
         ...(submitted ? { submitted: (id: string) => submitted.has(id) } : {}),
-        ...(slice && request.command.kind === 'close_thread'
+        ...(slice && closing
           ? { routineOpen: (threadId: string) => botRoutines(Object.values(slice.state.routines)).some(r => r.lifecycle !== 'completed' && routineThreadId(r.owner, r.id) === threadId) } : {}),
         ...(entry ? { admit: () => { if (refusal) throw refusal; } } : {}) };
       const before = entry === 'binding' ? addedDevices(state) : undefined;
@@ -465,7 +467,7 @@ export class HostedCollaborationStore {
         const now = base.now();
         await cancelIntent(client, scope, liveIntentKey(state.turns, value.target), now);
         await switchDueVersions(client, key, now);
-      } else if (request.command.kind === 'close_thread' && value) {
+      } else if (closing && value) {
         const now = base.now();
         for (const id of value.cancel ?? []) await cancelIntent(client, scope, liveIntentKey(state.turns, id), now);
         if (value.deliver) await deliverCancels(client, scope, state, now);
@@ -901,7 +903,7 @@ export class HostedCollaborationStore {
     for (const bot of Object.values(state.team.bots)) {
       const threads = Object.values(state.threads).filter(thread => thread.botId === bot.id && thread.origin !== 'main');
       const sessions = threads.flatMap(thread => {
-        if (!thread.session || thread.state !== 'open') return [];
+        if (!thread.session || thread.state !== 'open' || thread.review?.kind === 'park') return [];
         const facts = stateThreadFacts(state, thread.id);
         const status = threadStatus(thread, facts).status;
         const open = status === 'working' || status === 'needs_you' || status === 'waiting';

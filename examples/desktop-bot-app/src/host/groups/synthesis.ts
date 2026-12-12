@@ -324,15 +324,8 @@ async function maybeVerify(ctx: TopicSynthesisContext): Promise<boolean> {
 
   const group = store.group(topic.groupId);
   const name = botNameOf(store);
+  // A Bot never closes its thread (ADR-057 D7), so the evidence is the other replies under the owner post.
   const evidenceLines: string[] = [];
-  for (const worker of workers) {
-    for (const thread of worker.threads) {
-      const k8Thread = state.threads[thread.threadId];
-      if (k8Thread?.state !== 'closed' || k8Thread.evidence === undefined) continue;
-      const items = k8Thread.evidence.map(item => `[${item.kind}] ${item.ref}${item.note === undefined ? '' : ` — ${item.note}`}`);
-      evidenceLines.push(`- Resolved thread "${k8Thread.title}" (${name(worker.botId)}): ${items.join('; ')}`);
-    }
-  }
   for (const reply of windowReplies) {
     if (reply.seq === resultReply.seq) continue;
     const root = rootsByBot.get(reply.botId)?.get(reply.turnId);

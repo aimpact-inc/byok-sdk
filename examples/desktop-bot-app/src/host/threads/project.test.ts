@@ -31,17 +31,13 @@ const BOT: BotRow = {
   archived: false,
 };
 
-it('ADR-0082: projects QuestionChoice undoable/expiresAt/default, ConversationItem answeredBy/expiresAt, and ThreadSummary evidence', () => {
+it('ADR-0082: projects QuestionChoice undoable/expiresAt/default and ConversationItem answeredBy/expiresAt', () => {
   const ledger = emptyLedger();
   const state = stateOf(ledger.application);
   const mainId = mainThreadId(BOT.id);
   const doneId = ownerThreadId(BOT.id, 'done');
-  const evidence = [
-    { kind: 'link' as const, ref: 'https://example.com/pr/1', note: 'merged PR' },
-    { kind: 'test' as const, ref: 'vitest: 12 passed' },
-  ];
   state.threads[mainId] = { id: mainId, botId: BOT.id, title: 'Main', origin: 'main', state: 'open', createdAt: 100, lastTurnOrdinal: 1 };
-  state.threads[doneId] = { id: doneId, botId: BOT.id, title: 'Shipped', origin: 'owner', state: 'closed', createdAt: 100, closedAt: 500, lastTurnOrdinal: 1, evidence };
+  state.threads[doneId] = { id: doneId, botId: BOT.id, title: 'Shipped', origin: 'owner', state: 'closed', createdAt: 100, closedAt: 500, lastTurnOrdinal: 1 };
   addTurn(state, { id: 't-main', root: 't-main', source: 'user', request: 'Ask', botId: BOT.id, threadId: mainId, hop: 0, authority: 'owner' });
   state.turns['t-main']!.status = 'succeeded';
   state.turns['t-main']!.conclusion = 'succeeded';
@@ -106,13 +102,11 @@ it('ADR-0082: projects QuestionChoice undoable/expiresAt/default, ConversationIt
       },
     },
   });
-  expect(mainSummary.evidence).toBeUndefined();
 
   const doneSummary = index.thread(doneId)!;
   expect(doneSummary).toMatchObject({
     status: 'resolved',
     state: 'closed',
-    evidence,
   });
 
   const view = conversationItems(mainSummary, {

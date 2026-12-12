@@ -2,11 +2,10 @@
   {
     "id": "cards-evidence-v4",
     "impact": "breaking",
-    "summary": "@byok-sdk/protocol requires undoable (and adds optional expires validated by default-not-option) on ask_user single_choice and requires 1..3 evidence items (ref <= 200, note <= 80) on resolve_thread while keeping RESULT_OUTCOME_MAX_BYTES at 131_072; @byok-sdk/bot-collaboration auto-answers overdue expiring questions in syncHead/collaborationDue, records Question.expiresAt/answeredBy/answeredAt, Card.decidedAt, and Thread.evidence, and exposes them on ThreadFacts and desktop board.view projections.",
+    "summary": "@byok-sdk/protocol requires undoable (and adds optional expires validated by default-not-option) on ask_user single_choice and requires 1..3 evidence items (ref <= 200, note <= 80) on resolve_thread while keeping RESULT_OUTCOME_MAX_BYTES at 131_072; @byok-sdk/bot-collaboration auto-answers overdue expiring questions in syncHead/collaborationDue, records Question.expiresAt/answeredBy/answeredAt and Card.decidedAt, and exposes them on ThreadFacts and desktop board.view projections. resolve_thread evidence is validated but never stored, because K8 refuses resolve_thread (#3144).",
     "migration": "docs/releases/next/3049-cards-evidence.md#decision-card-undoability-expiry-and-thread-resolution-evidence-3049",
     "items": [
       "export:@byok-sdk/bot-collaboration/host-kit#Card",
-      "export:@byok-sdk/bot-collaboration/host-kit#Thread",
       "export:@byok-sdk/bot-collaboration/host-kit#syncHead",
       "export:@byok-sdk/bot-collaboration/rules#QuestionAnsweredBy",
       "export:@byok-sdk/bot-collaboration/rules#QuestionState",

@@ -346,7 +346,7 @@ export async function runHostPass(ctx: HostFlushContext): Promise<void> {
     await refreshToolApprovals(ctx);
     const refused = ctx.reportIntentFailures();
     if (refused) failure ??= { error: refused };
-    // A delegation cancel or resolve_thread cancel applied in this drain commits pending cancels.
+    // A delegation cancel or idle auto-close cancel applied in this drain commits pending cancels.
     await ctx.deliverCancels().catch(() => {});
     await ctx.deliverTurnCancels().catch(() => {});
     let materialized = await ctx.syncWithHistory();

@@ -356,6 +356,8 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
     state.threads[turn.threadId]!.account = selected.account;
   }
   if (!routineThread && selected?.sessionReset !== undefined) turn.sessionReset = selected.sessionReset;
+  // ADR-057 D4: only the first offer after a reopen carries `sessionReset: 'reopen'`.
+  if (turn.threadId !== undefined) delete state.threads[turn.threadId]?.reopened;
   const base = executionBot.execution;
   const { coordinator: _templateCoordinator, ...payload } = base.payload;
   const egress = payload.messageEgress;

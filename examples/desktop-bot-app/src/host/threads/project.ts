@@ -12,13 +12,12 @@ import {
 } from '@byok-sdk/bot-collaboration/rules';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import type { ResolveThreadEvidence } from '@byok-sdk/protocol';
 import type { TodoProgress } from '@byok-sdk/server';
 import type { BotRow, TurnRecord } from '../store/types.ts';
 import type { CardActivity } from '../conversation/card-types.ts';
 import type { InlineApproval, Undoability } from '../task-links.ts';
 
-export type { ResolveThreadEvidence, TodoProgress };
+export type { TodoProgress };
 
 export type ThreadOrigin = Thread['origin'];
 
@@ -115,8 +114,6 @@ export interface ThreadSummary {
    * ready again with a greater value, even when that Turn wrote no transcript row.
    */
   readonly reviewSeq?: number;
-  /** Completion evidence submitted with `resolve_thread`, when a Bot resolved this thread (ADR-0082). */
-  readonly evidence?: readonly ResolveThreadEvidence[];
   /** The thread's latest transcript row, else its creation, epoch ms. */
   readonly at: number;
 }
@@ -250,7 +247,6 @@ export class ThreadIndex {
         ...(parent === undefined ? {} : { parent: { threadId: parent, title: titleOf(parent) } }),
         approvals: approvals.get(thread.id) ?? [], ...(progress === undefined ? {} : { progress }),
         ...(reason?.kind === 'reply' ? { reviewSeq: reason.seq } : {}),
-        ...(thread.evidence === undefined ? {} : { evidence: thread.evidence }),
         at: sources.times.get(thread.id) ?? thread.createdAt,
       });
     }

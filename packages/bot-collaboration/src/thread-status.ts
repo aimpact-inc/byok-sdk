@@ -57,7 +57,6 @@ export function threadFacts(ledger: LedgerState, threadId: string, viewer: strin
     })),
     questions: threadQuestions.filter(q => q.answer === undefined && !q.closed).map(q => q.id),
     questionFacts: threadQuestions.map(questionFact),
-    ...(thread.evidence === undefined ? {} : { evidence: thread.evidence }),
     cards: threadCards.filter(card => card.state === 'pending').map(card => card.id),
     cardFacts: threadCards.map(cardFact),
     actions: threadCards.filter(card => cardCallDue(card) || cardRunning(card)).map(card => card.id),
