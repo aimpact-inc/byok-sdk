@@ -303,8 +303,9 @@ export function closeThread(state: ThreadActionState, threadId: string, now: num
   for (const turn of Object.values(state.turns)) {
     if (turn.threadId !== threadId || turn.conclusion) continue;
     const intent = facts.intent(turn.id);
-    if (intent?.conclusion) continue;
-    if (intent && facts.submitted(turn.id)) { waitingTurnIds.push(turn.id); continue; }
+    // K4 can conclude an intent from a server event or its own timer before K8 syncs the Turn; its session still
+    // belongs to this close.
+    if (intent && (intent.conclusion || facts.submitted(turn.id))) { waitingTurnIds.push(turn.id); continue; }
     const d = turn.delegationId ? state.delegations[turn.delegationId] : undefined;
     if (d && !d.verdict) {
       if (!d.cancel && cancellable(d.status) && d.chainTurnIds.at(-1) === turn.id) deliver = arbitrateCancel(state, facts, d, now, publish) || deliver;
