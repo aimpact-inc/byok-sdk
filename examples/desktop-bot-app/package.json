@@ -20,10 +20,11 @@
     "icons:sync": "node scripts/sync-icons.mjs"
   },
   "dependencies": {
-    "@aimpact-inc/fin-ui-spec": "0.2.1",
+    "@aimpact-inc/fin-ui-spec": "0.3.0",
+    "@aimpact-inc/gen-ui-host": "0.1.2",
+    "@byok-sdk/bot-collaboration": "workspace:*",
     "@byok-sdk/client": "workspace:*",
     "@byok-sdk/core": "workspace:*",
-    "@byok-sdk/bot-collaboration": "workspace:*",
     "@byok-sdk/keys": "workspace:*",
     "@byok-sdk/market-data": "workspace:*",
     "@byok-sdk/protocol": "workspace:*",

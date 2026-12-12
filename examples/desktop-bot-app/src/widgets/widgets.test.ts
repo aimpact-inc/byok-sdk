@@ -6,12 +6,16 @@ import { WIDGET_LIMITS } from './limits.ts';
 import {
   BASE_CATALOG, FINANCE_PROPS, FULL_CATALOG, type FinanceComponent, type FinanceModelArgs, type ModelArgs,
 } from './spec.ts';
+import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
+import { itemConfig } from '../host/genui/config.ts';
+import { widgetView } from '../host/genui/project.ts';
+import { RENDERER_CATALOG_IDS } from '../host/genui/wire.ts';
+import { admitWidget } from '../host/widgets/service.ts';
 import type { WidgetFailure, WidgetOutcome } from './types.ts';
-import { buildWidgetItem, validateWidgetArgs as validateArgs } from './validate.ts';
+import { validateSnapshot as selectSnapshot, validateWidgetArgs as validateArgs } from './validate.ts';
 
 const { argsSchemas: ARGS_SCHEMAS, inputSchema: renderWidgetInputSchema } = FULL_CATALOG;
 const validateWidgetArgs = (args: unknown) => validateArgs(args, FULL_CATALOG);
-const first = { id: 'w1', rev: 1 } as const;
 const ref = { server: 'findata', tool: 'get', input: {} };
 const nested = (depth: number): unknown => JSON.parse('['.repeat(depth) + ']'.repeat(depth));
 /** Read back from the emitted JSON Schema, not from the zod schema that it came from. */
@@ -19,11 +23,23 @@ const advertised = z.fromJSONSchema(JSON.parse(JSON.stringify(renderWidgetInputS
 const submit = { actionId: 'go', label: 'Go' };
 const option = { id: 'a', label: 'A' };
 
-/** Both steps, as the Host runs them. */
+/** The snapshot step and gen-ui's admission of a validated call, as the Host's write step runs them. */
+function admit(args: ModelArgs, payload: unknown, id: `w${number}` = 'w1', current?: HostItemRecord) {
+  if (!('snapshotRef' in args)) return admitWidget(args, undefined)(id, current);
+  const selected = selectSnapshot(args, payload);
+  return selected.ok ? admitWidget(args, selected.value)(id, current) : selected;
+}
+
+/** Every step, as the Host runs them. */
 function render(args: Record<string, unknown>, payload?: unknown): WidgetOutcome<unknown> {
   const parsed = validateWidgetArgs(args);
-  return parsed.ok ? buildWidgetItem(parsed.value, first, payload) : parsed;
+  return parsed.ok ? admit(parsed.value, payload) : parsed;
 }
+
+const recordOf = (outcome: WidgetOutcome<{ record: HostItemRecord }>): HostItemRecord => {
+  if (!outcome.ok) throw new Error(`Expected an admitted widget, got ${JSON.stringify(outcome.failure)}`);
+  return outcome.value.record;
+};
 
 function failure(outcome: WidgetOutcome<unknown>): WidgetFailure {
   if (outcome.ok) throw new Error('Expected a refusal');
@@ -39,11 +55,21 @@ const snapshotIssues = (component: FinanceComponent, snapshot: unknown, props: R
   summary(render({ component, props, snapshotRef: ref }, snapshot));
 
 describe('golden fixtures', () => {
-  it.each([...GOLDEN, ...LIVE_UPDATES, ...ADDED])('$name builds its item', ({ args, payload, item }) => {
+  // The drift check between the widget fixtures and gen-ui's admission under the desktop item config.
+  it.each([...GOLDEN, ...ADDED])('$name admits under the card item config', ({ args, payload, item }) => {
     const parsed = validateWidgetArgs({ ...args });
     expect(parsed).toEqual({ ok: true, value: args });
-    expect(buildWidgetItem(args, { id: item.id, rev: item.rev }, payload)).toEqual({ ok: true, value: item });
     expect(advertised.safeParse(args).success).toBe(true);
+    const record = recordOf(admit(args, payload, item.id));
+    expect(record).toMatchObject({ itemId: item.id, rev: 1, presentation: 'card' });
+    // A finance widget binds its one snapshot, whose status is the state the mock shows.
+    expect(Object.values(record.bindings).map(({ status }) => status)).toEqual('snapshotRef' in args ? [item.state] : []);
+  });
+
+  it.each(LIVE_UPDATES)('$name admits as the next rev of its target', ({ args, payload, item }) => {
+    const target = [...GOLDEN, ...ADDED].find(({ item: { id } }) => id === item.id)!;
+    const current = recordOf(admit(target.args, target.payload, item.id));
+    expect(recordOf(admit(args, payload, item.id, current))).toMatchObject({ itemId: item.id, rev: item.rev });
   });
 
   it('cover every component, so each one is checked against the advertised schema', () => {
@@ -61,6 +87,44 @@ describe('golden fixtures', () => {
 
   it.each(HOST_REFUSED)('$name has valid arguments', ({ args }) => {
     expect(validateWidgetArgs({ ...args }).ok).toBe(true);
+  });
+});
+
+/**
+ * The bridge upgrade outcomes of a stored finance card (ADR-068 D4): the desktop renderer reads the Host's catalogs; a
+ * renderer without a catalog that the record uses reads what gen-ui projects for it from the Host's record and config.
+ */
+describe('renderer reads of a stored finance card', () => {
+  const compare = GOLDEN.find(({ name }) => name === 'w01')!;
+  const record = recordOf(admit(compare.args, compare.payload, 'w1'));
+  const [standard, finance] = RENDERER_CATALOG_IDS;
+  const readBy = (catalogs: readonly string[]) => {
+    const restored = HostSurfaceItem.restore(itemConfig('w1', 'card', () => ({ ok: false, reason: 'unresolved' })), record);
+    if (!restored.ok) throw new Error('The card no longer restores');
+    return restored.item.readForRenderer(new Set(catalogs));
+  };
+
+  it('gives the desktop renderer, which reads every catalog, the surface with its bound snapshot', () => {
+    const { surface } = widgetView({ id: 'w1', record, actions: {}, acceptedActions: [], anchor: 0, threadId: 'main', turnId: 't1', component: 'metric_compare', request: null }, code => { throw new Error(code); });
+    expect(surface).toMatchObject({ kind: 'surface', rev: 1, substitutedBlocks: [] });
+    if (surface?.kind !== 'surface') return;
+    expect(Object.values(surface.createSurface.createSurface.dataModel.bindings)).toEqual(Object.values(record.bindings).map(({ snapshotRoot }) => snapshotRoot));
+  });
+
+  it('answers upgrade_required to a renderer without the item catalog', () => {
+    expect(readBy([finance])).toEqual({ kind: 'upgrade_required', scope: 'envelope', reason: 'unknown_item_catalog', missingCatalogIds: [standard] });
+  });
+
+  it('draws an unknown domain block as UpgradeRequired in its place, with no binding', () => {
+    const read = readBy([standard]);
+    expect(read).toMatchObject({ kind: 'surface', substitutedBlocks: ['f1'] });
+    if (read.kind !== 'surface') return;
+    const { components, dataModel } = read.createSurface.createSurface;
+    expect(components.find(({ id }) => id === 'f1')).toEqual({
+      id: 'f1', component: 'UpgradeRequired', '@catalogId': standard, missingCatalogId: finance, missingComponent: 'MetricCompare',
+    });
+    expect(components.map(({ id }) => id)).toEqual(record.components.map(({ id }) => id));
+    expect(Object.keys(dataModel.bindings)).toEqual([]);
   });
 });
 
@@ -169,7 +233,7 @@ describe('arguments', () => {
     ['model-supplied comparison periods', {
       component: 'metric_compare', props: { metrics: ['roe', 'ebitda'], period: 'FY', against: 'FY' }, snapshotRef: ref,
     }, ['/props/period additionalProperties', '/props/against additionalProperties']],
-    ['a free-text form field', { component: 'form', props: { fields: [{ id: 'key', type: 'text', label: 'API key' }], submit } }, ['/props/fields/0/type enum']],
+    ['a free-text form field', { component: 'form', props: { fields: [{ id: 'key', type: 'text', label: 'API key' }], submit } }, ['/props/fields/0/type enum', '/props/fields/0/options type']],
     ['a default outside the options', {
       component: 'form',
       props: { fields: [{ id: 'f', type: 'select', label: 'F', options: [{ value: 'a', label: 'A' }], default: 'b' }], submit },
@@ -178,16 +242,16 @@ describe('arguments', () => {
       component: 'form',
       props: {
         fields: [
-          { id: 'f', type: 'toggle', label: 'F' },
+          { id: 'f', type: 'select', label: 'F', options: [{ value: 'a', label: 'A' }] },
           { id: 'f', type: 'select', label: 'F', options: [{ value: 'a', label: 'A' }, { value: 'a', label: 'B' }] },
         ],
         submit,
       },
     }, ['/props/fields/1/id duplicate', '/props/fields/1/options/1/value duplicate']],
     ['repeated option ids', { component: 'choice', props: { prompt: '', mode: 'single', options: [option, option], submit } }, ['/props/options/1/id duplicate']],
-    ['min on a single choice', { component: 'choice', props: { prompt: '', mode: 'single', min: 1, options: [option], submit } }, ['/props/min multi-only']],
-    ['min over max', { component: 'choice', props: { prompt: '', mode: 'multi', min: 2, max: 1, options: [option, { id: 'b', label: 'B' }], submit } }, ['/props/min range']],
-    ['max over the options', { component: 'choice', props: { prompt: '', mode: 'multi', max: 2, options: [option], submit } }, ['/props/max maximum']],
+    ['a selection count on a choice', {
+      component: 'choice', props: { prompt: '', mode: 'multi', min: 2, max: 1, options: [option, { id: 'b', label: 'B' }], submit },
+    }, ['/props/min additionalProperties', '/props/max additionalProperties']],
     ['repeated column keys', { component: 'table', props: { ...props, columns: [...props.columns, ...props.columns] } }, ['/props/columns/1/key duplicate']],
     ['a cell of another type', { component: 'table', props: { ...props, rows: [{ a: null }, { a: 1 }] } }, ['/props/rows/1/a cell-type']],
     ['a cell outside the columns', { component: 'table', props: { ...props, rows: [{ b: '' }] } }, ['/props/rows/0/b unknown-key']],
@@ -206,7 +270,8 @@ describe('arguments', () => {
 describe('snapshots', () => {
   const [bar] = priceTrend.bars;
   const asOf = '2026-11-27';
-  const priced = { asOf, currency: 'HKD' };
+  const subject = { code: 'A', name: 'A' };
+  const priced = { asOf, subject, currency: 'HKD' };
   const scaled = { ...priced, unit: 'million' };
   const reportKind = 'income_statement';
   const current = { periodEnd: asOf, periodType: 'FY' };
@@ -219,13 +284,13 @@ describe('snapshots', () => {
     values: { roe: { current: 1, previous: null } },
   };
   const comparisonProps = { metrics: ['roe', 'pb'] };
-  const [subject] = relativeTrend.series;
-  const withSeries = (values: (number | null)[]) => ({ ...relativeTrend, series: [{ ...subject, values }] });
+  const [series] = relativeTrend.series;
+  const withSeries = (values: (number | null)[]) => ({ ...relativeTrend, series: [{ ...series, values }] });
   const event = (date: string) => ({ date, type: 'split', title: '', terms: '' });
   const period = (periodEnd: string) => ({ periodEnd, revenue: 1, parentNetIncome: 1 });
 
   it.each<[string, FinanceComponent, unknown, string[]]>([
-    ['an undeclared member', 'shareholding', { asOf, holders: [], totalHolders: 0, note: '' }, ['/note additionalProperties']],
+    ['an undeclared member', 'shareholding', { asOf, subject, holders: [], totalHolders: 0, note: '' }, ['/note additionalProperties']],
     ['an empty declared metric ID', 'peer_comparison', {
       ...peers, subject: 'A', companies: [{ code: 'A', name: '' }], metrics: [{ ...roeMetric, id: '' }], values: { '': { A: 1 } },
     }, ['/metrics/0/id minLength', '/values/ propertyNames']],
@@ -244,7 +309,7 @@ describe('snapshots', () => {
     ['a relative series that does not line up', 'relative_trend', withSeries([1]), ['/series/0/values misaligned']],
     ['a relative series without a base', 'relative_trend', withSeries(relativeTrend.dates.map((_, index) => index === 0 ? null : 1)), ['/series/0/values/0 base']],
     ['periods out of order', 'financial_trend', { ...priced, periods: [period('2025-12-31'), period('2024-12-31')] }, ['/periods/1/periodEnd order']],
-    ['events out of order', 'event_timeline', { asOf, events: [event('2026-01-01'), event('2026-01-02')] }, ['/events/1/date order']],
+    ['events out of order', 'event_timeline', { asOf, subject, events: [event('2026-01-01'), event('2026-01-02')] }, ['/events/1/date order']],
     ['a missing metric and a missing company', 'peer_comparison', {
       ...peers, values: { roe: peers.values.roe, pe_ttm: { HBLH: 1, KWNE: 1, PRLR: 1, TMSQ: 1 } },
     }, ['/values/dividend_yield missing-key', '/values/pe_ttm/LNTU missing-key']],
@@ -274,6 +339,14 @@ describe('snapshots', () => {
       .toEqual(['SNAPSHOT_INVALID', '/unit enum']);
   });
 
+  it('refuses a figure in a card title that its bound snapshot does not show', () => {
+    const compare = GOLDEN.find(({ name }) => name === 'w01')!;
+    const titled = (title: string) => ({ ...compare.args, props: { ...compare.args.props, title } });
+    // w01 shows revenue 48,210 against 44,875 (HKD million).
+    expect(summary(render(titled('Revenue 99,999'), compare.payload))).toEqual(['WIDGET_INVALID', '/props unsupported_number']);
+    expect(render(titled('Revenue 48,210'), compare.payload).ok).toBe(true);
+  });
+
   it('reports an item over the byte cap as too large, though its snapshot is valid', () => {
     const series = Array.from({ length: FIN_UI_LIMITS.SERIES_POINTS }, () => 12345.67);
     const items = Array.from({ length: FIN_UI_LIMITS.SNAPSHOT_ROWS }, () => ({ code: '', name: '', changePercent: 0, note: '', series }));
@@ -281,14 +354,13 @@ describe('snapshots', () => {
     expect(snapshotIssues('change_list', { asOf, items })).toEqual(['WIDGET_TOO_LARGE', ' over-cap']);
   });
 
-  it('copies the tool result and the props into the item', () => {
+  it('copies the tool result and the props into the record', () => {
     const payload = structuredClone(peers);
     const args: FinanceModelArgs = { component: 'peer_comparison', props: { title: 'Peers' }, snapshotRef: ref };
-    const finance = buildWidgetItem(args, first, payload);
-    const table: ModelArgs = { component: 'table', props: { columns: [{ key: 'a', label: '', type: 'text' }], rows: [{ a: 'x' }] } };
-    const base = buildWidgetItem(table, first);
+    const finance = recordOf(admit(args, payload));
+    const table: ModelArgs = { component: 'table', props: { columns: [{ key: 'a', label: 'A', type: 'text' }], rows: [{ a: 'x' }] } };
+    const base = recordOf(admit(table, undefined));
     const before = JSON.stringify([finance, base]);
-    expect(finance.ok && base.ok).toBe(true);
     payload.values.roe.HBLH = 999;
     payload.metrics[0]!.label = 'changed';
     payload.metrics.push({ ...payload.metrics[0]! });
@@ -300,11 +372,11 @@ describe('snapshots', () => {
 
   it('copies an own __proto__ company key as a key, not as a prototype', () => {
     const roe = JSON.parse('{"__proto__":{"value":1,"asOf":"2026-11-27"}}');
-    const built = render({ component: 'metric_table', props: {}, snapshotRef: ref }, {
+    const record = recordOf(admit({ component: 'metric_table', props: {}, snapshotRef: ref }, {
       asOf, metrics: [roeMetric], companies: [{ code: '__proto__', name: '' }], cells: { roe },
-    });
-    if (!built.ok) throw new Error('Expected an item');
-    const copied = (built.value as { snapshot: { cells: { roe: object } } }).snapshot.cells.roe;
+    }));
+    const [binding] = Object.values(record.bindings);
+    const copied = (binding!.snapshotRoot as { cells: { roe: object } }).cells.roe;
     expect(JSON.stringify(copied)).toBe('{"__proto__":{"value":1,"asOf":"2026-11-27"}}');
     expect(copied).not.toBe(roe);
     expect(Object.getPrototypeOf(copied)).toBe(Object.prototype);
@@ -312,18 +384,18 @@ describe('snapshots', () => {
 
   it('reports an invalid snapshot as invalid even when it is over the byte cap', () => {
     const holders = [{ name: 'x'.repeat(WIDGET_LIMITS.itemBytes), heldPercent: 1, heldShares: 1 }];
-    expect(snapshotIssues('shareholding', { asOf, holders, totalHolders: 1 })).toEqual(['SNAPSHOT_INVALID', '/holders/0/name maxLength']);
+    expect(snapshotIssues('shareholding', { asOf, subject, holders, totalHolders: 1 })).toEqual(['SNAPSHOT_INVALID', '/holders/0/name maxLength']);
   });
 
   it('limits the depth of the selected snapshot, not of the tool result around it', () => {
-    const payload = { deep: nested(100_000), snapshot: { asOf, holders: [], totalHolders: 0 } };
+    const payload = { deep: nested(100_000), snapshot: { asOf, subject, holders: [], totalHolders: 0 } };
     const at = (pointer: string) => render({ component: 'shareholding', props: {}, snapshotRef: { ...ref, pointer } }, payload);
     expect(at('/snapshot').ok).toBe(true);
     expect(summary(at('/deep'))).toEqual(['SNAPSHOT_INVALID', `/deep${'/0'.repeat(8)} too-deep`]);
   });
 
   it.each<[string, FinanceComponent, unknown]>([
-    ['array', 'relative_trend', { ...relativeTrend, series: [{ ...subject, values: Array.from({ length: 200_000 }, () => 'x') }] }],
+    ['array', 'relative_trend', { ...relativeTrend, series: [{ ...series, values: Array.from({ length: 200_000 }, () => 'x') }] }],
     ['record', 'statement_chart', {
       ...scaled, reportKind, metrics: [revenueMetric],
       periods: [{ ...current, metrics: Object.fromEntries(Array.from({ length: 200_000 }, (_, index) => [`k${index}`, 'x'])) }],
@@ -348,9 +420,9 @@ describe('snapshots', () => {
   });
 
   it('follows RFC 6901 escapes and array indexes, and refuses a malformed pointer', () => {
-    const snapshot = { asOf, holders: [], totalHolders: 0 };
+    const snapshot = { asOf, subject, holders: [], totalHolders: 0 };
     const at = (pointer: string) =>
-      buildWidgetItem({ component: 'shareholding', props: {}, snapshotRef: { ...ref, pointer } } as FinanceModelArgs, first, { 'a/b~c': [snapshot] }).ok;
+      selectSnapshot({ component: 'shareholding', props: {}, snapshotRef: { ...ref, pointer } } as FinanceModelArgs, { 'a/b~c': [snapshot] }).ok;
     expect(['/a~1b~0c/0', '/a~1b~0c/00', '/a~1b~0c/length', 'a~1b~0c/0', '/a~1b~2c/0'].map(at)).toEqual([true, false, false, false, false]);
   });
 });

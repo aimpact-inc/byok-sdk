@@ -1,13 +1,15 @@
 /**
- * The four Host extension points of a report (ADR-056 D12): the block registry, the number evidence, the forbidden
- * terms and the storage outlet. `compose.ts` assembles them; a custom build replaces their implementations and changes
- * no caller. L1, the check order of `compose_report` (D3), the renderer and the bridge are not extension points.
+ * The two Host extension points of a report (ADR-056 D12): the block registry and the storage outlet. `compose.ts`
+ * assembles them; a custom build replaces their implementations and changes no caller. The number evidence and the
+ * text check are gen-ui's item config (`genui/config.ts`: fin-ui's adapters and `checkText`). The spec, the check
+ * order of `compose_report` (D3), the renderer and the bridge are not extension points.
  */
+import type { RerunBlockContext, RerunResult } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/core';
-import type { ReportBlockAttempt, ReportBlockSpec, ReportEvidenceNumber } from '@byok-sdk/protocol/report-layout';
+import type { ReportBlockSpec } from '@byok-sdk/protocol/report-layout';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { HostStore } from '../store/store.ts';
-import type { ReportItemId, ReportRecord, ReportWriteResult, StagedReport, WidgetCaller } from '../store/types.ts';
+import type { AdmittedReport, ReportItemId, ReportRecord, ReportWriteResult, WidgetCaller } from '../store/types.ts';
 
 /**
  * The Host's own `REPORT_SPEC_INVALID.rule` values for the blocks of a spec, apart from L1's `REPORT_SPEC_RULES`, in
@@ -42,53 +44,42 @@ export interface ReportScope {
   readonly turnId: string;
 }
 
-/** One attempt at a block and, when it is ready, the copy that its `snapshot` pins. */
-export interface ReportBlockOutcome {
-  readonly attempt: ReportBlockAttempt;
-  /** Present exactly when `attempt` is ready; stored under `attempt.snapshot.ref`. */
-  readonly copy?: JsonValue;
+/** A block of a composing report as its registry resolved it: the fin-ui component its data block draws, and the data. */
+export interface ResolvedReportBlock {
+  /** What the binding names; no two blocks of a report may name the same (`block_ref_duplicate`). */
+  readonly source: string;
+  /** The fin-ui catalog component, such as `MetricCompare`. */
+  readonly component: string;
+  /** Its props without the snapshot, as the cited widget drew them. */
+  readonly props: Readonly<Record<string, unknown>>;
+  /** The snapshot the block pins. */
+  readonly snapshot: unknown;
+  /**
+   * What `rerun` needs to fetch this block's data again, pinned with the snapshot and kept by the Host beside the
+   * report; null when the binding cannot be rerun. Only the registry reads it.
+   */
+  readonly request: JsonValue | null;
 }
 
-/** A block of a composing report as its registry resolved it. */
-export interface ResolvedReportBlock extends ReportBlockOutcome {
-  /** What the binding names; no two blocks of a report may name the same (`block_ref_duplicate`). */
-  readonly source: string | undefined;
+/** A retry's scope: the report's, and the request its block pinned (undefined when it pinned none). */
+export interface ReportRerunScope extends ReportScope {
+  readonly request: JsonValue | undefined;
 }
 
 /** The block registry: the one place that decides what a block is and where its data comes from (ADR-056 §3). */
 export interface ReportBlockRegistry {
   /** The class of a kind, or undefined for a kind this registry does not know. Only `host_bound` kinds may be data blocks. */
   kindClass(kind: string): ReportBlockKindClass | undefined;
-  /** The original binding's deduplication key, without re-resolving its data. */
+  /** The binding's deduplication key, without resolving its data. */
   sourceOf(block: ReportBlockSpec): string | undefined;
   /**
-   * Resolves a block of a host-bound kind to its first attempt. It runs in the synchronous step of `compose_report`,
-   * so it reads Host state and never waits. It may refuse with any rule from `block_ref_binding` on, except
+   * Resolves a block of a host-bound kind. It runs in the synchronous step of `compose_report` and `patch_report`, so
+   * it reads Host state and never waits. It may refuse with any rule from `block_ref_binding` on, except
    * `block_ref_duplicate`, which the caller checks across blocks.
    */
-  resolve(block: ReportBlockSpec, scope: ReportScope): { ok: true; value: ResolvedReportBlock & { readonly source: string } } | { ok: false; rule: Exclude<BlockRefRule, 'block_ref_unknown_kind' | 'block_ref_model_filled' | 'block_ref_duplicate'> };
-  /**
-   * Reruns a block's original binding for a single-block retry, as attempt `attemptId`. Null when this registry cannot
-   * rerun it, which refuses the retry as `binding_unavailable` and records nothing.
-   */
-  rerun(block: ReportBlockSpec, attemptId: string, scope: ReportScope): Promise<ReportBlockOutcome | null>;
-}
-
-/** The number evidence of L1's allow-list (`ReportValidationHooks.evidence`) and the subjects of a report. */
-export interface ReportEvidenceSource {
-  /**
-   * The numbers the model saw that the block shows, or null when it has none (a block without a ready attempt). It
-   * never answers "anything goes".
-   */
-  evidence(blockId: string, block: ResolvedReportBlock): readonly ReportEvidenceNumber[] | null;
-  /** The security codes of the report's subjects: exempt from the number check and shown in the envelope summary. */
-  subjects(blocks: readonly ResolvedReportBlock[]): readonly string[];
-}
-
-/** The forbidden-term list (`ReportValidationHooks.forbiddenTerm`). A hit is always `REPORT_SPEC_INVALID` `forbidden_term`. */
-export interface ReportForbiddenTerms {
-  /** The matched term in `text`, or null. */
-  forbiddenTerm(text: string): string | null;
+  resolve(block: ReportBlockSpec, scope: ReportScope): { ok: true; value: ResolvedReportBlock } | { ok: false; rule: Exclude<BlockRefRule, 'block_ref_unknown_kind' | 'block_ref_model_filled' | 'block_ref_duplicate'> };
+  /** Reruns a block's binding for a single-block retry (gen-ui's `RerunHandler`, with the report's scope and the block's request). */
+  rerun(block: RerunBlockContext, attemptId: string, scope: ReportRerunScope): Promise<RerunResult>;
 }
 
 /**
@@ -98,18 +89,16 @@ export interface ReportForbiddenTerms {
  */
 export interface ReportOutlet {
   /** Writes an accepted report in the transaction of `compose_report` (`HostStore.writeReport`). */
-  write(caller: WidgetCaller, stage: (id: ReportItemId) => ReportToolOutcome<StagedReport>): ReportToolOutcome<ReportWriteResult>;
+  write(caller: WidgetCaller, admit: (id: ReportItemId, turnId: string) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult>;
   /** Writes one accepted patch and counts it against the calling Turn. */
-  patch(caller: WidgetCaller, key: string, stage: (record: ReportRecord, turnId: string) => ReportToolOutcome<StagedReport>): ReportToolOutcome<ReportWriteResult>;
-  /** Writes one retried attempt (`HostStore.updateReport`). */
-  update<R>(botId: string, key: string, stage: (record: ReportRecord) => { ok: true; value: StagedReport } | { ok: false; refusal: R }):
+  patch(caller: WidgetCaller, key: string, admit: (stored: ReportRecord, turnId: string) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult>;
+  /** Writes one retried block (`HostStore.updateReport`). */
+  update<R>(botId: string, key: string, stage: (record: ReportRecord) => { ok: true; value: AdmittedReport } | { ok: false; refusal: R }):
     { ok: true; rev: number } | { ok: false; refusal: R } | undefined;
 }
 
 export interface ReportExtensions {
   readonly registry: ReportBlockRegistry;
-  readonly evidence: ReportEvidenceSource;
-  readonly terms: ReportForbiddenTerms;
   readonly outlet: ReportOutlet;
 }
 

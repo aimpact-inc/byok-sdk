@@ -3,7 +3,7 @@ import type { BotConnectorsView, BotResourcesView } from "../../../../src/bridge
 import type { BoardView } from "../../../../src/host/conversation/types.ts";
 import type { BotLibrary, BotView } from "../../../../src/host/conversation/view.ts";
 import type { ThreadGroup, ThreadSummary } from "../../../../src/host/threads/project.ts";
-import { COMPARE, READY } from "../conversation/reports/fixtures.ts";
+import { COMPARE, READY } from "../conversation/genui/fixtures.ts";
 import { mainId, mainSummary } from "../threads/testkit.ts";
 import { buildWorkspaceContract, workspaceContractTranslations } from "./workspaceContract.ts";
 
@@ -98,8 +98,8 @@ const LIBRARY: BotLibrary = {
       threadId: MAIN_THREAD.id,
       title: null,
       artifacts: [
-        { kind: "report", key: "r1", rev: READY.item.rev, schemaVersion: READY.item.schemaVersion, envelope: READY.item.envelope },
-        { ...COMPARE, key: COMPARE.id },
+        READY.item,
+        COMPARE,
       ],
     },
   ],

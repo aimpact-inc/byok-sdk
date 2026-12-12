@@ -16,25 +16,24 @@ import * as sdkClient from '@byok-sdk/client';
 import * as runtimeAdapters from '@byok-sdk/client/adapters';
 import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import type { JsonValue } from '@byok-sdk/core';
-import { composeReportPayload, reportEnvelopeFits } from '@byok-sdk/protocol/report-layout';
-import { RETRY_SCENARIO, VALID_SPEC } from '@byok-sdk/protocol/report-layout/testing';
 import * as sdkServer from '@byok-sdk/server';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../../test/widget-server.test-support.ts';
-import { ADDED, CHANGE_LIST_BYTE_ARGS, changeListSnapshotOfSize, GOLDEN, HOST_REFUSED, LIVE_UPDATES, type HostSituation } from '../../widgets/fixtures.ts';
+import { CHANGE_LIST_BYTE_ARGS, changeListSnapshotOfSize, GOLDEN, HOST_REFUSED, LIVE_UPDATES, type HostSituation } from '../../widgets/fixtures.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import type { BaseModelArgs, FinanceModelArgs, ModelArgs, SnapshotRef, WidgetItemId } from '../../widgets/spec.ts';
 import type { WidgetErrorCode } from '../../widgets/types.ts';
 import { composeHost, type ComposedHost, type HostCompositionOptions } from '../compose.ts';
 import { Conversation } from '../k8/conversation.ts';
 import { waitForTurnEnd } from '../../../../../scripts/testing/host-turn.ts';
-import { copyDigest, defaultReportExtensions } from '../reports/defaults.ts';
-import type { ReportBlockOutcome, ReportExtensions } from '../reports/extensions.ts';
+import { TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
+import { widgetView } from '../genui/project.ts';
+import { defaultReportExtensions } from '../reports/defaults.ts';
+import type { ReportExtensions } from '../reports/extensions.ts';
 import { HostStore } from '../store/store.ts';
-import type { WidgetCaller } from '../store/types.ts';
+import type { WidgetCaller, WidgetRecord } from '../store/types.ts';
 import { encodeJson, PATCH_REPORT_INPUT_SCHEMA, READ_REPORT_INPUT_SCHEMA, REPORT_INPUT_SCHEMA, REPORT_PATCH_ROUTE, REPORT_READ_ROUTE, REPORT_ROUTE, WIDGET_CATALOG, WIDGET_ROUTE, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, widgetToolset } from './protocol.ts';
-import { lateWidgetRoute, WidgetService } from './service.ts';
+import { lateWidgetRoute, WidgetService, writeRenderedWidget } from './service.ts';
 import { resolveSnapshot } from './snapshot.ts';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { offlineFetch } from '../effects/fake-tools.ts';
@@ -199,7 +198,9 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     expect((await task.call(JSON.stringify(progress(50, 'w1')))).result).toMatchObject({ structuredContent: { id: 'w1', rev: 2 } });
     expect(failureOf(await task.call('{"component":"price_chart","props":{},"snapshotRef":{"server":"s","tool":"t","input":{}}}')).error).toBe('SNAPSHOT_REF_UNRESOLVED');
     expect(failureOf(await mcpClient(first.launch).call('{"component":"progress","props":{"label":"","value":1e999}}')).error).toBe('WIDGET_INVALID');
-    expect(store.widgets(WRITER.id)).toMatchObject([{ anchor: 1, item: { id: 'w1', rev: 2, props: { value: 50 } } }]);
+    expect(store.widgets(WRITER.id).map(({ anchor, id, component, record }) => ({
+      anchor, id, component, rev: record.rev, bar: record.components.find(drawn => drawn.component === 'Progress'),
+    }))).toEqual([{ anchor: 1, id: 'w1', component: 'progress', rev: 2, bar: expect.objectContaining({ label: 'Backfill', fraction: 0.5 }) }]);
     expect((await handlers['board.view']({ botId: WRITER.id, threadId })).thread!.items.filter(item => item.kind === 'widget'))
       .toMatchObject([{ key: 'w1', rev: 2, folded: false }]);
 
@@ -338,7 +339,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     // A delegated Turn: K8 records the delegation's cancel first. The test puts the ledger back before any drain.
     const write = store.writeWidget.bind(store);
     for (const cancel of [undefined, { requestedAt: 1, targetTurnId: first.turnId, delivered: false }]) {
-      vi.spyOn(store, 'writeWidget').mockImplementationOnce((args, caller) => {
+      vi.spyOn(store, 'writeWidget').mockImplementationOnce((caller, target, admit) => {
         const delegate = (delegated: boolean) => ledger.transaction(state => {
           const k8 = stateOf(state.application);
           if (delegated) {
@@ -350,14 +351,14 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
           }
         });
         delegate(true);
-        try { return write(args, caller); } finally { delegate(false); }
+        try { return write(caller, target, admit); } finally { delegate(false); }
       });
       expect(await render(await first.mint(), progress(2))).toMatchObject(cancel ? inactive : { ok: true, value: { id: 'w2' } });
     }
 
     // Both updates see rev 99, but only one writes rev 100.
     const caller = conversation.widgetCaller(first.taskId, first.agentRef);
-    for (let rev = 2; rev <= 99; rev++) store.writeWidget(progress(rev, 'w1'), caller);
+    for (let rev = 2; rev <= 99; rev++) writeRenderedWidget(store, caller, progress(rev, 'w1'));
     const updates = await Promise.all([render(await first.mint(), progress(1, 'w1')), render(await first.mint(), progress(2, 'w1'))]);
     expect(updates.filter(({ ok }) => ok)).toEqual([{ ok: true, value: { id: 'w1', rev: 100 } }]);
     expect(updates.find(({ ok }) => !ok)).toMatchObject({ failure: { error: 'WIDGET_TURN_LIMIT' } });
@@ -442,9 +443,9 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     const closing = close();
     await vi.waitFor(async () => expect((await post('{}')).status).toBe(503));
     expect(order).toEqual([]);
-    const write = vi.spyOn(store, 'writeWidget').mockImplementationOnce((args, caller) => {
+    const write = vi.spyOn(store, 'writeWidget').mockImplementationOnce((...args) => {
       order.push('write');
-      return HostStore.prototype.writeWidget.call(store, args, caller);
+      return HostStore.prototype.writeWidget.call(store, ...args);
     });
     release();
     expect(await admitted).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
@@ -456,41 +457,42 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
 
 /**
  * A report registry for the real Host, where the stub runtime renders base widgets only: a progress widget of the Bot is
- * a block, ready once its value reaches 50, and a retry reads it again. It exercises the extension seam of
- * `composeHost`; the public app's own registry refuses progress as model-filled (see below).
+ * a block that draws a one-holder `Shareholding`, ready once the progress reaches 50 and empty before, and a retry reads
+ * again the widget that the block's pinned request names. It exercises the extension seam of `composeHost`; the public
+ * app's own registry refuses progress as model-filled (see below).
  */
 function progressReports(store: HostStore): ReportExtensions {
-  const outcome = (widgetId: unknown, botId: string, attemptId: string): ReportBlockOutcome | undefined => {
-    const source = typeof widgetId === 'string' ? store.widgetSource(botId, widgetId) : undefined;
-    if (!source || source.item.component !== 'progress') return undefined;
-    const { item } = source;
-    return (item.props.value ?? 0) >= 50
-      ? {
-        attempt: { attemptId, status: 'ready', ref: item.id, snapshot: { ref: `${item.id}@${item.rev}`, digest: copyDigest(item) }, asOf: '2026-11-28' },
-        copy: structuredClone(item) as unknown as JsonValue,
-      }
-      : { attempt: { attemptId, status: 'failed', ref: item.id, code: 'PROGRESS_NOT_DONE' } };
+  const holdersOf = (botId: string, widgetId: string | undefined) => {
+    const source = widgetId === undefined ? undefined : store.widgetSource(botId, widgetId);
+    const bar = source?.component === 'progress' ? source.record.components.find(({ component }) => component === 'Progress') : undefined;
+    if (bar === undefined) return undefined;
+    const value = Math.round((bar.fraction as number) * 100);
+    return { asOf: '2026-11-28', subject: { code: 'BKFL', name: 'Backfill' }, totalHolders: 1, holders: value >= 50 ? [{ name: 'Backfill', heldPercent: value, heldShares: value }] : [] };
   };
-  const widgetIdOf = (binding: unknown) => typeof binding === 'object' && binding !== null ? (binding as { widgetId?: unknown }).widgetId : undefined;
+  const widgetIdOf = (binding: unknown) => {
+    const widgetId = typeof binding === 'object' && binding !== null ? (binding as { widgetId?: unknown }).widgetId : undefined;
+    return typeof widgetId === 'string' ? widgetId : undefined;
+  };
   return {
     ...defaultReportExtensions(store),
     registry: {
       kindClass: kind => kind === 'progress' ? 'host_bound' : undefined,
-      sourceOf: block => String(widgetIdOf(block.binding)),
+      sourceOf: block => widgetIdOf(block.binding),
       resolve: (block, scope) => {
-        const resolved = outcome(widgetIdOf(block.binding), scope.botId, 'a1');
-        return resolved ? { ok: true, value: { source: String(widgetIdOf(block.binding)), ...resolved } } : { ok: false, rule: 'block_ref_not_found' };
+        const widgetId = widgetIdOf(block.binding);
+        const snapshot = holdersOf(scope.botId, widgetId);
+        if (snapshot === undefined) return { ok: false, rule: 'block_ref_not_found' };
+        return { ok: true, value: { source: widgetId!, component: 'Shareholding', props: {}, snapshot, request: { widgetId: widgetId! } } };
       },
-      rerun: async (block, attemptId, scope) => outcome(widgetIdOf(block.binding), scope.botId, attemptId) ?? null,
-    },
-    evidence: {
-      evidence: (_blockId, block) => block.copy === undefined ? null : [{ value: (block.copy as { props: { value: number } }).props.value, unit: 'plain' }],
-      subjects: () => [],
+      rerun: async (_block, _attemptId, scope) => {
+        const snapshot = holdersOf(scope.botId, widgetIdOf(scope.request));
+        return snapshot === undefined ? { kind: 'unavailable' } : { kind: 'snapshot', snapshotRoot: snapshot, sourceId: TASK_OBSERVATION_SOURCE };
+      },
     },
   };
 }
 
-const progressReport = (done: string, waiting: string, markdown = 'The first backfill is at 80.') => JSON.stringify({
+const progressReport = (done: string, waiting: string, markdown = 'The first backfill is at 80%.') => JSON.stringify({
   schemaVersion: 'dynamic_report.v1', root: 'root',
   elements: [
     { id: 'root', type: 'report_root', props: { title: 'Backfill', layout: 'report' }, children: ['grid', 'reading'] },
@@ -510,7 +512,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     const task = mcpClient(first.launch);
     expect((await task.call(JSON.stringify(progress(80)))).result).toMatchObject({ structuredContent: { id: 'w1', rev: 1 } });
     expect((await task.call(JSON.stringify(progress(10)))).result).toMatchObject({ structuredContent: { id: 'w2', rev: 1 } });
-    expect(failureOf(await task.call(progressReport('w1', 'w2', 'The first backfill is at 81.'), 'compose_report')))
+    expect(failureOf(await task.call(progressReport('w1', 'w2', 'The first backfill is at 81%.'), 'compose_report')))
       .toMatchObject({ error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', issues: [{ pointer: '/elements/4/props/markdown' }] });
     changed.mockClear();
     expect((await task.call(progressReport('w1', 'w2'), 'compose_report')).result).toMatchObject({ structuredContent: { id: 'r1', rev: 1 } });
@@ -521,37 +523,44 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     const shown = async () => (await handlers['board.view']({ botId: WRITER.id, threadId })).thread!.items.filter(item => item.kind === 'widget' || item.kind === 'report');
     expect((await shown()).map(item => item.key)).toEqual(['w1', 'w2', 'r1']);
     expect((await shown())[2]).toMatchObject({
-      kind: 'report', key: 'r1', rev: 1, folded: false, schemaVersion: 'dynamic_report.v1',
-      envelope: { reportId: 'r1', status: 'completed', title: 'Backfill', summary: { blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 } },
+      kind: 'report', key: 'r1', rev: 1, folded: false, title: 'Backfill', layout: 'report', subjects: ['BKFL'],
+      envelope: { itemId: 'r1', presentation: 'report', rev: 1, blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 },
     });
     // #2733: the thread's carousel and the Bot's Library list the same artifacts, newest first, the report with its envelope.
     expect((await handlers['board.view']({ botId: WRITER.id, threadId })).thread!.artifacts).toEqual(['r1', 'w2', 'w1']);
     const library = await handlers['bot.library']({ botId: WRITER.id });
     expect(library.threads.map(({ threadId, title, artifacts }) => [threadId, title, artifacts.map(item => item.key)]))
       .toEqual([[threadId, THREAD_TITLE, ['r1', 'w2', 'w1']]]);
-    expect(library.threads[0]!.artifacts[0]).toMatchObject({ kind: 'report', key: 'r1', envelope: { title: 'Backfill' } });
-    expect(library.threads[0]!.artifacts[2]).toMatchObject({ kind: 'widget', key: 'w1', id: 'w1', props: { value: 80 } });
+    expect(library.threads[0]!.artifacts[0]).toMatchObject({ kind: 'report', key: 'r1', title: 'Backfill', envelope: { itemId: 'r1' } });
+    expect(library.threads[0]!.artifacts[2]).toMatchObject({ kind: 'widget', key: 'w1', rev: 1, surface: { kind: 'surface' } });
     await expect(handlers['bot.library']({ botId: 'nobody' })).rejects.toThrow('Unknown Bot nobody');
+    const surfaceOf = ({ surface }: Awaited<ReturnType<typeof handlers['thread.report']>>) => {
+      if (surface.kind !== 'surface') throw new Error('Expected a surface');
+      return surface.createSurface.createSurface;
+    };
     const read = await settle(() => handlers['thread.report']({ botId: WRITER.id, itemKey: 'r1' }));
     expect(read.rev).toBe(1);
-    expect(read.payload.blocks.map(block => block.attempts.map(attempt => attempt.status))).toEqual([['ready'], ['failed']]);
-    expect(read.items).toMatchObject([{ ref: 'w1@1', item: { id: 'w1', props: { value: 80 } } }]);
-    const summary = { id: 'r1', rev: 1, title: 'Backfill', layout: 'report', subjects: [], blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 };
+    // A block whose latest attempt is not ready gives no reference; the summary counts it as degraded.
+    expect(read.summary).toMatchObject({ blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 });
+    expect(read.items).toEqual([{ ref: expect.stringMatching(/^b_done@fnv1a64:[0-9a-f]+$/) }]);
+    expect(surfaceOf(read).dataModel.status).toEqual({ done: 'ready', waiting: 'empty' });
+    const summary = { id: 'r1', rev: 1, title: 'Backfill', layout: 'report', subjects: ['BKFL'], blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 };
     expect((await task.call('{}', 'read_report')).result?.structuredContent).toEqual({ reports: [summary], truncated: false });
 
-    // The widget finishes; the user's retry reruns only the failed block, with no model call and no widget quota.
+    // The widget finishes; the user's retry reruns only the empty block, with no model call and no widget quota.
     expect((await task.call(JSON.stringify(progress(60, 'w2')))).result).toMatchObject({ structuredContent: { id: 'w2', rev: 2 } });
     changed.mockClear();
-    expect(await handlers['thread.retryReportBlock']({ botId: WRITER.id, itemKey: 'r1', blockId: 'b_waiting' })).toEqual({ rev: 2 });
+    expect(await handlers['thread.retryReportBlock']({ botId: WRITER.id, itemKey: 'r1', componentId: 'waiting' })).toEqual({ rev: 2 });
     expect(changed).toHaveBeenCalled();
-    expect(await handlers['thread.retryReportBlock']({ botId: WRITER.id, itemKey: 'r1', blockId: 'b_done' })).toEqual({ rev: 2 });
-    expect((await shown())[2]).toMatchObject({ rev: 2, envelope: { summary: { readyBlockCount: 2, degradedBlockCount: 0 } } });
+    expect(await handlers['thread.retryReportBlock']({ botId: WRITER.id, itemKey: 'r1', componentId: 'done' })).toEqual({ rev: 2 });
+    expect((await shown())[2]).toMatchObject({ rev: 2, envelope: { readyBlockCount: 2, degradedBlockCount: 0 } });
     const after = await settle(() => handlers['thread.report']({ botId: WRITER.id, itemKey: 'r1' }));
-    expect(after.payload.spec).toEqual(read.payload.spec);
-    expect(after.payload.blocks[0]).toEqual(read.payload.blocks[0]);
-    expect(after.items.map(({ ref }) => ref)).toEqual(['w1@1', 'w2@2']);
+    // A retry changes the block's binding state only: the layout stays the one the spec translated to.
+    expect(surfaceOf(after).components).toEqual(surfaceOf(read).components);
+    expect(surfaceOf(after).dataModel.status).toEqual({ done: 'ready', waiting: 'ready' });
+    expect(after.items).toEqual([read.items[0], { ref: expect.stringMatching(/^b_waiting@fnv1a64:[0-9a-f]+$/) }]);
     const patch = (baseRev: number) => JSON.stringify({ reportId: 'r1', baseRev, ops: [
-      { op: 'replace', path: '/elements/4/props', value: { markdown: 'The second backfill is at 60.', citations: ['b_waiting'] } },
+      { op: 'replace', path: '/elements/4/props', value: { markdown: 'The second backfill is at 60%.', citations: ['b_waiting'] } },
     ] });
     expect(failureOf(await task.call(patch(1), 'patch_report'))).toMatchObject({ error: 'REPORT_REV_CONFLICT', currentRev: 2 });
     changed.mockClear();
@@ -560,7 +569,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     });
     expect((await task.call('null', 'read_report')).error?.code).toBe(-32602);
     expect((await task.call('{"reportId":"r1"}', 'read_report')).result?.structuredContent).toEqual({
-      id: 'r1', rev: 2, spec: after.payload.spec,
+      id: 'r1', rev: 2, spec: store.report(WRITER.id, 'r1')!.spec,
       blocks: [{ blockId: 'b_done', status: 'ready', attempts: 1 }, { blockId: 'b_waiting', status: 'ready', attempts: 2 }],
     });
     expect(changed).not.toHaveBeenCalled();
@@ -568,13 +577,15 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     expect(changed).toHaveBeenCalled();
     expect((await shown())[2]).toMatchObject({ key: 'r1', rev: 3 });
     const patched = await settle(() => handlers['thread.report']({ botId: WRITER.id, itemKey: 'r1' }));
-    expect(patched.payload.blocks).toEqual(after.payload.blocks);
-    expect(patched.items).toEqual(after.items);
+    expect(surfaceOf(patched).dataModel.bindings).toEqual(surfaceOf(after).dataModel.bindings);
+    expect(surfaceOf(patched).dataModel.status).toEqual(surfaceOf(after).dataModel.status);
+    // A retry and a patch keep the requests each held block pinned at compose.
+    expect(store.report(WRITER.id, 'r1')!.requests).toEqual({ b_done: { widgetId: 'w1' }, b_waiting: { widgetId: 'w2' } });
     await expect(settle(() => handlers['thread.report']({ botId: WRITER.id, itemKey: 'r2' }))).rejects.toMatchObject({ code: 'invalid_params' });
-    await expect(handlers['thread.retryReportBlock']({ botId: WRITER.id, itemKey: 'r1', blockId: 'b_ghost' })).rejects.toMatchObject({ code: 'invalid_params' });
+    await expect(handlers['thread.retryReportBlock']({ botId: WRITER.id, itemKey: 'r1', componentId: 'ghost' })).rejects.toMatchObject({ code: 'invalid_params' });
   });
 
-  it('board.view still answers when one stored report has no envelope that L1 builds: that report alone is placed without one', async () => {
+  it('board.view still answers when one stored report no longer restores: that report alone is placed without an envelope', async () => {
     const { handlers, first, threadId, store } = await openHost({ reportExtensions: progressReports });
     const task = mcpClient(first.launch);
     expect((await task.call(JSON.stringify(progress(80)))).result).toMatchObject({ structuredContent: { id: 'w1', rev: 1 } });
@@ -583,27 +594,21 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     const items = async () => (await handlers['board.view']({ botId: WRITER.id, threadId })).thread!.items;
     const before = await items();
 
-    // A row that compose would refuse, written past it: a damaged store, or one that a stricter L1 reads.
+    // A record that gen-ui would refuse, written past it: a damaged store, or one that a stricter gen-ui reads.
     const damaged: WidgetCaller = { activeTurn: () => ({ id: 'damaged', botId: WRITER.id, source: 'answer', threadId }), inputRoot: () => undefined };
-    const stale = Array.from({ length: 8 }, (_, index) => `${index}${'\u0001'.repeat(47)}`);
-    const written = store.writeReport(damaged, id => {
-      const attempts = { ...RETRY_SCENARIO.firstAttempts, b_revenue: { ...RETRY_SCENARIO.firstAttempts.b_revenue, staleDatasets: stale } };
-      const payload = composeReportPayload(id, VALID_SPEC, attempts);
-      if (!payload.ok) throw new Error(JSON.stringify(payload.error));
-      expect(reportEnvelopeFits(payload.value, [])).toBe(false);
-      return { ok: true, value: { payload: payload.value, subjects: [], items: [] } };
-    });
+    const { spec, record, requests } = store.report(WRITER.id, 'r1')!;
+    const written = store.writeReport(damaged, id => ({ ok: true, value: { spec, requests, record: {
+      ...record, itemId: id, components: record.components.map(component => component.component === 'Narrative' ? { ...component, text: 'The first backfill is at 99%.' } : component),
+    } } }));
     expect(written).toEqual({ ok: true, value: { id: 'r2', rev: 1 } });
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const after = await items();
-    expect(after.find(item => item.key === 'r2')).toEqual({
-      kind: 'report', key: 'r2', rev: 1, schemaVersion: 'dynamic_report.v1', envelope: null, folded: false,
-    });
+    expect(after.find(item => item.key === 'r2')).toEqual({ kind: 'report', key: 'r2', rev: 1, title: 'Backfill', layout: 'report', subjects: ['BKFL'], envelope: null, folded: false });
     // Every other row, the good report and its envelope among them, is the one the view showed before.
     expect(after.filter(item => item.key !== 'r2')).toEqual(before);
-    expect(before.find(item => item.key === 'r1')).toMatchObject({ envelope: { reportId: 'r1', status: 'completed', title: 'Backfill' } });
-    expect(logged).toHaveBeenCalledWith(expect.stringContaining('Report r2 of Bot writer'), expect.any(Error));
+    expect(before.find(item => item.key === 'r1')).toMatchObject({ envelope: { itemId: 'r1', blockCount: 2 } });
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('Report r2 of Bot writer'));
   });
 
   it('refuses a base widget as a block with the public registry, and answers an ended task as inactive', async ({ signal }) => {
@@ -711,6 +716,12 @@ describe('finance observation resolution', () => {
   });
 });
 
+function shownCard({ anchor, threadId, component, record, request }: WidgetRecord) {
+  const [componentId, bound] = Object.entries(record.hostBoundByComponentId)[0]!;
+  const { id: _id, component: drawn, '@catalogId': _catalog, snapshot: _path, ...props } = record.components.find(({ id }) => id === componentId)!;
+  return { anchor, threadId, component, rev: record.rev, drawn, props, snapshot: record.bindings[bound.bindingName]!.snapshotRoot, request };
+}
+
 function openSnapshotService(index = observations([priceUse, priceResult])) {
   const taskId = 'current-task';
   const indexes = new Map([[taskId, index]]);
@@ -756,14 +767,17 @@ describe('render_widget with task observations', () => {
     expect(await render(price.args)).toEqual({ ok: true, value: created });
     expect(wait).toHaveBeenCalledExactlyOnceWith(taskId, 1, expect.any(AbortSignal));
     expect(read.mock.calls).toEqual([[taskId], [taskId]]);
-    expect(store.widgets(WRITER.id)).toEqual([{ anchor: 0, turnId: expect.any(String), threadId: mainThreadId(WRITER.id), item: { ...price.item, ...created } }]);
+    const card = { anchor: 0, threadId: mainThreadId(WRITER.id), component: 'price_chart', drawn: 'PriceChart' };
+    expect(store.widgets(WRITER.id).map(shownCard)).toEqual([{
+      ...card, rev: 1, props: price.item.props, snapshot: price.item.snapshot, request: financeArgs(price.args).snapshotRef,
+    }]);
 
     const updated = LIVE_UPDATES.find(fixture => fixture.name === 'w05 rev 2')!;
     const ref = financeArgs(updated.args).snapshotRef;
     indexes.set(taskId, observations([priceUse, priceResult, toolUse(ref, 'next-call'), { ...toolResult(ref, structured(updated.payload)), toolCallId: 'next-call' }]));
     const replaced = { id: 'w1', rev: 2 };
     expect(await render({ ...updated.args, replaces: created.id })).toEqual({ ok: true, value: replaced });
-    expect(store.widgets(WRITER.id)).toEqual([{ anchor: 0, turnId: expect.any(String), threadId: mainThreadId(WRITER.id), item: { ...updated.item, ...replaced } }]);
+    expect(store.widgets(WRITER.id).map(shownCard)).toEqual([{ ...card, rev: 2, props: updated.item.props, snapshot: updated.item.snapshot, request: ref }]);
   });
 
   const missingResult = hostFixture('no result within the wait');
@@ -871,14 +885,13 @@ describe('render_widget with task observations', () => {
 
     const oversizedArgs = { ...args, snapshotRef: oversizedRef };
     expect(await render(await task.mint(), oversizedArgs)).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
-    const [record] = store.widgets(WRITER.id);
-    expect(record?.item.snapshot).toEqual(snapshot);
-    expect(bytes(record!.item)).toBeLessThanOrEqual(WIDGET_LIMITS.itemBytes);
+    const [widget] = store.widgets(WRITER.id);
+    expect(Object.values(widget!.record.bindings).map(({ snapshotRoot }) => snapshotRoot)).toEqual([snapshot]);
 
+    // The same snapshot under the longest title is over gen-ui's payload limit of the item.
     const props = { title: 'x'.repeat(WIDGET_LIMITS.labelChars) };
-    expect(bytes({ ...record!.item, props })).toBeGreaterThan(WIDGET_LIMITS.itemBytes);
     expect(await render(await task.mint(), { ...oversizedArgs, props })).toMatchObject({ ok: false, failure: { error: 'WIDGET_TOO_LARGE' } });
-    expect(store.widgets(WRITER.id)).toEqual([record]);
+    expect(store.widgets(WRITER.id)).toEqual([widget]);
   });
 });
 
@@ -891,73 +904,85 @@ describe('the widget store', () => {
     cleanups.push(() => { store.close(); });
     return store;
   };
-  const error = (outcome: ReturnType<HostStore['writeWidget']>) => outcome.ok ? 'ok' : outcome.failure.error;
+  const error = (outcome: ReturnType<typeof writeRenderedWidget>) => outcome.ok ? 'ok' : outcome.failure.error;
 
   it('limits widgets and revs, refuses a target it cannot replace, and a refusal uses no id', () => {
     const store = open();
     store.saveBot(WRITER, () => {});
     const t1 = turn('t1');
     const situations = new Map(HOST_REFUSED.map(({ situation, error: expected }) => [situation, expected]));
-    expect(store.writeWidget(progress(0), t1)).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
+    expect(writeRenderedWidget(store, t1, progress(0))).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
     expect(store.widgets(WRITER.id)[0]?.anchor).toBe(0);
-    for (let rev = 2; rev <= WIDGET_LIMITS.revsPerWidget; rev++) expect(store.writeWidget(progress(1, 'w1'), t1)).toEqual({ ok: true, value: { id: 'w1', rev } });
-    expect(error(store.writeWidget(progress(1, 'w1'), t1))).toBe(situations.get('target at rev 100'));
-    expect(error(store.writeWidget({ component: 'text', props: { markdown: '' }, replaces: 'w1' }, t1))).toBe('WIDGET_INVALID');
-    expect(error(store.writeWidget(progress(1, 'w99'), t1))).toBe(situations.get('no replaces target'));
-    expect(error(store.writeWidget(progress(1, 'w1'), turn('t2', 'critic')))).toBe('WIDGET_NOT_FOUND');
+    for (let rev = 2; rev <= WIDGET_LIMITS.revsPerWidget; rev++) expect(writeRenderedWidget(store, t1, progress(1, 'w1'))).toEqual({ ok: true, value: { id: 'w1', rev } });
+    expect(error(writeRenderedWidget(store, t1, progress(1, 'w1')))).toBe(situations.get('target at rev 100'));
+    expect(error(writeRenderedWidget(store, t1, { component: 'text', props: { markdown: '' }, replaces: 'w1' }))).toBe('WIDGET_INVALID');
+    expect(error(writeRenderedWidget(store, t1, progress(1, 'w99')))).toBe(situations.get('no replaces target'));
+    expect(error(writeRenderedWidget(store, turn('t2', 'critic'), progress(1, 'w1')))).toBe('WIDGET_NOT_FOUND');
 
     // The argument caps keep a base item below its cap, so this one skips them. The refusal comes before any write.
     const oversized = { component: 'text', props: { markdown: 'x'.repeat(WIDGET_LIMITS.itemBytes) } } as BaseModelArgs;
-    expect(error(store.writeWidget(oversized, t1))).toBe('WIDGET_TOO_LARGE');
-    const ids = Array.from({ length: WIDGET_LIMITS.widgetsPerTurn - 1 }, () => store.writeWidget(progress(1), t1)).map(outcome => outcome.ok && outcome.value.id);
+    expect(error(writeRenderedWidget(store, t1, oversized))).toBe('WIDGET_TOO_LARGE');
+    const ids = Array.from({ length: WIDGET_LIMITS.widgetsPerTurn - 1 }, () => writeRenderedWidget(store, t1, progress(1))).map(outcome => outcome.ok && outcome.value.id);
     expect(ids).toEqual(['w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8']);
-    expect(error(store.writeWidget(progress(1), t1))).toBe(situations.get('eight widgets in this turn'));
+    expect(error(writeRenderedWidget(store, t1, progress(1)))).toBe(situations.get('eight widgets in this turn'));
 
     // Anchors of a Turn without an input: the Bot's latest entry, which a later entry does not move.
     store.recordInput('a1', WRITER.id, mainThreadId(WRITER.id), 'one');
-    for (const id of ['w9', 'w10']) expect(store.writeWidget(progress(1), turn('t3'))).toMatchObject({ value: { id } });
+    for (const id of ['w9', 'w10']) expect(writeRenderedWidget(store, turn('t3'), progress(1))).toMatchObject({ value: { id } });
     store.recordInput('a2', WRITER.id, mainThreadId(WRITER.id), 'two');
-    expect(store.writeWidget(progress(2, 'w9'), turn('t4'))).toEqual({ ok: true, value: { id: 'w9', rev: 2 } });
-    expect(store.widgets(WRITER.id).slice(-2).map(({ anchor, item }) => [anchor, item.id, item.rev])).toEqual([[1, 'w9', 2], [1, 'w10', 1]]);
+    expect(writeRenderedWidget(store, turn('t4'), progress(2, 'w9'))).toEqual({ ok: true, value: { id: 'w9', rev: 2 } });
+    expect(store.widgets(WRITER.id).slice(-2).map(({ anchor, id, record }) => [anchor, id, record.rev])).toEqual([[1, 'w9', 2], [1, 'w10', 1]]);
     store.recordClear('c1', WRITER.id, mainThreadId(WRITER.id));
-    expect(error(store.writeWidget(progress(1, 'w9'), turn('t4')))).toBe('WIDGET_NOT_FOUND');
+    expect(error(writeRenderedWidget(store, turn('t4'), progress(1, 'w9')))).toBe('WIDGET_NOT_FOUND');
   });
 
-  it('refuses a malformed stored item on a read and on a replace, and keeps its row', () => {
+  it('leaves a widget, its rev and its revision quota unchanged when gen-ui refuses a replacement', () => {
     const store = open();
     store.saveBot(WRITER, () => {});
-    expect(error(store.writeWidget(progress(1), turn('t1')))).toBe('ok');
+    const t1 = turn('t1');
+    const compare = GOLDEN.find(({ name }) => name === 'w01')!;
+    const replace = (title: string) => ({ ...compare.args, props: { ...compare.args.props, title }, replaces: 'w1' }) as ModelArgs;
+    expect(writeRenderedWidget(store, t1, compare.args, compare.payload)).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
+    const before = store.widgets(WRITER.id);
+    // w01 shows no 99,999.
+    expect(error(writeRenderedWidget(store, t1, replace('Revenue 99,999'), compare.payload))).toBe('WIDGET_INVALID');
+    expect(store.widgets(WRITER.id)).toEqual(before);
+    expect(writeRenderedWidget(store, t1, replace('Revenue 48,210'), compare.payload)).toEqual({ ok: true, value: { id: 'w1', rev: 2 } });
+  });
+
+  it('refuses a malformed stored record or action table on a read and on a replace, and keeps its row', () => {
+    const store = open();
+    store.saveBot(WRITER, () => {});
+    expect(error(writeRenderedWidget(store, turn('t1'), progress(1)))).toBe('ok');
     const db = new DatabaseSync(path.join(root, 'store.sqlite'));
     cleanups.push(() => { db.close(); });
-    const stored = () => (db.prepare('SELECT item FROM widgets WHERE id = 1').get() as { item: string }).item;
-    const put = (item: unknown) => { db.prepare('UPDATE widgets SET item = ? WHERE id = 1').run(JSON.stringify(item)); };
-    const valid = JSON.parse(stored()) as Record<string, unknown>;
-    const fixture = (name: string): Record<string, unknown> => ({ ...ADDED.find(added => added.name === name)!.item, id: 'w1' });
-    const table = fixture('partial wins over empty'), finance = fixture('financial_trend with a gap'), page = { shown: 1, total: 2 };
-    const without = (item: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(item).filter(([name]) => name !== key));
-    const malformed: unknown[] = [
-      null, [valid], { ...valid, kind: 'input' }, { ...valid, specVersion: 2 }, { ...valid, id: 'w2' },
-      { ...valid, rev: 0 }, { ...valid, rev: 1.5 }, { ...valid, rev: WIDGET_LIMITS.revsPerWidget + 1 },
-      { ...valid, component: '' }, { ...valid, props: [] }, { ...valid, state: 'unknown' },
-      without(valid, 'snapshot'), { ...valid, snapshot: [] }, { ...valid, acceptedActions: [1] },
-      { ...finance, acceptedActions: ['a1'] },
-      { ...valid, component: 'unknown' }, { ...valid, state: 'degraded' }, { ...valid, snapshot: {} },
-      { ...valid, state: 'partial', page }, { ...table, state: 'ready' }, { ...table, page: '1 of 2' }, { ...table, page: { shown: 1 } },
-      { ...finance, state: 'partial' }, { ...finance, snapshot: null }, { ...finance, page },
-      without(finance, 'source'), { ...finance, source: 'findata' }, { ...finance, source: { label: 'findata' } },
+    const stored = () => db.prepare('SELECT record, actions FROM widgets WHERE id = 1').get() as { record: string; actions: string };
+    const put = (column: 'record' | 'actions', text: string) => { db.prepare(`UPDATE widgets SET ${column} = ? WHERE id = 1`).run(text); };
+    const valid = stored();
+    const record = JSON.parse(valid.record) as Record<string, unknown>;
+    const malformed: ['record' | 'actions', string, string][] = [
+      ['record', '{', 'Invalid JSON for w1'],
+      ...[null, [record], { ...record, recordVersion: 2 }, { ...record, itemId: 'w2' }, { ...record, presentation: 'report' }, { ...record, rev: 0 }, { ...record, rev: 1.5 }]
+        .map((value): ['record', string, string] => ['record', JSON.stringify(value), 'Invalid record for w1']),
+      ['actions', '[]', 'Invalid actions for widget 1'],
     ];
-    for (const item of malformed) {
-      put(item);
-      const row = stored();
-      expect(() => store.widgets(WRITER.id), row).toThrow('Invalid item for widget 1');
-      expect(() => store.writeWidget(progress(2, 'w1'), turn('t1')), row).toThrow('Invalid item for widget 1');
-      expect(stored()).toBe(row);
+    for (const [column, text, message] of malformed) {
+      put(column, text);
+      expect(() => store.widgets(WRITER.id), text).toThrow(message);
+      expect(() => writeRenderedWidget(store, turn('t1'), progress(2, 'w1')), text).toThrow(message);
+      expect(stored()[column]).toBe(text);
+      put(column, valid[column]);
     }
-    expect(finance.state).toBe('degraded');
-    for (const item of [table, finance]) {
-      put(item);
-      expect(store.widgets(WRITER.id)).toEqual([{ anchor: 0, turnId: 't1', threadId: mainThreadId(WRITER.id), item }]);
-    }
+    // A record with a valid envelope is gen-ui's to read: a replace restores it first, and that refuses one gen-ui would not admit.
+    const unknown = JSON.stringify({ ...record, components: [{ id: 'root', component: 'Unknown' }] });
+    put('record', unknown);
+    expect(store.widgets(WRITER.id)).toHaveLength(1);
+    // A thread still lists it, without a surface, and the refusal is reported.
+    const refused: string[] = [];
+    expect(widgetView(store.widgets(WRITER.id)[0]!, code => refused.push(code))).toMatchObject({ key: 'w1', rev: 1, surface: null });
+    expect(refused).toHaveLength(1);
+    expect(() => writeRenderedWidget(store, turn('t1'), progress(2, 'w1'))).toThrow('Stored widget w1 no longer restores');
+    expect(stored().record).toBe(unknown);
   });
 
   it.each([
@@ -971,6 +996,7 @@ describe('the widget store', () => {
     const script = `const { writeSync } = await import('node:fs');
       const { DatabaseSync } = await import('node:sqlite');
       const { HostStore } = await import(process.argv[1]);
+      const { writeRenderedWidget } = await import(process.argv[5]);
       const { prepare } = DatabaseSync.prototype;
       const write = process.argv[3];
       if (write) DatabaseSync.prototype.prepare = function (sql) {
@@ -986,15 +1012,16 @@ describe('the widget store', () => {
       };
       const store = HostStore.open(process.argv[2]);
       const activeTurn = () => ({ id: 't1', botId: 'writer', source: 'user', threadId: process.argv[4] });
-      store.writeWidget({ component: 'progress', props: { label: '', value: 1 } }, { activeTurn, inputRoot: () => undefined });
+      writeRenderedWidget(store, { activeTurn, inputRoot: () => undefined }, { component: 'progress', props: { label: 'Backfill', value: 1 } });
       process.exit(write ? 1 : 0);`;
     const seen = execFileSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', script,
-      pathToFileURL(path.resolve('src/host/store/store.ts')).href, path.join(root, 'store.sqlite'), write, mainThreadId(WRITER.id)], { encoding: 'utf8' });
+      pathToFileURL(path.resolve('src/host/store/store.ts')).href, path.join(root, 'store.sqlite'), write, mainThreadId(WRITER.id),
+      pathToFileURL(path.resolve('src/host/widgets/service.ts')).href], { encoding: 'utf8' });
     expect(seen).toBe(expected ? JSON.stringify(expected) : '');
     // A stop before the commit keeps neither write.
     const store = open(), kept = expected ? 0 : 1;
-    expect(store.widgets(WRITER.id).map(({ item }) => item.id)).toEqual(kept ? ['w1'] : []);
-    expect(store.writeWidget(progress(1), turn('t2'))).toEqual({ ok: true, value: { id: `w${kept + 1}`, rev: 1 } });
+    expect(store.widgets(WRITER.id).map(({ id }) => id)).toEqual(kept ? ['w1'] : []);
+    expect(writeRenderedWidget(store, turn('t2'), progress(1))).toEqual({ ok: true, value: { id: `w${kept + 1}`, rev: 1 } });
   });
 });
 

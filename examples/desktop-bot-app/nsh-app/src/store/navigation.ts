@@ -1,7 +1,7 @@
 import { batch, signal, untracked } from "nsh";
 import type { ConversationItem, ThreadView } from "../../../src/host/conversation/view.ts";
 import type { BotProfile } from "../../../src/host/store/types.ts";
-import type { PanelTab } from "../features/conversation/widgets/catalog.ts";
+import type { PanelTab } from "../features/conversation/genui/surface.ts";
 
 export type InspectorTab = "threads" | "library" | "preview" | "settings" | "memory";
 /** What the right panel's memory tab shows (owner 2026-12-08, board P-EditBotMemory): `MEMORY.md`, the notes, or one note. */
@@ -58,8 +58,8 @@ export type DetailItem = Extract<ConversationItem, { kind: "widget" | "report" }
 
 /**
  * The detail panel of a widget or a report (#2702 D11, ADR-056 D8): which item (its transcript key, `w<n>` or `r<n>`)
- * and tab, the selected panel of each `tabs` node of a report by its element id,
- * and the way back to the opener (Expand, Open report). It closes through `open`, so its `Sheet` leaves with its
+ * and tab, and the way back to the opener (Expand, Open report). A report's filters and tabs are gen-ui reader state. It
+ * closes through `open`, so its `Sheet` leaves with its
  * opener still mounted; the transcript forgets it when the item leaves or the transcript unmounts.
  */
 export interface WidgetDetail {
@@ -68,9 +68,6 @@ export interface WidgetDetail {
   readonly threadId: string;
   readonly itemKey: string;
   readonly tab: PanelTab;
-  readonly reportTabs: Readonly<Record<string, string>>;
-  /** The value of each report filter, by filter id; absent: its `defaultValue` (ADR-056 D16). */
-  readonly reportFilters: Readonly<Record<string, string>>;
   readonly open: boolean;
   readonly restoreFocus: () => void;
 }
@@ -545,7 +542,7 @@ export function openWidgetDetail(botId: string, threadId: string, itemKey: strin
   const docs = untracked(docTabsSignal);
   const kept = docs.find((doc) => sameDoc(doc, { botId, itemKey }));
   const doc: DocTab = kept === undefined
-    ? { botId, threadId, itemKey, tab, reportTabs: {}, reportFilters: {}, restoreFocus }
+    ? { botId, threadId, itemKey, tab, restoreFocus }
     : { ...kept, tab, restoreFocus };
   batch(() => {
     docTabsSignal.set(kept === undefined ? [...docs, doc].slice(-DOC_TABS_MAX) : docs.map((each) => (each === kept ? doc : each)));
@@ -662,15 +659,6 @@ export function setWidgetDetailTab(tab: PanelTab): void {
   updateShownDoc((current) => ({ ...current, tab }));
 }
 
-/** Selects the panel `panelId` of the report's `tabs` node `tabsId`. */
-export function setReportTab(tabsId: string, panelId: string): void {
-  updateShownDoc((current) => ({ ...current, reportTabs: { ...current.reportTabs, [tabsId]: panelId } }));
-}
-
-/** Sets the report filter `filterId` to `value`: the view shows what that value selects (ADR-056 D16). */
-export function setReportFilter(filterId: string, value: string): void {
-  updateShownDoc((current) => ({ ...current, reportFilters: { ...current.reportFilters, [filterId]: value } }));
-}
 
 /** The panel's Close button and the `Sheet`'s dismissal: closes the shown document (`closeDocTab`). */
 export function closeWidgetDetail(): void {

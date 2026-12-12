@@ -4,9 +4,9 @@
  * without pulling Node Host code into hardened QuickJS bundles.
  */
 import type { BridgeMethods } from '../../bridge/protocol.ts';
-import type { ReportEnvelope } from '@byok-sdk/protocol/report-layout';
 import type { BoardView } from '../conversation/types.ts';
 import type { ConversationItem, ThreadView } from '../conversation/view.ts';
+import type { ReportSurfaceRead, WidgetViewItem } from '../genui/wire.ts';
 import type { PhoneRemoteMethod, RemoteCallResult } from './remote-bridge.ts';
 
 export { BRIDGE_VERSION, type BridgeErrorCode, type HostState } from '../../bridge/protocol.ts';
@@ -20,20 +20,11 @@ export {
   type RemoteSetupHint,
 } from './remote-bridge.ts';
 
-// A report's title and subjects are on its board envelope. The phone can check
-// freshness and coverage without receiving layout bindings or pinned widget data.
-export interface PhoneReportRead {
-  readonly rev: number;
-  readonly summary: Pick<ReportEnvelope['summary'], 'blockCount' | 'readyBlockCount' | 'degradedBlockCount' | 'asOf'>;
-  readonly items: readonly { readonly ref: string }[];
-}
+// A report's title and subjects are on its board item. The phone checks freshness and coverage
+// without the renderer surface, which carries the pinned block data.
+export type PhoneReportRead = Pick<ReportSurfaceRead, 'rev' | 'summary' | 'items'>;
 
-type Widget = Extract<ConversationItem, { kind: 'widget' }>;
-type PhoneWidget = Pick<Widget, 'kind' | 'specVersion' | 'id' | 'key' | 'rev' | 'state' | 'folded' | 'acceptedActions'> & {
-  readonly component: string;
-  readonly page?: { readonly shown: number; readonly total: number };
-  readonly source?: { readonly label: string; readonly asOf: string };
-};
+type PhoneWidget = Pick<WidgetViewItem, 'kind' | 'key' | 'rev' | 'component' | 'folded' | 'acceptedActions'>;
 export type PhoneConversationItem = Exclude<ConversationItem, { kind: 'page' | 'widget' }> | PhoneWidget;
 export type PhoneThreadView = Omit<ThreadView, 'items' | 'artifacts'> & {
   readonly items: readonly PhoneConversationItem[];

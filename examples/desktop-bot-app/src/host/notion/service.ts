@@ -173,7 +173,7 @@ export class NotionService {
   async #artifact(ref: NotionArtifactRef) {
     if (ref.kind === 'report') {
       const report = this.options.store.report(ref.botId, ref.artifactKey);
-      if (report) return { ...reportMarkdown(report), rev: report.rev };
+      if (report) return { ...reportMarkdown(report), rev: report.record.rev };
     } else {
       const page = await this.options.readPage?.(ref.botId, ref.artifactKey);
       if (page) return page;

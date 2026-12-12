@@ -74,11 +74,11 @@ test('commits each validated market snapshot through render_widget using its ori
       }));
       expect(await response.json()).toMatchObject({ ok: true });
     }
-    expect(store.widgets(bot.id).map(({ item }) => item)).toMatchObject([
-      { component: 'price_trend', snapshot: { asOf: '2025-10-13' } },
-      { component: 'kpi_strip', snapshot: { asOf: '2026-12-11' } },
-      { component: 'price_chart', snapshot: { asOf: '2025-10-13' } },
-      { component: 'relative_trend', snapshot: { asOf: '2025-10-13' } },
+    expect(store.widgets(bot.id).map(({ component, record }) => ({ component, bindings: Object.values(record.bindings) }))).toMatchObject([
+      { component: 'price_trend', bindings: [{ snapshotRoot: { asOf: '2025-10-13' } }] },
+      { component: 'kpi_strip', bindings: [{ snapshotRoot: { asOf: '2026-12-11' } }] },
+      { component: 'price_chart', bindings: [{ snapshotRoot: { asOf: '2025-10-13' } }] },
+      { component: 'relative_trend', bindings: [{ snapshotRoot: { asOf: '2025-10-13' } }] },
     ]);
   } finally {
     await service.close();

@@ -733,7 +733,6 @@
   "report.loadFailed": "研報未能載入。",
   "report.loading": "正在載入研報…",
   "report.notice.notLoaded": "部分資料區塊未能載入。",
-  "report.notice.stale": "部分資料可能已過期。",
   "report.notice.upgradeRequired": "請更新應用程式以查看此研報。",
   "report.open": "開啟研報",
   "report.openNamed": "開啟研報：%{title}",

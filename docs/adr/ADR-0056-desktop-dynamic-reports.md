@@ -10,7 +10,7 @@ appliesTo:
 
 # ADR-056：桌面多块动态研报
 
-> **被 [ADR-068](./ADR-0068-gen-ui-a2ui.md) 部分取代**：D2、D14 被取代，D8 的渲染器换成 gen-ui（视觉不变量移入标准目录）；D3 随 ADR-068 O1 重定；D4、D5、D6、D11 保留为 Host 规则，单块重试仍走 `thread.retryReportBlock`；D15、D16 移入目录（D16 的穷举检查留作 Host 规则）；D12 的块注册表由 profile 声明取代。逐条处置见 ADR-068 §3。
+> **被 [ADR-068](./ADR-0068-gen-ui-a2ui.md) 部分取代**：D2、D14 被取代，D8 的渲染器换成 gen-ui（视觉不变量移入标准目录）；D3 随 ADR-068 O1 重定；D4、D5、D6、D11 保留为 Host 规则，单块重试仍走 `thread.retryReportBlock`；D15、D16 移入目录（D16 的穷举检查留作 Host 规则）；D12 已按 [#2975](https://github.com/Ancienttwo/byok-sdk/issues/2975) 修订为块注册表与存储出口两个扩展点，证据与文字检查移入 gen-ui 的 item 配置。逐条处置见 ADR-068 §3。
 
 > **来源与追踪**：[#2704](https://github.com/Ancienttwo/byok-sdk/issues/2704) 的 D13（多块研报，RFC v3），总 issue [#2694](https://github.com/Ancienttwo/byok-sdk/issues/2694)。AiphaBee 答复的摘要见 [#2704 评论](https://github.com/Ancienttwo/byok-sdk/issues/2704#issuecomment-7399539745)；AiphaBee 的执行版是 Ancienttwo/aiphabee#2448（`docs/plans/dynamic-report-genui.md`，`main @ 2075fd1`）。证据整理在 [研报调研记录](../researches/2026-12-04-d13-dynamic-reports-aiphabee.md)（下称「调研」）。
 > **承接**：[ADR-053](./ADR-0053-chat-dynamic-widgets.md)（widget 契约：`render_widget` host toolset、`snapshotRef`、`w<id>` 加 `rev`、固定高度、D6 上限、D8 安全、`upgrade_required`），[`nsh-app/src/ui/README.md`](../../examples/desktop-bot-app/nsh-app/src/ui/README.md)（shadcn/ui 单一组件与语义 token 规范，#2782 取代原 ADR-054），[ADR-052](./ADR-0052-desktop-native-ui-nsh-mixed.md) D2（能力集）与 D6（UI 层规范）。
@@ -33,7 +33,7 @@ L1 不替换今天存在的任何东西：公版没有多块研报，所以没�
 ### D1. 范围与角色
 
 - 公版（`examples/desktop-bot-app`）实现：消费 L1、`compose_report` 工具与 Host 校验、研报存储与投影、nsh-app 渲染、单块重试。
-- 公版把四件事做成扩展点（D12）：块注册表、数字白名单的证据来源、禁词表、研报的存储出口。定制版只替换这四处，不改 L1、校验顺序、渲染层或 bridge。
+- 公版把两件事做成扩展点（D12）：块注册表与研报的存储出口。数字白名单的证据与禁词由 gen-ui 的 item 配置决定（D12）。定制版只替换这些实现，不改 L1、校验顺序、渲染层或 bridge。
 - 公版不受 AiphaBee Phase 3 与 AiphaBee spec §9.15 #4 约束。这两条约束的是 AiphaBee 定制版接入扩展点的方式。公版代码、文案、测试与默认配置里不出现 AiphaBee、`BotConversationDO`、`turns.template` 或其配方名。
 - 版本门槛：`LOCAL_BOT_MIN_AGENT_BUILD` 只约束 AiphaBee 定制版。公版用自己的门槛：bridge 版本（D7）、Host store schema 版本，以及渲染层的 `upgrade_required`（D10）。
 - 与 AiphaBee D3 的关系：D3 已定为「基于公版定制」，所以扩展点是必需的。若 AiphaBee 以后改回两个独立宿主，公版不需要改：扩展点只是保持默认实现，没有任何默认实现依赖 AiphaBee。若 AiphaBee 定制版以后整体取代其 `apps/local-agent`，影响也只在定制版的扩展点实现里（它的存储出口写 `turns.template`，块用其设备模板的种类），公版不变。
@@ -114,7 +114,7 @@ L1 照 AiphaBee 执行版 §3.5（更正的补充节）定义块与重试，原�
   - 重试机制本身完整实现（`k8.retryReportBlock`，D7），供绑定可以重跑的注册表（例如定制版的配方）使用。
 - **Host 的重试流程**（`src/host/reports/service.ts` 的 `ReportService`）：
   1. 读已存研报，调 `canRetryReportBlock`。`block_ready` 返回当前 `rev`；其他拒绝按 D7 映射，不重跑。
-  2. 调注册表的 `rerun(block, "a<n+1>", { botId, turnId })`，这一步可以等待。
+  2. 调注册表的 `rerun(block, "a<n+1>", { botId, turnId })`，这一步可以等待。（已由 [ADR-068](./ADR-0068-gen-ui-a2ui.md) D5 修订：scope 还带上该块解析时固定的数据请求。）
   3. 在 store 事务内，对当时最新的已存研报调 `retryReportBlock(payload, blockId, attempt 或 null)`。接受后再用 L1 的 `reportEnvelopeFits` 按该研报的 `subjects` 检查新载荷的信封，放不下时按载荷超限拒绝（D7 的 `method_failed`）。都通过时写入新载荷，追加 `ready` 尝试的条目副本，`rev` 加 1。拒绝时什么都不写，研报保持原来的 `rev` 与载荷。
 - **研报 `rev`**：接受时为 1，每次被接受的重试加 1。单块重试下每块至多 4 次尝试、至多 8 块（D6），`rev` 自然有界；引入跨 Turn `patch_report` 后由 [ADR-062](./ADR-0062-report-patches.md) 统一增设 `WIDGET_LIMITS.revsPerReport = 100` 上限。
 - **配额**：重试是 Host 的动作，不是模型的工具调用，不经模型，不经 K8，不产生输入条目，不计入 ADR-053 的 `widgetsPerTurn`。被重试的块原先没有证据，叙述的白名单不可能依赖它，所以重试后不重做白名单检查。
@@ -150,7 +150,7 @@ L1 照 AiphaBee 执行版 §3.5（更正的补充节）定义块与重试，原�
 
 ### D6. 上限
 
-- 布局层上限一律用 L1 的 `REPORT_LIMITS`，公版不覆盖：`maxElements` 40、`maxDepth` 4、`maxBlocks` 8、`maxAttemptsPerBlock` 4、`maxSpecBytes` 16 KiB、`maxPayloadBytes` 64 KiB、`maxEnvelopeBytes` 2 KiB。L1 改值时随包更新，公版不改代码。
+- 布局层上限一律用 L1 的 `REPORT_LIMITS`，公版不覆盖：`maxElements` 40、`maxDepth` 4、`maxBlocks` 8、`maxAttemptsPerBlock` 4、`maxSpecBytes` 16 KiB、`maxPayloadBytes` 64 KiB。L1 改值时随包更新，公版不改代码。原来的信封上限 `maxEnvelopeBytes`（2 KiB）已随 [#2975](https://github.com/Ancienttwo/byok-sdk/issues/2975) 删除：摘要信封由 gen-ui 的 `summaryEnvelope` 生成，只含计数、rev、digest 与 `asOf`，不随模型文字变长。
 - `maxPayloadBytes` 只计 L1 载荷（布局与尝试记录）。AiphaBee 估计尝试记录最坏约 13 KiB，64 KiB 足够；不采用 AiphaBee 可选的 32 KiB。条目副本不计入，各自受 ADR-053 的 64 KiB 条目上限约束（最多 8 × 64 KiB），由 `k8.report` 按需读取。
 - Host 自己的配额：每 Turn 1 份研报（O9）。它是 `WIDGET_LIMITS.reportsPerTurn`，与 ADR-053 的 widget 配额在同一个上限模块 `src/widgets/limits.ts` 里。
 - 不变量：`REPORT_LIMITS.maxBlocks` 不大于 ADR-053 的 `widgetsPerTurn`（`examples/desktop-bot-app/src/widgets/limits.ts:8`），二者现在都是 8。(D) 下每个块消耗本 Turn 一个 widget 配额，块数大于配额的布局永远组不成。单块重试不计入 `widgetsPerTurn`（D4）。Host 切片加一个测试断言这条不变量；改动任何一边都要保持它，提高 widget 配额按 ADR-053 D6 处理。
@@ -230,22 +230,24 @@ L1 照 AiphaBee 执行版 §3.5（更正的补充节）定义块与重试，原�
 
 ### D12. 扩展点
 
-四个扩展点各是 Host 侧的一个接口加一个默认实现，组装在 `src/host/compose.ts`；定制版只替换实现，不改调用方。L1、校验顺序（D3）、渲染层与 bridge 不是扩展点。
+> **2026-12-12 修订（[#2975](https://github.com/Ancienttwo/byok-sdk/issues/2975)）**：原来的四个扩展点减为两个。数字白名单的证据来源与禁词表不再是 `ReportExtensions` 的成员，移入 gen-ui 的 item 配置（`src/host/genui/config.ts`），widget 卡片与研报共用同一套检查。
+
+两个扩展点各是 Host 侧的一个接口加一个默认实现，组装在 `src/host/compose.ts`；定制版只替换实现，不改调用方。L1、校验顺序（D3）、gen-ui 的 item 配置、渲染层与 bridge 不是扩展点。
 
 - 接口在 `src/host/reports/extensions.ts`，合起来是 `ReportExtensions`：
-  - `ReportBlockRegistry`：`kindClass`、`resolve`、`rerun`；
-  - `ReportEvidenceSource`：`evidence`、`subjects`；
-  - `ReportForbiddenTerms`：`forbiddenTerm`；
-  - `ReportOutlet`：`write`、`update`。
-- 默认实现在 `src/host/reports/defaults.ts`：`widgetBlockRegistry`、`snapshotEvidence`、`credentialTerms`、`hostStoreOutlet`，由 `defaultReportExtensions` 组合。
+  - `ReportBlockRegistry`：`kindClass`、`sourceOf`、`resolve`、`rerun`；
+  - `ReportOutlet`：`write`、`patch`、`update`。
+- 默认实现在 `src/host/reports/defaults.ts`：`widgetBlockRegistry`、`hostStoreOutlet`，由 `defaultReportExtensions` 组合。
 - 定制版传 `composeHost({ reportExtensions })`，它是一个工厂，接收已打开的 Host store。不传时用默认实现。
 
 | 扩展点 | 默认实现 | 接口要点 |
 |---|---|---|
-| 块注册表 | ADR-053 的 finance 目录，按本 Turn 的 `widgetId` 解析（D3、D4） | 把每个 `kind` 标为宿主绑定或模型填写，`compose_report` 只接受宿主绑定的种类（O11）；把块解析为已校验条目与第一次尝试；声明块能否重跑；能重跑时重跑原始 `binding`，不能时让重试得到 `binding_unavailable` |
-| 数字白名单证据 | 被引用块的快照数值（D3）与它们的标的代码（D5） | 实现 L1 的 `hooks.evidence(blockId)`：返回模型看过、且该块会显示的数值，没有时返回 null；并给出研报的标的代码（`subjects`），用作数字豁免与信封摘要 |
-| 禁词表 | 只拦截凭据形状的字符串（O2） | 实现 L1 的 `hooks.forbiddenTerm(text)`：返回命中的词或 null；命中一律报 `REPORT_SPEC_INVALID`（`rule: "forbidden_term"`） |
-| 存储出口 | Host store 的 `reports` 表（D5） | 在 D3 的事务里写入；重试时追加块的尝试；`k8.view`、`k8.report` 与重试只从 Host store 读 |
+| 块注册表 | ADR-053 的 finance 目录，按本 Turn 的 `widgetId` 解析（D3、D4） | 把每个 `kind` 标为宿主绑定或模型填写，`compose_report` 只接受宿主绑定的种类（O11）；把块解析为 fin-ui 组件、显示 props 与快照，gen-ui 的 resolver 绑定这份快照；`rerun` 重跑原始 `binding` 并返回 gen-ui 的 `RerunResult`，不能重跑时返回 `unavailable`，重试得到 `binding_unavailable` |
+| 存储出口 | Host store 的 `reports` 表（D5） | 在 D3 的事务里写入；`patch` 在同一事务里计入调用 Turn 的补丁配额；`update` 写入重试后的新 rev |
+
+证据与文字检查在 item 配置里：fin-ui 的 adapter 给出每个块显示的数值与单位，标的代码豁免只取自被绑定的快照，`checkText` 拦截凭据形状（O2，复用 `redactSecrets`）。定制版要换证据或词表，替换 item 配置里的 adapter 或 `checkText`；不能改成「全部放行」，理由见 §3。
+
+不变量：Host store 是研报的唯一来源。`spec` 列是布局的唯一权威；gen-ui record 的 surface 是 `spec` 的确定性翻译，加上 record 里的升级占位（schema-17 迁移时快照已不可读的块显示为 `UpgradeRequired`，对它的引用随之去掉；`withUpgradeMounts` 在每次翻译后放回）和 gen-ui 自己的状态（rev、读者状态、binding 与尝试）。写 surface 的只有四处：组成时的 `writeReport`、补丁的「spec patch → 重新翻译 → gen-ui edit」、只改 binding 状态的重试，以及 schema-18 迁移的一次性创建；没有代码直接改 surface。`k8.view`、`thread.report` 与重试只从 Host store 读。定制的出口要把研报发到别处时，先经默认出口写入 Host store，提交后再以研报 id 发布；跳过 Host store 的研报在转录、`thread.report` 与重试里都读不到。
 
 约束与理由见 §3。
 
@@ -314,10 +316,10 @@ AiphaBee D8（L1 由 byok-sdk 发布）已按 D2 落地；`REPORT_LIMITS` 已随
 
 | 约束 | 保护的不变量 | 下游怎么在约束内做同一件事 |
 |---|---|---|
-| L1 只在 `@byok-sdk/protocol/report-layout` 中有一份；公版与定制版都直接引用该子路径，不复制、不做再导出转接、不在 L1 加产品字段 | 所有宿主对同一份研报做同样的校验与渲染判断；schema 变化在一个提交里可见（api-surface golden 与 JSON Schema 黄金文件） | 需要新的节点或规则时向上游提出，随 L1 新版本发布；产品专属的东西放进四个扩展点 |
+| L1 只在 `@byok-sdk/protocol/report-layout` 中有一份；公版与定制版都直接引用该子路径，不复制、不做再导出转接、不在 L1 加产品字段 | 所有宿主对同一份研报做同样的校验与渲染判断；schema 变化在一个提交里可见（api-surface golden 与 JSON Schema 黄金文件） | 需要新的节点或规则时向上游提出，随 L1 新版本发布；产品专属的东西放进两个扩展点与 item 配置 |
 | 块注册表是唯一决定「一个块是什么、数据从哪来、是宿主绑定还是模型填写、能否重跑」的地方；只有宿主绑定的种类能做研报数据块，其数值必须来自宿主绑定的数据，不能来自模型参数 | 用户在研报里看到的数据块都能追溯到宿主绑定，模型写的内容总是带「AI 解读」外观 | 定制版注册自己的块种类（例如设备模板的配方），提供它的绑定、重跑与宿主绑定标记；模型填写数值的种类留在单独的 widget 卡片里，不做研报数据块 |
-| 数字白名单的证据只能是被引用块中、模型看过且该块会显示的数值；证据来源不能返回「全部放行」 | 叙述中的每个非豁免数字，用户都能在所引用的块里找到 | 定制版替换证据来源，返回其块数据（例如配方结果）中模型看过且显示的数值；需要比例或增长率时，由数据工具或配方把它作为数据给出，不由模型推算 |
-| 禁词表只决定词表，不改变命中后的处理（`REPORT_SPEC_INVALID`，`rule: "forbidden_term"`）；默认表中的凭据形状规则保留 | 模型不能借研报正文回显凭据（ADR-053 I1）；命中的处理在所有构建中一致 | 定制版替换为自己的业务词表（例如投资建议措辞），并在其中保留凭据形状规则 |
+| 数字白名单的证据只能是被引用块中、模型看过且该块会显示的数值；item 配置的 adapter 不能返回「全部放行」 | 叙述中的每个非豁免数字，用户都能在所引用的块里找到 | 定制版在 item 配置里换自己的 adapter，返回其块数据（例如配方结果）中模型看过且显示的数值；需要比例或增长率时，由数据工具或配方把它作为数据给出，不由模型推算 |
+| `checkText` 只决定词表，不改变命中后的处理（`REPORT_SPEC_INVALID`，`rule: "forbidden_term"`）；默认的凭据形状规则保留 | 模型不能借研报正文回显凭据（ADR-053 I1）；命中的处理在所有构建中一致 | 定制版在 item 配置里换成自己的 `checkText`（例如加投资建议措辞），并在其中保留凭据形状规则 |
 | 存储出口在 D3 的事务里写入；Host store 仍是桌面 transcript、`k8.report` 与重试读取的唯一来源；发布到别处的副本不读回 | 桌面上每份研报只有一个权威；重试与投影不依赖外部服务是否可用 | 定制版的出口先写默认的 Host store，再在提交后以研报 id 为幂等键发布到自己的后端（例如设备回复接口），重试后以同一 id 再发布 |
 | 研报只引用已提交的 widget 条目副本，不在 `render_widget` 上加新的拒绝 | ADR-053 v1 的契约不变；研报内容与叙述在接受后不随 `replaces` 漂移 | 需要更新数据时开新 Turn，重新渲染块并组成新研报 |
 | 「AI 解读」外观只经 `ai-narrative*` 语义 token | 换主题不需要改组件；定制版的外观与公版的隔离规则一致 | 定制版按 [`nsh-app/src/ui/README.md`](../../examples/desktop-bot-app/nsh-app/src/ui/README.md) 在 `nsh.json` `"theme"` 覆盖这三个 token |

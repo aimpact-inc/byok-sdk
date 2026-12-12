@@ -4,11 +4,13 @@ import type { SkillsLibraryView, ToolsetView } from "../../../../src/bridge/doma
 import type { BoardView, BotMemory } from "../../../../src/host/conversation/types.ts";
 import type { BotView, ConversationItem } from "../../../../src/host/conversation/view.ts";
 import type { DeviceView, RuntimeView } from "../../../../src/host/settings/types.ts";
-import { GOLDEN, LIVE_UPDATES } from "../../../../src/widgets/fixtures.ts";
+import { CHOICE, CLEAR_ALERTS, CONNECTION, MUTE_ALERTS, progress, REMOVE, widgetRow as fixtureRow } from "./genui/fixtures.ts";
 import { bridge, createBridge } from "../../bridge.ts";
 import { actOnItem } from "../../store.ts";
 import { TEXT_SAVE_DELAY_MS } from "./BotSettingsPane.tsx";
 import en from "../../../locales/en.json";
+import { translations } from "./genui/translations.ts";
+import { DARK_TOKENS, LIGHT_TOKENS } from "../../ui/resolved-tokens.fixture.ts";
 import { mainThread } from "../threads/testkit.ts";
 
 type Call = { method: string; params: any };
@@ -127,11 +129,10 @@ async function openConversation(modules: ReturnType<typeof conversationShell>, p
 const views = (calls: Call[]) => calls.filter((call) => call.method === "board.view");
 const memories = (calls: Call[]) => calls.filter((call) => call.method === "bot.memory");
 
-/** A golden widget item (ADR-053 D7.8) as the Host's transcript row. */
-function widgetRow(name: string): Extract<ConversationItem, { kind: "widget" }> {
-  const { item } = [...GOLDEN, ...LIVE_UPDATES].find((fixture) => fixture.name === name)!;
-  return { ...item, key: item.id, folded: false };
-}
+const WIDGETS = { w22: progress(1), "w22 rev 2": progress(2), w20: CHOICE, w19: CLEAR_ALERTS, w18: REMOVE, w17: CONNECTION, w23: MUTE_ALERTS } as const;
+
+/** A gen-ui widget fixture as the Host's transcript row. */
+const widgetRow = (name: keyof typeof WIDGETS): Extract<ConversationItem, { kind: "widget" }> => fixtureRow(WIDGETS[name]);
 
 describe("ConversationScreen (#2461 Slice 4)", () => {
   test("one board.view serves the Bot list, Settings and Pi keys: switching never reads it again", async () => {
@@ -301,8 +302,8 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     );
     await app.press("id:conv-bot-a");
     await app.waitFor("id:widget-w22");
+    await app.waitFor("text:35% done");
     expect(app.texts()).toContain("Backfilling five years of daily bars");
-    expect(app.texts()).toContain("35%");
     expect(app.shows("text:Done")).toBe(true);
   });
 
@@ -320,11 +321,11 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       }),
     );
     await app.press("id:conv-bot-a");
-    await app.waitFor("text:35%");
+    await app.waitFor("text:35% done");
     const card = app.layout("id:widget-w22");
     const next = app.layout("id:conv-row-e2");
-    await app.waitFor("text:60%", { timeout: 4000 });
-    expect(app.texts()).not.toContain("35%");
+    await app.waitFor("text:60% done", { timeout: 4000 });
+    expect(app.texts()).not.toContain("35% done");
     expect(card === null || next === null).toBe(false);
     expect(app.layout("id:widget-w22")?.height).toBe(card!.height);
     expect(app.layout("id:widget-w22")?.y).toBe(card!.y);
@@ -332,17 +333,11 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
   });
 
   describe("widget actions (ADR-053 D7.5)", () => {
-    const FREQUENCY = "role:combobox[How often should the report arrive?]";
+    const MONTHLY = "id:a2ui-w20-c1-option-monthly";
+    const SUBMIT = "id:a2ui-w20-c2-submit";
     const acts = (calls: Call[]) => calls.filter((call) => call.method === "thread.act");
 
-    async function choose(app: App, combobox: string, option: string): Promise<void> {
-      await app.press(combobox);
-      await app.waitFor(`role:option[${option}]`);
-      await app.press(`role:option[${option}]`);
-      await app.waitUntil(() => !app.shows("role:option"));
-    }
-
-    test("a choice sends through thread.act, keeps its selection and key after a transport failure, and clears on success", async () => {
+    test("a choice sends through thread.act, keeps its selection and key after a transport failure, and its notice clears on success", async () => {
       const calls: Call[] = [];
       let refused = false;
       const app = await openConversation(
@@ -360,39 +355,41 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
         ),
       );
       await app.press("id:conv-bot-a");
-      await app.waitFor("id:widget-w20");
-      await choose(app, FREQUENCY, "Monthly, first trading day");
-      await app.press("id:widget-w20-submit");
+      await app.waitFor(MONTHLY);
+      await app.press(MONTHLY);
+      expect(app.accessibility(MONTHLY)?.selected).toBe(true);
+      await app.press(SUBMIT);
       // The test transport replaces a thrown code, so the text is the generic refusal; the key stays for every such code.
       await app.waitUntil(() => app.texts().some((text) => text.startsWith("✕ ")));
-      expect(app.shows("text:Monthly, first trading day")).toBe(true);
-      expect(app.enabled("id:widget-w20-submit")).toBe(true);
+      expect(app.accessibility(MONTHLY)?.selected).toBe(true);
+      expect(app.enabled(SUBMIT)).toBe(true);
 
-      await app.press("id:widget-w20-submit");
-      await app.waitUntil(() => acts(calls).length === 2 && !app.shows("text:Monthly, first trading day"));
+      await app.press(SUBMIT);
+      await app.waitUntil(() => acts(calls).length === 2 && !app.texts().some((text) => text.startsWith("✕ ")));
       const [failed, retried] = acts(calls).map((call) => call.params);
       expect(failed).toEqual({ botId: "a", itemKey: "w20", action: "report.frequency", actionKey: failed.actionKey, values: { choice: "monthly" } });
       expect(typeof failed.actionKey === "string" && failed.actionKey.length > 0).toBe(true);
       expect(retried).toEqual(failed);
-      expect(app.enabled("id:widget-w20-submit")).toBe(false);
     });
 
-    test("confirm_action asks in the transcript's one alert dialog, which a new snapshot keeps open, and Confirm sends", async () => {
+    test("a destructive form submit asks in the transcript's one alert dialog, which a new snapshot keeps open, and Confirm sends", async () => {
       const calls: Call[] = [];
       // The snapshot with the new row is held until the dialog is open; the busy rereads before it change nothing.
       let released = false;
       const app = await openConversation(
         conversationShell(calls, (params) => {
-          const items: ConversationItem[] = [widgetRow("w18")];
+          const items: ConversationItem[] = [widgetRow("w19")];
           if (released) items.push({ kind: "reply", key: "e2", text: "Still here", at: 2, folded: false, forwardable: true });
           return snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items }, true);
         }),
       );
       await app.press("id:conv-bot-a");
-      await app.waitFor("id:widget-w18");
-      await app.press("id:widget-w18-submit");
+      await app.waitFor("id:a2ui-w19-c2-submit");
+      await app.press("id:a2ui-w19-c2-submit");
       await app.waitFor("id:widget-confirmation");
       expect(app.count("id:widget-confirmation")).toBe(1);
+      expect(app.shows("id:widget-confirmation >> text:Clear these alerts?")).toBe(true);
+      expect(app.shows("id:widget-confirmation-cancel >> text:Keep")).toBe(true);
       expect(app.shows("text:Still here")).toBe(false);
       released = true;
       await app.waitFor("text:Still here", { timeout: 4000 });
@@ -402,8 +399,67 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       await app.press("id:widget-confirmation-submit");
       await app.waitUntil(() => acts(calls).length === 1);
       const [sent] = acts(calls).map((call) => call.params);
+      expect(sent).toEqual({ botId: "a", itemKey: "w19", action: "alerts.clear", actionKey: sent.actionKey, values: { scope: "all" } });
+      expect(app.shows("id:widget-confirmation")).toBe(false);
+    });
+
+    test("a destructive action from the card's Confirm still asks in the app's dialog, which sends it", async () => {
+      const calls: Call[] = [];
+      const app = await openConversation(
+        conversationShell(calls, (params) =>
+          snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items: [widgetRow("w18")] }),
+        ),
+      );
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:a2ui-w18-c1-confirm");
+      await app.press("id:a2ui-w18-c1-confirm");
+      await app.waitFor("id:widget-confirmation");
+      expect(app.shows("id:widget-confirmation >> text:Remove HBLH?")).toBe(true);
+      expect(app.shows("id:widget-confirmation-cancel >> text:Keep")).toBe(true);
+      expect(acts(calls)).toEqual([]);
+
+      await app.press("id:widget-confirmation-submit");
+      await app.waitUntil(() => acts(calls).length === 1);
+      const [sent] = acts(calls).map((call) => call.params);
       expect(sent).toEqual({ botId: "a", itemKey: "w18", action: "watchlist.remove", actionKey: sent.actionKey, values: {} });
       expect(app.shows("id:widget-confirmation")).toBe(false);
+    });
+
+    test("a confirm_action whose model set no destructive or confirm still asks first, in the app's own words", async () => {
+      const calls: Call[] = [];
+      const app = await openConversation(
+        conversationShell(calls, (params) =>
+          snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items: [widgetRow("w23")] }),
+        ),
+      );
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:a2ui-w23-c1-confirm");
+      await app.press("id:a2ui-w23-c1-confirm");
+      await app.waitFor("id:widget-confirmation");
+      expect(app.shows(`id:widget-confirmation >> text:${translations.en["widget.confirm.title"]}`)).toBe(true);
+      expect(app.shows(`id:widget-confirmation >> text:${translations.en["widget.confirm.body"].replace("%{action}", "Mute alerts")}`)).toBe(true);
+      expect(app.shows("id:widget-confirmation-submit >> text:Mute alerts")).toBe(true);
+      expect([LIGHT_TOKENS.primary, DARK_TOKENS.primary]).toContain(app.viewStyle("id:widget-confirmation-submit")?.backgroundColor);
+      expect(acts(calls)).toEqual([]);
+
+      await app.press("id:widget-confirmation-submit");
+      await app.waitUntil(() => acts(calls).length === 1);
+      const [sent] = acts(calls).map((call) => call.params);
+      expect(sent).toEqual({ botId: "a", itemKey: "w23", action: "alerts.mute", actionKey: sent.actionKey, values: {} });
+    });
+
+    test("a widget whose stored record the Host could not restore shows that it can't be shown, and the rest of the thread stays", async () => {
+      const calls: Call[] = [];
+      const app = await openConversation(
+        conversationShell(calls, (params) =>
+          snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items: [{ ...widgetRow("w23"), surface: null }, widgetRow("w22")] }),
+        ),
+      );
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:widget-w23-unavailable");
+      expect(app.shows(`text:${translations.en["widget.unavailable"]}`)).toBe(true);
+      expect(app.shows("id:a2ui-w23-c1-confirm")).toBe(false);
+      await app.waitFor("id:widget-w22");
     });
 
     // The request outlives the Transcript in the store. Only the disposed Transcript's cleanup clears it: the same
@@ -412,24 +468,24 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       const calls: Call[] = [];
       const app = await openConversation(
         conversationShell(calls, (params) =>
-          snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items: [widgetRow("w18")] }),
+          snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items: [widgetRow("w19")] }),
         ),
       );
       await app.press("id:conv-bot-a");
-      await app.waitFor("id:widget-w18");
-      await app.press("id:widget-w18-submit");
+      await app.waitFor("id:a2ui-w19-c2-submit");
+      await app.press("id:a2ui-w19-c2-submit");
       await app.waitFor("id:widget-confirmation");
       // The application menu's shortcuts work while a dialog covers the sidebar: Settings… leaves, Find Bot returns.
       await app.keyboard.press("mod+,");
-      await app.waitUntil(() => !app.shows("id:widget-w18"));
+      await app.waitUntil(() => !app.shows("id:widget-w19"));
       await app.keyboard.press("mod+f");
-      await app.waitFor("id:widget-w18");
+      await app.waitFor("id:widget-w19");
       await app.wait(50);
       expect(app.shows("id:widget-confirmation")).toBe(false);
       expect(acts(calls)).toEqual([]);
     });
 
-    test("an accepted view locks the card at its spec defaults, also over the draft that a failed call kept", async () => {
+    test("an accepted view locks the card's submit and says it was submitted, also after a failed call", async () => {
       let accepted = false;
       const app = await openConversation(
         conversationShell(
@@ -445,17 +501,16 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
         ),
       );
       await app.press("id:conv-bot-a");
-      await app.waitFor("id:widget-w20");
-      await choose(app, FREQUENCY, "Monthly, first trading day");
-      await app.press("id:widget-w20-submit");
+      await app.waitFor(MONTHLY);
+      await app.press(MONTHLY);
+      await app.press(SUBMIT);
       await app.waitUntil(() => app.texts().some((text) => text.startsWith("✕ ")));
-      expect(app.shows("text:Monthly, first trading day")).toBe(true);
+      expect(app.enabled(SUBMIT)).toBe(true);
 
       accepted = true;
-      await app.waitUntil(() => app.texts().some((text) => text.startsWith("✓ ")), { timeout: 4000 });
-      expect(app.shows("text:Monthly, first trading day")).toBe(false);
-      expect(app.enabled(FREQUENCY)).toBe(false);
-      expect(app.enabled("id:widget-w20-submit")).toBe(false);
+      await app.waitUntil(() => !app.enabled(SUBMIT), { timeout: 4000 });
+      expect(app.texts().some((text) => text.startsWith("✓ "))).toBe(true);
+      expect(app.texts().some((text) => text.startsWith("✕ "))).toBe(false);
     });
 
     test("a kept key belongs to its action: another action of the item gets a new key, and a retry of the first reuses its own", async () => {

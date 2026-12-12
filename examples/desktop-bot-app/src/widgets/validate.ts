@@ -2,8 +2,8 @@ import { validateSnapshot as validateFinanceSnapshot } from '@aimpact-inc/fin-ui
 import type { ResultIssue } from '@byok-sdk/protocol';
 import type { z } from 'zod';
 import { WIDGET_LIMITS } from './limits.ts';
-import { isPlainObject, type Catalog, type FinanceModelArgs, type FinanceSnapshotMap, type ModelArgs, type WidgetItemId } from './spec.ts';
-import type { HostItem, WidgetErrorCode, WidgetFailure, WidgetOutcome } from './types.ts';
+import { isPlainObject, type Catalog, type FinanceModelArgs, type FinanceSnapshotMap, type ModelArgs } from './spec.ts';
+import type { WidgetErrorCode, WidgetFailure, WidgetOutcome } from './types.ts';
 
 /**
  * The single validation of a `render_widget` call (ADR-053 D3, D5 rule 4, D6). Both steps are pure. Finding the
@@ -135,7 +135,11 @@ function select(document: unknown, pointer: string): unknown {
   return node;
 }
 
-function validateSnapshot(args: FinanceModelArgs, payload: unknown): WidgetOutcome<FinanceSnapshotMap[FinanceModelArgs['component']]> {
+/**
+ * The snapshot a finance call binds: the value `snapshotRef.pointer` selects in the tool result, checked against the
+ * component's fin-ui schema and its props, as a copy that shares no object with the result.
+ */
+export function validateSnapshot(args: FinanceModelArgs, payload: unknown): WidgetOutcome<FinanceSnapshotMap[FinanceModelArgs['component']]> {
   const base = args.snapshotRef.pointer ?? '';
   if (!isPointer(base)) {
     // The text is not echoed: a malformed pointer is not a valid issue pointer.
@@ -164,50 +168,4 @@ function validateSnapshot(args: FinanceModelArgs, payload: unknown): WidgetOutco
   }
   // fin-ui's validator returns the input itself; the Host keeps its own copy.
   return { ok: true, value: structuredClone(parsed.value) };
-}
-
-type Presentation = Pick<HostItem, 'state'> & { page?: { shown: number; total: number } };
-
-/** The state of a validated item (D7.2). Only gaps in plotted data degrade the item. */
-function present({ component, props, snapshot }: HostItem): Presentation {
-  const emptyIf = (rows: readonly unknown[]): Presentation => ({ state: rows.length === 0 ? 'empty' : 'ready' });
-  switch (component) {
-    case 'table': {
-      const shown = props.rows.length;
-      return props.total !== undefined && props.total > shown ? { state: 'partial', page: { shown, total: props.total } } : emptyIf(props.rows);
-    }
-    case 'list': return emptyIf(props.items);
-    case 'shareholding': return emptyIf(snapshot.holders);
-    case 'event_timeline': return emptyIf(snapshot.events);
-    case 'change_list': return emptyIf(snapshot.items);
-    case 'price_trend': {
-      const hasGap = snapshot.bars.some(({ open, high, low, volume }) => open === null || high === null || low === null || volume === null);
-      return { state: hasGap ? 'degraded' : 'ready' };
-    }
-    case 'relative_trend': return { state: snapshot.series.some(series => series.values.includes(null)) ? 'degraded' : 'ready' };
-    case 'financial_trend':
-      return { state: snapshot.periods.some(period => period.revenue === null || period.parentNetIncome === null) ? 'degraded' : 'ready' };
-    default: return { state: 'ready' };
-  }
-}
-
-/**
- * Builds the item for validated arguments under the id and rev that the Host assigned. `payload` is the canonical
- * result of the call that `snapshotRef` names; a base widget has none.
- */
-export function buildWidgetItem(args: ModelArgs, identity: { id: WidgetItemId; rev: number }, payload?: unknown): WidgetOutcome<HostItem> {
-  let snapshot: FinanceSnapshotMap[FinanceModelArgs['component']] | null = null;
-  let source: { label: string; asOf: string } | undefined;
-  if ('snapshotRef' in args) {
-    const validated = validateSnapshot(args, payload);
-    if (!validated.ok) return validated;
-    snapshot = validated.value;
-    source = { label: `${args.snapshotRef.server} · ${args.snapshotRef.tool}`, asOf: snapshot.asOf };
-  }
-  // The copy shares no object with the tool result or the arguments. It is what the cap measures and the caller gets.
-  const content = structuredClone({
-    kind: 'widget', specVersion: 1, id: identity.id, rev: identity.rev, component: args.component, props: args.props, snapshot,
-  }) as HostItem;
-  const item = { ...content, ...present(content), ...(source ? { source } : {}) } as HostItem;
-  return exceeds(item, WIDGET_LIMITS.itemBytes) ? tooLarge('resolved item', WIDGET_LIMITS.itemBytes) : { ok: true, value: item };
 }

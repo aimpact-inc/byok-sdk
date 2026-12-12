@@ -2,7 +2,7 @@ import { describe, expect, open, test } from "nsh/test";
 import type { CliConnectorView } from "../../../../src/bridge/domains/cli-connectors.ts";
 import type { MicrosoftView } from "../../../../src/bridge/domains/microsoft.ts";
 import type { NotionView } from "../../../../src/bridge/domains/notion.ts";
-import { READY } from "../conversation/reports/fixtures.ts";
+import { READY } from "../conversation/genui/fixtures.ts";
 
 type Call = { method: string; params: any };
 

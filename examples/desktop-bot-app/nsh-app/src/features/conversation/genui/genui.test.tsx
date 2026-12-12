@@ -1,0 +1,266 @@
+import { describe, expect, open, test, type App } from "nsh/test";
+import type { FinanceItem } from "fin-ui";
+import { escapeHtml, markdownHtml, PRINT_SCRIPT, PRINT_SCRIPT_HASH, reportCsv, reportHeader, reportPrintHtml } from "./export.ts";
+import { dataBlocks } from "./data.ts";
+import { READY, TEXT, readOf } from "./fixtures.ts";
+import { contentOf } from "./surface.ts";
+
+type Call = { readonly method: string; readonly params: Readonly<Record<string, unknown>> };
+
+function shell(calls: Call[]) {
+  return {
+    "byok-nsh-adapter": {
+      "ByokShell.call": (method: string, params: Readonly<Record<string, unknown>>) => {
+        calls.push({ method, params });
+        if (method === "thread.report") return readOf(String(params.itemKey));
+        if (method === "thread.retryReportBlock") return { rev: 2 };
+        if (method === "shell.saveFile") return { path: `/Users/reader/Downloads/${String(params.name)}` };
+        if (method === "shell.print") return { path: `/Users/reader/print/${String(params.name)}` };
+        if (method === "thread.act") return { turnId: "t1" };
+        return null;
+      },
+    },
+  };
+}
+
+async function launch(options: { width?: number; calls?: Call[]; locale?: string; clock?: {} } = {}): Promise<App> {
+  return open("./genui.fixture.tsx", {
+    platform: "macos",
+    width: options.width ?? 1200,
+    height: 900,
+    locale: options.locale ?? "en-US",
+    modules: shell(options.calls ?? []),
+    ...(options.clock === undefined ? {} : { clock: options.clock }),
+  });
+}
+
+const content = contentOf(READY.read.surface)!;
+const html = (selection: Readonly<Record<string, string>>, chartSvg?: (item: FinanceItem) => string) =>
+  reportPrintHtml(reportHeader(content), content, selection, { locale: "en", ...(chartSvg === undefined ? {} : { chartSvg }) });
+
+describe("the report summary card (ADR-056 D8)", () => {
+  test("it shows the title, kind and subjects, counts in symbols and words, and the report's Data as of, and no narrative", async () => {
+    const app = await launch();
+    await app.press("id:show-report");
+    await app.waitFor("id:report-r1");
+    expect(app.shows(`id:report-r1 >> text:${TEXT.title}`)).toBe(true);
+    expect(app.shows("id:report-r1 >> text:Report · HBLH")).toBe(true);
+    expect(app.shows("id:report-r1-body >> text:▤ 3 blocks · ✓ 3 ready")).toBe(true);
+    expect(app.accessibility("id:report-r1-counts")?.label).toBe("3 blocks, 3 ready");
+    expect(app.accessibility("id:report-r1-as-of")?.name).toBe(`Data as of ${READY.item.envelope!.asOf}`);
+    expect(app.accessibility("id:report-r1-notice")?.name ?? "").toBe("");
+    expect(app.shows(`text:${TEXT.reading}`)).toBe(false);
+    expect(app.count("id:report-r1 >> role:image")).toBe(0);
+    expect(app.shows("role:button[Open report Harbourline results review]")).toBe(true);
+  });
+});
+
+describe("Data and CSV (ADR-056 D17)", () => {
+  test("every block is in the Data view and the CSV, also one a filter or a tab hides, with numbers kept and formulas guarded", () => {
+    const blocks = dataBlocks(content, "en");
+    // `statement` shows only for the full year and `notes` is on the second tab: both are in.
+    expect(blocks.map((block) => block.componentId)).toEqual(["compare", "statement", "notes"]);
+    const csv = reportCsv(TEXT.title, blocks);
+    expect(csv.startsWith(`﻿${TEXT.title}\r\n`)).toBe(true);
+    expect(csv.endsWith("\r\n")).toBe(true);
+    // A verified figure is its unscaled number, whatever text the table shows.
+    const figures = blocks.flatMap((block) => ("tables" in block ? block.tables : [])).flatMap((table) => table.rows.flat()).filter((cell) => cell.value !== undefined);
+    expect(figures.length > 0).toBe(true);
+    for (const cell of figures) expect(csv.split(/[,\r\n]/)).toContain(String(cell.value));
+    // Text that a spreadsheet would run starts with an apostrophe, and stays one quoted field.
+    expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"")"`);
+    expect(/(^|[,"])=HYPERLINK/m.test(csv)).toBe(false);
+  });
+});
+
+describe("Print (ADR-056 D18)", () => {
+  test("print follows the reader's filter, names it, and prints every tab under its title", () => {
+    const full = html({ period: "fy" });
+    expect(full).toContain("<strong>Report filters</strong> Period: Full year");
+    expect(full).toContain("<h3>Summary</h3>");
+    expect(full).toContain("<h3>Notes</h3>");
+    expect(full).not.toContain(TEXT.interim);
+    const interim = html({ period: "interim" });
+    expect(interim).toContain("<strong>Report filters</strong> Period: Interim");
+    expect(interim).toContain(TEXT.interim);
+    // The statement block is hidden under the interim filter: one finance block is left.
+    expect(full.match(/<div class="block"><h4>/g)!.length - interim.match(/<div class="block"><h4>/g)!.length).toBe(1);
+  });
+
+  test("a chart that fails to draw leaves its Data tables on paper", () => {
+    const drawn = html({ period: "fy" }, () => "<svg role=\"img\"></svg>");
+    const failed = html({ period: "fy" }, () => {
+      throw new Error("chart failed");
+    });
+    expect(drawn).toContain('<div class="chart"><svg role="img"></svg></div>');
+    expect(failed).not.toContain('<div class="chart">');
+    expect(failed.match(/<table>/g)!.length).toBe(drawn.match(/<table>/g)!.length);
+  });
+
+  test("the page loads nothing and runs only its print script, whose policy hash is the script's", async () => {
+    const page = html({ period: "fy" });
+    expect(page).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; script-src '${PRINT_SCRIPT_HASH}'"`);
+    expect(page.match(/<script>/g)!.length).toBe(1);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PRINT_SCRIPT));
+    expect(PRINT_SCRIPT_HASH).toBe(`sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}`);
+  });
+
+  test("Print in the panel prints at the filter the reader chose", async () => {
+    const calls: Call[] = [];
+    const app = await launch({ calls });
+    await app.press("id:show-report");
+    await app.press("id:report-r1-open");
+    await app.waitFor("id:inspector >> id:widget-inspector-details");
+    await app.press("id:a2ui-r1-T1-option-interim");
+    await app.press("id:report-print");
+    await app.waitFor("id:report-print-status");
+    const printed = calls.find((call) => call.method === "shell.print")!;
+    expect(printed.params.name).toBe(`${TEXT.title}.html`);
+    expect(String(printed.params.html)).toContain("<strong>Report filters</strong> Period: Interim");
+    expect(String(printed.params.html)).toContain(TEXT.interim);
+  });
+});
+
+describe("model text and links (ADR-053 D8)", () => {
+  test("Markdown on paper keeps no HTML, images or links", () => {
+    expect(escapeHtml(`<b a="x">&'`)).toBe("&lt;b a=&quot;x&quot;&gt;&amp;&#39;");
+    expect(markdownHtml("<script>alert(1)</script>")).toBe("<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>");
+    expect(markdownHtml("See [the filing](https://example.com) and ![chart](https://example.com/c.png).")).toBe("<p>See the filing and chart.</p>");
+  });
+
+  test("a link outside the allow-list is refused, and Markdown on screen opens nothing", async () => {
+    const app = await launch();
+    await app.press("id:show-links");
+    await app.waitFor("id:a2ui-w40-c1-link");
+    await app.press("id:a2ui-w40-c1-link");
+    // gen-ui's model text has no links: the Markdown link stays literal text, with nothing to press.
+    const literal = "text:See [the filing](https://evil.example/filing) for details.";
+    expect(app.shows(literal)).toBe(true);
+    await expect(app.press(literal)).rejects.toThrow(/no pressable view matches/);
+    expect(app.shows("role:link[the filing]")).toBe(false);
+    expect(app.openedUrls()).toEqual([]);
+  });
+});
+
+describe("a chart that fails on screen (ADR-053 D7.8)", () => {
+  test("a fin-ui chart that throws while it draws shows its Data table in its place", async () => {
+    const app = await launch();
+    await app.press("id:show-failing chart");
+    await app.waitFor("id:a2ui-w2-f1-fallback");
+    expect(app.shows("id:a2ui-w2-f1-fallback >> text:✕ This block could not be drawn.")).toBe(true);
+    expect(app.count("id:a2ui-w2-f1-fallback >> role:table")).toBeGreaterThan(0);
+    expect(app.shows("id:a2ui-w2-f1-fallback >> text:Revenue")).toBe(true);
+  });
+});
+
+describe("a failed block (ADR-056 D4)", () => {
+  test("Retry asks the Host to run the block again by its component id", async () => {
+    const calls: Call[] = [];
+    const app = await launch({ calls });
+    await app.press("id:show-failed");
+    await app.press("id:report-r2-open");
+    await app.waitFor("id:block-failed-statement");
+    await app.press("id:block-failed-statement >> role:button");
+    await app.waitUntil(() => calls.some((call) => call.method === "thread.retryReportBlock"));
+    expect(calls.find((call) => call.method === "thread.retryReportBlock")!.params).toEqual({ botId: "fixture", itemKey: "r2", componentId: "statement" });
+  });
+});
+
+describe("the detail panel (#2702 D11)", () => {
+  test("at 1100 pt Expand opens the inspector, and Close gives the focus back to Expand", async () => {
+    const app = await launch({ width: 1100 });
+    await app.press("id:show-connection");
+    await app.press("id:widget-w17-expand");
+    await app.waitFor("id:inspector >> role:table[Data connection]");
+    expect(app.shows("id:widget-sheet-details")).toBe(false);
+    await app.press("id:widget-inspector-close");
+    await app.waitFor("id:inspector", { state: "gone" });
+    await app.keyboard.press("enter");
+    await app.waitFor("id:inspector >> role:table[Data connection]");
+  });
+
+  test("at 1099 pt Expand opens a Sheet, and Escape gives the focus back to Expand", async () => {
+    const app = await launch({ width: 1099 });
+    await app.press("id:show-connection");
+    await app.press("id:widget-w17-expand");
+    await app.waitFor("id:widget-sheet-details >> role:table[Data connection]");
+    expect(app.shows("id:inspector")).toBe(false);
+    await app.keyboard.press("escape");
+    await app.waitFor("id:widget-sheet-details", { state: "gone" });
+    await app.keyboard.press("enter");
+    await app.waitFor("id:widget-sheet-details >> role:table[Data connection]");
+  });
+});
+
+describe("a real NSH List (ADR-053 D2)", () => {
+  test("a new rev keeps each card's height and the next row's Y, and keeps a reader's tab while the rev still has it", async () => {
+    const app = await launch();
+    await app.press("id:show-list");
+    await app.waitFor("text:35% done");
+    await app.press("id:a2ui-w30-c5-tab-1");
+    await app.waitFor("text:Detail text, rev 1");
+    const progress = app.layout("id:widget-w22");
+    const tabs = app.layout("id:widget-w30");
+    const next = app.layout("id:rev-next");
+    await app.press("id:rev-2");
+    await app.waitFor("text:60% done");
+    // The reader's tab is still one of rev 2's tabs, so it stays.
+    await app.waitFor("text:Detail text, rev 2");
+    expect(app.accessibility("id:a2ui-w30-c5-tab-1")?.selected).toBe(true);
+    expect(app.layout("id:widget-w22")?.height).toBe(progress!.height);
+    expect(app.layout("id:widget-w30")?.height).toBe(tabs!.height);
+    expect(app.layout("id:rev-next")?.y).toBe(next!.y);
+    // Rev 3 has one tab: the reader's choice is gone, and the first tab shows.
+    await app.press("id:rev-3");
+    await app.waitFor("text:Overview text, rev 3");
+    expect(app.layout("id:widget-w30")?.height).toBe(tabs!.height);
+    expect(app.layout("id:rev-next")?.y).toBe(next!.y);
+  });
+});
+
+describe("a choice in a recycled List row", () => {
+  // gen-ui keeps a surface's `/ui` with the reader state of its item and rev, so the row's next mount reads it back.
+  test("a choice in progress survives its row scrolling out of the List and back", async () => {
+    const MONTHLY = "id:a2ui-w20-c1-option-monthly";
+    // A scroll moves 10 pt per display frame; on the real clock each frame waits for wall time, and the macOS runner
+    // took 28-33 s for these two scrolls. The manual clock advances frames without waiting.
+    const app = await launch({ clock: {} });
+    await app.press("id:show-choice list");
+    await app.waitFor(MONTHLY);
+    await app.press(MONTHLY);
+    expect(app.accessibility(MONTHLY)?.selected).toBe(true);
+    await app.scroll("id:choice-list", 4000);
+    // The row is gone, not only scrolled away: the List let go of it.
+    await app.waitFor("text:unmounted 1");
+    await app.scroll("id:choice-list", -4000);
+    await app.waitFor(MONTHLY);
+    expect(app.accessibility(MONTHLY)?.selected).toBe(true);
+  });
+});
+
+describe("keyboard and screen reader, in three languages", () => {
+  for (const [locale, expand, data] of [
+    ["en-US", "Expand Data connection", "Data"],
+    ["zh-Hans-CN", "展开Data connection", "数据"],
+    ["zh-Hant-TW", "展開Data connection", "資料"],
+  ] as const) {
+    test(`${locale}: the keyboard opens a widget's panel, every control is named, and Escape returns the focus`, async () => {
+      const app = await launch({ width: 1024, locale });
+      await app.press("id:show-connection");
+      const button = app.accessibility("id:widget-w17-expand");
+      expect(button?.role).toBe("button");
+      expect(button?.name).toBe(expand);
+      // A press gives no control the focus: Shift-Tab reaches the window's last stop, Expand.
+      await app.keyboard.press("shift+tab");
+      await app.keyboard.press("enter");
+      await app.waitFor("id:widget-sheet-details >> role:table");
+      const table = app.accessibility("id:widget-sheet-details >> role:table");
+      expect(table?.name).toBe("Data connection");
+      expect(app.accessibility("id:widget-sheet-details >> role:tab")?.name).toBe(data);
+      await app.keyboard.press("escape");
+      await app.waitFor("id:widget-sheet-details", { state: "gone" });
+      await app.keyboard.press("enter");
+      await app.waitFor("id:widget-sheet-details >> role:table");
+    });
+  }
+});

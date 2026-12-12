@@ -139,7 +139,7 @@ export function createReportAutoSave(options: ReportAutoSaveOptions): ReportAuto
         format: 'markdown',
         title,
         content: markdown,
-        rev: report.rev,
+        rev: report.record.rev,
       });
       changed();
     },

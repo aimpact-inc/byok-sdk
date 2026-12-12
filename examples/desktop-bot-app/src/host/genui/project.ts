@@ -1,0 +1,56 @@
+import { HostSurfaceItem } from '@aimpact-inc/gen-ui-host';
+import type { ReportRecord, WidgetRecord } from '../store/types.ts';
+import { itemConfig, snapshotSubjectCodes } from './config.ts';
+import { RENDERER_CATALOG_IDS, type ReportHeader, type ReportSurfaceRead, type ReportViewItem, type WidgetViewItem } from './wire.ts';
+
+const RENDERER = new Set<string>(RENDERER_CATALOG_IDS);
+
+/** A read needs no binding: every bound block of a stored record keeps its pinned snapshot. */
+const reader = (itemId: string, presentation: 'card' | 'report') => itemConfig(itemId, presentation, () => ({ ok: false, reason: 'unresolved' }));
+
+/**
+ * A stored widget as the renderer reads it. A record that no longer restores is a store defect: it is shown without a
+ * surface, so the rest of the conversation still is; `onRefused` reports it.
+ */
+export function widgetView(widget: WidgetRecord, onRefused: (code: string) => void): Omit<WidgetViewItem, 'folded'> {
+  const restored = HostSurfaceItem.restore(reader(widget.id, 'card'), widget.record);
+  if (!restored.ok) onRefused(restored.errors[0]?.code ?? 'rejected');
+  return {
+    kind: 'widget', key: widget.id, rev: widget.record.rev, component: widget.component,
+    surface: restored.ok ? restored.item.readForRenderer(RENDERER) : null, actions: widget.actions,
+    ...(widget.acceptedActions.length === 0 ? {} : { acceptedActions: widget.acceptedActions }),
+  };
+}
+
+/** The one derivation of a report's header, for the thread view and the model's `read_report` list. */
+export function reportHeader(report: ReportRecord): ReportHeader {
+  const root = report.spec.elements.find(element => element.id === report.spec.root);
+  if (root?.type !== 'report_root') throw new Error(`Stored report ${report.id} has no report_root`);
+  const subjects = new Set(Object.values(report.record.bindings).flatMap(binding => snapshotSubjectCodes(binding.componentType, binding.snapshotRoot)));
+  return { title: root.props.title, layout: root.props.layout, subjects: [...subjects].slice(0, 8) };
+}
+
+/** The one derivation of `thread.report`'s answer from a stored report and its restored item. */
+export function reportRead(report: ReportRecord, item: HostSurfaceItem): ReportSurfaceRead {
+  const { blockCount, readyBlockCount, degradedBlockCount, asOf } = item.summaryEnvelope();
+  const names = [...new Set(Object.values(report.record.hostBoundByComponentId).map(bound => bound.bindingName))].sort();
+  const items = names.flatMap(name => {
+    const latest = report.record.bindings[name]?.attempts.at(-1);
+    return latest?.status === 'ready' && latest.digest !== undefined ? [{ ref: `${name}@${latest.digest}` }] : [];
+  });
+  return {
+    rev: report.record.rev, surface: item.readForRenderer(RENDERER), spec: report.spec,
+    summary: { blockCount, readyBlockCount, degradedBlockCount, asOf }, items,
+  };
+}
+
+/**
+ * A stored report as a thread lists it: its header and summary envelope. A record that no longer restores is shown
+ * without an envelope, so the rest of the conversation still is; `onRefused` reports it.
+ */
+export function reportView(report: ReportRecord, onRefused: (code: string) => void): Omit<ReportViewItem, 'folded'> {
+  const header = reportHeader(report);
+  const restored = HostSurfaceItem.restore(reader(report.id, 'report'), report.record);
+  if (!restored.ok) onRefused(restored.errors[0]?.code ?? 'rejected');
+  return { kind: 'report', key: report.id, rev: report.record.rev, ...header, envelope: restored.ok ? restored.item.summaryEnvelope() : null };
+}

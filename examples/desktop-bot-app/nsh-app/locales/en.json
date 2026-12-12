@@ -733,7 +733,6 @@
   "report.loadFailed": "The report could not be loaded.",
   "report.loading": "Loading report…",
   "report.notice.notLoaded": "Some blocks could not be loaded.",
-  "report.notice.stale": "Some data may be out of date.",
   "report.notice.upgradeRequired": "Update the app to see this report.",
   "report.open": "Open report",
   "report.openNamed": "Open report %{title}",

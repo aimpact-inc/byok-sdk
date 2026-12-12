@@ -194,7 +194,7 @@ ADR-056 交付了多块动态研报 v1（`dynamic_report.v1`），在 `main` 上
 | L1 | `REPORT_LIMITS.maxSpecBytes` | `16 * 1024`（16 KiB） | **复用** | `validateReportLayout` 对补丁后 `candidateSpec` 直接复检（`packages/protocol/src/report-layout.ts:248`） |
 | L1 | `REPORT_LIMITS.maxElements` / `maxDepth` / `maxBlocks` / `maxAttemptsPerBlock` | `40` / `4` / `8` / `4` | **复用** | 全部由 `validateReportLayout` 与保留块记录直接维持；`maxBlocks <= widgetsPerTurn`（`8 <= 8`，ADR-056 D6）不变量不变——单次补丁 Turn 内新渲染的块仍消耗本 Turn 的 `widgetsPerTurn = 8`，保留块不重复消耗 |
 | L1 | `REPORT_LIMITS.maxPayloadBytes` | `64 * 1024`（64 KiB） | **复用** | `patchReportPayload` 对补丁后 `ReportPayload` 复检（同 `composeReportPayload` `:409`、`retryReportBlock` `:451`）；最坏情况 `spec` 16 KiB + 8 块 × 4 次尝试，超限以 `REPORT_PAYLOAD_LIMIT` 拒绝 |
-| L1 | `REPORT_LIMITS.maxEnvelopeBytes` | `2 * 1024`（2 KiB） | **复用** | 写入前同步调用 `reportEnvelopeFits(nextPayload, nextSubjects)`（`packages/protocol/src/report-layout.ts:509-511`）；补丁拉长 `title`、扩增 `subjects` 或加入 `staleDatasets` 致信封超 2 KiB 时以 `REPORT_PAYLOAD_LIMIT` 拒绝，保证 `board.view` 读时 `buildReportEnvelope` 永不失败 |
+| L1 | `REPORT_LIMITS.maxEnvelopeBytes` | — | **已删除**（[#2975](https://github.com/Ancienttwo/byok-sdk/issues/2975)） | 摘要信封改由 gen-ui 的 `summaryEnvelope` 生成，只含计数、rev、digest 与 `asOf`，补丁改标题或块都不会让它变长，所以不再检查信封大小；标题与标的代码由 Host 从 `spec` 与绑定快照读出，放在视图条目上 |
 | Host | `WIDGET_LIMITS.reportPatchesPerTurn` | `4` | **新增** | 允许单 Turn 内做少量分步迭代，同时防止失控模型在单个 Turn 刷爆修订号；被拒绝的调用不扣配额，超限报 `REPORT_TURN_LIMIT`（`reason: "report-patches-per-turn"`）。与 `reportsPerTurn = 1` 独立计数 |
 | Host | `WIDGET_LIMITS.revsPerReport` | `100` | **新增** | 平行于 `WIDGET_LIMITS.revsPerWidget = 100`（`examples/desktop-bot-app/src/widgets/limits.ts:11`），约束 `patch_report` 写入上限，超限报 `REPORT_TURN_LIMIT`（`reason: "revs-per-report"`）；不约束 D4 单块重试 |
 | Host | `WIDGET_LIMITS.itemBytes` / `issues` | `64 KiB` / `20` | **复用** | 固定副本仍受单条目 64 KiB 与总块数 8 约束（≤ 8 × 64 KiB，删块即裁除副本）；`schema` 拒绝最多回 20 条 `issues` 并置 `truncated`（`examples/desktop-bot-app/src/host/reports/service.ts:79-83`） |
@@ -374,7 +374,7 @@ Host 在 `reports` 表中**只保存最新物化修订**（原地原子更新 `r
   - 经 `add /elements/-` 新建条件元素时，应将 `visibleWhen` 直接内联写在新元素对象里（仅占 1 条 op），而非追加后再发一条 `add /elements/<newIdx>/visibleWhen`（尽管按 RFC 6902 §3 顺序执行后者也合法）。
   - 因 `validateReportLayout` 在最后一条 op 之后一次性执行，单次补丁允许合法跨越中间态：同补丁新增 `filter_bar` + 挂载 + 给既有元素加 `visibleWhen`、同补丁替换 `/elements/<bar>/props/filters` + 更新受影响元素的 `visibleWhen`、或同补丁清完所有 `visibleWhen` + 拆除 `filter_bar` 均可原子提交。
 - **单补丁上限、配额与跨补丁拆分**：
-  - 全部既有上限维持不变：`REPORT_LIMITS.maxOpsPerPatch = 16`、`maxPatchBytes = 16 KiB`、`maxSpecBytes = 16 KiB`、`maxPayloadBytes = 64 KiB`、`maxEnvelopeBytes = 2 KiB`、`maxFilters = 3`、`maxFilterOptions = 8`；Host 侧 `WIDGET_LIMITS.reportPatchesPerTurn = 4`、`revsPerReport = 100`。每条 `/elements/<idx>/visibleWhen` 计 1 条 op。
+  - 全部既有上限维持不变：`REPORT_LIMITS.maxOpsPerPatch = 16`、`maxPatchBytes = 16 KiB`、`maxSpecBytes = 16 KiB`、`maxPayloadBytes = 64 KiB`、`maxFilters = 3`（`maxEnvelopeBytes` 已随 [#2975](https://github.com/Ancienttwo/byok-sdk/issues/2975) 删除）、`maxFilterOptions = 8`；Host 侧 `WIDGET_LIMITS.reportPatchesPerTurn = 4`、`revsPerReport = 100`。每条 `/elements/<idx>/visibleWhen` 计 1 条 op。
   - 当一次编辑需要为超过 14 个既有元素增删 `visibleWhen`（例如在最多 40 个元素的研报上整批启停筛选）时，无需放宽 `maxOpsPerPatch = 16`，在现有上限内有两种确定做法：
     1. **优先按容器挂载**：`visibleReportElements` 要求父元素与自身同时可见，给 `section`/`grid`/`tabs` 设置 1 条 `visibleWhen` 即可控制其整棵子树，无需逐叶节点设置。
     2. **拆分为同 Turn 内连续的 2–3 个合法补丁**（每次基于返回的最新 `rev` 递增 `baseRev`，在 `reportPatchesPerTurn = 4` 内）：

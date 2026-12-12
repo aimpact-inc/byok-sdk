@@ -25,7 +25,8 @@ import type { ProductToolsetPolicy } from './permissions/product-toolsets.ts';
 import type { ToolDecisionStore } from './permissions/tool-rules.ts';
 import { createRulesDomain } from './rules/domain.ts';
 import { StandingRulesService } from './rules/service.ts';
-import { HostStore } from './store/store.ts';
+import { HostStore, hostStoreRefusal, StoreFormatError } from './store/store.ts';
+import { HostStoreRefusedError } from './precheck.ts';
 import { createGoogleDomain } from './google/domain.ts';
 import type { GoogleConnection } from './google/service.ts';
 import { createMicrosoftDomain } from './microsoft/domain.ts';
@@ -189,7 +190,16 @@ export async function composeDomains(
   notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected'>,
   createConnectors: (store: HostStore) => OAuthConnectors,
 ): Promise<ComposedDomains> {
-  const store = HostStore.open(path.join(host.hostStorageRoot, 'host', 'store.sqlite'));
+  const storeFile = path.join(host.hostStorageRoot, 'host', 'store.sqlite');
+  let store: HostStore;
+  try {
+    store = HostStore.open(storeFile);
+  } catch (error) {
+    // The precheck dry-runs a migration's rows only; the copy, checkpoint and swap can still refuse here. The store is
+    // then still schema 17, so the Host stops with the refusal rather than crashing the composition.
+    if (error instanceof StoreFormatError) throw new HostStoreRefusedError(hostStoreRefusal(path.resolve(storeFile), error));
+    throw error;
+  }
   const opened: { close?(): Promise<void> }[] = [{ close: async () => store.close() }];
   let autoSave: ReportAutoSave | undefined;
   try {

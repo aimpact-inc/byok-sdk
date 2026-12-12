@@ -658,7 +658,7 @@ fn real_host_old_store_stops_once_with_store_refused_while_transient_exit_restar
             other => panic!("expected Stopped(storeRefused=true), got {other:?}"),
         };
         assert!(
-            reason.contains("host-store") && reason.contains("reads only schema"),
+            reason.contains("host-store") && reason.contains("(host_store_schema_unsupported)"),
             "stopped reason must name host-store schema refusal, got {reason:?}"
         );
         for state in &history {

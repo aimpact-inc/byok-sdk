@@ -234,7 +234,7 @@ takes the root's `uiFont` for the selected language (`font-ui-hans` / `font-ui-h
 
 ## 12. Motion Inventory — Conversation Widget Cards (#2555)
 
-Written before `src/features/conversation/widgets/` implementation. It covers the read-only cards (S1) and the `choice`, `form` and `confirm_action` cards (S2); the polish of #2702 (owner decisions D11 and D12 on #2694) was written here before its code. Every state change accounts for tool, tokens, and reduced motion.
+Written before the widget renderer, which now draws through gen-ui NSH in `src/features/conversation/genui/`. It covers the read-only cards (S1) and the `choice`, `form` and `confirm_action` cards (S2); the polish of #2702 (owner decisions D11 and D12 on #2694) was written here before its code. Every state change accounts for tool, tokens, and reduced motion.
 
 - **Card anatomy**: a `Card` (`rounded-xl`, `border`): a two-line header (title, then code and as-of), a body of one fixed height per component, a notice line that keeps its height when it is blank, and a footer under a `border` hairline (`Separator tone="subtle"`). The footer holds only Expand, at its end: no tool or source name (owner 2026-12-11). Every card, `upgrade_required` included, has Expand.
 - **Detail panel**: one header row (title and as-of line, then Close at its end in the inspector), the Chart / Data tabs (`Chart` only for a finance widget), and the content. No Technical details and no kind label: ids, revs, component ids and spec versions show nowhere (owner 2026-12-11). It opens in the inspector column when the window is at least `1100` pt wide (`store.ts` `widgetDetail()`, whose `itemKey` names a widget `w<n>` or a report `r<n>` (§22); the inspector shows it in a document tab of its own (§23); it opens a closed inspector, and closing the last document returns the inspector to the tab it showed before, or closes it again), and in a right `Sheet` when the window is narrower. Closing either gives the focus back to the card's Expand button (`RestoreFocus`). An inspector command that replaces the panel in the inspector column (`mod+alt+1..3`, `mod+alt+i`, Hide Inspector) unmounts the control that had the focus, so while the focus is inside the panel (the pane's `onFocusIn` / `onFocusOut`) it moves the focus through the same close as Close (`store.ts` `endWidgetDetail()`): a tab switch (`mod+alt+1..3`) gives it to the newly selected tab in the inspector's tab list, as a tab list does (ARIA tabs pattern; the tab claims it once it mounts, `claimInspectorTabFocus`), and closing the inspector (`mod+alt+i`, Hide Inspector) gives it back to the card's Expand button. Pressed with the focus elsewhere (the message field, the Bot list), the command leaves the focus where it is.
@@ -310,7 +310,7 @@ Edit Bot opens the Bot's settings as a closable right-panel tab (layout and save
 
 ## 15. Motion Inventory — Onboarding, Toolsets, Skills, Price Convention & Finance Views
 
-Covers post-Slice-5 screens and panels across `src/features/onboarding/OnboardingScreen.tsx`, `src/features/settings/McpPanel.tsx`, `src/features/conversation/BotToolsPanel.tsx`, `src/features/settings/SkillsSettings.tsx`, `src/features/settings/SkillsPanel.tsx`, `src/features/conversation/BotSkillsPicker.tsx`, `src/features/settings/PriceConventionSetting.tsx`, and `src/features/conversation/finance/{FinanceBody.tsx,charts.tsx,cards.tsx}`:
+Covers post-Slice-5 screens and panels across `src/features/onboarding/OnboardingScreen.tsx`, `src/features/settings/McpPanel.tsx`, `src/features/conversation/BotToolsPanel.tsx`, `src/features/settings/SkillsSettings.tsx`, `src/features/settings/SkillsPanel.tsx`, `src/features/conversation/BotSkillsPicker.tsx`, `src/features/settings/PriceConventionSetting.tsx`, and the fin-ui catalog that `src/features/conversation/genui/renderer.tsx` registers:
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
@@ -320,7 +320,7 @@ Covers post-Slice-5 screens and panels across `src/features/onboarding/Onboardin
 | Settings › Tools import banner (`ImportFromAgents.tsx`, #2896) | Shows only when `tools.scan` finds importable tools: one line with the count and up to three names, `settings-tools-import-view` (outline) toggles `settings-tools-import-list` (one `Row` per found tool that is not added: name, "From Claude/Codex · reason", an Import button only when importable), and `settings-tools-import-all` (primary) shows a `Spinner` while importing; the outcome line and `settings-tools-import-error` mount via instant `<If>` | No animation; the spinner stops under `motion-reduce:` |
 | Bot Tools & Skills checklists in the Bot sheet (`BotToolsPanel.tsx`, `BotSkillsPicker.tsx`) | See §14 | See §14 |
 | Settings › Price Convention (`PriceConventionSetting.tsx`) | `Select` (`testID="settings-price-convention"`) uses `motion.color` on trigger/items and `motion.popup` + `popupStarting` / `popupEnding` (`duration-150` fade/scale) on the popup; disables while `saving()` or while `priceConventionPreference() === undefined && !props.loadFailed`; load/save errors mount in-flow `role="alert"` text | `motion-reduce:transition-none` opens/closes the popup at once; preference updates in place with no added motion |
-| Finance widget cards, charts & sparklines (`finance/FinanceBody.tsx`, `charts.tsx`, `cards.tsx`) | All 11 components draw statically inside `WidgetShell`'s `<Scroll>` body using fixed heights (`FINANCE_BODY_HEIGHTS`: `h-36`..`h-72`) keyed by `${item.id}:${item.rev}`, redrawing in place without height shift or enter animation; `<Plot>` charts (`charts.tsx`) pass `interactive={false}`; `Sparkline` (`cards.tsx`) draws static lines on `<Canvas>` (`token("chart-1")`); `EventTimelineCard` `finance-more` (`Button` `variant="ghost" size="sm"`) opens `WidgetPanel` (`Sheet`) on `"data"`, `LinkRow` uses `LinkText` (`hover:opacity-80`), and `DeltaText` / `PriceTrendChart` `Rule`s pair `priceClass(...)` with explicit signs/symbols | Identical static plot/canvas rendering; `finance-more`, `LinkText`, and `WidgetPanel` `Sheet` follow their `src/ui/` reduced-motion behavior |
+| Widget cards, finance charts & detail panel (`genui/WidgetCard.tsx`, `renderer.tsx`, `Details.tsx`, `DataView.tsx`, `ReportCard.tsx`) | gen-ui `GenUiItem` draws each widget surface (standard catalog and fin-ui catalog) inside the card's `<Scroll>` body, whose height is fixed per body component (`STANDARD_HEIGHTS` / `FINANCE_HEIGHTS` in `bodyHeight`), so a new rev redraws in place with no height shift or enter animation; the surface remounts only when the language or price convention changes; the notice line (`widget-<key>-notice`, `h-4`, polite live region) swaps its text with no motion, and an accepted action disables the card's Form submit and Confirm buttons; a fin-ui component that throws while drawing shows `DataView` tables in its place (`renderer.tsx` `ErrorBoundary`); `widget-<key>-expand` (`Button` `variant="ghost" size="sm"`) opens the detail panel, in the inspector at 1100 pt and wider, else `WidgetDetailSheet` (`Sheet`), and `ReportCard` opens a report's panel the same way | Surfaces and fallbacks draw statically in both modes; Expand, the panel `Tabs`, and the `Sheet` follow their `src/ui/` reduced-motion behavior |
 | Drag / swipe / throw | None in these screens or panels (wide tables/bodies use standard `Scroll` containers only) | N/A |
 
 ---
@@ -728,8 +728,8 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
 
 ## 22. Motion Inventory — Dynamic report summary card and full view (#2704, ADR-056 D8)
 
-Written before `src/features/conversation/reports/` and `src/components/ai-narrative.tsx`. A report is one transcript row
-(`kind: 'report'`, key `r<n>`) that carries only its envelope; the full view reads the payload with `thread.report`. The
+Written before the report renderer (now gen-ui NSH in `src/features/conversation/genui/`) and `src/components/ai-narrative.tsx`. A report is one transcript row
+(`kind: 'report'`, key `r<n>`) that carries only its summary envelope; the full view reads the surface with `thread.report`. The
 widget cards that the report cites stay in the transcript above it (ADR-056 O5). Every state change accounts for tool,
 tokens, and reduced motion.
 
@@ -765,8 +765,8 @@ tokens, and reduced motion.
   its children in `columns` columns while its measured width holds two of `240` pt, else one (the inspector at its first `360` pt
   and the `Sheet`'s `w-80` are always one); `tabs` / `tab_panel` are `ui/Tabs` with the widget `tabs` look and keys, the
   selected panel kept in the store with the detail (it survives the move between inspector and `Sheet`); `narrative`
-  and `callout` are `AiNarrative`; `data_block` is the block's title, its body drawn by the widget body dispatch
-  (`FinanceBody`, `WidgetBody`) with no Expand footer, as tall as its content (the view scrolls, so a block never
+  and `callout` are `AiNarrative`; `data_block` is the block's title, its body drawn by the gen-ui catalog renderer
+  (`genui/renderer.tsx`, the same one a widget card uses) with no Expand footer, as tall as its content (the view scrolls, so a block never
   clips; only a chat card keeps the fixed body height of ADR-053 D2), `"compact"` with `layout: "compact"`, and, under
   it, the block's source and its own `Data as of`.
 - **`AiNarrative`** (`src/ui`): `bg-ai-narrative` with a `border-l-2 border-ai-narrative-rule` rule and no radius (a

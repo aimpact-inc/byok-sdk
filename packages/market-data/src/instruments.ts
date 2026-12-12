@@ -74,6 +74,10 @@ const BENCHMARKS = new Map([
   benchmark(hkInstrument('HSCEI', true), '恒生中国企业指数', '恒生中國企業指數', '恒生国企指数', '恒生國企指數', '国企指数', '國企指數', 'hkHSCEI'),
 ].map(entry => [entry.instrument.instrumentId, entry]));
 
+export function benchmarkName(instrumentId: string): string | undefined {
+  return BENCHMARKS.get(instrumentId)?.name;
+}
+
 export const lookupKey = (value: string) => value.replace(/\s+/gu, '').toUpperCase();
 export function benchmarkCandidates(query: string) {
   return [...BENCHMARKS.values()]

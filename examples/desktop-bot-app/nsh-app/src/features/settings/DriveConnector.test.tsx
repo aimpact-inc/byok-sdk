@@ -2,8 +2,8 @@ import { signal } from "nsh";
 import { describe, expect, open, test } from "nsh/test";
 import type { DriveView } from "../../../../src/bridge/domains/drive.ts";
 import type { GoogleView } from "../../../../src/bridge/domains/google.ts";
-import { autoSaveReports } from "../conversation/reports/drive.ts";
-import { READY } from "../conversation/reports/fixtures.ts";
+import { READY } from "../conversation/genui/fixtures.ts";
+import { autoSaveReports } from "../conversation/genui/reports.ts";
 
 type Call = { method: string; params: any };
 
@@ -136,7 +136,7 @@ describe("Settings › Connections › Google Drive (ADR-0075)", () => {
     const save = calls.find((call) => call.method === "drive.save")!;
     expect(calls.find((call) => call.method === "thread.report")!.params).toEqual({ botId: BOT.id, itemKey: "r1" });
     expect(save.params.botId).toBe(BOT.id);
-    expect(save.params.target).toMatchObject({ kind: "report_pdf", key: "r1", rev: READY.read!.rev, title: "Harbourline results review" });
+    expect(save.params.target).toMatchObject({ kind: "report_pdf", key: "r1", rev: READY.read.rev, title: "Harbourline results review" });
     expect(save.params.target.html).toContain("Harbourline results review");
   });
 
@@ -152,7 +152,7 @@ describe("Settings › Connections › Google Drive (ADR-0075)", () => {
         tick: () => tick(),
         connected: () => connected(),
         pending: async () => [...pending],
-        saveReport: async (_botId, key) => {
+        saveReport: async (_botId: string, key: string) => {
           saved.push(key);
           if (key === "r1") {
             resolve();

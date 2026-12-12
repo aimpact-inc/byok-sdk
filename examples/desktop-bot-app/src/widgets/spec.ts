@@ -79,11 +79,11 @@ const linkValue = z.strictObject({ label, url: z.string().max(L.urlChars) });
 
 const common = {
   title: label.optional(),
-  code: label.optional(),
   size: z.enum(['sm', 'md', 'lg']).optional(),
   layout: z.enum(['compact', 'full']).optional(),
 };
-const baseCommon = { ...common, asOf: isoDate.optional() };
+/** A base widget draws in a gen-ui `Card`: a title, and `code` and `asOf` as its caption; it has no size or layout. */
+const baseCommon = { title: label.optional(), code: label.optional(), asOf: isoDate.optional() };
 
 // Base catalog (D7.3)
 
@@ -124,32 +124,18 @@ const choice = z.strictObject({
   prompt: label,
   mode: z.enum(['single', 'multi']),
   options: z.array(z.strictObject({ id: identifier, label })).min(1).max(L.options),
-  min: z.int().min(1).optional(),
-  max: z.int().optional(),
   submit: actionSpec,
-}).superRefine((props, ctx) => {
-  unique(ctx, props.options.map(option => option.id), index => ['options', index, 'id']);
-  if (props.mode === 'single') {
-    for (const key of ['min', 'max'] as const) if (props[key] !== undefined) rule(ctx, [key], 'multi-only', 'Only a multi choice takes min and max');
-    return;
-  }
-  const max = props.max ?? props.options.length;
-  if (max > props.options.length) rule(ctx, ['max'], 'maximum', 'max must be at most the number of options');
-  if ((props.min ?? 1) > max) rule(ctx, [props.min === undefined ? 'max' : 'min'], 'range', 'min must be at most max');
-});
+}).superRefine((props, ctx) => unique(ctx, props.options.map(option => option.id), index => ['options', index, 'id']));
 
-/** Preset options only: a model-defined form takes no typed input (D8, I1). */
-const formField = z.discriminatedUnion('type', [
-  z.strictObject({
-    id: identifier,
-    type: z.literal('select'),
-    label,
-    options: z.array(z.strictObject({ value: identifier, label })).min(1).max(L.options),
-    required: z.boolean().optional(),
-    default: identifier.optional(),
-  }),
-  z.strictObject({ id: identifier, type: z.literal('toggle'), label, default: z.boolean().optional() }),
-]);
+/** Preset options only: a model-defined form takes no typed input (D8, I1). A yes/no question is a two-option select. */
+const formField = z.strictObject({
+  id: identifier,
+  type: z.literal('select'),
+  label,
+  options: z.array(z.strictObject({ value: identifier, label })).min(1).max(L.options),
+  required: z.boolean().optional(),
+  default: identifier.optional(),
+});
 
 const form = z.strictObject({
   ...baseCommon,
@@ -158,7 +144,6 @@ const form = z.strictObject({
 }).superRefine((props, ctx) => {
   unique(ctx, props.fields.map(field => field.id), index => ['fields', index, 'id']);
   props.fields.forEach((field, index) => {
-    if (field.type !== 'select') return;
     unique(ctx, field.options.map(option => option.value), option => ['fields', index, 'options', option, 'value']);
     if (field.default !== undefined && !field.options.some(option => option.value === field.default)) {
       rule(ctx, ['fields', index, 'default'], 'enum', 'The default must be the value of an option');
@@ -170,7 +155,7 @@ const BLOCK_PROPS = {
   text: z.strictObject({ ...baseCommon, markdown: z.string().max(L.markdownChars) }),
   key_value: z.strictObject({
     ...baseCommon,
-    rows: z.array(z.strictObject({ label, value: z.union([cell, z.number()]), variant: variant.optional() })).min(1).max(L.keyValueRows),
+    rows: z.array(z.strictObject({ label, value: z.union([cell, z.number()]) })).min(1).max(L.keyValueRows),
   }),
   table,
   list: z.strictObject({
@@ -181,7 +166,7 @@ const BLOCK_PROPS = {
   }),
   badge: z.strictObject({ ...baseCommon, items: z.array(z.strictObject({ label, variant })).min(1).max(L.badges) }),
   status: z.strictObject({ ...baseCommon, label, detail: cell.optional(), variant }),
-  progress: z.strictObject({ ...baseCommon, label, value: z.number().min(0).max(100).optional(), detail: cell.optional() }),
+  progress: z.strictObject({ ...baseCommon, label, value: z.number().min(0).max(100), detail: cell.optional() }),
   metric_tiles: z.strictObject({
     ...baseCommon,
     tiles: z.array(z.strictObject({
@@ -235,9 +220,12 @@ export const BASE_PROPS = {
  */
 const F = FIN_UI_LIMITS;
 
-/** No number, no `asOf` and no `metrics`: a finance widget's figures and their date come only from its snapshot. */
+/**
+ * No number, no `asOf`, no `metrics` and no code: a finance widget's figures, their date and the security they are about
+ * (`subject`) come only from its snapshot (ADR-068 D3.5).
+ */
 const financeCommon = z.strictObject(common).describe(
-  'Display options only (optional title, code, size, layout); no asOf, no metrics, and no figures.',
+  'Display options only (optional title, size, layout); no asOf, no code, no metrics, and no figures.',
 );
 
 export const FINANCE_PROPS = {
@@ -320,7 +308,7 @@ function catalogOf<Args extends ModelArgs>(components: readonly Component[]): Ca
       ...envelope,
       replaces: envelope.replaces.describe('The id of an existing widget of the same component to update in place.'),
       component: z.enum(components.map(({ name }) => name)),
-      props: z.union(propsBranches).describe(`The props of the chosen component; each schema is titled with its components.${finance.length === 0 ? '' : ` Snapshot-bound components (those taking snapshotRef) have no asOf and no figures: their date and figures come from the snapshot. Only metric_compare takes props.metrics (${F.COMPARE_METRICS_MIN} to ${F.COMPARE_METRICS_MAX} unique metric id strings from the snapshot); price_trend also takes optional overlay and indicator; all other snapshotRef components take only optional title, code, size, layout (never metrics or asOf).`}`),
+      props: z.union(propsBranches).describe(`The props of the chosen component; each schema is titled with its components.${finance.length === 0 ? '' : ` Snapshot-bound components (those taking snapshotRef) have no asOf and no figures: their date and figures come from the snapshot. Only metric_compare takes props.metrics (${F.COMPARE_METRICS_MIN} to ${F.COMPARE_METRICS_MAX} unique metric id strings from the snapshot); price_trend also takes optional overlay and indicator; all other snapshotRef components take only optional title, size, layout (never code, metrics or asOf).`}`),
       ...(finance.length === 0 ? {} : {
         snapshotRef: snapshotRef.optional().describe(
           `Where the figures come from: the exact server, tool and input of a data tool call made earlier in this task, and an optional JSON Pointer into its result. Required for ${finance.join(', ')}; not allowed for any other component.`,

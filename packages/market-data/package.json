@@ -45,7 +45,7 @@
     "smoke:live": "bun scripts/smoke-live.ts"
   },
   "dependencies": {
-    "@aimpact-inc/fin-ui-spec": "0.2.1",
+    "@aimpact-inc/fin-ui-spec": "0.3.0",
     "stock-sdk": "2.5.0",
     "zod": "^4.6.6"
   }

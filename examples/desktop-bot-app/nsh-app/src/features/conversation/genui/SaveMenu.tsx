@@ -1,7 +1,7 @@
 import { signal } from "nsh";
 import type { DriveSaveTarget } from "../../../../../src/bridge/domains/drive.ts";
 import type { CliConnectorId } from "../../../../../src/bridge/domains/cli-connectors.ts";
-import type { ReportRead } from "../../../../../src/host/store/types.ts";
+import type { ReportSurfaceRead } from "../../../../../src/host/genui/wire.ts";
 import { reportMarkdown } from "../../../../../src/widgets/report-markdown.ts";
 import { t } from "../../../i18n.ts";
 import { openExternalUrlOnDomains } from "../../../links.ts";
@@ -53,7 +53,7 @@ export function SaveMenu(props: {
   testID: string;
   botId: string;
   itemKey: string;
-  read: ReportRead;
+  read: ReportSurfaceRead;
   tab: "report" | "data";
   target: () => DriveSaveTarget;
   onFailed: (failure: { service: SaveService; reason: string } | null) => void;
@@ -68,7 +68,7 @@ export function SaveMenu(props: {
     service: id,
     connected: () => cliConnectorConnected(id),
     current: () => atRev(cliCopies[id]() ?? undefined),
-    save: () => saveToCliConnector(id, props.botId, props.itemKey, rev(), reportMarkdown(props.read)),
+    save: () => saveToCliConnector(id, props.botId, props.itemKey, rev(), reportMarkdown({ spec: props.read.spec })),
   });
   const entries = (): readonly SaveEntry[] => [
     {

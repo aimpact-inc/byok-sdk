@@ -84,7 +84,7 @@ import {
 import { toBridgeCallError } from "./src/bridge.ts";
 import { cn, overlayOpen, setUiStrings, Spinner, Toaster, uiFont, type ToastData, type ToastNotify } from "./src/ui/index.ts";
 import { WindowTitleBar } from "./src/components/index.ts";
-import { autoSaveReports, DRIVE_AUTO_SAVE, ONEDRIVE_AUTO_SAVE } from "./src/features/conversation/reports/drive.ts";
+import { autoSaveReports, DRIVE_AUTO_SAVE, ONEDRIVE_AUTO_SAVE } from "./src/features/conversation/genui/reports.ts";
 
 function routeTitle(current: Route): string {
   if (current.mode === "settings") return t(`settings.page.${current.page}`);

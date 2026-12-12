@@ -10,7 +10,8 @@ import { connectTestMcp } from '../../src/test/mcp-gateway.test-support.ts';
 import { DesktopResultRuntime } from '../../src/test/result-runtime.test-support.ts';
 import { COMPOSE_REPORT_TOOL, PATCH_REPORT_TOOL, READ_REPORT_TOOL, RENDER_WIDGET_TOOL, WIDGET_TOOLSET_ID } from '../../src/host/widgets/protocol.ts';
 import { FULL_CATALOG } from '../../src/widgets/spec.ts';
-import { buildWidgetItem, validateWidgetArgs } from '../../src/widgets/validate.ts';
+import { validateSnapshot, validateWidgetArgs } from '../../src/widgets/validate.ts';
+import { admitWidget } from '../../src/host/widgets/service.ts';
 import { callFixtureTool, FIXTURE_CODES, FIXTURE_DATASET, FIXTURE_TOOLS, FIXTURE_TOOLSET_ID, SNAPSHOT_POINTER } from './fixture-data.ts';
 import {
   attachFixtureToolset, countPatchReportCalls, countReadReportCalls, ERROR_TEXT_MAX, fixtureMcpToolRules, mcpCalls, preflight, runScenario, runTurn,
@@ -55,8 +56,10 @@ describe('the fixture data', () => {
         const props = tool.component === 'metric_compare' ? { metrics: ['revenue', 'parent_net_income', 'gross_margin'] } : {};
         const args = validateWidgetArgs({ component: tool.component, props, snapshotRef: { server: FIXTURE_TOOLSET_ID, tool: tool.name, input, pointer: SNAPSHOT_POINTER } }, FULL_CATALOG);
         if (!args.ok) throw new Error(`${tool.name}: ${JSON.stringify(args.failure)}`);
-        const item = buildWidgetItem(args.value, { id: 'w1', rev: 1 }, result.structuredContent);
-        expect(item.ok, `${tool.name} ${JSON.stringify(input)}: ${item.ok ? '' : JSON.stringify(item.failure)}`).toBe(true);
+        if (!('snapshotRef' in args.value)) throw new Error(`${tool.name} renders no finance widget`);
+        const snapshot = validateSnapshot(args.value, result.structuredContent);
+        const admitted = snapshot.ok ? admitWidget(args.value, snapshot.value)('w1', undefined) : snapshot;
+        expect(admitted.ok, `${tool.name} ${JSON.stringify(input)}: ${admitted.ok ? '' : JSON.stringify(admitted.failure)}`).toBe(true);
       }
     }
     expect(callFixtureTool('get_shareholders', { code: 'NOPE' })).toMatchObject({ isError: true });
@@ -137,8 +140,8 @@ class ScriptedTurn {
 const SCRIPTS: ((turn: ScriptedTurn) => Promise<string>)[] = [
   async turn => {
     const code = { code: 'PRLR.FIX' };
-    // The envelope's subjects come from props.code; the trend leaves it out.
-    const summary = await turn.show('get_financial_summary', code, 'metric_compare', { ...code, metrics: ['revenue', 'revenue_growth_yoy', 'parent_net_income'] });
+    // The report's subjects come from the snapshots' `subject`.
+    const summary = await turn.show('get_financial_summary', code, 'metric_compare', { metrics: ['revenue', 'revenue_growth_yoy', 'parent_net_income'] });
     const trend = await turn.show('get_financial_trend', code, 'financial_trend');
     const blocks: [string, string, string][] = [['b_summary', 'metric_compare', summary], ['b_trend', 'financial_trend', trend]];
     // A number that no cited block shows, then the same report with the block's own figures.
@@ -157,7 +160,7 @@ const SCRIPTS: ((turn: ScriptedTurn) => Promise<string>)[] = [
     await turn.call(FIXTURE_TOOLSET_ID, 'get_price_history', code);
     await turn.render('get_price_history', code, 'price_chart', {}, '');
     const price = await turn.render('get_price_history', code, 'price_chart');
-    const holders = await turn.show('get_shareholders', code, 'shareholding', code);
+    const holders = await turn.show('get_shareholders', code, 'shareholding');
     const actions = await turn.show('get_corporate_actions', code, 'event_timeline');
     // Forbidden path, stale rev, then a new block referencing Turn 1's widget w1.
     await turn.patchReport(reportId, baseRev, [{ op: 'add', path: '/elements/2/visibleWhen/in/-', value: 'all' }]);
@@ -241,11 +244,11 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
         patchReport: { calls: 0, ok: 0, patchInvalid: {}, revConflict: 0, other: {} },
         readReport: { calls: 0, ok: 0, other: {} },
       },
-      refusals: [{ tool: COMPOSE_REPORT_TOOL, code: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', rule: 'unsupported_number', pointer: '/elements/4/props/markdown', token: '9.9%' }],
+      refusals: [{ tool: COMPOSE_REPORT_TOOL, code: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', rule: 'unsupported_number', pointer: '/elements/4/props/markdown' }],
       widgets: [{ key: 'w1', component: 'metric_compare', rev: 1 }, { key: 'w2', component: 'financial_trend', rev: 1 }],
       reports: [{
-        key: 'r1', rev: 1, layout: 'report', title: 'PRLR.FIX research (fixture)', subjects: ['PRLR.FIX'], blockCount: 2, readyBlockCount: 2, degradedBlockCount: 0,
-        blocks: [{ blockId: 'b_summary', kind: 'metric_compare', status: 'ready' }, { blockId: 'b_trend', kind: 'financial_trend', status: 'ready' }],
+        key: 'r1', rev: 1, title: 'PRLR.FIX research (fixture)', blockCount: 2, readyBlockCount: 2, degradedBlockCount: 0,
+        blocks: [{ blockId: 'b_summary', kind: 'MetricCompare', status: 'ready' }, { blockId: 'b_trend', kind: 'FinancialTrend', status: 'ready' }],
       }],
     });
     expect(first!.mcpCalls.map(({ server, tool, outcome }) => `${server === FIXTURE_TOOLSET_ID ? 'data' : tool}:${outcome}`)).toEqual([
@@ -266,7 +269,7 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
         { tool: PATCH_REPORT_TOOL, code: 'REPORT_REV_CONFLICT', rule: 'rev-conflict', pointer: '/baseRev', currentRev: 1 },
         { tool: PATCH_REPORT_TOOL, code: 'REPORT_SPEC_INVALID', rule: 'block_ref_other_turn', pointer: '/blocks/2/binding' },
       ],
-      reports: [{ key: 'r1', rev: 2, layout: 'dashboard', blockCount: 5, readyBlockCount: 5, subjects: ['PRLR.FIX'] }],
+      reports: [{ key: 'r1', rev: 2, title: 'PRLR.FIX dashboard (fixture)', blockCount: 5, readyBlockCount: 5 }],
     });
     expect(adapter.starts[1]?.manifest.sessionRef).toBe(adapter.sessions.get(first!.taskIds[0]!)!.sessionRef);
     expect(second!.widgets.map(({ component }) => component)).toEqual(['price_chart', 'shareholding', 'event_timeline']);
@@ -279,7 +282,7 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
       patchReport: { calls: 4, ok: 1, patchInvalid: { path_forbidden: 1 }, revConflict: 1, other: { REPORT_SPEC_INVALID: 1 } },
       readReport: { calls: 2, ok: 2, other: {} },
       refusals: [
-        { tool: COMPOSE_REPORT_TOOL, code: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', count: 1, rate: 0.5, rules: { unsupported_number: 1 }, tokens: ['9.9%'] },
+        { tool: COMPOSE_REPORT_TOOL, code: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', count: 1, rate: 0.5, rules: { unsupported_number: 1 } },
         { tool: RENDER_WIDGET_TOOL, code: 'SNAPSHOT_INVALID', count: 1, rate: 0.17 },
         { tool: PATCH_REPORT_TOOL, code: 'REPORT_PATCH_INVALID', count: 1, rate: 0.25, rules: { path_forbidden: 1 } },
         { tool: PATCH_REPORT_TOOL, code: 'REPORT_REV_CONFLICT', count: 1, rate: 0.25, rules: { 'rev-conflict': 1 } },
@@ -389,7 +392,7 @@ describe('patch_report and read_report outcome counting', () => {
   it('counts other patch_report refusals by refusal code and non-refusal outcomes by outcome', () => {
     expect(countPatchReportCalls([
       call(PATCH_REPORT_TOOL, 'refused', { tool: PATCH_REPORT_TOOL, code: 'REPORT_SPEC_INVALID', rule: 'orphan' }),
-      call(PATCH_REPORT_TOOL, 'refused', { tool: PATCH_REPORT_TOOL, code: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', rule: 'unsupported_number', token: '9.9%' }),
+      call(PATCH_REPORT_TOOL, 'refused', { tool: PATCH_REPORT_TOOL, code: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', rule: 'unsupported_number' }),
       call(PATCH_REPORT_TOOL, 'error'),
       call(PATCH_REPORT_TOOL, 'no_result'),
     ])).toEqual({
@@ -412,7 +415,7 @@ describe('patch_report and read_report outcome counting', () => {
       turn: 1, prompt: '', turnId: 't', taskIds: ['k'], elapsedMs: 1, conclusion: 'replied', observationComplete: true,
       mcpCalls: Array.from({ length: patchReport.calls + readReport.calls }, () => call(PATCH_REPORT_TOOL, 'ok')),
       counts: { dataCalls: 0, renderWidget: { calls: 0, accepted: 0, refused: 0 }, composeReport: { calls: 0, accepted: 0, refused: 0 }, patchReport, readReport },
-      refusals, widgets: [], reports: [{ key: 'r1', rev: 2, title: '', layout: 'dashboard', subjects: [], blockCount: 1, readyBlockCount: 1, degradedBlockCount: 0, blocks: [], elementTypes: {}, narrativeChars: 0 }],
+      refusals, widgets: [], reports: [{ key: 'r1', rev: 2, title: '', blockCount: 1, readyBlockCount: 1, degradedBlockCount: 0, blocks: [], componentTypes: {}, narrativeChars: 0 }],
     });
     const run: RunRecord = {
       format: 'byok-report-check/v1', dataset: FIXTURE_DATASET, engine: { id: 'pi' }, labels: {},

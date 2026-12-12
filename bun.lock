@@ -72,7 +72,8 @@
       "name": "@byok-sdk/example-desktop-bot-app",
       "version": "0.0.1",
       "dependencies": {
-        "@aimpact-inc/fin-ui-spec": "0.2.1",
+        "@aimpact-inc/fin-ui-spec": "0.3.0",
+        "@aimpact-inc/gen-ui-host": "0.1.2",
         "@byok-sdk/bot-collaboration": "workspace:*",
         "@byok-sdk/client": "workspace:*",
         "@byok-sdk/core": "workspace:*",
@@ -337,7 +338,7 @@
       "name": "@byok-sdk/market-data",
       "version": "0.52.0",
       "dependencies": {
-        "@aimpact-inc/fin-ui-spec": "0.2.1",
+        "@aimpact-inc/fin-ui-spec": "0.3.0",
         "stock-sdk": "2.5.0",
         "zod": "^4.6.6",
       },
@@ -412,7 +413,9 @@
 
     "@agentclientprotocol/sdk": ["@agentclientprotocol/sdk@1.4.0", "", { "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" } }, "sha512-/eufudw+aFY1LKLolT6yFE6UMmYRl7fMJ/DEONSIyR6wI3slHWITBsANRGqXEY8FRzqUxwh7QEaGiZHcJPVThg=="],
 
-    "@aimpact-inc/fin-ui-spec": ["@aimpact-inc/fin-ui-spec@0.2.1", "", {}, "sha512-VN41bEHStGoYDgxT1HjU+OqvpOsTukZmBLzdRVt5otBIASoXtn7LzlkAGeQqQk58iZzWwZ/zHIgNVsJYELzldw=="],
+    "@aimpact-inc/fin-ui-spec": ["@aimpact-inc/fin-ui-spec@0.3.0", "", {}, "sha512-WKsa4XXGqMu5zrGJiVjcg8TE4/Sr4XM0xn/y/PM5UiB8D5QwNnAJZTMV4c1vUV4a+KWpEsrYuC8Jk9reRbFGZQ=="],
+
+    "@aimpact-inc/gen-ui-host": ["@aimpact-inc/gen-ui-host@0.1.2", "", {}, "sha512-uH5Coj7ttQOjDvRVjZAvfaSlpqPR4YURX7GFxiT0EsGlLvMWaW0iNNCgXi08OIG28UKIWuPT117VPwab2xPyhQ=="],
 
     "@anthropic-ai/sdk": ["@anthropic-ai/sdk@0.129.0", "", { "dependencies": { "json-schema-to-ts": "^3.1.1", "standardwebhooks": "^1.0.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw=="],
 

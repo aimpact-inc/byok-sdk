@@ -2,30 +2,32 @@ import { randomBytes } from 'node:crypto';
 import { statSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { StoreCompatibilityVerdict } from '@byok-sdk/core';
+import type { JsonValue, StoreCompatibilityVerdict } from '@byok-sdk/core';
 import { NOTION_ARTIFACT_KINDS, type NotionArtifactRef, type NotionLocale, type NotionSaved } from '../../bridge/domains/notion.ts';
 import { BOT_CONNECTORS } from './types.ts';
 import { readSqliteSnapshot, SQLITE_USER_OBJECT, sqliteOpenPath, SqliteSnapshotError } from '@byok-sdk/core/sqlite-node';
 import { RequiredSkillsSchema, RequiredToolsetsSchema } from '@byok-sdk/protocol';
-import { reportPayload } from '@byok-sdk/protocol/report-layout';
+import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
+import { reportLayoutSpec } from '@byok-sdk/protocol/report-layout';
 import { PAGE_LIMITS } from '../../pages/limits.ts';
 import { pageTaskInactive, refusePage, type PageOutcome, type PageVersionSummary, type PageWriteResult } from '../../pages/types.ts';
 import { DRIVE_SAVE_KINDS, type DrivePending, type DriveSaved, type DriveView } from '../../bridge/domains/drive.ts';
 import { ONEDRIVE_SAVE_KINDS, type OneDrivePending, type OneDriveSaved } from '../../bridge/domains/onedrive.ts';
 import type { AccountStore, OAuthAccount } from '../oauth/connection.ts';
-import { checkWidgetAction, widgetActionText } from '../../widgets/actions.ts';
+import { checkWidgetAction } from '../../widgets/actions.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
-import { BASE_PROPS, FINANCE_PROPS, isPlainObject, type ModelArgs } from '../../widgets/spec.ts';
-import type { BaseItem, FinanceItem, HostItem, RenderWidgetResult, ReportToolOutcome, ToolFailure, WidgetOutcome } from '../../widgets/types.ts';
-import { buildWidgetItem } from '../../widgets/validate.ts';
+import { isPlainObject, type SnapshotRef, type WidgetItemId } from '../../widgets/spec.ts';
+import type { RenderWidgetResult, ReportToolOutcome, ToolFailure, WidgetOutcome } from '../../widgets/types.ts';
+import type { WidgetActionTable } from '../../widgets/translate.ts';
 import { CLI_ARTIFACT_FORMATS, CLI_CONNECTORS, type CliConnectorId, type CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { SavedRemote } from '../cli-connectors/vendors.ts';
 import type {
-  BotConnector, BotProfile, BotResource, BotRow, EffectShot, EffectShotOwner, HiddenRootKind, InputEntry, PageCaller, PageRecord,
-  ReportItemCopy, ReportItemId, ReportRecord, GroupProfile, GroupRow, Roster, TopicForwardKind, TopicForwardRow, TopicPostKind,
-  TopicPostRecord, TopicRow, TopicBotRow, StagedReport, StandingRule, TranscriptEntry, TurnProjection, TurnRecord, WidgetActionSubmission,
+  AdmittedReport, AdmittedWidget, BotConnector, BotProfile, BotResource, BotRow, EffectShot, EffectShotOwner, HiddenRootKind, InputEntry,
+  PageCaller, PageRecord, ReportItemId, ReportRecord, GroupProfile, GroupRow, Roster, TopicForwardKind, TopicForwardRow, TopicPostKind,
+  TopicPostRecord, TopicRow, TopicBotRow, StandingRule, TranscriptEntry, TurnProjection, TurnRecord, WidgetActionSubmission,
   ReportWriteResult, WidgetCaller, WidgetRecord, WidgetSource,
 } from './types.ts';
+import { convertStoreRows, migrateHostStore, MIGRATABLE_SCHEMA, StoreMigrationRefused, type ConvertedRows } from './migrate-18.ts';
 
 import { INBOUND_MCP_CALL_METHODS, INBOUND_MCP_CALL_OUTCOMES, INBOUND_MCP_TRANSPORTS,
   type InboundMcpCallLogEntry, type InboundMcpKeyView, type McpCallLogParams } from '../connect/types.ts';
@@ -55,7 +57,7 @@ export interface StoredCliArtifactSave extends SavedRemote {
 const sqlEnum = (values: readonly string[]) => values.map(value => `'${value}'`).join(', ');
 
 // Stores from other versions are refused under the start-fresh rule (ADR-057 D9).
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
 /**
  * `entries.thread_id`: an input or a clear names its thread, a reply has its Turn's. `entries.refused`: K8's refusal code
  * of an input it will never take (its thread closed, ADR-057 D4a). 
@@ -88,7 +90,7 @@ CREATE TABLE turns (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TE
 CREATE INDEX turns_bot ON turns (bot_id, seq);
 INSERT INTO meta (key, value) VALUES ('schema', ${SCHEMA_VERSION}), ('team_revision', 0), ('widget_seq', 0), ('report_seq', 0), ('page_seq', 0), ('inbound_mcp_enabled', 0), ('conflict_check_at', 0);
 CREATE TABLE widgets (id INTEGER PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL,
-  anchor INTEGER NOT NULL CHECK (anchor >= 0), item TEXT NOT NULL) STRICT;
+  anchor INTEGER NOT NULL CHECK (anchor >= 0), component TEXT NOT NULL, record TEXT NOT NULL, actions TEXT NOT NULL, request TEXT) STRICT;
 CREATE INDEX widgets_bot ON widgets (bot_id, id);
 CREATE INDEX widgets_turn ON widgets (turn_id);
 CREATE TABLE widget_actions (
@@ -97,8 +99,7 @@ CREATE TABLE widget_actions (
   PRIMARY KEY (widget_id, action)
 ) STRICT;
 CREATE TABLE reports (id INTEGER PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL,
-  anchor INTEGER NOT NULL CHECK (anchor >= 0), rev INTEGER NOT NULL CHECK (rev >= 1),
-  payload TEXT NOT NULL, subjects TEXT NOT NULL, items TEXT NOT NULL) STRICT;
+  anchor INTEGER NOT NULL CHECK (anchor >= 0), spec TEXT NOT NULL, record TEXT NOT NULL, requests TEXT NOT NULL DEFAULT '{}') STRICT;
 CREATE INDEX reports_bot ON reports (bot_id, id);
 CREATE INDEX reports_turn ON reports (turn_id);
 CREATE TABLE report_turn_patches (turn_id TEXT PRIMARY KEY, patches INTEGER NOT NULL CHECK (patches >= 1)) STRICT;
@@ -225,7 +226,7 @@ export class WidgetActionInputError extends Error {
   }
 }
 
-export type StoreFormatErrorCode = 'host_store_schema_unsupported' | 'host_store_schema_invalid';
+export type StoreFormatErrorCode = 'host_store_schema_unsupported' | 'host_store_schema_invalid' | 'host_store_migration_refused';
 
 /** A file in another format than this Host's store. It is refused before any write and left as it is. */
 export class StoreFormatError extends Error {
@@ -241,16 +242,16 @@ export class StoreFormatError extends Error {
   }
 }
 
-/** Only an empty file or the current format can be opened. */
-function assertSupportedStore(db: DatabaseSync, file: string): 'empty' | typeof SCHEMA_VERSION {
+/** Only an empty file, the current format or the one format that migrates to it can be opened. */
+function assertSupportedStore(db: DatabaseSync, file: string): 'empty' | typeof SCHEMA_VERSION | typeof MIGRATABLE_SCHEMA {
   const objects = db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE ${SQLITE_USER_OBJECT}`).get() as { n: number };
   if (objects.n === 0) return 'empty';
   const meta = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).get();
   if (meta === undefined) throw new StoreFormatError(`Host store ${file} holds tables but no schema version`, { code: 'host_store_schema_invalid' });
   const version = (db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get() as { value: unknown } | undefined)?.value;
-  if (version === SCHEMA_VERSION) return version;
+  if (version === SCHEMA_VERSION || version === MIGRATABLE_SCHEMA) return version;
   throw new StoreFormatError(
-    `Host store ${file} has schema ${String(version)}; this Host reads only schema ${SCHEMA_VERSION}. Start fresh with a new store and K8 ledger (ADR-057 D9)`,
+    `Host store ${file} has schema ${String(version)}; this Host reads schema ${SCHEMA_VERSION} and migrates schema ${MIGRATABLE_SCHEMA}. Start fresh with a new store and K8 ledger (ADR-057 D9)`,
     { code: 'host_store_schema_unsupported', ...(typeof version === 'number' && Number.isInteger(version) ? { foundVersion: version } : {}) },
   );
 }
@@ -273,7 +274,18 @@ function statOrUndefined(file: string): Stats | undefined {
   }
 }
 
-function hostStoreRefusal(file: string, error: unknown): HostStoreCompatibility {
+/** The converted rows of a schema-17 store and the reports it drops, or a `StoreFormatError` naming a row that is not a schema-17 row. */
+function migrationRows(db: DatabaseSync, file: string): ConvertedRows {
+  try {
+    return convertStoreRows(db);
+  } catch (error) {
+    if (!(error instanceof StoreMigrationRefused)) throw error;
+    throw new StoreFormatError(`Host store ${file} cannot move to schema ${SCHEMA_VERSION}: ${error.message}`, { code: 'host_store_migration_refused' });
+  }
+}
+
+/** The precheck verdict for a store this build refuses, from the error that refused it. */
+export function hostStoreRefusal(file: string, error: unknown): HostStoreCompatibility {
   const reason = error instanceof Error ? error.message : String(error);
   if (error instanceof StoreFormatError) {
     const older = error.code === 'host_store_schema_unsupported'
@@ -299,7 +311,8 @@ export function inspectHostStore(storePath: string): HostStoreCompatibility {
   try {
     return readSqliteSnapshot(file, db => {
       try {
-        assertSupportedStore(db, file);
+        // The same conversion as open(): a placeholder or a dropped report is accepted, and what open() would refuse is refused.
+        if (assertSupportedStore(db, file) === MIGRATABLE_SCHEMA) migrationRows(db, file);
         return { store: 'host-store', path: file, verdict: 'accepted' as const, reason: 'This build opens the store' };
       } catch (error) {
         return hostStoreRefusal(file, error);
@@ -420,61 +433,56 @@ function turnOf(row: TurnRow): TurnRecord {
     ...(row.reply === null ? {} : { reply: row.reply }) };
 }
 
-interface WidgetRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; item: string }
+interface WidgetRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; component: string; record: string; actions: string; request: string | null }
 
-const BASE_STATES: readonly unknown[] = ['ready', 'partial', 'empty'] satisfies BaseItem['state'][];
-const FINANCE_STATES: readonly unknown[] = ['ready', 'empty', 'degraded'] satisfies FinanceItem['state'][];
-
-/** The envelope fields that depend on the component, as `BaseItem` and `FinanceItem` define them. */
-function fitsComponent({ component, state, snapshot, page, source }: Record<string, unknown>): boolean {
-  if (typeof component !== 'string') return false;
-  if (Object.hasOwn(BASE_PROPS, component)) {
-    return BASE_STATES.includes(state) && snapshot === null && (page === undefined || (component === 'table' && state === 'partial'
-      && isPlainObject(page) && typeof page.shown === 'number' && typeof page.total === 'number'));
-  }
-  return Object.hasOwn(FINANCE_PROPS, component) && FINANCE_STATES.includes(state) && isPlainObject(snapshot) && page === undefined
-    && isPlainObject(source) && typeof source.label === 'string' && typeof source.asOf === 'string';
-}
-
-/** Checks the envelope only. The catalog validated the props before the write. */
-function widgetOf(row: WidgetRow): WidgetRecord {
-  let item: unknown;
+function parsed(json: string, what: string): unknown {
   try {
-    item = JSON.parse(row.item);
+    return JSON.parse(json);
   } catch {
-    throw new StoreFormatError(`Invalid item JSON for widget ${row.id}`);
+    throw new StoreFormatError(`Invalid JSON for ${what}`);
   }
-  if (!isPlainObject(item) || item.kind !== 'widget' || item.specVersion !== 1 || item.id !== `w${row.id}`
-    || !Number.isInteger(item.rev) || (item.rev as number) < 1 || (item.rev as number) > WIDGET_LIMITS.revsPerWidget
-    || !isPlainObject(item.props) || !fitsComponent(item)
-    || Object.hasOwn(item, 'acceptedActions')) {
-    throw new StoreFormatError(`Invalid item for widget ${row.id}`);
-  }
-  // SAFETY: The envelope was checked above, and only `buildWidgetItem` makes the items that this store writes.
-  return { anchor: row.anchor, threadId: row.thread_id, turnId: row.turn_id, item: item as unknown as HostItem };
 }
 
-interface ReportRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; rev: number; payload: string; subjects: string; items: string }
+/** The envelope of a stored gen-ui record. Its content is gen-ui's: a reader restores it, and that refuses one gen-ui would not admit. */
+function itemRecord(json: string, itemId: string, presentation: 'card' | 'report'): HostItemRecord {
+  const record = parsed(json, itemId);
+  if (!isPlainObject(record) || record.recordVersion !== 1 || record.itemId !== itemId || record.presentation !== presentation
+    || !Number.isSafeInteger(record.rev) || (record.rev as number) < 1) {
+    throw new StoreFormatError(`Invalid record for ${itemId}`);
+  }
+  // SAFETY: only `HostSurfaceItem.record()` makes the records that this store writes.
+  return record as unknown as HostItemRecord;
+}
+
+function widgetOf(row: WidgetRow, acceptedActions: readonly string[] = []): WidgetRecord {
+  const id: WidgetItemId = `w${row.id}`;
+  const actions = parsed(row.actions, id);
+  if (!isPlainObject(actions)) throw new StoreFormatError(`Invalid actions for widget ${row.id}`);
+  const request = row.request === null ? null : parsed(row.request, id);
+  if (request !== null && !isPlainObject(request)) throw new StoreFormatError(`Invalid request for widget ${row.id}`);
+  return {
+    id, anchor: row.anchor, threadId: row.thread_id, turnId: row.turn_id, component: row.component,
+    // SAFETY: only the widget translator makes the action tables that this store writes.
+    record: itemRecord(row.record, id, 'card'), actions: actions as WidgetActionTable, acceptedActions,
+    // SAFETY: only `render_widget`'s validated `snapshotRef` is written here.
+    request: request as SnapshotRef | null,
+  };
+}
+
+interface ReportRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; spec: string; record: string; requests: string }
 const VISIBLE_REPORT = 'bot_id = ? AND thread_id = ? AND anchor >= ?';
 
-const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === 'string');
-const isCopies = (value: unknown): value is ReportItemCopy[] => Array.isArray(value)
-  && value.every(copy => isPlainObject(copy) && typeof copy.ref === 'string' && Object.hasOwn(copy, 'item') && Object.keys(copy).length === 2);
-
-/** A stored report: its payload must be an L1 payload under this row's id. */
 function reportOf(row: ReportRow): ReportRecord {
-  let payload: unknown, subjects: unknown, items: unknown;
-  try {
-    [payload, subjects, items] = [JSON.parse(row.payload), JSON.parse(row.subjects), JSON.parse(row.items)];
-  } catch {
-    throw new StoreFormatError(`Invalid JSON for report ${row.id}`);
-  }
-  const parsed = reportPayload.safeParse(payload);
-  if (!parsed.success || parsed.data.reportId !== `r${row.id}` || !Number.isSafeInteger(row.rev) || row.rev < 1
-    || !isStrings(subjects) || !isCopies(items)) {
-    throw new StoreFormatError(`Invalid report ${row.id}`);
-  }
-  return { id: `r${row.id}`, botId: row.bot_id, threadId: row.thread_id, turnId: row.turn_id, anchor: row.anchor, rev: row.rev, payload: parsed.data, subjects, items };
+  const id: ReportItemId = `r${row.id}`;
+  const spec = reportLayoutSpec.safeParse(parsed(row.spec, id));
+  if (!spec.success) throw new StoreFormatError(`Invalid spec for report ${row.id}`);
+  const requests = parsed(row.requests, id);
+  if (!isPlainObject(requests)) throw new StoreFormatError(`Invalid requests for report ${row.id}`);
+  return {
+    id, botId: row.bot_id, threadId: row.thread_id, turnId: row.turn_id, anchor: row.anchor, spec: spec.data,
+    // SAFETY: only an admitted report's `requests` is written here.
+    record: itemRecord(row.record, id, 'report'), requests: requests as Record<string, JsonValue>,
+  };
 }
 
 /** The row id of a well-formed `r<n>` key, or undefined. */
@@ -536,10 +544,22 @@ export class HostStore {
     if (file !== ':memory:' && statSync(dbPath, { throwIfNoEntry: false })) {
       // A read-only SQLite connection sees committed WAL frames without checkpointing on close.
       const reader = new DatabaseSync(dbPath, { readOnly: true });
+      let version: ReturnType<typeof assertSupportedStore>;
       try {
-        assertSupportedStore(reader, file);
+        version = assertSupportedStore(reader, file);
       } finally {
         reader.close();
+      }
+      if (version === MIGRATABLE_SCHEMA) {
+        try {
+          migrateHostStore(dbPath, SCHEMA, db => migrationRows(db, file));
+        } catch (error) {
+          // Past the rows the precheck converts: the table set, foreign keys, the SQL copy, the checkpoint and the file
+          // swap. Each leaves a schema-17 store, so each is a refusal of the store, never a crash of the open.
+          if (error instanceof StoreFormatError) throw error;
+          const reason = error instanceof Error ? error.message : String(error);
+          throw new StoreFormatError(`Host store ${file} cannot move to schema ${SCHEMA_VERSION}: ${reason}`, { code: 'host_store_migration_refused' });
+        }
       }
     }
     const db = new DatabaseSync(dbPath);
@@ -547,6 +567,7 @@ export class HostStore {
     try {
       // Recheck in case the existing file changed between the two opens.
       const version = assertSupportedStore(db, file);
+      if (version === MIGRATABLE_SCHEMA) throw new StoreFormatError(`Host store ${file} changed while it moved to schema ${SCHEMA_VERSION}`, { code: 'host_store_schema_invalid' });
       db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
       if (version === 'empty') {
         store.transaction(() => db.exec(SCHEMA));
@@ -777,12 +798,12 @@ export class HostStore {
         return entryOf(input) as InputEntry;
       }
 
-      const { item } = widgetOf(row);
-      const checked = checkWidgetAction(item, action, values);
+      const { record, actions } = widgetOf(row);
+      const checked = checkWidgetAction(record, actions, action, values);
       if (!checked.ok) throw new WidgetActionInputError(checked.message);
       if (this.entryByActionId(actionKey)) throw new StoreConflictError(`Action ${actionKey} was already committed`);
       // A widget action is an input to the thread that owns the widget.
-      const input = this.insertInput(actionKey, botId, row.thread_id, widgetActionText(item, checked.values));
+      const input = this.insertInput(actionKey, botId, row.thread_id, checked.text);
       this.db.prepare(`INSERT INTO widget_actions (widget_id, action, action_key) VALUES (?, ?, ?)`).run(id, storedAction, actionKey);
       return input;
     });
@@ -893,18 +914,20 @@ export class HostStore {
   }
 
   /**
-   * Writes one `render_widget` call: a new widget, or the next rev of the one that `replaces` names. A refusal writes
-   * nothing. Like `recordTurn`, it takes the started Turn of an archived Bot. The caller must not await between its
-   * last check and this call.
+   * Writes one `render_widget` call: a new widget, or the next rev of the one that `replaces` names. `admit` runs
+   * gen-ui's create or edit for the widget's id and current record, inside this transaction; a refusal writes nothing.
+   * Like `recordTurn`, it takes the started Turn of an archived Bot. The caller must not await between its last check
+   * and this call.
    */
-  writeWidget(args: ModelArgs, caller: WidgetCaller, payload?: unknown): WidgetOutcome<RenderWidgetResult> {
-    const unboundSeq = args.replaces === undefined ? this.unboundSeq(caller) : undefined;
+  writeWidget(caller: WidgetCaller, target: { readonly component: string; readonly replaces?: WidgetItemId | undefined },
+    admit: (id: WidgetItemId, current: HostItemRecord | undefined) => WidgetOutcome<AdmittedWidget>): WidgetOutcome<RenderWidgetResult> {
+    const unboundSeq = target.replaces === undefined ? this.unboundSeq(caller) : undefined;
     return this.transaction(() => {
       const turn = caller.activeTurn();
       if (!turn) return widgetTaskInactive();
-      return args.replaces === undefined
-        ? this.addWidget(args, turn, unboundSeq, payload)
-        : this.replaceWidget(args, turn, Number(args.replaces.slice(1)), payload);
+      return target.replaces === undefined
+        ? this.addWidget(target.component, turn, unboundSeq, admit)
+        : this.replaceWidget(target.component, turn, Number(target.replaces.slice(1)), admit);
     });
   }
 
@@ -925,38 +948,41 @@ export class HostStore {
     return this.boundSeq(turn.id) ?? unboundSeq ?? last.seq;
   }
 
-  private addWidget(args: ModelArgs, turn: { id: string; botId: string; threadId: string }, unboundSeq: number | undefined, payload: unknown): WidgetOutcome<RenderWidgetResult> {
+  private addWidget(component: string, turn: { id: string; botId: string; threadId: string }, unboundSeq: number | undefined,
+    admit: (id: WidgetItemId, current: undefined) => WidgetOutcome<AdmittedWidget>): WidgetOutcome<RenderWidgetResult> {
     const { n } = this.db.prepare(`SELECT count(*) AS n FROM widgets WHERE turn_id = ?`).get(turn.id) as { n: number };
     if (n >= WIDGET_LIMITS.widgetsPerTurn) {
       return refuseCall('WIDGET_TURN_LIMIT', 'widgets-per-turn', '', `This turn already has ${WIDGET_LIMITS.widgetsPerTurn} widgets`);
     }
     const { value } = this.db.prepare(`SELECT value FROM meta WHERE key = 'widget_seq'`).get() as { value: number };
     const id = value + 1;
-    const built = buildWidgetItem(args, { id: `w${id}`, rev: 1 }, payload);
-    if (!built.ok) return built;
+    const admitted = admit(`w${id}`, undefined);
+    if (!admitted.ok) return admitted;
     this.db.prepare(`UPDATE meta SET value = ? WHERE key = 'widget_seq'`).run(id);
-    this.db.prepare(`INSERT INTO widgets (id, bot_id, thread_id, turn_id, anchor, item) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(id, turn.botId, turn.threadId, turn.id, this.turnAnchor(turn, unboundSeq), JSON.stringify(built.value));
-    return { ok: true, value: { id: built.value.id, rev: 1 } };
+    const { record, actions, request } = admitted.value;
+    this.db.prepare(`INSERT INTO widgets (id, bot_id, thread_id, turn_id, anchor, component, record, actions, request) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, turn.botId, turn.threadId, turn.id, this.turnAnchor(turn, unboundSeq), component,
+        JSON.stringify(record), JSON.stringify(actions), request === null ? null : JSON.stringify(request));
+    return { ok: true, value: { id: `w${id}`, rev: admitted.value.record.rev } };
   }
 
   /** A Turn replaces only a widget of its own thread that no clear of that thread folded (ADR-057: a thread owns its widgets). */
-  private replaceWidget(args: ModelArgs, turn: { botId: string; threadId: string }, id: number, payload: unknown): WidgetOutcome<RenderWidgetResult> {
+  private replaceWidget(component: string, turn: { botId: string; threadId: string }, id: number,
+    admit: (id: WidgetItemId, current: HostItemRecord) => WidgetOutcome<AdmittedWidget>): WidgetOutcome<RenderWidgetResult> {
     const row = this.db.prepare(`SELECT * FROM widgets WHERE id = ? AND bot_id = ? AND thread_id = ?`).get(id, turn.botId, turn.threadId) as WidgetRow | undefined;
     if (!row || row.anchor < this.clearSeq(turn.threadId)) {
       return refuseCall('WIDGET_NOT_FOUND', 'not-found', '/replaces', 'No widget that this Bot can replace has this id');
     }
-    const { item } = widgetOf(row);
-    if (item.component !== args.component) {
-      return refuseCall('WIDGET_INVALID', 'component-mismatch', '/component', `The replaced widget is a ${item.component}`);
+    const current = widgetOf(row);
+    if (current.component !== component) {
+      return refuseCall('WIDGET_INVALID', 'component-mismatch', '/component', `The replaced widget is a ${current.component}`);
     }
-    if (item.rev >= WIDGET_LIMITS.revsPerWidget) {
-      return refuseCall('WIDGET_TURN_LIMIT', 'revs-per-widget', '/replaces', `This widget already has ${WIDGET_LIMITS.revsPerWidget} revs`);
-    }
-    const built = buildWidgetItem(args, { id: item.id, rev: item.rev + 1 }, payload);
-    if (!built.ok) return built;
-    this.db.prepare(`UPDATE widgets SET item = ? WHERE id = ?`).run(JSON.stringify(built.value), id);
-    return { ok: true, value: { id: built.value.id, rev: built.value.rev } };
+    const admitted = admit(current.id, current.record);
+    if (!admitted.ok) return admitted;
+    const { record, actions, request } = admitted.value;
+    this.db.prepare(`UPDATE widgets SET record = ?, actions = ?, request = ? WHERE id = ?`)
+      .run(JSON.stringify(record), JSON.stringify(actions), request === null ? null : JSON.stringify(request), id);
+    return { ok: true, value: { id: current.id, rev: admitted.value.record.rev } };
   }
 
   /** The Bot's widgets in the order of their numeric ids. */
@@ -966,31 +992,28 @@ export class HostStore {
       JOIN entries e ON e.action_id = a.action_key AND e.bot_id = w.bot_id
       WHERE a.widget_id = w.id AND e.kind = 'input' AND e.turn_id IS NOT NULL
     ) AS accepted_actions FROM widgets w WHERE w.bot_id = ? ORDER BY w.id`).all(botId) as unknown as (WidgetRow & { accepted_actions: string })[];
-    return rows.map(row => {
-      const record = widgetOf(row);
-      const acceptedActions = (JSON.parse(row.accepted_actions) as string[]).map(action => JSON.parse(action) as string);
-      return acceptedActions.length === 0 ? record : { ...record, item: { ...record.item, acceptedActions } };
-    });
+    return rows.map(row => widgetOf(row, (JSON.parse(row.accepted_actions) as string[]).map(action => JSON.parse(action) as string)));
   }
 
   /**
-   * A widget as a report block may cite it (ADR-056 D3): its Turn, whether a clear folded it, and its current item.
+   * A widget as a report block may cite it (ADR-056 D3): its Turn, whether a clear folded it, and its current record.
    * Undefined when the Bot has no widget with this id.
    */
   widgetSource(botId: string, widgetId: string): WidgetSource | undefined {
     const id = Number(widgetId.slice(1));
     if (!widgetId.startsWith('w') || !Number.isSafeInteger(id) || `w${id}` !== widgetId) return undefined;
-    const row = this.db.prepare(`SELECT * FROM widgets WHERE id = ? AND bot_id = ?`).get(id, botId) as (WidgetRow & { turn_id: string }) | undefined;
+    const row = this.db.prepare(`SELECT * FROM widgets WHERE id = ? AND bot_id = ?`).get(id, botId) as WidgetRow | undefined;
     if (!row) return undefined;
-    return { turnId: row.turn_id, folded: row.anchor < this.clearSeq(row.thread_id), item: widgetOf(row).item };
+    const { turnId, component, record, request } = widgetOf(row);
+    return { turnId, folded: row.anchor < this.clearSeq(row.thread_id), component, record, request };
   }
 
   /**
    * Writes one accepted `compose_report` call (ADR-056 D3, D5): K8's check, the per-Turn quota, the report's id, then
-   * `stage`, which forms the payload under that id and may still refuse. A refusal writes nothing and uses no id. The
+   * `admit`, gen-ui's create under that id, which may still refuse. A refusal writes nothing and uses no id. The
    * caller must not await between its last check and this call.
    */
-  writeReport(caller: WidgetCaller, stage: (id: ReportItemId) => ReportToolOutcome<StagedReport>): ReportToolOutcome<ReportWriteResult> {
+  writeReport(caller: WidgetCaller, admit: (id: ReportItemId, turnId: string) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult> {
     const unboundSeq = this.unboundSeq(caller);
     return this.transaction(() => {
       const turn = caller.activeTurn();
@@ -1001,14 +1024,15 @@ export class HostStore {
       }
       const { value } = this.db.prepare(`SELECT value FROM meta WHERE key = 'report_seq'`).get() as { value: number };
       const id: ReportItemId = `r${value + 1}`;
-      const staged = stage(id);
-      if (!staged.ok) return staged;
-      const { payload, subjects, items } = staged.value;
-      if (payload.reportId !== id) throw new Error(`A staged report must carry its id ${id}`);
+      const admitted = admit(id, turn.id);
+      if (!admitted.ok) return admitted;
+      const { spec, record, requests } = admitted.value;
+      if (record.itemId !== id) throw new Error(`An admitted report must carry its id ${id}`);
       this.db.prepare(`UPDATE meta SET value = ? WHERE key = 'report_seq'`).run(value + 1);
-      this.db.prepare(`INSERT INTO reports (id, bot_id, thread_id, turn_id, anchor, rev, payload, subjects, items) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`)
-        .run(value + 1, turn.botId, turn.threadId, turn.id, this.turnAnchor(turn, unboundSeq), JSON.stringify(payload), JSON.stringify(subjects), JSON.stringify(items));
-      return { ok: true, value: { id, rev: 1 } };
+      this.db.prepare(`INSERT INTO reports (id, bot_id, thread_id, turn_id, anchor, spec, record, requests) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(value + 1, turn.botId, turn.threadId, turn.id, this.turnAnchor(turn, unboundSeq), JSON.stringify(spec), JSON.stringify(record),
+          JSON.stringify(requests));
+      return { ok: true, value: { id, rev: record.rev } };
     });
   }
 
@@ -1036,24 +1060,21 @@ export class HostStore {
     return { reports: rows.slice(0, limit).map(reportOf), truncated: rows.length > limit };
   }
 
-  /** Checks visibility and quotas, then materializes and charges an accepted patch in one transaction. */
-  patchReport(caller: WidgetCaller, key: string, stage: (record: ReportRecord, turnId: string) => ReportToolOutcome<StagedReport>):
+  /** Checks visibility and the per-Turn patch quota, then admits and charges an accepted patch in one transaction. */
+  patchReport(caller: WidgetCaller, key: string, admit: (stored: ReportRecord, turnId: string) => ReportToolOutcome<AdmittedReport>):
     ReportToolOutcome<ReportWriteResult> {
     return this.transaction(() => {
       const turn = caller.activeTurn();
       if (!turn) return widgetTaskInactive();
       const record = this.visibleReport(turn, key);
       if (!record) return reportNotFound();
-      if (record.rev >= WIDGET_LIMITS.revsPerReport) {
-        return refuseCall('REPORT_TURN_LIMIT', 'revs-per-report', '', 'This report has reached its patch revision limit');
-      }
       const count = this.db.prepare(`SELECT patches FROM report_turn_patches WHERE turn_id = ?`).get(turn.id) as { patches: number } | undefined;
       if ((count?.patches ?? 0) >= WIDGET_LIMITS.reportPatchesPerTurn) {
         return refuseCall('REPORT_TURN_LIMIT', 'report-patches-per-turn', '', 'This turn has reached its report patch limit');
       }
-      const staged = stage(record, turn.id);
-      if (!staged.ok) return staged;
-      const rev = this.replaceReport(record, staged.value);
+      const admitted = admit(record, turn.id);
+      if (!admitted.ok) return admitted;
+      const rev = this.replaceReport(record, admitted.value);
       this.db.prepare(`INSERT INTO report_turn_patches (turn_id, patches) VALUES (?, 1)
         ON CONFLICT(turn_id) DO UPDATE SET patches = patches + 1`).run(turn.id);
       return { ok: true, value: { id: record.id, rev } };
@@ -1187,10 +1208,10 @@ export class HostStore {
   }
 
   /**
-   * Replaces a report's payload and copies with what `stage` makes of the stored report, and adds one to its rev, in one
-   * transaction (ADR-056 D4). `stage` may refuse; then nothing changes. Undefined when the Bot has no such report.
+   * Replaces a report's record with what `stage` makes of the stored report, in one transaction (ADR-056 D4). `stage`
+   * may refuse; then nothing changes. Undefined when the Bot has no such report.
    */
-  updateReport<R>(botId: string, key: string, stage: (record: ReportRecord) => { ok: true; value: StagedReport } | { ok: false; refusal: R }):
+  updateReport<R>(botId: string, key: string, stage: (record: ReportRecord) => { ok: true; value: AdmittedReport } | { ok: false; refusal: R }):
     { ok: true; rev: number } | { ok: false; refusal: R } | undefined {
     return this.transaction(() => {
       const record = this.report(botId, key);
@@ -1201,12 +1222,11 @@ export class HostStore {
     });
   }
 
-  private replaceReport(record: ReportRecord, { payload, subjects, items }: StagedReport): number {
-    if (payload.reportId !== record.id) throw new Error(`A staged report must keep its id ${record.id}`);
-    const rev = record.rev + 1;
-    this.db.prepare(`UPDATE reports SET rev = ?, payload = ?, subjects = ?, items = ? WHERE id = ?`)
-      .run(rev, JSON.stringify(payload), JSON.stringify(subjects), JSON.stringify(items), reportRowId(record.id)!);
-    return rev;
+  private replaceReport(stored: ReportRecord, { spec, record, requests }: AdmittedReport): number {
+    if (record.itemId !== stored.id || record.rev <= stored.record.rev) throw new Error(`An admitted report must keep its id ${stored.id} and move its rev`);
+    this.db.prepare(`UPDATE reports SET spec = ?, record = ?, requests = ? WHERE id = ?`)
+      .run(JSON.stringify(spec), JSON.stringify(record), JSON.stringify(requests), reportRowId(stored.id)!);
+    return record.rev;
   }
 
   /** The Bot's Turns in transcript order. */
@@ -1736,7 +1756,7 @@ export class HostStore {
       JOIN bots b ON b.id = r.bot_id AND b.archived = 0
       JOIN bot_connectors c ON c.bot_id = r.bot_id AND c.connector = ?
       LEFT JOIN artifact_saves d ON d.service = ? AND d.bot_id = r.bot_id AND d.artifact_key = 'r' || r.id AND d.kind = 'report_pdf'
-      WHERE d.rev IS NULL OR d.rev < r.rev ORDER BY r.id`).all(connector, service) as unknown as DrivePending[];
+      WHERE d.rev IS NULL OR d.rev < json_extract(r.record, '$.rev') ORDER BY r.id`).all(connector, service) as unknown as DrivePending[];
   }
 
   /** Reports of unarchived Bots with the Google Drive switch on whose newest rev is not in Drive as a PDF, oldest first. */
@@ -1751,11 +1771,11 @@ export class HostStore {
 
   /** Reports of unarchived Bots with the Notion switch on whose newest rev is not saved to Notion, oldest first. */
   notionPending(): PendingReport[] {
-    return this.db.prepare(`SELECT r.bot_id AS botId, 'r' || r.id AS key, r.rev AS rev FROM reports r
+    return this.db.prepare(`SELECT r.bot_id AS botId, 'r' || r.id AS key, json_extract(r.record, '$.rev') AS rev FROM reports r
       JOIN bots b ON b.id = r.bot_id AND b.archived = 0
       JOIN bot_connectors c ON c.bot_id = r.bot_id AND c.connector = 'notion'
       LEFT JOIN notion_saves s ON s.bot_id = r.bot_id AND s.artifact_key = 'r' || r.id AND s.kind = 'report'
-      WHERE s.rev IS NULL OR s.rev < r.rev ORDER BY r.id`).all() as unknown as PendingReport[];
+      WHERE s.rev IS NULL OR s.rev < json_extract(r.record, '$.rev') ORDER BY r.id`).all() as unknown as PendingReport[];
   }
 
   /** Whether any unarchived Bot with `connector` switched on has at least one report. */
@@ -1768,11 +1788,11 @@ export class HostStore {
 
   /** Reports of unarchived Bots with a CLI connector switch on whose newest rev is not saved to that account, oldest first. */
   cliPending(connector: CliConnectorId, account: string): PendingReport[] {
-    return this.db.prepare(`SELECT r.bot_id AS botId, 'r' || r.id AS key, r.rev AS rev FROM reports r
+    return this.db.prepare(`SELECT r.bot_id AS botId, 'r' || r.id AS key, json_extract(r.record, '$.rev') AS rev FROM reports r
       JOIN bots b ON b.id = r.bot_id AND b.archived = 0
       JOIN bot_connectors c ON c.bot_id = r.bot_id AND c.connector = ?
       LEFT JOIN cli_artifact_saves s ON s.connector = ? AND s.account = ? AND s.artifact_id = r.bot_id || '/r' || r.id AND s.format = 'markdown'
-      WHERE s.rev IS NULL OR s.rev < r.rev ORDER BY r.id`).all(connector, connector, account) as unknown as PendingReport[];
+      WHERE s.rev IS NULL OR s.rev < json_extract(r.record, '$.rev') ORDER BY r.id`).all(connector, connector, account) as unknown as PendingReport[];
   }
 
   /** Every standing auto-confirm rule, oldest first (ADR-0084). */

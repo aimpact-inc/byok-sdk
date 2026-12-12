@@ -639,88 +639,52 @@
 //   REPORT_LAYOUT_SCHEMA_VERSION -> dist/report-layout.d.ts
 //   REPORT_LIMITS -> dist/report-layout.d.ts
 //   REPORT_PATCH_RULES -> dist/report-layout.d.ts
-//   REPORT_RETRY_RULES -> dist/report-layout.d.ts
 //   REPORT_SCHEMA_PROBLEMS -> dist/report-layout.d.ts
 //   REPORT_SPEC_RULES -> dist/report-layout.d.ts
-//   ReportBlockAttempt -> dist/report-layout.d.ts
-//   ReportBlockRecord -> dist/report-layout.d.ts
+//   ReportBlockComponent -> dist/report-layout-surface.d.ts
 //   ReportBlockSpec -> dist/report-layout.d.ts
-//   ReportBlockStatus -> dist/report-layout.d.ts
-//   ReportEnvelope -> dist/report-layout.d.ts
 //   ReportErrorCode -> dist/report-layout.d.ts
-//   ReportEvidenceNumber -> dist/report-layout-numbers.d.ts
-//   ReportEvidenceUnit -> dist/report-layout-numbers.d.ts
 //   ReportFilter -> dist/report-layout.d.ts
 //   ReportFilterSelection -> dist/report-layout.d.ts
 //   ReportLayoutElement -> dist/report-layout.d.ts
 //   ReportLayoutElementType -> dist/report-layout.d.ts
 //   ReportLayoutError -> dist/report-layout.d.ts
 //   ReportLayoutSpec -> dist/report-layout.d.ts
-//   ReportNumberContext -> dist/report-layout-numbers.d.ts
-//   ReportNumberToken -> dist/report-layout-numbers.d.ts
 //   ReportPatchError -> dist/report-layout.d.ts
 //   ReportPatchInput -> dist/report-layout.d.ts
 //   ReportPatchOp -> dist/report-layout.d.ts
 //   ReportPatchRule -> dist/report-layout.d.ts
-//   ReportPayload -> dist/report-layout.d.ts
 //   ReportResult -> dist/report-layout.d.ts
-//   ReportRetryRule -> dist/report-layout.d.ts
-//   ReportRevConflict -> dist/report-layout.d.ts
 //   ReportSchemaIssue -> dist/report-layout.d.ts
 //   ReportSchemaProblem -> dist/report-layout.d.ts
 //   ReportSpecRule -> dist/report-layout.d.ts
-//   ReportTokenUnit -> dist/report-layout-numbers.d.ts
-//   ReportValidationHooks -> dist/report-layout.d.ts
+//   ReportSurfaceResult -> dist/report-layout-surface.d.ts
+//   ReportSurfaceSubmission -> dist/report-layout-surface.d.ts
 //   ReportVisibleWhen -> dist/report-layout.d.ts
 //   applyReportSpecPatch -> dist/report-layout.d.ts
-//   blockFailureCode -> dist/report-layout.d.ts
-//   buildReportEnvelope -> dist/report-layout.d.ts
-//   canRetryReportBlock -> dist/report-layout.d.ts
-//   canonicalReportJson -> dist/report-layout.d.ts
-//   checkReportPatchRevision -> dist/report-layout.d.ts
-//   composeReportPayload -> dist/report-layout.d.ts
-//   currentReadyAttempt -> dist/report-layout.d.ts
 //   defaultReportFilterSelection -> dist/report-layout.d.ts
-//   extractReportNumbers -> dist/report-layout-numbers.d.ts
-//   findUnsupportedReportNumber -> dist/report-layout-numbers.d.ts
 //   parseReportPatch -> dist/report-layout.d.ts
-//   patchReportPayload -> dist/report-layout.d.ts
-//   reportBlockAttempt -> dist/report-layout.d.ts
 //   reportBlockId -> dist/report-layout.d.ts
 //   reportBlockKind -> dist/report-layout.d.ts
-//   reportBlockRecord -> dist/report-layout.d.ts
 //   reportBlockSpec -> dist/report-layout.d.ts
-//   reportBlockStatus -> dist/report-layout.d.ts
-//   reportDigest -> dist/report-layout.d.ts
 //   reportElementId -> dist/report-layout.d.ts
-//   reportEnvelope -> dist/report-layout.d.ts
-//   reportEnvelopeFits -> dist/report-layout.d.ts
 //   reportFilterBar -> dist/report-layout.d.ts
 //   reportFilterKey -> dist/report-layout.d.ts
 //   reportLayoutElement -> dist/report-layout.d.ts
 //   reportLayoutSpec -> dist/report-layout.d.ts
-//   reportNumberMatches -> dist/report-layout-numbers.d.ts
 //   reportPatchInput -> dist/report-layout.d.ts
-//   reportPayload -> dist/report-layout.d.ts
 //   reportVisibleWhen -> dist/report-layout.d.ts
-//   retryReportBlock -> dist/report-layout.d.ts
+//   translateReportSpec -> dist/report-layout-surface.d.ts
 //   utf8Bytes -> dist/report-layout.d.ts
 //   validateReportLayout -> dist/report-layout.d.ts
 //   visibleReportElements -> dist/report-layout.d.ts
 // entry @byok-sdk/protocol/report-layout/testing
-//   EVIDENCE -> dist/report-layout-testing.d.ts
 //   FILTERED_SPEC -> dist/report-layout-testing.d.ts
 //   INVALID_CASES -> dist/report-layout-testing.d.ts
 //   INVALID_PATCH_CASES -> dist/report-layout-testing.d.ts
 //   InvalidCase -> dist/report-layout-testing.d.ts
-//   NO_READY_ATTEMPTS -> dist/report-layout-testing.d.ts
-//   NUMBER_CASES -> dist/report-layout-testing.d.ts
-//   NumberCase -> dist/report-layout-testing.d.ts
 //   PATCH_SCENARIO -> dist/report-layout-testing.d.ts
-//   RETRY_SCENARIO -> dist/report-layout-testing.d.ts
-//   SUBJECT_CODES -> dist/report-layout-testing.d.ts
 //   VALID_SPEC -> dist/report-layout-testing.d.ts
-//   patchPayloadLimitFixture -> dist/report-layout-testing.d.ts
 // entry @byok-sdk/protocol/watch
 //   BOT_WATCH_MAX -> dist/watch.d.ts
 //   CLOUDFLARE_FREE_TIER -> dist/watch.d.ts
@@ -7653,141 +7617,55 @@ export type ProviderProvisioningReadback = z.infer<typeof ProviderProvisioningRe
 // ==== @byok-sdk/protocol dist/reaction-emoji.d.ts ====
 export declare const REACTION_EMOJI_MAX_BYTES = 32;
 export declare function isReactionEmoji(emoji: unknown): emoji is string;
-// ==== @byok-sdk/protocol dist/report-layout-numbers.d.ts ====
-export type ReportEvidenceUnit = "plain" | "percent" | "ratio";
-export interface ReportEvidenceNumber {
-    readonly value: number;
-    readonly unit: ReportEvidenceUnit;
+// ==== @byok-sdk/protocol dist/report-layout-surface.d.ts ====
+import type { ReportBlockSpec, ReportLayoutSpec } from "./report-layout.js";
+export type ReportBlockComponent = {
+    readonly ok: true;
+    readonly catalogId: string;
+    readonly component: string;
+    readonly props?: Readonly<Record<string, unknown>>;
+} | {
+    readonly ok: false;
+    readonly rule: string;
+};
+export interface ReportSurfaceSubmission {
+    readonly components: Record<string, unknown>[];
+    readonly bindings: Record<string, Readonly<Record<string, unknown>>>;
+    readonly sources: Record<string, string>;
+    readonly fields: Record<string, Record<string, string>>;
 }
-export interface ReportNumberContext {
-    readonly evidence: readonly ReportEvidenceNumber[];
-    readonly cited: boolean;
-    readonly subjectCodes: readonly string[];
-    readonly subjectCount: number;
+export type ReportSurfaceResult = {
+    ok: true;
+    value: ReportSurfaceSubmission;
 }
-export interface ReportNumberToken {
-    readonly text: string;
-    readonly value: number;
-    readonly decimals: number;
-    readonly signed: boolean;
-    readonly unit: ReportTokenUnit;
-    readonly scale: number;
-}
-export type ReportTokenUnit = "none" | "percent" | "multiple" | "scaled";
-export declare function extractReportNumbers(text: string, context: Pick<ReportNumberContext, "subjectCodes" | "subjectCount" | "cited">): ReportNumberToken[];
-export declare function reportNumberMatches(token: ReportNumberToken, evidence: ReportEvidenceNumber): boolean;
-export declare function findUnsupportedReportNumber(text: string, context: ReportNumberContext): ReportNumberToken | null;
+ | {
+    ok: false;
+    index: number;
+    rule: string;
+};
+export declare function translateReportSpec(spec: ReportLayoutSpec, blockComponent: (block: ReportBlockSpec) => ReportBlockComponent): ReportSurfaceResult;
 // ==== @byok-sdk/protocol dist/report-layout-testing.d.ts ====
-import type { ReportBlockAttempt, ReportEvidenceNumber, ReportLayoutError, ReportLayoutSpec, ReportPatchError, ReportPatchOp, ReportPayload, ReportRevConflict } from "./report-layout.js";
+import type { ReportLayoutError, ReportLayoutSpec, ReportPatchError, ReportPatchOp } from "./report-layout.js";
 export declare const VALID_SPEC: ReportLayoutSpec;
 export declare const FILTERED_SPEC: ReportLayoutSpec;
-export declare const SUBJECT_CODES: readonly ["00700"];
-export declare const EVIDENCE: Readonly<Record<string, readonly ReportEvidenceNumber[]>>;
 // support
 type Mutate = (spec: ReportLayoutSpec) => unknown;
 export interface InvalidCase {
     name: string;
     build: Mutate;
     expected: ReportLayoutError;
-    forbidden?: readonly string[];
-    evidence?: Readonly<Record<string, readonly ReportEvidenceNumber[]>>;
 }
 export declare const INVALID_CASES: readonly InvalidCase[];
-export interface NumberCase {
-    text: string;
-    evidence: readonly ReportEvidenceNumber[];
-    cited: boolean;
-    unsupported: string | null;
-}
-export declare const NUMBER_CASES: readonly NumberCase[];
-export declare const RETRY_SCENARIO: {
-    readonly reportId: "report:turn_1:tool:3:call_compose";
-    readonly firstAttempts: {
-        b_revenue: {
-            attemptId: string;
-            status: "ready";
-            ref: string;
-            snapshot: {
-                ref: string;
-                digest: string;
-            };
-            asOf: string;
-        };
-        b_margin: {
-            attemptId: string;
-            status: "failed";
-            ref: string;
-            code: string;
-        };
-    };
-    readonly retry: {
-        readonly blockId: "b_margin";
-        readonly attempt: {
-            attemptId: string;
-            status: "ready";
-            ref: string;
-            snapshot: {
-                ref: string;
-                digest: string;
-            };
-            asOf: string;
-            staleDatasets: string[];
-        };
-    };
-    readonly expectedBefore: {
-        readonly status: "completed";
-        readonly readyBlockCount: 1;
-        readonly degradedBlockCount: 1;
-    };
-    readonly expectedAfter: {
-        readonly status: "completed";
-        readonly readyBlockCount: 2;
-        readonly degradedBlockCount: 0;
-        readonly asOf: "2026-11-20";
-    };
-    readonly rejected: ({
-        blockId: string;
-        attemptId: string;
-        rule: "block_ready";
-    } | {
-        blockId: string;
-        attemptId: string;
-        rule: "unknown_block";
-    } | {
-        blockId: string;
-        attemptId: string;
-        rule: "duplicate_attempt";
-    } | {
-        blockId: string;
-        attemptId: null;
-        rule: "binding_unavailable";
-    })[];
-};
-export declare const NO_READY_ATTEMPTS: Record<string, ReportBlockAttempt>;
 // support
 type PatchEdits = "title" | "reorder" | "addBlock" | "removeMargin" | "removeRevenue" | "reviseReading" | "optionalFields";
-// support
-type ReadyAttempt = Extract<ReportBlockAttempt, {
-    status: "ready";
-}>;
-export declare const PATCH_SCENARIO: Readonly<Record<PatchEdits, readonly ReportPatchOp[]> & {
-    newAttempt: ReadyAttempt;
-    overEnvelopeAttempt: ReadyAttempt;
-    conflict: ReportRevConflict;
-}>;
+export declare const PATCH_SCENARIO: Readonly<Record<PatchEdits, readonly ReportPatchOp[]>>;
 export declare const INVALID_PATCH_CASES: readonly {
     name: string;
     input: unknown;
     expected: ReportPatchError;
 }[];
-export declare function patchPayloadLimitFixture(): {
-    payload: ReportPayload;
-    ops: readonly ReportPatchOp[];
-};
 // ==== @byok-sdk/protocol dist/report-layout.d.ts ====
 import { z } from "zod";
-import { type ReportEvidenceNumber } from "./report-layout-numbers.js";
-export * from "./report-layout-numbers.js";
 export declare const REPORT_LAYOUT_SCHEMA_VERSION: "dynamic_report.v1";
 export declare const REPORT_LIMITS: {
     readonly maxElements: 40;
@@ -7796,21 +7674,17 @@ export declare const REPORT_LIMITS: {
     readonly maxAttemptsPerBlock: 4;
     readonly maxSpecBytes: number;
     readonly maxPayloadBytes: number;
-    readonly maxEnvelopeBytes: number;
     readonly maxOpsPerPatch: 16;
     readonly maxPatchBytes: number;
     readonly maxFilters: 3;
     readonly maxFilterOptions: 8;
 };
-export declare const REPORT_ERROR_CODES: readonly ["REPORT_SPEC_INVALID", "REPORT_NARRATIVE_UNSUPPORTED_NUMBER", "REPORT_PAYLOAD_LIMIT", "REPORT_NO_READY_BLOCK", "REPORT_RETRY_REJECTED", "REPORT_PATCH_INVALID", "REPORT_REV_CONFLICT"];
+export declare const REPORT_ERROR_CODES: readonly ["REPORT_SPEC_INVALID", "REPORT_NARRATIVE_UNSUPPORTED_NUMBER", "REPORT_PAYLOAD_LIMIT", "REPORT_NO_READY_BLOCK", "REPORT_PATCH_INVALID", "REPORT_REV_CONFLICT"];
 export type ReportErrorCode = (typeof REPORT_ERROR_CODES)[number];
 export declare const REPORT_SPEC_RULES: readonly ["schema", "spec_bytes", "duplicate_id", "root_not_report_root", "multiple_report_root", "unknown_child", "multiple_parents", "cycle", "orphan", "depth", "tabs_child_not_tab_panel", "tab_panel_outside_tabs", "default_tab_missing", "grid_nested_container", "duplicate_block_id", "unknown_block", "block_not_mounted", "raw_html", "forbidden_term", "filter_bar_placement", "multiple_filter_bar", "duplicate_filter_id", "duplicate_filter_value", "default_filter_value_missing", "visible_when_unknown_filter", "visible_when_unknown_value", "filter_empty_container"];
 export type ReportSpecRule = (typeof REPORT_SPEC_RULES)[number];
-export declare const REPORT_RETRY_RULES: readonly ["unknown_block", "block_ready", "attempt_limit", "duplicate_attempt", "attempt_invalid", "binding_unavailable"];
-export type ReportRetryRule = (typeof REPORT_RETRY_RULES)[number];
 export declare const REPORT_PATCH_RULES: readonly ["patch_bytes", "schema", "path_forbidden", "root_remove_forbidden", "path_not_found", "index_out_of_bounds", "block_id_reused"];
 export type ReportPatchRule = (typeof REPORT_PATCH_RULES)[number];
-export declare const blockFailureCode: z.ZodString;
 export declare const reportElementId: z.ZodString;
 export declare const reportBlockId: z.ZodString;
 export declare const reportFilterKey: z.ZodString;
@@ -8111,242 +7985,6 @@ export declare const reportPatchInput: z.ZodObject<{
 }, z.core.$strict>;
 export type ReportPatchInput = z.infer<typeof reportPatchInput>;
 export type ReportPatchOp = ReportPatchInput["ops"][number];
-export declare const reportBlockAttempt: z.ZodDiscriminatedUnion<[z.ZodObject<{
-    attemptId: z.ZodString;
-    status: z.ZodLiteral<"ready">;
-    ref: z.ZodString;
-    snapshot: z.ZodObject<{
-        ref: z.ZodString;
-        digest: z.ZodString;
-    }, z.core.$strict>;
-    asOf: z.ZodString;
-    staleDatasets: z.ZodOptional<z.ZodArray<z.ZodString>>;
-}, z.core.$strict>, z.ZodObject<{
-    attemptId: z.ZodString;
-    status: z.ZodEnum<{
-        failed: "failed";
-        unavailable: "unavailable";
-    }>;
-    ref: z.ZodOptional<z.ZodString>;
-    code: z.ZodString;
-}, z.core.$strict>], "status">;
-export type ReportBlockAttempt = z.infer<typeof reportBlockAttempt>;
-export declare const reportBlockRecord: z.ZodObject<{
-    blockId: z.ZodString;
-    attempts: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
-        attemptId: z.ZodString;
-        status: z.ZodLiteral<"ready">;
-        ref: z.ZodString;
-        snapshot: z.ZodObject<{
-            ref: z.ZodString;
-            digest: z.ZodString;
-        }, z.core.$strict>;
-        asOf: z.ZodString;
-        staleDatasets: z.ZodOptional<z.ZodArray<z.ZodString>>;
-    }, z.core.$strict>, z.ZodObject<{
-        attemptId: z.ZodString;
-        status: z.ZodEnum<{
-            failed: "failed";
-            unavailable: "unavailable";
-        }>;
-        ref: z.ZodOptional<z.ZodString>;
-        code: z.ZodString;
-    }, z.core.$strict>], "status">>;
-}, z.core.$strict>;
-export type ReportBlockRecord = z.infer<typeof reportBlockRecord>;
-export declare const reportPayload: z.ZodObject<{
-    schemaVersion: z.ZodLiteral<"dynamic_report.v1">;
-    reportId: z.ZodString;
-    spec: z.ZodObject<{
-        schemaVersion: z.ZodLiteral<"dynamic_report.v1">;
-        root: z.ZodString;
-        elements: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"report_root">;
-            props: z.ZodObject<{
-                title: z.ZodString;
-                subtitle: z.ZodOptional<z.ZodString>;
-                layout: z.ZodEnum<{
-                    dashboard: "dashboard";
-                    report: "report";
-                }>;
-            }, z.core.$strict>;
-            children: z.ZodArray<z.ZodString>;
-        }, z.core.$strict>, z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"section">;
-            props: z.ZodObject<{
-                heading: z.ZodString;
-                description: z.ZodOptional<z.ZodString>;
-            }, z.core.$strict>;
-            children: z.ZodArray<z.ZodString>;
-        }, z.core.$strict>, z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"grid">;
-            props: z.ZodObject<{
-                columns: z.ZodUnion<readonly [z.ZodLiteral<2>, z.ZodLiteral<3>]>;
-            }, z.core.$strict>;
-            children: z.ZodArray<z.ZodString>;
-        }, z.core.$strict>, z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"tabs">;
-            props: z.ZodObject<{
-                defaultTabId: z.ZodString;
-            }, z.core.$strict>;
-            children: z.ZodArray<z.ZodString>;
-        }, z.core.$strict>, z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"tab_panel">;
-            props: z.ZodObject<{
-                label: z.ZodString;
-            }, z.core.$strict>;
-            children: z.ZodArray<z.ZodString>;
-        }, z.core.$strict>, z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"narrative">;
-            props: z.ZodObject<{
-                markdown: z.ZodString;
-                citations: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>;
-        }, z.core.$strict>, z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"callout">;
-            props: z.ZodObject<{
-                tone: z.ZodEnum<{
-                    caution: "caution";
-                    info: "info";
-                    neutral: "neutral";
-                }>;
-                title: z.ZodString;
-                body: z.ZodString;
-                citations: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>;
-        }, z.core.$strict>, z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"data_block">;
-            props: z.ZodObject<{
-                blockId: z.ZodString;
-                emphasis: z.ZodEnum<{
-                    compact: "compact";
-                    primary: "primary";
-                }>;
-            }, z.core.$strict>;
-        }, z.core.$strict>, z.ZodObject<{
-            visibleWhen?: z.ZodOptional<z.ZodObject<{
-                filter: z.ZodString;
-                in: z.ZodArray<z.ZodString>;
-            }, z.core.$strict>> | undefined;
-            id: z.ZodString;
-            type: z.ZodLiteral<"filter_bar">;
-            props: z.ZodObject<{
-                filters: z.ZodArray<z.ZodObject<{
-                    id: z.ZodString;
-                    label: z.ZodString;
-                    options: z.ZodArray<z.ZodObject<{
-                        value: z.ZodString;
-                        label: z.ZodString;
-                    }, z.core.$strict>>;
-                    defaultValue: z.ZodString;
-                }, z.core.$strict>>;
-            }, z.core.$strict>;
-        }, z.core.$strict>], "type">>;
-        blocks: z.ZodArray<z.ZodObject<{
-            blockId: z.ZodString;
-            kind: z.ZodString;
-            binding: z.ZodUnknown;
-        }, z.core.$strict>>;
-    }, z.core.$strict>;
-    blocks: z.ZodArray<z.ZodObject<{
-        blockId: z.ZodString;
-        attempts: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
-            attemptId: z.ZodString;
-            status: z.ZodLiteral<"ready">;
-            ref: z.ZodString;
-            snapshot: z.ZodObject<{
-                ref: z.ZodString;
-                digest: z.ZodString;
-            }, z.core.$strict>;
-            asOf: z.ZodString;
-            staleDatasets: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        }, z.core.$strict>, z.ZodObject<{
-            attemptId: z.ZodString;
-            status: z.ZodEnum<{
-                failed: "failed";
-                unavailable: "unavailable";
-            }>;
-            ref: z.ZodOptional<z.ZodString>;
-            code: z.ZodString;
-        }, z.core.$strict>], "status">>;
-    }, z.core.$strict>>;
-}, z.core.$strict>;
-export type ReportPayload = z.infer<typeof reportPayload>;
-export type ReportBlockStatus = "ready" | "failed" | "unavailable";
-export declare const reportEnvelope: z.ZodObject<{
-    schemaVersion: z.ZodLiteral<"dynamic_report.v1">;
-    reportId: z.ZodString;
-    status: z.ZodEnum<{
-        completed: "completed";
-        failed: "failed";
-    }>;
-    title: z.ZodString;
-    layout: z.ZodEnum<{
-        dashboard: "dashboard";
-        report: "report";
-    }>;
-    digest: z.ZodString;
-    summary: z.ZodObject<{
-        subjects: z.ZodArray<z.ZodString>;
-        blockCount: z.ZodNumber;
-        readyBlockCount: z.ZodNumber;
-        degradedBlockCount: z.ZodNumber;
-        asOf: z.ZodNullable<z.ZodString>;
-        staleDatasets: z.ZodArray<z.ZodString>;
-    }, z.core.$loose>;
-    error: z.ZodOptional<z.ZodObject<{
-        code: z.ZodEnum<{
-            REPORT_NARRATIVE_UNSUPPORTED_NUMBER: "REPORT_NARRATIVE_UNSUPPORTED_NUMBER";
-            REPORT_NO_READY_BLOCK: "REPORT_NO_READY_BLOCK";
-            REPORT_PATCH_INVALID: "REPORT_PATCH_INVALID";
-            REPORT_PAYLOAD_LIMIT: "REPORT_PAYLOAD_LIMIT";
-            REPORT_RETRY_REJECTED: "REPORT_RETRY_REJECTED";
-            REPORT_REV_CONFLICT: "REPORT_REV_CONFLICT";
-            REPORT_SPEC_INVALID: "REPORT_SPEC_INVALID";
-        }>;
-    }, z.core.$strict>>;
-}, z.core.$loose>;
-export type ReportEnvelope = z.infer<typeof reportEnvelope>;
 export declare const REPORT_SCHEMA_PROBLEMS: readonly ["missing", "unknown", "type", "value", "format", "too_small", "too_big"];
 export type ReportSchemaProblem = (typeof REPORT_SCHEMA_PROBLEMS)[number];
 export interface ReportSchemaIssue {
@@ -8361,11 +7999,7 @@ export type ReportLayoutError = {
 } | {
     code: "REPORT_SPEC_INVALID";
     field: string;
-    rule: Exclude<ReportSpecRule, "schema">;
-} | {
-    code: "REPORT_NARRATIVE_UNSUPPORTED_NUMBER";
-    field: string;
-    token: string;
+    rule: Exclude<ReportSpecRule, "schema" | "forbidden_term">;
 };
 export type ReportResult<T, E> = {
     ok: true;
@@ -8385,48 +8019,17 @@ export type ReportPatchError = ReportPatchApplicationError | {
     rule: "schema";
     issues: ReportSchemaIssue[];
 };
-export type ReportRevConflict = {
-    code: "REPORT_REV_CONFLICT";
-    expectedRev: number;
-    currentRev: number;
-};
 export declare function parseReportPatch(input: unknown): ReportResult<ReportPatchInput, ReportPatchError>;
 export declare function applyReportSpecPatch(baseSpec: ReportLayoutSpec, ops: readonly ReportPatchOp[]): ReportResult<unknown, ReportPatchApplicationError>;
-export declare function checkReportPatchRevision(baseRev: number, currentRev: number): ReportRevConflict | null;
-export interface ReportValidationHooks {
-    evidence(blockId: string): readonly ReportEvidenceNumber[] | null;
-    readonly subjectCodes: readonly string[];
-    forbiddenTerm?(text: string): string | null;
-}
-export declare function validateReportLayout(input: unknown, hooks: ReportValidationHooks): ReportResult<ReportLayoutSpec, ReportLayoutError>;
+export declare function validateReportLayout(input: unknown): ReportResult<ReportLayoutSpec, ReportLayoutError>;
 export type ReportFilterSelection = Readonly<Record<string, string>>;
 export declare function reportFilterBar(spec: ReportLayoutSpec): Extract<ReportLayoutElement, {
     type: "filter_bar";
 }> | null;
 export declare function defaultReportFilterSelection(spec: ReportLayoutSpec): ReportFilterSelection;
 export declare function visibleReportElements(spec: ReportLayoutSpec, selection: ReportFilterSelection): Set<string>;
-export declare function reportBlockStatus(record: ReportBlockRecord): ReportBlockStatus;
-export declare function currentReadyAttempt(record: ReportBlockRecord): Extract<ReportBlockAttempt, {
-    status: "ready";
-}> | null;
-export declare function composeReportPayload(reportId: string, spec: ReportLayoutSpec, firstAttempts: Readonly<Record<string, ReportBlockAttempt>>): ReportResult<ReportPayload, ReportPayloadError>;
-// support
-type ReportPayloadError = {
-    code: "REPORT_NO_READY_BLOCK" | "REPORT_PAYLOAD_LIMIT";
-} | ReportLayoutError;
-export declare function patchReportPayload(basePayload: ReportPayload, currentRev: number, baseRev: number, validatedSpec: ReportLayoutSpec, newFirstAttempts: Readonly<Record<string, ReportBlockAttempt>>): ReportResult<ReportPayload, ReportPayloadError | ReportRevConflict>;
-export declare function canRetryReportBlock(payload: ReportPayload, blockId: string): ReportRetryRule | null;
-export declare function retryReportBlock(payload: ReportPayload, blockId: string, attempt: ReportBlockAttempt | null): ReportResult<ReportPayload, {
-    code: "REPORT_RETRY_REJECTED";
-    rule: ReportRetryRule;
-} | {
-    code: "REPORT_PAYLOAD_LIMIT";
-}>;
-export declare function canonicalReportJson(value: unknown): string;
-export declare function reportDigest(payload: ReportPayload): Promise<string>;
-export declare function reportEnvelopeFits(payload: ReportPayload, subjects: readonly string[]): boolean;
-export declare function buildReportEnvelope(payload: ReportPayload, subjects: readonly string[]): Promise<ReportEnvelope>;
 export declare function utf8Bytes(value: string): number;
+export * from "./report-layout-surface.js";
 // ==== @byok-sdk/protocol dist/result-schema.d.ts ====
 export declare const RESULT_SCHEMA_MAX_BYTES = 32768;
 export declare const RESULT_OUTCOME_MAX_BYTES = 131072;

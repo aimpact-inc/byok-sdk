@@ -1,7 +1,7 @@
 import { mount, Text, token, View } from "nsh";
 import { Bubble, HostStatus, LinkText, MarkdownView } from "./index.ts";
 import { appLocale } from "../i18n.ts";
-import { uiFont } from "../ui/index.ts";
+import { Progress, uiFont } from "../ui/index.ts";
 
 /** The app components the components test measures, on the app's canvas. */
 mount(() => (
@@ -27,5 +27,12 @@ mount(() => (
     <LinkText testID="link-text" label="Docs" href="https://example.test" onOpen={() => {}} />
     <MarkdownView testID="cjk-markdown" markdown="中文测试" />
     <MarkdownView testID="reading-markdown" markdown="回复正文" reading />
+    <MarkdownView
+      testID="inert-markdown"
+      markdown={"Raw <b>tag</b>\n\nChart ![chart alt](https://images.byok.test/chart.png) here\n\n[docs](https://www.sec.gov/docs)"}
+      inert
+    />
+    <Progress testID="determinate" label="Upload" value={40} valueText="40%" />
+    <Progress testID="indeterminate" label="Connect" valueText="Waiting" />
   </View>
 ));

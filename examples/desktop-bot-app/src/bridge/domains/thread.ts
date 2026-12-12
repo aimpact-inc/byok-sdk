@@ -7,7 +7,7 @@
 import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
 import type { ThreadErrorCode } from '@byok-sdk/bot-collaboration/rules';
 import type { JsonValue as Json } from '@byok-sdk/core';
-import type { ReportRead } from '../../host/store/types.ts';
+import type { ReportSurfaceRead } from '../../host/genui/wire.ts';
 import type { BridgeDomain } from '../domain.ts';
 
 /**
@@ -58,16 +58,17 @@ export interface ThreadMethods {
     result: { turnId: string } | null;
   };
   /**
-   * One report (ADR-056 D7): its L1 payload and the copies that its ready attempts pin, each under its attempt's
-   * `snapshot.ref`. `itemKey` is the `r<n>` key of its transcript item. An unknown report is `invalid_params`.
+   * One report (ADR-056 D7, ADR-068 D2): its current rev and its surface, projected for the renderer's catalogs.
+   * `itemKey` is the `r<n>` key of its transcript item. An unknown report is `invalid_params`.
    */
-  'thread.report': { params: { botId: string; itemKey: string }; result: ReportRead };
+  'thread.report': { params: { botId: string; itemKey: string }; result: ReportSurfaceRead };
   /**
-   * Retries one failed or unavailable block (ADR-056 D4). Answers the report's rev, the current one for a block that is
-   * ready already. `invalid_params`: an unknown report or block, or a block whose binding cannot run again;
-   * `method_failed`: a block with no attempts left.
+   * Retries one failed or unavailable block, named by the id of its component in the surface (ADR-056 D4, ADR-068 D3.7).
+   * Answers the report's rev, the current one for a block that is ready already. `invalid_params`: an unknown report or
+   * block, or a block whose binding cannot run again; `method_failed`: a block with no attempts left, or a report that
+   * changed during the retry.
    */
-  'thread.retryReportBlock': { params: { botId: string; itemKey: string; blockId: string }; result: { rev: number } };
+  'thread.retryReportBlock': { params: { botId: string; itemKey: string; componentId: string }; result: { rev: number } };
 }
 
 export const THREAD_DOMAIN = {

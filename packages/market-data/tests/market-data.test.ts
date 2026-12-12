@@ -50,11 +50,21 @@ test('projects OHLCV with its trading date and adjustment basis', async () => {
     ...recordedDates, instrumentId: 'eq_cn_sh_600519', adjustment: 'raw', limit: 2,
   });
   expect(widgets.price_trend).toEqual({
-    asOf: '2025-10-13', adjustmentBasis: 'unadjusted', currency: 'CNY', bars: [
+    asOf: '2025-10-13', subject: { code: '600519.SH', name: '贵州茅台' }, adjustmentBasis: 'unadjusted', currency: 'CNY', bars: [
       { date: '2025-10-10', open: 1437.6, high: 1439.94, low: 1427.5, close: 1430, volume: 3600100 },
       { date: '2025-10-13', open: 1415.7, high: 1422.85, low: 1415.12, close: 1419.2, volume: 4606900 },
     ],
   });
+});
+
+test('returns CN K-lines without a name when the quote feed fails', async () => {
+  fetchMock.mockImplementation(async input => {
+    if (new URL(input instanceof Request ? input.url : input).hostname === 'qt.gtimg.cn') return new Response(null, { status: 514 });
+    return marketFetch(input);
+  });
+  const { result, widgets } = await call('get_price_history', { ...recordedDates, instrumentId: 'eq_cn_sh_600519', adjustment: 'raw', limit: 2 });
+  expect(result).toMatchObject({ asOf: '2025-10-13', history: { name: null, rows: [{ date: '2025-10-10' }, { date: '2025-10-13' }] } });
+  expect(widgets).toEqual({});
 });
 
 test('leaves a valid quote result usable when its selected fields cannot form a KPI strip', async () => {
@@ -68,6 +78,7 @@ test('resolves the benchmark locally and reads its dated closes', async () => {
   expect(result.selectedInstrumentId).toBe('idx_cn_sh_000300');
   expect(fetchMock).not.toHaveBeenCalled();
   const { widgets } = await call('get_benchmark_price_history', { ...recordedDates, benchmarkInstrumentId: result.selectedInstrumentId });
+  expect(widgets.price_chart?.subject).toEqual({ code: '000300.SH', name: '沪深300' });
   expect(widgets.price_chart?.points).toEqual([
     ['2025-10-09', 4709.48], ['2025-10-10', 4616.83], ['2025-10-13', 4593.98],
   ]);

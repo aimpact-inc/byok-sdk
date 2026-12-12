@@ -1,9 +1,11 @@
 import { CLI_CONNECTORS } from '../../bridge/domains/cli-connectors.ts';
 import type { Turn } from '@byok-sdk/bot-collaboration/host-kit';
+import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/core';
-import type { ReportPayload } from '@byok-sdk/protocol/report-layout';
+import type { ReportLayoutSpec } from '@byok-sdk/protocol/report-layout';
 import type { PageItemId, PageVersionSummary } from '../../pages/types.ts';
-import type { HostItem } from '../../widgets/types.ts';
+import type { SnapshotRef, WidgetItemId } from '../../widgets/spec.ts';
+import type { WidgetActionTable } from '../../widgets/translate.ts';
 
 /** One Bot of the roster. The Host store is the team authority; K8 receives the roster as `applyTeam` snapshots. */
 export interface BotProfile {
@@ -180,14 +182,29 @@ export interface TurnRecord {
   readonly reply?: string;
 }
 
-/** One widget: its current item, and the transcript position that its first rev fixed (ADR-053 D2). */
-export interface WidgetRecord {
+/** What a widget write stores: gen-ui's record of the item and the app's facts of the actions it sends. */
+export interface AdmittedWidget {
+  readonly record: HostItemRecord;
+  readonly actions: WidgetActionTable;
+  /**
+   * The data tool call whose result the current rev binds, or null for a widget without one. gen-ui keeps only the
+   * snapshot (ADR-068 D3.3), so a report block can rerun its binding only from this. It never reaches a reader.
+   */
+  readonly request: SnapshotRef | null;
+}
+
+/** One widget: its current record, and the transcript position that its first rev fixed (ADR-053 D2). */
+export interface WidgetRecord extends AdmittedWidget {
+  readonly id: WidgetItemId;
   readonly anchor: number;
   /** The thread of the Turn that rendered its first rev: it shows, folds and is replaced only there (ADR-057). */
   readonly threadId: string;
   /** The Turn that rendered its first rev: the widget shows in that Turn's thread. */
   readonly turnId: string;
-  readonly item: HostItem;
+  /** The `render_widget` component; a `replaces` keeps it. */
+  readonly component: string;
+  /** The action ids whose first submission the Host committed. */
+  readonly acceptedActions: readonly string[];
 }
 
 /** A widget as a report block may cite it (ADR-056 D3). */
@@ -195,28 +212,27 @@ export interface WidgetSource {
   readonly turnId: string;
   /** A clear above its anchor folded it (ADR-053 O5). */
   readonly folded: boolean;
-  readonly item: HostItem;
+  readonly component: string;
+  readonly record: HostItemRecord;
+  readonly request: SnapshotRef | null;
 }
 
-/** `r` and the Host's report counter in decimal, without zero padding: the transcript key and the L1 `reportId`. */
+/** `r` and the Host's report counter in decimal, without zero padding: the transcript key and the item id. */
 export type ReportItemId = `r${number}`;
 
-/** The copy that one ready attempt pins (ADR-056 D5). `ref` is that attempt's `snapshot.ref`. */
-export interface ReportItemCopy {
-  readonly ref: string;
-  readonly item: JsonValue;
+/** What a report write stores: the spec the model wrote, and gen-ui's record of the item translated from it. */
+export interface AdmittedReport {
+  readonly spec: ReportLayoutSpec;
+  readonly record: HostItemRecord;
+  /**
+   * By blockId, the data request each block pinned when it was resolved, for its single-block retry; a block whose
+   * registry gave none is absent. It never reaches a reader.
+   */
+  readonly requests: Readonly<Record<string, JsonValue>>;
 }
 
-/** What a composition hands the store once the report has its id. */
-export interface StagedReport {
-  readonly payload: ReportPayload;
-  /** The short subject codes of the report's envelope summary. */
-  readonly subjects: readonly string[];
-  readonly items: readonly ReportItemCopy[];
-}
-
-/** One accepted report (ADR-056 D5): its L1 payload (spec and attempts, no block data), its rev and the pinned copies. */
-export interface ReportRecord extends StagedReport {
+/** One accepted report. Its rev is the record's: 1 when composed, one more for each accepted patch or block retry. */
+export interface ReportRecord extends AdmittedReport {
   readonly id: ReportItemId;
   readonly botId: string;
   /** Its Turn's thread, as for a widget. */
@@ -224,13 +240,12 @@ export interface ReportRecord extends StagedReport {
   readonly turnId: string;
   /** The anchor base of its Turn, as for a widget (ADR-053 D2). */
   readonly anchor: number;
-  /** 1 when composed, one more for each accepted patch or single-block retry. */
-  readonly rev: number;
 }
 
-/** What `thread.report` answers (ADR-056 D7): the L1 payload and the copies that its ready attempts pin. */
-export type ReportRead = Pick<ReportRecord, 'rev' | 'payload' | 'items'>;
-export type ReportWriteResult = Pick<ReportRecord, 'id' | 'rev'>;
+export interface ReportWriteResult {
+  readonly id: ReportItemId;
+  readonly rev: number;
+}
 
 /** The K8 facts of a widget toolset call. Both functions are synchronous. */
 export interface WidgetCaller {

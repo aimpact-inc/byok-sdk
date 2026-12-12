@@ -733,7 +733,6 @@
   "report.loadFailed": "研报未能加载。",
   "report.loading": "正在加载研报…",
   "report.notice.notLoaded": "部分数据块未能加载。",
-  "report.notice.stale": "部分数据可能已过期。",
   "report.notice.upgradeRequired": "请更新应用以查看此研报。",
   "report.open": "打开研报",
   "report.openNamed": "打开研报：%{title}",

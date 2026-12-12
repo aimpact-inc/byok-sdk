@@ -1,20 +1,19 @@
-import { formatDate, formatNumber, priceConventionOverride, t, tCount } from "../../i18n.ts";
+import { formatDate, formatNumber, t, tCount } from "../../i18n.ts";
 import { errorText, failureText, turnConclusionText } from "../../statusCopy.ts";
 import { cleanup, effect, List, signal, Text, untracked, View } from "nsh";
 import type { ConversationItem, ForwardTarget, PromptItem, TurnEnd } from "../../../../src/host/conversation/view.ts";
 import {
   actOnItem, forwardItem, hostReady, historyUnfolded, itemActionDraft, selectedBotId, setHistoryUnfolded, setItemActionValues, setWidgetConfirmation,
-  widgetConfirmation,
+  submitAction, widgetConfirmation,
 } from "../../store.ts";
 import { detailsShown, docTabs, openThread, openWidgetDetail, pruneDocTabs, setDetailsShown, widgetDetail, type DetailItem } from "../../store.ts";
-import type { HostItem } from "../../../../src/widgets/types.ts";
 import type { ThreadReportPart } from "../../../../src/host/threads/report.ts";
-import { actionItem, WidgetConfirmation } from "./widgets/ActionCard.tsx";
-import { isLocked, type ConfirmationRequest, type SubmissionStatus, type WidgetDraft, type WidgetSubmission } from "./widgets/actions.ts";
-import { loadWidgetTranslations, type PanelTab } from "./widgets/catalog.ts";
-import { ReportCard } from "./reports/ReportCard.tsx";
+import { needsConfirmation, WidgetConfirmation, type ActionSubmission } from "./genui/actions.tsx";
+import { WidgetDetailSheet } from "./genui/Details.tsx";
+import { ReportCard } from "./genui/ReportCard.tsx";
+import type { PanelTab } from "./genui/surface.ts";
+import { WidgetCard, type RestoreFocus } from "./genui/WidgetCard.tsx";
 import { PageCard } from "./pages/PageCard.tsx";
-import { WidgetCard, WidgetDetailSheet } from "./widgets/WidgetCard.tsx";
 import { WorkingRow } from "./WorkCard.tsx";
 import { ThreadRefs } from "../threads/ThreadCard.tsx";
 import { linkTasks, taskOfLink, transcriptTasks, type TaskRef } from "./taskLinks.ts";
@@ -22,7 +21,6 @@ import { ConfirmCard } from "../effects/ConfirmCard.tsx";
 import { refusalText, STATUS_ICONS, statusText, threadBotName, threadErrorText, threadName } from "../threads/copy.ts";
 import { createCommand, type Command } from "./command.ts";
 import { BotReactions } from "./Reactions.tsx";
-import type { RestoreFocus } from "./widgets/WidgetShell.tsx";
 import { Button, Card, cn, Dialog, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuItem, focusRing, Icon, Input, motion, Separator } from "../../ui/index.ts";
 import { Bubble, copyText, MarkdownView } from "../../components/index.ts";
 import { openChatLink } from "../browser/state.ts";
@@ -32,8 +30,6 @@ import { Starters } from "./Starters.tsx";
 import { ChoiceMeta } from "./ChoiceMeta.tsx";
 
 type Item<K extends ConversationItem["kind"]> = Extract<ConversationItem, { kind: K }>;
-
-loadWidgetTranslations();
 
 /** A row the latest clear folds away; `clear`, `working` and `question` rows never fold. */
 const isFolded = (item: ConversationItem) => "folded" in item && item.folded;
@@ -522,50 +518,22 @@ function QuestionRow(props: { item: () => Item<"question"> }) {
   );
 }
 
-const NO_DRAFT: WidgetDraft = {};
-const IDLE: SubmissionStatus = { state: "idle" };
-
-/**
- * A widget's draft lives in the store under its item key, which is its id: a recycled List cell loses its signals. An
- * accepted card shows its spec defaults, also over a draft that a lost reply kept (DESIGN.md §12). With an idle
- * status, only acceptance locks a card.
- */
-function widgetDraft(item: HostItem): WidgetDraft {
-  const action = actionItem(item);
-  if (action !== null && isLocked(action, IDLE)) return NO_DRAFT;
-  return itemActionDraft(item.id)?.values ?? NO_DRAFT;
-}
-
-function widgetStatus(itemKey: string): SubmissionStatus {
-  const draft = itemActionDraft(itemKey);
-  if (draft === undefined) return IDLE;
-  if (draft.running) return { state: "running" };
-  return draft.error === null ? IDLE : { state: "failed", message: errorText(draft.error) };
-}
-
 /** What the transcript keeps for its widget and report rows, by item key (a widget's key is its id). */
 interface WidgetOwner {
-  tab: (id: string) => number;
-  setTab: (id: string, tab: number) => void;
+  botId: string;
   expand: (itemKey: string, restoreFocus: RestoreFocus, tab: PanelTab) => void;
-  confirm: (request: ConfirmationRequest, restoreFocus?: RestoreFocus) => void;
-  submit: (id: string, submission: WidgetSubmission) => void;
+  /** A submission from a widget's surface: a destructive one, or one with a confirmation, asks first. */
+  act: (submission: ActionSubmission) => void;
 }
 
 function WidgetRow(props: { item: () => Item<"widget">; owner: WidgetOwner }) {
-  const id = () => props.item().id;
+  const key = () => props.item().key;
   return (
     <WidgetCard
+      botId={props.owner.botId}
       item={props.item()}
-      tab={props.owner.tab(id())}
-      onTabChange={(tab) => props.owner.setTab(id(), tab)}
-      onExpand={(restoreFocus, tab) => props.owner.expand(id(), restoreFocus, tab)}
-      priceConvention={priceConventionOverride()}
-      draft={widgetDraft(props.item())}
-      status={widgetStatus(id())}
-      onDraftChange={(draft) => setItemActionValues(id(), draft)}
-      onConfirm={props.owner.confirm}
-      onSubmit={(submission) => props.owner.submit(id(), submission)}
+      onAct={(action, values) => props.owner.act({ botId: props.owner.botId, itemKey: key(), rev: props.item().rev, action, values })}
+      onExpand={(restoreFocus, tab) => props.owner.expand(key(), restoreFocus, tab)}
     />
   );
 }
@@ -695,18 +663,17 @@ export function Transcript(props: TranscriptProps) {
   };
   const unfolded = () => historyUnfolded(props.botId);
   const visible = () => (unfolded() ? shown() : shown().filter((item) => !isFolded(item)));
-  const widget = (id: string) =>
-    visible().find((item): item is Item<"widget"> => item.kind === "widget" && item.id === id) ?? null;
+  const widget = (key: string) =>
+    visible().find((item): item is Item<"widget"> => item.kind === "widget" && item.key === key) ?? null;
   const detailItem = (itemKey: string) =>
     visible().find((item): item is DetailItem => (item.kind === "widget" || item.kind === "report") && item.key === itemKey) ?? null;
 
-  const tabs = signal<ReadonlyMap<string, number>>(new Map());
   // One confirmation at a time, kept in the store; this transcript draws it only when one of its widgets asked (the
   // centre and the right panel each hold a transcript). Its item is derived from the request, so the two never disagree.
   const asked = signal(false);
   const askedItem = () => {
     const request = widgetConfirmation();
-    return request === null || !asked() ? null : widget(request.widgetId);
+    return request === null || !asked() ? null : widget(request.itemKey);
   };
   // The store keeps the open documents (#2702 D11, the right panel's document tabs). Each leaves with its widget or
   // report, and all leave with this transcript. The one shown is the narrow window's `Sheet`.
@@ -714,14 +681,10 @@ export function Transcript(props: TranscriptProps) {
     const detail = widgetDetail();
     return detail === null || detail.botId !== props.botId || detail.threadId !== props.threadId ? null : detailItem(detail.itemKey);
   };
-  // The confirmation closes when its request clears, and returns focus to its Submit button if still mounted.
-  let restoreConfirmationFocus: RestoreFocus | undefined;
+  // The confirmation closes when its request clears; the dialog gives the focus back to where it was.
   const closeConfirmation = () => {
     asked.set(false);
     setWidgetConfirmation(null);
-    const restore = restoreConfirmationFocus;
-    restoreConfirmationFocus = undefined;
-    restore?.();
   };
   // An item that a clear folds or the Host drops unmounts its overlay; its state goes too, so it does not reopen.
   effect(() => {
@@ -736,22 +699,20 @@ export function Transcript(props: TranscriptProps) {
   // The documents stay with their thread, not with this transcript: a document shown in the right panel hides the
   // right panel's thread, whose transcript then unmounts (the store forgets them when their thread tab or Bot goes).
   cleanup(() => {
-    restoreConfirmationFocus = undefined;
     if (untracked(asked)) setWidgetConfirmation(null);
   });
 
-  const submit = (id: string, submission: WidgetSubmission) =>
-    void actOnItem({ botId: props.botId, itemKey: id, action: submission.action, values: submission.values });
+  const submit = (submission: ActionSubmission) => void submitAction(submission);
   const owner: WidgetOwner = {
-    tab: (id) => tabs().get(id) ?? 0,
-    setTab: (id, tab) => tabs.update((current) => new Map(current).set(id, tab)),
+    botId: props.botId,
     expand: (itemKey, restoreFocus, tab) => openWidgetDetail(props.botId, props.threadId, itemKey, tab, restoreFocus),
-    confirm: (request, restoreFocus) => {
-      restoreConfirmationFocus = restoreFocus;
+    act: (submission) => {
+      const item = untracked(() => widget(submission.itemKey));
+      if (item === null) return;
+      if (!needsConfirmation(item.actions[submission.action])) return submit(submission);
       asked.set(true);
-      setWidgetConfirmation(request);
+      setWidgetConfirmation(submission);
     },
-    submit,
   };
   return (
     <View class="flex-1 min-h-0 gap-2">
@@ -812,21 +773,13 @@ export function Transcript(props: TranscriptProps) {
           </Each>
         )}
       </List>
-      {/* Keyed by widget id: Confirm closes first, which unmounts this, and then submits for the id it was mounted for. */}
-      <Each of={askedItem() === null ? [] : [askedItem()!]} key={(item) => item.id}>
-        {(item) => {
-          const id = item().id;
-          return (
-            <WidgetConfirmation
-              item={item()}
-              request={widgetConfirmation()}
-              draft={widgetDraft(item())}
-              status={widgetStatus(id)}
-              onClose={closeConfirmation}
-              onSubmit={(submission) => submit(id, submission)}
-            />
-          );
-        }}
+      {/* Keyed by widget key: Confirm closes first, which unmounts this, and then submits the request it was given. */}
+      <Each of={askedItem() === null ? [] : [askedItem()!]} key={(item) => item.key}>
+        {(item) => (
+          <If when={widgetConfirmation()}>
+            {(request) => <WidgetConfirmation item={item()} request={request()} onClose={closeConfirmation} onSubmit={submit} />}
+          </If>
+        )}
       </Each>
       <If when={expandedItem()}>{(item) => <WidgetDetailSheet item={item()} />}</If>
       <Dialog

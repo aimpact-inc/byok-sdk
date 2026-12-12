@@ -1,7 +1,7 @@
 /**
  * The size limits of widget spec v1 (ADR-053 D6, D7). A number may change here with its fixture; changing `argsBytes`
- * or `itemBytes` needs an ADR revision. The Host store enforces the quotas `widgetsPerTurn` and `revsPerWidget`, and
- * `reportsPerTurn` (ADR-056 O9). A finance snapshot's bounds are fin-ui's `FIN_UI_LIMITS`. The report layout limits are L1's `REPORT_LIMITS`; `REPORT_LIMITS.maxBlocks` must stay at or
+ * or `itemBytes` needs an ADR revision. The Host store enforces the per-Turn quotas `widgetsPerTurn`, `reportsPerTurn`
+ * and `reportPatchesPerTurn` (ADR-056 O9); gen-ui enforces `itemBytes` and the revs per item (`genui/config.ts`). A finance snapshot's bounds are fin-ui's `FIN_UI_LIMITS`. The report layout limits are L1's `REPORT_LIMITS`; `REPORT_LIMITS.maxBlocks` must stay at or
  * below `widgetsPerTurn`, because each report block cites one widget of its Turn (ADR-056 D6).
  */
 export const WIDGET_LIMITS = {

@@ -42,7 +42,7 @@ import type { ThreadGroup } from "../../../../src/host/threads/project.ts";
 import { BotMemoryTab, memoryTabTitle, MemoryOverLimitAlert } from "../conversation/BotMemoryPanel.tsx";
 import { BotSettingsPane } from "../conversation/BotSettingsPane.tsx";
 import { ThreadPane } from "../conversation/ThreadChat.tsx";
-import { WidgetDetailPane } from "../conversation/widgets/WidgetCard.tsx";
+import { WidgetDetailPane } from "../conversation/genui/Details.tsx";
 import { EffectPreview } from "../effects/EffectPreview.tsx";
 import { ArtifactCarousel, artifactTitle, botLibraryRead, LibrarySection, overviewLibraryRead } from "../threads/Artifacts.tsx";
 import { RoutinesGroup } from "../threads/Routines.tsx";

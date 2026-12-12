@@ -50,6 +50,7 @@ export interface HistoryResult {
     status: 'found';
     asOf: string;
     history: Instrument & {
+        name: string | null;
         currency: string;
         adjustment: Adjustment;
         period: Period;
@@ -61,6 +62,7 @@ export interface NavResult {
     status: 'found';
     asOf: string;
     instrumentId: string;
+    symbol: string;
     currency: 'CNY';
     name: string | null;
     rows: {
@@ -890,6 +892,6 @@ type Component = 'price_trend' | 'price_chart' | 'relative_trend' | 'kpi_strip';
 export type MarketWidgets = Partial<Pick<FinanceSnapshotMap, Component>>;
 export declare function projectPriceTrend({ asOf, history }: HistoryResult): MarketWidgets;
 export declare function projectBenchmarkChart({ asOf, history }: HistoryResult): MarketWidgets;
-export declare function projectFundNavChart({ asOf, currency, rows }: NavResult): MarketWidgets;
+export declare function projectFundNavChart({ asOf, symbol, name, currency, rows }: NavResult): MarketWidgets;
 export declare function projectRelativeTrend(result: RelativeResult): MarketWidgets;
 export declare function projectQuoteStrip({ quote, asOf }: QuoteResult): MarketWidgets;

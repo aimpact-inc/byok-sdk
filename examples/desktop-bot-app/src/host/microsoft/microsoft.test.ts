@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto';
 import { InMemorySecretStore } from '@byok-sdk/keys';
-import { composeReportPayload } from '@byok-sdk/protocol/report-layout';
-import { RETRY_SCENARIO, VALID_SPEC } from '@byok-sdk/protocol/report-layout/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MICROSOFT_LINK_ORIGINS, MICROSOFT_SERVICE_SCOPES, type MicrosoftService } from '../../bridge/domains/microsoft.ts';
 import type { OneDriveSaveTarget } from '../../bridge/domains/onedrive.ts';
@@ -10,6 +8,7 @@ import { checkConnectorSwitch, connectorsView, MICROSOFT_CONNECTORS, microsoftCo
 import { listenEphemeralLoopback } from '../loopback-port.ts';
 import { createOneDriveDomain } from '../onedrive/domain.ts';
 import { OneDriveArtifacts } from '../onedrive/service.ts';
+import { seedReport } from '../../test/report-store.test-support.ts';
 import { HostStore } from '../store/store.ts';
 import { createMicrosoftDomain } from './domain.ts';
 import { MicrosoftOAuth } from './oauth.ts';
@@ -345,12 +344,7 @@ describe('Microsoft 365 Host', () => {
   it("lists a switched-on Bot's reports whose newest rev is not in OneDrive as a PDF, and none while OneDrive is not granted", async () => {
     const f = await fixture();
     const caller = { activeTurn: () => ({ id: 't1', botId: BOT, source: 'answer' as const, threadId: `main:${BOT}` }), inputRoot: () => undefined };
-    const written = f.store.writeReport(caller, id => {
-      const payload = composeReportPayload(id, VALID_SPEC, RETRY_SCENARIO.firstAttempts);
-      if (!payload.ok) throw new Error(JSON.stringify(payload.error));
-      return { ok: true, value: { payload: payload.value, subjects: [], items: [] } };
-    });
-    expect(written).toMatchObject({ ok: true, value: { id: 'r1', rev: 1 } });
+    expect(seedReport(f.store, caller).reportId).toBe('r1');
     // Disconnected: empty even if the switch were on.
     expect(f.d['onedrive.pending'](undefined)).toEqual([]);
     // Outlook-only grant: OneDrive is not granted, so still empty.
@@ -368,8 +362,8 @@ describe('Microsoft 365 Host', () => {
     await f.save({ ...PDF, key: 'r1', rev: 1 });
     expect(f.d['onedrive.pending'](undefined)).toEqual([]);
     // Bumping the report rev makes it pending again.
-    const updated = f.store.updateReport(BOT, 'r1', record => ({
-      ok: true, value: { payload: record.payload, subjects: record.subjects, items: record.items },
+    const updated = f.store.updateReport(BOT, 'r1', stored => ({
+      ok: true, value: { spec: stored.spec, requests: stored.requests, record: { ...stored.record, rev: stored.record.rev + 1 } },
     }));
     expect(updated).toEqual({ ok: true, rev: 2 });
     expect(f.d['onedrive.pending'](undefined)).toEqual([{ botId: BOT, key: 'r1' }]);

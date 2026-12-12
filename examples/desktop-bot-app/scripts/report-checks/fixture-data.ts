@@ -136,9 +136,11 @@ const byCode = new Map(FIXTURE_COMPANIES.map(company => [company.code, company])
 const FY2025 = { periodEnd: '2025-12-31', periodType: 'FY' } as const;
 const FY2024 = { periodEnd: '2024-12-31', periodType: 'FY' } as const;
 const BENCHMARK = { name: 'FIX Composite (fixture)', price: { start: 24100, drift: 0.0003, phase: 2 } };
+/** The security a single-subject snapshot is about, as the data tool returns it (ADR-068 D3.5). */
+const subjectOf = (c: Company) => ({ code: c.code, name: c.name });
 
 const financialSummary = (c: Company): FinanceSnapshotMap['metric_compare'] => ({
-  asOf: FILED, currency: 'HKD', unit: 'million', reportKind: 'income_statement', current: FY2025, previous: FY2024,
+  asOf: FILED, subject: subjectOf(c), currency: 'HKD', unit: 'million', reportKind: 'income_statement', current: FY2025, previous: FY2024,
   metrics: [
     { id: 'revenue', label: 'Revenue', kind: 'amount' },
     { id: 'parent_net_income', label: 'Net income attributable to parents', kind: 'amount' },
@@ -162,7 +164,7 @@ const incomeStatement = (c: Company): FinanceSnapshotMap['statement_chart'] => {
     revenue: s.revenue, gross_profit: s.grossProfit, operating_profit: s.operatingProfit, parent_net_income: s.netIncome,
   });
   return {
-    asOf: FILED, currency: 'HKD', unit: 'million', reportKind: 'income_statement',
+    asOf: FILED, subject: subjectOf(c), currency: 'HKD', unit: 'million', reportKind: 'income_statement',
     metrics: [
       { id: 'revenue', label: 'Revenue', kind: 'amount' },
       { id: 'gross_profit', label: 'Gross profit', kind: 'amount' },
@@ -174,7 +176,7 @@ const incomeStatement = (c: Company): FinanceSnapshotMap['statement_chart'] => {
 };
 
 const financialTrend = (c: Company): FinanceSnapshotMap['financial_trend'] => ({
-  asOf: FILED, currency: 'HKD',
+  asOf: FILED, subject: subjectOf(c), currency: 'HKD',
   periods: c.revenueHistory.map((revenue, index) => ({
     periodEnd: `${2021 + index}-12-31`, revenue: revenue * 1e6, parentNetIncome: c.netIncomeHistory[index]! * 1e6,
   })),
@@ -182,7 +184,7 @@ const financialTrend = (c: Company): FinanceSnapshotMap['financial_trend'] => ({
 
 const priceHistory = (c: Company): FinanceSnapshotMap['price_chart'] => {
   const values = closes(c.price.start, c.price.drift, c.price.phase);
-  return { asOf: END, currency: 'HKD', points: weekdays(END, SESSIONS).map((date, index) => [date, values[index]!] as [string, number]) };
+  return { asOf: END, subject: subjectOf(c), currency: 'HKD', points: weekdays(END, SESSIONS).map((date, index) => [date, values[index]!] as [string, number]) };
 };
 
 const relativePerformance = (codes: readonly Company[]): FinanceSnapshotMap['relative_trend'] => ({
@@ -237,9 +239,9 @@ const metricTable = (companies: readonly Company[]): FinanceSnapshotMap['metric_
 };
 
 const shareholders = (c: Company): FinanceSnapshotMap['shareholding'] =>
-  ({ asOf: REGISTER, holders: c.holders.map(holder => ({ ...holder })), totalHolders: c.totalHolders, freeFloatPercent: c.freeFloatPercent });
+  ({ asOf: REGISTER, subject: subjectOf(c), holders: c.holders.map(holder => ({ ...holder })), totalHolders: c.totalHolders, freeFloatPercent: c.freeFloatPercent });
 
-const corporateActions = (c: Company): FinanceSnapshotMap['event_timeline'] => ({ asOf: END, events: c.events.map(event => ({ ...event })) });
+const corporateActions = (c: Company): FinanceSnapshotMap['event_timeline'] => ({ asOf: END, subject: subjectOf(c), events: c.events.map(event => ({ ...event })) });
 
 /** One data tool: its MCP definition, the finance component its snapshot fits, and its answer. */
 export interface FixtureTool {

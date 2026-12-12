@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Daemon, DaemonTaskMcpObservation, HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/client';
-import type { ReportPayload } from '@byok-sdk/protocol/report-layout';
+import type { RendererReadEnvelope } from '@aimpact-inc/gen-ui-host';
 import type { ComposedDomains } from '../../src/host/domains.ts';
 import type { ConversationItem } from '../../src/host/conversation/view.ts';
 import type { RuntimeView } from '../../src/host/settings/types.ts';
@@ -193,14 +193,10 @@ export interface Refusal {
   /** The Host's `reason`: the L1 or `block_ref_*` rule of a report refusal, the keyword of a widget refusal. */
   readonly rule: string;
   readonly pointer?: string;
-  /** The model's own number, for `REPORT_NARRATIVE_UNSUPPORTED_NUMBER`. */
-  readonly token?: string;
   /** The Host's current revision, for `REPORT_REV_CONFLICT`. */
   readonly currentRev?: number;
   readonly message?: string;
 }
-
-const TOKEN = /^No cited block shows the number (.+); write only numbers that the cited blocks display$/s;
 
 function decodeOutput(output: unknown): unknown {
   if (typeof output !== 'object' || output === null) return undefined;
@@ -231,11 +227,9 @@ function refusalOf(tool: string, body: unknown): Refusal | undefined {
   };
   const issue = Array.isArray(issues) ? issues[0] : undefined;
   const message = typeof issue?.message === 'string' ? issue.message : undefined;
-  const token = error === 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER' && message !== undefined ? TOKEN.exec(message)?.[1] : undefined;
   return {
     tool, code: error, rule: typeof reason === 'string' ? reason : '',
     ...(typeof issue?.pointer === 'string' ? { pointer: issue.pointer } : {}),
-    ...(token === undefined ? {} : { token }),
     ...(typeof currentRev === 'number' ? { currentRev } : {}),
     ...(message === undefined ? {} : { message }),
   };
@@ -315,17 +309,17 @@ export function countReadReportCalls(list: readonly McpCall[]): ReadReportCounts
   return { calls: list.length, ok, other };
 }
 
+/** A report as the renderer reads it: its envelope counts, its bound blocks and the component types of its surface. */
 export interface ReportRecordSummary {
   readonly key: string;
   readonly rev: number;
   readonly title: string;
-  readonly layout: string;
-  readonly subjects: readonly string[];
   readonly blockCount: number;
   readonly readyBlockCount: number;
   readonly degradedBlockCount: number;
+  /** Each bound block: its binding, the component that draws it, and its status. */
   readonly blocks: readonly { readonly blockId: string; readonly kind: string; readonly status: string }[];
-  readonly elementTypes: Readonly<Record<string, number>>;
+  readonly componentTypes: Readonly<Record<string, number>>;
   readonly narrativeChars: number;
 }
 
@@ -350,24 +344,28 @@ export interface TurnRecord {
     readonly readReport: ReadReportCounts;
   };
   readonly refusals: readonly Refusal[];
-  readonly widgets: readonly { readonly key: string; readonly component: string; readonly rev: number; readonly state: string }[];
+  readonly widgets: readonly { readonly key: string; readonly component: string; readonly rev: number }[];
   readonly reports: readonly ReportRecordSummary[];
 }
 
-function summarizeReport(key: string, rev: number, payload: ReportPayload, subjects: readonly string[]): ReportRecordSummary {
-  const elementTypes: Record<string, number> = {};
+function summarizeReport(item: Extract<ConversationItem, { kind: 'report' }>, surface: RendererReadEnvelope): ReportRecordSummary {
+  if (surface.kind !== 'surface') throw new Error(`Report ${item.key} reads as upgrade_required: a Host defect`);
+  const { components, dataModel } = surface.createSurface.createSurface;
+  const componentTypes: Record<string, number> = {};
   let narrativeChars = 0;
-  for (const element of payload.spec.elements) {
-    elementTypes[element.type] = (elementTypes[element.type] ?? 0) + 1;
-    if (element.type === 'narrative') narrativeChars += element.props.markdown.length;
+  const blocks: ReportRecordSummary['blocks'][number][] = [];
+  for (const component of components) {
+    componentTypes[component.component] = (componentTypes[component.component] ?? 0) + 1;
+    if (component.component === 'Narrative' && typeof component.text === 'string') narrativeChars += component.text.length;
+    const path = (component.snapshot as { '@path'?: unknown } | undefined)?.['@path'];
+    if (typeof path === 'string' && path.startsWith('/bindings/')) {
+      blocks.push({ blockId: path.slice('/bindings/'.length), kind: component.component, status: dataModel.status[component.id] ?? 'none' });
+    }
   }
-  const kinds = new Map(payload.spec.blocks.map(block => [block.blockId, block.kind]));
-  const blocks = payload.blocks.map(block => ({ blockId: block.blockId, kind: kinds.get(block.blockId) ?? '', status: block.attempts.at(-1)?.status ?? 'none' }));
-  const root = payload.spec.elements.find(element => element.type === 'report_root');
+  const envelope = item.envelope!;
   return {
-    key, rev, title: root?.props.title ?? '', layout: root?.props.layout ?? '', subjects,
-    blockCount: blocks.length, readyBlockCount: blocks.filter(({ status }) => status === 'ready').length,
-    degradedBlockCount: blocks.filter(({ status }) => status !== 'ready').length, blocks, elementTypes, narrativeChars,
+    key: item.key, rev: surface.rev, title: item.title, blockCount: envelope.blockCount, readyBlockCount: envelope.readyBlockCount,
+    degradedBlockCount: envelope.degradedBlockCount, blocks, componentTypes, narrativeChars,
   };
 }
 
@@ -433,17 +431,19 @@ export async function runTurn({ handlers, daemon, botId, threadId, turn, prompt,
     calls: list.length, accepted: list.filter(({ outcome }) => outcome === 'ok').length, refused: list.filter(({ outcome }) => outcome === 'refused').length,
   });
 
-  // A new widget, or a new rev of an earlier one (`replaces`).
+  // A new widget, or a new rev of an earlier one (`replaces`), with the component of the call that wrote it.
+  const rendered = new Map(of(RENDER_WIDGET_TOOL).flatMap(call => call.outcome === 'ok'
+    ? [[(call.value as { id: string }).id, (call.input as { component: string }).component] as const] : []));
   const widgets = items.flatMap(item => item.kind === 'widget' && (before.get(item.key) as { rev?: number } | undefined)?.rev !== item.rev
-    ? [{ key: item.key, component: item.component, rev: item.rev, state: item.state }] : []);
+    ? [{ key: item.key, component: rendered.get(item.key) ?? '', rev: item.rev }] : []);
   // A new report, or a new rev of an earlier one (`patch_report`).
   const reports: ReportRecordSummary[] = [];
   for (const item of items) {
     if (item.kind !== 'report' || (before.get(item.key) as { rev?: number } | undefined)?.rev === item.rev) continue;
-    // Compose and patch refuse an envelope over L1's limit, so a stored report without one is a Host defect, not a model result.
-    if (item.envelope === null) throw new Error(`Report ${item.key} has no envelope (ADR-056 D5): a Host defect`);
+    // Every stored record was admitted by this build, so a report without an envelope is a Host defect, not a model result.
+    if (item.envelope === null) throw new Error(`Report ${item.key} has no envelope: a Host defect`);
     const read = await handlers['thread.report']({ botId, itemKey: item.key });
-    reports.push(summarizeReport(item.key, read.rev, read.payload, item.envelope.summary.subjects));
+    reports.push(summarizeReport(item, read.surface));
   }
   return {
     turn, prompt, turnId, taskIds: [...followers.keys()], elapsedMs, conclusion,
@@ -549,8 +549,8 @@ export interface RunSummary {
   readonly composeReport: { readonly calls: number; readonly refused: number };
   readonly patchReport: PatchReportCounts;
   readonly readReport: ReadReportCounts;
-  /** Each refusal code with its count and its rate over the calls of its tool; rules and tokens listed. */
-  readonly refusals: readonly { readonly tool: string; readonly code: string; readonly count: number; readonly rate: number; readonly rules: Readonly<Record<string, number>>; readonly tokens: readonly string[] }[];
+  /** Each refusal code with its count and its rate over the calls of its tool; rules listed. */
+  readonly refusals: readonly { readonly tool: string; readonly code: string; readonly count: number; readonly rate: number; readonly rules: Readonly<Record<string, number>> }[];
   readonly conclusions: Readonly<Record<string, number>>;
   readonly incompleteObservations: number;
   /** Measured `tools/list` wire bytes, including `patch_report` and `read_report`. */
@@ -581,13 +581,12 @@ export function summarizeRuns(engine: string, runs: readonly RunRecord[], toolsL
     [PATCH_REPORT_TOOL]: calls.patch,
     [READ_REPORT_TOOL]: calls.read,
   };
-  const groups = new Map<string, { tool: string; code: string; count: number; rules: Record<string, number>; tokens: string[] }>();
+  const groups = new Map<string, { tool: string; code: string; count: number; rules: Record<string, number> }>();
   for (const refusal of turns.flatMap(turn => turn.refusals)) {
     const key = `${refusal.tool}\u0000${refusal.code}`;
-    const group = groups.get(key) ?? { tool: refusal.tool, code: refusal.code, count: 0, rules: {}, tokens: [] };
+    const group = groups.get(key) ?? { tool: refusal.tool, code: refusal.code, count: 0, rules: {} };
     group.count += 1;
     group.rules[refusal.rule] = (group.rules[refusal.rule] ?? 0) + 1;
-    if (refusal.token !== undefined) group.tokens.push(refusal.token);
     groups.set(key, group);
   }
   const conclusions: Record<string, number> = {};

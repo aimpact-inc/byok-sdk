@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto';
 import { InMemorySecretStore } from '@byok-sdk/keys';
-import { composeReportPayload } from '@byok-sdk/protocol/report-layout';
-import { RETRY_SCENARIO, VALID_SPEC } from '@byok-sdk/protocol/report-layout/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DRIVE_LINK_ORIGINS } from '../../bridge/domains/drive.ts';
 import { GOOGLE_SERVICE_SCOPES, type GoogleLoginEvent, type GoogleService } from '../../bridge/domains/google.ts';
 import { createGoogleDomain } from '../google/domain.ts';
 import { GoogleOAuth } from '../google/oauth.ts';
 import { GoogleConnection } from '../google/service.ts';
+import { seedReport } from '../../test/report-store.test-support.ts';
 import { listenEphemeralLoopback } from '../loopback-port.ts';
 import { HostStore } from '../store/store.ts';
 import { createDriveDomain } from './domain.ts';
@@ -281,12 +280,7 @@ describe('Google Drive Host', () => {
   it("lists a switched-on Bot's reports whose newest rev is not in Drive as a PDF, and none while Drive is disconnected", async () => {
     const f = await fixture();
     const caller = { activeTurn: () => ({ id: 't1', botId: 'bot', source: 'answer' as const, threadId: 'main:bot' }), inputRoot: () => undefined };
-    const written = f.store.writeReport(caller, id => {
-      const payload = composeReportPayload(id, VALID_SPEC, RETRY_SCENARIO.firstAttempts);
-      if (!payload.ok) throw new Error(JSON.stringify(payload.error));
-      return { ok: true, value: { payload: payload.value, subjects: [], items: [] } };
-    });
-    expect(written).toMatchObject({ ok: true, value: { id: 'r1', rev: 1 } });
+    expect(seedReport(f.store, caller).reportId).toBe('r1');
     expect(f.d['drive.pending'](undefined)).toEqual([]);
     await f.browserSignIn();
     expect(f.d['drive.pending'](undefined)).toEqual([]);

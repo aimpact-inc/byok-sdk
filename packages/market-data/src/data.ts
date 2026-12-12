@@ -1,5 +1,5 @@
 import type { AnyHistoryKline, StockSDK } from 'stock-sdk';
-import { CURRENCIES, benchmarkCandidates, fundInstrument, lookupKey, parseInstrument, searchInstrument, type Instrument } from './instruments.js';
+import { CURRENCIES, benchmarkCandidates, benchmarkName, fundInstrument, lookupKey, parseInstrument, searchInstrument, type Instrument } from './instruments.js';
 
 export class MarketDataError extends Error {
   constructor(readonly code: 'not_found' | 'market_closed' | 'source_unavailable' | 'invalid_arguments', message: string) {
@@ -31,12 +31,14 @@ export interface QuoteResult {
 export interface HistoryResult {
   status: 'found';
   asOf: string;
-  history: Instrument & { currency: string; adjustment: Adjustment; period: Period; rows: PriceRow[] };
+  /** `null` when the source gives no display name for the instrument. */
+  history: Instrument & { name: string | null; currency: string; adjustment: Adjustment; period: Period; rows: PriceRow[] };
 }
 export interface NavResult {
   status: 'found';
   asOf: string;
   instrumentId: string;
+  symbol: string;
   currency: 'CNY';
   name: string | null;
   rows: { date: string; nav: number; accumulated_nav: number | null; daily_return_ratio: number | null; unit_money: string | null }[];
@@ -143,7 +145,15 @@ export async function priceHistory(client: StockSDK, instrumentId: string, input
   const period = input.period ?? 'daily';
   const options = { period, adjust: SDK_ADJUSTMENT[adjustment], startDate: input.from?.replaceAll('-', ''), endDate: input.to?.replaceAll('-', '') };
   const route = market === 'CN' ? 'cn' : market === 'HK' ? 'hk' : 'us';
-  const source: AnyHistoryKline[] = await client.kline[route](providerSymbol, options);
+  // Tencent's CN K-lines carry no instrument name, so CN securities read it from the quote feed. A failed quote leaves
+  // the history without a name (`null`), which the result type already states; the K-lines stand on their own.
+  const [source, cnName]: [AnyHistoryKline[], string | undefined] = await Promise.all([
+    client.kline[route](providerSymbol, options),
+    market === 'CN' && !benchmark
+      ? client.quotes.cn([providerSymbol]).then(rows => rows.find(row => row.code === instrument.code)?.name, () => undefined)
+      : undefined,
+  ]);
+  const name = (benchmark ? benchmarkName(instrument.instrumentId) : cnName ?? source.find(row => 'name' in row)?.name) || null;
   let previous: number | undefined;
   let peak = 0;
   const rows = rangeRows(source, input, HISTORY_ROWS_MAX).flatMap(row => {
@@ -158,7 +168,7 @@ export async function priceHistory(client: StockSDK, instrumentId: string, input
     previous = close;
     return [{ date: row.date, fields }];
   });
-  return { status: 'found', asOf: last(rows).date, history: { ...instrument, currency: CURRENCIES[market], adjustment, period, rows } };
+  return { status: 'found', asOf: last(rows).date, history: { ...instrument, name, currency: CURRENCIES[market], adjustment, period, rows } };
 }
 
 export async function intradayTimeline(client: StockSDK, input: { instrumentId: string; limit?: number }) {
@@ -202,7 +212,7 @@ export async function fundNavHistory(client: StockSDK, input: FundInput & DateRa
     date: row.date, nav: row.nav, accumulated_nav: row.accNav, daily_return_ratio: row.dailyReturn === null ? null : row.dailyReturn / 100,
     unit_money: row.unitMoney || null,
   }]), { ...input, to }, HISTORY_ROWS_MAX);
-  return { status: 'found', asOf: last(rows).date, instrumentId: fund.instrumentId, currency: 'CNY', name: result.name, rows };
+  return { status: 'found', asOf: last(rows).date, instrumentId: fund.instrumentId, symbol: fund.symbol, currency: 'CNY', name: result.name, rows };
 }
 
 export async function fundProfile(client: StockSDK, input: FundInput) {

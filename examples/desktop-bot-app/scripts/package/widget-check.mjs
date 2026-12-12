@@ -7,7 +7,7 @@
 //   MCP process, not the Turn's own child, answers tools/list, and its time is kept;
 // - then a new Bot on that profile completes one Pi Turn, in which the fake model
 //   calls render_widget once, then submit_result once, then replies. board.view must
-//   then show exactly the rendered widget, at rev 1;
+//   then show exactly the rendered widget, at rev 1 with a renderer surface;
 // - then the check logs one line and, on Windows, applies its limit to that time.
 //
 // Bridge errors, Turn reasons and file system errors can hold a path in the user's
@@ -231,14 +231,14 @@ export async function prepareWidgetCheck(within) {
     const turn = Promise.resolve().then(() => completeTurn(client, botId, marker, state));
     const items = await within(turn, TURN_LIMIT_MS, 'The widget check Turn did not complete');
     if (state.widgetId === undefined) throw new Error('The widget check Turn completed without a render_widget result');
-    const widgets = items.filter(item => item.kind === 'widget').map(({ id, rev }) => ({ id, rev }));
+    const widgets = items.filter(item => item.kind === 'widget').map(({ key, rev, surface }) => ({ key, rev, surface: surface?.kind }));
     const [widget] = widgets;
-    if (widgets.length !== 1 || widget.id !== state.widgetId || widget.rev !== 1) {
-      throw new Error(`board.view shows ${JSON.stringify(widgets)}, not only ${state.widgetId} at rev 1`);
+    if (widgets.length !== 1 || widget.key !== state.widgetId || widget.rev !== 1 || widget.surface !== 'surface') {
+      throw new Error(`board.view shows ${JSON.stringify(widgets)}, not only ${state.widgetId} at rev 1 with a surface`);
     }
 
     console.log(`[host-smoke] widget check ${JSON.stringify({ platform: `${process.platform}-${process.arch}`,
-      widgetId: widget.id, rev: widget.rev, turn: 'completed', probeMs: Math.round(probeMs) })}`);
+      widgetId: widget.key, rev: widget.rev, turn: 'completed', probeMs: Math.round(probeMs) })}`);
     if (process.platform === 'win32' && probeMs > WINDOWS_PROBE_MAX_MS) {
       throw new Error(`The widget probe took ${Math.round(probeMs)} ms to answer tools/list; the Windows limit is ${WINDOWS_PROBE_MAX_MS} ms`);
     }

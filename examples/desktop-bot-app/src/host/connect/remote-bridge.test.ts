@@ -403,15 +403,13 @@ describe('outbound phone sanitizer', () => {
     }
   });
 
-  it('exposes only the phone report shape and counts each latest attempt once', async () => {
-    const ready = (asOf: string) => ({ status: 'ready', asOf });
+  it('exposes only the phone report shape: rev, block counts and ready block references', async () => {
     const report = {
-      rev: 2, items: [{ ref: 'w1@1', item: { private: true } }],
-      payload: { blocks: [
-        { attempts: [ready('2025-01-01'), { status: 'failed' }] },
-        { attempts: [ready('2026-12-02')] },
-        { attempts: [{ status: 'unavailable' }, ready('2026-12-01')] },
-      ] },
+      rev: 2,
+      surface: { kind: 'surface', messages: [], bindings: { d1: { snapshotRoot: { private: true } } } },
+      spec: { schemaVersion: 'dynamic_report.v1', root: 'root', elements: [{ id: 'root', type: 'report_root', props: { title: 'Spec title' } }] },
+      summary: { blockCount: 3, readyBlockCount: 2, degradedBlockCount: 1, asOf: '2026-12-01' },
+      items: [{ ref: 'd1@fnv1a64:03eec74630ec1a8d' }, { ref: 'd3@fnv1a64:9a1f' }],
     };
     const handlers = new Proxy({}, { get: () => () => report }) as Parameters<typeof createRemoteBridge>[0];
     const { host } = createRemoteBridge(handlers, runningStatus, new AbortController().signal);
@@ -421,44 +419,30 @@ describe('outbound phone sanitizer', () => {
     const phone = createPhoneRemoteBridge(host);
     const reply = await phone.call('thread.report', params);
     expect(reply).toEqual({ ok: true, result: {
-      rev: 2, items: [{ ref: 'w1@1' }],
+      rev: 2, items: [{ ref: 'd1@fnv1a64:03eec74630ec1a8d' }, { ref: 'd3@fnv1a64:9a1f' }],
       summary: { blockCount: 3, readyBlockCount: 2, degradedBlockCount: 1, asOf: '2026-12-01' },
     } });
     if (reply.ok) {
       expectTypeOf(reply.result).toEqualTypeOf<phoneContract.PhoneMethodResult<'thread.report'>>();
-      expectTypeOf(reply.result).not.toHaveProperty('payload');
-      expectTypeOf(reply.result.items[0]!).not.toHaveProperty('item');
+      expectTypeOf(reply.result).not.toHaveProperty('surface');
+      expect('spec' in reply.result).toBe(false);
     }
-    report.payload.blocks[1]!.attempts = [ready('invalid')];
+    report.summary = { ...report.summary, asOf: 7 as never };
     await expect(phone.call('thread.report', params)).resolves.toMatchObject({ ok: false, code: 'method_failed' });
   });
 
-  it('drops ReportItemCopy.item and report payload on thread.report', () => {
+  it('drops the report surface on thread.report', () => {
     const reply = sanitizePhoneCallResult('thread.report', {
       ok: true,
       result: {
         rev: 3,
-        payload: {
-          schemaVersion: 'dynamic_report.v1',
-          reportId: 'r1',
-          spec: {
-            schemaVersion: 'dynamic_report.v1',
-            root: 'root',
-            elements: [
-              { id: 'root', type: 'report_root', props: { title: 'Report', layout: 'report' }, children: ['n1'] },
-              { id: 'n1', type: 'narrative', props: { markdown: 'Secret report body https://microsoft.com/devicelogin', citations: ['b_1'] } },
-            ],
-            blocks: [{ blockId: 'b_1', kind: 'kpi_strip', binding: { localPath: '/Users/alice/secret.sqlite', xApiKey: 'secret-binding-key' } }],
-          },
-          blocks: [{ blockId: 'b_1', attempts: [{ attemptId: 'a1', status: 'unavailable', code: 'FAILED' }] }],
+        surface: {
+          kind: 'surface',
+          messages: [{ updateComponents: { components: [{ id: 'n1', component: 'Narrative', markdown: 'Secret report body https://microsoft.com/devicelogin' }] } }],
+          bindings: { b_1: { localPath: '/Users/alice/secret.sqlite', xApiKey: 'secret-binding-key' } },
         },
-        items: [{
-          ref: 'w1@1',
-          item: {
-            secretCopyField: 'secret-report-item-copy',
-            authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-          },
-        }],
+        summary: { blockCount: 1, readyBlockCount: 1, degradedBlockCount: 0, asOf: null },
+        items: [{ ref: 'd1@fnv1a64:03eec74630ec1a8d' }],
       } as never,
     });
     expect(reply.ok).toBe(true);
@@ -466,18 +450,18 @@ describe('outbound phone sanitizer', () => {
     expect(serialized).not.toContain('secret-binding-key');
     expect(serialized).not.toContain('/Users/alice/secret.sqlite');
     expect(serialized).not.toContain('microsoft.com/devicelogin');
-    expect(serialized).not.toContain('secret-report-item-copy');
-    expect(serialized).not.toContain('oauth2/v2/auth');
     if (reply.ok) {
-      expect('payload' in reply.result).toBe(false);
       expect(reply.result).toEqual({
-        rev: 3, items: [{ ref: 'w1@1' }],
-        summary: { blockCount: 1, readyBlockCount: 0, degradedBlockCount: 1, asOf: null },
+        rev: 3, items: [{ ref: 'd1@fnv1a64:03eec74630ec1a8d' }],
+        summary: { blockCount: 1, readyBlockCount: 1, degradedBlockCount: 0, asOf: null },
       });
     }
   });
 
-  it('drops widget data (props and snapshot) on board.view', () => {
+  it('drops widget and report surfaces on board.view, and keeps a report\'s header and summary', () => {
+    const envelope = {
+      itemId: 'r1', presentation: 'report', rev: 4, digest: 'sha256:abc', blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1, asOf: '2026-12-12',
+    };
     const reply = sanitizePhoneCallResult('board.view', {
       ok: true,
       result: {
@@ -502,24 +486,28 @@ describe('outbound phone sanitizer', () => {
           },
           items: [{
             kind: 'widget',
-            specVersion: 1,
-            id: 'w1',
             key: 'w1',
             rev: 2,
             component: 'table',
-            props: {
-              title: 'Private Table',
-              columns: [{ key: 'secret', label: 'Secret', type: 'text' }],
-              rows: [{ secret: '/Users/alice/.env cfApiToken=secret-widget-data' }],
+            surface: {
+              kind: 'surface',
+              messages: [{ updateComponents: { components: [{ id: 'c1', component: 'Table', rows: [{ secret: '/Users/alice/.env cfApiToken=secret-widget-data' }] }] } }],
+              bindings: { d1: { snapshotRoot: { leaked: 'secret-snapshot-data' } } },
             },
-            snapshot: { asOf: '2026-12-12', leaked: 'secret-snapshot-data' },
-            state: 'ready',
+            actions: { go: { label: 'secret-action-label', destructive: false } },
+            acceptedActions: ['go'],
             folded: false,
-            page: { shown: 1, total: 1 },
           }, {
             kind: 'page', key: 'g1', pageId: 1, title: 'Desktop page', version: 1, versions: [], folded: false,
           }, {
-            kind: 'report', key: 'r1', rev: 1, schemaVersion: 'dynamic_report.v1', envelope: null, folded: false,
+            kind: 'report',
+            key: 'r1',
+            rev: 4,
+            title: 'Quarterly view',
+            layout: 'dashboard',
+            subjects: ['00700'],
+            envelope: { ...envelope, leaked: 'secret-envelope-data' },
+            folded: true,
           }],
           artifacts: ['r1', 'g1', 'w1', 'w99'],
           cancellable: [],
@@ -533,28 +521,15 @@ describe('outbound phone sanitizer', () => {
     const serialized = JSON.stringify(reply);
     expect(serialized).not.toContain('secret-widget-data');
     expect(serialized).not.toContain('secret-snapshot-data');
+    expect(serialized).not.toContain('secret-action-label');
+    expect(serialized).not.toContain('secret-envelope-data');
     expect(serialized).not.toContain('/Users/alice/.env');
     if (reply.ok) {
-      expect(reply.result.thread!.items.map(item => item.key)).toEqual(['w1', 'r1']);
+      expect(reply.result.thread!.items).toEqual([
+        { kind: 'widget', key: 'w1', rev: 2, component: 'table', folded: false, acceptedActions: ['go'] },
+        { kind: 'report', key: 'r1', rev: 4, title: 'Quarterly view', layout: 'dashboard', subjects: ['00700'], envelope, folded: true },
+      ]);
       expect(reply.result.thread!.artifacts).toEqual(['r1', 'w1']);
-      const widget = reply.result.thread!.items[0]!;
-      if (widget.kind === 'widget') {
-        expectTypeOf(widget).not.toHaveProperty('props');
-        expectTypeOf(widget).not.toHaveProperty('snapshot');
-      }
-      expect('props' in widget).toBe(false);
-      expect('snapshot' in widget).toBe(false);
-      expect(widget).toEqual({
-        kind: 'widget',
-        specVersion: 1,
-        id: 'w1',
-        key: 'w1',
-        rev: 2,
-        component: 'table',
-        state: 'ready',
-        folded: false,
-        page: { shown: 1, total: 1 },
-      });
     }
   });
 

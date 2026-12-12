@@ -99,6 +99,8 @@ function call(tool: string, input: Record<string, unknown>, payload?: unknown): 
 const at = ({ ref }: DataCall, pointer?: string): SnapshotRef => pointer === undefined ? ref : { ...ref, pointer };
 
 const END = '2026-11-27';
+/** The security of the single-subject snapshots, as the data tools return it (ADR-068 D3.5). */
+const SUBJECT = { code: 'HBLH', name: 'Harbourline Holdings' };
 const HBLH = bars(7, 180, 33.2, 0.028, 0.0012, 8_400_000);
 const HBLH_120 = HBLH.slice(-120);
 const CLOSES = HBLH_120.map(bar => bar.close);
@@ -106,7 +108,7 @@ const CLOSES = HBLH_120.map(bar => bar.close);
 const FY2025 = { periodEnd: '2025-12-31', periodType: 'FY' } as const;
 const FY2024 = { periodEnd: '2024-12-31', periodType: 'FY' } as const;
 const compare = {
-  asOf: '2026-03-27', currency: 'HKD', unit: 'million', reportKind: 'income_statement',
+  asOf: '2026-03-27', subject: SUBJECT, currency: 'HKD', unit: 'million', reportKind: 'income_statement',
   current: FY2025,
   previous: FY2024,
   metrics: [
@@ -123,7 +125,7 @@ const compare = {
   },
 } satisfies FinanceSnapshotMap['metric_compare'];
 const statement = {
-  asOf: '2026-03-27', currency: 'HKD', unit: 'million', reportKind: 'income_statement',
+  asOf: '2026-03-27', subject: SUBJECT, currency: 'HKD', unit: 'million', reportKind: 'income_statement',
   metrics: [
     { id: 'revenue', label: 'Revenue', kind: 'amount' },
     { id: 'gross_profit', label: 'Gross profit', kind: 'amount' },
@@ -141,7 +143,7 @@ const C_COMPARE = call('get_financials', { ...FIN_INPUT, view: 'compare' }, { co
 const C_STATEMENT = call('get_financials', { ...FIN_INPUT, view: 'statement' }, { statement });
 
 const fiveYears = {
-  asOf: '2026-03-27', currency: 'HKD',
+  asOf: '2026-03-27', subject: SUBJECT, currency: 'HKD',
   periods: [
     { periodEnd: '2021-12-31', revenue: 36120000000, parentNetIncome: 3980000000 },
     { periodEnd: '2022-12-31', revenue: 39480000000, parentNetIncome: -1240000000 },
@@ -153,8 +155,8 @@ const fiveYears = {
 const C_TREND = call('get_financial_trend', { code: 'HBLH', years: 5 }, { trend: fiveYears });
 
 const BARS_INPUT = { code: 'HBLH', start: HBLH[0]!.date, end: END, adjust: 'forward' };
-const closes = { asOf: END, currency: 'HKD', points: HBLH.map(bar => [bar.date, bar.close] as [string, number]) };
-export const priceTrend = { asOf: END, currency: 'HKD', bars: HBLH_120 };
+const closes = { asOf: END, subject: SUBJECT, currency: 'HKD', points: HBLH.map(bar => [bar.date, bar.close] as [string, number]) };
+export const priceTrend = { asOf: END, subject: SUBJECT, currency: 'HKD', bars: HBLH_120 };
 const C_BARS_TREND = call('get_daily_bars', { ...BARS_INPUT, start: HBLH_120[0]!.date, view: 'trend' }, { trend: priceTrend });
 const C_BARS_SERIES = call('get_daily_bars', BARS_INPUT, { series: closes });
 
@@ -174,6 +176,7 @@ const C_REL = call('get_relative_performance', { codes: ['HBLH', 'KWNE'], benchm
 
 const holders = {
   asOf: '2026-09-30',
+  subject: SUBJECT,
   holders: [
     { name: 'Harbour Family Trust', heldPercent: 32.15, heldShares: 1286000000 },
     { name: 'Pacific Crest Capital', heldPercent: 8.42, heldShares: 336800000 },
@@ -232,6 +235,7 @@ const C_TTM = call('get_ttm_metrics', { codes: ['HBLH', 'KWNE', 'PRLR', 'TMSQ'] 
 
 const actions = {
   asOf: END,
+  subject: SUBJECT,
   events: [
     {
       date: '2026-12-12', type: 'dividend' as const, title: 'Interim dividend', terms: 'HK$0.42 per share; ex-date 2026-12-12, payable 2027-01-08',
@@ -261,7 +265,7 @@ const C_OPT = call('get_option_chain', { code: 'HBLH', expiry: '2026-12' }, { ch
 const C_TMSQ = call('get_daily_bars', { ...BARS_INPUT, code: 'TMSQ' }, { error: 'trading_halted', since: '2026-11-20' });
 const C_KWNE = call('get_financial_trend', { code: 'KWNE', years: 5 }, {
   trend: {
-    asOf: '2026-03-30', currency: 'HKD',
+    asOf: '2026-03-30', subject: { code: 'KWNE', name: 'Kowloon Neon' }, currency: 'HKD',
     periods: [
       { periodEnd: '2021-12-31', revenue: 18400000000, parentNetIncome: 1210000000 },
       { periodEnd: '2022-12-31', revenue: 19950000000, parentNetIncome: 1460000000 },
@@ -309,25 +313,25 @@ function finance(
   return { name, args, payload, item: { kind: 'widget', specVersion: 1, id, rev, component: args.component, props: args.props, snapshot, state, source } as HostItem };
 }
 
-const dailyClose = { title: 'Daily close, nine months', code: 'HBLH' };
+const dailyClose = { title: 'Daily close, nine months' };
 const backfill = { title: 'Backfill', label: 'Backfilling five years of daily bars', value: 35, detail: 'Step 2 of 4' };
 
 /** The 24 mock widgets that v1 accepts. */
 export const GOLDEN: readonly AcceptedFixture[] = [
   finance('w01', {
     component: 'metric_compare',
-    props: { title: 'FY2025 vs FY2024', code: 'HBLH', metrics: ['revenue', 'parent_net_income', 'gross_margin'] },
+    props: { title: 'FY2025 vs FY2024', metrics: ['revenue', 'parent_net_income', 'gross_margin'] },
     snapshotRef: at(C_COMPARE, '/compare'),
   }, C_COMPARE, compare),
-  finance('w02', { component: 'statement_chart', props: { title: 'Statement lines, FY2025 vs FY2024', code: 'HBLH' }, snapshotRef: at(C_STATEMENT, '/statement') }, C_STATEMENT, statement),
-  finance('w03', { component: 'financial_trend', props: { title: 'Revenue and net income, five years', code: 'HBLH' }, snapshotRef: at(C_TREND, '/trend') }, C_TREND, fiveYears),
-  finance('w04', { component: 'price_trend', props: { title: 'Close, moving averages and volume', code: 'HBLH' }, snapshotRef: at(C_BARS_TREND, '/trend') }, C_BARS_TREND, priceTrend),
+  finance('w02', { component: 'statement_chart', props: { title: 'Statement lines, FY2025 vs FY2024' }, snapshotRef: at(C_STATEMENT, '/statement') }, C_STATEMENT, statement),
+  finance('w03', { component: 'financial_trend', props: { title: 'Revenue and net income, five years' }, snapshotRef: at(C_TREND, '/trend') }, C_TREND, fiveYears),
+  finance('w04', { component: 'price_trend', props: { title: 'Close, moving averages and volume' }, snapshotRef: at(C_BARS_TREND, '/trend') }, C_BARS_TREND, priceTrend),
   finance('w05', { component: 'price_chart', props: dailyClose, snapshotRef: at(C_BARS_SERIES, '/series') }, C_BARS_SERIES, closes),
-  finance('w06', { component: 'relative_trend', props: { title: 'Change since day 0, 120 sessions', code: 'HBLH' }, snapshotRef: at(C_REL) }, C_REL, relativeTrend, 'degraded'),
-  finance('w07', { component: 'shareholding', props: { title: 'Top five holders', code: 'HBLH' }, snapshotRef: at(C_HOLD) }, C_HOLD, holders),
-  finance('w08', { component: 'peer_comparison', props: { title: 'Peers: returns, valuation and yield', code: 'HBLH' }, snapshotRef: at(C_PEER, '/peer') }, C_PEER, peers),
-  finance('w09', { component: 'metric_table', props: { title: 'Peer metric table', code: 'HBLH' }, snapshotRef: at(C_TABLE, '/table') }, C_TABLE, metricTable),
-  finance('w11', { component: 'event_timeline', props: { title: 'Corporate actions, 2026', code: 'HBLH' }, snapshotRef: at(C_ACT) }, C_ACT, actions),
+  finance('w06', { component: 'relative_trend', props: { title: 'Change since the first session' }, snapshotRef: at(C_REL) }, C_REL, relativeTrend, 'degraded'),
+  finance('w07', { component: 'shareholding', props: { title: 'Top five holders' }, snapshotRef: at(C_HOLD) }, C_HOLD, holders),
+  finance('w08', { component: 'peer_comparison', props: { title: 'Peers: returns, valuation and yield' }, snapshotRef: at(C_PEER, '/peer') }, C_PEER, peers),
+  finance('w09', { component: 'metric_table', props: { title: 'Peer metric table' }, snapshotRef: at(C_TABLE, '/table') }, C_TABLE, metricTable),
+  finance('w11', { component: 'event_timeline', props: { title: 'Corporate actions, 2026' }, snapshotRef: at(C_ACT) }, C_ACT, actions),
   base('w12', {
     component: 'link',
     props: {
@@ -396,7 +400,10 @@ export const GOLDEN: readonly AcceptedFixture[] = [
           id: 'channel', type: 'select', label: 'Notify by', required: true, default: 'in_app',
           options: [{ value: 'in_app', label: 'In-app' }, { value: 'digest', label: 'Daily digest' }],
         },
-        { id: 'weekends', type: 'toggle', label: 'Include weekend digests', default: false },
+        {
+          id: 'weekends', type: 'select', label: 'Include weekend digests', default: 'no',
+          options: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
+        },
       ],
       submit: { actionId: 'alert.create', label: 'Create alert' },
     },
@@ -415,7 +422,7 @@ export const GOLDEN: readonly AcceptedFixture[] = [
   base('w21', {
     component: 'choice',
     props: {
-      title: 'Report sections', prompt: 'Pick one to three sections.', mode: 'multi', min: 1, max: 3,
+      title: 'Report sections', prompt: 'Pick the sections to include.', mode: 'multi',
       options: [
         { id: 'price', label: 'Price trend' }, { id: 'peers', label: 'Peer comparison' }, { id: 'actions', label: 'Corporate actions' },
         { id: 'holders', label: 'Shareholding' }, { id: 'watchlist', label: 'Watchlist changes' },
@@ -442,7 +449,7 @@ export const GOLDEN: readonly AcceptedFixture[] = [
       title: 'Alert defaults',
       rows: [
         { label: 'Quiet hours', value: '22:00–08:00 HKT' }, { label: 'Max alerts per day', value: 5 },
-        { label: 'Digest time', value: '18:00 HKT' }, { label: 'Status', value: 'Active', variant: 'positive' },
+        { label: 'Digest time', value: '18:00 HKT' }, { label: 'Status', value: 'Active' },
       ],
     },
   }),
@@ -472,6 +479,7 @@ const gappedYears = { ...fiveYears, periods: [{ periodEnd: '2021-12-31', revenue
 /** Headline figures of HBLH on the last close (ADR-056 D15). */
 export const kpis = {
   asOf: END,
+  subject: SUBJECT,
   currency: 'HKD',
   unit: 'hundred_million',
   items: [
@@ -487,6 +495,7 @@ const C_KPI = call('get_quote_summary', { code: 'HBLH' }, { summary: kpis });
 /** DCF value per share by WACC and terminal growth, against the last close (ADR-056 D15). */
 export const sensitivity = {
   asOf: END,
+  subject: SUBJECT,
   currency: 'HKD',
   metric: { label: 'DCF value per share', kind: 'per_share' },
   rows: { label: 'WACC', kind: 'percent', values: [7, 7.5, 8, 8.5, 9] },
@@ -514,9 +523,9 @@ const tableArgs = { component: 'metric_table', props: {}, snapshotRef: at(C_TABL
 const eventArgs = { component: 'event_timeline', props: {}, snapshotRef: at(C_ACT) } satisfies FinanceModelArgs;
 const changeArgs = { component: 'change_list', props: {}, snapshotRef: at(C_WATCH) } satisfies FinanceModelArgs;
 
-const kpiArgs = { component: 'kpi_strip', props: { title: 'HBLH at a glance', code: 'HBLH' }, snapshotRef: at(C_KPI, '/summary') } satisfies FinanceModelArgs;
+const kpiArgs = { component: 'kpi_strip', props: { title: 'HBLH at a glance' }, snapshotRef: at(C_KPI, '/summary') } satisfies FinanceModelArgs;
 const sensitivityArgs = {
-  component: 'valuation_sensitivity', props: { title: 'DCF sensitivity', code: 'HBLH' }, snapshotRef: at(C_SENSITIVITY, '/sensitivity'),
+  component: 'valuation_sensitivity', props: { title: 'DCF sensitivity' }, snapshotRef: at(C_SENSITIVITY, '/sensitivity'),
 } satisfies FinanceModelArgs;
 
 export const CHANGE_LIST_BYTE_ARGS = { ...changeArgs, snapshotRef: at(C_WATCH, '/watchlist') } satisfies FinanceModelArgs;
@@ -586,6 +595,7 @@ const mixedTable = {
 
 const eventKinds = {
   asOf: END,
+  subject: SUBJECT,
   events: [
     { date: '2026-11-20', type: 'consolidation', title: 'Share consolidation', terms: 'x'.repeat(240) },
     { date: '2026-10-12', type: 'announcement', title: 'Company announcement' },
@@ -615,7 +625,7 @@ export const ADDED: readonly AcceptedFixture[] = [
           label: 'Summary',
           blocks: [
             { component: 'status', props: { label: 'In-app card, 2 sections', variant: 'positive' } },
-            { component: 'progress', props: { label: 'Building the first issue' } },
+            { component: 'progress', props: { label: 'Building the first issue', value: 40 } },
           ],
         },
         { label: 'Notes', blocks: [{ component: 'text', props: { markdown: 'The report reuses the widgets in this chat.' } }] },
@@ -656,10 +666,11 @@ export const ADDED: readonly AcceptedFixture[] = [
   finance('key figures', kpiArgs, C_KPI, kpis, 'ready', { id: 'w60', rev: 1 }),
   finance('valuation sensitivity', sensitivityArgs, C_SENSITIVITY, sensitivity, 'ready', { id: 'w61', rev: 1 }),
   fromSnapshot('two key figures without a currency', { ...kpiArgs, snapshotRef: at(C_KPI) }, {
-    asOf: END, items: [{ id: 'holders', label: 'Holders', kind: 'count', value: 18_204 }, { id: 'turnover', label: 'Turnover', kind: 'days', value: 2.4 }],
+    asOf: END, subject: SUBJECT, items: [{ id: 'holders', label: 'Holders', kind: 'count', value: 18_204 }, { id: 'turnover', label: 'Turnover', kind: 'days', value: 2.4 }],
   }, 'w62'),
   fromSnapshot('a sensitivity grid without a base or reference', { ...sensitivityArgs, snapshotRef: at(C_SENSITIVITY) }, {
     asOf: END,
+    subject: SUBJECT,
     metric: { label: 'Implied EV/EBITDA', kind: 'ratio' },
     rows: { label: 'Exit multiple', kind: 'ratio', values: [8, 10] },
     columns: { label: 'Margin', kind: 'percent', values: [18, 20, 22] },
@@ -699,7 +710,7 @@ export const REFUSED: readonly RefusedFixture[] = [
                 component: 'key_value',
                 props: { rows: [{ label: 'Recipient', value: 'You' }, { label: 'Format', value: 'In-app card' }, { label: 'Sections', value: 'Price trend, Corporate actions' }] },
               },
-              { component: 'progress', props: { label: 'Building the first issue' } },
+              { component: 'progress', props: { label: 'Building the first issue', value: 40 } },
             ],
           },
           {
@@ -734,7 +745,7 @@ export const REFUSED: readonly RefusedFixture[] = [
   {
     name: 'w28',
     args: {
-      specVersion: 2, component: 'price_chart', props: { title: 'Close with event markers', code: 'HBLH', markers: 'corporate_actions' },
+      specVersion: 2, component: 'price_chart', props: { title: 'Close with event markers', markers: 'corporate_actions' },
       snapshotRef: at(C_BARS_SERIES, '/series'),
     },
     error: 'WIDGET_INVALID',
@@ -742,21 +753,21 @@ export const REFUSED: readonly RefusedFixture[] = [
   },
   {
     name: 'w29',
-    args: { component: 'price_chart', props: { title: 'Daily close', code: 'TMSQ' }, snapshotRef: at(C_TMSQ, '/series') },
+    args: { component: 'price_chart', props: { title: 'Daily close' }, snapshotRef: at(C_TMSQ, '/series') },
     payload: C_TMSQ.payload,
     error: 'SNAPSHOT_INVALID',
     pointers: ['/series'],
   },
   {
     name: 'w30',
-    args: { component: 'financial_trend', props: { title: 'Revenue and net income, five years', code: 'KWNE' }, snapshotRef: at(C_KWNE, '/trend') },
+    args: { component: 'financial_trend', props: { title: 'Revenue and net income, five years' }, snapshotRef: at(C_KWNE, '/trend') },
     payload: C_KWNE.payload,
     error: 'SNAPSHOT_INVALID',
     pointers: ['/trend/periods/2/revenue'],
   },
   {
     name: 'w31',
-    args: { component: 'statement_chart', props: { title: 'Statement lines, FY2025 vs FY2024', code: 'PRLR' }, snapshotRef: at(C_PRLR, '/statement') },
+    args: { component: 'statement_chart', props: { title: 'Statement lines, FY2025 vs FY2024' }, snapshotRef: at(C_PRLR, '/statement') },
     payload: C_PRLR.payload,
     error: 'SNAPSHOT_INVALID',
     pointers: ['/statement'],
@@ -834,19 +845,19 @@ export const REFUSED: readonly RefusedFixture[] = [
   ])({ ...sensitivityArgs, snapshotRef: at(C_SENSITIVITY) }),
 ];
 
-const newPriceChart: ModelArgs = { component: 'price_chart', props: { title: 'Daily close', code: 'HBLH' }, snapshotRef: at(C_BARS_SERIES, '/series') };
+const newPriceChart: ModelArgs = { component: 'price_chart', props: { title: 'Daily close' }, snapshotRef: at(C_BARS_SERIES, '/series') };
 
 /** Valid calls that only Host state refuses; w10 and the `w99` target are the mock's. */
 export const HOST_REFUSED: readonly HostFixture[] = [
   {
     name: 'w10',
-    args: { component: 'metric_table', props: { title: 'Trailing-twelve-month metrics', code: 'HBLH' }, snapshotRef: at(C_TTM) },
+    args: { component: 'metric_table', props: { title: 'Trailing-twelve-month metrics' }, snapshotRef: at(C_TTM) },
     situation: 'no result within the wait',
     error: 'SNAPSHOT_REF_UNRESOLVED',
   },
   {
     name: 'a call of an earlier task',
-    args: { component: 'price_chart', props: { title: 'Close with event markers', code: 'HBLH' }, snapshotRef: at(C_BARS_SERIES, '/series') },
+    args: { component: 'price_chart', props: { title: 'Close with event markers' }, snapshotRef: at(C_BARS_SERIES, '/series') },
     situation: 'called only in an earlier task',
     error: 'SNAPSHOT_REF_UNRESOLVED',
   },
@@ -854,7 +865,7 @@ export const HOST_REFUSED: readonly HostFixture[] = [
   { name: 'an evicted activity tail', args: newPriceChart, situation: 'observation index overflowed', error: 'SNAPSHOT_REF_UNAVAILABLE' },
   {
     name: 'w29 with an error result',
-    args: { component: 'price_chart', props: { title: 'Daily close', code: 'TMSQ' }, snapshotRef: at(C_TMSQ, '/series') },
+    args: { component: 'price_chart', props: { title: 'Daily close' }, snapshotRef: at(C_TMSQ, '/series') },
     situation: 'result is an error',
     error: 'SNAPSHOT_REF_UNAVAILABLE',
   },

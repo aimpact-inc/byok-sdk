@@ -3,42 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OsCredentialEntry } from '../../../../../packages/client/src/daemon/device-credential-store.ts';
 import { McpRemoteOAuth } from '../../../../../packages/client/src/daemon/remote-mcp-oauth.ts';
 import { startFakeRemoteMcp, type FakeMcpRequest } from '../../../../../packages/client/src/__tests__/fixtures/fake-remote-mcp.ts';
+import { seedReport } from '../../test/report-store.test-support.ts';
 import { HostStore } from '../store/store.ts';
 import { createNotionDomain } from './domain.ts';
 import { NotionService } from './service.ts';
 
-function seedReport(store: HostStore) {
-  const schemaVersion = 'dynamic_report.v1';
+function seedNotionReport(store: HostStore) {
   store.saveBot({ id: 'b1', name: 'Research Bot', role: 'Research', persona: 'Short.', model: 'pi' }, () => {});
-  expect(store.writeReport({
+  expect(seedReport(store, {
     activeTurn: () => ({ id: 't1', botId: 'b1', threadId: 'thread', source: 'user' }),
     inputRoot: () => undefined,
-  }, reportId => ({
-    ok: true,
-    value: {
-      subjects: [],
-      payload: {
-        reportId, schemaVersion,
-        spec: {
-          schemaVersion, root: 'root',
-          elements: [
-            { id: 'root', type: 'report_root', props: { title: 'Status', layout: 'report' }, children: ['section'] },
-            { id: 'section', type: 'section', props: { heading: 'Summary' }, children: ['text', 'table'] },
-            { id: 'text', type: 'narrative', props: { markdown: 'Quarterly numbers.', citations: ['b_table'] } },
-            { id: 'table', type: 'data_block', props: { emphasis: 'primary', blockId: 'b_table' } },
-          ],
-          blocks: [{ blockId: 'b_table', kind: 'table', binding: {} }],
-        },
-        blocks: [{
-          blockId: 'b_table',
-          attempts: [{ attemptId: 'a1', status: 'ready', ref: 'w1', asOf: '2026-12-11', snapshot: { ref: 'pin', digest: 'a'.repeat(64) } }],
-        }],
-      },
-      items: [{ ref: 'pin', item: {
-        component: 'table', props: { columns: [{ key: 'value', label: 'Value', type: 'percent' }], rows: [{ value: 8 }] },
-      } }],
-    },
-  }))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+  })).toEqual({ widgetId: 'w1', reportId: 'r1' });
 }
 
 const text = (data: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(data) }] });
@@ -52,7 +27,7 @@ describe('Notion connector', () => {
     vi.spyOn(OsCredentialEntry.prototype, 'replace').mockImplementation(async value => { credential = value; });
     vi.spyOn(OsCredentialEntry.prototype, 'delete').mockImplementation(async () => { credential = undefined; });
     const store = HostStore.open(':memory:');
-    seedReport(store);
+    seedNotionReport(store);
     const calls: FakeMcpRequest[] = [];
     const uploads: string[] = [];
     let serverUrl = '';
@@ -128,7 +103,7 @@ describe('Notion connector', () => {
         } },
         { name: 'notion-create-pages', arguments: {
           allow_async: false, parent: { page_id: 'notion-2' }, pages: [{
-            properties: { title: 'Status' }, content: '## Summary\n\nQuarterly numbers.\n\n| Value |\n| --- |\n| 8% |',
+            properties: { title: 'Status' }, content: '## Summary\n\nQuarterly numbers.',
           }],
         } },
       ]);
@@ -190,7 +165,7 @@ describe('Notion connector', () => {
     vi.spyOn(OsCredentialEntry.prototype, 'replace').mockImplementation(async value => { credential = value; });
     vi.spyOn(OsCredentialEntry.prototype, 'delete').mockImplementation(async () => { credential = undefined; });
     const store = HostStore.open(':memory:');
-    seedReport(store);
+    seedNotionReport(store);
     let pageCount = 0;
     const server = await startFakeRemoteMcp({
       tools: ['notion-create-pages', 'notion-update-page', 'notion-create-file-upload'],

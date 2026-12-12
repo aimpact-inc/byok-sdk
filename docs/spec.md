@@ -6522,7 +6522,12 @@ reports, `dynamic_report.v1`. It is the only definition: Hosts import the
 subpath and keep no copy or re-export. It depends only on zod, knows no
 component, product or field name, and imports no other protocol module.
 [ADR-056](adr/ADR-0056-desktop-dynamic-reports.md) records the rationale and
-how the desktop app uses it.
+how the desktop app uses it. Since #2975 the admitted surface, its number and
+text checks, block attempts and retries, and the summary envelope belong to
+gen-ui's Host entry (`@aimpact-inc/gen-ui-host`,
+[ADR-068](adr/ADR-0068-gen-ui-a2ui.md)); L1 keeps the spec, its structural
+validator, the patch operations and the translation of a spec into an A2UI
+report surface.
 
 **What L1 defines.**
 
@@ -6531,7 +6536,8 @@ how the desktop app uses it.
   containers `report_root`, `section`, `grid`, `tabs` and `tab_panel`, and the
   leaves `narrative`, `callout` (markdown with `citations` of block ids) and
   `data_block` (mounts one `blockId`), and the `filter_bar` leaf. Every object
-  is closed.
+  is closed. A `blockId` that two `data_block`s mount is refused as
+  `duplicate_block_id`.
 - Filters (#2798): at most one `filter_bar`, a direct child of the root, holds
   1 to 3 filters `{ id, label, options (2 to 8 { value, label }), defaultValue }`.
   `section`, `grid`, `tabs`, `narrative`, `callout` and `data_block` may take
@@ -6540,125 +6546,67 @@ how the desktop app uses it.
   the validator and every reader). A reader starts from
   `defaultReportFilterSelection`, filters on its own and never tells the Host;
   a hidden element keeps its blocks. No combination of filter values may leave
-  a shown container without a shown child (`filter_empty_container`). Filter
-  and option labels are checked for numbers as headings are.
+  a shown container without a shown child (`filter_empty_container`).
 - Blocks: `{ blockId, kind, binding }`. `blockId` matches `b_[a-z0-9_]{1,46}`
   and is fixed once the report is accepted. `kind` and `binding` are opaque to
   L1.
-- The stored report (`reportPayload`): the spec plus one record per block with
-  its `attempts`. An attempt is `ready` (with `ref`, a `snapshot` reference and
-  SHA-256 digest, `asOf` and optional `staleDatasets`), or `failed` /
-  `unavailable` (with a block failure `code` and an optional `ref`). Attempt
-  ids are `a1`, `a2`, …. A block's status is its latest attempt's status. The
-  payload never holds block data.
-- The envelope (`reportEnvelope`, at most 2 KiB) carried by events and the
-  transcript: `schemaVersion`, `reportId`, `status` (`completed` or `failed`),
-  `title`, `layout`, `digest`, a `summary` (subjects, block, ready and degraded
-  counts, the earliest ready `asOf`, `staleDatasets`) and an optional `error`.
-  `digest` is the SHA-256 of the payload's canonical JSON (sorted keys, no
-  whitespace); it detects corruption, not tampering. Readers that do not know
-  a `schemaVersion`, element type or block `kind` show an upgrade or
-  unsupported state; they never guess.
+- The translation (`translateReportSpec(spec, blockComponent)`): the one
+  deterministic projection of a spec into an A2UI component list and a binding
+  table, with the host's component for each block. It also returns `sources`
+  (each component id to the spec member it draws) and `fields` (each model
+  text a component shows, such as `title`, `text` or `tabs/0/title`, to its
+  spec member), so a host points every refusal into the model's arguments. A
+  report title, section heading, tab label and callout title draw as
+  component props; a subtitle or section description draws as a `Narrative`
+  without citations.
 
 **Limits** (`REPORT_LIMITS`): 40 elements, depth 4, 8 blocks, 4 attempts per
-block, 16 KiB spec, 64 KiB payload, 2 KiB envelope, 3 filters of 8 options,
-16 operations per patch, and 16 KiB per patch. Bytes are UTF-8 bytes of
-`JSON.stringify`.
+block, 16 KiB spec, 64 KiB admitted item, 3 filters of 8 options, 16
+operations per patch, and 16 KiB per patch. Bytes are UTF-8 bytes of
+`JSON.stringify`. A host passes the item, attempt and block limits to gen-ui's
+report policy.
 
 **Errors.** Report-level codes are the closed list `REPORT_ERROR_CODES`:
 
 | Code | Detail |
 | --- | --- |
 | `REPORT_SPEC_INVALID` | `{ field, rule }`; `rule` is one of `REPORT_SPEC_RULES` and `field` is a path such as `elements[5].props.markdown`. Rule `schema` has `issues` in place of `field`: every field the schema refuses, each `{ pointer, problem, expected? }` (see below), where `pointer` is an RFC 6901 JSON Pointer such as `/elements/5/props/citations` |
-| `REPORT_NARRATIVE_UNSUPPORTED_NUMBER` | `{ field, token }`: a number in model text that no evidence supports |
-| `REPORT_PAYLOAD_LIMIT` | the payload exceeds `maxPayloadBytes`; a Host also refuses a payload whose envelope does not fit (`reportEnvelopeFits`) with it |
-| `REPORT_NO_READY_BLOCK` | no block is `ready` |
-| `REPORT_RETRY_REJECTED` | `{ rule }`; `rule` is one of `REPORT_RETRY_RULES` |
+| `REPORT_NARRATIVE_UNSUPPORTED_NUMBER` | a number in model text that no block the text may draw on shows; the host's issue points at that text's field |
+| `REPORT_PAYLOAD_LIMIT` | the admitted item exceeds `maxPayloadBytes` |
+| `REPORT_NO_READY_BLOCK` | no block has data |
 | `REPORT_PATCH_INVALID` | `{ rule, opIndex }`; `rule` is one of `REPORT_PATCH_RULES`. `schema` returns `issues` in place of `opIndex`, and `patch_bytes` uses `opIndex: -1` |
 | `REPORT_REV_CONFLICT` | `{ expectedRev, currentRev }`; the submitted `baseRev` differs from the stored revision |
 
-`validateReportLayout(input, hooks)` checks spec bytes, the schema, the tree,
-nesting, filters, block references, raw HTML and forbidden terms, then numbers,
-in that order, and returns the first failing rule. Every rule but `schema` names one
-field. A `schema` failure lists every field the schema refuses, in schema
-order, so the model fixes them in one call: `problem` is one of
-`REPORT_SCHEMA_PROBLEMS` (`missing` for an absent required field, `unknown`
-for a field the object does not have, one issue per field, or `type`,
-`value`, `format`, `too_small`, `too_big` for a present field), and
-`expected` says what the schema takes there (`array`, `"primary" |
-"compact"`, `at most 80 characters`; absent for `unknown`). A Host passes the
-list on; the desktop Host returns one issue per field, up to its tool-failure
-issue limit.
-Block failure codes have one format, `/^[A-Z][A-Z0-9_]{2,63}$/`; each Host
-owns its closed list.
+`validateReportLayout(input)` checks spec bytes, the schema, the tree,
+nesting, filters, block references and raw HTML, in that order, and returns
+the first failing rule. Every rule but `schema` names one field. A `schema`
+failure lists every field the schema refuses, in schema order, so the model
+fixes them in one call: `problem` is one of `REPORT_SCHEMA_PROBLEMS`
+(`missing` for an absent required field, `unknown` for a field the object
+does not have, one issue per field, or `type`, `value`, `format`,
+`too_small`, `too_big` for a present field), and `expected` says what the
+schema takes there (`array`, `"primary" | "compact"`, `at most 80
+characters`; absent for `unknown`). A Host passes the list on; the desktop
+Host returns one issue per field, up to its tool-failure issue limit.
 
-**Extension points.** A Host supplies exactly these:
+**Numbers and text.** gen-ui checks every model text of the translated
+surface against the evidence of bound snapshots, with the comparator and the
+per-component adapters the host configures (the desktop app uses fin-ui's).
+A `narrative` or `callout` may show only numbers that a block it cites shows,
+and may cite only blocks with data. The report title, section headings and
+filter labels may show a number that any block with data shows. A subtitle
+or section description draws as a `Narrative` without citations and may show
+no figure. Text a filter hides is checked like text it shows. A security code is exempt only as the `subject` of a bound
+snapshot, never from model-written props. The host's `checkText` refuses a
+forbidden term as `REPORT_SPEC_INVALID` with rule `forbidden_term` and never
+repeats it; the desktop app refuses credential shapes (`redactSecrets`).
 
-- Block registry: what each `kind` is and what its `binding` means.
-- Evidence: `hooks.evidence(blockId)` returns the numbers the model saw for a
-  block, or null when it has none. Every non-exempt number in a `narrative`
-  or `callout` must equal the evidence of a block it cites, as displayed at
-  the number's precision and unit. Units are `%`, the multiples `倍` and
-  `x`, and the scale words `万`, `亿`, `万亿`, `百万`, `k`, `m`, `mn`, `b`,
-  `bn` and the whole words `thousand`, `million`, `billion` (`13,900 百万`,
-  `13,900mn` and `13,900 million` all match 1.39e10). A scale word written
-  once after a list or chain applies to every bare number in it, where the
-  numbers are joined only by `、`, `,`, `，`, `→`, `~`, `～`, `–`, `—`, `to`,
-  or `至` / `到` with an optional direction verb (`增`, `降`, `升`, `减`, `涨`,
-  `跌`, `抬`) before it, which may itself follow one trend adverb from the closed
-  list `逐年`, `逐步`, `逐季`, `逐月`, `大幅`, `小幅`, `稳步`, `持续`,
-  `进一步`, `一路`, `再`, `续`, `回` (`13,900、14,870、17,480 百万`,
-  `14.87 → 16.21bn`, `980 增至 1,520 百万`, `13,900 逐年增至 17,480 百万`,
-  `大幅降至`, `进一步升至`, `一路抬到`); any other text or punctuation between the
-  numbers, such as a new subject (`13,900 而利润增至 1,520`), ends the chain. A unit stated elsewhere, such as in a heading, does not apply. Markdown emphasis around a number (`**13,900**`) is not part of it. Text without citations (the report
-  title and subtitle, section headings and descriptions, tab labels) may use
-  any block's evidence. Exempt everywhere: dates (`2025-06-30`, `2025/06`,
-  month/day with a slash such as `9/7` (month 1–12, day 1–31; a fraction
-  in that range, such as `2/3`, is exempt too),
-  `2025年6月`, and Chinese month-day dates with or without spaces, month 1–12
-  and day 1–31, including day ranges such as `11 月 18–19 日` and
-  `11月18日至19日`, and Chinese months 1–12, either bare (`10 月`, `11月`)
-  or followed by `上旬`, `中旬`, `下旬`, `初`, `底` or `末` (`10 月中旬`,
-  `11 月初`); English month-name dates, the month full or abbreviated
-  before or after a day 1–31 or a day range, such as `Oct 12`, `Nov 18–19`,
-  `October 30` and `3 December`, where a year written after them is exempt
-  as a year), years, subject codes, ordinals, list markers and subject
-  counts. Exempt only in text without citations: an integer count of periods
-  with no sign, decimals or unit, followed by `sessions`, `trading sessions`,
-  `trading days`,
-  `days`, `weeks`, `months`, `quarters` or `years` (singular, or joined by a
-  hyphen as in `60-session`), or by `个交易日`, `交易日`, `日`, `天`, `周`,
-  `个月`, `月`, `个季度`, `季度` or `年`. `ReportNumberContext.cited` tells the
-  comparator which kind of text it reads. The model may not derive numbers.
-- Forbidden terms: the optional `hooks.forbiddenTerm(text)`; a hit is
-  `REPORT_SPEC_INVALID` with rule `forbidden_term`.
-- Storage: where `ReportPayload` is kept. The envelope is derived from the
-  payload with `buildReportEnvelope`, so a Host may store it or build it on
-  read; the desktop app builds it on read. Field limits count characters, so
-  a payload can pass every one and still have an envelope over 2 KiB (for
-  example eight `staleDatasets` of escaped or multibyte characters), and
-  `buildReportEnvelope` then throws. `reportEnvelopeFits(payload, subjects)`
-  answers synchronously whether it would succeed: it checks the same envelope
-  with a stand-in digest of the same length. A Host asks it after
-  composition, patching or retry accepts and before it stores
-  the payload, and refuses a payload that does not fit as
-  `REPORT_PAYLOAD_LIMIT` (the report is too large), storing nothing.
-
-**Retry model.** `composeReportPayload` forms the payload from a validated
-spec and each block's first attempt. A report forms when at least one block
-is `ready`; other blocks enter as `failed` or `unavailable`. To retry, the
-Host first calls `canRetryReportBlock(payload, blockId)`, which answers
-`unknown_block`, `block_ready` or `attempt_limit` from the stored report alone
-(or `null`), so nothing is re-run for a retry that must be refused; renderers
-use the same call to decide whether to offer Retry. The Host then re-runs the
-block's original `binding` and calls `retryReportBlock` with
-the new attempt, or with `null` when it cannot re-run the binding. Only a
-`failed` or `unavailable` block is retried. The rules apply in this order:
-`unknown_block`, `block_ready`, `attempt_limit`, `binding_unavailable`,
-`attempt_invalid`, `duplicate_attempt`; `retryReportBlock` runs
-`canRetryReportBlock` for the first three, so the order is defined once. An accepted retry appends one attempt;
-the spec, every other block and every earlier attempt are unchanged, and the
-digest changes.
+**Retries.** A retry names a block's component. gen-ui answers
+`unknown_block`, `block_ready` or `attempt_limit` from the stored record
+alone; otherwise the host re-runs the block's binding and gen-ui records the
+attempt, whatever its outcome, and writes the next rev. Only binding state
+changes: the spec and every component stay byte-identical. The model is not
+called and no Turn opens.
 
 ### Report patches (#2798)
 
@@ -6679,21 +6627,18 @@ higher indices. Remove elements from highest index to lowest. A patch still
 has at most 16 operations.
 
 A Host calls `parseReportPatch` before looking up the report. In the write
-transaction it checks visibility and any quotas, then calls
-`checkReportPatchRevision(baseRev, currentRev)` before applying the ops.
-`applyReportSpecPatch` copies the spec and applies ops in order, returning
-an unvalidated candidate. Pass it through `validateReportLayout` with
-evidence for retained and new blocks. The validator checks all text, including
-unchanged text that may have lost its evidence. It checks filter ids and
-option values and requires every visible container to have a visible content
-child under every filter selection. When clearing conditions over several
-patches, clear descendants before their container so each revision meets
-that rule. Call
-`patchReportPayload(basePayload, currentRev, baseRev, validatedSpec, newFirstAttempts)`
-to check the revision and materialize the result with retained attempt history
-and at least one ready block. Check `reportEnvelopeFits` before committing.
-Commit the new payload and increment the same revision used by single-block
-retry. A refusal leaves the stored state untouched.
+transaction it checks visibility, any quotas and the revision before applying
+the ops. `applyReportSpecPatch` copies the spec and applies ops in order,
+returning an unvalidated candidate. Pass it through `validateReportLayout`,
+re-translate it and submit the surface as gen-ui's edit at `baseRev`; gen-ui
+checks all text again, including unchanged text that may have lost its
+evidence, keeps retained blocks' bindings and attempts, and refuses a report
+left with no ready block. The validator checks filter ids and option values
+and requires every visible container to have a visible content child under
+every filter selection. When clearing conditions over several patches, clear
+descendants before their container so each revision meets that rule. An
+accepted patch increments the same revision used by single-block retry. A
+refusal leaves the stored state untouched.
 
 The desktop tools use the same Bot, thread and clear boundary.
 `compose_report` and `patch_report` return `{ id, rev }`.
@@ -6713,7 +6658,7 @@ The desktop Host accepts up to four successful patches per Turn and accepts
 model patches while the report's revision is below 100. Single-block retry
 uses the existing per-block attempt limit.
 
-The golden fixtures (layouts, number cases, retries and patches) are published as
+The golden fixtures (layouts, one invalid case per structural rule, and patches) are published as
 `@byok-sdk/protocol/report-layout/testing`
 (`packages/protocol/src/report-layout-testing.ts`). It is the only copy: every
 L1 host, including downstream ones, imports it and runs it unchanged rather
@@ -6725,6 +6670,81 @@ workspace runtime source imports it. A downstream that resolves
 one that already depends on it at runtime needs nothing extra. The
 provider-facing JSON Schemas are the goldens `report-layout.schema.json` and
 `report-patch.schema.json` in `packages/protocol/src/__tests__/golden/`.
+
+### Desktop generative UI on gen-ui (#2975)
+
+The desktop Host admits, stores and projects widgets and reports as gen-ui
+items (`HostSurfaceItem`, [ADR-068](adr/ADR-0068-gen-ui-a2ui.md)); the NSH
+renderer draws the A2UI surfaces gen-ui projects for its catalogs.
+
+- **Tools.** The model keeps the four tools `render_widget`,
+  `compose_report`, `patch_report` and `read_report` with their names,
+  results and error codes (ADR-068 O1 (b)). Each tool's translator sits beside
+  its argument schema: `render_widget` in the desktop Host, the report tools in
+  `@byok-sdk/protocol/report-layout`. One table maps gen-ui admission codes to
+  the tool codes; a code a translator never lets through fails closed. The
+  `render_widget` argument shapes carry only what the installed catalogs draw:
+  a form field is a preset `select` (a yes/no question is a two-option
+  select, and there is no `toggle` or typed input), a choice has no `min` or
+  `max`, model-written table cells, `total` and metric `delta`/`vs` draw as
+  text, and a base widget's `code` and `asOf` draw as its caption. Verified
+  figures belong to fin-ui snapshot components bound to data tool results.
+  CI admits every widget and report fixture under the live item config.
+- **Store.** `store.sqlite` is schema 18: each `widgets` and `reports` row
+  holds a gen-ui item record (`HostItemRecord`), and a report row also holds
+  its spec. A schema-17 store migrates once at open; every earlier schema is
+  refused unchanged. The migration reads the schema-17 file through a snapshot
+  copy, writes schema 18 to a temp file and renames it atomically, keeping the
+  schema-17 file as `<store>.schema17`. Each row is built under the live item
+  config, the one the Host admits and reads with (number check and `checkText`
+  included), and read back with `restore()`; the stored rev is kept. Removed
+  fields are dropped (a choice's `min` and `max`), a `toggle` field becomes a
+  required yes/no select, and a progress widget with no `value` becomes a
+  partial `Status`. A widget row with no faithful form under that config, for
+  any reason, becomes a card holding only the standard `UpgradeRequired`, with
+  no actions; a finance card whose snapshot fin-ui 0.3.0 no longer accepts (in
+  practice a missing `subject`) keeps its title and a caption of its old `code`
+  and `asOf` above it when those still pass. A report block without one ready
+  attempt pinning a finance copy, whose copy fin-ui no longer accepts, or whose
+  own component or a citation of it admission refuses (a schema-17 narrative
+  could cite a degraded block) becomes `UpgradeRequired` in place, and
+  narratives stop citing it. A subject is never filled from `code`. A report
+  that gen-ui still does not admit once its blocks are placeholders (no ready
+  block left, a narrative or callout number the live check refuses, a title
+  `checkText` refuses) is not written to schema 18, nor are its save receipts
+  (`artifact_saves`, `notion_saves` and `cli_artifact_saves` rows naming
+  `r<id>`); the Host logs one line per such report with its id and the rule,
+  and the precheck accepts the store. Every such row stays in
+  `<store>.schema17`. The store is refused (`host_store_migration_refused`,
+  naming the row and rule) for a row that is not a schema-17 row, a checkpoint
+  that another connection keeps busy, and damage to the store itself: a
+  table schema 17 does not have, foreign keys or the copy. Other tables copy
+  by column name; a table or a column with a default that joined schema 17
+  after the store was written starts empty or at that default. A refusal
+  before the checkpoint leaves
+  the schema-17 files byte-identical; after it, the store still holds the same
+  schema-17 data.
+- **Report authority.** A report's `spec` column is its one layout
+  authority. Its record's components are the deterministic translation of
+  that spec, with a migrated report's `UpgradeRequired` blocks put back after
+  each translation, plus gen-ui's own state (rev, reader state, bindings and
+  attempts). Only four writes touch a record: compose, a patch (spec patch,
+  re-translate, gen-ui edit), a retry (binding state only) and the one-shot
+  migration.
+- **Projection.** `board.view` lists a widget as `{ kind, key, rev,
+  component, surface, actions, acceptedActions?, folded }`, where `component`
+  is the `render_widget` component it was written with and `surface` is `null`
+  for a stored widget that no longer restores, and a report as
+  `{ kind, key, rev, title, layout, subjects, envelope, folded }`, where
+  `envelope` is gen-ui's summary envelope, or `null` for a stored report that
+  no longer restores. `thread.report` answers `{ rev, surface, spec, summary,
+  items }`, where `summary` is the block counts and `asOf` of gen-ui's summary
+  envelope and `items` holds one `<bindingName>@<digest>` reference per bound
+  block whose latest attempt is ready; `thread.retryReportBlock` takes
+  `{ botId, itemKey, componentId }`. A surface is projected for the
+  renderer's catalogs: an unknown item catalog answers `upgrade_required`,
+  and an unknown single domain block draws as `UpgradeRequired` in place. The
+  phone projection drops every surface and action table.
 
 ## Desktop web page artifacts (#3039, ADR-0070)
 
@@ -6761,8 +6781,8 @@ stay on widgets and reports.
     bounding pre-update Host snapshots.
   - Page writes per Turn (`create_page` + `update_page`): at most **4**
     (`PAGE_TURN_LIMIT`).
-- **Storage and transcript projection.** `store.sqlite` (schema 17; pre-launch
-  no-migrator rule refuses earlier schemas unchanged) stores metadata only in
+- **Storage and transcript projection.** `store.sqlite` (schema 18; see the
+  desktop generative UI section for the one-shot 17 to 18 migration) stores metadata only in
   `pages` and `page_versions`. Each version's static shell file is written once
   to `<hostStorageRoot>/host/pages/<botId>/<pageId>/v<N>.html` and never
   mutated. Transcripts project `kind: 'page'` items keyed `g<pageId>` (`p` is

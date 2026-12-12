@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { GoogleView } from '../../bridge/domains/google.ts';
 import type { NotionArtifactRef, NotionView } from '../../bridge/domains/notion.ts';
+import { seedReport } from '../../test/report-store.test-support.ts';
 import { HostStore } from '../store/store.ts';
 import type { WatchConnectionView } from '../watch/types.ts';
 import { createReportAutoSave } from './auto-save.ts';
@@ -99,39 +100,13 @@ describe('Bot connector switches (ADR-059 D14)', () => {
 });
 
 function writeSimpleReport(s: HostStore, botId: string, turnId: string, title = 'Weekly Summary') {
-  const schemaVersion = 'dynamic_report.v1';
-  const result = s.writeReport({
-    activeTurn: () => ({ id: turnId, botId, threadId: `main:${botId}`, source: 'user' }),
-    inputRoot: () => undefined,
-  }, reportId => ({
-    ok: true,
-    value: {
-      subjects: [],
-      payload: {
-        reportId, schemaVersion,
-        spec: {
-          schemaVersion, root: 'root',
-          elements: [
-            { id: 'root', type: 'report_root', props: { title, layout: 'report' }, children: ['sec'] },
-            { id: 'sec', type: 'section', props: { heading: 'Highlights' }, children: ['nar', 'tbl'] },
-            { id: 'nar', type: 'narrative', props: { markdown: 'Revenue grew.', citations: ['b_tbl'] } },
-            { id: 'tbl', type: 'data_block', props: { emphasis: 'primary', blockId: 'b_tbl' } },
-          ],
-          blocks: [{ blockId: 'b_tbl', kind: 'table', binding: {} }],
-        },
-        blocks: [{
-          blockId: 'b_tbl',
-          attempts: [{ attemptId: 'a1', status: 'ready', ref: 'w1', asOf: '2026-12-12', snapshot: { ref: 'pin', digest: 'a'.repeat(64) } }],
-        }],
-      },
-      items: [{ ref: 'pin', item: {
-        component: 'table', props: { columns: [{ key: 'v', label: 'Val', type: 'percent' }], rows: [{ v: 12 }] },
-      } }],
-    },
-  }));
-  if (!result.ok) throw new Error(JSON.stringify(result.failure));
-  return result.value;
+  const caller = { activeTurn: () => ({ id: turnId, botId, threadId: `main:${botId}`, source: 'user' as const }), inputRoot: () => undefined };
+  const { reportId } = seedReport(s, caller, { title, heading: 'Highlights', markdown: 'Revenue grew.' });
+  return { id: reportId, rev: s.report(botId, reportId)!.record.rev };
 }
+
+const bumpReport = (s: HostStore, botId: string, key: string) =>
+  s.updateReport(botId, key, r => ({ ok: true, value: { spec: r.spec, requests: r.requests, record: { ...r.record, rev: r.record.rev + 1 } } }));
 
 describe('Notion and CLI report auto-save (ADR-0087)', () => {
   it('saves nothing while switches are off, saves once per rev when on, ignores pages, and shares manual CLI copy identity', async () => {
@@ -158,7 +133,7 @@ describe('Notion and CLI report auto-save (ADR-0087)', () => {
         save: async ref => {
           notionSaves.push(ref);
           const report = s.report(ref.botId, ref.artifactKey)!;
-          return s.setNotionSaved(ref, { pageId: `page-${ref.artifactKey}`, url: 'https://www.notion.so/p1', rev: report.rev });
+          return s.setNotionSaved(ref, { pageId: `page-${ref.artifactKey}`, url: 'https://www.notion.so/p1', rev: report.record.rev });
         },
       },
       cliConnectors: {
@@ -198,7 +173,7 @@ describe('Notion and CLI report auto-save (ADR-0087)', () => {
       artifactId: 'a/r1',
       format: 'markdown',
       title: 'Q4 Review',
-      content: '## Highlights\n\nRevenue grew.\n\n| Val |\n| --- |\n| 12% |',
+      content: '## Highlights\n\nRevenue grew.',
       rev: 1,
     }]);
     expect(s.cliArtifactSave('feishu', 'feishu-acct', { artifactId: 'a/r1', format: 'markdown' })).toMatchObject({ id: 'doc-1', rev: 1 });
@@ -218,7 +193,7 @@ describe('Notion and CLI report auto-save (ADR-0087)', () => {
     expect(cliSaves.dingtalk[0]).toMatchObject({ artifactId: 'a/r1', format: 'markdown', title: 'Q4 Review', rev: 1 });
 
     // Patching/updating the report to rev 2 triggers one save per enabled service.
-    expect(s.updateReport('a', 'r1', r => ({ ok: true, value: { payload: r.payload, subjects: r.subjects, items: r.items } }))).toEqual({ ok: true, rev: 2 });
+    expect(bumpReport(s, 'a', 'r1')).toEqual({ ok: true, rev: 2 });
     runner.triggerAll();
     await runner.idle();
     expect(notionSaves).toHaveLength(2);
@@ -269,7 +244,7 @@ describe('Notion and CLI report auto-save (ADR-0087)', () => {
             throw new Error('Failed at /Users/secret/path with Bearer tok_secret_123');
           }
           const report = s.report(ref.botId, ref.artifactKey)!;
-          return s.setNotionSaved(ref, { pageId: `p-${ref.artifactKey}`, url: 'https://www.notion.so/p', rev: report.rev });
+          return s.setNotionSaved(ref, { pageId: `p-${ref.artifactKey}`, url: 'https://www.notion.so/p', rev: report.record.rev });
         },
       },
       cliConnectors: {
@@ -311,7 +286,7 @@ describe('Notion and CLI report auto-save (ADR-0087)', () => {
 
     // Updating r1 to rev 2 clears the skip and saves it.
     failFirstNotion = false;
-    s.updateReport('a', 'r1', r => ({ ok: true, value: { payload: r.payload, subjects: r.subjects, items: r.items } }));
+    bumpReport(s, 'a', 'r1');
     runner.trigger('notion');
     await runner.idle();
     expect(notionAttempts).toBe(3);

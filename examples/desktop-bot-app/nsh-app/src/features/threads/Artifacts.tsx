@@ -14,8 +14,9 @@ import {
   type ArtifactPlace,
   type DetailItem,
 } from "../../store.ts";
-import { reportCard } from "../conversation/reports/model.ts";
-import { componentName, frameOf, panelTabs, type PanelTab } from "../conversation/widgets/catalog.ts";
+import { reportCard } from "../conversation/genui/reports.ts";
+import { panelTabs, type PanelTab } from "../conversation/genui/surface.ts";
+import { widgetKind, widgetTitle } from "../conversation/genui/WidgetCard.tsx";
 import { versionLabel } from "../conversation/pages/model.ts";
 import { threadBotName, threadName } from "./copy.ts";
 import { Button, Card, Icon, Input, Spinner, cn, focusRing, motion, type IconName } from "../../ui/index.ts";
@@ -41,7 +42,7 @@ export function artifactTile(item: ArtifactItem): Tile {
     const card = reportCard(item);
     return { title: card.title, kind: t("artifacts.report"), icon: "file-text", opens: { in: "panel", tab: "report" }, disabled: card.state === "unavailable" };
   }
-  return { title: frameOf(item).title, kind: componentName(item.component), icon: "layout-dashboard", opens: { in: "panel", tab: panelTabs(item)[0]! }, disabled: false };
+  return { title: widgetTitle(item), kind: widgetKind(item), icon: "layout-dashboard", opens: { in: "panel", tab: panelTabs(item)[0]! }, disabled: false };
 }
 
 /** A document's name, as its tile and its right-panel tab say it. */

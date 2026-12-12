@@ -37,6 +37,20 @@ describe("app components on the kit", () => {
     expect(app.spanStyle("id:host-running >> text:Running (2 active)").color).toBe(app.spanStyle("id:host-failed >> text:Failed").color);
   });
 
+  test("inert Markdown has no image and no link to press, and Progress is a labelled progress bar with its value in words", async () => {
+    const app = await open("./components.fixture.tsx", { platform: "macos", width: 1000, height: 900, colorScheme: "light" });
+    expect(app.texts().join("\n")).toContain("Raw <b>tag</b>");
+    expect(app.texts()).toContain("Chart chart alt here");
+    await expect(app.press("id:inert-markdown >> text:docs")).rejects.toMatchObject({ code: "ERR_NSH_TEST_NOT_FOUND" });
+    expect(app.openedUrls()).toEqual([]);
+    expect(app.accessibility("id:determinate")?.role).toBe("progressbar");
+    expect(app.accessibility("id:determinate")?.label).toBe("Upload");
+    expect(app.accessibility("id:determinate")?.value).toBe("40%");
+    expect(app.accessibility("id:indeterminate")?.role).toBe("progressbar");
+    expect(app.accessibility("id:indeterminate")?.label).toBe("Connect");
+    expect(app.accessibility("id:indeterminate")?.value).toBe("Waiting");
+  });
+
   test("the user bubble is the clay-tinted bubble-user surface, the Bot's the muted one, and LinkText uses the link token", async () => {
     const app = await open("./components.fixture.tsx", { platform: "macos", width: 1000, height: 600, colorScheme: "dark" });
     const tokens = JSON.parse(app.texts().find((text) => text.startsWith('{"bubbleUser"'))!) as Record<string, string>;

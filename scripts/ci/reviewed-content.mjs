@@ -167,7 +167,7 @@ function verifyNewMarketDataManifest(manifest, workspaceGraph) {
     files: ['dist', 'README.md', 'LICENSE'], publishConfig: { access: 'public' },
     scripts: { ...K8_SCRIPTS, dev: 'tsup --watch', 'test:watch': 'vitest', 'smoke:live': 'bun scripts/smoke-live.ts' },
     dependencies: {
-      '@aimpact-inc/fin-ui-spec': '0.2.1',
+      '@aimpact-inc/fin-ui-spec': '0.3.0',
       // ISC with zero runtime dependencies. Desktop packaging inventories the installed LICENSE.
       'stock-sdk': '2.5.0',
       zod: '^4.6.6',
@@ -272,7 +272,9 @@ const REGISTERED_PRIVATE_ADDITIONS = Object.freeze({
     }),
     dependencies: Object.freeze({
       // #2968: fin-ui's zero-dependency, Apache-2.0 finance snapshot contract; the Host validates finance snapshots with it.
-      '@aimpact-inc/fin-ui-spec': '0.2.1',
+      '@aimpact-inc/fin-ui-spec': '0.3.0',
+      // #2975 (ADR-068 S4): gen-ui's zero-dependency, Apache-2.0 Host admission and item store for generative UI.
+      '@aimpact-inc/gen-ui-host': '0.1.2',
       // #2714 (ADR-058 D8): the pure-JS, BSD-3-Clause JPEG decoder the effects runner normalises screenshots with.
       'jpeg-js': '0.4.4',
       // #2896: the pure-JS, BSD-3-Clause TOML parser Settings › Tools reads Codex's config.toml with.

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { botRoutines, stateOf, threadFacts, ThreadError, type Autonomy, type CollaborationState, type MessageRef, type Turn, type TurnCancelResult, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
-import { buildReportEnvelope, REPORT_LAYOUT_SCHEMA_VERSION } from '@byok-sdk/protocol/report-layout';
+import { reportView, widgetView } from '../genui/project.ts';
 import { todoProgress, type ByokServer, type TodoProgress } from '@byok-sdk/server';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
@@ -10,7 +10,7 @@ import { OWNER_PRINCIPAL, type Conversation } from '../k8/conversation.ts';
 import { addRuleParams, StandingRulesService } from '../rules/service.ts';
 import type { CheckBotSkills } from '../settings/skills-controller.ts';
 import { StoreConflictError, WidgetActionInputError, type HostStore } from '../store/store.ts';
-import type { BotProfile, ReportRecord, TranscriptEntry, TurnRecord } from '../store/types.ts';
+import type { BotProfile, ReportRecord, TranscriptEntry, TurnRecord, WidgetRecord } from '../store/types.ts';
 import { compareNewestFirst, newestFirst, type ArtifactPlace } from '../threads/artifacts.ts';
 import type { PendingApprovals } from '../task-links.ts';
 import type { ConversationBrand, ModelChoice, RolePreset } from './catalog.ts';
@@ -262,8 +262,8 @@ export class ConversationService {
       }
       view = conversationItems(thread, {
         entries, ended, open,
-        widgets: this.#store.widgets(selected.id).filter(widget => widget.threadId === thread.id),
-        reports: (await this.#placeReports(selected.id, this.#store.reports(selected.id).filter(report => report.threadId === thread.id))).map(({ placement }) => placement),
+        widgets: this.#store.widgets(selected.id).filter(widget => widget.threadId === thread.id).map(widget => ({ anchor: widget.anchor, item: this.#widgetView(selected.id, widget) })),
+        reports: this.#placeReports(selected.id, this.#store.reports(selected.id).filter(report => report.threadId === thread.id)).map(({ placement }) => placement),
         pages: this.#store.pages(selected.id).filter(page => page.threadId === thread.id).map(page => ({
           anchor: page.anchor,
           item: {
@@ -591,20 +591,22 @@ export class ConversationService {
   }
 
   /**
-   * Reports with their L1 envelopes, built from the stored payloads (ADR-056 D5). Compose and retry store only a payload
-   * whose envelope L1 builds, so a refusal here is a Host defect: it is logged, and that one report is placed without an
-   * envelope so that the rest of the conversation is still shown. Callers pass only the reports they show.
+   * Reports with their summary envelopes. Every stored record was admitted by this build, so one that no longer restores
+   * is a Host defect: it is logged, and that one report is placed without an envelope so that the rest of the
+   * conversation is still shown. Callers pass only the reports they show.
    */
-  async #placeReports(botId: string, reports: readonly ReportRecord[]): Promise<{ readonly threadId: string; readonly placement: ReportPlacement }[]> {
-    return Promise.all(reports.map(async report => {
-      const envelope = await buildReportEnvelope(report.payload, report.subjects).catch((error: unknown) => {
-        console.error(`Report ${report.id} of Bot ${botId} is stored with a payload whose envelope L1 refuses; it is shown without one.`, error);
-        return null;
-      });
-      return {
-        threadId: report.threadId,
-        placement: { anchor: report.anchor, item: { kind: 'report' as const, key: report.id, rev: report.rev, schemaVersion: REPORT_LAYOUT_SCHEMA_VERSION, envelope } },
-      };
+  /** A widget as a thread lists it; one whose stored record gen-ui refuses is a Host defect, logged and shown without a surface. */
+  #widgetView(botId: string, widget: WidgetRecord) {
+    return widgetView(widget, code => console.error(`Widget ${widget.id} of Bot ${botId} is stored with a record gen-ui refuses (${code}); it is shown without a surface.`));
+  }
+
+  #placeReports(botId: string, reports: readonly ReportRecord[]): { readonly threadId: string; readonly placement: ReportPlacement }[] {
+    return reports.map(report => ({
+      threadId: report.threadId,
+      placement: {
+        anchor: report.anchor,
+        item: reportView(report, code => console.error(`Report ${report.id} of Bot ${botId} is stored with a record gen-ui refuses (${code}); it is shown without an envelope.`)),
+      },
     }));
   }
 
@@ -622,8 +624,8 @@ export class ConversationService {
       if (thread?.botId !== botId) return;
       byThread.set(threadId, [...(byThread.get(threadId) ?? []), { anchor, key: item.key, item }]);
     };
-    for (const widget of this.#store.widgets(botId)) add(widget.threadId, widget.anchor, { ...widget.item, key: widget.item.id });
-    for (const { threadId, placement } of await this.#placeReports(botId, this.#store.reports(botId))) add(threadId, placement.anchor, placement.item);
+    for (const widget of this.#store.widgets(botId)) add(widget.threadId, widget.anchor, this.#widgetView(botId, widget));
+    for (const { threadId, placement } of this.#placeReports(botId, this.#store.reports(botId))) add(threadId, placement.anchor, placement.item);
     for (const page of this.#store.pages(botId)) {
       add(page.threadId, page.anchor, {
         kind: 'page',

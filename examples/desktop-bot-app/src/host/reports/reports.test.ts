@@ -1,27 +1,29 @@
+import { FINANCE_CATALOG_ID } from '@aimpact-inc/fin-ui-spec/adapters';
+import { HostSurfaceItem, type RerunResult } from '@aimpact-inc/gen-ui-host';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import {
+  applyReportSpecPatch, REPORT_LIMITS, REPORT_SPEC_RULES, translateReportSpec,
+  type ReportLayoutError, type ReportLayoutSpec, type ReportPatchOp,
+} from '@byok-sdk/protocol/report-layout';
+import { FILTERED_SPEC, INVALID_CASES, INVALID_PATCH_CASES, PATCH_SCENARIO, VALID_SPEC } from '@byok-sdk/protocol/report-layout/testing';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  buildReportEnvelope, composeReportPayload, REPORT_LAYOUT_SCHEMA_VERSION, REPORT_LIMITS, REPORT_SPEC_RULES, reportBlockStatus, reportEnvelopeFits,
-  retryReportBlock, utf8Bytes,
-  type ReportBlockAttempt, type ReportBlockSpec, type ReportEvidenceNumber, type ReportLayoutError, type ReportLayoutSpec, type ReportPatchOp,
-} from '@byok-sdk/protocol/report-layout';
-import {
-  EVIDENCE, INVALID_CASES, INVALID_PATCH_CASES, NO_READY_ATTEMPTS, PATCH_SCENARIO, RETRY_SCENARIO, SUBJECT_CODES, VALID_SPEC,
-} from '@byok-sdk/protocol/report-layout/testing';
-import { BridgeError } from '../../bridge/protocol.ts';
 import { ADDED, GOLDEN, LIVE_UPDATES } from '../../widgets/fixtures.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
-import { FINANCE_PROPS, type ModelArgs } from '../../widgets/spec.ts';
-import type { FinanceItem, ReportToolOutcome } from '../../widgets/types.ts';
+import type { FinanceModelArgs, ModelArgs } from '../../widgets/spec.ts';
+import type { ReportToolOutcome } from '../../widgets/types.ts';
+import { validateSnapshot } from '../../widgets/validate.ts';
+import { itemConfig, TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
 import { HostStore, StoreFormatError } from '../store/store.ts';
 import type { WidgetCaller } from '../store/types.ts';
-import { copyDigest, credentialTerms, defaultReportExtensions, financeEvidence, hostStoreOutlet, widgetBlockRegistry } from './defaults.ts';
-import { BLOCK_REF_RULES, type BlockRefRule, type ReportBlockOutcome, type ReportExtensions } from './extensions.ts';
+import { admitWidget, writeRenderedWidget } from '../widgets/service.ts';
+import { defaultReportExtensions, hostStoreOutlet } from './defaults.ts';
+import { BLOCK_REF_RULES, type BlockRefRule, type ReportExtensions, type ResolvedReportBlock } from './extensions.ts';
 import { composeReport, fieldPointer, patchReport, readReport, ReportService } from './service.ts';
+import { boundBlockOf, withUpgradeMounts } from './upgrade.ts';
 
 const WRITER = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
 const CRITIC = { ...WRITER, id: 'critic', name: 'Critic' };
@@ -53,56 +55,114 @@ const failureOf = <T>(outcome: ReportToolOutcome<T>) => {
   return outcome.failure;
 };
 
-/** The Host's refusal for an L1 validation error (ADR-056 D3, ADR-053 D6 body). */
+/** The Host's refusal for an L1 structural error (ADR-056 D3, ADR-053 D6 body). */
 function hostFailure(error: ReportLayoutError) {
-  if (error.code === 'REPORT_SPEC_INVALID' && error.rule === 'schema') {
+  if (error.rule === 'schema') {
     const issues = error.issues.map(({ pointer, problem, expected }) => ({
       pointer, keyword: problem, message: expected === undefined ? expect.any(String) : expect.stringContaining(`; expected ${expected}`),
     }));
     return { error: error.code, reason: 'schema', issues, truncated: false };
   }
-  const keyword = error.code === 'REPORT_SPEC_INVALID' ? error.rule : 'unsupported_number';
-  const message = error.code === 'REPORT_SPEC_INVALID' ? expect.any(String) : expect.stringContaining(error.token);
-  return { error: error.code, reason: keyword, issues: [{ pointer: fieldPointer(error.field), keyword, message }], truncated: false };
+  return { error: error.code, reason: error.rule, issues: [{ pointer: fieldPointer(error.field), keyword: error.rule, message: expect.any(String) }], truncated: false };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// A test registry over L1's golden fixtures: each block resolves to a fixed first attempt, and a retry reruns as asked.
+// A test registry over L1's golden fixtures: each opaque binding draws a fin-ui block admitted from a widget fixture,
+// with snapshots that show the golden narrative's numbers.
 
-const GOLDEN_KINDS = new Set(['statement_chart', 'metric_compare', 'price_chart']);
-const pinned = (attempt: ReportBlockAttempt): ReportBlockOutcome =>
-  attempt.status === 'ready' ? { attempt, copy: { pinned: attempt.snapshot.ref } } : { attempt };
+const fixture = (name: string) => [...GOLDEN, ...ADDED].find(candidate => candidate.name === name)!;
+const ofComponent = (component: string) => [...GOLDEN, ...ADDED].find(candidate => candidate.args.component === component && !('replaces' in candidate.args))!;
+
+/** What a data block does not take from a widget's component: its identity and its binding. */
+const WIDGET_OWN = new Set(['id', 'component', '@catalogId', 'snapshot']);
+
+/** The fin-ui component, display props and snapshot that a finance widget of `args` draws. */
+function drawn(args: FinanceModelArgs, payload: unknown): Omit<ResolvedReportBlock, 'source'> {
+  const selected = validateSnapshot(args, payload);
+  if (!selected.ok) throw new Error(`The fixture snapshot is refused: ${JSON.stringify(selected.failure)}`);
+  const admitted = admitWidget(args, selected.value)('w1', undefined);
+  if (!admitted.ok) throw new Error(`The fixture is refused: ${JSON.stringify(admitted.failure)}`);
+  const { record } = admitted.value;
+  const [componentId, bound] = Object.entries(record.hostBoundByComponentId)[0]!;
+  const component = record.components.find(candidate => candidate.id === componentId)!;
+  return {
+    component: component.component,
+    props: Object.fromEntries(Object.entries(component).filter(([key]) => !WIDGET_OWN.has(key))),
+    snapshot: record.bindings[bound.bindingName]!.snapshotRoot,
+    request: null,
+  };
+}
+
+const SUBJECT = { code: '00700', name: '腾讯控股' };
+const SNAPSHOT_REF = { server: 'findata', tool: 'get', input: {} };
+const holders = (count: number, name = (index: number) => `Holder ${index}`) => ({
+  asOf: '2026-11-28', subject: SUBJECT, totalHolders: count,
+  holders: Array.from({ length: count }, (_, index) => ({ name: name(index), heldPercent: 10 + index, heldShares: 100 + index })),
+});
+const shareholding = (count: number) => drawn({ component: 'shareholding', props: {}, snapshotRef: SNAPSHOT_REF } as FinanceModelArgs, holders(count));
+/** The widest shareholding fin-ui takes: 50 holders, each name 120 control characters, which JSON writes in six bytes each. */
+const WIDE_HOLDERS = holders(50, index => `${index}`.padEnd(120, '\u0001'));
+
+/** Revenue of 6,603亿 for FY2025 (statement), and revenue growth of 12.3% and a gross margin of 45.7% (comparison). */
+const GOLDEN_BLOCKS: Readonly<Record<string, Omit<ResolvedReportBlock, 'source'>>> = (() => {
+  const statement = fixture('w02'), compare = fixture('w01'), price = fixture('w05');
+  const lines = structuredClone((statement.payload as { statement: { periods: { metrics: Record<string, number> }[] } }).statement);
+  lines.periods[0]!.metrics.revenue = 6603;
+  return {
+    'host binding for revenue': drawn(statement.args as FinanceModelArgs, { statement: { ...lines, subject: SUBJECT, currency: 'CNY', unit: 'hundred_million' } }),
+    'host binding for margin': drawn({ ...compare.args, props: { metrics: ['revenue_growth', 'gross_margin'] } } as FinanceModelArgs, { compare: {
+      asOf: '2026-03-27', subject: SUBJECT, currency: 'CNY', unit: 'hundred_million', reportKind: 'income_statement',
+      current: { periodEnd: '2025-12-31', periodType: 'FY' }, previous: { periodEnd: '2024-12-31', periodType: 'FY' },
+      metrics: [{ id: 'revenue_growth', label: '营业额按年增长', kind: 'percent' }, { id: 'gross_margin', label: '毛利率', kind: 'percent' }],
+      values: { revenue_growth: { current: 12.3, previous: 10.1 }, gross_margin: { current: 45.7, previous: 43.2 } },
+    } }),
+    'price history': drawn(price.args as FinanceModelArgs, price.payload),
+  };
+})();
+
+const opaqueOf = (binding: unknown) => typeof binding === 'object' && binding !== null ? (binding as { opaque?: unknown }).opaque : undefined;
 
 interface GoldenOptions {
-  readonly attempts?: Readonly<Record<string, ReportBlockAttempt>>;
-  readonly evidence?: Readonly<Record<string, readonly ReportEvidenceNumber[]>>;
-  readonly forbidden?: readonly string[];
-  readonly rerun?: (block: ReportBlockSpec, attemptId: string) => ReportBlockOutcome | null | Promise<ReportBlockOutcome | null>;
+  /** Blocks by opaque binding, over the golden ones. */
+  readonly blocks?: Readonly<Record<string, Omit<ResolvedReportBlock, 'source'>>>;
+  readonly rerun?: ReportExtensions['registry']['rerun'];
 }
 
 function goldenExtensions(store: HostStore, options: GoldenOptions = {}): ReportExtensions {
-  const attempts: Readonly<Record<string, ReportBlockAttempt>> = options.attempts ?? RETRY_SCENARIO.firstAttempts;
+  const blocks = { ...GOLDEN_BLOCKS, ...options.blocks };
   return {
     registry: {
-      kindClass: kind => GOLDEN_KINDS.has(kind) ? 'host_bound' : kind === 'progress' ? 'model_filled' : undefined,
+      kindClass: kind => ['statement_chart', 'metric_compare', 'price_chart'].includes(kind) ? 'host_bound' : kind === 'progress' ? 'model_filled' : undefined,
       sourceOf: block => block.blockId,
       resolve: block => {
-        const attempt = attempts[block.blockId];
-        return attempt ? { ok: true, value: { source: block.blockId, ...pinned(attempt) } } : { ok: false, rule: 'block_ref_not_found' };
+        const opaque = opaqueOf(block.binding);
+        const draw = typeof opaque === 'string' && Object.hasOwn(blocks, opaque) ? blocks[opaque] : undefined;
+        return draw ? { ok: true, value: { source: block.blockId, ...draw } } : { ok: false, rule: 'block_ref_not_found' };
       },
-      rerun: async (block, attemptId) => (await options.rerun?.(block, attemptId)) ?? null,
+      rerun: options.rerun ?? (async () => ({ kind: 'unavailable' })),
     },
-    evidence: { evidence: blockId => (options.evidence ?? EVIDENCE)[blockId] ?? null, subjects: () => SUBJECT_CODES },
-    terms: { forbiddenTerm: text => options.forbidden?.find(term => text.includes(term)) ?? null },
     outlet: hostStoreOutlet(store),
   };
+}
+
+/**
+ * The surface components that the spec translates to, with each block drawn as the test registry draws it: the
+ * stored spec is the one authority of a report's layout, and its record is a deterministic projection of it.
+ */
+function componentsOf(spec: ReportLayoutSpec, blocks: GoldenOptions['blocks'] = {}) {
+  const draws = { ...GOLDEN_BLOCKS, ...blocks };
+  const translated = translateReportSpec(spec, block => {
+    const draw = draws[opaqueOf(block.binding) as string]!;
+    return { ok: true, catalogId: FINANCE_CATALOG_ID, component: draw.component, props: draw.props };
+  });
+  if (!translated.ok) throw new Error(`The translator refused block ${translated.index}`);
+  return translated.value.components;
 }
 
 describe('compose_report over the L1 golden fixtures', () => {
   it.each(INVALID_CASES)('refuses $name with the ADR-053 D6 body and writes nothing', async testCase => {
     const { store } = await openStore();
-    const extensions = goldenExtensions(store, { ...testCase.evidence && { evidence: testCase.evidence }, ...testCase.forbidden && { forbidden: testCase.forbidden } });
-    const outcome = composeReport(testCase.build(VALID_SPEC), turn('t1'), extensions);
+    const outcome = composeReport(testCase.build(VALID_SPEC), turn('t1'), goldenExtensions(store));
     expect(outcome).toEqual({ ok: false, failure: hostFailure(testCase.expected) });
     expect(store.reports(WRITER.id)).toEqual([]);
   });
@@ -111,12 +171,11 @@ describe('compose_report over the L1 golden fixtures', () => {
     const { store } = await openStore();
     const messages = new Map<string, string>();
     for (const testCase of INVALID_CASES) {
-      if (testCase.expected.code !== 'REPORT_SPEC_INVALID') continue;
-      const extensions = goldenExtensions(store, { ...testCase.evidence && { evidence: testCase.evidence }, ...testCase.forbidden && { forbidden: testCase.forbidden } });
-      const [issue] = failureOf(composeReport(testCase.build(VALID_SPEC), turn('t1'), extensions)).issues;
+      if (testCase.expected.rule === 'schema') continue;
+      const [issue] = failureOf(composeReport(testCase.build(VALID_SPEC), turn('t1'), goldenExtensions(store))).issues;
       messages.set(testCase.expected.rule, issue!.message);
     }
-    expect([...messages.keys()].sort()).toEqual([...REPORT_SPEC_RULES].sort());
+    expect([...messages.keys()].sort()).toEqual(REPORT_SPEC_RULES.filter(rule => rule !== 'schema' && rule !== 'forbidden_term').sort());
     expect(new Set(messages.values()).size).toBe(messages.size);
     expect(messages.get('root_not_report_root')).toBe('root must be the id of the one report_root element');
     expect(messages.get('depth')).toBe('The report may nest at most 4 levels, counting the report_root');
@@ -147,31 +206,79 @@ describe('compose_report over the L1 golden fixtures', () => {
     expect(failure.issues).toHaveLength(WIDGET_LIMITS.issues);
   });
 
-  it('covers every L1 spec rule and every Host block rule with its own case', () => {
-    const l1 = new Set(INVALID_CASES.flatMap(({ expected }) => expected.code === 'REPORT_SPEC_INVALID' ? [expected.rule] : []));
-    expect(REPORT_SPEC_RULES.filter(rule => !l1.has(rule))).toEqual([]);
+  it('covers every L1 structural rule and every Host block rule with its own case', () => {
+    const l1 = new Set<string>(INVALID_CASES.map(({ expected }) => expected.rule));
+    // `forbidden_term` is the app's text check in gen-ui's config ("the Host's text and number checks" below).
+    expect(REPORT_SPEC_RULES.filter(rule => !l1.has(rule))).toEqual(['forbidden_term']);
     // The block rules are covered one by one in "the default block registry" below.
     expect(BLOCK_REF_RULES).toHaveLength(8);
   });
 
-  it('accepts the valid spec, stores the spec and the first attempts, and pins a copy per ready attempt', async () => {
+  it('admits every golden spec and patch edit under the report item config', async () => {
     const { store } = await openStore();
-    expect(composeReport(VALID_SPEC, turn('t1'), goldenExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
-    const [stored] = store.reports(WRITER.id);
-    expect(stored).toMatchObject({ id: 'r1', botId: WRITER.id, turnId: 't1', rev: 1, subjects: [...SUBJECT_CODES] });
-    expect(stored!.payload).toEqual({
-      schemaVersion: REPORT_LAYOUT_SCHEMA_VERSION, reportId: 'r1', spec: VALID_SPEC,
-      blocks: VALID_SPEC.blocks.map(({ blockId }) => ({ blockId, attempts: [RETRY_SCENARIO.firstAttempts[blockId as 'b_revenue' | 'b_margin']] })),
-    });
-    // L1 payloads carry no block data: the copy lives beside it, under the attempt's snapshot ref.
-    expect(JSON.stringify(stored!.payload)).not.toContain('pinned');
-    expect(stored!.items).toEqual([{ ref: RETRY_SCENARIO.firstAttempts.b_revenue.snapshot.ref, item: { pinned: RETRY_SCENARIO.firstAttempts.b_revenue.snapshot.ref } }]);
+    const extensions = goldenExtensions(store);
+    let next = 0;
+    const composed = (spec: unknown) => {
+      const caller = turn(`t${++next}`);
+      const outcome = composeReport(spec, caller, extensions);
+      if (!outcome.ok) throw new Error(JSON.stringify(outcome.failure));
+      return { id: outcome.value.id, caller };
+    };
+    for (const spec of [VALID_SPEC, FILTERED_SPEC]) {
+      const { id } = composed(spec);
+      expect(store.report(WRITER.id, id)).toMatchObject({ spec, record: { itemId: id, presentation: 'report', rev: 1 } });
+    }
+    for (const [name, ops] of Object.entries(PATCH_SCENARIO)) {
+      // Removing the margin block takes its number out of the reading first.
+      const edit = name === 'removeMargin' ? [...PATCH_SCENARIO.reviseReading, ...ops] : ops;
+      const { id, caller } = composed(VALID_SPEC);
+      expect([name, patchReport({ reportId: id, baseRev: 1, ops: edit }, caller, extensions)]).toEqual([name, { ok: true, value: { id, rev: 2 } }]);
+    }
+  });
+
+  it('stores the spec as the one authority: its record draws exactly what the spec translates to, composed and patched', async () => {
+    const { store } = await openStore();
+    const extensions = goldenExtensions(store);
+    expect(composeReport(VALID_SPEC, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+    const composed = store.report(WRITER.id, 'r1')!;
+    expect(composed.spec).toEqual(VALID_SPEC);
+    expect(composed.record.components).toEqual(componentsOf(composed.spec));
+    expect(Object.keys(composed.record.bindings)).toEqual(['b_revenue', 'b_margin']);
+    expect(patchReport({ reportId: 'r1', baseRev: 1, ops: [...PATCH_SCENARIO.addBlock, ...PATCH_SCENARIO.title] }, turn('t2'), extensions))
+      .toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
+    const patched = store.report(WRITER.id, 'r1')!;
+    const applied = applyReportSpecPatch(VALID_SPEC, [...PATCH_SCENARIO.addBlock, ...PATCH_SCENARIO.title]);
+    if (!applied.ok) throw new Error(JSON.stringify(applied.error));
+    expect(patched.spec).toEqual(applied.value);
+    expect(patched.record.components).toEqual(componentsOf(patched.spec));
+    // The blocks the report held keep their pinned bindings; only the new one resolves.
+    expect(patched.record.bindings.b_revenue).toEqual(composed.record.bindings.b_revenue);
+    expect(patched.record.bindings.b_margin).toEqual(composed.record.bindings.b_margin);
+    expect(patched.record.bindings.b_price?.snapshotRoot).toEqual(GOLDEN_BLOCKS['price history']!.snapshot);
+  });
+
+  it.each([
+    ['the report title', 'replace', '/elements/0/props/title', 'Tencent 77'],
+    ['the subtitle', 'add', '/elements/0/props/subtitle', 'Covers 77 days'],
+    ['a section description', 'add', '/elements/1/props/description', 'Covers 77 days'],
+    ['a narrative', 'replace', '/elements/5/props/markdown', 'Revenue 77.'],
+  ] as const)('refuses a figure that no block shows in %s at that field, and says what to do instead', async (_name, op, path, text) => {
+    const { store } = await openStore();
+    const spec = applyReportSpecPatch(VALID_SPEC, [{ op, path, value: text }]);
+    if (!spec.ok) throw new Error(JSON.stringify(spec.error));
+    const [issue, ...rest] = failureOf(composeReport(spec.value, turn('t1'), goldenExtensions(store))).issues;
+    expect(rest).toEqual([]);
+    expect(issue).toMatchObject({ pointer: path, keyword: 'unsupported_number', message: expect.stringContaining('"77"') });
+    expect(issue!.message).toContain('Cite the block that shows it in a narrative or callout; elsewhere move the figure into a data block, or drop it');
   });
 
   it('refuses a report with no ready block as REPORT_NO_READY_BLOCK and spends no id', async () => {
     const { store } = await openStore();
-    const failure = failureOf(composeReport(VALID_SPEC, turn('t1'), goldenExtensions(store, { attempts: NO_READY_ATTEMPTS })));
-    expect(failure).toMatchObject({ error: 'REPORT_NO_READY_BLOCK', issues: [{ pointer: '/blocks' }] });
+    const empty = { 'host binding for revenue': shareholding(0), 'host binding for margin': shareholding(0) };
+    // Without the reading: a narrative may cite only a block with data.
+    const spec = applyReportSpecPatch(VALID_SPEC, [{ op: 'replace', path: '/elements/1/children', value: ['blocks'] }, { op: 'remove', path: '/elements/5' }]);
+    if (!spec.ok) throw new Error(JSON.stringify(spec.error));
+    expect(failureOf(composeReport(spec.value, turn('t1'), goldenExtensions(store, { blocks: empty })))).toMatchObject({ error: 'REPORT_NO_READY_BLOCK' });
     expect(store.reports(WRITER.id)).toEqual([]);
     expect(composeReport(VALID_SPEC, turn('t1'), goldenExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
   });
@@ -202,293 +309,220 @@ describe('compose_report over the L1 golden fixtures', () => {
     const { store } = await openStore();
     const spec = structuredClone(VALID_SPEC);
     spec.blocks[1] = { ...spec.blocks[1]!, kind: 'progress' };
-    expect(failureOf(composeReport(spec, turn('t1'), goldenExtensions(store, { evidence: {} })))).toMatchObject({
+    expect(failureOf(composeReport(spec, turn('t1'), goldenExtensions(store)))).toMatchObject({
       error: 'REPORT_SPEC_INVALID', reason: 'block_ref_model_filled', issues: [{ pointer: '/blocks/1/kind' }],
     });
+  });
+
+  it('refuses a report over the payload limit as REPORT_PAYLOAD_LIMIT and spends no id', async () => {
+    const { store } = await openStore();
+    const wide = drawn({ component: 'shareholding', props: {}, snapshotRef: SNAPSHOT_REF } as FinanceModelArgs, WIDE_HOLDERS);
+    const spec = applyReportSpecPatch(VALID_SPEC, PATCH_SCENARIO.addBlock);
+    if (!spec.ok) throw new Error(JSON.stringify(spec.error));
+    const added = spec.value as ReportLayoutSpec;
+    const narrow = { ...added, elements: added.elements.map(element => element.id === 'reading'
+      ? { ...element, props: { markdown: '腾讯控股（00700）营业额约 6,603亿。', citations: ['b_revenue'] } } : element) } as ReportLayoutSpec;
+    expect(failureOf(composeReport(narrow, turn('t1'), goldenExtensions(store, { blocks: { 'host binding for margin': wide, 'price history': wide } })))).toEqual({
+      error: 'REPORT_PAYLOAD_LIMIT', reason: 'payload_limit', issues: [{ pointer: '', keyword: 'payload_limit', message: 'The report is over the payload limit' }], truncated: false,
+    });
+    expect(store.reports(WRITER.id)).toEqual([]);
+    expect(composeReport(narrow, turn('t1'), goldenExtensions(store, { blocks: { 'host binding for margin': wide } }))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
   });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('single-block retry (RETRY_SCENARIO)', () => {
-  async function composed(options: GoldenOptions = {}) {
-    const { store } = await openStore();
-    const extensions = goldenExtensions(store, options);
-    expect(composeReport(VALID_SPEC, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+/** The golden spec whose reading cites only the revenue block, so the margin block may be a block with no data. */
+const READING_REVENUE = { ...structuredClone(VALID_SPEC), elements: VALID_SPEC.elements.map(element => element.id === 'reading'
+  ? { ...element, props: { markdown: '腾讯控股（00700）营业额约 6,603亿。', citations: ['b_revenue'] } } : element) } as ReportLayoutSpec;
+
+describe('single-block retry', () => {
+  const ready = (count = 1): RerunResult => ({ kind: 'snapshot', snapshotRoot: holders(count), sourceId: TASK_OBSERVATION_SOURCE });
+  /** A report whose margin block is a shareholding with no holders: `empty`, so the user may retry it. */
+  async function composed(rerun: ReportExtensions['registry']['rerun'] = async () => ready(), spec = READING_REVENUE, more: GoldenOptions['blocks'] = {}) {
+    const { store, file } = await openStore();
+    const extensions = goldenExtensions(store, { blocks: { 'host binding for margin': shareholding(0), ...more }, rerun });
+    expect(composeReport(spec, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
     const changed = vi.fn();
     const service = new ReportService({ store, extensions, changed });
-    const retry = (blockId: string) => service.retryBlock({ botId: WRITER.id, itemKey: 'r1', blockId });
+    const retry = (componentId: string) => service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId });
     const stored = () => store.report(WRITER.id, 'r1')!;
-    return { store, service, retry, stored, changed };
+    return { store, file, extensions, service, retry, stored, changed };
   }
-  const retried = (_block: ReportBlockSpec, attemptId: string): ReportBlockOutcome => pinned({ ...RETRY_SCENARIO.retry.attempt, attemptId });
 
-  it('retries only the failed block: the layout and the ready block stay byte-identical', async () => {
-    const rerun = vi.fn(retried);
-    const { retry, stored, changed, store, service } = await composed({ rerun });
+  it('retries only the block with no data, with no model call: the layout and the ready block stay byte-identical', async () => {
+    const rerun = vi.fn(async () => ready());
+    const { retry, stored, changed, store, service } = await composed(rerun);
     const before = stored();
-    const envelopeBefore = await buildReportEnvelope(before.payload, before.subjects);
-    expect(before.payload.blocks.map(reportBlockStatus)).toEqual(['ready', 'failed']);
-    expect(envelopeBefore).toMatchObject({ status: RETRY_SCENARIO.expectedBefore.status, summary: {
-      readyBlockCount: RETRY_SCENARIO.expectedBefore.readyBlockCount, degradedBlockCount: RETRY_SCENARIO.expectedBefore.degradedBlockCount,
-    } });
+    expect(before.record.statusByComponentId).toEqual({ revenue: 'ready', margin: 'empty' });
 
-    expect(await retry(RETRY_SCENARIO.retry.blockId)).toEqual({ rev: 2 });
+    expect(await retry('margin')).toEqual({ rev: 2 });
     expect(rerun).toHaveBeenCalledOnce();
-    expect(rerun.mock.calls[0]!.slice(1)).toEqual([RETRY_SCENARIO.retry.attempt.attemptId]);
+    expect(rerun.mock.calls[0]).toEqual([
+      expect.objectContaining({ componentId: 'margin', bindingName: 'b_margin', component: 'Shareholding' }), 'a2', { botId: WRITER.id, turnId: 't1' },
+    ]);
     expect(changed).toHaveBeenCalledOnce();
     const after = stored();
-    expect(after.rev).toBe(2);
-    expect(JSON.stringify(after.payload.spec)).toBe(JSON.stringify(before.payload.spec));
-    expect(JSON.stringify(after.payload.blocks[0])).toBe(JSON.stringify(before.payload.blocks[0]));
-    expect(after.payload.blocks[1]!.attempts).toEqual([...before.payload.blocks[1]!.attempts, RETRY_SCENARIO.retry.attempt]);
-    expect(after.items).toEqual([...before.items, { ref: RETRY_SCENARIO.retry.attempt.snapshot.ref, item: { pinned: RETRY_SCENARIO.retry.attempt.snapshot.ref } }]);
-    const envelopeAfter = await buildReportEnvelope(after.payload, after.subjects);
-    expect(envelopeAfter).toMatchObject({ status: RETRY_SCENARIO.expectedAfter.status, summary: {
-      readyBlockCount: RETRY_SCENARIO.expectedAfter.readyBlockCount, degradedBlockCount: RETRY_SCENARIO.expectedAfter.degradedBlockCount,
-      asOf: RETRY_SCENARIO.expectedAfter.asOf,
-    } });
-    expect(envelopeAfter.digest).not.toBe(envelopeBefore.digest);
-    expect(service.read({ botId: WRITER.id, itemKey: 'r1' })).toEqual({ rev: 2, payload: after.payload, items: after.items });
+    expect(after.record.rev).toBe(2);
+    expect(JSON.stringify(after.spec)).toBe(JSON.stringify(before.spec));
+    expect(JSON.stringify(after.record.components)).toBe(JSON.stringify(before.record.components));
+    expect(JSON.stringify(after.record.bindings.b_revenue)).toBe(JSON.stringify(before.record.bindings.b_revenue));
+    expect(after.record.bindings.b_margin).toMatchObject({ status: 'ready', snapshotRoot: holders(1) });
+    expect(after.record.bindings.b_margin!.attempts.map(({ attemptId, status }) => [attemptId, status])).toEqual([['a1', 'empty'], ['a2', 'ready']]);
+    expect(service.read({ botId: WRITER.id, itemKey: 'r1' })).toMatchObject({ rev: 2, surface: { kind: 'surface' } });
     // A retry is no widget of the Turn: the widget table and its quota are untouched.
     expect(store.widgets(WRITER.id)).toEqual([]);
   });
 
-  it.each(RETRY_SCENARIO.rejected)('maps the rejected retry $rule ($blockId, $attemptId)', async ({ blockId, attemptId, rule }) => {
-    const rerun = vi.fn((block: ReportBlockSpec, next: string) => attemptId === null ? null : retried(block, attemptId ?? next));
-    const { retry, stored, changed } = await composed({ rerun });
+  it.each<[string, RerunResult, string | null]>([
+    ['an unavailable binding', { kind: 'unavailable' }, 'invalid_params:This block cannot be fetched again'],
+    ['data the block does not take', { kind: 'snapshot', snapshotRoot: { holders: 'none' }, sourceId: TASK_OBSERVATION_SOURCE }, 'method_failed:The block\'s new data is not valid'],
+    ['data from an untrusted source', { kind: 'snapshot', snapshotRoot: holders(1), sourceId: 'elsewhere' }, 'method_failed:The block\'s data source is not trusted'],
+  ])('refuses a retry with %s and keeps the report', async (_name, result, refusal) => {
+    const { retry, stored, changed } = await composed(async () => result);
     const before = stored();
-    const answer = retry(blockId);
-    switch (rule) {
-      case 'block_ready':
-        // Not a refusal: the block is ready, so the answer is the current rev.
-        await expect(answer).resolves.toEqual({ rev: 1 });
-        expect(rerun).not.toHaveBeenCalled();
-        break;
-      case 'unknown_block':
-        await expect(answer).rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params' });
-        expect(rerun).not.toHaveBeenCalled();
-        break;
-      case 'binding_unavailable':
-        await expect(answer).rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params', message: 'This block cannot be fetched again' });
-        break;
-      case 'duplicate_attempt': {
-        // The Host numbers its attempts itself, so a registry that reuses an id is a Host defect, not a bridge refusal.
-        const error = await answer.catch((caught: unknown) => caught);
-        expect(error).toBeInstanceOf(Error);
-        expect(error).not.toBeInstanceOf(BridgeError);
-        break;
-      }
-    }
+    const error = await retry('margin').then(() => null, (caught: { code: string; message: string }) => `${caught.code}:${caught.message}`);
+    expect(error).toBe(refusal);
     expect(stored()).toEqual(before);
     expect(changed).not.toHaveBeenCalled();
   });
 
-  it('refuses an attempt that L1 does not accept as a Host defect', async () => {
-    const { retry, stored } = await composed({ rerun: (_block, attemptId) => ({ attempt: { attemptId, status: 'failed', code: 'lower case' } as ReportBlockAttempt }) });
+  it('answers a ready block with its current rev, and an unknown or non-block component as invalid_params, without a rerun', async () => {
+    const rerun = vi.fn(async () => ready());
+    const { retry, stored } = await composed(rerun);
     const before = stored();
-    const error = await retry('b_margin').catch((caught: unknown) => caught);
-    expect([error instanceof Error, error instanceof BridgeError]).toEqual([true, false]);
+    expect(await retry('revenue')).toEqual({ rev: 1 });
+    for (const componentId of ['ghost', 'blocks']) {
+      await expect(retry(componentId)).rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params', message: 'The report has no such block' });
+    }
+    expect(rerun).not.toHaveBeenCalled();
     expect(stored()).toEqual(before);
   });
 
-  it('stops at the attempt limit before it reruns the binding', async () => {
-    const rerun = vi.fn((_block: ReportBlockSpec, attemptId: string): ReportBlockOutcome => ({ attempt: { attemptId, status: 'failed', code: 'WIDGET_SOURCE_NOT_FOUND' } }));
-    const { retry, stored } = await composed({ rerun });
-    for (let rev = 2; rev <= REPORT_LIMITS.maxAttemptsPerBlock; rev++) expect(await retry('b_margin')).toEqual({ rev });
-    expect(stored().payload.blocks[1]!.attempts.map(({ attemptId }) => attemptId)).toEqual(['a1', 'a2', 'a3', 'a4']);
+  it('records a failed rerun as an attempt and stops at the attempt limit before it reruns again', async () => {
+    const rerun = vi.fn(async (): Promise<RerunResult> => ({ kind: 'failed', failureCode: 'WIDGET_SOURCE_NOT_FOUND' }));
+    const { retry, stored } = await composed(rerun);
+    for (let rev = 2; rev <= REPORT_LIMITS.maxAttemptsPerBlock; rev++) expect(await retry('margin')).toEqual({ rev });
+    expect(stored().record.bindings.b_margin!.attempts.map(({ attemptId, status }) => [attemptId, status]))
+      .toEqual([['a1', 'empty'], ['a2', 'failed'], ['a3', 'failed'], ['a4', 'failed']]);
     expect(rerun).toHaveBeenCalledTimes(REPORT_LIMITS.maxAttemptsPerBlock - 1);
-    await expect(retry('b_margin')).rejects.toMatchObject({ name: 'BridgeError', code: 'method_failed', message: 'This block has no retries left' });
+    await expect(retry('margin')).rejects.toMatchObject({ name: 'BridgeError', code: 'method_failed', message: 'This block has no retries left' });
     expect(rerun).toHaveBeenCalledTimes(REPORT_LIMITS.maxAttemptsPerBlock - 1);
-    expect(stored().rev).toBe(REPORT_LIMITS.maxAttemptsPerBlock);
+    expect(stored().record.rev).toBe(REPORT_LIMITS.maxAttemptsPerBlock);
   });
 
   it('runs one retry per block at a time and answers a repeat with the same result', async () => {
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const rerun = vi.fn(async (block: ReportBlockSpec, attemptId: string) => { await gate; return retried(block, attemptId); });
-    const { retry, stored, changed } = await composed({ rerun });
-    const first = retry('b_margin'), second = retry('b_margin');
+    const rerun = vi.fn(async () => { await gate; return ready(); });
+    const { retry, stored, changed } = await composed(rerun);
+    const first = retry('margin'), second = retry('margin');
     expect(second).toBe(first);
     release();
     expect(await Promise.all([first, second])).toEqual([{ rev: 2 }, { rev: 2 }]);
     expect(rerun).toHaveBeenCalledOnce();
     expect(changed).toHaveBeenCalledOnce();
     // Once ready, the block answers its rev again and reruns nothing.
-    expect(await retry('b_margin')).toEqual({ rev: 2 });
+    expect(await retry('margin')).toEqual({ rev: 2 });
     expect(rerun).toHaveBeenCalledOnce();
-    expect(stored().payload.blocks[1]!.attempts).toHaveLength(2);
+    expect(stored().record.bindings.b_margin!.attempts).toHaveLength(2);
   });
 
   it('applies concurrent retries of different blocks one after the other', async () => {
-    const attempts = { ...RETRY_SCENARIO.firstAttempts, b_extra: { ...RETRY_SCENARIO.firstAttempts.b_margin } };
-    const spec = structuredClone(VALID_SPEC);
+    const spec = structuredClone(READING_REVENUE);
     spec.blocks.push({ blockId: 'b_extra', kind: 'price_chart', binding: { opaque: 'extra' } });
     (spec.elements[2] as { children: string[] }).children.push('extra');
     spec.elements.push({ id: 'extra', type: 'data_block', props: { blockId: 'b_extra', emphasis: 'compact' } });
-    const { store } = await openStore();
-    const extensions = goldenExtensions(store, { attempts, rerun: async (block, attemptId) => retried(block, attemptId) });
-    expect(composeReport(spec, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
-    const service = new ReportService({ store, extensions, changed: () => {} });
-    const revs = await Promise.all(['b_margin', 'b_extra'].map(blockId => service.retryBlock({ botId: WRITER.id, itemKey: 'r1', blockId })));
+    const { service, stored } = await composed(async () => ready(), spec, { extra: shareholding(0) });
+    const revs = await Promise.all(['margin', 'extra'].map(componentId => service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId })));
     expect(revs.map(({ rev }) => rev).sort()).toEqual([2, 3]);
-    expect(store.report(WRITER.id, 'r1')!.payload.blocks.map(reportBlockStatus)).toEqual(['ready', 'ready', 'ready']);
+    expect(stored().record.statusByComponentId).toEqual({ revenue: 'ready', margin: 'ready', extra: 'ready' });
   });
 
-  // A wide report: eight blocks, two sections and a long narrative, with attempts at L1's field caps. Control characters
-  // cost six bytes each in JSON, so these attempts outgrow the payload, and distinct stale datasets the envelope.
-  const wide = (length: number) => '\u0001'.repeat(length);
-  const WIDE_IDS = Array.from({ length: REPORT_LIMITS.maxBlocks }, (_, index) => `b_${index}`);
-  const WIDE_SPEC = {
-    schemaVersion: REPORT_LAYOUT_SCHEMA_VERSION, root: 'root',
-    elements: [
-      { id: 'root', type: 'report_root', props: { title: 'Wide', layout: 'report' }, children: ['one', 'two', 'reading'] },
-      { id: 'one', type: 'section', props: { heading: 'One' }, children: WIDE_IDS.slice(0, 4).map(id => `d${id}`) },
-      { id: 'two', type: 'section', props: { heading: 'Two' }, children: WIDE_IDS.slice(4).map(id => `d${id}`) },
-      ...WIDE_IDS.map(id => ({ id: `d${id}`, type: 'data_block', props: { blockId: id, emphasis: 'compact' } })),
-      { id: 'reading', type: 'narrative', props: { markdown: wide(1990), citations: [WIDE_IDS[0]] } },
-    ],
-    blocks: WIDE_IDS.map(blockId => ({ blockId, kind: 'statement_chart', binding: null })),
-  } as unknown as ReportLayoutSpec;
-  /** Eight stale datasets at the 48-character cap: equal ones, which the envelope lists once, or distinct ones, which overflow it. */
-  const STALE = {
-    same: Array.from({ length: 8 }, () => wide(48)),
-    distinct: Array.from({ length: 8 }, (_, index) => `${index}${wide(47)}`),
-  };
-  const wideReady = (attemptId: string, staleDatasets: readonly string[] = STALE.same): ReportBlockAttempt => ({
-    attemptId, status: 'ready', ref: wide(160), snapshot: { ref: `${attemptId}${wide(150)}`, digest: 'c'.repeat(64) }, asOf: '2026-11-28',
-    staleDatasets: [...staleDatasets],
-  });
-  const wideFailed = (attemptId: string): ReportBlockAttempt => ({ attemptId, status: 'failed', ref: wide(160), code: 'WIDGET_SOURCE_NOT_FOUND' });
-
-  it('refuses at compose a report whose envelope would pass 2 KiB as REPORT_PAYLOAD_LIMIT, and writes nothing', async () => {
-    const { store } = await openStore();
-    const attempts = (staleDatasets: readonly string[]) =>
-      Object.fromEntries(WIDE_IDS.map((id, index) => [id, index === 0 ? wideReady('a1', staleDatasets) : wideFailed('a1')]));
-    // The payload itself fits 64 KiB; only its envelope is over L1's limit.
-    const payload = composeReportPayload('r1', WIDE_SPEC, attempts(STALE.distinct));
-    if (!payload.ok) throw new Error(JSON.stringify(payload.error));
-    expect(reportEnvelopeFits(payload.value, SUBJECT_CODES)).toBe(false);
-    await expect(buildReportEnvelope(payload.value, SUBJECT_CODES)).rejects.toThrow();
-
-    expect(composeReport(WIDE_SPEC, turn('t1'), goldenExtensions(store, { attempts: attempts(STALE.distinct), evidence: {} }))).toEqual({ ok: false, failure: {
-      error: 'REPORT_PAYLOAD_LIMIT', reason: 'payload_limit', issues: [{ pointer: '', keyword: 'payload_limit', message: 'The report is over the payload limit' }], truncated: false,
-    } });
-    expect(store.reports(WRITER.id)).toEqual([]);
-    // No id and no turn quota were spent: the same Turn composes the report whose envelope fits, as r1.
-    expect(composeReport(WIDE_SPEC, turn('t1'), goldenExtensions(store, { attempts: attempts(STALE.same), evidence: {} }))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
-    const [stored] = store.reports(WRITER.id);
-    expect(utf8Bytes(JSON.stringify(await buildReportEnvelope(stored!.payload, stored!.subjects)))).toBeLessThanOrEqual(REPORT_LIMITS.maxEnvelopeBytes);
-  });
-
-  it('refuses a retry past the 64 KiB payload as method_failed and keeps the report', async () => {
-    const { store } = await openStore();
-    const rerun = (attemptId: string) => attemptId === 'a4' ? wideReady(attemptId) : wideFailed(attemptId);
-    const extensions = goldenExtensions(store, {
-      attempts: Object.fromEntries(WIDE_IDS.map((id, index) => [id, index === 0 ? wideReady('a1') : wideFailed('a1')])), evidence: {},
-      rerun: (_block, attemptId) => attemptId === 'a4' ? pinned(rerun(attemptId)) : { attempt: rerun(attemptId) },
-    });
-    expect(composeReport(WIDE_SPEC, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
-    const service = new ReportService({ store, extensions, changed: () => {} });
-    let refusal: unknown;
-    outer: for (const blockId of WIDE_IDS.slice(1)) {
-      for (let attempt = 2; attempt <= REPORT_LIMITS.maxAttemptsPerBlock; attempt++) {
-        const before = store.report(WRITER.id, 'r1')!;
-        // Every stored rev has an envelope that fits: the stale datasets are equal, so the envelope lists them once.
-        expect(reportEnvelopeFits(before.payload, before.subjects)).toBe(true);
-        refusal = await service.retryBlock({ botId: WRITER.id, itemKey: 'r1', blockId }).then(() => undefined, (error: unknown) => error);
-        if (refusal !== undefined) {
-          expect(store.report(WRITER.id, 'r1')).toEqual(before);
-          expect(utf8Bytes(JSON.stringify(before.payload))).toBeLessThanOrEqual(REPORT_LIMITS.maxPayloadBytes);
-          // The refusal is L1's payload limit, not the envelope check.
-          expect(retryReportBlock(before.payload, blockId, rerun(`a${attempt}`))).toEqual({ ok: false, error: { code: 'REPORT_PAYLOAD_LIMIT' } });
-          break outer;
-        }
-      }
-    }
-    expect(refusal).toMatchObject({ name: 'BridgeError', code: 'method_failed', message: 'The report is over the payload limit' });
-  });
-
-  it('refuses a retry whose envelope would pass 2 KiB as method_failed, and keeps the old rev and payload', async () => {
-    const overflowing = (attemptId: string) => pinned(wideReady(attemptId, STALE.distinct));
-    const rerun = vi.fn((_block: ReportBlockSpec, attemptId: string) => overflowing(attemptId));
-    const { retry, stored, changed } = await composed({ rerun });
+  it('refuses a retry past the payload limit as method_failed and keeps the report', async () => {
+    const spec = structuredClone(READING_REVENUE);
+    spec.blocks.push({ blockId: 'b_extra', kind: 'price_chart', binding: { opaque: 'extra' } });
+    (spec.elements[2] as { children: string[] }).children.push('extra');
+    spec.elements.push({ id: 'extra', type: 'data_block', props: { blockId: 'b_extra', emphasis: 'compact' } });
+    const wide: RerunResult = { kind: 'snapshot', snapshotRoot: WIDE_HOLDERS, sourceId: TASK_OBSERVATION_SOURCE };
+    const { retry, stored, changed } = await composed(async () => wide, spec, { extra: shareholding(0) });
+    expect(await retry('margin')).toEqual({ rev: 2 });
     const before = stored();
-    // L1 accepts the retry and its payload fits 64 KiB; only its envelope does not fit.
-    const next = retryReportBlock(before.payload, 'b_margin', overflowing('a2').attempt);
-    if (!next.ok) throw new Error(JSON.stringify(next.error));
-    expect(reportEnvelopeFits(next.value, before.subjects)).toBe(false);
-
-    await expect(retry('b_margin')).rejects.toMatchObject({ name: 'BridgeError', code: 'method_failed', message: 'The report is over the payload limit' });
-    expect(rerun).toHaveBeenCalledOnce();
+    changed.mockClear();
+    await expect(retry('extra')).rejects.toMatchObject({ name: 'BridgeError', code: 'method_failed', message: 'The report is over the payload limit' });
     expect(stored()).toEqual(before);
-    expect(stored()).toMatchObject({ rev: 1, payload: before.payload, items: before.items });
     expect(changed).not.toHaveBeenCalled();
-    expect(reportEnvelopeFits(stored().payload, stored().subjects)).toBe(true);
-  });
-
-  it('cannot reach the payload limit at compose: first attempts at L1 caps over a full spec fit 64 KiB', () => {
-    // So `compose_report` maps L1's code, but no registry can produce it; at compose, REPORT_PAYLOAD_LIMIT comes only
-    // from the envelope check (ADR-056 D3).
-    const ids = Array.from({ length: REPORT_LIMITS.maxBlocks }, (_, index) => `b_${index}`);
-    const specWith = (pad: number) => ({
-      schemaVersion: REPORT_LAYOUT_SCHEMA_VERSION, root: 'root',
-      elements: [
-        { id: 'root', type: 'report_root', props: { title: wide(80), layout: 'report' }, children: ['one', 'two', 'reading'] },
-        { id: 'one', type: 'section', props: { heading: 'One' }, children: ids.slice(0, 4).map(id => `d${id}`) },
-        { id: 'two', type: 'section', props: { heading: 'Two' }, children: ids.slice(4).map(id => `d${id}`) },
-        ...ids.map(id => ({ id: `d${id}`, type: 'data_block', props: { blockId: id, emphasis: 'compact' } })),
-        { id: 'reading', type: 'narrative', props: { markdown: wide(2000), citations: [ids[0]] } },
-      ],
-      blocks: ids.map(blockId => ({ blockId, kind: 'statement_chart', binding: wide(pad) })),
-    } as unknown as ReportLayoutSpec);
-    // The bindings fill the spec to its byte cap.
-    let pad = 0;
-    while (utf8Bytes(JSON.stringify(specWith(pad + 1))) <= REPORT_LIMITS.maxSpecBytes) pad++;
-    const spec = specWith(pad);
-    expect(utf8Bytes(JSON.stringify(spec))).toBeGreaterThan(REPORT_LIMITS.maxSpecBytes - 8 * 6);
-    const attempt: ReportBlockAttempt = {
-      attemptId: 'a999', status: 'ready', ref: wide(160), snapshot: { ref: wide(160), digest: 'c'.repeat(64) }, asOf: '2026-11-28',
-      staleDatasets: Array.from({ length: 8 }, () => wide(48)),
-    };
-    const payload = composeReportPayload(`r${Number.MAX_SAFE_INTEGER}`, spec, Object.fromEntries(ids.map(id => [id, attempt])));
-    expect(payload.ok).toBe(true);
   });
 
   it('answers binding_unavailable from the default registry, which cannot rerun a binding (O3)', async () => {
-    const { store } = await openStore();
-    expect(composeReport(VALID_SPEC, turn('t1'), goldenExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
-    const before = store.report(WRITER.id, 'r1');
+    const { store, stored } = await composed();
+    const before = stored();
     const changed = vi.fn();
     const service = new ReportService({ store, extensions: defaultReportExtensions(store), changed });
-    expect(await widgetBlockRegistry(store).rerun(VALID_SPEC.blocks[1]!, 'a2', { botId: WRITER.id, turnId: 't1' })).toBeNull();
-    await expect(service.retryBlock({ botId: WRITER.id, itemKey: 'r1', blockId: 'b_margin' }))
+    await expect(service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId: 'margin' }))
       .rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params', message: 'This block cannot be fetched again' });
-    expect(store.report(WRITER.id, 'r1')).toEqual(before);
+    expect(stored()).toEqual(before);
     expect(changed).not.toHaveBeenCalled();
   });
 
   it('refuses an unknown report, another Bot\'s report and malformed params as invalid_params', async () => {
     const { service } = await composed();
     for (const params of [
-      { botId: WRITER.id, itemKey: 'r2', blockId: 'b_margin' }, { botId: CRITIC.id, itemKey: 'r1', blockId: 'b_margin' },
-      { botId: WRITER.id, itemKey: 'r01', blockId: 'b_margin' }, { botId: WRITER.id, itemKey: 'r1' }, null,
+      { botId: WRITER.id, itemKey: 'r2', componentId: 'margin' }, { botId: CRITIC.id, itemKey: 'r1', componentId: 'margin' },
+      { botId: WRITER.id, itemKey: 'r01', componentId: 'margin' }, { botId: WRITER.id, itemKey: 'r1' }, null,
     ]) {
       await expect(service.retryBlock(params)).rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params' });
     }
     expect(() => service.read({ botId: CRITIC.id, itemKey: 'r1' })).toThrow(expect.objectContaining({ code: 'invalid_params', message: 'Unknown report for this Bot' }));
     expect(() => service.read({ botId: WRITER.id })).toThrow(expect.objectContaining({ code: 'invalid_params' }));
   });
+
+  it('applies the report revision ceiling only to model patches', async () => {
+    const { file, store, service } = await composed();
+    const db = new DatabaseSync(file);
+    try {
+      const { record } = db.prepare('SELECT record FROM reports WHERE id = 1').get() as { record: string };
+      db.prepare('UPDATE reports SET record = ? WHERE id = 1').run(JSON.stringify({ ...JSON.parse(record) as object, rev: WIDGET_LIMITS.revsPerReport }));
+    } finally { db.close(); }
+    const extensions = goldenExtensions(store);
+    expect(failureOf(patchReport({ reportId: 'r1', baseRev: WIDGET_LIMITS.revsPerReport, ops: PATCH_SCENARIO.title }, turn('t2'), extensions)))
+      .toMatchObject({ error: 'REPORT_TURN_LIMIT', reason: 'revs-per-report' });
+    await expect(service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId: 'margin' })).resolves.toEqual({ rev: WIDGET_LIMITS.revsPerReport + 1 });
+  });
+
+  it.each(['retain', 'remove', 'rebind'] as const)('refuses an in-flight retry when a patch moves the report (%s its block)', async change => {
+    let finish!: (result: RerunResult) => void;
+    let started!: () => void;
+    const running = new Promise<void>(resolve => { started = resolve; });
+    const { retry, stored, extensions } = await composed(() => { started(); return new Promise<RerunResult>(resolve => { finish = resolve; }); });
+    const pending = retry('margin');
+    await running;
+    const remove: ReportPatchOp[] = [
+      { op: 'replace', path: '/elements/1/children/0', value: 'revenue' }, { op: 'remove', path: '/elements/4' },
+      { op: 'remove', path: '/elements/2' }, { op: 'remove', path: '/blocks/1' },
+    ];
+    const t2 = turn('t2');
+    expect(patchReport({ reportId: 'r1', baseRev: 1, ops: change === 'retain' ? PATCH_SCENARIO.title : remove }, t2, extensions).ok).toBe(true);
+    if (change === 'rebind') {
+      expect(patchReport({ reportId: 'r1', baseRev: 2, ops: [
+        { op: 'add', path: '/blocks/-', value: { ...VALID_SPEC.blocks[1], blockId: 'b_margin_2', binding: { opaque: 'host binding for margin' } } },
+        { op: 'add', path: '/elements/-', value: { id: 'margin_2', type: 'data_block', props: { blockId: 'b_margin_2', emphasis: 'compact' } } },
+        { op: 'add', path: '/elements/1/children/-', value: 'margin_2' },
+      ] }, t2, extensions).ok).toBe(true);
+    }
+    const before = stored();
+    finish(ready());
+    // The rerun began on a rev that a patch has replaced; the user retries again on the report as it is now.
+    await expect(pending).rejects.toMatchObject({ name: 'BridgeError', code: 'method_failed', message: 'The report changed while the block was fetched again' });
+    expect(stored()).toEqual(before);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The public app's defaults (ADR-056 D12): finance widgets of the same Turn, their snapshot numbers, credential terms.
-
-const fixture = (name: string) => [...GOLDEN, ...ADDED].find(candidate => candidate.name === name)!;
-const ofComponent = (component: string) => [...GOLDEN, ...ADDED].find(candidate => candidate.args.component === component && !('replaces' in candidate.args))!;
+// The public app's default registry: finance widgets of the same Turn.
 
 function render(store: HostStore, caller: WidgetCaller, args: ModelArgs, payload?: unknown): `w${number}` {
-  const outcome = store.writeWidget(args, caller, payload);
+  const outcome = writeRenderedWidget(store, caller, args, payload);
   if (!outcome.ok) throw new Error(`The fixture did not render: ${JSON.stringify(outcome.failure)}`);
   return outcome.value.id;
 }
@@ -498,10 +532,10 @@ interface Cite { readonly blockId: string; readonly kind: string; readonly bindi
 const cite = (blockId: string, kind: string, widgetId: string): Cite => ({ blockId, kind, binding: { widgetId } });
 
 /** A report of `blocks`, four to a section, and one narrative citing all of them. */
-function reportOver(blocks: readonly Cite[], markdown = 'The blocks show the data.', title = 'Report'): unknown {
+function reportOver(blocks: readonly Cite[], markdown = 'The blocks show the data.', title = 'Report'): ReportLayoutSpec {
   const sections = Array.from({ length: Math.ceil(blocks.length / 4) }, (_, index) => blocks.slice(index * 4, index * 4 + 4));
   return {
-    schemaVersion: REPORT_LAYOUT_SCHEMA_VERSION, root: 'root',
+    schemaVersion: 'dynamic_report.v1', root: 'root',
     elements: [
       { id: 'root', type: 'report_root', props: { title, layout: 'report' }, children: [...sections.map((_, index) => `s${index}`), 'reading'] },
       ...sections.map((section, index) => ({ id: `s${index}`, type: 'section', props: { heading: 'Data' }, children: section.map(block => `d_${block.blockId}`) })),
@@ -509,26 +543,33 @@ function reportOver(blocks: readonly Cite[], markdown = 'The blocks show the dat
       { id: 'reading', type: 'narrative', props: { markdown, citations: blocks.map(block => block.blockId) } },
     ],
     blocks,
-  };
+  } as ReportLayoutSpec;
 }
 
+const summaryOf = (store: HostStore, caller: WidgetCaller, id: string) => {
+  const read = readReport({}, caller, store);
+  if (!read.ok || !('reports' in read.value)) throw new Error('Expected the report list');
+  return read.value.reports.find(report => report.id === id);
+};
+
 describe('the default block registry', () => {
-  it('pins each cited finance widget at its rev with the digest of its item, and lists its subjects', async () => {
+  it('pins each cited finance widget\'s snapshot and draws its props, and lists its subjects', async () => {
     const { store } = await openStore();
     const t1 = turn('t1');
     const compare = renderFixture(store, t1, 'w01'), peers = renderFixture(store, t1, 'w08');
     expect(composeReport(reportOver([cite('b_compare', 'metric_compare', compare), cite('b_peers', 'peer_comparison', peers)]), t1, defaultReportExtensions(store)))
       .toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
-    const [report] = store.reports(WRITER.id);
-    const items = store.widgets(WRITER.id).map(({ item }) => item as FinanceItem);
-    expect(report!.payload.blocks).toEqual(items.map((item, index) => ({
-      blockId: ['b_compare', 'b_peers'][index],
-      attempts: [{ attemptId: 'a1', status: 'ready', ref: item.id, snapshot: { ref: `${item.id}@1`, digest: copyDigest(item) }, asOf: item.source.asOf }],
-    })));
-    expect(report!.items).toEqual(items.map(item => ({ ref: `${item.id}@1`, item })));
-    expect(report!.subjects).toEqual(['HBLH', 'KWNE', 'PRLR', 'TMSQ', 'LNTU']);
-    const envelope = await buildReportEnvelope(report!.payload, report!.subjects);
-    expect(envelope.summary).toMatchObject({ subjects: report!.subjects, blockCount: 2, readyBlockCount: 2, degradedBlockCount: 0 });
+    const { record } = store.report(WRITER.id, 'r1')!;
+    for (const [blockId, widgetId] of [['b_compare', compare], ['b_peers', peers]] as const) {
+      const widget = store.widgetSource(WRITER.id, widgetId)!.record;
+      const [componentId, bound] = Object.entries(widget.hostBoundByComponentId)[0]!;
+      const { id: _widgetComponent, snapshot: _widgetPath, ...widgetDraw } = widget.components.find(component => component.id === componentId)!;
+      expect(record.bindings[blockId]!.snapshotRoot).toEqual(widget.bindings[bound.bindingName]!.snapshotRoot);
+      // The block draws the widget's component and display props at its own binding, in the spec's emphasis.
+      const { id: _blockComponent, snapshot, layout, ...blockDraw } = record.components.find(component => component.id === `d_${blockId}`)!;
+      expect([blockDraw, snapshot, layout]).toEqual([widgetDraw, { '@path': `/bindings/${blockId}` }, 'compact']);
+    }
+    expect(summaryOf(store, t1, 'r1')).toMatchObject({ subjects: ['HBLH', 'KWNE', 'PRLR', 'TMSQ', 'LNTU'], blockCount: 2, readyBlockCount: 2, degradedBlockCount: 0 });
   });
 
   it('refuses each block_ref rule at the block\'s kind or binding', async () => {
@@ -593,12 +634,9 @@ describe('the default block registry', () => {
     const widgetId = render(store, turn('t1'), price.args, price.payload);
     expect(composeReport(reportOver([cite('b_price', 'price_chart', widgetId)]), turn('t1'), defaultReportExtensions(store))).toMatchObject({ ok: true });
     const before = store.report(WRITER.id, 'r1')!;
-    const envelope = await buildReportEnvelope(before.payload, before.subjects);
-    expect(store.writeWidget({ ...next.args, replaces: widgetId } as ModelArgs, turn('t2'), next.payload)).toEqual({ ok: true, value: { id: widgetId, rev: 2 } });
-    const after = store.report(WRITER.id, 'r1')!;
-    expect(after).toEqual(before);
-    expect(after.items[0]!.item).toMatchObject({ id: widgetId, rev: 1 });
-    expect((await buildReportEnvelope(after.payload, after.subjects)).digest).toBe(envelope.digest);
+    expect(render(store, turn('t2'), { ...next.args, replaces: widgetId } as ModelArgs, next.payload)).toBe(widgetId);
+    expect(store.widgetSource(WRITER.id, widgetId)!.record.rev).toBe(2);
+    expect(store.report(WRITER.id, 'r1')).toEqual(before);
     // The new rev is of another Turn now, so it cannot be cited from there either.
     expect(failureOf(composeReport(reportOver([cite('b_price', 'price_chart', widgetId)]), turn('t2'), defaultReportExtensions(store))).reason).toBe('block_ref_other_turn');
   });
@@ -606,7 +644,6 @@ describe('the default block registry', () => {
 
 describe('report patches', () => {
   const args = (baseRev: number, ops: readonly ReportPatchOp[] = PATCH_SCENARIO.title) => ({ reportId: 'r1', baseRev, ops });
-  const removeMargin = [...PATCH_SCENARIO.reviseReading, ...PATCH_SCENARIO.removeMargin];
 
   it.each(INVALID_PATCH_CASES)('maps $name to the tool failure and keeps the stored report intact', async ({ input, expected }) => {
     const { store } = await openStore();
@@ -622,7 +659,7 @@ describe('report patches', () => {
     expect(store.report(WRITER.id, 'r1')).toEqual(before);
   });
 
-  it('extends a report across Turns with pinned evidence and recomputes subjects when a block is removed', async () => {
+  it('extends a report across Turns with pinned data and recomputes subjects when a block is removed', async () => {
     const { store } = await openStore();
     const t1 = turn('t1'), t2 = turn('t2');
     const extensions = defaultReportExtensions(store);
@@ -630,7 +667,7 @@ describe('report patches', () => {
     expect(composeReport(reportOver([cite('b_price', 'price_chart', price)]), t1, extensions).ok).toBe(true);
     const before = store.report(WRITER.id, 'r1')!;
     const update = LIVE_UPDATES.find(candidate => candidate.name === 'w05 rev 2')!;
-    expect(store.writeWidget({ ...update.args, replaces: price } as ModelArgs, t2, update.payload).ok).toBe(true);
+    render(store, t2, { ...update.args, replaces: price } as ModelArgs, update.payload);
     const peers = renderFixture(store, t2, 'w08');
     const add = (block: Cite): ReportPatchOp[] => [
       { op: 'add', path: '/blocks/-', value: block },
@@ -644,13 +681,14 @@ describe('report patches', () => {
       .toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
     const extended = store.report(WRITER.id, 'r1')!;
     expect(extended).toMatchObject({ turnId: before.turnId, anchor: before.anchor });
-    expect(extended.items[0]).toEqual(before.items[0]);
-    expect(extended.payload.blocks[0]).toEqual(before.payload.blocks[0]);
-    expect(extended.subjects).toEqual(expect.arrayContaining(['HBLH', 'LNTU']));
+    expect(extended.record.bindings.b_price).toEqual(before.record.bindings.b_price);
+    expect(summaryOf(store, t2, 'r1')!.subjects).toEqual(expect.arrayContaining(['HBLH', 'LNTU']));
     expect(patchReport(args(2, [
       { op: 'remove', path: '/elements/1/children/1' }, { op: 'remove', path: '/elements/4' }, { op: 'remove', path: '/blocks/1' },
     ]), t2, extensions).ok).toBe(true);
-    expect(store.report(WRITER.id, 'r1')).toMatchObject({ rev: 3, subjects: before.subjects, items: before.items });
+    expect(store.report(WRITER.id, 'r1')!.record).toMatchObject({ rev: 3, bindings: { b_price: before.record.bindings.b_price } });
+    expect(summaryOf(store, t2, 'r1')!.subjects).toEqual(summaryOf(store, t1, 'r1')!.subjects);
+    expect(summaryOf(store, t2, 'r1')!.subjects).toEqual(['HBLH']);
     expect(composeReport(reportOver([cite('b_peers', 'peer_comparison', peers)]), t2, extensions))
       .toEqual({ ok: true, value: { id: 'r2', rev: 1 } });
   });
@@ -710,13 +748,16 @@ describe('report patches', () => {
     expect(failureOf(readReport({ limit: 1 }, turn('reader'), store))).toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'schema' });
   });
 
-  it('counts only committed patches, persists the Turn quota and checks it before revision conflicts', async () => {
+  it('leaves a refused patch\'s report, rev and quota unchanged, persists the Turn quota and checks it before revision conflicts', async () => {
     const { store, file, close } = await openStore();
     const caller = turn('t1');
     const extensions = goldenExtensions(store);
     expect(composeReport(VALID_SPEC, caller, extensions).ok).toBe(true);
+    const before = store.report(WRITER.id, 'r1');
+    // Without the margin block, its 12.3% in the reading has no source.
     expect(failureOf(patchReport(args(1, PATCH_SCENARIO.removeMargin), caller, extensions)).error).toBe('REPORT_NARRATIVE_UNSUPPORTED_NUMBER');
     expect(failureOf(patchReport(args(2), caller, extensions))).toMatchObject({ error: 'REPORT_REV_CONFLICT', currentRev: 1 });
+    expect(store.report(WRITER.id, 'r1')).toEqual(before);
     for (let rev = 1; rev <= WIDGET_LIMITS.reportPatchesPerTurn; rev++) {
       expect(patchReport(args(rev), caller, extensions)).toEqual({ ok: true, value: { id: 'r1', rev: rev + 1 } });
     }
@@ -728,81 +769,119 @@ describe('report patches', () => {
     expect(patchReport(args(WIDGET_LIMITS.reportPatchesPerTurn + 1), turn('t2'), next).ok).toBe(true);
   });
 
-  it('rejects an oversized envelope before committing the new block', async () => {
+  it('refuses a patch whose new block takes the report past the payload limit, before committing it', async () => {
     const { store } = await openStore();
-    const extensions = goldenExtensions(store, { attempts: { ...RETRY_SCENARIO.firstAttempts, b_price: PATCH_SCENARIO.overEnvelopeAttempt } });
-    expect(composeReport(VALID_SPEC, turn('t1'), extensions).ok).toBe(true);
+    const wide = drawn({ component: 'shareholding', props: {}, snapshotRef: SNAPSHOT_REF } as FinanceModelArgs, WIDE_HOLDERS);
+    const extensions = goldenExtensions(store, { blocks: { 'host binding for margin': wide, 'price history': wide } });
+    expect(composeReport(READING_REVENUE, turn('t1'), extensions).ok).toBe(true);
     const before = store.report(WRITER.id, 'r1');
     expect(failureOf(patchReport(args(1, PATCH_SCENARIO.addBlock), turn('t2'), extensions)).error).toBe('REPORT_PAYLOAD_LIMIT');
     expect(store.report(WRITER.id, 'r1')).toEqual(before);
   });
 
-  it('applies the report revision ceiling only to model patches', async () => {
-    const { store, file } = await openStore();
-    const extensions = goldenExtensions(store, { rerun: () => pinned(RETRY_SCENARIO.retry.attempt) });
-    expect(composeReport(VALID_SPEC, turn('t1'), extensions).ok).toBe(true);
-    const db = new DatabaseSync(file);
-    try { db.prepare('UPDATE reports SET rev = ? WHERE id = 1').run(WIDGET_LIMITS.revsPerReport); } finally { db.close(); }
-    expect(failureOf(patchReport(args(1), turn('t2'), extensions))).toMatchObject({ error: 'REPORT_TURN_LIMIT', reason: 'revs-per-report' });
-    const service = new ReportService({ store, extensions, changed: vi.fn() });
-    await expect(service.retryBlock({ botId: WRITER.id, itemKey: 'r1', blockId: 'b_margin' })).resolves.toEqual({ rev: WIDGET_LIMITS.revsPerReport + 1 });
+  it('refuses a patch that moves a stored block to another element id as REPORT_PATCH_INVALID at that element', async () => {
+    const { store } = await openStore();
+    const extensions = goldenExtensions(store);
+    expect(composeReport(READING_REVENUE, turn('t1'), extensions).ok).toBe(true);
+    const before = store.report(WRITER.id, 'r1');
+    expect(failureOf(patchReport(args(1, [
+      { op: 'remove', path: '/elements/4' },
+      { op: 'add', path: '/elements/-', value: { id: 'margin_2', type: 'data_block', props: { blockId: 'b_margin', emphasis: 'compact' } } },
+      { op: 'replace', path: '/elements/2/children', value: ['revenue', 'margin_2'] },
+    ]), turn('t2'), extensions))).toMatchObject({
+      error: 'REPORT_PATCH_INVALID', reason: 'block_id_reused', issues: [{ pointer: '/elements/5', keyword: 'block_id_reused' }],
+    });
+    expect(store.report(WRITER.id, 'r1')).toEqual(before);
   });
 
-  it.each(['retain', 'remove', 'rebind'] as const)('handles an in-flight retry when patches %s its block', async change => {
-    const { store } = await openStore();
-    let finish!: (outcome: ReportBlockOutcome) => void;
-    const pending = new Promise<ReportBlockOutcome>(resolve => { finish = resolve; });
-    const extensions = goldenExtensions(store, { rerun: () => pending });
-    expect(composeReport(VALID_SPEC, turn('t1'), extensions).ok).toBe(true);
-    const service = new ReportService({ store, extensions, changed: vi.fn() });
-    const retry = service.retryBlock({ botId: WRITER.id, itemKey: 'r1', blockId: 'b_margin' });
-    const t2 = turn('t2');
-    expect(patchReport(args(1, change === 'retain' ? PATCH_SCENARIO.title : removeMargin), t2, extensions).ok).toBe(true);
-    if (change === 'rebind') {
-      expect(patchReport(args(2, [
-        { op: 'add', path: '/blocks/-', value: { ...VALID_SPEC.blocks[1], binding: { opaque: 'new binding' } } },
-        { op: 'add', path: '/elements/-', value: VALID_SPEC.elements[4] },
-        { op: 'add', path: '/elements/1/children/-', value: 'margin' },
-      ]), t2, extensions).ok).toBe(true);
-    }
-    const before = store.report(WRITER.id, 'r1')!;
-    finish(pinned(RETRY_SCENARIO.retry.attempt));
-    if (change === 'retain') {
-      await expect(retry).resolves.toEqual({ rev: 3 });
-      expect(store.report(WRITER.id, 'r1')).toMatchObject({ rev: 3, payload: { spec: before.payload.spec, blocks: [
-        before.payload.blocks[0], { attempts: [RETRY_SCENARIO.firstAttempts.b_margin, RETRY_SCENARIO.retry.attempt] },
-      ] } });
-    } else {
-      await expect(retry).rejects.toMatchObject({ code: 'invalid_params' });
-      expect(store.report(WRITER.id, 'r1')).toEqual(before);
-    }
+  /**
+   * Rewrites stored report r1 as the schema-18 migration leaves a block whose snapshot fin-ui no longer reads: drawn as
+   * `UpgradeRequired` where the spec mounts it, with no binding.
+   */
+  function upgradeStoredBlock(file: string, spec: ReportLayoutSpec, blockId: string, blocks: GoldenOptions['blocks'] = {}) {
+    const draws = { ...GOLDEN_BLOCKS, ...blocks };
+    const drawOf = (blockIdOf: string) => draws[opaqueOf(spec.blocks.find(block => block.blockId === blockIdOf)!.binding) as string]!;
+    const translated = translateReportSpec(spec, block => {
+      const { component, props } = drawOf(block.blockId);
+      return { ok: true, catalogId: FINANCE_CATALOG_ID, component, props };
+    });
+    if (!translated.ok) throw new Error(`The translator refused block ${translated.index}`);
+    const mounted = translated.value.components.find(component => boundBlockOf(component) === blockId)!;
+    const { components, bindings } = withUpgradeMounts(translated.value, new Map([
+      [mounted.id as string, { missingCatalogId: FINANCE_CATALOG_ID, missingComponent: mounted.component as string }],
+    ]));
+    const created = HostSurfaceItem.create(itemConfig('r1', 'report', (_entry, name) => (
+      { ok: true, snapshotRoot: drawOf(name).snapshot, sourceId: TASK_OBSERVATION_SOURCE })), { components, bindings });
+    if (!created.ok) throw new Error(JSON.stringify(created.errors));
+    const db = new DatabaseSync(file);
+    db.prepare('UPDATE reports SET record = ? WHERE id = 1').run(JSON.stringify(created.item.record()));
+    db.close();
+  }
+
+  it('keeps an upgrade-only block held across a patch when its element is named root under another report root', async () => {
+    const { store, file } = await openStore();
+    // The margin block's widget is gone by the patch, so only the stored report can still hold it.
+    const retired = { 'retired margin': GOLDEN_BLOCKS['host binding for margin']! };
+    const spec = structuredClone(READING_REVENUE);
+    spec.root = 'top';
+    spec.elements[0]!.id = 'top';
+    spec.elements[4]!.id = 'root';
+    spec.elements[2] = { ...spec.elements[2], children: ['revenue', 'root'] } as ReportLayoutSpec['elements'][number];
+    spec.blocks[1] = { ...spec.blocks[1]!, binding: { opaque: 'retired margin' } };
+    expect(composeReport(spec, turn('t1'), goldenExtensions(store, { blocks: retired })).ok).toBe(true);
+    upgradeStoredBlock(file, spec, 'b_margin', retired);
+    expect(patchReport(args(1), turn('t2'), goldenExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
+    expect(store.report(WRITER.id, 'r1')!.record.components).toContainEqual(expect.objectContaining({ id: 'Root', component: 'UpgradeRequired' }));
+  });
+
+  it('draws an element that takes an upgrade-only element\'s id as itself, so the spec and the record agree', async () => {
+    const { store, file } = await openStore();
+    const extensions = goldenExtensions(store);
+    expect(composeReport(READING_REVENUE, turn('t1'), extensions).ok).toBe(true);
+    upgradeStoredBlock(file, READING_REVENUE, 'b_margin');
+    expect(patchReport(args(1, [
+      { op: 'remove', path: '/elements/4' },
+      { op: 'add', path: '/elements/-', value: { id: 'margin', type: 'narrative', props: { markdown: '营业额见左。', citations: ['b_revenue'] } } },
+      { op: 'remove', path: '/blocks/1' },
+    ]), turn('t2'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
+    const { spec, record } = store.report(WRITER.id, 'r1')!;
+    expect(spec.elements.find(element => element.id === 'margin')?.type).toBe('narrative');
+    expect(record.components.find(component => component.id === 'margin')?.component).toBe('Narrative');
+    expect(record.components.some(component => component.component === 'UpgradeRequired')).toBe(false);
   });
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The numbers and text a report may show are gen-ui's checks; this app supplies them through its item config
+// (`genui/config.ts`): fin-ui's evidence and units, the subject-code exemption from the bound snapshot, the timeline's
+// text evidence and `checkText`. gen-ui's and fin-ui's own fixtures cover the comparator and each adapter's evidence.
 
-describe('the default number evidence', () => {
+describe('the Host\'s text and number checks', () => {
   /** Each check composes in a Turn of its own, over that Turn's own renders of the same three widgets. */
   async function checker() {
     const { store } = await openStore();
     const statement = fixture('w02');
+    // The exempt subject code comes from the bound snapshot only, never from model-written props (ADR-068 D3.5).
+    const statementSnapshot = (statement.payload as { statement: object }).statement;
     let next = 0;
     return (markdown: string, only?: readonly string[]) => {
       const caller = turn(`t${++next}`);
       const blocks = [
         cite('b_compare', 'metric_compare', renderFixture(store, caller, 'w01')),
         cite('b_peers', 'peer_comparison', renderFixture(store, caller, 'w08')),
-        cite('b_statement', 'statement_chart', render(store, caller, { ...statement.args, props: { ...statement.args.props, code: '00700' } } as ModelArgs, statement.payload)),
+        cite('b_statement', 'statement_chart', render(store, caller, statement.args, { statement: { ...statementSnapshot, subject: { code: '00700', name: 'Tencent' } } })),
       ].filter(block => only === undefined || only.includes(block.blockId));
       const outcome = composeReport(reportOver(blocks, markdown), caller, defaultReportExtensions(store));
       if (outcome.ok) return null;
       expect(outcome.failure).toMatchObject({ error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', reason: 'unsupported_number' });
+      // The pointer names the narrative's markdown; the message names the number.
       expect(outcome.failure.issues[0]!.pointer).toMatch(/^\/elements\/\d+\/props\/markdown$/);
       return outcome.failure.issues[0]!.message;
     };
   }
 
   // metric_compare (HKD million): revenue 48,210 vs 44,875; net income 6,742 vs 6,105; gross margin 39.29% vs 37.93%.
-  // peer_comparison: ROE 14.2% and P/E 11.4 for HBLH, five companies. statement_chart: code 00700.
+  // peer_comparison: ROE 14.2% and P/E 11.4 for HBLH, five companies. statement_chart: subject code 00700 from its snapshot.
   it.each([
     ['plain, with separators and a trailing zero', 'Revenue 48,210 against 44,875; 48210.0 in full.'],
     ['rounded percent', 'Gross margin 39.3%, or 39%, after 37.9%.'],
@@ -816,7 +895,7 @@ describe('the default number evidence', () => {
     ['negative value written with its sign', 'TMSQ ROE -2.4%.'],
     ['dates, years and periods', 'FY2025 against FY2024, as of 2026-03-27 and 2025年12月; H1 and Q3.'],
     ['subject code', '腾讯控股（00700）'],
-    ['ordinals and counts of subjects', '第3名，前5家，共 6 家公司。'],
+    ['ordinals and counts a cited block shows', '第3名，前5家，共 5 家公司。'],
     ['list markers', '1. Revenue\n2. Margin'],
   ])('accepts %s', async (_label, markdown) => {
     expect((await checker())(markdown)).toBeNull();
@@ -834,16 +913,40 @@ describe('the default number evidence', () => {
     ['wrong k', 'Revenue 48,211,000k.', '48,211,000k'],
     ['wrong 倍', 'P/E 11.5倍.', '11.5倍'],
     ['wrong x', 'P/E 11.5x.', '11.5x'],
-    ['a count above the subjects', '共 7 家公司。', '7'],
+    ['a count of the subjects of all blocks, which no block shows', '共 6 家公司。', '6'],
     ['a sign the data does not have', 'Gross margin -39.3%.', '-39.3%'],
+    ['a spoofed subject code that no bound snapshot has', '腾讯控股（00701）', '00701'],
   ])('refuses %s', async (_label, markdown, token) => {
     expect((await checker())(markdown)).toContain(token);
   });
 
-  it('takes evidence only from the cited blocks', async () => {
+  it('takes evidence and the exempt subject code only from the cited blocks', async () => {
     const check = await checker();
     expect(check('Revenue 48,210.', ['b_compare'])).toBeNull();
     expect(check('Revenue 48,210.', ['b_peers'])).toContain('48,210');
+    expect(check('腾讯控股（00700）', ['b_compare'])).toContain('00700');
+  });
+
+  it('checks text that a filter hides like text that it shows', async () => {
+    const { store } = await openStore();
+    let next = 0;
+    const compose = (markdown: string) => {
+      const caller = turn(`t${++next}`);
+      const spec = reportOver([cite('b_compare', 'metric_compare', renderFixture(store, caller, 'w01'))], 'Revenue 48,210.') as unknown as {
+        elements: Record<string, unknown>[] & { 0: { children: string[] } };
+      };
+      spec.elements[0].children.unshift('filters');
+      spec.elements[0].children.push('later');
+      spec.elements.push(
+        { id: 'filters', type: 'filter_bar', props: { filters: [{ id: 'period', label: 'Period', options: [{ value: 'fy', label: 'FY' }, { value: 'h1', label: 'H1' }], defaultValue: 'fy' }] } },
+        { id: 'later', type: 'narrative', visibleWhen: { filter: 'period', in: ['h1'] }, props: { markdown, citations: ['b_compare'] } },
+      );
+      return composeReport(spec, caller, defaultReportExtensions(store));
+    };
+    expect(failureOf(compose('Revenue 99,999.'))).toMatchObject({
+      error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', issues: [{ pointer: '/elements/5/props/markdown', message: expect.stringContaining('"99,999"') }],
+    });
+    expect(compose('Revenue 44,875.').ok).toBe(true);
   });
 
   // event_timeline w11: "HK$0.42 per share; ex-date 2026-12-12", "2.1M shares at HK$37.10–38.25 over 6 sessions",
@@ -864,79 +967,23 @@ describe('the default number evidence', () => {
     expect(check('The two dividends total HK$1.30.')).toContain('1.30');
   });
 
-  it('reads every figure of every finance snapshot, as a percent where the metric is one', () => {
-    const withNumbers = new Set<string>();
-    for (const { args, item } of [...GOLDEN, ...LIVE_UPDATES, ...ADDED]) {
-      if (!('snapshotRef' in args)) continue;
-      const evidence = financeEvidence(item as FinanceItem);
-      for (const number of evidence) expect(Number.isFinite(number.value)).toBe(true);
-      if (evidence.length > 0) withNumbers.add(item.component);
-    }
-    expect([...withNumbers].sort()).toEqual(Object.keys(FINANCE_PROPS).sort());
-    const peers = financeEvidence(fixture('w08').item as FinanceItem);
-    expect(peers).toContainEqual({ value: 14.2, unit: 'percent' });
-    expect(peers).toContainEqual({ value: 11.4, unit: 'plain' });
-    expect(peers).not.toContainEqual({ value: 14.2, unit: 'plain' });
-    // ADR-056 D15: a KPI counts at its full amount, and a pp change is a plain number, never a percent change.
-    const kpis = financeEvidence(fixture('key figures').item as FinanceItem);
-    expect(kpis).toContainEqual({ value: 1245.6 * 1e8, unit: 'plain' });
-    expect(kpis).toContainEqual({ value: 1.23, unit: 'percent' });
-    expect(kpis).toContainEqual({ value: 0.3, unit: 'plain' });
-    expect(kpis).not.toContainEqual({ value: 0.3, unit: 'percent' });
-    expect(financeEvidence(fixture('trailing and nine-month comparison in trillions').item as FinanceItem))
-      .toContainEqual({ value: 1.5 * 1e12, unit: 'plain' });
-    // Every cell, both axes and the reference of a sensitivity grid are shown, so each is evidence.
-    const grid = financeEvidence(fixture('valuation sensitivity').item as FinanceItem);
-    for (const shown of [{ value: 48.3, unit: 'plain' }, { value: 8.5, unit: 'percent' }, { value: 2.5, unit: 'percent' }, { value: 41.85, unit: 'plain' }]) {
-      expect(grid).toContainEqual(shown);
-    }
-    const actions = financeEvidence(fixture('w11').item as FinanceItem);
-    expect(actions).toContainEqual({ value: 0.42, unit: 'plain' });
-    expect(actions).toContainEqual({ value: 4.8, unit: 'percent' });
-    // The event date and the year in a title are dates, not figures.
-    expect(actions).not.toContainEqual({ value: 2026, unit: 'plain' });
-    expect(actions).not.toContainEqual({ value: 2025, unit: 'plain' });
-    // A link label names a source; its numbers are not event data.
-    const w11 = fixture('w11').item as Extract<FinanceItem, { component: 'event_timeline' }>;
-    const labelled = { ...w11, snapshot: { ...w11.snapshot, events: w11.snapshot.events.map((event) => ({ ...event, link: { label: 'Circular 7731, page 46', url: 'https://www.hkexnews.hk/index.htm' } })) } };
-    const fromLabel = financeEvidence(labelled);
-    expect(fromLabel).not.toContainEqual({ value: 7731, unit: 'plain' });
-    expect(fromLabel).not.toContainEqual({ value: 46, unit: 'plain' });
-  });
-});
-
-describe('the default forbidden terms', () => {
-  it('refuses credential shapes and nothing else', async () => {
-    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
-    for (const text of [`Use ${jwt} to sign in.`, 'Set ANTHROPIC_API_KEY=abc123 first.', `The key is sk-${'a'.repeat(24)}.`]) {
-      expect(credentialTerms.forbiddenTerm(text)).toBe('credential');
-    }
-    for (const text of ['Revenue grew.', 'AiphaBee', '建议买入']) expect(credentialTerms.forbiddenTerm(text)).toBeNull();
-
+  it('refuses credential shapes as forbidden_term and never echoes them', async () => {
     const { store } = await openStore();
-    const t1 = turn('t1');
-    const blocks = [cite('b_compare', 'metric_compare', renderFixture(store, t1, 'w01'))];
-    const failure = failureOf(composeReport(reportOver(blocks, `Sign in with ${jwt}.`), t1, defaultReportExtensions(store)));
-    expect(failure).toEqual({
-      error: 'REPORT_SPEC_INVALID', reason: 'forbidden_term',
-      issues: [{ pointer: '/elements/3/props/markdown', keyword: 'forbidden_term', message: expect.any(String) }], truncated: false,
-    });
-    // The refusal never echoes the matched text.
-    expect(JSON.stringify(failure)).not.toContain(jwt);
-  });
-});
-
-describe('the report envelope', () => {
-  it('stays within 2 KiB for the widest report the default registry can store', async () => {
-    const ids = Array.from({ length: REPORT_LIMITS.maxBlocks }, (_, index) => `b_${index}`);
-    const spec = reportOver(ids.map(blockId => cite(blockId, 'metric_compare', 'w1')), 'x', '\u0001'.repeat(80)) as ReportLayoutSpec;
-    const attempt: ReportBlockAttempt = {
-      attemptId: 'a1', status: 'ready', ref: `w${Number.MAX_SAFE_INTEGER}`, snapshot: { ref: `w${Number.MAX_SAFE_INTEGER}@100`, digest: 'c'.repeat(64) }, asOf: '2026-11-28',
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
+    let next = 0;
+    const compose = (markdown: string) => {
+      const caller = turn(`t${++next}`);
+      return composeReport(reportOver([cite('b_compare', 'metric_compare', renderFixture(store, caller, 'w01'))], markdown), caller, defaultReportExtensions(store));
     };
-    const payload = composeReportPayload(`r${Number.MAX_SAFE_INTEGER}`, spec, Object.fromEntries(ids.map(id => [id, attempt])));
-    if (!payload.ok) throw new Error(JSON.stringify(payload.error));
-    const envelope = await buildReportEnvelope(payload.value, Array.from({ length: 8 }, (_, index) => `${index}`.padEnd(24, 'X')));
-    expect(utf8Bytes(JSON.stringify(envelope))).toBeLessThanOrEqual(REPORT_LIMITS.maxEnvelopeBytes);
+    for (const [text, secret] of [[`Sign in with ${jwt}.`, jwt], ['Set ANTHROPIC_API_KEY=abc123 first.', 'abc123'], [`The key is sk-${'a'.repeat(24)}.`, 'a'.repeat(24)]] as const) {
+      const failure = failureOf(compose(text));
+      expect(failure).toEqual({
+        error: 'REPORT_SPEC_INVALID', reason: 'forbidden_term',
+        issues: [{ pointer: '/elements/3/props/markdown', keyword: 'forbidden_term', message: 'This text contains a term the app does not allow; rephrase it' }], truncated: false,
+      });
+      expect(JSON.stringify(failure)).not.toContain(secret);
+    }
+    for (const text of ['Revenue grew.', 'AiphaBee', '建议买入']) expect(compose(text).ok).toBe(true);
   });
 });
 
@@ -947,7 +994,7 @@ describe('the store\'s reports table', () => {
     store.recordInput('a1', WRITER.id, mainThreadId(WRITER.id), 'one');
     const compare = renderFixture(store, t1, 'w01');
     expect(composeReport(reportOver([cite('b_compare', 'metric_compare', compare)]), t1, defaultReportExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
-    expect(store.reports(WRITER.id)).toMatchObject([{ id: 'r1', threadId: mainThreadId(WRITER.id), anchor: 1, rev: 1 }]);
+    expect(store.reports(WRITER.id)).toMatchObject([{ id: 'r1', threadId: mainThreadId(WRITER.id), anchor: 1, record: { rev: 1 } }]);
   });
 
   it('refuses a store of schema 15 and says to start fresh', async () => {
@@ -957,24 +1004,27 @@ describe('the store\'s reports table', () => {
     old.exec(`UPDATE meta SET value = 15 WHERE key = 'schema';`);
     old.close();
     expect(() => HostStore.open(file)).toThrow(StoreFormatError);
-    expect(() => HostStore.open(file)).toThrow(/schema 15; this Host reads only schema 17\. Start fresh/);
+    expect(() => HostStore.open(file)).toThrow(/schema 15; this Host reads schema 18 and migrates schema 17\. Start fresh/);
   });
 
-  it('refuses a stored report that is not an L1 payload under its own id', async () => {
+  it('refuses a stored report whose spec or record is not its own', async () => {
     const { store, file } = await openStore();
     expect(composeReport(VALID_SPEC, turn('t1'), goldenExtensions(store))).toMatchObject({ ok: true });
     const db = new DatabaseSync(file);
     cleanups.push(() => { db.close(); });
-    const payload = (db.prepare('SELECT payload FROM reports WHERE id = 1').get() as { payload: string }).payload;
-    for (const broken of [
-      JSON.stringify({ ...JSON.parse(payload) as object, reportId: 'r2' }),
-      JSON.stringify({ ...JSON.parse(payload) as object, blocks: [] }),
-      '{',
-    ]) {
-      db.prepare('UPDATE reports SET payload = ? WHERE id = 1').run(broken);
+    const row = db.prepare('SELECT spec, record FROM reports WHERE id = 1').get() as { spec: string; record: string };
+    const record = JSON.parse(row.record) as Record<string, unknown>;
+    for (const [column, broken] of [
+      ['record', JSON.stringify({ ...record, itemId: 'r2' })],
+      ['record', JSON.stringify({ ...record, presentation: 'card' })],
+      ['record', '{'],
+      ['spec', JSON.stringify({ ...JSON.parse(row.spec) as object, root: 7 })],
+    ] as const) {
+      db.prepare(`UPDATE reports SET ${column} = ? WHERE id = 1`).run(broken);
       expect(() => store.report(WRITER.id, 'r1')).toThrow(StoreFormatError);
+      expect(() => store.reports(WRITER.id)).toThrow(StoreFormatError);
+      db.prepare(`UPDATE reports SET ${column} = ? WHERE id = 1`).run(row[column]);
     }
-    db.prepare('UPDATE reports SET payload = ?, items = ? WHERE id = 1').run(payload, '[{"ref":"x"}]');
-    expect(() => store.reports(WRITER.id)).toThrow(StoreFormatError);
+    expect(store.report(WRITER.id, 'r1')).toMatchObject({ id: 'r1' });
   });
 });
