@@ -18,14 +18,22 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import manifest from '../../package.json' with { type: 'json' };
 import { composeHost, type ComposedHost } from '../../src/host/compose.ts';
 import { EFFECTS_RUNNER_COMMAND } from '../../src/effects/protocol.ts';
+import { defaultReportExtensions } from '../../src/host/reports/defaults.ts';
+import type { HostStore } from '../../src/host/store/store.ts';
 import {
   attachFixtureToolset, ENGINES, fixtureMcpToolRules, isEngine, LOCALES, preflight, runScenario, SCENARIOS, summarizeRuns, widgetServerCommand,
   type EngineId, type Locale, type RunRecord,
 } from './harness.ts';
+import { DESKTOP_VALUES, measureBridgeBytes, runDeterministicCases } from './surface-probe.ts';
 import { measureToolsList } from './tools-list.ts';
 import { offlineFetch } from '../../src/host/effects/fake-tools.ts';
 
 const USAGE = `Usage: node scripts/report-checks/run.mjs --engine <claude|codex|pi> [options]
+       node scripts/report-checks/run.mjs probe [--out <dir>]
+
+probe starts no Host and no engine: it measures the full-snapshot bridge bytes of the largest scenario surface and of a
+report at the block cap, and runs the deterministic S3 cases (cited narrative, a patch adding a binding, a stale
+baseRev, a filter-hidden unsupported number) through the Host's own report admission.
 
 Options:
   --scenario <id>        Repeatable; default every scenario (${SCENARIOS.map(({ id }) => id).join(', ')})
@@ -35,6 +43,7 @@ Options:
   --turn-timeout-ms <n>  Cancel a Turn after this long (default 900000)
   --label <key=value>    Repeatable; recorded in every record, e.g. model=<the engine's default model>
   --keep-host            Keep the temporary Host data root
+  --fresh-session        Close and reopen the thread before each later Turn: no resumed engine session
 `;
 
 class UsageError extends Error {}
@@ -48,6 +57,7 @@ interface Options {
   readonly turnTimeoutMs: number;
   readonly labels: Readonly<Record<string, string>>;
   readonly keepHost: boolean;
+  readonly freshSession: boolean;
 }
 
 function parse(argv: readonly string[]): Options {
@@ -56,7 +66,8 @@ function parse(argv: readonly string[]): Options {
     options: {
       engine: { type: 'string' }, scenario: { type: 'string', multiple: true }, locale: { type: 'string', multiple: true },
       execute: { type: 'boolean', default: false }, out: { type: 'string' }, 'turn-timeout-ms': { type: 'string' },
-      label: { type: 'string', multiple: true }, 'keep-host': { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
+      label: { type: 'string', multiple: true }, 'keep-host': { type: 'boolean', default: false },
+      'fresh-session': { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
     },
   });
   if (values.help) throw new UsageError('');
@@ -81,14 +92,28 @@ function parse(argv: readonly string[]): Options {
   }));
   return {
     engine, scenarios, locales, execute: values.execute, ...(values.out === undefined ? {} : { out: path.resolve(values.out) }),
-    turnTimeoutMs: timeout, labels, keepHost: values['keep-host'],
+    turnTimeoutMs: timeout, labels, keepHost: values['keep-host'], freshSession: values['fresh-session'],
   };
 }
 
 const log = (line: string) => process.stderr.write(`${line}\n`);
 
+/** The `probe` subcommand: no Host, no engine. Exit 0 when every case passes, 1 otherwise. */
+async function probe(argv: readonly string[]): Promise<number> {
+  const { values } = parseArgs({ args: [...argv], strict: true, allowPositionals: false, options: { out: { type: 'string' } } });
+  const result = { values: DESKTOP_VALUES, bridgeBytes: measureBridgeBytes(), cases: runDeterministicCases() };
+  for (const measured of result.bridgeBytes) log(`thread.report ${measured.name}: ${measured.threadReportBytes} bytes over ${measured.blocks} blocks (largest card ${measured.largestCardBytes})`);
+  for (const check of result.cases) log(`case ${check.id}: ${check.pass ? 'pass' : 'FAIL'} ${JSON.stringify(check.detail)}`);
+  if (values.out !== undefined) {
+    await mkdir(path.resolve(values.out), { recursive: true });
+    await writeFile(path.join(path.resolve(values.out), 'probe.json'), `${JSON.stringify(result, null, 2)}\n`);
+  }
+  return result.cases.every(({ pass }) => pass) ? 0 : 1;
+}
+
 /** Exit codes: 0 done, 1 a failure, 2 usage, 3 the engine is not ready (missing binary, credential or version). */
 export async function main(argv: readonly string[]): Promise<number> {
+  if (argv[0] === 'probe') return probe(argv.slice(1));
   let options: Options;
   try {
     options = parse(argv);
@@ -101,6 +126,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   // Short and real: the daemon's mutex socket path must fit the platform limit.
   const root = await realpath(await mkdtemp(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-rc-')));
   let host: ComposedHost | undefined;
+  let reportStore: HostStore | undefined;
   try {
     log(`Host data root: ${root}`);
     host = await composeHost({
@@ -111,8 +137,10 @@ export async function main(argv: readonly string[]): Promise<number> {
       widgetServer: widgetServerCommand(),
       mcpToolRules: fixtureMcpToolRules,
       effectsToolsFetch: offlineFetch,
-      effectsRunner: { command: process.execPath, args: [fileURLToPath(new URL('../../src/host/supervise.ts', import.meta.url)), EFFECTS_RUNNER_COMMAND] },
+      effectsRunner: { command: process.execPath, args: ['--import', new URL('./ts-hooks.mjs', import.meta.url).href, fileURLToPath(new URL('../../src/host/supervise.ts', import.meta.url)), EFFECTS_RUNNER_COMMAND] },
       onChanged: () => {},
+      // The app's own extension points, unchanged; the runner keeps the store to read each report's gen-ui record.
+      reportExtensions: store => { reportStore = store; return defaultReportExtensions(store); },
     });
     await host.daemon.whenOpen({ signal: AbortSignal.timeout(60_000) });
     const { handlers } = host.domains;
@@ -143,11 +171,14 @@ export async function main(argv: readonly string[]): Promise<number> {
       log(`Run ${scenario.id}/${locale}`);
       const run = await runScenario({
         handlers, daemon: host.daemon, engine: options.engine, ...(runtime === undefined ? {} : { runtime }), toolsetsRevision, scenario, locale,
-        timeoutMs: options.turnTimeoutMs, labels: options.labels,
+        timeoutMs: options.turnTimeoutMs, labels: options.labels, ...(reportStore === undefined ? {} : { reportReader: reportStore }),
+        ...(options.freshSession ? { freshSession: true } : {}),
         onTurn: turn => log(`  Turn ${turn.turn}: ${turn.conclusion}${turn.reason === undefined ? '' : ` (${turn.reason})`}, ${turn.mcpCalls.length} MCP call(s), ${turn.reports.length} report(s), ${turn.refusals.length} refusal(s), ${Math.round(turn.elapsedMs / 1000)} s`),
       });
       runs.push(run);
-      await writeFile(path.join(options.out, `${options.engine}-${scenario.id}-${locale}.json`), `${JSON.stringify(run, null, 2)}\n`);
+      const { idFreeDiscovery, bindingAdded, readReportRawValues, citedTexts, retry } = run.checks;
+      log(`  Checks: discovery ${idFreeDiscovery.map(({ pass, route }) => `${pass} (${route})`).join('/') || '-'}, binding added ${bindingAdded.map(({ pass }) => pass).join('/') || '-'}, read_report raw values ${readReportRawValues.pass ? 'none' : readReportRawValues.keys.join(' ')}, cited ${citedTexts.resolved}/${citedTexts.texts}, retry ${retry === undefined ? '-' : `${retry.pass} (${retry.attempts.length})`}`);
+      await writeFile(path.join(options.out, `${options.engine}-${scenario.id}-${locale}${options.freshSession ? '-fresh-session' : ''}.json`), `${JSON.stringify(run, null, 2)}\n`);
       const first = run.turns[0];
       if (first !== undefined && first.mcpCalls.length === 0 && first.conclusion !== 'replied') {
         log(`The engine ended its first Turn without a tool call: ${first.conclusion}${first.reason === undefined ? '' : `: ${first.reason}`}. Check ${ENGINES[options.engine].credential}.`);
