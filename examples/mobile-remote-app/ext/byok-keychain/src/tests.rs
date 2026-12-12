@@ -216,19 +216,41 @@ fn ios_policy_enforces_device_only_non_synced_storage_and_status_mapping() {
 }
 
 #[test]
-fn android_envelope_filename_aad_and_exception_classification_fail_closed() {
+fn android_storage_filenames_fit_each_path_component() {
+    use crate::android::temp_filename;
+
+    const NAME_MAX: usize = 255;
+    for len in crate::MIN_KEY_LEN..=MAX_KEY_LEN {
+        let key = "a".repeat(len);
+        let name = blob_filename(validate_key(&key).unwrap());
+        assert!(name.len() <= NAME_MAX, "key length {len}");
+        let stem = name.strip_suffix(".blob").unwrap();
+        assert!(
+            stem.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        );
+    }
+    assert_ne!(blob_filename("pairing.v1"), blob_filename("pairing_v1"));
+    assert_ne!(blob_filename("A"), blob_filename("a"));
+    let prefix = "a".repeat(MAX_KEY_LEN - 1);
+    assert_ne!(
+        blob_filename(&format!("{prefix}x")),
+        blob_filename(&format!("{prefix}y"))
+    );
+
+    let temp = temp_filename(u32::MAX, u64::MAX);
+    assert!(temp.len() <= NAME_MAX);
+    assert!(temp.ends_with(".tmp"));
+    assert_ne!(temp_filename(1, 1), temp_filename(1, 2));
+    assert_ne!(temp_filename(1, 1), temp_filename(2, 1));
+}
+
+#[test]
+fn android_envelope_aad_and_exception_classification_fail_closed() {
     assert_eq!(ANDROID_KEYSTORE_PROVIDER, "AndroidKeyStore");
     assert_eq!(ANDROID_CIPHER_TRANSFORMATION, "AES/GCM/NoPadding");
     assert!(!ANDROID_KEY_ALIAS.is_empty());
     assert!(!ANDROID_STORAGE_SUBDIR.is_empty());
-
-    // Filenames are lowercase hex + `.blob`, collision-free, and path-safe.
-    let f1 = blob_filename("pairing.v1");
-    let f2 = blob_filename("pairing_v1");
-    assert_ne!(f1, f2);
-    assert!(f1.ends_with(".blob"));
-    assert!(!f1.contains('/') && !f1.contains('\\'));
-    assert!(f1.trim_end_matches(".blob").bytes().all(|b| b.is_ascii_hexdigit()));
 
     // AAD binds exact key name.
     let aad = build_aad("pairing-identity");

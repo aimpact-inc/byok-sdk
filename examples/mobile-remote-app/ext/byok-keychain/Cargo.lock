@@ -138,6 +138,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 name = "byok-keychain"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "core-foundation-sys",
  "ndk-context",
  "nsh-core",

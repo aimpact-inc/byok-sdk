@@ -61,16 +61,19 @@ pub fn build_aad(key: &str) -> Vec<u8> {
     aad
 }
 
-/// Encodes a validated key name into a collision-free, path-safe lowercase hex filename.
+/// Unpadded base64url fits a 128-byte key and the suffix in 176 bytes.
 pub fn blob_filename(key: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(key.len() * 2 + 5);
-    for &byte in key.as_bytes() {
-        out.push(HEX[(byte >> 4) as usize] as char);
-        out.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    out.push_str(".blob");
-    out
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+
+    let mut name = URL_SAFE_NO_PAD.encode(key.as_bytes());
+    name.push_str(".blob");
+    name
+}
+
+/// Keep the temporary path component independent of the logical key length.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn temp_filename(pid: u32, seq: u64) -> String {
+    format!(".{pid}.{seq}.tmp")
 }
 
 /// Encodes an OS-produced IV and GCM ciphertext+tag into the versioned binary envelope.
@@ -625,7 +628,7 @@ mod platform {
         ensure_private_dir(dir)?;
         let target = dir.join(filename);
         let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let temp = dir.join(format!(".{filename}.{}.{seq}.tmp", std::process::id()));
+        let temp = dir.join(super::temp_filename(std::process::id(), seq));
         let write_result = (|| -> std::io::Result<()> {
             let mut file = OpenOptions::new()
                 .write(true)
