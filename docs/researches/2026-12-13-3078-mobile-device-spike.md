@@ -16,7 +16,7 @@ The sample app was disposable and lived outside the repository (`/private/tmp/by
 | nsh-icon, nsh-icon-lucide (`sets/lucide`) | [`31dc61fed878d1a493144bce4a9a21ba7b8ea8c8`](https://github.com/native-shell/nsh-icon/tree/31dc61fed878d1a493144bce4a9a21ba7b8ea8c8) |
 | fin-ui | 0.3.0 = [`4aeee79a749128faddc52848f2b882cf0280b049`](https://github.com/aimpact-inc/fin-ui/tree/4aeee79a749128faddc52848f2b882cf0280b049) (tag `v0.3.0`; its `nsh.json` pulls gen-ui `v0.1.0`) |
 | Phone contract shape | PR [#3124](https://github.com/aimpact-inc/byok-sdk/pull/3124) head `99f4c751275f518d9dfa6138c0c2890eb6188890`, `examples/desktop-bot-app/src/host/connect/phone-contract.ts` (the PR is open; the shape may still change) |
-| #3090 vectors | PR [#3162](https://github.com/aimpact-inc/byok-sdk/pull/3162) (open, not on main), branch `feat/3090-direct-channel-core` at `fafb969a6a27bb5d7b4bcb9c3801689ea9408779`, `packages/core/src/__tests__/golden/direct-channel-v1.json`; the `phoneIdentity` vector is unchanged from the copy used here |
+| #3090 vectors | PR [#3162](https://github.com/aimpact-inc/byok-sdk/pull/3162) (open, not on main), branch `feat/3090-direct-channel-core` at `59683e88f452a4b2ec26fdc6cb2ddf36e491c33c` (last change to the vector file), `packages/core/src/__tests__/golden/direct-channel-v1.json`; the `phoneIdentity` vector is unchanged from the copy used here |
 
 Machine: Apple arm64, macOS 26.5 (25F71), Xcode 26.4.1 (17E202), rustc 1.98.1 (Homebrew) for the headless runs and rustup 1.98.1 with `aarch64-apple-ios-sim` for the simulator. Caches were redirected into the sandbox with `NSH_HOME`, `NSH_CACHE`, `CARGO_HOME` and `CARGO_TARGET_DIR`. NSH keeps git nshm checkouts in `~/.nsh/nshms` unless `NSH_HOME` moves them.
 
