@@ -126,10 +126,10 @@ Host 绑定组件有四组要求。
 - **resolver 由应用提供。** 签名是：输入绑定表里的一条，输出 `{snapshotRoot, sourceId}`，或者拒绝。profile 只检查 resolver 的输出，不知道 MCP、task 或观测索引。
 - **profile 的检查。** 一个绑定名，要满足下面三点才写入 `/bindings/<name>`：
   1. `snapshotRoot` 通过使用它的那个组件类型的封闭快照校验器（D5）。绑定项记下准入它的组件类型，之后换组件类型就要重新准入。
-  2. `sourceId` 在应用的可信来源策略里。byok-sdk 桌面版以冻结 toolset 的绑定为键（`snapshot.ts:17-28`）。一次回显输入的调用只证明发生过回显，可信策略不收这类工具。
+  2. `sourceId` 在应用的可信来源策略里。桌面 Host 在 [#2975](https://github.com/aimpact-inc/byok-sdk/issues/2975) 按 task 冻结的 `toolsetId`、服务器和工具名逐项匹配应用声明的 `snapshotSources`。通过后才交给 gen-ui 作为 `task-observation`。允许调用工具本身不能证明数据来源，单纯回显输入的工具不得登记。定制版在 Host 扩展里声明自己的受信数据生产者，和权限规则分开维护。
   3. `/bindings/<name>` 只存 `snapshotRoot`，不存原始工具结果。
 - **byok-sdk 桌面版的 resolver。** ADR-053 D5 的规则全部移到这里，不进 profile：
-  - `snapshotRef` 解析到恰好一个成功、在本 task 范围内的观测；
+  - `snapshotRef` 解析到恰好一个成功、在本 task 范围内的观测，重复调用时按 [ADR-053 D5](./ADR-0053-chat-dynamic-widgets.md) 用临时编号选择；
   - 单次 task 断言、`isError === false`、`exposure: "direct"`；
   - 提交前不让出执行；
   - 按 pointer 选值（今天由 `examples/desktop-bot-app/src/host/widgets/snapshot.ts:87-100` 与 `examples/desktop-bot-app/src/widgets/validate.ts:137-162` 完成）。

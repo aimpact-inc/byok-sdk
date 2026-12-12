@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-053：对话动态 widget
 
+> **[#3147](https://github.com/aimpact-inc/byok-sdk/issues/3147) 修订 D5、O2**（2026-12-12）同一任务重复取数时，Host 返回临时选择符，允许模型在一次重试中明确指定原调用。来源政策见 [ADR-068 D3.3](./ADR-0068-gen-ui-a2ui.md)。
+
 > **被 [ADR-068](./ADR-0068-gen-ui-a2ui.md) 部分取代**：D3 与 D7.1 的规格格式被取代；D7.2–D7.5 的状态、快照与交互规则，以及 D2、D5、D6、D8 的规则保留为 Host 规则、应用规则或移入目录；D4 由 A2UI `action` 映射。逐条处置见 ADR-068 §3。
 
 > **被 [#3071](https://github.com/aimpact-inc/byok-sdk/issues/3071) 修订**：`@byok-sdk/ui-runtime` 已并入 `@byok-sdk/cloud` 并删包；`@byok-sdk/server` 面向展示的读接口由 `tasks.activity` / `tasks.approvalTimeline` 改为折叠快照 `tasks.timeline` / `tasks.approvals`，D3 归属规则不变，见文末「修订（2026-12-11，#3071 合并 `ui-runtime` 至 `cloud`）」。
@@ -87,7 +89,7 @@ appliesTo:
 - **snapshotRef 形状**：mock 的 `{ turnId, toolCallId }` 不可行。模型看不到 K8 turnId；`toolCallId` 在事件中是可选字段（`packages/protocol/src/agent-event.ts:86`、`:97`）；现有 adapter 都会设置它（claude、codex、pi、dsh、opencode 在各自的投影中设置，grok 与 antigravity 经共用的 `adapters/acp-turn-buffer.ts:45-56`），Host 可以据此配对 `tool_use` 与 `tool_result`，但它是运行时元数据，没有任何引擎承诺把它作为可复制的内容给模型。v1 采用模型能写出的内容（Owner 已确认，O2）：
 
   ```ts
-  snapshotRef: { server: string; tool: string; input: Record<string, unknown>; pointer?: string }
+  snapshotRef: { server: string; tool: string; input: Record<string, unknown>; pointer?: string; snapshotId?: string }
   ```
 
 - **解析器消费的规范观测**：解析器只读取一种规范形状的 MCP 工具观测，四项内容如下。
@@ -109,7 +111,8 @@ appliesTo:
      - `snapshotRef.server` 属于该 task 的 `exposure: 'search'` toolset → 立即报 `SNAPSHOT_REF_UNAVAILABLE`（改用 `direct` 暴露，重试无效）。
      - `snapshotRef.server` 不属于该 task 冻结的 `requiredToolsets` → 立即报 `SNAPSHOT_REF_UNRESOLVED`（不必等待）。
   2. **匹配 `tool_use`**：在索引当前已记录的根级直接 `tool_use` 中筛选同 `{server, tool}` 的条目（仅当 `payloadOmitted` 缺省、`input` 为普通 JSON 对象且与 `snapshotRef.input` 深相等时算「已证明匹配」），按下列顺序判定，且等待前、每次唤醒后与提交前末次同步检查均执行同一顺序：
-     - **(a)** 存在两条及以上已证明匹配的 `tool_use` → 立即报 `SNAPSHOT_REF_AMBIGUOUS`（不继续等待；同一 task 内校验时已记录同参数调用两次一律报此码，#2554 加 golden fixture）。
+     - **(a)** 有 `snapshotId` 时，在已证明匹配的调用中，必须恰有一条编号相同，且无输入不确定的候选，否则报 `SNAPSHOT_REF_UNAVAILABLE`。选中后仍执行规则 3。编号只用于选择，不能授予权限。
+     - **(a.1)** 没有编号且已证明匹配的 `tool_use` 至少两条时，立即报 `SNAPSHOT_REF_AMBIGUOUS`。没有不确定候选时，按请求顺序列出最多八条已配对、成功且可解码的调用序号和编号。编号由当前 task、冻结的工具集、服务器、工具和运行时调用 ID 的 JSON 元组取 SHA-256 前 96 位生成，加 `s_` 前缀。拒绝消息不含原始 ID、输入或结果。模型保持原引用，填入所选编号，重试 `render_widget`。Host 不默认选最新调用。写入前去掉编号，后续区块重新取数只用原请求。
      - **(b)** 否则，若存在任意一条同 `{server, tool}` 的根级直接 `tool_use`，其 `input` 缺失（`undefined`）、被省略（`payloadOmitted: true`，含超限、不可序列化或入泵前已带 `spill`）或非规范形状（非普通 JSON 对象），导致无法排除参数相等 → 立即报 `SNAPSHOT_REF_UNAVAILABLE`（不继续等待；索引只追加不清除，已记录的不确定候选不会因继续等待而消失，因此在等待前后统一即时拒绝，不采用两套判定）。
      - **(c)** 否则，若恰好存在一条已证明匹配的 `tool_use` → 进入规则 3（若规则 3 需等待 `tool_result`，每次唤醒后均重新从规则 1–2 按此顺序重评）。
      - **(d)** 否则（零条已证明匹配且无不确定候选）→ 等待索引变更，最长 5 s 仍为此结果时报 `SNAPSHOT_REF_UNRESOLVED`。
@@ -122,7 +125,7 @@ appliesTo:
   - 只有 `exposure: 'direct'` 的 host toolset（MCP）结果可作来源，数值不来自 shell 等原生工具或 SDK 保留 helper。
   - **索引完整性与已接受的边界限制**（2026-11-30 Owner 裁定，OQ1，[#2554 决议](https://github.com/Ancienttwo/byok-sdk/issues/2554#issuecomment-7276962355)）：
     - **容量与溢出**：每活跃 task 设硬上限 1000 条、4 MiB UTF-8 JSON 总字节（仅计根 agent 的直接 host toolset MCP 事件，含 `payloadOmitted: true` 元数据占位条目）。超限时**从不静默清除旧条目**，而是立即清空缓冲并置为 `incomplete`；teardown 与溢出同时发生时以 `unavailable` 为准。
-    - **可重试范围**：索引溢出、daemon 重启，以及同一 task 内校验时已记录的同参数重复调用（`SNAPSHOT_REF_AMBIGUOUS`），模型可在下一个 Turn 的新 task 中重新取数并渲染；`exposure: 'search'`、未投影 `mcp` 身份的引擎，以及成功时固定省略 `isError` 的引擎（当前为 Antigravity）不因重试恢复。
+    - **可重试范围**：重复调用有候选编号时可在本 task 内明确选择。索引溢出、daemon 重启或没有可选结果时，在下一个 Turn 的新 task 中重新取数并渲染；`exposure: 'search'`、未投影 `mcp` 身份的引擎，以及成功时固定省略 `isError` 的引擎（当前为 Antigravity）不因重试恢复。
     - **可证明内容**：本次读取只证明自 task 启动以来、**已被 daemon 事件泵在 teardown 前记录进索引**的全部根级直接 MCP 事件都在场且未溢出。
     - **已接受的并行调用限制（不宣称因果边界）**：引擎通过独立管道上报事件（stdout）与调用 MCP server（stdio），MCP `tools/call` 不带 `toolCallId`，且 ACP 缓冲在未收到前置 `tool_call_input` / `in_progress` 更新时会把 `tool_use` 留到 `tool_call_ended` 才发出，因此等待 `render_widget` 自身 `tool_use` 可能形成循环等待（`acp-turn-buffer.ts:86`、`buffered-tool-use.ts:5-33`）。索引**不能证明**并行发出的同参数兄弟调用已被泵读取；若一条重复调用在校验时尚未入索引，另一条已记录的调用仍可能显得唯一。该限制由 Owner 接受，取代 `#2558` R2 的进度边界要求。
   - 后续可以考虑：做一个兼容性测试，让 Host 控制的数据工具在模型可见的结果正文中附带 Host 签发的 handle，验证各引擎能否保留它、用它选中同参数的第二个结果。这只是后续想法，不是 v1 的决定。
@@ -175,7 +178,7 @@ type ISODate = string;              // "YYYY-MM-DD"
 type BaseModelArgs = { [K in BaseComponent]: { specVersion?: 1; component: K; props: BasePropsMap[K] } }[BaseComponent];
 type FinanceModelArgs = { [K in FinanceComponent]: { specVersion?: 1; component: K; props: FinancePropsMap[K]; snapshotRef: SnapshotRef } }[FinanceComponent];
 type ModelArgs = (BaseModelArgs | FinanceModelArgs) & { replaces?: WidgetItemId };   // O5
-type SnapshotRef = { server: string; tool: string; input: Record<string, unknown>; pointer?: string };   // D5，O2
+type SnapshotRef = { server: string; tool: string; input: Record<string, unknown>; pointer?: string; snapshotId?: string };   // D5，O2
 
 // Host 写入 D2 widget 记录、经 k8.view 投影的条目
 interface ItemCommon {
@@ -217,7 +220,7 @@ type HostItem = BaseItem | FinanceItem;
 | 快照形状不符写成 `failed` 条目 | `validateSnapshot` 返回非 null | `SNAPSHOT_INVALID` | D5 解析规则 4 |
 | 结果未到，fixture 写 `loading` | w10 的 `TURNS[].host.state` | 等待最长 5 s 后 `SNAPSHOT_REF_UNRESOLVED` | D5「等待」 |
 | fixture 写 `unavailable` | w29 的 `TURNS[].host.state` | 成功载荷（`isError === false`）缺 pointer 目标为 `SNAPSHOT_INVALID`；结果 `isError !== false`（为 `true` 或缺省）为 `SNAPSHOT_REF_UNAVAILABLE` | D5 解析规则 3、4 |
-| artifact 不表达 | `called` 是全对话累积的集合，`keyOf` 用规范化 JSON 当键，同参数两次调用只占一个键 | 只在发起调用的 task 内解析（O3）；校验时已记录同参数两次为 `SNAPSHOT_REF_AMBIGUOUS`；索引溢出或不可用（超限、`search` 暴露、重启后缺失、`#654` 密封）、存在无法排除相等的同 `{server, tool}` 候选 `tool_use`、`tool_result` 载荷被省略或信封非规范，以及 `isError !== false`（`true` 或缺省）均为 `SNAPSHOT_REF_UNAVAILABLE`；cancel 或 End 之后为 `WIDGET_TASK_INACTIVE` | D5、D6 |
+| artifact 不表达 | `called` 是全对话累积的集合，`keyOf` 用规范化 JSON 当键，同参数两次调用只占一个键 | 只在发起调用的 task 内解析（O3）；未给编号且校验时已记录同参数两次为 `SNAPSHOT_REF_AMBIGUOUS`；索引溢出或不可用（超限、`search` 暴露、重启后缺失、`#654` 密封）、存在无法排除相等的同 `{server, tool}` 候选 `tool_use`、`tool_result` 载荷被省略或信封非规范，以及 `isError !== false`（`true` 或缺省）均为 `SNAPSHOT_REF_UNAVAILABLE`；cancel 或 End 之后为 `WIDGET_TASK_INACTIVE` | D5、D6 |
 
 #### D7.2 状态与产生者
 
@@ -549,7 +552,7 @@ O5 原位更新的 fixture：
 | 图表只用 `nsh/base/plot` 的 mark 或 `Canvas` 绘制；目录中不出现 `Image`、`data:` 或 SVG 来源；每个 widget 都有 Data 表 | 模型输出到不了 resvg 与 HTML 解析器；三端原生绘制且不新增能力；数值不依赖 hover | 线、面、柱、虚线、坐标轴与标注用 Plot 的 mark 与 `strokeDasharray`；Plot 不覆盖的小图用 `Canvas` `draw`；图标取 `ui/Icon` 的固定集合 |
 | 规格类型与校验器只有一份：只有桌面应用消费时在 `examples/desktop-bot-app/src/widgets/`；TSX 只 `import type`；渲染代码不进入 `packages/*` | Host 边界只校验一次；QuickJS bundle 保持轻量（ADR-052 D3）；UI 与渲染留在 `packages/*` 之外（ADR-052 §4），共享的 schema 只有一个来源 | 渲染器按 `component` 分派，遇到未实现的组件或更高的 `specVersion` 显示 `upgrade_required` 卡片；出现第二个消费者时，把规格与校验器原样迁到 `@byok-sdk/protocol` 的子路径（ADR-056 D2），应用直接引用该子路径，不留副本 |
 | 规格只携带语义：`variant`、`size`、布局提示、`{label, url}` 链接；模型定义的 `form` 只含 `select`、`toggle` 这类预设选项字段；没有颜色、字体、样式、图片、HTML、表达式、自由输入、掩码或秘密字段 | I1：模型生成的 widget 收集不到凭据；外链只经 `links.ts`；外观由 `ui` 层 token 决定（ADR-052 D6） | 需要强调就用 `variant`；需要用户选择就给预设选项；确需自由输入时，由 Host 拥有的非秘密表单定义提供，模型按 id 引用；凭据只走 Keys 流程；需要链接就给 `{label, url}`，渲染前用 `parseAllowedExternalUrl` 判定，被拒的显示为纯文本；`text` 用 markdown 子集，渲染时 `html`、`images`、`links` 均为 `false` |
-| finance 数值只来自同一 task 中嵌入式 Host 经同进程 daemon 有界索引读取的根 agent、`exposure: 'direct'` Host MCP 数据工具结果且须显式 `isError === false`（`tasks.activity` 仅用于展示）；finance props 不含数值；Host 不按 adapter 解码；索引溢出或不可用、存在无法排除相等的同 `{server, tool}` 候选 `tool_use`、载荷省略（含已带 `spill`）、信封非规范或 `isError` 为 `true`/缺省时拒绝；不宣称并行兄弟调用因果边界 | 每个数字可追溯到一次明确成功（`isError === false`）的数据工具输出；观测源与投影各自单一权威；数据不出本进程且不污染密封任务；校验时已记录条目内无法证明唯一或结果未确立成功时 fail closed，不静默清除、不猜测 | 嵌入式 Host 经 `Daemon` 进程内同步读/等待方法解析；数据工具设为 `direct` 暴露、由根 agent 调用，返回规范 `CallToolResult`，遵守 D5 规则 3 的载荷保留上限与 D6 的 widget 条目上限（D7.6）。`pointer` 在载荷保留之后选取子对象。模型以 `{server, tool, input}` 引用，遇索引溢出、重启或校验时已记录重复调用（`SNAPSHOT_REF_AMBIGUOUS`）在下一 Turn 的新 task 重试；`search` 暴露、缺 `mcp` 身份的引擎与成功时固定省略 `isError` 的引擎不靠重试恢复（须改 `direct` 或补 adapter 规范投影/显式成功标志）；远程 SaaS Host 须另立协议 ADR |
+| finance 数值只来自同一 task 中嵌入式 Host 经同进程 daemon 有界索引读取的根 agent、`exposure: 'direct'` Host MCP 数据工具结果且须显式 `isError === false`（`tasks.activity` 仅用于展示）；finance props 不含数值；Host 不按 adapter 解码；索引溢出或不可用、存在无法排除相等的同 `{server, tool}` 候选 `tool_use`、载荷省略（含已带 `spill`）、信封非规范或 `isError` 为 `true`/缺省时拒绝；不宣称并行兄弟调用因果边界 | 每个数字可追溯到一次明确成功（`isError === false`）的数据工具输出；观测源与投影各自单一权威；数据不出本进程且不污染密封任务；校验时已记录条目内无法证明唯一或结果未确立成功时 fail closed，不静默清除、不猜测 | 嵌入式 Host 经 `Daemon` 进程内同步读/等待方法解析；数据工具设为 `direct` 暴露、由根 agent 调用，返回规范 `CallToolResult`，遵守 D5 规则 3 的载荷保留上限与 D6 的 widget 条目上限（D7.6）。`pointer` 在载荷保留之后选取子对象。模型以 `{server, tool, input}` 引用，遇重复调用按 D5 选择编号，遇索引溢出、重启或没有可选结果在下一 Turn 的新 task 重试；`search` 暴露、缺 `mcp` 身份的引擎与成功时固定省略 `isError` 的引擎不靠重试恢复（须改 `direct` 或补 adapter 规范投影/显式成功标志）；远程 SaaS Host 须另立协议 ADR |
 | widget 条目的唯一权威是 Host 的 widget 记录；工具结果不另存表；UI 草稿只在 `store.ts`，按 widgetId 存放 | 单一事实来源；List 回收单元格时草稿不丢失 | 需要旧 snapshot 时读 widget 记录；需要表单状态时读 store 中按 widgetId 存放的草稿 |
 | 每个组件在所有状态下总高度相同：提示行在每种状态都占位，`loading` 与 `ready` 的主体等高；锚点基数在第一个 rev 写入时确定 | 视口内的状态切换与 rev 替换不移动阅读位置（NSH List 只补偿视口上方的行）；没有 input 条目的 Turn 也有稳定位置 | 状态差异放在固定高度的提示行与主体内部，不改变卡片高度；验收在真 NSH List 中比较切换前后卡片与下一行的 Y 坐标 |
 | spec v1 的封闭词表（D7）：`MetricKind` 封闭且必填，指标 id 由快照声明。finance 快照必带 `asOf`，固定成员对象不接受多余的键。报告期与报表类型随报表快照提供，finance props 没有 `asOf`，`metric_compare` props 没有 `period`、`against`。tabs 子块不含 `choice`、`form`、`confirm_action` | 指标只按其显式 kind 格式化，缺失或未知的 kind 被拒绝，始终不从 id 推断。数字的日期和报表期间只来自数据工具。快照原样复制，只含声明的成员。每个 widget 只有一个操作面，草稿按 widgetId 存放（D2） | 数据工具新增指标时直接返回唯一的 id、label 和合法的 kind，并填齐对应的值映射。数据工具在快照中返回 `asOf` 和组件需要的报表类型及期间，模型按 id 选指标。数据工具直接返回快照形状，或用 `pointer` 指向形状正确的子对象。需要交互时把操作放进单独的 widget |
@@ -569,7 +572,7 @@ O5 原位更新的 fixture：
 O1–O4 已由 Owner 于 2026-11-27 裁定（[决议记录](https://github.com/Ancienttwo/byok-sdk/issues/2553#issuecomment-7219557886)）。
 
 - **O1（认证路径，已裁定：路径 A）**：`@byok-sdk/server` 增加显式开关，声明 `host-mcp-task-context`，并用 cloud 现有的验证器验证 task 断言；widget toolset 子进程经 loopback 向 Host 证明自己的 task。该切片是独立的 High 级子 issue [#2559](https://github.com/Ancienttwo/byok-sdk/issues/2559)，阻塞 #2554。
-- **O2（已裁定：接受）**：snapshotRef 为 `{ server, tool, input, pointer? }`，取代 mock 的 `{ turnId, toolCallId }`。
+- **O2（已裁定：接受）**：snapshotRef 为 `{ server, tool, input, pointer?, snapshotId? }`，取代 mock 的 `{ turnId, toolCallId }`。
 - **O3（已裁定：接受）**：v1 只在发起调用的 task 内解析 snapshotRef。
 - **O4（已裁定）**：下游 finance 数据工具返回 snapshot 形状的 JSON，载荷按 D5 规则 3 保留，Host 原样复制通过校验的快照。
 - **O5（已裁定）**：模型用 `replaces: <widgetId>` 原位更新（[决议记录](https://github.com/Ancienttwo/byok-sdk/issues/2553#issuecomment-7259410190)）。

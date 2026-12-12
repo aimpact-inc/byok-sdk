@@ -64,6 +64,15 @@ The invariants `Conversation` relies on:
 
 When the authority cannot be reached, the command fails and the UI shows the error. Do not keep a local copy as a second authority. K8's README sections "External team authority" and "External history authority" ([`packages/bot-collaboration/README.md`](../../packages/bot-collaboration/README.md)) define the K8 side of this contract.
 
+### Verified finance widgets
+
+Declare each trusted data producer in `extensions/host.ts` through the Host composition option
+`snapshotSources`, for example `[{ toolsetId: 'research', server: 'quotes', tool: 'get_history' }]`.
+Use a product-reserved toolset with direct exposure. The Host matches the frozen task binding
+and the exact server and tool on every render. Only register tools that supply their own data.
+A read permission alone does not establish a source. The bundled market-data tools with a
+widget projection are already registered. See [ADR-068 D3.3](../../docs/adr/ADR-0068-gen-ui-a2ui.md).
+
 ## 4. Following SDK upgrades
 
 Each SDK release has a Host upgrade guide in `docs/releases/host-upgrade-<version>.md`. Upgrade one release at a time and work through its guide as a checklist:

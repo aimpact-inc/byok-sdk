@@ -42,7 +42,7 @@ export const WIDGET_GUIDANCE = [
   'the headline figures with their change as metric_tiles (2 to 4 tiles, value as text, delta with direction and sentiment, vs the earlier figure);',
   'items with figures, such as top gainers and losers, holdings or a comparison, as a table with number and percent columns;',
   'labelled facts such as the high, low, market status or as-of time as key_value.',
-  'Set asOf on each widget and name the source in its title or in a link widget. Finance components with snapshotRef take only a data tool result of this turn; figures from web pages or search go in these base widgets.',
+  'Set asOf on each base widget and name the source in its title or in a link widget. Finance components with snapshotRef take only a data tool result of this turn; figures from web pages or search go in these base widgets.',
   'Then write a short plain-language summary of what the figures mean, without repeating every number.',
   `If ${RENDER_WIDGET_TOOL} is not in your tool list, look it up with your tool search first. If it refuses the props, fix them and call it again. Never draw a chart in text.`,
 ].join(' ');

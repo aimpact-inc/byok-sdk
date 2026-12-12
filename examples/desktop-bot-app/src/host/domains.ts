@@ -49,6 +49,7 @@ import { TaskLinks } from './task-links.ts';
 import type { PageToolsetHandlers } from './pages/service.ts';
 import type { ReportExtensionsFactory } from './reports/extensions.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
+import type { SnapshotSource } from './widgets/snapshot.ts';
 
 /** The embedded server's wake and Agent message consumers. */
 export interface ServerConsumers {
@@ -84,6 +85,8 @@ export interface HostContext {
   readonly store: HostStore;
   readonly connect?: ConnectOptions;
   readonly usage?: UsageOptions;
+  /** Only these data producers can back verified finance cards. */
+  readonly snapshotSources?: readonly SnapshotSource[];
   readonly productToolsets: ProductToolsetPolicy;
   readonly permissions: PermissionsStore;
   /** The owner's per-tool decisions every offer reads; `permissions.setToolDecision` replaces them. */

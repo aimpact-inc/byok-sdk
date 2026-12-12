@@ -325,6 +325,10 @@ export const FIXTURE_TOOLS: readonly FixtureTool[] = [
   },
 ];
 
+export const fixtureSnapshotSources = FIXTURE_TOOLS.map(({ name }) => ({
+  server: FIXTURE_TOOLSET_ID, toolsetId: FIXTURE_TOOLSET_ID, tool: name,
+}));
+
 /** The MCP `CallToolResult` of one call: the snapshot under `structuredContent` and as one JSON text item. */
 export function callFixtureTool(name: string, args: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> | undefined {
   const tool = FIXTURE_TOOLS.find(candidate => candidate.name === name);

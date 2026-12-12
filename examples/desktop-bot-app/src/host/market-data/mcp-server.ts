@@ -23,6 +23,10 @@ export function marketDataToolset(command: string, args: readonly string[]): Pro
   };
 }
 
+export const marketSnapshotSources = MARKET_TOOL_CATALOG.filter(tool => marketWidgetPointer(tool.name)).map(({ name }) => ({
+  toolsetId: MARKET_DATA_TOOLSET_ID, server: MARKET_DATA_TOOLSET_ID, tool: name,
+}));
+
 const tools = MARKET_TOOL_CATALOG.map(tool => {
   const widget = marketWidgetPointer(tool.name);
   if (!widget) return tool;

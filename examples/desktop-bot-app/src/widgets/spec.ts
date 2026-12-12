@@ -265,6 +265,7 @@ export type WidgetItemId = `w${number}`;
 const widgetItemId = z.string().regex(/^w(?:0|[1-9][0-9]*)$/) as unknown as z.ZodType<WidgetItemId, WidgetItemId>;
 
 const snapshotRef = z.strictObject({
+  snapshotId: z.string().regex(/^s_[a-f0-9]{24}$/).optional().describe('Only to select a matching call after SNAPSHOT_REF_AMBIGUOUS. Copy its exact id from the refusal.'),
   server: z.string(),
   tool: z.string(),
   input: record(z.unknown()),

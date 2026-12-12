@@ -12,7 +12,7 @@ import type { ReportToolRead } from '../reports/service.ts';
 import { refuseCall, widgetTaskInactive, type HostStore } from '../store/store.ts';
 import type { AdmittedWidget, ReportWriteResult, WidgetCaller } from '../store/types.ts';
 import { WIDGET_CATALOG, WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, type WidgetToolRoute } from './protocol.ts';
-import { resolveSnapshot, snapshotRefUnavailable, snapshotRefUnresolved } from './snapshot.ts';
+import { type SnapshotSource, resolveSnapshot, snapshotRefUnavailable, snapshotRefUnresolved } from './snapshot.ts';
 
 const SNAPSHOT_WAIT_MS = 5_000;
 
@@ -87,6 +87,7 @@ async function envelopeOf(request: Request): Promise<Envelope | undefined> {
 }
 
 export interface WidgetServiceOptions {
+  readonly snapshotSources?: readonly SnapshotSource[] | undefined;
   readonly server: ByokServer;
   readonly daemon: Pick<Daemon, 'readTaskMcpObservations' | 'waitForTaskMcpObservations'>;
   /** The listener's URL. Its origin is the issuer of every accepted assertion. */
@@ -109,11 +110,13 @@ export interface WidgetServiceOptions {
  */
 export class WidgetService {
   readonly #options: WidgetServiceOptions;
+  readonly #sources: readonly SnapshotSource[];
   readonly #calls = new Set<Promise<Response>>();
   #closing = false;
 
   constructor(options: WidgetServiceOptions) {
     this.#options = options;
+    this.#sources = structuredClone(options.snapshotSources ?? []);
   }
 
   /** `render_widget`. */
@@ -198,9 +201,12 @@ export class WidgetService {
         if (waitSignal?.aborted) return snapshotRefUnresolved();
 
         // Keep the final index read and the store's transactional K8 check and write in one synchronous step.
-        const snapshot = resolveSnapshot(daemon.readTaskMcpObservations(taskId), args.value.snapshotRef);
+        const snapshot = resolveSnapshot(daemon.readTaskMcpObservations(taskId), args.value.snapshotRef, taskId, this.#sources);
         if (!('afterRevision' in snapshot)) {
-          return snapshot.ok ? writeRenderedWidget(store, caller, args.value, snapshot.value) : snapshot;
+          if (!snapshot.ok) return snapshot;
+          // Never persist a task-local selector in a widget, its gen-ui binding or a later rerun request.
+          const { snapshotId: _selector, ...request } = args.value.snapshotRef;
+          return writeRenderedWidget(store, caller, { ...args.value, snapshotRef: request }, snapshot.value);
         }
 
         if (waitSignal === undefined) {

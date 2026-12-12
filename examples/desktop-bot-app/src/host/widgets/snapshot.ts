@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { DaemonTaskMcpObservation, DaemonTaskMcpObservations } from '@byok-sdk/client';
 import { isPlainObject, type SnapshotRef } from '../../widgets/spec.ts';
@@ -13,14 +14,30 @@ export const snapshotRefUnresolved = () => refuseCall(
 
 /** Most server ids an unknown-server refusal lists. */
 const KNOWN_SERVERS_MAX = 8;
+const MAX_SNAPSHOT_CHOICES = 8;
+
+/** Declared by the embedding Host, independently of the permission to invoke a tool. */
+export interface SnapshotSource {
+  readonly toolsetId: string;
+  readonly server: string;
+  readonly tool: string;
+}
+
+/** A selector, never authority. The task assertion and frozen binding are checked again on every call. */
+function snapshotId(taskId: string, toolsetId: string, use: ToolUse): string {
+  const key = JSON.stringify([taskId, toolsetId, use.mcp.server, use.mcp.tool, use.toolCallId]);
+  return 's_' + createHash('sha256').update(key).digest('hex').slice(0, 24);
+}
 
 /**
  * `snapshotRef.server` names no server of the task's frozen toolsets. Some runtimes show a server id to the model in
  * another form (Codex: `report_fixture_data` or `mcp__report_fixture_data` for `report-fixture-data`, #2722 §13.3),
  * so the refusal lists the ids the reference can name and the model copies one in its next call.
  */
-function unknownServer(servers: Extract<DaemonTaskMcpObservations, { status: 'active' }>['toolsetServers']): WidgetOutcome<never> {
-  const ids = Object.entries(servers).filter(([, binding]) => binding.exposure !== 'search').map(([id]) => id).sort();
+function unknownServer(servers: Extract<DaemonTaskMcpObservations, { status: 'active' }>['toolsetServers'], sources: readonly SnapshotSource[]): WidgetOutcome<never> {
+  const ids = Object.entries(servers).filter(([server, binding]) =>
+    binding.exposure === 'direct' && sources.some(source => source.toolsetId === binding.toolsetId && source.server === server),
+  ).map(([id]) => id).sort();
   const listed = ids.slice(0, KNOWN_SERVERS_MAX).map(id => `"${id}"`).join(', ');
   return refuseCall('SNAPSHOT_REF_UNRESOLVED', 'unresolved', '/snapshotRef/server', ids.length === 0
     ? 'This task has no data tool server that a snapshot can name'
@@ -38,21 +55,37 @@ function sameTool({ mcp }: DaemonTaskMcpObservation, ref: SnapshotRef): boolean 
   return mcp.server === ref.server && mcp.tool === ref.tool;
 }
 
-function matchingUse(entries: readonly DaemonTaskMcpObservation[], ref: SnapshotRef): WidgetOutcome<ToolUse | undefined> {
-  let matched: ToolUse | undefined;
+function matchingUse(
+  entries: readonly DaemonTaskMcpObservation[], ref: SnapshotRef, taskId: string, toolsetId: string,
+): WidgetOutcome<ToolUse | undefined> {
+  const matches: ToolUse[] = [];
   let uncertain = false;
   for (const entry of entries) {
     if (entry.type !== 'tool_use' || !sameTool(entry, ref)) continue;
-    if (entry.payloadOmitted || !isPlainObject(entry.input)) {
-      uncertain = true;
-    } else if (isDeepStrictEqual(entry.input, ref.input)) {
-      if (matched !== undefined) {
-        return refuseCall('SNAPSHOT_REF_AMBIGUOUS', 'ambiguous', '/snapshotRef', 'More than one data tool call matches this reference');
-      }
-      matched = entry;
+    if (entry.payloadOmitted || !isPlainObject(entry.input)) uncertain = true;
+    else if (isDeepStrictEqual(entry.input, ref.input)) matches.push(entry);
+  }
+  if (ref.snapshotId !== undefined) {
+    if (uncertain) return snapshotRefUnavailable();
+    const selected = matches.filter(use => use.toolCallId !== undefined && snapshotId(taskId, toolsetId, use) === ref.snapshotId);
+    return selected.length === 1 ? { ok: true, value: selected[0] } : snapshotRefUnavailable();
+  }
+  if (matches.length < 2) return uncertain ? snapshotRefUnavailable() : { ok: true, value: matches[0] };
+
+  // The MCP servers are external to this Host. Advertise only completed, paired successes, in call order,
+  // without putting a runtime call id, the inputs or a result in the refusal. Never pick a winner implicitly.
+  const choices: string[] = [];
+  if (!uncertain) {
+    for (const [index, use] of matches.entries()) {
+      const pair = pairedResult(entries, use, ref);
+      if (!pair.ok || !pair.value || !decodePayload(pair.value, ref).ok) continue;
+      choices.push(`call ${index + 1} = ${snapshotId(taskId, toolsetId, use)}`);
+      if (choices.length === MAX_SNAPSHOT_CHOICES) break;
     }
   }
-  return uncertain ? snapshotRefUnavailable() : { ok: true, value: matched };
+  return refuseCall('SNAPSHOT_REF_AMBIGUOUS', 'ambiguous', '/snapshotRef', choices.length === 0
+    ? 'Multiple matching calls and no selectable result. In a new turn fetch the data once.'
+    : `Retry render_widget with the same reference and set snapshotRef.snapshotId to the intended result (matching calls in request order): ${choices.join(', ')}. Do not fetch again.`);
 }
 
 function pairedResult(entries: readonly DaemonTaskMcpObservation[], matched: ToolUse, ref: SnapshotRef): WidgetOutcome<ToolResult | undefined> {
@@ -84,14 +117,18 @@ function decodePayload(result: ToolResult, ref: SnapshotRef): WidgetOutcome<unkn
 }
 
 /** D5 rules 1–3. The daemon records only root-agent, direct MCP observations from the frozen task configuration. */
-export function resolveSnapshot(observations: DaemonTaskMcpObservations, ref: SnapshotRef): WidgetOutcome<unknown> | { afterRevision: number } {
+export function resolveSnapshot(
+  observations: DaemonTaskMcpObservations, ref: SnapshotRef, taskId: string, sources: readonly SnapshotSource[],
+): WidgetOutcome<unknown> | { afterRevision: number } {
   if (observations.status !== 'active') return snapshotRefUnavailable();
   const { entries, revision, toolsetServers } = observations;
   const binding = Object.hasOwn(toolsetServers, ref.server) ? toolsetServers[ref.server] : undefined;
-  if (binding === undefined) return unknownServer(toolsetServers);
-  if (binding.exposure === 'search') return snapshotRefUnavailable();
+  if (binding === undefined) return unknownServer(toolsetServers, sources);
+  if (binding.exposure !== 'direct' || !sources.some(source =>
+    source.toolsetId === binding.toolsetId && source.server === ref.server && source.tool === ref.tool,
+  )) return snapshotRefUnavailable();
 
-  const matched = matchingUse(entries, ref);
+  const matched = matchingUse(entries, ref, taskId, binding.toolsetId);
   if (!matched.ok) return matched;
   if (matched.value === undefined) return { afterRevision: revision };
   const result = pairedResult(entries, matched.value, ref);

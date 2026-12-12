@@ -17,6 +17,7 @@ import { parseArgs } from 'node:util';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import manifest from '../../package.json' with { type: 'json' };
 import { composeHost, type ComposedHost } from '../../src/host/compose.ts';
+import { fixtureSnapshotSources } from './fixture-data.ts';
 import { EFFECTS_RUNNER_COMMAND } from '../../src/effects/protocol.ts';
 import {
   attachFixtureToolset, ENGINES, fixtureMcpToolRules, isEngine, LOCALES, preflight, runScenario, SCENARIOS, summarizeRuns, widgetServerCommand,
@@ -110,6 +111,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       deviceCredentials: new InMemoryDeviceCredentialBackend(),
       widgetServer: widgetServerCommand(),
       mcpToolRules: fixtureMcpToolRules,
+      snapshotSources: fixtureSnapshotSources,
       effectsToolsFetch: offlineFetch,
       effectsRunner: { command: process.execPath, args: [fileURLToPath(new URL('../../src/host/supervise.ts', import.meta.url)), EFFECTS_RUNNER_COMMAND] },
       onChanged: () => {},

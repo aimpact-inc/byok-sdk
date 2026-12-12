@@ -333,6 +333,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   const reportExtensions = context.reportExtensions(store);
   const reports = new ReportService({ store, extensions: reportExtensions, changed: () => service.changed() });
   const widgets = new WidgetService({
+    snapshotSources: context.snapshotSources,
     server: context.server, serverUrl: context.daemonConfig.serverUrl, conversation, store, changed: () => service.changed(),
     composeReport: (args, caller) => composeReport(args, caller, reportExtensions),
     patchReport: (args, caller) => patchReport(args, caller, reportExtensions),

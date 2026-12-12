@@ -1,0 +1,1 @@
+- **Fixed (desktop, #3147, #3148).** After repeated finance queries, a Bot can select a specific result in the same task without fetching again. Only registered data tools can back verified cards. Custom Hosts must declare their producers in `snapshotSources` (see `examples/desktop-bot-app/FORKING.md`). Card instructions now omit unsupported period counts in titles.

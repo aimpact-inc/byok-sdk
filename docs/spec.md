@@ -6684,6 +6684,16 @@ renderer draws the A2UI surfaces gen-ui projects for its catalogs.
   text, and a base widget's `code` and `asOf` draw as its caption. Verified
   figures belong to fin-ui snapshot components bound to data tool results.
   CI admits every widget and report fixture under the live item config.
+- **Finance bindings** ([#3147](https://github.com/aimpact-inc/byok-sdk/issues/3147)).
+  A direct data tool must match the Host's declared producer by frozen toolset ID,
+  server and tool. A unique observation uses the original reference. When several
+  calls match, `SNAPSHOT_REF_AMBIGUOUS` lists task-local IDs of eligible results in
+  request order. Retry `render_widget` with the chosen `snapshotRef.snapshotId`.
+  The Host checks the original reference and result again and discards the ID
+  before storage. A missing or invalid selection never chooses the latest result.
+  The desktop tool description steers titles away from unsupported period counts
+  ([#3148](https://github.com/aimpact-inc/byok-sdk/issues/3148)). The gen-ui number
+  check applies unchanged.
 - **Store.** `store.sqlite` is schema 18: each `widgets` and `reports` row
   holds a gen-ui item record (`HostItemRecord`), and a report row also holds
   its spec. A schema-17 store migrates once at open; every earlier schema is
