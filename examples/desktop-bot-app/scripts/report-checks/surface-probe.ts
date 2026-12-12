@@ -81,7 +81,8 @@ export class ProbeBot {
     const id = `w${++this.#widgetSeq}` as const;
     const admitted = admitWidget(args.value, snapshot.value)(id, undefined);
     if (!admitted.ok) throw new Error(`${call.tool}: ${JSON.stringify(admitted.failure)}`);
-    this.widgets.set(id, { turnId: this.#turn, folded: false, component: tool.component, record: admitted.value.record });
+    const { actions: _, ...source } = admitted.value;
+    this.widgets.set(id, { ...source, turnId: this.#turn, folded: false, component: tool.component });
     return id;
   }
 

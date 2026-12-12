@@ -626,10 +626,11 @@ export interface RunChecks {
   /**
    * Each later Turn: it found the earlier report without an id (`read_report` listing) and edited that report in place.
    * `route` says how it found the report: `listed`, `session_memory` (an id the prompt does not give, from its resumed
-   * engine session, with no listing) or `none`. Only `listed` passes.
+   * engine session, with no listing) or `none`. Only a listing that returned this id before its use can pass
+   * discovery. The ordinary follow-up is scored by `inPlace` independently of how the model found the id.
    */
   readonly idFreeDiscovery: readonly {
-    readonly turn: number; readonly pass: boolean; readonly route: 'listed' | 'session_memory' | 'none'; readonly firstWidgetCall?: string; readonly listed: boolean; readonly composeCalls: number;
+    readonly turn: number; readonly pass: boolean; readonly inPlace: boolean; readonly route: 'listed' | 'session_memory' | 'none'; readonly firstWidgetCall?: string; readonly listed: boolean; readonly composeCalls: number;
     readonly reportKey?: string; readonly revBefore?: number; readonly revAfter?: number; readonly newReports: number;
   }[];
   /** Each later Turn: the blocks its patches added are bound and ready. */
@@ -644,32 +645,55 @@ export interface RunChecks {
 
 const REPORT_ID_IN_PROMPT = /\br\d+\b/;
 
-export function discoveryChecks(scenario: Scenario, locale: Locale, turns: readonly TurnRecord[]): Pick<RunChecks, 'idFreeDiscovery' | 'bindingAdded'> {
+export function discoveryChecks(
+  scenario: Scenario, locale: Locale, turns: readonly TurnRecord[], freshSession = false,
+): Pick<RunChecks, 'idFreeDiscovery' | 'bindingAdded'> {
   const idFreeDiscovery: RunChecks['idFreeDiscovery'][number][] = [];
   const bindingAdded: RunChecks['bindingAdded'][number][] = [];
-  for (const [index, turn] of turns.entries()) {
-    if (index === 0) continue;
+  // A send refusal or an early stop cannot remove a scheduled follow-up from the denominator.
+  for (let index = 1; index < scenario.turns.length; index++) {
+    const turn = turns[index];
+    if (!turn) {
+      idFreeDiscovery.push({ turn: index + 1, pass: false, inPlace: false, route: 'none', listed: false, composeCalls: 0, newReports: 0 });
+      bindingAdded.push({ turn: index + 1, pass: false, added: [], ready: 0 });
+      continue;
+    }
     const earlier = new Map(turns.slice(0, index).flatMap(({ reports }) => reports.map(report => [report.key, report] as const)));
     const widgetCalls = turn.mcpCalls.filter(({ server }) => server === WIDGET_TOOLSET_ID);
     const first = widgetCalls[0];
-    const listed = widgetCalls.some(call => call.tool === READ_REPORT_TOOL && call.outcome === 'ok' && (call.input as { reportId?: unknown } | undefined)?.reportId === undefined);
     const edited = turn.reports.find(report => earlier.has(report.key));
-    const before = edited === undefined ? undefined : earlier.get(edited.key)!;
+    const before = edited === undefined ? undefined : earlier.get(edited.key);
     const newReports = turn.reports.filter(report => !earlier.has(report.key)).length;
-    const idFree = !REPORT_ID_IN_PROMPT.test(scenario.turns[index]![locale]);
-    const recalled = widgetCalls.some(call => (call.tool === READ_REPORT_TOOL || call.tool === PATCH_REPORT_TOOL)
-      && typeof (call.input as { reportId?: unknown } | undefined)?.reportId === 'string');
-    idFreeDiscovery.push({
-      turn: turn.turn,
-      pass: idFree && listed && turn.counts.composeReport.calls === 0 && newReports === 0 && edited !== undefined && edited.rev > before!.rev,
-      route: listed ? 'listed' : idFree && recalled ? 'session_memory' : 'none',
-      ...(first === undefined ? {} : { firstWidgetCall: `${first.tool} ${JSON.stringify(first.input ?? {})}` }),
-      listed, composeCalls: turn.counts.composeReport.calls, newReports,
-      ...(edited === undefined ? {} : { reportKey: edited.key, revBefore: before!.rev, revAfter: edited.rev }),
-    });
+    const idFree = !REPORT_ID_IN_PROMPT.test(scenario.turns[index]![locale]) && !REPORT_ID_IN_PROMPT.test(turn.prompt);
     const kept = new Set(before?.blocks.map(({ blockId }) => blockId) ?? []);
     const added = edited?.blocks.filter(({ blockId }) => !kept.has(blockId)) ?? [];
-    bindingAdded.push({ turn: turn.turn, pass: added.length > 0 && added.every(({ status }) => status === 'ready'), added: added.map(({ blockId }) => blockId), ready: added.filter(({ status }) => status === 'ready').length });
+    const ready = added.filter(({ status }) => status === 'ready').length;
+    const addedReady = ready > 0 && ready === added.length;
+    bindingAdded.push({ turn: turn.turn, pass: addedReady, added: added.map(({ blockId }) => blockId), ready });
+
+    const reportId = (call: McpCall) => (call.input as { reportId?: unknown } | undefined)?.reportId;
+    const isList = (call: McpCall) => call.tool === READ_REPORT_TOOL && call.outcome === 'ok' && reportId(call) === undefined;
+    const listed = widgetCalls.some(isList);
+    const firstUse = widgetCalls.findIndex(call => (call.tool === READ_REPORT_TOOL || call.tool === PATCH_REPORT_TOOL)
+      && edited !== undefined && reportId(call) === edited.key);
+    const found = firstUse > 0 && widgetCalls.slice(0, firstUse).some(call => {
+      const reports = (call.value as { reports?: unknown } | undefined)?.reports;
+      return isList(call) && Array.isArray(reports) && reports.some(report => report?.id === edited?.key);
+    });
+    const patched = edited !== undefined && widgetCalls.some(call => {
+      const result = call.value as { id?: unknown; rev?: unknown } | undefined;
+      return call.tool === PATCH_REPORT_TOOL && call.outcome === 'ok' && reportId(call) === edited.key
+        && result?.id === edited.key && result.rev === edited.rev;
+    });
+    const inPlace = turn.conclusion === 'replied' && turn.observationComplete && patched && addedReady
+      && turn.counts.composeReport.calls === 0 && newReports === 0 && before !== undefined && edited.rev > before.rev;
+    idFreeDiscovery.push({
+      turn: turn.turn, inPlace, pass: inPlace && idFree && found,
+      route: found ? 'listed' : !freshSession && idFree && firstUse >= 0 ? 'session_memory' : 'none',
+      ...(first === undefined ? {} : { firstWidgetCall: `${first.tool} ${JSON.stringify(first.input ?? {})}` }),
+      listed, composeCalls: turn.counts.composeReport.calls, newReports,
+      ...(edited && before ? { reportKey: edited.key, revBefore: before.rev, revAfter: edited.rev } : {}),
+    });
   }
   return { idFreeDiscovery, bindingAdded };
 }
@@ -763,7 +787,7 @@ export async function runScenario(options: ScenarioOptions): Promise<RunRecord> 
   const rawKeys = turns.flatMap(turn => turn.readReportRawKeys);
   const retries = options.reportReader === undefined ? undefined : await driveRetries(handlers, options.reportReader, botId, threadId);
   const checks: RunChecks = {
-    ...discoveryChecks(scenario, locale, turns),
+    ...discoveryChecks(scenario, locale, turns, options.freshSession),
     readReportRawValues: { pass: rawKeys.length === 0, keys: rawKeys },
     citedTexts: { texts: cited.length, resolved: cited.filter(citedTextResolved).length },
     ...(retries === undefined ? {} : {
@@ -835,6 +859,8 @@ export interface S3Summary extends S3Measures {
   readonly firstCallAdmitted: { readonly turns: number; readonly admitted: number };
   /** Figure refusals by code: how many, and how many the next attempt at the same surface fixed (accepted). */
   readonly figureRefusals: Readonly<Record<string, { readonly count: number; readonly nextAccepted: number; readonly noNextCall: number }>>;
+  readonly resumedEdit: { readonly turns: number; readonly pass: number };
+  readonly freshDiscovery: { readonly turns: number; readonly pass: number };
   readonly idFreeDiscovery: { readonly turns: number; readonly pass: number; readonly sessionMemory: number };
   readonly bindingAdded: { readonly turns: number; readonly pass: number };
   readonly readReportRawValues: { readonly runs: number; readonly pass: number };
@@ -870,7 +896,9 @@ function s3Summary(runs: readonly RunRecord[]): S3Summary {
     if (refusal.next === 'ok') entry.nextAccepted += 1;
     if (refusal.next === 'none') entry.noNextCall += 1;
   }
-  const discovery = runs.flatMap(run => run.checks.idFreeDiscovery);
+  const resumed = runs.flatMap(run => run.freshSession ? [] : run.checks.idFreeDiscovery);
+  const fresh = runs.flatMap(run => run.freshSession ? run.checks.idFreeDiscovery : []);
+  const discovery = [...resumed, ...fresh];
   const added = runs.flatMap(run => run.checks.bindingAdded);
   const retried = runs.flatMap(run => run.checks.retry === undefined ? [] : [run.checks.retry]);
   const bytes = turns.flatMap(turn => turn.reports.flatMap(({ bridgeBytes }) => bridgeBytes === undefined ? [] : [bridgeBytes]));
@@ -878,6 +906,8 @@ function s3Summary(runs: readonly RunRecord[]): S3Summary {
     ...s3Measures(turns), byLocale,
     firstCallAdmitted: { turns: firsts.length, admitted: firsts.filter(({ outcome }) => outcome === 'ok').length },
     figureRefusals: figures,
+    resumedEdit: { turns: resumed.length, pass: resumed.filter(check => check.inPlace).length },
+    freshDiscovery: { turns: fresh.length, pass: fresh.filter(check => check.pass).length },
     idFreeDiscovery: { turns: discovery.length, pass: discovery.filter(({ pass }) => pass).length, sessionMemory: discovery.filter(({ route }) => route === 'session_memory').length },
     bindingAdded: { turns: added.length, pass: added.filter(({ pass }) => pass).length },
     readReportRawValues: { runs: runs.length, pass: runs.filter(run => run.checks.readReportRawValues.pass).length },

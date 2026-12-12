@@ -174,3 +174,20 @@ node scripts/report-checks/run.mjs --engine claude --execute --out <dir> --fresh
 ```
 
 The records are local, under `_ops/report-checks/s3/` (git-ignored).
+
+## 8. Replay of the dashboard checks after the S3 decision
+
+The [S3 decision](https://github.com/aimpact-inc/byok-sdk/issues/2968#issuecomment-7646782568) distinguishes an ordinary follow-up from discovery after a fresh start. The harness now reports both. The original discovery count stays available. Replaying the 36 existing dashboard records through the revised scoring code gave these results.
+
+| Host tree | Engine | Resumed edits | Fresh discovery |
+| --- | --- | ---: | ---: |
+| 27c92e6fa | Claude | 1/4 | 4/4 |
+| 27c92e6fa | Codex | 0/4 | 3/4 |
+| 27c92e6fa | Pi | 4/4 | 4/4 |
+| ac4e0b349 | Claude | 2/2 | 2/2 |
+| ac4e0b349 | Codex | 0/2 | 2/2 |
+| ac4e0b349 | Pi | 2/2 | 2/2 |
+
+Both measures require a completed reply, a complete observation, a successful patch on the original report at the resulting higher revision, no composition or new report, and new bindings that are all ready. A missing follow-up counts as a failure. Fresh discovery also requires an ID-free prompt and a successful listing containing the target before the first read or patch naming it. The three direct edits from session memory count only as edits. The original discovery verdicts are unchanged across all 36 records.
+
+These are historical results. The conditional check after #3144 and the model comparisons for #3147 and #3148 still require new runs on the corresponding builds.

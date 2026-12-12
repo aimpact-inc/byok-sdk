@@ -17,7 +17,7 @@ import { admitWidget } from '../../src/host/widgets/service.ts';
 import { callFixtureTool, FIXTURE_CODES, FIXTURE_DATASET, FIXTURE_TOOLS, FIXTURE_TOOLSET_ID, SNAPSHOT_POINTER } from './fixture-data.ts';
 import {
   attachFixtureToolset, countPatchReportCalls, countReadReportCalls, ERROR_TEXT_MAX, figureRefusals, fixtureMcpToolRules, mcpCalls, preflight, rawValueKeys,
-  runScenario, runTurn, SCENARIOS, summarizeRuns, widgetServerCommand, type Handlers, type McpCall, type ObservationSource, type RunRecord,
+  discoveryChecks, runScenario, runTurn, SCENARIOS, summarizeRuns, widgetServerCommand, type Handlers, type McpCall, type ObservationSource, type RunRecord,
 } from './harness.ts';
 import { DESKTOP_VALUES, measureBridgeBytes, runDeterministicCases } from './surface-probe.ts';
 import { measureToolsList, TOOL_ENTRY_BUDGET_BYTES } from './tools-list.ts';
@@ -33,6 +33,60 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.restoreAllMocks();
   await rm(root.dir, { recursive: true, force: true });
+});
+
+describe('S3 dashboard follow-ups', () => {
+  const scenario = SCENARIOS.find(({ id }) => id === 'dashboard-extension')!;
+  const list: McpCall = { server: WIDGET_TOOLSET_ID, tool: READ_REPORT_TOOL, input: {}, outcome: 'ok', value: { reports: [{ id: 'r1' }] } };
+  const patch: McpCall = { server: WIDGET_TOOLSET_ID, tool: PATCH_REPORT_TOOL, input: { reportId: 'r1' }, outcome: 'ok', value: { id: 'r1', rev: 2 } };
+  const turn = (n: number, calls: McpCall[], status = 'ready'): RunRecord['turns'][number] => ({
+    turn: n, prompt: scenario.turns[n - 1]!.en, turnId: 't' + n, taskIds: ['k'], elapsedMs: 1, conclusion: 'replied',
+    observationComplete: true, mcpCalls: calls, refusals: [], figureRefusals: [], readReportRawKeys: [], widgets: [],
+    counts: { dataCalls: 0, renderWidget: { calls: 0, accepted: 0, refused: 0 }, composeReport: { calls: 0, accepted: 0, refused: 0 },
+      patchReport: countPatchReportCalls(calls), readReport: countReadReportCalls(calls) },
+    reports: [{ key: 'r1', rev: n, title: 'Dashboard', blockCount: n, readyBlockCount: n, degradedBlockCount: 0,
+      blocks: [{ blockId: 'summary', kind: 'MetricCompare', status: 'ready' }, ...(n === 2 ? [{ blockId: 'price', kind: 'PriceChart', status }] : [])],
+      componentTypes: {}, narrativeChars: 0 }],
+  });
+  const first = turn(1, []);
+  const check = (...turns: RunRecord['turns']) => discoveryChecks(scenario, 'en', turns).idFreeDiscovery[0];
+
+  it('scores direct edits separately and requires the listing to identify the report before use', () => {
+    expect(check(first, turn(2, [patch]))).toMatchObject({ inPlace: true, pass: false, route: 'session_memory' });
+    expect(check(first, turn(2, [list, patch]))).toMatchObject({ inPlace: true, pass: true, route: 'listed' });
+    expect(check(first, turn(2, [patch, list]))).toMatchObject({ inPlace: true, pass: false });
+    expect(check(first, turn(2, [{ ...list, value: { reports: [{ id: 'r2' }] } }, patch]))).toMatchObject({ inPlace: true, pass: false });
+  });
+
+  it('keeps resumed edits out of the fresh discovery denominator and checks the actual prompt', () => {
+    const run = (freshSession: boolean, second: RunRecord['turns'][number]): RunRecord => ({
+      format: 'byok-report-check/v1', dataset: FIXTURE_DATASET, engine: { id: 'pi' }, labels: {},
+      scenario: { id: scenario.id, revision: 3 }, locale: 'en', botId: 'b', startedAt: '', elapsedMs: 1,
+      ...(freshSession ? { freshSession: true } : {}), turns: [first, second],
+      checks: { ...discoveryChecks(scenario, 'en', [first, second], freshSession),
+        readReportRawValues: { pass: true, keys: [] }, citedTexts: { texts: 0, resolved: 0 } },
+    });
+    const direct = turn(2, [patch]);
+    const listed = turn(2, [list, patch]);
+    const runs = [run(false, direct), run(true, direct), run(true, listed), run(true, { ...listed, prompt: 'Edit r1' })];
+    expect(summarizeRuns('pi', runs).s3).toMatchObject({
+      resumedEdit: { turns: 1, pass: 1 }, freshDiscovery: { turns: 3, pass: 1 },
+      idFreeDiscovery: { turns: 4, pass: 1, sessionMemory: 1 },
+    });
+  });
+
+  it('counts missing or refused follow-ups, missing original, unrelated patch and unavailable new blocks as failures', () => {
+    const second = turn(2, [list, patch]);
+    const failed = { inPlace: false, pass: false };
+    expect(check(first)).toMatchObject(failed);
+    expect(check(first, { ...second, conclusion: 'send_refused' })).toMatchObject(failed);
+    expect(check({ ...first, reports: [] }, second)).toMatchObject(failed);
+    expect(check(first, turn(2, [list, { ...patch, input: { reportId: 'r2' } }]))).toMatchObject(failed);
+    expect(check(first, turn(2, [list, { ...patch, value: { id: 'r1', rev: 1 } }]))).toMatchObject(failed);
+    expect(check(first, turn(2, [list, patch], 'failed'))).toMatchObject(failed);
+    expect(check(first, { ...second, observationComplete: false })).toMatchObject(failed);
+    expect(check(first, { ...second, counts: { ...second.counts, composeReport: { calls: 1, accepted: 1, refused: 0 } } })).toMatchObject(failed);
+  });
 });
 
 describe('tools/list of the widget toolset', () => {

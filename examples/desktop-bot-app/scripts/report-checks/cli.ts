@@ -177,7 +177,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       });
       runs.push(run);
       const { idFreeDiscovery, bindingAdded, readReportRawValues, citedTexts, retry } = run.checks;
-      log(`  Checks: discovery ${idFreeDiscovery.map(({ pass, route }) => `${pass} (${route})`).join('/') || '-'}, binding added ${bindingAdded.map(({ pass }) => pass).join('/') || '-'}, read_report raw values ${readReportRawValues.pass ? 'none' : readReportRawValues.keys.join(' ')}, cited ${citedTexts.resolved}/${citedTexts.texts}, retry ${retry === undefined ? '-' : `${retry.pass} (${retry.attempts.length})`}`);
+      log(`  Checks: ${run.freshSession ? 'fresh discovery' : 'resumed edit'} ${idFreeDiscovery.map(({ pass, inPlace, route }) => `${run.freshSession ? pass : inPlace} (${route})`).join('/') || '-'}, binding added ${bindingAdded.map(({ pass }) => pass).join('/') || '-'}, read_report raw values ${readReportRawValues.pass ? 'none' : readReportRawValues.keys.join(' ')}, cited ${citedTexts.resolved}/${citedTexts.texts}, retry ${retry === undefined ? '-' : `${retry.pass} (${retry.attempts.length})`}`);
       await writeFile(path.join(options.out, `${options.engine}-${scenario.id}-${locale}${options.freshSession ? '-fresh-session' : ''}.json`), `${JSON.stringify(run, null, 2)}\n`);
       const first = run.turns[0];
       if (first !== undefined && first.mcpCalls.length === 0 && first.conclusion !== 'replied') {
