@@ -743,6 +743,8 @@ it('arms the idle auto-close timer when a view or a reopen makes a thread idle, 
   now += 7 * DAY + 1;
   await vi.advanceTimersByTimeAsync(60_000);
   await vi.waitFor(() => expect(bot!.snapshot().threads[threadId]?.state).toBe('closed'));
+  // Nothing else is armed, so only the reopen can arm the timer that closes the thread again.
+  expect(vi.getTimerCount()).toBe(0);
   await bot.reopenThread(threadId);
   now += 7 * DAY + 1;
   await vi.advanceTimersByTimeAsync(60_000);

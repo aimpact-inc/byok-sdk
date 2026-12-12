@@ -6,7 +6,9 @@ import { admitUserInput, COALESCE_DEFAULTS, type BotFacts, type InputFields } fr
 import type { AutonomyGate } from './autonomy';
 import { outcomeSchema, type ContextState } from './schema';
 import { applyBotForward, applyBotReact, applyMessageThread, applyOpenThread, applyResolveThread, applyRetargetThread, applyRetitleThread,
-  closeThread, markThreadViewed, openOwnerThread, ownerForward, reopenThread, type ThreadActionState } from './thread-actions';
+  closeThread, markThreadViewed, openOwnerThread, ownerForward, readyThreadCleanups, recordThreadSession, reopenThread, settleThreadCleanups,
+  type ThreadActionState } from './thread-actions';
+import { retryDeclinedResume } from './terminal-facts';
 import { addMainThread, addThread, BOT_ACTIVE_THREADS_MAX, cutTitle, forwardRefs, mainThreadId, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs,
   reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, ThreadError, threadMessageTurnId, threadOverview, threadStatus,
   type ThreadFacts, type ThreadStatus } from './threads';
@@ -214,6 +216,32 @@ it('D7 / #3144: a resolve_thread item from a model Turn is refused, and a reopen
   closeThread(state, tA, 10, { intent: () => undefined, submitted: () => false }, () => {}, false);
   expect(state.threads[tA]).not.toHaveProperty('reopened');
   expect(Object.keys(state.threadCleanups!)).toHaveLength(2);
+});
+
+it('D7 / #3144: a close waits on a Turn whose intent concluded before K8 synced it, so its session goes to the cleanup', () => {
+  const { state } = setup();
+  const tA = openOwnerThread(state, 'main', { requestId: 'a', title: 'A' }, 1);
+  const turn = addTurn(state, { id: 'ta', root: 'ta', source: 'user', request: 'Do A', botId: 'main', threadId: tA, hop: 0, authority: 'owner' });
+  // K4 concluded the intent (from a server event or its own timer) and K8 has not synced the Turn.
+  closeThread(state, tA, 10, { intent: id => id === turn.id ? { taskId: 'task-a', conclusion: 'succeeded' } : undefined, submitted: () => true }, () => {}, false);
+  const session = { provider: 'fast', runtimeId: 'claude', profileRevision: '1', sessionRef: 's-late' };
+  recordThreadSession(state, turn, session);
+  turn.status = 'succeeded'; turn.conclusion = 'succeeded';
+  settleThreadCleanups(state, 20, () => {});
+  expect(readyThreadCleanups(state)).toEqual([expect.objectContaining({ threadId: tA, session })]);
+  expect(state.threads[tA]).not.toHaveProperty('session');
+});
+
+it('D7 / #3144: a declined resume that a close waits on does not retry after a reopen', () => {
+  const { state } = setup();
+  const tA = openOwnerThread(state, 'main', { requestId: 'a', title: 'A' }, 1);
+  const turn = addTurn(state, { id: 'ta', root: 'ta', source: 'user', request: 'Do A', botId: 'main', threadId: tA, hop: 0, authority: 'owner' });
+  closeThread(state, tA, 10, { intent: () => ({ taskId: 'task-a' }), submitted: () => true }, () => {}, false);
+  reopenThread(state, tA, 20);
+  const decline = { type: 'task.decline', task_id: 'task-a', payload: { code: 'reader_session_unavailable', retryable: false } } as const;
+  expect(retryDeclinedResume(state as never, turn, 'declined', 'resume', decline as never)).toBe(false);
+  expect(turn.sessionReset).toBeUndefined();
+  expect(state.threads[tA]!.reopened).toBe(true);
 });
 
 it('ADR-0082: stateThreadFacts exposes questionFacts (with answeredAt) and cardFacts (with decidedAt)', () => {
