@@ -830,11 +830,11 @@ tokens, and reduced motion.
 
 Written before the phase 1 page code (`ShellSidebar.tsx`, `BoardScreen.tsx`, `ConversationScreen.tsx`,
 `ThreadCard.tsx`, `ThreadList.tsx`, `Inspector.tsx`, `store.ts`). It replaces the inspector tabs and the centre header
-of §16 and moved §17's Activity tab under Profile (retired 2026-12-06, §17). The design reference is the "改版 v2" board (V2-Main). Board >
-Bot > Thread: a Bot is a channel, a thread is one piece of its work. In phase 1 a Bot's threads are its `main` thread
-(the conversation it always had) and one thread per cross-Bot delegation it received (ADR-057 D5); a self-delegation
-is a continuation of the thread it runs in, never a thread. Groups are boards of topics (§38). §24 (#2712) makes a Bot's threads K8's `Thread` records: owner threads, threads a Bot opened, routine
-threads, and the owner writing into any open thread.
+of §16 and moved §17's Activity tab under Profile (retired 2026-12-06, §17). The design reference is the "改版 v2" board (V2-Main).
+
+A Bot's main conversation (`main`) coordinates its work. Each task is a thread of that same Bot (§24, §42).
+An executor can continue work in place with `continue_thread` (ADR-0083). For work across Bots the owner can
+forward a message (§24) or post to a group's topic board (BBS, §38). Each called Bot uses its own `main` and tasks.
 
 - **Status is the Host's.** `board.view` returns every thread with its status and a structured reason, already
   grouped in the order Needs you → Working → Ready for review → Waiting → Idle → Resolved
@@ -895,15 +895,14 @@ threads, and the owner writing into any open thread.
     review) and **Library** (`library-big`), `mod+alt+1..2`: icon only, as a browser's pinned tabs, their names in a
     tooltip and their labels. They never close.
   - **A thread in the panel** (owner 2026-12-08, the Claude app's Projects Threads panel: "子线程可以在右侧panel展示，用Back回退到线程主面板，这样可以两侧一起看"):
-    opening a thread (a Threads row, a thread card, the activity pill, a sent `@` message's Open, Forward, New thread,
-    Previous / Next Thread, a report's Open thread) shows it in the Threads tab, in its list's place, one thread at a
-    time; it has no tab of its own. `ThreadChat.tsx`'s `ThreadPane` draws a head of two lines (‹ Back, labelled "Back
-    to threads", then the title with Rename and Close / Reopen; under it the status glyph, status line and progress),
-    the facts and Opened from (§24), then the thread's own transcript and composer, so the owner writes to that thread
-    directly while the centre stays on `main` and both read side by side. A delegation thread shows one muted line
-    naming the Bot that delegated it above its composer. The thread is read with `board.view` for it when it shows and
-    on every reload of the centre's read. ‹ Back shows the list again (the thread runs on) and its documents leave;
-    the pinned Threads tab keeps the thread shown. A thread the Bot no longer lists says so under ‹ Back.
+    a task row, task reference, activity pill or **Open task** opens a task in place of the list in the Tasks
+    tab. New Task, Previous / Next Task, Forward to a task and Open after sending with `@` use that same panel.
+    The panel shows one task at a time. The centre keeps the main conversation, overview or group
+    topic in view. The owner can read the task transcript and write directly in its composer. `ThreadChat.tsx` shows
+    ‹ Back ("Back to tasks"), title, Rename, Close / Reopen, status and progress. A task with a parent shows
+    "Opened from" and a link to that parent. The Host supplies the task through `board.view` when it opens and on
+    each reload. ‹ Back returns to the list while the task keeps running. If the Bot no longer lists the task,
+    the panel says so under ‹ Back.
   - **Closable tabs**, after them: one per opened document (a widget's detail panel, §12, or a report's full view,
     §22), in the order opened, with its kind's icon (`file-text` report, `layout-dashboard` widget) and its tile's
     title (§29); then **Preview** (`eye`, `mod+alt+3`, Show in Preview) once opened. Opening a document that has a tab
@@ -986,20 +985,22 @@ threads, and the owner writing into any open thread.
 
 ## 24. Bot threads — owner threads, close and reopen, forward, queue and review (#2712, ADR-057 phase 2)
 
-Written with the phase 2 page code (`NewThread.tsx`, `ConversationScreen.tsx`, `Transcript.tsx`, `copy.ts`,
-`store.ts`). A Bot's threads are K8's `Thread` records (ADR-057 D1): its `main`, threads the owner opens, threads the Bot
-opens with `open_thread`, routine threads and delegation threads. The Host keeps every transcript row, widget and
-report under its thread; the renderer never parses a thread id.
+K8 stores each thread as a `Thread` with origin `main`, `owner`, `bot`, `routine` or `watch` (ADR-0057).
+A Bot's `main` opens its own tasks with `open_thread`. The Host associates each transcript row, widget and
+report with its thread. The renderer treats thread IDs as opaque.
 
-- **Status and reason are K8's** (`threadStatus`, D6, D11). Reasons in words: a question ("Asks: …"), a confirmation
-  card, blocked ("Can't run: …"), queued ("After “title”, n ahead"; "After dreaming, n ahead"; "Queued, n ahead"), a
-  batch still collecting, delegations ("Waiting on Bot", "and n more"), a routine's next run, a watch's last check.
-  Without a reason the model's status note shows. Pending tool approvals of the thread's running work follow as a fact
-  ("2 approvals pending"); they are never a status.
+- **Continuing a task.** An executor's `continue_thread` starts another Turn in the same open thread under the
+  same root and budget (ADR-0083). The task keeps its row and transcript. The continuation request has no separate
+  prompt row. The coordinator and watch hits cannot request a continuation.
+- **Status and reason (ADR-0057 D9).** `src/features/threads/copy.ts` displays the reason supplied by K8. Examples include
+  “Collecting your messages”, “After memory tidying, n ahead”, “Waiting for you to allow a tool” and
+  “Waiting: this computer is busy with other work”. A routine can show its next run and a watch its last or next
+  check. Without a structured reason the model's status note shows. The pending approval count is a separate fact.
+  Only a truncated list shows a count of additional tasks at the end of its status group.
 - **Ready for review** ends when the owner sees the thread: the centre (`main`) and the right panel's thread mark it viewed
   (`thread.markViewed`) once for each Turn end that made it ready; a failed mark is tried again on the next view.
-- **New thread**: the conversation header's `ghost` icon button (`square-pen`, "New thread", before the More menu)
-  and New Thread… open a `Dialog` with a title `Input` (1 to 80 characters, K8's limit), focused, and Cancel / Create.
+- **New task.** The conversation header's `ghost` icon button (`square-pen`, "New task", before the More menu)
+  and New Task… open a `Dialog` with a title `Input` (1 to 80 characters, K8's limit), focused, and Cancel / Create.
   Create opens the thread (`thread.open`, keyed by a
   request id kept until the Host answers, so a retry opens no second thread), shows it, and starts no Turn. A refusal
   (the Bot's open-thread limit, an empty title) shows in words below as `role="alert"`, keeping the title open.
@@ -1009,29 +1010,30 @@ report under its thread; the renderer never parses a thread id.
   Nothing the close disposed of comes back. An input K8 refused at a later recovery shows "Not delivered: reason" under
   its bubble.
 - **Thread row**: `ghost` `sm` Close on an open thread, Reopen on a closed one; Close disposes of the thread's open
-  work (D4a): its queued Turns and unanswered questions end, and a question card then says "The thread closed before an
-  answer." A thread a Bot opened names its parent under the row ("Opened from" and a `link` button that opens it).
-  `main` has no row and no Close; a routine's thread refuses Close while its routine runs, in words.
+  work (ADR-0057 D7). Its queued Turns and unanswered questions end, and a question card then says "The task closed
+  before an answer." A thread a Bot opened names its parent under the row ("Opened from" and a `link` button that opens it).
+  `main` stays open. A running routine or an active watch can prevent a task from closing. The app explains why.
 - **Clear context** (More menu) clears the Bot's `main`, the centre's conversation. **Stop** (Escape, the composer's
   Stop) stops the oldest open Turn of the thread whose message field last had the focus (`main` by default).
 - **Message actions** (owner 2026-12-11): a row of muted `icon-sm` ghost buttons under every input (right-aligned) and
   reply: **Copy** (`copy`, "Copy message") puts the message on the clipboard as plain text (the bubble menu's Copy) and
   turns into a `check` while the system confirms it took it, then Forward when the message can go elsewhere.
-- **Forward** (D4b): an input K8 took and every reply carry a `sm` icon button (`external`) opening a `DropdownMenu` of the
-  thread's forward targets: the Bot's other open threads, then other Bots' `main` (Bot name first). Choosing one
-  forwards the message and opens the target thread (in the right panel). A failure shows once above the transcript as `role="alert"`.
-- **Prompts**: a Turn's request that no owner input of the thread wrote shows as a quoted block (`border-l-2`, muted
-  label, Markdown body): a forwarded message ("Forwarded from “title”, written by you" and its note), another Bot's
-  request, a routine run or a watch hit.
-- **Between threads** (owner 2026-12-08: "线程之间的会话，最好默认收起，用户点击再展开，不然会混乱"): what one thread
-  says to another starts folded to one line under the same `border-l-2`: a `chevron-right` that turns as it opens,
-  who said it in `text-xs font-medium`, then its first words, muted, cut with an ellipsis. The line is one button
-  (`conv-row-<key>-toggle`, `expanded`); a press opens the whole text below it and keeps it open while the app runs.
-  The Bot's opening request reads "The Bot opened this thread with", a message from `main` "Message from the Bot", and
-  threads' reports to `main` "“title” reported · <status>" (or "n threads reported" and their titles). The Host reads a
-  report's framed request back into title, status and summary (`src/host/threads/report.ts`), so K8's frame lines and
-  JSON never show; opened, each report shows its status glyph, title and status, Open thread (opens it in the right
-  panel) and its summary as Markdown.
+- **Forward (ADR-0057 D7).** For a message the owner can forward, the `DropdownMenu` offers the Bot's other
+  open tasks first, then each other listed Bot's `main`. Choosing a target forwards the message and opens its
+  destination. A failure shows once above the transcript as `role="alert"`.
+- **Group topics (BBS, §38).** When a Bot names another Bot with `@Name` in a topic reply, the Host forwards the
+  reply to the named Bot's `main` with Bot authority and the topic context as a note. The two-call limit counts
+  recipients across all Bot replies to the latest owner post. Each Bot coordinates its own tasks.
+- **Quoted prompts.** `../src/host/conversation/service.ts` supplies the prompt origin to `Transcript.tsx`.
+  A `forward` quotes the message, credits its author (the owner or a Bot) and names the source conversation when
+  available. The sender's optional note follows separately. The `routine` and `watch` prompts read “Routine run”
+  and “Watch hit”. These quoted blocks use a muted label, `border-l-2` and a Markdown body.
+- **Between threads** (owner 2026-12-08, "线程之间的会话，最好默认收起，用户点击再展开，不然会混乱").
+  The opening request (`thread_open`, “The Bot opened this task with”) and later messages from `main`
+  (`thread_message`, “Message from the Bot”) start folded to one line with a muted preview. Pressing the line
+  (`conv-row-<key>-toggle`, `expanded`) turns the chevron and reveals the full text. For a `thread_report` the Host
+  extracts the title, status and summary of each task. The collapsed label shows the title for one task or “n tasks”
+  for several. Expand it to read the summaries and use **Open task** to see the work in the right panel (§42).
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
