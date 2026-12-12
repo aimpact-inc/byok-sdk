@@ -393,6 +393,7 @@ export function resolveTurnExecution(state: CollaborationState, turn: Turn, mode
   if (main || !thread || turn.sealedRoutine) return { execution, provider: key, account };
   const prior = thread.session;
   const sessionReset = turn.sessionReset === 'resume_failed' ? 'resume_failed'
+    : thread.reopened ? 'reopen'
     : !prior ? undefined : prior.provider !== key ? 'retarget'
     : prior.runtimeId !== runtimeIdOf(model) ? 'runtime_changed'
     : (prior.account ?? null) !== account ? 'account_changed'

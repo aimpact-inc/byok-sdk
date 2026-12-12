@@ -1003,9 +1003,11 @@ report under its thread; the renderer never parses a thread id.
   Create opens the thread (`thread.open`, keyed by a
   request id kept until the Host answers, so a retry opens no second thread), shows it, and starts no Turn. A refusal
   (the Bot's open-thread limit, an empty title) shows in words below as `role="alert"`, keeping the title open.
-- **Composer**: every open thread takes the owner's input, `main` included. A closed thread shows, in place of the
-  composer, one muted line ("This thread is closed, and the work open in it was stopped. Reopen it to write here.") and
-  an `outline` `sm` Reopen. An input K8 refused at a later recovery shows "Not delivered: reason" under its bubble.
+- **Composer**: every thread takes the owner's input, `main` included. A closed thread shows one muted line above the
+  composer ("Closed. Sending a message reopens it.") and an `outline` `sm` Reopen. The owner's message to a closed thread
+  reopens it and then sends (`thread.reopen`, then `thread.send`, ADR-057 D7); a retry finds it open and only sends.
+  Nothing the close disposed of comes back. An input K8 refused at a later recovery shows "Not delivered: reason" under
+  its bubble.
 - **Thread row**: `ghost` `sm` Close on an open thread, Reopen on a closed one; Close disposes of the thread's open
   work (D4a): its queued Turns and unanswered questions end, and a question card then says "The thread closed before an
   answer." A thread a Bot opened names its parent under the row ("Opened from" and a `link` button that opens it).
@@ -1034,7 +1036,7 @@ report under its thread; the renderer never parses a thread id.
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
 | New thread dialog opens / closes | `Dialog` of §12's overlay rules; the title field takes the focus | Identical |
-| Close / Reopen | `Button` `ghost` `sm` with its spinner while the command runs; the composer and the closed line swap at once on the next view | `motion-reduce:` press scale `1.0`; identical swap |
+| Close / Reopen | `Button` `ghost` `sm` with its spinner while the command runs; the closed line shows or goes at once on the next view | `motion-reduce:` press scale `1.0`; identical swap |
 | Forward menu | `DropdownMenu` popover of §12's overlay rules; the target thread swaps in at once | Identical |
 | Ready for review clears on view | The status words and glyph swap in place on the next view | Identical |
 
@@ -1475,9 +1477,7 @@ replaces the Rooms group chat (archived at tag `archive/rooms`).
 - **Decision cards (ADR-0082)**: a choice shows a lock and "Can't undo" (warning) or a history icon and "Can undo";
   one that expires shows a clock with the time left, and its default option carries the clock too. Answered on
   expiry: a clock before "Answered: …". A question that can't be undone is marked like such a card in §30 and stays
-  out of "handle as suggested". A thread done with evidence shows a green badge-check and its items as chips (icon
-  per kind, the note or the reference; a web link opens) under its head, and a badge-check with the count on its
-  receipt row.
+  out of "handle as suggested".
 - **Standing rules (ADR-0084)**: a confirmation card adds **Always confirm** beside Confirm (not for a new Bot or a
   rule proposal), and a step approval adds **Always allow**. A Bot's rule proposal is a card with a shield, the action
   and the Bot's reason. Settings › What Bots can do › **Always approved** lists each rule (action, the Bot or "Every

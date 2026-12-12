@@ -659,6 +659,113 @@ it('resumes an unchanged reader with only incremental thread history', async () 
   expect(bot.snapshot().turns[next]?.sessionReset).toBeUndefined();
 });
 
+it('starts the first offer after a reopen fresh, once, with sessionReset reopen and the thread digest (#3144)', async () => {
+  bot = openBot({});
+  const { threadId, turnId } = await threadInput(bot, 'main', 'reopen-fresh');
+  const first = bot.core.intent(turnId)!.taskId;
+  botDocument = id => id === first ? {} : undefined;
+  await bot.drain();
+  await bot.closeThread(threadId);
+  await bot.reopenThread(threadId);
+  const next = await bot.input('reopened', 'Continue', { threadId });
+  const fresh = bot.core.intent(next)!;
+  expect(fresh.execution.payload.session).toEqual({ mode: 'fresh' });
+  expect(bot.snapshot().turns[next]?.sessionReset).toBe('reopen');
+  expect(offerContext(fresh.execution.payload.instruction!).threadDigest).toMatchObject({ conclusions: [{ turnId, conclusion: 'succeeded' }] });
+  botDocument = id => id === fresh.taskId ? {} : undefined;
+  await bot.drain();
+  const later = await bot.input('later', 'And then', { threadId });
+  expect(bot.core.intent(later)!.execution.payload.session).toEqual({ mode: 'resume', sessionRef: `session-${fresh.taskId}` });
+  expect(bot.snapshot().turns[later]?.sessionReset).toBeUndefined();
+});
+
+it('counts the idle clock from the first view and from a reopen, so a sync before the send does not close again (#3144)', async () => {
+  const DAY = 86_400_000;
+  let now = Date.now();
+  bot = openBot({}, { now: () => now, dreaming: false });
+  const { threadId, turnId } = await threadInput(bot, 'main', 'idle-clock');
+  const taskId = bot.core.intent(turnId)!.taskId;
+  botDocument = id => id === taskId ? {} : undefined;
+  await bot.drain();
+  now += 8 * DAY;
+  await bot.drain();
+  expect(bot.threadStatus(threadId).status).toBe('ready_for_review');
+  await bot.markThreadViewed(threadId);
+  await bot.drain();
+  expect(bot.threadStatus(threadId).status).toBe('idle');
+  // A repeated view does not restart the clock: seven days after the first view, the thread closes.
+  now += 6 * DAY;
+  await bot.markThreadViewed(threadId);
+  now += DAY;
+  await bot.drain();
+  expect(bot.snapshot().threads[threadId]?.state).toBe('closed');
+  now += DAY;
+  await bot.reopenThread(threadId);
+  await bot.drain();
+  await bot.reopenThread(threadId);
+  await bot.drain();
+  expect(bot.snapshot().threads[threadId]?.state).toBe('open');
+  const next = await bot.input('after-reopen', 'Follow-up', { threadId });
+  expect(await bot.input('after-reopen', 'Follow-up', { threadId })).toBe(next);
+  expect(bot.snapshot().threads[threadId]?.state).toBe('open');
+});
+
+it('gives the session of a Turn that ends after its close to that close only, so the reopened thread starts fresh (#3144)', async () => {
+  bot = openBot({});
+  const { threadId, turnId: running } = await threadInput(bot, 'main', 'late-terminal');
+  const late = bot.core.intent(running)!.taskId;
+  await bot.closeThread(threadId);
+  await bot.reopenThread(threadId);
+  const next = await bot.input('after-reopen', 'Start again', { threadId });
+  botDocument = id => id === late ? {} : undefined;
+  await bot.drain();
+  await bot.drain();
+  expect(bot.snapshot().turns[running]?.conclusion).toBe('succeeded');
+  expect(bot.snapshot().threads[threadId]?.session).toBeUndefined();
+  expect(bot.readyThreadCleanups()).toEqual([expect.objectContaining({ threadId, session: expect.objectContaining({ sessionRef: `session-${late}` }) })]);
+  expect(bot.core.intent(next)!.execution.payload.session).toEqual({ mode: 'fresh' });
+});
+
+it('keeps the last Turns of a closed thread through retention, so its reopened fresh offer still gets the digest (#3144)', async () => {
+  let now = Date.now();
+  bot = openBot({}, { now: () => now, dreaming: false, contextTurnLimit: 1, handoff: { recentBytes: 200, earlyBytes: 0, totalBytes: 1024 } });
+  botDocument = () => ({});
+  const { threadId, turnId } = await threadInput(bot, 'main', 'retained');
+  await bot.drain();
+  now += 5_000;
+  await bot.drain();
+  await bot.input('main-later', 'Unrelated', { threadId: bot.mainThreadId() });
+  await bot.drain();
+  await bot.closeThread(threadId);
+  const root = bot.snapshot().turns[turnId]!.root;
+  await expect(bot.retain({ acknowledgedRoots: [root], now, retentionMs: MIN_TOMBSTONE_RETENTION_MS }))
+    .rejects.toThrow('The root is in the ContextPack window of its Bot');
+  await bot.reopenThread(threadId);
+  const next = await bot.input('reopened', 'Continue', { threadId });
+  expect(offerContext(bot.core.intent(next)!.execution.payload.instruction!).threadDigest)
+    .toMatchObject({ conclusions: [{ turnId, conclusion: 'succeeded' }] });
+});
+
+it('reports each finished executor Turn to main once, and main consumes each report (ADR-057 D6)', async () => {
+  let now = Date.now();
+  bot = openBot({}, { now: () => now, dreaming: false });
+  botDocument = () => ({});
+  const { threadId, turnId: first } = await threadInput(bot, 'main', 'reported');
+  await bot.drain();
+  now += 5_000;
+  await bot.drain();
+  const second = await bot.input('follow-up', 'Follow-up', { threadId });
+  await bot.drain();
+  now += 5_000;
+  await bot.drain();
+  const reports = Object.values(bot.snapshot().mailbox?.reports ?? {}).filter(report => report.threadId === threadId);
+  expect(reports.map(report => report.turnId).sort()).toEqual([first, second].sort());
+  for (const report of reports) {
+    expect(bot.snapshot().turns[report.consumedBy!]).toMatchObject({ threadId: bot.mainThreadId(), source: 'thread_report' });
+  }
+  expect(bot.snapshot().threads[threadId]?.state).toBe('open');
+});
+
 it('starts the second routine occurrence fresh with the thread digest and no session reset', async () => {
   let now = Date.now();
   bot = openBot({}, { now: () => now, dreaming: false });

@@ -622,7 +622,7 @@ describe("Owner threads (#2712, ADR-057 D4a, D7)", () => {
     expect(second.requestId).toBe(first.requestId);
   });
 
-  test("Close takes the composer away and offers Reopen; Reopen brings it back", async () => {
+  test("a closed thread keeps its composer: a message reopens it and then sends; Reopen reopens it (#3144)", async () => {
     const calls: Call[] = [];
     const app = await openWriter(calls);
     await app.keyboard.press("mod+alt+1");
@@ -634,14 +634,25 @@ describe("Owner threads (#2712, ADR-057 D4a, D7)", () => {
     await app.press("id:conv-thread-close");
     await app.waitFor("id:conv-thread-closed");
     expect(commands(calls, "thread.close")).toEqual([{ threadId: id }]);
-    expect(app.shows(TAB_INPUT)).toBe(false);
     expect(app.shows("id:conv-thread-row >> text:Resolved")).toBe(true);
-    expect(app.shows("id:conv-thread-closed >> text:Closed")).toBe(true);
+    expect(app.shows("id:conv-thread-closed >> text:Closed. Sending a message reopens it.")).toBe(true);
+    expect(app.shows(TAB_INPUT)).toBe(true);
 
+    await app.type(TAB_INPUT, "One more thing");
+    await app.submit(TAB_INPUT);
+    await app.waitUntil(() => commands(calls, "thread.send").length === 1);
+    const chain = calls.filter((call) => call.method === "thread.reopen" || call.method === "thread.send");
+    expect(chain.map((call) => call.method)).toEqual(["thread.reopen", "thread.send"]);
+    expect(chain[0]!.params).toEqual({ threadId: id });
+    expect(chain[1]!.params).toMatchObject({ botId: "w", threadId: id, text: "One more thing" });
+    await app.waitFor("id:conv-thread-close");
+
+    await app.press("id:conv-thread-close");
+    await app.waitFor("id:conv-thread-closed");
     await app.press("id:conv-thread-closed-reopen");
-    await app.waitFor(TAB_INPUT);
-    expect(commands(calls, "thread.reopen")).toEqual([{ threadId: id }]);
-    expect(app.shows("id:conv-thread-close")).toBe(true);
+    await app.waitFor("id:conv-thread-close");
+    expect(commands(calls, "thread.reopen")).toEqual([{ threadId: id }, { threadId: id }]);
+    expect(commands(calls, "thread.send")).toHaveLength(1);
   });
 
   test("showing a thread that is ready for review marks it viewed once", async () => {

@@ -990,8 +990,7 @@ Host-offered `localId` slots, so references to them are enum members. Offered
 fragments are role-split: a `main` coordinator Turn receives routing and
 scheduling actions (`open_thread`, `message_thread`, `forward_to_thread` on
 non-forwarded owner `user` Turns, cross-Bot `delegate` excluding this Bot,
-`cancel_delegation`, `ask_user`, routine actions, `react`, `resolve_thread`
-over non-`routine`/`watch` overview threads, `retitle_thread`,
+`cancel_delegation`, `ask_user`, routine actions, `react`, `retitle_thread`,
 `retarget_thread`, `status_note`), omits `open_thread` and `retarget_thread`
 when the available `providers` enum is empty (capped at `PROVIDER_ENUM_MAX = 16`,
 thread targets capped at `BOT_TURN_OUTCOME_LIMITS.threadTargetsMaxItems = 16`),
@@ -1000,13 +999,14 @@ an owner-authority `main` Turn additionally receives `team_note` and team-wide
 `cancel_delegation`.
 A worker-thread Turn (`owner`, `bot`, `delegation`, `routine`, `watch`) receives
 self-delegation continuation (`delegate` enum listing only this Bot),
-`ask_user`, `confirmable_action`, `resolve_thread` (only its own `threadId`,
-excluded on standing `routine` and `watch` threads), `cancel_delegation` (for
+`ask_user`, `confirmable_action`, `cancel_delegation` (for
 open delegations initiated by this thread), `react`, and `status_note`, and
 omits cross-Bot `delegate`, `message_thread`, `forward_to_thread`,
 `retitle_thread`, and `retarget_thread`. A `watch` hit Turn receives only
 `ask_user`, optional `open_thread` (when `providers` is non-empty),
 `status_note`, and reply (ADR-059 D7).
+No role receives `resolve_thread`: only the owner and the Host's idle auto-close
+close a thread (ADR-057 D7).
 The subset has no `pattern`, `uniqueItems` or `minProperties`, so the contract
 rules cover what the schema cannot say. They refuse model text that is blank
 after `trim()` (outside a confirmable-action draft); a repeated `ask_user`
@@ -1032,10 +1032,11 @@ thread-overview enum of at most 16 entries, `text` ≤ 1 000). `forward_to_threa
 (`main` on non-forwarded owner `user` Turns) carries 1 to 4 items
 `{ messageRef, threadId, note? }`: `messageRef` is from the Turn's own input
 ids, `threadId` shares the same ≤ 16 thread-overview enum, and `note` is at most
-300 code points (whole-message quote only; no excerpting). `resolve_thread`
-carries closed `{ threadId }` items (1 to 4 eligible non-`main`,
-non-`routine`/`watch` threads on `main`, or 1 item with only its own `threadId`
-on an eligible worker thread). `retitle_thread` (`main` only) carries 1 to 4
+300 code points (whole-message quote only; no excerpting). The protocol keeps
+the optional `resolve_thread` field (closed `{ threadId, evidence }` items with 1 to 3
+evidence entries, ADR-0082), but K8 offers
+it to no role and refuses any item a model returns with `not_own_thread`.
+`retitle_thread` (`main` only) carries 1 to 4
 items `{ threadId, title }` (`title` ≤ 80). `retarget_thread` (`main` only)
 carries 1 to 4 items `{ threadId, provider, reason }` (`provider` from the same
 ≤ 16 provider enum, `reason` ≤ 80). `ask_user` (`single_choice`) requires
@@ -3412,8 +3413,11 @@ parallel as `memory-reader` workers:
   1. **K8-visible breakpoints go straight to `fresh`**: when provider
      (`retarget`), runtime (`runtime_changed`), account (`account_changed`,
      ADR-066) or Bot `profileRevision` (`profile_changed`) changed, K8 offers `session: { mode: 'fresh' }`
-     directly and records `sessionReset` (`reopenThread` clears `Thread.session`
-     and sets `reopen`).
+     directly and records `sessionReset`. A close moves `Thread.session` into
+     the close's `ThreadCleanupIntent`, so the first offer after `reopenThread`
+     is `fresh` and records `sessionReset: 'reopen'`; later offers resume
+     normally. A late terminal of a Turn in a close's `waitingTurnIds` records
+     its `sessionRef` on that cleanup only, never on the reopened thread.
   2. **Device-side resume decline (`reader_session_unavailable`)**: when the
      daemon declines a resume offer with non-retryable
      `code: 'reader_session_unavailable'` (`AgentHomeReaderRunMissingError` or
@@ -3499,8 +3503,8 @@ parallel as `memory-reader` workers:
     `main` is routed by `main` using its ContextPack `threads` overview (all
     `needs_you` threads plus most recently active open threads, up to 16
     entries — shared with `BOT_ACTIVE_THREADS_MAX` and shared target enum for
-    `forward_to_thread`, `message_thread`, `resolve_thread`, `retitle_thread`
-    and `retarget_thread`; each entry holds title, status/reason, opening
+    `forward_to_thread`, `message_thread`, `retitle_thread` and
+    `retarget_thread`; each entry holds title, status/reason, opening
     request, latest report summary and current `provider`, trimming summaries
     first under budget). Multi-topic owner messages are forwarded whole with a
     per-thread `note` or paraphrased via `message_thread` (never excerpted).
@@ -3518,14 +3522,22 @@ parallel as `memory-reader` workers:
     via `cancelCard` as outcome unknown; pending cards expire; unanswered
     questions close; open delegations initiated by this thread cancel via
     `cancel_delegation`; open `InputBatch` drops with visible refusal;
-    `action_result` is recorded without starting a Turn; session pin is released
-    and any thread git worktree is cleaned up). `main` refuses `closeThread`
+    `action_result` is recorded without starting a Turn; the thread's session
+    moves to the cleanup, so its pin is released and any thread git worktree is
+    cleaned up). `main` refuses `closeThread`
     with `main_thread`, active routine threads refuse with `routine_open` and
     non-removed watch threads refuse with `watch_open`. `reopenThread(threadId)`
-    restores `open` only (next Turn starts a fresh session).
+    restores `open` and restarts the idle clock; the next Turn starts a fresh
+    session with `sessionReset: 'reopen'` and a `threadDigest` built from the
+    Turns the closed thread retained (its last `contextTurnLimit` ended Turns,
+    after any `thread.clear`). The desktop composer stays on a closed thread:
+    an owner message runs `thread.reopen` and then `thread.send` as two owner
+    commands, while other K8 input to a closed thread stays refused
+    `thread_closed`.
     `renameThread(threadId, title)` renames non-`main` threads.
     `markThreadViewed(threadId)` records the ledger sequence compared by
-    `ready_for_review`. `forward(ref, { botId, threadId, note?, body? })` quotes
+    `ready_for_review`; the view that moves a thread from `ready_for_review` to
+    `idle` starts its idle clock, and views of an idle thread never restart it. `forward(ref, { botId, threadId, note?, body? })` quotes
     one message by reference `forwardedFrom { turnId, inputId? }`, deduplicated
     per `(ref, thread)` (forwarding a Bot reply verifies `contentHash` and runs
     at `bot` authority).
@@ -3578,12 +3590,13 @@ parallel as `memory-reader` workers:
   `endSeq > lastViewedSeq`; **`main` never enters `ready_for_review`** (setting
   `unread: true` only). `idle` covers everything else (including routine next
   run, watch status or `status_note` when no structural reason applies).
-  `resolve_thread` closes eligible non-`main`, non-`routine`/`watch` threads;
-  `owner`, `bot` and `delegation` threads in `idle` whose last Turn's `endedAt`
-  is older than 7 days (`THREAD_AUTO_CLOSE_MS`) are automatically closed by the
-  Host (applying D7 disposition and scheduling cleanup via
-  `ThreadCleanupIntent`), while `main`, `routine` and `watch` threads never
-  auto-close.
+  Only the owner (`closeThread`) and the Host close a thread. `owner`, `bot`
+  and `delegation` threads in `idle` are closed by the Host 7 days
+  (`THREAD_AUTO_CLOSE_MS`) after the later of their last Turn's `endedAt` and
+  `Thread.idleFrom` (set by a real reopen and by the view that ends
+  `ready_for_review`), applying the D7 disposition and scheduling cleanup via
+  `ThreadCleanupIntent`. A thread with no ended Turn, and every `main`,
+  `routine` and `watch` thread, never auto-closes.
 - **Autonomy, decision cards, IM notifications and Main Bot / Captain.**
   - Default autonomy is direct execution (`auto`): Bot-initiated threads and
     delegations run directly, while external write effects follow per-tool

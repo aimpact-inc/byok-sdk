@@ -315,7 +315,7 @@ export class BotCollaboration {
   private readonly intentFailures = new Map<string, IntentOutcomeError>();
   /** The last audited reason of each refused key, so a stuck intent adds one audit row and not one per pass. */
   private readonly auditedFailures = new Map<string, string>();
-  /** Queued unsubmitted Turn intents that `resolve_thread` asked the Host to cancel in K4. */
+  /** Queued unsubmitted Turn intents that the idle auto-close asked the Host to cancel in K4. */
   private readonly pendingTurnCancels = new Set<string>();
   private readonly sessionPins = new Map<string, string>();
   private approvals = new Map<string, NonNullable<ThreadRuntimeFacts['toolApproval']>>();

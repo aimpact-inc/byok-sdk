@@ -60,13 +60,20 @@ const own = <T>(rows: Record<string, T> | undefined, id: string): T | undefined 
 
 /**
  * The ids that the next ContextPacks of each open thread can still read (ADR-057 §4): the turns of its handoff pack, up to
- * its newest, and its last cards and questions. A closed thread has no next ContextPack,
- * so it keeps nothing here. The pack leaves out the Turns that can still freeze, and its total always gives `earlier` all of
- * `earlyBytes`. A freeze has no more than that, a Cross-Bot Turn often less, and its extra Turns only start `earlier` at a
- * newer turn. So no freeze reads a turn older than this pack.
+ * its newest, and its last cards and questions. The pack leaves out the Turns that can still freeze, and its total always
+ * gives `earlier` all of `earlyBytes`. A freeze has no more than that, a Cross-Bot Turn often less, and its extra Turns only
+ * start `earlier` at a newer turn. So no freeze reads a turn older than this pack.
+ * A closed thread's next ContextPack is the fresh offer after a reopen: its digest reads the thread's last `limit` ended
+ * Turns by `endSeq` (ADR-057 D7), so those stay, with their reports.
  */
 function contextWindow(state: CollaborationState, limit: number, handoff: HandoffPackBudgets): Set<string> {
   const kept = new Set<string>(), byThread = new Map<string, { turns: Turn[]; cards: string[]; questions: string[] }>();
+  const ended = new Map<string, Turn[]>();
+  for (const turn of values(state.turns)) {
+    if (turn.threadId === undefined || turn.endSeq === undefined || state.threads[turn.threadId]?.state !== 'closed') continue;
+    ended.set(turn.threadId, [...ended.get(turn.threadId) ?? [], turn]);
+  }
+  for (const turns of ended.values()) for (const turn of turns.sort((a, b) => a.endSeq! - b.endSeq!).slice(-limit)) kept.add(turn.id);
   const of = (turn: Turn) => {
     let rows = byThread.get(turn.threadId!);
     if (!rows) byThread.set(turn.threadId!, rows = { turns: [], cards: [], questions: [] });

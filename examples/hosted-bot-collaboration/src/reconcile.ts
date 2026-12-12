@@ -4,9 +4,9 @@ import { canonical, FrozenOfferMismatchError, occurrenceOfIntentKey, sameFrozenO
   type Json } from '@byok-sdk/server/execution-core';
 import { botOutcomePorts, type CollaborationState, IntentOutcomeError, type OutboxIntent, outcomeFailure, revisionOf, routeTerminal,
   runHostIntentHandler, turnForIntent } from '@byok-sdk/bot-collaboration/host-kit';
-import { isMainThread } from '@byok-sdk/bot-collaboration/rules';
+import { isMainThread, recordThreadSession } from '@byok-sdk/bot-collaboration/rules';
 import { STORE_VERSION } from './ddl';
-import { cancelIntent, deliverCancels, liveIntentKey, submittedIntents } from './intents';
+import { deliverCancels } from './intents';
 import { commitStored } from './retention';
 import { storedKey } from './layout';
 import { hostedRoutineCommands, loadSlice, switchDueVersions, writeSlice } from './routines';
@@ -303,7 +303,6 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
   if (envelope.task_id !== row.task_id) throw new Error('Terminal identity conflict');
   let conclusion: Conclusion, outbox: OutboxIntent[] = [];
   const { manage, providerAvailable, ...given } = ports, now = given.now();
-  const closeCancels: string[] = [];
   // The published values of this commit, so a conflict with a stored projection row is refused below as the outcome's own.
   // Each is a copy taken at the call, as the store stages it, so a later change to the caller's object cannot hide a conflict.
   const published = new Map<string, Json>();
@@ -323,14 +322,12 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
     } else if (route.kind === 'bot_turn') {
       // commitStored reads the committed intents before this row concludes, as L reads its ledger before the terminal transaction writes.
       const slice = await loadSlice(client, scopeKey), head = revisionOf(state);
-      const submitted = await submittedIntents(client, scope, state.turns, Object.keys(state.turns));
       let result;
       try {
         result = await commitStored(client, scope, state, { scope, commandId: row.task_id,
           command: { kind: 'outcome', turnId, taskId: row.task_id, document: document as Json } },
         { ...base, outcome: botOutcomePorts({ taskId: row.task_id, routines: hostedRoutineCommands(slice, now),
-          manage: manage(row.task_id), submitted: id => submitted.has(id),
-          onCloseCancel: ids => { closeCancels.push(...ids); },
+          manage: manage(row.task_id),
           ...(providerAvailable ? { providerAvailable } : {}),
           ...(given.rootBudget ? { rootBudget: given.rootBudget } : {}) }) }, channel, threadLink);
       } catch (cause) {
@@ -339,13 +336,13 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
       await writeSlice(client, scopeKey, slice);
       outbox = result.revision === head + 1 ? result.outbox : [];
       await refuseStoredConflicts(client, scopeKey, intentKey, 'outcome_failed', outbox, published);
-      // ADR-057 D4: record the executor thread's latest session ref for cross-Turn resume and session pinning.
+      // ADR-057 D4 / D7: record the executor thread's latest session ref for cross-Turn resume and session pinning.
       if (turn?.provider && turn.threadId !== undefined && !isMainThread(state, turn.botId, turn.threadId)) {
         const thread = state.threads[turn.threadId];
         const { executor, sessionRef } = envelope.payload;
         if (thread && thread.provider === turn.provider && sessionRef && executor?.id) {
-          thread.session = { provider: turn.provider, runtimeId: executor.id,
-            profileRevision: row.input.payload.agentRef.profileRevision, sessionRef };
+          recordThreadSession(state, turn, { provider: turn.provider, runtimeId: executor.id,
+            profileRevision: row.input.payload.agentRef.profileRevision, sessionRef });
         }
       }
     }
@@ -358,7 +355,6 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
   }
   await client.query('UPDATE intent SET terminal = $3::json, attempt = $4::json, conclusion = $5 WHERE scope = $1 AND key = $2',
     [scopeKey, key, JSON.stringify(terminal), JSON.stringify(attempt), conclusion]);
-  for (const id of closeCancels) await cancelIntent(client, scope, liveIntentKey(state.turns, id), now);
   // The Main Bot cancel that the outcome froze, delivered after this row concluded.
   // The version switch then sees a target that the delivery concluded (#793 D2f-5).
   await deliverCancels(client, scope, state, now);

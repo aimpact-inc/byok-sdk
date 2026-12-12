@@ -453,12 +453,12 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       return accepted({ cancel, deliver });
     }
     case 'reopen_thread':
-      reopenThread(state, command.threadId);
+      reopenThread(state, command.threadId, ports.now());
       return accepted();
     case 'rename_thread':
       renameThread(state, command.threadId, command.title);
       return accepted();
-    case 'mark_thread_viewed': return accepted(markThreadViewed(state, command.threadId, command.viewer));
+    case 'mark_thread_viewed': return accepted(markThreadViewed(state, command.threadId, command.viewer, ports.now()));
     case 'set_watch_state': {
       const row = state.watches && Object.hasOwn(state.watches.rows, command.watchId) ? state.watches.rows[command.watchId] : undefined;
       if (!row || row.state === 'removed') throw new WatchError('watch_not_found');

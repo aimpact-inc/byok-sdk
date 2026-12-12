@@ -603,7 +603,7 @@ describe('outbound phone sanitizer', () => {
     }
   });
 
-  it('ADR-0082: preserves QuestionChoice undoable/expiresAt/default, ConversationItem expiresAt/answeredBy/answeredAt, CardItem decidedAt, and ThreadSummary evidence on board.view', () => {
+  it('ADR-0082: preserves QuestionChoice undoable/expiresAt/default, ConversationItem expiresAt/answeredBy/answeredAt, and CardItem decidedAt on board.view', () => {
     const askingThread: ThreadSummary = {
       id: 't-ask',
       botId: 'b1',
@@ -634,10 +634,6 @@ describe('outbound phone sanitizer', () => {
       state: 'closed',
       status: 'resolved',
       approvals: [],
-      evidence: [
-        { kind: 'diff', ref: 'abc1234', note: 'fixed race' },
-        { kind: 'test', ref: 'vitest: 4 passed' },
-      ],
       at: 1700000100000,
     };
     const questionItem = {

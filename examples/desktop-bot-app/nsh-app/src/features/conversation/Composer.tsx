@@ -1,7 +1,7 @@
 import { t } from "../../i18n.ts";
 import { cleanup, effect, keymap, reduceMotion, resource, signal, Text, untracked, View, type InputRef } from "nsh";
 import { shortcutLabel, voiceSettingsSystem } from "../../desktop.ts";
-import { headerCommand, openSettings, openThread, openVoiceSettings, readSkills, sendMessage, setComposerFocused, stopSelectedTurn } from "../../store.ts";
+import { headerCommand, openSettings, openThread, openVoiceSettings, readSkills, reopenThread, sendMessage, setComposerFocused, stopSelectedTurn } from "../../store.ts";
 import { threadErrorText } from "../threads/copy.ts";
 import { clearComposerFill, clearReply, composerFill, quoteSnippet, replyDraft, replyRequests, withQuote } from "./messageActions.ts";
 import { matchSkills, matchThreads, slashQuery, threadQuery, type MentionTarget } from "../threads/mention.ts";
@@ -13,8 +13,13 @@ import { cn } from "../../ui/utils.tsx";
 
 export interface ComposerProps {
   botId: string;
-  /** The open thread shown: the message goes here unless the owner `@`s another one. */
+  /** The thread shown: the message goes here unless the owner `@`s another one. */
   threadId: string;
+  /**
+   * The thread shown is closed (ADR-057 D7): the owner's message to it reopens it first, as `thread.reopen` and then
+   * `thread.send`, two owner commands. A retry after the reopen finds the thread open and only sends.
+   */
+  closed: boolean;
   /** The Bot's other open threads, most recent first: what `@` completes (DESIGN.md §25). */
   mentionTargets: readonly MentionTarget[];
   /** Open Turns, oldest first: the oldest is the one running, later ones wait behind it. */
@@ -211,9 +216,11 @@ export function Composer(props: ComposerProps) {
         ? current
         : { actionId: crypto.randomUUID(), text: outgoing, threadId };
     pending.set(action);
-    const sent = await command.run(() =>
-      sendMessage({ actionId: action.actionId, botId: props.botId, threadId: action.threadId, text: action.text }),
-    );
+    const reopen = props.closed && action.threadId === props.threadId;
+    const sent = await command.run(async () => {
+      if (reopen) await reopenThread(action.threadId);
+      await sendMessage({ actionId: action.actionId, botId: props.botId, threadId: action.threadId, text: action.text });
+    });
     if (sent) {
       pending.set(null);
       // The field stays editable during a slow send: text typed since then is a new message, not the one sent.

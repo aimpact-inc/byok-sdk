@@ -49,10 +49,6 @@ export interface OutcomePorts {
    */
   providerAvailable?: ProviderAvailable;
   threadRuntime?(threadId: string): ThreadRuntimeFacts | undefined;
-  /** Whether a Turn's K4 intent was submitted or has attempt evidence, used by `resolve_thread` close disposal. */
-  submitted?(turnId: string): boolean;
-  /** Queued unsubmitted Turn intents that `resolve_thread` asks the Host to cancel in K4. */
-  onCloseCancel?(turnIds: readonly string[]): void;
   /** User-adjustable per-root duration/cost budget policy (ADR-041 §6.2). Absent uses `DEFAULT_ROOT_BUDGET`. */
   rootBudget?: RootBudgetPolicy;
   /**
@@ -225,16 +221,14 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   if (outcome.ask_user && !closed('ask_user')) {
     recordAskUser(state, turn, hash([taskId, 'ask_user']), outcome.ask_user, ports);
   }
-  // D5 / D7 / #2751: thread actions, reactions, resolve_thread, then delegation.
+  // D5 / D7 / #2751: thread actions, reactions, the refused resolve_thread, then delegation.
   applyOpenThread(state, turn, taskId, outcome, ports.now(), accept, gate, ports.providerAvailable, ports.threadRuntime, ports.rootBudget);
   applyMessageThread(state, turn, taskId, outcome, accept, ports.now(), ports.rootBudget);
   applyBotForward(state, turn, outcome, accept, ports.now(), ports.rootBudget);
   applyRetitleThread(state, turn, outcome, accept);
   applyRetargetThread(state, turn, outcome, accept, ports.providerAvailable);
   applyBotReact(state, turn, outcome, accept);
-  const resolved = applyResolveThread(state, turn, outcome, ports.now(),
-    { intent: id => ports.committed.intent(id), submitted: id => ports.submitted?.(id) ?? false }, ports.publish, accept);
-  if (resolved.cancel.length) ports.onCloseCancel?.(resolved.cancel);
+  applyResolveThread(outcome, accept);
   const { successor } = applyDelegate(state, turn, taskId, outcome, ports.now(), ports.publish, accept, gate, ports.rootBudget);
   if (turn.delegationId) {
     // A device terminal proves that this chain Turn ran.

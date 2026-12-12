@@ -19,7 +19,7 @@ import {
   type ThreadRuntimeFacts,
   type ThreadStatus,
 } from './rules/threads.js';
-import { autoCloseIdleThreads, settleThreadCleanups } from './rules/thread-actions.js';
+import { autoCloseIdleThreads, recordThreadSession, settleThreadCleanups } from './rules/thread-actions.js';
 import { consumeRootReports, defaultReportSummary, flushThreadReports, latestThreadReport, recordThreadTurnReport } from './rules/mailbox.js';
 import { threadFacts } from './thread-status.js';
 import { backgroundThread, contextTurns, type CheckedOffer, type ContextTurn } from './schema.js';
@@ -183,13 +183,13 @@ export function observeThreadTerminalInHost(
   if (!thread || terminal?.type !== 'task.complete' || terminal.payload.sealed !== undefined) return;
   const { executor, sessionRef } = terminal.payload;
   const account = accountOf(intent.execution);
-  if (sessionRef) thread.session = {
+  if (sessionRef) recordThreadSession(state, turn, {
     provider: turn.provider,
     runtimeId: executor.id,
     ...(account === null ? {} : { account }),
     profileRevision: intent.execution.payload.agentRef.profileRevision,
     sessionRef,
-  };
+  });
 }
 
 export function pinBotThreadSessions(ctx: HostSyncContext): void {

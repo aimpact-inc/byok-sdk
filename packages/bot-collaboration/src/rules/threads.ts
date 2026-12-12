@@ -1,4 +1,4 @@
-import { BOT_TURN_OUTCOME_LIMITS, isReactionEmoji, REACTION_EMOJI_MAX_BYTES, type ResolveThreadEvidence } from '@byok-sdk/protocol';
+import { BOT_TURN_OUTCOME_LIMITS, isReactionEmoji, REACTION_EMOJI_MAX_BYTES } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { WatchHealth } from '@byok-sdk/protocol/watch';
 import type { InputBatch } from './coalesce.js';
@@ -40,9 +40,14 @@ export interface Thread {
   session?: ThreadSession;
   /** A `bot` thread: the thread of the Turn whose `open_thread` opened it. Its first Turn reads that thread as background (D4). */
   parentThreadId?: string;
-  /** Completion evidence recorded when a Bot closed this thread via `resolve_thread` (ADR-0082). */
-  evidence?: readonly ResolveThreadEvidence[];
   createdAt: number; closedAt?: number;
+  /**
+   * ADR-057 D9: when the thread last entered `idle` other than by a Turn's end: its latest reopen, or the view that took it
+   * from `ready_for_review` to `idle`. The idle clock counts from the later of this and the latest Turn's `endedAt`.
+   */
+  idleFrom?: number;
+  /** ADR-057 D4: reopened and not offered since; its next offer starts fresh with `sessionReset: 'reopen'`. */
+  reopened?: true;
 }
 /** ADR-057 D4 / D9: why a thread's runtime session started fresh instead of resuming. */
 export type SessionResetReason = 'retarget' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'profile_changed';
@@ -87,7 +92,7 @@ export const THREAD_OPEN_LIMIT = 4;
 export const THREAD_MESSAGE_LIMIT = 8;
 /** D9: max open non-`main` threads of one Bot that have open work (`working`, `waiting`, `needs_you`). */
 export const BOT_ACTIVE_THREADS_MAX = 16;
-/** D9: `idle` `owner`/`bot`/`delegation` threads auto-close once their last Turn's `endedAt` is older than 7 days. */
+/** D9: `idle` `owner`/`bot`/`delegation` threads auto-close after 7 days in `idle` (see `Thread.idleFrom`). */
 export const THREAD_AUTO_CLOSE_MS = 7 * 24 * 60 * 60 * 1000;
 /** D4: the Turns of the opening thread that a `bot` thread's first Turn gets as background. */
 export const THREAD_BACKGROUND_TURNS = 8;
@@ -230,7 +235,7 @@ type OverviewTurnRow = Pick<Turn, 'botId' | 'threadId'>
 const cutCodePoints = (text: string, max: number): string => [...text].slice(0, max).join('');
 /**
  * ADR-057 D5 / D7 R5 / D9: the single source of truth for `main`'s `threads` overview and every thread-target enum
- * (`forward_to_thread`, `message_thread`, `resolve_thread`, `retitle_thread`, `retarget_thread`).
+ * (`forward_to_thread`, `message_thread`, `retitle_thread`, `retarget_thread`).
  * Lists all `needs_you` open non-`main` threads of `botId` first, then the most recently active remaining open non-`main`
  * threads, capped at `THREAD_OVERVIEW_MAX` (16, shared with `BOT_ACTIVE_THREADS_MAX`).
  */
@@ -515,8 +520,6 @@ export interface ThreadFacts extends ThreadRuntimeFacts {
   questions: readonly string[];
   /** All ask_user questions of this thread (open and answered) with undoability, expiry and answerer facts (ADR-0082). */
   readonly questionFacts?: readonly ThreadQuestionFact[];
-  /** Completion evidence stored on this thread by `resolve_thread`, when present (ADR-0082). */
-  readonly evidence?: readonly ResolveThreadEvidence[];
   /** Pending confirmation cards of this thread, oldest first. */
   cards: readonly string[];
   /** All confirmation cards of this thread with state, expiry and decision timestamp facts (ADR-0082). */
@@ -703,7 +706,6 @@ export function stateThreadFacts(
     }),
     questions: threadQuestions.filter(q => q.answer === undefined && !q.closed).map(q => q.id),
     questionFacts: threadQuestions.map(questionFact),
-    ...(thread?.evidence === undefined ? {} : { evidence: thread.evidence }),
     cards: threadCards.filter(c => c.state === 'pending').map(c => c.id),
     cardFacts: threadCards.map(cardFact),
     actions: threadCards.filter(c => c.state === 'confirmed' && c.result === undefined && c.error === undefined).map(c => c.id),

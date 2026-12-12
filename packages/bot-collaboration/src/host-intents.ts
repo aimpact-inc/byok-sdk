@@ -207,8 +207,6 @@ export function commitBotOutcomeInHost(
         routines: tx.routines,
         manage: (turn, outcome, managed) => applyManagement(state, turn.botId, taskId, outcome, managed),
         providerAvailable: (botId, providerKey) => ctx.providersFor(committed, state, botId, ctx.now(), Infinity).some(provider => provider.key === providerKey),
-        submitted: turnId => { const intent = intentFor(committed, turnId); return !!intent && !(intent.phase === 'queued' && intent.attempts === 0); },
-        onCloseCancel: turnIds => { for (const turnId of turnIds) ctx.pendingTurnCancels.add(turnId); },
         rootBudget: ctx.rootBudget,
       }),
       threadRuntime: threadId => state.threads[threadId] && ctx.schedulerFacts(committed, state.threads[threadId]!),

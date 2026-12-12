@@ -1,5 +1,5 @@
 import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
-import { RESOLVE_EVIDENCE_KINDS, type AgentEventSpill, type ResolveEvidenceKind, type ResolveThreadEvidence } from '@byok-sdk/protocol';
+import type { AgentEventSpill } from '@byok-sdk/protocol';
 import type { ReportEnvelope } from '@byok-sdk/protocol/report-layout';
 import type { WatchCondition, WatchConfig, WatchHealth, WatchUsageProjection } from '@byok-sdk/protocol/watch';
 import type {
@@ -67,7 +67,6 @@ const SESSION_RESET_REASONS = new Set([
   'retarget', 'reopen', 'resume_failed', 'runtime_changed', 'account_changed', 'profile_changed',
 ]);
 const UNDOABILITIES = new Set(['undoable', 'not-undoable', 'unknown']);
-const EVIDENCE_KINDS: ReadonlySet<ResolveEvidenceKind> = new Set(RESOLVE_EVIDENCE_KINDS);
 const CARD_PHASES = new Set([
   'pending', 'rejected', 'expired', 'starting', 'running', 'succeeded', 'failed', 'cancelled', 'unknown',
 ]);
@@ -615,22 +614,6 @@ function projectThreadSummary(raw: unknown): ThreadSummary | undefined {
     && (typeof raw.parent.title === 'string' || raw.parent.title === null)
     ? { threadId: raw.parent.threadId, title: raw.parent.title }
     : undefined;
-  let evidence: ResolveThreadEvidence[] | undefined;
-  if (Array.isArray(raw.evidence)) {
-    const items: ResolveThreadEvidence[] = [];
-    for (const item of raw.evidence) {
-      if (!isPlainRecord(item) || typeof item.kind !== 'string' || !EVIDENCE_KINDS.has(item.kind as ResolveEvidenceKind)
-        || typeof item.ref !== 'string') {
-        continue;
-      }
-      items.push({
-        kind: item.kind as ResolveEvidenceKind,
-        ref: item.ref,
-        ...(typeof item.note === 'string' ? { note: item.note } : {}),
-      });
-    }
-    if (items.length > 0) evidence = items;
-  }
 
   return {
     id: raw.id,
@@ -652,7 +635,6 @@ function projectThreadSummary(raw: unknown): ThreadSummary | undefined {
     approvals,
     ...(progress !== undefined ? { progress } : {}),
     ...(isFiniteNumber(raw.reviewSeq) ? { reviewSeq: raw.reviewSeq } : {}),
-    ...(evidence !== undefined ? { evidence } : {}),
     at: raw.at,
   };
 }

@@ -3,7 +3,6 @@ import type { ThreadStatus, ThreadSummary } from "../../../../src/host/threads/p
 import { botById, openThread } from "../../store.ts";
 import { statusText, threadBotName, threadLabel, threadName } from "./copy.ts";
 import { ProgressCount, StatusGlyph } from "./StatusGlyph.tsx";
-import { EvidenceMark } from "./Evidence.tsx";
 import { BotAvatar } from "../../components/index.ts";
 import { cn, focusRing, motion } from "../../ui/index.ts";
 
@@ -61,9 +60,6 @@ function ThreadRef(props: { thread: ThreadSummary; delegated: boolean; testID: s
           <Text class={cn("shrink-0 text-xs", status() === "needs_you" ? "text-status-attention" : "text-status-review")}>{statusText(status())}</Text>
         </If>
         <ProgressCount progress={props.thread.progress} testID={`${props.testID}-progress`} />
-        <If when={props.thread.evidence?.length}>
-          {(count) => <EvidenceMark count={count()} testID={`${props.testID}-evidence`} />}
-        </If>
       </View>
     </View>
   );

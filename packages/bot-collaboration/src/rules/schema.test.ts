@@ -23,7 +23,7 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
   expect(COORDINATOR_SYSTEM_PROMPT).not.toContain('delegate to yourself');
   expect(COORDINATOR_SYSTEM_PROMPT).toContain('undoable');
   expect(COORDINATOR_SYSTEM_PROMPT).toContain('expires');
-  expect(COORDINATOR_SYSTEM_PROMPT).toContain('evidence');
+  expect(COORDINATOR_SYSTEM_PROMPT).not.toContain('evidence');
 
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('You are an executor thread working on one task');
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('remembering long-term in your report');
@@ -31,7 +31,7 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('delegate to yourself');
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('undoable');
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('expires');
-  expect(EXECUTOR_SYSTEM_PROMPT).toContain('evidence');
+  expect(EXECUTOR_SYSTEM_PROMPT).not.toContain('evidence');
   expect(EXECUTOR_SYSTEM_PROMPT).not.toContain('open_thread');
   expect(EXECUTOR_SYSTEM_PROMPT).not.toContain('forward_to_thread');
 
@@ -51,6 +51,7 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
 
   for (const prompt of [COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT]) {
     expect(Buffer.byteLength(SYSTEM_PROMPT, 'utf8')).toBeGreaterThanOrEqual(Buffer.byteLength(prompt, 'utf8'));
+    expect(prompt).not.toContain('resolve_thread');
   }
   for (const role of ['coordinator', 'executor'] as const) {
     for (const watch of [undefined, 'connected', 'none', 'upgrade_needed'] as const) {
@@ -198,8 +199,8 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
   expect(mainProps.forward_to_thread!.items!.properties!.threadId!.enum).toEqual(expectedAllTargets);
   expect(mainProps.retitle_thread!.items!.properties!.threadId!.enum).toEqual(expectedAllTargets);
   expect(mainProps.retarget_thread!.items!.properties!.threadId!.enum).toEqual(expectedAllTargets);
-  // resolve_thread excludes routine and watch threads
-  expect(mainProps.resolve_thread!.items!.properties!.threadId!.enum).toEqual([work.id]);
+  // #3144: only the owner's close and the idle auto-close end a thread
+  expect(mainProps).not.toHaveProperty('resolve_thread');
   expect(mainProps).not.toHaveProperty('create_bot');
   expect(mainProps).not.toHaveProperty('update_bot');
   expect(mainProps).not.toHaveProperty('delete_bot');
@@ -218,7 +219,7 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
   expect(() => outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, undefined, tooManyProviders))
     .toThrow(BotTurnOutcomeSchemaError);
 
-  // Executor owner thread: self-delegate only, confirmable_action, own resolve_thread, no coordinator actions or team management
+  // Executor owner thread: self-delegate only, confirmable_action, no thread actions or team management
   const workTurn = addTurn(state as never, { id: 'e1', root: 'e1', source: 'user', request: 'Do work', botId: 'main', threadId: work.id, hop: 0, authority: 'owner' });
   const execSchema = outcomeSchema('main', state as unknown as ContextState, workTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast']);
   const execProps = execSchema.properties!;
@@ -226,17 +227,10 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
   expect(execProps).toHaveProperty('confirmable_action');
   expect(execProps.propose_rule!.properties!.action!.enum).toEqual(['send_message']);
   expect(mainProps).not.toHaveProperty('propose_rule');
-  expect(execProps.resolve_thread!.items!.properties!.threadId!.enum).toEqual([work.id]);
-  for (const forbidden of ['open_thread', 'message_thread', 'forward_to_thread', 'retitle_thread', 'retarget_thread',
+  for (const forbidden of ['open_thread', 'message_thread', 'forward_to_thread', 'resolve_thread', 'retitle_thread', 'retarget_thread',
     'create_routine', 'update_routine', 'cancel_routine', 'create_bot', 'team_note']) {
     expect(execProps, forbidden).not.toHaveProperty(forbidden);
   }
-
-  // Routine and watch executor threads omit resolve_thread
-  const routineTurn = addTurn(state as never, { id: 'rt1', root: 'rt1', source: 'routine', request: 'Check', botId: 'main', threadId: routineT.id, hop: 0, authority: 'bot' });
-  expect(outcomeSchema('main', state as unknown as ContextState, routineTurn).properties).not.toHaveProperty('resolve_thread');
-  const watchUserTurn = addTurn(state as never, { id: 'wu1', root: 'wu1', source: 'user', request: 'Tune', botId: 'main', threadId: watchT.id, hop: 0, authority: 'owner' });
-  expect(outcomeSchema('main', state as unknown as ContextState, watchUserTurn).properties).not.toHaveProperty('resolve_thread');
 
   // Watch hit Turn: only ask_user, open_thread (when providers non-empty), status_note
   const hitTurn = addTurn(state as never, { id: 'wh1', root: 'wh1', source: 'watch', request: 'Hit', botId: 'main', threadId: watchT.id, hop: 0, authority: 'bot' });
@@ -268,7 +262,7 @@ it('ADR-057 D7 R5: shared thread-overview enum caps at 16 with needs_you threads
   const targets = schema.properties!.message_thread!.items!.properties!.threadId!.enum as string[];
   expect(targets).toHaveLength(THREAD_OVERVIEW_MAX);
   expect(targets.slice(0, 2)).toEqual([ids[1], ids[0]]);
-  for (const kind of ['forward_to_thread', 'resolve_thread', 'retitle_thread', 'retarget_thread'] as const) {
+  for (const kind of ['forward_to_thread', 'retitle_thread', 'retarget_thread'] as const) {
     expect(schema.properties![kind]!.items!.properties!.threadId!.enum).toEqual(targets);
   }
 });
