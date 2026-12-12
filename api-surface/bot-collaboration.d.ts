@@ -459,6 +459,7 @@
 //   threadMessageTurnId -> dist/rules/threads.d.ts
 //   threadOverview -> dist/rules/threads.d.ts
 //   threadReportRequest -> dist/rules/mailbox.d.ts
+//   threadReview -> dist/rules/thread-actions.d.ts
 //   threadStatus -> dist/rules/threads.d.ts
 //   turnCancelAnswer -> dist/rules/delegation.d.ts
 //   userFirst -> dist/rules/priority.d.ts
@@ -1125,6 +1126,7 @@ export declare class BotCollaboration {
         provider?: string;
     }, ...by: PrincipalArg): Promise<string>;
     closeThread(threadId: string, ...by: PrincipalArg): Promise<void>;
+    reviewThread(threadId: string, endSeq: number, action: 'close' | 'park' | 'later' | 'resume', ...by: PrincipalArg): Promise<boolean>;
     reopenThread(threadId: string, ...by: PrincipalArg): Promise<void>;
     renameThread(threadId: string, title: string, ...by: PrincipalArg): Promise<void>;
     readyThreadCleanups(): ThreadCleanupIntent[];
@@ -2064,6 +2066,12 @@ export type KeylessCommand = {
 } | {
     kind: 'reopen_thread';
     threadId: string;
+} | {
+    kind: 'review_thread';
+    threadId: string;
+    viewer: string;
+    endSeq: number;
+    action: 'close' | 'park' | 'later' | 'resume';
 }
  | {
     kind: 'rename_thread';
@@ -2597,7 +2605,7 @@ export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, syncTurn, type Execu
 export { inactive, requireMain } from './team.js';
 export { addTurn, stampTurnEnded, type ActiveBudgetRun, type CardRunEnd, type QuestionAnsweredBy, type TurnFailure } from './turn.js';
 export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, delegationThreadId, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadStatus, type QueueItem, type SessionResetReason, type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
-export { addRoutineThread, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ProviderAvailable } from './thread-actions.js';
+export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ProviderAvailable } from './thread-actions.js';
 export { applyStandingRule } from './standing-rules.js';
 // ==== @byok-sdk/bot-collaboration dist/rules/mailbox.d.ts ====
 import type { Authority } from './coalesce.js';
@@ -3120,6 +3128,11 @@ export declare function recordThreadSession(state: Pick<ThreadsState, 'threads' 
 export declare function readyThreadCleanups(state: Pick<ThreadsState, 'threadCleanups'>): ThreadCleanupIntent[];
 export declare function completeThreadCleanup(state: Pick<ThreadsState, 'threadCleanups'>, cleanupId: string): boolean;
 export declare function renameThread(state: Pick<ThreadsState, 'threads'>, threadId: string, title: string): Thread;
+export declare function threadReview(thread: Thread, status: ThreadStatus, endedAt: number | undefined): {
+    parked: boolean;
+    endSeq: number;
+    dueAt: number | null;
+} | undefined;
 export declare function autoCloseDue(state: StateThreadFactsSlice, statusOf?: (thread: Thread) => ThreadStatus): number[];
 export declare function autoCloseIdleThreads(state: ThreadActionState, facts: CloseFacts, now: number, publish: Publish, statusOf?: (thread: Thread) => ThreadStatus): {
     closed: string[];
@@ -3154,6 +3167,14 @@ export interface Thread {
     closedAt?: number;
     idleFrom?: number;
     reopened?: true;
+    review?: {
+        kind: 'park';
+        endSeq: number;
+    } | {
+        kind: 'later';
+        endSeq: number;
+        until: number;
+    };
 }
 export type SessionResetReason = 'retarget' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'profile_changed';
 export interface ThreadCleanupIntent {

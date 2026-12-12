@@ -17,5 +17,14 @@
       "export:@byok-sdk/bot-collaboration/host-kit#Thread",
       "export:@byok-sdk/bot-collaboration/rules#recordThreadSession"
     ]
+  },
+  {
+    "id": "thread-review",
+    "impact": "additive",
+    "summary": "Owner result reminders add BotCollaboration.reviewThread, Thread.review, the threadReview rule and an owner review_thread command.",
+    "migration": "docs/releases/next/3144.md#only-the-owner-and-idle-expiry-close-bot-threads-3144",
+    "items": [
+      "export:@byok-sdk/bot-collaboration/rules#threadReview"
+    ]
   }
 ]

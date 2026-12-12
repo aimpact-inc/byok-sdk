@@ -295,6 +295,7 @@ export function closeThread(state: ThreadActionState, threadId: string, now: num
   }
   thread.state = 'closed'; thread.closedAt = now;
   delete thread.reopened;
+  delete thread.review;
   discardThreadBatch(state, threadId);
   const inThread = (turnId: string) => Object.hasOwn(state.turns, turnId) && state.turns[turnId]!.threadId === threadId;
   const cancel: string[] = [];
@@ -400,12 +401,46 @@ export function renameThread(state: Pick<ThreadsState, 'threads'>, threadId: str
 }
 /** ADR-057 D9: thread origins eligible for 7-day idle auto-close (`main`, `routine`, `watch` never auto-close). */
 const AUTO_CLOSE_ORIGINS: ReadonlySet<ThreadOrigin> = new Set(['owner', 'bot', 'delegation']);
+const DAY_MS = 86_400_000;
+
+/** ADR-057 D9: shared by the owner inbox and its compare-and-apply command. Park never changes thread status. */
+export function threadReview(
+  thread: Thread, status: ThreadStatus, endedAt: number | undefined,
+): { parked: boolean; endSeq: number; dueAt: number | null } | undefined {
+  if (thread.state !== 'open' || !AUTO_CLOSE_ORIGINS.has(thread.origin) || thread.id !== status.threadId) return undefined;
+  if (thread.review?.kind === 'park') return { parked: true, endSeq: thread.review.endSeq, dueAt: null };
+  if (status.status !== 'ready_for_review' || status.reason?.kind !== 'reply' || endedAt === undefined) return undefined;
+  const endSeq = status.reason.seq;
+  const dueAt = thread.review?.endSeq === endSeq ? thread.review.until : endedAt + 3 * DAY_MS;
+  return { parked: false, endSeq, dueAt };
+}
+
+export function applyThreadReview(
+  state: ThreadActionState, threadId: string, viewer: string, endSeq: number,
+  action: 'close' | 'park' | 'later' | 'resume', now: number,
+): boolean {
+  const thread = threadOf(state, threadId);
+  const status = threadStatus(thread, stateThreadFacts(state, threadId, { viewer }));
+  const endedAt = status.reason?.kind === 'reply' ? state.turns[status.reason.turnId]?.endedAt : undefined;
+  const entry = threadReview(thread, status, endedAt);
+  if (!entry || entry.endSeq !== endSeq || entry.parked !== (action === 'resume')
+    || (entry.dueAt !== null && entry.dueAt > now)) return false;
+  switch (action) {
+    case 'park': thread.review = { kind: 'park', endSeq }; break;
+    case 'later': thread.review = { kind: 'later', endSeq, until: now + DAY_MS }; break;
+    case 'resume': delete thread.review; thread.idleFrom = now; break;
+    case 'close': break; // The caller runs the ordinary close in this transaction.
+    default: return false;
+  }
+  return true;
+}
+
 function idleAutoCloseAt(
   state: StateThreadFactsSlice,
   thread: Thread,
   statusOf?: (thread: Thread) => ThreadStatus,
 ): number | undefined {
-  if (thread.state !== 'open' || !AUTO_CLOSE_ORIGINS.has(thread.origin)) return undefined;
+  if (thread.state !== 'open' || thread.review?.kind === 'park' || !AUTO_CLOSE_ORIGINS.has(thread.origin)) return undefined;
   const status = statusOf ? statusOf(thread) : threadStatus(thread, stateThreadFacts(state, thread.id));
   if (status.status !== 'idle') return undefined;
   const ended = latestEndedTurn(Object.values(state.turns).filter(turn => turn.threadId === thread.id));

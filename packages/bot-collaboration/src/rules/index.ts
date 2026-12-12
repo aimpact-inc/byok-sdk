@@ -32,6 +32,6 @@ export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact
   type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry,
   type ThreadOverviewMeta, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason,
   type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
-export { addRoutineThread, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups,
+export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups,
   type ProviderAvailable } from './thread-actions.js';
 export { applyStandingRule } from './standing-rules.js';

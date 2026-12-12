@@ -286,6 +286,12 @@ export class Conversation {
     return this.bot.openThread(botId, { requestId, title, ...(provider === undefined ? {} : { provider }) });
   }
 
+  async reviewThread(threadId: string, endSeq: number, action: 'close' | 'park' | 'later' | 'resume'): Promise<boolean> {
+    const applied = await this.bot.reviewThread(threadId, endSeq, action);
+    if (applied && action === 'close') await this.settleThreadCleanups();
+    return applied;
+  }
+
   /** ADR-057 D4a / D7: K8 disposes of what is open in the thread and finishes any immediately ready session cleanups. */
   async closeThread(threadId: string): Promise<void> {
     await this.bot.closeThread(threadId);
@@ -612,7 +618,7 @@ export class Conversation {
     if (!bot) return;
     const refs = new Set<string>();
     for (const thread of Object.values(state.threads)) {
-      if (thread.botId === botId && thread.origin !== 'main' && thread.state === 'open' && thread.session) {
+      if (thread.botId === botId && thread.origin !== 'main' && thread.state === 'open' && thread.review?.kind !== 'park' && thread.session) {
         refs.add(thread.session.sessionRef);
       }
     }

@@ -48,6 +48,8 @@ export interface Thread {
   idleFrom?: number;
   /** ADR-057 D4: reopened and not offered since; its next offer starts fresh with `sessionReset: 'reopen'`. */
   reopened?: true;
+  /** ADR-057 D9: owner inbox choice. Only Later expires, and it applies to one result. */
+  review?: { kind: 'park'; endSeq: number } | { kind: 'later'; endSeq: number; until: number };
 }
 /** ADR-057 D4 / D9: why a thread's runtime session started fresh instead of resuming. */
 export type SessionResetReason = 'retarget' | 'reopen' | 'resume_failed' | 'runtime_changed' | 'account_changed' | 'profile_changed';

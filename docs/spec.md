@@ -3590,10 +3590,19 @@ parallel as `memory-reader` workers:
   `endSeq > lastViewedSeq`; **`main` never enters `ready_for_review`** (setting
   `unread: true` only). `idle` covers everything else (including routine next
   run, watch status or `status_note` when no structural reason applies).
-  Only the owner (`closeThread`) and the Host close a thread. `owner`, `bot`
+  The desktop owner inbox groups unread `ready_for_review` results from
+  `owner`, `bot` and `delegation` threads after three days, across all listed
+  Bots, independent of the 16-entry model overview. The owner's choice is
+  checked against the result's `endSeq` and eligibility at commit. Close
+  runs the regular close. Later defers that result for 24 hours. Park
+  suppresses reminders, idle expiry and reader-session pinning until a
+  new direct owner message or explicit resume. It survives views, including
+  Mark all as read, and leaves blockers and approvals visible. These are
+  owner commands only. The inbox adds no model Turns or push notifications.
+  Only the owner and the Host close a thread. Unparked `owner`, `bot`
   and `delegation` threads in `idle` are closed by the Host 7 days
   (`THREAD_AUTO_CLOSE_MS`) after the later of their last Turn's `endedAt` and
-  `Thread.idleFrom` (set by a real reopen and by the view that ends
+  `Thread.idleFrom` (set by a real reopen, an explicit resume from Park or the view that ends
   `ready_for_review`), applying the D7 disposition and scheduling cleanup via
   `ThreadCleanupIntent`. A thread with no ended Turn, and every `main`,
   `routine` and `watch` thread, never auto-closes.

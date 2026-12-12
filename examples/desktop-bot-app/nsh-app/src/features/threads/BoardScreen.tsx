@@ -130,7 +130,7 @@ function Overview() {
         <Text role="header" accessibilityLevel={2} class={`${SERIF} text-3xl font-semibold text-foreground`}>{greeting()}</Text>
         <Text testID="overview-summary" class="text-sm text-muted-foreground">{summary()}</Text>
       </View>
-      <Inbox threads={boardThreads()} unloaded={unloadedAsks()} />
+      <Inbox threads={boardThreads()} unloaded={unloadedAsks()} reviews={boardView()?.reviews ?? []} />
       <Section testID="overview-bots" title={t("overview.botsTitle")}>
         <View role="list" accessibilityLabel={t("overview.botsTitle")} class="gap-0.5">
           <Each of={overviewBots()} key={(bot) => bot.id}>

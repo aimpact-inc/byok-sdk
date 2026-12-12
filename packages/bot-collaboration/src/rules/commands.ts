@@ -11,7 +11,7 @@ import { recordQuestionAnswer } from './questions.js';
 import { admitWatchDecision, applyWatchWrite, WatchError } from './watches.js';
 import type { Autonomy } from './autonomy.js';
 import { mainThreadId, openThreadOf, ThreadError } from './threads.js';
-import { closeThread, markThreadViewed, openOwnerThread, ownerForward, renameThread, reopenThread } from './thread-actions.js';
+import { applyThreadReview, closeThread, markThreadViewed, openOwnerThread, ownerForward, renameThread, reopenThread } from './thread-actions.js';
 import type { MessageRef } from './turn.js';
 import { commit, revisionOf, type CommandRecord, type CommitRequest, type CommitResult, type CommitState, type Disposition, type OutboxIntent } from './commit.js';
 
@@ -79,6 +79,7 @@ export type KeylessCommand =
   /** ADR-057 D4a: closes a thread and disposes of what is open in it. `main` refuses. */
   | { kind: 'close_thread'; threadId: string }
   | { kind: 'reopen_thread'; threadId: string }
+  | { kind: 'review_thread'; threadId: string; viewer: string; endSeq: number; action: 'close' | 'park' | 'later' | 'resume' }
   /** ADR-057 D9 / D11: renames a non-`main` thread. */
   | { kind: 'rename_thread'; threadId: string; title: string }
   /** ADR-057 D6: `viewer`'s last viewed position of the thread becomes the current `sequence` value. */
@@ -240,7 +241,7 @@ export interface CommandStore {
 
 const CALLBACKS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
 const KEYLESS = new Set<Command['kind']>(['set_main_bot', 'retry_persona', 'persona_ready', 'enable_push_route', 'revoke_push_route',
-  'resend_delivery', 'cancel_delegation', 'abandon_delegation', 'cancel_turn', 'cancel_card', 'end_routine', 'set_autonomy', 'close_thread', 'reopen_thread',
+  'resend_delivery', 'cancel_delegation', 'abandon_delegation', 'cancel_turn', 'cancel_card', 'end_routine', 'set_autonomy', 'close_thread', 'reopen_thread', 'review_thread',
   'rename_thread', 'mark_thread_viewed', 'set_watch_state']);
 export function isKeyless(command: Command): command is KeylessCommand { return KEYLESS.has(command.kind); }
 /** The fields that decide each command's effect: the fields that the existing identity checks compare. */
@@ -302,12 +303,15 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
   switch (command.kind) {
     case 'input': {
       // D4: admission records the target thread. A closed thread refuses; nothing moves to `main`.
-      const { botId } = openThreadOf(state, command.threadId);
+      const thread = openThreadOf(state, command.threadId);
+      const { botId } = thread;
       activeBot(state.team, botId);
       refuseSuspended(state.team, botId);
-      return accepted(need(ports.admitInput, command.kind)({ id: hash(['user', command.threadId, command.key]), key: command.key,
+      const input = need(ports.admitInput, command.kind)({ id: hash(['user', command.threadId, command.key]), key: command.key,
         botId, threadId: command.threadId, request: command.request, sender: command.sender, authority: 'owner',
-        ...(command.images === undefined ? {} : { images: command.images }) }));
+        ...(command.images === undefined ? {} : { images: command.images }) });
+      delete thread.review;
+      return accepted(input);
     }
     case 'receive': {
       activeBot(state.team, command.botId);
@@ -446,11 +450,16 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       return accepted(ownerForward(state, command.ref, { botId: command.botId, threadId: command.threadId,
         ...(command.note === undefined ? {} : { note: command.note }), ...(command.body === undefined ? {} : { body: { text: command.body, digest: need(ports.contentDigest, command.kind)(command.body) } }) }));
     }
+    case 'review_thread':
     case 'close_thread': {
+      if (command.kind === 'review_thread') {
+        const applied = applyThreadReview(state, command.threadId, command.viewer, command.endSeq, command.action, ports.now());
+        if (!applied || command.action !== 'close') return accepted({ applied, cancel: [], deliver: false });
+      }
       const intents = need(ports.intents, command.kind), submitted = need(ports.submitted, command.kind);
       const routine = state.threads[command.threadId]?.origin === 'routine' && need(ports.routineOpen, command.kind)(command.threadId);
       const { cancel, deliver } = closeThread(state, command.threadId, ports.now(), { intent: id => intents.intent(id), submitted }, publish, routine);
-      return accepted({ cancel, deliver });
+      return accepted(command.kind === 'review_thread' ? { applied: true, cancel, deliver } : { cancel, deliver });
     }
     case 'reopen_thread':
       reopenThread(state, command.threadId, ports.now());

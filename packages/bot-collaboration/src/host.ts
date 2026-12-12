@@ -507,7 +507,19 @@ export class BotCollaboration {
   }
   /** ADR-057 D4a: closes a thread and cancels its open work. */
   closeThread(threadId: string, ...by: PrincipalArg): Promise<void> {
-    return this.exclusive(() => { this.ownerOnly(by, 'closeThread', threadId); return closeHostThread(hostContexts.get(this)!.cmd, threadId); });
+    return this.exclusive(async () => {
+      this.ownerOnly(by, 'closeThread', threadId);
+      await closeHostThread(hostContexts.get(this)!.cmd, { kind: 'close_thread', threadId });
+    });
+  }
+  /** ADR-057 D9: apply a direct owner inbox choice only while its result is still eligible. */
+  reviewThread(threadId: string, endSeq: number, action: 'close' | 'park' | 'later' | 'resume', ...by: PrincipalArg): Promise<boolean> {
+    return this.exclusive(() => {
+      const viewer = this.ownerOnly(by, 'reviewThread', threadId).id;
+      // Runtime blockers (including tool approvals) are only visible in the Host.
+      if (action !== 'resume' && this.threadStatus(threadId, viewer).status !== 'ready_for_review') return Promise.resolve(false);
+      return closeHostThread(hostContexts.get(this)!.cmd, { kind: 'review_thread', threadId, endSeq, action, viewer });
+    });
   }
   /** ADR-057 D4a: reopens a closed thread. Nothing that the close disposed of comes back. */
   reopenThread(threadId: string, ...by: PrincipalArg): Promise<void> {

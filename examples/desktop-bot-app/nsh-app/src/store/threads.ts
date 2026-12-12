@@ -119,6 +119,14 @@ export async function renameThread(threadId: string, title: string): Promise<nul
   return result;
 }
 
+export async function reviewThread(params: BridgeMethods["thread.review"]["params"]): Promise<boolean> {
+  try {
+    return await bridge.call("thread.review", params);
+  } finally {
+    reloadBoardView();
+  }
+}
+
 /** Reopens a closed thread (`thread.reopen`); nothing its close disposed of comes back. */
 export async function reopenThread(threadId: string): Promise<null> {
   return await bridge.call("thread.reopen", { threadId });

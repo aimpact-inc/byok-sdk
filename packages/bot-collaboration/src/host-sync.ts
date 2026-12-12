@@ -200,7 +200,7 @@ export function pinBotThreadSessions(ctx: HostSyncContext): void {
   for (const bot of Object.values(state.team.bots)) {
     const threads = Object.values(state.threads).filter(thread => thread.botId === bot.id && thread.origin !== 'main');
     const sessions = threads.flatMap(thread => {
-      if (!thread.session || thread.state !== 'open') return [];
+      if (!thread.session || thread.state !== 'open' || thread.review?.kind === 'park') return [];
       const facts = threadFacts(ledger, thread.id, ctx.owner.id, routines, ctx.watch?.facts(), schedulerFactsForThread(ctx, ledger, thread));
       const status = threadStatus(thread, facts).status;
       const open = status === 'working' || status === 'needs_you' || status === 'waiting';

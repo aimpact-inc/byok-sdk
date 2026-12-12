@@ -179,7 +179,8 @@ appliesTo:
   - `idle`：其余情形（含定时 routine 的下次运行时间、watch 健康状态，或在无结构原因时展示 `status_note`）。
 - 生命周期规则：
   - **主动结束**：只有 owner 通过 `closeThread(threadId)` 关闭；模型角色不结束线程（[#3144](https://github.com/aimpact-inc/byok-sdk/issues/3144)）。`main` 不可关闭。
-  - **7 天自动关闭**：只对 `idle` 生效。`owner`、`bot`、`delegation` 线程在「最后一个 Turn 的 `endedAt`」与 `Thread.idleFrom` 两者较晚者之后 7 天由 Host 自动关闭，执行 D7 统一关闭处置并取消会话固定。`idleFrom` 只在两处写入：一次真实的 closed → open 重开，以及把线程从 `ready_for_review` 变成 `idle` 的那次查看；对已是 `idle` 的线程再次查看不重启时钟。没有已结束 Turn 的线程，以及 `main`、`routine`、`watch` 线程，不自动关闭。其他不经 Turn 结束进入 `idle` 的路径（卡片结果、委派结论）沿用上述两个锚点中较晚者。
+  - **收件箱整理**（[#3144](https://github.com/aimpact-inc/byok-sdk/issues/3144#issuecomment-7646503565)）：桌面端把 `owner`、`bot`、`delegation` 中未读满 3 天的 `ready_for_review` 结果合并为一组，覆盖全部可见 Bot，不受模型总览 16 条的限制。owner 直接选择关闭、搁置（Park）或明天提醒（Later）。提交时复核结果 `endSeq` 和资格，过期选择失效。关闭复用 D7。Later 只让该结果延后 24 小时。Park 写在 `Thread.review`，暂停整理提醒、自动关闭和会话固定，保留所有阻塞和审批。查看和全部已读不解除 Park，只有 owner 新消息或明确恢复才解除。模型没有这些操作，不额外发推送。
+  - **7 天自动关闭**：只对未搁置的 `idle` 生效。`owner`、`bot`、`delegation` 线程在「最后一个 Turn 的 `endedAt`」与 `Thread.idleFrom` 两者较晚者之后 7 天由 Host 自动关闭，执行 D7 统一关闭处置并取消会话固定。`idleFrom` 在三处写入：一次真实的 closed → open 重开、明确恢复搁置的线程，以及把线程从 `ready_for_review` 变成 `idle` 的那次查看；对已是 `idle` 的线程再次查看不重启时钟。没有已结束 Turn 的线程，以及 `main`、`routine`、`watch` 线程，不自动关闭。其他不经 Turn 结束进入 `idle` 的路径（卡片结果、委派结论）沿用上述两个锚点中较晚者。
   - **活跃线程上限**：每个 Bot 同时存在未结工作（`working`、`waiting`、`needs_you`）的线程上限为 `BOT_ACTIVE_THREADS_MAX = 16`，与 `main` 总览上限同源。
   - **改名**：owner 命令 `renameThread(threadId, title)` 与 `main` 动作 `retitle_thread`（仅适用于非 `main` 线程，`title` 非空白 ≤ 80 码位）。
 - 规则附黄金 fixture 向量，与现有 `*-vectors.test-support.ts` 一致。

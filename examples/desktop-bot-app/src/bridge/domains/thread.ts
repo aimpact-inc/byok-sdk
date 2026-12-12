@@ -29,6 +29,7 @@ export interface ThreadMethods {
   'thread.close': { params: { threadId: string }; result: null };
   /** Reopens a closed thread; nothing its close disposed of comes back. */
   'thread.reopen': { params: { threadId: string }; result: null };
+  'thread.review': { params: { threadId: string; endSeq: number; action: 'close' | 'park' | 'later' | 'resume' }; result: boolean };
   /** The owner saw the thread now (ADR-057 D6): its `ready_for_review` ends until another Turn of it ends. */
   'thread.markViewed': { params: { threadId: string }; result: null };
   /**
@@ -71,7 +72,7 @@ export interface ThreadMethods {
 }
 
 export const THREAD_DOMAIN = {
-  renderer: ['thread.send', 'thread.clear', 'thread.open', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.markViewed', 'thread.forward',
+  renderer: ['thread.send', 'thread.clear', 'thread.open', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.review', 'thread.markViewed', 'thread.forward',
     'thread.cancel', 'thread.decideCard', 'thread.cancelCard', 'thread.act', 'thread.report', 'thread.retryReportBlock'],
   main: [],
   shellToHost: [],

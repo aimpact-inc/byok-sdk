@@ -679,6 +679,64 @@ it('starts the first offer after a reopen fresh, once, with sessionReset reopen 
   expect(bot.snapshot().turns[later]?.sessionReset).toBeUndefined();
 });
 
+it('parks an unread result across restart and views without pinning a session, then a new owner message resumes it (#3144)', async () => {
+  const day = 86_400_000, pinReaderSessions = vi.fn();
+  let now = Date.now();
+  const options = { now: () => now, dreaming: false as const, runtime: { ...testProviderOptions().runtime!, pinReaderSessions } };
+  bot = openBot({}, options);
+  const { threadId, turnId } = await threadInput(bot, 'main', 'park');
+  const first = bot.core.intent(turnId)!.taskId;
+  botDocument = id => id === first ? {} : undefined;
+  await bot.drain();
+  const seq = bot.snapshot().turns[turnId]!.endSeq!;
+  expect(await bot.reviewThread(threadId, seq, 'park')).toBe(false);
+  now += 3 * day;
+  await expect(bot.reviewThread(threadId, seq, 'park', { id: 'guest', kind: 'human' })).rejects.toThrow('not_owner');
+  expect(await bot.reviewThread(threadId, seq, 'park')).toBe(true);
+  expect(pinReaderSessions).toHaveBeenLastCalledWith('device', expect.objectContaining({ agentId: 'main' }), []);
+  expect(await bot.reviewThread(threadId, seq, 'close')).toBe(false);
+  bot = await restart({}, options);
+  await bot.markThreadViewed(threadId);
+  now += 8 * day;
+  await bot.drain();
+  expect(bot.snapshot().threads[threadId]).toMatchObject({ state: 'open', review: { kind: 'park', endSeq: seq } });
+  expect(await bot.input('park', 'park', { threadId })).toBe(turnId);
+  expect(bot.snapshot().threads[threadId]?.review?.kind).toBe('park');
+  await bot.input('new-owner-message', 'Continue', { threadId });
+  expect(bot.snapshot().threads[threadId]?.review).toBeUndefined();
+});
+
+it('defers one result, rejects stale cleanup actions and closes only a current unread result (#3144)', async () => {
+  const day = 86_400_000;
+  let now = Date.now();
+  bot = openBot({}, { now: () => now, dreaming: false });
+  const { threadId, turnId } = await threadInput(bot, 'main', 'later');
+  const first = bot.core.intent(turnId)!.taskId;
+  botDocument = id => id === first ? {} : undefined;
+  await bot.drain();
+  const seq = bot.snapshot().turns[turnId]!.endSeq!;
+  now += 4 * day;
+  expect(await bot.reviewThread(threadId, seq, 'later')).toBe(true);
+  now += day - 1;
+  expect(await bot.reviewThread(threadId, seq, 'close')).toBe(false);
+  now++;
+  expect(await bot.reviewThread(threadId, seq, 'park')).toBe(true);
+  expect(await bot.reviewThread(threadId, seq + 1, 'resume')).toBe(false);
+  expect(await bot.reviewThread(threadId, seq, 'resume')).toBe(true);
+  await bot.markThreadViewed(threadId);
+  expect(await bot.reviewThread(threadId, seq, 'close')).toBe(false);
+  const next = await bot.input('new-result', 'New task', { threadId });
+  expect(await bot.reviewThread(threadId, seq, 'close')).toBe(false);
+  const second = bot.core.intent(next)!.taskId;
+  botDocument = id => id === second ? {} : undefined;
+  await bot.drain();
+  now += 4 * day;
+  expect(await bot.reviewThread(threadId, seq, 'close')).toBe(false);
+  expect(await bot.reviewThread(threadId, bot.snapshot().turns[next]!.endSeq!, 'close')).toBe(true);
+  expect(bot.snapshot().threads[threadId]?.state).toBe('closed');
+  expect(bot.readyThreadCleanups()).toContainEqual(expect.objectContaining({ threadId }));
+});
+
 it('counts the idle clock from the first view and from a reopen, so a sync before the send does not close again (#3144)', async () => {
   const DAY = 86_400_000;
   let now = Date.now();

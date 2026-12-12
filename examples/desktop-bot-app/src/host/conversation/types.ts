@@ -4,8 +4,19 @@ import type { TopicNeedsYou } from '../groups/budget.ts';
 import type { ThreadGroup } from '../threads/project.ts';
 import type { BotView, ThreadView } from './view.ts';
 
+export interface InboxReview {
+  readonly threadId: string;
+  readonly botId: string;
+  readonly title: string;
+  readonly endSeq: number;
+  readonly parked: boolean;
+}
+
 /** The workspace snapshot (`board.view`, DESIGN.md §23), shared between the Host service and the bridge contract. */
 export interface BoardView {
+  /** Desktop owner inbox, including parked threads even when idle. */
+  readonly reviews?: readonly InboxReview[];
+  readonly nextReviewAt?: number;
   /** The rail. */
   readonly bots: readonly BotView[];
   readonly roles: readonly RolePreset[];
