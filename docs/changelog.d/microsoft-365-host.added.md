@@ -1,1 +1,0 @@
-- **Added (desktop example).** Branded builds can configure Microsoft 365 with one public Entra client ID. The Host supports browser and device-code sign-in, OneDrive artifact saves as PDF, CSV or HTML, and Outlook draft and agenda operations for future Bot tools. See [ADR-0078](docs/adr/ADR-0078-microsoft-365-connectors.md).

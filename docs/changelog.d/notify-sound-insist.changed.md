@@ -1,1 +1,0 @@
-- **Changed (desktop example, ADR-0069 D5).** Settings › General › Notifications adds Play a sound (on) and Keep reminding me until I'm back (off): with it on, a new ask also keeps the Dock icon bouncing (Windows: the taskbar button flashing) until the app is brought forward.

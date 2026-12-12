@@ -1,1 +1,0 @@
-- **Changed (desktop example, ADR-0072).** With Update automatically on, a downloaded update now installs by itself once the app has been in the background for 10 minutes with no task running. Turn the switch off to install only when you press Restart and update.

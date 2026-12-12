@@ -1,1 +1,0 @@
-- **Added (desktop app, #3062).** WeChat (trial) in Settings › General › Notifications › Also send to my phone: sign in with a QR code on that row; once the owner has sent it one message, notifications can go to WeChat.

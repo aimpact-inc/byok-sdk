@@ -1,1 +1,0 @@
-- **Changed (desktop example).** Settings pages share one column: the page's serif title sits at the top of the content instead of the title bar, every page starts on the same left edge (rows up to `max-w-3xl`, card grids up to `max-w-6xl`), so switching pages no longer shifts the content sideways, and Technical details is a disclosure above a hairline instead of a boxed card.

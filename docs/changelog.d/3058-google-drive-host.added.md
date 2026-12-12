@@ -1,1 +1,0 @@
-- **Added (desktop Host, #3058).** Builds with Google OAuth clients can connect one Google account and save report PDFs and Google Sheets to per-Bot folders in the user's Drive. Saving the same artifact adds a revision to its Drive file. The desktop Host now uses schema 18. See [Host steps](docs/releases/next/3058.md#desktop-host-store-schema-18-3058).

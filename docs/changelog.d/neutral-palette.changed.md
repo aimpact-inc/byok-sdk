@@ -1,1 +1,0 @@
-- **Changed (desktop example).** The app's grays move from warm sand to a neutral ladder pushed to both ends: light mode sits on white, dark mode on near-black, with wider steps for muted, accent and border, so shade and colour can carry meaning. The clay accent is unchanged.

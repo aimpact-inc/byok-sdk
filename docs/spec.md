@@ -440,8 +440,9 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.52.0`, published on npm `latest` on
-2026-12-10 (UTC) with registry readback for all ten packages. The packed
+The current aligned release is `0.53.0`, in preparation. Nine packages
+continue from 0.52.0. `@byok-sdk/market-data` joins the release and
+`@byok-sdk/ui-runtime` has been folded into cloud. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
 
 The owner's 2026-10-22 decision puts keys on the release train version from
@@ -451,6 +452,13 @@ version alignment, not a breaking change. The keys changes in this train are
 in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
+
+0.53.0 is the candidate MINOR after 0.52.0. It keeps wire v9. Use fresh K8
+ledgers (format 11) and hosted collaboration stores (version 10), and
+regenerate switch exports (version 6). The desktop Host and shell move
+together to schema 18 and bridge 31. Back up schema 15 before Start fresh.
+[0.53.0 release notes](releases/v0.53.0.md) ·
+[Host upgrade checklist](releases/host-upgrade-0.53.0.md)
 
 0.52.0 is the published MINOR after 0.51.0. All ten public packages move
 together, keep wire v9 and keep all SDK store formats unchanged.
@@ -703,7 +711,7 @@ its additive APIs and persistence changes. See the
 [0.28.1 release notes](releases/v0.28.1.md).
 
 The registry read of 2026-12-10 (UTC) reports `latest` 0.52.0 for all ten
-packages in the release train, and cloud-do remains archived at 0.42.0. The
+packages in the 0.52.0 release, and cloud-do remains archived at 0.42.0. The
 earlier published versions include 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
 0.30.0, 0.29.0, 0.28.3, 0.28.2, 0.28.1 / keys 0.13.1 and 0.28.0 / keys 0.13.0. The registry publication times are 2026-10-20 (UTC) for
 0.28.0 / keys 0.13.0, 2026-10-21 (UTC) for 0.28.1 / keys 0.13.1, 2026-10-22

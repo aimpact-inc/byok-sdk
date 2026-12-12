@@ -93,7 +93,7 @@ function mutateResponse(fixture, selector, change) {
   fixture.responses.set(selector, good(value));
 }
 
-// Independently pin the public registry baseline reviewed for the proposed 0.52.0 release.
+// Independently pin the public registry baseline reviewed for the proposed 0.53.0 release.
 // Do not derive expected versions from the file under test.
 test('the reviewed plan enumerates all ten packages with their prior stable latest', () => {
   assert.equal(names.length, 10);
@@ -102,7 +102,7 @@ test('the reviewed plan enumerates all ten packages with their prior stable late
   for (const name of names) {
     assert.deepEqual(reviewed.packages[name], name === '@byok-sdk/market-data'
       ? { priorPublication: 'none', previousLatest: null }
-      : { priorPublication: 'existing', previousLatest: '0.51.0' });
+      : { priorPublication: 'existing', previousLatest: '0.52.0' });
   }
 });
 

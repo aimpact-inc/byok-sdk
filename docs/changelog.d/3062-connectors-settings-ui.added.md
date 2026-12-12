@@ -1,1 +1,0 @@
-- **Added (desktop, #3062).** Settings › Connections can connect Microsoft 365 (OneDrive, then Outlook from the row's menu), Notion, 飞书 and 钉钉, each with one Connect button: the vendor's own sign-in page, or its QR code and code for a phone. 钉钉 shows when the company's admin still has to turn on access. Each connector has its own mark in Settings and in Bot settings › Tools.

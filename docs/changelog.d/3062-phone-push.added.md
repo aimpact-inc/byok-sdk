@@ -1,1 +1,0 @@
-- **Added (desktop app, #3062).** Phone push: Settings › General › Notifications can also send each notification as one line to the owner's own chat in 飞书 or 钉钉, plus an optional line when a task is done (ADR-0069 D7).

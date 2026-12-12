@@ -1,1 +1,0 @@
-- **Changed (desktop, #3019).** The New Bot form starts with Act on its own on, matching K8's default for a new Bot (ADR-057 D10).

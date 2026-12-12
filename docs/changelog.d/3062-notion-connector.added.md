@@ -1,1 +1,0 @@
-- **Added (desktop example).** The Host bridge can connect to Notion and save artifacts to a private Notion page, grouped by Bot. Saving an artifact again replaces the content of its existing page. Notion metadata lives in the desktop Host store (schema 18).

@@ -1,1 +1,0 @@
-- **Changed (desktop app, #3062).** A Bot's OneDrive switch saves each of its reports to OneDrive as a PDF by itself, like Google Drive's; the 存到… menu's checks for Notion, 飞书 and 钉钉 come from the rev the Host keeps, so they survive a restart and show for copies a switch saved; Notion's root page is named in the app's language at sign-in.

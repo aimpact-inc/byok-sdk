@@ -1,1 +1,0 @@
-- **Added (desktop example, #3054).** The Host runs one shared browser profile with a separate tab for each Bot thread. The viewer streams the selected page and lets the person take over. Sign-ins can be imported from Chrome, Edge, Brave, Chromium (macOS and Linux) or Firefox.

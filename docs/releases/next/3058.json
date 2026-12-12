@@ -1,9 +1,0 @@
-[
-  {
-    "id": "desktop-host-store-v16",
-    "impact": "breaking",
-    "summary": "The desktop example Host uses SQLite schema 18 for Google/Microsoft OAuth accounts, Drive/OneDrive/Notion artifact metadata, and web page artifact metadata (pages and page_versions, ADR-0070). From 0.52.0 (schema 15), take a snapshot and confirm Start fresh to create schema 18 directly. Re-pair and review permissions. Only eligible pre-release schema 17 stores convert in place.",
-    "migration": "docs/releases/next/3058.md#desktop-host-store-schema-18-3058",
-    "items": ["behavior:desktop-host-store-v16"]
-  }
-]

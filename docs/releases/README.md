@@ -31,6 +31,11 @@ manifest from these files and deletes them
 
 ## Upgrade manifest
 
+The [0.53.0 candidate](v0.53.0.md) carries the 0.52.0 → 0.53.0 manifest
+with 26 breaking entries and eight additive entries. Read the
+[Host upgrade checklist](host-upgrade-0.53.0.md) before changing stores.
+Keep the existing baseline until publication.
+
 The [0.52.0 release](v0.52.0.md) carries the 0.51.0 → 0.52.0 manifest
 with three breaking entries and one additive entry. Follow the
 [Host upgrade checklist](host-upgrade-0.52.0.md). The cut manifest is archived

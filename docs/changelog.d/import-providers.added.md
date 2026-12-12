@@ -1,1 +1,0 @@
-- **Added (desktop, ADR-0071).** Settings › AI accounts can bring over the providers and keys set up in cc-switch, and connect Magpie's local model gateway, in one step each. Keys are read and stored only by the key-storage process and are stored only for the server cc-switch already used them with.

@@ -1,1 +1,0 @@
-- **Changed (desktop example).** Settings › AI accounts shows an AI's quota windows side by side (5-hour beside weekly), each with its share used, a thin bar and when it resets.

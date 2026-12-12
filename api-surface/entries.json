@@ -3,7 +3,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local Host: BotCollaboration, persona projection, compaction veto, team snapshot",
-      "budgetBytes": 3892022,
+      "budgetBytes": 3870426,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -155,7 +155,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 modules a Host adapter composes; Worker-loadable, no @byok-sdk/client",
-      "budgetBytes": 818066,
+      "budgetBytes": 776947,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -260,7 +260,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 pure rules; Worker-safe, no node:sqlite",
-      "budgetBytes": 442330,
+      "budgetBytes": 404411,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -324,7 +324,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 shared vectors and L test Host",
-      "budgetBytes": 4405031,
+      "budgetBytes": 4361563,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -506,7 +506,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Local daemon composition",
-      "budgetBytes": 3312763,
+      "budgetBytes": 3326123,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -650,7 +650,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapters; private hosts load lazily",
-      "budgetBytes": 921356,
+      "budgetBytes": 927129,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -777,7 +777,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Task/device assertions; core includes protected Zod probes",
-      "budgetBytes": 138456,
+      "budgetBytes": 142380,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -965,7 +965,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 6202,
+      "budgetBytes": 6132,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -994,7 +994,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Single-file Host build: esbuild packaging plugin and SDK asset copy",
-      "budgetBytes": 38574,
+      "budgetBytes": 38528,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1041,7 +1041,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapter and device credential test doubles and runtime-environment source setters",
-      "budgetBytes": 858986,
+      "budgetBytes": 864759,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1121,7 +1121,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private ACP runtime stack (Grok, agy, OpenCode, Cursor)",
-      "budgetBytes": 236197,
+      "budgetBytes": 237549,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1195,7 +1195,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private MCP hub runtime for SDK helper dispatch",
-      "budgetBytes": 78127,
+      "budgetBytes": 79338,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1362,7 +1362,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private on-demand OAR runtime readers",
-      "budgetBytes": 94284,
+      "budgetBytes": 94476,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1411,7 +1411,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private Pi runtime host",
-      "budgetBytes": 709832,
+      "budgetBytes": 700475,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1896,7 +1896,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Cloud coordination and HTTP handlers",
-      "budgetBytes": 621707,
+      "budgetBytes": 667872,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1962,7 +1962,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Postgres stores and Node operations",
-      "budgetBytes": 882109,
+      "budgetBytes": 928274,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2123,7 +2123,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Worker online stores; pg requires nodejs_compat",
-      "budgetBytes": 847954,
+      "budgetBytes": 894119,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2276,7 +2276,7 @@
     "policy": {
       "portableQuickJS": true,
       "purpose": "Shared contracts and validation",
-      "budgetBytes": 107783,
+      "budgetBytes": 111707,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2333,7 +2333,7 @@
     "policy": {
       "portableQuickJS": true,
       "purpose": "Single portable WebCrypto entry: one-shot HPKE, Ed25519, P-256 ECDSA/ECDH, HMAC",
-      "budgetBytes": 20500,
+      "budgetBytes": 19452,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2368,7 +2368,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 2400,
+      "budgetBytes": 2210,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2432,7 +2432,7 @@
     "policy": {
       "portableQuickJS": true,
       "purpose": "Sealed payload v1 byte rules",
-      "budgetBytes": 173018,
+      "budgetBytes": 71636,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2561,7 +2561,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private error class identity shared across core entries without pulling zod into schema-free subpaths",
-      "budgetBytes": 6000,
+      "budgetBytes": 3373,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2594,7 +2594,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Local provider credential custody",
-      "budgetBytes": 300805,
+      "budgetBytes": 321846,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2669,7 +2669,7 @@
     "policy": {
       "portableQuickJS": true,
       "purpose": "Headless Pi model route: choices, linkage, field errors and submission",
-      "budgetBytes": 357535,
+      "budgetBytes": 367659,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2754,7 +2754,7 @@
     "policy": {
       "portableQuickJS": true,
       "purpose": "Pinned pi-ai catalog lookup for pi_model",
-      "budgetBytes": 326782,
+      "budgetBytes": 336906,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2899,7 +2899,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Wire schemas and codecs; codegen negative control",
-      "budgetBytes": 188187,
+      "budgetBytes": 187244,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3055,7 +3055,7 @@
     "policy": {
       "portableQuickJS": true,
       "purpose": "Report layout layer (dynamic_report.v1): spec, limits, validator, patches, retry, envelope",
-      "budgetBytes": 33303,
+      "budgetBytes": 22293,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3110,7 +3110,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Test-only golden fixtures for dynamic_report.v1 (report-layout); never imported by runtime code",
-      "budgetBytes": 31854,
+      "budgetBytes": 14787,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3177,7 +3177,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Resident Node server",
-      "budgetBytes": 830660,
+      "budgetBytes": 877003,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3272,7 +3272,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Host execution core: FIFO, ledger, routines, memory restore",
-      "budgetBytes": 425313,
+      "budgetBytes": 428293,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3407,7 +3407,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private embedded blob store composition",
-      "budgetBytes": 313357,
+      "budgetBytes": 316337,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3468,7 +3468,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Watch Worker template for workerd: createWatchWorker, WatchHub, pull channels and signed vendor ingress",
-      "budgetBytes": 105000,
+      "budgetBytes": 101140,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3575,7 +3575,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 1850,
+      "budgetBytes": 1776,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3604,7 +3604,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Device daemon CLI",
-      "budgetBytes": 3300318,
+      "budgetBytes": 3267593,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3742,7 +3742,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Agent memory MCP helper",
-      "budgetBytes": 53621,
+      "budgetBytes": 49485,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3785,7 +3785,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Agent message MCP helper",
-      "budgetBytes": 53625,
+      "budgetBytes": 49489,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3828,7 +3828,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Task-bound structured outcome MCP helper",
-      "budgetBytes": 53621,
+      "budgetBytes": 49485,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3871,7 +3871,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Task-bound MCP discovery and dispatch helper",
-      "budgetBytes": 78474,
+      "budgetBytes": 79686,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4025,7 +4025,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Provider credential custody launcher",
-      "budgetBytes": 237795,
+      "budgetBytes": 243265,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

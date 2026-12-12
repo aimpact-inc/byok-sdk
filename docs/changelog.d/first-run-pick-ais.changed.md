@@ -1,1 +1,0 @@
-- **Changed (desktop example).** First run lists every ready AI with a tick box, all ticked to start: pick a default with Make default, and an unticked AI is switched off for the Bots. Below, Other ways to start opens your own API key or the cc-switch / Magpie import in Settings › AI accounts.

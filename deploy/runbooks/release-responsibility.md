@@ -77,6 +77,11 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
+0.53.0 is the candidate MINOR. Confirm the package set change and the
+[Host upgrade checklist](../../docs/releases/host-upgrade-0.53.0.md)
+before following the [release checklist](#release-checklist). Only a
+validation on the approved versioned source can supply 0.53.0 tarballs.
+
 0.52.0 is the published MINOR for all ten public packages. It keeps wire v9
 and all SDK store formats unchanged, moves `@byok-sdk/server` and
 `@byok-sdk/cloud` to Hono 5, and moves the desktop example to Host store
@@ -197,11 +202,12 @@ A release set contains nine aligned packages plus keys: ten packages, with
 `@byok-sdk/watch-worker` first published in 0.49.0. From 0.28.2 all
 of them carry one version; `check:release-graph` fails when keys
 differs from the train. `@byok-sdk/implementation-identity` remains retired. Every public package targets
-the dist-tag `latest`, observed at 0.52.0 for all ten packages on 2026-12-10 (UTC).
-The pre-publication
+the dist-tag `latest`. The
 [reviewed registry baseline](../../scripts/release/registry-expectations.json)
-records the pre-publication state for 0.52.0 with prior `latest` 0.51.0 and
-`priorPublication: existing` for all ten packages. Recheck registry state at each publication.
+for 0.53.0 records nine returning packages with prior `latest` 0.52.0.
+On 2026-12-12 (UTC), the public npm registry returned that version for all
+nine and E404 for `@byok-sdk/market-data`, a first publication.
+`@byok-sdk/ui-runtime` leaves the set. Recheck registry state at publication.
 The [implemented contract](../../scripts/release/registry-contract.mjs) verifies
 package-document absence before a declared first publication, then exact-version
 readback and the declared absent `latest` after an RC. Missing tags/versions or
