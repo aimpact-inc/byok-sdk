@@ -260,7 +260,7 @@ describe('group topic budget lifecycle (#3049 item 9)', () => {
     const fx = await openFixture();
     await fx.conversation.saveBot(WRITER);
     await fx.conversation.saveBot(READER);
-    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, server: fx.server, changed: () => {} });
+    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
     const service = new ConversationService({
       deviceName: 'test-mac',
       pendingApprovals: noApprovals,

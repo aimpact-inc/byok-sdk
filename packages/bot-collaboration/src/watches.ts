@@ -1,7 +1,7 @@
 import { checkWatchCatalog, type WatchCatalog, type WatchConfig, type WatchDryRunResult } from '@byok-sdk/protocol/watch';
 import { project, type LedgerState } from '@byok-sdk/server/execution-core';
 import { intentFor, stateOf, type Card } from './model.js';
-import { intentRows } from './delegation.js';
+import { intentRows } from './intents.js';
 import { closeThread } from './rules/thread-actions.js';
 import { applyWatchCard, isWatchAction, WATCH_TOPOLOGY_UNSUPPORTED, type WatchContext, type WatchFacts } from './rules/watches.js';
 
@@ -51,7 +51,7 @@ export function watchContext(options: WatchOptions | undefined): WatchContext | 
 
 /**
  * D4a in a card settle transaction: a removed watch's thread closes, and the unsubmitted K4 intents of its queued Turns are
- * cancelled as the sync step cancels one. A delegation cancel that it commits is delivered by the next pass.
+ * cancelled as the sync step cancels one.
  */
 export function closeThreadInLedger(s: LedgerState, threadId: string, now: number): void {
   const state = stateOf(s.application), intents = intentRows(s);

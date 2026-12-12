@@ -54,7 +54,7 @@ describe.skipIf(SKIP_HOSTED_CLOUD)('H reconciliation on a real SDK server and da
       state.turns.t1 = { ...state.turns.t1!, status: 'succeeded', conclusion: 'succeeded', reported: true,
         botId: agentId, threadId: thread.id, ordinal: ++thread.lastTurnOrdinal };
       state.team.bots = { [agentId]: { ...state.team.bots.main!, id: agentId, execution: template(host!.deviceId, agentId) } };
-      state.turns[turnId] = { id: turnId, root: turnId, botId: agentId, threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'queued', authority: 'owner' };
+      state.turns[turnId] = { id: turnId, root: turnId, botId: agentId, threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: 'First', status: 'queued', authority: 'owner' };
     });
     await store().bindDevice(scope, host!.deviceId);
     await store().sync(scope, { ...SYNC_OPTIONS, history: undefined, now: Date.now() });
@@ -184,7 +184,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H reconciliation edge cases on real
     const scope = `tenant:${randomUUID()}`;
     await store().seed(scope, state => {
       seedCollaboration(state);
-      state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'processing', authority: 'owner' };
+      state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', status: 'processing', authority: 'owner' };
       state.schemas.q1 = state.schemas.t1!;
       edit(state);
     });
@@ -368,7 +368,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H reconciliation edge cases on real
       await store().seed(scope, state => {
         seedCollaboration(state);
         for (const key of keys) {
-          state.turns[key] = { id: key, root: key, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'processing', authority: 'owner' };
+          state.turns[key] = { id: key, root: key, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', status: 'processing', authority: 'owner' };
           state.schemas[key] = state.schemas.t1!;
         }
       });

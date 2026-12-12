@@ -1,18 +1,11 @@
 import { LISTS, MAPS } from './layout';
 
 /**
- * The H store version (#793 O3). A store refuses a scope row of any version it does not support, under
- * the scope lock and before any write (#798 Q4). Version 3 (#2286): the collaboration state has no
- * `version` field, so a scope written by version 2 is refused at open and the Host provisions a new store.
- * Version 4 (ADR-057): every Bot has threads and every Turn names one, so a scope written by version 3 is
- * refused the same way. Version 5 (ADR-058 D4): a claimed card holds its run on the card, not as a card row with a try, so a
- * scope written by version 4 is refused the same way. Version 6 (#2751): collaboration state held owner `reactions` rows.
- * Version 7 (#2751): `reactions` rows hold each human input message's Bot emoji list (`string[]`).
- * Version 8 (ADR-057, ADR-064, ADR-041 §6.2): removes `units`, persists `mailbox` reports, `threadCleanups`, `Thread.session`,
- * `providers` state and duration/cost root budgets. Each thread also keeps its Turn counter and each threaded Turn has an
- * ordinal (#2847). Version 9 (#2938) removes request origin from K8 inputs, Turns and mailbox reports.
- * Version 10 (#3021) moves outcome contracts to `bot-turn-outcome.v4` and removes direct `create_bot`, `update_bot` and `delete_bot` actions.
- * Scopes written by older versions fail closed.
+ * The H store version. A store refuses any scope row whose stored version differs, under the scope
+ * lock and before any write (fail closed; no in-place migrator). Layout stores `bot-turn-outcome.v4`
+ * collaboration state: per-Bot threads with Turn ordinals and `Thread.session`, owner `reactions`,
+ * `mailbox` reports, `threadCleanups`, `providers` state, duration/cost root budgets, and
+ * `continue_thread` continuations.
  */
 export const STORE_VERSION = 10;
 

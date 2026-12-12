@@ -2,11 +2,11 @@ import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { turnIntentKey, type Turn } from './turn.js';
 
 /**
- * Background work that user input goes ahead of: a routine Turn, another Bot's request, a Bot's own new thread, coordinator
+ * Background work that user input goes ahead of: a routine Turn, a Bot's own new thread, coordinator
  * thread message or forward (ADR-057 D3), and a watch hit (ADR-059 D7). The Turns that follow them keep their FIFO place.
  */
 export function isAutonomous(turn: Pick<Turn, 'source'>): boolean {
-  return turn.source === 'routine' || turn.source === 'bot_request' || turn.source === 'thread_open' || turn.source === 'thread_message'
+  return turn.source === 'routine' || turn.source === 'thread_open' || turn.source === 'thread_message'
     || turn.source === 'forward' || turn.source === 'watch';
 }
 /** The background intents that user input overtakes; dream ids already use the ledger's hashed identity. */

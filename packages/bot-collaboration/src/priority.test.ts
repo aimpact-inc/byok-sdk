@@ -23,25 +23,23 @@ async function twoBots(): Promise<[BotProfile, BotProfile]> {
   }, { timeout: 5000 });
   return [profiles[0]!, profiles[1]!];
 }
-const delegationTo = (request: string) => Object.values(host().snapshot().delegations).find(row => row.request === request)!;
-/** Main delegates `request` to `to` from its main thread. */
-async function mainDelegates(request: string, to: string, key: string) {
-  const root = await host().input(key, `Ask ${to}`, { threadId: host().mainThreadId() });
-  await finish(root, { delegate: [{ to, title: 'Task', request }] });
-  return delegationTo(request);
+/** Opens an executor thread on `botId` and submits `request` into it. */
+async function openExecutorTurn(botId: string, request: string, key: string) {
+  const threadId = await host().openThread(botId, { requestId: key, title: request });
+  return host().input(key, request, { threadId });
 }
 
-it('keeps separate delegation readers in flight across restart while the next main Turn waits for its writer', async () => {
+it('keeps separate executor readers in flight across restart while the next main Turn waits for its writer', async () => {
   fixture = await openTeam();
   const [b] = await twoBots();
   const busy = await host().input('busy', 'Long work', { threadId: host().mainThreadId(b.id) });
   await running(busy);
-  const first = await mainDelegates('One', b.id, 'ask-1');
-  const second = await mainDelegates('Two', b.id, 'ask-2');
-  expect(first.requestTurnId).not.toBe(second.requestTurnId);
-  await running(first.requestTurnId!);
-  await running(second.requestTurnId!);
-  const keys = [busy, first.requestTurnId!, second.requestTurnId!];
+  const first = await openExecutorTurn(b.id, 'One', 'ask-1');
+  const second = await openExecutorTurn(b.id, 'Two', 'ask-2');
+  expect(first).not.toBe(second);
+  await running(first);
+  await running(second);
+  const keys = [busy, first, second];
   const before = keys.map(key => host().core.intent(key)!.taskId);
   const urgent = await host().input('urgent', 'Now, please', { threadId: host().mainThreadId(b.id) });
   expect(host().core.intent(urgent)?.phase).toBe('queued');
@@ -52,17 +50,17 @@ it('keeps separate delegation readers in flight across restart while the next ma
   await finish(busy);
   await running(urgent);
   await finish(urgent);
-  await finish(first.requestTurnId!);
-  await finish(second.requestTurnId!);
+  await finish(first);
+  await finish(second);
 });
 
-it('seals a main input batch after its writer settles while a separate delegation reader is running', async () => {
+it('seals a main input batch after its writer settles while a separate executor reader is running', async () => {
   fixture = await openTeam({ bot: { coalesce: { windowMs: 60_000 } } });
   const [b] = await twoBots();
   const busy = await host().input('busy', 'Long work', { threadId: host().mainThreadId(b.id) });
   await running(busy);
-  const request = await mainDelegates('One', b.id, 'ask-1');
-  await running(request.requestTurnId!);
+  const request = await openExecutorTurn(b.id, 'One', 'ask-1');
+  await running(request);
   const one = await host().input('one', 'First message', { threadId: host().mainThreadId(b.id) });
   const two = await host().input('two', 'Second message', { threadId: host().mainThreadId(b.id) });
   expect(two).toBe(one);
@@ -71,12 +69,12 @@ it('seals a main input batch after its writer settles while a separate delegatio
 
   await finish(busy);
   await running(one);
-  expect(host().core.intent(request.requestTurnId!)?.phase).toBe('inflight');
+  expect(host().core.intent(request)?.phase).toBe('inflight');
   expect(host().snapshot().inputBatches![one]).toMatchObject({ state: 'sealed', sealReason: 'idle' });
   expect(host().snapshot().turns[one]).toMatchObject({ source: 'user' });
   expect(host().snapshot().turns[one]!.inputIds).toHaveLength(2);
   await finish(one);
-  await finish(request.requestTurnId!);
+  await finish(request);
 });
 
 it('reserves one device slot for main work and never cancels a submitted execution to free one', async () => {
@@ -86,19 +84,19 @@ it('reserves one device slot for main work and never cancels a submitted executi
   // B's own work takes one of the two slots.
   const busy = await host().input('busy', 'Long work', { threadId: host().mainThreadId(b.id) });
   await running(busy);
-  // C's request is autonomous work: with one slot free and one reserved, it must wait.
-  const request = await mainDelegates('Check the totals', c.id, 'ask-c');
-  expect(host().core.intent(request.requestTurnId!)).toBeUndefined();
-  // User work may take the last slot, and the held request is not cancelled.
+  // C's executor thread Turn is non-main work: with one slot free and one reserved for main, it must wait.
+  const request = await openExecutorTurn(c.id, 'Check the totals', 'ask-c');
+  expect(host().core.intent(request)).toBeUndefined();
+  // Main work may take the last slot, and the held executor Turn is not cancelled.
   const urgent = await host().input('urgent', 'Now, please', { threadId: host().mainThreadId(c.id) });
   await running(urgent);
-  expect(host().core.intent(request.requestTurnId!)).toBeUndefined();
-  // One slot frees, but the other is still occupied: the autonomous request keeps waiting.
+  expect(host().core.intent(request)).toBeUndefined();
+  // One slot frees, but the other is still occupied: the executor Turn keeps waiting.
   await finish(urgent);
   await host().drain();
-  expect(host().core.intent(request.requestTurnId!)).toBeUndefined();
-  // With the device idle the held request starts; no submitted execution was cancelled.
+  expect(host().core.intent(request)).toBeUndefined();
+  // With the device idle the held executor Turn starts; no submitted execution was cancelled.
   await finish(busy);
-  await running(request.requestTurnId!);
-  await finish(request.requestTurnId!);
+  await running(request);
+  await finish(request);
 });

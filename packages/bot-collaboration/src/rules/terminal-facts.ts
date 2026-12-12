@@ -1,5 +1,4 @@
 import { readTaskFailure, type Envelope, type TerminalInferenceUsage, type TerminalInferenceUsageStep } from '@byok-sdk/protocol';
-import type { Delegation } from './delegation.js';
 import { inactive } from './team.js';
 import type { ExecutionUsageFact } from './sync.js';
 import type { Thread } from './threads.js';
@@ -10,7 +9,6 @@ type AttemptTimes = { readonly claimedAt?: string; readonly terminalAt?: string 
 type SessionState = { readonly threads: Readonly<Record<string, Thread>> };
 type ResumeState = SessionState & {
   readonly team: { readonly bots: Readonly<Record<string, Parameters<typeof inactive>[0]>> };
-  readonly delegations: Readonly<Record<string, Pick<Delegation, 'cancel'>>>;
   readonly rejected: readonly Rejection[];
 };
 
@@ -91,7 +89,7 @@ export function tokensOfTerminalUsage(usage: TerminalInferenceUsage | undefined)
   return (usage.promptTokens ?? 0) + (usage.completionTokens ?? 0);
 }
 
-/** Budget evidence for one execution generation (ADR-041 §6.2, ADR-0085). */
+/** Budget evidence for one execution generation (ADR-0083, ADR-0085). */
 export function usageOfExecution(taskId: string, started: boolean, attempt: AttemptTimes | undefined,
   envelope: TerminalEnvelope | undefined): ExecutionUsageFact | undefined {
   const payload = runPayload(envelope);
@@ -116,8 +114,7 @@ export function retryDeclinedResume(state: ResumeState, turn: Turn, conclusion: 
     || sessionMode !== 'resume' || envelope?.type !== 'task.decline' || envelope.payload.code !== 'reader_session_unavailable') return false;
   const bot = state.team.bots[turn.botId];
   const thread = turn.threadId === undefined ? undefined : state.threads[turn.threadId];
-  const delegation = turn.delegationId === undefined ? undefined : state.delegations[turn.delegationId];
-  if (!bot || inactive(bot) || thread?.state !== 'open' || delegation?.cancel) return false;
+  if (!bot || inactive(bot) || thread?.state !== 'open') return false;
   for (const rejection of state.rejected) if (rejection.consumedBy === turn.id) delete rejection.consumedBy;
   turn.sessionReset = 'resume_failed';
   turn.status = 'queued';
@@ -135,9 +132,7 @@ export function retryOnAnotherAccount(state: ResumeState, turn: Turn, conclusion
     || conclusion !== 'failed' || failure?.class !== 'quota' || !anotherAccount) return false;
   const bot = state.team.bots[turn.botId];
   const thread = state.threads[turn.threadId];
-  const delegation = turn.delegationId === undefined ? undefined : state.delegations[turn.delegationId];
-  if (!bot || inactive(bot) || thread?.state !== 'open' || thread.origin === 'routine'
-    || delegation?.cancel || !anotherAccount(turn)) return false;
+  if (!bot || inactive(bot) || thread?.state !== 'open' || thread.origin === 'routine' || !anotherAccount(turn)) return false;
   for (const rejection of state.rejected) if (rejection.consumedBy === turn.id) delete rejection.consumedBy;
   turn.accountRetries = (turn.accountRetries ?? 0) + 1;
   turn.status = 'queued';

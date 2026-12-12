@@ -16,14 +16,14 @@ export { backgroundThread, contextTurns, DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONT
 function ledgerHistory(state: CollaborationState): rules.ContextHistory {
   return { turns: Object.values(state.turns), cards: Object.values(state.cards), questions: Object.values(state.questions), rejected: state.rejected };
 }
-/** `crossRequest` is the framed Request section of a Cross-Bot Turn; its background is trimmed too (§3.7). */
-export function turnContext(state: CollaborationState, turn: Turn, turnLimit = HISTORY_MAX_ITEMS, maxBytes = HISTORY_MAX_BYTES, crossRequest?: string,
+/** The ContextPack of one Turn from the ledger's history. */
+export function turnContext(state: CollaborationState, turn: Turn, turnLimit = HISTORY_MAX_ITEMS, maxBytes = HISTORY_MAX_BYTES,
   routines: readonly BotRoutine[] = [], handoff?: HandoffPackBudgets) {
-  return rules.turnContext(state, rules.botHistory(state, turn), turn, turnLimit, maxBytes, crossRequest, routines, handoff);
+  return rules.turnContext(state, rules.botHistory(state, turn), turn, turnLimit, maxBytes, routines, handoff);
 }
 /** Snapshot views include the candidate. Frozen turn views keep it in Request. */
 export function contextPack<T extends object = Record<never, never>>(state: CollaborationState, turnLimit?: number, currentTurnId?: string,
-  maxBytes?: number, separateRequest?: boolean, shared?: T, fit?: { request?: string; background?: unknown[][] }, routines: readonly BotRoutine[] = [],
+  maxBytes?: number, separateRequest?: boolean, shared?: T, fit?: { leading?: unknown[][]; trimFirst?: readonly (() => boolean)[] }, routines: readonly BotRoutine[] = [],
   handoff?: HandoffPackBudgets) {
   return rules.contextPack(ledgerHistory(state), turnLimit, currentTurnId, maxBytes, separateRequest, shared, fit, routines, handoff);
 }

@@ -20,7 +20,7 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
   expect(COORDINATOR_SYSTEM_PROMPT).toContain("open a new thread");
   expect(COORDINATOR_SYSTEM_PROMPT).toContain("Forwarded to 'X'");
   expect(COORDINATOR_SYSTEM_PROMPT).not.toContain('confirmable_action');
-  expect(COORDINATOR_SYSTEM_PROMPT).not.toContain('delegate to yourself');
+  expect(COORDINATOR_SYSTEM_PROMPT).not.toContain('continue_thread');
   expect(COORDINATOR_SYSTEM_PROMPT).toContain('undoable');
   expect(COORDINATOR_SYSTEM_PROMPT).toContain('expires');
   expect(COORDINATOR_SYSTEM_PROMPT).toContain('evidence');
@@ -28,7 +28,7 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('You are an executor thread working on one task');
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('remembering long-term in your report');
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('confirmable_action');
-  expect(EXECUTOR_SYSTEM_PROMPT).toContain('delegate to yourself');
+  expect(EXECUTOR_SYSTEM_PROMPT).toContain('continue_thread');
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('undoable');
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('expires');
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('evidence');
@@ -38,11 +38,11 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
   const coordinatorNarrow = systemPrompt(['open_thread', 'status_note'], undefined, 'coordinator');
   expect(coordinatorNarrow).toContain('open_thread');
   expect(coordinatorNarrow).not.toContain('ask_user');
-  expect(coordinatorNarrow).not.toContain('delegate');
+  expect(coordinatorNarrow).not.toContain('continue_thread');
 
-  const executorDelegateOnly = systemPrompt(['delegate'], undefined, 'executor').toLowerCase();
-  for (const name of ['ask_user', 'confirmable_action', 'open_thread', 'resolve_thread', 'react']) expect(executorDelegateOnly, name).not.toContain(name);
-  expect(executorDelegateOnly).toContain('delegate to yourself');
+  const executorContinueOnly = systemPrompt(['continue_thread'], undefined, 'executor').toLowerCase();
+  for (const name of ['ask_user', 'confirmable_action', 'open_thread', 'resolve_thread', 'react']) expect(executorContinueOnly, name).not.toContain(name);
+  expect(executorContinueOnly).toContain('continue_thread');
 
   const watchHitPrompt = systemPrompt(['ask_user', 'open_thread', 'status_note'], undefined, 'executor');
   expect(watchHitPrompt).toContain('open_thread');
@@ -61,7 +61,7 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
 
 it('#953: never offers update_routine for a sealed routine, and still offers cancel_routine', () => {
   const state = { team: { bots: { main: { id: 'main', name: 'Main', role: 'Owner', mainBot: true, archived: false, readyRevision: '1' } }, notes: [],
-    homeOperations: [] }, delegations: {}, replies: {} } as unknown as ContextState;
+    homeOperations: [] } } as unknown as ContextState;
   const plain = { id: 'plain-1', owner: 'main', lifecycle: 'active' }, sealed = { id: 'sealed-1', owner: 'main', lifecycle: 'active', definition: { sealed: true as const } };
   const actions = (routines: object[]) => outcomeSchema('main', state, undefined, ['default'], routines as never).properties as Record<string, unknown>;
   const both = actions([plain, sealed]);
@@ -121,9 +121,9 @@ it('replaces items.enum on top-level string-enum array properties and narrows op
   // Validate empty vs non-empty against the frozen executor outcome schema.
   const work = ownerThreadId('main', 'work');
   const state = { team: { bots: { main: { id: 'main', name: 'Main', role: 'Owner', mainBot: true, archived: false, readyRevision: '1' } }, notes: [],
-    homeOperations: [] }, delegations: {}, replies: {}, turns: {},
+    homeOperations: [] }, turns: {},
     threads: { [work]: { id: work, botId: 'main', title: 'Work', origin: 'owner', state: 'open', createdAt: 0, lastTurnOrdinal: 0 } } } as unknown as ContextState;
-  const turn: Turn = { id: 't1', root: 't1', botId: 'main', threadId: work, ordinal: 1, source: 'user', request: 'Make a Bot', hop: 0, status: 'queued', authority: 'owner' };
+  const turn: Turn = { id: 't1', root: 't1', botId: 'main', threadId: work, ordinal: 1, source: 'user', request: 'Make a Bot', status: 'queued', authority: 'owner' };
   const schema = outcomeSchema('main', state, turn, ['default'], [], multiOffer, undefined, { create_bot: { model: ['pi'], tools: [] } });
   const baseDraft = { model: 'pi', requiredTags: ['a'], notes: [], numbers: [] };
   expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, {
@@ -163,9 +163,9 @@ it.each<[string, unknown, string]>([
 it('ADR-058 D2: an executor Turn schema takes the choices in the confirmable_action draft, and keeps the static enum without them', () => {
   const work = ownerThreadId('main', 'work');
   const state = { team: { bots: { main: { id: 'main', name: 'Main', role: 'Owner', mainBot: true, archived: false, readyRevision: '1' } }, notes: [],
-    homeOperations: [] }, delegations: {}, replies: {}, turns: {},
+    homeOperations: [] }, turns: {},
     threads: { [work]: { id: work, botId: 'main', title: 'Work', origin: 'owner', state: 'open', createdAt: 0, lastTurnOrdinal: 0 } } } as unknown as ContextState;
-  const turn: Turn = { id: 't1', root: 't1', botId: 'main', threadId: work, ordinal: 1, source: 'user', request: 'Open', hop: 0, status: 'queued', authority: 'owner' };
+  const turn: Turn = { id: 't1', root: 't1', botId: 'main', threadId: work, ordinal: 1, source: 'user', request: 'Open', status: 'queued', authority: 'owner' };
   const basedOn = (choices?: DraftChoices) => outcomeSchema('main', state, turn, ['default'], [], BROWSER_OFFER, undefined, choices)
     .properties!.confirmable_action!.items!.oneOf![0]!.properties!.draft!.properties!.basedOn!.enum;
   expect(basedOn({ browser_run: { basedOn: ['obs-7', 'fresh'] } })).toEqual(['obs-7', 'fresh']);
@@ -177,20 +177,20 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
   const bot = (id: string, mainBot: boolean) => ({ id, name: id, role: 'Member', mainBot, archived: false, readyRevision: '1' });
   const state = {
     team: { bots: { main: bot('main', true), peer: bot('peer', false) }, notes: [], homeOperations: [] },
-    delegations: {}, replies: {}, turns: {}, budgets: {}, threads: {},
+    turns: {}, budgets: {}, threads: {},
   };
   addMainThread(state, 'main', 0);
   addMainThread(state, 'peer', 0);
   const work = addThread(state, { id: ownerThreadId('main', 'w1'), botId: 'main', title: 'Work', origin: 'owner', createdAt: 1 });
   const routineT = addThread(state, { id: routineThreadId('main', 'r1'), botId: 'main', title: 'Daily', origin: 'routine', createdAt: 2 });
   const watchT = addThread(state, { id: watchThreadId('main', 'w1'), botId: 'main', title: 'Price', origin: 'watch', createdAt: 3 });
-  const mainTurn = addTurn(state as never, { id: 'm1', root: 'm1', source: 'user', request: 'Plan', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
+  const mainTurn = addTurn(state as never, { id: 'm1', root: 'm1', source: 'user', request: 'Plan', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
 
   // Coordinator main Turn with providers
   const mainSchema = outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast', 'deep']);
   const mainProps = mainSchema.properties!;
   expect(mainProps).not.toHaveProperty('confirmable_action');
-  expect(mainProps.delegate!.items!.properties!.to!.enum).toEqual(['peer']);
+  expect(mainProps).not.toHaveProperty('continue_thread');
   expect(mainProps.open_thread!.items!.properties!.provider!.enum).toEqual(['fast', 'deep']);
   expect(mainProps.retarget_thread!.items!.properties!.provider!.enum).toEqual(['fast', 'deep']);
   const expectedAllTargets = [watchT.id, routineT.id, work.id];
@@ -218,11 +218,11 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
   expect(() => outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, undefined, tooManyProviders))
     .toThrow(BotTurnOutcomeSchemaError);
 
-  // Executor owner thread: self-delegate only, confirmable_action, own resolve_thread, no coordinator actions or team management
-  const workTurn = addTurn(state as never, { id: 'e1', root: 'e1', source: 'user', request: 'Do work', botId: 'main', threadId: work.id, hop: 0, authority: 'owner' });
+  // Executor owner thread: continue_thread, confirmable_action, own resolve_thread, no coordinator actions or team management
+  const workTurn = addTurn(state as never, { id: 'e1', root: 'e1', source: 'user', request: 'Do work', botId: 'main', threadId: work.id, authority: 'owner' });
   const execSchema = outcomeSchema('main', state as unknown as ContextState, workTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast']);
   const execProps = execSchema.properties!;
-  expect(execProps.delegate!.items!.properties!.to!.enum).toEqual(['main']);
+  expect(execProps).toHaveProperty('continue_thread');
   expect(execProps).toHaveProperty('confirmable_action');
   expect(execProps.propose_rule!.properties!.action!.enum).toEqual(['send_message']);
   expect(mainProps).not.toHaveProperty('propose_rule');
@@ -233,13 +233,13 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
   }
 
   // Routine and watch executor threads omit resolve_thread
-  const routineTurn = addTurn(state as never, { id: 'rt1', root: 'rt1', source: 'routine', request: 'Check', botId: 'main', threadId: routineT.id, hop: 0, authority: 'bot' });
+  const routineTurn = addTurn(state as never, { id: 'rt1', root: 'rt1', source: 'routine', request: 'Check', botId: 'main', threadId: routineT.id, authority: 'bot' });
   expect(outcomeSchema('main', state as unknown as ContextState, routineTurn).properties).not.toHaveProperty('resolve_thread');
-  const watchUserTurn = addTurn(state as never, { id: 'wu1', root: 'wu1', source: 'user', request: 'Tune', botId: 'main', threadId: watchT.id, hop: 0, authority: 'owner' });
+  const watchUserTurn = addTurn(state as never, { id: 'wu1', root: 'wu1', source: 'user', request: 'Tune', botId: 'main', threadId: watchT.id, authority: 'owner' });
   expect(outcomeSchema('main', state as unknown as ContextState, watchUserTurn).properties).not.toHaveProperty('resolve_thread');
 
   // Watch hit Turn: only ask_user, open_thread (when providers non-empty), status_note
-  const hitTurn = addTurn(state as never, { id: 'wh1', root: 'wh1', source: 'watch', request: 'Hit', botId: 'main', threadId: watchT.id, hop: 0, authority: 'bot' });
+  const hitTurn = addTurn(state as never, { id: 'wh1', root: 'wh1', source: 'watch', request: 'Hit', botId: 'main', threadId: watchT.id, authority: 'bot' });
   const hitWithProviders = outcomeSchema('main', state as unknown as ContextState, hitTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast']);
   expect(Object.keys(hitWithProviders.properties!).sort()).toEqual(['ask_user', 'open_thread', 'status_note']);
   const hitWithoutProviders = outcomeSchema('main', state as unknown as ContextState, hitTurn, ['default'], [], undefined, undefined, undefined, undefined, []);
@@ -249,7 +249,7 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
 it('ADR-057 D7 R5: shared thread-overview enum caps at 16 with needs_you threads prioritized first', () => {
   const state = {
     team: { bots: { main: { id: 'main', name: 'Main', role: 'Owner', mainBot: true, archived: false, readyRevision: '1' } }, notes: [], homeOperations: [] },
-    delegations: {}, replies: {}, turns: {}, budgets: {}, threads: {},
+    turns: {}, budgets: {}, threads: {},
   };
   addMainThread(state, 'main', 0);
   const meta: Record<string, ThreadOverviewMeta> = {};
@@ -258,12 +258,12 @@ it('ADR-057 D7 R5: shared thread-overview enum caps at 16 with needs_you threads
     const id = ownerThreadId('main', `t-${i}`);
     ids.push(id);
     addThread(state, { id, botId: 'main', title: `Topic ${i}`, origin: 'owner', createdAt: i });
-    addTurn(state as never, { id: `turn-${i}`, root: `turn-${i}`, source: 'user', request: `Req ${i}`, botId: 'main', threadId: id, hop: 0, authority: 'owner' });
+    addTurn(state as never, { id: `turn-${i}`, root: `turn-${i}`, source: 'user', request: `Req ${i}`, botId: 'main', threadId: id, authority: 'owner' });
   }
   // Mark two oldest threads as needs_you: they must come ahead of newer idle threads
   meta[ids[0]!] = { status: 'needs_you', reason: { kind: 'question', questionId: 'q0' } };
   meta[ids[1]!] = { status: 'needs_you', reason: { kind: 'card', cardId: 'c1' } };
-  const mainTurn = addTurn(state as never, { id: 'm1', root: 'm1', source: 'user', request: 'Route', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
+  const mainTurn = addTurn(state as never, { id: 'm1', root: 'm1', source: 'user', request: 'Route', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
   const schema = outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast'], meta);
   const targets = schema.properties!.message_thread!.items!.properties!.threadId!.enum as string[];
   expect(targets).toHaveLength(THREAD_OVERVIEW_MAX);

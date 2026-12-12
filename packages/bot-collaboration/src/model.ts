@@ -3,8 +3,8 @@ import { emptyTeam, type TeamState } from './team-model.js';
 import { hash, type LedgerState, type Json } from '@byok-sdk/server/execution-core';
 import type { ChannelState } from './delivery-routing.js';
 import type { InputBatch, UserInput } from './rules/coalesce.js';
-import { json, turnIntentKey, type ActiveBudgetRun, type Budget, type Card, type Question, type Rejection, type Turn, type TurnFailure } from './rules/turn.js';
-import type { AcceptedReply, Batch, Delegation, RootBudgetPolicy } from './rules/delegation.js';
+import { json, turnIntentKey, type AcceptedReply, type ActiveBudgetRun, type Budget, type Card, type Question, type Rejection, type Turn, type TurnFailure } from './rules/turn.js';
+import type { RootBudgetPolicy } from './rules/budget.js';
 import type { CommandRecord } from './rules/commit.js';
 import type { DeviceTopology } from './topology.js';
 import type { SwitchExportMark } from './migration.js';
@@ -18,7 +18,7 @@ import type { WatchesState } from './rules/watches.js';
 
 export type { Authority, InputBatch, SealReason, UserInput } from './rules/coalesce.js';
 export { addBatchTurns, addTurn, json } from './rules/turn.js';
-export type { ActiveBudgetRun, Budget, Card, CardConfirmer, MessageRef, Question, Rejection, ReplyEntry, Turn, TurnFailure, TurnFields, TurnSource, Verdict } from './rules/turn.js';
+export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, MessageRef, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
 export type { Thread, ThreadCleanupIntent, ThreadOrigin } from './rules/threads.js';
 
 /** Read the live K4 intent for a K8 Turn, or the original key for a Host intent. */
@@ -31,7 +31,7 @@ export function intentKeyFor(s: Pick<LedgerState, 'application'>, id: string): s
 export function intentFor(s: Pick<LedgerState, 'application' | 'intents'>, id: string) {
   return s.intents[hash(intentKeyFor(s, id))];
 }
-export type { AcceptedReply, Batch, Delegation, DelegationCancel, RootBudgetPolicy } from './rules/delegation.js';
+export type { RootBudgetPolicy } from './rules/budget.js';
 export type { MailboxState, ThreadReport } from './rules/mailbox.js';
 
 /**
@@ -43,7 +43,6 @@ export type { MailboxState, ThreadReport } from './rules/mailbox.js';
 export interface CollaborationState extends AutonomyState, ThreadsState {
   providers?: ProviderLedger;
   team: TeamState; turns: Record<string, Turn>; budgets: Record<string, Budget>;
-  delegations: Record<string, Delegation>; batches: Record<string, Batch>;
   replies: Record<string, AcceptedReply>;
   schemas: Record<string, ResultSchema>; questions: Record<string, Question>; cards: Record<string, Card>;
   rejected: Rejection[]; audit: string[]; sequence: number;
@@ -93,7 +92,7 @@ export interface CollaborationState extends AutonomyState, ThreadsState {
 /** The K8 state of an application body, created empty at its first use. */
 export function stateOf(application: Record<string, Json>): CollaborationState {
   if (application.collaboration === undefined) application.collaboration = json({
-    team: emptyTeam(), threads: {}, threadViews: {}, reactions: {}, turns: {}, budgets: {}, delegations: {}, batches: {}, replies: {}, schemas: {}, questions: {}, cards: {},
+    team: emptyTeam(), threads: {}, threadViews: {}, reactions: {}, turns: {}, budgets: {}, replies: {}, schemas: {}, questions: {}, cards: {},
     rejected: [], audit: [], sequence: 0,
   });
   // SAFETY: The store that holds this body admitted its format when it opened (a Host ledger's `k8` row), so the value is

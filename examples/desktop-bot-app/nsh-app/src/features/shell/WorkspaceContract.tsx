@@ -2,7 +2,7 @@ import { resource, Text, View, type JSX } from "nsh";
 import type { BotView } from "../../../../src/host/conversation/view.ts";
 import { bridge } from "../../bridge.ts";
 import { formatNumber, t, tCount } from "../../i18n.ts";
-import { botLibrary, botName, hostReady, openThread, selectedBotThreads, stateHintCount } from "../../store.ts";
+import { botLibrary, hostReady, openThread, selectedBotThreads, stateHintCount } from "../../store.ts";
 import { threadName } from "../threads/copy.ts";
 import { Badge, Card, Icon, type IconName, cn, focusRing, motion } from "../../ui/index.ts";
 import {
@@ -15,7 +15,6 @@ import {
 const INPUT_META: Readonly<Record<WorkspaceInputOrigin, { readonly icon: IconName; readonly labelKey: string }>> = {
   watch: { icon: "eye", labelKey: "workspaceContract.inputs.watches" },
   routine: { icon: "clock", labelKey: "workspaceContract.inputs.routines" },
-  delegation: { icon: "inbox", labelKey: "workspaceContract.inputs.delegations" },
 };
 
 function SectionHeading(props: { text: string }) {
@@ -40,10 +39,6 @@ function InputSubgroup(props: { botId: string; origin: WorkspaceInputOrigin; ite
           <Each of={props.items} key={(item) => item.threadId}>
             {(item) => {
               const title = () => threadName({ title: item().title });
-              const sender = () => {
-                const from = item().from;
-                return from === undefined ? null : t("workspaceContract.inputs.from", { bot: botName(from) ?? from });
-              };
               return (
                 <View
                   testID={`workspace-contract-input-${item().threadId}`}
@@ -56,9 +51,6 @@ function InputSubgroup(props: { botId: string; origin: WorkspaceInputOrigin; ite
                 >
                   <Icon name={meta().icon} class="size-3.5 text-muted-foreground" />
                   <Text class="min-w-0 flex-1 text-sm text-foreground truncate">{title()}</Text>
-                  <If when={sender()}>
-                    {(label) => <Text class="shrink-0 text-xs text-muted-foreground">{label()}</Text>}
-                  </If>
                 </View>
               );
             }}
@@ -121,8 +113,8 @@ export function WorkspaceContract(props: { bot: BotView; children?: JSX.Element 
   };
 
   const hasInputs = () => {
-    const { watches, routines, delegations } = contract().inputs;
-    return watches.length > 0 || routines.length > 0 || delegations.length > 0;
+    const { watches, routines } = contract().inputs;
+    return watches.length > 0 || routines.length > 0;
   };
 
   const outputsSummary = () => {
@@ -146,7 +138,6 @@ export function WorkspaceContract(props: { bot: BotView; children?: JSX.Element 
           >
             <InputSubgroup botId={props.bot.id} origin="watch" items={contract().inputs.watches} />
             <InputSubgroup botId={props.bot.id} origin="routine" items={contract().inputs.routines} />
-            <InputSubgroup botId={props.bot.id} origin="delegation" items={contract().inputs.delegations} />
           </If>
         </Card>
       </View>

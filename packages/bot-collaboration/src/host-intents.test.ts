@@ -563,7 +563,7 @@ it('caps one Bot at eight executor Turns and admits main when the device has fif
   const main = 'executor-report';
   ledger!.transaction(s => addTurn(stateOf(s.application), {
     id: main, root: main, source: 'thread_report', request: 'Executor report', botId: 'main',
-    threadId: bot!.mainThreadId(), hop: 0, authority: 'bot',
+    threadId: bot!.mainThreadId(), authority: 'bot',
   }));
   await bot.drain();
   expect(bot.core.intent(main)?.phase).toBe('inflight');

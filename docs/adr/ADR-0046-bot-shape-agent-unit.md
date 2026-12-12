@@ -12,7 +12,7 @@ appliesTo:
 > **来源**：owner 2026-11-03 批准。依据是 owner 与 advisor 对两种 Bot 形态的讨论：多 Bot，以及单 Bot + Channel。PR：[#1354](https://github.com/Ancienttwo/byok-sdk/pull/1354)。
 > **修订**：2026-11-11（[#1837](https://github.com/Ancienttwo/byok-sdk/issues/1837)，PR：[#1850](https://github.com/Ancienttwo/byok-sdk/pull/1850)）：明确 D4 边界为核心包不认识 Bot 状态，K8 作为独立协作包随同发布。
 > **修订**：修订 2026-12-07（[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)）：明确一个 Bot 仍对应一个 Agent home、一份 persona、一份记忆和一个 writer；该 Bot 的执行者线程以 `memory-reader` 身份运行，可按线程选择不同的 runtime 和模型。
-> **关联**：[ADR-038](../architecture/adr-2026-10-13-bot-platform.md)（Bot 平台与协作）、[ADR-039](ADR-0039-bot-mode-product-prd.md)（Bot 模式产品方案）、[ADR-041](ADR-0041-k8b-cross-bot.md)（K8b 跨 Bot）、[ADR-057](ADR-0057-bot-threads.md)（K8 Bot 线程）、[ADR-064](ADR-0064-model-profiles-and-provider-selection.md)（模型档案与 provider 选择）。
+> **关联**：[ADR-038](../architecture/adr-2026-10-13-bot-platform.md)（Bot 平台与协作）、[ADR-039](ADR-0039-bot-mode-product-prd.md)（Bot 模式产品方案）、[ADR-057](ADR-0057-bot-threads.md)（K8 Bot 线程）、[ADR-064](ADR-0064-model-profiles-and-provider-selection.md)（模型档案与 provider 选择）、[ADR-083](ADR-0083-remove-cross-bot-delegate.md)（移除跨 Bot `delegate`）。
 
 ## 1. 背景
 
@@ -20,7 +20,7 @@ appliesTo:
 
 下游产品的多身份需求各有侧重：
 
-- **AiphaBee**：多 Bot 加协作。每个 Bot 有自己的职责、性格、记忆与多个并行线程，Bot 之间有委派和群聊（#1319、#1321）。
+- **AiphaBee**：多 Bot 加协作。每个 Bot 有自己的职责、性格、记忆与多个并行线程（#1319、#1321；群聊与跨 Bot 委派演进见 [ADR-0080](./ADR-0080-remove-rooms.md)、[ADR-0083](./ADR-0083-remove-cross-bot-delegate.md)）。
 - **Salesko**：多 Agent 私聊。每个对话绑定一个独立 Agent，没有群，也没有 channel。
 
 单 Bot + Channel 目前没有下游在用。同时，在多 Bot 形态里，同一个 Bot 常常需要在多个并行线程中按任务复杂度选用不同的 runtime 和模型，但不应为了换模型而拆成多个 Bot、导致性格与记忆分裂。

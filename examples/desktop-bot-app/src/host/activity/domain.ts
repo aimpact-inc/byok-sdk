@@ -101,6 +101,17 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
     }));
     return { byBot, byTask };
   });
+  const recordApprovalDecision = async (taskId: string, approvalId: string, kind: 'approve' | 'decline') => {
+    const approvals = await server.tasks.approvals(taskId);
+    const item = approvals?.items.find(entry => entry.approvalId === approvalId);
+    tasks.noteApprovalResolved({
+      taskId,
+      approvalId,
+      kind,
+      question: item?.summary ?? '',
+      at: item?.resolvedAt === undefined ? Date.now() : Date.parse(item.resolvedAt),
+    });
+  };
   return {
     handlers: {
       'activity.cards': async () => {
@@ -117,6 +128,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
         const { taskId, approvalId, always } = approveParams(params);
         if (!always) {
           await server.tasks.approve(taskId, { approvalId });
+          await recordApprovalDecision(taskId, approvalId, 'approve');
           return null;
         }
         const approvals = await server.tasks.approvals(taskId);
@@ -126,6 +138,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
           throw new BridgeError('invalid_params', 'always is only supported for pending Host MCP tool approvals');
         }
         await server.tasks.approve(taskId, { approvalId });
+        await recordApprovalDecision(taskId, approvalId, 'approve');
         const saved = await context.permissionsController.allowTool(target.server, target.tool);
         if (!saved.ok) throw new Error(saved.message);
         return null;
@@ -133,6 +146,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
       'activity.reject': async params => {
         const { taskId, approvalId, reason } = rejectParams(params);
         await server.tasks.reject(taskId, reason, { approvalId });
+        await recordApprovalDecision(taskId, approvalId, 'decline');
         return null;
       },
     },

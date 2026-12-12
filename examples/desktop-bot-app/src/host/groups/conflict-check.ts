@@ -1,32 +1,36 @@
 /**
  * Periodic cross-topic conflict check (item 8 of #3049). Every {@link CONFLICT_CHECK_MS} (2 hours), when at least two
- * unarchived topics had activity since the last check, the Host sends a snapshot of those topics to the Main Bot's
- * `main` on its own hidden root (not tied to a topic). The Main Bot's input and plain replies on that root are filtered
- * out of the conversation view; any `ask_user` question from it still reaches the owner as usual.
+ * unarchived topics had activity since the last check, the Host sends a bounded snapshot of those topics to the Main
+ * Bot's `main` on its own hidden root (not tied to a topic). The Main Bot's input and plain replies on that root are
+ * filtered out of the conversation view; any `ask_user` question from it still reaches the owner as usual.
  */
 import { randomUUID } from 'node:crypto';
 import type { BotRuntimeAccess } from '@byok-sdk/bot-collaboration';
-import { stateOf, turnForIntent, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
-import type { ByokServer, TaskTimelineSnapshot } from '@byok-sdk/server';
+import { DEFAULT_CONTEXT_MAX_BYTES, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { OWNER_PRINCIPAL, type Conversation } from '../k8/conversation.ts';
 import type { HostStore } from '../store/store.ts';
+import type { TopicDecision } from '../store/types.ts';
 
 /** How often the Host checks for conflicts across active topics; no user setting. */
 export const CONFLICT_CHECK_MS = 2 * 60 * 60 * 1000;
 /** Quota usage ratio at or above which a provider is flagged as low. */
 export const LOW_QUOTA_RATIO = 0.8;
+/** Maximum Unicode code points included for a topic's latest owner post or latest Bot reply. */
+export const CONFLICT_CHECK_TEXT_MAX_CODE_POINTS = 600;
+/** Maximum recent decisions included per active topic (newest N from `topic_decisions`). */
+export const CONFLICT_CHECK_DECISIONS_MAX = 5;
+/**
+ * Total UTF-8 byte cap for one conflict-check input: half of K8's `DEFAULT_CONTEXT_MAX_BYTES` (32 KiB)
+ * ContextPack budget on the hidden root, leaving the other half for roster, thread overview, and providers.
+ */
+export const CONFLICT_CHECK_MAX_BYTES = Math.floor(DEFAULT_CONTEXT_MAX_BYTES / 2);
 
 const FILES_PER_TOPIC_MAX = 50;
-const FILE_PATH_KEYS = [
-  'path', 'file', 'file_path', 'filePath', 'target_file', 'targetFile', 'filename', 'old_path', 'new_path', 'TargetFile', 'AbsolutePath',
-] as const;
-const FILE_LIST_KEYS = ['paths', 'files', 'file_paths', 'filePaths'] as const;
 
 export interface ConflictCheckerOptions {
   readonly store: HostStore;
   readonly conversation: () => Conversation;
-  readonly server: Pick<ByokServer, 'tasks'>;
   readonly runtime: Pick<BotRuntimeAccess, 'accounts'>;
   readonly changed: () => void;
 }
@@ -51,32 +55,64 @@ export interface ActiveTopicDigest {
   readonly openThreads: readonly { readonly title: string; readonly bot: string; readonly status: string; readonly provider?: string }[];
   readonly files: readonly string[];
   readonly providers: readonly string[];
+  readonly latestOwnerPost?: string;
+  readonly latestBotReply?: { readonly bot: string; readonly text: string };
+  readonly decisions?: readonly TopicDecision[];
 }
 
-function isFilePath(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  return trimmed !== '' && !trimmed.startsWith('http://') && !trimmed.startsWith('https://');
+function capCodePoints(text: string, max: number): string {
+  const points = [...text];
+  return points.length > max ? `${points.slice(0, max - 1).join('')}…` : text;
 }
 
-/** Extracts touched file paths from a task's folded activity timeline tool calls. */
-export function filesFromTimeline(timeline: TaskTimelineSnapshot | undefined): string[] {
-  if (!timeline) return [];
-  const files = new Set<string>();
-  for (const item of timeline.items) {
-    if (item.kind !== 'tool' || item.input === null || typeof item.input !== 'object' || Array.isArray(item.input)) continue;
-    const input = item.input as Record<string, unknown>;
-    for (const key of FILE_PATH_KEYS) {
-      const value = input[key];
-      if (isFilePath(value)) files.add(value.trim());
-    }
-    for (const key of FILE_LIST_KEYS) {
-      const list = input[key];
-      if (!Array.isArray(list)) continue;
-      for (const entry of list) if (isFilePath(entry)) files.add(entry.trim());
+function cutUtf8(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  const suffix = '…';
+  const suffixBytes = Buffer.byteLength(suffix, 'utf8');
+  if (maxBytes <= suffixBytes) return '';
+  let budget = maxBytes - suffixBytes;
+  let out = '';
+  for (const ch of text) {
+    const chBytes = Buffer.byteLength(ch, 'utf8');
+    if (chBytes > budget) break;
+    out += ch;
+    budget -= chBytes;
+  }
+  return `${out}${suffix}`;
+}
+
+function formatTopicBlock(
+  topic: ActiveTopicDigest,
+  quotaIssues: ReadonlyMap<string, ProviderQuotaIssue>,
+): string {
+  const lines = [
+    `- Topic "${topic.title}" (group "${topic.groupName}"):`,
+    `  Bots: ${topic.bots.length ? topic.bots.join(', ') : 'none'}`,
+    `  Open threads: ${topic.openThreads.length
+      ? topic.openThreads.map(t => `"${t.title}" (${t.bot}, ${t.status}${t.provider ? `, provider: ${t.provider}` : ''})`).join('; ')
+      : 'none'}`,
+    `  Files touched: ${topic.files.length ? topic.files.join(', ') : 'none recorded'}`,
+  ];
+  const providers = topic.providers.map(provider => {
+    const issue = quotaIssues.get(provider);
+    return issue ? `${provider} (${issue.detail})` : provider;
+  });
+  if (providers.length) lines.push(`  Providers in use: ${providers.join(', ')}`);
+  if (topic.latestOwnerPost !== undefined) {
+    lines.push(`  Latest owner post: ${capCodePoints(topic.latestOwnerPost, CONFLICT_CHECK_TEXT_MAX_CODE_POINTS)}`);
+  }
+  if (topic.latestBotReply !== undefined) {
+    lines.push(`  Latest Bot reply (${topic.latestBotReply.bot}): ${capCodePoints(topic.latestBotReply.text, CONFLICT_CHECK_TEXT_MAX_CODE_POINTS)}`);
+  }
+  const decisions = (topic.decisions ?? []).slice(-CONFLICT_CHECK_DECISIONS_MAX);
+  if (decisions.length) {
+    lines.push('  Recent decisions:');
+    for (const decision of decisions) {
+      const consequence = decision.consequence === undefined ? '' : ` (${decision.consequence})`;
+      lines.push(`    - [${decision.kind}, by ${decision.by}] ${decision.question} -> ${decision.answer}${consequence}`);
     }
   }
-  return [...files];
+  return lines.join('\n');
 }
 
 function providerQuotaIssues(
@@ -152,12 +188,13 @@ function coordinatorProvider(state: CollaborationState, botId: string): string |
   return cfg?.bots?.[botId]?.coordinator ?? cfg?.coordinator;
 }
 
-/** Formats the conflict-check input given to the Main Bot's `main` on its hidden root. */
+/** Formats the conflict-check input given to the Main Bot's `main` on its hidden root, strictly within `maxBytes` UTF-8 bytes. */
 export function conflictCheckPrompt(
   topics: readonly ActiveTopicDigest[],
   quotaIssues: ReadonlyMap<string, ProviderQuotaIssue>,
+  maxBytes = CONFLICT_CHECK_MAX_BYTES,
 ): string {
-  const lines = [
+  const header = [
     '[Cross-topic conflict check]',
     'Review the active topics below for:',
     '1. The same files touched by different topics',
@@ -167,32 +204,39 @@ export function conflictCheckPrompt(
     'If there is a conflict, ask the owner with ask_user naming the conflicting topics. Otherwise reply with one word (e.g. "OK").',
     '',
     'Active topics:',
-  ];
-  for (const topic of topics) {
-    lines.push(`- Topic "${topic.title}" (group "${topic.groupName}"):`);
-    lines.push(`  Bots: ${topic.bots.length ? topic.bots.join(', ') : 'none'}`);
-    lines.push(`  Open threads: ${topic.openThreads.length
-      ? topic.openThreads.map(t => `"${t.title}" (${t.bot}, ${t.status}${t.provider ? `, provider: ${t.provider}` : ''})`).join('; ')
-      : 'none'}`);
-    lines.push(`  Files touched: ${topic.files.length ? topic.files.join(', ') : 'none recorded'}`);
-    const providers = topic.providers.map(provider => {
-      const issue = quotaIssues.get(provider);
-      return issue ? `${provider} (${issue.detail})` : provider;
-    });
-    if (providers.length) lines.push(`  Providers in use: ${providers.join(', ')}`);
-  }
+  ].join('\n');
   const flagged = [...quotaIssues.values()].sort((a, b) => a.provider.localeCompare(b.provider));
-  if (flagged.length) {
-    lines.push('', 'Low or exhausted providers:');
-    for (const issue of flagged) lines.push(`- ${issue.provider}: ${issue.detail}`);
+  const footer = flagged.length
+    ? ['', 'Low or exhausted providers:', ...flagged.map(issue => `- ${issue.provider}: ${issue.detail}`)].join('\n')
+    : '';
+  const headerBytes = Buffer.byteLength(header, 'utf8');
+  const footerBytes = footer ? Buffer.byteLength(`\n${footer}`, 'utf8') : 0;
+  const included: string[] = [];
+  let usedBytes = headerBytes + footerBytes;
+  for (let i = 0; i < topics.length; i++) {
+    const block = formatTopicBlock(topics[i]!, quotaIssues);
+    const blockBytes = Buffer.byteLength(`\n${block}`, 'utf8');
+    const remaining = topics.length - (i + 1);
+    const reserveOmission = remaining > 0
+      ? Buffer.byteLength(`\n- (${remaining} more active topics omitted for input budget)`, 'utf8')
+      : 0;
+    if (usedBytes + blockBytes + reserveOmission <= maxBytes) {
+      included.push(block);
+      usedBytes += blockBytes;
+      continue;
+    }
+    const omitted = topics.length - i;
+    const notice = `- (${omitted} more active topic${omitted === 1 ? '' : 's'} omitted for input budget)`;
+    if (usedBytes + Buffer.byteLength(`\n${notice}`, 'utf8') <= maxBytes) included.push(notice);
+    break;
   }
-  return lines.join('\n');
+  const result = [header, ...included, ...(footer ? [footer] : [])].join('\n');
+  return Buffer.byteLength(result, 'utf8') <= maxBytes ? result : cutUtf8(result, maxBytes);
 }
 
 export class ConflictChecker {
   readonly #store: HostStore;
   readonly #conversation: () => Conversation;
-  readonly #server: Pick<ByokServer, 'tasks'>;
   readonly #runtime: Pick<BotRuntimeAccess, 'accounts'>;
   readonly #changed: () => void;
   #timer: ReturnType<typeof setInterval> | undefined;
@@ -202,7 +246,6 @@ export class ConflictChecker {
   constructor(options: ConflictCheckerOptions) {
     this.#store = options.store;
     this.#conversation = options.conversation;
-    this.#server = options.server;
     this.#runtime = options.runtime;
     this.#changed = options.changed;
   }
@@ -246,8 +289,8 @@ export class ConflictChecker {
     if (!mainBot) return { checked: false, activeTopics: 0 };
 
     const conversation = this.#conversation();
-    const ledger = conversation.bot.ledger.snapshot();
-    const state = stateOf(ledger.application);
+    await conversation.flushProjections();
+    const state = conversation.bot.snapshot();
 
     // Do not overlap a second conflict check while a prior conflict-check Turn is still running.
     const existingHidden = conversation.hiddenRoots(mainBot.id);
@@ -262,18 +305,12 @@ export class ConflictChecker {
     const botName = (id: string) => botsById.get(id)?.name ?? id;
     const threadTimes = this.#store.threadTimes();
 
-    const tasksByTurn = new Map<string, Set<string>>();
-    for (const intent of Object.values(ledger.intents)) {
-      const turnId = turnForIntent(state.turns, intent.key)?.id ?? intent.key;
-      const set = tasksByTurn.get(turnId) ?? new Set<string>();
-      set.add(intent.taskId);
-      tasksByTurn.set(turnId, set);
-    }
-
-    const active: ActiveTopicDigest[] = [];
+    const active: Array<{ readonly digest: ActiveTopicDigest; readonly activityAt: number }> = [];
     for (const topic of this.#store.liveTopics()) {
       const posts = this.#store.topicPosts(topic.id);
       const topicBots = this.#store.topicBots(topic.id);
+      const decisions = this.#store.topicDecisions(topic.id);
+      const storedFiles = this.#store.topicFiles(topic.id);
       const rootsByBot = this.#store.topicRoots(topic.id);
       for (const row of topicBots) {
         const live = new Set<string>();
@@ -285,13 +322,18 @@ export class ConflictChecker {
 
       let activityAt = topic.created;
       for (const post of posts) if (post.at > activityAt) activityAt = post.at;
+      for (const decision of decisions) if (decision.at > activityAt) activityAt = decision.at;
 
-      const turnIds = new Set<string>();
-      const taskIds = new Set<string>();
       const files = new Set<string>();
+      for (const file of storedFiles) {
+        files.add(file.path);
+        if (file.at > activityAt) activityAt = file.at;
+      }
+
       const providers = new Set<string>();
       const openThreads: Array<{ title: string; bot: string; status: string; provider?: string }> = [];
       const seenThreads = new Set<string>();
+      let latestReply: { readonly bot: string; readonly text: string; readonly at: number; readonly seq: number } | undefined;
 
       for (const row of topicBots) {
         const roots = rootsByBot.get(row.botId);
@@ -303,12 +345,13 @@ export class ConflictChecker {
         for (const entry of this.#store.transcript(main)) {
           if (entry.kind === 'reply' && roots.has(rootOf.get(entry.turnId) ?? '')) {
             if (entry.at > activityAt) activityAt = entry.at;
-            taskIds.add(entry.taskId);
+            if (latestReply === undefined || entry.at > latestReply.at || (entry.at === latestReply.at && entry.seq > latestReply.seq)) {
+              latestReply = { bot: botName(row.botId), text: entry.text, at: entry.at, seq: entry.seq };
+            }
           }
         }
         let sawThreadOrTurnProvider = false;
         for (const turn of storedTurns) {
-          turnIds.add(turn.turnId);
           if (turn.projection.endedAt !== undefined && turn.projection.endedAt > activityAt) activityAt = turn.projection.endedAt;
           if (turn.projection.provider !== undefined) {
             providers.add(turn.projection.provider);
@@ -317,7 +360,6 @@ export class ConflictChecker {
           for (const path of turn.projection.memoryWarning ?? []) files.add(path);
         }
         for (const turn of liveTurns) {
-          turnIds.add(turn.id);
           if (turn.endedAt !== undefined && turn.endedAt > activityAt) activityAt = turn.endedAt;
           if (turn.provider !== undefined) {
             providers.add(turn.provider);
@@ -352,10 +394,7 @@ export class ConflictChecker {
             }
           }
           for (const entry of this.#store.transcript(threadId)) {
-            if (entry.kind === 'reply') {
-              if (entry.at > activityAt) activityAt = entry.at;
-              taskIds.add(entry.taskId);
-            }
+            if (entry.kind === 'reply' && entry.at > activityAt) activityAt = entry.at;
           }
         }
         if (!sawThreadOrTurnProvider) {
@@ -366,29 +405,29 @@ export class ConflictChecker {
 
       if (activityAt <= lastCheckAt) continue;
 
-      for (const turnId of turnIds) {
-        for (const taskId of tasksByTurn.get(turnId) ?? []) taskIds.add(taskId);
-      }
-      const timelines = await Promise.all([...taskIds].map(taskId => this.#server.tasks.timeline(taskId)));
-      for (const timeline of timelines) {
-        for (const file of filesFromTimeline(timeline)) files.add(file);
-      }
-
+      const latestOwnerPost = posts.filter(post => post.author === 'user').at(-1)?.text;
       active.push({
-        topicId: topic.id,
-        title: topic.title,
-        groupName: groupsById.get(topic.groupId) ?? topic.groupId,
-        bots: topicBots.map(row => botName(row.botId)),
-        openThreads,
-        files: [...files].sort().slice(0, FILES_PER_TOPIC_MAX),
-        providers: [...providers].sort(),
+        activityAt,
+        digest: {
+          topicId: topic.id,
+          title: topic.title,
+          groupName: groupsById.get(topic.groupId) ?? topic.groupId,
+          bots: topicBots.map(row => botName(row.botId)),
+          openThreads,
+          files: [...files].sort().slice(0, FILES_PER_TOPIC_MAX),
+          providers: [...providers].sort(),
+          ...(latestOwnerPost === undefined ? {} : { latestOwnerPost: capCodePoints(latestOwnerPost, CONFLICT_CHECK_TEXT_MAX_CODE_POINTS) }),
+          ...(latestReply === undefined ? {} : { latestBotReply: { bot: latestReply.bot, text: capCodePoints(latestReply.text, CONFLICT_CHECK_TEXT_MAX_CODE_POINTS) } }),
+          ...(decisions.length ? { decisions: decisions.slice(-CONFLICT_CHECK_DECISIONS_MAX) } : {}),
+        },
       });
     }
 
     if (active.length < 2) return { checked: false, activeTopics: active.length };
 
+    active.sort((a, b) => b.activityAt - a.activityAt || a.digest.topicId.localeCompare(b.digest.topicId));
     const quotaIssues = providerQuotaIssues(state, conversation, this.#runtime, now);
-    const prompt = conflictCheckPrompt(active, quotaIssues);
+    const prompt = conflictCheckPrompt(active.map(entry => entry.digest), quotaIssues);
     const actionId = `conflict-check-${now}-${randomUUID().slice(0, 8)}`;
     const mainThread = conversation.mainThreadId(mainBot.id);
     this.#store.recordHiddenRoot(actionId, mainBot.id, 'conflict_check');

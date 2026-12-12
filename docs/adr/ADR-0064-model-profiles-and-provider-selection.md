@@ -107,7 +107,7 @@ appliesTo:
   - 系统提示给出按任务复杂度匹配 `fast`/`deep` 与能力标签的准则，并说明用户排序只是参考；`main` 结合任务需求、额度余量与当前在跑数自行平衡，不设账号级并发上限（[ADR-057](./ADR-0057-bot-threads.md) D3）。
   - 界面在线程卡上展示该线程选用的 `provider` 与 `reason`。
 - **Host 应用时复核**：`applyOutcome` 应用 `open_thread` 或 `retarget_thread` 时，Host 重新核查所选 `provider` 此刻是否仍满足全部可用条件；不符即以 `provider_unavailable` 拒绝该动作，记入被拒动作反馈给 `main`，**不静默替换成其他 provider**。
-- **非 `open_thread` 创建的线程**：`owner` 线程允许 owner 在 `openThread` 中显式指定 `provider`；未指定时，以及 `delegation`、`routine`、`watch` 线程创建时，由 Host 按该 Bot 有效可用枚举的用户优先顺序选定首项（仍不写死任何 provider），后续可由 `main` 通过 `retarget_thread` 调整。
+- **非 `open_thread` 创建的线程**：`owner` 线程允许 owner 在 `openThread` 中显式指定 `provider`；未指定时，以及 `routine`、`watch` 线程创建时，由 Host 按该 Bot 有效可用枚举的用户优先顺序选定首项（仍不写死任何 provider），后续可由 `main` 通过 `retarget_thread` 调整。
 
 **D5. 额度追踪：每小时读一次 `accountUsage`，遇额度失败立即标为 `exhausted`。**
 

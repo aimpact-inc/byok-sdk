@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { commandBots, decideCommand, MissingPortError, type Command, type CommandPorts, type CommandScopeState, type CommandState } from './commands';
-import { turnCancelAnswer } from './delegation';
 import { mainThreadId } from './threads';
 
 /** A plain state slice: two Bots, a question and a card of Bot `b`. */

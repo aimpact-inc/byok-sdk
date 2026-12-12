@@ -1,29 +1,23 @@
-import { withMainThread } from './threads.test-support';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DeviceTerminal, TaskAttempt } from '@byok-sdk/cloud';
 import { hash, taskId, type Json } from '@byok-sdk/server/execution-core';
-import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { type CollaborationState, type Command } from '@byok-sdk/bot-collaboration/host-kit';
-import { collaborationDue, type DelegationTimers } from '@byok-sdk/bot-collaboration/rules';
+import { collaborationDue, mainThreadId, THREAD_REPORT_DEBOUNCE_MS } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { HostedDueScheduler, type DueSchedulerOptions } from './due';
 import { storedKey } from './layout';
 import { TEST_HOST, vectorClock } from './memory-subject.test-support';
 import { openStore, POSTGRES_URL, VectorStore } from './postgres.test-support';
 import type { TaskEvidence } from './reconcile';
-import { HostedReplyChecker } from './replies';
-import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 
 // #793 S4: the scope due time that each store transaction writes, and the pass that syncs the due scopes.
 let opened: Awaited<ReturnType<typeof openStore>> | undefined;
-const TIMERS: DelegationTimers = { cancelGraceMs: 1_000, uncertainAfterMs: 5_000 };
-/** A store over the test schema with `TIMERS`, which the due time reads too. */
-const store = () => new VectorStore(opened!.pool, opened!.store.schema, { host: TEST_HOST, timers: TIMERS });
+const store = () => new VectorStore(opened!.pool, opened!.store.schema, { host: TEST_HOST });
 const table = (name: string) => `"${opened!.store.schema}".${name}`;
 const query = <T extends object>(text: string, values: unknown[]) => opened!.pool.query<T>(text, values).then(found => found.rows);
-/** The seed card `c1` stays pending, so its expiry is never due in these tests. */
-const LATER = Number.MAX_SAFE_INTEGER;
+/** The seed card `c1` stays pending later than the mailbox report debounce, so its expiry never shadows the debounce. */
+const LATER = VECTOR_NOW + 60_000;
 
 const dueAt = async (scope: string) => (await query<{ due_at: string | null }>(`SELECT due_at::text FROM ${table('scope')} WHERE scope = $1`,
   [storedKey(scope)]))[0]!.due_at;
@@ -31,7 +25,7 @@ const retryAt = async (scope: string) => (await query<{ retry_at: string | null 
   [storedKey(scope)]))[0]!.retry_at;
 /** The due time that the K8 rule gives for the stored state, in the column's text form. */
 const ruleDue = async (scope: string) => {
-  const due = collaborationDue(await store().read(scope), TIMERS);
+  const due = collaborationDue(await store().read(scope));
   return due.length ? String(Math.min(...due)) : null;
 };
 const evidence = (task: string, type: string, payload: Json = {}): TaskEvidence => ({
@@ -39,16 +33,15 @@ const evidence = (task: string, type: string, payload: Json = {}): TaskEvidence 
   attempt: { taskId: task } as unknown as TaskAttempt,
 });
 
-/** The seed with `c1` kept pending, and bot `b` beside the Main Bot on the same bound device. `t1` has ended. */
+/** The seed with `c1` kept pending at `LATER`. `t1` has ended. */
 function team(state: CollaborationState): void {
   seedCollaboration(state);
   state.cards.c1!.expiresAt = LATER;
   Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
-  withMainThread(state, 'b'); state.team.bots.b = { ...state.team.bots.main!, id: 'b', name: 'B', role: 'Reviewer', mainBot: false, execution: template('device', 'b') };
 }
 
-/** A scope whose Main Bot Turn delegated to `b`. `step` runs after each state change, so a test can check the due time there. */
-async function delegated(step: () => Promise<void> = async () => {}) {
+/** A scope whose Main Bot opened an executor thread whose Turn finished, scheduling a debounced thread report. */
+async function reported(step: () => Promise<void> = async () => {}) {
   const scope = `tenant:${randomUUID()}`;
   const commit = async (command: Command) => {
     const result = await store().commit(scope, { scope, commandId: randomUUID(), command }, vectorClock);
@@ -59,23 +52,22 @@ async function delegated(step: () => Promise<void> = async () => {}) {
   await store().seed(scope, team);
   await step();
   await store().bindDevice(scope, 'device');
-  const root = await commit({ kind: 'input', threadId: mainThreadId('main'), key: 'r1', request: 'Ask b', sender: 'owner' }) as string;
+  const root = await commit({ kind: 'input', threadId: mainThreadId('main'), key: 'r1', request: 'Check it', sender: 'owner' }) as string;
   await step();
   await sync();
   await step();
-  expect(await store().finish(scope, root, evidence(taskId(root, 0), 'task.complete', { document: { delegate: [{ to: 'b', title: 'Check', request: 'Check' }] } }),
-    vectorClock)).toBe('succeeded');
+  const openDoc: Json = { open_thread: [{ localId: 'new_thread_1', title: 'Check', request: 'Check', provider: 'default', reason: 'Run check' }] };
+  expect(await store().finish(scope, root, evidence(taskId(root, 0), 'task.complete', { document: openDoc }), vectorClock)).toBe('succeeded');
   await step();
-  const id = hash([taskId(root, 0), 'delegate', 0]);
+  const threadId = hash(['thread', 'bot', taskId(root, 0), 'new_thread_1']);
+  const execTurn = hash(['thread_open', threadId]);
   await sync();
   await step();
-  /** A device claims B's request Turn: the delegation runs, and the K8 uncertain timer starts. */
-  const claim = async (now = VECTOR_NOW) => {
-    await query(`UPDATE ${table('intent')} SET submission = 'delivered', tries = 1, started = true WHERE scope = $1 AND key = $2`,
-      [storedKey(scope), storedKey(id)]);
+  const finishExec = async (now = VECTOR_NOW) => {
+    expect(await store().finish(scope, execTurn, evidence(taskId(execTurn, 0), 'task.complete', { document: {}, summary: 'Done' }), () => now)).toBe('succeeded');
     return sync(now);
   };
-  return { scope, id, commit, sync, claim, delegation: async () => (await store().read(scope)).delegations[id]! };
+  return { scope, root, threadId, execTurn, commit, sync, finishExec };
 }
 
 /** A seeded scope that is due at `at`: its card `c1` expires then. */
@@ -109,7 +101,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H scope due time and due scheduler 
   describe('the due time', () => {
     it('is the earliest time of the K8 rule after each seed, commit, sync and finish', async () => {
       let checks = 0;
-      const h = await delegated(async () => {
+      const h = await reported(async () => {
         const scope = (await query<{ scope: string }>(`SELECT scope FROM ${table('scope')}`, []))[0]!.scope;
         expect(await dueAt(JSON.parse(scope) as string)).toBe(await ruleDue(JSON.parse(scope) as string));
         checks++;
@@ -117,34 +109,35 @@ describe.skipIf(POSTGRES_URL === undefined)('H scope due time and due scheduler 
       expect(checks).toBe(5);
       expect(await dueAt(h.scope)).toBe(String(LATER));
       // The sync result is the value that the sync wrote.
-      expect(await h.claim()).toEqual({ dueAt: VECTOR_NOW + TIMERS.uncertainAfterMs });
-      expect(await dueAt(h.scope)).toBe(String(VECTOR_NOW + TIMERS.uncertainAfterMs));
+      expect(await h.finishExec()).toEqual({ dueAt: VECTOR_NOW + THREAD_REPORT_DEBOUNCE_MS });
+      expect(await dueAt(h.scope)).toBe(String(VECTOR_NOW + THREAD_REPORT_DEBOUNCE_MS));
     });
 
-    it('moves with a commit outside any sync, with the timers of the store: a cancel starts the cancel grace', async () => {
-      const h = await delegated();
-      await h.claim();
-      await h.commit({ kind: 'cancel_delegation', delegationId: h.id });
-      expect(await h.delegation()).toMatchObject({ cancel: { requestedAt: VECTOR_NOW } });
-      expect(await dueAt(h.scope)).toBe(String(VECTOR_NOW + TIMERS.cancelGraceMs));
-      expect(await dueAt(h.scope)).toBe(await ruleDue(h.scope));
+    it('moves with a commit outside any sync: deciding a pending card clears its expiry', async () => {
+      const scope = `tenant:${randomUUID()}`;
+      await store().seed(scope, team);
+      expect(await dueAt(scope)).toBe(String(LATER));
+      const result = await store().commit(scope, { scope, commandId: randomUUID(), command: { kind: 'decide', cardId: 'c1', decision: 'rejected' } }, vectorClock);
+      expect(result.disposition.outcome).toBe('accepted');
+      expect(await dueAt(scope)).toBeNull();
+      expect(await dueAt(scope)).toBe(await ruleDue(scope));
     });
 
     it('stays as it was after a command that throws, which writes nothing', async () => {
-      const h = await delegated();
-      await h.claim();
+      const h = await reported();
+      await h.finishExec();
       const before = await store().dump(h.scope);
-      await expect(h.commit({ kind: 'cancel_delegation', delegationId: 'absent' })).rejects.toThrow('Delegation not found');
+      await expect(h.commit({ kind: 'cancel_card', cardId: 'absent' })).rejects.toThrow();
       expect(await store().dump(h.scope)).toBe(before);
-      expect(await dueAt(h.scope)).toBe(String(VECTOR_NOW + TIMERS.uncertainAfterMs));
+      expect(await dueAt(h.scope)).toBe(String(VECTOR_NOW + THREAD_REPORT_DEBOUNCE_MS));
     });
 
     it('does not rewrite the scope row when the time stays the same', async () => {
-      const h = await delegated();
-      await h.claim();
+      const h = await reported();
+      await h.finishExec();
       const version = async () => (await query<{ xmin: string }>(`SELECT xmin::text FROM ${table('scope')} WHERE scope = $1`, [storedKey(h.scope)]))[0]!.xmin;
       const before = await version();
-      expect(await h.sync()).toEqual({ dueAt: VECTOR_NOW + TIMERS.uncertainAfterMs });
+      expect(await h.sync()).toEqual({ dueAt: VECTOR_NOW + THREAD_REPORT_DEBOUNCE_MS });
       expect(await version()).toBe(before);
     });
 
@@ -164,16 +157,17 @@ describe.skipIf(POSTGRES_URL === undefined)('H scope due time and due scheduler 
 
   describe('the due scheduler', () => {
     it('syncs a scope once its due time comes, at the clock it reads, and the sync clears the time', async () => {
-      const h = await delegated();
-      await h.claim();
-      const due = VECTOR_NOW + TIMERS.uncertainAfterMs;
+      const h = await reported();
+      await h.finishExec();
+      const due = VECTOR_NOW + THREAD_REPORT_DEBOUNCE_MS;
       clock = due - 1;
       expect(await scheduler().run()).toEqual({ synced: 0, stalled: [], failed: [] });
       // The pass reads the clock once to select, then again for each sync.
       const reads = [due, due + 7];
       expect(await scheduler({ now: () => reads.shift()! }).run()).toEqual({ synced: 1, stalled: [], failed: [] });
       expect(synced).toEqual([{ scope: h.scope, now: due + 7 }]);
-      expect(await h.delegation()).toMatchObject({ status: 'uncertain', uncertainSince: due + 7 });
+      const turns = Object.values((await store().read(h.scope)).turns);
+      expect(turns.some(turn => turn.source === 'thread_report' && turn.root === h.root)).toBe(true);
       expect(await dueAt(h.scope)).toBe(String(LATER));
       clock = due + 7;
       expect(await scheduler().run()).toEqual({ synced: 0, stalled: [], failed: [] });
@@ -263,11 +257,11 @@ describe.skipIf(POSTGRES_URL === undefined)('H scope due time and due scheduler 
 
     it('seals a due input batch in one scheduled sync, which clears the time (#793 S1)', async () => {
       const policy = { windowMs: 1000, maxItems: 2, maxBytes: 8192 };
-      const coalescing = new VectorStore(opened!.pool, opened!.store.schema, { host: TEST_HOST, timers: TIMERS, coalesce: policy });
+      const coalescing = new VectorStore(opened!.pool, opened!.store.schema, { host: TEST_HOST, coalesce: policy });
       const scope = `tenant:${randomUUID()}`;
       await coalescing.seed(scope, state => {
         team(state);
-        state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'queued', authority: 'owner' };
+        state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', status: 'queued', authority: 'owner' };
       });
       await coalescing.bindDevice(scope, 'device');
       await coalescing.sync(scope, { ...SYNC_OPTIONS, history: undefined });
@@ -281,23 +275,6 @@ describe.skipIf(POSTGRES_URL === undefined)('H scope due time and due scheduler 
       const batch = Object.values((await coalescing.read(scope)).inputBatches ?? {})[0];
       expect(batch).toMatchObject({ state: 'sealed' });
       expect(await dueAt(scope)).toBe(String(LATER));
-      expect(await pass.run()).toEqual({ synced: 0, stalled: [], failed: [] });
-    });
-
-    it('runs a due reply check in the deployment sync before the store sync, which clears the check time (#793 S7)', async () => {
-      const h = await delegated();
-      expect(await store().finish(h.scope, h.id, evidence(taskId(h.id, 0), 'task.complete', { document: {} }), vectorClock)).toBe('succeeded');
-      await h.sync();
-      expect(await dueAt(h.scope)).toBe(String(VECTOR_NOW));
-      // The store sync alone does not read the reply, so the scope stays due.
-      expect(await scheduler().run()).toEqual({ synced: 1, stalled: [h.scope], failed: [] });
-      // The stalled scope waits out its backoff, which a new scheduler instance keeps (#794 H1).
-      clock += 10_000;
-      const checker = new HostedReplyChecker(store(), { port: () => ({ agentMessage: async () => ({ disposition: { outcome: 'held' } }) }), now: () => clock });
-      const pass = scheduler({ sync: async (scope, now) => { await checker.check(scope, now); return sync(scope, now); } });
-      expect(await pass.run()).toEqual({ synced: 1, stalled: [], failed: [] });
-      expect(await h.delegation()).toMatchObject({ status: 'reply_held' });
-      expect(await dueAt(h.scope)).toBe(String(LATER));
       expect(await pass.run()).toEqual({ synced: 0, stalled: [], failed: [] });
     });
 

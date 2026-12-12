@@ -23,7 +23,7 @@ export function ThreadRefs(props: { botId: string; threads: readonly ThreadSumma
         {(thread, index) => (
           <ThreadRef
             thread={thread()}
-            delegated={thread().botId !== props.botId}
+            otherBot={thread().botId !== props.botId}
             testID={`${props.testID}-${index()}`}
             last={index() === props.threads.length - 1}
           />
@@ -33,7 +33,7 @@ export function ThreadRefs(props: { botId: string; threads: readonly ThreadSumma
   );
 }
 
-function ThreadRef(props: { thread: ThreadSummary; delegated: boolean; testID: string; last: boolean }) {
+function ThreadRef(props: { thread: ThreadSummary; otherBot: boolean; testID: string; last: boolean }) {
   const status = () => props.thread.status;
   return (
     <View class="flex-row">
@@ -46,15 +46,15 @@ function ThreadRef(props: { thread: ThreadSummary; delegated: boolean; testID: s
         accessible
         role="button"
         focusable
-        accessibilityLabel={threadLabel(props.thread, props.delegated)}
+        accessibilityLabel={threadLabel(props.thread, props.otherBot)}
         onPress={() => openThread(props.thread.botId, props.thread.id)}
         class={cn("ml-1 h-8 min-w-0 shrink flex-row items-center gap-2 rounded-md px-2 hover:bg-accent active:opacity-80", motion.color, focusRing)}
       >
-        <If when={props.delegated}>
+        <If when={props.otherBot}>
           <BotAvatar bot={botById(props.thread.botId) ?? { name: props.thread.botId }} testID={`${props.testID}-avatar`} size="xs" />
         </If>
         <Text class="min-w-0 shrink text-sm text-foreground truncate">
-          {props.delegated ? `${threadBotName(props.thread.botId)} · ${threadName(props.thread)}` : threadName(props.thread)}
+          {props.otherBot ? `${threadBotName(props.thread.botId)} · ${threadName(props.thread)}` : threadName(props.thread)}
         </Text>
         <StatusGlyph status={status()} testID={`${props.testID}-working`} />
         <If when={SAID.has(status())}>

@@ -8,12 +8,12 @@ import { tenantId } from '@byok-sdk/core';
 import type { DeviceTerminal } from '@byok-sdk/cloud';
 import { DEFAULT_RETRY, enqueue, hash, HostLedger, project, taskId, type ExecutionTemplate, type FrozenInput } from '@byok-sdk/server/execution-core';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { availableProviderModels, availableProviders, type CollaborationState, type Command, resolveTurnExecution, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import { availableProviderModels, availableProviders, type CollaborationState, resolveTurnExecution, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
 import { syncTurn } from '@byok-sdk/bot-collaboration/rules';
 import { type CardSubject, cardVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, type SyncSubject, syncVectors } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent, type IntentFreeze } from './intents';
 import { storedKey } from './layout';
-import { testHostConfig, VECTOR_ROUTINES, vectorClock } from './memory-subject.test-support';
+import { testHostConfig, vectorClock } from './memory-subject.test-support';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
 import { HostedCollaborationStore, runtimeFromPresence } from './store';
 import { inSchema, lockScope } from './transaction';
@@ -59,8 +59,8 @@ async function hostedCards(): Promise<CardSubject> {
 function queueTurns(state: CollaborationState): void {
   Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
   state.cards.c1!.expiresAt = Number.MAX_SAFE_INTEGER;
-  state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'queued', authority: 'owner' };
-  state.turns.q2 = { id: 'q2', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'continuation', request: 'Next', hop: 0, status: 'queued', authority: 'owner' };
+  state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', status: 'queued', authority: 'owner' };
+  state.turns.q2 = { id: 'q2', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'continuation', request: 'Next', status: 'queued', authority: 'owner' };
 }
 const intentRow = async (scope: string, turnId: string) => (await opened!.pool.query<{ source: string; input: string; wait_until: string;
   cancel_reason: string | null; conclusion: string | null }>(
@@ -152,7 +152,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
       state.threads[threadId] = { id: threadId, botId: 'main', title: 'Research', origin: 'owner', state: 'open',
         provider: 'default', createdAt: SYNC_OPTIONS.now, lastTurnOrdinal: 0 };
       for (const id of ['first', 'second']) {
-        state.turns[id] = { id, root: id, botId: 'main', threadId, ordinal: ++state.threads[threadId]!.lastTurnOrdinal, source: 'user', request: id, hop: 0, status: 'queued', authority: 'owner' };
+        state.turns[id] = { id, root: id, botId: 'main', threadId, ordinal: ++state.threads[threadId]!.lastTurnOrdinal, source: 'user', request: id, status: 'queued', authority: 'owner' };
       }
     });
 
@@ -175,7 +175,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
       Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
       state.threads[threadId] = { id: threadId, botId: 'main', title: 'Research', origin: 'owner', state: 'open', provider: 'default',
         session: { provider: 'default', runtimeId: 'pi', profileRevision: '1', sessionRef: 'prior-session' }, createdAt: SYNC_OPTIONS.now, lastTurnOrdinal: 0 };
-      state.turns[id] = { id, root: id, botId: 'main', threadId, ordinal: ++state.threads[threadId]!.lastTurnOrdinal, source: 'user', request: 'Continue research', hop: 0, status: 'queued', authority: 'owner' };
+      state.turns[id] = { id, root: id, botId: 'main', threadId, ordinal: ++state.threads[threadId]!.lastTurnOrdinal, source: 'user', request: 'Continue research', status: 'queued', authority: 'owner' };
       state.rejected.push({ botId: 'main', threadId, taskId: 'old-task', action: 'memory_save', reason: 'Unavailable' });
     });
     await h.sync();
@@ -370,69 +370,6 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
     });
   });
 
-  describe('a delegation cancel fact is delivered in its commit, as L settleChain delivers it (#793 D2f-4)', () => {
-    /** `q1` is the current chain Turn of delegation `d1`, with a frozen intent. */
-    const chain = (status: 'running' | 'uncertain') => (state: CollaborationState) => {
-      state.turns.q1!.delegationId = 'd1';
-      state.batches.b1 = { id: 'b1', delegationIds: ['d1'] };
-      state.delegations.d1 = { id: 'd1', root: 'q1', fromBotId: 'main', fromTurnId: 't1', fromTaskId: 'task-t1', index: 0, toBotId: 'main',
-        request: 'First', hop: 0, requestTurnId: 'q1', chainTurnIds: ['q1'], batch: 'b1', status, revision: 0 };
-    };
-    async function delegated(status: 'running' | 'uncertain', tried = false) {
-      const h = await hosted();
-      await h.change(queueTurns);
-      await h.sync();
-      await h.change(chain(status));
-      if (tried) await opened!.pool.query(`UPDATE ${table('intent')} SET tries = 1, submission = 'uncertain' WHERE scope = $1 AND key = $2`,
-        [storedKey(h.scope), storedKey('q1')]);
-      return h;
-    }
-    const commit = (h: SyncSubject, command: Command) => h.commit({ scope: h.scope, commandId: randomUUID(), command });
-
-    it('cancel_turn of an open chain Turn concludes its untried intent cancelled, and marks the fact delivered', async () => {
-      const h = await delegated('running');
-      await commit(h, { kind: 'cancel_turn', turnId: 'q1' });
-      expect(await intentRow(h.scope, 'q1')).toMatchObject({ cancel_reason: 'cancelled', conclusion: 'cancelled' });
-      expect((await h.state()).delegations.d1).toMatchObject({ cancel: { targetTurnId: 'q1', delivered: true } });
-    });
-
-    it('cancel_delegation keeps a tried intent open with its cancel reason, and marks the fact delivered', async () => {
-      const h = await delegated('running', true);
-      await commit(h, { kind: 'cancel_delegation', delegationId: 'd1' });
-      expect(await intentRow(h.scope, 'q1')).toMatchObject({ cancel_reason: 'cancelled', conclusion: null });
-      expect((await h.state()).delegations.d1).toMatchObject({ cancel: { targetTurnId: 'q1', delivered: true } });
-    });
-
-    it('abandon_delegation concludes the untried intent of its open chain Turn cancelled, and marks the fact delivered', async () => {
-      const h = await delegated('uncertain');
-      await commit(h, { kind: 'abandon_delegation', delegationId: 'd1' });
-      expect(await intentRow(h.scope, 'q1')).toMatchObject({ cancel_reason: 'cancelled', conclusion: 'cancelled' });
-      expect((await h.state()).delegations.d1).toMatchObject({ verdict: 'abandoned', cancel: { targetTurnId: 'q1', delivered: true } });
-    });
-
-    it('reads the committed intents of an outcome from the store', async () => {
-      const h = await hosted();
-      await inSchema(opened!.pool, store().schema, async client => {
-        await lockScope(client, storedKey(h.scope));
-        await freezeIntent(client, h.scope, { key: 'q1', source: 'user', execution: template('device'), waitUntil: Date.now() + 60_000 });
-      });
-      // The chain exists before the seed runs again, so the frozen schema of `t1` offers its Main Bot cancel.
-      await h.change(state => {
-        state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'processing', authority: 'owner' };
-        chain('running')(state);
-        seedCollaboration(state);
-      });
-      await store().commitIn(h.scope, { scope: h.scope, commandId: 'task-t1', command: { kind: 'outcome', turnId: 't1', taskId: 'task-t1',
-        document: { cancel_delegation: [{ delegationId: 'd1' }] } } }, vectorClock, VECTOR_ROUTINES);
-      // Without the committed intent, K8 would end the chain Turn itself while its intent kept running.
-      const state = await h.state();
-      expect(state.delegations.d1).toMatchObject({ status: 'running', cancel: { targetTurnId: 'q1', delivered: false, reason: 'initiator_cancelled' } });
-      expect(state.delegations.d1!.verdict).toBeUndefined();
-      expect(state.turns.q1).toMatchObject({ status: 'processing' });
-      expect(await intentRow(h.scope, 'q1')).toMatchObject({ cancel_reason: null, conclusion: null });
-    });
-  });
-
   it('holds main when the Bot coordinator override is missing, then freezes it when that template returns', async () => {
     const h = await hosted(), { config, store: hosts } = configured({ default: OLD });
     config.providers = { coordinator: 'default', bots: { main: { coordinator: 'b' } } };
@@ -500,7 +437,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
       queueTurns(state);
       const id = `occurrence:${hash('no occurrence row')}`;
       const thread = addRoutineThread(state, 'main', 'daily', 'Daily', SYNC_OPTIONS.now);
-      state.turns[id] = { id, root: id, botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'routine', request: 'Daily', hop: 0, status: 'queued', authority: 'owner' };
+      state.turns[id] = { id, root: id, botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'routine', request: 'Daily', status: 'queued', authority: 'owner' };
     });
     const before = await h.stored();
     await expect(h.sync()).rejects.toThrow('Host occurrence not found');

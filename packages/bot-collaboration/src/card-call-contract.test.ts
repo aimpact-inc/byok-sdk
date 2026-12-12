@@ -7,7 +7,7 @@ import { stateOf } from './model';
 import { admitUserInput } from './coalesce';
 import { claimCardRuns, commitInLedger, retainInLedger, syncTurnInLedger, writeLedger } from './commit';
 import { outcomeOffer } from './schema';
-import { intentRows } from './delegation';
+import { intentRows } from './intents';
 import { cardRunning, CONNECTOR_OUTCOME_UNKNOWN, expireCardRuns, expireCards, reportCardDecisions, settleCardCall, settleCardRun, type CommandPorts } from './rules/commands';
 import { SwitchExportedError } from './migration';
 import { cardCallVectors, seedCollaboration, SYNC_OPTIONS, VECTOR_NOW, type CardCallSubject, type SyncIntentRecord } from './commit-vectors.test-support';

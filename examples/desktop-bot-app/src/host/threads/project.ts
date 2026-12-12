@@ -2,12 +2,12 @@
  * The Host's thread projection (#2712, ADR-057). K8 holds every thread as a `Thread` record and is the one authority of
  * its status: each status here is K8's `threadStatus` over `threadFacts` of one ledger snapshot (D6, D11). This file
  * only maps K8's structural reason to the words the renderer needs (a question's text, a thread's title) and adds facts
- * that are not a status: the thread's time, the delegating Bot, the thread it was opened from, and the pending tool
+ * that are not a status: the thread's time, the thread it was opened from, and the pending tool
  * approvals of its running work.
  */
 import { botRoutines, threadFacts, turnIntentKey, type CollaborationState, type Thread, type Turn, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import {
-  delegationThreadId, threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadSessionReset,
+  threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadSessionReset,
   type ThreadStatus as K8ThreadStatus, type ThreadStatusReason,
 } from '@byok-sdk/bot-collaboration/rules';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
@@ -50,8 +50,6 @@ export type ThreadReason =
   | { readonly kind: 'queued'; readonly after: QueueLead | null; readonly ahead: number }
   /** Its inputs wait for their batch to seal. */
   | { readonly kind: 'batch' }
-  /** It waits on cross-Bot delegations it sent: the first one's target thread, and how many are open. */
-  | { readonly kind: 'delegation'; readonly botId: string; readonly threadId: string; readonly count: number }
   /** A routine thread's next run, epoch ms. */
   | { readonly kind: 'scheduled'; readonly nextRunAt: number }
   /** A watch thread with nothing else to show (ADR-059 D7): K8's state, health and check times. */
@@ -99,8 +97,6 @@ export interface ThreadSummary {
   readonly sessionReset?: ThreadSessionReset;
   /** Queue reason while waiting behind another Host-wide desktop operation (ADR-058 D4). */
   readonly desktopQueueReason?: string;
-  /** A delegation thread: the Bot that delegated it, while K8 or the transcript still knows. */
-  readonly from?: string;
   /** A thread a Bot opened (`open_thread`): the thread it was opened from. */
   readonly parent?: { readonly threadId: string; readonly title: string | null };
   /** Pending tool approvals of the thread's running work. A fact beside the status, never a status of its own. */
@@ -137,8 +133,7 @@ export interface BotActivity {
 }
 
 /**
- * A thread that this thread started, shown as a card after `anchorTurnId`: the target of a cross-Bot delegation it sent
- * (key `d<delegation id>`), or a thread the Bot opened from it (key `n<thread id>`).
+ * A thread that this thread started, shown as a card after `anchorTurnId`: a thread the Bot opened from it (key `n<thread id>`).
  */
 export interface ThreadCardRef {
   readonly key: string;
@@ -198,7 +193,7 @@ const display = (thread: Thread): string | null => thread.origin === 'main' ? nu
 export class ThreadIndex {
   readonly #summaries = new Map<string, ThreadSummary>();
   /** Every Turn the Host knows by id: the store's records, then K8's live Turns over them. */
-  readonly #turns = new Map<string, Pick<Turn, 'id' | 'botId' | 'threadId' | 'root' | 'source' | 'replies' | 'delegationId'>>();
+  readonly #turns = new Map<string, Pick<Turn, 'id' | 'botId' | 'threadId' | 'root' | 'source'>>();
   readonly #sources: ThreadSources;
 
   constructor(sources: ThreadSources) {
@@ -206,13 +201,6 @@ export class ThreadIndex {
     const { state, ledger, bots, records } = sources;
     for (const list of records.values()) for (const record of list) this.#turns.set(record.turnId, record.projection);
     for (const turn of Object.values(state.turns)) this.#turns.set(turn.id, turn);
-
-    // The delegating Bot of each delegation thread: K8's live delegation, else the reply entry that reported it.
-    const from = new Map<string, string>();
-    for (const turn of this.#turns.values()) {
-      for (const entry of turn.replies ?? []) if (entry.from !== turn.botId) from.set(delegationThreadId(entry.delegationId), turn.botId);
-    }
-    for (const delegation of Object.values(state.delegations)) from.set(delegationThreadId(delegation.id), delegation.fromBotId);
 
     const listed = new Set(bots.map(bot => bot.id));
     const threads = Object.values(state.threads).filter(thread => listed.has(thread.botId));
@@ -233,7 +221,6 @@ export class ThreadIndex {
       const { status, reason, note, unread, memoryWarning, sessionReset } = sources.statusOf?.(thread.id) ?? threadStatus(thread, facts);
       const words = reason === undefined ? undefined : this.#reason(reason, titleOf);
       const parent = thread.parentThreadId;
-      const delegator = thread.origin === 'delegation' ? from.get(thread.id) : undefined;
       const progressOf = progressTurn(facts);
       const progress = progressOf === undefined ? undefined : sources.progress.get(progressOf);
       const desktopQueueReason = sources.desktopQueueReason?.(thread.id);
@@ -246,7 +233,6 @@ export class ThreadIndex {
         ...(memoryWarning === undefined ? {} : { memoryWarning }),
         ...(sessionReset === undefined ? {} : { sessionReset }),
         ...(desktopQueueReason === undefined ? {} : { desktopQueueReason }),
-        ...(delegator === undefined ? {} : { from: delegator }),
         ...(parent === undefined ? {} : { parent: { threadId: parent, title: titleOf(parent) } }),
         approvals: approvals.get(thread.id) ?? [], ...(progress === undefined ? {} : { progress }),
         ...(reason?.kind === 'reply' ? { reviewSeq: reason.seq } : {}),
@@ -296,11 +282,6 @@ export class ThreadIndex {
         return { kind: 'queued', after, ahead: reason.ahead };
       }
       case 'batch': return { kind: 'batch' };
-      case 'delegation': {
-        const first = state.delegations[reason.delegationIds[0]!];
-        return first === undefined ? undefined
-          : { kind: 'delegation', botId: first.toBotId, threadId: delegationThreadId(first.id), count: reason.delegationIds.length };
-      }
       case 'scheduled': return { kind: 'scheduled', nextRunAt: reason.nextRunAt };
       case 'watch': return reason;
       case 'action': {
@@ -342,9 +323,7 @@ export class ThreadIndex {
   }
 
   /**
-   * The threads `threadId` started: each cross-Bot delegation it sent, after the Turn that sent it while K8 holds it, then
-   * after the Bot reply that reported it (the store keeps that record); and each thread the Bot opened from it, after the
-   * thread's last Turn of the opening root.
+   * The threads `threadId` started: each thread the Bot opened from it, after the thread's last Turn of the opening root.
    */
   cards(threadId: string): ThreadCardRef[] {
     const { state, records } = this.#sources;
@@ -353,14 +332,7 @@ export class ThreadIndex {
       const thread = this.#summaries.get(target);
       if (thread && !cards.has(key)) cards.set(key, { key, ...(anchorTurnId === undefined ? {} : { anchorTurnId }), thread });
     };
-    for (const delegation of Object.values(state.delegations)) {
-      if (delegation.toBotId === delegation.fromBotId || this.threadOf(delegation.fromTurnId) !== threadId) continue;
-      add(`d${delegation.id}`, delegationThreadId(delegation.id), delegation.fromTurnId);
-    }
     const mine = [...this.#turns.values()].filter(turn => turn.threadId === threadId);
-    for (const turn of mine) {
-      for (const entry of turn.replies ?? []) if (entry.from !== turn.botId) add(`d${entry.delegationId}`, delegationThreadId(entry.delegationId), turn.id);
-    }
     const order = new Map<string, number>();
     for (const list of records.values()) for (const record of list) order.set(record.turnId, record.seq);
     for (const child of Object.values(state.threads)) {

@@ -4,21 +4,20 @@ import {
   type AgentMessageInput, type BotExecutionTemplate, type BotOptions, type BotRuntimeAccess, type MessageServer,
   type ProviderConfiguration, type RoutineSummary, type TeamSnapshot, type WatchOptions,
 } from '@byok-sdk/bot-collaboration';
-import { DEFAULT_INSTRUCTION_MAX_BYTES, historyRowFromTurn, RetentionRefused, stateOf, ThreadError, type Autonomy, type CardStart, type ConfirmableSpec, type ContextTurn,
-  type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
+import { historyRowFromTurn, RetentionRefused, stateOf, ThreadError, turnForIntent, type Autonomy, type Card, type CardStart,
+  type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { BOT_ACTIVE_THREADS_MAX, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
-import { HostLedger, type Json } from '@byok-sdk/server/execution-core';
+import { HostLedger, taskId as k4TaskId, type Json } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { CREATE_BOT_BRANCH } from '../conversation/create-bot.ts';
+import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
 import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
 import type { HostStore } from '../store/store.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
-import type { TaskOwner } from '../task-links.ts';
+import type { ResolvedToolApproval, TaskOwner } from '../task-links.ts';
 import type { BotProfile, HiddenRootKind, InputEntry, Roster, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
 
-/** Room for the templates' base instruction above K8's default `instructionMaxBytes` (#2922). */
-export const HOST_INSTRUCTION_ALLOWANCE_BYTES = 8 * 1024;
 /** K8's side of a card connector (watch and Cloudflare cards), bound after K8 exists. */
 export interface CardPort {
   /** The Bot and Turn of a card, or undefined when K8 has no such card or its Bot is archived. */
@@ -39,7 +38,7 @@ export const k8LedgerTenant = (productId: string): string => `product:${productI
 
 /** All Bot Turn actions offered on this Host (K8 places `confirmable_action` on executor thread Turns only). */
 const TURN_ACTIONS = [
-  'delegate', 'cancel_delegation', 'ask_user', 'confirmable_action', 'propose_rule', 'create_routine', 'update_routine', 'cancel_routine',
+  'continue_thread', 'ask_user', 'confirmable_action', 'propose_rule', 'create_routine', 'update_routine', 'cancel_routine',
   'open_thread', 'message_thread', 'forward_to_thread', 'resolve_thread', 'retitle_thread', 'retarget_thread', 'react',
 ] as const satisfies readonly NonNullable<NonNullable<OutcomeOffer['actions']>['turn']>[number][];
 
@@ -160,6 +159,8 @@ export class Conversation {
   /** K8's current `models`: `options.models` until {@link setModels} replaces them. */
   private models: Readonly<Record<string, BotExecutionTemplate>>;
   private closed = false;
+  private flushing: Promise<void> | undefined;
+  private flushAgain = false;
   private constructor(options: ConversationOptions, bot: BotCollaboration) {
     this.options = options;
     this.bot = bot;
@@ -184,9 +185,6 @@ export class Conversation {
         ...(options.runtime === undefined ? {} : { runtime: options.runtime }),
         ...(options.resourceFolders === undefined ? {} : { resourceFolders: options.resourceFolders }),
         team: 'external', dreaming: options.dreaming,
-        // The templates' base instruction (brand plus widget guidance, #2922) rides on every Bot Turn, so a Cross-Bot Turn
-        // needs room for it on top of K8's default bound.
-        instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES + HOST_INSTRUCTION_ALLOWANCE_BYTES,
         outcome: offer,
         draftChoices: options.draftChoices,
         matchStandingRule: (botId, action) => rules.match(botId, action),
@@ -343,14 +341,10 @@ export class Conversation {
         if (!intent || intent.conclusion !== undefined || intent.cancelReason !== undefined) return undefined;
         const frozen = intent.execution.payload.agentRef;
         if (frozen.agentId !== agentRef.agentId || frozen.profileRevision !== agentRef.profileRevision) return undefined;
-        const { turns, delegations } = this.bot.snapshot();
+        const { turns } = this.bot.snapshot();
         const turn = turns[intent.key];
         if (!turn || turn.conclusion !== undefined || turn.botId !== agentRef.agentId || turn.threadId === undefined) return undefined;
-        const active = { ...turn, threadId: turn.threadId };
-        if (turn.delegationId === undefined) return active;
-        // K8 records a delegation's cancel before the intent's.
-        const delegation = delegations[turn.delegationId];
-        return delegation && !delegation.cancel && !delegation.verdict ? active : undefined;
+        return { ...turn, threadId: turn.threadId };
       },
       inputRoot: (actionId, threadId) => this.bot.inputRoot(actionId, { threadId }),
     };
@@ -507,7 +501,7 @@ export class Conversation {
         : this.bot.inputRoot(actionId, { threadId });
       if (root !== undefined) forwards.set(root, topicId);
     }
-    // Carry topic ownership from live answered `main` questions into their answer Turn roots (including chained questions).
+    // Carry topic ownership from live answered questions on any thread of this Bot into their answer Turn roots.
     const state = this.bot.snapshot();
     let grew = true;
     while (grew) {
@@ -515,7 +509,7 @@ export class Conversation {
       for (const question of Object.values(state.questions)) {
         if (question.answer === undefined) continue;
         const origin = state.turns[question.turnId] ?? storedByTurn.get(question.turnId);
-        if (!origin || origin.botId !== botId || origin.threadId !== threadId) continue;
+        if (!origin || origin.botId !== botId) continue;
         const answerRoot = hash(['answer', question.id]);
         if (forwards.has(answerRoot)) continue;
         const topicId = forwards.get(origin.root);
@@ -526,6 +520,66 @@ export class Conversation {
       }
     }
     return forwards;
+  }
+
+  /** Resolves the topic owning `turnId` (if any), following answered-question roots and in-flight forwards. */
+  private topicOfTurn(
+    turnId: string,
+    state: CollaborationState = this.bot.snapshot(),
+    seen = new Set<string>(),
+  ): { readonly topicId: string; readonly botId: string } | undefined {
+    if (seen.has(turnId)) return undefined;
+    seen.add(turnId);
+    const live = state.turns[turnId];
+    const stored = live === undefined ? this.options.store.turn(turnId) : undefined;
+    const turn = live ?? stored?.projection;
+    if (!turn) return undefined;
+    const direct = this.topicRoots(turn.botId).get(turn.root);
+    if (direct !== undefined) return { topicId: direct, botId: turn.botId };
+    // A forward's Turn can run before `recordTopicForward` commits; trace its `forwardedFrom` source Turn.
+    const rootTurn = turn.root === turn.id ? turn : (state.turns[turn.root] ?? this.options.store.turn(turn.root)?.projection);
+    if (rootTurn?.forwardedFrom !== undefined) {
+      const source = this.topicOfTurn(rootTurn.forwardedFrom.turnId, state, seen);
+      if (source !== undefined) return { topicId: source.topicId, botId: turn.botId };
+    }
+    return undefined;
+  }
+
+  /** Resolves the topic owning server `taskId` (if any) via K8's intent ledger. */
+  private topicOfTask(taskId: string): { readonly topicId: string; readonly botId: string } | undefined {
+    const ledger = this.bot.ledger.snapshot();
+    const state = stateOf(ledger.application);
+    let turnId: string | undefined;
+    for (const intent of Object.values(ledger.intents)) {
+      if (intent.taskId === taskId) {
+        turnId = turnForIntent(state.turns, intent.key)?.id ?? intent.key;
+        break;
+      }
+      for (let gen = 0; gen < intent.generation; gen++) {
+        if (k4TaskId(intent.key, gen) === taskId) {
+          turnId = turnForIntent(state.turns, intent.key)?.id ?? intent.key;
+          break;
+        }
+      }
+      if (turnId !== undefined) break;
+    }
+    if (turnId === undefined) return undefined;
+    return this.topicOfTurn(turnId, state);
+  }
+
+  /** Persists a resolved tool approval in `topic_decisions` when its task belongs to a topic. */
+  recordToolApprovalDecision(decision: ResolvedToolApproval): boolean {
+    const owner = this.topicOfTask(decision.taskId);
+    if (owner === undefined) return false;
+    return this.options.store.recordTopicDecision(toolApprovalDecisionRecord(owner.topicId, owner.botId, decision));
+  }
+
+  /** Persists touched file paths from a runtime `tool_use` event in `topic_files` when its task belongs to a topic. */
+  recordTaskFiles(taskId: string, paths: readonly string[]): void {
+    if (!paths.length) return;
+    const owner = this.topicOfTask(taskId);
+    if (owner === undefined) return;
+    this.options.store.recordTopicFiles(owner.topicId, paths);
   }
 
   /** Roots of hidden background `main` inputs for `botId` (e.g. periodic cross-topic conflict checks). */
@@ -567,10 +621,24 @@ export class Conversation {
    * Flushes K4 outbox projections into the store. A Turn concludes in K8 after its runtime result was already
    * announced, so the store write that ends it must signal the view again (#2949).
    */
-  private async flushProjections(): Promise<void> {
-    let flushed = false;
-    await this.bot.core.flushProjections((id, value) => { flushed = true; return this.deliver(id, value); });
-    if (flushed) this.options.changed?.();
+  async flushProjections(): Promise<void> {
+    if (this.flushing) {
+      this.flushAgain = true;
+      await this.flushing;
+      return;
+    }
+    const run = (async () => {
+      let flushed = false;
+      do {
+        this.flushAgain = false;
+        await this.bot.core.flushProjections((id, value) => { flushed = true; return this.deliver(id, value); });
+      } while (this.flushAgain);
+      if (flushed) this.options.changed?.();
+    })().finally(() => {
+      if (this.flushing === run) this.flushing = undefined;
+    });
+    this.flushing = run;
+    await run;
   }
 
   /** Drains projections, completes ready thread cleanups after daemon unpin, and retains ended roots. */
@@ -625,14 +693,33 @@ export class Conversation {
   }
 
   /**
-   * One projection. A `bot-turn:` value updates the Turn record. Its reply joins the transcript only when the intent
-   * concluded `succeeded` with the reply's task id (#1499 R1); the body is the server's readback, checked against K8's
-   * acceptance record. A throw keeps the projection for the next flush. K8 state holds every other projection's data.
+   * One projection. `question:*:answered` and decided `card:*` projections under a topic root persist into
+   * `topic_decisions` (and answer roots persist into `topic_forwards`) so topic decisions survive K8 retention.
+   * A `bot-turn:` value updates the Turn record; its reply joins the transcript only when the intent concluded
+   * `succeeded` with the reply's task id (#1499 R1). A throw keeps the projection for the next flush.
    */
   private async deliver(id: string, value: Json): Promise<void> {
+    if (id.startsWith('question:') && id.endsWith(':answered')) {
+      const question = value as unknown as CollaborationState['questions'][string];
+      const owner = this.topicOfTurn(question.turnId);
+      if (owner !== undefined) {
+        this.options.store.recordTopicForward(hash(['answer', question.id]), owner.topicId, owner.botId, 'answer');
+        this.options.store.recordTopicDecision(questionDecisionRecord(owner.topicId, owner.botId, question));
+      }
+      return;
+    }
+    if (id.startsWith('card:')) {
+      const card = value as unknown as Card;
+      if (card.state !== 'confirmed' && card.state !== 'rejected') return;
+      const owner = this.topicOfTurn(card.turnId);
+      if (owner === undefined) return;
+      const decision = cardDecisionRecord(owner.topicId, owner.botId, card);
+      if (decision !== undefined) this.options.store.recordTopicDecision(decision);
+      return;
+    }
     if (!id.startsWith('bot-turn:')) return;
     const turn = value as unknown as TurnProjection;
-    if (turn.source === 'answer' && turn.threadId === this.bot.mainThreadId(turn.botId)) {
+    if (turn.source === 'answer') {
       const topicId = this.topicRoots(turn.botId).get(turn.root);
       if (topicId !== undefined) this.options.store.recordTopicForward(turn.root, topicId, turn.botId, 'answer');
     }

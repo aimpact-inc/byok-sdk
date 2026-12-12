@@ -10,11 +10,11 @@ import { addTurn, stampTurnEnded, type Turn, type TurnsState } from './turn.js';
  *
  * When an executor thread Turn ends with status `ready_for_review` or `needs_you` (including failure and
  * `provider_exhausted`), or carries a `memory_warning` side fact, an immutable report snapshot is appended to `main`'s
- * inbox carrying its source `root`, `authority` and `hop`.
+ * inbox carrying its source `root` and `authority`.
  *
  * Debouncing and coalescing are strictly per `(botId, root)`:
  * - Within 3 s, reports of the same `(botId, root)` merge into at most one undispatched `thread_report` Turn on `main`,
- *   which runs under that `root` with the lowest `authority` (ADR-041 §6.1) and maximum `hop` (ADR-041 §6.2).
+ *   which runs under that `root` with the lowest `authority`.
  * - Reports of different roots never merge: each gets its own `thread_report` Turn charged to its own root.
  * - An owner input Turn on `main` consumes pending reports of its own root only; pending reports of other roots stay
  *   unconsumed (visible read-only in `main`'s `threads` overview) and still get their own `thread_report` Turns.
@@ -35,10 +35,8 @@ export interface ThreadReport {
   readonly turnId: string;
   /** Source root inherited from `turnId` (ADR-057 D1, D6). */
   readonly root: string;
-  /** Source authority inherited from `turnId` (`bot` < `owner`, ADR-041 §6.1). */
+  /** Source authority inherited from `turnId` (`bot` < `owner`). */
   readonly authority: Authority;
-  /** Source hop inherited from `turnId` (ADR-041 §6.2). */
-  readonly hop: number;
   readonly createdAt: number;
   readonly memoryWarning?: ThreadMemoryWarning;
   /** `main` Turn id (`thread_report` or same-root owner `user` Turn) that consumed this report. */
@@ -132,7 +130,6 @@ function mergeReportsIntoTurn(
   for (const report of added) {
     report.consumedBy = turn.id;
     turn.authority = lowerAuthority(turn.authority ?? 'bot', report.authority);
-    turn.hop = Math.max(turn.hop, report.hop);
   }
   const all = Object.values(state.mailbox?.reports ?? {}).filter(report => report.consumedBy === turn.id);
   turn.request = threadReportRequest(state, all);
@@ -167,7 +164,6 @@ export function recordThreadTurnReport(
     turnId: turn.id,
     root: turn.root,
     authority: turn.authority ?? 'bot',
-    hop: turn.hop,
     createdAt: now,
     ...(status.memoryWarning === undefined ? {} : { memoryWarning: status.memoryWarning }),
   };
@@ -247,7 +243,6 @@ export function flushThreadReports(
     if (first.createdAt + THREAD_REPORT_DEBOUNCE_MS > now) continue;
     const id = hash(['thread_report', first.botId, first.root, first.id]);
     const authority = group.reduce<Authority>((acc, report) => lowerAuthority(acc, report.authority), 'owner');
-    const hop = group.reduce((acc, report) => Math.max(acc, report.hop), 0);
     const request = threadReportRequest(state, group);
     addTurn(state, {
       id,
@@ -256,7 +251,6 @@ export function flushThreadReports(
       request,
       botId: first.botId,
       threadId: mainId,
-      hop,
       authority,
     });
     for (const report of group) report.consumedBy = id;

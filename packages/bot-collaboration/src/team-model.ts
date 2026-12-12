@@ -8,8 +8,8 @@ export interface BotProfile {
   id: string; name: string; role: string; persona: string; model: string;
   mainBot: boolean; archived: boolean; revision: string; readyRevision: string | null;
   /**
-   * Host autonomy policy (#1229). Absent reads as `observe`, the default of a new Bot: each create_routine, cross-Bot
-   * delegate is recorded as would-do until the owner switches this Bot to `auto`. Host state, never wire.
+   * Host autonomy policy (#1229). Absent reads as `observe`, the default of a new Bot: autonomous actions (`create_routine`,
+   * autonomous `open_thread`) are recorded as would-do until the owner switches this Bot to `auto`. Host state, never wire.
    */
   autonomy?: Autonomy;
   /** #1319: the team authority suspended this Bot. It stays a member and takes no new work. Absent: participating. */

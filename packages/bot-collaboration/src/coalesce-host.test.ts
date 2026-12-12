@@ -129,7 +129,7 @@ it('seals before answer, action_result and continuation in their own thread whil
   await bot.input('u3', 'before the routine', { threadId: work });
   await deliverRoutine(bot, routineId, Date.now());
   await bot.input('u4', 'before the continuation', { threadId: work });
-  await finish(first, { delegate: [{ to: 'main', title: 'Task', request: 'Continue the long task' }] });
+  await finish(first, { continue_thread: { request: 'Continue the long task' } });
   const turns = Object.values(bot.snapshot().turns);
   const of = (source: string) => turns.find(turn => turn.source === source)!.id;
   // ADR-057 D3/D7: boundary sealing is per `(botId, threadId)`. `answer`, `action_result` and `continuation` live in

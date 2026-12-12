@@ -1,10 +1,8 @@
 import type { Pool } from 'pg';
 import type { FrozenSubmitPort } from '@byok-sdk/server/execution-core';
-import { HostedDeviceObserver, type DeviceObserverOptions, type HostedDevicePort } from './devices';
 import { HostedDueScheduler, type DueSchedulerOptions } from './due';
 import { HostedSubmitter, type SubmitterOptions } from './intents';
 import { HostedReconciler, type HostedTaskPort, type ReconcilerOptions } from './reconcile';
-import { HostedReplyChecker, type HostedReplyPort, type ReplyCheckerOptions } from './replies';
 import { HostedRoutineScheduler, type SchedulerOptions } from './scheduler';
 import { HostedOutboxSender, type CardConnector, type HostedHomePort, type ProjectionPort, type SendFailure, type SenderOptions } from './sender';
 import type { HostedCollaborationStore, HostedSyncOptions, SyncResult } from './store';
@@ -16,8 +14,6 @@ export interface HostedPassTimings {
   submitter?: Omit<SubmitterOptions, 'port' | 'changed'>;
   reconciler?: Omit<ReconcilerOptions, 'port' | 'changed' | 'yieldUnclaimed'>;
   due?: Omit<DueSchedulerOptions, 'sync'>;
-  replies?: Omit<ReplyCheckerOptions, 'port'>;
-  devices?: Omit<DeviceObserverOptions, 'port'>;
   sender?: Omit<SenderOptions, 'projections' | 'channel' | 'connector' | 'homes' | 'changed' | 'offer'>;
 }
 
@@ -25,8 +21,6 @@ export interface HostedPassTimings {
 export interface HostedPassPorts {
   /** The SDK calls of the tenant that owns `scope`: the submitter and the reconciler read and write through them. */
   task: (scope: string) => FrozenSubmitPort & HostedTaskPort;
-  replies: (scope: string) => HostedReplyPort;
-  devices: (scope: string) => HostedDevicePort;
   projections: ProjectionPort;
   homes: (scope: string) => HostedHomePort;
   /** The sync options of every scope, without the clock that `HostedPasses` reads. */
@@ -67,18 +61,10 @@ const sendFailures = (list: readonly SendFailure[]): PassFailure[] =>
  * leave one out.
  */
 export class HostedPasses {
-  private readonly checker: HostedReplyChecker;
-  private readonly devices: HostedDeviceObserver;
+  constructor(private readonly pool: Pool, private readonly store: HostedCollaborationStore, private readonly ports: HostedPassPorts) {}
 
-  constructor(private readonly pool: Pool, private readonly store: HostedCollaborationStore, private readonly ports: HostedPassPorts) {
-    this.checker = new HostedReplyChecker(store, { ...ports.timings?.replies, port: ports.replies });
-    this.devices = new HostedDeviceObserver(store, { ...ports.timings?.devices, port: ports.devices });
-  }
-
-  /** The composed sync of one scope: the reply checks, the device readiness, then the store's sync. Each commits on its own. */
+  /** The composed sync of one scope. */
   readonly syncScope = async (scope: string, now: number): Promise<SyncResult> => {
-    await this.checker.check(scope, now);
-    await this.devices.observe(scope);
     return this.store.sync(scope, { ...this.ports.sync, now });
   };
 

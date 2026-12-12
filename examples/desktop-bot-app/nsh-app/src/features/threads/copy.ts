@@ -60,10 +60,6 @@ export function reasonText(reason: ThreadReason): string {
       return queueText(reason);
     case "batch":
       return t("threads.reason.batch");
-    case "delegation":
-      return reason.count > 1
-        ? t("threads.reason.delegations", { bot: nameOf(reason.botId), count: formatNumber(reason.count - 1) })
-        : t("threads.reason.delegation", { bot: nameOf(reason.botId) });
     case "scheduled":
       return t("threads.reason.scheduled", { at: formatDate(reason.nextRunAt) });
     case "failed":

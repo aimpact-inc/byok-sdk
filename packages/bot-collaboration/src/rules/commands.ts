@@ -1,9 +1,9 @@
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { addBatchTurns, json, stampTurnEnded, type Json, type Turn } from './turn.js';
+import { addBatchTurns, json, stampTurnEnded, type IntentRows, type Json, type Publish, type Turn } from './turn.js';
 import { activeBot, archiveBot, profileRevision, refuseExternalTeam, refuseSuspended, requireMain, teamSnapshot, TeamModeError,
   type ExternalTeam, type TeamSnapshot, type TeamSnapshotBot } from './team.js';
 import { sealBatchForCancel, validateInputImages, type InputFields } from './coalesce.js';
-import { abandonDelegation, arbitrateCancel, releaseRootBudget, type IntentFacts, type Publish, type RootBudgetPolicy } from './delegation.js';
+import { releaseRootBudget } from './budget.js';
 import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './outcome.js';
 import { acceptMessage, type MessageDisposition, type MessageFields } from './message.js';
 import { cancelCardRun, expireCard } from './cards.js';
@@ -21,8 +21,6 @@ import { commit, revisionOf, type CommandRecord, type CommitRequest, type Commit
 // The sync step runs beside the commands, so it is part of this entry. A store runs it under the same scope lock as a commit.
 export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, SEALED_ROUTINE_AGENT_CHANGED, SEALED_ROUTINE_TEMPLATE_MISSING, syncTurn, type DeviceRefusal,
   type FreezeExecution, type SealedRoutineTemplate, type SyncBot, type SyncFacts, type SyncOptions, type SyncRefusal, type SyncState, type SyncStep } from './sync.js';
-export { checkReply, delegationDue, observeDevices, replyCheckDue, settleDelegations, type DelegationTimers, type ReplyCheck,
-  type ReplyReadback } from './delegation.js';
 export { collaborationDue } from './due.js';
 export { compactVeto, type CompactFacts, type CompactState } from './compaction.js';
 export { cancelCardRun, cardCallDue, cardRunning, CONNECTOR_OUTCOME_UNKNOWN, endCardRun, expireCardRuns, expireCards, reportCardDecisions, settleCardCall, settleCardRun,
@@ -66,9 +64,6 @@ export type KeylessCommand =
   | { kind: 'enable_push_route'; conversation: Conversation; channel: string; target: string; owner: string }
   | { kind: 'revoke_push_route'; routeId: string }
   | { kind: 'resend_delivery'; deliveryId: string }
-  | { kind: 'cancel_delegation'; delegationId: string }
-  | { kind: 'abandon_delegation'; delegationId: string }
-  /** A Turn of an open delegation chain cancels the whole delegation (§8.8). */
   | { kind: 'cancel_turn'; turnId: string }
   /** ADR-058 D4: the owner ends a running card, or a confirmed card before its start. A card that is neither throws. */
   | { kind: 'cancel_card'; cardId: string }
@@ -157,7 +152,7 @@ export interface CommandPorts {
   /** Capability: writes the routine Turn of the occurrence. Absent: an occurrence is refused with `MissingPortError`. */
   occurrence?(): void;
   /** Capability: the K4 intent rows by Turn id, read in the commit transaction. Absent: refused with `MissingPortError`. */
-  intents?: Pick<IntentFacts, 'intent'>;
+  intents?: IntentRows;
   /**
    * Capability: the K4 intent of this Turn was submitted or has attempt evidence, so `close_thread` lets it run to its end
    * (ADR-057 D4a). Absent: `close_thread` is refused with `MissingPortError`.
@@ -191,8 +186,6 @@ export interface CommandPorts {
    * Absent: `end_routine` is refused with `MissingPortError`.
    */
   routines?: { end(routineId: string): void };
-  /** User-adjustable per-root duration/cost budget policy (ADR-041 §6.2). Absent uses `DEFAULT_ROOT_BUDGET`. */
-  rootBudget?: RootBudgetPolicy;
 }
 /**
  * `recordCallbacks` is false when the caller deduplicates the K4 callbacks durably, as K4 does in L.
@@ -240,7 +233,7 @@ export interface CommandStore {
 
 const CALLBACKS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
 const KEYLESS = new Set<Command['kind']>(['set_main_bot', 'retry_persona', 'persona_ready', 'enable_push_route', 'revoke_push_route',
-  'resend_delivery', 'cancel_delegation', 'abandon_delegation', 'cancel_turn', 'cancel_card', 'end_routine', 'set_autonomy', 'close_thread', 'reopen_thread',
+  'resend_delivery', 'cancel_turn', 'cancel_card', 'end_routine', 'set_autonomy', 'close_thread', 'reopen_thread',
   'rename_thread', 'mark_thread_viewed', 'set_watch_state']);
 export function isKeyless(command: Command): command is KeylessCommand { return KEYLESS.has(command.kind); }
 /** The fields that decide each command's effect: the fields that the existing identity checks compare. */
@@ -415,16 +408,6 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       out({ kind: 'delivery', id });
       return accepted(id);
     }
-    case 'cancel_delegation': {
-      const d = state.delegations[command.delegationId];
-      if (!d) throw new Error('Delegation not found');
-      return accepted({ deliver: arbitrateCancel(state, need(ports.intents, command.kind), d, ports.now(), publish, undefined, ports.rootBudget) });
-    }
-    case 'abandon_delegation': {
-      const d = state.delegations[command.delegationId];
-      if (!d) throw new Error('Delegation not found');
-      return accepted({ deliver: abandonDelegation(state, need(ports.intents, command.kind), d, ports.now(), publish, ports.rootBudget) });
-    }
     case 'cancel_turn': return cancelTurn(state, command.turnId, ports, publish);
     case 'end_routine':
       requireMain(state.team, command.botId);
@@ -449,8 +432,8 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
     case 'close_thread': {
       const intents = need(ports.intents, command.kind), submitted = need(ports.submitted, command.kind);
       const routine = state.threads[command.threadId]?.origin === 'routine' && need(ports.routineOpen, command.kind)(command.threadId);
-      const { cancel, deliver } = closeThread(state, command.threadId, ports.now(), { intent: id => intents.intent(id), submitted }, publish, routine);
-      return accepted({ cancel, deliver });
+      const { cancel } = closeThread(state, command.threadId, ports.now(), { intent: id => intents.intent(id), submitted }, publish, routine);
+      return accepted({ cancel });
     }
     case 'reopen_thread':
       reopenThread(state, command.threadId);
@@ -464,7 +447,7 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       if (!row || row.state === 'removed') throw new WatchError('watch_not_found');
       if (!['active', 'paused', 'removed'].includes(command.state)) throw new Error('Invalid watch state');
       const intents = need(ports.intents, command.kind), submitted = need(ports.submitted, command.kind);
-      let closed: { cancel: string[]; deliver: boolean } = { cancel: [], deliver: false };
+      let closed: { cancel: string[] } = { cancel: [] };
       applyWatchWrite(state, row.botId, { watchId: row.id, version: row.version, config: row.config, state: command.state }, ports.now(), publish,
         threadId => { closed = closeThread(state, threadId, ports.now(), { intent: id => intents.intent(id), submitted }, publish, false); });
       return accepted(closed);
@@ -514,14 +497,10 @@ function applyTeamSnapshot(state: CommandState, snapshot: TeamSnapshot, ports: C
   return accepted();
 }
 /**
- * `deliver`: the chain path committed a cancel fact for the Host to deliver.
  * `target` and `admitted`: the Turn that the Host cancels in K4, or that this commit concluded.
  */
 function cancelTurn(state: CommandState, turnId: string, ports: CommandPorts, publish: Publish): Disposition {
-  const intents = need(ports.intents, 'cancel_turn'), chain = state.turns[turnId]?.delegationId;
-  if (chain && !state.delegations[chain]!.verdict) {
-    return accepted({ deliver: arbitrateCancel(state, intents, state.delegations[chain]!, ports.now(), publish, undefined, ports.rootBudget) });
-  }
+  const intents = need(ports.intents, 'cancel_turn');
   const { id: target, sealed } = sealBatchForCancel(state, turnId);
   if (sealed) addBatchTurns(state, [sealed]);
   const turn = state.turns[target];

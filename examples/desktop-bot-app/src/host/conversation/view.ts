@@ -102,12 +102,12 @@ export interface TurnEnd {
 
 /**
  * The request of a Turn that no owner input of this thread wrote (ADR-057): a thread's opening request from the Bot
- * (`thread_open`), a forwarded message (`forward`, D4b), a cross-Bot request (`bot_request`), a routine run or a watch hit.
+ * (`thread_open`), a forwarded message (`forward`, D4b), a routine run or a watch hit.
  */
 export interface PromptItem {
   readonly kind: 'prompt';
   readonly key: string;
-  readonly origin: 'thread_open' | 'thread_message' | 'thread_report' | 'forward' | 'bot_request' | 'routine' | 'watch';
+  readonly origin: 'thread_open' | 'thread_message' | 'thread_report' | 'forward' | 'routine' | 'watch';
   /** The request; for a forward, the quoted message. */
   readonly text: string;
   /** A forward: who wrote the quoted message, the thread it was in, and the forwarder's note. */
@@ -148,9 +148,8 @@ export type ConversationItem =
   }
   /** The key is the widget's id. It stays the same when a `replaces` writes a new rev. */
   | (HostItem & { readonly key: WidgetItemId; readonly folded: boolean })
-  /** A thread this thread started, with its status (DESIGN.md §23): a delegation's target `d<id>`, or a Bot-opened thread `n<id>`. */
   /**
-   * The threads one Turn started (cross-Bot delegations it sent, threads the Bot opened from it), as one dispatch
+   * The threads one Turn started (threads the Bot opened from it, key `n<id>`), as one dispatch
    * receipt under that Turn's reply; a thread whose starting Turn is unknown is a receipt of its own after the last row.
    */
   | { readonly kind: 'threads'; readonly key: string; readonly folded: boolean; readonly threads: readonly ThreadSummary[] }

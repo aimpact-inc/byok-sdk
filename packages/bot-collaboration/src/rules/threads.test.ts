@@ -22,11 +22,11 @@ function setup() {
     execution: { deviceId: 'device', payload: { agentRef: { agentId: id, profileRevision: '1' } } } });
   const state = {
     team: { bots: { main: bot('main'), helper: bot('helper') }, notes: [], homeOperations: [] },
-    threads: {}, threadViews: {}, reactions: {}, turns: {}, budgets: {}, delegations: {}, batches: {}, replies: {}, rejected: [], audit: [],
+    threads: {}, threadViews: {}, reactions: {}, turns: {}, budgets: {}, replies: {}, rejected: [], audit: [],
     cards: {}, questions: {}, sequence: 0, inputs: {}, inputBatches: {},
   } as unknown as ThreadActionState & ContextState;
   addMainThread(state, 'main', 0); addMainThread(state, 'helper', 0);
-  const owner = addTurn(state, { id: 'owner', root: 'owner', source: 'user', request: 'Plan the week', botId: 'main', threadId: MAIN, hop: 0, authority: 'owner' });
+  const owner = addTurn(state, { id: 'owner', root: 'owner', source: 'user', request: 'Plan the week', botId: 'main', threadId: MAIN, authority: 'owner' });
   const refused: Array<[string, string]> = [];
   const accept = (action: string, work: () => void) => {
     try { work(); } catch (error) { refused.push([action, error instanceof ThreadError ? error.code : String(error)]); }
@@ -42,7 +42,7 @@ it('assigns each Turn once and counts independently within a thread', () => {
   const { state, owner } = setup();
   const other = openOwnerThread(state, 'main', { requestId: 'other', title: 'Other' }, 1);
   const input = (id: string, threadId: string) => ({ id, root: id, source: 'user' as const, request: id,
-    botId: 'main', threadId, hop: 0, authority: 'owner' as const });
+    botId: 'main', threadId, authority: 'owner' as const });
   const next = input('next', MAIN);
   expect(owner.ordinal).toBe(1);
   expect(addTurn(state, input('other-first', other)).ordinal).toBe(1);
@@ -61,16 +61,16 @@ it('D3 / D5: a root opens at most four threads, stores provider and reason, and 
 
   applyOpenThread(state, owner, 'task-1', opens('new_thread_1', 'new_thread_2', 'new_thread_3'), 1, accept, auto, allowDefault);
   // A follow-up Turn of the same root shares its budget.
-  const next = addTurn(state, { id: 'next', root: owner.root, source: 'thread_report', request: 'More', botId: 'main', threadId: MAIN, hop: 0, authority: 'owner' });
+  const next = addTurn(state, { id: 'next', root: owner.root, source: 'thread_report', request: 'More', botId: 'main', threadId: MAIN, authority: 'owner' });
   applyOpenThread(state, next, 'task-2', opens('new_thread_1', 'new_thread_2'), 2, accept, auto, allowDefault);
   expect(state.budgets[owner.root]!.thread).toBe(THREAD_OPEN_LIMIT);
   expect(refused).toEqual([['open_thread', 'thread_budget_exhausted']]);
   const opened = Object.values(state.threads).filter(thread => thread.origin === 'bot');
   expect(opened).toHaveLength(4);
-  // Each new thread stores provider and reason, and starts with a thread_open Turn inheriting root, hop and authority.
+  // Each new thread stores provider and reason, and starts with a thread_open Turn inheriting root and authority.
   for (const thread of opened) {
     expect(thread).toMatchObject({ botId: 'main', state: 'open', parentThreadId: MAIN, provider: 'default', reason: expect.stringMatching(/^Reason \d+$/) });
-    expect(state.turns[hash(['thread_open', thread.id])]).toMatchObject({ source: 'thread_open', root: owner.root, hop: 0, authority: 'owner', threadId: thread.id });
+    expect(state.turns[hash(['thread_open', thread.id])]).toMatchObject({ source: 'thread_open', root: owner.root, authority: 'owner', threadId: thread.id });
   }
   // A replayed outcome opens nothing new and spends nothing.
   applyOpenThread(state, owner, 'task-1', opens('new_thread_1'), 3, accept, auto, allowDefault);
@@ -85,11 +85,11 @@ it('D9: a Bot has at most 16 active threads with open work; idle threads do not 
   for (let n = 0; n < BOT_ACTIVE_THREADS_MAX; n++) {
     const id = `active-${n}`;
     addThread(state, { id, botId: 'main', title: `T${n}`, origin: 'bot', createdAt: 0 });
-    addTurn(state, { id: `turn-${n}`, root: `turn-${n}`, source: 'thread_open', request: 'run', botId: 'main', threadId: id, hop: 0, authority: 'owner' });
+    addTurn(state, { id: `turn-${n}`, root: `turn-${n}`, source: 'thread_open', request: 'run', botId: 'main', threadId: id, authority: 'owner' });
   }
   // Another Bot's active threads do not count.
   addThread(state, { id: 'helper-bot', botId: 'helper', title: 'H', origin: 'bot', createdAt: 0 });
-  addTurn(state, { id: 'helper-turn', root: 'helper-turn', source: 'thread_open', request: 'run', botId: 'helper', threadId: 'helper-bot', hop: 0, authority: 'owner' });
+  addTurn(state, { id: 'helper-turn', root: 'helper-turn', source: 'thread_open', request: 'run', botId: 'helper', threadId: 'helper-bot', authority: 'owner' });
   applyOpenThread(state, owner, 'task', opens('new_thread_1'), 1, accept, auto, allowDefault);
   expect(refused).toEqual([['open_thread', 'bot_active_thread_limit']]);
   expect(state.budgets[owner.root]!.thread).toBe(0);
@@ -106,7 +106,7 @@ it('D10: in observe, autonomous open_thread records as would-do while owner-inpu
   const { state, owner, refused, accept } = setup();
   const recorded: unknown[] = [];
   const observeGate: AutonomyGate = { autonomy: 'observe', record: (action, index, detail) => { recorded.push([action, index, detail]); } };
-  const autonomous = addTurn(state, { id: 'rep', root: 'rep', source: 'thread_report', request: 'Report', botId: 'main', threadId: MAIN, hop: 0, authority: 'owner' });
+  const autonomous = addTurn(state, { id: 'rep', root: 'rep', source: 'thread_report', request: 'Report', botId: 'main', threadId: MAIN, authority: 'owner' });
   applyOpenThread(state, autonomous, 'task-auto', opens('new_thread_1'), 1, accept, observeGate, allowDefault);
   expect(recorded).toEqual([['open_thread', 0, { localId: 'new_thread_1', title: 'Thread 0', request: 'Work 0', provider: 'default', reason: 'Reason 0' }]]);
   expect(refused).toEqual([]);
@@ -126,7 +126,7 @@ it('D5: message_thread creates non-forwardable thread_message Turn inheriting ro
   applyMessageThread(state, owner, 'task-m1', msgOutcome, accept);
   applyMessageThread(state, owner, 'task-m1', msgOutcome, accept); // idempotent
   const msgTurn = state.turns[threadMessageTurnId('task-m1', 0)]!;
-  expect(msgTurn).toMatchObject({ root: owner.root, source: 'thread_message', authority: 'bot', botId: 'main', threadId: target, request: 'Focus on section 2', hop: 0 });
+  expect(msgTurn).toMatchObject({ root: owner.root, source: 'thread_message', authority: 'bot', botId: 'main', threadId: target, request: 'Focus on section 2' });
   expect(isAutonomous(msgTurn)).toBe(true);
   expect(forwardRefs(msgTurn)).toEqual([]);
   // Cannot be forwarded again, and executor threads cannot call message_thread.
@@ -146,8 +146,8 @@ it('D5: message_thread creates non-forwardable thread_message Turn inheriting ro
   ]);
   // thread_message and thread_report are valid external history sources too.
   expect(contextTurns([
-    { id: 'tm', root: 'r', threadId: target, source: 'thread_message', request: 'x', hop: 0, status: 'succeeded', outcomeSummary: [] },
-    { id: 'tr', root: 'r', threadId: target, source: 'thread_report', request: 'y', hop: 0, status: 'succeeded', outcomeSummary: [] },
+    { id: 'tm', root: 'r', threadId: target, source: 'thread_message', request: 'x', status: 'succeeded', outcomeSummary: [] },
+    { id: 'tr', root: 'r', threadId: target, source: 'thread_report', request: 'y', status: 'succeeded', outcomeSummary: [] },
   ], target)).toHaveLength(2);
   expect(isAutonomous({ source: 'thread_report' })).toBe(false);
 });
@@ -157,7 +157,7 @@ it('D5: retitle_thread and retarget_thread accept on main, keep the previous ses
   const target = openOwnerThread(state, 'main', { requestId: 'r1', title: 'Initial' }, 1);
   state.threads[target]!.provider = 'fast';
   state.threads[target]!.session = { provider: 'fast', runtimeId: 'claude', profileRevision: '1', sessionRef: 'sess-1' };
-  const execTurn = addTurn(state, { id: 'e1', root: 'e1', source: 'user', request: 'Work', botId: 'main', threadId: target, hop: 0, authority: 'owner' });
+  const execTurn = addTurn(state, { id: 'e1', root: 'e1', source: 'user', request: 'Work', botId: 'main', threadId: target, authority: 'owner' });
 
   // Retitle accepts on main, refuses on executor / main target / blank / closed
   applyRetitleThread(state, owner, { retitle_thread: [{ threadId: target, title: 'Renamed' }] }, accept);
@@ -194,8 +194,8 @@ it('D5 / D7 / ADR-0082: resolve_thread requires evidence, stores it until reopen
   const tB = openOwnerThread(state, 'main', { requestId: 'b', title: 'B' }, 1);
   const rT = addThread(state, { id: routineThreadId('main', 'r1'), botId: 'main', title: 'Daily', origin: 'routine', createdAt: 1 }).id;
   const wT = addThread(state, { id: watchThreadId('main', 'w1'), botId: 'main', title: 'Watch', origin: 'watch', createdAt: 1 }).id;
-  const turnA = addTurn(state, { id: 'ta', root: 'ta', source: 'user', request: 'Do A', botId: 'main', threadId: tA, hop: 0, authority: 'owner' });
-  const queuedInB = addTurn(state, { id: 'tb', root: 'tb', source: 'user', request: 'Do B', botId: 'main', threadId: tB, hop: 0, authority: 'owner' });
+  const turnA = addTurn(state, { id: 'ta', root: 'ta', source: 'user', request: 'Do A', botId: 'main', threadId: tA, authority: 'owner' });
+  const queuedInB = addTurn(state, { id: 'tb', root: 'tb', source: 'user', request: 'Do B', botId: 'main', threadId: tB, authority: 'owner' });
   const closeFacts = { intent: (id: string) => id === queuedInB.id ? { taskId: 'task-b' } : undefined, submitted: () => false };
   const evidence = [{ kind: 'test' as const, ref: 'vitest: 12 passed', note: 'all green' }];
 
@@ -215,7 +215,7 @@ it('D5 / D7 / ADR-0082: resolve_thread requires evidence, stores it until reopen
 
   // Main resolves tB (returning queued K4 cancel), refuses main, routine, watch, already closed
   const disposed = applyResolveThread(state, owner, { resolve_thread: [{ threadId: tB, evidence }] }, 11, closeFacts, () => {}, accept);
-  expect(disposed).toEqual({ cancel: [queuedInB.id], deliver: false });
+  expect(disposed).toEqual({ cancel: [queuedInB.id] });
   expect(state.threads[tB]).toMatchObject({ state: 'closed', closedAt: 11, evidence });
   applyResolveThread(state, owner, { resolve_thread: [{ threadId: tB, evidence }] }, 12, closeFacts, () => {}, accept);
   applyResolveThread(state, owner, { resolve_thread: [{ threadId: MAIN, evidence }] }, 12, closeFacts, () => {}, accept);
@@ -296,7 +296,7 @@ it('D7 R5: threadOverview caps at 16, orders needs_you first then most recently 
   for (let i = 0; i < 18; i++) {
     const id = openOwnerThread(state, 'main', { requestId: `r-${i}`, title: `T${i}` }, i);
     state.threads[id]!.provider = 'fast';
-    addTurn(state, { id: `turn-${i}`, root: `turn-${i}`, source: 'user', request: `Opening ${i}`, botId: 'main', threadId: id, hop: 0, authority: 'owner' });
+    addTurn(state, { id: `turn-${i}`, root: `turn-${i}`, source: 'user', request: `Opening ${i}`, botId: 'main', threadId: id, authority: 'owner' });
     ids.push(id);
   }
   state.threads[ids[17]!]!.state = 'closed';
@@ -311,10 +311,10 @@ it('D7 R5: threadOverview caps at 16, orders needs_you first then most recently 
 it('D7: main sees the owner\'s latest message written directly in a thread, but not the opening request or a forward', () => {
   const { state } = setup();
   const id = openOwnerThread(state, 'main', { requestId: 'r-direct', title: 'Markets' }, 0);
-  addTurn(state, { id: 'open', root: 'open', source: 'user', request: 'Check markets', botId: 'main', threadId: id, hop: 0, authority: 'owner' });
+  addTurn(state, { id: 'open', root: 'open', source: 'user', request: 'Check markets', botId: 'main', threadId: id, authority: 'owner' });
   expect(threadOverview(state, 'main')[0]!.latestOwnerInput).toBeUndefined();
-  addTurn(state, { id: 'direct', root: 'direct', source: 'user', request: 'Only US and HK', botId: 'main', threadId: id, hop: 0, authority: 'owner' });
-  addTurn(state, { id: 'fwd', root: 'fwd', source: 'user', request: 'quoted', botId: 'main', threadId: id, hop: 0, authority: 'owner',
+  addTurn(state, { id: 'direct', root: 'direct', source: 'user', request: 'Only US and HK', botId: 'main', threadId: id, authority: 'owner' });
+  addTurn(state, { id: 'fwd', root: 'fwd', source: 'user', request: 'quoted', botId: 'main', threadId: id, authority: 'owner',
     forwardedFrom: { turnId: 'direct' } } as never);
   expect(threadOverview(state, 'main')[0]).toMatchObject({ openingRequest: 'Check markets', latestOwnerInput: 'Only US and HK' });
 });
@@ -335,7 +335,7 @@ it('D4b: a forwarded Bot reply has bot authority, so its Turn gets no management
   expect(forwarded.request).toContain(body);
   // The Main Bot's management actions need owner authority (§6.1), so a forwarded Bot reply cannot reach them.
   const schema = outcomeSchema('main', state, forwarded);
-  for (const action of ['create_bot', 'update_bot', 'delete_bot', 'team_note', 'cancel_delegation']) expect(schema.properties).not.toHaveProperty(action);
+  for (const action of ['create_bot', 'update_bot', 'delete_bot', 'team_note']) expect(schema.properties).not.toHaveProperty(action);
   // An owner input keeps owner authority.
   const input = ownerForward(state, { turnId: owner.id, inputId: owner.id }, { botId: 'main', threadId: target });
   expect(state.turns[input]).toMatchObject({ authority: 'owner', forwardedFrom: { turnId: owner.id, inputId: owner.id } });
@@ -363,7 +363,7 @@ it('D4b: a repeat forward of the same message to the same thread is the same Tur
   applyBotForward(state, botForward, forward, accept);
   expect(refused).toEqual([['forward_to_thread', 'not_main_thread']]);
   // Even a forward Turn placed on main cannot be forwarded again.
-  const mainForward = addTurn(state, { id: 'mf', root: owner.root, source: 'forward', request: 'quoted', botId: 'main', threadId: MAIN, hop: 0, authority: 'owner', forwardedFrom: { turnId: owner.id, inputId: owner.id } });
+  const mainForward = addTurn(state, { id: 'mf', root: owner.root, source: 'forward', request: 'quoted', botId: 'main', threadId: MAIN, authority: 'owner', forwardedFrom: { turnId: owner.id, inputId: owner.id } });
   applyBotForward(state, mainForward, forward, accept);
   expect(refused).toEqual([['forward_to_thread', 'not_main_thread'], ['forward_to_thread', 'not_forwardable']]);
 });
@@ -378,10 +378,10 @@ it('D1, D4: inputs that alternate between two threads of a busy Bot coalesce per
   const batches = Object.values(state.inputBatches!);
   expect(batches.map(batch => [batch.threadId, batch.inputIds.length, batch.state])).toEqual([[a, 2, 'open'], [b, 2, 'open']]);
   // ADR-057 D3/D7: a new Turn on `main` does not disturb open batches on executor threads `a` and `b`.
-  addTurn(state, { id: 'answer-main', root: 'owner', source: 'answer', request: 'x', botId: 'main', threadId: MAIN, hop: 0, authority: 'owner' });
+  addTurn(state, { id: 'answer-main', root: 'owner', source: 'answer', request: 'x', botId: 'main', threadId: MAIN, authority: 'owner' });
   expect(batches.map(batch => batch.state)).toEqual(['open', 'open']);
   // A new Turn on thread `a` seals only `a`'s batch; `b` stays open until its own boundary.
-  const nextA = addTurn(state, { id: 'answer-a', root: 'owner', source: 'answer', request: 'x', botId: 'main', threadId: a, hop: 0, authority: 'owner' });
+  const nextA = addTurn(state, { id: 'answer-a', root: 'owner', source: 'answer', request: 'x', botId: 'main', threadId: a, authority: 'owner' });
   const sealed = Object.values(state.turns).filter(turn => turn.inputIds);
   expect(sealed.map(turn => turn.threadId)).toEqual([a]);
   expect(batches[1]!.state).toBe('open');
@@ -391,7 +391,7 @@ it('D1, D4: inputs that alternate between two threads of a busy Bot coalesce per
 it('D4a: closing a thread disposes of its open work, refuses new Turns there, and reopening revives nothing', () => {
   const { state } = setup();
   const thread = openOwnerThread(state, 'main', { requestId: 'r', title: 'Trip' }, 0);
-  const turn = (id: string): Turn => addTurn(state, { id, root: id, source: 'user', request: id, botId: 'main', threadId: thread, hop: 0, authority: 'owner' });
+  const turn = (id: string): Turn => addTurn(state, { id, root: id, source: 'user', request: id, botId: 'main', threadId: thread, authority: 'owner' });
   const queued = turn('queued'), frozen = turn('frozen'), running = turn('running'), done = turn('done');
   done.status = 'succeeded'; done.conclusion = 'succeeded';
   state.cards.c = { id: 'c', turnId: done.id, action: { action: 'send_message', summary: 'Send', draft: { text: 'x' } }, state: 'pending', expiresAt: 10 };
@@ -400,7 +400,7 @@ it('D4a: closing a thread disposes of its open work, refuses new Turns there, an
     { bot: { busy: true, configKey: ['1', 'default'], archived: false } }, COALESCE_DEFAULTS, 1);
   const published: string[] = [];
   const facts = { intent: (id: string) => id === 'frozen' || id === 'running' ? { taskId: `task-${id}` } : undefined, submitted: (id: string) => id === 'running' };
-  expect(closeThread(state, thread, 5, facts, key => { published.push(key); }, false)).toEqual({ cancel: ['frozen'], deliver: false });
+  expect(closeThread(state, thread, 5, facts, key => { published.push(key); }, false)).toEqual({ cancel: ['frozen'] });
   expect(state.threads[thread]).toMatchObject({ state: 'closed', closedAt: 5 });
   expect(queued).toMatchObject({ status: 'failed', conclusion: 'cancelled' });
   expect(published).toEqual([`bot-turn:${queued.id}`]);
@@ -410,7 +410,7 @@ it('D4a: closing a thread disposes of its open work, refuses new Turns there, an
   expect(Object.values(state.inputBatches!)).toEqual([expect.objectContaining({ state: 'sealed', sealReason: 'thread_closed' })]);
   expect(() => turn('new')).toThrow(expect.objectContaining({ code: 'thread_closed' }));
   // A repeat close changes nothing. The main thread never closes; an open routine's thread waits for the routine to end.
-  expect(closeThread(state, thread, 6, facts, () => {}, false)).toEqual({ cancel: [], deliver: false });
+  expect(closeThread(state, thread, 6, facts, () => {}, false)).toEqual({ cancel: [] });
   expect(() => closeThread(state, MAIN, 6, facts, () => {}, false)).toThrow(expect.objectContaining({ code: 'main_thread' }));
   addThread(state, { id: routineThreadId('main', 'r1'), botId: 'main', title: 'Daily', origin: 'routine', createdAt: 0 });
   expect(() => closeThread(state, routineThreadId('main', 'r1'), 6, facts, () => {}, true)).toThrow(expect.objectContaining({ code: 'routine_open' }));
@@ -434,7 +434,7 @@ it('D7: openThread only creates the thread, idempotently by requestId; the first
 });
 
 const OPEN = { id: 't', botId: 'main', title: 'T', origin: 'owner', state: 'open', createdAt: 0, lastTurnOrdinal: 0 } as const;
-const facts = (fields: Partial<ThreadFacts> = {}): ThreadFacts => ({ turns: [], questions: [], cards: [], actions: [], delegations: [], ahead: [], ...fields });
+const facts = (fields: Partial<ThreadFacts> = {}): ThreadFacts => ({ turns: [], questions: [], cards: [], actions: [], ahead: [], ...fields });
 const queuedTurn = { id: 'q', status: 'queued' }, endedTurn = { id: 'e', status: 'succeeded', conclusion: 'succeeded', endSeq: 4, statusNote: 'Waiting on quotes' };
 /** D6 vectors: one row per status and reason, and the priority between them. */
 const STATUS_VECTORS: Array<[string, typeof OPEN | { state: 'closed'; closedAt: number }, ThreadFacts, Omit<ThreadStatus, 'threadId'>]> = [
@@ -444,14 +444,13 @@ const STATUS_VECTORS: Array<[string, typeof OPEN | { state: 'closed'; closedAt: 
   ['a blocked Turn needs the owner', OPEN, facts({ turns: [{ id: 'b', status: 'blocked', blockedReason: 'device_offline' }] }),
     { status: 'needs_you', reason: { kind: 'blocked', turnId: 'b', reason: 'device_offline' } }],
   ['a running Turn is working', OPEN, facts({ turns: [queuedTurn], running: 'r' }), { status: 'working', reason: { kind: 'running', turnId: 'r' } }],
-  ['a running card is working (ADR-058 D4)', OPEN, facts({ turns: [endedTurn], actions: ['c2'], delegations: ['d1'] }), { status: 'working', reason: { kind: 'action', cardId: 'c2' } }],
+  ['a running card is working (ADR-058 D4)', OPEN, facts({ turns: [endedTurn], actions: ['c2'] }), { status: 'working', reason: { kind: 'action', cardId: 'c2' } }],
   ['a pending card needs the owner before a running card', OPEN, facts({ cards: ['c1'], actions: ['c2'] }), { status: 'needs_you', reason: { kind: 'card', cardId: 'c1' } }],
   ['a queued Turn waits behind the nearest queue item', OPEN, facts({ turns: [queuedTurn], ahead: [{ kind: 'turn', id: 'x', threadId: 'other' }, { kind: 'dream', id: 'd' }] }),
     { status: 'waiting', reason: { kind: 'queued', turnId: 'q', behind: { kind: 'turn', id: 'x', threadId: 'other' }, ahead: 2 } }],
   ['a queued Turn first in the queue waits behind nothing', OPEN, facts({ turns: [queuedTurn] }),
     { status: 'waiting', reason: { kind: 'queued', turnId: 'q', behind: null, ahead: 0 } }],
   ['an open batch waits for its seal', OPEN, facts({ batch: { id: 'b', sealAt: 50 } }), { status: 'waiting', reason: { kind: 'batch', batchId: 'b', sealAt: 50 } }],
-  ['an open delegation waits', OPEN, facts({ delegations: ['d1'], turns: [endedTurn] }), { status: 'waiting', reason: { kind: 'delegation', delegationIds: ['d1'] } }],
   ['an unseen ended Turn is ready for review', OPEN, facts({ turns: [endedTurn], lastViewedSeq: 3 }), { status: 'ready_for_review', reason: { kind: 'reply', turnId: 'e', seq: 4 } }],
   ['the latest completion by ledger sequence decides, not insertion order', OPEN,
     facts({ turns: [{ ...endedTurn, id: 'late', endSeq: 9, statusNote: 'Latest' }, endedTurn], lastViewedSeq: 4 }),
@@ -500,7 +499,7 @@ it('#2751: Bot react applies at Turn end with idempotent add, per-Turn cap, per-
   refused.length = 0;
 
   // Per-message cap (8) across later Turns in the same thread (including continuation Turns), with idempotent re-add allowed at cap.
-  const cont = addTurn(state, { id: 'cont', root: owner.id, source: 'continuation', request: 'more', botId: 'main', threadId: MAIN, hop: 0, authority: 'owner' });
+  const cont = addTurn(state, { id: 'cont', root: owner.id, source: 'continuation', request: 'more', botId: 'main', threadId: MAIN, authority: 'owner' });
   applyBotReact(state, cont, react(
     { messageRef: owner.id, emoji: '👀' },
     { messageRef: owner.id, emoji: '👍🏽' },
@@ -516,7 +515,7 @@ it('#2751: Bot react applies at Turn end with idempotent add, per-Turn cap, per-
   refused.length = 0;
 
   // Coalesced batch Turn inputs react by individual inputId; the batch Turn id itself is not an inputId.
-  const batchTurn = addTurn(state, { id: 'b1', root: 'b1', source: 'user', request: 'm1\nm2', botId: 'main', threadId: MAIN, hop: 0, authority: 'owner', inputIds: ['i1', 'i2'] });
+  const batchTurn = addTurn(state, { id: 'b1', root: 'b1', source: 'user', request: 'm1\nm2', botId: 'main', threadId: MAIN, authority: 'owner', inputIds: ['i1', 'i2'] });
   applyBotReact(state, batchTurn, react({ messageRef: 'i2', emoji: '👨‍👩‍👧‍👦' }, { messageRef: 'b1', emoji: '👍' }), accept);
   expect(state.reactions[reactionMessageKey({ turnId: 'b1', inputId: 'i2' })]).toEqual(['👨‍👩‍👧‍👦']);
   expect(refused).toEqual([['react', 'not_reactable']]);
@@ -525,8 +524,8 @@ it('#2751: Bot react applies at Turn end with idempotent add, per-Turn cap, per-
   // Refs that are not live human inputs of this thread refuse with not_reactable:
   // another thread, another Bot, non-user Turn, forwarded Turn, unknown id.
   const topic = openOwnerThread(state, 'main', { requestId: 'r-other', title: 'Other' }, 1);
-  const topicTurn = addTurn(state, { id: 'tt', root: 'tt', source: 'user', request: 'Hi', botId: 'main', threadId: topic, hop: 0, authority: 'owner' });
-  const helperTurn = addTurn(state, { id: 'ht', root: 'ht', source: 'user', request: 'Hi', botId: 'helper', threadId: mainThreadId('helper'), hop: 0, authority: 'owner' });
+  const topicTurn = addTurn(state, { id: 'tt', root: 'tt', source: 'user', request: 'Hi', botId: 'main', threadId: topic, authority: 'owner' });
+  const helperTurn = addTurn(state, { id: 'ht', root: 'ht', source: 'user', request: 'Hi', botId: 'helper', threadId: mainThreadId('helper'), authority: 'owner' });
   const fwdId = ownerForward(state, inputRef, { botId: 'main', threadId: topic });
   for (const badRef of [topicTurn.id, helperTurn.id, cont.id, fwdId, 'missing']) {
     applyBotReact(state, owner, react({ messageRef: badRef, emoji: '👍' }), accept);
@@ -552,7 +551,7 @@ it('#2751: Bot react applies at Turn end with idempotent add, per-Turn cap, per-
   for (let i = 0; i < REACT_TARGETS_MAX + 4; i++) {
     const id = `u${i}`;
     ids.push(id);
-    addTurn(many.state, { id, root: id, source: 'user', request: `m${i}`, botId: 'main', threadId: MAIN, hop: 0, authority: 'owner' });
+    addTurn(many.state, { id, root: id, source: 'user', request: `m${i}`, botId: 'main', threadId: MAIN, authority: 'owner' });
   }
   const latest = many.state.turns[ids.at(-1)!]!;
   expect(reactRefs(many.state, latest)).toEqual(ids.slice(-REACT_TARGETS_MAX));

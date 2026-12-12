@@ -1,11 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { openTeam, type TestTeam } from './__tests__/team.test-support';
-import { crossBot } from './__tests__/cross-bot.test-support';
+import { openTeam, teamHelper, type TestTeam } from './__tests__/team.test-support';
 import { reactionMessageKey } from './rules/threads';
 
 let fixture: TestTeam | undefined;
 afterEach(async () => { await fixture?.close(); fixture = undefined; });
-const t = crossBot(() => fixture!);
+const t = teamHelper(() => fixture!);
 
 it('ADR-057 on the Host: two reader threads run in parallel, keep their own history and status, and close independently', async () => {
   fixture = await openTeam();

@@ -427,7 +427,7 @@ function checkReferences(content: SwitchContent): void {
  * The K8 state keys (`model.ts`). The source's owner records (`topology`, `hostIntents`) and L's switch records
  * (`switchExport`, `switchImport`) are refused as `owner_record`.
  */
-const COLLABORATION_KEYS = ['team', 'threads', 'threadViews', 'reactions', 'turns', 'budgets', 'delegations', 'batches', 'replies', 'schemas', 'questions', 'cards',
+const COLLABORATION_KEYS = ['team', 'threads', 'threadViews', 'reactions', 'turns', 'budgets', 'replies', 'schemas', 'questions', 'cards',
   'rejected', 'audit', 'sequence'];
 const COLLABORATION_OPTIONAL = ['inputs', 'inputBatches', 'mailbox', 'threadCleanups', 'channel', 'revision', 'commands', 'wouldDo', 'dreams', 'watches', 'providers'];
 

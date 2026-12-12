@@ -68,32 +68,26 @@ it('lets only the owner switch a Bot, and refuses an unknown Bot', async () => {
   expect(host().autonomy('main')).toBe('observe');
 });
 
-it('creates new Bots in auto; when switched to observe, cross-Bot delegate and routine on main are recorded instead of applied', async () => {
+it('creates new Bots in auto; when switched to observe, create_routine on main is recorded instead of applied', async () => {
   fixture = await openTeam();
   const { profiles } = await createTeam();
   const reviewer = profiles.find(profile => host().snapshot().team.bots[profile.id]?.mainBot === false)!;
   for (const profile of profiles) expect(profile.autonomy).toBe('auto');
   await host().setBotAutonomy(reviewer.id, 'observe');
-  const root = await host().input('reviewer-observe', 'Plan and delegate', { threadId: host().mainThreadId(reviewer.id) });
+  const root = await host().input('reviewer-observe', 'Plan a routine', { threadId: host().mainThreadId(reviewer.id) });
   const taskId = host().core.intent(root)!.taskId;
-  await finish(root, { create_routine: [routine('Reviewer report')], delegate: [{ to: 'main', title: 'Task', request: 'Report back' }] });
-  // One transaction records both rows; the read order of one instant is the stable row id, so compare as a set.
-  expect(host().wouldDoRecords(reviewer.id)).toHaveLength(2);
-  expect(host().wouldDoRecords(reviewer.id)).toEqual(expect.arrayContaining([
+  await finish(root, { create_routine: [routine('Reviewer report')] });
+  expect(host().wouldDoRecords(reviewer.id)).toEqual([
     expect.objectContaining({ taskId, action: 'create_routine', detail: routine('Reviewer report') }),
-    expect.objectContaining({ taskId, action: 'delegate', index: 0, detail: { to: 'main', title: 'Task', request: 'Report back' } }),
-  ]));
-  // No routine, no delegation, no bot_request Turn back to the Main Bot.
+  ]);
   expect(botRoutines(Object.values(fixture.ledger.snapshot().routines))).toEqual([]);
-  expect(Object.values(host().snapshot().delegations)).toHaveLength(0);
-  expect(Object.values(host().snapshot().turns).filter(turn => turn.source === 'bot_request')).toHaveLength(0);
   // In auto the same Bot applies its next outcome.
   await host().setBotAutonomy(reviewer.id, 'auto');
-  expect(host().wouldDoRecords(reviewer.id)).toHaveLength(2);
+  expect(host().wouldDoRecords(reviewer.id)).toHaveLength(1);
   const again = await host().input('reviewer-auto', 'Plan again', { threadId: host().mainThreadId(reviewer.id) });
   await finish(again, { create_routine: [routine('Applied report')] });
   expect(botRoutines(Object.values(fixture.ledger.snapshot().routines)).map(row => row.definition.prompt)).toEqual(['Applied report']);
-  expect(host().wouldDoRecords(reviewer.id)).toHaveLength(2);
+  expect(host().wouldDoRecords(reviewer.id)).toHaveLength(1);
 });
 
 it('keeps messageEgress, confirmable_action and ask_user outside the autonomy gate', async () => {

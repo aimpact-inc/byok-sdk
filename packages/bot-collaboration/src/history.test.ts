@@ -16,8 +16,8 @@ function setup() {
 it('windows only this Bot private history and leaves the current request for the frozen Request section', () => {
   const { state } = setup();
   for (let i = 0; i < 150; i++) state.turns[`old-${i}`] = { id: `old-${i}`, root: `old-${i}`, botId: 'b1', threadId: mainThreadId('b1'), ordinal: ++state.threads[mainThreadId('b1')]!.lastTurnOrdinal,
-    source: 'user', request: 'History-'.repeat(400), hop: 0, status: 'succeeded' };
-  const turn: Turn = { id: 'current', root: 'current', botId: 'b1', threadId: mainThreadId('b1'), ordinal: ++state.threads[mainThreadId('b1')]!.lastTurnOrdinal, source: 'user', request: 'CURRENT-' + '😀'.repeat(4096), hop: 0, status: 'queued' };
+    source: 'user', request: 'History-'.repeat(400), status: 'succeeded' };
+  const turn: Turn = { id: 'current', root: 'current', botId: 'b1', threadId: mainThreadId('b1'), ordinal: ++state.threads[mainThreadId('b1')]!.lastTurnOrdinal, source: 'user', request: 'CURRENT-' + '😀'.repeat(4096), status: 'queued' };
   state.turns[turn.id] = turn;
   state.turns.private = { ...turn, id: 'other', botId: 'b0', threadId: mainThreadId('b0'), ordinal: ++state.threads[mainThreadId('b0')]!.lastTurnOrdinal, request: 'Other Bot secret' };
   const context = turnContext(state, turn);
@@ -39,8 +39,8 @@ it('windows only this Bot private history and leaves the current request for the
 it('takes small private turns by bytes, past the turn limit', () => {
   const { state } = setup();
   for (let i = 0; i < 150; i++) state.turns[`old-${i}`] = { id: `old-${i}`, root: `old-${i}`, botId: 'b1', threadId: mainThreadId('b1'), ordinal: ++state.threads[mainThreadId('b1')]!.lastTurnOrdinal,
-    source: 'user', request: 'Small', hop: 0, status: 'succeeded' };
-  const turn: Turn = { id: 'current', root: 'current', botId: 'b1', threadId: mainThreadId('b1'), ordinal: ++state.threads[mainThreadId('b1')]!.lastTurnOrdinal, source: 'user', request: 'Current', hop: 0, status: 'queued' };
+    source: 'user', request: 'Small', status: 'succeeded' };
+  const turn: Turn = { id: 'current', root: 'current', botId: 'b1', threadId: mainThreadId('b1'), ordinal: ++state.threads[mainThreadId('b1')]!.lastTurnOrdinal, source: 'user', request: 'Current', status: 'queued' };
   const context = turnContext(state, turn);
   if (!('history' in context)) throw new Error('Expected private context');
   expect(context.history.recent).toHaveLength(150);
@@ -52,7 +52,7 @@ it('takes small private turns by bytes, past the turn limit', () => {
 it('admits a current Request at the UTF-8 limit and refuses one extra emoji without changing history', () => {
   const { state } = setup();
   const turn: Turn = { id: 'boundary', root: 'boundary', botId: 'b1', threadId: mainThreadId('b1'), ordinal: ++state.threads[mainThreadId('b1')]!.lastTurnOrdinal, source: 'user',
-    request: '😀'.repeat(HISTORY_MAX_BYTES / 4), hop: 0, status: 'queued' };
+    request: '😀'.repeat(HISTORY_MAX_BYTES / 4), status: 'queued' };
   state.turns[turn.id] = turn;
   const saved = structuredClone(state);
   const context = turnContext(state, turn);

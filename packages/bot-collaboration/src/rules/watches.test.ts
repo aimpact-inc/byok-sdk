@@ -141,7 +141,7 @@ it('an executor signed-push create opens a card immediately and refuses fanout a
     addMainThread(state, botId, 0);
   }
   const thread = addThread(state, { id: ownerThreadId('b', 'push'), botId: 'b', title: 'Watch setup', origin: 'owner', createdAt: 0 });
-  const turn: Turn = { id: 't1', root: 't1', source: 'user', request: 'watch', botId: 'b', threadId: thread.id, ordinal: 1, hop: 0, status: 'processing', authority: 'owner' };
+  const turn: Turn = { id: 't1', root: 't1', source: 'user', request: 'watch', botId: 'b', threadId: thread.id, ordinal: 1, status: 'processing', authority: 'owner' };
   state.turns.t1 = turn;
   const ctx: WatchContext = {
     connection: 'connected',
@@ -170,7 +170,7 @@ it('an executor signed-push create opens a card immediately and refuses fanout a
   expect(() => proposeWatch(state, turn, 'task-over', 0, { action: 'watch_create', summary: 'Over', draft: json({ config: PUSH_CONFIG }) }, ctx, 200, publish))
     .toThrow(/watch_push_fanout_limit/);
   // Updating an existing watch in the 32-watch tuple still passes; confirming a race card that would become #33 fails admitWatchDecision.
-  const t0: Turn = { id: 'tb0', root: 'tb0', source: 'user', request: 'upd', botId: 'bot-0', threadId: 'main:bot-0', ordinal: 1, hop: 0, status: 'processing', authority: 'owner' };
+  const t0: Turn = { id: 'tb0', root: 'tb0', source: 'user', request: 'upd', botId: 'bot-0', threadId: 'main:bot-0', ordinal: 1, status: 'processing', authority: 'owner' };
   state.turns.tb0 = t0;
   const updateCard = proposeWatch(state, t0, 'task-upd', 0, {
     action: 'watch_update', summary: 'Update pw-0', draft: json({ watchId: 'pw-0', config: { ...PUSH_CONFIG, title: 'Updated' } }),
@@ -194,7 +194,7 @@ it('an executor signed-push create opens a card immediately and refuses fanout a
 it('an executor pull create waits for its dry run before opening a card', () => {
   const state = rows();
   const thread = addThread(state, { id: ownerThreadId('b', 'pull'), botId: 'b', title: 'Watch setup', origin: 'owner', createdAt: 0 });
-  const turn: Turn = { id: 't1', root: 't1', source: 'user', request: 'watch', botId: 'b', threadId: thread.id, ordinal: 1, hop: 0, status: 'processing', authority: 'owner' };
+  const turn: Turn = { id: 't1', root: 't1', source: 'user', request: 'watch', botId: 'b', threadId: thread.id, ordinal: 1, status: 'processing', authority: 'owner' };
   state.turns[turn.id] = turn;
   const ctx: WatchContext = { connection: 'connected', bots: ['b'], catalog: CATALOG, secrets: {}, hostBranches: [] };
 

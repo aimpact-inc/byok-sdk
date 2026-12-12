@@ -208,9 +208,6 @@ async function compose(env: Env, notify: () => void): Promise<Host> {
     // The clock times these passes, so the scheduler checks the clock's interval against the K8 late bound. The Worker has no
     // channel and no connector, so a delivery or card row fails in the sender (its own message), not silently.
     const hostPasses = new HostedPasses(hostPool, store, { task: taskPort, intervalMs: clockMs(env), sync: SYNC,
-      replies: scope => ({
-        agentMessage: (taskId, deviceId, agentRef) => cloud.readTaskAgentMessage(tenantOf(scope), deviceId, taskId, agentRef) }),
-      devices: scope => ({ readiness: () => readiness(scope) }),
       projections: hostProjections(hostPool, env.HOST_SCHEMA),
       homes: scope => {
         const tenant = tenantOf(scope);

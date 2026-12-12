@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { botTurnOutcomeFragments as f, composeBotTurnOutcomeSchema } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { addTurn, type Turn } from './turn';
+import { DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, releaseRootBudget, reserveRootBudget, ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, rootBudgetPolicy, rootBudgetSpent, settleRootBudget, THREAD_CONTINUATION_LIMIT } from './budget';
 import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './outcome';
 import { outcomeSchema, type ContextState } from './schema';
 import { addMainThread, addThread, mainThreadId, ownerThreadId, reactionMessageKey } from './threads';
@@ -16,13 +17,13 @@ function setup(authority: 'owner' | 'bot', channel = true, thread: 'main' | 'own
   const state: OutcomeState & ContextState = {
     team: { bots: { main: makeBot('main', true), peer: makeBot('peer', false), third: makeBot('third', false) },
       notes: [], homeOperations: [] },
-    turns: {}, budgets: {}, delegations: {}, batches: {}, replies: {}, rejected: [], audit: [], schemas: {}, cards: {}, questions: {}, threads: {}, threadViews: {}, reactions: {}, sequence: 0,
+    turns: {}, budgets: {}, replies: {}, rejected: [], audit: [], schemas: {}, cards: {}, questions: {}, threads: {}, threadViews: {}, reactions: {}, sequence: 0,
   };
   for (const id of ['main', 'peer', 'third']) addMainThread(state, id, 0);
   const threadId = thread === 'owner'
     ? addThread(state, { id: ownerThreadId(botId, 'work'), botId, title: 'Work', origin: 'owner', createdAt: 0 }).id
     : mainThreadId(botId);
-  const turn = addTurn(state, { id: 't1', root: 't1', source: 'user', request: 'Work', botId, threadId, hop: 0, authority });
+  const turn = addTurn(state, { id: 't1', root: 't1', source: 'user', request: 'Work', botId, threadId, authority });
   // Freeze a schema for owner authority on `main` (or normal executor role on `owner`), so authority checks are exercised at apply time.
   state.schemas.t1 = outcomeSchema(botId, state, thread === 'main' ? { ...turn, authority: 'owner' } : turn, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
   const log: string[] = [];
@@ -76,31 +77,76 @@ it('records an archived Bot outcome as audit only, and refuses a document outsid
   expect(() => applyTurnOutcome(invalid.state, 'missing', 'task', {}, invalid.ports)).toThrow('Missing Bot turn');
 });
 
-it('ADR-057 D2 / D5: main Turn refuses confirmable_action and self-continuation at apply time even on a crafted schema', () => {
+it('ADR-057 D2 / D5 / ADR-0083: main Turn refuses confirmable_action and continue_thread at apply time even on a crafted schema', () => {
   const { state, ports } = setup('owner', true, 'main');
   state.schemas.t1 = composeBotTurnOutcomeSchema({
     confirmable_action: f.confirmableAction({ actions: [{ action: 'send_message', draft: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', minLength: 1, maxLength: 100 } } } }] }),
-    delegate: f.delegate({ to: ['main'] }),
+    continue_thread: f.continueThread(),
   });
   applyTurnOutcome(state, 't1', 'task', {
     confirmable_action: [action],
-    delegate: [{ to: 'main', title: 'Continue', request: 'Keep going' }],
+    continue_thread: { request: 'Keep going' },
   }, ports);
   expect(Object.keys(state.cards)).toEqual([]);
   expect(Object.values(state.turns).filter(t => t.source === 'continuation')).toEqual([]);
   expect(state.rejected).toEqual([
     { botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'confirmable_action', reason: 'Coordinator main Turn cannot propose confirmable_action' },
-    { botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'delegate', reason: 'Coordinator main Turn cannot self-continue' },
+    { botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'continue_thread', reason: 'Coordinator main Turn cannot continue its thread' },
   ]);
 });
 
-it('ADR-041 §5 / ADR-057 D2: executor Turn refuses cross-Bot delegate with not_main_thread even on a crafted schema', () => {
-  const { state, ports } = setup('owner', true, 'owner');
-  state.schemas.t1 = composeBotTurnOutcomeSchema({ delegate: f.delegate({ to: ['peer'] }) });
-  applyTurnOutcome(state, 't1', 'task', { delegate: [{ to: 'peer', title: 'Ask', request: 'Do this' }] }, ports);
-  const d = state.delegations[hash(['task', 'delegate', 0])]!;
-  expect(d).toMatchObject({ verdict: 'refused', reason: 'not_main_thread' });
-  expect(state.rejected).toContainEqual(expect.objectContaining({ action: 'delegate', reason: 'not_main_thread' }));
+it('ADR-0083: continue_thread creates a continuation Turn and enforces per-thread, per-root, closed-thread and rootBudget caps', () => {
+  const { state, ports, threadId } = setup('owner', false, 'owner');
+  applyTurnOutcome(state, 't1', 'task-1', { continue_thread: { request: 'Step 2' } }, ports);
+  const contId = hash(['task-1', 'continue_thread']);
+  expect(state.turns[contId]).toMatchObject({ id: contId, root: 't1', source: 'continuation', request: 'Step 2', botId: 'main', threadId, authority: 'owner' });
+  expect(state.budgets.t1).toMatchObject({ continuation: 1, threadContinuations: { [threadId]: 1 } });
+  expect(state.rejected).toEqual([]);
+
+  // Per-thread limit (THREAD_CONTINUATION_LIMIT = 4)
+  state.budgets.t1!.threadContinuations![threadId] = THREAD_CONTINUATION_LIMIT;
+  applyTurnOutcome(state, 't1', 'task-cap', { continue_thread: { request: 'Too many in thread' } }, ports);
+  expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-cap', action: 'continue_thread', reason: `Continuation budget is ${THREAD_CONTINUATION_LIMIT}` }));
+
+  // Per-root limit (ROOT_CONTINUATION_LIMIT = 16)
+  state.budgets.t1!.threadContinuations![threadId] = 0;
+  state.budgets.t1!.continuation = ROOT_CONTINUATION_LIMIT;
+  applyTurnOutcome(state, 't1', 'task-root-cap', { continue_thread: { request: 'Too many in root' } }, ports);
+  expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-root-cap', action: 'continue_thread', reason: `Root continuation budget is ${ROOT_CONTINUATION_LIMIT}` }));
+
+  // Exhausted per-root duration/cost budget
+  state.budgets.t1!.continuation = 0;
+  reserveRootBudget(state, 't1', 'run-1', 0);
+  settleRootBudget(state, 't1', 'run-1', { durationMs: 500, cost: 2 });
+  applyTurnOutcome(state, 't1', 'task-budget', { continue_thread: { request: 'Over budget' } }, { ...ports, rootBudget: { maxDurationMs: 400 } });
+  expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-budget', action: 'continue_thread', reason: 'budget_exhausted' }));
+
+  // Closed thread
+  state.threads[threadId]!.state = 'closed';
+  applyTurnOutcome(state, 't1', 'task-closed', { continue_thread: { request: 'After close' } }, ports);
+  expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-closed', action: 'continue_thread', reason: 'thread_closed' }));
+});
+
+it('tracks rootBudgetPolicy validation and reserve -> settle / release idempotently', () => {
+  expect(rootBudgetPolicy(undefined)).toEqual(DEFAULT_ROOT_BUDGET);
+  expect(DEFAULT_ROOT_BUDGET.maxDurationMs).toBe(DEFAULT_ROOT_MAX_DURATION_MS);
+  expect(() => rootBudgetPolicy({ maxDurationMs: 0 })).toThrow();
+  expect(() => rootBudgetPolicy({ maxCost: -1 })).toThrow();
+
+  const { state } = setup('owner', false, 'owner');
+  reserveRootBudget(state, 'r1', 'task-a', 100);
+  reserveRootBudget(state, 'r1', 'task-a', 999); // replay keeps original start time
+  expect(rootBudgetSpent(state, 'r1', 250)).toEqual({ durationMs: 150, cost: 0, tokens: 0, settledDurationMs: 0, settledCost: 0, settledTokens: 0 });
+  expect(rootBudgetExhausted(state, 'r1', { maxDurationMs: 150 }, 250)).toBe(true);
+  settleRootBudget(state, 'r1', 'task-a', { durationMs: 150, cost: 0.5, tokens: 300 });
+  settleRootBudget(state, 'r1', 'task-a', { durationMs: 999, cost: 99, tokens: 999 }); // replay is idempotent
+  expect(rootBudgetSpent(state, 'r1', 500)).toEqual({ durationMs: 150, cost: 0.5, tokens: 300, settledDurationMs: 150, settledCost: 0.5, settledTokens: 300 });
+  expect(rootBudgetExhausted(state, 'r1', { maxTokens: 300 }, 500)).toBe(true);
+  expect(rootBudgetExhausted(state, 'r1', { maxTokens: 301 }, 500)).toBe(false);
+
+  reserveRootBudget(state, 'r1', 'task-b', 300);
+  releaseRootBudget(state, 'r1', 'task-b');
+  expect(rootBudgetSpent(state, 'r1', 500)).toEqual({ durationMs: 150, cost: 0.5, tokens: 300, settledDurationMs: 150, settledCost: 0.5, settledTokens: 300 });
 });
 
 it('ADR-057 D5 / D10 / ADR-0082: ask_user single_choice requires valid recommended + undoable, supports expires, and plumbs through record, delivery, answer and ContextPack', () => {
@@ -154,59 +200,6 @@ it('ADR-057 D5 / D10 / ADR-0082: ask_user single_choice requires valid recommend
     key: `question:${qidExp}`,
     text: 'Which thread should handle this?\n- Existing thread A (recommended) — Continues in the active workspace\n- Open a new thread — Starts an isolated workspace\nNote: this choice cannot be undone.\nDefaults to "Open a new thread" after 15 min if unanswered.',
   }]);
-});
-
-it('ADR-041 §8.8 / ADR-057 D10: originator cancels own thread delegation (initiator_cancelled), non-Main cannot cancel others, Main Bot owner main cancels others (main_bot_cancelled)', () => {
-  const { state, ports } = setup('owner', false, 'main', 'peer');
-  // Seed peer's own delegation from peer's main thread, and main's delegation from main's main thread.
-  const peerOrigin = state.turns.t1!;
-  const mainOrigin = addTurn(state, { id: 'm-origin', root: 'm-origin', source: 'user', request: 'Ask third', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
-  const seedDelegation = (id: string, fromTurn: Turn, toBotId: string) => {
-    const targetThread = addThread(state, { id: `del-${id}`, botId: toBotId, title: 'Task', origin: 'delegation', createdAt: 0 }).id;
-    addTurn(state, { id, root: fromTurn.root, source: 'bot_request', request: 'Work', botId: toBotId, threadId: targetThread, hop: 1, authority: 'bot', delegationId: id });
-    state.delegations[id] = { id, root: fromTurn.root, fromBotId: fromTurn.botId, fromTurnId: fromTurn.id, fromTaskId: `task-${id}`, index: 0,
-      toBotId, request: 'Work', hop: 1, requestTurnId: id, chainTurnIds: [id], batch: `task-${id}`, status: 'queued', revision: 1 };
-    state.batches[`task-${id}`] = { id: `task-${id}`, delegationIds: [id] };
-  };
-  seedDelegation('d-peer', peerOrigin, 'third');
-  seedDelegation('d-main', mainOrigin, 'third');
-
-  // Non-Main Bot `peer` on a bot-authority Turn in its originating thread cancels its own delegation -> initiator_cancelled.
-  const peerFollow = addTurn(state, { id: 'p2', root: 'p2', source: 'bot_reply', request: 'Update', botId: 'peer', threadId: mainThreadId('peer'), hop: 0, authority: 'bot' });
-  const peerSchema = outcomeSchema('peer', state, peerFollow);
-  expect(peerSchema.properties!.cancel_delegation!.items!.properties!.delegationId!.enum).toEqual(['d-peer']);
-  state.schemas.p2 = composeBotTurnOutcomeSchema({ cancel_delegation: f.cancelDelegation({ delegationIds: ['d-peer', 'd-main'] }) });
-  applyTurnOutcome(state, 'p2', 'task-p2', { cancel_delegation: [{ delegationId: 'd-peer' }, { delegationId: 'd-main' }] }, ports);
-  expect(state.delegations['d-peer']).toMatchObject({ verdict: 'cancelled', reason: 'initiator_cancelled', cancel: { reason: 'initiator_cancelled' } });
-  expect(state.delegations['d-main']!.verdict).toBeUndefined();
-  expect(state.rejected).toContainEqual(expect.objectContaining({ botId: 'peer', action: 'cancel_delegation', reason: 'Management needs owner authority' }));
-
-  // Non-Main Bot `peer` even with owner authority cannot cancel main's delegation -> Main Bot role required.
-  const peerOwner = addTurn(state, { id: 'p3', root: 'p3', source: 'user', request: 'Cancel', botId: 'peer', threadId: mainThreadId('peer'), hop: 0, authority: 'owner' });
-  state.schemas.p3 = composeBotTurnOutcomeSchema({ cancel_delegation: f.cancelDelegation({ delegationIds: ['d-main'] }) });
-  applyTurnOutcome(state, 'p3', 'task-p3', { cancel_delegation: [{ delegationId: 'd-main' }] }, ports);
-  expect(state.delegations['d-main']!.verdict).toBeUndefined();
-  expect(state.rejected).toContainEqual(expect.objectContaining({ botId: 'peer', action: 'cancel_delegation', reason: 'Main Bot role required' }));
-
-  // Seed another peer delegation so Main Bot can cancel both its own (initiator_cancelled) and peer's (main_bot_cancelled).
-  seedDelegation('d-peer-2', peerOrigin, 'third');
-  // Main Bot on an executor thread (even owner authority) cannot cancel other Bots' delegations or its own main-thread delegation.
-  const mainExecThread = addThread(state, { id: ownerThreadId('main', 'side'), botId: 'main', title: 'Side', origin: 'owner', createdAt: 0 }).id;
-  const mainExec = addTurn(state, { id: 'me1', root: 'me1', source: 'user', request: 'Side', botId: 'main', threadId: mainExecThread, hop: 0, authority: 'owner' });
-  expect(outcomeSchema('main', state, mainExec).properties).not.toHaveProperty('cancel_delegation');
-  state.schemas.me1 = composeBotTurnOutcomeSchema({ cancel_delegation: f.cancelDelegation({ delegationIds: ['d-main', 'd-peer-2'] }) });
-  applyTurnOutcome(state, 'me1', 'task-me1', { cancel_delegation: [{ delegationId: 'd-main' }, { delegationId: 'd-peer-2' }] }, ports);
-  expect(state.delegations['d-main']!.verdict).toBeUndefined();
-  expect(state.delegations['d-peer-2']!.verdict).toBeUndefined();
-
-  // Main Bot on owner-authority `main` Turn cancels both: own -> initiator_cancelled, peer's -> main_bot_cancelled.
-  const mainTurn = addTurn(state, { id: 'm2', root: 'm2', source: 'user', request: 'Stop both', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
-  const mainSchema = outcomeSchema('main', state, mainTurn);
-  expect(mainSchema.properties!.cancel_delegation!.items!.properties!.delegationId!.enum).toEqual(['d-peer-2', 'd-main']);
-  state.schemas.m2 = mainSchema;
-  applyTurnOutcome(state, 'm2', 'task-m2', { cancel_delegation: [{ delegationId: 'd-main' }, { delegationId: 'd-peer-2' }] }, ports);
-  expect(state.delegations['d-main']).toMatchObject({ verdict: 'cancelled', reason: 'initiator_cancelled', cancel: { reason: 'initiator_cancelled' } });
-  expect(state.delegations['d-peer-2']).toMatchObject({ verdict: 'cancelled', reason: 'main_bot_cancelled', cancel: { reason: 'main_bot_cancelled' } });
 });
 
 it('#2751: applies react at Turn end with the other outcome actions and refuses invalid emoji via the frozen contract', () => {

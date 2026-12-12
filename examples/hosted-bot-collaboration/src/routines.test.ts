@@ -97,7 +97,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H routines on real Postgres (#793 D
       definition: { id, version: 1, timeZone: 'UTC', rule: DAILY, waitMs: ROUTINE_WAIT_MS, lateAfterMs: 60_000,
         hostOccurrence: { type: 'bot-routine', input: { owner: 'main', authority: 'owner', prompt: PROMPT } } } });
     await store().seed(scope, state => {
-      state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'What is planned?', hop: 0, status: 'queued', authority: 'owner' };
+      state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'What is planned?', status: 'queued', authority: 'owner' };
     });
     await store().sync(scope, SYNC);
     const instruction = ((await intentRow(scope, 'q1'))!.input as { payload: { instruction: string } }).payload.instruction;
@@ -120,7 +120,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H routines on real Postgres (#793 D
   it('runs a dream, syncs its success without parsing a Bot outcome, and keeps routine commands working', async () => {
     const scope = await scoped(), id = await created(scope), { host, key, at, intent } = await dreamDue(scope);
     await host.sync(scope, { ...SYNC, now: at, historyMode: true,
-      dreamHistory: new Map([[key, [{ id: 't1', root: 't1', botId: 'main', threadId: mainThreadId('main'), source: 'user' as const, hop: 0,
+      dreamHistory: new Map([[key, [{ id: 't1', root: 't1', botId: 'main', threadId: mainThreadId('main'), source: 'user' as const,
         request: 'Remember Friday', status: 'succeeded' as const, outcomeSummary: ['Done'] }]]]) });
     expect(await intentRow(scope, intent)).toMatchObject({ source: 'routine', conclusion: null, input: { payload: {
       agentMemory: 'none', session: { mode: 'fresh' }, terminalProjection: { mode: 'none' }, instruction: expect.stringContaining('Remember Friday'),
@@ -164,7 +164,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H routines on real Postgres (#793 D
     const reopened = new HostedCollaborationStore(opened!.pool, store().schema, options);
     expect(await reopened.read(scope)).toEqual(state);
     await reopened.seed(scope, next => {
-      next.turns.user = { id: 'user', root: 'user', botId: 'main', threadId: mainThreadId('main'), ordinal: ++next.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Urgent', hop: 0, status: 'queued', authority: 'owner' };
+      next.turns.user = { id: 'user', root: 'user', botId: 'main', threadId: mainThreadId('main'), ordinal: ++next.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Urgent', status: 'queued', authority: 'owner' };
     });
     await reopened.sync(scope, { ...SYNC, now: at });
     expect(await intentRow(scope, 'user')).toMatchObject({ source: 'user', tries: 0, conclusion: null });
@@ -208,7 +208,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H routines on real Postgres (#793 D
     await store().seed(scope, state => {
       settled(state);
       state.dreams = { bots: { main: { since: NOW } }, open: { [key]: { botId: 'main', windowEnd: FIRST, template: 'default', fallback: true } } };
-      state.turns.user = { id: 'user', root: 'user', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Urgent question', hop: 0, status: 'queued', authority: 'owner' };
+      state.turns.user = { id: 'user', root: 'user', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Urgent question', status: 'queued', authority: 'owner' };
     });
     await store().sync(scope, { ...SYNC, now: FIRST });
     const submitted: string[] = [];
@@ -224,7 +224,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H routines on real Postgres (#793 D
     const since = (await host.read(scope)).dreams!.bots.main!.since;
     await query(`UPDATE ${table('intent')} SET tries = 1, submission = 'delivered', reconcile_at = 0 WHERE scope = $1 AND key = $2`, [storedKey(scope), storedKey(intent)]);
     await host.seed(scope, state => {
-      state.turns.user = { id: 'user', root: 'user', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Urgent', hop: 0, status: 'queued', authority: 'owner' };
+      state.turns.user = { id: 'user', root: 'user', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Urgent', status: 'queued', authority: 'owner' };
     });
     const { input } = (await intentRow(scope, intent))! as unknown as { input: { deviceId: string; payload: { agentRef: Json } } };
     let attempt = { taskId: task, deviceId: input.deviceId, agentRef: input.payload.agentRef, status: 'offered' } as unknown as TaskAttempt;
@@ -304,7 +304,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H routines on real Postgres (#793 D
     const scope = await scoped(), id = await created(scope);
     await store().seed(scope, state => {
       for (const turnId of ['t2', 't3']) {
-        state.turns[turnId] = { id: turnId, root: turnId, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Change the plan', hop: 0, status: 'queued', authority: 'owner' };
+        state.turns[turnId] = { id: turnId, root: turnId, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Change the plan', status: 'queued', authority: 'owner' };
       }
     });
     // The sync freezes both Turns with an outcome schema that lists the routine.
@@ -516,7 +516,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H routines on real Postgres (#793 D
       settled(state);
       Object.assign(state.turns[turn]!, { status: 'failed', conclusion: 'cancelled', reported: true });
       // A newer root in the routine's thread keeps the routine Turn out of that thread's ContextPack window.
-      state.turns.r3 = { id: 'r3', root: 'r3', botId: 'main', threadId: state.turns[turn]!.threadId, ordinal: ++state.threads[state.turns[turn]!.threadId!]!.lastTurnOrdinal, source: 'user', request: 'r3', hop: 0, status: 'succeeded', conclusion: 'succeeded',
+      state.turns.r3 = { id: 'r3', root: 'r3', botId: 'main', threadId: state.turns[turn]!.threadId, ordinal: ++state.threads[state.turns[turn]!.threadId!]!.lastTurnOrdinal, source: 'user', request: 'r3', status: 'succeeded', conclusion: 'succeeded',
         reported: true, authority: 'owner' };
       delete state.questions.q1; delete state.cards.c1;
     });

@@ -239,6 +239,8 @@ describe('activity domain', () => {
     const server = createByokServer({ productId, storage: { kind: 'memory' }, longPollHoldMs: 50 });
     const changed = vi.fn();
     const links = new TaskLinks();
+    const resolvedApprovals: unknown[] = [];
+    links.bindApprovalResolved(decision => resolvedApprovals.push(decision));
     links.bindOwners(() => new Map([
       ['task-empty', { botId: 'writer', turnId: 'turn-0', turnOrdinal: 1 }],
       ['task-live', { botId: 'writer', turnId: 'turn-1', turnOrdinal: 2 }],
@@ -319,6 +321,30 @@ describe('activity domain', () => {
       const settledCard = await handlers['activity.card']({ taskId: 'task-live' });
       expect(settledCard.summary).toEqual({ tools: 3, activeTool: 'search', failures: 1, pendingApprovals: 0 });
       expect(settledCard.approvals?.items[0]).toMatchObject({ approvalId: 'ap-live', status: 'approved', correlation: 'paired' });
+      expect(resolvedApprovals).toEqual([{
+        taskId: 'task-live',
+        approvalId: 'ap-live',
+        kind: 'approve',
+        question: 'Run deploy?',
+        at: Date.parse(settledCard.approvals!.items[0]!.resolvedAt!),
+      }]);
+      // Second approval rejected via `activity.reject` reports `kind: 'decline'`.
+      await send(createEnvelope('task.await_approval', { summary: 'Delete prod db?', approvalId: 'ap-reject' }, { taskId: 'task-live' }));
+      await vi.waitFor(async () => {
+        const pending = await links.approvals();
+        expect(pending.byTask.get('task-live')).toHaveLength(1);
+      });
+      await handlers['activity.reject']({ taskId: 'task-live', approvalId: 'ap-reject', reason: 'Too risky' });
+      const afterRejectCard = await handlers['activity.card']({ taskId: 'task-live' });
+      const rejectedItem = afterRejectCard.approvals!.items.find(item => item.approvalId === 'ap-reject')!;
+      expect(resolvedApprovals).toHaveLength(2);
+      expect(resolvedApprovals[1]).toEqual({
+        taskId: 'task-live',
+        approvalId: 'ap-reject',
+        kind: 'decline',
+        question: 'Delete prod db?',
+        at: Date.parse(rejectedItem.resolvedAt!),
+      });
       const afterSettle = await links.approvals();
       expect([...afterSettle.byBot]).toEqual([]);
       expect([...afterSettle.byTask]).toEqual([]);

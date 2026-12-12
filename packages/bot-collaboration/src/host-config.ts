@@ -11,12 +11,12 @@ import {
   type MessageTransaction,
   type OutcomeTransaction,
 } from '@byok-sdk/server/execution-core';
-import { withHostInstruction } from './rules/context.js';
+import { DEFAULT_INSTRUCTION_MAX_BYTES, minimumInstructionBytes, withHostInstruction } from './rules/context.js';
 import { stateOf, type CollaborationState, type Turn } from './model.js';
 import { ownerThreadId } from './rules/threads.js';
 import { checkLedgerWouldDo } from './ledger-compatibility.js';
 import { DEFAULT_HANDOFF_BUDGETS, outcomeOffer, outcomeSchema, SYSTEM_PROMPT, type CheckedOffer, type OutcomeOffer } from './schema.js';
-import { DEFAULT_CANCEL_GRACE_MS, DEFAULT_INSTRUCTION_MAX_BYTES, minimumInstructionBytes, REPLY_UNCERTAIN_AFTER_MS, rootBudgetPolicy, type DelegationTimers, type RootBudgetPolicy } from './delegation.js';
+import { rootBudgetPolicy, type RootBudgetPolicy } from './rules/budget.js';
 import type { Command, CommandPorts } from './rules/commands.js';
 import type { CommitResult } from './commit.js';
 import { BOT_DREAM, BOT_ROUTINE, routineCalendar, routineTurn, type BotRoutineInput } from './routines.js';
@@ -55,7 +55,6 @@ export interface ValidatedHostConfig {
   readonly instructionMaxBytes: number;
   readonly promptBound: string;
   readonly dreaming: DreamPolicy | undefined;
-  readonly timers: DelegationTimers;
   readonly rootBudget: RootBudgetPolicy;
   readonly deviceConcurrency: number;
   readonly exported: boolean;
@@ -73,7 +72,7 @@ function watchBudgetState(botId: string): CollaborationState {
 
 /** A synthetic executor Turn for checking `confirmable_action` and `watch_*` schemas at construction and `setOffer`. */
 function executorBudgetTurn(botId: string): Turn {
-  return { id: 'check', root: 'check', botId, threadId: ownerThreadId(botId, 'check'), ordinal: 1, source: 'user', request: 'check', hop: 0, status: 'queued', authority: 'owner' };
+  return { id: 'check', root: 'check', botId, threadId: ownerThreadId(botId, 'check'), ordinal: 1, source: 'user', request: 'check', status: 'queued', authority: 'owner' };
 }
 
 export function modelsOf(options: BotOptions): Record<string, BotExecutionTemplate> {
@@ -104,7 +103,7 @@ export function checkedHostOffer(
 
 /**
  * Each template's `instruction` is the Host's base instruction, which every frozen Bot Turn carries after the role prompt
- * (`withHostInstruction`). It must be text, and a Cross-Bot Turn with it must still fit `instructionMaxBytes`.
+ * (`withHostInstruction`). It must be text, and a Bot Turn with it must still fit `instructionMaxBytes`.
  */
 export function checkHostModelInstructions(
   models: Readonly<Record<string, BotExecutionTemplate>>,
@@ -192,11 +191,6 @@ export function validateHostConfig(ledger: HostLedger, inputOptions: BotOptions)
   checkHostModelInstructions(models, promptBound, instructionMaxBytes);
   const dreaming = dreamPolicy(options.dreaming);
   if (dreaming) checkDreamInstruction(instructionMaxBytes);
-  const timers: DelegationTimers = {
-    cancelGraceMs: time(options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS),
-    uncertainAfterMs: time(options.uncertainAfterMs ?? REPLY_UNCERTAIN_AFTER_MS),
-  };
-  if (timers.cancelGraceMs < 1 || timers.uncertainAfterMs < 1) throw new Error('Invalid delegation timers');
   const rootBudget = rootBudgetPolicy(options.rootBudget);
   const deviceConcurrency = time(options.deviceConcurrency ?? DEVICE_CONCURRENCY);
   if (deviceConcurrency < 1) throw new Error('Invalid device concurrency');
@@ -219,7 +213,6 @@ export function validateHostConfig(ledger: HostLedger, inputOptions: BotOptions)
     instructionMaxBytes,
     promptBound,
     dreaming,
-    timers,
     rootBudget,
     deviceConcurrency,
     exported: Boolean(stateOf(persisted.application).switchExport),
@@ -244,7 +237,7 @@ export function bootstrapHostLedger(
         id: options.botId,
         name: 'Captain',
         role: 'Coordinator',
-        persona: "You are Captain, the owner's coordinator. Understand goals, talk through options, dispatch execution to threads or team Bots, and track progress.",
+        persona: "You are Captain, the owner's coordinator. Understand goals, talk through options, dispatch execution to threads, and track progress.",
         model: Object.keys(models)[0]!,
         mainBot: true,
         archived: false,

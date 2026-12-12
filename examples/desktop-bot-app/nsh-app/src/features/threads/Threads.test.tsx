@@ -15,21 +15,21 @@ function bot(id: string, name: string, overrides: Partial<BotView> = {}): BotVie
   };
 }
 
-// Writer delegated two pieces of work to Researcher: one runs, one asks the owner a question; an older one is resolved.
+// Researcher has two open work threads: one runs, one asks the owner a question; an older one is resolved.
 const RUNNING: ThreadSummary = {
-  id: "delegation:d1", botId: "r", origin: "delegation", title: "Find sources", from: "w", state: "open", status: "working",
+  id: "thread:d1", botId: "r", origin: "bot", title: "Find sources", state: "open", status: "working",
   approvals: [{ taskId: "k", approvalId: "a0", undoability: "unknown" }, { taskId: "k", approvalId: "a1", undoability: "unknown" }], progress: { done: 3, total: 6 }, at: 3,
 };
 const ASKING: ThreadSummary = {
-  id: "delegation:d2", botId: "r", origin: "delegation", title: "Check the quote", from: "w", state: "open",
+  id: "thread:d2", botId: "r", origin: "bot", title: "Check the quote", state: "open",
   status: "needs_you", reason: { kind: "question", questionId: "q1", question: "Which year?", choice: { options: [{ id: "y25", label: "2025" }, { id: "y26", label: "2026" }], recommended: "y26", undoable: true } }, approvals: [], at: 4,
 };
 const DONE: ThreadSummary = {
-  id: "delegation:d0", botId: "r", origin: "delegation", title: "Old task", from: "w", state: "closed", status: "resolved",
+  id: "thread:d0", botId: "r", origin: "bot", title: "Old task", state: "closed", status: "resolved",
   approvals: [], at: 1,
 };
 const WRITER_MAIN = mainSummary("w", {
-  status: "waiting", reason: { kind: "delegation", botId: "r", threadId: RUNNING.id, count: 2 }, at: 5,
+  status: "waiting", reason: { kind: "batch" }, at: 5,
 });
 const RESEARCHER_MAIN = mainSummary("r");
 
@@ -54,7 +54,7 @@ function groups(threads: readonly ThreadSummary[]): ThreadGroup[] {
 
 const input = (key: string, text: string): ConversationItem => ({ kind: "input", key, text, at: 1, folded: false, forwardable: false, reactions: [] });
 
-/** Each thread's transcript: Writer's `main` sent the delegations, so it shows their cards. */
+/** Each thread's transcript: Writer's `main` shows thread cards. */
 function items(threadId: string): readonly ConversationItem[] {
   if (threadId === WRITER_MAIN.id) {
     return [
@@ -143,7 +143,7 @@ describe("Threads (#2711, DESIGN.md §23)", () => {
     expect(app.shows("text:Select a Bot to see its details")).toBe(false);
     expect(app.accessibility("id:inspector-threads-needs_you")?.label).toBe("Needs you · 1");
     expect(app.accessibility(`id:thread-row-${ASKING.id}`)?.label).toBe("Researcher: Check the quote, Needs you · Asks: Which year?");
-    expect(app.accessibility(`id:thread-row-${WRITER_MAIN.id}`)?.label).toBe("Writer: Main, Waiting · Waiting on Researcher and 1 more");
+    expect(app.accessibility(`id:thread-row-${WRITER_MAIN.id}`)?.label).toBe("Writer: Main, Waiting · Collecting your messages");
     // Idle threads stay off the overview; Resolved starts closed.
     expect(app.shows(`id:thread-row-${RESEARCHER_MAIN.id}`)).toBe(false);
     expect(app.accessibility("id:inspector-threads-resolved")?.expanded).toBe(false);
@@ -166,7 +166,7 @@ describe("Threads (#2711, DESIGN.md §23)", () => {
 
   test("the inbox's count and remaining line come from the Host total, not the capped sample (#3031, §30)", async () => {
     const asking = (n: number): ThreadSummary => ({
-      ...ASKING, id: `delegation:q${n}`, title: `Question ${n}`, at: 100 - n,
+      ...ASKING, id: `thread:q${n}`, title: `Question ${n}`, at: 100 - n,
       reason: { kind: "question", questionId: `q${n}`, question: `Question ${n}?` },
     });
     const withAsks = (total: number, sample: number) => {
@@ -230,7 +230,7 @@ describe("Threads (#2711, DESIGN.md §23)", () => {
     expect(app.shows("id:conv-thread-row >> text:Find sources")).toBe(true);
   });
 
-  test("a row opens its thread in the right panel's Threads tab beside its Bot's main: a delegation thread names who delegated it above its composer", async () => {
+  test("a row opens its thread in the right panel's Threads tab beside its Bot's main", async () => {
     const calls: Call[] = [];
     const app = await openApp(calls);
     await app.press("id:conv-bot-r");
@@ -249,8 +249,6 @@ describe("Threads (#2711, DESIGN.md §23)", () => {
     expect(app.shows("id:conv-thread-row >> text:Find sources")).toBe(true);
     // Pending tool approvals are a fact beside the status, never a status of their own.
     expect(app.shows("id:conv-thread-row >> text:Working · 2 approvals pending")).toBe(true);
-    expect(app.shows("id:conv-thread-from")).toBe(true);
-    expect(app.shows("text:From Writer")).toBe(true);
 
     // ‹ Back shows the list again, and the centre stays on `main`.
     await app.press("id:inspector-thread-back");
@@ -366,13 +364,13 @@ describe("Threads (#2711, DESIGN.md §23)", () => {
 
   test("the inbox batch excludes suggestions hidden below the first eight rows (#3045)", async () => {
     const approvalThread = (n: number): ThreadSummary => ({
-      id: `delegation:ap${n}`, botId: "r", origin: "delegation", title: `Tool step ${n}`, from: "w",
+      id: `thread:ap${n}`, botId: "r", origin: "bot", title: `Tool step ${n}`,
       state: "open", status: "needs_you",
       approvals: [{ taskId: "k", approvalId: `a${n}`, summary: `Run tool ${n}`, undoability: "unknown" }],
       at: 200 - n,
     });
     const hiddenCard: ThreadSummary = {
-      id: "delegation:c9", botId: "r", origin: "delegation", title: "Send summary", from: "w",
+      id: "thread:c9", botId: "r", origin: "bot", title: "Send summary",
       state: "open", status: "needs_you",
       reason: { kind: "card", cardId: "c9", summary: "Send the summary", undoability: "undoable" },
       approvals: [], at: 100,

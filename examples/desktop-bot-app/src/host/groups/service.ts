@@ -9,14 +9,13 @@
  */
 import { stateOf, threadFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import { threadStatus } from '@byok-sdk/bot-collaboration/rules';
-import type { ByokServer, TaskApprovalSnapshot } from '@byok-sdk/server';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { Conversation } from '../k8/conversation.ts';
 import { OWNER_PRINCIPAL } from '../k8/conversation.ts';
 import { StoreConflictError, type HostStore } from '../store/store.ts';
 import type { BotRow, GroupProfile, InputEntry, TopicBotRow, TopicPostRecord, TopicRow, TranscriptEntry } from '../store/types.ts';
 import type { ThreadStatus } from '../threads/project.ts';
-import { expandTopicRoots, topicDecisions, topicTaskBots } from './decisions.ts';
+import { expandTopicRoots } from './decisions.ts';
 import { hasSimilarQuery, similarTopics, type SimilarTopic } from './similar.ts';
 import {
   rootTokenLimit, topicBudgetExhausted, topicBudgetNeedsYou, topicBudgetView, type TopicNeedsYou,
@@ -70,14 +69,12 @@ function computeLastSeenAt(previousViewed: number, replies: readonly Reply[], po
 export interface TopicServiceOptions {
   readonly store: HostStore;
   readonly conversation: () => Conversation;
-  readonly server: Pick<ByokServer, 'tasks'>;
   readonly changed: () => void;
 }
 
 export class TopicService {
   readonly #store: HostStore;
   readonly #conversation: () => Conversation;
-  readonly #server: Pick<ByokServer, 'tasks'>;
   readonly #changed: () => void;
   #running: Promise<void> | undefined;
   #again = false;
@@ -88,7 +85,6 @@ export class TopicService {
   constructor(options: TopicServiceOptions) {
     this.#store = options.store;
     this.#conversation = options.conversation;
-    this.#server = options.server;
     this.#changed = options.changed;
   }
 
@@ -123,6 +119,7 @@ export class TopicService {
 
   /** One topic; reading it marks its replies so far as seen by the owner. */
   async topic(topicId: string): Promise<TopicView> {
+    await this.#conversation().flushProjections();
     const previousViewed = this.#store.topic(topicId).viewed;
     const replies = this.#replies(topicId);
     if (replies.length) this.#store.markTopicViewed(topicId, Math.max(...replies.map(reply => reply.seq)));
@@ -149,14 +146,7 @@ export class TopicService {
     const workers = this.#store.topicBots(topicId).map(row => this.#worker(topicId, row));
     const summary = this.#topicSummary(topic, this.#tags(topic.groupId).get(topicId) ?? []);
     const mainBotId = this.mainBotId();
-    const ledger = this.#conversation().bot.ledger.snapshot();
-    const state = stateOf(ledger.application);
-    const expanded = expandTopicRoots(state, this.#topicRoots(topicId));
-    const taskBots = topicTaskBots(ledger, state, expanded);
-    const approvalsByTask = new Map<string, TaskApprovalSnapshot>();
-    const snapshots = await Promise.all([...taskBots.keys()].map(async id => [id, await this.#server.tasks.approvals(id)] as const));
-    for (const [id, snapshot] of snapshots) if (snapshot !== undefined) approvalsByTask.set(id, snapshot);
-    const decisions = topicDecisions({ ledger, state, rootsByBot: expanded, approvalsByTask });
+    const decisions = this.#store.topicDecisions(topicId);
     return {
       topic: { ...summary, groupId: group.id, groupName: group.name },
       items, workers, decisions, lastSeenAt, mainBotId,
@@ -639,7 +629,6 @@ export class TopicService {
         questions: all.questions.filter(id => ofTopic(state.questions[id]!.turnId)),
         cards: all.cards.filter(id => ofTopic(state.cards[id]!.turnId)),
         actions: all.actions.filter(id => ofTopic(state.cards[id]!.turnId)),
-        delegations: all.delegations.filter(id => ofTopic(state.delegations[id]!.fromTurnId)),
         ...(all.running !== undefined && ofTopic(all.running) ? { running: all.running } : {}),
         ahead: hasQueued ? all.ahead : [],
         ...(toolApproval === undefined ? {} : { toolApproval }),

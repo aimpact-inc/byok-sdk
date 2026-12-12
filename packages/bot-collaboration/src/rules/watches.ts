@@ -2,8 +2,7 @@ import { BOT_WATCH_MAX, checkWatchConfig, checkWatchPushFanout, projectWatchUsag
   type WatchCatalog, type WatchCondition, type WatchConfig, type WatchDryRunResult, type WatchHealth, type WatchInboxHit, type WatchPullConfig,
   type WatchRunStatus, type WatchSourceDescriptor, type WatchUsageProjection } from '@byok-sdk/protocol/watch';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { addTurn, json, type Card, type Json, type Rejection, type Turn, type TurnsState } from './turn.js';
-import type { Publish } from './delegation.js';
+import { addTurn, json, type Card, type Json, type Publish, type Rejection, type Turn, type TurnsState } from './turn.js';
 import { addThread, threadTitle, type ThreadsState } from './threads.js';
 import type { ConfirmableSpec } from './schema.js';
 import { applyStandingRule, type MatchStandingRule } from './standing-rules.js';
@@ -471,7 +470,7 @@ export function materializeWatchTurns(state: WatchStateRows, facts: WatchHitFact
     if (state.threads[watch.threadId]?.state !== 'open') { for (const hit of sorted) delete watches.hits[hit.id]; continue; }
     const id = hash(['watch', watchId, sorted[0]!.id]);
     for (const hit of sorted) hit.turnId = id;
-    addTurn(state, { id, root: id, source: 'watch', request: watchRequest(watch, source, sorted), botId: watch.botId, threadId: watch.threadId, hop: 0,
+    addTurn(state, { id, root: id, source: 'watch', request: watchRequest(watch, source, sorted), botId: watch.botId, threadId: watch.threadId,
       authority: 'bot' });
   }
 }

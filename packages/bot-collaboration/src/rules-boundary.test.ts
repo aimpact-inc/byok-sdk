@@ -55,5 +55,5 @@ it('#884: the K4 entry of the rules loads only node:crypto', () => {
 
 it('holds the #739 D1 pure modules under the boundary', () => {
   const files = new Set(readdirSync(RULES));
-  for (const name of ['turn', 'team', 'history', 'delegation', 'schema', 'context', 'outcome', 'message', 'commit', 'commands']) expect(files.has(`${name}.ts`), name).toBe(true);
+  for (const name of ['turn', 'team', 'history', 'budget', 'cancel', 'schema', 'context', 'outcome', 'message', 'commit', 'commands']) expect(files.has(`${name}.ts`), name).toBe(true);
 });

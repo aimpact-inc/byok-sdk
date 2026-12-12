@@ -46,9 +46,9 @@ async function setup(rest: Partial<BotOptions> = {}): Promise<BotCollaboration> 
   return bot;
 }
 const device = () => fixture!.deviceId;
-/** A Turn that a path the freeze does not refuse adds, such as a Bot outcome that delegates. */
+/** A Turn that a path the freeze does not refuse adds, such as a Bot outcome that continues its thread. */
 const seedTurn = (id: string, botId = 'main') => fixture!.ledger.transaction(s => {
-  addTurn(stateOf(s.application), { id, root: id, source: 'user', request: 'work', botId, threadId: mainThreadId(botId), hop: 0, authority: 'owner' });
+  addTurn(stateOf(s.application), { id, root: id, source: 'user', request: 'work', botId, threadId: mainThreadId(botId), authority: 'owner' });
 });
 const hostInput = (key: string, deviceId: string): IntentInput => ({ key, source: 'user', execution: template(deviceId, 'research'), waitUntil: now() + 600_000 });
 const stored = () => JSON.stringify(fixture!.ledger.snapshot());
@@ -271,15 +271,17 @@ it('keeps refusing and holding after a restart while frozen, and the new Host ca
   expect(bot.core.intent('t1')).toBeDefined();
 });
 
-it('holds the delegation Turn that a Bot outcome adds for a Bot on the frozen device', async () => {
+it('holds the continuation Turn that a Bot outcome adds on the frozen device', async () => {
   await setup();
-  await bot!.freezeForSwitch(OTHER, 0);
-  const root = await bot!.input('ask-b', 'Ask B', { threadId: bot!.mainThreadId() });
-  await finish(root, { delegate: [{ to: 'b', title: 'Task', request: 'Check the totals' }] });
-  const chain = Object.values(bot!.snapshot().turns).find(turn => turn.botId === 'b')!;
-  expect(chain).toMatchObject({ source: 'bot_request', held: 'device_switching', status: 'queued' });
-  expect(bot!.core.intent(chain.id)).toBeUndefined();
-  expect((await bot!.drainForSwitch(OTHER)).turns).toEqual([chain.id]);
+  const work = await bot!.openThread('main', { requestId: 'work', title: 'Work' });
+  const root = await bot!.input('work-1', 'Start work', { threadId: work });
+  await running(root);
+  await bot!.freezeForSwitch(device(), 0);
+  await finish(root, { continue_thread: { request: 'Check the totals' } });
+  const cont = Object.values(bot!.snapshot().turns).find(turn => turn.source === 'continuation')!;
+  expect(cont).toMatchObject({ source: 'continuation', held: 'device_switching', status: 'queued' });
+  expect(bot!.core.intent(cont.id)).toBeUndefined();
+  expect((await bot!.drainForSwitch(device())).turns).toEqual([cont.id]);
 });
 
 it('lists an open input batch so the commit waits, and holds its Turn when it seals during the freeze', async () => {

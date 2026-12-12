@@ -1,7 +1,7 @@
 import { concludeOccurrence, enqueue, project, promoteOccurrence, taskId as taskIdOf, type ApplicationRows, type ExecutionTemplate, type HostLedger, type Intent, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
 import { intentFor, stateOf, type CollaborationState, type Turn, type TurnFailure } from './model.js';
 import { admitLedgerWouldDo } from './ledger-compatibility.js';
-import { intentFacts } from './delegation.js';
+import { intentRows } from './intents.js';
 import { turnIntentRetired } from './compaction.js';
 import { concludeRoutineTurn, routineOccurrence, type BotRoutine } from './routines.js';
 import { dreamHolds, dreamIntentIds } from './dream.js';
@@ -67,8 +67,8 @@ export function retainInLedger(ledger: HostLedger, input: RetentionInput, limits
   }, rows));
 }
 /**
- * The intents that user input goes ahead of (#1229): a Bot Turn whose source is a routine occurrence or another Bot's
- * request, and a dream (#1475). A self continuation, an answer result or a Bot reply keeps its FIFO position.
+ * The intents that user input goes ahead of (#1229): a Bot Turn whose source is autonomous (`isAutonomous`)
+ * and a dream (#1475). A self continuation or an answer result keeps its FIFO position.
  */
 function prioritiseUser(s: LedgerState, state: ReturnType<typeof stateOf>, user: Intent): void {
   // K4 keys an intent by the hash of its key, so the priority rule compares intent ids.
@@ -111,7 +111,7 @@ export function syncTurnInLedger(ledger: HostLedger, s: LedgerState, rows: Appli
     return true;
   }
   const facts: SyncFacts = {
-    intent: intentFacts(s).intent,
+    intent: intentRows(s).intent,
     declineCode: () => terminal?.type === 'task.decline' ? terminal.payload.code : undefined,
     executionStarted: id => { const row = intentFor(s, id); return !!row && !!s.executions[row.taskId]?.started; },
     executionStartedAt: id => { const row = intentFor(s, id); return row ? executionStartedAt(s.executions[row.taskId]?.attempt) : undefined; },
@@ -142,7 +142,7 @@ export function syncTurnInLedger(ledger: HostLedger, s: LedgerState, rows: Appli
         const intent = enqueue(s, ledger.tenant, input.execution.payload.homeAccess === 'memory-reader'
           ? { ...input, retry: { maxAttempts: 1, delaysMs: [], retryFailures: false } }
           : input);
-        // #1229 item 1: a user-source intent goes ahead of the queued, never-submitted routine and bot_request intents
+        // #1229 item 1: a user-source intent goes ahead of queued, never-submitted autonomous intents
         // of the same Agent FIFO. Submitted work keeps its order and its taskId generation; the order lives in the ledger.
         if (step.input.source === 'user') prioritiseUser(s, stateOf(s.application), intent);
         return true;

@@ -34,13 +34,24 @@ export interface PendingApprovals {
   readonly byTask: ReadonlyMap<string, readonly InlineApproval[]>;
 }
 
+/** One resolved tool approval reported by the activity domain to the k8 domain for `topic_decisions`. */
+export interface ResolvedToolApproval {
+  readonly taskId: string;
+  readonly approvalId: string;
+  readonly kind: 'approve' | 'decline';
+  readonly question: string;
+  readonly at: number;
+}
+
 const NO_APPROVALS: PendingApprovals = { byBot: new Map(), byTask: new Map() };
 
 export class TaskLinks {
   #owners: () => ReadonlyMap<string, TaskOwner> = () => new Map();
   #approvals: () => Promise<PendingApprovals> = async () => NO_APPROVALS;
+  #approvalResolved: (decision: ResolvedToolApproval) => void = () => {};
   #ownersBound = false;
   #approvalsBound = false;
+  #approvalResolvedBound = false;
 
   /** The k8 domain: the owner of every task K8's ledger holds, by task id. */
   bindOwners(owners: () => ReadonlyMap<string, TaskOwner>): void {
@@ -56,11 +67,22 @@ export class TaskLinks {
     this.#approvals = approvals;
   }
 
+  /** The k8 domain: records resolved tool approvals that belong to a topic. */
+  bindApprovalResolved(handler: (decision: ResolvedToolApproval) => void): void {
+    if (this.#approvalResolvedBound) throw new Error('Task approval decision handler is already bound');
+    this.#approvalResolvedBound = true;
+    this.#approvalResolved = handler;
+  }
+
   owners(): ReadonlyMap<string, TaskOwner> {
     return this.#owners();
   }
 
   approvals(): Promise<PendingApprovals> {
     return this.#approvals();
+  }
+
+  noteApprovalResolved(decision: ResolvedToolApproval): void {
+    this.#approvalResolved(decision);
   }
 }

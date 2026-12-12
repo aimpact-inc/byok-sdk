@@ -30,8 +30,8 @@ function ownerState(withPeer = false): { state: CollaborationState; turn: Return
       revision: '1', readyRevision: '1', execution: template('device', 'helper') }; addMainThread(state, 'helper', 0);
   }
   state.threads.work = { id: 'work', botId: 'main', title: 'Work', origin: 'owner', state: 'open', createdAt: 1, lastTurnOrdinal: 0 };
-  const turn = addTurn(state, { id: 't1', root: 't1', source: 'user', request: 'Work', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
-  const exec = addTurn(state, { id: 'exec', root: 'exec', source: 'user', request: 'Run', botId: 'main', threadId: 'work', hop: 0, authority: 'owner' });
+  const turn = addTurn(state, { id: 't1', root: 't1', source: 'user', request: 'Work', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
+  const exec = addTurn(state, { id: 'exec', root: 'exec', source: 'user', request: 'Run', botId: 'main', threadId: 'work', authority: 'owner' });
   return { state, turn, exec };
 }
 const DRAFT: Schema = { type: 'object', additionalProperties: false, required: ['symbol'], properties: { symbol: { type: 'string', minLength: 1, maxLength: 12 } } };
@@ -44,20 +44,20 @@ it('keeps the default schema byte for byte without an offer or with an empty one
 
 it('offers only the allowed actions of each Turn kind, and the frozen schema refuses the others', () => {
   const { state, turn, exec } = ownerState(true);
-  const offer = outcomeOffer({ actions: { turn: ['delegate'], main: ['team_note'] } });
+  const offer = outcomeOffer({ actions: { turn: ['continue_thread', 'ask_user'], main: ['team_note'] } });
   const owner = outcomeSchema('main', state, turn, ['default'], [], offer);
   // A threaded Turn always has status_note (ADR-057 D6); it is not an action, so the offer does not narrow it.
-  expect(keys(owner)).toEqual(['delegate', 'status_note', 'team_note']);
+  // Coordinator main Turn omits continue_thread.
+  expect(keys(owner)).toEqual(['ask_user', 'status_note', 'team_note']);
   // A Bot Turn without owner authority gets only the `turn` list.
-  expect(keys(outcomeSchema('main', state, { ...turn, authority: 'bot' }, ['default'], [], offer))).toEqual(['delegate', 'status_note']);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: owner }, { delegate: [{ to: 'helper', title: 'Task', request: 'Look' }] }).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: owner }, { delegate: [{ to: 'main', title: 'Task', request: 'Look' }] }).ok).toBe(false);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: owner }, { ask_user: { question: 'Why?', answerKind: 'text' } }).ok).toBe(false);
-  // An executor thread Turn narrows `delegate` to self-continuation and omits Main Bot team actions.
+  expect(keys(outcomeSchema('main', state, { ...turn, authority: 'bot' }, ['default'], [], offer))).toEqual(['ask_user', 'status_note']);
+  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: owner }, { ask_user: { question: 'Why?', answerKind: 'text' } }).ok).toBe(true);
+  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: owner }, { continue_thread: { request: 'Loop' } }).ok).toBe(false);
+  // An executor thread Turn offers continue_thread and omits Main Bot team actions.
   const executor = outcomeSchema('main', state, exec, ['default'], [], offer);
-  expect(keys(executor)).toEqual(['delegate', 'status_note']);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: executor }, { delegate: [{ to: 'main', title: 'Task', request: 'Continue' }] }).ok).toBe(true);
-  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: executor }, { delegate: [{ to: 'helper', title: 'Task', request: 'Cross' }] }).ok).toBe(false);
+  expect(keys(executor)).toEqual(['continue_thread', 'ask_user', 'status_note']);
+  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: executor }, { continue_thread: { request: 'Continue' } }).ok).toBe(true);
+  expect(protocol.validateResultOutcome({ contract: protocol.BOT_TURN_OUTCOME_CONTRACT, schema: executor }, { team_note: { text: 'No' } }).ok).toBe(false);
   // An empty list removes every action of that kind.
   expect(keys(outcomeSchema('main', state, turn, ['default'], [], outcomeOffer({ actions: { turn: [], main: [] } })))).toEqual(['status_note']);
 });
@@ -209,16 +209,16 @@ function open(outcome?: OutcomeOffer, draftChoices?: (botId: string) => DraftCho
 it('freezes the offer of BotOptions.outcome, and a new offer changes only Turns frozen after it', async () => {
   expect(() => open({ timeZones: ['Mars/Olympus'] })).toThrow('Invalid time zone Mars/Olympus');
   expect(() => open({ confirmable: [{ action: 'a', draft: { type: 'object' }, runDeadlineMs: 60_000 }] })).toThrow(protocol.BotTurnOutcomeSchemaError);
-  bot = open({ actions: { turn: ['delegate', 'ask_user'], main: [] } });
+  bot = open({ actions: { turn: ['continue_thread', 'ask_user'], main: [] } });
   const work = await bot.openThread('main', { requestId: 'work', title: 'Work' });
   const first = await bot.input('k1', 'Hello', { threadId: work });
-  expect(keys(bot.snapshot().schemas[first]!)).toEqual(['delegate', 'ask_user', 'status_note']);
+  expect(keys(bot.snapshot().schemas[first]!)).toEqual(['continue_thread', 'ask_user', 'status_note']);
   await bot.close(); bot = undefined;
-  bot = open({ actions: { turn: ['delegate'], main: [] } });
+  bot = open({ actions: { turn: ['continue_thread'], main: [] } });
   const secondThread = await bot.openThread('main', { requestId: 'second', title: 'Second thread' });
   const second = await bot.input('k2', 'Hello again', { threadId: secondThread });
   expect({ first: keys(bot.snapshot().schemas[first]!), second: keys(bot.snapshot().schemas[second]!) })
-    .toEqual({ first: ['delegate', 'ask_user', 'status_note'], second: ['delegate', 'status_note'] });
+    .toEqual({ first: ['continue_thread', 'ask_user', 'status_note'], second: ['continue_thread', 'status_note'] });
 });
 
 const BROWSER: OutcomeOffer['confirmable'] = [{ action: 'browser_run', runDeadlineMs: 60_000, draft: { type: 'object', additionalProperties: false,
@@ -242,7 +242,7 @@ it('setOffer replaces the offer for Turns frozen after it, and refuses an offer 
   const schemas = bot.snapshot().schemas;
   expect([first, second, third].map(id => actionsOf(schemas[id]!))).toEqual([['browser_run'], ['browser_run'], ['browser_run', 'send_message']]);
   expect(keys(schemas[third]!)).toEqual(['confirmable_action', 'status_note']);
-  expect(keys(schemas[first]!)).toContain('delegate');
+  expect(keys(schemas[first]!)).toContain('continue_thread');
 });
 
 it('draftChoices narrows the draft enums of each Turn as it freezes, per Bot, with the values of that moment', async () => {

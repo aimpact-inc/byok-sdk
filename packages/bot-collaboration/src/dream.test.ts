@@ -7,7 +7,7 @@ import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { botLedgerOptions } from './compaction';
 import { DEFAULT_DREAM_MAX_DURATION_MS, DREAM_WAIT_MS, dreamPolicy, reconcileDreamRoutines, syncDreams } from './dream';
-import { DEFAULT_INSTRUCTION_MAX_BYTES } from './delegation';
+import { DEFAULT_INSTRUCTION_MAX_BYTES } from './rules/context';
 import { BotCollaboration, type BotOptions } from './host';
 import { stateOf } from './model';
 import { BOT_DREAM, botRoutines, routineCalendar } from './routines';
@@ -306,7 +306,7 @@ it('queues behind user Turns, and a newer slot supersedes a queued dream', async
 
 it('reads an external history with the dream key, fits the instruction limit, and skips a day whose read fails', async () => {
   const reads: string[] = [];
-  const row = { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user' as const, request: `Injected fact ${'x'.repeat(100_000)}`, hop: 0, status: 'succeeded' as const, outcomeSummary: [] };
+  const row = { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user' as const, request: `Injected fact ${'x'.repeat(100_000)}`, status: 'succeeded' as const, outcomeSummary: [] };
   let fail = false;
   await open({ history: async ({ turnId }) => {
     if (!turnId.startsWith('occurrence:')) return [];

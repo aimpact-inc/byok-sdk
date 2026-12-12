@@ -3,7 +3,7 @@ import { hash, canonical, type ExecutionTemplate } from '@byok-sdk/server/execut
 import { json, type CollaborationState } from './model.js';
 import type { BotProfile, HomeOperation, TeamState } from './team-model.js';
 import type { BotExecutionTemplate } from './providers.js';
-import type { Publish } from './rules/delegation.js';
+import type { Publish } from './rules/turn.js';
 
 import { DEFAULT_AUTONOMY } from './rules/autonomy.js';
 import { addMainThread } from './rules/threads.js';
@@ -180,8 +180,7 @@ export function applyModels(state: CollaborationState, models: Readonly<Record<s
 }
 /**
  * Host persona mode (#879). The revision never goes back, and a profile change needs a newer revision. A newer revision
- * keeps `readyRevision` at the last revision that the Host reported ready: the Bot stays a delegate target, and its
- * Turns wait for `persona_ready` of the new revision.
+ * keeps `readyRevision` at the last revision that the Host reported ready: its Turns wait for `persona_ready` of the new revision.
  */
 function writeHostProfile(state: CollaborationState, bot: BotProfile | undefined, row: TeamSnapshotBot, models: Record<string, ExecutionTemplate>,
   now: number): void {

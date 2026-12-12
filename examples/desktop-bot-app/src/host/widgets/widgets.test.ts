@@ -11,7 +11,6 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIN_UI_LIMITS } from '@aimpact-inc/fin-ui-spec';
 import { BotCollaboration } from '@byok-sdk/bot-collaboration';
-import { stateOf } from '@byok-sdk/bot-collaboration/host-kit';
 import * as sdkClient from '@byok-sdk/client';
 import * as runtimeAdapters from '@byok-sdk/client/adapters';
 import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
@@ -334,26 +333,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
       return outcome;
     };
     expect(await render(await first.mint(), progress(1))).toMatchObject({ ok: true });
-
-    // A delegated Turn: K8 records the delegation's cancel first. The test puts the ledger back before any drain.
-    const write = store.writeWidget.bind(store);
-    for (const cancel of [undefined, { requestedAt: 1, targetTurnId: first.turnId, delivered: false }]) {
-      vi.spyOn(store, 'writeWidget').mockImplementationOnce((args, caller) => {
-        const delegate = (delegated: boolean) => ledger.transaction(state => {
-          const k8 = stateOf(state.application);
-          if (delegated) {
-            k8.turns[first.turnId]!.delegationId = 'd1';
-            k8.delegations.d1 = { id: 'd1', ...(cancel ? { cancel } : {}) } as never;
-          } else {
-            delete k8.turns[first.turnId]!.delegationId;
-            delete k8.delegations.d1;
-          }
-        });
-        delegate(true);
-        try { return write(args, caller); } finally { delegate(false); }
-      });
-      expect(await render(await first.mint(), progress(2))).toMatchObject(cancel ? inactive : { ok: true, value: { id: 'w2' } });
-    }
+    expect(await render(await first.mint(), progress(2))).toMatchObject({ ok: true, value: { id: 'w2' } });
 
     // Both updates see rev 99, but only one writes rev 100.
     const caller = conversation.widgetCaller(first.taskId, first.agentRef);

@@ -59,20 +59,7 @@ const ROUTINE_THREAD: ThreadSummary = {
   approvals: [],
   at: 20,
 };
-const DELEGATION_THREAD: ThreadSummary = {
-  id: "del:a:d1",
-  botId: "bot-a",
-  origin: "delegation",
-  title: "Review 10-K",
-  state: "open",
-  status: "working",
-  from: "bot-b",
-  approvals: [],
-  at: 40,
-};
-
 const GROUPS: readonly ThreadGroup[] = [
-  { status: "working", threads: [DELEGATION_THREAD], total: 1 },
   { status: "waiting", threads: [WATCH_THREAD, ROUTINE_THREAD], total: 2 },
   { status: "idle", threads: [MAIN_THREAD], total: 1 },
 ];
@@ -117,7 +104,7 @@ function boardView(params: { botId: string | null; threadId: string | null }): B
     deviceName: "Studio Mac",
   };
   if (params.botId === null) return base;
-  const threads = [MAIN_THREAD, WATCH_THREAD, ROUTINE_THREAD, DELEGATION_THREAD];
+  const threads = [MAIN_THREAD, WATCH_THREAD, ROUTINE_THREAD];
   const current = threads.find((t) => t.id === (params.threadId ?? MAIN_THREAD.id)) ?? MAIN_THREAD;
   return {
     ...base,
@@ -177,7 +164,6 @@ describe("Profile › Workspace contract projection & view (#2707)", () => {
     expect(model.inputs).toEqual({
       watches: [{ threadId: "watch:a:nvda", title: "NVDA price alert", origin: "watch", status: "waiting" }],
       routines: [{ threadId: "routine:a:daily", title: "Morning digest", origin: "routine", status: "waiting" }],
-      delegations: [{ threadId: "del:a:d1", title: "Review 10-K", origin: "delegation", status: "working", from: "bot-b" }],
     });
     expect(model.capabilities.resourcesSupported).toBe(true);
     expect(model.capabilities.resources).toEqual([
@@ -198,7 +184,7 @@ describe("Profile › Workspace contract projection & view (#2707)", () => {
     // Null / unmocked responses degrade safely without throwing.
     const empty = buildWorkspaceContract({ bot: BOT_B, threadGroups: null, resourcesView: null, connectorsView: null, library: null });
     expect(empty).toEqual({
-      inputs: { watches: [], routines: [], delegations: [] },
+      inputs: { watches: [], routines: [] },
       capabilities: { resourcesSupported: null, resources: [], confirmableActions: [] },
       outputs: { artifacts: 0, reports: 0, widgets: 0 },
     });
@@ -238,11 +224,9 @@ describe("Profile › Workspace contract projection & view (#2707)", () => {
     expect(capabilitiesBox.y).toBeLessThan(outputsBox.y);
     expect(outputsBox.y).toBeLessThanOrEqual(libraryBox.y);
 
-    // Inputs show watches, routines, and delegations with sender Bot name.
+    // Inputs show watches and routines.
     expect(app.shows("id:workspace-contract-input-watch:a:nvda >> text:NVDA price alert")).toBe(true);
     expect(app.shows("id:workspace-contract-input-routine:a:daily >> text:Morning digest")).toBe(true);
-    expect(app.shows("id:workspace-contract-input-del:a:d1 >> text:Review 10-K")).toBe(true);
-    expect(app.shows("id:workspace-contract-input-del:a:d1 >> text:From Coordinator")).toBe(true);
 
     // Capabilities show resources (with unavailable warning) and read-only confirmable action badges.
     expect(app.shows("id:workspace-contract-resource-r-folder >> text:Filings")).toBe(true);

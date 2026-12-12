@@ -1,6 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { openTeam, type TestTeam } from './__tests__/team.test-support';
-import { crossBot } from './__tests__/cross-bot.test-support';
+import { openTeam, teamHelper, type TestTeam } from './__tests__/team.test-support';
 import type { CardStart } from './commit';
 import type { Card } from './model';
 import { DEFAULT_CONFIRMABLE } from './schema';
@@ -9,7 +8,7 @@ import { PROPOSE_RULE_ACTION, PROPOSE_RULE_RUN_DEADLINE_MS } from './rules/stand
 // ADR-058 D4 acceptance: a long external effect does not hold the Host pass.
 let fixture: TestTeam;
 afterEach(async () => { await fixture?.close(); });
-const t = crossBot(() => fixture);
+const t = teamHelper(() => fixture);
 const BROWSER_RUN = { action: 'browser_run', runDeadlineMs: 15 * 60_000, draft: {
   type: 'object', additionalProperties: false, required: ['url'], properties: { url: { type: 'string', minLength: 1, maxLength: 200 } },
 } } as const;

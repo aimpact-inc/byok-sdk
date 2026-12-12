@@ -104,16 +104,15 @@ it('creates the first-run Bot as Captain (mainBot: true, Coordinator persona) in
   expect(bot.snapshot().team.bots.main!.persona).toContain('coordinator');
 });
 
-it('runs submit_result -> self delegation -> confirmation -> connector -> action_result through the real SDK and daemon', async () => {
+it('runs submit_result -> continue_thread -> confirmation -> connector -> action_result through the real SDK and daemon', async () => {
   const run = vi.fn((card: CardStart) => ({ ok: true, externalId: card.id }));
   const connector = settlingConnector(() => bot, run);
   const options = await setup({ connector });
   const threadId = await workThread();
   const root = await bot.input('long-task', 'Prepare a message', { threadId });
-  await finish(root, { delegate: [{ to: 'main', title: 'Task', request: 'Prepare the final draft' }] });
+  await finish(root, { continue_thread: { request: 'Prepare the final draft' } });
   const child = Object.values(bot.snapshot().turns).find(t => t.source === 'continuation')!;
   expect(bot.snapshot().budgets[root]).toMatchObject({ continuation: 1, thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 1 } });
-  expect(child.hop).toBe(0);
   await finish(child.id, { confirmable_action: [{ action: 'send_message', summary: 'Send draft', draft: { text: 'Hello' } }] });
   const card = Object.values(bot.snapshot().cards)[0]!;
   expect(card.state).toBe('pending');
@@ -188,12 +187,12 @@ it('caps self continuations at four and includes policy rejection in the next fr
   const root = await bot.input('budget', 'Work', { threadId });
   let id = root;
   for (let i = 0; i < 5; i++) {
-    await finish(id, { delegate: [{ to: 'main', title: 'Task', request: `step ${i}` }] });
+    await finish(id, { continue_thread: { request: `step ${i}` } });
     if (i < 4) id = Object.values(bot.snapshot().turns).filter(t => t.source === 'continuation').at(-1)!.id;
   }
   expect(bot.snapshot().budgets[root]).toMatchObject({ continuation: 4, thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 4 } });
   expect(Object.values(bot.snapshot().turns)).toHaveLength(5);
-  expect(contextPack(bot.snapshot()).rejectedActions).toContainEqual(expect.objectContaining({ action: 'delegate', reason: 'Continuation budget is 4' }));
+  expect(contextPack(bot.snapshot()).rejectedActions).toContainEqual(expect.objectContaining({ action: 'continue_thread', reason: 'Continuation budget is 4' }));
   const next = await bot.input('next', 'What happened?', { threadId });
   const offer = await fixture.server.tasks.offer(bot.core.intent(next)!.taskId);
   if (!offer || !('instruction' in offer.payload)) throw new Error('Expected an instruction offer');
@@ -206,7 +205,7 @@ it('reports a failed continuation and a failed confirmed connector result', asyn
   await setup({ connector: { start: () => { throw new Error('provider refused'); } } });
   const threadId = await workThread();
   const root = await bot.input('failure', 'Work', { threadId });
-  await finish(root, { delegate: [{ to: 'main', title: 'Task', request: 'continue' }], confirmable_action: [{ action: 'send_message', summary: 'send', draft: { text: 'x' } }] });
+  await finish(root, { continue_thread: { request: 'continue' }, confirmable_action: [{ action: 'send_message', summary: 'send', draft: { text: 'x' } }] });
   const child = Object.values(bot.snapshot().turns).find(t => t.source === 'continuation')!;
   (await running(child.id)).fail();
   await vi.waitFor(async () => { await bot.drain(); expect(bot.snapshot().turns[child.id]?.status).toBe('failed'); }, { timeout: 5000 });
@@ -278,11 +277,11 @@ it('settles old work before switching pending version, including pause and resum
   expect(Object.values(bot.snapshot().turns).filter(t => t.source === 'routine')).toHaveLength(1);
 });
 
-it('puts a refused action in ContextPack and still applies a valid self delegation', async () => {
+it('puts a refused action in ContextPack and still applies a valid continue_thread', async () => {
   await setup({ connector: { ...settlingConnector(() => bot), validateDraft: () => 'Draft policy refused' } });
   const threadId = await workThread();
   const root = await bot.input('full-notes', 'Send a draft', { threadId });
-  await finish(root, { confirmable_action: [{ action: 'send_message', summary: 'Send', draft: { text: 'One more' } }], delegate: [{ to: 'main', title: 'Task', request: 'Explain the refusal' }] });
+  await finish(root, { confirmable_action: [{ action: 'send_message', summary: 'Send', draft: { text: 'One more' } }], continue_thread: { request: 'Explain the refusal' } });
   expect(Object.values(bot.snapshot().cards)).toHaveLength(0);
   expect(bot.snapshot().rejected).toContainEqual(expect.objectContaining({ action: 'confirmable_action', reason: 'Draft policy refused' }));
   const child = Object.values(bot.snapshot().turns).find(t => t.source === 'continuation')!;
@@ -364,7 +363,7 @@ it('#2244: a K4 event settlement advances the Turn and freezes its successor wit
   await setup();
   const threadId = await workThread();
   const root = await bot.input('self-success', 'Work', { threadId });
-  (await running(root)).finish({ delegate: [{ to: 'main', title: 'Task', request: 'Continue' }] });
+  (await running(root)).finish({ continue_thread: { request: 'Continue' } });
   await observed(root, { status: 'succeeded' });
   expect(Object.values(fixture.ledger.snapshot().outbox)).toContainEqual(expect.objectContaining({ id: `bot-turn:${root}` }));
   const child = Object.values(bot.snapshot().turns).find(t => t.source === 'continuation')!;
@@ -402,7 +401,7 @@ it('drains immediate real SDK terminals to a fixed point without stranding a con
   await setup({}, server => ({ ...server, executions: { submit: async input => {
     const result = await server.executions.submit(input);
     await vi.waitFor(() => expect(fixture.adapter.sessions.has(input.taskId)).toBe(true), { timeout: 5000 });
-    fixture.adapter.sessions.get(input.taskId)!.finish({ delegate: [{ to: 'main', title: 'Task', request: 'Continue this bounded chain' }] });
+    fixture.adapter.sessions.get(input.taskId)!.finish({ continue_thread: { request: 'Continue this bounded chain' } });
     await vi.waitFor(async () => expect(await server.tasks.deviceTerminal(input.taskId)).toBeDefined(), { timeout: 5000 });
     return result;
   } } }));
@@ -412,7 +411,7 @@ it('drains immediate real SDK terminals to a fixed point without stranding a con
   expect(Object.values(bot.snapshot().turns).every(turn => turn.status === 'succeeded')).toBe(true);
   expect(bot.snapshot().budgets[root]).toMatchObject({ continuation: 4, thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 4 } });
   expect(fixture.adapter.starts).toHaveLength(5);
-  expect(bot.snapshot().rejected).toContainEqual(expect.objectContaining({ action: 'delegate', reason: 'Continuation budget is 4' }));
+  expect(bot.snapshot().rejected).toContainEqual(expect.objectContaining({ action: 'continue_thread', reason: 'Continuation budget is 4' }));
 });
 
 
@@ -432,7 +431,7 @@ it('gives a user answer a new stable continuation budget', async () => {
   const answer = Object.values(bot.snapshot().turns).find(t => t.source === 'answer')!;
   expect(answer.root).toBe(answer.id);
   expect(bot.core.intent(answer.id)?.source).toBe('user');
-  await finish(answer.id, { delegate: [{ to: 'main', title: 'Task', request: 'Continue after the answer' }] });
+  await finish(answer.id, { continue_thread: { request: 'Continue after the answer' } });
   expect(bot.snapshot().budgets[root]!.continuation).toBe(4);
   expect(bot.snapshot().budgets[answer.id]!.continuation).toBe(1);
   expect(Object.values(bot.snapshot().turns).filter(t => t.source === 'answer')).toHaveLength(1);
@@ -484,7 +483,7 @@ it('delivers rejected feedback to the Bot once while preserving the first frozen
   await setup({ connector: { ...settlingConnector(() => bot), validateDraft: () => 'Draft policy refused' } });
   const threadId = await workThread();
   const root = await bot.input('feedback-root', 'Send a draft', { threadId });
-  await finish(root, { confirmable_action: [{ action: 'send_message', summary: 'Send', draft: { text: 'One more' } }], delegate: [{ to: 'main', title: 'Task', request: 'Explain the refusal' }] });
+  await finish(root, { confirmable_action: [{ action: 'send_message', summary: 'Send', draft: { text: 'One more' } }], continue_thread: { request: 'Explain the refusal' } });
   const child = Object.values(bot.snapshot().turns).find(t => t.source === 'continuation')!;
   const task = bot.core.intent(child.id)!.taskId;
   const frozen = structuredClone(fixture.ledger.snapshot().executions[task]!.input);
@@ -493,7 +492,7 @@ it('delivers rejected feedback to the Bot once while preserving the first frozen
   expect(bot.snapshot().rejected[0]!.consumedBy).toBe(child.id);
   await finish(child.id);
   await vi.waitFor(() => expect(fixture.daemon.status().activeTaskCount).toBe(0), { timeout: 5000 });
-  fixture.ledger.transaction(s => { stateOf(s.application).rejected.push({ botId: 'main', threadId, taskId: 'new-policy', action: 'delegate', reason: 'new-feedback' }); });
+  fixture.ledger.transaction(s => { stateOf(s.application).rejected.push({ botId: 'main', threadId, taskId: 'new-policy', action: 'continue_thread', reason: 'new-feedback' }); });
   const next = await bot.input('feedback-next', 'What changed?', { threadId });
   const input = fixture.ledger.snapshot().executions[bot.core.intent(next)!.taskId]!.input;
   const nextContext = JSON.parse(String(input.payload.instruction).split('\n\nContextPack:\n')[1]!);
@@ -513,7 +512,7 @@ it('recovers one self continuation from a durable pre-submit failure with the sa
   const threadId = await workThread();
   const root = await bot.input('pre-submit-parent', 'Continue this work', { threadId });
   failBeforeSubmit = true;
-  await finish(root, { delegate: [{ to: 'main', title: 'Task', request: 'Recover this continuation' }] });
+  await finish(root, { continue_thread: { request: 'Recover this continuation' } });
   const child = Object.values(bot.snapshot().turns).find(turn => turn.source === 'continuation')!;
   const intent = bot.core.intent(child.id)!;
   const frozen = structuredClone(fixture.ledger.snapshot().executions[intent.taskId]!.input);

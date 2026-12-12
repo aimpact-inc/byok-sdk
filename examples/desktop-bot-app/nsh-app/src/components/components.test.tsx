@@ -134,22 +134,20 @@ describe("app components on the kit", () => {
       mainThreadId: mainId("r"),
     };
     const THREAD_W: ThreadSummary = {
-      id: "delegation:dw",
+      id: "thread:dw",
       botId: "w",
-      origin: "delegation",
+      origin: "bot",
       title: "Draft memo",
-      from: "c",
       state: "open",
       status: "working",
       approvals: [],
       at: 3,
     };
     const THREAD_C: ThreadSummary = {
-      id: "delegation:dc",
+      id: "thread:dc",
       botId: "c",
-      origin: "delegation",
+      origin: "bot",
       title: "Review checklist",
-      from: "w",
       state: "open",
       status: "working",
       approvals: [],
@@ -245,7 +243,7 @@ describe("app components on the kit", () => {
       },
     });
 
-    /** Checks all 5 Bot surfaces: sidebar, board thread rows, delegation thread cards, Inspector Library, group topic replies. */
+    /** Checks all 5 Bot surfaces: sidebar, board thread rows, opened thread cards, Inspector Library, group topic replies. */
     async function assertSurfaces(
       app: App,
       options: { writerInitials: string; writerHasImage: boolean },

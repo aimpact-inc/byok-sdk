@@ -14,13 +14,15 @@ import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { agentHomesDir } from '../../recovery/stores.ts';
 import { desktopStubDescriptor, DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import { createBotConnector, createBotDraftChoices } from '../conversation/create-bot.ts';
+import { CREATE_BOT_ACTION } from '../conversation/create-bot-guidance.ts';
 import { ConversationService } from '../conversation/service.ts';
 import { Conversation } from '../k8/conversation.ts';
 import { HostStore } from '../store/store.ts';
 import type { PendingApprovals } from '../task-links.ts';
-import { CONFLICT_CHECK_MS, ConflictChecker, filesFromTimeline } from './conflict-check.ts';
+import { CONFLICT_CHECK_MS, ConflictChecker } from './conflict-check.ts';
 import { TopicService } from './service.ts';
 import { pickVerifier } from './synthesis.ts';
+import { filesFromToolInput, lateTaskFileSink, observeAdapterFiles } from './touched-files.ts';
 import { groupProfile } from './view.ts';
 
 const productId = 'desktop-bbs-synthesis-test';
@@ -66,7 +68,7 @@ afterEach(async () => {
   activeFixture = undefined;
 });
 
-async function openFixture(options?: { readonly models?: readonly string[] }): Promise<Fixture> {
+async function openFixture(options?: { readonly models?: readonly string[]; readonly now?: () => number }): Promise<Fixture> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-bbs-'));
   await mkdir(path.join(root, 'host'));
   let conversation: Conversation | undefined;
@@ -86,6 +88,7 @@ async function openFixture(options?: { readonly models?: readonly string[] }): P
     portStore: { read: async () => port, claim: async candidate => (port = candidate) },
     createHandler: () => request => server.hono.fetch(request),
   });
+  const touchedFiles = lateTaskFileSink();
   const adapter = new DesktopResultRuntime();
   const deviceCredentials = new InMemoryDeviceCredentialBackend();
   const daemon = createDaemonWithAdapters({
@@ -97,7 +100,7 @@ async function openFixture(options?: { readonly models?: readonly string[] }): P
     storeDir: path.join(root, 'sdk'),
     agentHome: { hostStorageRoot: root, projection: createBotPersonaProjection() },
     agentEgress: { policy },
-  }, [adapter], { deviceCredentials });
+  }, [observeAdapterFiles(adapter, touchedFiles.record)], { deviceCredentials });
   const { deviceId } = await daemon.pair((await server.pairing.createPairingCode({ productId })).code);
   await daemon.start();
   await daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
@@ -151,7 +154,9 @@ async function openFixture(options?: { readonly models?: readonly string[] }): P
     }, portRef, liveConv),
     dreaming: false,
     timeZones: ['UTC'],
+    ...(options?.now === undefined ? {} : { now: options.now }),
   });
+  touchedFiles.bind((taskId, paths) => conversation!.recordTaskFiles(taskId, paths));
   activeFixture = { root, server, listener, daemon, adapter, store, conversation, execution, runtime };
   return activeFixture;
 }
@@ -180,18 +185,6 @@ function lastInput(fx: Fixture, botId: string) {
   return { turnId: input.turnId, text: input.text };
 }
 
-/**
- * Waits until the server's activity timeline for the Turn's task records `file`. The Agent egress policy is
- * `latest-value`, so a `tool_use` followed in the same batch by later events is coalesced away before it reaches the
- * server; the test lets each touch land before the Turn emits anything else.
- */
-async function touched(fx: Fixture, turnId: string, file: string) {
-  await vi.waitFor(async () => {
-    const taskId = fx.conversation.bot.core.intent(turnId)!.taskId;
-    expect(filesFromTimeline(await fx.server.tasks.timeline(taskId))).toContain(file);
-  }, { timeout: 10_000 });
-}
-
 function forwardsOf(fx: Fixture, botId: string) {
   return Object.values(fx.conversation.bot.snapshot().turns)
     .filter(row => row.botId === botId && row.forwardedFrom !== undefined);
@@ -213,22 +206,15 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     expect(pickVerifier([{ id: 'main' }], 'main', new Set(['main']))).toBeNull();
   });
 
-  it('extracts touched file paths from task activity timelines', () => {
-    expect(filesFromTimeline({
-      taskId: 't1',
-      dropped: 0,
-      gaps: [],
-      items: [
-        { kind: 'tool', tool: 'read', state: 'output-available', input: { file: 'src/a.ts' }, eventKeys: [], orderKey: { taskId: 't1', revision: 1, offset: 0 } },
-        { kind: 'tool', tool: 'edit', state: 'output-available', input: { file_path: 'src/b.ts', paths: ['src/c.ts', 'https://example.com'] }, eventKeys: [], orderKey: { taskId: 't1', revision: 1, offset: 1 } },
-      ],
-    })).toEqual(['src/a.ts', 'src/b.ts', 'src/c.ts']);
+  it('extracts touched file paths from tool_use inputs', () => {
+    expect(filesFromToolInput({ file: 'src/a.ts', file_path: 'src/b.ts', paths: ['src/c.ts', 'https://example.com'] }))
+      .toEqual(['src/a.ts', 'src/b.ts', 'src/c.ts']);
   });
 
   it('Item 1: synthesizes once per owner post only after all workers finish and skips single-Bot topics', async () => {
     const fx = await openFixture();
     for (const bot of [WRITER, READER, ANALYST]) await fx.conversation.saveBot(bot);
-    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, server: fx.server, changed: () => {} });
+    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
     topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: 'Be concise.' }));
 
     // Single-Bot topic must never trigger synthesis.
@@ -296,7 +282,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
   it('Item 1: retains attributed forwarded external results in Lead main topic history after K8 root retention', async () => {
     const fx = await openFixture();
     for (const bot of [WRITER, READER]) await fx.conversation.saveBot(bot);
-    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, server: fx.server, changed: () => {} });
+    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
     topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: '' }));
 
     const topicId = await topics.post({ actionId: 'ret-1', groupId: 'desk', text: 'Check filings', mentions: [WRITER.id, READER.id] });
@@ -332,7 +318,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
   it('Item 5b: verifies pinned topics once per result with the right verifier and resolved-thread evidence', async () => {
     const fx = await openFixture();
     for (const bot of [MAIN, WRITER, READER]) await fx.conversation.saveBot(bot);
-    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, server: fx.server, changed: () => {} });
+    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
     topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: '' }));
 
     // Case 1: Single-Bot pinned topic where Main Bot did NOT work the topic -> picks Main Bot as verifier.
@@ -417,13 +403,12 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     expect(CONFLICT_CHECK_MS).toBe(2 * 60 * 60 * 1000);
     const fx = await openFixture({ models: ['default', 'spare'] });
     for (const bot of [MAIN, WRITER]) await fx.conversation.saveBot(bot);
-    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, server: fx.server, changed: () => {} });
+    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
     topics.saveGroup(groupProfile({ id: 'eng', name: 'Engineering', announcement: '' }));
 
     const checker = new ConflictChecker({
       store: fx.store,
       conversation: () => fx.conversation,
-      server: fx.server,
       runtime: fx.runtime,
       changed: () => {},
     });
@@ -454,12 +439,27 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       expect(await checker.checkNow()).toEqual({ checked: false, activeTopics: 0 });
 
       // 1 active topic + 1 archived topic -> still < 2 active unarchived topics -> skipped.
-      const topicA = await topics.post({ actionId: 'cc-a', groupId: 'eng', text: 'Refactor auth module', mentions: [WRITER.id] });
+      const topicA = await topics.post({ actionId: 'cc-a', groupId: 'eng', text: 'Refactor auth module to JWT cookies', mentions: [WRITER.id] });
       const turnA = lastInput(fx, WRITER.id).turnId;
       await (await running(fx, turnA)).finish({
+        ask_user: {
+          question: 'Token storage?',
+          answerKind: 'single_choice',
+          options: [
+            { id: 'cookie', label: 'HttpOnly cookie', consequence: 'Needs SameSite' },
+            { id: 'header', label: 'Bearer header' },
+          ],
+          recommended: 'cookie',
+          undoable: true,
+        },
         open_thread: [{ localId: 'new_thread_1', title: 'Edit auth.ts', request: 'Update auth', provider: 'default', reason: 'Auth' }],
-      }, true, 'Started auth refactor.');
+      }, true, 'Started auth refactor with cookie plan.');
       await ended(fx, turnA, WRITER.id);
+      const authQuestion = Object.values(fx.conversation.bot.snapshot().questions).find(q => q.turnId === turnA)!;
+      await fx.conversation.bot.answer(authQuestion.id, 'cookie');
+      const authAnswerTurn = Object.values(fx.conversation.bot.snapshot().turns).find(t => t.source === 'answer' && t.botId === WRITER.id)!;
+      await (await running(fx, authAnswerTurn.id)).finish({}, true, 'Using HttpOnly cookies for auth.');
+      await ended(fx, authAnswerTurn.id, WRITER.id);
 
       const archivedTopic = await topics.post({ actionId: 'cc-arch', groupId: 'eng', text: 'Old topic', mentions: [WRITER.id] });
       await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Done.');
@@ -468,28 +468,26 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
 
       expect(await checker.checkNow()).toEqual({ checked: false, activeTopics: 1 });
 
-      // Record a tool file touch on Topic A's child thread.
+      // Burst tool_use + tool_result + finish with ZERO waiting: egress coalesces tool_use away, yet topic_files keeps it losslessly.
       const threadA = (await topics.topic(topicA)).workers[0]!.threads[0]!.threadId;
       const threadATurn = Object.values(fx.conversation.bot.snapshot().turns).find(t => t.threadId === threadA)!;
       const sessionA = await running(fx, threadATurn.id);
       sessionA.emit({ type: 'tool_use', tool: 'edit', toolCallId: 'edit-a', input: { file: 'src/auth.ts' } });
-      await touched(fx, threadATurn.id, 'src/auth.ts');
       sessionA.emit({ type: 'tool_result', tool: 'edit', toolCallId: 'edit-a', output: 'ok', isError: false });
       await sessionA.finish({}, true, 'Edited src/auth.ts.');
       await ended(fx, threadATurn.id, WRITER.id);
 
-      // Second active unarchived topic touching the same file on provider 'spare', plus low/exhausted provider quota.
-      const topicB = await topics.post({ actionId: 'cc-b', groupId: 'eng', text: 'Fix login bug', mentions: [WRITER.id] });
+      // Second active unarchived topic touching the same file in one burst on provider 'spare', plus low/exhausted provider quota.
+      const topicB = await topics.post({ actionId: 'cc-b', groupId: 'eng', text: 'Fix login bug using bearer header tokens', mentions: [WRITER.id] });
       const turnB = lastInput(fx, WRITER.id).turnId;
       await (await running(fx, turnB)).finish({
         open_thread: [{ localId: 'new_thread_1', title: 'Patch login', request: 'Patch auth', provider: 'spare', reason: 'Fix' }],
-      }, true, 'Started login fix.');
+      }, true, 'Started login fix with bearer tokens.');
       await ended(fx, turnB, WRITER.id);
       const threadB = (await topics.topic(topicB)).workers[0]!.threads[0]!.threadId;
       const threadBTurn = Object.values(fx.conversation.bot.snapshot().turns).find(t => t.threadId === threadB)!;
       const sessionB = await running(fx, threadBTurn.id);
       sessionB.emit({ type: 'tool_use', tool: 'edit', toolCallId: 'edit-b', input: { file: 'src/auth.ts' } });
-      await touched(fx, threadBTurn.id, 'src/auth.ts');
       sessionB.emit({ type: 'tool_result', tool: 'edit', toolCallId: 'edit-b', output: 'ok', isError: false });
       await sessionB.finish({}, true, 'Patched src/auth.ts.');
       await ended(fx, threadBTurn.id, WRITER.id);
@@ -523,11 +521,16 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       expect(run1).toMatchObject({ checked: true, activeTopics: 2, turnId: expect.any(String) });
       const ccTurn1 = run1.turnId!;
       const ccPrompt1 = fx.conversation.bot.snapshot().turns[ccTurn1]!.request;
-      expect(ccPrompt1).toContain('Refactor auth module');
-      expect(ccPrompt1).toContain('Fix login bug');
+      expect(ccPrompt1).toContain('Refactor auth module to JWT cookies');
+      expect(ccPrompt1).toContain('Fix login bug using bearer header tokens');
       expect(ccPrompt1).toContain('Edit auth.ts');
       expect(ccPrompt1).toContain('Patch login');
-      expect(ccPrompt1).toContain('src/auth.ts');
+      expect(ccPrompt1.match(/Files touched: src\/auth\.ts/g)).toHaveLength(2);
+      expect(ccPrompt1).toContain('Latest owner post: Refactor auth module to JWT cookies');
+      expect(ccPrompt1).toContain('Latest Bot reply (Writer): Using HttpOnly cookies for auth.');
+      expect(ccPrompt1).toContain('Latest owner post: Fix login bug using bearer header tokens');
+      expect(ccPrompt1).toContain('Latest Bot reply (Writer): Started login fix with bearer tokens.');
+      expect(ccPrompt1).toContain('[choice, by owner] Token storage? -> HttpOnly cookie (Needs SameSite)');
       expect(ccPrompt1).toContain('default (low (85% used))');
       expect(ccPrompt1).toContain('spare (exhausted');
 
@@ -585,7 +588,8 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       // Answering the conflict question gives Main Bot the conflict-check context and shows the reply to the owner.
       const qId = questionItem!.kind === 'question' ? questionItem!.id : '';
       await fx.conversation.bot.answer(qId, 'Finish Refactor auth module first.');
-      const answerTurn = Object.values(fx.conversation.bot.snapshot().turns).find(t => t.source === 'answer')!;
+      const answerTurn = Object.values(fx.conversation.bot.snapshot().turns)
+        .find(t => t.source === 'answer' && t.botId === MAIN.id)!;
       await running(fx, answerTurn.id);
       expect(JSON.stringify(historyOf(fx, answerTurn.id))).toContain('Refactor auth module');
       await (await running(fx, answerTurn.id)).finish({}, true, 'Understood, prioritizing Refactor auth module.');
@@ -596,5 +600,127 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       await checker.stop();
       service.close();
     }
+  }, 90_000);
+
+  it('Item 2: persists expiry-, rule-, and owner-decided topic decisions idempotently across K8 root retention', async () => {
+    let clock = Date.now();
+    const fx = await openFixture({ now: () => clock });
+    for (const bot of [WRITER, READER]) await fx.conversation.saveBot(bot);
+    // Standing rule auto-confirms `create_bot` cards proposed by READER with `by: 'rule'`.
+    fx.store.addStandingRule({ botId: READER.id, action: CREATE_BOT_ACTION });
+    const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
+    topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: '' }));
+
+    const topicId = await topics.post({ actionId: 'dec-ret-1', groupId: 'desk', text: 'Ship retention-safe decisions', mentions: [READER.id] });
+    const mainTurnId = lastInput(fx, READER.id).turnId;
+    await (await running(fx, mainTurnId)).finish({
+      open_thread: [{ localId: 'new_thread_1', title: 'Release work', request: 'Run checks', provider: 'default', reason: 'Checks' }],
+    }, true, 'Opened release thread.');
+    await ended(fx, mainTurnId, READER.id);
+
+    // 1. Child thread asks an expiring single_choice question; advance clock so K8 auto-answers with `by: 'expiry'`.
+    const childThreadId = (await topics.topic(topicId)).workers[0]!.threads[0]!.threadId;
+    const childTurnId = Object.values(fx.conversation.bot.snapshot().turns).find(t => t.threadId === childThreadId)!.id;
+    await (await running(fx, childTurnId)).finish({
+      ask_user: {
+        question: 'Rollout ring?',
+        answerKind: 'single_choice',
+        options: [
+          { id: 'canary', label: 'Canary', consequence: '5% traffic first' },
+          { id: 'all', label: 'All users' },
+        ],
+        recommended: 'canary',
+        undoable: true,
+        expires: { minutes: 5, default: 'canary' },
+      },
+    }, true, 'Waiting for rollout ring.');
+    await ended(fx, childTurnId, READER.id);
+
+    const expiryQ = Object.values(fx.conversation.bot.snapshot().questions).find(q => q.turnId === childTurnId)!;
+    clock += 6 * 60_000;
+    await fx.conversation.bot.drain();
+    const expiryAt = fx.conversation.bot.snapshot().questions[expiryQ.id]!.answeredAt!;
+
+    // 2. Inside the child thread's `answer` continuation (its own root `answerRoot`), record a tool approval and a rule-confirmed card.
+    const answerRoot = hash(['answer', expiryQ.id]);
+    const answerSession = await running(fx, answerRoot);
+    const answerTaskId = fx.conversation.bot.core.intent(answerRoot)!.taskId;
+    const approvalAt = clock + 1_000;
+    expect(fx.conversation.recordToolApprovalDecision({
+      taskId: answerTaskId,
+      approvalId: 'ap-ret-1',
+      kind: 'approve',
+      question: 'Run canary smoke test',
+      at: approvalAt,
+    })).toBe(true);
+    // Recording the same tool approval again is idempotent.
+    expect(fx.conversation.recordToolApprovalDecision({
+      taskId: answerTaskId,
+      approvalId: 'ap-ret-1',
+      kind: 'approve',
+      question: 'Run canary smoke test',
+      at: approvalAt,
+    })).toBe(false);
+
+    clock += 2_000;
+    await answerSession.finish({
+      confirmable_action: [{
+        action: CREATE_BOT_ACTION,
+        summary: 'Create Canary Watcher Bot',
+        draft: {
+          name: 'CanaryWatcher', role: 'Watches canary', persona: 'Concise.',
+          model: 'default', tools: [], skills: [], autonomy: 'observe',
+        },
+      }],
+    }, true, 'Proposed watcher Bot.');
+    await ended(fx, answerRoot, READER.id);
+
+    // Standing rule auto-confirmed the card immediately and started the connector; wait for its `action_result` Turn.
+    const card = Object.values(fx.conversation.bot.snapshot().cards).find(entry => entry.turnId === answerRoot)!;
+    expect(card.confirmedBy).toBe('rule');
+    const cardAt = card.decidedAt!;
+    const cardResultTurnId = await vi.waitFor(async () => {
+      await fx.conversation.bot.drain();
+      const turn = Object.values(fx.conversation.bot.snapshot().turns)
+        .find(row => row.botId === READER.id && row.source === 'action_result' && row.root === answerRoot);
+      if (!turn) throw new Error('Waiting for action_result Turn');
+      return turn.id;
+    }, { timeout: 10_000 });
+    // Resolving the child thread closes it with no mailbox report on `answerRoot` so both roots can be retained.
+    await (await running(fx, cardResultTurnId)).finish({
+      resolve_thread: [{ threadId: childThreadId, evidence: [{ kind: 'test', ref: 'canary-smoke: pass' }] }],
+    }, true, 'Watcher created and canary verified.');
+    await ended(fx, cardResultTurnId, READER.id);
+
+    // 3. Finish any flushed `thread_report` Turn of `mainTurnId`, bump `main` past the compact window, and retain both roots.
+    const reportTurn = Object.values(fx.conversation.bot.snapshot().turns)
+      .find(row => row.botId === READER.id && row.source === 'thread_report' && row.root === mainTurnId && row.conclusion === undefined);
+    if (reportTurn) {
+      await (await running(fx, reportTurn.id)).finish({}, true, 'Noted rollout ask.');
+      await ended(fx, reportTurn.id, READER.id);
+    }
+    const bump = await fx.conversation.send('dec-ret-bump', READER.id, mainThreadId(READER.id), 'Bump window');
+    await (await running(fx, bump)).finish({}, true, 'Bumped.');
+    await ended(fx, bump, READER.id);
+    const retained = retainInLedger(
+      fx.conversation.bot.ledger,
+      { acknowledgedRoots: [answerRoot, mainTurnId], now: clock, retentionMs: 7 * 86_400_000 },
+      { contextTurnLimit: 1, handoff: { recentBytes: 0, earlyBytes: 0, totalBytes: 1024 } },
+    );
+    expect(retained.archivedRoots + retained.alreadyArchivedRoots).toBe(2);
+    expect(retained.archivedRoots).toBeGreaterThanOrEqual(1);
+    const afterRetain = fx.conversation.bot.snapshot();
+    expect(afterRetain.turns[answerRoot]).toBeUndefined();
+    expect(afterRetain.cards[card.id]).toBeUndefined();
+    expect(afterRetain.turns[mainTurnId]).toBeUndefined();
+    expect(afterRetain.questions[expiryQ.id]).toBeUndefined();
+
+    // Every decision still reads back from `topic_decisions`, oldest first, with exact `by` attribution and no duplicates.
+    const view = await topics.topic(topicId);
+    expect(view.decisions).toEqual([
+      { at: expiryAt, botId: READER.id, kind: 'choice', question: 'Rollout ring?', answer: 'Canary', consequence: '5% traffic first', by: 'expiry' },
+      { at: approvalAt, botId: READER.id, kind: 'approve', question: 'Run canary smoke test', answer: 'approve', by: 'owner' },
+      { at: cardAt, botId: READER.id, kind: 'approve', question: 'Create Canary Watcher Bot', answer: 'approve', by: 'rule' },
+    ]);
   }, 90_000);
 });

@@ -11,12 +11,11 @@ export const SUGGESTIONS_MAX = 20;
  */
 export type SuggestionView = { readonly id: string; readonly turnId: string; readonly at: number } & (
   | { readonly action: 'create_routine'; readonly prompt: string; readonly schedule: RoutineScheduleFields }
-  | { readonly action: 'delegate'; readonly to: string; readonly title: string }
   | { readonly action: 'open_thread'; readonly title: string });
 
 /** A Bot's autonomy (#1229) and what it would have done while observing, newest first. */
 export interface BotAutonomyView {
-  /** `observe`: routines, cross-Bot delegations and new threads are only suggested. `auto`: they apply. */
+  /** `observe`: routines and autonomous new threads are only suggested. `auto`: they apply. */
   readonly autonomy: 'observe' | 'auto';
   readonly suggested: readonly SuggestionView[];
 }
@@ -29,7 +28,6 @@ function suggestion(row: WouldDo): SuggestionView {
   const base = { id: row.id, turnId: row.turnId, at: row.at };
   switch (row.action) {
     case 'create_routine': return { ...base, action: row.action, prompt: str(field(row.detail, 'prompt')), schedule: field(row.detail, 'schedule') as RoutineScheduleFields };
-    case 'delegate': return { ...base, action: row.action, to: str(field(row.detail, 'to')), title: str(field(row.detail, 'title')) };
     case 'open_thread': return { ...base, action: row.action, title: str(field(row.detail, 'title')) };
     default: throw new Error(`Unknown would-do action ${String((row as { action: unknown }).action)}`);
   }

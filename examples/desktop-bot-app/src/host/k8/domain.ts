@@ -81,9 +81,9 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   // ADR-059 D14: the connection is device-wide; the Bots that may use it are the store's switches.
   const watchOptions = watches?.k8Options(() => store.connectorBots('cloudflare'));
   // ADR-0080: a Bot's new reply may call another Bot into a topic; the scan starts once the posts left over are given again.
-  const topics = new TopicService({ store, conversation: () => conversation, server: context.server, changed: context.changed });
+  const topics = new TopicService({ store, conversation: () => conversation, changed: context.changed });
   const conflicts = new ConflictChecker({
-    store, conversation: () => conversation, server: context.server, runtime: context.runtime, changed: context.changed,
+    store, conversation: () => conversation, runtime: context.runtime, changed: context.changed,
   });
   let topicsLive = false;
   const changed = () => {
@@ -125,6 +125,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         connector: port => watches.connector(port),
       } } : {}),
     });
+    context.touchedFiles.bind((taskId, paths) => conversation.recordTaskFiles(taskId, paths));
     await effects.bind({
       store,
       daemon: context.daemon,
@@ -311,6 +312,9 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     },
   });
   context.tasks.bindOwners(() => conversation.taskOwners());
+  context.tasks.bindApprovalResolved(decision => {
+    if (conversation.recordToolApprovalDecision(decision)) context.changed();
+  });
   const unsubscribe = context.profiles.subscribe(async profiles => {
     const next = catalogOf(profiles);
     await conversation.setModels(next.models);

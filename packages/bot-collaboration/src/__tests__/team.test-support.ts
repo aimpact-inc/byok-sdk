@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { expect, vi } from 'vitest';
 import { serve } from '@hono/node-server';
 import { createByokServer, type ByokServer } from '@byok-sdk/server';
 import { createDaemonWithAdapters } from '@byok-sdk/client';
@@ -161,4 +162,40 @@ export function updateBotInLedger(fixture: TestTeam, update: BotProfileUpdate): 
 /** Archives a Bot directly in the ledger. */
 export function archiveBotInLedger(fixture: TestTeam, botId: string): void {
   fixture.ledger.transaction(s => { archiveBot(stateOf(s.application).team, botId); });
+}
+/** Helpers over the real embedded server, daemon and submit_result helper. */
+export function teamHelper(fixture: () => TestTeam) {
+  const host = () => fixture().host;
+  const taskOf = (id: string) => host().core.intent(id)!.taskId;
+  async function running(id: string) {
+    const taskId = await vi.waitFor(async () => {
+      await host().drain();
+      const intent = host().core.intent(id);
+      expect(intent).toBeDefined();
+      return intent!.taskId;
+    }, { timeout: 5000 });
+    return fixture().adapter.whenStarted(taskId);
+  }
+  async function finish(id: string, document: unknown = {}) {
+    await (await running(id)).finish(document);
+    await vi.waitFor(async () => { await host().drain(); expect(host().snapshot().turns[id]?.status).toBe('succeeded'); }, { timeout: 5000 });
+  }
+  async function createBots(count: number) {
+    const bots = seedBots(fixture(), Array.from({ length: count }, (_, i) => ({
+      id: `bot-${i + 1}`,
+      name: `Bot ${i + 1}`,
+      role: 'Reviewer',
+      persona: `Persona ${i + 1}`,
+      model: 'default',
+    })));
+    await vi.waitFor(async () => {
+      await host().drain();
+      for (const bot of bots) expect(host().snapshot().team.bots[bot]!.readyRevision).toBe(host().snapshot().team.bots[bot]!.revision);
+    }, { timeout: 5000 });
+    autoBots(fixture().ledger, bots);
+    return bots;
+  }
+  const instruction = (id: string) => String(fixture().ledger.snapshot().executions[taskOf(id)]!.input.payload.instruction);
+  const context = (id: string) => JSON.parse(instruction(id).split('\n\nContextPack:\n')[1]!);
+  return { host, taskOf, running, finish, createBots, instruction, context };
 }

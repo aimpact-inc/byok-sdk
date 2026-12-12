@@ -135,7 +135,7 @@ appliesTo:
   - `request` 由 Host 渲染，内容只来自 owner 确认过的配置（标题、条件）、目录（源名称、单位）和数字（命中值、上次值、`checkedAt`、`asOf`），不含外部自由文本。
   - 每条命中都带数据时间，「数据截至 …」由 Host 写进 `request`。
 - **允许的动作：`ask_user`、`open_thread`、基础回复与 `status_note`。**
-  - `watch` 命中 Turn 的 outcome 片段提供 `ask_user`、`open_thread`，加上基础回复与 `status_note`。不提供 `delegate`、`confirmable_action`、routine 动作和 `forward_to_thread`。
+  - `watch` 命中 Turn 的 outcome 片段提供 `ask_user`、`open_thread`，加上基础回复与 `status_note`。不提供 `continue_thread`、`confirmable_action`、routine 动作和 `forward_to_thread`。
   - 命中 Turn 开启的新线程继承 `authority: 'bot'` 与该 root，计入该 root 的开线程预算和 Bot 活跃线程上限，用于展开只读分析与核查。
   - **保护的不变量**：外部数据不能在未经 owner 确认的情况下直接驱动外部写操作或团队管理动作。这一不变量由两处共同守住：一是命中 Turn 及其开出的线程均为 `authority: 'bot'`（不具管理权限），二是线程内的所有外部写操作（浏览器、桌面、Cloudflare、MCP 写工具）都按 [ADR-058](./ADR-0058-external-effect-tools.md) D1 的按工具权限触发 `ask` 确认卡，由 owner 批准后才执行。
   - **下游如何在此限制内完成同样的事**：命中后需要多步调查、交叉查证或整理报告时，模型在命中 Turn 直接 `open_thread` 开展分析；若分析结论需要执行外部修改，就在线程内由权限确认卡或 `ask_user` 请 owner 确认后执行。
@@ -242,7 +242,7 @@ appliesTo:
 - **验收要点。**
   - `Settings › Connectors › Cloudflare` 显示 `cf auth whoami` 状态，无 token 输入；`cf auth login --no-browser` 的 device-code 登录（链接、一次性码、二维码）流畅；Host 进程、日志、账本与模型上下文中无 Cloudflare 凭据、admin key 与数据源密钥；`inbox key` 调 admin 接口被拒。
   - 创建/修改/暂停/恢复/移除 watch 均走 `ask` 确认卡；试跑失败不建卡并回报原因；第 9 个 Watch 被拒；密钥缺失时不试跑并报 `watch_secret_missing`。
-  - `watch` 命中 Turn 的 outcome schema 允许 `ask_user`、`open_thread`、回复和 `status_note`，不含 `delegate`、`confirmable_action`、routine 动作和 `forward_to_thread`；命中 Turn 经 `open_thread` 开启的线程继承 `authority: 'bot'`，任何外部写操作均触发 ADR-058 确认卡。
+  - `watch` 命中 Turn 的 outcome schema 允许 `ask_user`、`open_thread`、回复和 `status_note`，不含 `continue_thread`、`confirmable_action`、routine 动作和 `forward_to_thread`；命中 Turn 经 `open_thread` 开启的线程继承 `authority: 'bot'`，任何外部写操作均触发 ADR-058 确认卡。
   - ack 丢失重读无重复 `WatchHit` 和 Turn；离线命中上线后完整补送，达 16 条报 `inbox_full` 并暂停检查，ack 后恢复。
   - 轮换 `inbox key` 后旧 key 立即失效；模板升级遵循封存、读空、切代、恢复四步，在途命中与中断重试均只送达一次。
   - 交易日历在时段外、周末、假日不检查，假日表过期报 `calendar_expired`，日频源每日只查一次；条件状态机与 fixture 向量全部通过。

@@ -106,7 +106,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H message consumer on real Postgres
     expect(await consumer().consume(f.input)).toEqual({ outcome: 'refused', reasonCode: 'binding_mismatch' });
     expect(await commands(f.scope)).toEqual([`${f.input.taskId}:one`]);
     await store().seed(f.scope, state => {
-      state.turns.ghost = { id: 'ghost', root: 'ghost', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Late', hop: 0, status: 'processing', authority: 'owner' };
+      state.turns.ghost = { id: 'ghost', root: 'ghost', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'Late', status: 'processing', authority: 'owner' };
     });
     const stored = await f.stored();
     expect(await consumer().consume(f.input)).toEqual({ outcome: 'refused', reasonCode: 'binding_mismatch' });

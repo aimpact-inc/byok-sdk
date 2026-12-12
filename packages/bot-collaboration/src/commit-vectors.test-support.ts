@@ -1,5 +1,5 @@
 import type { VectorTestApi } from './vector-test-api.js';
-import { hash, taskId, type ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/server/execution-core';
 import { template } from './k4-fixtures.test-support.js';
 import type { CollaborationState } from './model.js';
 import { outcomeSchema } from './schema.js';
@@ -10,15 +10,12 @@ import type { CardStart } from './commit.js';
 import { TeamModeError, type TeamSnapshotBot } from './rules/team.js';
 import { BOT_TURN_OUTCOME_CONTRACT } from '@byok-sdk/protocol';
 import { OFFER_WAIT_MS, syncTurn, type SyncFacts, type SyncOptions, type SyncStep } from './rules/sync.js';
-import type { Conclusion, DelegationTimers, ReplyReadback } from './rules/delegation.js';
-import { addTurn } from './rules/turn.js';
-import type { Json } from './rules/turn.js';
+import { addTurn, type Conclusion, type Json } from './rules/turn.js';
 import { wouldDoRows } from './rules/autonomy.js';
 import type { CoalescePolicy } from './rules/coalesce.js';
 import { projectionRequestId, type HomeReadback } from './team.js';
 import type { HomeOperation } from './team-model.js';
 import { mainThreadId, addMainThread } from './rules/threads.js';
-const noPublish = (): void => {};
 
 /**
  * #739 D1 commit contract vectors. Each store runs the same cases: the K8 L ledger now, and the H adapter in D2.
@@ -44,7 +41,7 @@ export function seedCollaboration(state: CollaborationState, team: SeedTeam = 'l
     revision: '1', readyRevision: '1', execution: template('device', 'main'),
     // ADR-057 §2a: DEFAULT_AUTONOMY is `auto`; seeded explicitly so vector state is self-documenting.
     autonomy: 'auto' }; addMainThread(state, 'main', 0);
-  addTurn(state, { id: 't1', root: 't1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'Work', hop: 0, authority: 'owner' }).status = 'processing';
+  addTurn(state, { id: 't1', root: 't1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'Work', authority: 'owner' }).status = 'processing';
   state.schemas.t1 = outcomeSchema('main', state, state.turns.t1, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
   state.questions.q1 = { id: 'q1', turnId: 't1', value: { question: 'Go?', answerKind: 'text' } };
   state.cards.c1 = { id: 'c1', turnId: 't1', action: { action: 'send_message', summary: 'Send', draft: { text: 'hi' } }, state: 'pending', expiresAt: 0 };
@@ -271,8 +268,8 @@ export const SYNC_OPTIONS: SyncOptions<never> = { now: VECTOR_NOW, models: ['def
 function seedSync(state: CollaborationState): void {
   Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
   state.cards.c1!.expiresAt = Number.MAX_SAFE_INTEGER;
-  state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'queued', authority: 'owner' };
-  state.turns.q2 = { id: 'q2', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'continuation', request: 'Next', hop: 0, status: 'queued', authority: 'owner' };
+  state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', status: 'queued', authority: 'owner' };
+  state.turns.q2 = { id: 'q2', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'continuation', request: 'Next', status: 'queued', authority: 'owner' };
 }
 const NO_FACTS: SyncFacts = { intent: () => undefined, executionStarted: () => false, retired: () => undefined };
 export function syncVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => SyncSubject | Promise<SyncSubject>,
@@ -328,326 +325,6 @@ export function syncVectors({ describe, it, expect }: VectorTestApi, name: strin
     });
   });
 }
-/**
- * #793 D2f-5: the delegation settlement of the Host sync. `settle` is one Host sync: the per-Turn steps of the sync contract,
- * then K8 `settleDelegations` on the store's own intent facts, as L's sync runs it after the Turn steps. A store may run more
- * rounds in one sync, and it may deliver a cancel fact to K4 in it; these vectors sync until nothing changes, and they end a
- * cancelled target with `conclude`, as the K4 drain or the reconciliation would. The fact edits are outside the contract:
- * each one writes the K4 evidence in the store's own shape, and the store's adapter reads the facts from it.
- */
-export interface SettlementSubject extends SyncSubject {
-  settle(now: number, timers?: DelegationTimers): void | Promise<void>;
-  /** A test edit: the first attempt of the Turn's intent was submitted, with no claim. */
-  submit(turnId: string): void | Promise<void>;
-  /** A test edit: a device claimed the first attempt (K4 `Execution.started`). */
-  claim(turnId: string): void | Promise<void>;
-  /** A test edit: the device terminal of the first attempt. */
-  terminal(turnId: string, type: string, payload: Json): void | Promise<void>;
-  /** A test edit: the intent concludes, with the K4 cancel reason when one is given. */
-  conclude(turnId: string, conclusion: Conclusion, cancelReason?: 'cancelled' | 'expired'): void | Promise<void>;
-}
-/** The settlement vectors' steps on the subjects that `open` gives. */
-function settlementSteps<Subject extends SettlementSubject>(expect: VectorTestApi['expect'], open: () => Subject | Promise<Subject>) {
-  /** Syncs until a sync writes nothing. */
-  const settled = async (subject: SettlementSubject, now = VECTOR_NOW, timers?: DelegationTimers) => {
-    for (let round = 0; round < 5; round++) {
-      const before = await subject.stored();
-      await subject.settle(now, timers);
-      if (await subject.stored() === before) return;
-    }
-    throw new Error('The sync does not settle');
-  };
-  let commands = 0;
-  const commit = async (subject: SettlementSubject, command: Command) => {
-    const result = await subject.commit({ scope: subject.scope, commandId: `settle-${++commands}`, command });
-    if (result.disposition.outcome !== 'accepted') throw new Error(`Refused ${command.kind}: ${JSON.stringify(result.disposition)}`);
-    return (result.disposition as { value?: unknown }).value;
-  };
-  /** An owner Turn of the Main Bot that ends with `document` as its outcome. */
-  const owner = async (subject: SettlementSubject, key: string, document: Json) => {
-    const turnId = await commit(subject, { kind: 'input', threadId: mainThreadId('main'), key, request: key, sender: 'owner' }) as string;
-    await settled(subject);
-    await commit(subject, { kind: 'outcome', turnId, taskId: taskId(turnId, 0), document });
-    await subject.terminal(turnId, 'task.complete', { document });
-    await subject.conclude(turnId, 'succeeded');
-    await settled(subject);
-    return turnId;
-  };
-  /** The Main Bot delegated to Bot `b`, and B's request Turn froze. Returns the delegation id, which is also that Turn's id. */
-  const delegated = async () => {
-    const subject = await open();
-    await subject.change(state => {
-      Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
-      state.team.bots.b = { ...state.team.bots.main!, id: 'b', name: 'B', role: 'Reviewer', mainBot: false, execution: template('device', 'b') }; addMainThread(state, 'b', 0);
-    });
-    const root = await owner(subject, 'r1', { delegate: [{ to: 'b', title: 'Task', request: 'Check' }] });
-    const id = hash([taskId(root, 0), 'delegate', 0]);
-    expect(await subject.intent(id)).toMatchObject({ key: id });
-    return { subject, root, id, delegation: async () => (await subject.state()).delegations[id]! };
-  };
-  return { settled, commit, owner, delegated };
-}
-export function settlementVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => SettlementSubject | Promise<SettlementSubject>): void {
-  describe(`settlement contract: ${name}`, () => {
-    const TIMERS: DelegationTimers = { cancelGraceMs: 1_000, uncertainAfterMs: 5_000 };
-    const { settled, commit, owner, delegated } = settlementSteps(expect, open);
-    const hasActive = (state: CollaborationState, root: string, turnId: string) =>
-      !!state.budgets[root]?.active?.[hash(['task', turnId, 0])] || Object.keys(state.budgets[root]?.active ?? {}).length > 0;
-    const settledRun = (state: CollaborationState, root: string, turnId: string) => {
-      const settled = state.budgets[root]?.settled;
-      return !!settled && Object.keys(settled).some(key => key === hash([turnId, 0]) || key === turnId);
-    };
-
-    const ends: Array<[string, (subject: SettlementSubject, id: string) => Promise<void>, { verdict: string; reason?: string }, boolean]> = [
-      ['a failed terminal', async (subject, id) => { await subject.terminal(id, 'task.fail', {}); await subject.conclude(id, 'failed'); }, { verdict: 'failed' }, true],
-      ['a busy decline', async (subject, id) => { await subject.terminal(id, 'task.decline', { code: 'agent_home_writer_busy' }); await subject.conclude(id, 'declined'); },
-        { verdict: 'failed', reason: 'busy' }, false],
-      ['a decline with no code', async (subject, id) => { await subject.terminal(id, 'task.decline', {}); await subject.conclude(id, 'declined'); },
-        { verdict: 'failed', reason: 'busy' }, false],
-      ['another decline', async (subject, id) => { await subject.terminal(id, 'task.decline', { code: 'model_unavailable' }); await subject.conclude(id, 'declined'); },
-        { verdict: 'failed', reason: 'model_unavailable' }, false],
-      ['an expiry', async (subject, id) => { await subject.conclude(id, 'expired'); }, { verdict: 'expired' }, false],
-      ['a cancel that raced the wait deadline', async (subject, id) => { await subject.conclude(id, 'cancelled', 'expired'); },
-        { verdict: 'expired', reason: 'claim_raced_deadline' }, false],
-      ['a cancel', async (subject, id) => { await subject.conclude(id, 'cancelled', 'cancelled'); }, { verdict: 'cancelled', reason: 'user_cancelled' }, false],
-    ];
-    for (const [end, conclude, verdict, ran] of ends) {
-      it(`gives ${end} of the chain end its verdict, and tracks root budget start evidence`, async () => {
-        const { subject, id, delegation } = await delegated();
-        await conclude(subject, id);
-        await settled(subject);
-        const state = await subject.state(), d = await delegation();
-        expect(d).toMatchObject({ ...verdict, status: 'resolved', replyTurnId: hash(['bot_reply', id]) });
-        if (!verdict.reason) expect(d.reason).toBeUndefined();
-        expect(hasActive(state, d.root, id)).toBe(false);
-        expect(settledRun(state, d.root, id)).toBe(ran);
-        expect(state.turns[d.replyTurnId!]).toMatchObject({ source: 'bot_reply', botId: 'main', replies: [expect.objectContaining(verdict)] });
-      });
-    }
-
-    it('reserves root budget at the first claim, and the delegation runs', async () => {
-      const { subject, id, delegation, root: chain } = await delegated();
-      const root = (await delegation()).root;
-      await subject.claim(id);
-      await settled(subject);
-      const state = await subject.state();
-      expect(hasActive(state, root, id)).toBe(true);
-      expect(await delegation()).toMatchObject({ status: 'running', claimed: { turnId: id, at: VECTOR_NOW } });
-      expect(await subject.projection(`delegation:${id}:2`)).toEqual([expect.objectContaining({ root: chain, status: 'running' })]);
-    });
-
-    it('takes a decline terminal as no start, and any other terminal as a start', async () => {
-      const declined = await delegated();
-      await declined.subject.terminal(declined.id, 'task.decline', { code: 'model_unavailable' });
-      await settled(declined.subject);
-      expect(hasActive(await declined.subject.state(), (await declined.delegation()).root, declined.id)).toBe(false);
-      expect((await declined.delegation()).status).not.toBe('running');
-      const failed = await delegated();
-      await failed.subject.terminal(failed.id, 'task.fail', {});
-      await settled(failed.subject);
-      expect(hasActive(await failed.subject.state(), (await failed.delegation()).root, failed.id)).toBe(true);
-      expect(await failed.delegation()).toMatchObject({ status: 'running' });
-    });
-
-    it('refuses a delegation whose target Bot was archived (target_archived), once its target concluded', async () => {
-      const { subject, id, delegation } = await delegated();
-      await subject.change(state => { state.team.bots.b!.archived = true; });
-      await settled(subject);
-      expect(await delegation()).toMatchObject({ cancel: { reason: 'target_archived', targetTurnId: id } });
-      await subject.conclude(id, 'cancelled', 'cancelled');
-      await settled(subject);
-      expect(await delegation()).toMatchObject({ verdict: 'refused', reason: 'target_archived', status: 'resolved' });
-    });
-
-    it('suspends a Bot by team snapshot: its work ends, it takes no new work, and a later snapshot restores it (#1319)', async () => {
-      const { subject, id, delegation } = await delegated();
-      const snapshot = (revision: number, b: Partial<TeamSnapshotBot>): Command => ({ kind: 'team_snapshot', snapshot: { revision, bots: [
-        { id: 'main', name: 'Main', role: 'Team owner', persona: '', model: 'default', mainBot: true },
-        { id: 'b', name: 'B', role: 'Reviewer', persona: '', model: 'default', mainBot: false, ...b }] } });
-      const input = (botId: string, key: string): Command => ({ kind: 'input', threadId: mainThreadId(botId), key, request: key, sender: 'owner' });
-      const targets = async (turnId: string) => ((await subject.state()).schemas[turnId] as {
-        properties: { delegate?: { items: { properties: { to: { enum: string[] } } } } } }).properties.delegate?.items.properties.to.enum;
-      await subject.change(state => {
-        state.team.external = { revision: 1 };
-        state.team.bots.b!.autonomy = 'auto';
-        state.turns.qb = { id: 'qb', root: 'qb', botId: 'b', threadId: mainThreadId('b'), ordinal: ++state.threads[mainThreadId('b')]!.lastTurnOrdinal, source: 'user', request: 'Later', hop: 0, status: 'queued', authority: 'owner' };
-        state.questions.qb = { id: 'qb', turnId: id, value: { question: 'Go?', answerKind: 'text' } };
-      });
-      const before = (await subject.state()).team.bots.b!;
-      await commit(subject, snapshot(2, { participation: 'suspended' }));
-      await settled(subject);
-      expect((await subject.state()).turns.qb).toMatchObject({ status: 'failed', conclusion: 'cancelled' });
-      expect(await delegation()).toMatchObject({ cancel: { reason: 'target_suspended', targetTurnId: id } });
-      await subject.conclude(id, 'cancelled', 'cancelled');
-      await settled(subject);
-      expect(await delegation()).toMatchObject({ verdict: 'refused', reason: 'target_suspended', status: 'resolved' });
-      const stored = await subject.stored();
-      for (const command of [input('b', 'kb'), { kind: 'answer', questionId: 'qb', answer: 'Yes' }] as Command[]) {
-        expect(await teamError(() => subject.commit({ scope: subject.scope, commandId: `refused-${command.kind}`, command }))).toBe('bot_suspended');
-      }
-      expect(await subject.stored()).toBe(stored);
-      const own = await commit(subject, input('main', 'k2')) as string;
-      await settled(subject);
-      expect(await targets(own)).toBeUndefined();
-      await commit(subject, snapshot(3, {}));
-      const after = (await subject.state()).team.bots.b!;
-      expect(after.participation).toBeUndefined();
-      expect([after.revision, after.readyRevision, after.autonomy]).toEqual([before.revision, before.readyRevision, 'auto']);
-      const restored = await commit(subject, input('b', 'kb')) as string, next = await commit(subject, input('main', 'k3')) as string;
-      await settled(subject);
-      expect(await subject.intent(restored)).toMatchObject({ key: restored });
-      expect(await targets(next)).toEqual(['b']);
-    });
-
-    it('shows a cancel with no conclusion as uncertain once the cancel grace passed', async () => {
-      const { subject, id, delegation } = await delegated();
-      await subject.submit(id);
-      await subject.change(state => { state.team.bots.b!.archived = true; });
-      await settled(subject, VECTOR_NOW, TIMERS);
-      await settled(subject, VECTOR_NOW + TIMERS.cancelGraceMs - 1, TIMERS);
-      expect((await delegation()).status).not.toBe('uncertain');
-      await settled(subject, VECTOR_NOW + TIMERS.cancelGraceMs, TIMERS);
-      expect(await delegation()).toMatchObject({ status: 'uncertain', uncertainSince: VECTOR_NOW + TIMERS.cancelGraceMs });
-      expect(await delegation()).not.toHaveProperty('verdict');
-    });
-
-    /** A claimed chain end with no conclusion, `uncertain` once `uncertainAfterMs` passed. */
-    const uncertainClaim = async () => {
-      const h = await delegated();
-      await h.subject.claim(h.id);
-      await settled(h.subject, VECTOR_NOW, TIMERS);
-      await settled(h.subject, VECTOR_NOW + TIMERS.uncertainAfterMs - 1, TIMERS);
-      expect((await h.delegation()).status).toBe('running');
-      await settled(h.subject, VECTOR_NOW + TIMERS.uncertainAfterMs, TIMERS);
-      expect(await h.delegation()).toMatchObject({ status: 'uncertain', uncertainSince: VECTOR_NOW + TIMERS.uncertainAfterMs });
-      return h;
-    };
-    it('shows a claimed chain end with no conclusion as uncertain once uncertainAfterMs passed', async () => { await uncertainClaim(); });
-
-    it('writes a terminal that comes after the verdict to the audit list only, once', async () => {
-      const { subject, id, delegation } = await uncertainClaim();
-      await commit(subject, { kind: 'abandon_delegation', delegationId: id });
-      expect(await delegation()).toMatchObject({ verdict: 'abandoned', lateTurnId: id });
-      await subject.conclude(id, 'cancelled', 'cancelled');
-      await settled(subject, VECTOR_NOW + TIMERS.uncertainAfterMs, TIMERS);
-      const state = await subject.state();
-      expect(state.audit.filter(line => line.includes(id))).toEqual([`Delegation terminal after verdict: ${id} ${taskId(id, 0)}`]);
-      expect(state.delegations[id]).not.toHaveProperty('lateTurnId');
-      expect(state.delegations[id]).toMatchObject({ verdict: 'abandoned' });
-    });
-
-    for (const tried of [false, true]) {
-      it(`resolves an originator cancel of ${tried ? 'a tried' : 'an untried'} target from a later Turn's outcome once the target concluded`, async () => {
-        const { subject, id, delegation } = await delegated();
-        if (tried) await subject.submit(id);
-        await owner(subject, 'r2', { cancel_delegation: [{ delegationId: id }] });
-        expect(await delegation()).toMatchObject({ cancel: { reason: 'initiator_cancelled', targetTurnId: id } });
-        if (tried) {
-          const open = await delegation();
-          expect(open).not.toHaveProperty('verdict');
-          expect(open.status).not.toBe('uncertain');
-        }
-        await subject.conclude(id, 'cancelled', 'cancelled');
-        await settled(subject);
-        expect(await delegation()).toMatchObject({ verdict: 'cancelled', reason: 'initiator_cancelled', status: 'resolved' });
-      });
-    }
-  });
-}
-
-/** A reply readback through the SDK `tasks.agentMessage`, as the Host binds it. */
-export type ReplyRead = (taskId: string, deviceId: string, agentRef: ExecutionTemplate['payload']['agentRef']) => Promise<ReplyReadback>;
-/**
- * #793 S7 reply checks. `checkReplies(now, read, timers)` is the Host's reply check at `now`, as L's `flushReplies` runs it:
- * for each delegation that K8 `replyCheckDue` selects, the chain end's readback through `read`, outside any transaction,
- * then the K8 `checkReply` decision. It runs no sync. `timers` gives `uncertainAfterMs`.
- */
-export interface ReplySubject extends SettlementSubject {
-  checkReplies(now: number, read: ReplyRead, timers?: DelegationTimers): void | Promise<void>;
-}
-export function replyVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => ReplySubject | Promise<ReplySubject>): void {
-  describe(`reply check contract: ${name}`, () => {
-    const TIMERS: DelegationTimers = { cancelGraceMs: 1_000, uncertainAfterMs: 5_000 };
-    const { settled, commit, delegated } = settlementSteps(expect, open);
-    /** B's chain end succeeded with no Host reply record, so its delegation waits for a reply check at `VECTOR_NOW`. */
-    const pending = async () => {
-      const h = await delegated();
-      await commit(h.subject, { kind: 'outcome', turnId: h.id, taskId: taskId(h.id, 0), document: {} });
-      await h.subject.terminal(h.id, 'task.complete', { document: {} });
-      await h.subject.conclude(h.id, 'succeeded');
-      await settled(h.subject);
-      expect(await h.delegation()).toMatchObject({ status: 'reply_pending', checks: 0, nextCheckAt: VECTOR_NOW, pendingSince: VECTOR_NOW });
-      const reads: unknown[][] = [];
-      /** A read that records its arguments, then throws `readback` when it is an error, or returns it. */
-      const reader = (readback: ReplyReadback | Error): ReplyRead => async (...args) => {
-        reads.push(args);
-        if (readback instanceof Error) throw readback;
-        return readback;
-      };
-      return { ...h, reads, reader };
-    };
-    const projected = async (h: Awaited<ReturnType<typeof pending>>) => h.subject.projection(`delegation:${h.id}:${(await h.delegation()).revision}`);
-
-    for (const [read, readback] of [['a pending read', {}], ['a read that throws', new Error('down')]] as const) {
-      it(`answers a delegation whose reply body the Host holds, after ${read}`, async () => {
-        const h = await pending();
-        await h.subject.change(state => {
-          state.replies[taskId(h.id, 0)] = { turnId: h.id, messageId: 'm1', contentHash: 'sha256:m1', contentType: 'text/markdown', acceptedAt: VECTOR_NOW, body: 'Done' };
-        });
-        await h.subject.checkReplies(VECTOR_NOW, h.reader(readback));
-        expect(h.reads).toEqual([[taskId(h.id, 0), 'device', template('device', 'b').payload.agentRef]]);
-        const d = await h.delegation();
-        expect(d).toMatchObject({ verdict: 'answered', status: 'resolved', reply: taskId(h.id, 0), replyTurnId: hash(['bot_reply', h.id]) });
-        expect(d).not.toHaveProperty('nextCheckAt');
-        expect(await projected(h)).toEqual([expect.objectContaining({ status: 'resolved', verdict: 'answered' })]);
-      });
-    }
-
-    for (const [read, readback] of [['no message', undefined], ['a refused message', { disposition: { outcome: 'refused' } }]] as const) {
-      it(`fails a delegation whose readback has ${read} (no_reply)`, async () => {
-        const h = await pending();
-        await h.subject.checkReplies(VECTOR_NOW, h.reader(readback));
-        expect(await h.delegation()).toMatchObject({ verdict: 'failed', reason: 'no_reply', status: 'resolved', replyTurnId: hash(['bot_reply', h.id]) });
-      });
-    }
-
-    it('holds a delegation whose message is held, with no verdict and no next check', async () => {
-      const h = await pending();
-      await h.subject.checkReplies(VECTOR_NOW, h.reader({ disposition: { outcome: 'held' } }));
-      const d = await h.delegation();
-      expect(d.status).toBe('reply_held');
-      expect(d).not.toHaveProperty('verdict');
-      expect(d).not.toHaveProperty('nextCheckAt');
-      expect(await projected(h)).toEqual([expect.objectContaining({ status: 'reply_held' })]);
-    });
-
-    it('checks a pending readback again with backoff, not before its time, and shows it as uncertain once uncertainAfterMs passed', async () => {
-      const h = await pending(), read = h.reader({});
-      await h.subject.checkReplies(VECTOR_NOW, read, TIMERS);
-      expect(await h.delegation()).toMatchObject({ status: 'reply_pending', checks: 1, nextCheckAt: VECTOR_NOW + 1000 });
-      await h.subject.checkReplies(VECTOR_NOW + 999, read, TIMERS);
-      expect(h.reads).toHaveLength(1);
-      await h.subject.checkReplies(VECTOR_NOW + 1000, read, TIMERS);
-      expect(await h.delegation()).toMatchObject({ status: 'reply_pending', checks: 2, nextCheckAt: VECTOR_NOW + 3000 });
-      await h.subject.checkReplies(VECTOR_NOW + TIMERS.uncertainAfterMs, read, TIMERS);
-      const d = await h.delegation();
-      expect(d).toMatchObject({ status: 'uncertain', uncertainSince: VECTOR_NOW + TIMERS.uncertainAfterMs, checks: 3,
-        nextCheckAt: VECTOR_NOW + TIMERS.uncertainAfterMs + 4000 });
-      expect(d).not.toHaveProperty('verdict');
-      expect(h.reads).toHaveLength(3);
-    });
-
-    for (const [read, readback] of [['a read that throws', new Error('down')], ['an accepted message with no Host record', { disposition: { outcome: 'accepted' } }]] as const) {
-      it(`checks again after ${read}`, async () => {
-        const h = await pending();
-        await h.subject.checkReplies(VECTOR_NOW, h.reader(readback));
-        const d = await h.delegation();
-        expect(d).toMatchObject({ status: 'reply_pending', checks: 1, nextCheckAt: VECTOR_NOW + 1000 });
-        expect(d).not.toHaveProperty('verdict');
-      });
-    }
-  });
-}
 
 /**
  * #793 H batch seal: input coalescing in the Host sync. `open(policy)` opens a store whose input admission uses `policy`, or
@@ -667,7 +344,7 @@ export function coalesceVectors({ describe, it, expect }: VectorTestApi, name: s
       const subject = await open(policy);
       await subject.change(state => {
         Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
-        state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'queued', authority: 'owner' };
+        state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', status: 'queued', authority: 'owner' };
       });
       await subject.sync(VECTOR_NOW);
       return subject;
@@ -777,7 +454,7 @@ export function cardVectors({ describe, it, expect }: VectorTestApi, name: strin
       expect((await subject.state()).cards.c1).toMatchObject({ state: 'pending' });
       expect(await subject.projection('card:c1:expired')).toEqual([]);
       await subject.change(state => {
-        state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'queued', authority: 'owner' };
+        state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', status: 'queued', authority: 'owner' };
       });
       await subject.sync(VECTOR_NOW + 10);
       const state = await subject.state();
@@ -800,7 +477,7 @@ export function cardVectors({ describe, it, expect }: VectorTestApi, name: strin
       await subject.sync(VECTOR_NOW);
       const state = await subject.state();
       expect(await subject.projection('card:c1:rejected')).toEqual([expect.objectContaining({ id: 'c1', state: 'rejected' })]);
-      expect(state.turns[result]).toMatchObject({ id: result, root: 't1', source: 'action_result', botId: 'main', hop: 0, authority: 'owner',
+      expect(state.turns[result]).toMatchObject({ id: result, root: 't1', source: 'action_result', botId: 'main', authority: 'owner',
         request: JSON.stringify({ cardId: 'c1', state: 'rejected' }) });
       expect(await subject.intent(result)).toMatchObject({ key: result });
       const before = await subject.stored();
@@ -819,93 +496,6 @@ export function cardVectors({ describe, it, expect }: VectorTestApi, name: strin
       expect(await subject.projection('card:c1:confirmed')).toEqual([expect.objectContaining({ id: 'c1', state: 'confirmed', result: { sent: true } })]);
       expect((await subject.state()).turns[result]).toMatchObject({ source: 'action_result',
         request: JSON.stringify({ cardId: 'c1', state: 'confirmed', conclusion: 'succeeded', result: { sent: true } }) });
-    });
-  });
-}
-
-
-/**
- * #793 S11 device observation. `observeDevices(devices)` is the Host's device step, as L's `refreshDevices` runs it after its
- * discovery read: K8 `observeDevices` on the store's intent facts, in one transaction. `devices` maps a device id to its
- * `connected` fact; a device that the map lacks gives no fact. Presence is display only: the step changes a delegation's
- * status between `queued` and `waiting_device`, and nothing else.
- */
-export interface DeviceSubject extends SettlementSubject {
-  observeDevices(devices: ReadonlyMap<string, boolean>): void | Promise<void>;
-  /**
-   * A test edit: the first attempt of the Turn's intent was delivered, and the SDK attempt of that delivery has `status`
-   * (`offered` until a device claims it). With no `status`, the Host has read no attempt yet.
-   */
-  deliver(turnId: string, status?: 'offered' | 'running'): void | Promise<void>;
-}
-export function deviceVectors({ describe, it, expect }: VectorTestApi, name: string, open: () => DeviceSubject | Promise<DeviceSubject>): void {
-  describe(`device observation contract: ${name}`, () => {
-    const { settled, commit, delegated } = settlementSteps(expect, open);
-    const offline = new Map([['device', false]]), online = new Map([['device', true]]);
-    /** A delegation to `b`, whose chain end froze on device `device`, with the subject's device step. */
-    const opened = async () => {
-      const h = await delegated();
-      const subject = h.subject as DeviceSubject;
-      const projected = async () => subject.projection(`delegation:${h.id}:${(await h.delegation()).revision}`);
-      /** Observes `devices` and expects that the step wrote nothing. */
-      const unchanged = async (devices: ReadonlyMap<string, boolean>) => {
-        const before = await subject.stored();
-        await subject.observeDevices(devices);
-        expect(await subject.stored()).toBe(before);
-      };
-      return { ...h, subject, projected, unchanged };
-    };
-
-    it('shows a delivered offer that no device claimed as waiting_device while its device is offline, and queued again once it connects', async () => {
-      const h = await opened();
-      expect((await h.delegation()).status).toBe('queued');
-      await h.subject.deliver(h.id, 'offered');
-      await h.subject.observeDevices(offline);
-      expect((await h.delegation()).status).toBe('waiting_device');
-      expect(await h.projected()).toEqual([expect.objectContaining({ status: 'waiting_device' })]);
-      // The same observation again is no new fact, and a device that the read lacks gives no fact.
-      await h.unchanged(offline);
-      await h.unchanged(new Map());
-      await h.unchanged(new Map([['other', true]]));
-      await h.subject.observeDevices(online);
-      expect((await h.delegation()).status).toBe('queued');
-      expect(await h.projected()).toEqual([expect.objectContaining({ status: 'queued' })]);
-    });
-
-    it('changes nothing before the offer is delivered: no submit, an uncertain submit, or a delivery with no attempt read', async () => {
-      const h = await opened();
-      await h.unchanged(offline);
-      await h.subject.submit(h.id);
-      await h.unchanged(offline);
-      await h.subject.deliver(h.id);
-      await h.unchanged(offline);
-    });
-
-    it('changes nothing once a device claimed the offer, by its attempt or by the claim fact', async () => {
-      const h = await opened();
-      await h.subject.deliver(h.id, 'running');
-      await h.unchanged(offline);
-      await h.subject.deliver(h.id, 'offered');
-      await h.subject.claim(h.id);
-      await settled(h.subject);
-      expect((await h.delegation()).status).toBe('running');
-      await h.unchanged(offline);
-    });
-
-    it('changes nothing for a delegation with a cancel or a verdict', async () => {
-      const cancelled = await opened();
-      await cancelled.subject.deliver(cancelled.id, 'offered');
-      await commit(cancelled.subject, { kind: 'cancel_delegation', delegationId: cancelled.id });
-      expect((await cancelled.delegation()).cancel).toBeDefined();
-      await cancelled.unchanged(offline);
-
-      const failed = await opened();
-      await failed.subject.deliver(failed.id, 'offered');
-      await failed.subject.observeDevices(offline);
-      await failed.subject.conclude(failed.id, 'failed');
-      await settled(failed.subject);
-      expect(await failed.delegation()).toMatchObject({ verdict: 'failed' });
-      await failed.unchanged(online);
     });
   });
 }

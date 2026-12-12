@@ -10,21 +10,17 @@ import {
   type LedgerState,
 } from '@byok-sdk/server/execution-core';
 import { turnForIntent } from './rules/turn.js';
-import { intentFor, stateOf, type CollaborationState, type Turn } from './model.js';
+import { stateOf, type CollaborationState, type Turn } from './model.js';
 import type { ThreadRuntimeFacts } from './rules/threads.js';
 import type { CheckedOffer } from './schema.js';
-import { observeDevices, type DelegationTimers, type RootBudgetPolicy } from './delegation.js';
 import {
   cardRunning,
-  checkReply,
   CONNECTOR_OUTCOME_UNKNOWN,
   endCardRun,
-  replyCheckDue,
   settleCardCall,
   settleCardRun,
   type Command,
   type CommandPorts,
-  type ReplyCheck,
 } from './rules/commands.js';
 import { claimCardRuns, type CardStart, type CommitResult } from './commit.js';
 import type { CardSettle, CardSettleResult } from './rules/cards.js';
@@ -79,15 +75,12 @@ export interface HostFlushContext {
   readonly watch?: WatchOptions;
   readonly watchContext: () => WatchContext | undefined;
   readonly offer: () => CheckedOffer;
-  readonly timers: DelegationTimers;
-  readonly rootBudget: () => RootBudgetPolicy;
   readonly connectorStartTimeoutMs: number;
   readonly deliveryTimeoutMs: number;
   readonly runs: Map<string, AbortController>;
   readonly unread: Set<string>;
   readonly intentFailures: Map<string, IntentOutcomeError>;
   readonly setApprovals: (next: Map<string, NonNullable<ThreadRuntimeFacts['toolApproval']>>) => void;
-  readonly deliverCancels: () => Promise<void>;
   readonly deliverTurnCancels: () => Promise<void>;
   readonly syncWithHistory: () => Promise<boolean>;
   readonly pinThreadSessions: () => void;
@@ -156,28 +149,6 @@ export async function refreshAccountQuota(ctx: HostFlushContext): Promise<void> 
     const state = stateOf(s.application);
     for (const { id, usage } of readings) recordQuotaRead(state, id, usage, now);
   });
-}
-
-/** Example reconcile loop (§3.10). K4 arms no scan after a settled intent, so the Host checks replies itself. */
-export async function flushDelegationReplies(ctx: HostFlushContext): Promise<void> {
-  for (const d of Object.values(ctx.snapshot().delegations)) {
-    if (!replyCheckDue(d, ctx.now())) continue;
-    // A compacted chain intent has no readback evidence. It takes the failed readback path and cannot stop the pass.
-    const intent = intentFor(ctx.ledger.snapshot(), d.chainTurnIds.at(-1)!);
-    let check: ReplyCheck = { failed: true };
-    if (intent) try {
-      if (!ctx.server.tasks.agentMessage) throw new Error('Agent message readback API required');
-      check = {
-        taskId: intent.taskId,
-        failed: false,
-        readback: await ctx.server.tasks.agentMessage(intent.taskId, intent.execution.deviceId, intent.execution.payload.agentRef),
-      };
-    } catch { check = { taskId: intent.taskId, failed: true }; }
-    ctx.write(s => {
-      const state = stateOf(s.application);
-      checkReply(state, state.delegations[d.id]!, check, ctx.now(), (key: string, value: Json) => project(s, key, value), ctx.timers.uncertainAfterMs, ctx.rootBudget());
-    });
-  }
 }
 
 export function reapCardRuns(runs: Map<string, AbortController>, snapshot: () => CollaborationState): void {
@@ -307,24 +278,8 @@ export async function flushHostDeliveries(ctx: HostFlushContext): Promise<void> 
   ctx.write(s => cleanReplyTokens(s, stateOf(s.application), ctx.now()));
 }
 
-export async function refreshDelegationDevices(ctx: HostFlushContext): Promise<void> {
-  if (!ctx.server.machines) return;
-  if (!Object.values(ctx.snapshot().delegations).some(d => !d.verdict && !d.cancel && (d.status === 'queued' || d.status === 'waiting_device'))) return;
-  // A discovery failure must not block execution or invent an offline fact.
-  let devices: Awaited<ReturnType<ByokServer['machines']['list']>>;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    devices = await Promise.race([
-      ctx.server.machines.list(),
-      new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('Device discovery timed out')), 1000); }),
-    ]);
-  } catch { return; } finally { clearTimeout(timer); }
-  ctx.write(s => observeDevices(s, stateOf(s.application), new Map(devices.map(d => [d.deviceId, d.connected])),
-    (key, value) => project(s, key, value)));
-}
-
 /**
- * A failed K4 drain does not stop the rest of the pass, so deliveries and reply checks still move their due times.
+ * A failed K4 drain does not stop the rest of the pass, so deliveries still move their due times.
  * The pass does not repeat after it, and it rethrows the first drain error for the caller and the SDK hook.
  */
 export async function runHostPass(ctx: HostFlushContext): Promise<void> {
@@ -335,8 +290,6 @@ export async function runHostPass(ctx: HostFlushContext): Promise<void> {
   let failure: { error: unknown } | undefined;
   let more: boolean;
   do {
-    // A failed delivery keeps `delivered = false`. The timer retries it.
-    await ctx.deliverCancels().catch(() => {});
     await ctx.deliverTurnCancels().catch(() => {});
     const admitted = await ctx.syncWithHistory();
     ctx.pinThreadSessions();
@@ -346,15 +299,11 @@ export async function runHostPass(ctx: HostFlushContext): Promise<void> {
     await refreshToolApprovals(ctx);
     const refused = ctx.reportIntentFailures();
     if (refused) failure ??= { error: refused };
-    // A delegation cancel or resolve_thread cancel applied in this drain commits pending cancels.
-    await ctx.deliverCancels().catch(() => {});
+    // A resolve_thread cancel applied in this drain commits pending Turn cancels.
     await ctx.deliverTurnCancels().catch(() => {});
     let materialized = await ctx.syncWithHistory();
-    await refreshDelegationDevices(ctx);
     flushHostCards(ctx);
     if (await flushHostWatchChecks(ctx)) flushHostCards(ctx);
-    materialized = await ctx.syncWithHistory() || materialized;
-    await flushDelegationReplies(ctx);
     materialized = await ctx.syncWithHistory() || materialized;
     ctx.pinThreadSessions();
     await flushHostDeliveries(ctx);

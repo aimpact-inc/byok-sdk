@@ -9,8 +9,8 @@ import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { BotCollaboration, type BotOptions } from './host';
 import { stateOf } from './model';
-import { contextPack, contextTurns } from './host-kit';
-import { contextPack as historyPack } from './rules/context';
+import { contextPack, contextTurns, DEFAULT_INSTRUCTION_MAX_BYTES, minimumInstructionBytes, SYSTEM_PROMPT } from './host-kit';
+import { contextPack as historyPack, withHostInstruction } from './rules/context';
 import { botRoutines, createDefinition, updateDefinition } from './routines';
 import { deliverRoutine, routineOf, routineRow, seedRoutine } from './routines.test-support';
 import { botLedgerOptions } from './compaction';
@@ -37,8 +37,8 @@ it('selects a declared recent window, summarizes outcomes and includes only curr
   const state = stateOf({});
   const thread = addMainThread(state, 'main', 0);
   for (let n = 0; n < 20; n++) state.turns[`turn-${n}`] = { id: `turn-${n}`, root: 'root', botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: `request-${n}`,
-    hop: 0, status: 'succeeded', outcome: { delegate: [{ to: 'main', title: 'Task', request: 'full-document-must-stay-out' }] } };
-  state.rejected.push({ botId: 'main', threadId: mainThreadId('main'), taskId: 'old', action: 'delegate', reason: 'seen', consumedBy: 'old-turn' }, { botId: 'main', threadId: mainThreadId('main'), taskId: 'new', action: 'delegate', reason: 'unseen' });
+    status: 'succeeded', outcome: { continue_thread: { request: 'full-document-must-stay-out' } } };
+  state.rejected.push({ botId: 'main', threadId: mainThreadId('main'), taskId: 'old', action: 'continue_thread', reason: 'seen', consumedBy: 'old-turn' }, { botId: 'main', threadId: mainThreadId('main'), taskId: 'new', action: 'continue_thread', reason: 'unseen' });
   // An idle routine switches to its update at once, so the K4 row holds only the current definition.
   const routine = routineRow(createDefinition([], 'main', 'seed', 0, { localId: 'new_routine_1', schedule: { minute: 0, hour: 9, tz: 'UTC' }, prompt: 'old-definition' }, 'bot'));
   routine.definition = updateDefinition([routine], 'main', { routineId: routine.definition.id, prompt: 'current-definition' });
@@ -46,7 +46,7 @@ it('selects a declared recent window, summarizes outcomes and includes only curr
   expect(context.historyWindow).toEqual({ turnLimit: 3,
     omittedCards: 0, omittedQuestions: 0, omittedPendingCards: 0, omittedPendingQuestions: 0,
     maxBytes: 32768, omittedRejections: 0, currentRequestBytes: 0, metadataOverBudget: false, notice: null });
-  expect(context.history.recent.map(row => row.meta)).toEqual(Array.from({ length: 20 }, (_, n) => expect.objectContaining({ id: `turn-${n}`, outcomeSummary: ['delegate'] })));
+  expect(context.history.recent.map(row => row.meta)).toEqual(Array.from({ length: 20 }, (_, n) => expect.objectContaining({ id: `turn-${n}`, outcomeSummary: ['continue_thread'] })));
   expect(JSON.stringify(context)).not.toContain('full-document-must-stay-out');
   expect(context.rejectedActions.map(r => r.reason)).toEqual(['unseen']);
   expect(context.routines[0]!.definition!.prompt).toBe('current-definition');
@@ -84,7 +84,7 @@ it('blocks a schema above its cap without dropping authorized ids', async () => 
 
 it('reserves rejected feedback in frozen input and releases it when the execution never starts', async () => {
   await setup();
-  ledger!.transaction(s => { stateOf(s.application).rejected.push({ botId: 'main', threadId: mainThreadId('main'), taskId: 'prior', action: 'delegate', reason: 'not-yet-seen' }); });
+  ledger!.transaction(s => { stateOf(s.application).rejected.push({ botId: 'main', threadId: mainThreadId('main'), taskId: 'prior', action: 'continue_thread', reason: 'not-yet-seen' }); });
   const first = await bot!.input('first-reader', 'read feedback', { threadId: bot!.mainThreadId() });
   const task = bot!.core.intent(first)!.taskId;
   const frozen = structuredClone(ledger!.snapshot().executions[task]!.input);
@@ -103,7 +103,7 @@ it('reduces older history with an explicit notice when the current request fits'
   const state = stateOf({});
   const thread = addMainThread(state, 'main', 0);
   for (let n = 0; n < 2; n++) state.turns[`large-${n}`] = { id: `large-${n}`, root: 'root', botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user',
-    request: 'x'.repeat(18_000), hop: 0, status: 'succeeded' };
+    request: 'x'.repeat(18_000), status: 'succeeded' };
   const handoff = { recentBytes: 20_000, earlyBytes: 0, totalBytes: 24_000 };
   const context = contextPack(state, 12, undefined, undefined, undefined, undefined, undefined, undefined, handoff);
   expect(Buffer.byteLength(JSON.stringify(context))).toBeLessThanOrEqual(32 * 1024);
@@ -111,23 +111,23 @@ it('reduces older history with an explicit notice when the current request fits'
   expect(context.historyWindow.notice).toBe('Earlier history was omitted.');
   expect(context.history.recent.map(row => row.meta)).toEqual([expect.objectContaining({ id: 'large-1' })]);
   // #1446: the notice that `history` adds stays inside the budget, or the window reports that it does not.
-  const old = contextTurns(Array.from({ length: 30 }, (_, n) => ({ id: `old-${n}`, root: 'root', threadId: 'thread', source: 'user', request: 'x'.repeat(100), hop: 0, status: 'succeeded', outcomeSummary: [] })), 'thread');
+  const old = contextTurns(Array.from({ length: 30 }, (_, n) => ({ id: `old-${n}`, root: 'root', threadId: 'thread', source: 'user', request: 'x'.repeat(100), status: 'succeeded', outcomeSummary: [] })), 'thread');
   for (let size = 3700; size < 3830; size++) {
-    const current = { id: 'now', root: 'now', threadId: 'thread', source: 'user' as const, request: 'x'.repeat(size), hop: 0, status: 'queued' as const, outcomeSummary: [] };
-    const { history, ...rest } = historyPack({ turns: [...old, current], cards: [], questions: [], rejected: [{ botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'delegate', reason: 'hop_limit' }] },
+    const current = { id: 'now', root: 'now', threadId: 'thread', source: 'user' as const, request: 'x'.repeat(size), status: 'queued' as const, outcomeSummary: [] };
+    const { history, ...rest } = historyPack({ turns: [...old, current], cards: [], questions: [], rejected: [{ botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'continue_thread', reason: 'budget_exhausted' }] },
       12, 'now', 4096, true, {}, {}, [], { recentBytes: 1024, earlyBytes: 0, totalBytes: 2048 });
     expect(history.omittedTurns).toBeGreaterThan(0);
     expect(rest.historyWindow.notice).toContain('Earlier history was omitted.');
     expect(Buffer.byteLength(JSON.stringify(rest)) + size <= 4096 || rest.historyWindow.metadataOverBudget).toBe(true);
   }
   // #1318: an injected reply counts in the same budget. The oldest whole row goes; no reply is cut.
-  const rows = contextTurns(['r0', 'r1'].map(id => ({ id, root: id, threadId: 'thread', source: 'user', request: 'short', hop: 0, status: 'succeeded', outcomeSummary: [],
+  const rows = contextTurns(['r0', 'r1'].map(id => ({ id, root: id, threadId: 'thread', source: 'user', request: 'short', status: 'succeeded', outcomeSummary: [],
     reply: 'y'.repeat(18_000) })), 'thread');
   const injected = historyPack({ turns: rows, cards: [], questions: [], rejected: [] }, 12, undefined, undefined, undefined, undefined, undefined, undefined, handoff);
   expect(Buffer.byteLength(JSON.stringify(injected))).toBeLessThanOrEqual(32 * 1024);
   expect(injected.history.omittedTurns).toBe(1);
   expect(injected.history.recent).toEqual([{ lines: [{ speaker: 'user', text: 'short' }, { speaker: 'bot', text: rows[1]!.reply }],
-    meta: { id: 'r1', root: 'r1', hop: 0, status: 'succeeded', outcomeSummary: [] } }]);
+    meta: { id: 'r1', root: 'r1', status: 'succeeded', outcomeSummary: [] } }]);
 });
 
 it('#1446: refuses a handoff budget at construction', async () => {
@@ -143,9 +143,9 @@ it('admits a new turn after large settled cards and questions fill the history',
     state.questions.pending = { id: 'pending', turnId: 'old-0', value: { question: 'answer this', answerKind: 'text' } };
     for (let n = 0; n < 40; n++) {
       const id = `old-${n}`;
-      state.turns[id] = { id, root: id, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'old request', hop: 0, status: 'succeeded', conclusion: 'succeeded' };
+      state.turns[id] = { id, root: id, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'old request', status: 'succeeded', conclusion: 'succeeded' };
       const reply = hash(['action_result', id]);
-      state.turns[reply] = { id: reply, root: id, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'action_result', request: 'old result', hop: 0, status: 'succeeded', conclusion: 'succeeded' };
+      state.turns[reply] = { id: reply, root: id, botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'action_result', request: 'old result', status: 'succeeded', conclusion: 'succeeded' };
       state.cards[id] = { id, turnId: id, state: 'confirmed', expiresAt: Date.now() + 86_400_000,
         action: { action: 'send_message', summary: 'Send', draft: { text: '😀'.repeat(1000) } }, result: { sent: true }, decisionReported: true };
       state.questions[id] = { id, turnId: id, value: { question: 'x'.repeat(1000), answerKind: 'text' }, answer: 'x'.repeat(1000) };
@@ -176,7 +176,7 @@ it('admits a new turn after large settled cards and questions fill the history',
 it('bounds pending context too and counts pending omissions without hiding the current request', () => {
   const state = stateOf({});
   const thread = addMainThread(state, 'main', 0);
-  state.turns.current = { id: 'current', root: 'root', botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: 'small request', hop: 0, status: 'queued' };
+  state.turns.current = { id: 'current', root: 'root', botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: 'small request', status: 'queued' };
   for (let n = 0; n < 20; n++) {
     const id = `pending-${n}`;
     state.cards[id] = { id, turnId: 'old', state: 'pending', expiresAt: Date.now() + 86_400_000,
@@ -243,7 +243,7 @@ async function reopen(options: Partial<BotOptions>) {
 it('reserves only refusal feedback that is present in the frozen ContextPack', async () => {
   await setup({ contextMaxBytes: 2048 });
   ledger!.transaction(s => stateOf(s.application).rejected.push({ botId: 'main', threadId: mainThreadId('main'), taskId: 'unseen',
-    action: 'delegate', reason: 'Unseen feedback '.repeat(200) }));
+    action: 'continue_thread', reason: 'Unseen feedback '.repeat(200) }));
   const first = await bot!.input('trimmed-refusal', 'Small request', { threadId: bot!.mainThreadId() });
   const frozen = ledger!.snapshot().executions[bot!.core.intent(first)!.taskId]!.input;
   const context = JSON.parse(String(frozen.payload.instruction).split('ContextPack:\n')[1]!);
@@ -265,9 +265,27 @@ it('leaves a turn with a missing Bot unadmitted without a fixed-point spin', asy
   await setup();
   ledger!.transaction(s => {
     stateOf(s.application).turns.orphan = { id: 'orphan', root: 'orphan', botId: 'missing', threadId: mainThreadId('missing'), ordinal: 1, source: 'user',
-      request: 'Unadmitted', hop: 0, status: 'queued' };
+      request: 'Unadmitted', status: 'queued' };
   });
   await bot!.drain();
   expect(bot!.core.intent('orphan')).toBeUndefined();
   expect(bot!.snapshot().turns.orphan).toMatchObject({ status: 'queued', botId: 'missing' });
+});
+
+it('refuses an instructionMaxBytes below the computed minimum at construction', async () => {
+  root = await mkdtemp(path.join(tmpdir(), 'instruction-minimum-'));
+  const localLedger = new HostLedger(path.join(root, 'host.sqlite'), 'minimum', botLedgerOptions);
+  const localServer = createByokServer({ productId: 'minimum', storage: { kind: 'sqlite', path: path.join(root, 'server.sqlite') }, wake: { consume: async () => {} } });
+  try {
+    const minimum = minimumInstructionBytes(SYSTEM_PROMPT);
+    expect(minimum).toBeLessThan(DEFAULT_INSTRUCTION_MAX_BYTES);
+    const options = { botId: 'main', execution: template('device'), connector: { start: () => {} } };
+    expect(() => new BotCollaboration(localServer, localLedger, { ...options, instructionMaxBytes: minimum - 1 })).toThrow(`instructionMaxBytes must be at least ${minimum}`);
+    // The template's instruction rides on every Bot Turn, so the bound also holds it.
+    const withHost = minimumInstructionBytes(withHostInstruction(SYSTEM_PROMPT, options.execution.payload.instruction as string));
+    expect(withHost).toBeGreaterThan(minimum);
+    expect(() => new BotCollaboration(localServer, localLedger, { ...options, instructionMaxBytes: withHost - 1 }))
+      .toThrow(`The instruction of model default needs instructionMaxBytes of at least ${withHost}`);
+    await new BotCollaboration(localServer, localLedger, { ...options, instructionMaxBytes: withHost }).close();
+  } finally { await localServer.close(); localLedger.close(); }
 });

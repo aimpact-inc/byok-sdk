@@ -48,6 +48,7 @@ import { createSettingsDomain, type McpToolsetsController } from './settings/dom
 import type { SkillsController } from './settings/skills-controller.ts';
 import type { ProvidersView } from './settings/types.ts';
 import { TaskLinks } from './task-links.ts';
+import type { TaskFileRecorder } from './groups/touched-files.ts';
 import type { PageToolsetHandlers } from './pages/service.ts';
 import type { ReportExtensionsFactory } from './reports/extensions.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
@@ -99,6 +100,8 @@ export interface HostContext {
   readonly runtime: BotRuntimeAccess;
   /** Single `DaemonConfig.resolveOfferOptions` hook, bound once K8 opens so reader resource folders apply. */
   readonly offerOptions: { bind(resolver: NonNullable<DaemonConfig['resolveOfferOptions']>): void };
+  /** Lossless runtime `tool_use` file-path sink, bound once K8 opens so topic file touches persist before egress coalescing. */
+  readonly touchedFiles: { bind(recorder: TaskFileRecorder): void };
   /** Aborted when Host shutdown starts, before in-flight RPCs are drained, so long probes cancel promptly. */
   readonly shutdownSignal?: AbortSignal;
   readonly server: ByokServer;

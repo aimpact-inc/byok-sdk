@@ -61,7 +61,7 @@ it('waits for the new revision, and an older report does not ready it', async ()
   await bot.applyTeam({ revision: 1, bots: [MAIN('5')] });
   await bot.personaReady('main', '5');
   await bot.applyTeam({ revision: 2, bots: [MAIN('6', 'New persona')] });
-  // The Bot keeps its last ready revision, so it stays a delegate target, and its Turns wait.
+  // The Bot keeps its last ready revision, and its Turns wait.
   expect(bot.snapshot().team.bots.main).toMatchObject({ revision: '6', readyRevision: '5', persona: 'New persona' });
   const turnId = await bot.input('k1', 'Hello', { threadId: bot.mainThreadId() });
   await bot.personaReady('main', '5');

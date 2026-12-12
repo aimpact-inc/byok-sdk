@@ -136,6 +136,34 @@ export interface TopicBotRow {
   readonly scanned: number;
 }
 
+export type TopicDecisionKind = 'choice' | 'text' | 'approve' | 'decline';
+export type TopicDecisionBy = 'owner' | 'expiry' | 'rule';
+
+/** One answered question, decision card, confirmation card, or tool approval under a topic's roots. */
+export interface TopicDecision {
+  readonly at: number;
+  readonly botId: string;
+  readonly kind: TopicDecisionKind;
+  readonly question: string;
+  /** Chosen option label (`choice`), typed text (`text`), or `'approve'` / `'decline'` for approvals. */
+  readonly answer: string;
+  readonly by: TopicDecisionBy;
+  readonly consequence?: string;
+  readonly note?: string;
+}
+
+/** One persisted row in `topic_decisions`, keyed by its unique K8 question, card, or tool-approval id. */
+export interface TopicDecisionRecord extends TopicDecision {
+  readonly id: string;
+  readonly topicId: string;
+}
+
+/** One file path touched by a tool call under a topic, with its latest touch time (epoch ms). */
+export interface TopicFileRow {
+  readonly path: string;
+  readonly at: number;
+}
+
 /**
  * One transcript entry, in commit order (`seq`), under its K8 thread (ADR-057).
  * - `input`: a user send to the thread it names, keyed by the renderer's action id. `turnId` is absent until K8 committed the input.

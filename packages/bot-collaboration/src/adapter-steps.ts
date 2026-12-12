@@ -2,7 +2,7 @@ import type { RoutineCommands } from '@byok-sdk/server/execution-core';
 import { sealDueBatches, projectInputBatches, type CoalescePolicy } from './coalesce.js';
 import { cleanReplyTokens, withholdStaged, type IntentConclusions } from './delivery-routing.js';
 import { projectInboundDispositions } from './inbound.js';
-import type { Publish } from './rules/delegation.js';
+import type { Publish } from './rules/turn.js';
 import { expireCardRuns, expireCards, expireQuestions } from './rules/commands.js';
 import { dreamOf } from './dream.js';
 import type { CollaborationState } from './model.js';

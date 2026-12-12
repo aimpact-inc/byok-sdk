@@ -13,13 +13,13 @@ function setup(autonomy?: Autonomy, taskId = 'task', options: { thread?: 'main' 
   const helper = { ...main, id: 'helper', name: 'Helper', mainBot: false };
   const state: OutcomeState & ContextState & AutonomyState = {
     team: { bots: { main, helper }, notes: [], homeOperations: [] },
-    turns: {}, budgets: {}, delegations: {}, batches: {}, replies: {}, rejected: [], audit: [], schemas: {}, cards: {}, questions: {}, threads: {}, threadViews: {}, reactions: {}, sequence: 0,
+    turns: {}, budgets: {}, replies: {}, rejected: [], audit: [], schemas: {}, cards: {}, questions: {}, threads: {}, threadViews: {}, reactions: {}, sequence: 0,
   };
   addMainThread(state, 'main', 0); addMainThread(state, 'helper', 0);
   const threadId = options.thread === 'owner'
     ? addThread(state, { id: ownerThreadId('main', 'work'), botId: 'main', title: 'Work', origin: 'owner', createdAt: 0 }).id
     : mainThreadId('main');
-  const turn = addTurn(state, { id: 't1', root: 't1', source: options.source ?? 'user', request: 'Work', botId: 'main', threadId, hop: 0,
+  const turn = addTurn(state, { id: 't1', root: 't1', source: options.source ?? 'user', request: 'Work', botId: 'main', threadId,
     authority: options.authority ?? 'owner' });
   state.schemas.t1 = outcomeSchema('main', state, turn, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
   const calls = { createRoutine: 0, updateRoutine: 0 };
@@ -45,16 +45,9 @@ it('records a create_routine once for one outcome in observe and creates no rout
   expect(published).toEqual([`would-do:${wouldDoRows(state)[0]!.id}`]);
 });
 
-it('records a cross-Bot delegation on main in observe, while an executor thread still applies self continuation', () => {
-  const main = setup('observe');
-  applyTurnOutcome(main.state, 't1', 'task', { delegate: [{ to: 'helper', title: 'Task', request: 'Check the totals' }] }, main.ports);
-  expect(Object.values(main.state.delegations)).toEqual([]);
-  expect(main.state.batches).toEqual({});
-  expect(Object.values(main.state.turns).filter(row => row.source === 'bot_request')).toEqual([]);
-  expect(wouldDoRows(main.state)).toEqual([expect.objectContaining({ action: 'delegate', index: 0, detail: { to: 'helper', title: 'Task', request: 'Check the totals' } })]);
-
+it('still applies continue_thread on an executor thread in observe without recording would-do', () => {
   const exec = setup('observe', 'task-exec', { thread: 'owner' });
-  applyTurnOutcome(exec.state, 't1', 'task-exec', { delegate: [{ to: 'main', title: 'Task', request: 'Draft it' }] }, exec.ports);
+  applyTurnOutcome(exec.state, 't1', 'task-exec', { continue_thread: { request: 'Draft it' } }, exec.ports);
   expect(exec.state.budgets.t1).toEqual({
     continuation: 1, thread: 0, threadMessage: 0, spentDurationMs: 0, spentCost: 0, spentTokens: 0,
     threadContinuations: { [exec.turn.threadId!]: 1 },
@@ -78,11 +71,6 @@ it('ADR-057 D10: in observe, owner-input open_thread creates directly while auto
   applyTurnOutcome(fromReport.state, 't1', 'task-report', { open_thread: [openAction] }, fromReport.ports);
   expect(Object.values(fromReport.state.threads).filter(t => t.origin === 'bot')).toHaveLength(0);
   expect(wouldDoRows(fromReport.state)).toEqual([expect.objectContaining({ action: 'open_thread', index: 0, detail: openAction })]);
-
-  const fromBotReply = setup('observe', 'task-reply', { source: 'bot_reply', authority: 'bot' });
-  applyTurnOutcome(fromBotReply.state, 't1', 'task-reply', { open_thread: [openAction] }, fromBotReply.ports);
-  expect(Object.values(fromBotReply.state.threads).filter(t => t.origin === 'bot')).toHaveLength(0);
-  expect(wouldDoRows(fromBotReply.state)).toEqual([expect.objectContaining({ action: 'open_thread', index: 0, detail: openAction })]);
 });
 
 it('applies autonomous actions by default (auto)', () => {

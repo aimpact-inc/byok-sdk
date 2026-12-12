@@ -12,13 +12,13 @@ let fixture: TestHost | undefined, bot: BotCollaboration | undefined;
 afterEach(async () => { await bot?.close(); await fixture?.close(); bot = fixture = undefined; });
 
 const INJECTED: ContextTurn[] = [
-  { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user', request: 'Injected earlier request', hop: 0, status: 'succeeded', conclusion: 'succeeded', outcomeSummary: [] },
-  { id: 'cloud-2', root: 'cloud-2', threadId: mainThreadId('main'), source: 'user', request: 'Injected later request', hop: 0, status: 'succeeded', outcomeSummary: ['ask_user'], reply: 'Injected reply text' },
+  { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user', request: 'Injected earlier request', status: 'succeeded', conclusion: 'succeeded', outcomeSummary: [] },
+  { id: 'cloud-2', root: 'cloud-2', threadId: mainThreadId('main'), source: 'user', request: 'Injected later request', status: 'succeeded', outcomeSummary: ['ask_user'], reply: 'Injected reply text' },
 ];
 /** Real SQLite HostLedger, embedded server, HTTP and daemon. The history authority is a scripted function. */
-const PACKED = INJECTED.map(({ id, root, source, request, hop, status, conclusion, outcomeSummary, reply }) => ({
+const PACKED = INJECTED.map(({ id, root, source, request, status, conclusion, outcomeSummary, reply }) => ({
   lines: [{ speaker: source, text: request }, ...(reply === undefined ? [] : [{ speaker: 'bot', text: reply }])],
-  meta: { id, root, hop, status, ...(conclusion === undefined ? {} : { conclusion }), outcomeSummary } }));
+  meta: { id, root, status, ...(conclusion === undefined ? {} : { conclusion }), outcomeSummary } }));
 async function open(history: (input: { botId: string; turnId: string }) => Promise<readonly ContextTurn[]>, historyTimeoutMs?: number) {
   fixture = await openHost({ externalCore: true, ledgerOptions: botLedgerOptions, consume: (wake, signal) => bot!.consume(wake, signal) });
   bot = new BotCollaboration(fixture.server, fixture.ledger, { ...testProviderOptions(), botId: 'main', connector: { start: () => {} }, execution: template(fixture.deviceId), history, historyTimeoutMs, dreaming: false });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { hash, type Routine } from '@byok-sdk/server/execution-core';
-import { type Command, CommitConflict, type CommitResult, type DelegationCancelResult, isOwner, type Principal, type TurnCancelResult, verified } from '@byok-sdk/bot-collaboration/host-kit';
+import { type Command, CommitConflict, type CommitResult, isOwner, type Principal, type TurnCancelResult, verified } from '@byok-sdk/bot-collaboration/host-kit';
 import type { KeylessCommand } from '@byok-sdk/bot-collaboration/rules';
 import type { HostedCollaborationStore } from './store';
 
@@ -47,7 +47,7 @@ export interface CommandEntryOptions<C> {
  * A commit that adds work (a Turn that is not concluded, a new input batch, or an input added to a batch) for a Bot
  * whose device has no active H binding rolls back with `DeviceBindingError` (§55a, the entry half).
  *
- * L trusts the caller of `setMainBot`, `createRoom`, `updateRoom`, `retryPersona` and its routine API; every call here comes from a
+ * L trusts the caller of `setMainBot`, `retryPersona` and its routine API; every call here comes from a
  * request, so they need the owner too. The Host's own calls (`personaReady`, a team snapshot, retention, compaction, device
  * binding) stay store methods.
  */
@@ -95,17 +95,6 @@ export class HostedCommandEntry<C> {
     const result = await this.store.cancelTurn(scope, turnId, this.now);
     if (result.result === 'cancelled') await this.options.sync(scope, this.now());
     return result;
-  }
-  /** Refuses with `DelegationError` (#1405). */
-  async cancelDelegation(credential: C, delegationId: string): Promise<DelegationCancelResult> {
-    const { scope } = await this.owned(credential, 'cancelDelegation', delegationId);
-    const result = await this.store.cancelDelegation(scope, delegationId, this.now);
-    if (result.result === 'cancelled') await this.options.sync(scope, this.now());
-    return result;
-  }
-  async abandonDelegation(credential: C, delegationId: string): Promise<void> {
-    const { scope } = await this.owned(credential, 'abandonDelegation', delegationId);
-    await this.keyless(scope, { kind: 'abandon_delegation', delegationId });
   }
   /** Returns the push route id. The store needs `{ channel: true }`. */
   async enablePushRoute(credential: C, conversation: PushRouteCommand['conversation'], channel: string, target: string): Promise<string> {

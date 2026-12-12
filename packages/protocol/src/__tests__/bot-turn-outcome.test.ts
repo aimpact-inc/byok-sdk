@@ -10,10 +10,10 @@ import {
 } from '../bot-turn-outcome';
 import {
   isReactionEmoji, REACTION_EMOJI_MAX_BYTES, RESOLVE_EVIDENCE_KINDS,
-  type BotTurnOutcome, type MessageThreadAction, type OpenThreadAction, type ProposeRuleAction, type ReactAction,
+  type BotTurnOutcome, type ContinueThreadAction, type MessageThreadAction, type OpenThreadAction, type ProposeRuleAction, type ReactAction,
   type ResolveThreadAction, type ResolveThreadEvidence, type RetargetThreadAction, type RetitleThreadAction,
 } from '../index';
-import type { BotTurnOutcomeKind, CancelDelegationAction } from '../bot-turn-outcome';
+import type { BotTurnOutcomeKind } from '../bot-turn-outcome';
 import { worstCaseInstance } from './bot-outcome-fixtures';
 
 // The witnesses repeat option ids, so their cases check the schema bound under a contract with no rules.
@@ -59,13 +59,11 @@ const confirmables = [
   { action: 'send_message', draft: sendMessageDraft },
 ] as const;
 
-const team1 = team as unknown as NonEmptyIds;
 const routineSlots = ['new_routine_1'] as const;
 const threadSlots = ['new_thread_1', 'new_thread_2', 'new_thread_3', 'new_thread_4'] as const;
 const inputIds = [id('input', 0), id('input', 1)] as unknown as NonEmptyIds;
 const maxInputIds = Array.from({ length: BOT_TURN_OUTCOME_LIMITS.reactTargetsMaxItems }, (_, i) => id('input', i)) as unknown as NonEmptyIds;
 const threadIds = Array.from({ length: BOT_TURN_OUTCOME_LIMITS.threadTargetsMaxItems }, (_, index) => id('thread', index)) as unknown as NonEmptyIds;
-const maxDelegationIds = Array.from({ length: 24 }, (_, i) => id('delegation', i)) as unknown as NonEmptyIds;
 
 const coordinatorFragments = (
   zones: NonEmptyIds = timeZones,
@@ -81,7 +79,6 @@ const coordinatorFragments = (
   retarget_thread: F.retargetThread({ threadIds, providers: providerIds }),
   react: F.react({ messageRefs }),
   status_note: F.statusNote(),
-  delegate: F.delegate({ to: team1 }),
   ask_user: F.askUser(),
   create_routine: F.createRoutine({ localIds: routineSlots, timeZones: zones }),
   update_routine: F.updateRoutine({ routineIds, timeZones: zones }),
@@ -105,7 +102,6 @@ function mainBotFragments(
     retarget_thread: F.retargetThread({ threadIds, providers: providerIds }),
     react: F.react({ messageRefs }),
     status_note: F.statusNote(),
-    delegate: F.delegate({ to: team1 }),
     ask_user: F.askUser(),
     create_routine: F.createRoutine({ localIds: routineSlots, timeZones: zones, targets: roster }),
     update_routine: F.updateRoutine({ routineIds, timeZones: zones }),
@@ -118,44 +114,41 @@ const mainBot = (zones: NonEmptyIds = timeZones, routineIds: NonEmptyIds = routi
   composeBotTurnOutcomeSchema(mainBotFragments(zones, routineIds));
 
 const worker = () => composeBotTurnOutcomeSchema({
-  delegate: F.delegate({ to: [self] }),
+  continue_thread: F.continueThread(),
   ask_user: F.askUser(),
   confirmable_action: F.confirmableAction({ actions: confirmables }),
   propose_rule: F.proposeRule({ actions: ['send_email', 'send_message'] }),
   resolve_thread: F.resolveThread({ threadIds: [threadIds[0]] }),
-  cancel_delegation: F.cancelDelegation({ delegationIds: [maxDelegationIds[0], maxDelegationIds[1]!] }),
   react: F.react({ messageRefs: inputIds }),
   status_note: F.statusNote(),
 });
 
 
 describe('Bot turn outcome fragments', () => {
-  it('admits at most two cancel requests for Host-listed delegations', () => {
-    const delegationIds = [id('delegation', 0), id('delegation', 1)] as const;
-    const kind: BotTurnOutcomeKind = 'cancel_delegation';
-    const first: CancelDelegationAction = { delegationId: delegationIds[0] };
-    const second: CancelDelegationAction = { delegationId: delegationIds[1] };
-    const schema = composeBotTurnOutcomeSchema({ [kind]: F.cancelDelegation({ delegationIds }) });
-    expect(BOT_TURN_OUTCOME_LIMITS.cancelDelegationMaxItems).toBe(2);
+  it('admits continue_thread on executor schemas and refuses invalid shapes or coordinator use', () => {
+    const kind: BotTurnOutcomeKind = 'continue_thread';
+    const action: ContinueThreadAction = { request: 'Finish track 2 and synthesize findings' };
+    const schema = composeBotTurnOutcomeSchema({ [kind]: F.continueThread() });
+    expect(BOT_TURN_OUTCOME_LIMITS.continueThreadRequestMaxLength).toBe(1_000);
     expect(checkResultSchema(schema).ok).toBe(true);
     expect(TerminalProjectionSelectionSchema.safeParse({ mode: 'result-document', contract: BOT_TURN_OUTCOME_CONTRACT, schema }).success).toBe(true);
-    for (const cancel_delegation of [[first], [first, second]]) {
-      const outcome: BotTurnOutcome = { cancel_delegation };
-      expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, outcome).ok).toBe(true);
-      expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: coordinator() }, outcome).ok).toBe(false);
-    }
+    const outcome: BotTurnOutcome = { continue_thread: action };
+    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, outcome).ok).toBe(true);
+    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: worker() }, outcome).ok).toBe(true);
+    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: coordinator() }, outcome).ok).toBe(false);
     expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, {}).ok).toBe(true);
-    for (const cancel_delegation of [
-      [], [first, second, first], [{ delegationId: 'unknown' }], [{}],
-      [{ delegationId: delegationIds[0], reason: 'stop' }], [{ delegationId: 1 }],
-    ]) expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { cancel_delegation }).ok).toBe(false);
+    for (const continue_thread of [
+      {}, { request: '' }, { request: '   ' }, { request: 'x'.repeat(1001) },
+      { request: 'ok', extra: true }, [{ request: 'ok' }], 'ok',
+    ]) expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { continue_thread }).ok).toBe(false);
+    expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { continue_thread: { request: ' ' } })).toMatchObject({
+      ok: false, reason: 'contract-mismatch',
+      issues: [{ pointer: '/continue_thread/request', keyword: 'blank-text', message: 'Blank text' }],
+    });
   });
 
   it('keeps a maximal main-role outcome schema (16 thread targets + 16 providers + maximal enums) under RESULT_SCHEMA_MAX_BYTES and RESULT_OUTCOME_MAX_BYTES', () => {
-    const schema = composeBotTurnOutcomeSchema({
-      ...mainBotFragments(maxTimeZones, routines, providers, maxInputIds),
-      cancel_delegation: F.cancelDelegation({ delegationIds: maxDelegationIds }),
-    });
+    const schema = composeBotTurnOutcomeSchema(mainBotFragments(maxTimeZones, routines, providers, maxInputIds));
     const checked = checkResultSchema(schema);
     expect(checked.ok).toBe(true);
     if (!checked.ok) throw new Error('unreachable');
@@ -164,7 +157,6 @@ describe('Bot turn outcome fragments', () => {
     const bound = resultOutcomeMaxBytes(schema)!;
     expect(bound).toBeLessThanOrEqual(RESULT_OUTCOME_MAX_BYTES);
     const witness = worstCaseInstance(schema) as BotTurnOutcome;
-    expect(witness.cancel_delegation).toHaveLength(2);
     expect(witness.open_thread).toHaveLength(4);
     expect(witness.message_thread).toHaveLength(4);
     expect(witness.resolve_thread).toHaveLength(4);
@@ -276,8 +268,9 @@ describe('Bot turn outcome fragments', () => {
 
   it('enforces role, enum and action boundaries', () => {
     for (const value of [
-      { delegate: [{ to: 'unknown', title: 't', request: 'check' }] },
-      { delegate: Array(3).fill({ to: team[0], title: 't', request: 'check' }) },
+      { delegate: [{ to: team[0], title: 't', request: 'check' }] },
+      { cancel_delegation: [{ delegationId: id('delegation', 0) }] },
+      { continue_thread: { request: 'next' } },
       { ask_user: { question: 'why', answerKind: 'single_choice', options: [{ id: 'a', label: 'A' }], recommended: 'a', undoable: true } },
       { ask_user: { question: 'why', answerKind: 'single_choice', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], undoable: true } },
       { ask_user: { question: 'why', answerKind: 'single_choice', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommended: 'a' } },
@@ -336,14 +329,14 @@ describe('Bot turn outcome fragments', () => {
     });
     const blank = {
       ...ask('\u3000', [{ id: 'a', label: 'A', consequence: '  ' }, { id: 'b', label: '\u00a0' }], 'a'),
-      delegate: [{ to: team[0], title: 't', request: ' ' }],
+      status_note: ' ',
     };
     const refused = validateResultOutcome(contract, blank);
     expect(refused).toMatchObject({ ok: false, reason: 'contract-mismatch' });
     if (refused.ok) throw new Error('unreachable');
     expect(refused.issues).toHaveLength(4);
     expect(refused.issues).toEqual(expect.arrayContaining([
-      '/ask_user/question', '/ask_user/options/0/consequence', '/ask_user/options/1/label', '/delegate/0/request',
+      '/ask_user/question', '/ask_user/options/0/consequence', '/ask_user/options/1/label', '/status_note',
     ].map(pointer => ({ pointer, keyword: 'blank-text', message: 'Blank text' }))));
     expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema: worker() }, {
       confirmable_action: [{ action: 'send_message', summary: 'Send', draft: { channel: 'sms', text: ' ' } }],
@@ -353,11 +346,7 @@ describe('Bot turn outcome fragments', () => {
 
   const schedule = (extra: Record<string, unknown>) => ({ minute: 0, hour: 9, tz: 'UTC', ...extra });
   const routineAt = (extra: Record<string, unknown>) => ({ create_routine: [{ localId: routineSlots[0], schedule: schedule(extra), prompt: 'check' }] });
-  const delegationIds = [id('delegation', 0), id('delegation', 1)] as unknown as NonEmptyIds;
-  const withCancel = () => composeBotTurnOutcomeSchema({ ...mainBotFragments(timeZones, routines), cancel_delegation: F.cancelDelegation({ delegationIds }) });
   it.each<[string, () => ResultSchema, unknown, string, string]>([
-    ['self twice', worker, { delegate: [{ to: self, title: 't', request: 'a' }, { to: self, title: 't', request: 'b' }] }, '/delegate/1/to', 'duplicate-target'],
-    ['another Bot twice', coordinator, { delegate: [{ to: team[0], title: 't', request: 'a' }, { to: team[0], title: 't', request: 'b' }] }, '/delegate/1/to', 'duplicate-target'],
     ['open_thread localId', coordinator, { open_thread: [
       { localId: threadSlots[0], title: 'a', request: 'b', provider: models[0], reason: 'fast' },
       { localId: threadSlots[0], title: 'c', request: 'd', provider: models[1], reason: 'deep' },
@@ -390,8 +379,6 @@ describe('Bot turn outcome fragments', () => {
       expires: { minutes: 15, default: 'z' },
     } }, '/ask_user/expires/default', 'default-not-option'],
     ['cancel_routine id', coordinator, { cancel_routine: [{ routineId: routines[0] }, { routineId: routines[0] }] }, '/cancel_routine/1/routineId', 'duplicate-id'],
-    ['cancel_delegation id', withCancel, { cancel_delegation: [{ delegationId: delegationIds[0] }, { delegationId: delegationIds[0] }] },
-      '/cancel_delegation/1/delegationId', 'duplicate-id'],
     ['update_routine', coordinator, { update_routine: [{ routineId: routines[0] }] }, '/update_routine/0', 'empty-update'],
     ['weekday and date', coordinator, routineAt({ daysOfWeek: ['mon'], dayOfMonth: 1 }), '/create_routine/0/schedule', 'schedule-invalid'],
     ['repeated weekday', coordinator, routineAt({ daysOfWeek: ['mon', 'mon'] }), '/create_routine/0/schedule', 'schedule-invalid'],
@@ -428,8 +415,6 @@ describe('bot-turn-outcome.v4 threads and decision cards', () => {
     expect(PROVIDER_ENUM_MAX).toBe(16);
     expect(BOT_TURN_OUTCOME_LIMITS.providerEnumMaxItems).toBe(16);
     expect(BOT_TURN_OUTCOME_LIMITS.threadTargetsMaxItems).toBe(16);
-    expect(validateResultOutcome(contract(), { delegate: [{ to: team[0], request: 'go' }] }).ok).toBe(false);
-    expect(validateResultOutcome(contract(), { delegate: [{ to: team[0], title: 'x'.repeat(81), request: 'go' }] }).ok).toBe(false);
     const open = (n: number): { open_thread: OpenThreadAction[] } => ({
       open_thread: threadSlots.slice(0, n).map(localId => ({ localId, title: 'T', request: 'R', provider: models[0], reason: 'Fast lookup' })),
     });

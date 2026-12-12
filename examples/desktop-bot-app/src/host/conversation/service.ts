@@ -712,7 +712,7 @@ export class ConversationService {
 
 /**
  * The requests of a thread's Turns that no owner input of the thread wrote: a Bot-opened thread's first request, a
- * forward (owner or Bot), a cross-Bot request, a routine run and a watch hit. A forward shows the quoted message, its author, its
+ * forward (owner or Bot), a routine run and a watch hit. A forward shows the quoted message, its author, its
  * source thread and its note.
  */
 function prompts(turns: readonly Turn[], index: ThreadIndex): Map<string, Omit<PromptItem, 'key' | 'folded'>> {
@@ -730,7 +730,7 @@ function prompts(turns: readonly Turn[], index: ThreadIndex): Map<string, Omit<P
         },
       });
     } else if (turn.source === 'thread_open' || turn.source === 'thread_message' || turn.source === 'thread_report'
-      || turn.source === 'bot_request' || turn.source === 'routine' || turn.source === 'watch') {
+      || turn.source === 'routine' || turn.source === 'watch') {
       const reports = turn.source === 'thread_report' ? threadReportParts(turn.request) : undefined;
       result.set(turn.id, reports === undefined
         ? { kind: 'prompt', origin: turn.source, text: turn.request }
