@@ -9,9 +9,7 @@ const en = {
   "workspaceContract.inputs.title": "Inputs",
   "workspaceContract.inputs.watches": "Watches",
   "workspaceContract.inputs.routines": "Routines",
-  "workspaceContract.inputs.delegations": "Delegations",
   "workspaceContract.inputs.empty": "No active inputs yet.",
-  "workspaceContract.inputs.from": "From %{bot}",
   "workspaceContract.inputs.openThread": "Open %{kind}: %{title}",
   "workspaceContract.capabilities.title": "Capabilities",
   "workspaceContract.capabilities.resources": "Resources",
@@ -44,9 +42,7 @@ export const workspaceContractTranslations: Readonly<Record<RoleLocale, Record<k
     "workspaceContract.inputs.title": "输入",
     "workspaceContract.inputs.watches": "监测",
     "workspaceContract.inputs.routines": "定时任务",
-    "workspaceContract.inputs.delegations": "委托",
     "workspaceContract.inputs.empty": "暂无活跃输入。",
-    "workspaceContract.inputs.from": "来自 %{bot}",
     "workspaceContract.inputs.openThread": "打开%{kind}：%{title}",
     "workspaceContract.capabilities.title": "能力",
     "workspaceContract.capabilities.resources": "资源",
@@ -75,9 +71,7 @@ export const workspaceContractTranslations: Readonly<Record<RoleLocale, Record<k
     "workspaceContract.inputs.title": "輸入",
     "workspaceContract.inputs.watches": "監測",
     "workspaceContract.inputs.routines": "排程任務",
-    "workspaceContract.inputs.delegations": "委託",
     "workspaceContract.inputs.empty": "尚無活躍輸入。",
-    "workspaceContract.inputs.from": "來自 %{bot}",
     "workspaceContract.inputs.openThread": "開啟%{kind}：%{title}",
     "workspaceContract.capabilities.title": "能力",
     "workspaceContract.capabilities.resources": "資源",
@@ -109,14 +103,13 @@ export function loadWorkspaceContractTranslations(): void {
 
 loadWorkspaceContractTranslations();
 
-export type WorkspaceInputOrigin = "watch" | "routine" | "delegation";
+export type WorkspaceInputOrigin = "watch" | "routine";
 
 export interface WorkspaceInputItem {
   readonly threadId: string;
   readonly title: string | null;
   readonly origin: WorkspaceInputOrigin;
   readonly status: ThreadSummary["status"];
-  readonly from?: string;
 }
 
 /** Read-only resource summary for Profile › Workspace. Host-local `path` and any stray fields are unconditionally stripped. */
@@ -145,7 +138,6 @@ export interface WorkspaceContractModel {
   readonly inputs: {
     readonly watches: readonly WorkspaceInputItem[];
     readonly routines: readonly WorkspaceInputItem[];
-    readonly delegations: readonly WorkspaceInputItem[];
   };
   readonly capabilities: {
     readonly resourcesSupported: boolean | null;
@@ -179,14 +171,13 @@ function distinctStrings(values: readonly string[] | undefined): string[] {
 
 /**
  * Pure projection of a Bot's read-only Workspace contract (`Inputs -> Capabilities -> Outputs`):
- * - Inputs derive solely from `threadGroups` (`origin`: `watch` | `routine` | `delegation`), avoiding extra bridge calls.
+ * - Inputs derive solely from `threadGroups` (`origin`: `watch` | `routine`), avoiding extra bridge calls.
  * - Capabilities unconditionally strip Host-local `path` and never carry secrets or settings switches.
  * - Outputs summarize artifacts/reports/widgets when `library` belongs to this Bot.
  */
 export function buildWorkspaceContract(input: WorkspaceContractInput): WorkspaceContractModel {
   const watches: WorkspaceInputItem[] = [];
   const routines: WorkspaceInputItem[] = [];
-  const delegations: WorkspaceInputItem[] = [];
   const seenThreads = new Set<string>();
 
   if (Array.isArray(input.threadGroups)) {
@@ -199,14 +190,6 @@ export function buildWorkspaceContract(input: WorkspaceContractInput): Workspace
           watches.push({ threadId: thread.id, title: thread.title, origin: "watch", status: thread.status });
         } else if (thread.origin === "routine") {
           routines.push({ threadId: thread.id, title: thread.title, origin: "routine", status: thread.status });
-        } else if (thread.origin === "delegation") {
-          delegations.push({
-            threadId: thread.id,
-            title: thread.title,
-            origin: "delegation",
-            status: thread.status,
-            ...(thread.from === undefined ? {} : { from: thread.from }),
-          });
         }
       }
     }
@@ -263,7 +246,7 @@ export function buildWorkspaceContract(input: WorkspaceContractInput): Workspace
   }
 
   return {
-    inputs: { watches, routines, delegations },
+    inputs: { watches, routines },
     capabilities: { resourcesSupported, resources, confirmableActions },
     outputs: { artifacts: reports + widgets, reports, widgets },
   };

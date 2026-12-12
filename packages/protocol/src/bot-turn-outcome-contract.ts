@@ -63,14 +63,12 @@ const repeatedField = (outcome: Record<string, unknown>, kind: string, field: st
  * - `duplicate-option-id`: an option id repeated within ask_user.
  * - `recommended-not-option`: an ask_user single_choice recommended id outside options[].id.
  * - `default-not-option`: an ask_user single_choice expires.default id outside options[].id.
- * - `duplicate-target`: a delegate `to` repeated, this Bot included.
  * - `duplicate-local-id`: an open_thread localId repeated.
  * - `duplicate-thread-id`: a threadId repeated within message_thread, resolve_thread, retitle_thread, or retarget_thread.
  * - `duplicate-forward`: a forward_to_thread item that repeats the messageRef and threadId of an earlier one.
  * - `invalid-emoji`: a react emoji that is not one RGI emoji grapheme of at most REACTION_EMOJI_MAX_BYTES UTF-8 bytes.
  * - `duplicate-reaction`: a react item that repeats the messageRef and emoji of an earlier one.
- * - `duplicate-id`: a cancel_routine routineId or cancel_delegation
- *   delegationId repeated.
+ * - `duplicate-id`: a cancel_routine routineId repeated.
  * - `empty-update`: an update_routine with neither schedule nor prompt.
  * - `schedule-invalid`, `schedule-unreachable`, `schedule-beyond-horizon`,
  *   `tz-invalid`: a create_routine or update_routine schedule that
@@ -94,7 +92,6 @@ export function botTurnOutcomeRuleIssues(outcome: unknown): ResultIssue[] {
       }
     }
   }
-  repeatedField(outcome, 'delegate', 'to', 'duplicate-target', 'Duplicate delegation target', issues);
   repeatedField(outcome, 'open_thread', 'localId', 'duplicate-local-id', 'Duplicate localId', issues);
   for (const kind of ['message_thread', 'resolve_thread', 'retitle_thread', 'retarget_thread'] as const) {
     repeatedField(outcome, kind, 'threadId', 'duplicate-thread-id', 'Duplicate threadId', issues);
@@ -111,7 +108,6 @@ export function botTurnOutcomeRuleIssues(outcome: unknown): ResultIssue[] {
     typeof item.messageRef === 'string' && typeof item.emoji === 'string' ? JSON.stringify([item.messageRef, item.emoji]) : undefined,
     `/react/${index}`]), 'duplicate-reaction', 'Duplicate reaction', issues);
   repeatedField(outcome, 'cancel_routine', 'routineId', 'duplicate-id', 'Duplicate routineId', issues);
-  repeatedField(outcome, 'cancel_delegation', 'delegationId', 'duplicate-id', 'Duplicate delegationId', issues);
   for (const [item, index] of items(outcome.update_routine)) {
     if (item.schedule === undefined && item.prompt === undefined) {
       issues.push({ pointer: `/update_routine/${index}`, keyword: 'empty-update', message: 'An update must change schedule or prompt' });

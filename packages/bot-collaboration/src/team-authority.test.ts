@@ -27,7 +27,7 @@ afterEach(async () => {
 });
 
 const INJECTED: ContextTurn[] = [
-  { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user', request: 'Injected request', hop: 0, status: 'succeeded', conclusion: 'succeeded', outcomeSummary: [] },
+  { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user', request: 'Injected request', status: 'succeeded', conclusion: 'succeeded', outcomeSummary: [] },
 ];
 const bot = (id: string, fields: Partial<TeamSnapshotBot> = {}): TeamSnapshotBot =>
   ({ id, name: id, role: 'Helper', persona: `Persona ${id}`, model: 'default', mainBot: false, ...fields });
@@ -57,8 +57,8 @@ it('#739 Q4c: runs with an external team and an external history, and keeps no l
   await vi.waitFor(async () => { await host.drain(); expect(host.core.intent(turnId)).toBeDefined(); }, { timeout: 5000 });
   const instruction = host.core.intent(turnId)!.execution.payload.instruction;
   if (typeof instruction !== 'string') throw new Error('Expected an inline instruction');
-  expect((JSON.parse(instruction.split('\nContextPack:\n')[1]!) as { history: { recent: unknown[] } }).history.recent).toEqual(INJECTED.map(({ id, root, source, request, hop, status, conclusion, outcomeSummary }) => ({
-    lines: [{ speaker: source, text: request }], meta: { id, root, hop, status, conclusion, outcomeSummary } })));
+  expect((JSON.parse(instruction.split('\nContextPack:\n')[1]!) as { history: { recent: unknown[] } }).history.recent).toEqual(INJECTED.map(({ id, root, source, request, status, conclusion, outcomeSummary }) => ({
+    lines: [{ speaker: source, text: request }], meta: { id, root, status, conclusion, outcomeSummary } })));
   // T3: the owner Main Bot schema keeps team notes, and offers no Bot management.
   const schema = JSON.stringify(host.snapshot().schemas[turnId]);
   expect(schema).toContain('"team_note"');

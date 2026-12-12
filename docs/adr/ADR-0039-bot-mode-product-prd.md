@@ -180,8 +180,7 @@ K7 子集没有 `pattern`、`format`、`uniqueItems`、`$ref`。schedule 用结�
 
 | 动作 | 字段 | 谁能用 | Host 的处理 |
 |---|---|---|---|
-| `delegate`（最多 2） | `to`（enum，含自己）、`request` ≤ 1 000 码点 | 所有 Bot | 新建委派，key `H(A.taskId, 'delegate', 下标)`。`to` 是自己时是续作（§5.6），用续作预算 |
-| `cancel_delegation`（最多 2，K8b Q12 已定） | `delegationId`（Host 开放委派 enum） | Main Bot，且 Turn 的 `authority = owner` | 管理动作后运行统一取消仲裁；最新 24 个目标，ContextPack 显示未列出数。已结算则 `already_resolved` |
+| `continue_thread`（对象，见 [ADR-0083](ADR-0083-remove-cross-bot-delegate.md)） | `request` ≤ 1 000 码点 | 执行者线程 Bot（非 `main`、非 `watch` 命中） | 在本线程同 root 下追加 `continuation` Turn；单线程上限 4、单 root 上限 16 且受 root 预算约束 |
 | `ask_user`（最多 1） | `question` ≤ 400 码点、`answerKind`；单选 `options` 2–6 项，id ≤ 24、label ≤ 80 码点 | 所有 Bot | 建问题卡片。回答作为新一轮 `user` 输入 |
 | `confirmable_action`（最多 1） | `action`（Host enum）、`summary` ≤ 300 码点、`draft`（Host 草稿 schema，有有限上界，最坏 ≤ 16 KiB） | 所有 Bot | 建确认卡（§5.4） |
 | `create_routine`（最多 1） | `localId`（Host 槽位）、`schedule { minute, hour, daysOfWeek? 或 dayOfMonth? 加 month?, tz }`（§5.5）、`prompt` ≤ 500 码点、`target`（默认自己） | 所有 Bot；`target` 指向别人只有 Main Bot | 校验 schedule，落 routine 账本，算下一个时点，`wakes.schedule`（§5.5） |
@@ -194,15 +193,11 @@ K7 子集没有 `pattern`、`format`、`uniqueItems`、`$ref`。schedule 用结�
 
 只有 Main Bot 的 schema 含管理类动作。对话变体的 `{}` 表示没有动作。没交 outcome 的成功执行是 `task.fail`（K7）。Host 预发 localId 槽位，并在同一 outcome 的引用中使用这些槽位。
 
-动作 key 是 `H(taskId, kind, 数组下标)`。Host 在同一个事务里按固定顺序应用：`create_bot` → `update_bot` → `delete_bot` → `team_note` → `cancel_delegation` → routine 三动作 → `confirmable_action` → `ask_user` → `delegate`。（依据 R3）
+动作 key 是 `H(taskId, kind, 数组下标)`。Host 在同一个事务里按固定顺序应用：`team_note` → routine 三动作 → `confirmable_action` → `ask_user` → 线程动作 → `continue_thread`（[ADR-0083](ADR-0083-remove-cross-bot-delegate.md) 已移除跨 Bot `delegate` 与 `cancel_delegation`）。
 
-**Turn 来源**加一种：`action_result`，承载待确认动作的执行结果（§5.4）。原有来源包括 `user`、`routine`、`bot_request`、`bot_reply`。
+**Turn 来源**包括 `user`、`answer`、`action_result`、`routine`、`watch`、`thread_open`、`thread_report`、`continuation`。
 
-**委派**：异步。A 交出委派后执行就结束。每个委派只有一个结论：`answered`、`failed`、`cancelled`、`refused`、`expired`、`abandoned`。不确定时不自动重派，用户可以关闭。
-
-K8b Q2 的回报规则：一个接受目标用 `H('bot_reply', delegationId)`；两个接受目标用 `H('bot_reply', A.taskId)`。每个目标都有结论或 uncertain，且至少一个有结论时，放行一次批次回报。全部 uncertain 时不建空回报。后来取得的结论单独回报。`replyTurnId` 使每个委派最多属于一个回报。没有接受项时，一个 outcome 的全部拒绝共用一次回报。没有空闲预算时只交付记录，不启动模型。拒绝回报没有 `delegate`。
-
-K8b Q10 的 root 准入：n 个接受目标预留 `n + max(n, 1)` 单位，同时计入其他开放预留。`spent + reserved <= 12`。续作独立上限为 4。Bot 来源 Turn 及其续作、回报不会因 Main Bot 角色取得 owner authority。Main Bot 的 `cancel_delegation` 使用和用户相同的取消仲裁，记录 `main_bot_cancelled`。取消先提交时拒绝首次回复；接受先提交时保留 partial 回复。
+**跨 Bot 协作**：原 K8b 跨 Bot 委派及 `bot_request`/`bot_reply` 回报状态机已由 [ADR-0083](ADR-0083-remove-cross-bot-delegate.md) 移除；跨 Bot 协作由桌面 Host 群组 BBS（[ADR-0080](ADR-0080-remove-rooms.md)）与显式转发承担。单线程长任务续跑通过执行者线程专用的 `continue_thread` 完成，受 root 时长/费用预算（默认 2 小时，可选 `maxCost`）、单线程 4 次与单 root 16 次上限约束。
 
 **Main Bot**：可以有多个。首次建团队时建一个默认 Main Bot。`delete_bot` 归档档案，SDK 不删 home。
 
@@ -400,13 +395,10 @@ Aimpact 已定（§12 Q4）：不做 grok ACP adapter。Grok 走 Pi + xAI profil
 - 验收：§9 的 K8-S 行和两条 K8a 行。
 - 风险：模型不调用 `submit_result` 会让执行 fail closed，比例现在没有数据；K8-S 改 api-surface，要走 `check:api-surface`；续作预算 4 次对多步任务可能不够，先按默认值测。
 
-### P4 K8b：Main Bot、跨 Bot 委派
+### P4 K8b：Main Bot 与多设备路径（跨 Bot 委派已由 ADR-0083 移除）
 
-- 目标：团队管理和同团队跨 Bot 委派在参考实现里跑通。
-- 范围：Main Bot 的 `team_note` 和团队级 `cancel_delegation`。加 K8b X1–X6 和 X2M：单目标及 fan-in 委派、回复接受、取消与 uncertain、生命周期、root 预留和双设备路径。XS 的 `cancel_delegation` 是独立 SDK 切片，其余不改 SDK wire。
-- 依赖：P3。Cross-Bot 先等 K4 #532和 K8a #530 合并。X2M 另依赖 XS。
-- 验收：§9 的 K8b 行，映射见 [VALIDATION](https://github.com/Ancienttwo/byok-sdk/pull/578)。hosted `submitAgentExecution`、两进程 Topology L relay、两台物理电脑和真实 Pi 仍需各自的执行证据。
-- 风险：群记录不做 Summary。按已定历史规则截取最近记录并显示 notice；只有当前请求本身超限才阻塞。`create_bot` 后 persona 落设备要等 `readAgentHomeProjection` 确认。双设备合成测试不能替代 hosted、relay 或真实 Pi 证据。
+- 目标：Main Bot 的 `team_note` 与多设备部署路径在参考实现里跑通；原跨 Bot 委派（`delegate`、`cancel_delegation`、`bot_request`/`bot_reply`）已由 [ADR-0083](ADR-0083-remove-cross-bot-delegate.md) 废止并删除。
+- 风险：记录不做 Summary。按已定历史规则截取最近记录并显示 notice；只有当前请求本身超限才阻塞。双设备合成测试不能替代 hosted、relay 或真实 Pi 证据。
 
 ### P5a 记忆页：显式整文件替换、删笔记和两层 ContextPack
 
@@ -520,11 +512,9 @@ Source: Aimpact approval batch. Also mirrored at `_ops/bot-wo/PRODUCT-RULINGS-20
 5. **Cross-Bot delegation** — defer until after #530+#531 land; first WO of K8b.
 6. **#525 hold** — `BOT_TURN_OUTCOME_LIMITS` public API freeze pending Aimpact confirm of numeric caps; do not merge #525 until PM confirms.
 
-## K8b Cross-Bot 文档对齐（2026-10-20）
+## K8b Cross-Bot 文档对齐（2026-10-20，已由 ADR-0083 废止）
 
-本次按已批准的 [K8b 计划](ADR-0041-k8b-cross-bot.md) 对齐 §5.2、§9 和 §10 P4。
-Q2 决定 fan-in 回报 key。Q7 决定取消片段和顺序。Q10 决定最坏预留。Q12 把取消项数定为 2。
-历史批准记录保持原义。这里不增加裁定，不把合成或 Draft PR 当作产品上线验收。
+原 K8b 跨 Bot 委派方案（`ADR-0041`）已于 2026-12-12 由 [ADR-0083](ADR-0083-remove-cross-bot-delegate.md) 废止并移除；单线程长任务续跑改为执行者线程专用动作 `continue_thread`，跨 Bot 协作改为 Host 群组 BBS 与显式转发（[ADR-0080](ADR-0080-remove-rooms.md)）。
 
 ## 修订（2026-11-13，#1959）
 

@@ -44,7 +44,7 @@ connector. Route the embedded server's `wake.consume` to `bot.consume`.
 Route its `agentMessage.consume` to `bot.consumeMessage`.
 Call `bot.recover()` after startup. Call `bot.close()` before closing the SDK
 server or the ledger. Do not call the K4 core's mutation methods directly.
-Use `input`, `answer`, `decide`, `cancelCard`, `cancelTurn`, `enqueueHostIntent`, `cancelHostIntent`, `updateRoutine`, `setRoutineLifecycle`, `endRoutine`, `cancelDelegation`, and `abandonDelegation`.
+Use `input`, `answer`, `decide`, `cancelCard`, `cancelTurn`, `enqueueHostIntent`, `cancelHostIntent`, `updateRoutine`, `setRoutineLifecycle`, and `endRoutine`.
 Use `receive` for IM messages ([IM channel input](#im-channel-input)).
 Use `autonomy`, `wouldDoRecords` and `setBotAutonomy` for the owner's observe/auto switch
 ([Bot autonomy](#bot-autonomy-observe-and-auto-1229)).
@@ -175,31 +175,19 @@ only in the audit row. `BotOptions` passes `reconcileMs` (default 100) and
 
 ### Idempotent owner cancels (#1405)
 
-`cancelTurn(id)` and `cancelDelegation(id)` return a result in the shape of
+`cancelTurn(id)` returns a result in the shape of
 `cancelHostIntent`, read from the ledger, so a replay and a restart give the
-same answer: `TurnCancelResult` `{ turnId, result, conclusion? }` and
-`DelegationCancelResult` `{ delegationId, result, verdict? }`.
+same answer: `TurnCancelResult` `{ turnId, result, conclusion? }`.
 
 - `cancelled`: this call committed the cancel.
 - `cancel_pending`: an earlier cancel has no terminal yet: the Turn's K4 intent
-  has a `cancelReason`, or the delegation has a cancel fact and no verdict. The
-  call writes nothing and does not call `core.cancel`. A cancel fact that is not
-  delivered yet still goes out with the next pass.
+  has a `cancelReason`. The call writes nothing and does not call `core.cancel`.
 - `already_settled`: the target had ended, and the call writes nothing. A Turn
-  gives its earlier `conclusion` (its K4 intent's when it has one), a
-  delegation its `verdict`.
+  gives its earlier `conclusion` (its K4 intent's when it has one).
 
-`cancelTurn` on B's chain Turn whose delegation has no verdict answers as
-`cancelDelegation` does; once the verdict is in, it answers from the Turn. An
-input batch id or a member input id names the batch Turn, and an open batch
+An input batch id or a member input id names the batch Turn, and an open batch
 commits its seal, so it gives `cancelled`. A Turn id that is not in the state
 still throws `Turn not found`.
-
-`cancelDelegation` refuses with `DelegationError`, whose `key` is the
-delegation id: `unknown_delegation`, and `not_cancellable` for a `reply_held`
-or `uncertain` delegation; end those with `abandonDelegation`. Both error
-classes extend `Error`, so an `instanceof Error` check still holds, and the
-messages are the same as before.
 
 ### Input images
 
@@ -243,9 +231,10 @@ request text and images.
 
 [ADR-057](../../docs/adr/ADR-0057-bot-threads.md) gives each Bot many threads.
 They share the Bot's Agent, home, memory and one writer queue, so a Bot runs
-one Turn at a time across its threads; parallel work goes to other Bots by
-delegation. The spec chapter is
-[K8 Bot threads](../../docs/spec.md#k8-bot-threads-2712).
+one Turn at a time across its threads; cross-Bot coordination lives in the Host
+group/BBS layer ([ADR-0080](../../docs/adr/ADR-0080-remove-rooms.md),
+[ADR-0083](../../docs/adr/ADR-0083-remove-cross-bot-delegate.md)). The spec
+chapter is [K8 Bot threads](../../docs/spec.md#k8-bot-threads-2712).
 
 ```ts
 const main = bot.mainThreadId(botId);
@@ -259,21 +248,20 @@ await bot.closeThread(trip);
 
 - `threads(botId)` lists a Bot's threads. `origin` is `main` (one per Bot,
   never closed), `owner` (`openThread`), `bot` (the `open_thread` action),
-  `delegation` (the delegate's side of a cross-Bot request), `routine` (one
-  per routine) or `watch` (one per watch).
+  `routine` (one per routine) or `watch` (one per watch).
 - `openThread` creates the thread only and returns its id; the same
   `requestId` returns the same thread. The first message is an ordinary
   `input`.
 - Each thread is a mailbox. Inputs coalesce per thread. A Turn's ContextPack,
-  refused actions, questions, cards and `cancel_delegation` choices come from
-  its own thread. An `answer` stays in its question's thread.
+  refused actions, questions and cards come from its own thread. An `answer`
+  stays in its question's thread.
 - `closeThread` refuses `main` (`main_thread`), an active routine's thread
   (`routine_open`) and a watch's thread until the watch is removed
   (`watch_open`). Queued Turns are cancelled, the running Turn finishes but
   its new Turns, threads and forwards are refused with `thread_closed`, cards
-  expire, questions close, the thread's delegations are cancelled and its open
-  batch is dropped. `reopenThread` restores only the thread. An input to a
-  closed thread throws `ThreadError` with `thread_closed`.
+  expire, questions close, and its open batch is dropped. `reopenThread`
+  restores only the thread. An input to a closed thread throws `ThreadError`
+  with `thread_closed`.
 - `forward(ref, { botId, threadId, note?, body? })` quotes one message, an
   owner input or a Bot reply, into a thread as a new root, once per
   `(ref, thread)`. A forward never raises authority: a forwarded Bot reply
@@ -403,27 +391,29 @@ A ledger with would-do rows that lack `turnId` is refused with
 
 ## Actions and context
 
-The Host applies management actions, Main Bot delegation cancels, routine
-actions, confirmation cards, questions, then delegations. Each turn freezes
+The Host applies management actions, routine actions, confirmation cards,
+questions, thread actions, then `continue_thread`. Each turn freezes
 the ordinary Bot schema and its ContextPack
 when its K4 intent is enqueued. Waiting turns and retries reuse that frozen
 input. The wait limit is five minutes before execution starts. For a routine
 Turn, it counts from the occurrence record. A started
 execution waits for canonical device terminal evidence.
-The schema offers delegation, `ask_user`, `confirmable_action`, and the
+The schema offers `continue_thread` (on non-`main`, non-`watch` executor thread
+Turns), `ask_user`, `confirmable_action`, and the
 three routine actions. It offers all current routine ids, up to eight.
 It never offers a `target` field. A user input starts one
-root budget. Self delegation permits four continuations for that root. A
-continuation keeps the hop, authority, and open delegation of its parent.
-It does not consume the Bot budget. A refused action
+root budget (duration and optional cost, default 2 hours). `continue_thread`
+permits up to four continuations per thread and sixteen per root within that
+root budget. A continuation keeps the authority of its parent and counts
+against the root's cumulative duration and cost budget. A refused action
 enters only its originating Bot's `ContextPack.rejectedActions`. Other accepted actions still apply.
-A Bot in `observe` records `create_routine` and cross-Bot `delegate` instead of applying them
+A Bot in `observe` records `create_routine` instead of applying it
 ([Bot autonomy](#bot-autonomy-observe-and-auto-1229)).
 
 `BotOptions.outcome` narrows that offer (#881). `actions.turn` lists the
-actions of a Bot Turn, from `delegate`, `ask_user`,
+actions of a Bot Turn, from `continue_thread`, `ask_user`,
 `confirmable_action` and the three routine actions. `actions.main` lists
-`team_note` and team-wide `cancel_delegation`. A list only removes actions, and
+`team_note`. A list only removes actions, and
 an empty list removes all of that kind. `timeZones` holds 1 to 8 IANA zones for
 `create_routine` and `update_routine`, checked by the `@byok-sdk/protocol` routine
 calendar. The default is `UTC` and `America/New_York`. `confirmable` holds 0 to
@@ -467,7 +457,7 @@ blocks its Turn as usual. The H sync takes the callback as
 An offer with `actions.turn` also narrows the system
 prompt of a Bot Turn: it keeps only the sentences for every Bot Turn and for the
 actions in that Turn's frozen schema (`systemPrompt`, `promptActions`). With only
-`delegate`, the prompt names no `ask_user`, `confirmable_action` or routine.
+`continue_thread`, the prompt names no `ask_user`, `confirmable_action` or routine.
 An offer without `actions.turn` keeps
 `SYSTEM_PROMPT`. A narrowed prompt is shorter, so the
 `minimumInstructionBytes(SYSTEM_PROMPT)` check still bounds it.
@@ -476,9 +466,8 @@ Questions support text and single choice. An answer creates an `answer` turn.
 It is a new user input with its own stable budget root. Replaying the same
 answer does not reset that budget. The rules that read only the outcome are
 `bot-turn-outcome.v4` contract rules (#1374, #1375, #3021): blank model text after
-`trim()`, a repeated option id, delegate target, `open_thread`
-localId, `forward_to_thread` item, `react` item or invalid emoji,
-or cancel id,
+`trim()`, a repeated option id, `open_thread`
+localId, `forward_to_thread` item, or `react` item or invalid emoji,
 an update that changes nothing, and an invalid schedule. The device refuses
 such an outcome on `submit_result`, and the Host refuses it whole.
 An expired card can appear in the recent ContextPack window. It creates no model turn.
@@ -522,10 +511,10 @@ The instruction of the Bot's execution template is the Host's base instruction:
 K8 puts it after the role prompt of every frozen Bot Turn, before `Request:` and
 `ContextPack:` (`withHostInstruction`), so a Host can say how its product
 presents answers on every runtime. It must be text, and construction and
-`setModels` refuse one that leaves a Cross-Bot Turn over `instructionMaxBytes`.
+`setModels` refuse one that leaves a Bot Turn over `instructionMaxBytes`.
 A sealed routine passes the same text to `host-kit` `botTurnInstruction` as
 `hostInstruction`.
-They require an acknowledgement and self delegation for long work. Final text
+They require an acknowledgement and `continue_thread` for multi-turn executor work. Final text
 uses messageEgress. Progress uses messageDraft or typed activity. A failed,
 cancelled, or missing-outcome continuation has a failed owner projection.
 The Host publishes final turns with `owner`, source, status, and conclusion.
@@ -534,7 +523,7 @@ reply text that the user saw. In history mode the external authority gives it
 as a row's `reply` (see External history authority).
 
 `src/rules/` holds the collaboration rules as pure functions (#606, #739 D1):
-input coalescing, Turns, delegation, the result schema, the
+input coalescing, Turns, the result schema, the
 ContextPack and the order of outcome actions. They take rows and K4 intent
 facts, do no I/O and import no ledger type. The ContextPack functions take the
 Bot's history as an argument. This example reads that history from the device
@@ -557,8 +546,7 @@ frozen schema. K4, K8-S, the SDK wire and the protocol do not change.
 | Action | observe | auto |
 | --- | --- | --- |
 | `create_routine` | Recorded as would-do. No K4 routine, occurrence or wake. | Applied. |
-| `delegate` to another Bot | Recorded as would-do. No delegation row, `bot_request` Turn or budget unit. | Applied. |
-| Self `delegate` (continuation) | Applied, as in auto. | Applied. |
+| `continue_thread` (self-continuation) | Applied, as in auto. | Applied. |
 | `messageEgress`, `confirmable_action`, `ask_user` | Applied, as in auto. | Applied. |
 
 An outcome is still checked against its frozen schema in observe, and a
@@ -794,16 +782,13 @@ new BotCollaboration(server, ledger, { ...options,
 ### Compaction
 
 A Turn id is its K4 intent key. K8 reads the intent of a Turn after K4 settles
-it: the next pass copies the conclusion into the Turn, and delegation and
-reply checks read it later. So `botCompactVeto` refuses an acknowledged key
-while one of these holds:
+it: the next pass copies the conclusion into the Turn. So `botCompactVeto`
+refuses an acknowledged key while one of these holds:
 
 - its Turn is not concluded, or the Turn still has its K4 intent and its
   conclusion is not reported;
-- a delegation without a verdict has the Turn in `chainTurnIds` or as
-  `cancel.targetTurnId`, or any delegation has it as `lateTurnId`;
 - one of its reply receipts is not settled: K4 does not hold the receipt for
-  message replay, or a delegated reply body has no verdict yet;
+  message replay;
 - it is the intent of a dream that the sync has not closed (`dreams.open`), so
   the dream's result is not in K8 yet.
 
@@ -823,8 +808,7 @@ after its tombstone expired. The check runs before the archived Bot check, so a
 retired Turn of an archived Bot also fails with `result_retired`. The archived
 Bot check cancels only a Turn that has no conclusion.
 At Host start, a business reply receipt of a compacted Turn stays,
-also for a routine Turn after its tombstone expired. A due reply check of a compacted chain intent takes
-the failed readback path. The Host keeps processing other work.
+also for a routine Turn after its tombstone expired. The Host keeps processing other work.
 
 ### Retention
 
@@ -833,7 +817,7 @@ history must leave it. `bot.retain({ acknowledgedRoots, now, retentionMs })`
 does that on the Host's explicit acknowledgement. It never runs on its own.
 
 - A root is the `root` field of a Turn projection. One root holds its Turns,
-  budget, delegations and their batches, replies, schemas, cards,
+  budget, replies, schemas, cards,
   questions, the rejections that its Turns consumed, its input batch and
   inputs, its inbounds, and the deliveries that its Turns queued (each delivery stores
   its `turnId`).
@@ -842,8 +826,7 @@ does that on the Host's explicit acknowledgement. It never runs on its own.
   root's Turn and input ids for good.
 - `RetentionRefused` with code `protected_root` rolls back the whole call while a
   root is still in use: a Turn that is not concluded, or that still has its
-  K4 intent and is not reported; an unresolved delegation, an unreleased
-  batch or an active budget run; an open card, question, or input batch; an
+  K4 intent and is not reported; an open card, question, or input batch; an
   open delivery or a live reply route; an open routine
   occurrence; or a Turn, card or question in the ContextPack window of its
   Bot (the Turns from the oldest turn of its handoff pack to its newest, and
@@ -866,7 +849,7 @@ does that on the Host's explicit acknowledgement. It never runs on its own.
 - The handoff pack of the window leaves out the Bot's Turns that can still
   freeze (queued or blocked), and its total is at least `recentBytes +
   earlyBytes` plus the pack frame, so `earlier` always gets all of `earlyBytes`.
-  A freeze has no more than that, a Cross-Bot Turn often less, and the Turns it
+  A freeze has no more than that, and the Turns it
   adds only start `earlier` at a newer turn, so no freeze reads a turn older
   than the window. `Host.retain` uses the `handoff` budgets of a freeze, and
   `RetentionLimits.handoff` is required, so a store that calls `retainRoots`
@@ -937,8 +920,8 @@ the state change, the command record and the outbox rows.
   checked first, so a retry with its original revision gets its first result.
 - The revision counts committed commands only (#739 6b). Each new commit adds
   1, also for a refused disposition. A command that throws commits nothing.
-  Host passes that only apply evidence (sync, reconcile, reply checks,
-  deliveries, device refresh) do not change the revision.
+  Host passes that only apply evidence (sync, reconcile,
+  deliveries) do not change the revision.
 - A keyless command has no record (#739 6a). Each call applies and adds 1 to
   the revision, so its command id is not a dedup key. Only an explicit expected
   revision protects a retry: the first commit moved the head, so the retry is a
@@ -948,12 +931,12 @@ The keyed commands are owner input, received IM input, answers,
 card decisions, team snapshots, and three K4 callbacks: a terminal outcome, an Agent message
 and a Bot routine occurrence. The keyless commands are `setMainBot`,
 `retryPersona`, `personaReady`, `enablePushRoute`, `revokePushRoute`,
-`resendDelivery`, `cancelDelegation`, `abandonDelegation`, `cancelTurn` and `endRoutine`.
-A `cancelTurn` or `cancelDelegation` that answers `cancel_pending` or
+`resendDelivery`, `cancelTurn` and `endRoutine`.
+A `cancelTurn` that answers `cancel_pending` or
 `already_settled` commits nothing ([idempotent owner cancels](#idempotent-owner-cancels-1405)).
 `src/rules/commands.ts` decides all of them. The Host checks the principal
-and the channel before the commit, and it calls K4 cancel and delivers cancel
-facts after the commit. `updateRoutine` and `setRoutineLifecycle` are K4
+and the channel before the commit, and it calls K4 cancel
+after the commit. `updateRoutine` and `setRoutineLifecycle` are K4
 commands on K4 rows and do not commit here; `endRoutine` commits `end_routine`,
 whose port runs K4 `setLifecycle`.
 
@@ -1011,7 +994,7 @@ L runs the step in its sync transaction through `syncTurnInLedger`
 the intent cancel and the occurrence conclusion. The L sync transaction also
 runs other Host steps before and after the per-Turn steps. Before them, it
 seals due input batches and expires pending cards. After
-them, it settles delegations, reports card decisions and adds their action
+them, it reports card decisions and adds their action
 result Turns, cleans reply tokens and projects input batches. The card steps
 are the K8 rule `src/rules/cards.ts` (`expireCards`, `reportCardDecisions`),
 which the `cardVectors` hold for L and H. This contract
@@ -1020,21 +1003,13 @@ defines only the per-Turn step. The `syncVectors` in
 and for L. The `coalesceVectors` there hold the batch seal before the
 per-Turn steps and the batch projection after them, for L and H.
 
-`collaborationDue(state, timers)` in `src/rules/due.ts` lists the times when a
-sync has collaboration work to do: each open input batch's seal, each pending
-card's expiry and the delegation times
-(`delegationDue`). `src/rules/commands.ts` exports it. L arms its timer with
+`collaborationDue(state, statusOf?, canDispatch?)` in `src/rules/due.ts` lists the
+times when a sync has collaboration work to do: each open input batch's seal,
+each pending card's expiry, each running card's deadline, debounced
+`thread_report` syncs, and idle thread auto-close.
+`src/rules/commands.ts` exports it. L arms its timer with
 these times and its own L-only ones. H stores their minimum as the scope's due
 time (#793 S4). Routine slots are K4's, so they are not in the list.
-
-`checkReply(state, d, check, now, emit, uncertainAfterMs)` in
-`src/rules/delegation.ts` decides one reply check of a `reply_pending`
-delegation: a reply body that the Host holds answers it, a failed read
-retries with backoff, and otherwise the SDK readback decides.
-`replyCheckDue(d, now)` selects the due checks. `src/rules/commands.ts`
-exports both. L's `flushReplies` runs them with its own SDK read, and H runs
-them in `HostedReplyChecker` (#793 S7). The `replyVectors` hold the decision
-for L and H.
 
 Known L limit: K4 stores the whole Host ledger, with the collaboration state,
 in one JSON row per tenant. Turns, replies, audit rows and command records
@@ -1052,7 +1027,7 @@ transaction. Then one transaction freezes the offer with those rows. The
 transaction freezes only a Turn that still has no offer.
 
 - The authority returns rows in the ContextPack row shape: `id`, `threadId`, `root`,
-  `source`, `request`, `hop`, `status`, optional `conclusion`,
+  `source`, `request`, `status`, optional `conclusion`,
   `outcomeSummary`, and optional `reply`, the reply text that the user saw for
   that Turn (#1318). Rows in another shape are refused, as is a `reply` that
   is not a string, and so is the whole history when one row names another
@@ -1113,13 +1088,9 @@ the team and its routines, but takes no new K8 work. `participation`
 is `'suspended'` or absent; any other value refuses the whole snapshot as
 `Invalid team snapshot Bot`, and nothing changes. A suspended Bot:
 
-- leaves the `delegate.to` list of every schema frozen after the snapshot;
 - ends its open work as an archived Bot's does: a Turn that has not frozen
   concludes `cancelled`, a frozen intent that has not started is cancelled, and
-  work that started runs on with its outcome kept as audit only. An open
-  delegation to it resolves `refused` with reason `target_suspended`; a verdict
-  for a delegation that it started gets no reply Turn
-  (`undelivered: 'initiator_suspended'`);
+  work that started runs on with its outcome kept as audit only;
 - refuses `input`, an owner `receive`, `answer` of its question and `decide` of
   its card with `TeamModeError` code `bot_suspended`
   (`bot_suspended: Bot <id> is not participating`), and the commit writes
@@ -1144,8 +1115,8 @@ there is one projection writer and one revision for each agentRef.
 - `personaReady(botId, revision)` reports that the Host applied this revision.
   The current revision readies the Bot, an older one changes nothing, and a
   newer one refuses. A Bot's Turns freeze their offers only when it is ready,
-  as before. After a newer revision, the Bot keeps its last ready revision, so
-  it stays a delegate target while its Turns wait. The Host reports
+  as before. After a newer revision, the Bot keeps its last ready revision
+  while its new Turns wait for readiness. The Host reports
   `personaReady` only after the snapshot that introduces that revision
   resolves: an earlier report is refused, not stored.
 - `retryPersona` refuses with `external_persona`.
@@ -1173,8 +1144,7 @@ AgentRef, request id, and digest. New execution input then uses that revision.
 Already frozen executions keep their old input. A pending projection does not
 permit dispatch. All management actions participate in the K4 outcome commit.
 
-An owner-authority Main Bot `main` Turn may propose a `team_note` or cancel
-a team delegation. The Host checks the authority and current role when applying
+An owner-authority Main Bot `main` Turn may propose a `team_note`. The Host checks the authority and current role when applying
 each action. Model ids come from `BotOptions.models`.
 The default model id is `default`. Each model
 has a Host-owned execution template. A Bot update cannot move its device.
@@ -1198,8 +1168,7 @@ Profiles cap the active team at 24 Bots. Team notes cap at 20 entries of 300
 characters. Every team Bot receives these notes. Other Bots' private turns and
 persona text do not enter its ContextPack. No cross-home memory read occurs.
 Archiving a Bot archives its profile and cancels unstarted work. Running results
-become audit only. Delegated work for the archived Bot is also cancelled when
-it runs (see Cross-Bot delegation). It does not delete the Agent home.
+become audit only. It does not delete the Agent home.
 
 Profile deliveries share the Host serial consumer. The consumer waits for known
 old intents to settle. Device terminal readback can precede writer cleanup.
@@ -1217,7 +1186,7 @@ A Bot Turn carries its history in `history`, the
 `@byok-sdk/protocol` `buildHandoffPack` result (#1446). A row becomes a turn:
 `lines` is `{ speaker: source, text: request }`, then
 `{ speaker: 'bot', text: reply }` when the row has a reply, and `meta` is
-`{ id, root, hop, status, conclusion?, outcomeSummary }`. `history.recent`
+`{ id, root, status, conclusion?, outcomeSummary }`. `history.recent`
 holds the newest whole turns, `history.earlier` holds excerpts of the turns
 before them, and `history.omittedTurns` counts the rest. The `handoff` option
 sets `recentBytes`, `earlyBytes` and `totalBytes`, by default 40 KiB, 6 KiB and
@@ -1315,143 +1284,32 @@ idempotent. Hook errors fail the projection before its state is recorded.
 
 Main Bot `create_routine.target` for another Bot is not implemented. Routine
 creation remains self-only in this example. Aimpact did not approve that
-extension for this PR. A later K8b work order must add it. Cross-Bot delegation
-also stays outside this history-window change.
+extension for this PR.
 
-## Cross-Bot delegation
+## Self-continuation (`continue_thread`) and root budget
 
-This section covers slices X1–X6 and X2M of the
-[approved plan](../../docs/adr/ADR-0041-k8b-cross-bot.md).
-See the [acceptance matrix](VALIDATION.md) for evidence and open rows.
-A Bot can delegate requests to other Bots of the same team. The `to` enum
-lists this Bot first, then each active team Bot after its first persona
-readback. It lists Bot ids only.
+Cross-Bot `delegate` and `cancel_delegation` were removed in
+[ADR-0083](../../docs/adr/ADR-0083-remove-cross-bot-delegate.md); cross-Bot
+coordination belongs in the Host's group/BBS layer. Within a single Bot, an
+executor thread Turn (any non-`main` thread, excluding `watch` hit Turns) can
+propose `continue_thread: { request }` to schedule a `continuation` Turn in the
+same thread and root.
 
-One outcome can hold two cross-Bot items. The Host refuses an item with
-a delegation verdict and a reason:
-`target_archived`, `hop_limit`, or `budget_exhausted`.
-A refusal also enters the initiator's `rejectedActions`.
-An accepted item creates a `bot_request` Turn for the target. Its id is
-`H(taskId, 'delegate', index)`. Its hop is the initiator's hop plus one, at
-most four. B's ContextPack holds B's own history and a `delegation` block.
-B's reply cap is `BOT_REPLY_MAX_BYTES` (8 192 UTF-8 bytes).
-
-Each Turn stores `authority`: `owner` for user input and answers, `bot` for a
-`bot_request`. Continuations, replies, action results, and routine Turns
-inherit it. Management needs a Main Bot and `owner` authority, both in the
-schema and at apply time.
-
-`consumeMessage` checks the exact task, device, AgentRef, and destination
-binding in one ledger transaction. It stores an accepted delegated reply by
-task id. That record is the only reply body authority. At the chain end, the
-verdict is `answered` when the record exists. Otherwise the delegation is
-`reply_pending`. The Host timer reads `tasks.agentMessage` with a backoff from
-1 to 60 seconds. It does not wait for a K4 scan. No message gives `failed`
-(`no_reply`). Held gives `reply_held`; `abandonDelegation` then sets
-`abandoned`. After `uncertainAfterMs` (default 30 minutes) without a result,
-the delegation is `uncertain`.
-
-Other chain ends map to verdicts as follows. `failed` gives `failed`.
-`declined` gives `failed` with `busy` or the decline code. `expired` gives
-`expired`. A Host cancel with reason `expired` gives `expired`
-(`claim_raced_deadline`). A user cancel gives `cancelled` (`user_cancelled`).
-
-`cancelDelegation(id)` works while the delegation is queued, `waiting_device`,
-running, or `reply_pending`. `cancelTurn` on a chain Turn calls it. One transaction
-freezes `cancel = { requestedAt, targetTurnId, delivered }` on the current
-chain Turn. That Turn then accepts no first message and applies no outcome.
-Without a K4 intent, the transaction closes the Turn and sets `cancelled`.
-It does not call `core.cancel`. With an intent, the Host calls `core.cancel`
-after the commit and then sets `delivered`. Each `process` pass delivers an
-undelivered cancel to its frozen target, so a restart completes it. Each
-cancel is delivered on its own, so one failure does not hold back the others
-(#2253). When `core.cancel` fails before the K4 commit, `cancelDelegation`
-rejects, but the cancel stays committed and the timer delivers it. When the
-drain after the K4 commit fails, the cancel is delivered and the call rejects
-with that drain error once. A cancel whose target intent has concluded, or was
-compacted after concluding, is delivered with no `core.cancel` call. A repeat gives `cancel_pending` until the
-verdict and `already_settled` with the verdict after it; neither writes or calls
-`core.cancel` ([idempotent owner cancels](#idempotent-owner-cancels-1405)).
-
-A message accepted before the cancel stays. The verdict is then `cancelled`
-with that reply marked `partial`. A message after the cancel is refused
-(`delegation_cancelled`). A cancel with no terminal after `cancelGraceMs`
-(default 60 seconds) shows `uncertain`. A claimed chain Turn with no terminal
-after `uncertainAfterMs` also shows `uncertain`. The Host never resubmits and
-never starts a new generation. A later terminal gives the normal verdict.
-
-A Main Bot cancels through the `cancel_delegation` outcome fragment. Only a
-Main Bot Turn with `authority = owner` gets it. Its
-`delegationId` enum lists open delegations: no verdict, no cancel yet, and
-status `queued`, `waiting_device`, `running`, or `reply_pending`. The list is
-newest first and has at most 24 ids. The ContextPack `openDelegations` block shows each listed
-id with its Bots, status, and the first 80 code points of the request. It
-also counts the omitted delegations and shows a notice. The owner cancels
-those with `cancelDelegation`. Apply runs after the management actions and
-before the routine actions. It checks owner authority and the
-Main Bot role again. Then it runs the same arbitration transaction. The cancel fact records
-`reason: 'main_bot_cancelled'`, and the verdict keeps that reason. A resolved
-delegation gives the rejected action `already_resolved` and no second
-verdict. The Main Bot sees it in its next ContextPack.
-
-`abandonDelegation(id)` ends a `reply_held` or `uncertain` delegation with
-`abandoned`. When the attempt can still run, it also writes a K4 cancel. A
-terminal after the verdict goes to `audit` only.
-
-When the target Bot is archived, the next `process` pass cancels its open
-delegations. It uses the same arbitration transaction, with the cancel reason
-`target_archived`. This applies in every open state: queued, `waiting_device`, running,
-`reply_pending`, `reply_held`, and `uncertain`. A Turn without a K4 intent
-closes at once. A queued intent settles as `cancelled`. A submitted attempt
-gets `tasks.cancel` and an attempt readback. A claimed attempt gets
-`tasks.cancel`, and the Host waits for its terminal. The verdict is `refused`
-(`target_archived`). A reply accepted before the archive does not go to the
-initiator. The Host writes an `audit` note for it. A cancel with no terminal
-follows the `uncertain` rules above. Archived Bots leave the `to` enum and the
-roster at the next schema build. A delegation cancelled by the archive leaves
-the `cancel_delegation` enum.
-
-When the initiator is archived, the target's work continues. The verdict is
-still written, but the Host creates no `bot_reply` Turn and releases the free
-reply slots. The delegation row and its projection show
-`undelivered: 'initiator_archived'`.
-
-Every verdict reaches the initiator once, in a `bot_reply` Turn. The accepted
-items of one outcome form a batch. The first report waits until each accepted
-item has a verdict or is `uncertain`. It holds every verdict of the batch so
-far, refusals included. Its id is `H('bot_reply', taskId)` for two accepted
-items and `H('bot_reply', delegationId)` for one. When every accepted item is
-`uncertain`, there is no batch Turn. A verdict after the first report, or
-after that state, reports in its own Turn `H('bot_reply', delegationId)`.
-When an outcome has no accepted item, one refusal report Turn
-`H('bot_reply', taskId)` holds all its refusals. That
-report has no `delegate` fragment. Status changes publish
-`delegation:<id>:<revision>` projections with `id`, `revision`, `root`,
-`fromBotId`, `toBotId`, `request`, `status`, and `verdict`, `reason`,
-`replyTurnId` and `undelivered` once set. `root` is the delegation's root, so a
-Host can place a cross-Bot delegation under the conversation of its root
-(#1356).
-
-The root Bot budget is 12 units. An outcome with `n` accepted items reserves
-`n + max(n, 1)` units: one B unit and one A reply slot for each item.
-Admission counts every open reservation on the root. When the units are not
-free, the Host refuses accepted items from the last index
-(`budget_exhausted`) and checks again. After each report, the batch releases
-its free slots above the number of unreported items. A refusal report
-reserves one slot when one is free. Otherwise
-it is delivery only: it does not start a model, and it enters the next
-ContextPack. A unit is spent at the first observed claim and released when it
-can no longer be needed. `spent + reserved <= 12` holds after each transaction.
-
-A `bot_request` or `bot_reply` instruction puts request text and reply bodies
-once, as raw UTF-8 in length-framed blocks. Team notes and routines
-are trimmed oldest first, and background has priority: `history` gets only the
-bytes left after it, up to `handoff.totalBytes`. A larger
-`instructionMaxBytes` can therefore leave less history, because more background
-stays. `instructionMaxBytes` (default 65 536) bounds the whole instruction.
-Construction refuses a value below
-`minimumInstructionBytes(SYSTEM_PROMPT)`. The minimum includes the
-`openDelegations` block of a Main Bot reply Turn.
+- Continuation caps: at most `THREAD_CONTINUATION_LIMIT` (4) continuations per
+  thread and `ROOT_CONTINUATION_LIMIT` (16) continuations per root, plus the
+  root duration/cost budget (default `DEFAULT_ROOT_MAX_DURATION_MS` = 2 hours,
+  optional `maxCost`, configurable via `BotOptions.rootBudget` and
+  `setRootBudget`).
+- Refusals (`continuation_limit`, `budget_exhausted`, `thread_closed`, or
+  `not_allowed` on `main` / `watch` Turns) enter the Bot's
+  `ContextPack.rejectedActions`.
+- Each Turn stores `authority`: `owner` for user input and answers, `bot` for
+  forwarded Bot replies. Continuations, `action_result`, `thread_open`,
+  `thread_report`, and routine Turns inherit it. Management actions require a
+  Main Bot with `owner` authority both in the schema and at apply time.
+- `instructionMaxBytes` (default 65 536) bounds the whole frozen instruction.
+  Construction refuses a value below `minimumInstructionBytes(SYSTEM_PROMPT)`.
+  See the [acceptance matrix](VALIDATION.md) for evidence and open rows.
 
 
 ### Topology switch (§4.1)
@@ -1520,7 +1378,7 @@ Other refusals and holds:
   abort. From the export on every slot refuses, also after the commit, and the
   new owner schedules the routine's wakes on its own SDK.
 - **Sync:** any other path that adds a Turn for a Bot on the device is held.
-  This covers a Bot outcome that delegates and a batch that
+  This covers a Bot outcome that opens or continues a thread and a batch that
   seals.
 - **Agent home:** a home write for the device's Bots is not sent, so one Agent
   home never has two writers. A sent write is still read back. A write that
@@ -1720,7 +1578,7 @@ This entry has no I/O. L's export, import and commit are in "Owner switch on L";
 H's are in the hosted example README, "Owner switch export (#975)" and "Owner switch
 import (#975)".
 
-### Second-device placement and device wait
+### Second-device placement
 
 One embedded server and one Host ledger can serve Bots on two enrolled
 devices. Supply `BotOptions.models` with Host-owned templates for each device:
@@ -1741,19 +1599,6 @@ each Bot of that model on its own device; it does not move a Bot either.
 Install `createBotPersonaProjection()` on both daemons. Wait for exact persona
 readback before dispatch. Device B needs SDK daemon and runtime code, with
 its own credential store and Agent homes. It needs no collaboration Host.
-
-Supply `server.machines.list` for wait display. A delivered, unclaimed offer
-shows `waiting_device` only when that device's presence has expired. Persona
-and FIFO waits remain queued. Missing or failed discovery, including the
-one-second I/O bound, supplies no new offline fact. Presence does not control
-dispatch or verdicts. K4 keeps the original five-minute deadline. Reconnect
-can claim the same frozen task. Expiry cancels and reads the attempt before
-reporting `expired` once to A. A claim race still needs terminal evidence.
-
-See [Second device and relay contract](SECOND-DEVICE.md). Its two-process
-Topology L relay is a contract only. The synthetic two-daemon test proves
-the embedded-server path. Hosted `submitAgentExecution`, two physical
-computers, two Host processes, and paid Pi behavior remain outside that proof.
 
 ## Input coalescing
 
@@ -1784,13 +1629,13 @@ also identifies the conversation.
 A sealed batch becomes one `user` Turn. Its id is the id of the first input.
 `input` returns this id for each member. The K4 intent key is this Turn id, so
 task identity, FIFO order, generation, and cancel readback do not change. The
-batch Turn is the budget root. Continuation and delegation budgets count once
+batch Turn is the budget root. Continuation and root budgets count once
 for the whole batch, not once for each input. Neither the batch nor its Turn
 changes after the seal. The Host never changes an enqueued intent.
 
 A one-input batch keeps the raw text as its Request. A batch with more inputs
 has one notice line, then each input in arrival order. Each input is framed
-once as raw UTF-8, with the frame of Cross-Bot replies. The metadata line holds
+once as raw UTF-8 in a length-framed block. The metadata line holds
 `inputId` and `receivedAt`. The Host renders the merged Request before each
 join. If it is larger than `maxBytes`, the Host seals the batch and opens a new
 batch for the input. So a merged Request always fits the ContextPack budget.
@@ -1811,7 +1656,7 @@ budget blocks with a visible reason, as before.
 | `archived` | The Bot is archived. |
 
 Every other new Turn of the Bot seals its open batch first: `answer`,
-`action_result`, `routine`, `bot_request`, `bot_reply`, and
+`action_result`, `routine`, `thread_open`, `thread_report`, and
 `continuation`. So the queue keeps arrival order. A replayed Turn does not
 seal. The seal check runs at the start of each Host sync and before each new
 input. `recover()` runs a sync first, so a due batch seals after a restart.
@@ -1838,7 +1683,7 @@ publishes `input-batch` projections when a batch opens or seals.
 The K4 FIFO stays one queue per `(tenant, deviceId, agentId)`, ordered by
 the ledger's `sequence` (`docs/host-execution-core.md` §3). The reference Host
 adds one explicit rule on top of it. A **user-source** intent goes ahead of
-the queued, never-submitted `routine` and `bot_request` intents of the same
+the queued, never-submitted `routine` intents of the same
 Agent FIFO. "User-source" is the K4 `source: 'user'`: an owner input, and
 an `answer` Turn. The rule runs in the same ledger transaction that enqueues
 the user intent, so it is durable and survives a restart.
@@ -1847,7 +1692,7 @@ the user intent, so it is durable and survives a restart.
   in-flight execution keeps its `sequence`, its `taskId` and its generation,
   and a cancel is not issued to make room.
 - The user intents and the autonomous intents keep their own arrival order.
-  A self continuation, an `action_result` or a Bot reply keeps its position.
+  A self continuation, an `action_result` or a `thread_report` keeps its position.
 - `setBotAutonomy` and the observe mode never reorder anything.
 - A standalone K4 reader sees a plain ledger: the order is just `sequence`
   values. No memory state and no second queue.
@@ -1869,7 +1714,7 @@ It changes only the `sequence` of intents that never reached the SDK.
 
 `coalesce` is a policy before enqueue, so an open batch has no intent yet.
 A batch seals when its Bot is idle (`idle`) or at its other seal reasons. A
-queued `bot_request` keeps the Bot busy, so with coalescing on, an open batch
+queued `routine` or `thread_open` Turn keeps the Bot busy, so with coalescing on, an open batch
 waits behind that work and its Turn joins the FIFO after the seal. Without
 coalescing, the user input becomes the next submitted intent. A Host that
 needs the strict order with coalescing must seal its batch sooner or leave
@@ -1938,8 +1783,8 @@ upgrading or allow for those events to be admitted again.
 
 `BotOptions.owner` is the owner principal id. The default is `owner`. Only the
 human principal with this id passes the owner check. These owner APIs take an
-optional last `principal`: `input`, `answer`, `decide`, `cancelTurn`,
-`cancelDelegation`, and `abandonDelegation`. The check runs first. Without a
+optional last `principal`: `input`, `answer`, `decide`, and `cancelTurn`.
+The check runs first. Without a
 principal argument, the call acts as the owner, so the Host must authenticate
 the caller. A given `undefined`, `null`, or malformed principal is refused with
 `unverified_sender`. Any other principal that is not the owner is refused with

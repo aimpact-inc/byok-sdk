@@ -120,7 +120,7 @@ it('L: refuses a Turn that still has its K4 intent and is not reported, and a ro
   const root = mkdtempSync(join(tmpdir(), 'k8-retain-')); roots.push(root);
   const ledger = new HostLedger(join(root, 'host.sqlite'), 'tenant'); closers.push(() => ledger.close());
   const occurrenceKey = hash(['routine', 1, 'slot']), routineTurn = occurrenceIntentKey(occurrenceKey);
-  const settled = (id: string, source: 'user' | 'routine' = 'user') => ({ id, root: id, botId: 'main', source, request: id, hop: 0,
+  const settled = (id: string, source: 'user' | 'routine' = 'user') => ({ id, root: id, botId: 'main', source, request: id,
     status: 'succeeded' as const, conclusion: 'succeeded', authority: 'owner' as const });
   ledger.transaction(s => {
     const state = stateOf(s.application);
@@ -161,7 +161,7 @@ it('L: refuses old would-do rows without changing the ledger (#1756)', () => {
   const root = mkdtempSync(join(tmpdir(), 'k8-would-do-')); roots.push(root);
   const ledger = new HostLedger(join(root, 'host.sqlite'), 'tenant', botLedgerOptions); closers.push(() => ledger.close());
   ledger.transaction(s => {
-    stateOf(s.application).wouldDo = { old: { id: 'old', botId: 'main', taskId: 'task', action: 'delegate', index: 0, at: 0, detail: null } } as never;
+    stateOf(s.application).wouldDo = { old: { id: 'old', botId: 'main', taskId: 'task', action: 'create_routine', index: 0, at: 0, detail: null } } as never;
   });
   const file = join(root, 'host.sqlite');
   const files = () => Object.fromEntries(readdirSync(root).filter(name => !name.endsWith('-shm')).sort().map(name => [name, readFileSync(join(root, name)).toString('hex')]));
@@ -181,7 +181,7 @@ it('L: refuses old would-do rows without changing the ledger (#1756)', () => {
   const exported = open(); closers.push(() => exported.close());
   expect(inspectLedger(file, 'tenant')).toMatchObject({ verdict: 'accepted' });
   ledger.transaction(s => {
-    stateOf(s.application).wouldDo = { old: { id: 'old', botId: 'main', taskId: 'task', action: 'delegate', index: 0, at: 0, detail: null } } as never;
+    stateOf(s.application).wouldDo = { old: { id: 'old', botId: 'main', taskId: 'task', action: 'create_routine', index: 0, at: 0, detail: null } } as never;
   });
   expect(open).toThrow('A would-do row has no turnId');
   ledger.transaction(s => { delete stateOf(s.application).wouldDo; });
@@ -207,7 +207,7 @@ it('L: refuses old would-do rows without changing the ledger (#1756)', () => {
 it('L: a question closed with its thread no longer protects its root (ADR-057 D4a)', () => {
   const root = mkdtempSync(join(tmpdir(), 'k8-retain-')); roots.push(root);
   const ledger = new HostLedger(join(root, 'host.sqlite'), 'tenant'); closers.push(() => ledger.close());
-  const settled = (id: string) => ({ id, root: id, botId: 'main', source: 'user' as const, request: id, hop: 0,
+  const settled = (id: string) => ({ id, root: id, botId: 'main', source: 'user' as const, request: id,
     status: 'succeeded' as const, conclusion: 'succeeded', authority: 'owner' as const, reported: true });
   ledger.transaction(s => {
     const state = stateOf(s.application);

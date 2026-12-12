@@ -1,12 +1,12 @@
 import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type AskUserAction, type BotTurnOutcome, type ResultSchema } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { json, type Card, type Json, type Question, type Turn } from './turn.js';
-import { applyDelegate, arbitrateCancel, endChain, observeStart, type DelegationBot, type DelegationState, type IntentFacts, type Publish, type RootBudgetPolicy } from './delegation.js';
-import { inactive, requireMain } from './team.js';
+import { json, type Card, type IntentRows, type Json, type Publish, type Question, type Rejection, type Turn } from './turn.js';
+import type { RootBudgetPolicy } from './budget.js';
+import { inactive } from './team.js';
 import { autonomyGate, observes, type Autonomy, type AutonomyState } from './autonomy.js';
-import { isMainThread, ThreadError, type ThreadRuntimeFacts, type ThreadsState } from './threads.js';
-import { addRoutineThread, applyBotForward, applyBotReact, applyMessageThread, applyOpenThread, applyResolveThread, applyRetargetThread,
-  applyRetitleThread, refuseClosedThread, type ProviderAvailable } from './thread-actions.js';
+import { isMainThread, ThreadError, type ThreadRuntimeFacts } from './threads.js';
+import { addRoutineThread, applyBotForward, applyBotReact, applyContinueThread, applyMessageThread, applyOpenThread, applyResolveThread,
+  applyRetargetThread, applyRetitleThread, refuseClosedThread, type ProviderAvailable, type ThreadActionState } from './thread-actions.js';
 import { isWatchAction, proposeWatch, WatchError, type WatchContext, type WatchesState } from './watches.js';
 import { applyStandingRule, PROPOSE_RULE_ACTION, type MatchStandingRule } from './standing-rules.js';
 
@@ -17,17 +17,22 @@ import { applyStandingRule, PROPOSE_RULE_ACTION, type MatchStandingRule } from '
  */
 export type Accept = (action: string, work: () => void) => void;
 type Action<K extends 'create_routine' | 'update_routine' | 'cancel_routine'> = NonNullable<BotTurnOutcome[K]>[number];
-export interface OutcomeState extends DelegationState, AutonomyState, ThreadsState {
-  team: { bots: Readonly<Record<string, DelegationBot & { readonly mainBot: boolean; readonly autonomy?: Autonomy }>> };
-  schemas: Record<string, ResultSchema>; cards: Record<string, Card>; questions: Record<string, Question>; sequence: number;
+export interface OutcomeBot {
+  readonly id: string; readonly name: string; readonly archived: boolean; readonly participation?: 'suspended';
+  readonly mainBot: boolean; readonly autonomy?: Autonomy;
+}
+export interface OutcomeState extends ThreadActionState, AutonomyState {
+  team: { bots: Readonly<Record<string, OutcomeBot>> };
+  schemas: Record<string, ResultSchema>; cards: Record<string, Card>; questions: Record<string, Question>;
+  rejected: Rejection[]; audit: string[]; sequence: number;
   watches?: WatchesState;
 }
 export interface OutcomePorts {
   /** The Host clock. Each action reads it when it runs. */
   now(): number;
   publish: Publish;
-  /** The committed K4 intents, for a Main Bot cancel. */
-  committed: Pick<IntentFacts, 'intent'>;
+  /** The committed K4 intents, for `resolve_thread` close disposal. */
+  committed: IntentRows;
   /** Team management actions. Run each one through `managed`. */
   manage(turn: Turn, outcome: BotTurnOutcome, managed: Accept): void;
   /** Returns the new routine's id: the rules open its `routine` thread (ADR-057 D8). */
@@ -53,7 +58,7 @@ export interface OutcomePorts {
   submitted?(turnId: string): boolean;
   /** Queued unsubmitted Turn intents that `resolve_thread` asks the Host to cancel in K4. */
   onCloseCancel?(turnIds: readonly string[]): void;
-  /** User-adjustable per-root duration/cost budget policy (ADR-041 §6.2). Absent uses `DEFAULT_ROOT_BUDGET`. */
+  /** User-adjustable per-root duration/cost/token budget policy (ADR-0083, ADR-0085). Absent uses `DEFAULT_ROOT_BUDGET`. */
   rootBudget?: RootBudgetPolicy;
   /**
    * Synchronous standing-rule lookup (ADR-0084). When it returns a rule id for `(botId, action)`, the newly staged
@@ -101,9 +106,6 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   if (!turn) throw new Error('Missing Bot turn');
   const schema = state.schemas[turn.id];
   if (!schema || !validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, document).ok) throw new Error('Outcome differs from the frozen schema');
-  const delegation = turn.delegationId ? state.delegations[turn.delegationId] : undefined;
-  // A cancelled or resolved chain never applies B's staged outcome (§8.3, §8.8).
-  if (delegation && (delegation.verdict || delegation.cancel)) { state.audit.push(`Outcome audit only: ${taskId}`); return; }
   const outcome = document as BotTurnOutcome;
   turn.outcome = json(document);
   // A refused action is visible to the next Turn of the same thread only (ADR-057 D4). A thread refusal records its code.
@@ -130,25 +132,6 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     work();
   });
   ports.manage(turn, outcome, managed);
-  // Delegator or Main Bot cancel (ADR-041 §8.8, ADR-057 D10): after management, before routines, in the same arbitration as cancelDelegation.
-  outcome.cancel_delegation?.forEach(action => accept('cancel_delegation', () => {
-    if (turn.source === 'watch') throw new Error('Watch hit Turns cannot cancel delegations');
-    const d = state.delegations[action.delegationId];
-    if (!d) throw new Error('Delegation not found');
-    if (d.fromBotId === turn.botId) {
-      if (!Object.hasOwn(state.turns, d.fromTurnId) || state.turns[d.fromTurnId]!.threadId !== turn.threadId) {
-        throw new Error('Delegation belongs to another thread');
-      }
-      if (d.verdict) throw new Error('already_resolved');
-      arbitrateCancel(state, ports.committed, d, ports.now(), ports.publish, 'initiator_cancelled', ports.rootBudget);
-    } else {
-      if (turn.authority !== 'owner') throw new Error('Management needs owner authority');
-      if (!main) throw new Error('Main Bot team cancel requires the main thread');
-      requireMain(state.team, turn.botId);
-      if (d.verdict) throw new Error('already_resolved');
-      arbitrateCancel(state, ports.committed, d, ports.now(), ports.publish, 'main_bot_cancelled', ports.rootBudget);
-    }
-  }));
   // K4 routine commands refuse before any write, so a rejected action changes no routine. Coordinator (`main`) only (ADR-057 D2).
   // #1229: an observing Bot records the routine it would have created. No routine row, wake or occurrence is written.
   outcome.create_routine?.forEach((action, index) => {
@@ -225,7 +208,7 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   if (outcome.ask_user && !closed('ask_user')) {
     recordAskUser(state, turn, hash([taskId, 'ask_user']), outcome.ask_user, ports);
   }
-  // D5 / D7 / #2751: thread actions, reactions, resolve_thread, then delegation.
+  // D5 / D7 / #2751 / ADR-0083: thread actions, reactions, resolve_thread, then continue_thread.
   applyOpenThread(state, turn, taskId, outcome, ports.now(), accept, gate, ports.providerAvailable, ports.threadRuntime, ports.rootBudget);
   applyMessageThread(state, turn, taskId, outcome, accept, ports.now(), ports.rootBudget);
   applyBotForward(state, turn, outcome, accept, ports.now(), ports.rootBudget);
@@ -235,10 +218,5 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   const resolved = applyResolveThread(state, turn, outcome, ports.now(),
     { intent: id => ports.committed.intent(id), submitted: id => ports.submitted?.(id) ?? false }, ports.publish, accept);
   if (resolved.cancel.length) ports.onCloseCancel?.(resolved.cancel);
-  const { successor } = applyDelegate(state, turn, taskId, outcome, ports.now(), ports.publish, accept, gate, ports.rootBudget);
-  if (turn.delegationId) {
-    // A device terminal proves that this chain Turn ran.
-    observeStart(state, turn, ports.now(), ports.publish, taskId);
-    if (!successor) endChain(state, turn, taskId, !!outcome.delegate?.some(action => action.to === turn.botId), ports.now(), ports.publish, ports.rootBudget);
-  }
+  applyContinueThread(state, turn, taskId, outcome, ports.now(), accept, ports.rootBudget);
 }

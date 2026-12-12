@@ -9,7 +9,7 @@ import type { Card, MessageRef, Question, QuestionAnsweredBy, Turn, TurnFailure 
  * writer queue (D2). Every Turn belongs to exactly one thread, set at insert (D1). The thread record
  * holds no status: `threadStatus` derives it each time (D6).
  */
-export type ThreadOrigin = 'main' | 'owner' | 'bot' | 'delegation' | 'routine' | 'watch';
+export type ThreadOrigin = 'main' | 'owner' | 'bot' | 'routine' | 'watch';
 /** ADR-057 D4: cross-Turn runtime session bound to an executor thread. */
 export interface ThreadSession {
   readonly provider: string;
@@ -87,7 +87,7 @@ export const THREAD_OPEN_LIMIT = 4;
 export const THREAD_MESSAGE_LIMIT = 8;
 /** D9: max open non-`main` threads of one Bot that have open work (`working`, `waiting`, `needs_you`). */
 export const BOT_ACTIVE_THREADS_MAX = 16;
-/** D9: `idle` `owner`/`bot`/`delegation` threads auto-close once their last Turn's `endedAt` is older than 7 days. */
+/** D9: `idle` `owner`/`bot` threads auto-close once their last Turn's `endedAt` is older than 7 days. */
 export const THREAD_AUTO_CLOSE_MS = 7 * 24 * 60 * 60 * 1000;
 /** D4: the Turns of the opening thread that a `bot` thread's first Turn gets as background. */
 export const THREAD_BACKGROUND_TURNS = 8;
@@ -123,8 +123,6 @@ export function mainThreadId(botId: string): string { return hash(['thread', 'ma
 export function ownerThreadId(botId: string, requestId: string): string { return hash(['thread', 'owner', botId, requestId]); }
 /** A thread that one `open_thread` item of task `taskId` opened. */
 export function botThreadId(taskId: string, localId: string): string { return hash(['thread', 'bot', taskId, localId]); }
-/** D5: the B-side thread of one delegation. */
-export function delegationThreadId(delegationId: string): string { return hash(['thread', 'delegation', delegationId]); }
 /** D8: the thread of one Bot routine. */
 export function routineThreadId(botId: string, routineId: string): string { return hash(['thread', 'routine', botId, routineId]); }
 /** D5: the Turn id of one `message_thread` item of task `taskId`. */
@@ -405,7 +403,6 @@ export type ThreadStatusReason =
   | { kind: 'concurrency_full'; turnId: string; scope?: 'bot' | 'device' }
   | { kind: 'queued'; turnId: string; behind: QueueItem | null; ahead: number }
   | { kind: 'batch'; batchId: string; sealAt: number }
-  | { kind: 'delegation'; delegationIds: string[] }
   | { kind: 'reply'; turnId: string; seq: number }
   | { kind: 'scheduled'; nextRunAt: number }
   /**
@@ -521,8 +518,6 @@ export interface ThreadFacts extends ThreadRuntimeFacts {
   cards: readonly string[];
   /** All confirmation cards of this thread with state, expiry and decision timestamp facts (ADR-0082). */
   readonly cardFacts?: readonly ThreadCardFact[];
-  /** Open delegations that this thread started. */
-  delegations: readonly string[];
   /** This thread's open input batch. */
   batch?: { readonly id: string; readonly sealAt: number };
   /** The Turn of this thread that is running now. */
@@ -645,7 +640,6 @@ export function threadStatus(thread: Thread, facts: ThreadFacts): ThreadStatus {
   if (ended && isFailedTurnConclusion(ended) && (ended.failure?.class !== 'quota' || facts.providerExhausted !== null)) {
     return of('needs_you', failedTurnReason(thread, ended));
   }
-  if (facts.delegations.length) return of('waiting', { kind: 'delegation', delegationIds: [...facts.delegations] });
   if (thread.origin !== 'main' && ended && isSucceededTurnConclusion(ended) && ended.endSeq !== undefined && ended.endSeq > (facts.lastViewedSeq ?? -1)) {
     return of('ready_for_review', { kind: 'reply', turnId: ended.id, seq: ended.endSeq });
   }
@@ -660,7 +654,6 @@ export interface StateThreadFactsSlice extends Pick<ThreadsState, 'threads' | 't
   readonly turns: Readonly<Record<string, Turn>>;
   readonly questions?: Readonly<Record<string, Question>>;
   readonly cards?: Readonly<Record<string, Card>>;
-  readonly delegations?: Readonly<Record<string, { readonly id: string; readonly fromTurnId: string; readonly verdict?: string }>>;
   readonly inputBatches?: Readonly<Record<string, InputBatch>>;
 }
 function outcomeStatusNote(outcome: unknown): string | undefined {
@@ -707,7 +700,6 @@ export function stateThreadFacts(
     cards: threadCards.filter(c => c.state === 'pending').map(c => c.id),
     cardFacts: threadCards.map(cardFact),
     actions: threadCards.filter(c => c.state === 'confirmed' && c.result === undefined && c.error === undefined).map(c => c.id),
-    delegations: Object.values(state.delegations ?? {}).filter(d => !d.verdict && inThread(d.fromTurnId)).map(d => d.id),
     ...(batch ? { batch: { id: batch.id, sealAt: batch.sealAt } } : {}),
     ...(running === undefined ? {} : { running }),
     ahead: [],

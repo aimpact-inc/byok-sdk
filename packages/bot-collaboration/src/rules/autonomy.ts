@@ -2,9 +2,9 @@ import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { json, type Json } from './turn.js';
 
 /**
- * Bot autonomy as pure rules (#1229, ADR-057 D10). A Bot defaults to `auto`: its threads and delegations apply directly, while
+ * Bot autonomy as pure rules (#1229, ADR-057 D10). A Bot defaults to `auto`: its threads apply directly, while
  * external actions follow tool permission rules (ADR-058). In `observe`, Bot-initiated autonomous actions (autonomous
- * `open_thread`, cross-Bot `delegate`, `create_routine`) are recorded as would-do rows instead of being applied;
+ * `open_thread`, `create_routine`) are recorded as would-do rows instead of being applied;
  * owner-input-triggered `open_thread` still creates its thread directly. `messageEgress`, `confirmable_action` and `ask_user`
  * are never gated here. Only the owner principal switches a Bot, and only for outcomes recorded after the switch (no replay).
  */
@@ -12,7 +12,7 @@ export type Autonomy = 'observe' | 'auto';
 /** The default of a new Bot, and of a Bot row that has no autonomy field (ADR-057 D10). */
 export const DEFAULT_AUTONOMY: Autonomy = 'auto';
 /** The actions that observe records instead of applying. */
-export type WouldDoAction = 'create_routine' | 'delegate' | 'open_thread';
+export type WouldDoAction = 'create_routine' | 'open_thread';
 /**
  * One action that an observing Bot would have taken. `id` is stable for the outcome that proposed it, so applying the
  * same outcome twice records one row. `detail` is the frozen-schema action, never a summary written by the model.

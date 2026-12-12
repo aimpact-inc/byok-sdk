@@ -4,7 +4,7 @@ import {
   type AgentMessageInput, type BotExecutionTemplate, type BotOptions, type BotRuntimeAccess, type MessageServer,
   type ProviderConfiguration, type RoutineSummary, type TeamSnapshot, type WatchOptions,
 } from '@byok-sdk/bot-collaboration';
-import { DEFAULT_INSTRUCTION_MAX_BYTES, historyRowFromTurn, RetentionRefused, stateOf, ThreadError, type Autonomy, type CardStart, type ConfirmableSpec, type ContextTurn,
+import { historyRowFromTurn, RetentionRefused, stateOf, ThreadError, type Autonomy, type CardStart, type ConfirmableSpec, type ContextTurn,
   type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { BOT_ACTIVE_THREADS_MAX, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
@@ -17,8 +17,6 @@ import type { TurnUsageSink } from '../usage/types.ts';
 import type { TaskOwner } from '../task-links.ts';
 import type { BotProfile, HiddenRootKind, InputEntry, Roster, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
 
-/** Room for the templates' base instruction above K8's default `instructionMaxBytes` (#2922). */
-export const HOST_INSTRUCTION_ALLOWANCE_BYTES = 8 * 1024;
 /** K8's side of a card connector (watch and Cloudflare cards), bound after K8 exists. */
 export interface CardPort {
   /** The Bot and Turn of a card, or undefined when K8 has no such card or its Bot is archived. */
@@ -39,7 +37,7 @@ export const k8LedgerTenant = (productId: string): string => `product:${productI
 
 /** All Bot Turn actions offered on this Host (K8 places `confirmable_action` on executor thread Turns only). */
 const TURN_ACTIONS = [
-  'delegate', 'cancel_delegation', 'ask_user', 'confirmable_action', 'propose_rule', 'create_routine', 'update_routine', 'cancel_routine',
+  'continue_thread', 'ask_user', 'confirmable_action', 'propose_rule', 'create_routine', 'update_routine', 'cancel_routine',
   'open_thread', 'message_thread', 'forward_to_thread', 'resolve_thread', 'retitle_thread', 'retarget_thread', 'react',
 ] as const satisfies readonly NonNullable<NonNullable<OutcomeOffer['actions']>['turn']>[number][];
 
@@ -184,9 +182,6 @@ export class Conversation {
         ...(options.runtime === undefined ? {} : { runtime: options.runtime }),
         ...(options.resourceFolders === undefined ? {} : { resourceFolders: options.resourceFolders }),
         team: 'external', dreaming: options.dreaming,
-        // The templates' base instruction (brand plus widget guidance, #2922) rides on every Bot Turn, so a Cross-Bot Turn
-        // needs room for it on top of K8's default bound.
-        instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES + HOST_INSTRUCTION_ALLOWANCE_BYTES,
         outcome: offer,
         draftChoices: options.draftChoices,
         matchStandingRule: (botId, action) => rules.match(botId, action),
@@ -343,14 +338,10 @@ export class Conversation {
         if (!intent || intent.conclusion !== undefined || intent.cancelReason !== undefined) return undefined;
         const frozen = intent.execution.payload.agentRef;
         if (frozen.agentId !== agentRef.agentId || frozen.profileRevision !== agentRef.profileRevision) return undefined;
-        const { turns, delegations } = this.bot.snapshot();
+        const { turns } = this.bot.snapshot();
         const turn = turns[intent.key];
         if (!turn || turn.conclusion !== undefined || turn.botId !== agentRef.agentId || turn.threadId === undefined) return undefined;
-        const active = { ...turn, threadId: turn.threadId };
-        if (turn.delegationId === undefined) return active;
-        // K8 records a delegation's cancel before the intent's.
-        const delegation = delegations[turn.delegationId];
-        return delegation && !delegation.cancel && !delegation.verdict ? active : undefined;
+        return { ...turn, threadId: turn.threadId };
       },
       inputRoot: (actionId, threadId) => this.bot.inputRoot(actionId, { threadId }),
     };

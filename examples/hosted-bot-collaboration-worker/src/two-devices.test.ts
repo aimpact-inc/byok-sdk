@@ -4,8 +4,8 @@
  * this is two devices on one computer, not two computers. The runtime is the K8 stub: this records protocol evidence only,
  * with no model call.
  *
- * Bot A (the Main Bot) runs on device 1 and delegates to Bot B on device 2. B's reply, an Agent message that H's consumer
- * accepts, answers the delegation, and A's report Turn runs on device 1.
+ * Bot A (the Main Bot) runs on device 1 and Bot B runs on device 2. Each Bot's Turns, executor threads, Agent message
+ * replies and thread reports stay on that Bot's device process.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
@@ -753,36 +753,37 @@ describe.skipIf(!RUN)('two device processes against one Worker H Host (#794 D3)'
   const commands = async () => (await substrate.pool.query<{ key: string }>(
     `SELECT key FROM "${substrate.hSchema}".command WHERE scope = $1 ORDER BY key`, [storedKey(scope)])).rows.map(row => JSON.parse(row.key) as string);
 
-  it('routes A -> B -> A across the two processes: each Turn runs on its Bot\'s device, and each result commits once', async () => {
+  it('routes Bot A on device 1 and Bot B + executor thread on device 2: each Turn runs on its Bot\'s device, and each result commits once', async () => {
     const [one, two] = devices as [DeviceProcess, DeviceProcess];
     expect(one.pid).not.toBe(two.pid);
     expect(one.deviceId).not.toBe(two.deviceId);
 
-    const response = await worker!.input(token, mainThreadId('agent-a'), `k-${randomUUID()}`, 'Ask B to check the totals');
-    expect(response.status).toBe(200);
-    const { turnId: root } = await response.json() as { turnId: string };
-    const rootTask = taskId(root, 0);
-    await one.waitForStart(rootTask);
-    await one.finish(rootTask, { delegate: [{ to: 'agent-b', title: 'Totals', request: 'Check the totals' }] });
+    const responseA = await worker!.input(token, mainThreadId('agent-a'), `k-${randomUUID()}`, 'Confirm status on device 1');
+    expect(responseA.status).toBe(200);
+    const { turnId: rootA } = await responseA.json() as { turnId: string };
+    const rootATask = taskId(rootA, 0);
+    await one.waitForStart(rootATask);
+    await one.finish(rootATask, {});
+    await until(async () => (await pass(), (await state()).turns[rootA]?.status === 'succeeded' || undefined));
 
-    const delegationId = hash([rootTask, 'delegate', 0]), request = taskId(delegationId, 0);
-    await until(async () => (await pass(), two.started.some(entry => entry.taskId === request) || undefined));
-    expect((await state()).delegations[delegationId]).toMatchObject({ toDeviceId: two.deviceId, toAgentRef: { agentId: 'agent-b' } });
-    expect((await state()).turns[delegationId]).toMatchObject({ botId: 'agent-b', provider: 'remote' });
-    expect(await attempt(request)).toMatchObject({ device_id: two.deviceId });
-    await two.finish(request, {});
+    const responseB = await worker!.input(token, mainThreadId('agent-b'), `k-${randomUUID()}`, 'Check the totals on device 2');
+    expect(responseB.status).toBe(200);
+    const { turnId: rootB } = await responseB.json() as { turnId: string };
+    const rootBTask = taskId(rootB, 0);
+    await two.waitForStart(rootBTask);
+    await two.finish(rootBTask, { open_thread: [{ localId: 'new_thread_1', title: 'Totals', request: 'Check the totals', provider: 'remote', reason: 'Run on device 2' }] });
 
-    const report = hash(['bot_reply', delegationId]), reportTask = taskId(report, 0);
-    await until(async () => (await pass(), (await state()).delegations[delegationId]?.verdict === 'answered' || undefined));
-    expect((await state()).delegations[delegationId]).toMatchObject({ verdict: 'answered', reply: request, replyTurnId: report });
-    await until(async () => (await pass(), one.started.some(entry => entry.taskId === reportTask) || undefined));
-    await one.finish(reportTask, {});
-    await until(async () => (await pass(), (await state()).turns[report]?.status === 'succeeded' || undefined));
+    const execThread = hash(['thread', 'bot', rootBTask, 'new_thread_1']);
+    const execTurn = hash(['thread_open', execThread]), execTask = taskId(execTurn, 0);
+    await until(async () => (await pass(), two.started.some(entry => entry.taskId === execTask) || undefined));
+    expect((await state()).turns[execTurn]).toMatchObject({ botId: 'agent-b', threadId: execThread, provider: 'remote' });
+    expect(await attempt(execTask)).toMatchObject({ device_id: two.deviceId });
+    await two.finish(execTask, {});
 
-    // B's executor also reports its completed Turn to B's own coordinator after the mailbox debounce (ADR-057 D6).
+    // B's executor reports its completed Turn to B's own coordinator after the mailbox debounce (ADR-057 D6).
     const threadReport = await until(async () => {
       await pass();
-      return Object.values((await state()).turns).find(turn => turn.source === 'thread_report' && turn.root === root);
+      return Object.values((await state()).turns).find(turn => turn.source === 'thread_report' && turn.root === rootB);
     });
     expect(threadReport).toMatchObject({ botId: 'agent-b', threadId: mainThreadId('agent-b') });
     const threadReportTask = taskId(threadReport.id, 0);
@@ -792,12 +793,13 @@ describe.skipIf(!RUN)('two device processes against one Worker H Host (#794 D3)'
     await until(async () => (await pass(), (await state()).turns[threadReport.id]?.status === 'succeeded' || undefined));
 
     // Each Turn ran on its own Bot's device process, once.
-    expect(one.started.map(entry => entry.taskId)).toEqual([rootTask, reportTask]);
-    expect(two.started.map(entry => entry.taskId)).toEqual([request, threadReportTask]);
-    expect(await attempt(reportTask)).toMatchObject({ device_id: one.deviceId });
+    expect(one.started.map(entry => entry.taskId)).toEqual([rootATask]);
+    expect(two.started.map(entry => entry.taskId)).toEqual([rootBTask, execTask, threadReportTask]);
+    expect(await attempt(rootATask)).toMatchObject({ device_id: one.deviceId });
+    expect(await attempt(rootBTask)).toMatchObject({ device_id: two.deviceId });
     // One command record for each terminal outcome, and one for each Turn's reply message (`taskId:messageId`).
     const recorded = await commands();
-    for (const task of [rootTask, request, reportTask, threadReportTask]) {
+    for (const task of [rootATask, rootBTask, execTask, threadReportTask]) {
       expect(recorded.filter(id => id === task), task).toHaveLength(1);
       expect(recorded.filter(id => id.startsWith(`${task}:`)), `${task} reply`).toHaveLength(1);
     }

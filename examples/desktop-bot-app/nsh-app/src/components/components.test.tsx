@@ -3,10 +3,10 @@ import nshConfig from "../../nsh.json";
 import trayIcon from "../../assets/tray/tray.png";
 import brand from "../../../brand.config.ts";
 import type { BoardView } from "../../../src/host/conversation/types.ts";
-import type { BotView, ConversationItem } from "../../../src/host/conversation/view.ts";
+import type { BotView } from "../../../src/host/conversation/view.ts";
 import type { GroupSummary, GroupView, TopicSummary, TopicView } from "../../../src/host/groups/view.ts";
 import type { ThreadSummary } from "../../../src/host/threads/project.ts";
-import { artifactsOf, mainId, mainSummary } from "../features/threads/testkit.ts";
+import { mainId, mainSummary } from "../features/threads/testkit.ts";
 import { botAvatar, validateBrandAvatars } from "./bot-avatar.tsx";
 import { serifClass } from "../ui/fonts.ts";
 
@@ -134,22 +134,20 @@ describe("app components on the kit", () => {
       mainThreadId: mainId("r"),
     };
     const THREAD_W: ThreadSummary = {
-      id: "delegation:dw",
+      id: "thread:dw",
       botId: "w",
-      origin: "delegation",
+      origin: "bot",
       title: "Draft memo",
-      from: "c",
       state: "open",
       status: "working",
       approvals: [],
       at: 3,
     };
     const THREAD_C: ThreadSummary = {
-      id: "delegation:dc",
+      id: "thread:dc",
       botId: "c",
-      origin: "delegation",
+      origin: "bot",
       title: "Review checklist",
-      from: "w",
       state: "open",
       status: "working",
       approvals: [],
@@ -217,15 +215,10 @@ describe("app components on the kit", () => {
             };
             if (params?.botId === null || params?.botId === undefined) return base;
             const thread = mainSummary(params.botId);
-            const items: readonly ConversationItem[] = params.botId === "c"
-              ? [
-                  { kind: "threads", key: "sc", folded: false, threads: [THREAD_W, THREAD_C] },
-                ]
-              : [];
             return {
               ...base,
               bot: { botId: params.botId, groups: [{ status: "idle", threads: [thread], total: 1 }] },
-              thread: { botId: params.botId, threadId: thread.id, thread, items, artifacts: artifactsOf(items), cancellable: [], forwardTargets: [] },
+              thread: { botId: params.botId, threadId: thread.id, thread, items: [], artifacts: [], cancellable: [], forwardTargets: [] },
             };
           }
           if (method === "bot.library") return { botId: params?.botId, threads: [] };
@@ -245,7 +238,7 @@ describe("app components on the kit", () => {
       },
     });
 
-    /** Checks all 5 Bot surfaces: sidebar, board thread rows, delegation thread cards, Inspector Library, group topic replies. */
+    /** Checks all 4 Bot surfaces: sidebar, board thread rows, Inspector Library, group topic replies. */
     async function assertSurfaces(
       app: App,
       options: { writerInitials: string; writerHasImage: boolean },
@@ -281,13 +274,8 @@ describe("app components on the kit", () => {
       await expectAvatar("id:topic-run-m-c-avatar", "CH", false);
       await expectAvatar("id:topic-run-m-r-avatar", "RL", false);
 
-      // 4. Task references in the transcript: another Bot's task leads with its avatar, the Bot's own task has none.
+      // 4. Inspector Library tab
       await app.press("id:conv-bot-c");
-      await app.waitFor("id:conv-row-sc-0");
-      await expectAvatar("id:conv-row-sc-0-avatar", options.writerInitials, options.writerHasImage);
-      expect(app.shows("id:conv-row-sc-1-avatar")).toBe(false);
-
-      // 5. Inspector Library tab
       await app.keyboard.press("mod+alt+2");
       await app.waitFor(`id:inspector-library-tab >> text:${customBot.name}`);
       await expectAvatar("id:inspector-library-avatar", "CH", false);
@@ -331,7 +319,7 @@ describe("app components on the kit", () => {
     });
     await assertSurfaces(restarted, { writerInitials: "CE", writerHasImage: true });
 
-    // Failing the exact bundled brand asset URL proves all 5 surfaces bound that ImageAsset and fall back to "CE" initials.
+    // Failing the exact bundled brand asset URL proves all 4 surfaces bound that ImageAsset and fall back to "CE" initials.
     await restarted.failImages(trayIcon.url);
     await restarted.press("id:shell-all");
     await assertSurfaces(restarted, { writerInitials: "CE", writerHasImage: false });

@@ -1,6 +1,5 @@
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { addTurn, json, type Card, type CardRunEnd, type Json, type TurnsState } from './turn.js';
-import type { Publish } from './delegation.js';
+import { addTurn, json, type Card, type CardRunEnd, type Json, type Publish, type TurnsState } from './turn.js';
 
 // The confirmation card steps of a Host sync (#793 S5). L runs them in its sync; H runs them in each sync round.
 
@@ -100,9 +99,9 @@ export function reportCardDecisions(state: TurnsState & { readonly cards: Readon
       const origin = state.turns[card.turnId]!;
       // ADR-057 D4a: the result of a card whose thread is closed is recorded and starts no Turn, also after a reopen.
       if (state.threads[origin.threadId!]?.state === 'closed' && !state.turns[hash(['action_result', card.id])]) { card.threadClosed = true; continue; }
-      addTurn(state, { id: hash(['action_result', card.id]), root: origin.root, source: 'action_result', botId: origin.botId, threadId: origin.threadId!,
+      addTurn(state, { id: hash(['action_result', card.id]), root: origin.root, source: 'action_result', botId: origin.botId, threadId: origin.threadId,
         request: JSON.stringify({ cardId: card.id, state: card.state, conclusion: card.conclusion, result: card.result, error: card.error, runEnd: card.runEnd }),
-        hop: origin.hop, authority: origin.authority ?? 'bot' });
+        authority: origin.authority ?? 'bot' });
     }
   }
 }

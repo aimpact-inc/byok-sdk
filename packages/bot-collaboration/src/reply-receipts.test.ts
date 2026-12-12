@@ -19,7 +19,7 @@ function fixture() {
     const intent = enqueue(s, ledger.tenant, { key: 'turn', source: 'user', execution, waitUntil: 5000 });
     const state = stateOf(s.application);
     const thread = addMainThread(state, 'main', 0);
-    state.turns.turn = { id: 'turn', root: 'turn', botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: 'Hi', hop: 0, status: 'processing' };
+    state.turns.turn = { id: 'turn', root: 'turn', botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: 'Hi', status: 'processing' };
     state.replies[intent.taskId] = { turnId: 'turn', messageId: 'one', contentHash: 'hash', contentType: 'text/plain', acceptedAt: 1 };
     return intent;
   });

@@ -11,7 +11,7 @@ let at = 1000;
 const store = HostStore.open(process.argv[2], () => at++);
 const bot = (id, name, extra) => ({ id, name, role: `${name} role`, persona: `${name} persona`, model: 'pi', ...extra });
 const turn = (id, botId, conclusion) => ({
-  id, root: id, botId, owner: botId, source: 'user', request: `request ${id}`, hop: 0, status: conclusion ?? 'processing',
+  id, root: id, botId, owner: botId, source: 'user', request: `request ${id}`, status: conclusion ?? 'processing',
   ...(conclusion ? { conclusion } : {}),
 });
 store.saveBot(bot('writer', 'Writer', { toolsets: ['notes', 'calendar'] }), () => {});

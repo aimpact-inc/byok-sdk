@@ -21,7 +21,8 @@ import { inactive } from './rules/team.js';
 import { turnForIntent } from './rules/turn.js';
 import { intentFor, intentKeyFor, stateOf, type CollaborationState, type Thread } from './model.js';
 import type { ThreadRuntimeFacts } from './rules/threads.js';
-import { intentRows, settleRootBudget, type RootBudgetPolicy } from './delegation.js';
+import { intentRows } from './intents.js';
+import { settleRootBudget, type RootBudgetPolicy } from './rules/budget.js';
 import { usageOfExecution } from './rules/terminal-facts.js';
 import {
   hostIntentCancelAnswer,
@@ -29,7 +30,7 @@ import {
   turnCancelAnswer,
   type IntentCancelResult,
   type TurnCancelResult,
-} from './rules/delegation.js';
+} from './rules/cancel.js';
 import { commandBots, type Command, type CommandPorts } from './rules/commands.js';
 import { recordAskUser } from './rules/outcome.js';
 import { hostMessageDisposition } from './rules/message.js';
@@ -103,7 +104,6 @@ export function deliverPortForHost(
 export function commitOwnerCommand(
   ledger: HostLedger,
   now: () => number,
-  rootBudget: RootBudgetPolicy,
   coalesce: CoalescePolicy | undefined,
   models: () => Record<string, BotExecutionTemplate>,
   commandId: string,
@@ -117,7 +117,6 @@ export function commitOwnerCommand(
       admit: next => admitCommand(state, next),
       publish: (key, value) => project(s, key, value),
       intents: intentRows(s),
-      rootBudget,
       admitInput: fields => admitUserInput(state, fields, coalesce, now()),
       contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models()),
@@ -393,25 +392,6 @@ export function admitsDeviceSlot(intent: Intent, state: LedgerState, deviceConcu
   return admitDeviceSlot(dispatchRow(state, collaboration, intent), rows, deviceConcurrency);
 }
 
-export async function deliverDelegationCancels(
-  ledger: HostLedger,
-  core: HostExecutionCore,
-  snapshot: () => CollaborationState,
-  write: <T>(apply: (state: LedgerState, rows: ApplicationRows) => T) => T,
-): Promise<void> {
-  let failure: { error: unknown } | undefined;
-  for (const d of Object.values(snapshot().delegations)) {
-    if (!d.cancel || d.cancel.delivered) continue;
-    try {
-      const target = intentFor(ledger.snapshot(), d.cancel.targetTurnId);
-      const result = target && !target.conclusion ? await core.cancel(target.key) : {};
-      write(s => { stateOf(s.application).delegations[d.id]!.cancel!.delivered = true; });
-      if ('drainError' in result) throw result.drainError;
-    } catch (error) { failure ??= { error }; }
-  }
-  if (failure) throw failure.error;
-}
-
 export async function deliverPendingTurnCancels(
   ledger: HostLedger,
   core: HostExecutionCore,
@@ -429,18 +409,16 @@ export async function cancelOneTurnInHost(
   ledger: HostLedger,
   core: HostExecutionCore,
   commitKeyless: (command: { kind: 'cancel_turn'; turnId: string }) => CommitResult,
-  settleChain: (result: CommitResult) => Promise<void>,
   process: () => Promise<void>,
 ): Promise<TurnCancelResult & { wakePending?: true; drainError?: unknown }> {
   // The read and the commit run in one synchronous step, so no K4 transaction lands between them.
   const snapshot = ledger.snapshot(), settled = turnCancelAnswer(stateOf(snapshot.application), intentRows(snapshot), id);
   if (settled) return { turnId: id, ...settled };
   const result = commitKeyless({ kind: 'cancel_turn', turnId: id });
-  const value = valueOf<{ deliver: boolean } | { target: string; admitted: boolean }>(result);
-  const dispatch = 'target' in value && value.admitted ? await core.cancel(intentKeyFor(snapshot, value.target)) : {};
+  const value = valueOf<{ target: string; admitted: boolean }>(result);
+  const dispatch = value.admitted ? await core.cancel(intentKeyFor(snapshot, value.target)) : {};
   try {
-    if ('deliver' in value) await settleChain(result);
-    else await process();
+    await process();
   } catch (error) {
     if (error instanceof WakeDispatchError) dispatch.wakePending = true;
     else if (!('drainError' in dispatch)) dispatch.drainError = error;
@@ -461,11 +439,9 @@ export function askFromTaskInHost(
     const turn = state.turns[task.turnId];
     const thread = state.threads[task.threadId];
     const intent = intentFor(s, task.turnId);
-    const delegation = turn?.delegationId === undefined ? undefined : state.delegations[turn.delegationId];
     if (!turn || !thread || thread.state !== 'open' || turn.threadId !== thread.id
       || turn.botId !== task.botId || turn.conclusion !== undefined || inactive(state.team.bots[task.botId])
-      || intent?.taskId !== task.taskId || intent.conclusion !== undefined || intent.cancelReason !== undefined
-      || delegation?.cancel || delegation?.verdict) return false;
+      || intent?.taskId !== task.taskId || intent.conclusion !== undefined || intent.cancelReason !== undefined) return false;
     const id = hash([task.taskId, 'host_ask_user', reason]);
     const previous = state.questions[id];
     if (previous) return previous.answer === undefined && !previous.closed;

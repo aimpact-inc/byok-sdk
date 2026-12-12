@@ -192,10 +192,10 @@ Stdout is JSON lines, suitable for capturing through an operator's remote termin
 `started`, using its task id and the result document required by the Host's template. For the collaboration example:
 
 ```jsonl
-{"type":"finish","taskId":"task-id","document":{"delegate":[{"to":"agent-b","request":"Check the totals"}]}}
+{"type":"finish","taskId":"task-id","document":{"open_thread":[{"localId":"t1","title":"Totals","request":"Check the totals"}]}}
 ```
 
-B's reply and A's report can finish with `"document":{}`. Stub `finished` acknowledges result submission to the local
+The opened thread Turn and its follow-up report can finish with `"document":{}`. Stub `finished` acknowledges result submission to the local
 session, as the IPC fixture does; read the Host's settled Turn to establish completion. Task stdout events carry
 `runtime` so synthetic evidence stays separate from real-runtime evidence. The local `approval-code` display described
 below uses its own exact shape without `runtime`. Credentials, pairing codes, result documents
@@ -359,9 +359,9 @@ a failure (`src/ci.test.ts` pins that step). Each run has its own Postgres role 
   outcome); an instance destroyed after the SDK accepted a submit (the next instance reads the offer back and submits
   nothing new); an instance destroyed after it read a device terminal (the next one applies the outcome once); a scope
   whose sync throws is retried on every pass while the other scopes go on.
-- `two-devices.test.ts`: two device processes, each with its own pairing, store dir and Agent home. Bot A on device 1
-  delegates to Bot B on device 2; B's reply answers the delegation; A's report Turn runs on device 1. Each Turn runs once
-  on its Bot's device, with one outcome and one reply record. Also an instance destroyed after the consumer committed a
+- `two-devices.test.ts`: two device processes, each with its own pairing, store dir and Agent home. Bot A runs on device 1
+  and Bot B runs on device 2 (including an executor thread opened by Bot B whose completion reports back via `thread_report`).
+  Each Turn runs once on its Bot's device, with one outcome and one reply record. Also an instance destroyed after the consumer committed a
   reply: the decision and its record stay. The same file tests runner argument/command validation, sealed pairing and canary controls, the hc driver adapter,
   shutdown and real adapter event forwarding without a model call. Its local runner case drives stdin/stdout against the Worker Host,
   checks an OS-derived machine id and uses a disposable macOS keychain (in-memory test custody on other platforms).
@@ -383,7 +383,7 @@ Each row's result is recorded in its PR, with the commit and the CI run.
 | Node H (D2) | `examples/hosted-bot-collaboration` on Node and Postgres (D2's suites) | none from this lane |
 | Worker H, local workerd | `worker.test.ts`, `faults.test.ts`, `clock.test.ts`, `sealed.test.ts` on local workerd; deployed acceptance targets PlanetScale Postgres 18. The local compose evidence uses Postgres 17 and the compose S3 endpoint | a deployment: real Hyperdrive (transaction pooling, the connection limit per invocation), R2 over its S3 endpoint, Durable Object alarms on Cloudflare (at-least-once delivery, retries, placement), cron on Cloudflare (the clock's start and recovery path), isolate eviction by Cloudflare, and a sealed routine run on a device with the hosted E2EE member setup |
 | Two device processes, one Host | `two-devices.test.ts`, synthetic runtime, one computer | two physical computers (macOS and Windows), each with its own OS user and network path |
-| Real runtime delegation and reply | none: no paid runtime call is approved | one A -> B -> A chain with real runtimes, each call approved by the maintainer, recorded apart from the synthetic results |
+| Real runtime multi-device run | none: no paid runtime call is approved | one two-device run with real runtimes, each call approved by the maintainer, recorded apart from the synthetic results |
 
 ### For `packages/bot-collaboration/VALIDATION.md`
 

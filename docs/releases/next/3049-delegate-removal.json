@@ -1,0 +1,32 @@
+[
+  {
+    "id": "remove-cross-bot-delegate",
+    "impact": "breaking",
+    "summary": "Remove cross-Bot delegate and cancel_delegation actions, the delegation state machine, reply checks, device observer, delegation timers, hop and delegation thread/status/would-do variants; add single-thread executor continue_thread (ADR-0083). Folded into unreleased 0.53.0 formats (bot-turn-outcome.v4, K8 format 11, hosted store 10, switch export 6) with no migration. SyncFacts extends IntentRows; TurnAction, ContextTurn (hop), ThreadFacts and StateThreadFactsSlice (delegations) are listed under standing-rules, forward-attribution and cards-evidence-v4.",
+    "migration": "docs/releases/next/3049-delegate-removal.md#remove-cross-bot-delegation-and-add-continue_thread-3049",
+    "items": [
+      "export:@byok-sdk/bot-collaboration/host-kit#BOT_REPLY_MAX_BYTES",
+      "export:@byok-sdk/bot-collaboration/host-kit#Delegation",
+      "export:@byok-sdk/bot-collaboration/host-kit#DelegationCancelResult",
+      "export:@byok-sdk/bot-collaboration/host-kit#DelegationError",
+      "export:@byok-sdk/bot-collaboration/host-kit#ReplyEntry",
+      "export:@byok-sdk/bot-collaboration/host-kit#ThreadOrigin",
+      "export:@byok-sdk/bot-collaboration/rules#DelegationTimers",
+      "export:@byok-sdk/bot-collaboration/rules#ReplyCheck",
+      "export:@byok-sdk/bot-collaboration/rules#ReplyReadback",
+      "export:@byok-sdk/bot-collaboration/rules#SyncFacts",
+      "export:@byok-sdk/bot-collaboration/rules#ThreadReport",
+      "export:@byok-sdk/bot-collaboration/rules#ThreadStatusReason",
+      "export:@byok-sdk/bot-collaboration/rules#delegationThreadId",
+      "export:@byok-sdk/bot-collaboration/rules#replyCheckDue",
+      "export:@byok-sdk/bot-collaboration/testing#DeviceSubject",
+      "export:@byok-sdk/bot-collaboration/testing#ReplySubject",
+      "export:@byok-sdk/bot-collaboration/testing#SettlementSubject",
+      "export:@byok-sdk/bot-collaboration/testing#deviceVectors",
+      "export:@byok-sdk/bot-collaboration/testing#replyVectors",
+      "export:@byok-sdk/bot-collaboration/testing#settlementVectors",
+      "export:@byok-sdk/protocol#ContinueThreadAction",
+      "export:@byok-sdk/protocol#DelegateAction"
+    ]
+  }
+]

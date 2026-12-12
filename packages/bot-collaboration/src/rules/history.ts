@@ -6,7 +6,7 @@ export interface HistoryWindow {
   turnLimit: number; maxBytes: number;
   omittedCards: number; omittedQuestions: number; omittedPendingCards: number; omittedPendingQuestions: number;
   omittedRejections: number; currentRequestBytes: number; metadataOverBudget: boolean; notice: string | null;
-  /** Cross-Bot Turns only: omitted team notes and routines. */
+  /** Omitted thread background and trimmed overview summaries. */
   omittedBackground?: number;
 }
 export function historyWindow(turnLimit = HISTORY_MAX_ITEMS, maxBytes = HISTORY_MAX_BYTES): HistoryWindow {

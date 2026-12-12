@@ -139,7 +139,7 @@ The next offer can still receive a typed busy decline.
 
 The reference Host adds explicit priority and slot-reservation rules (#1229, #2856). Within a
 thread, owner input goes ahead of queued, never-submitted autonomous intents (`thread_open`,
-`thread_message`, `forward`, `routine`, `watch`, `bot_request`). A submitted or in-flight
+`thread_message`, `forward`, `routine`, `watch`). A submitted or in-flight
 execution keeps its order, its taskId and its generation. The rule changes only the ledger
 sequence values of intents that never reached the SDK, so a restart keeps the order. The Host
 also enforces per-Bot worker concurrency (`BOT_THREAD_CONCURRENCY = 8`), device-level
@@ -549,78 +549,32 @@ user and device routes, grant records, current placement, notice retry schedulin
 P5a does not add SDK wire fields or an edit-view profile. Synthetic Linux tests cover the
 real mailbox and filesystem path. They do not establish macOS or Windows platform proof.
 
-## K8b: Cross-Bot delegation
+## K8: Bot threads and single-thread continuation
 
-The [collaboration example](../packages/bot-collaboration/README.md#cross-bot-delegation)
-adds same-team Bot delegation above K4 ([ADR-041](adr/ADR-0041-k8b-cross-bot.md)). Keep one collaboration Host per ledger
-tenant. Writers (`main`, dreaming, persona projection) share each device/Agent FIFO while
-worker threads (including `delegation` threads) run concurrently as `homeAccess: 'memory-reader'`
-under K8 concurrency limits. The Host
-owns Bot placement, authority, budgets, verdicts and report membership.
-K4 owns immutable submit input, attempt generations and canonical settlement.
+The [collaboration package](../packages/bot-collaboration/README.md)
+runs Bot threads, two-way mailboxes, routines, watches and single-thread
+continuation above K4 ([ADR-057](adr/ADR-0057-bot-threads.md),
+[ADR-0083](adr/ADR-0083-remove-cross-bot-delegate.md)). Keep one collaboration
+Host per ledger tenant. Writers (`main`, dreaming, persona projection) share
+each device/Agent FIFO while worker threads run concurrently as
+`homeAccess: 'memory-reader'` under K8 concurrency limits. The Host owns Bot
+placement, authority, thread budgets and projections; K4 owns immutable submit
+input, attempt generations and canonical settlement.
 
 Wire `createByokServer({ agentMessage: { consume } })` to
 `BotCollaboration.consumeMessage`. Supply the server's home projection APIs
-and `tasks.agentMessage` readback. Install `createBotPersonaProjection()` on
-each daemon. Supply `machines.list` for device wait display. Authenticate the
-owner before using `input`, `cancelDelegation` or `abandonDelegation`, or pass
-the verified principal supported by the example. Do not call K4 mutation APIs
-around the collaboration Host's serial consumer.
+and install `createBotPersonaProjection()` on each daemon. Authenticate the
+owner before using `input` or `cancelTurn`, or pass the verified principal
+supported by the package. Do not call K4 mutation APIs around the collaboration
+Host's serial consumer.
 
-A delegates through its `submit_result` outcome on a `main` Turn, with
-required `title` (at most 80 code points) and `request` (at most 1 000 code
-points). The Host freezes B's AgentRef and device from the team profile, opens a
-`delegation` worker thread on B titled `delegate.title`, creates B's
-`bot_request` Turn, and submits it through K4. B sees its own thread context and
-the delegation metadata (never A's conversation history).
-B's accepted message record is the reply body authority. A terminal or an
-outcome document alone cannot supply that body. The verdict arrives in A's
-`bot_reply` Turn in A's initiating thread.
-
-A fan-out accepts at most two targets (`delegateMaxItems = 2`). One report joins
-their verdicts when each target has a verdict or is uncertain. No report starts
-while both are uncertain. A later verdict has its own report. `replyTurnId`
-gives each delegation at most one report membership. Root admission enforces a
-user-adjustable per-root cost and duration budget (`BotOptions.rootBudget` /
-`BotCollaboration.setRootBudget`; `RootBudgetPolicy { maxCost?, maxDurationMs? }`,
-default `DEFAULT_ROOT_MAX_DURATION_MS` = 2 h and unset/unlimited `maxCost`),
-accumulating observed model cost and Turn duration
-(`endedAt - startedAt`) across the root.
-Exceeding that budget refuses new delegations (`budget_exhausted`) while
-allowing in-flight delegations to finish and recording refusal reports as
-delivery-only entries without starting new model calls. Hop cannot exceed four
-(`hop_limit`, preventing cycles; continuations preserve `hop` and `bot_reply`
-returns to the initiating Turn's `hop`). Self-delegation continuations (worker
-threads only; `main` does not self-delegate) have a separate budget of at most
-four per thread and sixteen per root. A Bot-origin Turn and its successors keep
-immutable `authority: 'bot'` and never gain management authority from a Main Bot
-role. Three cancellation paths share the same durable arbitration: owner
-`cancelDelegation(id)` (`user_cancelled`), the initiating Bot cancelling its own
-open delegations in that thread via `cancel_delegation` (`initiator_cancelled`,
-requiring no Main Bot role), and Main Bot team-wide `cancel_delegation` in
-owner-authority `main` Turns (`main_bot_cancelled`).
-
-The reference emits `delegation:<id>:<revision>`. Deduplicate by event id and
-keep the highest revision per delegation. Show target, request, status and
-refusal reason in both relevant conversations. Show Cancel for queued,
-waiting, running and reply-pending work. Show End for uncertain or held work.
-End sets `abandoned`. After a verdict, late device results enter audit only.
-A partial reply is visible only when acceptance committed before cancellation.
-A's conversation does not display B's draft as A's message.
-
-`waiting_device` is a presence display for a delivered, unclaimed offer.
-Discovery is bounded to one second. Its failure does not stop submission or
-decide expiry. Reconnect keeps the same frozen input. K4 cancels at the
-original wait deadline and reads the attempt. A claim racing that cancel
-needs terminal evidence. A lost claimed device follows the existing uncertain
-rules. No replacement execution starts from uncertain state alone.
-
-The [second-device contract](../packages/bot-collaboration/SECOND-DEVICE.md)
-defines the unimplemented two-process relay. The
-[acceptance matrix](../packages/bot-collaboration/VALIDATION.md) separates real
-embedded SDK evidence from synthetic runtime and downstream gaps. Hosted
-`submitAgentExecution`, two Topology L Host processes and paid Pi acceptance
-remain open. Product PRD Q19 does not waive the cross-device §14.2 rows.
+Cross-Bot `delegate` and `cancel_delegation` were removed in
+[ADR-0083](adr/ADR-0083-remove-cross-bot-delegate.md); cross-Bot collaboration
+happens at the Host layer via desktop BBS groups and explicit forwards
+([ADR-0080](adr/ADR-0080-remove-rooms.md)). Worker threads that need another
+pass continue their own thread with `continue_thread: { request }`, capped at
+4 continuations per thread, 16 per root, and the user-adjustable per-root
+duration/cost budget (`BotOptions.rootBudget` / `BotCollaboration.setRootBudget`).
 
 ### K8 Host policies: autonomy and user priority (#1229)
 

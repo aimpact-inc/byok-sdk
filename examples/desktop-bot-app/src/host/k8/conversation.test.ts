@@ -720,7 +720,7 @@ it('answers a Bot without a home, a dream or a dream slot as unavailable, and re
 }, 30_000);
 
 it('places drafts, questions, outcome-less and cancelled Turns, folds above the clear, and derives each rail state', () => {
-  const turn = (id: string, fields: Record<string, unknown> = {}) => ({ id, root: id, botId: 'b', source: 'user', request: '', hop: 0, status: 'processing', ...fields }) as never;
+  const turn = (id: string, fields: Record<string, unknown> = {}) => ({ id, root: id, botId: 'b', source: 'user', request: '', status: 'processing', ...fields }) as never;
   const ended = (id: string, seq: number, conclusion: string, reply?: string) => ({ turnId: id, botId: 'b', root: id, seq,
     projection: { ...turn(id, { status: conclusion === 'succeeded' ? 'succeeded' : 'failed', conclusion }) as object, owner: 'b' }, ...(reply ? { reply } : {}) }) as never;
   const mainB = { id: mainThreadId('b'), botId: 'b', origin: 'main' as const, title: null, state: 'open' as const, status: 'idle' as const, approvals: [], at: 0 };
@@ -2352,15 +2352,7 @@ describe('group topic memory follow-ups (#3049)', () => {
     await (await running(fx, askTurn)).finish({ ask_user: { question: 'Still needed?', answerKind: 'text' } }, true, 'Waiting for owner.');
     await ended(fx, askTurn);
 
-    // 5. Stale waiting (open delegation to READER) -> kept.
-    const staleWaiting = await topics.post({ actionId: 'sw-wait', groupId: 'desk', text: 'Old waiting topic', mentions: [WRITER.id] });
-    const waitTurn = lastInput(fx, WRITER.id).turnId;
-    await (await running(fx, waitTurn)).finish({
-      delegate: [{ to: READER.id, title: 'Subtask', request: 'Check' }],
-    }, true, 'Delegated.');
-    await ended(fx, waitTurn);
-
-    // 6. Stale working (running Turn) -> kept.
+    // 5. Stale working (running Turn) -> kept.
     const staleWorking = await topics.post({ actionId: 'sw-work', groupId: 'desk', text: 'Old working topic', mentions: [WRITER.id] });
     const workTurn = lastInput(fx, WRITER.id).turnId;
     await running(fx, workTurn);
@@ -2369,7 +2361,6 @@ describe('group topic memory follow-ups (#3049)', () => {
     expect(byId.get(staleReady)).toBe('ready_for_review');
     expect(byId.get(staleIdle)).toBe('idle');
     expect(byId.get(staleNeedsYou)).toBe('needs_you');
-    expect(byId.get(staleWaiting)).toBe('waiting');
     expect(byId.get(staleWorking)).toBe('working');
 
     const createdAt = Date.now();
@@ -2390,7 +2381,7 @@ describe('group topic memory follow-ups (#3049)', () => {
     expect(fx.store.topic(staleReady).archived).toBe(true);
     expect(fx.store.topic(staleIdle).archived).toBe(true);
     expect(fx.conversation.bot.snapshot().threads[staleChildThread]?.state).toBe('closed');
-    for (const kept of [stalePinned, staleNeedsYou, staleWaiting, staleWorking]) {
+    for (const kept of [stalePinned, staleNeedsYou, staleWorking]) {
       expect(fx.store.topic(kept).archived, kept).toBe(false);
     }
   }, 90_000);

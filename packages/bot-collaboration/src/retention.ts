@@ -90,21 +90,19 @@ function contextWindow(state: CollaborationState, limit: number, handoff: Handof
 }
 interface Members {
   root: string;
-  turns: Turn[]; delegations: string[]; batches: string[]; replies: string[]; reactions: string[]; reports: string[];
+  turns: Turn[]; replies: string[]; reactions: string[]; reports: string[];
   cards: string[]; questions: string[]; inputs: string[]; batch?: string; inbounds: string[]; deliveries: string[]; wouldDo: string[];
 }
 /** Every row of root `root`. */
 function members(state: CollaborationState, root: string): Members {
   const turns = values(state.turns).filter(turn => turn.root === root), ids = new Set(turns.map(turn => turn.id));
-  const delegations = values(state.delegations).filter(d => d.root === root).map(d => d.id), chained = new Set(delegations);
   const replies = Object.entries(state.replies).filter(([, reply]) => ids.has(reply.turnId)).map(([taskId]) => taskId);
   // #2751: reactions live as long as K8's live state holds their message's Turn.
   const reactions = [...new Set(turns.flatMap(turn => turnReactionRefs(turn).map(reactionMessageKey)))].filter(key => own(state.reactions, key) !== undefined);
   const reports = values(state.mailbox?.reports).filter(report => report.root === root).map(report => report.id);
   const batch = own(state.inputBatches, root);
   return {
-    root, turns, delegations, replies, reactions, reports,
-    batches: values(state.batches).filter(row => row.delegationIds.some(id => chained.has(id))).map(row => row.id),
+    root, turns, replies, reactions, reports,
     cards: values(state.cards).filter(card => ids.has(card.turnId)).map(card => card.id),
     questions: values(state.questions).filter(question => ids.has(question.turnId)).map(question => question.id),
     ...(batch ? { batch: batch.id } : {}), inputs: batch ? [...batch.inputIds] : [],
@@ -121,11 +119,6 @@ function protection(state: CollaborationState, m: Members, facts: RetentionFacts
     if (facts.hasIntent(turn.id) && !turn.reported) return 'A Turn of the root is not reported';
     if (turn.source === 'routine' && facts.occurrenceOpen(turn.id)) return 'A routine occurrence of the root is open';
   }
-  for (const id of m.delegations) {
-    const d = state.delegations[id]!;
-    if (!d.verdict || d.lateTurnId || d.cancel && !d.cancel.delivered) return 'A delegation of the root is unresolved';
-  }
-  if (m.batches.some(id => !state.batches[id]!.released)) return 'A delegation batch of the root is not released';
   const active = state.budgets[m.root]?.active;
   if (active && Object.keys(active).length > 0) {
     return 'A budget run of the root is active';
@@ -194,7 +187,6 @@ export function retainRoots(state: CollaborationState, input: RetentionInput, li
     });
     result.archivedRows += move(store, 'turns', state.turns, turnIds) + move(store, 'schemas', state.schemas, turnIds.filter(id => own(state.schemas, id)))
       + move(store, 'budgets', state.budgets, own(state.budgets, m.root) ? [m.root] : [])
-      + move(store, 'delegations', state.delegations, m.delegations) + move(store, 'batches', state.batches, m.batches)
       + move(store, 'replies', state.replies, m.replies)
       + move(store, 'reactions', state.reactions, m.reactions)
       + move(store, 'threadReports', state.mailbox?.reports, archivableReports)

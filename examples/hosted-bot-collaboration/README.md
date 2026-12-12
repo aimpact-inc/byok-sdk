@@ -5,8 +5,8 @@ commit contract (`packages/bot-collaboration`, #739 D1), on Node and Postgres.
 
 Status: the commit store, the intent submitter (D2b-1), the sync step (D2b-2), the message consumer (D2c), result
 reconciliation (D2d), the device binding (D2e), retention (D2g), routines (D2f-2), their scheduler (D2f-3), the outbox
-sender (D2b-out-2), delegation settlement (D2f-5), the inbound channel entry (D2b-out-3), the batch seal, the
-authenticated command entry (S10), the device observation (S11), the connector card calls (S12), the Agent home
+sender (D2b-out-2), the inbound channel entry (D2b-out-3), the batch seal, the
+authenticated command entry (S10), the connector card calls (S12), the Agent home
 flush (S13), summary-only Host job routines (S14) and Host intents (#955).
 Do not use this example as a deployed Host yet.
 
@@ -33,11 +33,7 @@ transaction. The transaction holds the state change, the command record and the 
   routine seals the re-projected template. A template that fails the toolset check refuses the whole call, which then
   writes nothing. A frozen Turn and an already sealed routine copy keep their template.
 - A command reads the intent facts (K8 `CommandPorts.intents`) from the intent rows, under the scope lock, as L reads its
-  K4 intents in the commit transaction. The committed intents of an outcome
-  (`outcome.committed`, which a Main Bot cancel reads) come from the same rows.
-- A new commit that leaves a delegation cancel fact to deliver (`cancel_turn` of an open chain Turn,
-  `cancel_delegation`, `abandon_delegation`) delivers it in the same transaction, as L `settleChain` runs
-  `deliverCancels` after its commit: the K4 cancel of the fact's frozen target, then `delivered`.
+  K4 intents in the commit transaction. The committed intents of an outcome come from the same rows.
 - `commit()` is the command entry's call, so it refuses the K4 callback commands (`outcome`, `message`, `occurrence`)
   with `CallbackCommandError`, before it reads or writes anything: no scope row and no command record, so a retry gets
   the same refusal (#793 D2f-6). They come only from `finish`, `consume` and `fire`. The store builds the committed
@@ -175,8 +171,7 @@ and records the result. Only success advances the mark. Keep wiring the schedule
 reconciler `changed` callbacks to the deployment's scope sync, as for Bot Turns. A new open dream
 and a terminal committed through the store also project an immediately due scope.
 
-User Turns use the shared K8 `userFirst` rule and autonomous set: they overtake unsubmitted routine,
-bot_request and dream intents in their Agent FIFO. Submitted work keeps its order. The submitter applies the shared K8
+User Turns use the shared K8 `userFirst` rule and autonomous set: they overtake unsubmitted routine and dream intents in their Agent FIFO. Submitted work keeps its order. The submitter applies the shared K8
 `admitDeviceSlot` rule as L does: with `deviceConcurrency` (default 16, in the submitter options) slots per device and
 scope, a row that is not a `main`-thread Turn leaves one slot free, and a row with no slot waits as a FIFO head with no backoff. A
 row holds a slot once it is tried and has delivery or attempt evidence. Dream records live in one `dream_state` row per scope,
@@ -204,88 +199,16 @@ H takes the budget in each sync's `limits`, so give the store a policy built for
 There is no due index yet, so a batch whose window ended seals at the next sync of its scope: the interval fallback
 for timers (see Deployment config).
 
-### Delegation settlement
-
-Each sync round runs K8 `settleDelegations` after its Turn steps, as L's `sync()` does (#793 D2f-5). It reads its K4
-facts from the intent rows again after the steps wrote: `intent`, `started` (any generation with the reconciliation's
-claim or a terminal that is not a decline, as K8 `intentFacts`: the intent row, and the earlier generations that an import
-moved to `intent_execution`) and `declineCode`. `offeredTo` throws: settlement never reads it.
-Settlement spends or releases units, moves a claimed delegation to `running`, writes the `lateTurnId` audit line,
-freezes the `target_archived` or `target_suspended` cancel, resolves a cancel once its target concluded, shows `uncertain` after the delegation
-timers, and gives a chain end that did not succeed its verdict. A verdict can add the `bot_reply` Turn of a batch join.
-
-The same round then delivers each new delegation cancel fact (`deliverCancels`), as the L pass does after its sync. A
-round that delivered a fact or added a Turn runs again, so one sync freezes the report to A. The store option `timers`
-holds the K8 `DelegationTimers`, which the constructor checks as L's does; without it the rule's defaults apply. The
-scope due time reads the same timers.
-
-The terminal transaction delivers the Main Bot cancel that its outcome froze, after the row's conclusion and before the
-version switch, as L runs `core.cancel` after its terminal transaction. An untried target concludes `cancelled` there;
-the verdict comes at the next sync of the scope.
-
 ### Card steps
 
 Each sync round runs the K8 card rule (`rules/cards.ts`, through `./rules/commands`) at L's positions (#793 S5):
 `expireCards` before the Turn steps, so a ContextPack frozen in that round shows each expiry, and `reportCardDecisions`
-after the settlement. A decided card is projected once as `card:<id>:<state>`; a confirmed card waits for its result or
+after the Turn steps. A decided card is projected once as `card:<id>:<state>`; a confirmed card waits for its result or
 error. A confirmed or rejected card then adds its `action_result` Turn, so the round runs again and freezes it. An expired
 card starts no Turn. The due scheduler syncs a scope when a card's `expiresAt` is reached. A confirmed card gets its result
 or error from the outbox sender's card call (see Outbox sender); the sync after it reports the card.
 
-### Reply checks
-
-A chain end that succeeded with no Host reply record leaves its delegation `reply_pending`, with a check time
-(`nextCheckAt`). `HostedReplyChecker.check(scope, now)` runs L's `flushReplies` step (#793 S7) on the shared K8 rule:
-- `store.replyChecks(scope, now)` reads the due checks in one snapshot, with no lock. K8 `replyCheckDue` selects them,
-  as L does. Each check has its fence (`checks`, `nextCheckAt`) and the chain end's frozen task from its intent row. A
-  chain end with no intent row has no task.
-- For each check, the checker reads the SDK readback outside any transaction, through the port's `agentMessage`. A read
-  that throws or takes longer than `timeoutMs` (default 10 s) is a failed read, as in L. A chain end with no task is a
-  failed read with no SDK call.
-- `store.settleReplyCheck(scope, delegationId, fence, check, clock)` runs K8 `checkReply` with the store's timers, in one
-  transaction under the scope lock, at the clock read after the lock (the checker's `now` option), as L reads its clock
-  again in its ledger transaction. A reply body that the Host holds answers the delegation; a failed read retries with
-  backoff; otherwise the readback decides (`no_reply`, `reply_held`, or another check). The settle writes nothing when
-  the delegation is gone, is no longer due at that time (it runs `replyCheckDue` again, so a verdict or a later check time
-  stops it), or no longer matches the fence. A throw writes nothing and propagates.
-
-`agentMessage` is on `HostedReplyPort`, not on `HostedTaskPort`. The submitter and the reconciler use `HostedTaskPort`. So a
-deployment wires one more scope-bound port, `port(scope)` of the reply checker, to the same SDK tenant (see Deployment config).
-
-`replyChecks` selects the due checks from a snapshot without the scope lock, so a selection can be stale. The settle reads
-the delegation again under the lock and checks the fence. A stale selection costs at most one extra SDK read, and its
-settle writes nothing.
-
-Two checkers may both read the same delegation; only the first settle applies. The SDK read is read only: the SDK
-`readTaskAgentMessage` (`@byok-sdk/cloud` `task-agent-message.ts`) runs SELECTs on the task, its admission and its
-offer receipt, and writes nothing. K8 `delegationDue` puts each check time into `scope.due_at`, so the deployment runs
-the checker from its due scheduler `sync`, before `store.sync`, as L's pass syncs after its reply checks (see
-Deployment config).
-
-### Device observation
-
-A delegation whose chain end has a delivered offer that no device has claimed shows whether that device is connected:
-`waiting_device` while it is not, `queued` again once it is. `HostedDeviceObserver.observe(scope)` runs L's
-`refreshDevices` step (#793 S11) on the shared K8 rule `observeDevices`:
-- `store.awaitsDevice(scope)` reads in one snapshot, with no lock, whether a delegation can change: no verdict, no
-  cancel, and `queued` or `waiting_device`, as L checks before its read. With none, the observer reads nothing.
-- The observer reads the SDK readiness of the scope's tenant through the port's `readiness` (the SDK
-  `readTenantReadiness`, the read behind L's `machines.list`), outside any transaction. `connectedDevices` gives each
-  device's `connected` fact as the server gives it to L: connected when it has unexpired presence. A device that the
-  read lacks gives no fact. A read that throws or takes longer than `timeoutMs` (default 1 s, as L) writes nothing.
-- `store.observeDevices(scope, devices, clock)` runs the rule in one transaction under the scope lock, and the changed
-  delegations' projections reach the outbox in it. A store error propagates.
-
-The rule reads K8's `offeredTo` fact from the chain end's intent row: no conclusion, `submission = 'delivered'`, not
-`started`, and the stored SDK attempt still `offered`; the device is the frozen input's `deviceId`. The reconciliation
-writes that attempt, so the display can lag the SDK by up to its `pollMs`. Presence is display only: the rule never
-changes a submit, an expiry or a verdict.
-
-The step has no due time of its own. The deployment runs it from its due scheduler `sync`, after the reply checker and
-before `store.sync`, so a waiting delegation's display can lag until its scope's next sync. L polls on every pass.
-
-H runs each L pass step: the device observation and reply checks from the deployment's composed `sync`, and the card
-calls and the Agent home flush in the outbox sender.
+H runs the card calls and the Agent home flush in the outbox sender.
 The due scheduler syncs a scope when one of the due times is reached (see Due scheduler).
 
 The projections that the rule publishes reach the outbox in the same transaction. A sync writes no command
@@ -310,7 +233,7 @@ Each method checks the principal as L's R2 checks do, commits under L's command 
 L runs its pass, and returns L's value. A refusal writes its audit line first (`Action refused not_owner: …`,
 `Action refused unverified_sender: …`) and throws `EntryRefusedError`. The methods require the scope's owner. L trusts the caller of `setMainBot`,
 `retryPersona` and its routine API; here every call comes from a request, so they need the owner too.
-`setBotAutonomy(credential, botId, 'observe' | 'auto')` is the owner's switch for a Bot's autonomy (#1229): a Bot in `observe` records `create_routine` and cross-Bot `delegate` as `would_do` entities with a `would-do:<id>` projection, and applies none of them. A new Bot starts in `observe`.
+`setBotAutonomy(credential, botId, 'observe' | 'auto')` is the owner's switch for a Bot's autonomy (#1229): a Bot in `observe` records `create_routine` as `would_do` entities with a `would-do:<id>` projection, and applies none of them. A new Bot starts in `observe`.
 `decide` throws a refusal or another decision for a decided card after the sync, as L. The Host's own calls
 (`personaReady` through `persona_ready`, a team snapshot, retention, compaction, device binding) stay store calls.
 
@@ -320,7 +243,7 @@ device with an active H binding, or the commit throws `DeviceBindingError` and r
 device: the Turn that it seals from an open batch is concluded.
 This check comes after the admission that every owner command gets, as L's (see Topology switch), and a device frozen
 for an owner switch passes it: only the admission refuses the freeze, so H and L refuse the same commands. Work that a
-command the admission does not name adds on a frozen device, such as the reply Turn of an abandoned delegation, is held
+command the admission does not name adds on a frozen device, such as a sealed batch Turn or a `thread_report` Turn, is held
 by the sync. An error of the sync
 after a commit reaches the caller, as an error of L's pass does: the commit stays.
 
@@ -438,8 +361,7 @@ mode revision in one write, and keeps the row as the tombstone.
   the binding of each Bot's current device and answers K8's `deviceRefusal(botId)` (`unbound`, `revoked`, `mode`, or
   `switching` during an owner switch, see Topology switch).
   The K8 step then holds that Bot's Turns that have no intent: `held: 'device_not_bound'`, one `held:<turnId>`
-  projection with a fixed body, and an audit line with the reason. The rest of the scope syncs, an Agent's delegation to
-  such a Bot included. A Turn that already has an intent is not checked: its work lands under its own identity.
+  projection with a fixed body, and an audit line with the reason. The rest of the scope syncs. A Turn that already has an intent is not checked: its work lands under its own identity.
 - A held Turn is released by the next sync that does not hold it. The scope's due time (`scope.due_at`, written in each
   transaction) is 0 while a held Turn's Bot device has an active binding or its Bot is archived, suspended or gone, so the due
   scheduler syncs it at once:
@@ -532,8 +454,7 @@ and home index rows, which the target rebuilds from the state.
 transaction of `inSchema` that locked an exported scope throws `SwitchExportedError` (`code: 'switch_exported'`) right
 before its commit, so the work's own refusals come first, as on L: a command on the frozen device still gets
 `DeviceSwitchingError`, and after the commit `DeviceBindingError` with `mode`. That covers every store method, the
-submitter, the reconciler, the outbox sender, retention and compaction, the routine fire and upkeep, the device observer
-and the reply checker. `lockScope` refuses to run outside such a transaction, so no writer skips the check. Only the
+submitter, the reconciler, the outbox sender, retention and compaction, and the routine fire and upkeep. `lockScope` refuses to run outside such a transaction, so no writer skips the check. Only the
 switch steps pass: `exportScope`, `commitSwitch` and `abortSwitch`. The due, routine, submit, reconciliation and outbox
 scans leave an exported scope out. The due and routine backoff writes take no scope lock and do not write to an exported
 scope: the due backoff updates the scope row itself, and the routine backoff first takes a share lock on the scope row,
@@ -594,8 +515,7 @@ after the commit. A concluded intent gets H's cursors of a new row: no tries, no
 An L intent may have been retried, and K4 opens a generation for each retry (#975 D1). The import keeps its generation
 and the execution facts of each earlier one in `intent_execution`; their message receipts are the K8 accepted replies of
 their task ids, as for the current one. A message for an earlier task is answered as K4 answers it (see Message
-consumer), intent compaction deletes the earlier generations with the intent, and the reply check reads a delegation
-chain end's current task, as L does. `memoryBlocked` and `slotReplayCount` move as they are; H writes neither itself.
+consumer), and intent compaction deletes the earlier generations with the intent. `memoryBlocked` and `slotReplayCount` move as they are; H writes neither itself.
 
 **Ordering.** The receipt is the export's digest, and nothing between the two Hosts proves that H imported it: there is
 no authentication between them. The product runs the steps in order and keeps the document:
@@ -635,7 +555,7 @@ root ids are retired in `retired_identity`, and every moved command record answe
 scope lock does all of it, and a refusal or a throw writes nothing.
 
 - The K8 rule `compactVeto` checks each acknowledged Turn with an intent row, the rule that L's `botCompactVeto` runs:
-  the Turn is concluded and reported, no unresolved delegation references it, its reply
+  the Turn is concluded and reported, its reply
   receipt is settled, and the key is not the intent of an open dream. A refusal throws K4's `CompactVetoError`.
 - The store refuses a row with no conclusion, and a Turn id with neither a row nor an intent tombstone.
 - Each removed row leaves a permanent intent tombstone in `retired_identity`, kind `intent` with K4's intent id
@@ -747,8 +667,7 @@ interval every slot would fire as `catch_up`, and its occurrence key would diffe
 
 Each store transaction that loads a scope's state writes `scope.due_at` from the state that it commits: the earliest time
 that the K8 rule `collaborationDue` gives, or NULL for none (#793 S4). The rule is L's timer list: each open input batch's
-seal, each pending card's expiry, and the delegation times (the reply checks, the cancel
-grace and the uncertain timer). Routine slots are not in it: `routine_due` holds them. The write is skipped when the time
+seal, each pending card's expiry, and debounced `thread_report` syncs. Routine slots are not in it: `routine_due` holds them. The write is skipped when the time
 did not change, so a step that keeps it does not rewrite the scope row. A sync returns the time that it wrote
 (`{ dueAt }`).
 
@@ -756,11 +675,8 @@ did not change, so a step that keeps it does not rewrite the scope row. A sync r
 It calls the deployment's `sync(scope, now)`, which runs `store.sync` with the deployment's sync options, and reads the
 clock for each sync; the pass time only selects the scopes. Only syncs that resolve count against `batch` (default 100).
 
-- A sync that leaves the scope due is reported in `stalled`, for example a reply check time when the deployment's
-  `sync` does not run `HostedReplyChecker` first. A sync that
-  throws is reported in `failed`. With the composed `sync` (the reply checker, the device observer, then
-  `store.sync`), each reply settle and the device observation commit in their own transactions: if a later step or
-  `store.sync` throws, the earlier steps of that pass stay committed, and one step never writes partly. Either scope waits `backoffMs` (default 60 s)
+- A sync that leaves the scope due is reported in `stalled`. A sync that
+  throws is reported in `failed`. Either scope waits `backoffMs` (default 60 s)
   before its next sync, so it is synced at most once per backoff, and each pass reports it again when it is retried. The
   wait is `scope.retry_at` (#794 H1), keyed on the due time the scope still has, so every scheduler instance and process
   keeps it. A store transaction that moves `due_at` clears it, so the new work is due at once.
@@ -931,7 +847,7 @@ message consumer tests (`messages.test.ts`, `retention.test.ts`) build `hostedMe
   `accessKeyId`, `secretAccessKey`, `region` and a `signingClock`, passed to `createPostgresCoreStores` and
   `createPostgresCloudStores`. H stores no objects itself.
 - **Host auth.** The Host resolves each request to the product user that owns it, and passes that user's scope. One
-  scope belongs to one SDK tenant: the submitter's, reconciler's and reply checker's `port(scope)` and the message
+  scope belongs to one SDK tenant: the submitter's and reconciler's `port(scope)` and the message
   consumer's `scopeOf(tenant)` are inverse maps, and that map is the tenant check (see Message consumer). A command for another
   scope is a `scope_mismatch` conflict. A K4 callback command from the entry is a `CallbackCommandError` (see Commit
   store). `HostedCommandEntry` takes the Host's session check as `authenticate` (see Command entry).
@@ -948,31 +864,22 @@ message consumer tests (`messages.test.ts`, `retention.test.ts`) build `hostedMe
   pass builds new instances and runs, in this order: the routine scheduler (`start()`, then `run()`), the reconciler,
   `syncScope` for each scope that either changed, the due scheduler, the submitter, `syncScope` for each scope where the
   submitter concluded an intent with no SDK call, the outbox sender, and `syncScope` for each scope that the sender
-  changed. A scope whose sync fails goes into the `PassReport`; the pass goes on. `HostedPassPorts` has seven required
-  members: `task`, `replies`, `devices`, `projections`, `homes`, `sync` (the sync options of every scope) and `intervalMs`.
+  changed. A scope whose sync fails goes into the `PassReport`; the pass goes on. `HostedPassPorts` has five required
+  members: `task`, `projections`, `homes`, `sync` (the sync options of every scope) and `intervalMs`.
   The optional `channel` and `connector` are the sender's; without them a delivery or card row fails. `timings` holds the
-  other options of each pass (`routines`, `submitter`, `reconciler`, `due`, `replies`, `devices`, `sender`). A Host with a
-  channel opens its store with `{ channel: true }`, a Host that coalesces inputs with `{ coalesce }`, and a Host with its
-  own delegation timers with `{ timers }`. Every store over one schema must be built with the same `timers`, because each
-  writes `due_at` with its own.
-- **Reply checks.** `passes.syncScope` is the composed sync of one scope: the reply checker, the device observer, then
-  `store.sync(scope, { ...ports.sync, now })`, each committing on its own. Give it to the command entry's `sync`. `tenantOf`
+  other options of each pass (`routines`, `submitter`, `reconciler`, `due`, `sender`). A Host with a
+  channel opens its store with `{ channel: true }`, and a Host that coalesces inputs with `{ coalesce }`.
+- **Composed sync.** `passes.syncScope` runs `store.sync(scope, { ...ports.sync, now })`. Give it to the command entry's `sync`. `tenantOf`
   is the deployment's map from a scope to its SDK tenant (see Host auth):
   ```ts
   const passes = new HostedPasses(pool, store, { intervalMs: 5_000, sync: syncOptions,
     task: scope => taskPort(tenantOf(scope)),
-    replies: scope => ({
-      agentMessage: (taskId, deviceId, agentRef) => cloud.readTaskAgentMessage(tenantOf(scope), deviceId, taskId, agentRef) }),
-    devices: scope => ({ readiness: () => cloud.readTenantReadiness(tenantOf(scope)) }),
     projections, homes, channel, connector });
   setInterval(() => { void passes.run(); }, 5_000);
   const entry = new HostedCommandEntry(store, { authenticate, owner, sync: passes.syncScope });
   ```
   `hostedMessageConsumer(store, …)` is the `agentMessage` option of `createByokCloud`.
-  The checker reads one due check at a time, each with a `timeoutMs` limit (default 10 s), and the due scheduler syncs
-  scopes one at a time. During an SDK outage one pass can take up to the number of due checks in its batch times the
-  timeout, which delays the due steps of other scopes. A timed-out read is not cancelled. A failed read backs off, so
-  there is no hot loop.
+  The due scheduler syncs scopes one at a time. A failed sync backs off, so there is no hot loop.
 - **Outbox sender ports.** The card connector is the Host's own (as L's `connector`). The `homes` port binds the tenant's SDK
   Agent home calls for the request's device:
   ```ts
@@ -1025,8 +932,8 @@ three and runs these suites.
   each write path after its own refusals with nothing written, the scans that leave an exported scope out, the backoff
   writes of a scan that raced an export, and a scope lock outside `inSchema`. The hosted import tests use a sealed L-source
   fixture derived from an H export. They cover earlier
-  generations, a memory block and a slot replay count, the answers to a message of an earlier task, compaction, the reply
-  check of a chain end in a later generation, a pending Host job that runs after the commit, an import that does not
+  generations, a memory block and a slot replay count, the answers to a message of an earlier task, compaction,
+  a pending Host job that runs after the commit, an import that does not
   read back and writes nothing, the import refusals, commit and discard, the refusal of each write path on an
   uncommitted import, the scans that leave it out, and the device's work and the moved home write after the commit.
 - The K8 retention vectors (`retentionVectors`) run on the store, with H tests for message replays after retention.
@@ -1051,29 +958,11 @@ three and runs these suites.
 - The reconciliation tests run a real daemon for the completed outcome, a replayed terminal and a busy decline. The
   busy decline runs on L too (K4 with the sync rule's wait), and both conclude `declined` at generation 0. An SDK
   tenant in memory covers the cancel, expiry, lease and identity cases, and the scopes that a pass reports.
-- The K8 settlement vectors (`settlementVectors`) run on the store, as on L.
 - The K8 coalesce vectors (`coalesceVectors`) run on the store, as on L: a busy Bot's inputs join one batch, the window
   and idle seals, a full batch sealed before any sync, and no batch without a policy. H tests add the policy checks, an
   input admission that a caller cannot replace, and an idle seal in a later round of one sync.
 - The K8 card vectors (`cardVectors`) run on the store, as on L: the expiry before a freeze, the decision projection once,
   the `action_result` Turn of a rejected card, and a confirmed card that waits for its result.
-- The settlement tests build each delegation through the product path (an outcome `delegate`, then a sync), and cover
-  each verdict, the units, `target_archived`, the timers, the late terminal audit, the Main Bot cancel in the terminal
-  transaction, a rollback, the settlement facts (with the earlier generation of an imported intent), a verdict at the
-  sync of a reported scope, the store's refusal of invalid delegation timers, and an abandon during a freeze, which
-  commits through the command entry while the sync holds its reply Turn.
-- The K8 reply vectors (`replyVectors`) run on the store, as on L: a reply body that the Host holds answers, after a
-  pending read and after a read that throws; no message and a refused message fail with `no_reply`; a held message
-  holds; a pending read checks again with backoff, not before its time, and becomes `uncertain` after
-  `uncertainAfterMs`; a read that throws and an accepted message with no Host record check again. H tests add the due
-  check selection, the settle that writes nothing (a stale fence, after the delegation was answered, before the check
-  time), two checkers on one delegation, a chain end with no intent row, a read timeout, and a settle that throws.
-- The K8 device vectors (`deviceVectors`) run on the store, as on L: a delivered offer on an offline device waits and
-  is queued again once the device connects, with one projection each; the same observation again and a device that
-  the read lacks change nothing; nothing changes before delivery (no submit, an uncertain submit, no attempt read),
-  after a claim (by the attempt or the claim fact), or for a cancel or a verdict. H tests add the `offeredTo` fact of
-  the intent row, the readiness read of the scope, no read when no delegation can change, a read that throws or times
-  out, and the presence mapping.
 - The K8 card call vectors (`cardCallVectors`) run through the sender, as L's `flushCards`: one call for a confirmed card
   with its result, reported with its `action_result` Turn at the next sync and never called again; a connector error cut
   to 1024 characters; a result that is not JSON; no call for a pending or rejected card. H tests (`cards.test.ts`) add
@@ -1103,11 +992,10 @@ three and runs these suites.
   a result with `execution` concluded `failed`, superseded or not; a timeout with its aborted signal; two senders on one
   row; an expired lease that runs the job again with a stale settle ignored; a missing handler after a restart; a version
   switch after the job; pause, completion and no resume; and the option check.
-- The due tests check the stored due time against the K8 rule after each seed, commit, sync and finish, a cancel commit
-  with the store's timers, a command that throws, a step that keeps the time, and the DDL check. The due scheduler tests
+- The due tests check the stored due time against the K8 rule after each seed, commit, sync and finish,
+  a command that throws, a step that keeps the time, and the DDL check. The due scheduler tests
   cover a due scope whose sync clears it, the clock read for each sync, a stalled scope and a failed sync with their
-  backoff, the batch in due order, the version filter, and a reply check in the deployment's `sync` that clears its
-  check time.
+  backoff, the batch in due order, and the version filter.
 - The command entry tests cover L's command ids and a replay, a sync after each commit, a missing session and a session
   check that throws, the R2 refusals with their audit lines, the binding refusal
   (unbound and revoked) that rolls back, a decision conflict after the sync, and keyless commands.

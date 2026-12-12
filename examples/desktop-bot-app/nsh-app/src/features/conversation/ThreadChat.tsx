@@ -17,7 +17,7 @@ import {
 } from "../../store.ts";
 import type { BotView, ThreadView } from "../../../../src/host/conversation/view.ts";
 import { ProgressCount, StatusGlyph } from "../threads/StatusGlyph.tsx";
-import { progressLabel, statusLine, threadBotName, threadErrorText, threadFacts, threadName } from "../threads/copy.ts";
+import { progressLabel, statusLine, threadErrorText, threadFacts, threadName } from "../threads/copy.ts";
 import type { MentionTarget } from "../threads/mention.ts";
 import { createCommand } from "./command.ts";
 import { EvidenceList } from "../threads/Evidence.tsx";
@@ -27,9 +27,8 @@ import { Button, Icon, Input, Spinner } from "../../ui/index.ts";
 
 /**
  * One thread's conversation and its message field (DESIGN.md §23, §24): the centre's `main`, or a thread in the right
- * panel's Threads tab, where the owner talks to that thread directly (owner 2026-12-08). A delegation thread names the Bot
- * that delegated it above its composer, and a closed thread offers Reopen in place of the composer. Showing a thread
- * that is ready for review marks it viewed (ADR-057 D6).
+ * panel's Threads tab, where the owner talks to that thread directly (owner 2026-12-08). A closed thread offers Reopen in
+ * place of the composer. Showing a thread that is ready for review marks it viewed (ADR-057 D6).
  */
 export function ThreadChat(props: { bot: BotView; current: ThreadView; testID: string; class: string }) {
   markViewedWhileShown(() => props.current);
@@ -46,13 +45,6 @@ export function ThreadChat(props: { bot: BotView; current: ThreadView; testID: s
         forwardTargets={current().forwardTargets}
       />
       <View class="shrink-0 gap-3">
-        <If when={current().thread.origin === "delegation"}>
-          <Text testID="conv-thread-from" class="text-xs px-4 text-muted-foreground">
-            {current().thread.from === undefined
-              ? t("threads.composer.fromUnknown")
-              : t("threads.composer.from", { bot: threadBotName(current().thread.from!) })}
-          </Text>
-        </If>
         <If
           when={current().thread.state === "open"}
           else={<ClosedThread thread={current()} archived={props.bot.archived} />}

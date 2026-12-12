@@ -1,6 +1,6 @@
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { addTurn, json, type Question, type QuestionAnsweredBy, type TurnsState } from './turn.js';
-import type { Publish } from './delegation.js';
+import type { Publish } from './turn.js';
 import { inactive } from './team.js';
 
 /** Pure K8 state slice read and updated by question answering and expiry (ADR-0082). */
@@ -54,7 +54,6 @@ export function recordQuestionAnswer(
     request: JSON.stringify({ question: question.value, answer, answeredBy }),
     botId,
     threadId,
-    hop: 0,
     authority: 'owner',
   });
   publish(`question:${question.id}:answered`, json(question));

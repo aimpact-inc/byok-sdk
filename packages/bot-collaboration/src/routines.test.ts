@@ -71,7 +71,7 @@ it('offers coordinator routine actions on main and rejects a target field', () =
   const schema = outcomeSchema('main', stateOf({}), undefined, ['default'], routines);
   expect(Object.keys(schema.properties!)).toEqual(['ask_user', 'create_routine', 'update_routine', 'cancel_routine']);
   expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { create_routine: [{ localId: 'new_routine_1', schedule: DAILY, prompt: 'test', target: 'other' }] }).ok).toBe(false);
-  expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { delegate: [{ to: 'other', title: 'Task', request: 'test' }] }).ok).toBe(false);
+  expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { continue_thread: { request: 'test' } }).ok).toBe(false);
   expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, { update_routine: [{ routineId: routines[0]!.id, prompt: 'new' }] }).ok).toBe(true);
 });
 
@@ -132,7 +132,7 @@ it('writes the routine Turn in the occurrence commit, promotes it as occurrence:
   const [occurrence] = occurrences(id);
   expect(occurrence).toMatchObject({ recordedAt: clock, trigger: { kind: 'scheduled', plannedAt: slot.availableAt }, hook: {} });
   const turn = bot!.snapshot().turns[`occurrence:${occurrence!.key}`]!;
-  expect(turn).toMatchObject({ root: turn.id, botId: 'main', source: 'routine', request: 'old prompt', hop: 0, authority: 'bot', status: 'processing' });
+  expect(turn).toMatchObject({ root: turn.id, botId: 'main', source: 'routine', request: 'old prompt', authority: 'bot', status: 'processing' });
   expect(routineOccurrence(turn)).toBe(occurrence!.key);
   expect(bot!.core.intent(turn.id)).toMatchObject({ source: 'routine', occurrence: occurrence!.key, waitUntil: occurrence!.recordedAt + 300_000 });
   expect(occurrences(id)[0]!.intentId).toBe(hash(turn.id));

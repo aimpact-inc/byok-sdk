@@ -639,7 +639,6 @@ export class TopicService {
         questions: all.questions.filter(id => ofTopic(state.questions[id]!.turnId)),
         cards: all.cards.filter(id => ofTopic(state.cards[id]!.turnId)),
         actions: all.actions.filter(id => ofTopic(state.cards[id]!.turnId)),
-        delegations: all.delegations.filter(id => ofTopic(state.delegations[id]!.fromTurnId)),
         ...(all.running !== undefined && ofTopic(all.running) ? { running: all.running } : {}),
         ahead: hasQueued ? all.ahead : [],
         ...(toolApproval === undefined ? {} : { toolApproval }),

@@ -1,10 +1,8 @@
-import { turnForIntent, type Turn } from './turn.js';
-import type { AcceptedReply, Delegation } from './delegation.js';
+import { turnForIntent, type AcceptedReply, type Turn } from './turn.js';
 
 /** The collaboration rows that the compact veto reads. */
 export interface CompactState {
   readonly turns: Readonly<Record<string, Turn>>;
-  readonly delegations: Readonly<Record<string, Delegation>>;
   readonly replies: Readonly<Record<string, AcceptedReply>>;
   /** The dreams that K8 has not closed, by occurrence key. */
   readonly dreams?: { readonly open: Readonly<Record<string, unknown>> };
@@ -34,17 +32,11 @@ export function compactVeto(state: CompactState, intentKey: string, facts: Compa
   const key = turn.id;
   // A Turn without an intent, for example one that ended before promotion, has no result left to report.
   if (!turn.conclusion || facts.hasIntent(key) && !turn.reported) return 'The Turn is not concluded and reported';
-  for (const d of Object.values(state.delegations)) {
-    if (d.lateTurnId === key || !d.verdict && (d.chainTurnIds.includes(key) || d.cancel?.targetTurnId === key)) {
-      return 'An unresolved delegation references the Turn';
-    }
-  }
-  // A receipt is settled when the store holds it for message replay, and a delegated reply body when its delegation has a verdict.
+  // A receipt is settled when the store holds it for message replay.
   for (const [taskId, reply] of Object.entries(state.replies)) {
     if (reply.turnId !== key) continue;
     const receipt = facts.receipt(taskId);
-    if (receipt?.messageId !== reply.messageId || receipt.contentHash !== reply.contentHash
-      || reply.body !== undefined && !(turn.delegationId && state.delegations[turn.delegationId]?.verdict)) {
+    if (receipt?.messageId !== reply.messageId || receipt.contentHash !== reply.contentHash) {
       return 'The reply receipt of the Turn is not settled';
     }
   }

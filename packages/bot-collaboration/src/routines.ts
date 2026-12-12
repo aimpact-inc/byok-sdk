@@ -200,7 +200,7 @@ export function routineTurn(state: CollaborationState, run: HostOccurrenceRun): 
   const input = run.input as unknown as BotRoutineInput, id = occurrenceIntentKey(run.occurrenceKey);
   // A sealed routine Turn names its routine version; the sync freezes that version's template, and the Host keeps no request.
   // ADR-057 D8: each occurrence joins its routine's thread, opened when the routine was created.
-  addTurn(state, { id, root: id, source: 'routine', botId: input.owner, threadId: routineThreadId(input.owner, run.routineId), hop: 0, authority: input.authority,
+  addTurn(state, { id, root: id, source: 'routine', botId: input.owner, threadId: routineThreadId(input.owner, run.routineId), authority: input.authority,
     ...('sealed' in input ? { request: '', sealedRoutine: { routineId: run.routineId, definitionVersion: run.definitionVersion } } : { request: input.prompt }) });
 }
 /** A routine Turn id is its K4 intent key, `occurrenceIntentKey(<occurrence key>)`. */

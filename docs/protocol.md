@@ -3539,8 +3539,6 @@ cover what the K7 subset cannot express (ADR-057 D5, ADR-064 D4):
   admits an optional `expires` object `{ minutes: 5..10080, default }`.)
 - `default-not-option`: an `ask_user` `single_choice` `expires.default` value
   does not match any `options[].id`; the pointer is `/ask_user/expires/default`.
-- `duplicate-target`: a `delegate` `to` repeats an earlier target in the same
-  list.
 - `duplicate-local-id`: an `open_thread` `localId` repeats an
   earlier one. (`open_thread` items carry `{ localId, title, request, provider,
   reason }`, with `provider` from a Host-offered enum of at most
@@ -3560,8 +3558,7 @@ cover what the K7 subset cannot express (ADR-057 D5, ADR-064 D4):
 - `invalid-emoji`: a `react` `emoji` is not one RGI emoji grapheme of at most
   `REACTION_EMOJI_MAX_BYTES` (32) UTF-8 bytes; `duplicate-reaction`: a `react`
   item repeats the `(messageRef, emoji)` pair of an earlier one.
-- `duplicate-id`: a `cancel_routine` `routineId` or `cancel_delegation`
-  `delegationId` repeats an earlier one.
+- `duplicate-id`: a `cancel_routine` `routineId` repeats an earlier one.
 - `empty-update`: an `update_routine` item with neither `schedule` nor
   `prompt`.
 - `schedule-invalid`, `schedule-unreachable`, `schedule-beyond-horizon`,
@@ -3571,7 +3568,8 @@ cover what the K7 subset cannot express (ADR-057 D5, ADR-064 D4):
 Messages never echo the value. The K7 subset and the wire envelope are
 unchanged ([#1374](https://github.com/aimpact-inc/byok-sdk/issues/1374),
 [#2856](https://github.com/aimpact-inc/byok-sdk/issues/2856),
-[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021)).
+[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021),
+[#3049](https://github.com/aimpact-inc/byok-sdk/issues/3049)).
 
 Sending `terminalProjection` needs no device capability: v6 retired
 `terminal-projection-selection` (#1573). A

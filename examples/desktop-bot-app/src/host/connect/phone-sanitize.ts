@@ -58,7 +58,7 @@ const BOT_STATES: ReadonlySet<BotView['state']> = new Set([
   'archived', 'runtime_unavailable', 'profile_updating', 'waiting', 'working', 'idle',
 ]);
 const THREAD_ORIGINS: ReadonlySet<ThreadSummary['origin']> = new Set([
-  'main', 'owner', 'bot', 'delegation', 'routine', 'watch',
+  'main', 'owner', 'bot', 'routine', 'watch',
 ]);
 const THREAD_STATUSES: ReadonlySet<ThreadSummary['status']> = new Set([
   'needs_you', 'working', 'ready_for_review', 'waiting', 'idle', 'resolved',
@@ -76,7 +76,7 @@ const TOOL_STATES: ReadonlySet<ToolTimelineState> = new Set([
   'input-available', 'output-available', 'output-error', 'output-unknown', 'unpaired-use', 'unpaired-result',
 ]);
 const PROMPT_ORIGINS: ReadonlySet<PromptItem['origin']> = new Set([
-  'thread_open', 'thread_message', 'thread_report', 'forward', 'bot_request', 'routine', 'watch',
+  'thread_open', 'thread_message', 'thread_report', 'forward', 'routine', 'watch',
 ]);
 const WIDGET_STATES = new Set(['ready', 'partial', 'empty', 'degraded']);
 const WATCH_ACTIONS = new Set(['watch_create', 'watch_update', 'watch_pause', 'watch_resume', 'watch_remove']);
@@ -558,9 +558,6 @@ function projectThreadReason(raw: unknown): ThreadReason | undefined {
     }
     case 'batch':
       return { kind: 'batch' };
-    case 'delegation':
-      if (typeof raw.botId !== 'string' || typeof raw.threadId !== 'string' || !isFiniteNumber(raw.count)) return undefined;
-      return { kind: 'delegation', botId: raw.botId, threadId: raw.threadId, count: raw.count };
     case 'scheduled':
       if (!isFiniteNumber(raw.nextRunAt)) return undefined;
       return { kind: 'scheduled', nextRunAt: raw.nextRunAt };
@@ -647,7 +644,6 @@ function projectThreadSummary(raw: unknown): ThreadSummary | undefined {
     ...(memoryWarning !== undefined ? { memoryWarning } : {}),
     ...(sessionReset !== undefined ? { sessionReset } : {}),
     ...(typeof raw.desktopQueueReason === 'string' ? { desktopQueueReason: 'desktop_queued' } : {}),
-    ...(typeof raw.from === 'string' ? { from: raw.from } : {}),
     ...(parent !== undefined ? { parent } : {}),
     approvals,
     ...(progress !== undefined ? { progress } : {}),

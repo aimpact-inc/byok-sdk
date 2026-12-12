@@ -20,9 +20,9 @@ function setup() {
   };
   for (const botId of ['main', 'archived', 'suspended']) addMainThread(state, botId, 0);
   const work = addThread(state, { id: ownerThreadId('main', 'work'), botId: 'main', title: 'Work', origin: 'owner', createdAt: 0 }).id;
-  addTurn(state, { id: 't1', root: 't1', source: 'user', request: 'Decide', botId: 'main', threadId: work, hop: 0, authority: 'owner' });
-  addTurn(state, { id: 't-arch', root: 't-arch', source: 'user', request: 'Archived', botId: 'archived', threadId: mainThreadId('archived'), hop: 0, authority: 'owner' });
-  addTurn(state, { id: 't-susp', root: 't-susp', source: 'user', request: 'Suspended', botId: 'suspended', threadId: mainThreadId('suspended'), hop: 0, authority: 'owner' });
+  addTurn(state, { id: 't1', root: 't1', source: 'user', request: 'Decide', botId: 'main', threadId: work, authority: 'owner' });
+  addTurn(state, { id: 't-arch', root: 't-arch', source: 'user', request: 'Archived', botId: 'archived', threadId: mainThreadId('archived'), authority: 'owner' });
+  addTurn(state, { id: 't-susp', root: 't-susp', source: 'user', request: 'Suspended', botId: 'suspended', threadId: mainThreadId('suspended'), authority: 'owner' });
   return { state, work };
 }
 
@@ -56,7 +56,6 @@ it('ADR-0082: expireQuestions answers overdue expiring questions with default, r
     source: 'answer',
     botId: 'main',
     threadId: work,
-    hop: 0,
     authority: 'owner',
   });
   expect(JSON.parse(state.turns[answerTurnId]!.request)).toEqual({
@@ -91,7 +90,7 @@ it('ADR-0082: owner answer before expiry wins and prevents later expiry from ove
 it('ADR-0082: skips non-expiring, text, closed-thread, closed-question, archived, and suspended Bot questions', () => {
   const { state, work } = setup();
   const closedThread = addThread(state, { id: ownerThreadId('main', 'closed'), botId: 'main', title: 'Closed', origin: 'owner', createdAt: 0 });
-  addTurn(state, { id: 't-closed', root: 't-closed', source: 'user', request: 'Done', botId: 'main', threadId: closedThread.id, hop: 0, authority: 'owner' });
+  addTurn(state, { id: 't-closed', root: 't-closed', source: 'user', request: 'Done', botId: 'main', threadId: closedThread.id, authority: 'owner' });
   closedThread.state = 'closed';
 
   state.questions.noExpiry = { id: 'noExpiry', turnId: 't1', value: { question: 'Pick', answerKind: 'single_choice', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommended: 'a', undoable: true } };

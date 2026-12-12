@@ -23,7 +23,8 @@ import { autoCloseIdleThreads, settleThreadCleanups } from './rules/thread-actio
 import { consumeRootReports, defaultReportSummary, flushThreadReports, latestThreadReport, recordThreadTurnReport } from './rules/mailbox.js';
 import { threadFacts } from './thread-status.js';
 import { backgroundThread, contextTurns, type CheckedOffer, type ContextTurn } from './schema.js';
-import { intentRows, rootBudgetExhausted, settleDelegations, type DelegationTimers, type RootBudgetPolicy } from './delegation.js';
+import { intentRows } from './intents.js';
+import { rootBudgetExhausted, type RootBudgetPolicy } from './rules/budget.js';
 import { collaborationDue, reportCardDecisions } from './rules/commands.js';
 import { supersedeWaitingRoutine, syncTurnInLedger, terminalFailure } from './commit.js';
 import { botRoutines } from './routines.js';
@@ -82,7 +83,6 @@ export interface HostSyncContext {
   readonly instructionMaxBytes: number;
   readonly handoff: HandoffPackBudgets;
   readonly deviceConcurrency: number;
-  readonly timers: DelegationTimers;
   readonly rootBudget: () => RootBudgetPolicy;
   readonly approvals: () => Map<string, NonNullable<ThreadRuntimeFacts['toolApproval']>>;
   readonly unread: Set<string>;
@@ -115,8 +115,6 @@ function executorReportSummary(s: LedgerState, state: CollaborationState, turn: 
   } else if (envelope?.type === 'task.fail' && 'reason' in envelope.payload && typeof envelope.payload.reason === 'string' && envelope.payload.reason.trim()) {
     return envelope.payload.reason;
   }
-  const reply = intent ? state.replies[intent.taskId]?.body : undefined;
-  if (reply && reply.trim()) return reply;
   if (status.reason?.kind === 'question') {
     const q = state.questions[status.reason.questionId];
     if (q?.value.question.trim()) return q.value.question;
@@ -233,7 +231,7 @@ export async function readExternalHistory(ctx: HostSyncContext): Promise<Injecte
   };
   for (const turn of Object.values(state.turns)) {
     if (!awaitsOffer(ledger, state, turn) || !mayFreezeTurn(ctx, ledger, state, turn) || ctx.unread.has(turn.id)) continue;
-    if (turn.source !== 'bot_reply' && rootBudgetExhausted(state, turn.root, ctx.rootBudget(), ctx.now())) continue;
+    if (rootBudgetExhausted(state, turn.root, ctx.rootBudget(), ctx.now())) continue;
     try {
       // ADR-057 D4: the read names the Turn's thread, and a row of another thread refuses the whole history. A `bot`
       // thread's first Turn also reads its parent thread as background, from the same authority.
@@ -350,7 +348,6 @@ export function syncCollaborationLedger(
     history: injected?.dreams,
     historyMode: !!ctx.options.history,
   });
-  settleDelegations(s, state, now, emit, ctx.timers, ctx.rootBudget());
   reportCardDecisions(state, emit);
   // ADR-057 D6 & D10 R9: record immutable executor reports for newly concluded executor Turns, and emit IM needs_you notices.
   for (const turn of Object.values(state.turns)) {
@@ -378,7 +375,7 @@ export function syncCollaborationLedger(
   }, now, emit, statusOfThread);
   for (const turnId of autoClosed.cancel) ctx.pendingTurnCancels.add(turnId);
   syncTail(state, s, now, emit);
-  return expiredQuestions || terminalSync || materialized || dreamed || flushedBefore.length > 0 || flushedAfter.length > 0 || autoClosed.cancel.length > 0 || autoClosed.deliver;
+  return expiredQuestions || terminalSync || materialized || dreamed || flushedBefore.length > 0 || flushedAfter.length > 0 || autoClosed.cancel.length > 0;
 }
 
 export function computeNextTimerDelayMs(ctx: HostSyncContext): number | undefined {
@@ -393,14 +390,13 @@ export function computeNextTimerDelayMs(ctx: HostSyncContext): number | undefine
   const due = [
     ...(ctx.options.channel ? Object.values(state.channel?.deliveries ?? {}).filter(row => row.state === 'pending').map(row => row.nextAttemptAt ?? ctx.now()) : []),
     ...Object.values(state.channel?.inbounds ?? {}).filter(row => row.reply?.token).map(row => row.reply!.expiresAt),
-    ...collaborationDue(state, ctx.timers, statusOfThread, canDispatch),
+    ...collaborationDue(state, statusOfThread, canDispatch),
     ...quotaDue(state, ctx.now()),
     ...(ctx.server.tasks.get && Object.values(ledger.intents).some(intent =>
       intent.phase === 'inflight' && intent.execution.payload.homeAccess === 'memory-reader' && turnForIntent(state.turns, intent.key) !== undefined) ? [ctx.now() + 1000] : []),
     // #957: a refused device waits only for the readback of a sent write; it never gets a new one.
     ...state.team.homeOperations.filter(op => op.status === 'pending' && (homeSent(op) || !deviceRefusal(state, op.request.deviceId)))
       .map(op => Math.max(ctx.now() + 1000, op.retryAt ?? 0)),
-    ...Object.values(state.delegations).filter(d => d.cancel && !d.cancel.delivered).map(() => ctx.now() + 1000),
     ...ctx.unread.size ? [ctx.now() + 1000] : [],
   ];
   if (!due.length) return undefined;

@@ -167,7 +167,6 @@ function openReplyLink(url: string, elsewhere: boolean): void {
  * names a link that opens that task.
  */
 function ReplyRow(props: {
-  botId: string;
   item: () => Item<"reply">;
   /** The tasks the reply's Turn handed out, hung under the bubble and above the reply's actions. */
   handedOut: () => Item<"threads"> | undefined;
@@ -191,7 +190,7 @@ function ReplyRow(props: {
         </MessageMenu>
       </View>
       <If when={props.handedOut()}>
-        {(handed) => <ThreadRefs testID={`conv-row-${handed().key}`} botId={props.botId} threads={handed().threads} />}
+        {(handed) => <ThreadRefs testID={`conv-row-${handed().key}`} threads={handed().threads} />}
       </If>
       <MessageActions itemKey={props.item().key} text={plainText(props.item().text)} forwardable={props.item().forwardable} forwarding={props.forwarding} menu={props.menu} />
     </View>
@@ -586,7 +585,6 @@ function RowFor(props: {
     case "reply":
       return (
         <ReplyRow
-          botId={props.botId}
           item={props.item as () => Item<"reply">}
           handedOut={() => props.handedOut(props.item().key)}
           tasks={props.tasks}
@@ -607,7 +605,7 @@ function RowFor(props: {
     case "widget":
       return <WidgetRow item={props.item as () => Item<"widget">} owner={props.owner} />;
     case "threads":
-      return <ThreadRefs testID={`conv-row-${props.item().key}`} botId={props.botId} threads={(props.item() as Item<"threads">).threads} />;
+      return <ThreadRefs testID={`conv-row-${props.item().key}`} threads={(props.item() as Item<"threads">).threads} />;
     case "report": {
       const item = props.item as () => Item<"report">;
       return <ReportCard item={item()} onOpen={(restoreFocus) => props.owner.expand(item().key, restoreFocus, "report")} />;

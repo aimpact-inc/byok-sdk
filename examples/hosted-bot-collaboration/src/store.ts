@@ -3,11 +3,11 @@ import type { Pool, PoolClient } from 'pg';
 import type { DeviceTerminal } from '@byok-sdk/cloud';
 import type { TenantReadiness } from '@byok-sdk/core';
 import type { BotExecutionTemplate, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceRun, time, type Conclusion, type ExecutionTemplate, type FrozenInput, type HostJobHandler,
+import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceRun, type Conclusion, type ExecutionTemplate, type FrozenInput, type HostJobHandler,
   type HostJobRun, type HostJobRoutineDefinition, type IntentInput, type Json, type Routine, type RoutineCommands } from '@byok-sdk/server/execution-core';
 import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement, applyModels, assignThreadProviders, availableProviderModels, availableProviders, BOT_DREAM, botOutcomePorts, type BotRoutineInput,
   botRoutines, type Card, type ChannelPort, checkDreamInstruction, classifyInbound, cleanReplyTokens, type CollaborationState, type Command,
-  type CommandPorts, type CommitRequest, type CommitResult, type DelegationCancelResult, type Delivery, deliveryRoute, type DreamingOptions,
+  type CommandPorts, type CommitRequest, type CommitResult, type Delivery, deliveryRoute, type DreamingOptions,
   dreamHolds, dreamPolicy, type DreamSync, echoCandidates, enablePush, endable, exportMarkOf, failHomeFlush, homeEnqueued, homeHead, type HomeReadback,
   type InboundClass, inboundKey, type InboundMessage, type IntentOutcomeError, type OutboxIntent, owned, planHomeRetry, type PushRoute, queueNeedsYouNotice,
   readbackDelivery, reconcileDreamRoutines, recordDream, recoverDelivery, refuseRoute, rememberInbound, type ReplyRoute, resealDefinition, resolveTurnExecution,
@@ -16,16 +16,16 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   SwitchExportError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, supersededDeliveryIds, syncHead, syncTail, type Turn, type TurnCancelResult,
   unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, runDeadlineOf, supersedeWaitingRoutine,
   runtimeIdOf, threadChoices, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer } from '@byok-sdk/bot-collaboration/host-kit';
-import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, checkReply, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, completeThreadCleanup, consumeRootReports,
-  defaultReportSummary, delegationCancelAnswer, endCardRun, type DelegationTimers, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, observeDevices, readyThreadCleanups, recordThreadTurnReport, type ReplyCheck, replyCheckDue, reportCardDecisions, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
-  settleDelegations, settleThreadCleanups, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer } from '@byok-sdk/bot-collaboration/rules';
+import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, completeThreadCleanup, consumeRootReports,
+  defaultReportSummary, endCardRun, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
+  type IntentCancelResult, isMainThread, readyThreadCleanups, recordThreadTurnReport, reportCardDecisions, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+  settleThreadCleanups, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
 import { activeBinding, beginSwitch, refusesHomeWrites, requireBound, switchRefusal, bindDevice, deviceRefusals, endSwitch, openSwitch, revokeDevice, DeviceSwitchRefusedError, type DeviceBinding } from './binding';
 import { acknowledgedTurnIds, decideCompaction, type IntentCompaction, type IntentCompactionInput } from './compaction';
 import { DDL, STORE_VERSION } from './ddl';
-import { cancelIntent, commandIntentFacts, currentIntent, deliverCancels, freezeIntent, intentConclusions, liveIntentKey, settleFacts, submittedIntents, syncFacts, turnIntents, writeSyncStep } from './intents';
+import { cancelIntent, commandIntentFacts, freezeIntent, intentConclusions, liveIntentKey, submittedIntents, syncFacts, turnIntents, writeSyncStep } from './intents';
 import { syncDreamSlice } from './dreams';
 import { HostedStoreVersionError, inSchema, lockScope, refuseOldWouldDo, SCHEMA } from './transaction';
 import { decideMessage, messageCommandId, type AgentMessageInput, type HostedIntentMessageHandler, type MessageDecision } from './messages';
@@ -44,8 +44,8 @@ type Decide<T> = (state: CollaborationState, publish: Publish, client: PoolClien
 type TurnHistory = NonNullable<SyncOptions<never>['history']>;
 /**
  * The sync options of a scope. In history mode, `history` holds the rows of each Turn that may freeze, by Turn id.
- * The store reads the routines and their sealed templates itself (#793 D2f, #953). The delegation timers are store options
-  * (#793 S4). The store derives models and coordinator choices from the scope's Host config and device facts.
+ * The store reads the routines and their sealed templates itself (#793 D2f, #953). The store derives models and
+ * coordinator choices from the scope's Host config and device facts.
  */
 export type HostedSyncOptions = Omit<SyncOptions<never>, 'history' | 'routines' | 'models' | 'sealedTemplate' | 'providers' | 'providerSummaries' | 'threadOverviewMeta'>
   & { history?: ReadonlyMap<string, TurnHistory>;
@@ -94,7 +94,8 @@ export function runtimeFromPresence(devices: TenantReadiness['devices']): BotPro
  */
 export type StorePorts = Omit<CommandPorts, 'intents' | 'deliver' | 'outcome' | 'occurrence' | 'remember' | 'admitInput' | 'routines' | 'submitted' | 'routineOpen'>
   & { manage(taskId: string): NonNullable<CommandPorts['outcome']>['manage'];
-    providerAvailable?: NonNullable<CommandPorts['outcome']>['providerAvailable'] };
+    providerAvailable?: NonNullable<CommandPorts['outcome']>['providerAvailable'];
+    rootBudget?: RootBudgetPolicy };
 /** The K4 callback commands. Only `finish`, `consume` and `fire` build them. */
 const CALLBACK_KINDS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
 /** `commit()` takes no K4 callback command (#793 D2f-6). Nothing was written: no scope row and no command record. */
@@ -128,12 +129,7 @@ export interface HostedStoreOptions {
   /** Optional link builder for executor `needs_you` IM notifications (ADR-057 D10 R9). */
   threadLink?: (threadId: string) => string;
   /**
-   * The delegation timers of the K8 settlement and of the scope's due time (#793 D2f-5, S4). Without them the rule's
-   * defaults apply.
-   */
-  timers?: DelegationTimers;
-  /**
-   * User-adjustable per-root execution duration and cost budget (ADR-041 §6.2).
+   * User-adjustable per-root execution duration and cost budget.
    * Defaults to `DEFAULT_ROOT_BUDGET`.
    */
   rootBudget?: RootBudgetPolicy;
@@ -162,17 +158,6 @@ export interface HostedStoreOptions {
 }
 /** A Host intent (#955): its key, its stable task id, and its conclusion once it has one. */
 export interface HostIntent { key: string; taskId: string; conclusion?: Conclusion }
-/** The delegation fields that a reply check read. A settle applies only while they are unchanged. */
-export interface ReplyFence { checks?: number; nextCheckAt: number }
-/**
- * One due reply check (#793 S7): the delegation, its fence, and the chain end's frozen task. A chain end with no intent row
- * has no task.
- */
-export interface DueReplyCheck {
-  delegationId: string;
-  fence: ReplyFence;
-  task?: { taskId: string; deviceId: string; agentRef: FrozenInput['payload']['agentRef'] };
-}
 /**
  * The sender's view of one delivery step (#793 D2b-out-2). `none`: the claim changed nothing. `moved`: it changed the entity
  * or its wait, and there is nothing to call. `send`: the claim committed; send `body` on `route` now. `readback`: read back
@@ -270,7 +255,6 @@ export class HostedCollaborationStore {
   private readonly channel: boolean;
   private readonly threadLink?: (threadId: string) => string;
   private readonly coalesce?: CoalescePolicy;
-  private readonly timers: DelegationTimers | undefined;
   private readonly rootBudget?: RootBudgetPolicy;
   private readonly host: HostedStoreOptions['host'];
   /** The Host job handlers by type (#793 S14). */
@@ -293,9 +277,6 @@ export class HostedCollaborationStore {
     // The ContextPack budget comes with each sync, so the construction checks every bound except that one.
     if (options.coalesce) this.coalesce = coalescePolicy(options.coalesce, Number.MAX_SAFE_INTEGER);
     if (!SCHEMA.test(schema)) throw new Error('Invalid hosted collaboration schema name');
-    const timers = options.timers;
-    if (timers && (time(timers.cancelGraceMs) < 1 || time(timers.uncertainAfterMs) < 1)) throw new Error('Invalid delegation timers');
-    this.timers = timers && { cancelGraceMs: timers.cancelGraceMs, uncertainAfterMs: timers.uncertainAfterMs };
     if (options.rootBudget) this.rootBudget = rootBudgetPolicy(options.rootBudget);
   }
 
@@ -319,9 +300,7 @@ export class HostedCollaborationStore {
    * them from SDK evidence or a due slot.
    *
    * A new `cancel_turn` of a Turn with a frozen intent runs the K4 cancel in the same transaction, in L's order (K8
-   * host.ts `cancelTurn`): the commit, the cancel of the intent, then the version switch check (#793 D2f-4). A new commit
-   * that leaves a delegation cancel fact to deliver (`cancel_turn` of an open chain, `cancel_delegation`,
-   * `abandon_delegation`) delivers it in the same transaction.
+   * host.ts `cancelTurn`): the commit, the cancel of the intent, then the version switch check (#793 D2f-4).
    *
    * `end_routine` (§55c) runs on the routine slice of the scope: the store
    * gives the K8 rule its `routines` port, and a new acceptance writes the slice back.
@@ -356,13 +335,6 @@ export class HostedCollaborationStore {
         return answer !== undefined;
       });
     return { turnId, ...(committed ? { result: 'cancelled' } : answer!) };
-  }
-  /** The owner cancel of a delegation: see `cancelTurn`. */
-  async cancelDelegation(scope: string, delegationId: string, clock: () => number): Promise<DelegationCancelResult> {
-    let answer: Omit<DelegationCancelResult, 'delegationId'> | undefined;
-    const committed = await this.commitWith(scope, { scope, commandId: randomUUID(), command: { kind: 'cancel_delegation', delegationId } }, clock, undefined, 'binding', undefined,
-      async state => (answer = delegationCancelAnswer(state, delegationId)) !== undefined);
-    return { delegationId, ...(committed ? { result: 'cancelled' } : answer!) };
   }
 
   /**
@@ -441,13 +413,13 @@ export class HostedCollaborationStore {
       if (await settled?.(state, client)) return { value: undefined, outbox: [] };
       // The store admits each input with its own policy, so the admission and the sync's
       // seal use one policy.
-      const { manage, providerAvailable, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
+      const { manage, providerAvailable, rootBudget, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
       const slice = request.command.kind === 'end_routine' || request.command.kind === 'close_thread' ? await loadSlice(client, key) : undefined;
       const commands = slice && hostedRoutineCommands(slice, own.now());
       const submitted = request.command.kind === 'close_thread' ? await submittedIntents(client, scope, state.turns, Object.keys(state.turns)) : undefined;
       // Read before the commit, thrown by `admit` after its replay lookup.
       const refusal = entry && await switchRefusal(client, key, commandDevices(state, request.command));
-      const base = { ...own, ...extra?.(state, { ...own, manage, ...(providerAvailable ? { providerAvailable } : {}) }),
+      const base = { ...own, ...extra?.(state, { ...own, manage, ...(providerAvailable ? { providerAvailable } : {}), ...(rootBudget ? { rootBudget } : {}) }),
         admitInput: (fields: InputFields) => admitUserInput(state, fields, this.coalesce, own.now()),
         routines: commands && { end: (id: string) => commands.lifecycle(endable(commands.list(), id).definition.id, 'completed') },
         ...(submitted ? { submitted: (id: string) => submitted.has(id) } : {}),
@@ -460,7 +432,7 @@ export class HostedCollaborationStore {
       if (result.revision !== head + 1) return { value: result, outbox: [] };
       if (before) await requireBound(client, key, before());
       const value = result.disposition.outcome === 'accepted'
-        ? result.disposition.value as { target?: string; admitted?: boolean; deliver?: boolean; cancel?: string[] } | undefined : undefined;
+        ? result.disposition.value as { target?: string; admitted?: boolean; cancel?: string[] } | undefined : undefined;
       if (request.command.kind === 'cancel_turn' && value?.admitted && value.target !== undefined) {
         const now = base.now();
         await cancelIntent(client, scope, liveIntentKey(state.turns, value.target), now);
@@ -468,9 +440,8 @@ export class HostedCollaborationStore {
       } else if (request.command.kind === 'close_thread' && value) {
         const now = base.now();
         for (const id of value.cancel ?? []) await cancelIntent(client, scope, liveIntentKey(state.turns, id), now);
-        if (value.deliver) await deliverCancels(client, scope, state, now);
-        if (value.cancel?.length || value.deliver) await switchDueVersions(client, key, now);
-      } else if (value?.deliver) await deliverCancels(client, scope, state, base.now());
+        if (value.cancel?.length) await switchDueVersions(client, key, now);
+      }
       if (slice && request.command.kind === 'end_routine' && result.disposition.outcome === 'accepted') {
         await writeSlice(client, key, slice);
         await switchDueVersions(client, key, base.now());
@@ -560,15 +531,12 @@ export class HostedCollaborationStore {
    * as its occurrence intent, and a routine Turn that ends before that concludes its occurrence (#793 D2f). It writes no
    * command record and keeps the revision. A throw writes nothing.
    *
-   * Each round then runs the K8 delegation settlement at L's position, after the Turn steps (K8 host.ts sync), on the intent
-   * facts read again after those steps wrote. Then it delivers each new delegation cancel fact in the same transaction
-   * (#793 D2f-5). The K8 card steps run at L's positions too (#793 S5): `expireCards` before
-   * the Turn steps, and `reportCardDecisions` after the settlement. A decided card's `action_result` Turn starts a new round.
+   * The K8 card steps run at L's positions too (#793 S5): `expireCards` before
+   * the Turn steps, and `reportCardDecisions` after them. A decided card's `action_result` Turn starts a new round.
    *
    * It runs to a fixed point: while a round
-   * froze, promoted or concluded an intent or an occurrence, delivered a cancel fact, added a Turn (the `bot_reply` of a
-   * batch join or an `action_result`), it reads the facts again and
-   * runs the Turns again. Each such step happens once per intent, occurrence, fact or join, so the rounds end.
+   * froze, promoted or concluded an intent or an occurrence, or added a Turn (such as an `action_result`), it reads the facts again and
+   * runs the Turns again. Each such step happens once per intent, occurrence or Turn, so the rounds end.
    */
   async sync(scope: string, options: HostedSyncOptions): Promise<SyncResult> {
     if (this.coalesce) coalescePolicy(this.coalesce, options.limits.contextMaxBytes);
@@ -647,7 +615,6 @@ export class HostedCollaborationStore {
           instructionMaxBytes: options.limits.instructionMaxBytes, now: options.now, refused: botId => facts.deviceRefusal!(botId) !== undefined,
           historyMode: options.historyMode, history: options.dreamHistory }) || more;
         const turns = Object.keys(state.turns).length;
-        settleDelegations(state, await settleFacts(client, scope, state.turns, Object.keys(state.turns)), options.now, emit, this.timers, this.rootBudget);
         reportCardDecisions(state, emit);
         // ADR-057 D6 & D10 R9: record immutable executor reports for newly concluded executor Turns, and emit IM needs_you notices.
         const newlyConcludedExec = Object.values(state.turns).filter(turn =>
@@ -661,7 +628,7 @@ export class HostedCollaborationStore {
           const thread = state.threads[turn.threadId!]!;
           const status = threadStatus(thread, stateThreadFacts(state, thread.id));
           const intentFact = facts.intent(turn.id);
-          const summary = executorReportSummary(facts.terminal(turn.id), intentFact?.taskId, state, status);
+          const summary = executorReportSummary(facts.terminal(turn.id), state, status);
           recordThreadTurnReport(state, turn, status, summary, options.now, hasIntentAfter);
           if (conclusions && status.status === 'needs_you' && status.reason
             && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
@@ -676,8 +643,8 @@ export class HostedCollaborationStore {
         const flushedAfter = flushThreadReports(state, hasIntentAfter, options.now, canDispatch);
         settleThreadCleanups(state, options.now, emit);
         const hasAutoCloseCandidate = Object.values(state.threads).some(thread =>
-          thread.state === 'open' && (thread.origin === 'owner' || thread.origin === 'bot' || thread.origin === 'delegation'));
-        let autoClosed: { closed: string[]; cancel: string[]; deliver: boolean } = { closed: [], cancel: [], deliver: false };
+          thread.state === 'open' && (thread.origin === 'owner' || thread.origin === 'bot'));
+        let autoClosed: { closed: string[]; cancel: string[] } = { closed: [], cancel: [] };
         if (hasAutoCloseCandidate) {
           const turnIds = Object.keys(state.turns);
           const closeIntents = await commandIntentFacts(client, scope, state.turns);
@@ -685,8 +652,8 @@ export class HostedCollaborationStore {
           autoClosed = autoCloseIdleThreads(state, { intent: closeIntents.intent, submitted: id => submitted.has(id) }, options.now, emit);
           for (const turnId of autoClosed.cancel) await cancelIntent(client, scope, liveIntentKey(state.turns, turnId), options.now);
         }
-        more = await deliverCancels(client, scope, state, options.now) || Object.keys(state.turns).length > turns
-          || flushedBefore.length > 0 || flushedAfter.length > 0 || autoClosed.cancel.length > 0 || autoClosed.deliver || more;
+        more = Object.keys(state.turns).length > turns
+          || flushedBefore.length > 0 || flushedAfter.length > 0 || autoClosed.cancel.length > 0 || more;
       }
       await writeSlice(client, key, slice);
       await switchDueVersions(client, key, options.now);
@@ -977,65 +944,6 @@ export class HostedCollaborationStore {
   }
 
   /**
-   * The due reply checks of `scope` at `now` (#793 S7), selected by K8 `replyCheckDue`,
-   * read in one snapshot with no lock. A scope with no row has none.
-   */
-  replyChecks(scope: string, now: number): Promise<DueReplyCheck[]> {
-    return this.transaction(async client => {
-      const checks: DueReplyCheck[] = [], state = await this.snapshot(client, storedKey(scope));
-      for (const d of Object.values(state.delegations)) {
-        if (!replyCheckDue(d, now)) continue;
-        // The chain end's current task: an imported intent may be of a later generation (#975).
-        const frozen = await currentIntent(client, scope, liveIntentKey(state.turns, d.chainTurnIds.at(-1)!));
-        checks.push({ delegationId: d.id, fence: { ...(d.checks === undefined ? {} : { checks: d.checks }), nextCheckAt: d.nextCheckAt! },
-          ...(frozen ? { task: { taskId: frozen.input.taskId, deviceId: frozen.input.deviceId, agentRef: frozen.input.payload.agentRef } } : {}) });
-      }
-      return checks;
-    }, true);
-  }
-
-  /**
-   * Applies one reply check (#793 S7), the K8 `checkReply` decision with the store's timers, in one transaction under the
-   * scope lock. The SDK read ran before, outside any transaction. The clock is read after the lock is taken.
-   * When the delegation is gone, is no longer due at that time (a verdict, or a later
-   * check time), or no longer matches `fence` (another check applied first), it writes nothing and returns false. A throw
-   * writes nothing.
-   */
-  settleReplyCheck(scope: string, delegationId: string, fence: ReplyFence, check: ReplyCheck, clock: () => number): Promise<boolean> {
-    return this.transaction(client => this.decideIn(client, storedKey(scope), undefined, async (state, publish) => {
-      const now = clock(), d = state.delegations[delegationId];
-      if (!d || !replyCheckDue(d, now) || d.checks !== fence.checks || d.nextCheckAt !== fence.nextCheckAt) return { value: false, outbox: [] };
-      const published = new Set<string>();
-      checkReply(state, d, check, now, (id, body) => { publish(id, body); published.add(id); }, this.timers?.uncertainAfterMs, this.rootBudget);
-      return { value: true, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now };
-    }), false);
-  }
-
-  /**
-   * Whether `scope` has a delegation that a device observation can change (#793 S11):
-   * no verdict, no cancel, and `queued` or `waiting_device`. Read in one snapshot with no lock.
-   */
-  async awaitsDevice(scope: string): Promise<boolean> {
-    const state = await this.transaction(client => this.snapshot(client, storedKey(scope)), true);
-    return Object.values(state.delegations).some(d => !d.verdict && !d.cancel && (d.status === 'queued' || d.status === 'waiting_device'));
-  }
-
-  /**
-   * Applies one device observation (#793 S11), the K8 `observeDevices` rule on the intent facts, in one transaction under the
-   * scope lock. `devices` maps a device id to its `connected` fact;
-   * a device that it lacks gives no fact. The rule only switches a delegation between `queued` and `waiting_device`, and
-   * publishes it. Returns how many delegations changed. A throw writes nothing.
-   */
-  observeDevices(scope: string, devices: ReadonlyMap<string, boolean>, clock: () => number): Promise<number> {
-    return this.transaction(client => this.decideIn(client, storedKey(scope), undefined, async (state, publish) => {
-      const ends = Object.values(state.delegations).flatMap(d => d.chainTurnIds.length ? [d.chainTurnIds.at(-1)!] : []);
-      const published = new Set<string>();
-      observeDevices(state, await settleFacts(client, scope, state.turns, ends), devices, (id, body) => { publish(id, body); published.add(id); });
-      return { value: published.size, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now: clock() };
-    }), false);
-  }
-
-  /**
    * Claims the one connector start of card `cardId` (ADR-058 D4), in one transaction under the scope lock, at the clock read
    * after the lock. A card that K8 `cardCallDue` still selects gets its run (`startCardRun`) with the run deadline of its
    * branch in `offer`, and the card index settles its row in the same transaction, so a start is never claimed twice. A card
@@ -1300,8 +1208,8 @@ export class HostedCollaborationStore {
   /**
    * The drain of a device that H is switching away from (#957): its open work, and with `cancel` the cancel of each item
    * first. Open work is the
-   * open intent rows that run on the device, and for the Bots on the device the Turns that are not concluded (held, queued,
-   * routine and delegation chain Turns), the open input batches and the Agent home writes to the device that were
+   * open intent rows that run on the device, and for the Bots on the device the Turns that are not concluded (held, queued
+   * and routine Turns), the open input batches and the Agent home writes to the device that were
    * sent and have no terminal readback. An unsent home write moves with the state export. A cancel uses K8
    * `cancel_turn` for a Turn or a batch, and the
    * K4 cancel for an intent with no Turn. A tried intent concludes only from SDK evidence, so it stays open until the
@@ -1696,7 +1604,7 @@ export class HostedCollaborationStore {
     const checkDevices = [...new Set([...held.filter((device): device is string => device !== undefined), ...reportDevices])];
     const refused = checkDevices.length ? await deviceRefusals(client, key, checkDevices) : new Map();
     const canDispatch = (botId: string) => Object.hasOwn(bots, botId) && !inactive(bots[botId]) && !refused.has(bots[botId]!.execution.deviceId);
-    const due = collaborationDue(state, this.timers, undefined, canDispatch);
+    const due = collaborationDue(state, undefined, canDispatch);
     const dreams = Object.entries(state.dreams?.open ?? {});
     if (dreams.some(([, dream]) => dream.template === undefined)) due.push(0);
     else if (dreams.length && (await client.query(`SELECT 1 FROM intent WHERE scope = $1 AND key = ANY($2::text[])
@@ -1923,8 +1831,7 @@ async function setHomeDue(client: PoolClient, scopeKey: string, row: string, at:
 }
 
 /** Picks the immutable mailbox report summary text for a concluded executor Turn (ADR-057 D6), matching L's `executorReportSummary`. */
-function executorReportSummary(envelope: DeviceTerminal['envelope'] | undefined, taskId: string | undefined, state: CollaborationState,
-  status: ThreadStatus): string {
+function executorReportSummary(envelope: DeviceTerminal['envelope'] | undefined, state: CollaborationState, status: ThreadStatus): string {
   if (envelope?.type === 'task.complete') {
     const finalMessage = 'finalMessage' in envelope.payload && typeof envelope.payload.finalMessage === 'string' ? envelope.payload.finalMessage : undefined;
     const summary = 'summary' in envelope.payload && typeof envelope.payload.summary === 'string' ? envelope.payload.summary : undefined;
@@ -1933,8 +1840,6 @@ function executorReportSummary(envelope: DeviceTerminal['envelope'] | undefined,
   } else if (envelope?.type === 'task.fail' && 'reason' in envelope.payload && typeof envelope.payload.reason === 'string' && envelope.payload.reason.trim()) {
     return envelope.payload.reason;
   }
-  const reply = taskId !== undefined ? state.replies[taskId]?.body : undefined;
-  if (reply && reply.trim()) return reply;
   if (status.reason?.kind === 'question') {
     const q = state.questions[status.reason.questionId];
     if (q?.value.question.trim()) return q.value.question;

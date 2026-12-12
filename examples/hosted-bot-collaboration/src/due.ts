@@ -28,7 +28,7 @@ type DueRow = { scope: string; due: string };
 /**
  * The H due scheduler (#793 S4). Each store transaction writes `scope.due_at`, the earliest time that the K8 rule
  * `collaborationDue` gives for the state it commits. A pass syncs each scope whose time has come, in due order, so a
- * batch seal, a card expiry or a delegation timer runs without new input. The store runs the rules; this class only finds
+ * batch seal, a card expiry or a thread timer runs without new input. The store runs the rules; this class only finds
  * due scopes and reports what happened.
  */
 export class HostedDueScheduler {

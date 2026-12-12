@@ -249,7 +249,7 @@ export type WatchSourceBinding =
    - `watchRequest` 只渲染 Owner 确认过的 `watch.config`（`title`、`condition`、`params`）、模板目录静态元数据（`label`、`unit`、`tz`）与有限数值/时间戳（`value`、`previous`、`asOf`、`checkedAt`）。
    - Slack、GitHub、邮件等 IM / 协作平台推送继续永久排除在外，由 Host IM 适配器（`docs/host-im-adapter.md`）作为唯一入口。
 2. **命中 Turn 能力锁定**：
-   - `turn.source === 'watch'` 的 outcome 片段按修订后的 ADR-059 D7：**回复、`ask_user`、`open_thread` 与 `status_note`**，不含 `delegate`、`confirmable_action`、routine 动作与 `forward_to_thread`。推送命中与拉取命中走同一片段，不按通道区分。
+   - `turn.source === 'watch'` 的 outcome 片段按修订后的 ADR-059 D7：**回复、`ask_user`、`open_thread` 与 `status_note`**，不含 `continue_thread`、`confirmable_action`、routine 动作与 `forward_to_thread`。推送命中与拉取命中走同一片段，不按通道区分。
    - **保护的不变量**：外部推送数值永不能在 owner 未确认时直接驱动外部写操作。命中 Turn 及其开出的线程为 `authority: 'bot'`，线程内的外部写操作按 ADR-058 D1 的按工具权限触发 `ask` 确认卡。
 3. **失败关闭矩阵、Cloudflare 免费档预算边界与公网刷量残余风险**：
    - 缺失必填密钥、验签失败、全局公钥收件方绑定不匹配（`401 recipient_mismatch`）、无签名/静态令牌请求、时间戳越界、未知 `sourceId`、对拉取源发推送、正文超 `maxBytes`、非 JSON、参数越界、非有限数字、缺失必填 `vendorEventId`、旧代已封存、或 `push_dedupe` 满额，全部**失败关闭**，不写状态、不产命中、不发门铃。

@@ -239,7 +239,7 @@ task receipt、task 行、`agent_message_admission` 行和 `agent_egress_event` 
 
 | 类别 | 被加密的 wire 字段 | 今天落在 |
 | --- | --- | --- |
-| C1 `task-input` 任务输入 | `task.offer*` 的 `instruction`（字符串，或 `instruction.blobRef` 指向的 blob 字节），包括其中的 ContextPack（K8 用 `ContextPack:` 分节，`examples/bot-collaboration/src/delegation.ts:36-38`）；`agent.input.preparation` 的 `context`；`task.steer` 的 `text` | `task-offer:` 与 `agent-input-preparation-request:` receipt；`outbox.body`；R2 |
+| C1 `task-input` 任务输入 | `task.offer*` 的 `instruction`（字符串，或 `instruction.blobRef` 指向的 blob 字节），包括其中的 ContextPack（K8 用 `ContextPack:` 分节，`packages/bot-collaboration/src/rules/context.ts`）；`agent.input.preparation` 的 `context`；`task.steer` 的 `text` | `task-offer:` 与 `agent-input-preparation-request:` receipt；`outbox.body`；R2 |
 | C2 `agent-message` Agent 消息 | `agent.message.publish` 的 `body`；`agent.egress.reliable` 的 `payload` | `agent_message_admission`；`agent_egress_event` |
 | C3 `task-output` 结果与过程 | `task.complete` 的 `summary`、`finalMessage`、`document` 和 artifact blob；`task.artifact` 的 `inline` 和 blob；`task.progress` 的 `events`；`task.await_approval` 的 `summary`；`task.fail`、`task.decline`、`task.cancelled` 的自由文本原因；truth `task.terminal` 正文 | `task:<id>:terminal` receipt；`activity_tail`；`approval_timeline_tail`；`attested_record`；`task.terminal_cause`；R2 |
 | C4 `memory-projection` 记忆投影 | 记忆投影的 `snapshot.redactedBytes`；truth `memory` 正文 | `agent_memory_projection_head`；`attested_record` |

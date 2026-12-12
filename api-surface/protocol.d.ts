@@ -190,6 +190,7 @@
 //   ConnHelloPayload -> dist/messages-conn.d.ts
 //   ContentReadPolicy -> dist/agent-egress.d.ts
 //   ContentReadPolicySchema -> dist/agent-egress.d.ts
+//   ContinueThreadAction -> dist/bot-turn-outcome.d.ts
 //   CreateBlobRequestSchema -> dist/http-api.d.ts
 //   CreateBlobResponse -> dist/http-api.d.ts
 //   CreateRoutineAction -> dist/bot-turn-outcome.d.ts
@@ -198,7 +199,6 @@
 //   DEFAULT_MAX_INLINE_EVENT_BYTES -> dist/constants.d.ts
 //   DEVICE_NOT_REGISTERED_CODE -> dist/http-api.d.ts
 //   DefaultModelSelectionMode -> dist/messages-conn.d.ts
-//   DelegateAction -> dist/bot-turn-outcome.d.ts
 //   DeviceNotRegisteredResponse -> dist/http-api.d.ts
 //   DeviceNotRegisteredResponseSchema -> dist/http-api.d.ts
 //   DreamBudget -> dist/dream.d.ts
@@ -2086,9 +2086,7 @@ export declare const PROVIDER_ENUM_MAX = 16;
 export declare const RESOLVE_EVIDENCE_KINDS: readonly ["link", "diff", "test", "file"];
 export type ResolveEvidenceKind = (typeof RESOLVE_EVIDENCE_KINDS)[number];
 export declare const BOT_TURN_OUTCOME_LIMITS: Readonly<{
-    delegateMaxItems: 2;
-    delegateRequestMaxLength: 1000;
-    delegateTitleMaxLength: 80;
+    continueThreadRequestMaxLength: 1000;
     openThreadMaxItems: 4;
     threadTitleMaxLength: 80;
     threadRequestMaxLength: 1000;
@@ -2109,7 +2107,6 @@ export declare const BOT_TURN_OUTCOME_LIMITS: Readonly<{
     reactTargetsMaxItems: 16;
     reactEmojiMaxLength: 32;
     statusNoteMaxLength: 120;
-    cancelDelegationMaxItems: 2;
     askUserQuestionMaxLength: 400;
     askUserOptionsMaxItems: 6;
     askUserOptionIdMaxLength: 24;
@@ -2135,9 +2132,7 @@ export declare class BotTurnOutcomeSchemaError extends Error {
     constructor(code: BotTurnOutcomeSchemaErrorCode, message: string);
 }
 export declare const botTurnOutcomeFragments: {
-    delegate(o: {
-        to: NonEmptyIds;
-    }): ResultSchema;
+    continueThread(): ResultSchema;
     openThread(o: {
         localIds: NonEmptyIds;
         providers: NonEmptyIds;
@@ -2163,9 +2158,6 @@ export declare const botTurnOutcomeFragments: {
         messageRefs: NonEmptyIds;
     }): ResultSchema;
     statusNote(): ResultSchema;
-    cancelDelegation(o: {
-        delegationIds: NonEmptyIds;
-    }): ResultSchema;
     askUser(): ResultSchema;
     confirmableAction(o: {
         actions: readonly [{
@@ -2194,12 +2186,10 @@ export declare const botTurnOutcomeFragments: {
     teamNote(): ResultSchema;
 };
 // support
-export type BotTurnOutcomeKind = 'delegate' | 'cancel_delegation' | 'ask_user' | 'confirmable_action' | 'propose_rule' | 'create_routine' | 'update_routine' | 'cancel_routine' | 'team_note' | 'open_thread' | 'message_thread' | 'forward_to_thread' | 'resolve_thread' | 'retitle_thread' | 'retarget_thread' | 'react' | 'status_note';
+export type BotTurnOutcomeKind = 'continue_thread' | 'ask_user' | 'confirmable_action' | 'propose_rule' | 'create_routine' | 'update_routine' | 'cancel_routine' | 'team_note' | 'open_thread' | 'message_thread' | 'forward_to_thread' | 'resolve_thread' | 'retitle_thread' | 'retarget_thread' | 'react' | 'status_note';
 export declare function composeBotTurnOutcomeSchema(fragments: BotTurnOutcomeFragments, required?: readonly BotTurnOutcomeKind[]): ResultSchema;
 export type BotTurnOutcomeFragments = Partial<Readonly<Record<BotTurnOutcomeKind, ResultSchema>>>;
-export interface DelegateAction {
-    readonly to: string;
-    readonly title: string;
+export interface ContinueThreadAction {
     readonly request: string;
 }
 export interface OpenThreadAction {
@@ -2239,10 +2229,6 @@ export interface RetargetThreadAction {
 export interface ReactAction {
     readonly messageRef: string;
     readonly emoji: string;
-}
-// support
-export interface CancelDelegationAction {
-    readonly delegationId: string;
 }
 export interface AskUserExpiry {
     readonly minutes: number;
@@ -2309,8 +2295,7 @@ export interface TeamNoteAction {
     readonly text: string;
 }
 export interface BotTurnOutcome {
-    readonly delegate?: readonly DelegateAction[];
-    readonly cancel_delegation?: readonly CancelDelegationAction[];
+    readonly continue_thread?: ContinueThreadAction;
     readonly ask_user?: AskUserAction;
     readonly confirmable_action?: readonly ConfirmableAction[];
     readonly propose_rule?: ProposeRuleAction;
@@ -3903,7 +3888,7 @@ export { PreparedAgentMemoryModeSchema, type PreparedAgentMemoryMode } from './i
 export { E2EE_MEMBER_CHAIN_APPEND_MAX_ENTRIES, E2EE_MEMBER_CHAIN_APPEND_OPERATION, E2EE_MEMBER_CHAIN_ENTRY_MAX_BYTES, E2EE_MEMBER_CHAIN_OPS, E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, E2EE_MEMBER_KEY_REGISTER_OPERATION, E2EE_SCOPE_ID_MAX_LENGTH, E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_OPERATION, E2eeClientPairingMacSchema, E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema, E2eeMemberKeyRegisterRequestSchema, E2eeKeyPackageAvailablePayloadSchema, E2eeScopeKeyPackageSchema, } from './e2ee-member.js';
 export type { E2eeClientPairingMac, E2eeKeyPackageAvailablePayload, E2eeMemberChainEntry, E2eeMemberKeyBundle, E2eeScopeKeyPackage, } from './e2ee-member.js';
 export { BOT_TURN_OUTCOME_CONTRACT, BOT_TURN_OUTCOME_LIMITS, PROVIDER_ENUM_MAX, RESOLVE_EVIDENCE_KINDS, BotTurnOutcomeSchemaError, botTurnOutcomeFragments, composeBotTurnOutcomeSchema, unknownSdkResultContract, } from './bot-turn-outcome.js';
-export type { NonEmptyIds, BotTurnOutcomeFragments, AskUserExpiry, AskUserOption, AskUserAction, ConfirmableAction, ProposeRuleAction, RoutineScheduleFields, CreateRoutineAction, UpdateRoutineAction, BotTurnOutcome, DelegateAction, OpenThreadAction, MessageThreadAction, ForwardToThreadAction, ResolveEvidenceKind, ResolveThreadEvidence, ResolveThreadAction, RetitleThreadAction, RetargetThreadAction, ReactAction, } from './bot-turn-outcome.js';
+export type { NonEmptyIds, BotTurnOutcomeFragments, AskUserExpiry, AskUserOption, AskUserAction, ConfirmableAction, ProposeRuleAction, RoutineScheduleFields, CreateRoutineAction, UpdateRoutineAction, BotTurnOutcome, ContinueThreadAction, OpenThreadAction, MessageThreadAction, ForwardToThreadAction, ResolveEvidenceKind, ResolveThreadEvidence, ResolveThreadAction, RetitleThreadAction, RetargetThreadAction, ReactAction, } from './bot-turn-outcome.js';
 export { MODEL_FAMILIES, QUOTA_ACCOUNTS, MODEL_TIERS, MODEL_CAPABILITIES, MODEL_RELATIVE_SPEEDS, MODEL_RELATIVE_COSTS, LOGICAL_MODEL_IDS, MODEL_PROFILES, isLogicalModelId, mergeModelProfile, } from './model-profiles.js';
 export type { ModelFamily, QuotaAccount, ModelTier, ModelCapability, ModelRelativeSpeed, ModelRelativeCost, LogicalModelId, ModelRoute, ModelProfile, ProfileFieldSource, SourcedValue, ModelClassification, ModelProfileOverlay, ClassifiedModelProfile, UnclassifiedModelProfile, EffectiveModelProfile, } from './model-profiles.js';
 export { REACTION_EMOJI_MAX_BYTES, isReactionEmoji, } from './reaction-emoji.js';

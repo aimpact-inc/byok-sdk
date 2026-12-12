@@ -42,7 +42,7 @@ const RECEIPT = { messageId: 'm1', contentHash: 'h1' };
 const REPLY = { turnId: 'i2', ...RECEIPT, contentType: 'text/plain', acceptedAt: 1_000 };
 
 function recordTurn(state: CollaborationState, id: string, source: 'user' | 'routine' = 'user') {
-  return addTurn(state, { id, root: id, botId: 'b1', threadId: mainThreadId('b1'), source, request: id, hop: 0, authority: 'owner' });
+  return addTurn(state, { id, root: id, botId: 'b1', threadId: mainThreadId('b1'), source, request: id, authority: 'owner' });
 }
 
 function content(edit: (state: CollaborationState) => void = () => {}): SwitchContent {
@@ -396,7 +396,7 @@ describe('switch export format (#975)', () => {
       value => { (value.collaboration.team.bots.b1 as { execution: unknown }).execution = null; },
       value => { value.collaboration.turns.t1 = null as unknown as CollaborationState['turns'][string]; },
       // A would-do row from before #1756 has no Turn: the source migrates first.
-      value => { value.collaboration.wouldDo = { w: { id: 'w', botId: 'b1', taskId: 't', action: 'delegate', index: 0, at: 0, detail: null } } as never; },
+      value => { value.collaboration.wouldDo = { w: { id: 'w', botId: 'b1', taskId: 't', action: 'create_routine', index: 0, at: 0, detail: null } } as never; },
     ]);
   });
 

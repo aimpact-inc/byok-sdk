@@ -7,9 +7,8 @@ import { template as baseTemplate } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { BotCollaboration } from './host';
 import { botCompactVeto, botLedgerOptions } from './compaction';
-import { openTeam, settleOutsideK8, type TestTeam } from './__tests__/team.test-support';
-import { crossBot } from './__tests__/cross-bot.test-support';
-import { stateOf, type Delegation, type Turn } from './model';
+import { settleOutsideK8 } from './__tests__/team.test-support';
+import { stateOf, type Turn } from './model';
 import { archiveBot } from './rules/team';
 import { addMainThread } from './rules/threads';
 
@@ -23,10 +22,8 @@ const server = {
   wakes: { pending: async () => [], schedule: async () => undefined, cancel: async () => undefined },
 } as unknown as ExecutionServer;
 const roots: string[] = [], closers: Array<() => Promise<void> | void> = [];
-let fixture: TestTeam | undefined;
 afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close();
-  await fixture?.close(); fixture = undefined;
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function open(now: () => number) {
@@ -125,40 +122,12 @@ it('refuses a ledger opened without the K8 compact veto or k8 format, and a ledg
   expect(() => new HostLedger(join(root, 'k8-v8.sqlite'), 'tenant', botLedgerOptions)).toThrow(HostStoreFormatError);
 });
 
-it('keeps the chain intent of a reply_pending delegation, and its reply check survives a compaction without the veto', async () => {
-  let offset = 0;
-  fixture = await openTeam({ now: () => Date.now() + offset });
-  const t = crossBot(() => fixture!);
-  const [a, b] = await t.createBots(2) as [string, string];
-  const root = await t.host().input('pending', 'Ask Bot 2', { threadId: t.host().mainThreadId(a) });
-  await t.finish(root, { delegate: [{ to: b, title: 'Task', request: 'Answer later' }] });
-  const d = t.delegationOf(t.taskOf(root));
-  await t.finish(d.id);
-  expect(t.delegation(d.id)).toMatchObject({ status: 'reply_pending', checks: 1 });
-  expect(t.host().snapshot().turns[d.id]).toMatchObject({ status: 'succeeded', reported: true });
-  await t.host().core.flushProjections(async () => {});
-  // The chain Turn is concluded and reported, but its open delegation still reads the intent.
-  const before = fixture.ledger.snapshot();
-  const error = refusal(() => fixture!.ledger.compact({ acknowledgedIntentKeys: [d.id], ...retention(Date.now()) }));
-  expect(error).toMatchObject({ code: 'compact_vetoed', intentKey: d.id, message: 'Compaction refused: An unresolved delegation references the Turn' });
-  expect(fixture.ledger.snapshot()).toEqual(before);
-  expect(fixture.ledger.hasTombstone('intent', d.id, Date.now())).toBe(false);
-  const other = new HostLedger(join(fixture.root, 'host.sqlite'), fixture.ledger.tenant, { expectedFormats: botLedgerOptions.expectedFormats });
-  closers.push(() => other.close());
-  expect(other.compact({ acknowledgedIntentKeys: [d.id], ...retention(Date.now()) })).toMatchObject({ compactedIntents: 1 });
-  // The due reply check has no readback evidence. It retries and does not stop the pass.
-  offset += 60_000;
-  await t.host().drain();
-  expect(t.delegation(d.id).checks).toBeGreaterThan(1);
-  expect(t.delegation(d.id).verdict).toBeUndefined();
-});
-
 it('refuses each key that K8 still reads, and allows a settled Turn and a key without a Turn', () => {
   const ledger = { intents: {}, executions: {}, application: {} } as unknown as LedgerState;
   const state = stateOf(ledger.application);
   const thread = addMainThread(state, 'main', 0);
   const turn = (id: string, fields: Partial<Turn> = {}) => {
-    state.turns[id] = { id, root: id, botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: '', hop: 0, status: 'succeeded', conclusion: 'succeeded', reported: true, ...fields };
+    state.turns[id] = { id, root: id, botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: '', status: 'succeeded', conclusion: 'succeeded', reported: true, ...fields };
   };
   const intent = (id: string) => { (ledger.intents as Record<string, unknown>)[hash(id)] = { id: hash(id), key: id }; };
   const veto = (key: string) => botCompactVeto(ledger, key);
@@ -166,20 +135,12 @@ it('refuses each key that K8 still reads, and allows a settled Turn and a key wi
   turn('unreported', { reported: undefined }); intent('unreported');
   // A Turn that ended without an intent has nothing to report, for example an unpromoted routine Turn of an archived owner.
   turn('ended', { status: 'failed', conclusion: 'cancelled', reported: undefined });
-  turn('chain'); turn('target'); turn('late'); turn('resolved');
-  const delegation = (id: string, fields: Partial<Delegation>) => {
-    state.delegations[id] = { id, root: 'r', fromBotId: 'main', fromTurnId: 'x', fromTaskId: 'x', index: 0, toBotId: 'b', request: '', hop: 1,
-      chainTurnIds: [], batch: 'x', status: 'running', revision: 0, ...fields };
-  };
-  delegation('d1', { chainTurnIds: ['chain'] });
-  delegation('d2', { chainTurnIds: ['other'], cancel: { requestedAt: 0, targetTurnId: 'target', delivered: true } });
-  delegation('d3', { verdict: 'answered', status: 'resolved', chainTurnIds: ['resolved'], lateTurnId: 'late' });
+  turn('settled');
   turn('receipt'); state.replies.task = { turnId: 'receipt', messageId: 'm', contentHash: 'h', contentType: 'text/markdown', acceptedAt: 0 };
   expect(veto('open')).toBe('The Turn is not concluded and reported');
   expect(veto('unreported')).toBe('The Turn is not concluded and reported');
   expect(veto('ended')).toBeUndefined();
-  for (const key of ['chain', 'target', 'late']) expect(veto(key)).toBe('An unresolved delegation references the Turn');
-  expect(veto('resolved')).toBeUndefined();
+  expect(veto('settled')).toBeUndefined();
   expect(veto('receipt')).toBe('The reply receipt of the Turn is not settled');
   (ledger.executions as Record<string, unknown>).task = { messageReceipt: { messageId: 'm', contentHash: 'h' } };
   expect(veto('receipt')).toBeUndefined();

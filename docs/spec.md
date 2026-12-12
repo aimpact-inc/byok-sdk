@@ -989,29 +989,25 @@ static budget is a product contract; K7 still rejects any oversized outcome at
 Host-offered `localId` slots, so references to them are enum members. Offered
 fragments are role-split: a `main` coordinator Turn receives routing and
 scheduling actions (`open_thread`, `message_thread`, `forward_to_thread` on
-non-forwarded owner `user` Turns, cross-Bot `delegate` excluding this Bot,
-`cancel_delegation`, `ask_user`, routine actions, `react`, `resolve_thread`
-over non-`routine`/`watch` overview threads, `retitle_thread`,
+non-forwarded owner `user` Turns, `ask_user`, routine actions, `react`,
+`resolve_thread` over non-`routine`/`watch` overview threads, `retitle_thread`,
 `retarget_thread`, `status_note`), omits `open_thread` and `retarget_thread`
 when the available `providers` enum is empty (capped at `PROVIDER_ENUM_MAX = 16`,
 thread targets capped at `BOT_TURN_OUTCOME_LIMITS.threadTargetsMaxItems = 16`),
-and omits self-delegation continuation and `confirmable_action`. A Main Bot on
-an owner-authority `main` Turn additionally receives `team_note` and team-wide
-`cancel_delegation`.
-A worker-thread Turn (`owner`, `bot`, `delegation`, `routine`, `watch`) receives
-self-delegation continuation (`delegate` enum listing only this Bot),
+and omits `continue_thread` and `confirmable_action`. A Main Bot on
+an owner-authority `main` Turn additionally receives `team_note`.
+A worker-thread Turn (`owner`, `bot`, `routine`, `watch`) receives
+`continue_thread` (self-continuation on the same thread and root, ADR-0083),
 `ask_user`, `confirmable_action`, `resolve_thread` (only its own `threadId`,
-excluded on standing `routine` and `watch` threads), `cancel_delegation` (for
-open delegations initiated by this thread), `react`, and `status_note`, and
-omits cross-Bot `delegate`, `message_thread`, `forward_to_thread`,
+excluded on standing `routine` and `watch` threads), `react`, and `status_note`,
+and omits `message_thread`, `forward_to_thread`,
 `retitle_thread`, and `retarget_thread`. A `watch` hit Turn receives only
 `ask_user`, optional `open_thread` (when `providers` is non-empty),
 `status_note`, and reply (ADR-059 D7).
 The subset has no `pattern`, `uniqueItems` or `minProperties`, so the contract
 rules cover what the schema cannot say. They refuse model text that is blank
 after `trim()` (outside a confirmable-action draft); a repeated `ask_user`
-option id, `delegate` target (this Bot included), `open_thread` localId, or
-`cancel_routine` or `cancel_delegation` id. They refuse an `ask_user`
+option id, `open_thread` localId, or `cancel_routine` id. They refuse an `ask_user`
 `single_choice` whose `recommended` is absent from `options[].id`,
 an update that changes no field, and a schedule that
 `checkRoutineSchedule` refuses. Each issue names the rule and a JSON Pointer to
@@ -1020,7 +1016,9 @@ permissions, budgets, provider availability, archived Bots and occupied slots,
 when it applies an outcome, and reports a refused action in the next ContextPack.
 
 v4 removes direct Bot management (`create_bot`, `update_bot`, `delete_bot`,
-#3021) and keeps the coordinator and thread actions of
+#3021) and cross-Bot delegation (`delegate`, `cancel_delegation`, #3049 /
+ADR-0083), adds single-thread `continue_thread`, and keeps the coordinator and
+thread actions of
 [K8 Bot threads](#k8-bot-threads-2712) (ADR-057 D5, ADR-064 D4):
 `open_thread` carries 1 to 4 closed items
 `{ localId, title, request, provider, reason }` (`localId` from Host slots
@@ -1043,31 +1041,17 @@ carries 1 to 4 items `{ threadId, provider, reason }` (`provider` from the same
 `consequence` (non-blank, ≤ 200 code points). `react` carries 1 to 3 items
 `{ messageRef, emoji }` against up to 16 live human (owner `user`) input refs of
 the Turn's own thread, where `emoji` passes `isReactionEmoji` (one RGI emoji
-grapheme of at most `REACTION_EMOJI_MAX_BYTES` = 32 UTF-8 bytes). `status_note`
-is optional non-blank text of at most 120 code points. Each cross-Bot `delegate`
-item (`main` only, max 2 items) carries required `title` (≤ 80 code points,
-naming Bot B's `delegation` thread) and `request` (≤ 1 000). The stateless rules
+grapheme of at most `REACTION_EMOJI_MAX_BYTES` = 32 UTF-8 bytes). `status_note` is optional non-blank text of at most 120 code points.
+`continue_thread` (worker threads only, ADR-0083) is a closed object
+`{ request }` where `request` is non-blank text of at most
+`BOT_TURN_OUTCOME_LIMITS.continueThreadRequestMaxLength` (1 000 code points),
+exposed by `botTurnOutcomeFragments.continueThread()`, `ContinueThreadAction`
+and `BotTurnOutcome.continue_thread`. The stateless rules
 refuse blank text fields, repeated `open_thread` `localId`, repeated `threadId`
 in `message_thread`/`resolve_thread`/`retitle_thread`/`retarget_thread`,
 repeated `(messageRef, threadId)` pairs, invalid `react` emoji
 (`invalid-emoji`), and repeated `(messageRef, emoji)` pairs
 (`duplicate-reaction`).
-
-`botTurnOutcomeFragments.cancelDelegation({ delegationIds })` adds the optional
-`cancel_delegation` array. Each item has one required `delegationId` from the
-Host-filled enum of open delegations (at most 24 newest entries). The array has
-1 to 2 items; `BOT_TURN_OUTCOME_LIMITS.cancelDelegationMaxItems` is 2. Omit the
-field for no cancel action. Each item is a closed object.
-`CancelDelegationAction` and `BotTurnOutcome.cancel_delegation` expose this
-shape in the public types. A Bot receives this fragment
-whenever its current thread has open delegations initiated by that Bot (applying
-with reason `initiator_cancelled` after verifying `fromBotId` and thread
-ownership); a Main Bot in a `main` Turn with owner authority
-additionally sees open delegations of other Bots in the team (reason
-`main_bot_cancelled`). The Host applies cancellations after management actions
-and before routine actions using the same durable cancellation arbitration as
-owner `cancelDelegation` (`user_cancelled`). The fragment only defines the
-format; cancellation and its verdict remain Host policy.
 
 A routine schedule is structured. `minute` (0-59) and `hour` (0-23) give one
 local time. `daysOfWeek` (1 to 7 of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`,
@@ -1425,7 +1409,7 @@ connection `unsupported` is refused with `watch_topology_unsupported`.
   zone. A hit Turn offers `reply`, `ask_user`, `open_thread` (spawning a
   read-only analysis thread inheriting `authority: 'bot'` and the hit Turn's
   root, counted against the root thread-open budget and Bot active-thread cap)
-  and `status_note`; it omits `delegate`, `confirmable_action`, routine actions
+  and `status_note`; it omits `continue_thread`, `confirmable_action`, routine actions
   and `forward_to_thread`. Any external write action in the spawned thread is
   still gated by the per-tool `ask` confirmation card (ADR-058 D1, ADR-059 D7).
 - **ContextPack.** A Bot Turn gets a `watches` section:
@@ -3310,7 +3294,7 @@ refused.
 [ADR-064](adr/ADR-0064-model-profiles-and-provider-selection.md),
 [ADR-058](adr/ADR-0058-external-effect-tools.md),
 [ADR-059](adr/ADR-0059-watch-triggers.md) and
-[ADR-041](adr/ADR-0041-k8b-cross-bot.md), revised under #2856) is the decision
+[ADR-0083](adr/ADR-0083-remove-cross-bot-delegate.md), revised under #2856 and #3049) is the decision
 record. One Bot maps 1:1 to one Agent home, one persona, one long-term memory
 (`MEMORY.md`, `notes/`) and one writer, while running multiple task threads in
 parallel as `memory-reader` workers:
@@ -3323,7 +3307,7 @@ parallel as `memory-reader` workers:
     decomposes work, chooses a `provider` to open worker threads, routes user
     messages to threads, receives thread reports and writes long-term memory via
     `memory_save`. It keeps read-only tools and scheduling/routing actions only,
-    omitting `confirmable_action` and self-delegation continuation. Coordinator
+    omitting `confirmable_action` and `continue_thread`. Coordinator
     eligibility is declared by `RuntimeAdapterDescriptor.coordinator`.
     For offers carrying `coordinator: true`, `'tools-off'` adapters (Claude
     Code, ordinary Pi, Codex) disable native
@@ -3332,7 +3316,7 @@ parallel as `memory-reader` workers:
     tracked in `#2874`) rely on coordinator prompt, skills and post-run
     `agentHomeMemoryChange` audit; runtimes without `coordinator` cannot serve
     as `main` (ADR-057 D2, ADR-064 D6).
-  - **Worker threads (non-`main`: `owner`, `bot`, `delegation`, `routine`,
+  - **Worker threads (non-`main`: `owner`, `bot`, `routine`,
     `watch`)**: one thread per task, running **in parallel** as
     `homeAccess: 'memory-reader'`, resuming sessions across Turns in a pinned
     `<home>/.byok/runs/<taskId>/` run directory, with write access to Bot
@@ -3347,26 +3331,26 @@ parallel as `memory-reader` workers:
     know about threads: it serializes writers per Agent and dispatches all
     eligible `memory-reader` intents (`fifoHeads`), and the hosted example's
     lock likewise serializes writers only. Each Bot manages only its own
-    threads; cross-Bot work uses `delegate` (opening a `delegation` worker
-    thread on Bot B and returning `bot_reply` to Bot A's initiating thread).
+    threads; cross-Bot collaboration happens at the Host layer via desktop BBS
+    groups and explicit forwards (ADR-0080, ADR-0083).
 - **Host base instruction (#2922).** Every frozen Bot Turn instruction is the
   role prompt, then the `instruction` of the Bot's execution template (the
   Host's base instruction, such as how its product presents answers), then
   `Request:` and `ContextPack:`. It applies to `main`, worker threads, watch
   hits on every runtime. The Host admits only text there, and
   construction and `setModels` refuse a template whose instruction would leave a
-  Cross-Bot Turn over `instructionMaxBytes`. `host-kit` `botTurnInstruction`
+  Turn over `instructionMaxBytes`. `host-kit` `botTurnInstruction`
   takes the same `hostInstruction`.
 - **Thread record and root inheritance.**
   `Thread { id, botId, title, origin, state, lastTurnOrdinal, provider?, reason?, session?, parentThreadId?, createdAt, closedAt? }`,
   with non-blank `title` (≤ 80 code points), `origin` one of `main`, `owner`,
-  `bot`, `delegation`, `routine` and `watch`, `state` `open` or `closed`, and
+  `bot`, `routine` and `watch`, `state` `open` or `closed`, and
   `ThreadSession { provider, runtimeId, profileRevision, sessionRef }`. Every
   Turn gets an immutable `threadId` and a 1-based `ordinal` at insert.
   The thread's `lastTurnOrdinal` keeps increasing through retention. Every
   terminal path writes ledger commit sequence `endSeq` and Host clock timestamp
   `endedAt`. New roots start on `user`, `answer`, `routine`, `watch`,
-  `bot_request` and owner-forwarded Turns; `continuation`, `bot_reply`,
+  and owner-forwarded Turns; `continuation`,
   `action_result`, `thread_open`, `thread_report`, `thread_message` and
   Bot-forwarded Turns inherit root (`thread_report` debounce and coalescing are
   strictly per `(botId, root)` so different roots never merge). There is no
@@ -3468,7 +3452,7 @@ parallel as `memory-reader` workers:
   - Coalescing keeps one open `InputBatch` per `(botId, threadId)` with `busy`
     computed per thread (`main` busyness depends only on `main`). Within a
     thread, owner input queues ahead of autonomous Turns (`thread_open`,
-    `thread_message`, `forward`, `routine`, `watch`, `bot_request`) without
+    `thread_message`, `forward`, `routine`, `watch`) without
     interrupting a running Turn.
 - **Two-way mailbox and automatic routing.**
   - Star topology: worker threads never message each other directly; cross-thread
@@ -3476,13 +3460,13 @@ parallel as `memory-reader` workers:
   - Thread → `main` report inbox: when a worker Turn ends in
     `ready_for_review` or `needs_you` (including failure or
     `provider_exhausted`) or triggers `memoryWarning`, K8 appends an immutable
-    report `{ threadId, status, reason, summary, turnId, root, authority, hop }`
+    report `{ threadId, status, reason, summary, turnId, root, authority }`
     (`summary` snapshot ≤ 300 code points, independent of Turn retention) to
     `main`'s inbox. `status_note` updates the overview without creating a report
     or Turn. Reports debounce for 3 seconds (`THREAD_REPORT_DEBOUNCE_MS`) and
     coalesce strictly per `(botId, root)`: at most one undispatched
     `source: 'thread_report'` Turn exists per `(botId, root)` (taking the lowest
-    `authority` and highest `hop`), and reports from different roots never
+    `authority`), and reports from different roots never
     merge. An undispatched owner `user` Turn on `main` consumes pending reports
     of its own root only (marking any undispatched same-root `thread_report`
     Turn delivered); pending reports from other roots remain unconsumed, appear
@@ -3516,8 +3500,7 @@ parallel as `memory-reader` workers:
     cancelled; running Turn finishes while new Turns, threads, messages and
     forwards are refused `thread_closed`; running external-effect cards abort
     via `cancelCard` as outcome unknown; pending cards expire; unanswered
-    questions close; open delegations initiated by this thread cancel via
-    `cancel_delegation`; open `InputBatch` drops with visible refusal;
+    questions close; open `InputBatch` drops with visible refusal;
     `action_result` is recorded without starting a Turn; session pin is released
     and any thread git worktree is cleaned up). `main` refuses `closeThread`
     with `main_thread`, active routine threads refuse with `routine_open` and
@@ -3532,22 +3515,16 @@ parallel as `memory-reader` workers:
   - Split per-root budgets: `open_thread` at most 4 per root
     (`THREAD_OPEN_LIMIT = 4`, `thread_budget_exhausted`), `message_thread` at
     most 8 per root (`THREAD_MESSAGE_LIMIT = 8`,
-    `thread_message_budget_exhausted`), self-delegation `continuation` at most 4
+    `thread_message_budget_exhausted`), `continue_thread` at most 4
     per thread (`THREAD_CONTINUATION_LIMIT = 4`) and 16 per root
-    (`ROOT_CONTINUATION_LIMIT = 16`); `forward_to_thread` is bounded by 4 per
+    (`ROOT_CONTINUATION_LIMIT = 16`) with a user-adjustable per-root cost and
+    duration budget (`BotOptions.rootBudget` / `BotCollaboration.setRootBudget`;
+    `RootBudgetPolicy { maxCost?, maxDurationMs? }`; default
+    `DEFAULT_ROOT_MAX_DURATION_MS` = 2 h, no cost cap; refusal
+    `budget_exhausted`, ADR-0083); `forward_to_thread` is bounded by 4 per
     owner Turn without spending `open_thread` budget; active-thread cap refusal
     uses `bot_active_thread_limit`; unavailable provider refusal uses
     `provider_unavailable`.
-  - Cross-Bot `delegate` (`main` only, max 2 items per outcome, required
-    `title` and `request`) enforces a user-adjustable per-root cost and duration
-    budget (`BotOptions.rootBudget` / `BotCollaboration.setRootBudget`;
-    `RootBudgetPolicy { maxCost?, maxDurationMs? }`; default
-    `DEFAULT_ROOT_MAX_DURATION_MS` = 2 h, no cost cap; refusal
-    `budget_exhausted`) and a hop limit of `HOP_LIMIT = 4` (`hop_limit`,
-    anti-cycle; ADR-041 §6.2). Delegations can be cancelled by the owner (`user_cancelled`),
-    by the initiating Bot in its initiating thread via `cancel_delegation`
-    (`initiator_cancelled`), or team-wide by Main Bot in an owner-authority
-    `main` Turn (`main_bot_cancelled`; ADR-041 §8.5).
   - `react` is offered whenever the Turn's thread has live human (owner `user`,
     non-forwarded) inputs, enumerating up to 16 newest `messageRef`s
     (`REACT_TARGETS_MAX`, excluding cleared turns in external history mode).
@@ -3573,23 +3550,23 @@ parallel as `memory-reader` workers:
   `cancelReason !== 'expired'` return to `idle`). `working` covers running Turns
   and running external-effect cards (`{ kind: 'action', cardId }`). `waiting`
   covers `concurrency_full` (`{ kind: 'concurrency_full', turnId, scope? }`),
-  queued Turns, open batches and open delegations initiated by the thread.
+  queued Turns and open batches.
   `ready_for_review` applies to non-`main` threads only when
   `endSeq > lastViewedSeq`; **`main` never enters `ready_for_review`** (setting
   `unread: true` only). `idle` covers everything else (including routine next
   run, watch status or `status_note` when no structural reason applies).
   `resolve_thread` closes eligible non-`main`, non-`routine`/`watch` threads;
-  `owner`, `bot` and `delegation` threads in `idle` whose last Turn's `endedAt`
+  `owner` and `bot` threads in `idle` whose last Turn's `endedAt`
   is older than 7 days (`THREAD_AUTO_CLOSE_MS`) are automatically closed by the
   Host (applying D7 disposition and scheduling cleanup via
   `ThreadCleanupIntent`), while `main`, `routine` and `watch` threads never
   auto-close.
 - **Autonomy, decision cards, IM notifications and Main Bot / Captain.**
-  - Default autonomy is direct execution (`auto`): Bot-initiated threads and
-    delegations run directly, while external write effects follow per-tool
+  - Default autonomy is direct execution (`auto`): Bot-initiated threads
+    run directly, while external write effects follow per-tool
     permissions and confirmation cards (ADR-058). `observe` remains an
     owner-selectable conservative mode where autonomous Bot-initiated actions
-    (autonomous `open_thread`, cross-Bot `delegate`, and `create_routine`) are
+    (autonomous `open_thread` and `create_routine`) are
     recorded as Suggested (would-do) rows while
     owner-input-triggered `open_thread` still runs directly.
   - Decision cards (`ask_user.single_choice`) require `recommended` matching an
@@ -3602,15 +3579,15 @@ parallel as `memory-reader` workers:
     does IM send a single notification with the thread's title, reason and
     in-app link; answers and approvals happen in-app.
   - Main Bot (`mainBot`, `setMainBot`, `set_main_bot`, `requireMain`) retains
-    `team_note` and team-wide delegation cancellation on owner-authority
-    `main` Turns.
+    `team_note` on owner-authority `main` Turns.
     On first run, the Host creates **Captain**, the initial Main Bot with a
     general coordinator persona. The user can rename it and define more Bots.
 - **Format and versions.** Outcome contract `bot-turn-outcome.v4`. Removing
   direct Main Bot management actions (`create_bot`, `update_bot`, `delete_bot`,
-  #3021) sets the K8 ledger to format 11, the hosted example store to version
-  10, and the owner switch export to version 6. The same release removes SDK
-  group-chat execution and starts fresh stores without migration. See
+  #3021), SDK group-chat execution (#3048), and cross-Bot delegation (#3049 /
+  ADR-0083) sets the K8 ledger to format 11, the hosted example store to version
+  10, and the owner switch export to version 6, starting fresh stores without
+  migration. See
   [K8 model profiles and provider selection](#k8-model-profiles-and-provider-selection-adr-064)
   for provider selection and quota rules.
 
@@ -6332,7 +6309,7 @@ provider selection without hardcoding any provider in the SDK or Host.
   card; user order is advisory. At `applyOutcome`, Host re-checks availability
   and refuses unavailable choices with `provider_unavailable` without silently
   substituting another provider. Threads not opened by `open_thread`
-  (`delegation`, `routine`, `watch`, and `owner` when `provider` is omitted)
+  (`routine`, `watch`, and `owner` when `provider` is omitted)
   select the first entry of the Bot's effective available enum by user priority
   order and can be changed later with `retarget_thread`.
 - **Native CLI defaults.** For a confirmed non-subscription default sign-in,
@@ -6485,7 +6462,7 @@ device, and a running dream is not interrupted, so that input waits at most
 `maxDurationMs` (#2334):
 
 - A Turn that is not autonomous (any source other than `thread_open`,
-  `thread_message`, `forward`, `routine`, `watch` and `bot_request`)
+  `thread_message`, `forward`, `routine` and `watch`)
   and freezes while its Bot has a submitted dream waits `maxDurationMs` of that
   dream's offer plus the usual 5 minutes. Without a submitted dream it waits
   the usual 5 minutes. The wait is frozen with the Turn's intent.

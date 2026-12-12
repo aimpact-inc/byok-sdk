@@ -6,7 +6,7 @@ import { canonical, hash, HostLedger, project, type LedgerState } from '@byok-sd
 import { stateOf } from './model';
 import { admitUserInput } from './coalesce';
 import { commitInLedger, syncTurnInLedger } from './commit';
-import { intentRows } from './delegation';
+import { intentRows } from './intents';
 import { flushHomes } from './home-projections';
 import { homeRequests } from './team';
 import type { CommandPorts } from './rules/commands';

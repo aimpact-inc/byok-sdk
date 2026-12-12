@@ -1,6 +1,6 @@
 # K8b Cross-Bot acceptance
 
-Issue: #540. Approved plan: [Cross-Bot](../../docs/adr/ADR-0041-k8b-cross-bot.md).
+Issue: #540（原 K8b 跨 Bot 委派方案已由 [ADR-0083](../../docs/adr/ADR-0083-remove-cross-bot-delegate.md) 废止移除，本文件仅保留历史 #540 / #977 测量记录）。
 Implementation base: `b5a456f0`. X5 source: `208a91bc`.
 X5 and this X6 documentation are in Draft PR
 [#578](https://github.com/aimpact-inc/byok-sdk/pull/578).

@@ -1,13 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { hash } from '@byok-sdk/server/execution-core';
-import { openTeam, type TestTeam } from './__tests__/team.test-support.js';
-import { crossBot } from './__tests__/cross-bot.test-support.js';
+import { openTeam, teamHelper, type TestTeam } from './__tests__/team.test-support.js';
 import { retainInLedger } from './commit.js';
 import { botThreadId } from './rules/threads.js';
 
 let fixture: TestTeam | undefined;
 afterEach(async () => { await fixture?.close(); fixture = undefined; vi.restoreAllMocks(); });
-const t = crossBot(() => fixture!);
+const t = teamHelper(() => fixture!);
 
 async function finishWithTokens(id: string, inputTokens: number, outputTokens: number, document: unknown = {}) {
   const session = await t.running(id);
@@ -19,9 +18,9 @@ async function finishWithTokens(id: string, inputTokens: number, outputTokens: n
   }, { timeout: 5000 });
 }
 
-it('enforces per-root maxTokens via target.rootBudget and setRootLimit(root, policy) to stop open_thread, self-continuation, and cross-Bot chains without affecting other roots', async () => {
+it('enforces per-root maxTokens via target.rootBudget and setRootLimit(root, policy) to stop open_thread and continue_thread without affecting other roots', async () => {
   fixture = await openTeam({ routeMessages: true });
-  const [a, b] = await t.createBots(2) as [string, string];
+  const [a] = await t.createBots(1) as [string];
   const host = t.host();
 
   // Root 1 has a per-root token cap of 500; its main Turn spends 200 and opens an executor thread.
@@ -35,21 +34,20 @@ it('enforces per-root maxTokens via target.rootBudget and setRootLimit(root, pol
   const openTurn = hash(['thread_open', threadId]);
   // Executor spends 350 more tokens (total 550 >= 500) and tries to self-continue: K8 settles usage first and refuses continuation.
   await finishWithTokens(openTurn, 300, 50, {
-    delegate: [{ to: a, title: 'Next step', request: 'Keep going' }],
+    continue_thread: { request: 'Keep going' },
   });
   expect(host.rootBudgetSpent(root1).tokens).toBe(550);
   expect(Object.values(host.snapshot().turns).filter(turn => turn.root === root1 && turn.source === 'continuation')).toEqual([]);
-  expect(host.snapshot().rejected).toContainEqual(expect.objectContaining({ action: 'delegate', reason: 'budget_exhausted' }));
+  expect(host.snapshot().rejected).toContainEqual(expect.objectContaining({ action: 'continue_thread', reason: 'budget_exhausted' }));
 
-  // Root 2 on the same Bot has no per-root cap and still delegates freely.
+  // Root 2 on the same Bot has no per-root cap and still opens a thread freely.
   const root2 = await host.input('budget-r2', 'Unbounded work', { threadId: host.mainThreadId(a) });
   await finishWithTokens(root2, 900, 100, {
-    delegate: [{ to: b, title: 'Peer task', request: 'Help out' }],
+    open_thread: [{ localId: 'new_thread_1', title: 'Peer task', request: 'Help out', provider: 'default', reason: 'worker' }],
   });
-  const d = t.delegationOf(t.taskOf(root2), 0);
-  expect(d.verdict).toBeUndefined();
-  expect(host.snapshot().turns[d.id]).toBeDefined();
-  await t.finish(d.id);
+  const opened = hash(['thread_open', botThreadId(t.taskOf(root2), 'new_thread_1')]);
+  expect(host.snapshot().turns[opened]).toMatchObject({ root: root2 });
+  await t.finish(opened);
 }, 60_000);
 
 it('blocks a queued sibling Turn once its root hits maxTokens, persists the cap across reopen, and resumes when raised or cleared', async () => {

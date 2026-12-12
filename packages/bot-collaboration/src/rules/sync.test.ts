@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as protocol from '@byok-sdk/protocol';
 import { DEVICE_NOT_BOUND, DEVICE_SWITCHING, syncTurn, type DeviceRefusal, type FreezeExecution, type SealedRoutineTemplate, type SyncFacts, type SyncOptions,
   type SyncRefusal, type SyncState } from './sync';
-import type { Json, Rejection, Turn } from './turn';
-import type { IntentFact } from './delegation';
+import type { IntentFact, Json, Rejection, Turn } from './turn';
 import { COORDINATOR_SYSTEM_PROMPT, outcomeOffer, systemPrompt, type CheckedOffer, type DraftChoices } from './schema';
 import { canonical } from '@byok-sdk/server/execution-core/canonical';
 import { mainThreadId, ownerThreadId, routineThreadId } from './threads';
@@ -12,19 +11,19 @@ const OPTIONS: SyncOptions<never> = { now: 1000, models: ['default'], providers:
   limits: { turnLimit: 12, contextMaxBytes: 32_768, instructionMaxBytes: 65_536 }, historyMode: false, routines: [] };
 const execution: FreezeExecution = { payload: {} };
 
-const consumed = (): Rejection => ({ botId: 'main', threadId: mainThreadId('main'), taskId: 'a', action: 'delegate', reason: 'hop_limit', consumedBy: 't1' });
+const consumed = (): Rejection => ({ botId: 'main', threadId: mainThreadId('main'), taskId: 'a', action: 'continue_thread', reason: 'budget_exhausted', consumedBy: 't1' });
 function state(archived = false, rejected: Rejection[] = []): SyncState<FreezeExecution> {
   return {
     team: { bots: { main: { id: 'main', name: 'Main', role: 'Owner', mainBot: true, archived, model: 'default', revision: '1', readyRevision: '1', execution } },
       notes: [], homeOperations: [] },
-    delegations: {}, replies: {}, turns: {}, cards: {}, questions: {}, rejected, schemas: {}, audit: [], sequence: 0,
+    turns: {}, cards: {}, questions: {}, rejected, schemas: {}, audit: [], sequence: 0,
     threads: { [mainThreadId('main')]: { id: mainThreadId('main'), botId: 'main', title: 'Main', origin: 'main', state: 'open', createdAt: 0, lastTurnOrdinal: 0 } },
   };
 }
 function turn(s: SyncState<FreezeExecution>, fields: Partial<Turn> = {}): Turn {
   const { threadId = mainThreadId('main'), ...rest } = fields;
   const thread = s.threads[threadId]!;
-  const row: Turn = { id: 't1', root: 't1', botId: 'main', source: 'user', request: 'Work', hop: 0, status: 'processing', authority: 'owner', ...rest,
+  const row: Turn = { id: 't1', root: 't1', botId: 'main', source: 'user', request: 'Work', status: 'processing', authority: 'owner', ...rest,
     threadId, ordinal: ++thread.lastTurnOrdinal };
   (s.turns as Record<string, Turn>)[row.id] = row;
   return row;

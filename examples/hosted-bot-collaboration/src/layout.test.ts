@@ -26,7 +26,7 @@ function rich(): CollaborationState {
     policy: { maxTokens: 5000 },
     threadContinuations: { exec1: 1 }, active: { 'task-active': { startedAt: 200 } }, settled: { 'task-done': true } };
   state.mailbox = { reports: { rep1: { id: 'rep1', botId: 'main', threadId: 'exec1', status: 'ready_for_review',
-    reason: { kind: 'reply', turnId: 't1', seq: 1 }, summary: 'Done', turnId: 't1', root: 't1', authority: 'owner', hop: 0, createdAt: 300 } } };
+    reason: { kind: 'reply', turnId: 't1', seq: 1 }, summary: 'Done', turnId: 't1', root: 't1', authority: 'owner', createdAt: 300 } } };
   state.threadCleanups = { cl1: { id: 'cl1', botId: 'main', threadId: 'exec1', closedAt: 400,
     session: { provider: 'default', runtimeId: 'pi', profileRevision: '1', sessionRef: 'sess-1' }, waitingTurnIds: [], status: 'ready', readyAt: 400 } };
   state.providers = {

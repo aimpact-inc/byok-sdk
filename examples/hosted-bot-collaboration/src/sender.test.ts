@@ -228,7 +228,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H outbox sender on real Postgres (#
       seedCollaboration(state);
       Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
       delete state.questions.q1; delete state.cards.c1;
-      state.turns.r3 = { id: 'r3', root: 'r3', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'r3', hop: 0, status: 'succeeded', conclusion: 'succeeded', reported: true, authority: 'owner' };
+      state.turns.r3 = { id: 'r3', root: 'r3', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'r3', status: 'succeeded', conclusion: 'succeeded', reported: true, authority: 'owner' };
       const row: Delivery = { id: 'd1', taskId: taskId('t1', 0), turnId: 't1', messageId: 'm1', body: 'b', conversation: DIRECT, channel: 'fake',
         route: { kind: 'push', pushRouteId: 'p' }, state: 'accepted', attempts: 1, platformMessageId: 'p1' };
       state.channel = { inbounds: {}, pushRoutes: {}, deliveries: { d1: row } };

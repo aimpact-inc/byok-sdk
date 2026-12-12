@@ -16,7 +16,7 @@ Act as a lead researcher investigating a complex topic across non-overlapping an
 
 2. **Dispatch Research Tracks**
    - **Native subagents available** (such as Claude `Agent`, Pi `subagent`, or runtime research subagents): launch independent read-only tracks concurrently in a single turn, giving each track one angle and clear source criteria.
-   - **No subagent tool available** (such as BYOK API-key sessions): run tracks sequentially; in Bot turns where multi-track research needs another pass, send a brief plan acknowledgement first and self-`delegate` to continue the investigation cleanly.
+   - **No subagent tool available** (such as BYOK API-key sessions): run tracks sequentially; in executor Bot turns where multi-track research needs another pass, send a brief plan acknowledgement first and use `continue_thread` (`continue_thread: { request }`) to continue the investigation cleanly.
    - **Step budget**: cap each track at **8 to 12 web searches or page reads**. When a track hits its budget, stop searching and record verified facts plus remaining gaps instead of looping.
 
 3. **Verify Primary Sources**

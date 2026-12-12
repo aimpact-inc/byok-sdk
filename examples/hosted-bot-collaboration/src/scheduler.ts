@@ -23,7 +23,7 @@ export interface SchedulerOptions {
   backoffMs?: number;
   /**
    * Called once for each scope where this pass committed a fire, in the order of its first one, at the end of the pass
-   * before it returns (#793 D2f-5). The Host syncs those scopes, so the steps that follow, such as a delegation verdict or a freeze, run at once. Work that threw or rolled back
+   * before it returns (#793 D2f-5). The Host syncs those scopes, so the steps that follow, such as a freeze, run at once. Work that threw or rolled back
    * reports nothing. A throw from the callback propagates.
    */
   changed?: (scope: string) => void;

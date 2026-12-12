@@ -411,7 +411,7 @@ it('closes the startup execution core when reopen refuses >16 merged skills so i
   expect(() => openWith({ default: withTemplateSkills(sixteen) })).toThrow('requiredSkills');
 
   // Emit completion for the in-flight Main Turn; the refused Host must have unsubscribed and must not handle it or submit a continuation.
-  terminals.set(taskId, { delegate: [{ to: 'main', title: 'Task', request: 'Continue' }] });
+  terminals.set(taskId, { continue_thread: { request: 'Continue' } });
   for (const sub of [...subscribers]) sub.push({ kind: 'task.state', taskId, state: 'Complete' });
   await new Promise(resolve => setTimeout(resolve, 30));
 

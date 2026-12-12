@@ -28,7 +28,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H device hold on real Postgres (#95
   const dueAt = async (scope: string) => (await opened!.pool.query<{ due_at: string | null }>(`SELECT due_at::text FROM ${table('scope')} WHERE scope = $1`,
     [storedKey(scope)])).rows[0]!.due_at;
   const queued = (state: CollaborationState, id: string, botId: string) => {
-    state.turns[id] = { id, root: id, botId, threadId: mainThreadId(botId), ordinal: ++state.threads[mainThreadId(botId)]!.lastTurnOrdinal, source: 'user', request: 'Hello', hop: 0, status: 'queued', authority: 'owner' };
+    state.turns[id] = { id, root: id, botId, threadId: mainThreadId(botId), ordinal: ++state.threads[mainThreadId(botId)]!.lastTurnOrdinal, source: 'user', request: 'Hello', status: 'queued', authority: 'owner' };
   };
   /**
    * The seeded Main Bot on `other`, which has no binding, and a ready Bot `b2` on `device`, which is bound. Each has one

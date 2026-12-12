@@ -57,7 +57,6 @@ export interface HostCommandContext {
   readonly watchOrThrow: () => WatchOptions;
   readonly refreshQuota: () => Promise<void>;
   readonly pinThreadSessions: () => void;
-  readonly settleChain: (result: CommitResult) => Promise<void>;
   readonly schedulePass: () => void;
   readonly sync: (s: LedgerState, rows: ApplicationRows) => boolean;
   readonly process: () => Promise<void>;
@@ -127,9 +126,9 @@ export async function closeHostThread(ctx: HostCommandContext, threadId: string)
     submitted: turnId => { const intent = intentFor(s, turnId); return !!intent && !(intent.phase === 'queued' && intent.attempts === 0); },
     routineOpen: id => botRoutines(Object.values(s.routines)).some(r => r.lifecycle !== 'completed' && routineThreadId(r.owner, r.id) === id),
   }));
-  const { cancel } = valueOf<{ cancel: string[]; deliver: boolean }>(result);
+  const { cancel } = valueOf<{ cancel: string[] }>(result);
   for (const id of cancel) await ctx.core.cancel(intentKeyFor(ctx.ledger.snapshot(), id));
-  await ctx.settleChain(result);
+  await ctx.process();
 }
 
 export function recordHostWatchHits(ctx: HostCommandContext, bindingId: string, hits: readonly WatchInboxHit[]): number {
@@ -149,9 +148,9 @@ export async function setHostWatchState(ctx: HostCommandContext, watchId: string
   const result = ctx.commitOwner(randomUUID(), { kind: 'set_watch_state', watchId, state }, s => ({
     submitted: turnId => { const intent = intentFor(s, turnId); return !!intent && !(intent.phase === 'queued' && intent.attempts === 0); },
   }));
-  const { cancel } = valueOf<{ cancel: string[]; deliver: boolean }>(result);
+  const { cancel } = valueOf<{ cancel: string[] }>(result);
   for (const id of cancel) await ctx.core.cancel(intentKeyFor(ctx.ledger.snapshot(), id));
-  await ctx.settleChain(result);
+  await ctx.process();
 }
 
 export function readInputRoot(ledger: HostLedger, key: string, threadId: string): string | undefined {

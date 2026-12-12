@@ -10,17 +10,11 @@ declare const full: Required<HostedPassPorts>;
 
 // The assertions are compile-time: the closures below are typechecked, never run.
 describe('HostedPasses ports', () => {
-  it('requires each of the seven pass ports', () => {
+  it('requires each of the five pass ports', () => {
     const check = () => {
       const { task: _task, ...noTask } = full;
       // @ts-expect-error task is required
       new HostedPasses(pool, store, noTask);
-      const { replies: _replies, ...noReplies } = full;
-      // @ts-expect-error replies is required
-      new HostedPasses(pool, store, noReplies);
-      const { devices: _devices, ...noDevices } = full;
-      // @ts-expect-error devices is required
-      new HostedPasses(pool, store, noDevices);
       const { projections: _projections, ...noProjections } = full;
       // @ts-expect-error projections is required
       new HostedPasses(pool, store, noProjections);

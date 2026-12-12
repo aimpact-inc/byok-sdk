@@ -21,7 +21,7 @@ function ledger() {
   value.transaction(s => {
     const state = stateOf(s.application);
     addMainThread(state, 'main', 0);
-    addTurn(state, { id: 'root', root: 'root', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'request', hop: 0, authority: 'owner' });
+    addTurn(state, { id: 'root', root: 'root', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'request', authority: 'owner' });
   });
   return value;
 }
@@ -30,7 +30,7 @@ it('rolls back input state when a reply credential is bound to another inbound m
   const db = ledger(), before = db.snapshot();
   expect(() => db.transaction(s => {
     const state = stateOf(s.application);
-    addTurn(state, { id: 'new', root: 'new', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'new', hop: 0, authority: 'owner' });
+    addTurn(state, { id: 'new', root: 'new', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'new', authority: 'owner' });
     const message = incoming(); message.replyRoute!.inboundId = 'another-message';
     rememberInbound(state, message, 'new');
   })).toThrow('Invalid reply route binding');
@@ -160,7 +160,7 @@ it('never borrows another conversation push route for routine output', () => {
   db.transaction(s => {
     const state = stateOf(s.application);
     enablePush(state, { kind: 'direct', id: 'other' }, 'fake', 'other-target', 'owner', 100);
-    const turn = addTurn(state, { id: 'routine', root: 'routine', botId: 'main', threadId: mainThreadId('main'), source: 'routine', request: 'report', hop: 0, authority: 'bot' });
+    const turn = addTurn(state, { id: 'routine', root: 'routine', botId: 'main', threadId: mainThreadId('main'), source: 'routine', request: 'report', authority: 'bot' });
     expect(queueDelivery(s, state, turn, 'routine-task', 'routine-message', 'report', 100)).toBeUndefined();
     expect(state.audit).toContain('Delivery no_push_route: routine-task routine-message');
   });
@@ -229,7 +229,7 @@ it('ADR-057 D10 R9: suppresses per-Turn non-main replies and emits only structur
     const state = stateOf(s.application);
     enablePush(state, conversation, 'fake', 'target', 'owner', 100);
     state.threads.work = { id: 'work', botId: 'main', title: 'Build release', origin: 'owner', state: 'open', createdAt: 1, lastTurnOrdinal: 0 };
-    const exec = addTurn(state, { id: 'exec', root: 'exec', botId: 'main', threadId: 'work', source: 'user', request: 'Ship it', hop: 0, authority: 'owner' });
+    const exec = addTurn(state, { id: 'exec', root: 'exec', botId: 'main', threadId: 'work', source: 'user', request: 'Ship it', authority: 'owner' });
     const link = (threadId: string) => `app://thread/${threadId}`;
 
     // Normal per-Turn final reply on an executor thread emits NO IM delivery even with threadLink configured.
@@ -251,7 +251,7 @@ it('ADR-057 D10 R9: suppresses per-Turn non-main replies and emits only structur
     expect(noticeRow.body).not.toContain('has a new reply');
 
     // A direct needs_you notice (e.g. failed/blocked) preserves structured notice on resendUnknown.
-    const exec2 = addTurn(state, { id: 'exec2', root: 'exec2', botId: 'main', threadId: 'work', source: 'user', request: 'Retry', hop: 0, authority: 'owner' });
+    const exec2 = addTurn(state, { id: 'exec2', root: 'exec2', botId: 'main', threadId: 'work', source: 'user', request: 'Retry', authority: 'owner' });
     const blocked = queueNeedsYouNotice(s, state, exec2, 'task-2', 'blocked', 100, link)!;
     expect(blocked.notice).toEqual({ threadId: 'work', title: 'Build release', reason: 'blocked', link: 'app://thread/work' });
     blocked.state = 'unknown'; blocked.attempts = 1;

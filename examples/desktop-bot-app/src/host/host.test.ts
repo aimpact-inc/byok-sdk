@@ -100,7 +100,7 @@ function seedStore(file: string, writerToolsets?: readonly string[]): void {
     store.recordInput('seeded-input', 'writer', threadId, 'A question from the seeded transcript.');
     store.bindInput('seeded-input', 'seeded-turn');
     store.recordTurn({ id: 'seeded-turn', root: 'seeded-turn', botId: 'writer', threadId, ordinal: 1, owner: 'writer', source: 'user',
-      request: 'A question from the seeded transcript.', hop: 0, status: 'succeeded', conclusion: 'succeeded' }, { taskId: 'seeded-task', text: 'An answer from the seeded transcript.' });
+      request: 'A question from the seeded transcript.', status: 'succeeded', conclusion: 'succeeded' }, { taskId: 'seeded-task', text: 'An answer from the seeded transcript.' });
     store.markRetained('seeded-turn');
   } finally { store.close(); }
 }

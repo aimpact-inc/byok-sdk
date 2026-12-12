@@ -117,7 +117,7 @@ describe("Threads › Routines and Suggested, and Edit Bot's Act on its own (#27
     const shell = profileShell(calls, () => [], () => ({
       autonomy,
       suggested: [
-        { id: "w2", turnId: "t2", at: Date.now(), action: "delegate", to: "reader", title: "Check sources" },
+        { id: "w2", turnId: "t2", at: Date.now(), action: "open_thread", title: "Check sources" },
         { id: "w1", turnId: "t1", at: Date.now() - 1000, action: "create_routine", prompt: "Summarise the news\nShort", schedule: { minute: 30, hour: 8, tz: "UTC" } },
       ],
     }));
@@ -128,7 +128,7 @@ describe("Threads › Routines and Suggested, and Edit Bot's Act on its own (#27
     };
     const app = await openBot(shell, "mod+alt+1");
     await app.waitFor("id:threads-suggested-w2");
-    expect(app.shows("id:threads-suggested-w2 >> text:Hand “Check sources” to Reader")).toBe(true);
+    expect(app.shows("id:threads-suggested-w2 >> text:Open the thread “Check sources”")).toBe(true);
     expect(app.shows("id:threads-suggested-w1 >> text:Schedule “Summarise the news”: Every day at 8:30 AM (UTC)")).toBe(true);
     expect(app.layout("id:threads-routines")!.y).toBeLessThan(app.layout("id:threads-suggested")!.y);
     // The right panel holds no switch: the Bot's settings are Edit Bot's.

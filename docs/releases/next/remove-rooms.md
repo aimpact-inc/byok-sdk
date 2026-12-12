@@ -15,6 +15,5 @@ snapshots and group message routing. Remove local `byok-agent team` commands
 and Team MCP grants from runtime configuration.
 
 **After upgrading.** Verify that owner-authority Main Bot `main` Turns offer
-`team_note` and team-wide `cancel_delegation`, and that cross-Bot work returns
-through the originating thread. Verified inbound IM group messages should
+`team_note`. Verified inbound IM group messages should
 produce a `group_unsupported` audit record without creating a Turn.

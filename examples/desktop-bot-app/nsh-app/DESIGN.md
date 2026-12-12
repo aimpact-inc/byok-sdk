@@ -1304,12 +1304,11 @@ answers what the Bots ask without opening each thread, and sees at once what the
   read** marks each one viewed.
   Empty: one muted line.
 - **Task references** (`ThreadRefs`, owner 2026-12-12, Claude Projects style; replaces the "Handed out n tasks" card):
-  the threads one Turn of a conversation opened, delegations included, hang under that Turn's reply (the Host places
+  the threads one Turn of a conversation opened hang under that Turn's reply (the Host places
   the `{kind: "threads"}` row after the reply; a thread with no Turn is a group of one). One line each, `pl-5`, hung by
   a hairline `border` elbow (a stem past every line but the last, which ends in a rounded corner): the task's title,
   its status glyph (§27's spinner while working), the status in words while it needs the owner (`status-attention`)
-  or is done (`status-review`), and the todo progress (§27). Another Bot's task leads with that Bot's avatar and
-  "Bot · task". A line opens its task (the target Bot's for a delegation). Statuses change in place.
+  or is done (`status-review`), and the todo progress (§27). A line opens its task. Statuses change in place.
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |

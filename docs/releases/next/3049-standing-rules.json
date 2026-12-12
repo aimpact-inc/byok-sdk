@@ -2,7 +2,7 @@
   {
     "id": "standing-rules",
     "impact": "breaking",
-    "summary": "bot-turn-outcome.v4 adds the propose_rule action ({ action, reason <= 200 }) so a Bot can ask the owner for a standing \"don't ask again\" rule; @byok-sdk/bot-collaboration adds TurnAction propose_rule, Card.confirmedBy (CardConfirmer: owner | rule) and confirmedRuleId, BotOptions.matchStandingRule (MatchStandingRule) and applyStandingRule, which confirms a matching confirmable_action card without asking; @byok-sdk/client exports mcpToolApprovalSummary so a Host can match MCP tool approvals to its rules (ADR-0084). Formats stay at the unreleased 0.53.0 numbers; no migration.",
+    "summary": "bot-turn-outcome.v4 adds the propose_rule action ({ action, reason <= 200 }) so a Bot can ask the owner for a standing \"don't ask again\" rule; @byok-sdk/bot-collaboration adds TurnAction propose_rule, Card.confirmedBy (CardConfirmer: owner | rule) and confirmedRuleId, BotOptions.matchStandingRule (MatchStandingRule) and applyStandingRule, which confirms a matching confirmable_action card without asking; @byok-sdk/client exports mcpToolApprovalSummary so a Host can match MCP tool approvals to its rules (ADR-0084). Formats stay at the unreleased 0.53.0 numbers; no migration. TurnAction also replaces delegate and cancel_delegation with continue_thread (remove-cross-bot-delegate, ADR-0083).",
     "migration": "docs/releases/next/3049-standing-rules.md#standing-rules-and-forward-attribution-3049",
     "items": [
       "export:@byok-sdk/bot-collaboration/host-kit#CardConfirmer",
@@ -18,8 +18,8 @@
   },
   {
     "id": "forward-attribution",
-    "impact": "additive",
-    "summary": "@byok-sdk/bot-collaboration ContextTurn adds optional forwardedFrom (MessageRef), naming the Turn a forwarded request came from, so a Host can attribute and digest cross-Bot forwards.",
+    "impact": "breaking",
+    "summary": "@byok-sdk/bot-collaboration ContextTurn adds optional forwardedFrom (MessageRef), naming the Turn a forwarded request came from, so a Host can attribute and digest cross-Bot forwards. ContextTurn also drops hop (remove-cross-bot-delegate, ADR-0083).",
     "migration": "docs/releases/next/3049-standing-rules.md#standing-rules-and-forward-attribution-3049",
     "items": [
       "export:@byok-sdk/bot-collaboration/host-kit#ContextTurn"

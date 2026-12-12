@@ -12,7 +12,6 @@ import { addTurn, DEVICE_SWITCHING } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, SYNC_OPTIONS, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { HostedDueScheduler } from './due';
 import { HostedCommandEntry, type EntryCaller } from './entry';
-import { HostedReplyChecker } from './replies';
 import { freezeIntent, HostedSubmitter } from './intents';
 import { storedKey } from './layout';
 import { hostedMessageConsumer, type AgentMessageInput } from './messages';
@@ -95,7 +94,7 @@ async function populated(): Promise<{ scope: string; routineId: string }> {
   // retention moves t1.
   await store().seed(scope, state => {
     delete state.questions.q1; delete state.cards.c1;
-    const turn = addTurn(state, { id: 'later', root: 'later', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'Later', hop: 0, authority: 'owner' });
+    const turn = addTurn(state, { id: 'later', root: 'later', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'Later', authority: 'owner' });
     Object.assign(turn, { status: 'succeeded', conclusion: 'succeeded', reported: true });
   });
   expect(await store().retain(scope, { acknowledgedRoots: ['t1'], now: slot, retentionMs: MIN_TOMBSTONE_RETENTION_MS }, { contextTurnLimit: 1, handoff: { recentBytes: 200, earlyBytes: 0, totalBytes: 1024 } }))
@@ -130,32 +129,6 @@ async function exported(scope: string): Promise<SwitchExport> {
 /** The authenticated command entry over the store, for any caller. */
 const entry = () => new HostedCommandEntry<EntryCaller>(store(), { authenticate: async caller => caller, owner: async () => 'owner',
   sync: async (scope, now) => store().sync(scope, { ...SYNC, now }), now: clock });
-/**
- * A scope where the Main Bot delegated to Bot `b` and `b`'s Turn succeeded with no reply, so the delegation's reply check
- * is due: work that is all concluded, with a check the reply checker still runs.
- */
-async function replyPending(): Promise<string> {
-  const scope = `tenant:${randomUUID()}`;
-  await store().seed(scope, state => {
-    seedCollaboration(state);
-    Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
-    withMainThread(state, 'b'); state.team.bots.b = { ...state.team.bots.main!, id: 'b', name: 'B', role: 'Reviewer', mainBot: false, execution: template('device', 'b') };
-  });
-  await store().bindDevice(scope, 'device');
-  const result = await store().commit(scope, { scope, commandId: randomUUID(), command: { kind: 'input', threadId: mainThreadId('main'), key: 'r1', request: 'Ask b',
-    sender: 'owner' } }, clock);
-  const root = result.disposition.outcome === 'accepted' ? result.disposition.value as string : '';
-  await store().sync(scope, SYNC);
-  await claimed(scope, root);
-  expect(await store().finish(scope, root, evidence(root, { delegate: [{ to: 'b', title: 'Check', request: 'Check' }] }), clock)).toBe('succeeded');
-  await store().sync(scope, SYNC);
-  const delegated = hash([taskId(root, 0), 'delegate', 0]);
-  await claimed(scope, delegated);
-  expect(await store().finish(scope, delegated, evidence(delegated), clock)).toBe('succeeded');
-  await store().sync(scope, SYNC);
-  expect(Object.values((await store().read(scope)).delegations)).toEqual([expect.objectContaining({ status: 'reply_pending' })]);
-  return scope;
-}
 /** A Bot scope with only the seed, `t1` settled, bound to H. */
 async function plain(): Promise<string> {
   const scope = `tenant:${randomUUID()}`;
@@ -185,8 +158,6 @@ const entries: Array<[string, (scope: string, digest: string) => Promise<unknown
     lateAfterMs: 60_000, hostJob: { type: 'job', input: {} } } as never, NOW), 'exported'],
   ['retention', scope => store().retain(scope, { acknowledgedRoots: [], now: NOW, retentionMs: MIN_TOMBSTONE_RETENTION_MS }, { contextTurnLimit: 1, handoff: { recentBytes: 200, earlyBytes: 0, totalBytes: 1024 } }), 'exported'],
   ['intent compaction', scope => store().compactIntents(scope, { acknowledgedTurnIds: ['h1'] }), 'exported'],
-  ['a device observation', scope => store().observeDevices(scope, new Map([['device', true]]), clock), 'exported'],
-  ['a reply check', scope => store().settleReplyCheck(scope, 'none', { nextCheckAt: 0 }, { kind: 'none' } as never, clock), 'exported'],
   ['a card claim', scope => store().claimCard(scope, 'c1', outcomeOffer({}), clock), 'exported'],
   ['a card settle', scope => store().settleCard(scope, 'c1', { result: {} }, clock), 'exported'],
   ['a home claim', scope => store().claimHome(scope, 1, clock, 1000, 1000), 'exported'],
@@ -292,7 +263,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H switch export on real Postgres (#
   it('refuses an export while the drain finds open work on the device', async () => {
     const scope = await plain();
     await store().seed(scope, state => {
-      addTurn(state, { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'q1', hop: 0, authority: 'owner' });
+      addTurn(state, { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'q1', authority: 'owner' });
     });
     await store().beginSwitch(scope, 'device', 'L', 1);
     await expect(store().exportScope(scope, [{ deviceId: 'device', expectedRevision: 2 }], clock))
@@ -338,19 +309,10 @@ describe.skipIf(POSTGRES_URL === undefined)('H switch export on real Postgres (#
       expect(await store().dump(scope)).toBe(kept);
     });
 
-    it('refuses the reply checker\'s settle of a due check after its SDK read, and writes nothing', async () => {
-      const scope = await replyPending();
-      const { manifest: { digest } } = await exported(scope), kept = await store().dump(scope), reads: string[] = [];
-      const checker = new HostedReplyChecker(store(), { port: () => ({ agentMessage: async taskId => { reads.push(taskId); return {} as never; } }), now: clock });
-      await expect(checker.check(scope, NOW + 86_400_000)).rejects.toEqual(exportedError(digest));
-      expect(reads).toHaveLength(1);
-      expect(await store().dump(scope)).toBe(kept);
-    });
-
     it('leaves an exported scope out of every scan: due, routine, submit, reconciliation and outbox', async () => {
       const { scope } = await populated();
       await store().seed(scope, state => {
-        const turn = addTurn(state, { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'q1', hop: 0, authority: 'owner' });
+        const turn = addTurn(state, { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'q1', authority: 'owner' });
         Object.assign(turn, { status: 'succeeded', conclusion: 'succeeded', reported: true });
       });
       await exported(scope);
@@ -615,17 +577,6 @@ describe.skipIf(POSTGRES_URL === undefined)('H switch import on real Postgres (#
     await store().abortSwitch(target, 'device', 3);
     expect(await store().compactIntents(target, { acknowledgedTurnIds: ['h1'] })).toMatchObject({ compactedIntents: 1 });
     expect(await query(`SELECT key FROM ${table('intent_execution')} WHERE scope = $1`, [storedKey(target)])).toEqual([{ key: JSON.stringify(routineTurn) }]);
-  });
-
-  it('reads the reply of a delegation chain end from its current task, which an import may put in a later generation', async () => {
-    const scope = await replyPending();
-    const { fromL } = await throughL(scope);
-    const chainEnd = fromL.intents.find(row => row.source === 'bot')!.key;
-    const document = resealed(fromL, content => retried(content.intents.find(row => row.key === chainEnd)!, 1));
-    const target = `tenant:${randomUUID()}`;
-    await store().importScope(target, document, clock);
-    await store().commitImport(target, document.manifest.digest);
-    expect((await store().replyChecks(target, NOW + 86_400_000 * 30)).map(check => check.task?.taskId)).toEqual([taskId(chainEnd, 1)]);
   });
 
   it('carries a pending Host job, which runs once the import is committed', async () => {

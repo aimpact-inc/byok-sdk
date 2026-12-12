@@ -30,7 +30,7 @@ async function scoped(...turns: Omit<Turn, 'ordinal'>[]): Promise<string> {
   return scope;
 }
 const turn = (id: string, fields: Partial<Turn> = {}): Omit<Turn, 'ordinal'> =>
-  ({ id, root: id, botId: 'main', threadId: mainThreadId('main'), source: 'user', request: id, hop: 0, status: 'processing', authority: 'owner', ...fields });
+  ({ id, root: id, botId: 'main', threadId: mainThreadId('main'), source: 'user', request: id, status: 'processing', authority: 'owner', ...fields });
 const freeze = (scope: string, key: string, source: 'user' | 'routine' = 'user') => inSchema(opened!.pool, store().schema, async client => {
   await lockScope(client, storedKey(scope));
   return freezeIntent(client, scope, { key, source, execution: template('device'), waitUntil: Date.now() + 60_000 });

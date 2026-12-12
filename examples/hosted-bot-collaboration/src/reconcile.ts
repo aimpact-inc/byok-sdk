@@ -6,7 +6,7 @@ import { botOutcomePorts, type CollaborationState, IntentOutcomeError, type Outb
   runHostIntentHandler, turnForIntent } from '@byok-sdk/bot-collaboration/host-kit';
 import { isMainThread } from '@byok-sdk/bot-collaboration/rules';
 import { STORE_VERSION } from './ddl';
-import { cancelIntent, deliverCancels, liveIntentKey, submittedIntents } from './intents';
+import { cancelIntent, liveIntentKey, submittedIntents } from './intents';
 import { commitStored } from './retention';
 import { storedKey } from './layout';
 import { hostedRoutineCommands, loadSlice, switchDueVersions, writeSlice } from './routines';
@@ -47,7 +47,7 @@ export interface ReconcilerOptions {
   /**
    * Called once for each scope where this pass committed a conclusion or a first claim (`started`), in the order of its first
    * one, at the end of the pass before it returns (#793 D2f-5). The Host syncs those scopes, so the steps that follow, such as
-   * a delegation verdict, a unit spend or a freeze, run at once. Work that threw or
+   * a freeze or thread report flush, run at once. Work that threw or
    * rolled back reports nothing. A throw from the callback propagates. The probe of `failStuckIntent` (#955) reports its
    * scope the same way, also when the call then refuses.
    */
@@ -302,7 +302,7 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
   const envelope = terminal.envelope;
   if (envelope.task_id !== row.task_id) throw new Error('Terminal identity conflict');
   let conclusion: Conclusion, outbox: OutboxIntent[] = [];
-  const { manage, providerAvailable, ...given } = ports, now = given.now();
+  const { manage, providerAvailable, rootBudget, ...given } = ports, now = given.now();
   const closeCancels: string[] = [];
   // The published values of this commit, so a conflict with a stored projection row is refused below as the outcome's own.
   // Each is a copy taken at the call, as the store stages it, so a later change to the caller's object cannot hide a conflict.
@@ -332,7 +332,7 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
           manage: manage(row.task_id), submitted: id => submitted.has(id),
           onCloseCancel: ids => { closeCancels.push(...ids); },
           ...(providerAvailable ? { providerAvailable } : {}),
-          ...(given.rootBudget ? { rootBudget: given.rootBudget } : {}) }) }, channel, threadLink);
+          ...(rootBudget ? { rootBudget } : {}) }) }, channel, threadLink);
       } catch (cause) {
         throw outcomeFailure(intentKey, cause);
       }
@@ -359,9 +359,6 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
   await client.query('UPDATE intent SET terminal = $3::json, attempt = $4::json, conclusion = $5 WHERE scope = $1 AND key = $2',
     [scopeKey, key, JSON.stringify(terminal), JSON.stringify(attempt), conclusion]);
   for (const id of closeCancels) await cancelIntent(client, scope, liveIntentKey(state.turns, id), now);
-  // The Main Bot cancel that the outcome froze, delivered after this row concluded.
-  // The version switch then sees a target that the delivery concluded (#793 D2f-5).
-  await deliverCancels(client, scope, state, now);
   await switchDueVersions(client, scopeKey, now);
   return { value: conclusion, outbox, now };
 }

@@ -13,7 +13,6 @@ function makeTurn(overrides: Partial<Turn> & Pick<Turn, 'id' | 'root' | 'botId' 
     ordinal: 1,
     source: 'user',
     request: '',
-    hop: 0,
     status: 'succeeded',
     conclusion: 'succeeded',
     ...overrides,

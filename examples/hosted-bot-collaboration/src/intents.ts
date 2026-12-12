@@ -5,7 +5,7 @@ import { agentKey, canonical, fifoHeads, frozenInput, hash, isSealed, promoteOcc
   type Conclusion, type RetryPolicy, type ExecutionTemplate, type FrozenExecutionInput, type FrozenSubmitPort, type Intent, type IntentExecution, type Json } from '@byok-sdk/server/execution-core';
 import { clearFreshReaderSession, type CollaborationState, concludeRoutineTurn, DEVICE_CONCURRENCY, dreamIntentIds, executionStartedAt,
   failureOfTerminal, type IntentConclusions, memoryWarningOfTerminal, retryDeclinedResume, routineOccurrence, type Turn, turnIntentKey, usageOfExecution } from '@byok-sdk/bot-collaboration/host-kit';
-import { admitDeviceSlot, autonomousIntentIds, type DispatchIntent, type ExecutionUsageFact, mainThreadId, type settleDelegations, type SyncFacts, type SyncStep,
+import { admitDeviceSlot, autonomousIntentIds, type DispatchIntent, type ExecutionUsageFact, mainThreadId, type SyncFacts, type SyncStep,
   type TurnFailure, userFirst } from '@byok-sdk/bot-collaboration/rules';
 import { activeBinding, DeviceBindingError, deviceRefusals } from './binding';
 import { STORE_VERSION } from './ddl';
@@ -83,12 +83,6 @@ export async function frozenIntent(client: PoolClient, scope: string, task: stri
   return row && { turnId: JSON.parse(row.key) as string, input: row.input, handler: row.handler };
 }
 
-/** The frozen input of the current task of intent `key`: the K4 `intent(key)` that L reads. */
-export async function currentIntent(client: PoolClient, scope: string, key: string): Promise<{ turnId: string; input: FrozenExecutionInput } | undefined> {
-  const found = await client.query<{ input: FrozenExecutionInput }>('SELECT input FROM intent WHERE scope = $1 AND key = $2', [storedKey(scope), storedKey(key)]);
-  return found.rows[0] && { turnId: key, input: found.rows[0].input };
-}
-
 /**
  * The frozen input of task `task` of an earlier generation of an imported intent (#975 D1): the intent's input with that
  * task id.
@@ -130,22 +124,18 @@ export async function turnIntents(client: PoolClient, scope: string, turns: Turn
   }));
 }
 /**
- * The intent facts of these Turns, read from the intent rows in the caller's transaction, the keys of the started rows, the
- * envelope type and decline code of each row's terminal, execution timing/usage across generations (ADR-041 §6.2), structured
- * failure/memory-warning facts (ADR-057 D9), and the frozen device of each open row whose delivered offer no device has
- * claimed: K8 `intentFacts.offeredTo` (delegation.ts) in H's columns, where the stored SDK attempt is still `offered`.
- * The reconciliation writes that attempt, so this fact lags the SDK by up to its poll interval.
+ * The intent facts of these Turns, read from the intent rows in the caller's transaction: the keys of the started rows, the
+ * envelope type and decline code of each row's terminal, execution timing/usage across generations, and structured
+ * failure/memory-warning facts (ADR-057 D9).
  */
 async function loadIntentFacts(client: PoolClient, scope: string, keys: readonly string[]) {
   const scopeKey = storedKey(scope);
   const found = await client.query<{ key: string; task_id: string; generation: number; conclusion: IntentFact['conclusion'] | null;
     cancel_reason: IntentFact['cancelReason'] | null; started: boolean; preparation_error: string | null;
     attempt: TaskAttempt | null; terminal: DeviceTerminal | null;
-    session_mode: string | null; offered_to: string | null }>(
+    session_mode: string | null }>(
     `SELECT key, task_id, generation, conclusion, cancel_reason, started, preparation_error, attempt, terminal,
-      input->'payload'->'session'->>'mode' AS session_mode,
-      CASE WHEN conclusion IS NULL AND submission = 'delivered' AND NOT started AND attempt->>'status' = 'offered'
-        THEN input->>'deviceId' END AS offered_to
+      input->'payload'->'session'->>'mode' AS session_mode
       FROM intent WHERE scope = $1 AND key = ANY($2::text[])`,
     [scopeKey, keys]);
   const earlierByKey = new Map<string, Array<{ task_id: string; started: boolean; attempt: TaskAttempt; terminal: DeviceTerminal }>>();
@@ -163,7 +153,7 @@ async function loadIntentFacts(client: PoolClient, scope: string, keys: readonly
   const facts = new Map(found.rows.map(row => [row.key, { taskId: row.task_id, ...(row.conclusion ? { conclusion: row.conclusion } : {}),
     ...(row.cancel_reason ? { cancelReason: row.cancel_reason } : {}) } satisfies IntentFact]));
   const startedAt = new Map<string, number>(), usages = new Map<string, ExecutionUsageFact[]>(), failures = new Map<string, TurnFailure>();
-  const memoryWarnings = new Map<string, readonly string[]>(), prepErrors = new Map<string, string>(), earlierStarted = new Set<string>();
+  const memoryWarnings = new Map<string, readonly string[]>(), prepErrors = new Map<string, string>();
   for (const row of found.rows) {
     const claimedAt = executionStartedAt(row.attempt ?? undefined);
     if (claimedAt !== undefined) startedAt.set(row.key, claimedAt);
@@ -175,10 +165,7 @@ async function loadIntentFacts(client: PoolClient, scope: string, keys: readonly
     const rows: ExecutionUsageFact[] = [];
     for (const prev of earlierByKey.get(row.key) ?? []) {
       const usage = usageOfExecution(prev.task_id, prev.started, prev.attempt ?? undefined, prev.terminal?.envelope);
-      if (usage) {
-        earlierStarted.add(row.key);
-        rows.push(usage);
-      }
+      if (usage) rows.push(usage);
     }
     const current = usageOfExecution(row.task_id, row.started, row.attempt ?? undefined, row.terminal?.envelope);
     if (current) rows.push(current);
@@ -187,9 +174,7 @@ async function loadIntentFacts(client: PoolClient, scope: string, keys: readonly
   return { facts, started: new Set(found.rows.filter(row => row.started).map(row => row.key)),
     startedAt, usages, failures, memoryWarnings, prepErrors,
     terminals: new Map(found.rows.flatMap(row => row.terminal === null ? [] : [[row.key, row.terminal.envelope] as const])),
-    sessionModes: new Map(found.rows.flatMap(row => row.session_mode === null ? [] : [[row.key, row.session_mode] as const])),
-    offered: new Map(found.rows.flatMap(row => row.offered_to === null ? [] : [[row.key, row.offered_to] as const])),
-    earlierStarted };
+    sessionModes: new Map(found.rows.flatMap(row => row.session_mode === null ? [] : [[row.key, row.session_mode] as const])) };
 }
 /**
  * Turn ids among `turnIds` whose K4 intent has been submitted or has attempt evidence (`tries > 0`).
@@ -276,46 +261,6 @@ export async function intentConclusions(client: PoolClient, scope: string): Prom
   const rows = await client.query<{ key: string; conclusion: Conclusion | null }>('SELECT key, conclusion FROM intent WHERE scope = $1', [storedKey(scope)]);
   return { intents: Object.fromEntries(rows.rows.map(row => [hash(idOf(row.key)), row.conclusion === null ? {} : { conclusion: row.conclusion }])) };
 }
-
-/**
- * K8 `deliverCancels` (host.ts): the K4 cancel of the frozen target of each committed delegation cancel fact, then
- * `delivered`. L marks a fact delivered whatever K4 finds, and so does H. The caller holds the scope lock and writes
- * `state` in the same transaction. Returns true when it delivered a fact.
- */
-export async function deliverCancels(client: PoolClient, scope: string, state: CollaborationState, now: number): Promise<boolean> {
-  let delivered = false;
-  for (const d of Object.values(state.delegations)) {
-    if (!d.cancel || d.cancel.delivered) continue;
-    await cancelIntent(client, scope, liveIntentKey(state.turns, d.cancel.targetTurnId), now);
-    d.cancel.delivered = true;
-    delivered = true;
-  }
-  return delivered;
-}
-
-/**
- * The K4 facts that K8 `settleDelegations` (#793 D2f-5) and `observeDevices` (#793 S11) read, from the intent rows of these
- * Turns: a Turn started when any generation of its intent did, the current
- * row or an earlier one that an import moved (`intent_execution`, #975). A generation started when the reconciliation saw a
- * claim (`started`) or it has a terminal that is not a decline. The caller holds the scope lock.
- */
-export async function settleFacts(client: PoolClient, scope: string, turns: Turns, turnIds: readonly string[]): Promise<SettleFacts> {
-  const keys = storedTurnKeys(turns, turnIds), key = (id: string) => keys.get(id) ?? storedKey(id);
-  const { facts, started, terminals, offered, earlierStarted } = await loadIntentFacts(client, scope, [...keys.values()]);
-  return {
-    intent: id => facts.get(key(id)),
-    started: id => {
-      const stored = key(id), terminal = terminals.get(stored);
-      return started.has(stored) || terminal !== undefined && terminal.type !== 'task.decline' || earlierStarted.has(stored);
-    },
-    declineCode: id => {
-      const terminal = terminals.get(key(id));
-      return terminal?.type === 'task.decline' ? terminal.payload.code : undefined;
-    },
-    offeredTo: id => offered.get(key(id)),
-  };
-}
-type SettleFacts = Parameters<typeof settleDelegations>[1];
 
 /**
  * Writes the intent side of one sync step (K8 commit.ts). A routine step and a routine Turn's `ended`

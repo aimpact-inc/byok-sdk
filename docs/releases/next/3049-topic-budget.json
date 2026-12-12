@@ -2,7 +2,7 @@
   {
     "id": "topic-budget",
     "impact": "breaking",
-    "summary": "@byok-sdk/bot-collaboration root budgets are token-only: RootBudgetPolicy and Budget count spentTokens, BotCollaboration.setRootLimit(root, policy|null) sets a per-root override (rootBudgetOverride, effectiveRootBudget), ExecutionUsageFact carries token usage, and an exhausted root refuses new work with ThreadErrorCode budget_exhausted. The desktop Host uses it for owner-set per-topic budgets (ADR-0085). Formats stay at the unreleased 0.53.0 numbers; no migration.",
+    "summary": "@byok-sdk/bot-collaboration root budgets add a token cap: RootBudgetPolicy.maxTokens and Budget.spentTokens, next to the existing duration and cost caps, BotCollaboration.setRootLimit(root, policy|null) sets a per-root override (rootBudgetOverride, effectiveRootBudget), ExecutionUsageFact carries token usage, and an exhausted root refuses new work with ThreadErrorCode budget_exhausted. The desktop Host uses it for owner-set per-topic budgets (ADR-0085). Formats stay at the unreleased 0.53.0 numbers; no migration.",
     "migration": "docs/releases/next/3049-topic-budget.md#per-topic-token-budgets-3049",
     "items": [
       "export:@byok-sdk/bot-collaboration/rules#ExecutionUsageFact",

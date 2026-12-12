@@ -12,7 +12,7 @@ Tracks [#3049](https://github.com/aimpact-inc/byok-sdk/issues/3049) (item 9).
 
 ## Context
 
-Desktop BBS topics (ADR-0080) coordinate work across one or more Bots by dispatching each owner post or Bot-to-Bot `@call` into a Bot's `main` thread as a K8 Turn root, which then fans out to child executor threads (`open_thread`, `message_thread`, `forward_to_thread`) and self-continuations (`delegate`) under that same root. Owners need a per-topic spend limit that warns at 80% and stops work at 100% until raised or cleared.
+Desktop BBS topics (ADR-0080) coordinate work across one or more Bots by dispatching each owner post or Bot-to-Bot `@call` into a Bot's `main` thread as a K8 Turn root, which then fans out to child executor threads (`open_thread`, `message_thread`, `forward_to_thread`) and self-continuations (`continue_thread`, [ADR-0083](ADR-0083-remove-cross-bot-delegate.md)) under that same root. Owners need a per-topic spend limit that warns at 80% and stops work at 100% until raised or cleared.
 
 ## Decision
 
@@ -33,8 +33,8 @@ K8 remains the single execution budget authority — the desktop Host does not a
 - `RootBudgetPolicy` gains `maxTokens?: number` (`>= 0`).
 - `Budget` gains `spentTokens: number` and an optional persisted `policy?: RootBudgetPolicy` override merged over the Host-wide default `RootBudgetPolicy` via `effectiveRootBudget`.
 - `BotCollaboration.setRootLimit(root, policy | null)` updates or clears an existing root's override in the ledger (skipped for retired roots) and triggers `process()`. `BotCollaboration.input` and `BotCollaboration.forward` accept an optional `rootBudget?: RootBudgetPolicy` on their `target` so new roots start with their cap in place before their first `process()`. `BotCollaboration.setRootBudget(policy)` stays the Host-wide default.
-- `commitBotOutcomeInHost` settles the finished execution's duration and token usage into `state.budgets[root]` (idempotently via `settled[taskId]`) before `applyTurnOutcome` runs, so a Turn that crosses `maxTokens` immediately refuses its own `open_thread`, `message_thread`, `forward_to_thread`, and `delegate` actions with `budget_exhausted`.
-- Exhausted roots also block queued non-`bot_reply` Turns (`blocked` with `budget_exhausted`, keeping accepted delegation replies runnable per Invariant I8) and pause mailbox report flushes for that root until the override is raised or cleared.
+- `commitBotOutcomeInHost` settles the finished execution's duration and token usage into `state.budgets[root]` (idempotently via `settled[taskId]`) before `applyTurnOutcome` runs, so a Turn that crosses `maxTokens` immediately refuses its own `open_thread`, `message_thread`, `forward_to_thread`, and `continue_thread` actions with `budget_exhausted`.
+- Exhausted roots also block queued Turns (`blocked` with `budget_exhausted`) and pause mailbox report flushes for that root until the override is raised or cleared.
 - `BotCollaboration.rootBudgetSpent(root)` reads live `state.budgets[root]` or the archived K4 retention `'budgets'` row so long-lived topics keep full spend history after root retention.
 
 ### 3. Desktop Host topic budget projection and delivery hold

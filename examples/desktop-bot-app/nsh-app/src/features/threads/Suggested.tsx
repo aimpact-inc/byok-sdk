@@ -1,7 +1,7 @@
 import { formatListTime, t } from "../../i18n.ts";
 import { Text, View } from "nsh";
 import { bridgeErrorText } from "../../statusCopy.ts";
-import { botAutonomy, botName, reloadBotAutonomy, selectedBotAutonomy } from "../../store.ts";
+import { botAutonomy, reloadBotAutonomy, selectedBotAutonomy } from "../../store.ts";
 import type { SuggestionView } from "../../../../src/host/autonomy/view.ts";
 import { scheduleText } from "./schedule.ts";
 import { Button, Card, ItemSeparator } from "../../ui/index.ts";
@@ -58,15 +58,11 @@ export function SuggestedGroup() {
   );
 }
 
-const nameOf = (id: string) => botName(id) ?? id;
-
 /** One suggestion in words, from the frozen action's fields. */
 export function suggestionText(row: SuggestionView): string {
   switch (row.action) {
     case "create_routine":
       return t("autonomy.createRoutine", { prompt: row.prompt.split("\n")[0]!, schedule: scheduleText(row.schedule) });
-    case "delegate":
-      return t("autonomy.delegate", { bot: nameOf(row.to), title: row.title });
     case "open_thread":
       return t("autonomy.openThread", { title: row.title });
   }

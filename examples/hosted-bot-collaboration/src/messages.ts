@@ -47,7 +47,7 @@ export async function decideMessage(client: PoolClient, scope: string, state: Co
   if (reply) return { value: { outcome: 'accepted' }, outbox: [] };
   const turn = turnForIntent(state.turns, frozen.turnId);
   if (frozen.handler === null && turn && turnIntentKey(turn) !== frozen.turnId) return refuse('stale_generation');
-  const head = revisionOf(state), { manage: _manage, ...base } = ports;
+  const head = revisionOf(state), { manage: _manage, providerAvailable: _providerAvailable, rootBudget: _rootBudget, ...base } = ports;
   // A Host intent's message goes to the Host's message handler of the same name (#1362). Without one, K8 refuses it with
   // `binding_mismatch`, unless its execution has message egress: L refuses to open with such an open intent, and H has no
   // startup check over every scope, so the consume fails closed here and writes nothing.

@@ -61,7 +61,6 @@ export function threadFacts(ledger: LedgerState, threadId: string, viewer: strin
     cards: threadCards.filter(card => card.state === 'pending').map(card => card.id),
     cardFacts: threadCards.map(cardFact),
     actions: threadCards.filter(card => cardCallDue(card) || cardRunning(card)).map(card => card.id),
-    delegations: Object.values(state.delegations).filter(d => !d.verdict && inThread(d.fromTurnId)).map(d => d.id),
     ...(batch ? { batch: { id: batch.id, sealAt: batch.sealAt } } : {}),
     ...(running ? { running: running.id } : {}),
     ahead,

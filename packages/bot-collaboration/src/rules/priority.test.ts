@@ -6,7 +6,7 @@ const row = (id: string, sequence: number, rest: Partial<QueuedIntent> = {}): Qu
 const dispatch = (id: string, main: boolean, deviceId = 'device', occupies = false): DispatchIntent =>
   ({ id, agent: 'agent-a', sequence: 1, phase: 'queued', attempts: 0, main, deviceId, occupies });
 
-it('puts a user intent ahead of the queued, never-submitted routine and bot_request intents of its Agent FIFO', () => {
+it('puts a user intent ahead of the queued, never-submitted routine intents of its Agent FIFO', () => {
   const inflight = row('inflight', 1, { phase: 'inflight', attempts: 1 });
   const routine = row('routine', 2), request = row('request', 3), user = row('user', 4), other = row('other', 5, { agent: 'agent-b' });
   const rows = [inflight, routine, request, user, other];

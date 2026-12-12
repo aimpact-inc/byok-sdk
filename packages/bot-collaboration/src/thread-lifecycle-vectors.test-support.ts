@@ -5,11 +5,11 @@ import { admitUserInput as admitRuleInput, COALESCE_DEFAULTS, sealAtBoundary, se
 import { addTurn, newBudget, type Turn } from './rules/turn.js';
 import { addMainThread, addThread, BOT_ACTIVE_THREADS_MAX, mainThreadId, routineThreadId, THREAD_AUTO_CLOSE_MS, THREAD_MESSAGE_LIMIT,
   THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, ThreadError, threadStatus, type Thread, type ThreadFacts, type ThreadStatus } from './rules/threads.js';
-import { applyBotForward, applyMessageThread, applyOpenThread, autoCloseDue, autoCloseIdleThreads, closeThread, completeThreadCleanup,
+import { applyBotForward, applyContinueThread, applyMessageThread, applyOpenThread, autoCloseDue, autoCloseIdleThreads, closeThread, completeThreadCleanup,
   openOwnerThread, readyThreadCleanups, renameThread, settleThreadCleanups, type CloseFacts, type ThreadActionState } from './rules/thread-actions.js';
-import { applyDelegate, DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, HOP_LIMIT, releaseRootBudget, reserveRootBudget, resolveDelegation,
+import { DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, releaseRootBudget, reserveRootBudget,
   ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, rootBudgetPolicy, rootBudgetSpent, settleRootBudget, THREAD_CONTINUATION_LIMIT,
-  type DelegationState, type RootBudgetPolicy } from './rules/delegation.js';
+  type RootBudgetPolicy } from './rules/budget.js';
 import { consumeRootReports, flushThreadReports, latestThreadReport, mailboxDue, pendingThreadReports, recordThreadTurnReport,
   THREAD_REPORT_DEBOUNCE_MS, THREAD_REPORT_SUMMARY_MAX_LENGTH, type MailboxTurnState } from './rules/mailbox.js';
 import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './rules/outcome.js';
@@ -45,7 +45,7 @@ function makeState(...extraBots: string[]): FullRuleState {
   const state: FullRuleState = {
     team: { bots, notes: [], homeOperations: [] },
     threads: {}, threadViews: {}, reactions: {},
-    turns: {}, budgets: {}, delegations: {}, batches: {}, replies: {},
+    turns: {}, budgets: {}, replies: {},
     schemas: {}, questions: {}, cards: {}, rejected: [], audit: [], sequence: 0,
   };
   for (const id of Object.keys(bots)) addMainThread(state, id, 0);
@@ -53,14 +53,14 @@ function makeState(...extraBots: string[]): FullRuleState {
 }
 
 const emptyFacts = (fields: Partial<ThreadFacts> = {}): ThreadFacts => ({
-  turns: [], questions: [], cards: [], actions: [], delegations: [], ahead: [], ...fields,
+  turns: [], questions: [], cards: [], actions: [], ahead: [], ...fields,
 });
 
 const noIntents: CloseFacts = { intent: () => undefined, submitted: () => false };
 
 /**
- * ADR-057 D3/D5/D6/D7/D9 and ADR-041 §6.2 golden vectors: status reasons & side facts, lifecycle & 7-day auto-close,
- * per-root mailbox debounce/merge/consume, budget refusals per code, duration/cost budget & hop limit, and per-thread busy.
+ * ADR-057 D3/D5/D6/D7/D9 and ADR-0083 golden vectors: status reasons & side facts, lifecycle & 7-day auto-close,
+ * per-root mailbox debounce/merge/consume, budget refusals per code, duration/cost budget, and per-thread busy.
  */
 export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, name = 'pure rules'): void {
   describe(`thread lifecycle & mailbox contract: ${name}`, () => {
@@ -197,7 +197,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
       it('writes both endSeq and endedAt on every terminal path', () => {
         // 1. syncTurn intent concluded (failed + failure + memoryWarning)
         const s1 = makeState();
-        const t1 = addTurn(s1, { id: 't1', root: 't1', source: 'user', request: 'hi', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
+        const t1 = addTurn(s1, { id: 't1', root: 't1', source: 'user', request: 'hi', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
         const syncOpts: SyncOptions<never> = { now: 1_000, models: ['default'], limits: LIMITS, historyMode: false, routines: [] };
         const f1: SyncFacts = {
           intent: () => ({ taskId: 'task-1', conclusion: 'failed' }),
@@ -210,13 +210,13 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(t1).toMatchObject({ endSeq: 1, endedAt: 1_000, failure: { class: 'quota', scope: 'account' }, memoryWarning: ['MEMORY.md'] });
 
         // 2. syncTurn retired intent
-        const t2 = addTurn(s1, { id: 't2', root: 't2', source: 'user', request: 'hi', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
+        const t2 = addTurn(s1, { id: 't2', root: 't2', source: 'user', request: 'hi', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
         syncTurn(s1, t2, { intent: () => undefined, executionStarted: () => false, retired: () => 'result_retired' }, { ...syncOpts, now: 2_000 }, () => {});
         expect(t2).toMatchObject({ conclusion: 'failed', endSeq: 2, endedAt: 2_000 });
 
         // 3. syncTurn archived/suspended Bot
         const s3 = makeState();
-        const t3 = addTurn(s3, { id: 't3', root: 't3', source: 'user', request: 'hi', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
+        const t3 = addTurn(s3, { id: 't3', root: 't3', source: 'user', request: 'hi', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
         (s3.team.bots.main as { archived: boolean }).archived = true;
         syncTurn(s3, t3, { intent: () => undefined, executionStarted: () => false, retired: () => undefined }, { ...syncOpts, now: 3_000 }, () => {});
         expect(t3).toMatchObject({ conclusion: 'cancelled', cancelReason: 'cancelled', endSeq: 1, endedAt: 3_000 });
@@ -224,14 +224,14 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         // 4. syncTurn sealed routine failure
         const s4 = makeState();
         const rThread = addThread(s4, { id: routineThreadId('main', 'r1'), botId: 'main', title: 'R', origin: 'routine', createdAt: 0 }).id;
-        const t4 = addTurn(s4, { id: 't4', root: 't4', source: 'routine', request: '', botId: 'main', threadId: rThread, hop: 0, authority: 'bot',
+        const t4 = addTurn(s4, { id: 't4', root: 't4', source: 'routine', request: '', botId: 'main', threadId: rThread, authority: 'bot',
           sealedRoutine: { routineId: 'r1', definitionVersion: 1 } });
         syncTurn(s4, t4, { intent: () => undefined, executionStarted: () => false, retired: () => undefined }, { ...syncOpts, now: 4_000 }, () => {});
         expect(t4).toMatchObject({ conclusion: 'failed', endSeq: 1, endedAt: 4_000 });
 
         // 5. cancelTurn without K4 intent
         const s5 = makeState();
-        const t5 = addTurn(s5, { id: 't5', root: 't5', source: 'user', request: 'hi', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
+        const t5 = addTurn(s5, { id: 't5', root: 't5', source: 'user', request: 'hi', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
         commitCommand(s5, { scope: 's', commandId: 'c5', command: { kind: 'cancel_turn', turnId: 't5' } },
           { scope: 's', recordCallbacks: false, archived: () => undefined, admitted: () => {} },
           { now: () => 5_000, publish: () => {}, intents: { intent: () => undefined } });
@@ -240,18 +240,9 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         // 6. closeThread queued Turn without intent
         const s6 = makeState();
         const th6 = openOwnerThread(s6, 'main', { requestId: 'th6', title: 'T6' }, 0);
-        const t6 = addTurn(s6, { id: 't6', root: 't6', source: 'user', request: 'hi', botId: 'main', threadId: th6, hop: 0, authority: 'owner' });
+        const t6 = addTurn(s6, { id: 't6', root: 't6', source: 'user', request: 'hi', botId: 'main', threadId: th6, authority: 'owner' });
         closeThread(s6, th6, 6_000, noIntents, () => {}, false);
         expect(t6).toMatchObject({ conclusion: 'cancelled', cancelReason: 'cancelled', endSeq: 1, endedAt: 6_000 });
-
-        // 7. delivery-only bot_reply Turn when root budget exhausted
-        const s7 = makeState('peer');
-        const origin = addTurn(s7, { id: 'o7', root: 'o7', source: 'user', request: 'ask', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
-        s7.budgets.o7!.spentDurationMs = DEFAULT_ROOT_MAX_DURATION_MS;
-        applyDelegate(s7, origin, 'task-7', { delegate: [{ to: 'peer', title: 'P', request: 'work' }] }, 7_000, () => {}, (_a, w) => w(), AUTO, DEFAULT_ROOT_BUDGET);
-        const deliveryReply = s7.turns[hash(['bot_reply', 'task-7'])]!;
-        expect(deliveryReply).toMatchObject({ status: 'delivered', conclusion: 'delivered', endSeq: 1, endedAt: 7_000 });
-
       });
     });
 
@@ -260,12 +251,12 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(BOT_ACTIVE_THREADS_MAX).toBe(16);
         expect(THREAD_OVERVIEW_MAX).toBe(BOT_ACTIVE_THREADS_MAX);
         const state = makeState();
-        const mainTurn = addTurn(state, { id: 'm1', root: 'm1', source: 'user', request: 'plan', botId: 'main', threadId: mainThreadId('main'), hop: 0, authority: 'owner' });
+        const mainTurn = addTurn(state, { id: 'm1', root: 'm1', source: 'user', request: 'plan', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
 
         // Idle, ready_for_review, and closed threads do NOT count toward BOT_ACTIVE_THREADS_MAX.
         const idleT = openOwnerThread(state, 'main', { requestId: 'idle', title: 'Idle' }, 0);
         const reviewT = openOwnerThread(state, 'main', { requestId: 'rev', title: 'Review' }, 0);
-        const revTurn = addTurn(state, { id: 'rt', root: 'rt', source: 'user', request: 'done', botId: 'main', threadId: reviewT, hop: 0, authority: 'owner' });
+        const revTurn = addTurn(state, { id: 'rt', root: 'rt', source: 'user', request: 'done', botId: 'main', threadId: reviewT, authority: 'owner' });
         revTurn.status = 'succeeded'; revTurn.conclusion = 'succeeded'; revTurn.endSeq = ++state.sequence; revTurn.endedAt = 10;
         const closedT = openOwnerThread(state, 'main', { requestId: 'closed', title: 'Closed' }, 0);
         closeThread(state, closedT, 10, noIntents, () => {}, false);
@@ -274,7 +265,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         // 15 active threads (queued Turns -> waiting).
         for (let i = 0; i < 15; i++) {
           const tid = openOwnerThread(state, 'main', { requestId: `act-${i}`, title: `Active ${i}` }, i);
-          addTurn(state, { id: `at-${i}`, root: `at-${i}`, source: 'user', request: 'work', botId: 'main', threadId: tid, hop: 0, authority: 'owner' });
+          addTurn(state, { id: `at-${i}`, root: `at-${i}`, source: 'user', request: 'work', botId: 'main', threadId: tid, authority: 'owner' });
         }
 
         const refused: Array<[string, string]> = [];
@@ -293,13 +284,12 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(state.budgets.m1!.thread).toBe(1);
       });
 
-      it('auto-closes idle owner/bot/delegation threads at 7 days, never main/routine/watch or non-idle/empty threads', () => {
+      it('auto-closes idle owner/bot threads at 7 days, never main/routine/watch or non-idle/empty threads', () => {
         expect(THREAD_AUTO_CLOSE_MS).toBe(7 * 24 * 60 * 60 * 1000);
         const state = makeState('peer');
         const mainId = mainThreadId('main');
         const ownerT = openOwnerThread(state, 'main', { requestId: 'o', title: 'Owner' }, 0);
         const botT = addThread(state, { id: 'bot-t', botId: 'main', title: 'Bot', origin: 'bot', createdAt: 0 }).id;
-        const delT = addThread(state, { id: 'del-t', botId: 'main', title: 'Del', origin: 'delegation', createdAt: 0 }).id;
         const routineT = addThread(state, { id: routineThreadId('main', 'r1'), botId: 'main', title: 'Routine', origin: 'routine', createdAt: 0 }).id;
         const watchT = addThread(state, { id: watchThreadId('main', 'w1'), botId: 'main', title: 'Watch', origin: 'watch', createdAt: 0 }).id;
         const unviewedT = openOwnerThread(state, 'main', { requestId: 'unv', title: 'Unviewed' }, 0);
@@ -308,7 +298,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         const cancelledT = openOwnerThread(state, 'main', { requestId: 'can', title: 'Cancelled' }, 0);
 
         const endTurn = (id: string, threadId: string, endedAt: number, opts: Partial<Turn> = {}) => {
-          const turn = addTurn(state, { id, root: id, source: 'user', request: 'hi', botId: 'main', threadId, hop: 0, authority: 'owner' });
+          const turn = addTurn(state, { id, root: id, source: 'user', request: 'hi', botId: 'main', threadId, authority: 'owner' });
           turn.status = opts.status ?? 'succeeded';
           turn.conclusion = opts.conclusion ?? 'succeeded';
           if (opts.cancelReason) turn.cancelReason = opts.cancelReason;
@@ -317,7 +307,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         };
 
         const T0 = 1_000_000;
-        for (const [id, tid] of [['tm', mainId], ['to', ownerT], ['tb', botT], ['td', delT], ['tr', routineT], ['tw', watchT]] as const) {
+        for (const [id, tid] of [['tm', mainId], ['to', ownerT], ['tb', botT], ['tr', routineT], ['tw', watchT]] as const) {
           endTurn(id, tid, T0);
           state.threadViews[tid] = { owner: state.sequence };
         }
@@ -329,29 +319,29 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         // Owner-cancelled -> idle with endedAt = T0 (DOES auto-close at 7 days).
         endTurn('tcan', cancelledT, T0, { status: 'failed', conclusion: 'cancelled', cancelReason: 'cancelled' });
 
-        // collaborationDue schedules exact 7-day mark for the 4 eligible idle threads.
-        expect(autoCloseDue(state)).toEqual([T0 + THREAD_AUTO_CLOSE_MS, T0 + THREAD_AUTO_CLOSE_MS, T0 + THREAD_AUTO_CLOSE_MS, T0 + THREAD_AUTO_CLOSE_MS]);
+        // collaborationDue schedules exact 7-day mark for the 3 eligible idle threads.
+        expect(autoCloseDue(state)).toEqual([T0 + THREAD_AUTO_CLOSE_MS, T0 + THREAD_AUTO_CLOSE_MS, T0 + THREAD_AUTO_CLOSE_MS]);
         expect(collaborationDue(state)).toContain(T0 + THREAD_AUTO_CLOSE_MS);
 
         // 1 ms before 7 days: nothing closes.
         expect(autoCloseIdleThreads(state, noIntents, T0 + THREAD_AUTO_CLOSE_MS - 1, () => {}).closed).toEqual([]);
 
-        // At exact 7 days: owner, bot, delegation, and owner-cancelled idle threads close; main, routine, watch, unviewed, failed, empty stay open.
+        // At exact 7 days: owner, bot, and owner-cancelled idle threads close; main, routine, watch, unviewed, failed, empty stay open.
         const published: string[] = [];
         const result = autoCloseIdleThreads(state, noIntents, T0 + THREAD_AUTO_CLOSE_MS, id => { published.push(id); });
-        expect(result.closed.sort()).toEqual([botT, cancelledT, delT, ownerT].sort());
+        expect(result.closed.sort()).toEqual([botT, cancelledT, ownerT].sort());
         for (const tid of [mainId, routineT, watchT, unviewedT, failedT, emptyT]) {
           expect(state.threads[tid]!.state, tid).toBe('open');
         }
-        expect(readyThreadCleanups(state).map(c => c.threadId).sort()).toEqual([botT, cancelledT, delT, ownerT].sort());
-        expect(published.filter(id => id.startsWith('thread-cleanup:'))).toHaveLength(4);
+        expect(readyThreadCleanups(state).map(c => c.threadId).sort()).toEqual([botT, cancelledT, ownerT].sort());
+        expect(published.filter(id => id.startsWith('thread-cleanup:'))).toHaveLength(3);
       });
 
       it('D7 close disposition: running Turn finishes first, then emits ready cleanup intent and clears session', () => {
         const state = makeState();
         const tid = openOwnerThread(state, 'main', { requestId: 'run', title: 'Work' }, 0);
         state.threads[tid]!.session = { provider: 'default', runtimeId: 'claude', profileRevision: '1', sessionRef: 'sess-1' };
-        const runningTurn = addTurn(state, { id: 'rt1', root: 'rt1', source: 'user', request: 'run', botId: 'main', threadId: tid, hop: 0, authority: 'owner' });
+        const runningTurn = addTurn(state, { id: 'rt1', root: 'rt1', source: 'user', request: 'run', botId: 'main', threadId: tid, authority: 'owner' });
         const published: string[] = [];
         const closeFacts: CloseFacts = {
           intent: id => (id === 'rt1' ? { taskId: 'task-rt1' } : undefined),
@@ -415,7 +405,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         const hasIntent = () => false;
 
         // status_note alone (idle thread) NEVER creates a report.
-        const idleTurn = addTurn(state, { id: 'idle-1', root: 'rootA', source: 'thread_open', request: 'check', botId: 'main', threadId: tIdle, hop: 0, authority: 'owner' });
+        const idleTurn = addTurn(state, { id: 'idle-1', root: 'rootA', source: 'thread_open', request: 'check', botId: 'main', threadId: tIdle, authority: 'owner' });
         idleTurn.status = 'succeeded'; idleTurn.conclusion = 'succeeded'; idleTurn.endSeq = ++state.sequence; idleTurn.endedAt = 1_000;
         idleTurn.outcome = { status_note: 'Checking periodically' };
         const idleStatus = threadStatus(state.threads[tIdle]!, emptyFacts({ turns: [{ id: 'idle-1', status: 'succeeded', conclusion: 'succeeded', endSeq: idleTurn.endSeq, statusNote: 'Checking periodically' }], lastViewedSeq: idleTurn.endSeq }));
@@ -424,16 +414,16 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(pendingThreadReports(state)).toEqual([]);
 
         // Turn 1 in t1 finishes ready_for_review with > 300 code points summary (emoji safe!).
-        const turn1 = addTurn(state, { id: 'e1', root: 'rootA', source: 'thread_open', request: 'work 1', botId: 'main', threadId: t1, hop: 1, authority: 'owner' });
+        const turn1 = addTurn(state, { id: 'e1', root: 'rootA', source: 'thread_open', request: 'work 1', botId: 'main', threadId: t1, authority: 'owner' });
         turn1.status = 'succeeded'; turn1.conclusion = 'succeeded'; turn1.endSeq = ++state.sequence; turn1.endedAt = 1_000;
         const longSummary = '🚀'.repeat(350);
         const r1 = recordThreadTurnReport(state, turn1, { threadId: t1, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'e1', seq: turn1.endSeq } }, longSummary, 1_000, hasIntent)!;
         expect([...r1.summary]).toHaveLength(THREAD_REPORT_SUMMARY_MAX_LENGTH);
-        expect(r1).toMatchObject({ threadId: t1, status: 'ready_for_review', turnId: 'e1', root: 'rootA', authority: 'owner', hop: 1 });
+        expect(r1).toMatchObject({ threadId: t1, status: 'ready_for_review', turnId: 'e1', root: 'rootA', authority: 'owner' });
         expect(mailboxDue(state)).toEqual([1_000 + THREAD_REPORT_DEBOUNCE_MS]);
 
-        // Turn 2 in t2 (same rootA, lower authority 'bot', higher hop 3, memory_warning side fact) arrives inside 3 s window.
-        const turn2 = addTurn(state, { id: 'e2', root: 'rootA', source: 'thread_open', request: 'work 2', botId: 'main', threadId: t2, hop: 3, authority: 'bot' });
+        // Turn 2 in t2 (same rootA, lower authority 'bot', memory_warning side fact) arrives inside 3 s window.
+        const turn2 = addTurn(state, { id: 'e2', root: 'rootA', source: 'thread_open', request: 'work 2', botId: 'main', threadId: t2, authority: 'bot' });
         turn2.status = 'succeeded'; turn2.conclusion = 'succeeded'; turn2.endSeq = ++state.sequence; turn2.endedAt = 2_000;
         const r2 = recordThreadTurnReport(state, turn2, {
           threadId: t2, status: 'idle', memoryWarning: { turnId: 'e2', paths: ['MEMORY.md'] },
@@ -442,25 +432,24 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
 
         // Before 3 s debounce: nothing materializes.
         expect(flushThreadReports(state, hasIntent, 3_999)).toEqual([]);
-        // At 1_000 + 3_000 = 4_000: ONE thread_report Turn merges both rootA reports with lowest authority ('bot') and max hop (3)!
+        // At 1_000 + 3_000 = 4_000: ONE thread_report Turn merges both rootA reports with lowest authority ('bot').
         const created = flushThreadReports(state, hasIntent, 4_000);
         expect(created).toHaveLength(1);
         const reportTurn = state.turns[created[0]!]!;
         expect(reportTurn).toMatchObject({
-          source: 'thread_report', root: 'rootA', botId: 'main', threadId: mainThreadId('main'), authority: 'bot', hop: 3,
+          source: 'thread_report', root: 'rootA', botId: 'main', threadId: mainThreadId('main'), authority: 'bot',
         });
         expect(reportTurn.request).toContain('Task 1');
         expect(reportTurn.request).toContain('Task 2');
         expect(reportTurn.request).toContain('MEMORY.md');
 
         // A third same-root report arriving while reportTurn is still undispatched merges directly into reportTurn (no second Turn).
-        const turn3 = addTurn(state, { id: 'e3', root: 'rootA', source: 'thread_message', request: 'more', botId: 'main', threadId: t1, hop: 4, authority: 'owner' });
+        const turn3 = addTurn(state, { id: 'e3', root: 'rootA', source: 'thread_message', request: 'more', botId: 'main', threadId: t1, authority: 'owner' });
         turn3.status = 'failed'; turn3.conclusion = 'failed'; turn3.endSeq = ++state.sequence; turn3.endedAt = 4_500;
         const r3 = recordThreadTurnReport(state, turn3, {
           threadId: t1, status: 'needs_you', reason: { kind: 'failed', turnId: 'e3', conclusion: 'failed' },
         }, 'Crashed on retry', 4_500, hasIntent)!;
         expect(r3.consumedBy).toBe(reportTurn.id);
-        expect(reportTurn.hop).toBe(4);
         expect(reportTurn.authority).toBe('bot');
         expect(reportTurn.request).toContain('Crashed on retry');
         expect(Object.values(state.turns).filter(t => t.source === 'thread_report')).toHaveLength(1);
@@ -471,28 +460,29 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         const mainId = mainThreadId('main');
         const tA = openOwnerThread(state, 'main', { requestId: 'tA', title: 'Thread A' }, 0);
         const tB = openOwnerThread(state, 'main', { requestId: 'tB', title: 'Thread B' }, 0);
+        const tC = openOwnerThread(state, 'main', { requestId: 'tC', title: 'Thread C' }, 0);
         const dispatched = new Set<string>();
         const hasIntent = (id: string) => dispatched.has(id);
         const budgetPolicy: RootBudgetPolicy = { maxDurationMs: 10_000 };
 
-        // Root A is at BOTH its open_thread limit (4) AND its cross-Bot rootBudget duration limit (10 s).
+        // Root A is at BOTH its open_thread limit (4) AND its rootBudget duration limit (10 s).
         state.budgets.rootA = { ...newBudget(), thread: THREAD_OPEN_LIMIT, spentDurationMs: 10_000 };
         state.budgets.rootB = newBudget();
 
         // Report from root A lands at t = 1000.
-        const turnA = addTurn(state, { id: 'exec-A', root: 'rootA', source: 'thread_open', request: 'work A', botId: 'main', threadId: tA, hop: 0, authority: 'owner' });
+        const turnA = addTurn(state, { id: 'exec-A', root: 'rootA', source: 'thread_open', request: 'work A', botId: 'main', threadId: tA, authority: 'owner' });
         turnA.status = 'succeeded'; turnA.conclusion = 'succeeded'; turnA.endSeq = ++state.sequence; turnA.endedAt = 1_000;
         const repA = recordThreadTurnReport(state, turnA, { threadId: tA, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'exec-A', seq: turnA.endSeq } },
           'Summary from root A', 1_000, hasIntent)!;
 
         // Report from root B lands at t = 2000 (inside the same 3 s window!).
-        const turnB = addTurn(state, { id: 'exec-B', root: 'rootB', source: 'thread_open', request: 'work B', botId: 'main', threadId: tB, hop: 0, authority: 'owner' });
+        const turnB = addTurn(state, { id: 'exec-B', root: 'rootB', source: 'thread_open', request: 'work B', botId: 'main', threadId: tB, authority: 'owner' });
         turnB.status = 'succeeded'; turnB.conclusion = 'succeeded'; turnB.endSeq = ++state.sequence; turnB.endedAt = 2_000;
         const repB = recordThreadTurnReport(state, turnB, { threadId: tB, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'exec-B', seq: turnB.endSeq } },
           'Summary from root B', 2_000, hasIntent)!;
 
         // Owner input C arrives on `main` at t = 2500 with its own root C.
-        const turnC = addTurn(state, { id: 'rootC', root: 'rootC', source: 'user', request: 'New owner request C', botId: 'main', threadId: mainId, hop: 0, authority: 'owner' });
+        const turnC = addTurn(state, { id: 'rootC', root: 'rootC', source: 'user', request: 'New owner request C', botId: 'main', threadId: mainId, authority: 'owner' });
         // C consumes ONLY its own root's pending reports (none!); A and B stay unconsumed!
         expect(consumeRootReports(state, turnC, hasIntent, 2_500)).toEqual([]);
         expect([repA.consumedBy, repB.consumedBy]).toEqual([undefined, undefined]);
@@ -509,16 +499,18 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
           providerAvailable: ALLOW_DEFAULT, rootBudget: budgetPolicy,
         });
 
-        // C proposes an open_thread and a cross-Bot delegate -> charged ONLY to rootC -> SUCCEEDS!
+        // C proposes an open_thread on main and continue_thread on its executor thread -> charged ONLY to rootC -> SUCCEEDS!
         state.schemas[turnC.id] = outcomeSchema('main', state, turnC, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
         applyTurnOutcome(state, turnC.id, 'task-C', {
           open_thread: [{ localId: 'new_thread_1', title: 'C Work', request: 'Run C', provider: 'default', reason: 'owner C' }],
-          delegate: [{ to: 'peer', title: 'C Peer', request: 'Help C' }],
         }, outcomePorts(2_600));
+        const execC = addTurn(state, { id: 'exec-C', root: 'rootC', source: 'thread_open', request: 'work C', botId: 'main', threadId: tC, authority: 'owner' });
+        state.schemas[execC.id] = outcomeSchema('main', state, execC, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
+        applyTurnOutcome(state, execC.id, 'task-execC', { continue_thread: { request: 'Step 2 C' } }, outcomePorts(2_600));
         dispatched.add(turnC.id);
         turnC.status = 'succeeded'; turnC.conclusion = 'succeeded'; turnC.endSeq = ++state.sequence; turnC.endedAt = 2_600;
         expect(state.budgets.rootC!.thread).toBe(1);
-        expect(state.delegations[hash(['task-C', 'delegate', 0])]!.verdict).toBeUndefined();
+        expect(state.turns[hash(['task-execC', 'continue_thread'])]).toMatchObject({ source: 'continuation', root: 'rootC', threadId: tC });
 
         // Reports A and B STILL get their own separate thread_report Turns after their respective 3 s windows!
         const createdAt4000 = flushThreadReports(state, hasIntent, 4_000);
@@ -534,25 +526,26 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(reportTurnB).toMatchObject({ source: 'thread_report', root: 'rootB' });
         expect(repB.consumedBy).toBe(reportTurnB.id);
 
-        // A's follow-up under rootA is REFUSED with thread_budget_exhausted and budget_exhausted!
+        // A's follow-up under rootA is REFUSED with thread_budget_exhausted (main) and budget_exhausted (executor continue_thread)!
         state.schemas[reportTurnA.id] = outcomeSchema('main', state, reportTurnA, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
         applyTurnOutcome(state, reportTurnA.id, 'task-repA', {
           open_thread: [{ localId: 'new_thread_1', title: 'A Follow-up', request: 'More A', provider: 'default', reason: 'over' }],
-          delegate: [{ to: 'peer', title: 'A Peer', request: 'More peer A' }],
         }, outcomePorts(4_100));
+        state.schemas[turnA.id] = outcomeSchema('main', state, turnA, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
+        applyTurnOutcome(state, turnA.id, 'task-execA-over', { continue_thread: { request: 'More A' } }, outcomePorts(4_100));
         expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-repA', action: 'open_thread', reason: 'thread_budget_exhausted' }));
-        expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-repA', action: 'delegate', reason: 'budget_exhausted' }));
-        expect(state.delegations[hash(['task-repA', 'delegate', 0])]).toMatchObject({ verdict: 'refused', reason: 'budget_exhausted' });
+        expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-execA-over', action: 'continue_thread', reason: 'budget_exhausted' }));
 
         // B's follow-up under rootB SUCCEEDS unaffected!
         state.schemas[reportTurnB.id] = outcomeSchema('main', state, reportTurnB, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
         applyTurnOutcome(state, reportTurnB.id, 'task-repB', {
           open_thread: [{ localId: 'new_thread_1', title: 'B Follow-up', request: 'More B', provider: 'default', reason: 'ok' }],
-          delegate: [{ to: 'peer', title: 'B Peer', request: 'More peer B' }],
         }, outcomePorts(5_100));
+        state.schemas[turnB.id] = outcomeSchema('main', state, turnB, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
+        applyTurnOutcome(state, turnB.id, 'task-execB-ok', { continue_thread: { request: 'More B' } }, outcomePorts(5_100));
         expect(state.budgets.rootB!.thread).toBe(1);
-        expect(state.delegations[hash(['task-repB', 'delegate', 0])]!.verdict).toBeUndefined();
-        expect(state.rejected.filter(r => r.taskId === 'task-repB')).toEqual([]);
+        expect(state.turns[hash(['task-execB-ok', 'continue_thread'])]).toMatchObject({ source: 'continuation', root: 'rootB', threadId: tB });
+        expect(state.rejected.filter(r => r.taskId === 'task-repB' || r.taskId === 'task-execB-ok')).toEqual([]);
       });
 
       it('owner input Turn consumes pending reports of its own root only and exposes them in ContextPack', () => {
@@ -562,15 +555,15 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         const tB = openOwnerThread(state, 'main', { requestId: 'b', title: 'B' }, 0);
         const hasIntent = () => false;
 
-        const turnA = addTurn(state, { id: 'ea', root: 'rootA', source: 'thread_open', request: 'a', botId: 'main', threadId: tA, hop: 0, authority: 'owner' });
+        const turnA = addTurn(state, { id: 'ea', root: 'rootA', source: 'thread_open', request: 'a', botId: 'main', threadId: tA, authority: 'owner' });
         turnA.status = 'succeeded'; turnA.conclusion = 'succeeded'; turnA.endSeq = ++state.sequence; turnA.endedAt = 100;
         const repA = recordThreadTurnReport(state, turnA, { threadId: tA, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'ea', seq: turnA.endSeq } }, 'A done', 100, hasIntent)!;
 
-        const turnB = addTurn(state, { id: 'eb', root: 'rootB', source: 'thread_open', request: 'b', botId: 'main', threadId: tB, hop: 0, authority: 'owner' });
+        const turnB = addTurn(state, { id: 'eb', root: 'rootB', source: 'thread_open', request: 'b', botId: 'main', threadId: tB, authority: 'owner' });
         turnB.status = 'succeeded'; turnB.conclusion = 'succeeded'; turnB.endSeq = ++state.sequence; turnB.endedAt = 150;
         const repB = recordThreadTurnReport(state, turnB, { threadId: tB, status: 'ready_for_review', reason: { kind: 'reply', turnId: 'eb', seq: turnB.endSeq } }, 'B done', 150, hasIntent)!;
 
-        const ownerA = addTurn(state, { id: 'uA', root: 'rootA', source: 'user', request: 'Check A', botId: 'main', threadId: mainId, hop: 0, authority: 'owner' });
+        const ownerA = addTurn(state, { id: 'uA', root: 'rootA', source: 'user', request: 'Check A', botId: 'main', threadId: mainId, authority: 'owner' });
         const consumed = consumeRootReports(state, ownerA, hasIntent, 200);
         expect(consumed.map(r => r.id)).toEqual([repA.id]);
         expect(repA.consumedBy).toBe('uA');
@@ -583,13 +576,13 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
       });
     });
 
-    describe('ADR-057 D5 & ADR-041 §6.2: budgets, refusals per code, duration/cost caps, and hop limit', () => {
+    describe('ADR-057 D5, ADR-0083 & ADR-0085: budgets, refusals per code, and duration/cost/token caps', () => {
       it('enforces THREAD_MESSAGE_LIMIT = 8 from last index, thread_message_budget_exhausted consumed by same thread next Turn', () => {
         expect(THREAD_MESSAGE_LIMIT).toBe(8);
         const state = makeState();
         const mainId = mainThreadId('main');
         const targets = Array.from({ length: 4 }, (_, i) => openOwnerThread(state, 'main', { requestId: `t-${i}`, title: `Target ${i}` }, i)) as [string, string, string, string];
-        const m1 = addTurn(state, { id: 'm1', root: 'm1', source: 'user', request: 'send', botId: 'main', threadId: mainId, hop: 0, authority: 'owner' });
+        const m1 = addTurn(state, { id: 'm1', root: 'm1', source: 'user', request: 'send', botId: 'main', threadId: mainId, authority: 'owner' });
         state.budgets.m1!.threadMessage = 6;
 
         // 4 items proposed with 2 remaining: index 0,1 accepted; index 2,3 refused with thread_message_budget_exhausted.
@@ -613,15 +606,15 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         ]);
 
         // Consumed by the next Turn of `main`, NOT by `targets[0]`.
-        const targetTurn = addTurn(state, { id: 'tt', root: 'tt', source: 'user', request: 'x', botId: 'main', threadId: targets[0], hop: 0, authority: 'owner' });
+        const targetTurn = addTurn(state, { id: 'tt', root: 'tt', source: 'user', request: 'x', botId: 'main', threadId: targets[0], authority: 'owner' });
         expect(botTurnInstruction(state, targetTurn, LIMITS).context.rejectedActions).toEqual([]);
-        const nextMain = addTurn(state, { id: 'm2', root: 'm2', source: 'user', request: 'next', botId: 'main', threadId: mainId, hop: 0, authority: 'owner' });
+        const nextMain = addTurn(state, { id: 'm2', root: 'm2', source: 'user', request: 'next', botId: 'main', threadId: mainId, authority: 'owner' });
         const syncOpts: SyncOptions<never> = { now: 200, models: ['default'], limits: LIMITS, historyMode: false, routines: [] };
         syncTurn(state, nextMain, { intent: () => undefined, executionStarted: () => false, retired: () => undefined }, syncOpts, () => {});
         expect(state.rejected.every(r => r.consumedBy === 'm2')).toBe(true);
       });
 
-      it('enforces self-continuation <= 4 per thread and <= 16 per root, and forward_to_thread spends no open_thread budget', () => {
+      it('enforces continue_thread <= 4 per thread and <= 16 per root, and forward_to_thread spends no open_thread budget', () => {
         expect(THREAD_CONTINUATION_LIMIT).toBe(4);
         expect(ROOT_CONTINUATION_LIMIT).toBe(16);
         const state = makeState();
@@ -631,29 +624,29 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
 
         // 4 threads x 4 continuations = 16 root continuations all accepted; 5th on thread 0 refused.
         for (let t = 0; t < 4; t++) {
-          let cur = addTurn(state, { id: `start-${t}`, root, source: 'thread_open', request: 'go', botId: 'main', threadId: threads[t]!, hop: 0, authority: 'owner' });
+          let cur = addTurn(state, { id: `start-${t}`, root, source: 'thread_open', request: 'go', botId: 'main', threadId: threads[t]!, authority: 'owner' });
           for (let step = 0; step < 4; step++) {
             const taskId = `task-${t}-${step}`;
-            applyDelegate(state, cur, taskId, { delegate: [{ to: 'main', title: 'Cont', request: `s${step}` }] }, 10, () => {}, (_a, w) => w(), AUTO);
-            cur = state.turns[hash([taskId, 'delegate', 0])]!;
+            applyContinueThread(state, cur, taskId, { continue_thread: { request: `s${step}` } }, 10, (_a, w) => w());
+            cur = state.turns[hash([taskId, 'continue_thread'])]!;
           }
           // 5th continuation on the same thread refuses with per-thread limit 4.
           const errors: string[] = [];
-          applyDelegate(state, cur, `task-${t}-over`, { delegate: [{ to: 'main', title: 'Cont', request: 'over' }] }, 10, () => {},
-            (_a, w) => { try { w(); } catch (e) { errors.push((e as Error).message); } }, AUTO);
+          applyContinueThread(state, cur, `task-${t}-over`, { continue_thread: { request: 'over' } }, 10,
+            (_a, w) => { try { w(); } catch (e) { errors.push((e as Error).message); } });
           expect(errors).toEqual(['Continuation budget is 4']);
         }
         expect(state.budgets[root]!.continuation).toBe(16);
 
         // 5th thread under the SAME root tries its 1st continuation -> hits root cap 16!
-        const fifth = addTurn(state, { id: 'start-4', root, source: 'thread_open', request: 'go', botId: 'main', threadId: threads[4]!, hop: 0, authority: 'owner' });
+        const fifth = addTurn(state, { id: 'start-4', root, source: 'thread_open', request: 'go', botId: 'main', threadId: threads[4]!, authority: 'owner' });
         const rootErrors: string[] = [];
-        applyDelegate(state, fifth, 'task-4-0', { delegate: [{ to: 'main', title: 'Cont', request: 'over root' }] }, 10, () => {},
-          (_a, w) => { try { w(); } catch (e) { rootErrors.push((e as Error).message); } }, AUTO);
+        applyContinueThread(state, fifth, 'task-4-0', { continue_thread: { request: 'over root' } }, 10,
+          (_a, w) => { try { w(); } catch (e) { rootErrors.push((e as Error).message); } });
         expect(rootErrors).toEqual(['Root continuation budget is 16']);
 
         // forward_to_thread capped only by per-outcome limit (4) and spends 0 open_thread budget.
-        const ownerMain = addTurn(state, { id: 'om', root: 'om', source: 'user', request: 'forward me', botId: 'main', threadId: mainId, hop: 0, authority: 'owner' });
+        const ownerMain = addTurn(state, { id: 'om', root: 'om', source: 'user', request: 'forward me', botId: 'main', threadId: mainId, authority: 'owner' });
         const fwdErrors: string[] = [];
         applyBotForward(state, ownerMain, {
           forward_to_thread: threads.map(tid => ({ messageRef: 'om', threadId: tid })),
@@ -663,17 +656,22 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(state.budgets.om!.thread).toBe(0);
       });
 
-      it('ADR-041 §6.2: default 2 h duration cap with unlimited cost, adjustable caps, reserve/settle/release, and hop limit 4', () => {
+      it('ADR-0083 / ADR-0085: default 2 h duration cap with no cost or token cap, adjustable caps, reserve/settle/release, and continue_thread refusal', () => {
         expect(DEFAULT_ROOT_MAX_DURATION_MS).toBe(2 * 60 * 60 * 1000);
         expect(rootBudgetPolicy()).toEqual({ maxDurationMs: 7_200_000 });
-        expect(rootBudgetPolicy({ maxDurationMs: 60_000, maxCost: 1.5 })).toEqual({ maxDurationMs: 60_000, maxCost: 1.5 });
-        expect(HOP_LIMIT).toBe(4);
+        expect(rootBudgetPolicy({ maxDurationMs: 60_000, maxCost: 1.5, maxTokens: 1_000 })).toEqual({ maxDurationMs: 60_000, maxCost: 1.5, maxTokens: 1_000 });
 
-        const state = makeState('peer');
-        const mainId = mainThreadId('main');
-        const origin = addTurn(state, { id: 'r1', root: 'r1', source: 'user', request: 'work', botId: 'main', threadId: mainId, hop: 0, authority: 'owner' });
+        const state = makeState();
+        const work = openOwnerThread(state, 'main', { requestId: 'budget-work', title: 'Budget' }, 0);
+        const execTurn = addTurn(state, { id: 'r1', root: 'r1', source: 'user', request: 'work', botId: 'main', threadId: work, authority: 'owner' });
+        const refusals = (rootBudget: RootBudgetPolicy, taskId: string): string[] => {
+          const codes: string[] = [];
+          applyContinueThread(state, execTurn, taskId, { continue_thread: { request: 'run' } }, 10_000,
+            (_a, w) => { try { w(); } catch (e) { codes.push(e instanceof ThreadError ? e.code : (e as Error).message); } }, rootBudget);
+          return codes;
+        };
 
-        // Reserve counts live elapsed duration; release drops unstarted run; settle records final duration/cost once.
+        // Reserve counts live elapsed duration; release drops unstarted run; settle records final duration/cost/tokens once.
         reserveRootBudget(state, 'r1', 'exec-unstarted', 1_000);
         expect(rootBudgetSpent(state, 'r1', 5_000).durationMs).toBe(4_000);
         releaseRootBudget(state, 'r1', 'exec-unstarted');
@@ -682,30 +680,20 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         reserveRootBudget(state, 'r1', 'exec-1', 1_000, 0.5);
         expect(rootBudgetExhausted(state, 'r1', { maxDurationMs: 5_000 }, 6_000)).toBe(true);
         expect(rootBudgetExhausted(state, 'r1', { maxCost: 0.5 }, 2_000)).toBe(true);
-        settleRootBudget(state, 'r1', 'exec-1', { durationMs: 3_000, cost: 0.4 });
-        settleRootBudget(state, 'r1', 'exec-1', { durationMs: 99_000, cost: 99 }); // idempotent
-        expect(rootBudgetSpent(state, 'r1', 10_000)).toEqual({ durationMs: 3_000, cost: 0.4, tokens: 0, settledDurationMs: 3_000, settledCost: 0.4, settledTokens: 0 });
+        settleRootBudget(state, 'r1', 'exec-1', { durationMs: 3_000, cost: 0.4, tokens: 500 });
+        settleRootBudget(state, 'r1', 'exec-1', { durationMs: 99_000, cost: 99, tokens: 99_000 }); // idempotent
+        expect(rootBudgetSpent(state, 'r1', 10_000)).toEqual({ durationMs: 3_000, cost: 0.4, tokens: 500, settledDurationMs: 3_000, settledCost: 0.4, settledTokens: 500 });
         expect(rootBudgetExhausted(state, 'r1', DEFAULT_ROOT_BUDGET, 10_000)).toBe(false);
 
-        // Cost cap triggers budget_exhausted even when duration is far under 2 h.
-        applyDelegate(state, origin, 'task-cost', { delegate: [{ to: 'peer', title: 'Costly', request: 'run' }] }, 10_000, () => {}, (_a, w) => w(), AUTO, { maxDurationMs: DEFAULT_ROOT_MAX_DURATION_MS, maxCost: 0.4 });
-        expect(state.delegations[hash(['task-cost', 'delegate', 0])]).toMatchObject({ verdict: 'refused', reason: 'budget_exhausted' });
-        expect(state.turns[hash(['bot_reply', 'task-cost'])]).toMatchObject({ status: 'delivered', conclusion: 'delivered' });
+        // Each axis refuses continue_thread with budget_exhausted while the others are far under their caps.
+        expect(refusals({ maxDurationMs: DEFAULT_ROOT_MAX_DURATION_MS, maxCost: 0.4 }, 'task-cost')).toEqual(['budget_exhausted']);
+        expect(refusals({ maxDurationMs: DEFAULT_ROOT_MAX_DURATION_MS, maxTokens: 500 }, 'task-tokens')).toEqual(['budget_exhausted']);
+        expect(state.budgets.r1!.continuation).toBe(0);
 
-        // Hop limit 4 still enforced even when budget is completely fresh.
-        const deep = addTurn(state, { id: 'deep', root: 'deep', source: 'thread_report', request: 'report', botId: 'main', threadId: mainId, hop: 4, authority: 'bot' });
-        applyDelegate(state, deep, 'task-hop', { delegate: [{ to: 'peer', title: 'Hop 5', request: 'loop' }] }, 10_000, () => {}, (_a, w) => w(), AUTO, DEFAULT_ROOT_BUDGET);
-        expect(state.delegations[hash(['task-hop', 'delegate', 0])]).toMatchObject({ verdict: 'refused', reason: 'hop_limit' });
-        // Under fresh budget, hop_limit refusal report IS runnable (not delivery-only).
-        expect(state.turns[hash(['bot_reply', 'task-hop'])]).toMatchObject({ status: 'queued', refusalReport: true });
-
-        // In-flight accepted delegation still delivers runnable reply Turn even if rootBudget exhausts before it finishes.
-        const inFlight = addTurn(state, { id: 'r2', root: 'r2', source: 'user', request: 'go', botId: 'main', threadId: mainId, hop: 0, authority: 'owner' });
-        applyDelegate(state, inFlight, 'task-ok', { delegate: [{ to: 'peer', title: 'OK', request: 'work' }] }, 10_000, () => {}, (_a, w) => w(), AUTO, { maxDurationMs: 5_000 });
-        const d = state.delegations[hash(['task-ok', 'delegate', 0])]!;
-        settleRootBudget(state, 'r2', 'exec-long', { durationMs: 10_000 });
-        resolveDelegation(state as DelegationState, d, 'answered', 20_000, () => {}, undefined, 'peer-task', { maxDurationMs: 5_000 });
-        expect(state.turns[d.replyTurnId!]).toMatchObject({ source: 'bot_reply', status: 'queued' });
+        // A per-root override (ADR-0085) merges over the Host default: raising the token cap lets the continuation through.
+        state.budgets.r1!.policy = { maxTokens: 501 };
+        expect(refusals({ maxDurationMs: DEFAULT_ROOT_MAX_DURATION_MS, maxTokens: 500 }, 'task-raised')).toEqual([]);
+        expect(state.turns[hash(['task-raised', 'continue_thread'])]).toMatchObject({ root: 'r1', source: 'continuation', threadId: work });
       });
     });
 
@@ -724,13 +712,13 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         };
 
         // Start a running Turn on `execId`; `main` is STILL idle!
-        const execRunning = addTurn(state, { id: 'exec-0', root: 'exec-0', source: 'user', request: 'long job', botId: 'main', threadId: execId, hop: 0, authority: 'owner' });
+        const execRunning = addTurn(state, { id: 'exec-0', root: 'exec-0', source: 'user', request: 'long job', botId: 'main', threadId: execId, authority: 'owner' });
         const mainAdm = admitRuleInput(state, { id: 'm-1', key: 'm-1', botId: 'main', threadId: mainId, request: 'quick chat', sender: 'owner', authority: 'owner' },
           { bot: factsOf('main', mainId) }, POLICY, 1_000);
         // Seals immediately as `idle` because `main` itself has no active Turn!
         expect(mainAdm.sealed).toHaveLength(1);
         expect(state.inputBatches!['m-1']!.sealReason).toBe('idle');
-        const mainRunning = addTurn(state, { id: 'm-1', root: 'm-1', source: 'user', request: 'quick chat', botId: 'main', threadId: mainId, hop: 0, authority: 'owner' });
+        const mainRunning = addTurn(state, { id: 'm-1', root: 'm-1', source: 'user', request: 'quick chat', botId: 'main', threadId: mainId, authority: 'owner' });
 
         // Now BOTH `main` and `execId` are busy: each gets its own independent open InputBatch.
         admitRuleInput(state, { id: 'm-2', key: 'm-2', botId: 'main', threadId: mainId, request: 'm2', sender: 'owner', authority: 'owner' },

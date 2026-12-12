@@ -66,7 +66,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H input coalescing on real Postgres
     const subject = await hosted(coalescePolicy({}, 32_768)), batch = hash(['user', mainThreadId('main'), 'k1']);
     await subject.change(state => {
       Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
-      state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', hop: 0, status: 'queued', authority: 'owner' };
+      state.turns.q1 = { id: 'q1', root: 'q1', botId: 'main', threadId: mainThreadId('main'), ordinal: ++state.threads[mainThreadId('main')]!.lastTurnOrdinal, source: 'user', request: 'First', status: 'queued', authority: 'owner' };
       withMainThread(state, 'helper'); state.team.bots.helper = { ...structuredClone(state.team.bots.main!), id: 'helper', name: 'Helper', mainBot: false,
         execution: template('device', 'helper') };
     });
@@ -75,7 +75,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H input coalescing on real Postgres
     await subject.concludeIntent('q1', 'succeeded');
     // Round 1 ends q1 and freezes h1, so a round 2 runs. Only a seal at the start of round 2 sees the Bot idle.
     await subject.change(state => {
-      state.turns.h1 = { id: 'h1', root: 'h1', botId: 'helper', threadId: mainThreadId('helper'), ordinal: ++state.threads[mainThreadId('helper')]!.lastTurnOrdinal, source: 'user', request: 'Help', hop: 0, status: 'queued', authority: 'owner' };
+      state.turns.h1 = { id: 'h1', root: 'h1', botId: 'helper', threadId: mainThreadId('helper'), ordinal: ++state.threads[mainThreadId('helper')]!.lastTurnOrdinal, source: 'user', request: 'Help', status: 'queued', authority: 'owner' };
     });
     await subject.sync(VECTOR_NOW);
     const state = await subject.state();

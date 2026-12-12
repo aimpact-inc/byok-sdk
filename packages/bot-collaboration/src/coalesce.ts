@@ -43,7 +43,7 @@ export function admitUserInput(state: CollaborationState, input: rules.InputFiel
   addBatchTurns(state, admission.sealed);
   if (admission.turn) {
     const { id, request, botId, threadId, authority, images } = fields;
-    addTurn(state, { id, root: id, source: 'user', request, botId, threadId, hop: 0, authority, ...(images === undefined ? {} : { images }) });
+    addTurn(state, { id, root: id, source: 'user', request, botId, threadId, authority, ...(images === undefined ? {} : { images }) });
   }
   return admission.id;
 }
