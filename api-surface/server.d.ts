@@ -1169,7 +1169,7 @@ export declare class SteerRejectedError extends Error {
 }
 // ==== @byok-sdk/server dist/types.d.ts ====
 import type { CapabilityFlag, HarnessInfo } from '@byok-sdk/protocol';
-import type { AgentContentReadPayload, AgentHomeProjectionPayload, AgentHomeProjectionReadback, AgentEventOrUnknown, AgentEgressPolicy, AgentEgressReliablePayload, AgentMessageEgressRequirement, AgentMessageServerContext, AgentMessagePublishPlainPayload, AgentRef, BlobRef, ClaimedExecutor, ExecutionTarget, InputImageBlobRef, RuntimeCapabilities, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskDeclineCodeReading, TaskFailureReading, TaskState, ToolsetId, SkillId, TerminalProjectionSelection, TerminalAgentHomeMemoryChange, AgentHomeAccess, AgentMemorySelection } from '@byok-sdk/protocol';
+import type { AgentContentReadPayload, AgentHomeProjectionPayload, AgentHomeProjectionReadback, AgentEventOrUnknown, AgentEgressPolicy, AgentEgressReliablePayload, AgentMessageEgressRequirement, AgentMessageServerContext, AgentMessagePublishPlainPayload, AgentRef, BlobRef, BYOK_CAPABILITIES_PATH, ClaimedExecutor, ExecutionTarget, InputImageBlobRef, RuntimeCapabilities, SteerRefusalReasonReading, TaskApprovalResolvedPayload, TaskArtifactPayload, TaskDeclineCodeReading, TaskFailureReading, TaskState, ToolsetId, SkillId, TerminalProjectionSelection, TerminalAgentHomeMemoryChange, AgentHomeAccess, AgentMemorySelection } from '@byok-sdk/protocol';
 import type { InboundRefusalReason, MaintenanceReport, RetentionPolicy, TaskAbandonCause, TenantId, TokenSigner } from '@byok-sdk/cloud';
 import type { WakeConsumer } from './wakes/types.js';
 import type { RateLimiterOptions } from './rate-limiter.js';
@@ -1199,6 +1199,10 @@ export interface CreateByokServerOptions {
     maxBlobSizeBytes?: number;
     tokenSigner?: TokenSigner;
     rateLimit?: RateLimiterOptions;
+    readonly publicRouteLimiter?: (route: import('@byok-sdk/cloud').LimitedPublicRoute | {
+        readonly method: 'GET';
+        readonly path: typeof BYOK_CAPABILITIES_PATH;
+    }, request: Request) => boolean | Promise<boolean>;
     healthzRoute?: boolean;
     agentMessage?: {
         consume(input: {
