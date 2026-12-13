@@ -108,6 +108,8 @@ The local merge of `0641cb7aa` and `1e2c9392e` produced the same Git tree
 (`e95a4eefc7b07dd1be0f5361576d2720b0e6888c`) as that merge of #3173.
 From `9a3268d13` to `4cade385b`, #3153 and #3176 changed 138 desktop paths,
 17 mobile paths and five CI scripts. Neither `packages/` nor `docs/releases/next/` changed in that range.
+The later AiphaBee [`022fb50c`](https://github.com/Ancienttwo/aiphabee/tree/022fb50cce29c0dd191c8172739411bd5e690cee/desktop)
+and `bbcb968df` share the same `desktop/` tree (`c5f9e99d7`).
 
 **What to keep for cutover.** Use the NSH Design template from the release tag. Retain the
 [product's brand checks](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/aiphabee/UI.md#select-list-width)
@@ -133,7 +135,9 @@ in disposable copies. AiphaBee's checkout, registry pins and SDK release artifac
    manifest changes. All 674 paths were present, 35 differed, three under `src/host/` (test
    imports) and zero under `scripts/package/`. The drop from the earlier trial's 36 to 35
    includes the loss of `nsh-app/src/ui/select.tsx`. Its product requirement survives.
-4. Run `bun run typecheck` and `bun run test aiphabee --maxWorkers 2` in the staged desktop.
+4. Run `bun run typecheck` and `bun run test aiphabee --maxWorkers 2` in each desktop.
+   A separate 0.52.0 control at `bbcb968df` passed both typechecks and 65/65 product tests.
+   The staged product includes an additional finance case. Compare the same 66 cases below.
    The earlier port left 12 type errors in `aiphabee/remote-bridge.test.ts` and passed 63/66
    product tests. The three cases added by AiphaBee #2636 used the old widget write signature,
    report payload and block identifier. Adapting just that test file passed both TypeScript
