@@ -7,11 +7,8 @@ import {
   MCP_HTTP_MAX_BODY_BYTES,
   type McpHttpServer,
 } from '../mcp-server/http.js';
-import {
-  McpServerToolError,
-  type McpServerToolDefinition,
-  type McpServerToolHandler,
-} from '../mcp-server/index.js';
+import { McpServerToolError } from '../mcp-server/index.js';
+import type { McpServerToolDefinition, McpServerToolHandler } from '../mcp-server/types.js';
 import type { McpHttpServerConfig, McpRemoteClient, McpToolsetConnection } from '../types.js';
 import { McpStdioClient, type McpServerSpec } from './client.js';
 import type { McpLoopbackFrontBinding, McpLoopbackFrontLease } from './loopback-fronts.js';

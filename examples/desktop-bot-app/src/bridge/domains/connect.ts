@@ -13,11 +13,11 @@ import {
 } from '../../host/connect/remote-onboarding-guidance.ts';
 import type { ConnectChange, ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView,
   McpCallLogParams, McpTestResult, MobileRemoteActivePairingView, MobileRemotePairedPhoneView, MobileRemoteView,
-  ProductAccountView } from '../../host/connect/types.ts';
+  ProductAccountView } from '../../host/connect/view-types.ts';
 
 export { MOBILE_REMOTE_PROVIDERS, REMOTE_SIGN_IN_ORIGINS };
 export type {
-  ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView,
+  ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView, McpTestResult,
   MobileRemoteActivePairingView, MobileRemoteAgentStatus, MobileRemotePairedPhoneView, MobileRemoteProvider,
   MobileRemoteSetupView, MobileRemoteSignInView, MobileRemoteView, ProductAccountView,
   RemoteOnboardingErrorCode, RemoteOnboardingStepId, RemoteOnboardingStepStatus, RemoteOnboardingStepView,

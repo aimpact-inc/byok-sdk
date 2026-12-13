@@ -3,10 +3,35 @@
   "id": "io.byok-sdk.mobile-remote-app",
   "version": "0.1.0",
   "build": 1,
-  "capabilities": {},
+  "schemes": [
+    "byok-remote"
+  ],
+  "capabilities": {
+    "network": {
+      "http": [
+        {
+          "host": "*",
+          "schemes": [
+            "https",
+            "wss"
+          ]
+        }
+      ]
+    }
+  },
+  "resolve": {
+    "alias": {
+      "@byok-sdk/core/direct-channel": "../../packages/core/src/direct-channel/index.ts",
+      "@byok-sdk/example-desktop-bot-app/phone-contract": "../desktop-bot-app/src/host/connect/phone-contract.ts"
+    }
+  },
   "dependencies": {
     "byok-keychain": {
       "path": "ext/byok-keychain"
+    },
+    "nsh-design": {
+      "github": "aimpact-inc/nsh-design",
+      "rev": "d764f8d2da8cbe19d0d55c240b17502075b8c0c2"
     }
   }
 }

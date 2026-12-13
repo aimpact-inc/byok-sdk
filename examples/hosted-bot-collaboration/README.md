@@ -902,8 +902,8 @@ message consumer tests (`messages.test.ts`, `retention.test.ts`) build `hostedMe
 
 ## Shared extension operations (#3167)
 
-`TopologyHSaasHost` (`src/capability-extension.ts`) registers the same operation that a Personal Host loads. The desktop
-template owns the declaration and its validator ([`extensions/preview.ts`](../desktop-bot-app/extensions/preview.ts)), and
+`TopologyHSaasHost` (`src/capability-extension.ts`) registers the same operation that a Personal Host loads. The shared
+`@byok-sdk/protocol/extension-preview` entry owns the declaration and its validator, and
 this Host adds only its own requirements: a tenant connection, device capabilities and harness capabilities. The operation
 key is `<extensionId>/<id>`. An MCP operation runs in the device toolset that carries its extension id.
 

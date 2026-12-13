@@ -34,7 +34,7 @@ import {
 } from '@byok-sdk/cloud';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { waitForReady } from '../../basic/goal-btw.test-support';
-import { inspectOperation, type Operation } from '../../desktop-bot-app/extensions/preview';
+import { inspectOperation, type Operation } from '@byok-sdk/protocol/extension-preview';
 import { renewals } from '../../desktop-bot-app/extensions/starter';
 import { TopologyHRefusalError, TopologyHSaasHost, operationKey, type TopologyHCapability } from './capability-extension';
 

@@ -235,6 +235,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/protocol` | Wire schemas and codecs; codegen negative control | `@cfworker/json-schema`, `zod` | allowed | 187244 B |
 | `@byok-sdk/protocol/agent-memory` | Agent memory Host contract; schema-free | — | forbidden | 1560 B |
 | `@byok-sdk/protocol/constants` | Schema-free protocol values | — | forbidden | 11118 B |
+| `@byok-sdk/protocol/extension-preview` | Host-neutral capability declaration and dry-run preview; schema-free | — | forbidden | 4499 B |
 | `@byok-sdk/protocol/package.json` | Package metadata | — | forbidden | 2086 B |
 | `@byok-sdk/protocol/report-layout` | Report layout layer (dynamic_report.v1): spec, limits, validator, patches, retry, envelope | `zod` | allowed | 22293 B |
 | `@byok-sdk/protocol/report-layout/testing` | Test-only golden fixtures for dynamic_report.v1 (report-layout); never imported by runtime code | — | forbidden | 14787 B |

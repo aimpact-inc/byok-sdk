@@ -720,6 +720,37 @@ test('ADR-059 D12: protocol admits only the exact watch entry', t => {
   }
 });
 
+test('#3166: protocol extension-preview, client @types/node, and hosted protocol dependency admit only exact shapes', t => {
+  const f = fixture(t);
+  const protocolPath = 'packages/protocol/package.json';
+  const protocolBase = { name: '@byok-sdk/protocol', version: '0.53.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
+  const hostedPath = 'examples/hosted-bot-collaboration/package.json';
+  const hostedBase = {
+    name: '@byok-sdk/example-hosted-bot-collaboration', version: '0.0.1', private: true, type: 'module',
+    dependencies: { '@byok-sdk/cloud': 'workspace:*' },
+  };
+  f.write(protocolPath, protocolBase);
+  f.write(hostedPath, hostedBase);
+  rebase(f, 'before 3166 extension public surface');
+
+  const preview = { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' };
+  f.write(protocolPath, { ...protocolBase, exports: { ...protocolBase.exports, './extension-preview': preview } });
+  assert.ok(selectImpact([protocolPath], f).dirs.includes('packages/protocol'));
+  f.write(protocolPath, { ...protocolBase, exports: { ...protocolBase.exports, './extension-preview': { ...preview, import: './dist/other.js' } } });
+  assert.throws(() => selectImpact([protocolPath], f), /changes more than the reviewed fields/);
+
+  const clientPath = 'packages/client/package.json';
+  f.write(clientPath, { ...f.manifest, dependencies: { ...f.manifest.dependencies, '@types/node': '^24' } });
+  assert.ok(selectImpact([clientPath], f).dirs.includes('packages/client'));
+  f.write(clientPath, { ...f.manifest, dependencies: { ...f.manifest.dependencies, '@types/node': '^22' } });
+  assert.throws(() => selectImpact([clientPath], f), /changes more than the reviewed fields/);
+
+  f.write(hostedPath, { ...hostedBase, dependencies: { ...hostedBase.dependencies, '@byok-sdk/protocol': 'workspace:*' } });
+  assert.ok(selectImpact([hostedPath], f).dirs.includes('examples/hosted-bot-collaboration'));
+  f.write(hostedPath, { ...hostedBase, dependencies: { ...hostedBase.dependencies, '@byok-sdk/protocol': '0.53.0' } });
+  assert.throws(() => selectImpact([hostedPath], f), /changes more than the reviewed fields/);
+});
+
 test('#3081: watch-worker admits only adding the workspace core dependency', t => {
   const f = fixture(t), path = 'packages/watch-worker/package.json';
   const manifest = { name: '@byok-sdk/watch-worker', version: '0.52.0', dependencies: { '@byok-sdk/protocol': 'workspace:*' } };

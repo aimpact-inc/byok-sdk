@@ -34,6 +34,10 @@
       "types": "./dist/agent-memory.d.ts",
       "import": "./dist/agent-memory.js"
     },
+    "./extension-preview": {
+      "types": "./dist/extension-preview.d.ts",
+      "import": "./dist/extension-preview.js"
+    },
     "./report-layout": {
       "types": "./dist/report-layout.d.ts",
       "import": "./dist/report-layout.js"

@@ -18,8 +18,8 @@ import {
   type TenantId,
   type TerminalResult,
 } from '@byok-sdk/cloud';
-// The desktop template ships this file to forks, so it owns the declaration both Hosts load.
-import { inspectOperation, logicalId, readOperation, type HostEvidence, type Operation } from '../../desktop-bot-app/extensions/preview';
+// Both Personal and SaaS Hosts share the protocol's schema-free capability preview contract.
+import { inspectOperation, logicalId, readOperation, type HostEvidence, type Operation } from '@byok-sdk/protocol/extension-preview';
 
 type PresenceHint = Awaited<ReturnType<ByokCloud['listPresence']>>[number];
 type ExecutionTarget = AgentExecutionInput['payload']['target'];

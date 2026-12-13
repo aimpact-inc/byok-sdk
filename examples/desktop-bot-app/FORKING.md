@@ -111,20 +111,20 @@ removing them. It cannot infer the ownership of an unknown ID after the declarat
 ### Try a read-only extension in a disposable fork
 
 Use Node 24.22.3 or later. From the app directory run the preview, strict typecheck, and two extension tests.
-You can also copy just `extensions/{preview,inspect,starter}.ts` and the two `extensions/*.test.ts`
+You can also copy just `extensions/{inspect,starter}.ts` and the two `extensions/*.test.ts`
 files into an empty project with that directory layout. In the standalone project set
-`"type": "module"` in `package.json`, then install the SDK package, runtime schema dependency, and
+`"type": "module"` in `package.json`, then install the SDK packages, runtime schema dependency, and
 TypeScript/test tooling:
 
 - **From npm:**
   ```sh
-  npm install @byok-sdk/client@0.53.0 zod@4.6.7
-  npm install --save-dev vitest@5.1.0 typescript @types/node
+  npm install @byok-sdk/client@0.53.0 @byok-sdk/protocol@0.53.0 zod@4.6.7
+  npm install --save-dev vitest@5.1.0 typescript
   ```
 - **From offline release tarballs** (pass the `@byok-sdk/client`, `@byok-sdk/core`, and `@byok-sdk/protocol` `.tgz` archives from your `packages/` directory together so npm resolves `@byok-sdk/*` workspace dependencies locally without overrides):
   ```sh
   npm install ./packages/byok-sdk-client-0.53.0.tgz ./packages/byok-sdk-core-0.53.0.tgz ./packages/byok-sdk-protocol-0.53.0.tgz zod@4.6.7
-  npm install --save-dev vitest@5.1.0 typescript @types/node
+  npm install --save-dev vitest@5.1.0 typescript
   ```
 
 > Note: npm 11 may warn about skipped install scripts on optional native packages (`koffi`, `protobufjs`); that does not affect this trial.
@@ -139,26 +139,26 @@ node extensions/inspect.ts --stdin <<'JSON'
   {"extensionId":"feishu","id":"save","location":"device","protocol":"cli","custody":"device","effect":"write","source":"user","enabled":true,"available":true,"environment":["filesystem"],"grants":{"person":true}}
 ]
 JSON
-npx tsc --noEmit --strict --allowImportingTsExtensions --types node extensions/*.ts
+npx tsc --noEmit --strict extensions/starter.ts
+npx tsc --noEmit --strict --allowImportingTsExtensions extensions/inspect.ts extensions/*.test.ts
 npx vitest run extensions
 ```
 
-TypeScript 7 defaults `--types` to `[]` when no `tsconfig.json` is present, and `@byok-sdk/client/mcp-server`
-references `NodeJS.ReadableStream` and `NodeJS.WritableStream` without `@byok-sdk/client` declaring
-`@types/node` as a direct dependency. Passing `--allowImportingTsExtensions` (for direct `.ts` module
-imports under `--noEmit`) and `--types node` (with `@types/node` installed) resolves both `node:*` imports
-and `NodeJS.*` types. Notice also that `@byok-sdk/client` exports the MCP server runtime
-(`@byok-sdk/client/mcp-server`), not desktop Host extension types (`createExtensions`, `runArgvRole`,
-`productToolsets`, `snapshotSources`) or `extensions/preview.ts`; [`starter.ts`](extensions/starter.ts)
-declares inline structural types for `createExtensions` and `runArgvRole` and imports preview helpers
-from the copied [`extensions/preview.ts`](extensions/preview.ts).
+`@byok-sdk/client` declares `@types/node` and `@byok-sdk/client/mcp-server` preserves Node type references
+in its declarations, so [`starter.ts`](extensions/starter.ts) compiles standalone under TypeScript 7 without
+manually installing `@types/node` or passing `--types node`. It imports the desktop Host extension types
+(`DesktopHostExtensions`, `HostExtensionContext`, `HostArgvRoleContext`) from `@byok-sdk/client`, the stdio
+MCP server runtime from `@byok-sdk/client/mcp-server`, and the schema-free capability declaration helpers
+(`declareReadToolset`) from `@byok-sdk/protocol/extension-preview`. Passing `--allowImportingTsExtensions`
+is needed only for the direct `.ts` relative imports in [`inspect.ts`](extensions/inspect.ts) and the test
+files.
 
 The default preview simulates a person allowed to look up renewals. The second command reports
 `missing-renderer` and `missing-cli` for a document export. The device owner can install the PDF
 renderer and vendor CLI. Add `"renderer"` and `"cli"` to `environment` to simulate that fix. The person
 is ready. The Bot and routine still lack their own grants. A preview performs no vendor operations.
 
-Supply only [plain metadata](extensions/preview.ts). The output includes the two public logical IDs.
+Supply only plain metadata (`@byok-sdk/protocol/extension-preview`). The output includes the two public logical IDs.
 Keep account identifiers, credentials, commands and connection files out of the input. Malformed input
 exits 2 without echoing the rejected value. At execution the Host must check the real caller, account,
 target, task and current authorization. A connected user tool stays on its own task gateway.

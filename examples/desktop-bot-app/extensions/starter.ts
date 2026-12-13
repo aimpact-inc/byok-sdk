@@ -1,7 +1,8 @@
 /** Optional read-only example. Export this module's default from host.ts to try it in a disposable app. */
+import type { DesktopHostExtensions, HostArgvRoleContext, HostExtensionContext } from '@byok-sdk/client';
 import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
+import { declareReadToolset } from '@byok-sdk/protocol/extension-preview';
 import { z } from 'zod';
-import { declareReadToolset } from './preview.ts';
 
 export const renewalTraits = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
 export const [renewals] = renewalTraits.mcpToolset;
@@ -28,7 +29,7 @@ export async function handleRenewals(call: Pick<McpServerToolCall, 'name' | 'arg
 }
 
 const extension = {
-  createExtensions({ helperHost: { executable, entry } }: { helperHost: { executable: string; entry?: string } }) {
+  createExtensions({ helperHost: { executable, entry } }: { readonly helperHost: Pick<HostExtensionContext['helperHost'], 'executable' | 'entry'> }) {
     return { productToolsets: [{
       id: server, label: 'Renewal demo', description: tool.description, attachment: 'selectable' as const, defaultSelected: false,
       config: { exposure: 'direct' as const, mcpServers: {
@@ -36,7 +37,7 @@ const extension = {
       } },
     }] };
   },
-  runArgvRole({ args }: { args: readonly string[] }) {
+  runArgvRole({ args }: Pick<HostArgvRoleContext, 'args'>) {
     if (args[0] !== role) return undefined;
     if (args.length !== 1) return 1;
     return new Promise<number>(resolve => {
@@ -47,6 +48,6 @@ const extension = {
       });
     });
   },
-};
+} satisfies DesktopHostExtensions;
 
 export default extension;

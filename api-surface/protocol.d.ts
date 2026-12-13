@@ -634,6 +634,26 @@
 //   isPreparedAgentMemoryMode -> dist/capability-constants.d.ts
 //   redactSecrets -> dist/failure-reason.d.ts
 //   truncateUtf8 -> dist/failure-reason.d.ts
+// entry @byok-sdk/protocol/extension-preview
+//   HostEvidence -> dist/extension-preview.d.ts
+//   Operation -> dist/extension-preview.d.ts
+//   OperationBinding -> dist/extension-preview.d.ts
+//   OperationBlocker -> dist/extension-preview.d.ts
+//   OperationCustody -> dist/extension-preview.d.ts
+//   OperationDependency -> dist/extension-preview.d.ts
+//   OperationEffect -> dist/extension-preview.d.ts
+//   OperationEntry -> dist/extension-preview.d.ts
+//   OperationEntryPreview -> dist/extension-preview.d.ts
+//   OperationInspection -> dist/extension-preview.d.ts
+//   OperationLocation -> dist/extension-preview.d.ts
+//   OperationProtocol -> dist/extension-preview.d.ts
+//   OperationRecovery -> dist/extension-preview.d.ts
+//   OperationSource -> dist/extension-preview.d.ts
+//   ReadToolsetDeclaration -> dist/extension-preview.d.ts
+//   declareReadToolset -> dist/extension-preview.d.ts
+//   inspectOperation -> dist/extension-preview.d.ts
+//   logicalId -> dist/extension-preview.d.ts
+//   readOperation -> dist/extension-preview.d.ts
 // entry @byok-sdk/protocol/report-layout
 //   REPORT_ERROR_CODES -> dist/report-layout.d.ts
 //   REPORT_LAYOUT_SCHEMA_VERSION -> dist/report-layout.d.ts
@@ -2655,6 +2675,81 @@ export declare class ProtocolNegotiationError extends ProtocolError {
         readonly httpStatus: number;
     });
 }
+// ==== @byok-sdk/protocol dist/extension-preview.d.ts ====
+// support
+declare const binding: {
+    readonly location: readonly ['device', 'host', 'service'];
+    readonly protocol: readonly ['mcp', 'cli', 'http', 'internal'];
+    readonly custody: readonly ['none', 'device', 'host', 'service'];
+    readonly effect: readonly ['read', 'write'];
+};
+export type OperationLocation = (typeof binding.location)[number];
+export type OperationProtocol = (typeof binding.protocol)[number];
+export type OperationCustody = (typeof binding.custody)[number];
+export type OperationEffect = (typeof binding.effect)[number];
+// support
+declare const dependencies: readonly ['cli', 'renderer', 'filesystem', 'runtime'];
+// support
+declare const recoveries: readonly ['retry', 'read-back', 'confirm'];
+// support
+declare const sources: readonly ['product', 'user', 'tenant'];
+export type OperationDependency = (typeof dependencies)[number];
+export type OperationRecovery = (typeof recoveries)[number];
+export type OperationSource = (typeof sources)[number];
+export type OperationEntry = 'person' | 'bot' | 'routine';
+export interface OperationBinding {
+    readonly extensionId: string;
+    readonly id: string;
+    readonly location: OperationLocation;
+    readonly protocol: OperationProtocol;
+    readonly custody: OperationCustody;
+    readonly effect: OperationEffect;
+}
+export interface Operation extends OperationBinding {
+    readonly needs: readonly OperationDependency[];
+    readonly recovery: OperationRecovery;
+}
+export interface HostEvidence extends OperationBinding {
+    readonly source: OperationSource;
+    readonly available: boolean;
+    readonly enabled: boolean;
+    readonly environment: readonly OperationDependency[];
+    readonly grants: Readonly<Partial<Record<OperationEntry, boolean>>>;
+}
+export interface OperationBlocker {
+    readonly reason: 'disabled' | 'unavailable' | 'binding-mismatch' | `missing-${OperationDependency}`;
+    readonly resolver: 'owner' | 'operator';
+}
+export interface OperationEntryPreview {
+    readonly visible: boolean;
+    readonly ready: boolean;
+}
+export interface OperationInspection {
+    readonly dryRun: true;
+    readonly operation: Operation;
+    readonly source: OperationSource;
+    readonly blockers: OperationBlocker[];
+    readonly entries: {
+        readonly person: OperationEntryPreview;
+        readonly bot: OperationEntryPreview;
+        readonly routine: OperationEntryPreview;
+    };
+}
+export interface ReadToolsetDeclaration<Names extends readonly string[] = readonly string[]> {
+    readonly id: string;
+    readonly mcpToolset: {
+        readonly [K in keyof Names]: Operation & {
+            readonly id: Names[K];
+        };
+    };
+}
+export declare function logicalId(value: unknown): value is string;
+export declare function readOperation(operation: Operation): Operation;
+export declare function declareReadToolset<const Names extends readonly string[]>(selection: {
+    readonly id: string;
+    readonly mcpToolset: Names;
+}): ReadToolsetDeclaration<Names>;
+export declare function inspectOperation(operation: Operation, host: HostEvidence): OperationInspection;
 // ==== @byok-sdk/protocol dist/failure-reason.d.ts ====
 export declare const TASK_FAIL_REASON_MAX_BYTES = 2048;
 export declare function redactSecrets(text: string): string;

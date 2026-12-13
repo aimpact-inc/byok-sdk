@@ -166,6 +166,7 @@
 //   DaemonTaskTerminal -> dist/daemon/task-settlement.d.ts
 //   DaemonTaskUnknownError -> dist/daemon/task-settlement.d.ts
 //   DaemonTurnRecord -> dist/daemon/daemon-record.d.ts
+//   DesktopHostExtensions -> dist/host-extensions.d.ts
 //   DeviceAssertionConfig -> dist/daemon/create-daemon.d.ts
 //   DeviceCredentialBackend -> dist/daemon/device-credential-store.d.ts
 //   DeviceCredentialCommandAbortedError -> dist/daemon/device-credential-store.d.ts
@@ -217,7 +218,10 @@
 //   ExportDeviceSupportBundleInput -> dist/diagnostics/operator-actions.d.ts
 //   GrokAdapter -> dist/adapters/grok/grok-adapter.d.ts
 //   GrokAdapterOptions -> dist/adapters/grok/grok-adapter.d.ts
+//   HostArgvRoleContext -> dist/host-extensions.d.ts
+//   HostCompositionExtensions -> dist/host-extensions.d.ts
 //   HostDeviceProofSigner -> dist/daemon/device-proof-signer.d.ts
+//   HostExtensionContext -> dist/host-extensions.d.ts
 //   HostMcpToolRule -> dist/tool-authorization.d.ts
 //   HostReservedToolsetConfig -> dist/types.d.ts
 //   HostReservedToolsetConfigInput -> dist/daemon/toolset-registry.d.ts
@@ -381,6 +385,7 @@
 //   PinnedSkillFile -> dist/daemon/skill-registry.d.ts
 //   PolicyUnsupportedError -> dist/types.d.ts
 //   PreparedRuntimeOperation -> dist/types.d.ts
+//   ProductReservedToolsetSpec -> dist/host-extensions.d.ts
 //   ProgressBatcherOptions -> dist/daemon/progress-batcher.d.ts
 //   ProjectedSkill -> dist/types.d.ts
 //   ProtectedClassId -> dist/daemon/retention/registry.d.ts
@@ -535,6 +540,7 @@
 //   SkillReloadReceipt -> dist/types.d.ts
 //   SkillRevisionConflictError -> dist/daemon/skill-registry.d.ts
 //   SkillSource -> dist/types.d.ts
+//   SnapshotSource -> dist/host-extensions.d.ts
 //   SqliteLocalTaskJournal -> dist/daemon/journal/sqlite-journal.d.ts
 //   SqliteLocalTaskJournalOptions -> dist/daemon/journal/sqlite-journal.d.ts
 //   SteerUnsupportedError -> dist/types.d.ts
@@ -825,10 +831,10 @@
 //   McpServerFrameTooLargeError -> dist/mcp-server/index.d.ts
 //   McpServerHandle -> dist/mcp-server/index.d.ts
 //   McpServerOptions -> dist/mcp-server/index.d.ts
-//   McpServerToolCall -> dist/mcp-server/index.d.ts
-//   McpServerToolDefinition -> dist/mcp-server/index.d.ts
+//   McpServerToolCall -> dist/mcp-server/types.d.ts
+//   McpServerToolDefinition -> dist/mcp-server/types.d.ts
 //   McpServerToolError -> dist/mcp-server/index.d.ts
-//   McpServerToolHandler -> dist/mcp-server/index.d.ts
+//   McpServerToolHandler -> dist/mcp-server/types.d.ts
 //   McpServerToolsListChangedEmitter -> dist/mcp-server/index.d.ts
 //   serveMcpOverStdio -> dist/mcp-server/index.d.ts
 // entry @byok-sdk/client/mcp-server/http
@@ -4593,6 +4599,48 @@ export interface FileScopeGrant {
     readonly roots: readonly FileScopeRootGrant[];
     readonly digest: string;
 }
+// ==== @byok-sdk/client dist/host-extensions.d.ts ====
+import type { HostLayout } from './daemon/host-layout.js';
+import type { SdkHelperHostConfig } from './sdk-reserved-helper-host.js';
+import type { HostMcpToolRule } from './tool-authorization.js';
+import type { HostReservedToolsetConfig } from './types.js';
+export interface ProductReservedToolsetSpec {
+    readonly id: string;
+    readonly label: string;
+    readonly description?: string;
+    readonly config: HostReservedToolsetConfig;
+    readonly attachment: 'all_bots' | 'selectable';
+    readonly defaultSelected?: boolean;
+    readonly allowWithoutAsking?: boolean;
+}
+export interface SnapshotSource {
+    readonly toolsetId: string;
+    readonly server: string;
+    readonly tool: string;
+}
+export interface HostCompositionExtensions {
+    readonly productToolsets?: readonly ProductReservedToolsetSpec[];
+    readonly snapshotSources?: readonly SnapshotSource[];
+    readonly mcpToolRules?: readonly HostMcpToolRule[];
+}
+export interface HostExtensionContext {
+    readonly productId: string;
+    readonly productName: string;
+    readonly releaseVersion: string;
+    readonly layout: HostLayout;
+    readonly helperHost: SdkHelperHostConfig & {
+        readonly executable: string;
+    };
+    readonly assetRoot: string;
+    readonly nativeAssetRoot: string | undefined;
+}
+export interface HostArgvRoleContext extends HostExtensionContext {
+    readonly args: readonly string[];
+}
+export type DesktopHostExtensions<TComposition extends HostCompositionExtensions = HostCompositionExtensions> = TComposition & {
+    readonly runArgvRole?: (context: HostArgvRoleContext) => number | undefined | Promise<number | undefined>;
+    readonly createExtensions?: (context: HostExtensionContext) => TComposition | Promise<TComposition>;
+};
 // ==== @byok-sdk/client dist/host-layout.d.ts ====
 export { HostLayoutInputError, resolveHostLayout, type HostLayout, type HostLayoutOptions, type HostLayoutPlatform, } from './daemon/host-layout.js';
 // ==== @byok-sdk/client dist/index.d.ts ====
@@ -4761,6 +4809,7 @@ export { RuntimeAccounts, claudeKeychainService, type RuntimeAccountsOptions, ty
 export { RuntimeAccountStoreError, ACCOUNT_LABEL_MAX, type RuntimeAccount, type RuntimeAccountIdentity } from './accounts/account-store.js';
 export { SIGN_IN_ARGS, SIGN_IN_ORIGINS, SIGN_IN_TIMEOUT_MS, signInUrl, type SignInChange, type SignInError, type SignInPhase, type SignInProcess, type SignInSpawn, type SignInView, } from './accounts/account-sign-in.js';
 export { connectMcpStdio, McpRemoteOAuth, type McpAuthorizationEvent, type McpAuthorizationResult, type McpAuthorizeOptions, type McpRemoteConnectionState, type McpRemoteOAuthOptions, } from './daemon/remote-mcp-oauth.js';
+export type { DesktopHostExtensions, HostArgvRoleContext, HostCompositionExtensions, HostExtensionContext, ProductReservedToolsetSpec, SnapshotSource, } from './host-extensions.js';
 // ==== @byok-sdk/client dist/input-preparation.d.ts ====
 import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/protocol';
 export declare const INPUT_PREPARATION_REQUEST_FORMAT = "byok.input-preparation.request";
@@ -5564,33 +5613,13 @@ export interface McpHttpServer {
 export declare function createMcpHttpServer(options: McpHttpServerOptions): McpHttpServer;
 // ==== @byok-sdk/client dist/mcp-server/index.d.ts ====
 import { type McpServerRequestId } from './dispatch.js';
+import type { McpServerToolDefinition, McpServerToolHandler } from './types.js';
+export type { McpServerToolCall, McpServerToolDefinition, McpServerToolHandler } from './types.js';
 export declare const MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS: readonly string[];
 export declare const MCP_SERVER_MAX_LINE_BYTES = 1048576;
 export { MCP_MAX_FRAME_BYTES as MCP_SERVER_MAX_FRAME_BYTES } from '../mcp/frame-limit.js';
 export declare const MCP_SERVER_MAX_IN_FLIGHT = 64;
 export declare const MCP_SERVER_MAX_SEEN_IDS = 4096;
-export interface McpServerToolDefinition {
-    readonly name: string;
-    readonly description?: string;
-    readonly title?: string;
-    readonly annotations?: Readonly<{
-        title?: string;
-        readOnlyHint?: boolean;
-        destructiveHint?: boolean;
-        idempotentHint?: boolean;
-        openWorldHint?: boolean;
-    }>;
-    readonly outputSchema?: Readonly<Record<string, unknown>>;
-    readonly inputSchema: Readonly<Record<string, unknown>>;
-    readonly _meta?: Readonly<Record<string, unknown>>;
-}
-export interface McpServerToolCall {
-    readonly name: string;
-    readonly arguments: Readonly<Record<string, unknown>> | undefined;
-    readonly signal: AbortSignal;
-    readonly progress: (progress: number, total?: number, message?: string) => void;
-}
-export type McpServerToolHandler = (call: McpServerToolCall) => Promise<Record<string, unknown>>;
 export declare class McpServerToolError extends Error {
     readonly code: number;
     readonly data?: unknown;
@@ -5644,6 +5673,29 @@ export interface McpServerHandle {
     close(): void;
 }
 export declare function serveMcpOverStdio(options: McpServerOptions): McpServerHandle;
+// ==== @byok-sdk/client dist/mcp-server/types.d.ts ====
+export interface McpServerToolDefinition {
+    readonly name: string;
+    readonly description?: string;
+    readonly title?: string;
+    readonly annotations?: Readonly<{
+        title?: string;
+        readOnlyHint?: boolean;
+        destructiveHint?: boolean;
+        idempotentHint?: boolean;
+        openWorldHint?: boolean;
+    }>;
+    readonly outputSchema?: Readonly<Record<string, unknown>>;
+    readonly inputSchema: Readonly<Record<string, unknown>>;
+    readonly _meta?: Readonly<Record<string, unknown>>;
+}
+export interface McpServerToolCall {
+    readonly name: string;
+    readonly arguments: Readonly<Record<string, unknown>> | undefined;
+    readonly signal: AbortSignal;
+    readonly progress: (progress: number, total?: number, message?: string) => void;
+}
+export type McpServerToolHandler = (call: McpServerToolCall) => Promise<Record<string, unknown>>;
 // ==== @byok-sdk/client dist/mcp/client.d.ts ====
 // support
 export interface McpStdioServerSpec {
@@ -5704,7 +5756,7 @@ export interface McpLoopbackFrontHost {
 export declare function startMcpLoopbackFrontHost(options?: McpLoopbackFrontHostOptions): Promise<McpLoopbackFrontHost>;
 // ==== @byok-sdk/client dist/mcp/loopback-gateway.d.ts ====
 import { type ToolAuthorizationVerdict } from '../tool-authorization.js';
-import { type McpServerToolDefinition, type McpServerToolHandler } from '../mcp-server/index.js';
+import type { McpServerToolDefinition, McpServerToolHandler } from '../mcp-server/types.js';
 import type { McpHttpServerConfig, McpToolsetConnection } from '../types.js';
 import { type McpServerSpec } from './client.js';
 import type { McpLoopbackFrontBinding } from './loopback-fronts.js';

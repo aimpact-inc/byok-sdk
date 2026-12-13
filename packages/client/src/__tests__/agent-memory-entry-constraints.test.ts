@@ -123,6 +123,8 @@ describe('the embedded agent-memory entry module graph', () => {
     // #3096: agent-home.ts splits its internal filesystem, lease-marker,
     // execution-lease, and projection helpers into sibling modules. All four
     // remain inert on this entry and add no external import or runtime code.
+    // mcp-server/types.ts holds the transport-neutral MCP tool type aliases
+    // extracted from mcp-server/index.ts; it emits no runtime code or imports.
     expect(GRAPH.modules).toEqual([
       'agent-home-execution.ts',
       'agent-home-fs.ts',
@@ -147,6 +149,7 @@ describe('the embedded agent-memory entry module graph', () => {
       'mcp-server/dispatch.ts',
       'mcp-server/framing.ts',
       'mcp-server/index.ts',
+      'mcp-server/types.ts',
       'mcp/frame-limit.ts',
       'resident-memory.ts',
       'sdk-reserved-mcp.ts',
