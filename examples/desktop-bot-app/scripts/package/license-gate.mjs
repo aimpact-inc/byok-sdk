@@ -169,8 +169,8 @@ export function checkRustLicenses(crates) {
   }
 }
 
-// Pure-TSX NSH packages have no Cargo.toml and may omit package.json. Bind reviewed
-// SPDX expressions here so unreviewed or copyleft TSX dependencies fail closed.
+// Pure-TSX NSH packages may omit package.json, and the license of a crates.io Cargo.toml leaves out the
+// embedded third-party parts. Bind reviewed SPDX expressions here so unreviewed or copyleft TSX dependencies fail closed.
 const NSH_TSX_PACKAGE_LICENSES = new Map([
   ['nsh-design', 'Apache-2.0 AND MIT AND ISC'],
 ]);

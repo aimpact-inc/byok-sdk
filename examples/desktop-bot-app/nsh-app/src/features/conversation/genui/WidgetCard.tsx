@@ -1,8 +1,8 @@
 import { CATALOG_COMPONENTS } from "@aimpact-inc/fin-ui-spec/adapters";
 import { cleanup, computed, Scroll, Text, untracked, View, type ViewRef } from "nsh";
 import { financeLabels } from "fin-ui";
-import { GenUiItem, type ItemProjection, type RendererSource } from "gen-ui";
-import type { SelectComponent } from "gen-ui/select";
+import { GenUiItem, type ItemProjection, type RendererSource } from "nsh-gen-ui";
+import type { SelectComponent } from "nsh-gen-ui/select";
 import { appLocale, priceConventionOverride, t } from "../../../i18n.ts";
 import { errorText } from "../../../statusCopy.ts";
 import { itemActionDraft } from "../../../store.ts";

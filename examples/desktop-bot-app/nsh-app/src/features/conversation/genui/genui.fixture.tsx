@@ -1,7 +1,7 @@
 import { cleanup, effect, List, mount, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
 import { dropWidgetDetail, noteWindowWidth, openWidgetDetail, submitAction, widgetDetailInInspector, type DetailItem } from "../../../store.ts";
 import { Button } from "../../../ui/index.ts";
-import { GenUiItem } from "gen-ui";
+import { GenUiItem } from "nsh-gen-ui";
 import { ReportDetails, WidgetDetailPane, WidgetDetailSheet } from "./Details.tsx";
 import { itemAppearance, itemRenderer, registryOf } from "./renderer.tsx";
 import { CHOICE, CONNECTION, FAILED, READY, REVISED, STATEMENT, progress, surfaceOf, tabbed, type WidgetFixture } from "./fixtures.ts";

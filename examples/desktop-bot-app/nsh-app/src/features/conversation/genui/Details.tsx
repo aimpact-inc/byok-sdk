@@ -1,5 +1,5 @@
 import { cleanup, resource, Scroll, signal, Text, View, type JSX } from "nsh";
-import { GenUiItem, type RendererSource } from "gen-ui";
+import { GenUiItem, type RendererSource } from "nsh-gen-ui";
 import brand from "../../../../../brand.config.ts";
 import type { ReportSurfaceRead } from "../../../../../src/host/genui/wire.ts";
 import { appLocale, priceConventionOverride, t } from "../../../i18n.ts";

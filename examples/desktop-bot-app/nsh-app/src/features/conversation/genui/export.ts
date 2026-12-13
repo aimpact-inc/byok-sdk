@@ -1,7 +1,7 @@
 import { FINANCE_CATALOG } from "@aimpact-inc/fin-ui-spec/catalog";
 import { renderChartSvg, type ChartPaletteInput, type FinanceItem, type PriceConvention } from "fin-ui";
-import { valueAt } from "gen-ui/standard";
-import { visibleIds, type FilterSelection, type SelectComponent } from "gen-ui/select";
+import { valueAt } from "nsh-gen-ui/standard";
+import { visibleIds, type FilterSelection, type SelectComponent } from "nsh-gen-ui/select";
 import brand from "../../../../../brand.config.ts";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
 import { t } from "../../../i18n.ts";

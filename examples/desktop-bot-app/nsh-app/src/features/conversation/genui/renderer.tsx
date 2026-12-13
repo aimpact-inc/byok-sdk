@@ -1,8 +1,8 @@
 import { FINANCE_CATALOG_ID, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
 import { ErrorBoundary, Text, View, type JSX } from "nsh";
 import type { PriceConvention } from "fin-ui";
-import { CatalogRegistry, GenUiRenderer, ReaderStateStore, type CatalogImplementation, type ItemAppearance, type RendererSource } from "gen-ui";
-import { standardBlockAppearance, standardCatalog, type StandardStrings } from "gen-ui/standard";
+import { CatalogRegistry, GenUiRenderer, ReaderStateStore, type CatalogImplementation, type ItemAppearance, type RendererSource } from "nsh-gen-ui";
+import { standardBlockAppearance, standardCatalog, type StandardStrings } from "nsh-gen-ui/standard";
 import { financeCatalog } from "fin-ui/catalog";
 import brand from "../../../../../brand.config.ts";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";

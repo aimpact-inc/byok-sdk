@@ -9,38 +9,24 @@
     },
     {
       "name": "fin-ui",
-      "version": "0.3.0",
-      "source": "git+https://github.com/aimpact-inc/fin-ui?tag=v0.3.0",
-      "commit": "4aeee79a749128faddc52848f2b882cf0280b049",
-      "dir": "github.com/aimpact-inc/fin-ui/0.3.0",
+      "version": "0.5.0",
+      "source": "git+https://github.com/aimpact-inc/fin-ui?tag=v0.5.0",
+      "commit": "ee65e7d57357abca23ff40b97e533ba42b64946d",
+      "dir": "github.com/aimpact-inc/fin-ui/0.5.0",
       "module": "fin-ui",
       "exports": {
         "fin-ui/catalog": "catalog/nsh/catalog.tsx"
       },
       "dependencies": [
-        "gen-ui"
+        "nsh-gen-ui"
       ]
     },
     {
-      "name": "gen-ui",
-      "version": "0.1.2",
-      "source": "git+https://github.com/aimpact-inc/gen-ui?tag=v0.1.2",
-      "commit": "ec01c64b62bb04ad071d56679bad6ed254eb4bde9b0dd152a706f5b601f20282",
-      "dir": "github.com/aimpact-inc/gen-ui/0.1.2",
-      "exports": {
-        "gen-ui": "./src/index.ts",
-        "gen-ui/select": "./src/core/select/index.ts",
-        "gen-ui/standard": "./catalogs/standard/nsh/index.ts",
-        "gen-ui/testkit": "./testkit/catalog-checks.ts",
-        "gen-ui/testkit/render": "./testkit/render-checks.ts"
-      }
-    },
-    {
       "name": "nsh-design",
-      "version": "0.1.1",
-      "source": "git+https://github.com/aimpact-inc/nsh-design?tag=v0.1.1",
-      "commit": "95e76895e7b4ae5f8136eaae25f5448a80b7f460",
-      "dir": "github.com/aimpact-inc/nsh-design/0.1.1",
+      "version": "0.3.0",
+      "source": "git+https://github.com/aimpact-inc/nsh-design?tag=v0.3.0",
+      "commit": "9845c0d5c33fa05f4289283a8aa1b78d275211fa",
+      "dir": "github.com/aimpact-inc/nsh-design/0.3.0",
       "exports": {
         "nsh-design": "./src/index.ts",
         "nsh-design/icons": "./src/icon.tsx",
@@ -56,6 +42,21 @@
       "checksum": "sha256-8654c7f68c88179f5388ebea67bf52087a52ae310c8b8a8c5947f005e8de0a35",
       "dir": "nsh-extra/0.9.0",
       "module": "nsh-extra"
+    },
+    {
+      "name": "nsh-gen-ui",
+      "version": "0.2.0",
+      "source": "git+https://github.com/aimpact-inc/gen-ui?tag=v0.2.0",
+      "commit": "c576dcf06670fab00f0d4faf46110e43147e3ff0b67c811fa40d23d4b89d565e",
+      "dir": "github.com/aimpact-inc/gen-ui/0.2.0",
+      "exports": {
+        "nsh-gen-ui": "./src/index.ts",
+        "nsh-gen-ui/select": "./src/core/select/index.ts",
+        "nsh-gen-ui/standard": "./catalogs/standard/nsh/index.ts",
+        "nsh-gen-ui/testkit": "./testkit/catalog-checks.ts",
+        "nsh-gen-ui/testkit/render": "./testkit/render-checks.ts",
+        "nsh-gen-ui/testkit/standard": "./testkit/standard.ts"
+      }
     }
   ]
 }

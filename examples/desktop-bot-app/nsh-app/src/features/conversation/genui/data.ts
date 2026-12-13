@@ -1,6 +1,6 @@
 import { CATALOG_COMPONENTS, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
 import { financeLabels, financeTables, type FinanceItem } from "fin-ui";
-import type { SelectComponent } from "gen-ui/select";
+import type { SelectComponent } from "nsh-gen-ui/select";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
 import { t } from "../../../i18n.ts";
 import { childIds, financeDisplayProps, financeItemOf, financeName, treeOrder, type SurfaceContent } from "./surface.ts";

@@ -1,5 +1,5 @@
 import { effect, untracked } from "nsh";
-import { selectionOf, type FilterSelection } from "gen-ui/select";
+import { selectionOf, type FilterSelection } from "nsh-gen-ui/select";
 import type { DrivePending, DriveSaveTarget } from "../../../../../src/bridge/domains/drive.ts";
 import type { ReportSurfaceRead } from "../../../../../src/host/genui/wire.ts";
 import { bridge } from "../../../bridge.ts";

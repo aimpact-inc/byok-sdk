@@ -1,7 +1,7 @@
 import { CATALOG_COMPONENTS, FINANCE_CATALOG_ID, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
 import type { FinanceItem } from "fin-ui";
-import type { AcceptedAction, BlockStatus } from "gen-ui";
-import type { SelectComponent } from "gen-ui/select";
+import type { AcceptedAction, BlockStatus } from "nsh-gen-ui";
+import type { SelectComponent } from "nsh-gen-ui/select";
 import type { RendererReadEnvelope } from "@aimpact-inc/gen-ui-host";
 import type { ReportViewItem, WidgetViewItem } from "../../../../../src/host/genui/wire.ts";
 
