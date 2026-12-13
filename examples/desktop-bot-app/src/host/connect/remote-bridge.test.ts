@@ -93,6 +93,97 @@ describe('remote bridge lifetime & per-caller abort', () => {
     resolveAdapter({ turnId: 'late' });
     await bridge.drain();
   });
+
+  it('enforces fail-closed isAllowed gate on calls, in-flight completions, and pushed events while preserving abort precedence', async () => {
+    let allowed = true;
+    let resolveInflight!: (value: { turnId: string }) => void;
+    const handler = vi.fn((params: unknown) => {
+      if ((params as { actionId?: string } | undefined)?.actionId === 'inflight') {
+        return new Promise<{ turnId: string }>(resolve => { resolveInflight = resolve; });
+      }
+      return { turnId: 'ok' };
+    });
+    const handlers = new Proxy({}, { get: () => handler }) as Parameters<typeof createRemoteBridge>[0];
+    const hostShutdown = new AbortController();
+    const bridge = createRemoteBridge(handlers, runningStatus, hostShutdown.signal);
+    const adapterDetach = new AbortController();
+
+    const scoped = scopeRemoteBridgeHost(bridge.host, AbortSignal.any([hostShutdown.signal, adapterDetach.signal]), {
+      isAllowed: () => allowed,
+      deniedMessage: 'Connection closed by product adapter.',
+    });
+    const siblingEvents: RemoteBridgeEvent[] = [];
+    const scopedEvents: RemoteBridgeEvent[] = [];
+    bridge.host.subscribe(event => siblingEvents.push(event));
+    scoped.subscribe(event => scopedEvents.push(event));
+    expect(scopedEvents).toEqual([{ kind: 'state', state: runningStatus() }]);
+
+    await expect(scoped.call('thread.send', { actionId: 'allowed', botId: 'b', threadId: 't', text: 'hi' }))
+      .resolves.toEqual({ ok: true, result: { turnId: 'ok' } });
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    // Start an in-flight call while allowed, then revoke before completion: result must not leak.
+    const inflight = scoped.call('thread.send', { actionId: 'inflight', botId: 'b', threadId: 't', text: 'race' });
+    await vi.waitFor(() => expect(resolveInflight).toBeDefined());
+    allowed = false;
+
+    // Subsequent calls fail closed before touching the underlying handler, and pushed events are suppressed.
+    await expect(scoped.call('thread.send', { actionId: 'blocked', botId: 'b', threadId: 't', text: 'no' })).resolves.toEqual({
+      ok: false,
+      code: 'method_failed',
+      message: 'Connection closed by product adapter.',
+    });
+    expect(handler).toHaveBeenCalledTimes(2);
+
+    bridge.changed();
+    bridge.emit({
+      kind: 'draft',
+      botId: 'b',
+      threadId: 't',
+      turnId: 'turn-1',
+      revision: 1,
+      draft: { text: 'private local draft', state: 'open' },
+    });
+    expect(scopedEvents).toHaveLength(1);
+    expect(siblingEvents.map(event => event.kind)).toEqual(['state', 'changed', 'draft']);
+
+    resolveInflight({ turnId: 'should-not-leak' });
+    await expect(inflight).resolves.toEqual({
+      ok: false,
+      code: 'method_failed',
+      message: 'Connection closed by product adapter.',
+    });
+
+    // Throwing isAllowed fails closed with the default message and suppresses initial subscribe state.
+    const throwingEvents: RemoteBridgeEvent[] = [];
+    const throwingScoped = scopeRemoteBridgeHost(bridge.host, hostShutdown.signal, {
+      isAllowed: () => { throw new Error('status crashed'); },
+    });
+    throwingScoped.subscribe(event => throwingEvents.push(event));
+    expect(throwingEvents).toEqual([]);
+    await expect(throwingScoped.call('thread.send', { actionId: 'throw', botId: 'b', threadId: 't', text: 'no' })).resolves.toEqual({
+      ok: false,
+      code: 'method_failed',
+      message: 'Product account connection is not active.',
+    });
+    expect(handler).toHaveBeenCalledTimes(2);
+
+    // Re-allowing resumes live events on the existing subscription without re-attaching.
+    allowed = true;
+    bridge.changed();
+    expect(scopedEvents.map(event => event.kind)).toEqual(['state', 'changed']);
+
+    // Aborted signal precedes isAllowed so existing abort reason semantics stay intact.
+    allowed = false;
+    adapterDetach.abort(new Error('adapter failed'));
+    await expect(scoped.call('status', undefined)).resolves.toMatchObject({
+      ok: false,
+      code: 'method_failed',
+      message: 'adapter failed',
+    });
+
+    await bridge.drain();
+  });
 });
 
 describe('PHONE_REMOTE_METHODS gate & thread.act restriction', () => {
