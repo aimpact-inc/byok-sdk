@@ -1,5 +1,3 @@
-import { measure } from './windows-timing.test-support';
-let timing: ReturnType<typeof measure>;
 import { afterEach, expect, it, vi } from 'vitest';
 import { canonical, hash } from '@byok-sdk/server/execution-core';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
@@ -12,7 +10,7 @@ import { botLedgerOptions } from './compaction';
 import { waitForTurnEnd } from '../../../scripts/testing/host-turn';
 
 let fixture: TestHost | undefined, bot: BotCollaboration | undefined;
-afterEach(async () => { timing?.close(); timing = undefined; await bot?.close(); await fixture?.close(); bot = fixture = undefined; });
+afterEach(async () => { await bot?.close(); await fixture?.close(); bot = fixture = undefined; });
 
 const INJECTED: ContextTurn[] = [
   { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user', request: 'Injected earlier request', status: 'succeeded', conclusion: 'succeeded', outcomeSummary: [] },
@@ -36,7 +34,6 @@ function contextOf(host: BotCollaboration, turnId: string): { history: { recent:
 it('#606 acceptance 4: the ContextPack has the injected history, and the collaboration state stores none of it', async ({ signal }) => {
   const reads: Array<{ botId: string; turnId: string }> = [];
   const { fixture, bot } = await open(async input => { reads.push(input); return INJECTED; });
-  timing = measure('history', fixture.daemon);
   const first = await bot.input('k1', 'First', { threadId: bot.mainThreadId() });
   expect(reads).toEqual([{ botId: 'main', threadId: mainThreadId('main'), turnId: first }]);
   expect(contextOf(bot, first).history.recent).toEqual(PACKED);
@@ -52,21 +49,17 @@ it('#606 acceptance 4: the ContextPack has the injected history, and the collabo
   // input() dispatched the Turn. Keep both event waits inside the original deadlines
   // so polling never makes a full Host pass compete with the daemon.
   const taskId = bot.core.intent(first)!.taskId;
-  timing?.begin();
   const session = await vi.waitFor(async () => {
     const started = await fixture.adapter.whenStarted(taskId);
     expect(fixture.adapter.sessions.has(taskId)).toBe(true);
     return started;
   });
-  timing?.done();
-  timing?.begin();
   const submitted = session.finish({});
   await vi.waitFor(async () => {
     await submitted;
     await waitForTurnEnd(bot, first, signal);
     expect(bot.snapshot().turns[first]!.status).toBe('succeeded');
   });
-  timing?.done();
   // The device's own earlier Turn is not history in this mode: only the authority's rows are.
   const second = await bot.input('k2', 'Second', { threadId: bot.mainThreadId() });
   expect(contextOf(bot, second).history.recent.map(row => (row as { meta: { id: string } }).meta.id)).toEqual(['cloud-1', 'cloud-2']);
