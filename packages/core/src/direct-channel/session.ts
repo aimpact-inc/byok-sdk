@@ -549,6 +549,16 @@ interface SessionSecrets {
   readonly hostToPhoneIvPrefix: Bytes;
 }
 
+function wipeSessionSecrets(secrets: SessionSecrets): void {
+  secrets.serverConfirmKey.fill(0);
+  secrets.clientConfirmKey.fill(0);
+  secrets.hostActivateKey.fill(0);
+  secrets.phoneToHostKey.fill(0);
+  secrets.hostToPhoneKey.fill(0);
+  secrets.phoneToHostIvPrefix.fill(0);
+  secrets.hostToPhoneIvPrefix.fill(0);
+}
+
 /** @internal Exported for golden vector tests only. */
 export async function deriveHandshakeSecrets(params: {
   readonly dh: Uint8Array;
@@ -1046,6 +1056,12 @@ export function createHostDirectChannelSessionWithRandomness(
       } finally {
         secrets.serverConfirmKey.fill(0);
       }
+      // The session may have closed, or taken another hello, during the awaits above.
+      if (state !== 'awaiting_client_hello') {
+        wipeSessionSecrets(secrets);
+        closeAll();
+        return { ok: false, reason: 'handshake_rejected' };
+      }
 
       pendingState = {
         sessionId,
@@ -1118,7 +1134,7 @@ export function createHostDirectChannelSessionWithRandomness(
         confirmBytes,
         concatBytes(utf8(CLIENT_CONFIRM_DOMAIN), pending.transcriptHash),
       );
-      if (!macOk) {
+      if (!macOk || pendingState !== pending) {
         closeAll();
         return { ok: false, reason: 'handshake_rejected' };
       }
@@ -1153,6 +1169,12 @@ export function createHostDirectChannelSessionWithRandomness(
           concatBytes(utf8(ACTIVATE_SIG_DOMAIN), activateInput),
         ),
       ]);
+
+      // Closing, revoking or another confirm wipes `pending`; its zeroed keys must never reach a transport.
+      if (pendingState !== pending) {
+        closeAll();
+        return { ok: false, reason: 'handshake_rejected' };
+      }
 
       engine = new FramedTransportEngine({
         sessionIdBytes: pending.sessionIdBytes,
@@ -1339,6 +1361,10 @@ export function createClientDirectChannelSessionWithRandomness(
     engine = undefined;
   };
 
+  /** The session closed, was revoked or moved on while a handshake step was awaiting. */
+  const handshakeSuperseded = (): DirectChannelError =>
+    new DirectChannelError('not_active', 'Client session changed while a handshake step was in progress');
+
   const ensureHostSignPub = async (): Promise<Bytes> => {
     if (hostSignPubCached !== undefined) return hostSignPubCached;
     hostSignPubCached = await validateP256PublicKey(
@@ -1420,6 +1446,7 @@ export function createClientDirectChannelSessionWithRandomness(
         phoneKeys.signingPrivateKey,
         clientHelloTranscript,
       );
+      if (state !== 'awaiting_challenge') throw handshakeSuperseded();
       challengeState = {
         serverNonce: challenge.serverNonce,
         serverNonceBytes,
@@ -1451,6 +1478,7 @@ export function createClientDirectChannelSessionWithRandomness(
       if (state !== 'awaiting_server_hello' || challengeState === undefined) {
         throw new DirectChannelError('invalid_input', 'Client session is not awaiting server message');
       }
+      const challenge = challengeState;
       const hostSignPub = await ensureHostSignPub();
       const parsed = parseHandshakeMessage(message);
       if (parsed.type === 'revocation_notice') {
@@ -1461,8 +1489,8 @@ export function createClientDirectChannelSessionWithRandomness(
           phoneId: phoneKeys.phoneId,
           expectedBinding: {
             kind: 'handshake',
-            serverNonce: challengeState.serverNonce,
-            clientNonce: challengeState.clientNonce,
+            serverNonce: challenge.serverNonce,
+            clientNonce: challenge.clientNonce,
           },
         });
         closeAll('revoked');
@@ -1475,8 +1503,8 @@ export function createClientDirectChannelSessionWithRandomness(
         parsed.trustMode !== pairedHost.trustMode
         || parsed.hostKeyId !== pairedHost.hostKeyId
         || parsed.phoneId !== phoneKeys.phoneId
-        || parsed.serverNonce !== challengeState.serverNonce
-        || parsed.clientNonce !== challengeState.clientNonce
+        || parsed.serverNonce !== challenge.serverNonce
+        || parsed.clientNonce !== challenge.clientNonce
       ) {
         throw new DirectChannelError('handshake_rejected', 'ServerHello identity or nonce mismatch');
       }
@@ -1489,19 +1517,19 @@ export function createClientDirectChannelSessionWithRandomness(
       const serverKeyConfirm = decodeBase64Url(parsed.serverKeyConfirm, 'serverKeyConfirm', 32);
 
       const fullTranscript = buildFullTranscript({
-        clientHelloTranscript: challengeState.clientHelloTranscript,
+        clientHelloTranscript: challenge.clientHelloTranscript,
         sessionIdBytes,
         hostEphPub,
         maxFramesPerKey: parsed.maxFramesPerKey,
       });
       const hostEphKey = await importP256PublicKey(hostEphPub);
-      const dh = await deriveEcdhP256Bits(challengeState.phoneEphPriv, hostEphKey);
+      const dh = await deriveEcdhP256Bits(challenge.phoneEphPriv, hostEphKey);
       let secrets: SessionSecrets;
       try {
         secrets = await deriveHandshakeSecrets({
           dh,
           trustMode: parsed.trustMode,
-          trustContextBytes: challengeState.trustContextBytes,
+          trustContextBytes: challenge.trustContextBytes,
           fullTranscript,
         });
       } finally {
@@ -1529,11 +1557,12 @@ export function createClientDirectChannelSessionWithRandomness(
           secrets.clientConfirmKey,
           concatBytes(utf8(CLIENT_CONFIRM_DOMAIN), secrets.transcriptHash),
         );
+        if (challengeState !== challenge) throw handshakeSuperseded();
         awaitingActivation = {
           sessionId: parsed.sessionId,
           sessionIdBytes,
-          serverNonce: challengeState.serverNonce,
-          clientNonce: challengeState.clientNonce,
+          serverNonce: challenge.serverNonce,
+          clientNonce: challenge.clientNonce,
           transcriptHash: secrets.transcriptHash,
           hostActivateKey: secrets.hostActivateKey,
           phoneToHostKey: secrets.phoneToHostKey,
@@ -1556,11 +1585,7 @@ export function createClientDirectChannelSessionWithRandomness(
           },
         };
       } catch (err) {
-        secrets.hostActivateKey.fill(0);
-        secrets.phoneToHostKey.fill(0);
-        secrets.hostToPhoneKey.fill(0);
-        secrets.phoneToHostIvPrefix.fill(0);
-        secrets.hostToPhoneIvPrefix.fill(0);
+        wipeSessionSecrets(secrets);
         throw err;
       } finally {
         secrets.serverConfirmKey.fill(0);
@@ -1572,8 +1597,8 @@ export function createClientDirectChannelSessionWithRandomness(
       if (state !== 'awaiting_activation' || awaitingActivation === undefined) {
         throw new DirectChannelError('invalid_input', 'Client session is not awaiting activation');
       }
-      const hostSignPub = await ensureHostSignPub();
       const pending = awaitingActivation;
+      const hostSignPub = await ensureHostSignPub();
       const parsed = parseHandshakeMessage(serverActivate);
       if (parsed.type === 'revocation_notice') {
         throw new DirectChannelError('handshake_rejected', 'Received revocation notice instead of server_activate');
@@ -1601,6 +1626,8 @@ export function createClientDirectChannelSessionWithRandomness(
       if (!macOk || !sigOk) {
         throw new DirectChannelError('handshake_rejected', 'ServerActivate authentication failed');
       }
+      // Closing or a verified revocation wipes `pending`; its zeroed keys must never reach a transport.
+      if (awaitingActivation !== pending) throw handshakeSuperseded();
 
       engine = new FramedTransportEngine({
         sessionIdBytes: pending.sessionIdBytes,

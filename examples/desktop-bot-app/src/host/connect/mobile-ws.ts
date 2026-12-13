@@ -93,8 +93,8 @@ export class MobileWebSocketConnection {
     this.#maxMessageBytes = options.maxMessageBytes;
     socket.on('data', chunk => this.#onData(chunk));
     socket.on('error', () => this.destroy());
-    socket.on('close', () => this.#markClosed());
-    socket.on('end', () => this.#markClosed());
+    socket.on('close', () => this.destroy());
+    socket.on('end', () => this.destroy());
     if (head.length > 0) {
       queueMicrotask(() => {
         if (!this.#closed) this.#onData(head);
@@ -203,15 +203,6 @@ export class MobileWebSocketConnection {
     if (this.#closed) return;
     this.#sendCloseFrame(code, reason);
     this.destroy();
-  }
-
-  #markClosed(): void {
-    if (this.#closed) return;
-    this.#closed = true;
-    this.#buffer = Buffer.alloc(0);
-    this.#fragmentChunks = [];
-    this.#fragmentBytes = 0;
-    this.onClose?.();
   }
 
   #onData(chunk: Buffer): void {

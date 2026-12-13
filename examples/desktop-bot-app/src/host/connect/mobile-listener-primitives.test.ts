@@ -257,6 +257,45 @@ describe('listenMobileRemote HTTP hygiene & admission gating', () => {
     await chmod(remotePortFile(root), 0o600);
   });
 
+  it('releases the admission slot and runs session cleanup when a phone drops TCP without a close frame', async () => {
+    const root = await makeTempDir();
+    await mkdir(path.join(root, 'host'), { recursive: true, mode: 0o700 });
+    let cleanups = 0;
+    const listener = await listenMobileRemote({
+      portStore: filePortStore(remotePortFile(root)),
+      limiters: new MobileAdmissionLimiters(),
+      maxPendingWebSockets: 1,
+      hasActivePairing: () => false,
+      handlePair: async () => ({ status: 200, body: {} }),
+      handleWebSocket: ws => { ws.addCloseListener(() => { cleanups += 1; }); },
+    });
+    try {
+      // `end` half-closes with a FIN; `destroy` drops the connection. With one pending slot, a leak refuses the next upgrade.
+      for (const [index, drop] of (['end', 'destroy', 'end'] as const).entries()) {
+        const status = await new Promise<string>((resolve, reject) => {
+          const sock = net.createConnection({ host: '127.0.0.1', port: listener.port, allowHalfOpen: true }, () => {
+            sock.write(
+              `GET ${MOBILE_REMOTE_WS_PATH} HTTP/1.1\r\nHost: 127.0.0.1:${listener.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+            );
+          });
+          sock.once('data', chunk => {
+            resolve(chunk.toString('latin1').slice(0, 12));
+            sock.on('error', () => {});
+            sock[drop]();
+          });
+          sock.once('error', reject);
+        });
+        expect(status).toBe('HTTP/1.1 101');
+        await vi.waitFor(() => {
+          expect(listener.activeSocketCount()).toBe(0);
+          expect(cleanups).toBe(index + 1);
+        });
+      }
+    } finally {
+      await listener.close();
+    }
+  });
+
   it('enforces RFC 6455 masking, payload size caps, and rejects browser Origin/Cookie on WebSocket upgrade', async () => {
     const root = await makeTempDir();
     await mkdir(path.join(root, 'host'), { recursive: true, mode: 0o700 });

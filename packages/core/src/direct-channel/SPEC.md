@@ -82,7 +82,7 @@ byok-remote://v1/pair?t=qr-pinned&u=<urlEnc(hostUrl)>&s=<b64u(hostSignPub)>&k=<b
 
 ### 4.3 Atomic Host Redemption & Post-Commit Confirmation (`pairing_confirmation`)
 
-1. Host validates request fields, clock skew (`|nowMs - issuedAtMs| <= maxClockSkewMs`), and active QR expiry (`nowMs <= expiresAtMs`).
+1. Host validates request fields, clock skew (`|nowMs - issuedAtMs| <= maxClockSkewMs`), and active QR expiry (`nowMs <= expiresAtMs`). A `hostMetadata` too large for the confirmation plaintext limit fails here, before the commit spends `pairingSecret`.
 2. Host derives `dh = ECDH(hostKemPriv, phonePairEphPub)`, decrypts and unpads the inner payload, validates `phoneSignPublicKey`, derives `phoneId`, and verifies `phonePopSig`.
 3. Host executes the caller's atomic `commitPairing` authority (single-use redemption of `pairingSecret` + phone persistence). If `commitPairing` rejects, no confirmation is signed or returned.
 4. Only after `commitPairing` succeeds, Host encrypts `{ committedAtMs, hostMetadata }` (padded) via AES-256-GCM `(respKey, respNonce, confirmAad)` where `confirmAad = "byok-direct-pair-confirm-aad-v1\n" || pairingBindingHash`, and signs:
@@ -170,4 +170,4 @@ Inner padded frame = `u32be(contentLength) || plaintext || zeroPadding`:
   Distinct directional keys (`key-p2h` vs `key-h2p`), distinct directional byte (`0x01` vs `0x02`), and strictly monotonic `seq` guarantee nonce uniqueness across every encryption under a key, including across both directions.
 - Receivers serialize frame processing, reject `seq < expectedRecvSeq` (replay) and `seq > expectedRecvSeq` (out-of-order) before delivery, and advance `expectedRecvSeq` only after full authentication and unpadding succeed.
 - Reaching `maxFramesPerKey` (default `65_536`, protocol cap `1_048_576`) fails closed and forces a fresh ephemeral handshake.
-- `close()` zeroes symmetric keys in memory and rejects all subsequent frame operations.
+- `close()` zeroes symmetric keys in memory and rejects all subsequent frame operations. Closing and revocation are terminal: a handshake step still in progress is rejected and never activates the session.

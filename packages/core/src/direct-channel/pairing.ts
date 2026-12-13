@@ -515,7 +515,14 @@ export async function redeemPairingRequest(input: {
     throw new DirectChannelError('invalid_input', 'maxClockSkewMs must be a non-negative safe integer');
   }
 
+  const encodeConfirmation = (committedAtMs: number): Bytes => encodePaddedPlaintext(
+    utf8(JSON.stringify({ committedAtMs, hostMetadata })),
+    PAIR_MAX_PLAINTEXT_BYTES,
+  );
+
   try {
+    // The commit spends the single-use QR secret, so an oversized confirmation must throw before it.
+    encodeConfirmation(Number.MAX_SAFE_INTEGER);
     if (input.nowMs > input.activeQr.expiresAtMs) {
       return { ok: false, reason: 'pairing_expired' };
     }
@@ -663,10 +670,7 @@ export async function redeemPairingRequest(input: {
       }
 
       const confirmAad = concatBytes(utf8(PAIR_CONFIRM_AAD_DOMAIN), pairingBindingHash);
-      const respPlaintext = encodePaddedPlaintext(
-        utf8(JSON.stringify({ committedAtMs: commitResult.committedAtMs, hostMetadata })),
-        PAIR_MAX_PLAINTEXT_BYTES,
-      );
+      const respPlaintext = encodeConfirmation(commitResult.committedAtMs);
       let confirmCiphertext: Bytes;
       try {
         confirmCiphertext = await aesGcmEncrypt({

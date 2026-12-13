@@ -188,8 +188,9 @@ export class MobileRemoteService {
       if (this.#deps.store.mobileRemoteEnabled()) {
         try {
           await this.#ensureListening();
-        } catch (error) {
-          this.#damaged = error instanceof Error ? error.message : String(error);
+        } catch {
+          // Only ledger damage is terminal. The view reports enabled but not listening, and turning remote
+          // control on again retries the start and returns its error.
           this.#hostKeys = undefined;
           await this.#stopListener();
         }
