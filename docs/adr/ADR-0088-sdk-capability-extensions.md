@@ -16,6 +16,8 @@ appliesTo:
 
 2026-12-12，Owner 确认产品方向。承接 [#1836](https://github.com/aimpact-inc/byok-sdk/issues/1836) 与 [#1846](https://github.com/aimpact-inc/byok-sdk/issues/1846) 的组合问题，结合 [#3083](https://github.com/aimpact-inc/byok-sdk/issues/3083) 的白标入口和 [#3062](https://github.com/aimpact-inc/byok-sdk/issues/3062) 的连接器实践。当前接口见[产品规格](../spec.md#host-extension-seams-without-a-plugin-api-1846)，分期和验收见[架构锐化方案](../product-direction.zh-CN.md#s7-社区扩展)。
 
+**版本记录，2026-12-14。** S4 门禁保留 HostStore schema 18 与 Bridge 31 的裁定，针对的是当时验证的 0.53.0 基线。`main` 之后因 [#3189](https://github.com/aimpact-inc/byok-sdk/pull/3189) 的手机远程控制（[ADR-0079](ADR-0079-mobile-remote-control.md)）升到 Bridge 32。AiphaBee 本次升级仍固定 0.53.0，不引入 schema 19。各基线版本只在[版本契约对照](../sdk-refactor-13-weeks.zh-CN.md#版本契约对照)维护。
+
 ## 为什么重新裁定
 
 2026 年 11 月，#1846 只有一个产品工具集组合方，决定先用 Host 本地声明，等第二个消费者出现再评估 SDK 接口。现在桌面参考应用用同一类声明接入[行情](../../examples/desktop-bot-app/src/host/market-data/mcp-server.ts)，AiphaBee 用它接入[金融工具](https://github.com/Ancienttwo/aiphabee/blob/3161c9b5d815b62c1d7934deee134e58b1876559/desktop/aiphabee/finance.ts)和 [Excel](https://github.com/Ancienttwo/aiphabee/blob/3161c9b5d815b62c1d7934deee134e58b1876559/desktop/aiphabee/excel.ts)。两份组合代码已经分别演进。这个证据足以重开工具集组合问题，尚不能证明所有扩展都需要同一套生命周期。
