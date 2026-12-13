@@ -114,7 +114,7 @@ With no `runtimeAllowlist`, the daemon enables Claude Code, Codex, Antigravity, 
 | Codex | `codex` | `0.175.0` | Default |
 | Antigravity CLI | `agy` | `1.5.25` | Default |
 | Pi | `pi` | `1.9.1` (bundled pin) | Default |
-| Grok | `grok` | `1.0.106` | Opt-in |
+| Grok | `grok` | `1.0.112` | Opt-in |
 | OpenCode | `opencode` | `1.19.5` for 1.x, `2.0.26` for 2.x (CI uses `2.3.0` for 2.x) | Opt-in |
 | DSH | `dsh` | `0.2.2-rc.1` | Opt-in |
 | Cursor CLI | `cursor` | Host-defined, with no SDK default | Opt-in |

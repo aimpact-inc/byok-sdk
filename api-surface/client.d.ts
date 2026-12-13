@@ -6043,6 +6043,11 @@ export interface RuntimeModelEntry {
     readonly resolvedId?: string;
     readonly displayName?: string;
     readonly effortLevels?: readonly string[];
+    readonly effortDetails?: readonly {
+        readonly id: string;
+        readonly displayName?: string;
+        readonly description?: string;
+    }[];
     readonly defaultEffort?: string;
     readonly effortUnavailableReason?: string;
     readonly serviceTiers?: readonly string[];
@@ -6167,7 +6172,7 @@ declare const RUNTIME_RELEASES: {
     };
     readonly grok: {
         readonly kind: 'vendor';
-        readonly minimumVersion: "1.0.106";
+        readonly minimumVersion: "1.0.112";
         readonly token: typeof grokVersionToken;
         readonly command: 'npm install -g @xai-official/grok';
         readonly reason: 'The Grok installer writes to the user’s global Grok directory.';

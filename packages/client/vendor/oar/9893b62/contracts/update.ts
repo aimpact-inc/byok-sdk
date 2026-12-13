@@ -1,6 +1,22 @@
 import type { AvailableInstallation, VersionUnsupportedInstallation } from "./installation.js";
 
 /**
+ * Default timeout in milliseconds for `runtime.checkUpdate` and for the
+ * pre-check step inside `runtime.upgrade`.
+ */
+export const DEFAULT_UPDATE_CHECK_TIMEOUT_MS = 20_000;
+
+/**
+ * Default timeout in milliseconds for the native updater process itself inside
+ * `runtime.upgrade`. Note that `runtime.upgrade` may also run before/after
+ * `--version` probes (up to 30 s each) and the pre-check (up to
+ * `DEFAULT_UPDATE_CHECK_TIMEOUT_MS`), so an outer RPC or relay budget should
+ * leave headroom above `DEFAULT_UPGRADE_TIMEOUT_MS` rather than matching it
+ * 1:1.
+ */
+export const DEFAULT_UPGRADE_TIMEOUT_MS = 600_000;
+
+/**
  * Why a check could not name the version the runtime's own updater would
  * install. Never a guess that the installation is current.
  */
@@ -35,6 +51,20 @@ export type UpdateCheck =
       readonly reason: UpdateCheckUnavailableReason;
       readonly detail?: string;
       readonly source?: string;
+      /**
+       * The installed release version, set together with `latest` only when
+       * the source reported a latest version for a copy the runtime's own
+       * updater cannot update (`package_manager`, `unmanaged_installation`,
+       * `updates_disabled`). Never set on `lookup_failed` or
+       * `version_unreadable`.
+       */
+      readonly installed?: string;
+      /**
+       * The version the runtime's own release source reports, under the same
+       * conditions as `installed`; never guessed. A host can say "installed
+       * → latest is available; update it the way you installed it".
+       */
+      readonly latest?: string;
     };
 
 export interface UpdateCheckOptions {
@@ -59,8 +89,14 @@ export type UpgradeResult =
   | { readonly kind: "current"; readonly version: string; readonly check: UpdateCheck }
   /** The updater ran and exited 0, yet the executable reports the same version. */
   | { readonly kind: "unchanged"; readonly version: string; readonly output: string }
-  /** The updater failed (non-zero exit, timeout) and the version did not move. */
-  | { readonly kind: "failed"; readonly exitCode: number | null; readonly output: string }
+  /** The upgrade failed or the executable's version could not be read back. */
+  | {
+      readonly kind: "failed";
+      readonly exitCode: number | null;
+      readonly output: string;
+      /** A diagnostic for hosts that cannot forward raw output. Treat absence as unknown. */
+      readonly reason?: "timed_out" | "permission_denied" | "unknown";
+    }
   | {
       readonly kind: "unsupported";
       readonly reason: "unsupported_installation" | "requires_terminal";

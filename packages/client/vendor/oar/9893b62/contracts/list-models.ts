@@ -24,6 +24,12 @@ export interface OwnedReaderOptions extends ReaderCommandOptions {
   readonly redact: (text: string) => string;
 }
 
+export interface ModelOptionDetail {
+  readonly id: string;
+  readonly displayName?: string;
+  readonly description?: string;
+}
+
 /**
  * One model the runtime will accept as a session `model` right now.
  *
@@ -39,6 +45,8 @@ export interface ModelEntry {
   readonly displayName?: string;
   /** Runtime-enumerated reasoning effort menu; omitted when not exposed. */
   readonly effortLevels?: readonly string[];
+  /** Native labels and descriptions in effortLevels order. Omitted when no level supplies either. */
+  readonly effortDetails?: readonly ModelOptionDetail[];
   /**
    * The reasoning effort a session uses when no `effort` is set, where the
    * runtime says so (for example codex's configured `model_reasoning_effort`
@@ -56,11 +64,7 @@ export interface ModelEntry {
   /** Native service-tier menu; the explicit opt-out `default` is not a tier. */
   readonly serviceTiers?: readonly string[];
   /** Native tier labels and descriptions, in the same order as `serviceTiers`. */
-  readonly serviceTierDetails?: readonly {
-    readonly id: string;
-    readonly displayName?: string;
-    readonly description?: string;
-  }[];
+  readonly serviceTierDetails?: readonly ModelOptionDetail[];
   /** Native catalog default, when the runtime reports one. */
   readonly defaultServiceTier?: string;
   /** Present when the runtime lists the model but refuses to run it as-is. */

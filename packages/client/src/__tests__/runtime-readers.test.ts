@@ -42,7 +42,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   const replies = {
     initialize: {},
     'model/list': { data: [{ model: 'test-model', displayName: 'display-' + key,
-      supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }], defaultReasoningEffort: 'low',
+      supportedReasoningEfforts: [{ reasoningEffort: 'low', displayName: 'Low', description: 'effort-' + key }, { reasoningEffort: 'high' }], defaultReasoningEffort: 'low',
       serviceTiers: [{ id: 'priority', name: 'Priority', description: 'tier-' + key },
         { id: 'priority', name: 'Duplicate' }, { id: 'fast' }] }] },
     'config/read': { config: { model: 'test-model' } },
@@ -84,7 +84,9 @@ it('queries the catalog and quota in process using only the filtered runtime env
   vi.stubEnv('OPENAI_API_KEY', 'host-openai-key');
   vi.stubEnv('ANTHROPIC_API_KEY', 'host-anthropic-key');
   await expect(adapter.listModels()).resolves.toEqual({ kind: 'ok', models: [{ id: 'test-model', displayName: 'display-[redacted]',
-    effortLevels: ['low', 'high'], defaultEffort: 'low', default: true, serviceTiers: ['priority', 'fast'],
+    effortLevels: ['low', 'high'],
+    effortDetails: [{ id: 'low', displayName: 'Low', description: 'effort-[redacted]' }, { id: 'high' }],
+    defaultEffort: 'low', default: true, serviceTiers: ['priority', 'fast'],
     serviceTierDetails: [{ id: 'priority', displayName: 'Priority', description: 'tier-[redacted]' }, { id: 'fast' }] }] });
   await expect(adapter.accountUsage()).resolves.toMatchObject({ kind: 'available', plan: 'test-plan', windows: [{ usedRatio: 0.25 }] });
   const { env } = await adapter.runtimeEnvironment();
@@ -366,6 +368,85 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     expect(entry.env?.GOOGLE_GEMINI_BASE_URL).toBeUndefined();
     expect(entry.env?.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true');
   }
+});
+
+it('cleans up the opened Antigravity conversation on >= 1.5.19 when GEMINI_HOME matches HOME/.gemini and skips otherwise', async () => {
+  const sessionId = '01234567-89ab-cdef-0123-456789abcdef';
+  const script = String.raw`
+const [version, command] = process.argv.slice(1);
+if (command === '--version') { console.log(version); process.exit(0); }
+if (command === 'conversations') { process.exit(0); }
+const readline = require('node:readline');
+const options = () => [
+  { id: 'model', category: 'model', type: 'select', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }] },
+];
+readline.createInterface({ input: process.stdin }).on('line', line => {
+  const request = JSON.parse(line);
+  const result = request.method === 'initialize' ? { protocolVersion: 1 } : { sessionId: ${JSON.stringify(sessionId)}, configOptions: options() };
+  console.log(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }));
+});`;
+
+  const defaultArgs: string[][] = [];
+  const defaultAdapter = new AgyAdapter({
+    resolveBin: () => ({ command: process.execPath, source: 'env' }),
+    runtimeEnvironment: { base: 'allowlist' },
+    spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
+      defaultArgs.push([...args]);
+      return spawn(process.execPath, ['-e', script, '--', '1.5.25', ...args], options);
+    }) as typeof spawn,
+  });
+  await expect(defaultAdapter.listModels()).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
+  expect(defaultArgs.map(entry => entry[0])).toEqual(['--version', 'acp', 'conversations']);
+  expect(defaultArgs[2]).toEqual(['conversations', 'clean', '--yes', sessionId]);
+
+  const ownedHome = path.join(await tempDir(), 'owned');
+  const ownedCalls: Array<{ args: string[]; home: string | undefined; geminiHome: string | undefined }> = [];
+  const ownedAdapter = new AgyAdapter({
+    home: ownedHome,
+    resolveKey: async () => 'gemini-credential-test-value',
+    resolveBin: () => ({ command: process.execPath, source: 'env' }),
+    runtimeEnvironment: { base: 'allowlist' },
+    spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
+      ownedCalls.push({ args: [...args], home: options.env?.HOME, geminiHome: options.env?.GEMINI_HOME });
+      return spawn(process.execPath, ['-e', script, '--', '1.5.25', ...args], options);
+    }) as typeof spawn,
+  });
+  await expect(ownedAdapter.listModels()).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
+  expect(ownedCalls.map(entry => entry.args[0])).toEqual(['--version', 'acp', 'conversations']);
+  expect(ownedCalls[2]!.args).toEqual(['conversations', 'clean', '--yes', sessionId]);
+  expect(ownedCalls[2]!.home).toBe(ownedHome);
+  expect(ownedCalls[2]!.geminiHome).toBe(path.join(ownedHome, '.gemini'));
+
+  const olderArgs: string[][] = [];
+  const olderAdapter = new AgyAdapter({
+    resolveBin: () => ({ command: process.execPath, source: 'env' }),
+    runtimeEnvironment: { base: 'allowlist' },
+    spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
+      olderArgs.push([...args]);
+      return spawn(process.execPath, ['-e', script, '--', '1.5.18', ...args], options);
+    }) as typeof spawn,
+  });
+  await expect(olderAdapter.listModels()).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
+  expect(olderArgs.map(entry => entry[0])).toEqual(['--version', 'acp']);
+
+  const { antigravityListModels } = await import('#byok-acp-runtime');
+  const runArgs: string[][] = [];
+  await expect(antigravityListModels({ kind: 'available', via: 'executable', command: process.execPath }, {
+    env: { HOME: '/native/home', USERPROFILE: '/native/home', GEMINI_HOME: '/divergent/gemini' },
+    timeoutMs: 5_000,
+    redact: text => text,
+    spawn: createOwnedLineProcessSpawn({
+      label: 'agy reader',
+      spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) =>
+        spawn(process.execPath, ['-e', script, '--', '1.5.25', ...args], options)) as typeof spawn,
+    }),
+    run: async (_command, args) => {
+      runArgs.push([...args]);
+      if (args[0] === '--version') return { ok: true, exitCode: 0, stdout: '1.5.25\n', stderr: '' };
+      return { ok: true, exitCode: 0, stdout: '', stderr: '' };
+    },
+  })).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
+  expect(runArgs).toEqual([['--version']]);
 });
 
 it.each([false, true])('resolves a fresh agy key per quota command (exhausted=%s)', async exhausted => {

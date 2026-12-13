@@ -2,29 +2,29 @@
   "format": "byok.vendor-source",
   "version": 1,
   "package": "@botiverse/oar",
-  "packageVersion": "0.148.0",
+  "packageVersion": "0.152.0",
   "repository": "https://github.com/botiverse/oar",
-  "commit": "fac30a4c6d6ac8953d8e1563876ad23c12b47916",
+  "commit": "9893b62447db52c638735d9e4fea6c53f4b38423",
   "fork": {
     "repository": "https://github.com/Ancienttwo/oar",
-    "branch": "byok/0.148.0",
-    "commit": "288c7fcf4e62a18552783dd4a11e36a4a5a1e5ae"
+    "branch": "byok/0.152.0",
+    "commit": "d9bc0f5ba9b03ca3ec0b17793d1d2d7a1a67790f"
   },
   "release": {
     "ecosystem": "npm",
     "name": "@botiverse/oar",
-    "version": "0.148.0",
-    "integrity": "sha512-iTTr8b96k3ZvJH82AEeFjfD6ORsx5lBx4ylJSVemz6DU/0Me0UX0Rb5m8bkQPx8zniij1ESTZ+8YSEGAnbrbGA==",
-    "gitCommit": "fac30a4c6d6ac8953d8e1563876ad23c12b47916",
-    "provenance": "https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.148.0"
+    "version": "0.152.0",
+    "integrity": "sha512-EVmYW0yhx2cTTlIhxrS6X9JaQV5Z5dO96hMT2u3KtJi44IaJvqzUQGvrqc8LApoOiabmOZ+cUX+qvwu0tCKZjw==",
+    "gitCommit": "9893b62447db52c638735d9e4fea6c53f4b38423",
+    "provenance": "https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.152.0"
   },
   "license": "Apache-2.0",
   "files": [
     {
       "path": ".github/runtime-versions.json",
       "sourcePath": ".github/runtime-versions.json",
-      "upstreamSha256": "03b7704dfa470fef378908b52751efa0e9de3c40a4cd8b294b7cea614c601ae1",
-      "vendoredSha256": "03b7704dfa470fef378908b52751efa0e9de3c40a4cd8b294b7cea614c601ae1"
+      "upstreamSha256": "105f0a46bb00dbec7b2bdfead009af09ca5eb7e57f6102db1e2c55422c5f4442",
+      "vendoredSha256": "105f0a46bb00dbec7b2bdfead009af09ca5eb7e57f6102db1e2c55422c5f4442"
     },
     {
       "path": "LICENSE",
@@ -132,8 +132,8 @@
     {
       "path": "contracts/list-models.ts",
       "sourcePath": "packages/oar/src/contracts/list-models.ts",
-      "upstreamSha256": "eb670df42eac85bd8a15ee6f3a23cdbda2ca2bd59d9799be7badeb89af583ee3",
-      "vendoredSha256": "4ef3a1cbff12c0b82362ec1e0596415949c6da7e1e1e1973f94943c58c5fccfd",
+      "upstreamSha256": "c9a5029f2ae944d378fdecb5abde8a483aefaece07c9f4ea78ce6c079f340fbd",
+      "vendoredSha256": "964c097db7c22eb47bfab628019466a1db9f4f7f426e063198bbb727058357eb",
       "delta": "Caller-owned reader processes and explicit filtered environments. Upstream: draft D1."
     },
     {
@@ -163,8 +163,8 @@
     {
       "path": "contracts/provider-auth.ts",
       "sourcePath": "packages/oar/src/contracts/provider-auth.ts",
-      "upstreamSha256": "d2396143eb0987f9afa3fcb846684b2770947d17d213adce6f9b86382f0c9dba",
-      "vendoredSha256": "d2396143eb0987f9afa3fcb846684b2770947d17d213adce6f9b86382f0c9dba"
+      "upstreamSha256": "157a371ea9e11129eb2db6e6186ae7773b9b7cbd590ef030d554940593cf2ead",
+      "vendoredSha256": "157a371ea9e11129eb2db6e6186ae7773b9b7cbd590ef030d554940593cf2ead"
     },
     {
       "path": "contracts/records.ts",
@@ -249,8 +249,8 @@
     {
       "path": "contracts/update.ts",
       "sourcePath": "packages/oar/src/contracts/update.ts",
-      "upstreamSha256": "a53318541287c40fe1801c712f1c8b2e6926cbcc6c20b6dbbae68fa658118272",
-      "vendoredSha256": "a53318541287c40fe1801c712f1c8b2e6926cbcc6c20b6dbbae68fa658118272"
+      "upstreamSha256": "b5916996c5512de0d062e077a51f9d9b7d08eb4714276abb2e2bfe99b2ad76ed",
+      "vendoredSha256": "b5916996c5512de0d062e077a51f9d9b7d08eb4714276abb2e2bfe99b2ad76ed"
     },
     {
       "path": "contracts/user-questions.ts",
@@ -310,10 +310,17 @@
       "delta": "Caller-owned reader processes and explicit filtered environments. Upstream: draft D1."
     },
     {
+      "path": "runtimes/antigravity/conversation-cleanup.ts",
+      "sourcePath": "packages/oar/src/runtimes/antigravity/conversation-cleanup.ts",
+      "upstreamSha256": "3c7077886f50407caac7a643190d64299d9f8752cb7e7318bba6b9899eed0475",
+      "vendoredSha256": "657c4115066bbd8e04ebc0f03fe7ee8a277dcf99b906799c482e0b296b5f98eb",
+      "delta": "Caller-owned reader processes and explicit filtered environments. Upstream: draft D1."
+    },
+    {
       "path": "runtimes/antigravity/list-models.ts",
       "sourcePath": "packages/oar/src/runtimes/antigravity/list-models.ts",
-      "upstreamSha256": "298136c12b76f844801f655b4eff816680da5b96d7294d48880ff5d2ed27559b",
-      "vendoredSha256": "3797b2726cd0b44e343f071b139809db13aee85ce5bbcad3bf3d299a1a1a91ba",
+      "upstreamSha256": "fc8459ff59b218c28fea8100018f5f7d37d28d1cf767b22495588dc0e3b36909",
+      "vendoredSha256": "711b43ba577963b752fd6c38455489344b47f9ef35cc53414d73cc97f7cf2751",
       "delta": "Caller-owned reader processes and explicit filtered environments. Upstream: draft D1."
     },
     {
@@ -356,8 +363,8 @@
     {
       "path": "runtimes/antigravity/version.ts",
       "sourcePath": "packages/oar/src/runtimes/antigravity/version.ts",
-      "upstreamSha256": "d80c42d77c5e7077a635032a802262b0dc5dbe2d9ee18b5351a7549ee8a40c1b",
-      "vendoredSha256": "cb702cd2c4ddd98939b2e2cb2622d4f07cda6e30f7d4a3dff37de8d4d1b4839e",
+      "upstreamSha256": "a1008deefeec2f7c496d973d66153e346df0f99c9c579b28e8a95db686516cf3",
+      "vendoredSha256": "5dd257bfeac2201fdfedc7e488a6cb8a8143b56dbab1dd20cd11c74cdd8d7791",
       "delta": "Caller-owned reader processes and explicit filtered environments. Upstream: draft D1."
     },
     {
@@ -493,8 +500,8 @@
     {
       "path": "runtimes/codex/list-models.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/list-models.ts",
-      "upstreamSha256": "4ca00b3c4fe68fcb4389928fc3098bdb8d13d0108bcd5119ad83094fd7e8561a",
-      "vendoredSha256": "38dc8189aded4c065b405f86f9247acd600d3c6f2abba5ad75dbc9a1164be421",
+      "upstreamSha256": "fb4b174db8fa756055d7449664d8ee9b3251aba5050e0f89f3d79c571901ffda",
+      "vendoredSha256": "a4a5d4e040dad22fc52bdce791f6c519118dab71e695a08859b4c25d895e7d52",
       "delta": "Caller-owned reader processes and explicit filtered environments. Upstream: draft D1."
     },
     {
@@ -1024,7 +1031,7 @@
       "sourcePath": "packages/oar/src/shared/acp/profile.ts",
       "upstreamSha256": "353bbf2d10d025c36c6b58c361cb486f5792924ef37a1e9baedce9151c9f20b3",
       "vendoredSha256": "25af8af3c092ad0f93a340e6274215e087291a79bdcf610de617950bdb4f5ddb",
-      "delta": "Forward the caller\u2019s cancellation signal to the startup gate, and add optional terminalCapability so profiles that do not host terminals can opt out of advertising clientCapabilities.terminal (#2571)."
+      "delta": "Forward the caller’s cancellation signal to the startup gate, and add optional terminalCapability so profiles that do not host terminals can opt out of advertising clientCapabilities.terminal (#2571)."
     },
     {
       "path": "shared/acp/projection.ts",
@@ -1133,8 +1140,8 @@
     {
       "path": "shared/environment-home.ts",
       "sourcePath": "packages/oar/src/shared/environment-home.ts",
-      "upstreamSha256": "435ad0e0aa1efdf5cbc7578ebf404c5543a672bb48b365a71b6bb43bd24ab425",
-      "vendoredSha256": "435ad0e0aa1efdf5cbc7578ebf404c5543a672bb48b365a71b6bb43bd24ab425"
+      "upstreamSha256": "c6a49f4367c1a1cb6d86d97effaf51155a7e9d47a603e92a05289ec6912cdd69",
+      "vendoredSha256": "c6a49f4367c1a1cb6d86d97effaf51155a7e9d47a603e92a05289ec6912cdd69"
     },
     {
       "path": "shared/environment.ts",
@@ -1177,8 +1184,8 @@
     {
       "path": "shared/executable/process-table-async.ts",
       "sourcePath": "packages/oar/src/shared/executable/process-table-async.ts",
-      "upstreamSha256": "f97e94a4b20a756837b4e94ad9c2228573981c718484db3f916a65d591e54e3d",
-      "vendoredSha256": "f97e94a4b20a756837b4e94ad9c2228573981c718484db3f916a65d591e54e3d"
+      "upstreamSha256": "8d33fa2e85e10b718d79e4cf731da0fa5a58184d642b04a4b1f0200f3e0ace81",
+      "vendoredSha256": "8d33fa2e85e10b718d79e4cf731da0fa5a58184d642b04a4b1f0200f3e0ace81"
     },
     {
       "path": "shared/executable/process-table-budget.ts",
@@ -1207,8 +1214,8 @@
     {
       "path": "shared/executable/process-tree.ts",
       "sourcePath": "packages/oar/src/shared/executable/process-tree.ts",
-      "upstreamSha256": "9c9adf7c9b181efe7e085b2acd218836461553448370c5c168a2fb4032cbc07f",
-      "vendoredSha256": "09fb1bb84c3a64549ddefbea9cb61b7a805b031e73495a83fd172176b17b883f",
+      "upstreamSha256": "369ffa62acd346a11e458cc56b2ec5698d449b804bd94a02bc7ae4c8b92aca7a",
+      "vendoredSha256": "b9262592d660e4cf9fc5e73ad6bb7e02ccc5f64f04ab21704921cf39785bbc6f",
       "delta": "Use strip-only-compatible error fields and a fallback to absolute /bin/ps. Preserve upstream zombie detection, unreadable observations and signal-denial reporting."
     },
     {
@@ -1234,6 +1241,12 @@
       "sourcePath": "packages/oar/src/shared/executable/verify-descendant-exit.ts",
       "upstreamSha256": "2f05c9373b2637067f70cbbe22a763b6bd595d46b09a9bc07cbeeb9bfc0ace6e",
       "vendoredSha256": "2f05c9373b2637067f70cbbe22a763b6bd595d46b09a9bc07cbeeb9bfc0ace6e"
+    },
+    {
+      "path": "shared/executable/windows-process-table.ts",
+      "sourcePath": "packages/oar/src/shared/executable/windows-process-table.ts",
+      "upstreamSha256": "6d9d912577fa3179f9dd7084ec2fc37dd7f3815644cf1e845aea598f6e0017f5",
+      "vendoredSha256": "6d9d912577fa3179f9dd7084ec2fc37dd7f3815644cf1e845aea598f6e0017f5"
     },
     {
       "path": "shared/failure-class.ts",
@@ -1444,8 +1457,8 @@
     {
       "path": "suggested-versions.generated.ts",
       "sourcePath": "packages/oar/src/suggested-versions.generated.ts",
-      "upstreamSha256": "f71861b53725e4894de1f17661eef500abc40fc0ca0b86845b59d921d0663dec",
-      "vendoredSha256": "f71861b53725e4894de1f17661eef500abc40fc0ca0b86845b59d921d0663dec"
+      "upstreamSha256": "e5d1f41220a95b1c226ec6e5114ab9e7e928aaf44b39c629e25bb484a73aba26",
+      "vendoredSha256": "e5d1f41220a95b1c226ec6e5114ab9e7e928aaf44b39c629e25bb484a73aba26"
     },
     {
       "path": "suggested-versions.ts",
