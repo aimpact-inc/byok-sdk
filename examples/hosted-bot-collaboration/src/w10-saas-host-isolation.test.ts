@@ -505,6 +505,19 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(inspection.declaration.operation).toEqual(renewals);
     expect(inspection.topologyH).toEqual({ supported: true, blockers: [] });
 
+    const deviceCapabilities = ['toolset-selection'];
+    const harnessCapabilities = { mcpToolsets: true, approvalInteractive: true };
+    const registered = host.registerDeclaration({
+      operation: { ...renewals, id: 'caller-edit' }, requirements: { connection: true, deviceCapabilities, harnessCapabilities },
+    });
+    deviceCapabilities.length = 0;
+    harnessCapabilities.approvalInteractive = false;
+    expect(registered.requirements).toEqual({
+      connection: true,
+      deviceCapabilities: ['toolset-selection'],
+      harnessCapabilities: { mcpToolsets: true, approvalInteractive: true },
+    });
+
     const execute = vi.fn(() => 'LEAK_SECRET');
     for (const change of [{ credential: 'LEAK_SECRET' }, { command: 'LEAK_SECRET' }, { get recovery() { return execute(); } }]) {
       const operation = Object.defineProperties({ ...renewals }, Object.getOwnPropertyDescriptors(change)) as Operation;

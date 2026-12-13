@@ -49,8 +49,10 @@ export interface TopologyHCapability {
   readonly requirements?: TopologyHRequirements;
 }
 
-export interface RegisteredCapability extends Required<TopologyHCapability> {
+export interface RegisteredCapability {
   readonly id: string;
+  readonly operation: Operation;
+  readonly requirements: Required<TopologyHRequirements>;
 }
 
 /** An operation id is unique only within its extension. Logical ids never contain a slash. */
@@ -293,7 +295,14 @@ export class TopologyHSaasHost {
   registerDeclaration({ operation, requirements = {} }: TopologyHCapability): RegisteredCapability {
     const validated = readOperation(operation);
     const registered = Object.freeze({
-      id: operationKey(validated), operation: validated, requirements: Object.freeze({ ...requirements }),
+      id: operationKey(validated),
+      operation: validated,
+      // Own every nested value: a later edit of the caller's object must not change the admission of any tenant.
+      requirements: Object.freeze({
+        connection: requirements.connection === true,
+        deviceCapabilities: Object.freeze([...(requirements.deviceCapabilities ?? [])]),
+        harnessCapabilities: Object.freeze({ ...requirements.harnessCapabilities }),
+      }),
     });
     this.#declarations.set(registered.id, registered);
     return registered;
@@ -499,7 +508,7 @@ export class TopologyHSaasHost {
 
     // 3. Tenant-isolated connection binding gate.
     let connection: DesensitizedTenantConnection | undefined;
-    if (declaration.requirements.connection === true || request.connectionId !== undefined) {
+    if (declaration.requirements.connection || request.connectionId !== undefined) {
       if (request.connectionId !== undefined) {
         const owner = this.#connectionOwners.get(request.connectionId);
         if (owner !== undefined && owner !== request.tenant) {
@@ -581,7 +590,7 @@ export class TopologyHSaasHost {
     }
 
     const requiredCaps = [
-      ...new Set([...(declaration.requirements.deviceCapabilities ?? []), ...(request.extraRequiredDeviceCapabilities ?? [])]),
+      ...new Set([...declaration.requirements.deviceCapabilities, ...(request.extraRequiredDeviceCapabilities ?? [])]),
     ];
     const advertisedCaps = device.capabilities ?? [];
     const missingCapabilities = requiredCaps.filter((flag) => !advertisedCaps.includes(flag));
@@ -625,11 +634,11 @@ export class TopologyHSaasHost {
 
     const matchingHarness = harnesses.find((harness) => {
       if (request.harnessId !== undefined && harness.id !== request.harnessId) return false;
-      if (declaration.requirements.harnessCapabilities?.mcpToolsets === true && harness.capabilities.mcpToolsets !== true) {
+      if (declaration.requirements.harnessCapabilities.mcpToolsets === true && harness.capabilities.mcpToolsets !== true) {
         return false;
       }
       if (
-        declaration.requirements.harnessCapabilities?.approvalInteractive === true &&
+        declaration.requirements.harnessCapabilities.approvalInteractive === true &&
         harness.capabilities.approvalInteractive !== true
       ) {
         return false;
