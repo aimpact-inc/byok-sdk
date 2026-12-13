@@ -8,7 +8,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 // #1499 3.1's list, plus BlueOak-1.0.0 and Unlicense for the packages Pi ships (joint decision on #1916).
@@ -165,6 +166,50 @@ export function checkRustLicenses(crates) {
   const refused = crates.filter(crate => !rustPermissive(crate.license) && !approvedTrustAnchorLicense(crate));
   if (refused.length > 0) {
     throw new Error(`License gate: refused Rust crates: ${refused.map(crate => `${crate.name}@${crate.version} ${JSON.stringify(crate.license)}`).join(', ')}`);
+  }
+}
+
+// Pure-TSX NSH packages have no Cargo.toml and may omit package.json. Bind reviewed
+// SPDX expressions here so unreviewed or copyleft TSX dependencies fail closed.
+const NSH_TSX_PACKAGE_LICENSES = new Map([
+  ['nsh-design', 'Apache-2.0 AND MIT AND ISC'],
+]);
+
+export function defaultNshmsRoot(env = process.env) {
+  const home = env.NSH_HOME?.trim();
+  return home ? path.join(home, 'nshms') : path.join(homedir(), '.nsh', 'nshms');
+}
+
+/** Inventory every pure-TSX package locked in `nsh.lock` (Rust nshms enter through `rustLicenseInventory`). */
+export function nshTsxPackageInventory({ lockPath, nshmsRoot = defaultNshmsRoot() }) {
+  const lock = readJson(lockPath);
+  const packages = Array.isArray(lock?.packages) ? lock.packages : [];
+  const lockDir = path.dirname(lockPath);
+  return packages.filter(pkg => !pkg.module).map(pkg => {
+    const where = pkg.path ? path.resolve(lockDir, pkg.path) : path.join(nshmsRoot, pkg.dir ?? '');
+    if (!existsSync(where) || !statSync(where).isDirectory()) {
+      throw new Error(`License gate: locked NSH TSX package ${pkg.name}@${pkg.version} is absent at ${where}`);
+    }
+    const pkgJsonPath = path.join(where, 'package.json');
+    const manifestLicense = existsSync(pkgJsonPath) ? readJson(pkgJsonPath)?.license : undefined;
+    const license = typeof manifestLicense === 'string' && manifestLicense.trim()
+      ? manifestLicense.trim()
+      : NSH_TSX_PACKAGE_LICENSES.get(pkg.name) ?? null;
+    return {
+      name: pkg.name,
+      version: pkg.version,
+      license,
+      where,
+      source: pkg.source ?? null,
+      commit: pkg.commit ?? null,
+    };
+  }).sort((a, b) => compare(a.name, b.name) || compare(String(a.version), String(b.version)));
+}
+
+export function checkNshTsxLicenses(nshPackages) {
+  const refused = nshPackages.filter(pkg => !permissive(pkg.license));
+  if (refused.length > 0) {
+    throw new Error(`License gate: refused NSH TSX packages: ${refused.map(pkg => `${pkg.name}@${pkg.version} ${JSON.stringify(pkg.license)}`).join(', ')}`);
   }
 }
 

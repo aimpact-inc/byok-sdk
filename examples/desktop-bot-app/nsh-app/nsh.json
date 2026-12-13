@@ -145,7 +145,7 @@
     },
     "fin-ui": { "github": "aimpact-inc/fin-ui", "tag": "v0.3.0", "version": "^0.3.0" },
     "gen-ui": { "github": "aimpact-inc/gen-ui", "tag": "v0.1.2", "version": "^0.1.2" },
-    "nsh-design": { "github": "aimpact-inc/nsh-design", "rev": "a12b82894f1d4ea5311a35c3717b5ce2b3847780" },
+    "nsh-design": { "github": "aimpact-inc/nsh-design", "tag": "v0.1.1", "version": "^0.1.1" },
     "nsh-extra": { "version": "^0.9", "features": ["speech"] }
   }
 }

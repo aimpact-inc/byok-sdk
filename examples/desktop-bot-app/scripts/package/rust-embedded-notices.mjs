@@ -81,3 +81,17 @@ export function embeddedRustNotices(crates) {
     }));
   });
 }
+
+// Pure-TSX NSH packages that embed third-party asset notices outside top-level LICENSE/NOTICE.
+const NSH_PACKAGE_COMPONENTS = new Map([
+  ['nsh-design', [['Lucide icons', ['src/generated/LICENSE-Lucide.txt']]]],
+]);
+
+export function embeddedNshPackageNotices(nshPackages) {
+  return nshPackages.flatMap(pkg => {
+    const owner = `${pkg.name}@${pkg.version}`;
+    return (NSH_PACKAGE_COMPONENTS.get(pkg.name) ?? []).map(([component, sources]) => ({
+      owner, component, files: sources.map(file => requiredText(pkg.where, file)),
+    }));
+  });
+}

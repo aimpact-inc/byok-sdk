@@ -105,6 +105,19 @@ function rustNotices(crate, embeddedPaths) {
     ...attributions.map(name => licenseText(path.join(dir, name))), ''].join('\n');
 }
 
+function nshPackageNotices(pkg, embeddedPaths) {
+  const dir = pkg.where;
+  const names = readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isFile()).map(entry => entry.name).sort();
+  const licenses = names.filter(name => RUST_LICENSE_FILE.test(name)).map(name => licenseText(path.join(dir, name)));
+  if (licenses.length === 0) {
+    throw new Error(`Third-party notices: no source license text for NSH package ${noticeHeading(pkg)} (${dir})`);
+  }
+  const heading = noticeHeading(pkg);
+  const attributions = names.filter(name => RUST_ATTRIBUTION_FILE.test(name) && !embeddedPaths.has(`${heading}/${name}`));
+  return [RULE, `NSH package ${heading}`, `License: ${pkg.license}`, RULE, ...licenses,
+    ...attributions.map(name => licenseText(path.join(dir, name))), ''].join('\n');
+}
+
 function authorOf(pkg) {
   const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
   return typeof author === 'string' ? author : undefined;
@@ -146,6 +159,7 @@ export function noticesText({ root, packages, node, firstParty, nsh, localLicens
   const embedded = nsh.embedded.map(({ owner, component, files }) => [RULE, `Embedded ${component} (${owner})`, RULE,
     ...files.map(({ file, text }) => `--- ${file} ---\n${text}`), ''].join('\n')).join('\n');
   const embeddedPaths = new Set(nsh.embedded.flatMap(({ owner, files }) => files.map(({ file }) => `${owner}/${file}`)));
+  const nshPackages = (nsh.packages ?? []).map(pkg => nshPackageNotices(pkg, embeddedPaths)).join('\n');
   const cargo = nsh.crates.map(crate => rustNotices(crate, embeddedPaths)).join('\n');
-  return `Third-party notices for the NSH Mixed desktop app and its Host.\n\n${npmAndHost}\n${cargo}\n${embedded}\n${system}`;
+  return `Third-party notices for the NSH Mixed desktop app and its Host.\n\n${npmAndHost}\n${nshPackages ? `${nshPackages}\n` : ''}${cargo}\n${embedded}\n${system}`;
 }

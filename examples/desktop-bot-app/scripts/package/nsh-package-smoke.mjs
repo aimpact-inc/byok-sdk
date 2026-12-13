@@ -14,6 +14,7 @@ import { hostFile } from './bundle-host.mjs';
 import { verifyAppImagePrefix } from './appimage-runtime.mjs';
 import { auditAppImageRuntime, verifyLinuxMetadata } from './nsh-linux.mjs';
 import { packageLayout, updateArchiveName, verifyShellMetadata } from './nsh-package.mjs';
+import { NOTICES_FILE } from './notices.mjs';
 import { verifyKoffi } from './nsh-sign.mjs';
 
 const [output, runtime] = process.argv.slice(2);
@@ -31,6 +32,16 @@ const run = (tool, args, { capture = false, env, ...options } = {}) =>
 
 accessSync(runner, constants.X_OK);
 accessSync(path.join(host, hostFile('sea')), constants.X_OK);
+const packagedNotices = readFileSync(path.join(resources, NOTICES_FILE), 'utf8');
+const nshLock = JSON.parse(readFileSync(new URL('../../nsh-app/nsh.lock', import.meta.url), 'utf8'));
+for (const pkg of nshLock.packages.filter(entry => !entry.module)) {
+  assert.ok(packagedNotices.includes(`NSH package ${pkg.name}@${pkg.version}\n`),
+    `Expected ${NOTICES_FILE} to include locked NSH TSX package ${pkg.name}@${pkg.version}`);
+}
+assert.ok(packagedNotices.includes('--- LICENSE-MIT-repo-harness ---'),
+  `Expected ${NOTICES_FILE} to include nsh-design MIT attribution`);
+assert.ok(packagedNotices.includes('--- src/generated/LICENSE-Lucide.txt ---'),
+  `Expected ${NOTICES_FILE} to include nsh-design Lucide icon license`);
 
 function attachedDmgEntities() {
   const plist = run('hdiutil', ['info', '-plist'], { stdio: ['ignore', 'pipe', 'inherit'] });

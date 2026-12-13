@@ -13,11 +13,11 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import brand from '../../brand.config.ts';
 import { bundleHost, hostLicenseInventory, seaNodeLicense } from './bundle-host.mjs';
-import { checkRustLicenses, licenseReport } from './license-gate.mjs';
+import { checkNshTsxLicenses, checkRustLicenses, licenseReport } from './license-gate.mjs';
 import { auditLinuxLinks, buildAppImage, buildDeb, stageLinuxInstall } from './nsh-linux.mjs';
 import { finishMac, finishWindows, injectHost, verifyKoffi } from './nsh-sign.mjs';
 import { noticesText } from './notices.mjs';
-import { embeddedRustNotices } from './rust-embedded-notices.mjs';
+import { embeddedNshPackageNotices, embeddedRustNotices } from './rust-embedded-notices.mjs';
 
 const TARGETS = { darwin: 'macos', win32: 'windows', linux: 'linux' };
 
@@ -75,7 +75,7 @@ export function verifyShellMetadata(nsh, { id, name, version }) {
     `NSH package metadata differs from nsh.json at ${nsh}`);
 }
 
-export async function runDesktopPackage(args, { root, readConfig, packageShell, verifyPackagedNsh, localLicenses, assemblePackage = assemble }) {
+export async function runDesktopPackage(args, { root, readConfig, packageShell, readNshPackages = () => [], verifyPackagedNsh, localLicenses, assemblePackage = assemble }) {
   const { values } = parseArgs({ args, options: {
     out: { type: 'string' }, sign: { type: 'boolean' }, 'smoke-sign': { type: 'boolean' },
     'runtime-file': { type: 'string' }, 'runtime-notice': { type: 'string' },
@@ -103,7 +103,7 @@ export async function runDesktopPackage(args, { root, readConfig, packageShell, 
     const project = config.updater ? mkdtempSync(path.join(root, '.nsh-package-project-')) : undefined;
     try {
       await assemblePackage({ root, config, target, platform, signing, runtime, runtimeNotice, work, output,
-        packageShell: options => packageShell({ ...options, project }), verifyPackagedNsh, localLicenses });
+        packageShell: options => packageShell({ ...options, project }), readNshPackages, verifyPackagedNsh, localLicenses });
     } finally {
       if (project) rmSync(project, { recursive: true, force: true });
     }
@@ -113,7 +113,7 @@ export async function runDesktopPackage(args, { root, readConfig, packageShell, 
   console.log(`NSH Mixed ${target}-${arch} package: ${output}`);
 }
 
-async function assemble({ root, config, target, platform, signing, runtime, runtimeNotice, work, output, packageShell, verifyPackagedNsh, localLicenses }) {
+async function assemble({ root, config, target, platform, signing, runtime, runtimeNotice, work, output, packageShell, readNshPackages = () => [], verifyPackagedNsh, localLicenses }) {
   const shellDir = path.join(work, 'shell');
   const deliverables = path.join(work, 'out');
   const stage = path.join(work, 'host');
@@ -126,6 +126,9 @@ async function assemble({ root, config, target, platform, signing, runtime, runt
   verifyPackagedNsh(nsh, config.updater);
   checkRustLicenses(crates);
   const embedded = embeddedRustNotices(crates);
+  const nshPackages = readNshPackages();
+  checkNshTsxLicenses(nshPackages);
+  const nshEmbedded = embeddedNshPackageNotices(nshPackages);
 
   const metafile = await bundleHost({ format: 'sea', outDir: stage });
   const inventory = hostLicenseInventory({ root, host: stage, metafiles: [metafile] });
@@ -139,7 +142,7 @@ async function assemble({ root, config, target, platform, signing, runtime, runt
   const hostDir = path.relative(root, stage).split(path.sep).join('/');
   const notices = noticesText({ root, packages: inventory.packages, node: seaNodeLicense(),
     firstParty: inventory.reviewed.filter(entry => !entry.package).map(entry => path.posix.relative(hostDir, entry.file)),
-    nsh: { crates, systemLibraries, embedded: [...embedded, ...inventory.wasmNotices] }, localLicenses });
+    nsh: { crates, packages: nshPackages, systemLibraries, embedded: [...embedded, ...nshEmbedded, ...inventory.wasmNotices] }, localLicenses });
   const host = injectHost({ stage, resources, notices, verify: platform === 'win32' ? verifyKoffi : undefined });
 
   mkdirSync(deliverables);
@@ -169,8 +172,10 @@ async function assemble({ root, config, target, platform, signing, runtime, runt
   }
   renameSync(app, path.join(deliverables, path.basename(app)));
   writeFileSync(path.join(deliverables, 'license-inventory.json'), `${JSON.stringify({
-    packages: inventory.packages, crates: crates.map(({ name, version, license, source }) => ({ name, version, license, source })), systemLibraries,
-    embeddedComponents: embedded.map(({ owner, component, files }) => ({ owner, component, notices: files.map(({ file }) => file) })),
+    packages: inventory.packages,
+    nshPackages: nshPackages.map(({ name, version, license, source, commit }) => ({ name, version, license, source, commit })),
+    crates: crates.map(({ name, version, license, source }) => ({ name, version, license, source })), systemLibraries,
+    embeddedComponents: [...embedded, ...nshEmbedded].map(({ owner, component, files }) => ({ owner, component, notices: files.map(({ file }) => file) })),
     appImageRuntime,
   }, null, 2)}\n`, { flag: 'wx' });
   renameSync(deliverables, output);

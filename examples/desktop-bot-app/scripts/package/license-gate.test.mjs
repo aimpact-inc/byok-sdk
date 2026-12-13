@@ -4,11 +4,11 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { appImageRuntimeNotice, checkAppImageRuntimeNotice, checkRustLicenses, licenseInventory, licenseReport, permissive,
-  rustLicenseInventory, rustPermissive } from './license-gate.mjs';
+import { appImageRuntimeNotice, checkAppImageRuntimeNotice, checkNshTsxLicenses, checkRustLicenses, licenseInventory, licenseReport,
+  nshTsxPackageInventory, permissive, rustLicenseInventory, rustPermissive } from './license-gate.mjs';
 import { buildHostExecutable, nodeLicenseFile } from './bundle-host.mjs';
 import { noticesText } from './notices.mjs';
-import { embeddedRustNotices } from './rust-embedded-notices.mjs';
+import { embeddedNshPackageNotices, embeddedRustNotices } from './rust-embedded-notices.mjs';
 
 const { afterEach, describe, it } = await (process.env.VITEST ? import('vitest') : import('node:test'));
 const roots = [];
@@ -328,5 +328,49 @@ describe('license gate', () => {
     assert.match(files[1].text, /2018-2021 bat-developers/);
     write(root, name, deflateSync(Buffer.concat([...syntax, integer(0)])));
     assert.throws(() => embeddedRustNotices([crate]), /Invalid two-face acknowledgement count/);
+  });
+
+  it('inventories pure-TSX nsh.lock packages and emits their LICENSE, NOTICE and Lucide notices', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'byok-nsh-tsx-notices-'));
+    roots.push(root);
+    const nshmsRoot = path.join(root, 'nshms');
+    const designDir = path.join(nshmsRoot, 'github.com/aimpact-inc/nsh-design/0.1.1');
+    write(designDir, 'LICENSE', 'Apache License 2.0 text');
+    write(designDir, 'LICENSE-MIT-repo-harness', 'MIT repo-harness license text');
+    write(designDir, 'NOTICE', 'NSH Design notice text');
+    write(designDir, 'src/generated/LICENSE-Lucide.txt', 'ISC Lucide icon license text');
+    const genUiDir = path.join(nshmsRoot, 'github.com/aimpact-inc/gen-ui/0.1.2');
+    write(genUiDir, 'package.json', { name: 'gen-ui', version: '0.1.2', license: 'Apache-2.0' });
+    write(genUiDir, 'LICENSE', 'Gen UI Apache 2.0 text');
+    write(genUiDir, 'NOTICE', 'Gen UI notice text');
+    const lockPath = write(root, 'nsh.lock', {
+      version: 2,
+      packages: [
+        { name: 'byok-nsh-adapter', version: '0.1.0', path: 'ext/byok-nsh-adapter', module: 'byok-nsh-adapter' },
+        { name: 'gen-ui', version: '0.1.2', source: 'git+https://github.com/aimpact-inc/gen-ui?tag=v0.1.2', commit: 'abc', dir: 'github.com/aimpact-inc/gen-ui/0.1.2' },
+        { name: 'nsh-design', version: '0.1.1', source: 'git+https://github.com/aimpact-inc/nsh-design?tag=v0.1.1', commit: 'def', dir: 'github.com/aimpact-inc/nsh-design/0.1.1' },
+      ],
+    });
+    const nshPackages = nshTsxPackageInventory({ lockPath, nshmsRoot });
+    assert.deepEqual(nshPackages.map(pkg => `${pkg.name}@${pkg.version}`), ['gen-ui@0.1.2', 'nsh-design@0.1.1']);
+    checkNshTsxLicenses(nshPackages);
+    const nshEmbedded = embeddedNshPackageNotices(nshPackages);
+    const text = noticesText({
+      root, packages: [], node: { version: 'v24.22.3', licenseFile: write(root, 'NODE', 'Node license') }, firstParty: [],
+      nsh: { crates: [], packages: nshPackages, systemLibraries: [], embedded: nshEmbedded },
+    });
+    assert.match(text, /NSH package gen-ui@0\.1\.2\nLicense: Apache-2\.0[\s\S]*Gen UI Apache 2\.0 text[\s\S]*Gen UI notice text/);
+    assert.match(text, /NSH package nsh-design@0\.1\.1\nLicense: Apache-2\.0 AND MIT AND ISC[\s\S]*Apache License 2\.0 text[\s\S]*MIT repo-harness license text[\s\S]*NSH Design notice text/);
+    assert.match(text, /Embedded Lucide icons \(nsh-design@0\.1\.1\)[\s\S]*--- src\/generated\/LICENSE-Lucide\.txt ---\nISC Lucide icon license text/);
+
+    assert.throws(() => checkNshTsxLicenses([{ name: 'bad-kit', version: '1.0.0', license: 'AGPL-3.0' }]), /refused NSH TSX packages: bad-kit@1\.0\.0/);
+    assert.throws(() => checkNshTsxLicenses([{ name: 'unknown-kit', version: '1.0.0', license: null }]), /refused NSH TSX packages: unknown-kit@1\.0\.0/);
+    rmSync(path.join(designDir, 'src/generated/LICENSE-Lucide.txt'));
+    assert.throws(() => embeddedNshPackageNotices(nshPackages), /ENOENT.*LICENSE-Lucide\.txt/);
+    rmSync(path.join(genUiDir, 'LICENSE'));
+    assert.throws(() => noticesText({
+      root, packages: [], node: { version: 'v24.22.3', licenseFile: path.join(root, 'NODE') }, firstParty: [],
+      nsh: { crates: [], packages: [nshPackages[0]], systemLibraries: [], embedded: [] },
+    }), /no source license text for NSH package gen-ui@0\.1\.2/);
   });
 });
