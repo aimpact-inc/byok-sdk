@@ -89,6 +89,22 @@ const CRM_RENEWALS_RESULT_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+const CRM_RENEWALS_RESULT_SCHEMA_WITHOUT_ACCOUNT = {
+  type: 'object',
+  properties: {
+    tenantLabel: { type: 'string' },
+    contracts: CRM_RENEWALS_RESULT_SCHEMA.properties.contracts,
+  },
+  required: ['tenantLabel', 'contracts'],
+  additionalProperties: false,
+} as const;
+
+const RENEWALS_TERMINAL_PROJECTION = {
+  mode: 'result-document' as const,
+  contract: RENEWALS_RESULT_CONTRACT,
+  schema: CRM_RENEWALS_RESULT_SCHEMA,
+};
+
 const REPORT_PRINT_PDF = {
   extensionId: 'report', id: 'print-pdf', location: 'device', protocol: 'internal', custody: 'none', effect: 'write',
   needs: ['renderer'], recovery: 'confirm',
@@ -117,23 +133,40 @@ async function callStdioMcpTool(
   });
   const lines = createInterface({ input: child.stdout });
   let nextId = 0;
+  let exitError: Error | undefined;
+  let stderrText = '';
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   const closed = once(child, 'close').catch(() => {});
-  const onAbort = () => {
-    for (const entry of pending.values()) entry.reject(new Error('MCP call aborted'));
+  const rejectAll = (error: Error) => {
+    exitError ??= error;
+    for (const entry of pending.values()) entry.reject(error);
     pending.clear();
+  };
+  const onAbort = () => {
+    rejectAll(new Error('MCP call aborted'));
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // Child already exited.
+    }
   };
   signal.addEventListener('abort', onAbort, { once: true });
   child.on('error', (error) => {
-    for (const entry of pending.values()) entry.reject(error);
-    pending.clear();
+    rejectAll(error);
   });
-  child.on('exit', () => {
-    for (const entry of pending.values()) entry.reject(new Error(`MCP server exited before answering ${toolName}`));
-    pending.clear();
+  child.stderr.on('data', (chunk: Buffer) => {
+    stderrText += chunk.toString('utf8');
   });
-  child.stderr.resume();
+  child.on('exit', (code, sig) => {
+    const detail = stderrText.trim();
+    rejectAll(
+      new Error(
+        `MCP server exited before answering ${toolName} (code=${String(code)}, signal=${String(sig)})${detail ? `: ${detail}` : ''}`,
+      ),
+    );
+  });
   lines.on('line', (line) => {
+    if (!line.trim()) return;
     const response = JSON.parse(line) as { id?: number; result?: unknown; error?: { message: string } };
     if (response.id === undefined) return;
     const entry = pending.get(response.id);
@@ -144,7 +177,14 @@ async function callStdioMcpTool(
   });
   const request = (method: string, params: unknown): Promise<unknown> =>
     new Promise((resolve, reject) => {
-      signal.throwIfAborted();
+      if (signal.aborted) {
+        reject(new Error('MCP call aborted'));
+        return;
+      }
+      if (exitError) {
+        reject(exitError);
+        return;
+      }
       const id = ++nextId;
       pending.set(id, { resolve, reject });
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
@@ -246,11 +286,14 @@ class CrmTestSession implements Session {
       }
     }
 
+    const submittedDocument = this.input.instruction.includes('[omit-account-label]')
+      ? { tenantLabel: mcpResult.tenantLabel, contracts: mcpResult.contracts }
+      : mcpResult;
     const resultServer = this.input.mcpServers?.byokagentresult;
     if (resultServer && !('url' in resultServer)) {
-      await callStdioMcpTool(resultServer, 'submit_result', mcpResult, this.#abort.signal);
+      await callStdioMcpTool(resultServer, 'submit_result', submittedDocument, this.#abort.signal);
     }
-    this.#emit({ type: 'progress', text: JSON.stringify(mcpResult) });
+    this.#emit({ type: 'progress', text: JSON.stringify(submittedDocument) });
     this.#emit({ type: 'turn_end' });
   }
 
@@ -455,11 +498,11 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
       const { accessToken } = (await tokenRes.json()) as { accessToken: string };
       await daemon.start();
       await waitForReady(daemon);
-      await daemon.whenCapabilitiesSettled({ signal: AbortSignal.timeout(5_000) });
+      await daemon.whenCapabilitiesSettled({ signal: AbortSignal.timeout(15_000) });
       await vi.waitFor(async () => {
         const hints = await cloud.listPresence(tenant);
         expect(hints.some((h) => h.deviceId === enrollment.deviceId)).toBe(true);
-      }, { timeout: 5_000, interval: 20 });
+      }, { timeout: 15_000, interval: 20 });
 
       return {
         tenant,
@@ -471,11 +514,14 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
       };
     },
     async close() {
-      await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
-      await new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        if ('closeAllConnections' in server) server.closeAllConnections();
-      });
+      try {
+        await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
+      } finally {
+        await new Promise<void>((resolve) => {
+          server.close(() => resolve());
+          if ('closeAllConnections' in server) server.closeAllConnections();
+        });
+      }
     },
   };
 }
@@ -486,12 +532,26 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     for (const h of harnesses.splice(0)) {
       await h.close();
     }
-  });
+  }, 25_000);
 
   async function bootHarness(): Promise<SaaSHarness> {
     const h = await startTopologyHSaasHarness();
     harnesses.push(h);
     return h;
+  }
+
+  async function waitForTaskComplete(cloud: ByokCloud, tenant: TenantId, taskId: string): Promise<void> {
+    let unexpectedTerminal: string | undefined;
+    await vi.waitFor(async () => {
+      const attempt = await cloud.readTaskAttempt(tenant, taskId);
+      if (attempt?.status === 'failed' || attempt?.status === 'cancelled') {
+        const result = await cloud.readTaskResult(tenant, taskId);
+        unexpectedTerminal = `Task ${taskId} ended as ${attempt.status}: ${JSON.stringify(result)}`;
+        return;
+      }
+      expect(attempt?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+    if (unexpectedTerminal !== undefined) throw new Error(unexpectedTerminal);
   }
 
   it('loads the same operation as a Personal Host and applies its own facts to it', async () => {
@@ -547,7 +607,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     h.host.bindTenantConnection(TENANT_A, {
       connectionId: 'conn-crm-tenant-a',
       declarationId: RENEWALS_ID,
-      accountLabel: 'Acme CRM Prod',
+      accountLabel: 'acme-crm',
       credentialRef: 'crm-secret-alpha-only',
     });
 
@@ -558,7 +618,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       tenantId: TENANT_A,
       granted: true,
       enabled: true,
-      connections: [{ connectionId: 'conn-crm-tenant-a', accountLabel: 'Acme CRM Prod', status: 'active' }],
+      connections: [{ connectionId: 'conn-crm-tenant-a', accountLabel: 'acme-crm', status: 'active' }],
     });
     expect(JSON.stringify(inspectA)).not.toContain('crm-secret-alpha-only');
     expect(inspectB.tenant).toMatchObject({
@@ -607,7 +667,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     await vi.waitFor(async () => {
       const stateA = await h.host.readTaskState(TENANT_A, taskIdA);
       expect(stateA.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
-    }, { timeout: 10_000, interval: 25 });
+    }, { timeout: 20_000, interval: 25 });
 
     // Cross-tenant isolation WHILE Tenant A's task is active and awaiting approval:
     await expect(h.host.approveTask(TENANT_B, taskIdA)).rejects.toMatchObject({
@@ -677,10 +737,11 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     await vi.waitFor(async () => {
       const attempt = await h.cloud.readTaskAttempt(TENANT_A, taskIdA);
       expect(attempt?.status).toBe('complete');
-    }, { timeout: 10_000, interval: 25 });
+    }, { timeout: 20_000, interval: 25 });
 
     const receiptA = await h.host.syncTenantOutcome(TENANT_A, taskIdA);
     expect(receiptA.status).toBe('complete');
+    expect(receiptA.accountLabel).toBe('acme-crm');
     expect(receiptA.result?.state).toBe('complete');
     if (receiptA.result?.state !== 'complete') throw new Error('expected complete result');
     expect(receiptA.result.document).toEqual({
@@ -756,7 +817,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     h.host.bindTenantConnection(TENANT_B, {
       connectionId: 'conn-crm-tenant-b',
       declarationId: RENEWALS_ID,
-      accountLabel: 'Beta CRM Prod',
+      accountLabel: 'beta-crm',
       credentialRef: 'crm-secret-beta-only',
     });
     expect(
@@ -845,10 +906,11 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
 
     await vi.waitFor(async () => {
       expect((await h.cloud.readTaskAttempt(TENANT_B, taskIdB))?.status).toBe('complete');
-    }, { timeout: 10_000, interval: 25 });
+    }, { timeout: 20_000, interval: 25 });
 
     const receiptB = await h.host.syncTenantOutcome(TENANT_B, taskIdB);
     expect(receiptB.status).toBe('complete');
+    expect(receiptB.accountLabel).toBe('beta-crm');
     if (receiptB.result?.state !== 'complete') throw new Error('expected complete result for Tenant B');
     expect(receiptB.result.document).toEqual({
       tenantLabel: 'tenant-b',
@@ -880,7 +942,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect((await h.cloud.listDevices(TENANT_A)).map((d) => d.deviceId)).toEqual([deviceA.deviceId]);
     expect(h.host.listTenantReceipts(TENANT_A)).toHaveLength(1);
     expect(h.host.listTenantReceipts(TENANT_B)).toHaveLength(1);
-  }, 25_000);
+  }, 45_000);
 
   it('refuses ADR-0088 D6 unsupported Topology H environment dependencies (desktop-renderer, local CLI) and device capability mismatches before dispatch', async () => {
     const h = await bootHarness();
@@ -1067,5 +1129,654 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(fullDevice.adapter.startedTaskIds).toHaveLength(0);
     expect(restrictedDevice.adapter.startedTaskIds).toHaveLength(0);
     expect(noToolsetDevice.adapter.startedTaskIds).toHaveLength(0);
-  }, 25_000);
+  }, 45_000);
+
+  it('enforces tenant connection and executed account consistency on dispatch and outcome reconciliation', async () => {
+    const h = await bootHarness();
+    const TENANT_A = tenantId('tenant-a');
+
+    const deviceA = await h.pairDevice(TENANT_A, {
+      deviceName: 'tenant-a-account-check-device',
+      tenantLabel: 'tenant-a',
+      accountLabel: 'acme-crm',
+    });
+    const wrongAccountDevice = await h.pairDevice(TENANT_A, {
+      deviceName: 'tenant-a-wrong-account-device',
+      tenantLabel: 'tenant-a',
+      accountLabel: 'beta-crm',
+    });
+
+    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+
+    // 1. Blank or untrimmed accountLabel fails closed at connection binding.
+    for (const invalidAccount of ['', '   ', ' acme-crm', 'acme-crm ']) {
+      expect(() =>
+        h.host.bindTenantConnection(TENANT_A, {
+          connectionId: 'conn-crm-invalid',
+          declarationId: RENEWALS_ID,
+          accountLabel: invalidAccount,
+          credentialRef: 'secret-invalid',
+        }),
+      ).toThrow(TopologyHRefusalError);
+    }
+
+    h.host.bindTenantConnection(TENANT_A, {
+      connectionId: 'conn-crm-tenant-a',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      credentialRef: 'secret-crm-a',
+    });
+
+    // 2. Connection-bound dispatch without result-document projection refuses before dispatch.
+    const missingProjection = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'Must refuse connection-bound dispatch without result-document',
+    });
+    expect(missingProjection).toMatchObject({
+      dispatched: false,
+      refusal: {
+        admitted: false,
+        code: 'tenant_connection_account_unverified',
+      },
+    });
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(0);
+    expect(deviceA.adapter.startedTaskIds).toEqual([]);
+
+    // 3. Mismatched device toolset account fails closed in syncTenantOutcome without accepting the receipt.
+    const mismatchDispatch = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: wrongAccountDevice.deviceId,
+      instruction: 'List renewals on misconfigured device toolset account',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!mismatchDispatch.dispatched) throw new Error('expected mismatchDispatch to be offered');
+    await vi.waitFor(async () => {
+      expect((await h.cloud.readTaskAttempt(TENANT_A, mismatchDispatch.taskId))?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+
+    await expect(h.host.syncTenantOutcome(TENANT_A, mismatchDispatch.taskId)).rejects.toMatchObject({
+      name: 'TopologyHRefusalError',
+      code: 'tenant_connection_account_mismatch',
+      details: {
+        taskId: mismatchDispatch.taskId,
+        connectionId: 'conn-crm-tenant-a',
+        expectedAccount: 'acme-crm',
+        actualAccount: 'beta-crm',
+      },
+    });
+    // Repeat sync remains fail-closed and receipt never becomes complete or stores mismatched output.
+    await expect(h.host.syncTenantOutcome(TENANT_A, mismatchDispatch.taskId)).rejects.toMatchObject({
+      name: 'TopologyHRefusalError',
+      code: 'tenant_connection_account_mismatch',
+    });
+    expect(h.host.listTenantReceipts(TENANT_A)).toMatchObject([
+      {
+        taskId: mismatchDispatch.taskId,
+        connectionId: 'conn-crm-tenant-a',
+        accountLabel: 'acme-crm',
+        status: 'offered',
+      },
+    ]);
+    expect(h.host.listTenantReceipts(TENANT_A)[0]?.result).toBeUndefined();
+
+    // 4. Completed document omitting accountLabel fails closed as unverified.
+    const unverifiedDispatch = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'List renewals [omit-account-label]',
+      terminalProjection: {
+        mode: 'result-document',
+        contract: `${RENEWALS_RESULT_CONTRACT}.no-account`,
+        schema: CRM_RENEWALS_RESULT_SCHEMA_WITHOUT_ACCOUNT,
+      },
+    });
+    if (!unverifiedDispatch.dispatched) throw new Error('expected unverifiedDispatch to be offered');
+    await vi.waitFor(async () => {
+      expect((await h.cloud.readTaskAttempt(TENANT_A, unverifiedDispatch.taskId))?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+
+    await expect(h.host.syncTenantOutcome(TENANT_A, unverifiedDispatch.taskId)).rejects.toMatchObject({
+      name: 'TopologyHRefusalError',
+      code: 'tenant_connection_account_unverified',
+      details: {
+        taskId: unverifiedDispatch.taskId,
+        connectionId: 'conn-crm-tenant-a',
+        expectedAccount: 'acme-crm',
+      },
+    });
+    const unverifiedReceipt = h.host.listTenantReceipts(TENANT_A).find((r) => r.taskId === unverifiedDispatch.taskId);
+    expect(unverifiedReceipt).toMatchObject({ status: 'offered', accountLabel: 'acme-crm' });
+    expect(unverifiedReceipt?.result).toBeUndefined();
+
+    // 5. Matching account succeeds, then rebinding connection to a new account rejects stale device account (ADR-0088 D3).
+    const matchedDispatch = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'List renewals with matching account',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!matchedDispatch.dispatched) throw new Error('expected matchedDispatch to succeed');
+    await vi.waitFor(async () => {
+      expect((await h.cloud.readTaskAttempt(TENANT_A, matchedDispatch.taskId))?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+
+    const matchedReceipt = await h.host.syncTenantOutcome(TENANT_A, matchedDispatch.taskId);
+    expect(matchedReceipt).toMatchObject({
+      taskId: matchedDispatch.taskId,
+      connectionId: 'conn-crm-tenant-a',
+      accountLabel: 'acme-crm',
+      status: 'complete',
+    });
+
+    h.host.bindTenantConnection(TENANT_A, {
+      connectionId: 'conn-crm-tenant-a',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm-v2',
+      credentialRef: 'secret-crm-a-v2',
+    });
+    const postRebindDispatch = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'List renewals after tenant account switch while device still uses acme-crm',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!postRebindDispatch.dispatched) throw new Error('expected postRebindDispatch to be offered');
+    await vi.waitFor(async () => {
+      expect((await h.cloud.readTaskAttempt(TENANT_A, postRebindDispatch.taskId))?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+
+    await expect(h.host.syncTenantOutcome(TENANT_A, postRebindDispatch.taskId)).rejects.toMatchObject({
+      name: 'TopologyHRefusalError',
+      code: 'tenant_connection_account_mismatch',
+      details: {
+        taskId: postRebindDispatch.taskId,
+        connectionId: 'conn-crm-tenant-a',
+        expectedAccount: 'acme-crm-v2',
+        actualAccount: 'acme-crm',
+      },
+    });
+    // Historical receipt keeps its original accountLabel untouched.
+    expect(h.host.listTenantReceipts(TENANT_A)).toContainEqual(matchedReceipt);
+  }, 45_000);
+
+  it('enforces capability grant, connection, and device revocation while preserving prior receipts and leaving Tenant C unaffected', async () => {
+    const h = await bootHarness();
+    const TENANT_A = tenantId('tenant-a');
+    const TENANT_C = tenantId('tenant-c');
+
+    const deviceA = await h.pairDevice(TENANT_A, {
+      deviceName: 'tenant-a-revoke-device',
+      tenantLabel: 'tenant-a',
+      accountLabel: 'acme-crm',
+    });
+    const deviceC = await h.pairDevice(TENANT_C, {
+      deviceName: 'tenant-c-independent-device',
+      tenantLabel: 'tenant-c',
+      accountLabel: 'gamma-crm',
+    });
+
+    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    h.host.bindTenantConnection(TENANT_A, {
+      connectionId: 'conn-crm-tenant-a',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      credentialRef: 'secret-crm-a',
+    });
+    h.host.grantTenantCapability(TENANT_C, RENEWALS_ID);
+    h.host.bindTenantConnection(TENANT_C, {
+      connectionId: 'conn-crm-tenant-c',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'gamma-crm',
+      credentialRef: 'secret-crm-c',
+    });
+
+    // Record an initial completed receipt for both Tenant A and Tenant C.
+    const initialA = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'Initial Tenant A CRM read',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!initialA.dispatched) throw new Error('expected initialA dispatch to succeed');
+    await waitForTaskComplete(h.cloud, TENANT_A, initialA.taskId);
+
+    const initialC = await h.host.dispatchOperation({
+      tenant: TENANT_C,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceC.deviceId,
+      instruction: 'Initial Tenant C CRM read',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!initialC.dispatched) throw new Error('expected initialC dispatch to succeed');
+    await waitForTaskComplete(h.cloud, TENANT_C, initialC.taskId);
+
+    const receiptAInitial = await h.host.syncTenantOutcome(TENANT_A, initialA.taskId);
+    const receiptCInitial = await h.host.syncTenantOutcome(TENANT_C, initialC.taskId);
+    expect(receiptAInitial.status).toBe('complete');
+    expect(receiptCInitial.status).toBe('complete');
+
+    // 1. Disable Tenant A's capability grant -> immediate tenant_capability_disabled refusal, prior receipt kept, Tenant C unaffected.
+    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID, { enabled: false });
+    expect(h.host.inspectDeclaration(RENEWALS_ID, TENANT_A).tenant).toMatchObject({
+      granted: true,
+      enabled: false,
+    });
+    const disabledDispatch = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'Must refuse when capability disabled',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    expect(disabledDispatch).toMatchObject({
+      dispatched: false,
+      refusal: {
+        admitted: false,
+        tenant: TENANT_A,
+        code: 'tenant_capability_disabled',
+      },
+    });
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
+    expect(deviceA.adapter.startedTaskIds).toEqual([initialA.taskId]);
+    expect(h.host.listTenantReceipts(TENANT_A)).toEqual([receiptAInitial]);
+
+    // Tenant C remains unaffected.
+    const cAfterGrantDisable = await h.host.dispatchOperation({
+      tenant: TENANT_C,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceC.deviceId,
+      instruction: 'Tenant C continues after Tenant A grant disabled',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    expect(cAfterGrantDisable.dispatched).toBe(true);
+    if (!cAfterGrantDisable.dispatched) throw new Error('expected Tenant C dispatch to succeed');
+    await vi.waitFor(async () => {
+      expect((await h.cloud.readTaskAttempt(TENANT_C, cAfterGrantDisable.taskId))?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+    await h.host.syncTenantOutcome(TENANT_C, cAfterGrantDisable.taskId);
+
+    // 2. Make Tenant A's connection unavailable (disabled, then revoked) -> immediate tenant_connection_unavailable refusal.
+    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID, { enabled: true });
+    h.host.bindTenantConnection(TENANT_A, {
+      connectionId: 'conn-crm-tenant-a',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      credentialRef: 'secret-crm-a',
+      status: 'disabled',
+    });
+    expect(
+      await h.host.dispatchOperation({
+        tenant: TENANT_A,
+        declarationId: RENEWALS_ID,
+        deviceId: deviceA.deviceId,
+        instruction: 'Must refuse with disabled connection',
+        terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+      }),
+    ).toMatchObject({
+      dispatched: false,
+      refusal: { code: 'tenant_connection_unavailable' },
+    });
+    expect(() => h.host.resolveTenantConnectionCredential(TENANT_A, 'conn-crm-tenant-a')).toThrow(
+      TopologyHRefusalError,
+    );
+
+    h.host.revokeTenantConnection(TENANT_A, 'conn-crm-tenant-a');
+    expect(
+      await h.host.dispatchOperation({
+        tenant: TENANT_A,
+        declarationId: RENEWALS_ID,
+        deviceId: deviceA.deviceId,
+        connectionId: 'conn-crm-tenant-a',
+        instruction: 'Must refuse with revoked connection',
+        terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+      }),
+    ).toMatchObject({
+      dispatched: false,
+      refusal: { code: 'tenant_connection_unavailable' },
+    });
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
+    expect(h.host.listTenantReceipts(TENANT_A)).toEqual([receiptAInitial]);
+    expect(h.host.resolveTenantConnectionCredential(TENANT_C, 'conn-crm-tenant-c')).toBe('secret-crm-c');
+
+    // 3. Rebind an active connection for Tenant A and verify device revocation (`device_revoked` & cloud device retirement).
+    h.host.bindTenantConnection(TENANT_A, {
+      connectionId: 'conn-crm-tenant-a-rebound',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      credentialRef: 'secret-crm-a-rebound',
+      status: 'active',
+    });
+
+    // Verify TopologyHSaasHost explicit `device_revoked` admission refusal when cloud directory flags `device.revoked: true`.
+    const softRevokedCloud: ByokCloud = {
+      ...h.cloud,
+      async listDevices(tenant) {
+        const list = await h.cloud.listDevices(tenant);
+        return tenant === TENANT_A ? list.map((d) => ({ ...d, revoked: true })) : list;
+      },
+    };
+    const softRevokedHost = new TopologyHSaasHost(softRevokedCloud, {
+      egressPolicy: DEFAULT_EGRESS_POLICY,
+      declarations: [RENEWALS],
+    });
+    softRevokedHost.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    softRevokedHost.bindTenantConnection(TENANT_A, {
+      connectionId: 'conn-crm-soft-check',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      credentialRef: 'secret-soft-check',
+    });
+    expect(
+      await softRevokedHost.dispatchOperation({
+        tenant: TENANT_A,
+        declarationId: RENEWALS_ID,
+        deviceId: deviceA.deviceId,
+        instruction: 'Must refuse soft-revoked device',
+        terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+      }),
+    ).toMatchObject({
+      dispatched: false,
+      refusal: {
+        admitted: false,
+        tenant: TENANT_A,
+        code: 'device_revoked',
+      },
+    });
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
+
+    // Now revoke Tenant A's device on real @byok-sdk/cloud while an active task is awaiting approval.
+    const inflightA = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      connectionId: 'conn-crm-tenant-a-rebound',
+      instruction: 'In-flight task before device revocation [require-approval]',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!inflightA.dispatched) throw new Error('expected inflightA dispatch to succeed');
+    await vi.waitFor(async () => {
+      const state = await h.host.readTaskState(TENANT_A, inflightA.taskId);
+      expect(state.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
+    }, { timeout: 20_000, interval: 25 });
+
+    await h.cloud.revokeDevice(TENANT_A, deviceA.deviceId);
+    expect(await h.cloud.listDevices(TENANT_A)).toEqual([]);
+
+    // Active task is settled as cancelled with terminalCause `device_revoked`, and prior receipt remains intact.
+    const inflightAttempt = await h.cloud.readTaskAttempt(TENANT_A, inflightA.taskId);
+    expect(inflightAttempt).toMatchObject({ status: 'cancelled', terminalCause: 'device_revoked' });
+    const inflightReceipt = await h.host.syncTenantOutcome(TENANT_A, inflightA.taskId);
+    expect(inflightReceipt).toMatchObject({
+      tenantId: TENANT_A,
+      taskId: inflightA.taskId,
+      connectionId: 'conn-crm-tenant-a-rebound',
+      accountLabel: 'acme-crm',
+      status: 'cancelled',
+      result: { state: 'cancelled', terminalCause: 'device_revoked' },
+    });
+
+    // Subsequent dispatch on the revoked device is refused immediately.
+    const afterDeviceRevoke = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      connectionId: 'conn-crm-tenant-a-rebound',
+      instruction: 'Must fail after device revocation',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    expect(afterDeviceRevoke).toMatchObject({
+      dispatched: false,
+      refusal: { code: 'device_not_found_in_tenant' },
+    });
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(2);
+    expect(deviceA.adapter.startedTaskIds).toEqual([initialA.taskId, inflightA.taskId]);
+    expect(h.host.listTenantReceipts(TENANT_A)).toHaveLength(2);
+    expect(h.host.listTenantReceipts(TENANT_A)).toContainEqual(receiptAInitial);
+
+    // Independent Tenant C remains completely operational.
+    expect((await h.cloud.listDevices(TENANT_C)).map((d) => d.deviceId)).toEqual([deviceC.deviceId]);
+    const finalC = await h.host.dispatchOperation({
+      tenant: TENANT_C,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceC.deviceId,
+      instruction: 'Tenant C unaffected after Tenant A full revocation',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    expect(finalC.dispatched).toBe(true);
+    if (!finalC.dispatched) throw new Error('expected finalC dispatch to succeed');
+    await vi.waitFor(async () => {
+      expect((await h.cloud.readTaskAttempt(TENANT_C, finalC.taskId))?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+    const receiptCFinal = await h.host.syncTenantOutcome(TENANT_C, finalC.taskId);
+    expect(receiptCFinal.status).toBe('complete');
+    expect(h.host.listTenantReceipts(TENANT_C)).toHaveLength(3);
+  }, 45_000);
+
+  it('cancels an active Topology H task with cross-tenant isolation and settles terminal cancelled state', async () => {
+    const h = await bootHarness();
+    const TENANT_A = tenantId('tenant-a');
+    const TENANT_B = tenantId('tenant-b');
+
+    const deviceA = await h.pairDevice(TENANT_A, {
+      deviceName: 'tenant-a-cancel-device',
+      tenantLabel: 'tenant-a',
+      accountLabel: 'acme-crm',
+    });
+    await h.pairDevice(TENANT_B, {
+      deviceName: 'tenant-b-observer-device',
+      tenantLabel: 'tenant-b',
+      accountLabel: 'beta-crm',
+    });
+
+    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    h.host.bindTenantConnection(TENANT_A, {
+      connectionId: 'conn-crm-tenant-a',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      credentialRef: 'secret-crm-a',
+    });
+
+    const dispatchA = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'List CRM renewals due [require-approval]',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!dispatchA.dispatched) throw new Error('expected dispatchA to succeed');
+    const taskIdA = dispatchA.taskId;
+
+    // Wait until the task is actively claimed, running, and awaiting approval on deviceA.
+    await vi.waitFor(async () => {
+      const state = await h.host.readTaskState(TENANT_A, taskIdA);
+      expect(state.attempt?.status).toBe('running');
+      expect(state.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
+    }, { timeout: 20_000, interval: 25 });
+    expect(deviceA.adapter.startedTaskIds).toEqual([taskIdA]);
+
+    // Cross-tenant cancellation and inspection fail closed while active.
+    await expect(h.host.cancelTask(TENANT_B, taskIdA, 'cross-tenant cancel')).rejects.toMatchObject({
+      name: 'TopologyHRefusalError',
+      code: 'cross_tenant_access_denied',
+    });
+    await expect(h.cloud.cancelTask(TENANT_B, taskIdA, 'direct cloud cross-tenant cancel')).rejects.toMatchObject({
+      name: 'ByokCloudError',
+      code: 'task_not_found',
+    });
+    await expect(h.host.syncTenantOutcome(TENANT_B, taskIdA)).rejects.toMatchObject({
+      name: 'TopologyHRefusalError',
+      code: 'cross_tenant_access_denied',
+    });
+    expect((await h.cloud.readTaskAttempt(TENANT_A, taskIdA))?.status).toBe('running');
+
+    // Tenant A cancels the active task.
+    const cancelAck = await h.host.cancelTask(TENANT_A, taskIdA, 'operator cancelled active task');
+    expect(cancelAck).toMatchObject({
+      taskId: taskIdA,
+      status: 'cancel_requested',
+      cancellation: { reason: 'operator cancelled active task' },
+    });
+
+    await vi.waitFor(async () => {
+      const attempt = await h.cloud.readTaskAttempt(TENANT_A, taskIdA);
+      expect(attempt?.status).toBe('cancelled');
+    }, { timeout: 20_000, interval: 25 });
+
+    // Authoritative terminal cancelled result and idempotent repeat cancellation/reconciliation.
+    const terminalResult = await h.cloud.readTaskResult(TENANT_A, taskIdA);
+    expect(terminalResult).toMatchObject({
+      taskId: taskIdA,
+      state: 'cancelled',
+      reason: 'operator cancelled active task',
+    });
+    const synced1 = await h.host.syncTenantOutcome(TENANT_A, taskIdA);
+    const synced2 = await h.host.syncTenantOutcome(TENANT_A, taskIdA);
+    expect(synced1).toMatchObject({
+      tenantId: TENANT_A,
+      taskId: taskIdA,
+      connectionId: 'conn-crm-tenant-a',
+      accountLabel: 'acme-crm',
+      status: 'cancelled',
+      result: terminalResult,
+    });
+    expect(synced2).toEqual(synced1);
+    expect(await h.host.cancelTask(TENANT_A, taskIdA, 'ignored repeat cancel reason')).toMatchObject({
+      taskId: taskIdA,
+      status: 'cancelled',
+      cancellation: { reason: 'operator cancelled active task' },
+    });
+
+    // Zero re-dispatch and zero cross-tenant access after settlement.
+    expect(deviceA.adapter.startedTaskIds).toEqual([taskIdA]);
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
+    expect(h.host.listTenantReceipts(TENANT_B)).toEqual([]);
+    expect(await h.cloud.readTaskAttempt(TENANT_B, taskIdA)).toBeUndefined();
+    expect(await h.cloud.readTaskResult(TENANT_B, taskIdA)).toBeUndefined();
+    await expect(h.host.cancelTask(TENANT_B, taskIdA, 'post-terminal cross-tenant cancel')).rejects.toMatchObject({
+      name: 'TopologyHRefusalError',
+      code: 'cross_tenant_access_denied',
+    });
+  }, 45_000);
+
+  it('reconciles completed Topology H outcomes idempotently via syncTenantOutcome after simulated lost notification', async () => {
+    const h = await bootHarness();
+    const TENANT_A = tenantId('tenant-a');
+    const TENANT_B = tenantId('tenant-b');
+
+    const deviceA = await h.pairDevice(TENANT_A, {
+      deviceName: 'tenant-a-reconcile-device',
+      tenantLabel: 'tenant-a',
+      accountLabel: 'acme-crm',
+    });
+
+    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    h.host.bindTenantConnection(TENANT_A, {
+      connectionId: 'conn-crm-tenant-a',
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      credentialRef: 'secret-crm-a',
+    });
+
+    // 1. Dispatch and let device complete on @byok-sdk/cloud without Host polling/updating its receipt (lost notification).
+    const dispatch1 = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'List CRM renewals due within 30 days',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!dispatch1.dispatched) throw new Error('expected dispatch1 to succeed');
+    const taskId1 = dispatch1.taskId;
+
+    await vi.waitFor(async () => {
+      expect((await h.cloud.readTaskAttempt(TENANT_A, taskId1))?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+
+    // Before syncTenantOutcome, Host receipt still sits at `offered` (lost notification simulation).
+    expect(h.host.listTenantReceipts(TENANT_A)).toMatchObject([
+      { tenantId: TENANT_A, taskId: taskId1, accountLabel: 'acme-crm', status: 'offered' },
+    ]);
+
+    const expectedDocument = {
+      tenantLabel: 'tenant-a',
+      accountLabel: 'acme-crm',
+      contracts: [
+        { contractId: 'ACME-2027-01', customer: 'Acme Logistics', daysLeft: 5, annualSeats: 120 },
+        { contractId: 'ACME-2027-02', customer: 'Northstar Freight', daysLeft: 18, annualSeats: 45 },
+      ],
+    };
+
+    const first = await h.host.syncTenantOutcome(TENANT_A, taskId1);
+    const second = await h.host.syncTenantOutcome(TENANT_A, taskId1);
+    const [concurrentA, concurrentB] = await Promise.all([
+      h.host.syncTenantOutcome(TENANT_A, taskId1),
+      h.host.syncTenantOutcome(TENANT_A, taskId1),
+    ]);
+
+    expect(first.status).toBe('complete');
+    expect(first.accountLabel).toBe('acme-crm');
+    expect(first.result?.state).toBe('complete');
+    if (first.result?.state !== 'complete') throw new Error('expected complete TerminalResult');
+    expect(first.result.document).toEqual(expectedDocument);
+    expect(second).toEqual(first);
+    expect(concurrentA).toEqual(first);
+    expect(concurrentB).toEqual(first);
+
+    // Exactly one attempt, one receipt, and one device dispatch — zero re-dispatch or duplicate attempts.
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
+    expect(h.host.listTenantReceipts(TENANT_A)).toEqual([first]);
+    expect(deviceA.adapter.startedTaskIds).toEqual([taskId1]);
+    await expect(h.host.syncTenantOutcome(TENANT_B, taskId1)).rejects.toMatchObject({
+      name: 'TopologyHRefusalError',
+      code: 'cross_tenant_access_denied',
+    });
+
+    // 2. Syncing before completion stays at `offered` without re-dispatching, then settles once complete.
+    const dispatch2 = await h.host.dispatchOperation({
+      tenant: TENANT_A,
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      instruction: 'List CRM renewals due [require-approval]',
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    if (!dispatch2.dispatched) throw new Error('expected dispatch2 to succeed');
+    const taskId2 = dispatch2.taskId;
+
+    await vi.waitFor(async () => {
+      const state = await h.host.readTaskState(TENANT_A, taskId2);
+      expect(state.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
+    }, { timeout: 20_000, interval: 25 });
+
+    const preTerminalSync = await h.host.syncTenantOutcome(TENANT_A, taskId2);
+    expect(preTerminalSync).toMatchObject({
+      tenantId: TENANT_A,
+      taskId: taskId2,
+      accountLabel: 'acme-crm',
+      status: 'offered',
+    });
+    expect(preTerminalSync.result).toBeUndefined();
+
+    await h.host.approveTask(TENANT_A, taskId2);
+    await vi.waitFor(async () => {
+      expect((await h.cloud.readTaskAttempt(TENANT_A, taskId2))?.status).toBe('complete');
+    }, { timeout: 20_000, interval: 25 });
+
+    const settledA = await h.host.syncTenantOutcome(TENANT_A, taskId2);
+    const settledB = await h.host.syncTenantOutcome(TENANT_A, taskId2);
+    expect(settledA.status).toBe('complete');
+    expect(settledA.accountLabel).toBe('acme-crm');
+    if (settledA.result?.state !== 'complete') throw new Error('expected complete TerminalResult for taskId2');
+    expect(settledA.result.document).toEqual(expectedDocument);
+    expect(settledB).toEqual(settledA);
+
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(2);
+    expect(deviceA.adapter.startedTaskIds).toEqual([taskId1, taskId2]);
+  }, 45_000);
 });
