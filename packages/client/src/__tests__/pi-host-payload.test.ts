@@ -40,7 +40,12 @@ function expectedInventory(form: 'interpreter+bundle' | 'compiled-executable'): 
 }
 
 const roots: string[] = [];
-afterEach(async () => { await Promise.all(roots.splice(0).map(root => fs.rm(root, { recursive: true, force: true }))); });
+afterEach(async () => {
+  // Windows can keep the compiled host.exe locked briefly after the process exits.
+  await Promise.all(roots.splice(0).map(root => fs.rm(root, {
+    recursive: true, force: true, maxRetries: process.platform === 'win32' ? 5 : 0,
+  })));
+});
 async function tempRoot(prefix: string): Promise<string> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
   roots.push(root);
