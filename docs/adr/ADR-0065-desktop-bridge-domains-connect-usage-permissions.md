@@ -317,6 +317,8 @@ Following ADR-057 D9 and the repo's pre-launch zero-migrator policy, no steady-s
 | `BRIDGE_VERSION` (`examples/desktop-bot-app/src/bridge/protocol.ts:28`) | `22` | Bump (`23`, or next free after ADR-063) | Adds `connect`, `usage`, `permissions` domains in `bridge-contract.json` (`schemaVersion: 3` unchanged); shell & Host match exactly |
 | `nsh-app/capabilities.expected.json` | `application`, https `openUrl`, `notifications`, `clipboard` | **Unchanged** | Zero new VM capabilities required |
 
+**Version record, 2026-12-14.** The table above records the versions at the time of this decision. The released 0.53.0 desktop ships HostStore schema 18 and Bridge 31. `main` later moved to Bridge 32 when [#3189](https://github.com/aimpact-inc/byok-sdk/pull/3189) added the mobile remote-control `connect.mobile*` methods ([ADR-0079](./ADR-0079-mobile-remote-control.md)). The [version contract table](../sdk-refactor-13-weeks.zh-CN.md#版本契约对照) is the only record of current baselines.
+
 ## 3. Downstream Restrictions
 
 Every restriction this ADR places on downstream builds states the invariant it protects and how a downstream accomplishes its goal within it:
