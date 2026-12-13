@@ -900,6 +900,20 @@ message consumer tests (`messages.test.ts`, `retention.test.ts`) build `hostedMe
   handlers. Every store that a reconciler uses must have the same Host intent handlers; a missing one keeps the row open
   as `handler_failed`. The command entry takes `failStuckIntent: (scope, key) => passes.failStuckIntent(scope, key)`, which syncs the scope afterwards.
 
+## Shared extension operations (#3167)
+
+`TopologyHSaasHost` (`src/capability-extension.ts`) registers the same operation that a Personal Host loads. The desktop
+template owns the declaration and its validator ([`extensions/preview.ts`](../desktop-bot-app/extensions/preview.ts)), and
+this Host adds only its own requirements: a tenant connection, device capabilities and harness capabilities. The operation
+key is `<extensionId>/<id>`. An MCP operation runs in the device toolset that carries its extension id.
+
+Each tenant has its own grants, connections, tasks and receipts. The Host refuses an operation before dispatch when it
+needs a renderer, a local CLI login, device files or device-held credentials.
+
+A tenant connection gates admission only. The offer carries no credential and no connection id, and the paired device uses
+the connection of its own toolset. The Host does not check that the two are the same account. Grants, connections and
+receipts are in memory.
+
 ## Tests
 
 ```sh
@@ -913,6 +927,8 @@ Without `BYOK_TEST_POSTGRES_URL`, the Postgres suites skip. The submitter suite 
 object store. With `BYOK_REQUIRE_DATAPLANE=1`, a missing value is a failure. The CI `dataplane` job sets all
 three and runs these suites.
 
+- The SaaS Host isolation tests (`w10-saas-host-isolation.test.ts`, #3167) run the desktop starter's `renewals` operation for
+  two tenants on two paired daemons with a scripted runtime and simulated contracts.
 - The D1 commit vectors run on the store and on a reference subject (the pure rules in memory).
 - The D2b sync vectors run on the store.
 - The message consumer tests port the K4 Host-side message vectors (`host-execution-core/src/message.test.ts`).

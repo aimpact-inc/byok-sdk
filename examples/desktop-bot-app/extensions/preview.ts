@@ -48,7 +48,7 @@ function fields(data: object, keys: string[], optional = false) {
   }
 }
 
-function logicalId(value: unknown): value is string {
+export function logicalId(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 128 && /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u.test(value);
 }
 
@@ -61,6 +61,28 @@ function values<T extends string>(list: readonly T[], valid: (value: T) => boole
     result.add(field.value);
   }
   return result;
+}
+
+const bindingKeys = ['extensionId', 'id', ...Object.keys(binding)];
+
+// Match ToolsetIdSchema's logical ids without pulling the SDK into a standalone starter.
+function checkBinding(data: Binding) {
+  check(logicalId(data.extensionId) && logicalId(data.id)
+    && binding.location.includes(data.location) && binding.protocol.includes(data.protocol)
+    && binding.custody.includes(data.custody) && binding.effect.includes(data.effect));
+}
+
+/** Validate an untrusted declaration and return a frozen copy. Personal and SaaS Hosts both register operations here. */
+export function readOperation(operation: Operation): Operation {
+  fields(operation, [...bindingKeys, 'needs', 'recovery']);
+  checkBinding(operation);
+  const { extensionId, id, location, protocol, custody, effect, recovery } = operation;
+  check(recoveries.includes(recovery) && !(effect === 'write' && recovery === 'retry'));
+  const needs = values(operation.needs, value => dependencies.includes(value));
+  if (protocol === 'cli') needs.add('cli');
+  return Object.freeze({
+    extensionId, id, location, protocol, custody, effect, needs: Object.freeze([...needs]), recovery,
+  });
 }
 
 /** A tool name is scoped to the reviewed product, even in a dry run. */
@@ -86,25 +108,15 @@ export function declareReadToolset<const Names extends readonly string[]>(
  * operation, account, target and task with the Host, even after a successful preview.
  */
 export function inspectOperation(operation: Operation, host: HostEvidence) {
-  const keys = ['extensionId', 'id', ...Object.keys(binding)];
-  fields(operation, [...keys, 'needs', 'recovery']);
-  fields(host, [...keys, 'source', 'enabled', 'available', 'environment', 'grants']);
-  const { extensionId, id, location, protocol, custody, effect, recovery } = operation;
+  const declared = readOperation(operation);
+  fields(host, [...bindingKeys, 'source', 'enabled', 'available', 'environment', 'grants']);
+  checkBinding(host);
+  const { extensionId, id, location, protocol, custody, effect, needs } = declared;
   const { source, enabled, available, grants } = host;
   fields(grants, ['person', 'bot', 'routine'], true);
   check(Object.values(grants).every(value => typeof value === 'boolean'));
-  // Match ToolsetIdSchema's logical ids without pulling the SDK into a standalone starter.
-  for (const data of [operation, host]) {
-    check(logicalId(data.extensionId) && logicalId(data.id)
-      && binding.location.includes(data.location) && binding.protocol.includes(data.protocol)
-      && binding.custody.includes(data.custody) && binding.effect.includes(data.effect));
-  }
-  check(recoveries.includes(recovery) && !(effect === 'write' && recovery === 'retry') && sources.includes(source)
-    && typeof enabled === 'boolean' && typeof available === 'boolean');
+  check(sources.includes(source) && typeof enabled === 'boolean' && typeof available === 'boolean');
   const environment = values(host.environment, value => dependencies.includes(value));
-  const required = values(operation.needs, value => dependencies.includes(value));
-  if (protocol === 'cli') required.add('cli');
-  const needs = [...required];
 
   const blockers: Blocker[] = [];
   const bound = extensionId === host.extensionId && id === host.id && location === host.location && protocol === host.protocol
@@ -124,7 +136,7 @@ export function inspectOperation(operation: Operation, host: HostEvidence) {
   }
   return {
     dryRun: true as const,
-    operation: { extensionId, id, location, protocol, custody, effect, recovery, needs },
+    operation: declared,
     source, blockers,
     entries: { person: entry('person'), bot: entry('bot'), routine: entry('routine') },
   };
