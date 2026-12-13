@@ -1194,16 +1194,25 @@ test('device setup guide selects schema/example admission and generator checks',
   }
 });
 
-test('#3088: mobile keychain nshm and TSX binding paths select root CI checks without desktop fan-out', () => {
+test('#3088/#3092: mobile remote app and keychain nshm paths select root CI checks without desktop fan-out', () => {
   for (const path of [
     'examples/mobile-remote-app/.gitignore',
     'examples/mobile-remote-app/nsh.json',
     'examples/mobile-remote-app/nsh.lock',
+    'examples/mobile-remote-app/capabilities.expected.json',
     'examples/mobile-remote-app/tsconfig.json',
     'examples/mobile-remote-app/App.tsx',
     'examples/mobile-remote-app/scripts/verify-keychain.test.mjs',
+    'examples/mobile-remote-app/device/ios-simulator.test.tsx',
+    'examples/mobile-remote-app/src/App.test.tsx',
+    'examples/mobile-remote-app/src/theme/brand.ts',
     'examples/mobile-remote-app/src/platform/keychain.ts',
     'examples/mobile-remote-app/src/platform/keychain.test.tsx',
+    'examples/mobile-remote-app/src/platform/qr.ts',
+    'examples/mobile-remote-app/src/transport/client.ts',
+    'examples/mobile-remote-app/src/transport/transport.test.tsx',
+    'examples/mobile-remote-app/src/shell/PhoneShell.tsx',
+    'examples/mobile-remote-app/src/screens/PairScreen.tsx',
     'examples/mobile-remote-app/ext/byok-keychain/Cargo.toml',
     'examples/mobile-remote-app/ext/byok-keychain/Cargo.lock',
     'examples/mobile-remote-app/ext/byok-keychain/rust-toolchain.toml',
@@ -1215,6 +1224,7 @@ test('#3088: mobile keychain nshm and TSX binding paths select root CI checks wi
       dirs: [], files: [path], families: [], reason: 'root-ci-scripts',
     }, path);
   }
+  assert.equal(needsBuild({ dirs: [], files: ['examples/mobile-remote-app/App.tsx'], families: [] }), true);
   for (const path of [
     'examples/mobile-remote-app/other.json',
     'examples/mobile-remote-app/ext/byok-keychain/build.rs',

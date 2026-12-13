@@ -518,7 +518,13 @@ export const reviewedScripts = Object.freeze({
   'scripts/release/upgrade-manifest/snapshot.mjs': { tests: ['scripts/release/check-upgrade-manifest.test.mjs'] },
   'scripts/release/upgrade-manifest/next.mjs': { tests: ['scripts/release/check-upgrade-manifest.test.mjs'] },
 });
-export const scriptChecksForPaths = paths => resolveScriptChecks(paths, reviewedScripts);
+export const scriptChecksForPaths = paths => {
+  const resolved = resolveScriptChecks(paths, reviewedScripts);
+  if (paths.some(path => path.startsWith('examples/mobile-remote-app/'))) {
+    return { ...resolved, install: true };
+  }
+  return resolved;
+};
 
 // An OAR or rpiv-todo re-vendor adds one snapshot directory and deletes the
 // previous one. A snapshot path is reviewed only when that snapshot's
@@ -939,8 +945,8 @@ export function selectImpact(paths, context = {}) {
       if (template[3] === 'systemd') families.add('linux-systemd-smoke');
       continue;
     }
-    // #3088: standalone NSH 0.9 mobile remote app & byok-keychain nshm (isolated from npm workspaces and desktop crates).
-    if (/^examples\/mobile-remote-app\/(?:\.gitignore|nsh\.(?:json|lock)|tsconfig\.json|App\.tsx|scripts\/verify-keychain\.test\.mjs|src\/platform\/keychain(?:\.test)?\.tsx?|ext\/byok-keychain\/(?:Cargo\.(?:toml|lock)|rust-toolchain\.toml|src\/.+\.rs))$/.test(path)) {
+    // #3088/#3092: standalone NSH 0.9 mobile remote app & byok-keychain nshm (isolated from npm workspaces and desktop crates).
+    if (/^examples\/mobile-remote-app\/(?:\.gitignore|nsh\.(?:json|lock)|capabilities\.expected\.json|tsconfig\.json|App\.tsx|scripts\/verify-keychain\.test\.mjs|device\/[a-z0-9-]+\.test\.tsx|src\/(?:[a-z0-9-]+\/)*[A-Za-z0-9._-]+\.tsx?|ext\/byok-keychain\/(?:Cargo\.(?:toml|lock)|rust-toolchain\.toml|src\/.+\.rs))$/.test(path)) {
       scripts = true; continue;
     }
     const match = /^(packages|examples)\/([^/]+)\/(.+)$/.exec(path);

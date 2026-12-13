@@ -1,7 +1,14 @@
 {
   "extends": "./.nsh/tsconfig.json",
   "compilerOptions": {
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "nsh": ["./.nsh/types/nsh/index.d.ts"],
+      "nsh/*": ["./.nsh/types/nsh/*.d.ts"],
+      "@byok-sdk/core/direct-channel": ["../../packages/core/src/direct-channel/index.ts"],
+      "@byok-sdk/example-desktop-bot-app/phone-contract": ["../desktop-bot-app/src/host/connect/phone-contract.ts"],
+      "*": ["./.nsh/types/*.d.ts"]
+    }
   },
   "include": ["App.tsx", "src/**/*.ts", "src/**/*.tsx"]
 }

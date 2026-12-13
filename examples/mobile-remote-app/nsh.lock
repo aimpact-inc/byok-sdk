@@ -6,6 +6,21 @@
       "version": "0.1.0",
       "path": "ext/byok-keychain",
       "module": "byok-keychain"
+    },
+    {
+      "name": "nsh-design",
+      "version": "0.3.2",
+      "source": "git+https://github.com/aimpact-inc/nsh-design?rev=d764f8d2da8cbe19d0d55c240b17502075b8c0c2",
+      "commit": "d764f8d2da8cbe19d0d55c240b17502075b8c0c2",
+      "dir": "github.com/aimpact-inc/nsh-design/d764f8d2da8c",
+      "exports": {
+        "nsh-design": "./src/index.ts",
+        "nsh-design/icons": "./src/icon.tsx",
+        "nsh-design/liquid": "./src/liquid.tsx",
+        "nsh-design/motion": "./src/motion.ts",
+        "nsh-design/themes": "./src/themes.ts",
+        "nsh-design/typography": "./src/typography.tsx"
+      }
     }
   ]
 }

@@ -1,5 +1,8 @@
-import { View } from "nsh";
+import { mount } from "nsh";
+import { MobileRemoteApp } from "./src/shell/PhoneShell.tsx";
 
 export default function App() {
-  return <View testID="mobile-remote-root" />;
+  return <MobileRemoteApp />;
 }
+
+mount(() => <App />);
