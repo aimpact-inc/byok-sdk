@@ -66,6 +66,8 @@ export type TopologyHRefusalCode =
   | 'tenant_capability_disabled'
   | 'tenant_connection_missing'
   | 'tenant_connection_unavailable'
+  | 'tenant_connection_account_unverified'
+  | 'tenant_connection_account_mismatch'
   | 'cross_tenant_access_denied'
   | 'device_not_found_in_tenant'
   | 'device_revoked'
@@ -99,6 +101,17 @@ export class TopologyHRefusalError extends Error {
 /** An MCP operation runs in the toolset that carries its extension id, on either Host. */
 function operationToolsets(operation: Operation): readonly string[] {
   return operation.protocol === 'mcp' ? [operation.extensionId] : [];
+}
+
+function isValidAccountLabel(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value === value.trim();
+}
+
+function readExecutedAccountLabel(document: unknown): string | undefined {
+  if (document === null || typeof document !== 'object' || Array.isArray(document)) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(document, 'accountLabel');
+  if (!descriptor || !('value' in descriptor) || !isValidAccountLabel(descriptor.value)) return undefined;
+  return descriptor.value;
 }
 
 const UNSUPPORTED_DEPENDENCIES = {
@@ -245,6 +258,7 @@ export interface TenantExecutionReceipt {
   readonly declarationId: string;
   readonly deviceId: string;
   readonly connectionId?: string;
+  readonly accountLabel?: string;
   readonly status: 'offered' | 'complete' | 'failed' | 'cancelled';
   readonly result?: TerminalResult;
   readonly recordedAt: string;
@@ -349,6 +363,12 @@ export class TopologyHSaasHost {
     }
     if (!logicalId(input.connectionId)) {
       throw new TopologyHRefusalError('invalid_capability_declaration', 'Connection id must be a logical identifier');
+    }
+    if (!isValidAccountLabel(input.accountLabel)) {
+      throw new TopologyHRefusalError(
+        'invalid_capability_declaration',
+        'Connection accountLabel must be a non-empty trimmed string.',
+      );
     }
     const existingOwner = this.#connectionOwners.get(input.connectionId);
     if (existingOwner !== undefined && existingOwner !== tenant) {
@@ -735,6 +755,18 @@ export class TopologyHSaasHost {
       });
     }
 
+    if (admission.connection !== undefined && request.terminalProjection?.mode !== 'result-document') {
+      return Object.freeze({
+        dispatched: false as const,
+        refusal: this.#refuse(
+          admission.tenant,
+          admission.declaration.id,
+          'tenant_connection_account_unverified',
+          `Connection-bound operation ${admission.declaration.id} requires a result-document terminalProjection to verify account ${admission.connection.accountLabel}.`,
+        ),
+      });
+    }
+
     const requiredToolsets = [
       ...new Set([...operationToolsets(admission.declaration.operation), ...(request.extraRequiredToolsets ?? [])]),
     ];
@@ -763,7 +795,12 @@ export class TopologyHSaasHost {
       taskId: offer.taskId,
       declarationId: admission.declaration.id,
       deviceId: admission.device.deviceId,
-      ...(admission.connection === undefined ? {} : { connectionId: admission.connection.connectionId }),
+      ...(admission.connection === undefined
+        ? {}
+        : {
+            connectionId: admission.connection.connectionId,
+            accountLabel: admission.connection.accountLabel,
+          }),
       status: 'offered',
       recordedAt: new Date().toISOString(),
     });
@@ -818,6 +855,32 @@ export class TopologyHSaasHost {
     }
     const result = await this.cloud.readTaskResult(tenant, taskId);
     if (!result) return existing;
+    if (result.state === 'complete' && existing.accountLabel !== undefined) {
+      const actualAccount = readExecutedAccountLabel(result.document);
+      if (actualAccount === undefined) {
+        throw new TopologyHRefusalError(
+          'tenant_connection_account_unverified',
+          `Completed task ${taskId} did not return a valid accountLabel in result.document for connection ${existing.connectionId}.`,
+          Object.freeze({
+            taskId,
+            connectionId: existing.connectionId,
+            expectedAccount: existing.accountLabel,
+          }),
+        );
+      }
+      if (actualAccount !== existing.accountLabel) {
+        throw new TopologyHRefusalError(
+          'tenant_connection_account_mismatch',
+          `Completed task ${taskId} executed under account ${actualAccount}, expected ${existing.accountLabel} for connection ${existing.connectionId}.`,
+          Object.freeze({
+            taskId,
+            connectionId: existing.connectionId,
+            expectedAccount: existing.accountLabel,
+            actualAccount,
+          }),
+        );
+      }
+    }
     const updated: TenantExecutionReceipt = Object.freeze({
       ...existing,
       status: result.state,

@@ -910,9 +910,13 @@ key is `<extensionId>/<id>`. An MCP operation runs in the device toolset that ca
 Each tenant has its own grants, connections, tasks and receipts. The Host refuses an operation before dispatch when it
 needs a renderer, a local CLI login, device files or device-held credentials.
 
-A tenant connection gates admission only. The offer carries no credential and no connection id, and the paired device uses
-the connection of its own toolset. The Host does not check that the two are the same account. Grants, connections and
-receipts are in memory.
+Each tenant connection binds a canonical non-secret `accountLabel`. The offer carries no credential and no connection id,
+and the paired device uses the connection of its own toolset. Connection-bound dispatches require a `result-document`
+projection and snapshot `connectionId` and `accountLabel` onto the receipt; `syncTenantOutcome` fails closed
+(`tenant_connection_account_unverified` / `tenant_connection_account_mismatch`) without accepting the outcome if a
+completed document omits or disagrees with that account. Because the wire carries logical toolset ids only, this checks
+account consistency on outcome reconciliation rather than pre-execution device-account attestation. Grants, connections
+and receipts are in memory.
 
 ## Tests
 
@@ -928,7 +932,9 @@ object store. With `BYOK_REQUIRE_DATAPLANE=1`, a missing value is a failure. The
 three and runs these suites.
 
 - The SaaS Host isolation tests (`w10-saas-host-isolation.test.ts`, #3167) run the desktop starter's `renewals` operation for
-  two tenants on two paired daemons with a scripted runtime and simulated contracts.
+  two tenants on two paired daemons with a scripted runtime and simulated contracts, covering tenant isolation, account
+  consistency reconciliation, grant/connection/device revocation, active task cancellation, and lost-notification
+  `syncTenantOutcome` reconciliation.
 - The D1 commit vectors run on the store and on a reference subject (the pure rules in memory).
 - The D2b sync vectors run on the store.
 - The message consumer tests port the K4 Host-side message vectors (`host-execution-core/src/message.test.ts`).

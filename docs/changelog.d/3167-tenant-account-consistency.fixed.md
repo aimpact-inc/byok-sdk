@@ -1,0 +1,1 @@
+- **Fixed (hosted example, #3167).** Verify tenant connection `accountLabel` against completed `result.document.accountLabel` in `TopologyHSaasHost.syncTenantOutcome`, require `result-document` projection on connection-bound dispatches, and fail closed without accepting mismatched or unverified outcomes.
