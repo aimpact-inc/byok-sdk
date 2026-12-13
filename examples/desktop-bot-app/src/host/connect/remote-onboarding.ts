@@ -1580,9 +1580,9 @@ export class RemoteOnboardingService {
     return this.#buildView(minted);
   }
 
-  async #teardownTunnel(port: number | null, signal: AbortSignal): Promise<void> {
+  async #teardownTunnel(_port: number | null, signal: AbortSignal): Promise<void> {
     await this.#stopConnector();
-    if (this.#persisted.provider === 'tailscale' && port !== null) {
+    if (this.#persisted.provider === 'tailscale') {
       const off = await runCli(this.#tailscale, ['serve', '--https=443', 'off'], {
         signal,
         timeoutMs: 5_000,

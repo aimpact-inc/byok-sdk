@@ -18,11 +18,12 @@ import {
 import { InMemorySecretStore } from '@byok-sdk/keys';
 import { composeHost, type HostCompositionOptions } from '../compose.ts';
 import { cardActivity, cardItem, cardSubject, type CardCatalogLabels } from '../conversation/cards.ts';
+import { executionCatalog } from '../conversation/catalog.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
 import { MOBILE_REMOTE_PAIR_PATH, MOBILE_REMOTE_WS_PATH } from './mobile-listener.ts';
 import { remoteOnboardingFile, remoteTunnelSecretName } from './mobile-custody.ts';
 import { sanitizePhoneCallResult } from './phone-sanitize.ts';
-import { REMOTE_SETUP_ACTION } from './remote-onboarding-guidance.ts';
+import { REMOTE_SETUP_ACTION, REMOTE_SETUP_GUIDANCE } from './remote-onboarding-guidance.ts';
 import {
   REMOTE_SETUP_BRANCH,
   RemoteOnboardingError,
@@ -897,6 +898,12 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
         expect(item.subject).toEqual({ kind: 'remote_setup', operation: 'enable', provider: 'tailscale' });
       }
     }
+
+    // executionCatalog omits REMOTE_SETUP_GUIDANCE unless remoteSetup is opted in.
+    const defaultCat = executionCatalog({ instruction: 'base', models: {} }, 'dev-1', [fakeRuntimeAdapter('claude')], [], []);
+    expect(defaultCat.execution.payload.instruction).not.toContain(REMOTE_SETUP_GUIDANCE);
+    const enabledCat = executionCatalog({ instruction: 'base', models: {} }, 'dev-1', [fakeRuntimeAdapter('claude')], [], [], { remoteSetup: true });
+    expect(enabledCat.execution.payload.instruction).toContain(REMOTE_SETUP_GUIDANCE);
 
     // Desktop capabilities.expected.json must keep network permanently denied.
     const capsPath = path.resolve(import.meta.dirname, '../../../nsh-app/capabilities.expected.json');

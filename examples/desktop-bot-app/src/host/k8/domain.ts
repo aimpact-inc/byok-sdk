@@ -64,6 +64,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     executionCatalog(
       brand, deviceId, context.adapters, profiles,
       context.mcpToolsets.reservedIds.filter(id => !(EFFECTS_READER_TOOLSET_IDS as readonly string[]).includes(id)),
+      { remoteSetup: context.remoteOnboarding !== undefined },
     );
   let catalog: ReturnType<typeof executionCatalog>;
   let opened: Conversation | undefined;
