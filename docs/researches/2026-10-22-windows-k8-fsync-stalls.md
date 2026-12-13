@@ -98,3 +98,38 @@ Limits:
   in `core.test.ts`: 0.10 to 0.12 s on `D:` and 0.11 to 0.23 s on `C:` in the
   runs that passed. I did not change any of them. A short wait only shows the
   stall. It does not cause it.
+
+## 2026-12-13 follow-up · K8 admission under polling load
+
+With the SQLite files still on `runner.temp`, [two routine waits and one history
+wait](https://github.com/aimpact-inc/byok-sdk/actions/runs/49068299204) expired.
+Both tests called `BotCollaboration.drain()` on a 50 ms interval. Each pass ran
+K4 reconciliation and K8 sync, repeatedly reading and rewriting the growing
+SQLite ledger on the same event loop as HTTP, helper I/O and device admission.
+One pass took 196 ms. An `offered` attempt can still be waiting for that device.
+
+[PR #3177](https://github.com/aimpact-inc/byok-sdk/pull/3177) measured the full
+Windows K8 suite and then two focused runs per job. All six K8 samples passed.
+Each cell lists the full run followed by those two samples, in order.
+
+| Measurement | [Original waits](https://github.com/aimpact-inc/byok-sdk/actions/runs/49077243996/job/150964039838) | [Revised waits](https://github.com/aimpact-inc/byok-sdk/actions/runs/49078711159/job/150968818086) |
+| --- | --- | --- |
+| Explicit Host drains across 11 routine starts | 416 / 427 / 416 | 11 / 11 / 11 |
+| Total time across those starts, ms | 31,069 / 29,568 / 28,854 | 3,877 / 3,568 / 3,486 |
+| Slowest routine start, ms | 7,347 / 7,513 / 6,909 | 487 / 715 / 644 |
+| Explicit Host drains for history startup | 13 / 12 / 13 | 0 / 0 / 0 |
+| History session ready, ms | 636 / 659 / 676 | 842 / 619 / 631 |
+
+In an isolated Linux copy, an 8 ms synchronous pause before each real Host ledger
+transaction during startup reproduced both original assertions. The eighth routine
+start spent 9,661 of 10,039 ms in 77 drains. The history wait spent 951 of 1,018 ms
+in 12 drains. With the revised waits, three runs with the pause during startup
+and completion passed. The slowest routine and history starts took 731 and 356 ms.
+Withholding admission or the terminal still failed both cases.
+
+History has a second timing hazard. A session ready at 978 ms missed the last
+poll. Waiting for `whenStarted` within the same one-second deadline passed at
+980 ms and timed out when readiness came at 1,116 ms. Windows history timings
+still vary. The cold PowerShell check took 396–539 ms in the revised samples.
+The original failed jobs lack phase timings, so the contribution of each delay
+to the history failure is unknown. The temporary probes and delays were removed.
