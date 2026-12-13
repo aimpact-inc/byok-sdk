@@ -19,7 +19,7 @@
 
 | Sprint | 第一周交付 | 第二周交付 |
 | --- | --- | --- |
-| **1 · 解除接入阻塞** | **W1 12/14–12/18** 发布负责人核对 #3173 失败原因与处置证据，核对同一候选的版本、升级清单和模型样本。记录 basic、桌面、产品连接、托管调度四条路径的任务结果、权限、耗时与内存 | **W2 12/21–12/25** 桌面团队重放默认与无行情构建、已选工具退场和 16 个名额边界。AiphaBee 验证升级检查能拒绝遗漏或多报的迁移项，正式包可用即启动两步切换 |
+| **1 · 解除接入阻塞** | **W1 12/14–12/18** 发布负责人分开跟踪[候选 CI 失败](#发布前的集成与验收)，核对同一候选的版本、升级清单和模型样本。记录 basic、桌面、产品连接、托管调度四条路径的任务结果、权限、耗时与内存 | **W2 12/21–12/25** 桌面团队重放默认与无行情构建、已选工具退场和 16 个名额边界。AiphaBee 验证升级检查能拒绝遗漏或多报的迁移项，正式包可用即启动两步切换 |
 | **2 · 验收真实下游** | **W3 12/28–01/01** 在 macOS、Windows、Linux 比较开发模式和 SEA，验证内置命令优先、未知命令拒绝、Excel Wasm、许可证及 `xlsx` 排除。macOS CI 配置隔离的 `BYOK_CI_MACOS_KEYCHAIN_PATH` 并验证隔离。只盘点回执，不改表 | **W4 01/04–01/08** 复核登录、计量、金融与 Excel 权限、远程回读、三端打包与回退。记录真实手改点。无行业扩展时仍能审批、取消、恢复与交付。按 1/8 条件判断 #3165 |
 | **3 · 从声明到首次写入** | **W5 01/11–01/15** 复用 #3172 的模板。用行情和续约查询验证无凭据声明、独立绑定、取消、同任务证据和退场。区分用户 MCP、产品工具与连接引用 | **W6 01/18–01/22** 飞书手动保存与 Bot 队列复用同一操作。按 [ADR-0088 D6](adr/ADR-0088-sdk-capability-extensions.md#d6-声明授权和执行分开)核对执行位置、协议、资源、凭据归属、效果和恢复。缺 CLI 或 PDF 渲染器时说明由谁补齐，无关任务继续 |
 | **4 · 验证恢复和可移植性** | **W7 01/25–01/29** 钉钉复跑同一组中断、并发、过期确认、换账号和撤权用例。记录远端对象数、回执、耗时与回退。决定是否接受 schema 19 和配套 Bridge 变更 | **W8 02/01–02/05** 第二名开发者从干净目录用打包依赖运行 TypeScript 样例、脱敏检查和契约测试。人、Bot、定时任务分别授权，同一操作试跑外部写入为零。按 2/5 条件限定试用范围 |
@@ -58,7 +58,9 @@
 
 ### 发布前的集成与验收
 
-1. **查清候选 CI。** 在 [#3173 这次运行](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692)中，[Windows K8](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150986836274) 已通过。[macOS Intel 原生 helper](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150988036606) 的测试步骤退出码为 16。先定位失败命令，保留原测试条件，记录处置过程和通过的运行链接。不能只凭退出码断定根因。
+1. **查清候选 CI。** [#3173 此轮运行](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692)的 [Windows K8](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150986836274) 已通过。各失败项分别记录命令、复现条件和处置后的通过记录，保留现有超时和断言。
+   - **原生组件。** [macOS Intel 测试步骤](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150988036606)退出码 16。需要完整日志定位到具体命令，不能仅凭退出码归因。
+   - **客户端升级恢复。** [工作区检查](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150986836310)中，[进程中断测试](../packages/client/src/__tests__/lifecycle-installation.test.ts)按命令名等待结束后，[`recover()`](../packages/client/src/lifecycle/service-installation-operations.ts) 仍因进程组可能存活而返回 `upgrade_pending`。Linux 隔离对照中，临时子进程退出但尚未回收时，5/5 次命令名已消失、[进程组检查](../packages/client/src/adapters/process-tree.ts)仍判存活，回收后两者一致。需在失败环境核对这一时间差。保留进程组未确认退出时禁止恢复或启动的保护。
 2. **复核真实模型。** [#3146](https://github.com/aimpact-inc/byok-sdk/pull/3146) 的本地合并样本中，Claude Code 和 Codex 各 8/8 成稿、8/8 原位编辑、16/16 合格回报被消费。按 [#3144](https://github.com/aimpact-inc/byok-sdk/issues/3144) 在冻结候选复验，每引擎各 4 英文、4 简中，普通追问零拒绝，每个合格回合仅消费一份回报，成稿与原位编辑各至少 7/8。单列 [#3147](https://github.com/aimpact-inc/byok-sdk/issues/3147) 重复快照和 [#3148](https://github.com/aimpact-inc/byok-sdk/issues/3148) 周期数字。未触发的失败路径不能记为恢复成功。
 3. **验证最终提交。** [旧验证](https://github.com/aimpact-inc/byok-sdk/actions/runs/49020321825)的包版本仍是 0.52.0。按[发布流程](../deploy/runbooks/release-responsibility.md#release-checklist)在获准的 `main` 或 `release/*` 完整提交上运行 Release Validation，核对 10 个包、首次发布的 `@byok-sdk/market-data`、API、打包产物和 `host-upgrade-0.53.0.md`。用该批产物执行 [`byok-agent upgrade check --from 0.52.0 --json`](upgrade-manifest.md)。换提交重新验证。发布需另行批准。
 4. **下游只切一次。** 正式包和标签齐备后，按[下游规程](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/AGENTS.md)从根目录执行 `npm run update:byok -- --version 0.53.0`。首次拒绝后保留旧依赖和锁文件，逐项移植同标签模板，更新 `UPSTREAM.json`，仅对完成的项目用 `--migrated` 复跑。以实际清单为准，核对类型、测试与回退。不叠加 [#2623](https://github.com/Ancienttwo/aiphabee/pull/2623) 的过渡副本。
@@ -80,7 +82,7 @@
 
 [#3176](https://github.com/aimpact-inc/byok-sdk/pull/3176) 的 NSH 组件替换独立验证。[本轮改动](https://github.com/aimpact-inc/byok-sdk/commit/821878a39e850cb672ba2b564b67a7e9715fec07)涉及下游改过的 5 个打包文件中的 3 个，分别是许可检查、对应测试和 NSH 打包脚本。若最终模板包含这批改动，复测许可清单、Wasm 打包、保存菜单和品牌主题，再核对能否移除下游分叉。
 
-[手机线 #3078](https://github.com/aimpact-inc/byok-sdk/issues/3078) 的[设备存储](https://github.com/aimpact-inc/byok-sdk/pull/3153)、[身份与密钥接口](https://github.com/aimpact-inc/byok-sdk/pull/3162)和[模拟器记录](https://github.com/aimpact-inc/byok-sdk/pull/3169)不能代替真机、完整会话或双 Host 验收。
+[手机线 #3078](https://github.com/aimpact-inc/byok-sdk/issues/3078) 的[设备存储 #3153](https://github.com/aimpact-inc/byok-sdk/pull/3153) 已合入 `111f27d9c`。桌面模板与下方复盘基线一致。[身份与密钥接口 #3162](https://github.com/aimpact-inc/byok-sdk/pull/3162) 和[模拟器记录 #3169](https://github.com/aimpact-inc/byok-sdk/pull/3169) 仍在评审。完整直连会话、iOS 和 Android 真机、双 Host 分别验收。
 
 ## 三方基线
 
