@@ -325,6 +325,22 @@ fn android_envelope_aad_and_exception_classification_fail_closed() {
         KeychainErrorCode::Corrupted
     );
     assert_eq!(
+        classify_java_exception(
+            AndroidKeystoreOp::Read,
+            "java.security.UnrecoverableKeyException"
+        )
+        .code(),
+        KeychainErrorCode::Corrupted
+    );
+    assert_eq!(
+        classify_java_exception(
+            AndroidKeystoreOp::Read,
+            "java.security.UnrecoverableEntryException"
+        )
+        .code(),
+        KeychainErrorCode::Corrupted
+    );
+    assert_eq!(
         classify_java_exception(AndroidKeystoreOp::Write, "java.security.KeyStoreException").code(),
         KeychainErrorCode::Unavailable
     );

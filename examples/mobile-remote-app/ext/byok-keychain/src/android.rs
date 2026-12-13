@@ -151,7 +151,9 @@ pub fn classify_java_exception(op: AndroidKeystoreOp, class_name: &str) -> Keych
         "javax.crypto.AEADBadTagException"
         | "javax.crypto.BadPaddingException"
         | "javax.crypto.IllegalBlockSizeException"
-        | "android.security.keystore.KeyPermanentlyInvalidatedException" => {
+        | "android.security.keystore.KeyPermanentlyInvalidatedException"
+        | "java.security.UnrecoverableKeyException"
+        | "java.security.UnrecoverableEntryException" => {
             KeychainError::corrupted(format!(
                 "Android Keystore authenticated read failed ({sanitized_class})"
             ))
@@ -182,7 +184,7 @@ pub fn classify_java_exception(op: AndroidKeystoreOp, class_name: &str) -> Keych
 #[cfg(target_os = "android")]
 mod platform {
     use std::fs::{self, File, OpenOptions};
-    use std::io::Write;
+    use std::io::{Read, Write};
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -197,8 +199,9 @@ mod platform {
 
     use super::{
         ANDROID_CIPHER_TRANSFORMATION, ANDROID_KEY_ALIAS, ANDROID_KEYSTORE_PROVIDER,
-        ANDROID_STORAGE_SUBDIR, AndroidKeystoreOp, blob_filename, build_aad,
-        classify_java_exception, decode_envelope, encode_envelope,
+        ANDROID_STORAGE_SUBDIR, AndroidKeystoreOp, ENVELOPE_HEADER_LEN, GCM_IV_LEN,
+        MAX_CIPHERTEXT_BYTES, blob_filename, build_aad, classify_java_exception, decode_envelope,
+        encode_envelope,
     };
     use crate::{KeychainBackend, KeychainError, MAX_BLOB_BYTES, SecretBlob};
 
@@ -230,6 +233,7 @@ mod platform {
                     if let Ok(class_name) = java_class_name(env, &throwable) {
                         return classify_java_exception(op, &class_name);
                     }
+                    let _ = env.exception_clear();
                 }
             } else {
                 let _ = env.exception_clear();
@@ -266,7 +270,10 @@ mod platform {
         let _ = env.exception_clear();
     }
 
-    fn no_backup_storage_dir(env: &mut JNIEnv<'_>) -> Result<PathBuf, KeychainError> {
+    fn no_backup_storage_dir(
+        env: &mut JNIEnv<'_>,
+        op: AndroidKeystoreOp,
+    ) -> Result<PathBuf, KeychainError> {
         let ctx_ptr = ndk_context::android_context().context();
         if ctx_ptr.is_null() {
             return Err(KeychainError::unavailable(
@@ -278,7 +285,7 @@ mod platform {
         let file = env
             .call_method(&context, "getNoBackupFilesDir", "()Ljava/io/File;", &[])
             .and_then(|v| v.l())
-            .map_err(|e| capture_jni_error(env, AndroidKeystoreOp::Read, e))?;
+            .map_err(|e| capture_jni_error(env, op, e))?;
         if file.is_null() {
             return Err(KeychainError::unavailable(
                 "Android Context.getNoBackupFilesDir() returned null",
@@ -287,7 +294,7 @@ mod platform {
         let path_obj = env
             .call_method(&file, "getAbsolutePath", "()Ljava/lang/String;", &[])
             .and_then(|v| v.l())
-            .map_err(|e| capture_jni_error(env, AndroidKeystoreOp::Read, e))?;
+            .map_err(|e| capture_jni_error(env, op, e))?;
         if path_obj.is_null() {
             return Err(KeychainError::unavailable(
                 "Android no-backup directory path was null",
@@ -296,7 +303,7 @@ mod platform {
         let path_jstr: JString<'_> = path_obj.into();
         let path_str = String::from(
             env.get_string(&path_jstr)
-                .map_err(|e| capture_jni_error(env, AndroidKeystoreOp::Read, e))?,
+                .map_err(|e| capture_jni_error(env, op, e))?,
         );
         if path_str.is_empty() {
             return Err(KeychainError::unavailable(
@@ -512,11 +519,13 @@ mod platform {
         let plain_arr = env
             .byte_array_from_slice(plaintext.as_bytes())
             .map_err(|e| capture_jni_error(env, AndroidKeystoreOp::Write, e))?;
-        let ct_result = env
+        let ct_mapped = env
             .call_method(&cipher, "doFinal", "([B)[B", &[JValue::from(&plain_arr)])
-            .and_then(|v| v.l());
+            .and_then(|v| v.l())
+            .map_err(|e| capture_jni_error(env, AndroidKeystoreOp::Write, e));
+        // Classify any pending Java exception before zeroize_java_bytes clears it to run Arrays.fill.
         zeroize_java_bytes(env, &plain_arr);
-        let ct_obj = ct_result.map_err(|e| capture_jni_error(env, AndroidKeystoreOp::Write, e))?;
+        let ct_obj = ct_mapped?;
         if ct_obj.is_null() {
             return Err(KeychainError::write_failed(
                 "Android Keystore Cipher.doFinal() returned null",
@@ -611,11 +620,11 @@ mod platform {
         }
 
         let plain_arr = JByteArray::from(plain_obj);
-        let converted = env.convert_byte_array(&plain_arr);
+        let converted = env
+            .convert_byte_array(&plain_arr)
+            .map_err(|e| capture_jni_error(env, AndroidKeystoreOp::Read, e));
         zeroize_java_bytes(env, &plain_arr);
-        let plain_bytes = Zeroizing::new(
-            converted.map_err(|e| capture_jni_error(env, AndroidKeystoreOp::Read, e))?,
-        );
+        let plain_bytes = Zeroizing::new(converted?);
         if plain_bytes.is_empty() || plain_bytes.len() > MAX_BLOB_BYTES {
             return Err(KeychainError::corrupted(
                 "Android Keystore decrypted payload outside valid bounds",
@@ -657,9 +666,12 @@ mod platform {
         op: AndroidKeystoreOp,
         f: impl FnOnce(&mut JNIEnv<'_>) -> Result<R, KeychainError>,
     ) -> Result<R, KeychainError> {
-        match nsh::with_env(|env| Ok(f(env))) {
-            Ok(inner) => inner,
-            Err(_) => Err(KeychainError::unavailable(format!(
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            nsh::with_env(|env| Ok(f(env)))
+        }));
+        match result {
+            Ok(Ok(inner)) => inner,
+            Ok(Err(_)) | Err(_) => Err(KeychainError::unavailable(format!(
                 "Android JNI environment unavailable during {op:?}"
             ))),
         }
@@ -669,10 +681,10 @@ mod platform {
         fn get_raw(&self, key: &str) -> Result<Option<SecretBlob>, KeychainError> {
             let _guard = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             with_android_env(AndroidKeystoreOp::Read, |env| {
-                let dir = no_backup_storage_dir(env)?;
+                let dir = no_backup_storage_dir(env, AndroidKeystoreOp::Read)?;
                 let path = dir.join(blob_filename(key));
-                let raw = match fs::read(&path) {
-                    Ok(bytes) => bytes,
+                let file = match File::open(&path) {
+                    Ok(file) => file,
                     Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
                     Err(_) => {
                         return Err(KeychainError::read_failed(
@@ -680,6 +692,19 @@ mod platform {
                         ));
                     }
                 };
+                // Read at most one byte past the maximum valid envelope so oversized files fail closed cleanly.
+                const MAX_ENVELOPE_BYTES: usize =
+                    ENVELOPE_HEADER_LEN + GCM_IV_LEN + MAX_CIPHERTEXT_BYTES;
+                let mut raw = Vec::new();
+                if file
+                    .take((MAX_ENVELOPE_BYTES + 1) as u64)
+                    .read_to_end(&mut raw)
+                    .is_err()
+                {
+                    return Err(KeychainError::read_failed(
+                        "failed to read encrypted Android keychain entry",
+                    ));
+                }
                 decrypt_with_keystore(env, key, &raw).map(Some)
             })
         }
@@ -687,7 +712,7 @@ mod platform {
         fn set_raw(&self, key: &str, value: &SecretBlob) -> Result<(), KeychainError> {
             let _guard = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             with_android_env(AndroidKeystoreOp::Write, |env| {
-                let dir = no_backup_storage_dir(env)?;
+                let dir = no_backup_storage_dir(env, AndroidKeystoreOp::Write)?;
                 let envelope = encrypt_with_keystore(env, key, value)?;
                 write_atomic_private(&dir, &blob_filename(key), &envelope)
             })
@@ -696,7 +721,7 @@ mod platform {
         fn delete_raw(&self, key: &str) -> Result<bool, KeychainError> {
             let _guard = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             with_android_env(AndroidKeystoreOp::Delete, |env| {
-                let dir = no_backup_storage_dir(env)?;
+                let dir = no_backup_storage_dir(env, AndroidKeystoreOp::Delete)?;
                 let path = dir.join(blob_filename(key));
                 match fs::remove_file(&path) {
                     Ok(()) => {

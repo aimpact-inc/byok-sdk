@@ -936,7 +936,7 @@ export function selectImpact(paths, context = {}) {
       continue;
     }
     // #3088: standalone NSH 0.9 mobile remote app & byok-keychain nshm (isolated from npm workspaces and desktop crates).
-    if (/^examples\/mobile-remote-app\/(?:\.gitignore|nsh\.(?:json|lock)|tsconfig\.json|App\.tsx|src\/platform\/keychain(?:\.test)?\.tsx?|ext\/byok-keychain\/(?:Cargo\.(?:toml|lock)|rust-toolchain\.toml|src\/.+\.rs))$/.test(path)) {
+    if (/^examples\/mobile-remote-app\/(?:\.gitignore|nsh\.(?:json|lock)|tsconfig\.json|App\.tsx|scripts\/verify-keychain\.test\.mjs|src\/platform\/keychain(?:\.test)?\.tsx?|ext\/byok-keychain\/(?:Cargo\.(?:toml|lock)|rust-toolchain\.toml|src\/.+\.rs))$/.test(path)) {
       scripts = true; continue;
     }
     const match = /^(packages|examples)\/([^/]+)\/(.+)$/.exec(path);

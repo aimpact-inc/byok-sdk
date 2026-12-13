@@ -219,11 +219,29 @@ impl SecretBlob {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+}
 
-    /// Copies the bytes into a fresh `Vec<u8>` for transfer across the JS boundary while
-    /// preserving zeroization of this buffer on drop.
-    pub(crate) fn copy_for_js(&self) -> Vec<u8> {
-        self.0.as_slice().to_vec()
+impl nsh_core::element::JsValue for SecretBlob {
+    fn ts_type(_types: &mut nsh_core::element::TsTypes) -> String {
+        "Uint8Array".into()
+    }
+
+    fn from_js(value: nsh_core::element::JsIn<'_>) -> Result<Self, nsh_core::element::PropError> {
+        // Never echo mistyped JS arguments into the error message in case a caller passed a secret string.
+        value
+            .as_bytes()
+            .map(Self::new)
+            .ok_or_else(|| nsh_core::element::PropError("expected a Uint8Array".into()))
+    }
+
+    fn to_js<'a>(
+        &self,
+        host: &'a dyn nsh_core::element::JsHost,
+    ) -> Result<nsh_core::element::JsOwned<'a>, nsh_core::element::PropError> {
+        Ok(nsh_core::element::JsOwned::new(
+            host,
+            host.new_bytes(self.as_bytes())?,
+        ))
     }
 }
 
@@ -424,19 +442,13 @@ pub struct Keychain;
 #[module]
 impl Keychain {
     /// Reads the opaque key blob stored under `key`, or `null` when absent.
-    pub async fn get(key: String) -> Result<Option<Vec<u8>>, JsError> {
-        run_blocking(move || {
-            let blob = platform_get(&key)?;
-            Ok(blob.map(|secret| secret.copy_for_js()))
-        })
-        .await
+    pub async fn get(key: String) -> Result<Option<SecretBlob>, JsError> {
+        run_blocking(move || platform_get(&key)).await
     }
 
     /// Stores `value` as a device-only opaque key blob under `key`, replacing any existing value.
-    pub async fn set(key: String, value: Vec<u8>) -> Result<(), JsError> {
-        // Wrap immediately so secret bytes are zeroized on drop even if validation or dispatch fails.
-        let secret = SecretBlob::new(value);
-        run_blocking(move || platform_set(&key, secret)).await
+    pub async fn set(key: String, value: SecretBlob) -> Result<(), JsError> {
+        run_blocking(move || platform_set(&key, value)).await
     }
 
     /// Deletes the key blob stored under `key`; resolves `true` when an entry was removed or `false` if absent.

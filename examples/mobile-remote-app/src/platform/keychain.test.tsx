@@ -106,6 +106,15 @@ describe("byok-keychain TSX binding (Policy::harden)", () => {
     );
 
     const secretMarker = "TOP_SECRET_KEY_MATERIAL_DO_NOT_LEAK";
+    let wrongTypeErr: unknown;
+    try {
+      await mobileKeychain.set("pairing-identity", secretMarker as unknown as Uint8Array);
+    } catch (error) {
+      wrongTypeErr = error;
+    }
+    expect(wrongTypeErr instanceof Error).toBe(true);
+    expect(String((wrongTypeErr as Error).message).includes(secretMarker)).toBe(false);
+
     const oversized = new Uint8Array(64 * 1024 + 1);
     oversized.set(new TextEncoder().encode(secretMarker), 0);
     await expectKeychainCode(

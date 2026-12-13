@@ -1177,6 +1177,7 @@ test('#3088: mobile keychain nshm and TSX binding paths select root CI checks wi
     'examples/mobile-remote-app/nsh.lock',
     'examples/mobile-remote-app/tsconfig.json',
     'examples/mobile-remote-app/App.tsx',
+    'examples/mobile-remote-app/scripts/verify-keychain.test.mjs',
     'examples/mobile-remote-app/src/platform/keychain.ts',
     'examples/mobile-remote-app/src/platform/keychain.test.tsx',
     'examples/mobile-remote-app/ext/byok-keychain/Cargo.toml',

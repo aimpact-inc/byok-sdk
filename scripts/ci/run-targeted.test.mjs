@@ -158,3 +158,12 @@ test('manifest-declared documentation checks run for generator, markdown and SDK
     }
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
+
+test('#3088: mobile keychain paths execute examples/mobile-remote-app/scripts/verify-keychain.test.mjs', posixOnly, () => {
+  const plan = planCi({ event: 'push', sha, base, paths: ['examples/mobile-remote-app/ext/byok-keychain/src/android.rs'] });
+  assert.deepEqual([plan.dirs, plan.families], [[], []]);
+  const { status, stderr, calls, readers } = runTargeted(plan, root, 0);
+  assert.equal(status, 0, stderr);
+  assert.ok(readers.includes('examples/mobile-remote-app/scripts/verify-keychain.test.mjs'));
+  assert.deepEqual(calls, []);
+});
