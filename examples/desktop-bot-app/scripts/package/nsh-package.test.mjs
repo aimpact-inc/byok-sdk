@@ -151,15 +151,16 @@ it('strips Windows Authenticode signatures in memory without mutating the input 
   assert.throws(() => stripAuthenticodeSignature(trailing, 'trailing.exe'), /not at the end of the file/);
 });
 
-it('stages Windows SEA injection under a non-.exe path, recovers a truncated retry, and publishes atomically', async () => {
+it('stages each Windows SEA attempt under a fresh non-.exe path, survives multi-retry lock/truncation, and publishes atomically', async () => {
   const out = scratch();
   const executable = path.join(out, 'host.exe');
   const baseImage = Buffer.from('stripped-pe-node-image');
   const blob = Buffer.from('sea-blob-bytes');
   const delays = [];
   const renameDelays = [];
+  const stagedPaths = [];
+  let writeAttempts = 0;
   let injectAttempts = 0;
-  let probeCalls = 0;
   let renameAttempts = 0;
 
   await injectSeaExecutable({
@@ -167,11 +168,17 @@ it('stages Windows SEA injection under a non-.exe path, recovers a truncated ret
     baseImage,
     blob,
     executable,
+    writeStage(file, bytes) {
+      if (++writeAttempts === 2) throw Object.assign(new Error('stage busy'), { code: 'EBUSY' });
+      writeFileSync(file, bytes);
+    },
     async inject(staged, resourceName, resourceBytes, options) {
+      stagedPaths.push(staged);
       assert.equal(resourceName, 'NODE_SEA_BLOB');
       assert.deepEqual(resourceBytes, blob);
       assert.equal(options.machoSegmentName, undefined);
-      assert.equal(path.extname(staged), '.sea-stage');
+      assert.notEqual(path.extname(staged).toLowerCase(), '.exe');
+      assert.match(path.basename(staged), /^host\.sea-stage-\d+$/);
       assert.equal(path.dirname(path.dirname(staged)), out);
       assert.equal(existsSync(executable), false);
       assert.deepEqual(readFileSync(staged), baseImage);
@@ -181,10 +188,8 @@ it('stages Windows SEA injection under a non-.exe path, recovers a truncated ret
       }
       writeFileSync(staged, Buffer.concat([baseImage, resourceBytes]));
     },
-    probe(file) {
-      if (++probeCalls === 1) return { writable: false, code: 'EBUSY' };
-      return probeSeaStageAccess(file);
-    },
+    // Persistent EBUSY across attempts must not stop retry 2 or feed the truncated file to retry 3.
+    probe: () => ({ writable: false, code: 'EBUSY' }),
     wait: ms => delays.push(ms),
     move: (platform, from, to) => movePackageDirectory(platform, from, to, (source, destination) => {
       if (++renameAttempts === 1) throw Object.assign(new Error('rename denied'), { code: 'EPERM' });
@@ -192,12 +197,16 @@ it('stages Windows SEA injection under a non-.exe path, recovers a truncated ret
     }, ms => renameDelays.push(ms)),
   });
 
+  assert.equal(writeAttempts, 3);
   assert.equal(injectAttempts, 2);
-  assert.deepEqual(delays, [250]);
+  assert.equal(new Set(stagedPaths).size, 2);
+  assert.deepEqual(delays, [250, 500]);
   assert.equal(renameAttempts, 2);
   assert.deepEqual(renameDelays, [100]);
   assert.deepEqual(readFileSync(executable), Buffer.concat([baseImage, blob]));
   assert.deepEqual(readdirSync(out), ['host.exe']);
+  // Verify default probeSeaStageAccess reports writable and real size on an accessible file.
+  assert.deepEqual(probeSeaStageAccess(executable), { writable: true, size: baseImage.length + blob.length });
 });
 
 it('surfaces Windows SEA stage probe diagnostics on persistent or non-retryable errors and never retries other errors or platforms', async () => {

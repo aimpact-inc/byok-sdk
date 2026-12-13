@@ -148,9 +148,10 @@ export function probeSeaStageAccess(file, { open = openSync, close = closeSync, 
 }
 
 // postject 1.0.0-alpha.6 swallows the underlying fs.writeFile errno behind
-// "Couldn't write executable". Stage the Windows binary under a non-.exe name in
-// a sibling directory on the same filesystem, retry transient Windows write denials
-// with a direct access probe, and publish into host.exe with one atomic rename.
+// "Couldn't write executable". Stage each Windows attempt under a fresh non-.exe
+// name in a sibling directory on the same filesystem so a locked or truncated
+// prior file cannot poison retries, probe errno on failure, and publish into
+// host.exe with one atomic rename.
 export async function injectSeaExecutable({
   platform = process.platform,
   baseImage,
@@ -159,6 +160,7 @@ export async function injectSeaExecutable({
   inject = postject.inject,
   move = movePackageDirectory,
   probe = probeSeaStageAccess,
+  writeStage = writeFileSync,
   wait = delay,
   removeMacSignature = file => execFileSync('codesign', ['--remove-signature', file]),
   signMacAdhoc = file => {
@@ -170,32 +172,35 @@ export async function injectSeaExecutable({
   const stageDir = mkdtempSync(path.join(path.dirname(executable), '.byok-sea-'));
   let published = false;
   try {
-    const staged = path.join(stageDir, platform === 'win32' ? `${path.parse(executable).name}.sea-stage` : path.basename(executable));
-    writeFileSync(staged, baseImage);
-    chmodSync(staged, 0o755);
-    if (platform === 'darwin') removeMacSignature(staged);
     const injectOptions = { sentinelFuse: SEA_FUSE, ...(platform === 'darwin' ? { machoSegmentName: 'NODE_SEA' } : {}) };
+    const winStem = path.parse(executable).name;
+    let staged;
     for (let retry = 1; ; retry++) {
+      staged = path.join(stageDir, platform === 'win32' ? `${winStem}.sea-stage-${retry}` : path.basename(executable));
       try {
+        writeStage(staged, baseImage);
+        chmodSync(staged, 0o755);
+        if (platform === 'darwin') removeMacSignature(staged);
         await inject(staged, 'NODE_SEA_BLOB', blob, injectOptions);
         break;
       } catch (error) {
-        if (platform !== 'win32' || error?.message !== POSTJECT_WRITE_ERROR) throw error;
-        const access = probe(staged);
+        if (platform !== 'win32') throw error;
+        const writeDenied = error?.message === POSTJECT_WRITE_ERROR;
+        const fsDenied = WINDOWS_RETRYABLE_CODES.has(error?.code);
+        if (!writeDenied && !fsDenied) throw error;
+        const access = writeDenied ? probe(staged) : { writable: false, code: error.code };
         const detail = access.writable ? `writable (size=${access.size})` : `code=${access.code}`;
-        const retryable = access.writable || WINDOWS_RETRYABLE_CODES.has(access.code);
+        const retryable = fsDenied || access.writable || WINDOWS_RETRYABLE_CODES.has(access.code);
         if (!retryable || retry > 5) {
           throw new Error(`${error.message} (${path.basename(executable)}; Windows SEA stage probe: ${detail}, attempts=${retry})`, { cause: error });
         }
-        console.warn(`Retrying Windows SEA injection of ${path.basename(executable)} after postject write failure (attempt ${retry}/5, probe: ${detail})`);
-        await wait(250 * retry);
-        // Restore the staged image if the failed writeFile truncated or altered it before throwing.
-        const current = probe(staged);
-        if (current.writable) {
-          if (current.size !== baseImage.length) writeFileSync(staged, baseImage);
-        } else if (!WINDOWS_RETRYABLE_CODES.has(current.code)) {
-          throw new Error(`${error.message} (${path.basename(executable)}; Windows SEA stage probe: code=${current.code}, attempts=${retry})`, { cause: error });
+        console.warn(`Retrying Windows SEA injection of ${path.basename(executable)} after write failure (attempt ${retry}/5, probe: ${detail})`);
+        try {
+          rmSync(staged, { force: true });
+        } catch {
+          // Best-effort cleanup of a locked attempt; finally enforces clean removal of stageDir.
         }
+        await wait(250 * retry);
       }
     }
     // Packaging re-signs it inside the app; the ad-hoc signature lets it run before that.
