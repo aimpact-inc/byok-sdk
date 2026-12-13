@@ -18,127 +18,44 @@ import {
   type TenantId,
   type TerminalResult,
 } from '@byok-sdk/cloud';
+// The desktop template ships this file to forks, so it owns the declaration both Hosts load.
+import { inspectOperation, logicalId, readOperation, type HostEvidence, type Operation } from '../../desktop-bot-app/extensions/preview';
 
 type PresenceHint = Awaited<ReturnType<ByokCloud['listPresence']>>[number];
 type ExecutionTarget = AgentExecutionInput['payload']['target'];
 type EgressPolicy = AgentExecutionInput['payload']['egressPolicy'];
 type TerminalProjection = AgentExecutionInput['payload']['terminalProjection'];
 
-export const EXECUTION_LOCATIONS = ['device', 'host', 'service'] as const;
-export type ExecutionLocation = (typeof EXECUTION_LOCATIONS)[number];
+export type CapabilityActor = keyof HostEvidence['grants'];
+export type EnvironmentDependency = Operation['needs'][number];
 
-export const CAPABILITY_PROTOCOLS = ['mcp', 'cli', 'http', 'internal'] as const;
-export type CapabilityProtocol = (typeof CAPABILITY_PROTOCOLS)[number];
-
-export const ENVIRONMENT_DEPENDENCIES = [
-  'runtime',
-  'connection',
-  'desktop-renderer',
-  'local-cli-auth',
-  'filesystem',
-] as const;
-export type EnvironmentDependency = (typeof ENVIRONMENT_DEPENDENCIES)[number];
-
-export const CREDENTIAL_CUSTODIES = ['none', 'device', 'host', 'service'] as const;
-export type CredentialCustody = (typeof CREDENTIAL_CUSTODIES)[number];
-
-export const EFFECT_KINDS = ['read', 'write'] as const;
-export type EffectKind = (typeof EFFECT_KINDS)[number];
-
-export const RECOVERY_KINDS = ['retry', 'read-back', 'confirm'] as const;
-export type RecoveryKind = (typeof RECOVERY_KINDS)[number];
-
-export const CAPABILITY_ACTORS = ['person', 'bot', 'routine'] as const;
-export type CapabilityActor = (typeof CAPABILITY_ACTORS)[number];
-
-const LOGICAL_ID_PATTERN = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u;
-const LOGICAL_ID_MAX_LENGTH = 128;
-
-const ALLOWED_DECLARATION_KEYS = new Set([
-  'schema',
-  'id',
-  'domain',
-  'description',
-  'executionLocation',
-  'protocol',
-  'environmentDependencies',
-  'credentialCustody',
-  'effectKind',
-  'recoveryKind',
-  'requiredDeviceCapabilities',
-  'requiredToolsets',
-  'requiredHarnessCapabilities',
-]);
-
-const ALLOWED_HARNESS_CAPABILITY_KEYS = new Set(['mcpToolsets', 'approvalInteractive']);
-
-const FORBIDDEN_DECLARATION_KEYS = new Set([
-  'command',
-  'args',
-  'env',
-  'execute',
-  'spawn',
-  'credential',
-  'credentials',
-  'token',
-  'secret',
-  'apiKey',
-  'password',
-  'authorization',
-  'headers',
-  'url',
-]);
+const CAPABILITY_ACTORS: readonly CapabilityActor[] = ['person', 'bot', 'routine'];
 
 export interface HarnessCapabilityRequirements {
   readonly mcpToolsets?: boolean;
   readonly approvalInteractive?: boolean;
 }
 
-export interface CapabilityDeclarationInput {
-  readonly schema?: 'byok.capability-extension.v1';
-  readonly id: string;
-  readonly domain: string;
-  readonly description: string;
-  readonly executionLocation: ExecutionLocation;
-  readonly protocol: CapabilityProtocol;
-  readonly environmentDependencies: readonly EnvironmentDependency[];
-  readonly credentialCustody: CredentialCustody;
-  readonly effectKind: EffectKind;
-  readonly recoveryKind: RecoveryKind;
-  readonly requiredDeviceCapabilities?: readonly string[];
-  readonly requiredToolsets?: readonly string[];
-  readonly requiredHarnessCapabilities?: HarnessCapabilityRequirements;
+/** What this Host requires in addition to the shared operation. Another Host composes the same operation its own way. */
+export interface TopologyHRequirements {
+  /** Dispatch needs an active connection of the tenant. The device keeps its own credential. */
+  readonly connection?: boolean;
+  readonly deviceCapabilities?: readonly string[];
+  readonly harnessCapabilities?: HarnessCapabilityRequirements;
 }
 
-/**
- * Shared, credential-free capability declaration (ADR-0088 D2/D5/D6).
- * Portable across Personal Host (Topology L) and SaaS Host (Topology H)
- * without carrying credentials, executable commands, or tenant state.
- */
-export interface PortableCapabilityDeclaration {
-  readonly schema: 'byok.capability-extension.v1';
-  readonly id: string;
-  readonly domain: string;
-  readonly description: string;
-  readonly executionLocation: ExecutionLocation;
-  readonly protocol: CapabilityProtocol;
-  readonly environmentDependencies: readonly EnvironmentDependency[];
-  readonly credentialCustody: CredentialCustody;
-  readonly effectKind: EffectKind;
-  readonly recoveryKind: RecoveryKind;
-  readonly requiredDeviceCapabilities: readonly string[];
-  readonly requiredToolsets: readonly string[];
-  readonly requiredHarnessCapabilities: HarnessCapabilityRequirements;
+export interface TopologyHCapability {
+  readonly operation: Operation;
+  readonly requirements?: TopologyHRequirements;
 }
 
-export interface PortableOperationSpec {
+export interface RegisteredCapability extends Required<TopologyHCapability> {
   readonly id: string;
-  readonly location: ExecutionLocation;
-  readonly protocol: CapabilityProtocol;
-  readonly custody: CredentialCustody;
-  readonly effect: EffectKind;
-  readonly needs: readonly ('cli' | 'renderer' | 'filesystem' | 'runtime')[];
-  readonly recovery: RecoveryKind;
+}
+
+/** An operation id is unique only within its extension. Logical ids never contain a slash. */
+export function operationKey(operation: Pick<Operation, 'extensionId' | 'id'>): string {
+  return `${operation.extensionId}/${operation.id}`;
 }
 
 export type TopologyHRefusalCode =
@@ -166,15 +83,6 @@ export interface TopologyHBlocker {
   readonly message: string;
 }
 
-export class CapabilityDeclarationError extends Error {
-  readonly code = 'invalid_capability_declaration' as const;
-
-  constructor(message = 'Invalid capability declaration') {
-    super(message);
-    this.name = 'CapabilityDeclarationError';
-  }
-}
-
 export class TopologyHRefusalError extends Error {
   constructor(
     readonly code: TopologyHRefusalCode,
@@ -186,239 +94,53 @@ export class TopologyHRefusalError extends Error {
   }
 }
 
-function assertPlainObject(value: unknown): asserts value is Record<string, unknown> {
-  if (
-    value === null ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
-  ) {
-    throw new CapabilityDeclarationError();
-  }
+/** An MCP operation runs in the toolset that carries its extension id, on either Host. */
+function operationToolsets(operation: Operation): readonly string[] {
+  return operation.protocol === 'mcp' ? [operation.extensionId] : [];
 }
 
-function readOwnValueEntries(value: object, allowedKeys: ReadonlySet<string>): [string, unknown][] {
-  const keys = Reflect.ownKeys(value);
-  const entries: [string, unknown][] = [];
-  for (const key of keys) {
-    if (typeof key !== 'string') throw new CapabilityDeclarationError();
-    if (FORBIDDEN_DECLARATION_KEYS.has(key) || !allowedKeys.has(key)) {
-      throw new CapabilityDeclarationError();
-    }
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (!descriptor || descriptor.enumerable !== true || !('value' in descriptor)) {
-      throw new CapabilityDeclarationError();
-    }
-    entries.push([key, descriptor.value]);
-  }
-  return entries;
-}
-
-function isLogicalId(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= LOGICAL_ID_MAX_LENGTH && LOGICAL_ID_PATTERN.test(value);
-}
-
-function freezeUniqueArray<T extends string>(
-  raw: unknown,
-  validate: (item: unknown) => item is T,
-): readonly T[] {
-  if (!Array.isArray(raw) || Reflect.ownKeys(raw).length !== raw.length + 1) {
-    throw new CapabilityDeclarationError();
-  }
-  const seen = new Set<T>();
-  const out: T[] = [];
-  for (let i = 0; i < raw.length; i += 1) {
-    const desc = Object.getOwnPropertyDescriptor(raw, i);
-    if (!desc || desc.enumerable !== true || !('value' in desc)) {
-      throw new CapabilityDeclarationError();
-    }
-    const item = desc.value;
-    if (!validate(item) || seen.has(item)) {
-      throw new CapabilityDeclarationError();
-    }
-    seen.add(item);
-    out.push(item);
-  }
-  return Object.freeze(out);
-}
-
-function assertEnum<T extends string>(value: unknown, allowed: readonly T[]): T {
-  if (typeof value !== 'string' || !allowed.includes(value as T)) {
-    throw new CapabilityDeclarationError();
-  }
-  return value as T;
-}
+const UNSUPPORTED_DEPENDENCIES = {
+  renderer: {
+    code: 'environment_dependency_desktop_renderer_unsupported',
+    message: 'requires the desktop renderer, which a stateless Topology H SaaS Host does not have.',
+  },
+  cli: {
+    code: 'environment_dependency_local_cli_unsupported',
+    message: 'requires a device-local CLI login, which a stateless Topology H SaaS Host cannot hold or invoke.',
+  },
+  filesystem: {
+    code: 'environment_dependency_filesystem_unsupported',
+    message: 'requires Personal Host filesystem custody, which Topology H does not assume.',
+  },
+} as const satisfies Partial<Record<EnvironmentDependency, { code: TopologyHRefusalCode; message: string }>>;
 
 /**
- * Validate and freeze a portable capability declaration without executing any
- * getters or leaking untrusted values in errors.
+ * Run the shared inspector with the facts of a stateless Topology H SaaS Host (ADR-0088 D6).
+ * A paired device can supply a runtime. No Personal Host runs there.
  */
-export function declarePortableCapability(input: CapabilityDeclarationInput): PortableCapabilityDeclaration {
-  assertPlainObject(input);
-  const entries = new Map(readOwnValueEntries(input, ALLOWED_DECLARATION_KEYS));
-
-  const schema = entries.has('schema') ? entries.get('schema') : 'byok.capability-extension.v1';
-  if (schema !== 'byok.capability-extension.v1') throw new CapabilityDeclarationError();
-
-  const id = entries.get('id');
-  const domain = entries.get('domain');
-  const description = entries.get('description');
-  if (!isLogicalId(id) || !isLogicalId(domain)) throw new CapabilityDeclarationError();
-  if (typeof description !== 'string' || description.trim().length === 0 || description.length > 512) {
-    throw new CapabilityDeclarationError();
-  }
-
-  const executionLocation = assertEnum(entries.get('executionLocation'), EXECUTION_LOCATIONS);
-  const protocol = assertEnum(entries.get('protocol'), CAPABILITY_PROTOCOLS);
-  const environmentDependencies = freezeUniqueArray(
-    entries.get('environmentDependencies'),
-    (item): item is EnvironmentDependency =>
-      typeof item === 'string' && ENVIRONMENT_DEPENDENCIES.includes(item as EnvironmentDependency),
-  );
-  const credentialCustody = assertEnum(entries.get('credentialCustody'), CREDENTIAL_CUSTODIES);
-  const effectKind = assertEnum(entries.get('effectKind'), EFFECT_KINDS);
-  const recoveryKind = assertEnum(entries.get('recoveryKind'), RECOVERY_KINDS);
-
-  const requiredDeviceCapabilities = entries.has('requiredDeviceCapabilities')
-    ? freezeUniqueArray(entries.get('requiredDeviceCapabilities'), isLogicalId)
-    : Object.freeze([] as string[]);
-
-  const requiredToolsets = entries.has('requiredToolsets')
-    ? freezeUniqueArray(entries.get('requiredToolsets'), isLogicalId)
-    : Object.freeze([] as string[]);
-
-  let requiredHarnessCapabilities: HarnessCapabilityRequirements = Object.freeze({});
-  if (entries.has('requiredHarnessCapabilities')) {
-    const rawHarness = entries.get('requiredHarnessCapabilities');
-    assertPlainObject(rawHarness);
-    const harnessEntries = readOwnValueEntries(rawHarness, ALLOWED_HARNESS_CAPABILITY_KEYS);
-    const parsedHarness: { mcpToolsets?: boolean; approvalInteractive?: boolean } = {};
-    for (const [k, v] of harnessEntries) {
-      if (typeof v !== 'boolean') throw new CapabilityDeclarationError();
-      if (k === 'mcpToolsets') parsedHarness.mcpToolsets = v;
-      if (k === 'approvalInteractive') parsedHarness.approvalInteractive = v;
-    }
-    requiredHarnessCapabilities = Object.freeze(parsedHarness);
-  }
-
-  return Object.freeze({
-    schema: 'byok.capability-extension.v1' as const,
-    id,
-    domain,
-    description,
-    executionLocation,
-    protocol,
-    environmentDependencies,
-    credentialCustody,
-    effectKind,
-    recoveryKind,
-    requiredDeviceCapabilities,
-    requiredToolsets,
-    requiredHarnessCapabilities,
-  });
-}
-
-/**
- * Project a portable declaration to the minimal personal-host preview operation
- * shape (`needs` maps `local-cli-auth` -> `cli`, `desktop-renderer` -> `renderer`).
- */
-export function toPortableOperationSpec(declaration: PortableCapabilityDeclaration): PortableOperationSpec {
-  const needs = new Set<'cli' | 'renderer' | 'filesystem' | 'runtime'>();
-  for (const dep of declaration.environmentDependencies) {
-    if (dep === 'local-cli-auth') needs.add('cli');
-    else if (dep === 'desktop-renderer') needs.add('renderer');
-    else if (dep === 'filesystem') needs.add('filesystem');
-    else if (dep === 'runtime') needs.add('runtime');
-  }
-  if (declaration.protocol === 'cli') needs.add('cli');
-  return Object.freeze({
-    id: declaration.id,
-    location: declaration.executionLocation,
-    protocol: declaration.protocol,
-    custody: declaration.credentialCustody,
-    effect: declaration.effectKind,
-    needs: Object.freeze([...needs]),
-    recovery: declaration.recoveryKind,
-  });
-}
-
-export const CRM_RENEWALS_DUE_ID = 'crm.renewals_due' as const;
-export const CRM_RENEWALS_DUE_TOOLSET_ID = 'crm.renewals_due' as const;
-export const CRM_RENEWALS_DUE_RESULT_CONTRACT = 'crm.renewals_due.v1' as const;
-
-/**
- * Non-finance, brand-neutral CRM capability declaration shared across Personal
- * Host and Topology H SaaS Host.
- */
-export const CRM_RENEWALS_DUE_DECLARATION: PortableCapabilityDeclaration = declarePortableCapability({
-  id: CRM_RENEWALS_DUE_ID,
-  domain: 'crm',
-  description: 'List CRM customer contracts due for renewal within a lookahead window (read-only).',
-  executionLocation: 'device',
-  protocol: 'mcp',
-  environmentDependencies: ['runtime', 'connection'],
-  credentialCustody: 'service',
-  effectKind: 'read',
-  recoveryKind: 'retry',
-  requiredDeviceCapabilities: [
-    'agent-home-contract',
-    'agent-egress-policy',
-    'agent-egress-reliable-ack',
-    'agent-egress-fresh-session',
-    'toolset-selection',
-  ],
-  requiredToolsets: [CRM_RENEWALS_DUE_TOOLSET_ID],
-  requiredHarnessCapabilities: { mcpToolsets: true },
-});
-
-/**
- * Evaluate ADR-0088 D6 orthogonal environment traits against a stateless
- * Topology H SaaS Host (no Personal Host on the device).
- */
-export function evaluateTopologyHEnvironment(declaration: PortableCapabilityDeclaration): {
+export function evaluateTopologyHEnvironment(operation: Operation): {
   readonly supported: boolean;
   readonly blockers: readonly TopologyHBlocker[];
 } {
-  const blockers: TopologyHBlocker[] = [];
-  const deps = new Set(declaration.environmentDependencies);
-
-  if (deps.has('desktop-renderer')) {
-    blockers.push({
-      code: 'environment_dependency_desktop_renderer_unsupported',
-      dependency: 'desktop-renderer',
-      resolver: 'owner',
-      message: `Operation ${declaration.id} requires desktop-renderer, which is unavailable on a stateless Topology H SaaS Host.`,
-    });
-  }
-  if (deps.has('local-cli-auth') || declaration.protocol === 'cli') {
-    blockers.push({
-      code: 'environment_dependency_local_cli_unsupported',
-      dependency: 'local-cli-auth',
-      resolver: 'owner',
-      message: `Operation ${declaration.id} requires a device-local CLI login/session, which a stateless Topology H SaaS Host cannot hold or invoke.`,
-    });
-  }
-  if (deps.has('filesystem')) {
-    blockers.push({
-      code: 'environment_dependency_filesystem_unsupported',
-      dependency: 'filesystem',
-      resolver: 'owner',
-      message: `Operation ${declaration.id} requires local Personal Host filesystem custody, which Topology H does not assume.`,
-    });
-  }
-  if (declaration.credentialCustody === 'device') {
+  const { needs, recovery: _recovery, ...binding } = readOperation(operation);
+  const key = operationKey(binding);
+  const report = inspectOperation(operation, {
+    ...binding, source: 'tenant', available: true, enabled: true, environment: ['runtime'], grants: {},
+  });
+  const blockers: TopologyHBlocker[] = report.blockers.flatMap(({ reason, resolver }) => {
+    const dependency = needs.find((need) => reason === `missing-${need}`);
+    if (dependency === undefined || dependency === 'runtime') return [];
+    const { code, message } = UNSUPPORTED_DEPENDENCIES[dependency];
+    return [{ code, dependency, resolver, message: `Operation ${key} ${message}` }];
+  });
+  if (binding.custody === 'device') {
     blockers.push({
       code: 'environment_dependency_device_custody_unsupported',
-      dependency: 'local-cli-auth',
       resolver: 'owner',
-      message: `Operation ${declaration.id} requires personal device credential custody, which Topology H SaaS Host cannot grant or execute.`,
+      message: `Operation ${key} requires personal device credential custody, which a Topology H SaaS Host cannot grant.`,
     });
   }
-
-  return Object.freeze({
-    supported: blockers.length === 0,
-    blockers: Object.freeze(blockers),
-  });
+  return Object.freeze({ supported: blockers.length === 0, blockers: Object.freeze(blockers) });
 }
 
 export interface TenantCapabilityGrant {
@@ -447,7 +169,7 @@ export interface DesensitizedTenantConnection {
 
 export interface DesensitizedDeclarationInspection {
   readonly dryRun: true;
-  readonly declaration: PortableCapabilityDeclaration;
+  readonly declaration: RegisteredCapability;
   readonly topologyH: {
     readonly supported: boolean;
     readonly blockers: readonly TopologyHBlocker[];
@@ -477,7 +199,7 @@ export type TopologyHAdmissionResult =
   | {
       readonly admitted: true;
       readonly tenant: TenantId;
-      readonly declaration: PortableCapabilityDeclaration;
+      readonly declaration: RegisteredCapability;
       readonly device: DeviceRecord;
       readonly presence?: PresenceHint;
       readonly connection?: DesensitizedTenantConnection;
@@ -528,7 +250,7 @@ export interface TenantExecutionReceipt {
 
 export interface TopologyHSaasHostOptions {
   readonly egressPolicy?: EgressPolicy;
-  readonly declarations?: readonly PortableCapabilityDeclaration[];
+  readonly declarations?: readonly TopologyHCapability[];
 }
 
 const DEFAULT_SAAS_EGRESS_POLICY: EgressPolicy = Object.freeze({
@@ -549,7 +271,7 @@ const DEFAULT_SAAS_EGRESS_POLICY: EgressPolicy = Object.freeze({
  * and execution receipts strictly per `TenantId`.
  */
 export class TopologyHSaasHost {
-  readonly #declarations = new Map<string, PortableCapabilityDeclaration>();
+  readonly #declarations = new Map<string, RegisteredCapability>();
   readonly #grants = new Map<TenantId, Map<string, TenantCapabilityGrant>>();
   readonly #connections = new Map<TenantId, Map<string, DesensitizedTenantConnection>>();
   readonly #connectionOwners = new Map<string, TenantId>();
@@ -568,13 +290,16 @@ export class TopologyHSaasHost {
     }
   }
 
-  registerDeclaration(declaration: PortableCapabilityDeclaration): PortableCapabilityDeclaration {
-    const validated = declarePortableCapability(declaration);
-    this.#declarations.set(validated.id, validated);
-    return validated;
+  registerDeclaration({ operation, requirements = {} }: TopologyHCapability): RegisteredCapability {
+    const validated = readOperation(operation);
+    const registered = Object.freeze({
+      id: operationKey(validated), operation: validated, requirements: Object.freeze({ ...requirements }),
+    });
+    this.#declarations.set(registered.id, registered);
+    return registered;
   }
 
-  getDeclaration(declarationId: string): PortableCapabilityDeclaration | undefined {
+  getDeclaration(declarationId: string): RegisteredCapability | undefined {
     return this.#declarations.get(declarationId);
   }
 
@@ -613,7 +338,7 @@ export class TopologyHSaasHost {
     if (!this.#declarations.has(input.declarationId)) {
       throw new TopologyHRefusalError('invalid_capability_declaration', `Unknown declaration ${input.declarationId}`);
     }
-    if (!isLogicalId(input.connectionId)) {
+    if (!logicalId(input.connectionId)) {
       throw new TopologyHRefusalError('invalid_capability_declaration', 'Connection id must be a logical identifier');
     }
     const existingOwner = this.#connectionOwners.get(input.connectionId);
@@ -699,7 +424,7 @@ export class TopologyHSaasHost {
     if (!declaration) {
       throw new TopologyHRefusalError('invalid_capability_declaration', `Unknown declaration ${declarationId}`);
     }
-    const topologyH = evaluateTopologyHEnvironment(declaration);
+    const topologyH = evaluateTopologyHEnvironment(declaration.operation);
     if (tenant === undefined) {
       return Object.freeze({ dryRun: true as const, declaration, topologyH });
     }
@@ -729,7 +454,7 @@ export class TopologyHSaasHost {
     }
 
     // 1. ADR-0088 D6 stateless Topology H environment compatibility gate.
-    const envCheck = evaluateTopologyHEnvironment(declaration);
+    const envCheck = evaluateTopologyHEnvironment(declaration.operation);
     if (!envCheck.supported) {
       const primary = envCheck.blockers[0]!;
       return Object.freeze({
@@ -774,7 +499,7 @@ export class TopologyHSaasHost {
 
     // 3. Tenant-isolated connection binding gate.
     let connection: DesensitizedTenantConnection | undefined;
-    if (declaration.environmentDependencies.includes('connection') || request.connectionId !== undefined) {
+    if (declaration.requirements.connection === true || request.connectionId !== undefined) {
       if (request.connectionId !== undefined) {
         const owner = this.#connectionOwners.get(request.connectionId);
         if (owner !== undefined && owner !== request.tenant) {
@@ -856,7 +581,7 @@ export class TopologyHSaasHost {
     }
 
     const requiredCaps = [
-      ...new Set([...declaration.requiredDeviceCapabilities, ...(request.extraRequiredDeviceCapabilities ?? [])]),
+      ...new Set([...(declaration.requirements.deviceCapabilities ?? []), ...(request.extraRequiredDeviceCapabilities ?? [])]),
     ];
     const advertisedCaps = device.capabilities ?? [];
     const missingCapabilities = requiredCaps.filter((flag) => !advertisedCaps.includes(flag));
@@ -879,7 +604,7 @@ export class TopologyHSaasHost {
     }
 
     const harnesses = device.harnesses ?? [];
-    if (declaration.environmentDependencies.includes('runtime') && harnesses.length === 0) {
+    if (declaration.operation.needs.includes('runtime') && harnesses.length === 0) {
       return Object.freeze({
         admitted: false as const,
         tenant: request.tenant,
@@ -900,11 +625,11 @@ export class TopologyHSaasHost {
 
     const matchingHarness = harnesses.find((harness) => {
       if (request.harnessId !== undefined && harness.id !== request.harnessId) return false;
-      if (declaration.requiredHarnessCapabilities.mcpToolsets === true && harness.capabilities.mcpToolsets !== true) {
+      if (declaration.requirements.harnessCapabilities?.mcpToolsets === true && harness.capabilities.mcpToolsets !== true) {
         return false;
       }
       if (
-        declaration.requiredHarnessCapabilities.approvalInteractive === true &&
+        declaration.requirements.harnessCapabilities?.approvalInteractive === true &&
         harness.capabilities.approvalInteractive !== true
       ) {
         return false;
@@ -921,7 +646,7 @@ export class TopologyHSaasHost {
     }
 
     const requiredToolsets = [
-      ...new Set([...declaration.requiredToolsets, ...(request.extraRequiredToolsets ?? [])]),
+      ...new Set([...operationToolsets(declaration.operation), ...(request.extraRequiredToolsets ?? [])]),
     ];
     const presence = (await this.cloud.listPresence(request.tenant)).find(
       (hint) => hint.deviceId === request.deviceId,
@@ -1002,7 +727,7 @@ export class TopologyHSaasHost {
     }
 
     const requiredToolsets = [
-      ...new Set([...admission.declaration.requiredToolsets, ...(request.extraRequiredToolsets ?? [])]),
+      ...new Set([...operationToolsets(admission.declaration.operation), ...(request.extraRequiredToolsets ?? [])]),
     ];
 
     const payloadInput: AgentExecutionInput = AgentExecutionInputSchema.parse({
@@ -1011,7 +736,7 @@ export class TopologyHSaasHost {
       payload: {
         instruction: request.instruction,
         agentRef: request.agentRef ?? {
-          agentId: `ext-${admission.declaration.domain}-${admission.declaration.id}`,
+          agentId: `ext-${admission.declaration.operation.extensionId}-${admission.declaration.operation.id}`,
           profileRevision: 'rev-1',
         },
         session: { mode: 'fresh' },

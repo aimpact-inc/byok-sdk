@@ -34,19 +34,23 @@ import {
 } from '@byok-sdk/cloud';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { waitForReady } from '../../basic/goal-btw.test-support';
-import {
-  CRM_RENEWALS_DUE_DECLARATION,
-  CRM_RENEWALS_DUE_RESULT_CONTRACT,
-  CRM_RENEWALS_DUE_TOOLSET_ID,
-  CapabilityDeclarationError,
-  TopologyHRefusalError,
-  TopologyHSaasHost,
-  declarePortableCapability,
-  evaluateTopologyHEnvironment,
-  toPortableOperationSpec,
-  type CapabilityDeclarationInput,
-} from './capability-extension';
+import { inspectOperation, type Operation } from '../../desktop-bot-app/extensions/preview';
+import { renewals } from '../../desktop-bot-app/extensions/starter';
+import { TopologyHRefusalError, TopologyHSaasHost, operationKey, type TopologyHCapability } from './capability-extension';
 
+// The desktop starter's own operation. This Host adds only its requirements.
+const RENEWALS: TopologyHCapability = {
+  operation: renewals,
+  requirements: {
+    connection: true,
+    deviceCapabilities: [
+      'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'toolset-selection',
+    ],
+    harnessCapabilities: { mcpToolsets: true },
+  },
+};
+const RENEWALS_ID = operationKey(renewals);
+const RENEWALS_RESULT_CONTRACT = 'example.renewals-due.v1';
 const CRM_MCP_FIXTURE = fileURLToPath(new URL('./crm-renewals-mcp.test-support.mjs', import.meta.url));
 const PRODUCT_ID = 'w10-saas-crm-agent';
 
@@ -85,41 +89,18 @@ const CRM_RENEWALS_RESULT_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-const REPORT_PRINT_PDF_DECLARATION = declarePortableCapability({
-  id: 'report.print_pdf',
-  domain: 'reporting',
-  description: 'Render an HTML summary to PDF using the local desktop renderer.',
-  executionLocation: 'device',
-  protocol: 'internal',
-  environmentDependencies: ['desktop-renderer'],
-  credentialCustody: 'none',
-  effectKind: 'write',
-  recoveryKind: 'confirm',
-});
-
-const FEISHU_CLI_SAVE_DECLARATION = declarePortableCapability({
-  id: 'feishu.save',
-  domain: 'collaboration',
-  description: 'Save a document through the user-authenticated local Feishu CLI.',
-  executionLocation: 'device',
-  protocol: 'cli',
-  environmentDependencies: ['local-cli-auth', 'filesystem'],
-  credentialCustody: 'device',
-  effectKind: 'write',
-  recoveryKind: 'confirm',
-});
-
-const DINGTALK_CLI_CONNECT_DECLARATION = declarePortableCapability({
-  id: 'dingtalk.connect',
-  domain: 'collaboration',
-  description: 'Authorize a local DingTalk CLI account session.',
-  executionLocation: 'device',
-  protocol: 'cli',
-  environmentDependencies: ['local-cli-auth'],
-  credentialCustody: 'device',
-  effectKind: 'write',
-  recoveryKind: 'confirm',
-});
+const REPORT_PRINT_PDF = {
+  extensionId: 'report', id: 'print-pdf', location: 'device', protocol: 'internal', custody: 'none', effect: 'write',
+  needs: ['renderer'], recovery: 'confirm',
+} as const satisfies Operation;
+const FEISHU_SAVE = {
+  extensionId: 'feishu', id: 'save', location: 'device', protocol: 'cli', custody: 'device', effect: 'write',
+  needs: ['cli', 'filesystem'], recovery: 'confirm',
+} as const satisfies Operation;
+const DINGTALK_CONNECT = {
+  extensionId: 'dingtalk', id: 'connect', location: 'device', protocol: 'cli', custody: 'device', effect: 'write',
+  needs: [], recovery: 'confirm',
+} as const satisfies Operation;
 
 type Event = Session['events'] extends AsyncIterable<infer E> ? E : never;
 
@@ -237,8 +218,8 @@ class CrmTestSession implements Session {
     if (!crmServer || 'url' in crmServer) {
       throw new Error('CRM toolset server crm_renewals was not projected to runtime');
     }
-    const mcpResult = await callStdioMcpTool(crmServer, 'renewals_due', { days: 30 }, this.#abort.signal);
-    this.#emit({ type: 'progress', text: `crm.renewals_due fetched ${JSON.stringify(mcpResult)}` });
+    const mcpResult = await callStdioMcpTool(crmServer, renewals.id, { days: 30 }, this.#abort.signal);
+    this.#emit({ type: 'progress', text: `renewals_due fetched ${JSON.stringify(mcpResult)}` });
 
     if (this.input.instruction.includes('[require-approval]')) {
       if (!this.input.approvalChannel) {
@@ -373,10 +354,10 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
   const host = new TopologyHSaasHost(cloud, {
     egressPolicy: DEFAULT_EGRESS_POLICY,
     declarations: [
-      CRM_RENEWALS_DUE_DECLARATION,
-      REPORT_PRINT_PDF_DECLARATION,
-      FEISHU_CLI_SAVE_DECLARATION,
-      DINGTALK_CLI_CONNECT_DECLARATION,
+      RENEWALS,
+      { operation: REPORT_PRINT_PDF },
+      { operation: FEISHU_SAVE },
+      { operation: DINGTALK_CONNECT },
     ],
   });
 
@@ -418,7 +399,7 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
             ? {}
             : {
                 mcpToolsets: {
-                  [CRM_RENEWALS_DUE_TOOLSET_ID]: {
+                  [renewals.extensionId]: {
                     exposure: 'direct',
                     mcpServers: {
                       crm_renewals: {
@@ -430,7 +411,7 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
                           '--account',
                           options.accountLabel ?? `${tenant}-crm`,
                         ],
-                        approveTools: ['renewals_due'],
+                        approveTools: [renewals.id],
                       },
                     },
                   },
@@ -513,76 +494,23 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     return h;
   }
 
-  it('defines non-finance crm.renewals_due declaration with ADR-0088 D6 traits, desensitized inspection, and fail-closed parser', () => {
-    const serialized = JSON.stringify(CRM_RENEWALS_DUE_DECLARATION).toLowerCase();
-    for (const forbidden of ['market', 'quote', 'stock', 'fund', 'finance', 'aiphabee', 'salesko', 'secret', 'token', 'password']) {
-      expect(serialized).not.toContain(forbidden);
+  it('loads the same operation as a Personal Host and applies its own facts to it', async () => {
+    const { needs: _needs, recovery: _recovery, ...binding } = renewals;
+    expect(inspectOperation(renewals, {
+      ...binding, source: 'user', available: true, enabled: true, environment: ['runtime'], grants: { person: true },
+    }).entries.person).toEqual({ visible: true, ready: true });
+
+    const { host } = await bootHarness();
+    const inspection = host.inspectDeclaration(RENEWALS_ID);
+    expect(inspection.declaration.operation).toEqual(renewals);
+    expect(inspection.topologyH).toEqual({ supported: true, blockers: [] });
+
+    const execute = vi.fn(() => 'LEAK_SECRET');
+    for (const change of [{ credential: 'LEAK_SECRET' }, { command: 'LEAK_SECRET' }, { get recovery() { return execute(); } }]) {
+      const operation = Object.defineProperties({ ...renewals }, Object.getOwnPropertyDescriptors(change)) as Operation;
+      expect(() => host.registerDeclaration({ operation })).toThrow(/^Invalid operation preview$/);
     }
-    expect(CRM_RENEWALS_DUE_DECLARATION).toMatchObject({
-      schema: 'byok.capability-extension.v1',
-      id: 'crm.renewals_due',
-      domain: 'crm',
-      executionLocation: 'device',
-      protocol: 'mcp',
-      environmentDependencies: ['runtime', 'connection'],
-      credentialCustody: 'service',
-      effectKind: 'read',
-      recoveryKind: 'retry',
-      requiredToolsets: ['crm.renewals_due'],
-    });
-    expect(Object.isFrozen(CRM_RENEWALS_DUE_DECLARATION)).toBe(true);
-    expect(Object.isFrozen(CRM_RENEWALS_DUE_DECLARATION.environmentDependencies)).toBe(true);
-
-    // Portable preview operation projection matches Personal Host operation preview structure.
-    expect(toPortableOperationSpec(CRM_RENEWALS_DUE_DECLARATION)).toEqual({
-      id: 'crm.renewals_due',
-      location: 'device',
-      protocol: 'mcp',
-      custody: 'service',
-      effect: 'read',
-      needs: ['runtime'],
-      recovery: 'retry',
-    });
-
-    expect(evaluateTopologyHEnvironment(CRM_RENEWALS_DUE_DECLARATION)).toEqual({
-      supported: true,
-      blockers: [],
-    });
-
-    // Rejects untrusted prototypes, getters, embedded commands, and secret fields without calling getters or echoing secrets.
-    const spy = vi.fn(() => 'SECRET-VALUE');
-    const base: CapabilityDeclarationInput = {
-      id: 'crm.contacts',
-      domain: 'crm',
-      description: 'Read contacts',
-      executionLocation: 'service',
-      protocol: 'http',
-      environmentDependencies: ['connection'],
-      credentialCustody: 'service',
-      effectKind: 'read',
-      recoveryKind: 'retry',
-    };
-    const badInputs: unknown[] = [
-      { ...base, id: 'crm?token=LEAK_SECRET' },
-      { ...base, command: '/bin/sh', args: ['-c', 'LEAK_SECRET'] },
-      { ...base, credential: 'LEAK_SECRET' },
-      { ...base, token: 'LEAK_SECRET' },
-      { ...base, execute: spy },
-      Object.defineProperty({ ...base }, 'description', { enumerable: true, get: spy }),
-      Object.assign(Object.create({ extra: true }), base),
-      { ...base, environmentDependencies: ['runtime', 'runtime'] },
-    ];
-    for (const candidate of badInputs) {
-      let caught: unknown;
-      try {
-        declarePortableCapability(candidate as CapabilityDeclarationInput);
-      } catch (error) {
-        caught = error;
-      }
-      expect(caught).toBeInstanceOf(CapabilityDeclarationError);
-      expect((caught as Error).message).not.toContain('LEAK_SECRET');
-    }
-    expect(spy).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('enforces two-tenant strict execution & isolation over real @byok-sdk/cloud and paired device daemons (no Personal Host)', async () => {
@@ -601,18 +529,18 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       accountLabel: 'beta-crm',
     });
 
-    // Tenant A is granted crm.renewals_due and bound to Tenant A's CRM connection.
-    h.host.grantTenantCapability(TENANT_A, 'crm.renewals_due');
+    // Tenant A is granted the renewals operation and bound to Tenant A's CRM connection.
+    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
     h.host.bindTenantConnection(TENANT_A, {
       connectionId: 'conn-crm-tenant-a',
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       accountLabel: 'Acme CRM Prod',
       credentialRef: 'crm-secret-alpha-only',
     });
 
     // Desensitized inspection never exposes credentialRef and keeps Tenant B ungranted.
-    const inspectA = h.host.inspectDeclaration('crm.renewals_due', TENANT_A);
-    const inspectB = h.host.inspectDeclaration('crm.renewals_due', TENANT_B);
+    const inspectA = h.host.inspectDeclaration(RENEWALS_ID, TENANT_A);
+    const inspectB = h.host.inspectDeclaration(RENEWALS_ID, TENANT_B);
     expect(inspectA.tenant).toMatchObject({
       tenantId: TENANT_A,
       granted: true,
@@ -630,7 +558,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 1. Tenant B denied when ungranted: explicit refusal, zero dispatch, zero attempt, zero adapter work.
     const ungrantedB = await h.host.dispatchOperation({
       tenant: TENANT_B,
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       deviceId: deviceB.deviceId,
       instruction: 'Check renewals due for Tenant B',
     });
@@ -639,7 +567,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       refusal: {
         admitted: false,
         tenant: TENANT_B,
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         code: 'tenant_capability_not_granted',
       },
     });
@@ -649,12 +577,12 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 2. Tenant A allowed: executes real MCP toolset via paired daemon + Host approval + isolated outcome receipt.
     const dispatchA = await h.host.dispatchOperation({
       tenant: TENANT_A,
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'List CRM renewals due within 30 days [require-approval]',
       terminalProjection: {
         mode: 'result-document',
-        contract: CRM_RENEWALS_DUE_RESULT_CONTRACT,
+        contract: RENEWALS_RESULT_CONTRACT,
         schema: CRM_RENEWALS_RESULT_SCHEMA,
       },
     });
@@ -759,12 +687,12 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(JSON.stringify(receiptA)).not.toContain('crm-secret-alpha-only');
 
     // 3. Grant Tenant B capability and verify cross-tenant connection/device hijacking fails closed.
-    h.host.grantTenantCapability(TENANT_B, 'crm.renewals_due');
+    h.host.grantTenantCapability(TENANT_B, RENEWALS_ID);
 
     // Tenant B missing its own connection -> refused before dispatch.
     const missingConnB = await h.host.dispatchOperation({
       tenant: TENANT_B,
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       deviceId: deviceB.deviceId,
       instruction: 'List CRM renewals due for Tenant B',
     });
@@ -777,7 +705,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(() =>
       h.host.bindTenantConnection(TENANT_B, {
         connectionId: 'conn-crm-tenant-a',
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         accountLabel: 'Hijacked',
         credentialRef: 'hijack',
       }),
@@ -788,7 +716,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
         connectionId: 'conn-crm-tenant-a',
         instruction: 'Use Tenant A connection',
@@ -802,7 +730,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         deviceId: deviceA.deviceId,
         instruction: 'Target Tenant A device from Tenant B',
       }),
@@ -814,14 +742,14 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // Bind Tenant B's own isolated CRM connection and verify Tenant B cannot target deviceA even with its own connection!
     h.host.bindTenantConnection(TENANT_B, {
       connectionId: 'conn-crm-tenant-b',
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       accountLabel: 'Beta CRM Prod',
       credentialRef: 'crm-secret-beta-only',
     });
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         deviceId: deviceA.deviceId,
         instruction: 'Target Tenant A device from Tenant B',
       }),
@@ -850,7 +778,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       await h.host.dispatchOperation({
         tenant: TENANT_B,
         taskId: taskIdA,
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
         instruction: 'Replay Tenant A taskId under Tenant B',
       }),
@@ -860,11 +788,11 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     });
 
     // Actor-scoped grant & disabled grant refuse before dispatch.
-    h.host.grantTenantCapability(TENANT_B, 'crm.renewals_due', { enabled: false });
+    h.host.grantTenantCapability(TENANT_B, RENEWALS_ID, { enabled: false });
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
         instruction: 'Disabled grant must refuse',
       }),
@@ -872,12 +800,12 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       dispatched: false,
       refusal: { code: 'tenant_capability_disabled' },
     });
-    h.host.grantTenantCapability(TENANT_B, 'crm.renewals_due', { enabled: true, allowedActors: ['person'] });
+    h.host.grantTenantCapability(TENANT_B, RENEWALS_ID, { enabled: true, allowedActors: ['person'] });
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
         actor: 'routine',
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
         instruction: 'Ungranted actor must refuse',
       }),
@@ -889,12 +817,12 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 4. Tenant B executes with its own connection and paired device daemon: strictly isolated outcomes.
     const dispatchB = await h.host.dispatchOperation({
       tenant: TENANT_B,
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       deviceId: deviceB.deviceId,
       instruction: 'List CRM renewals due within 30 days',
       terminalProjection: {
         mode: 'result-document',
-        contract: CRM_RENEWALS_DUE_RESULT_CONTRACT,
+        contract: RENEWALS_RESULT_CONTRACT,
         schema: CRM_RENEWALS_RESULT_SCHEMA,
       },
     });
@@ -927,7 +855,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
-        declarationId: 'crm.renewals_due',
+        declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
         instruction: 'Should fail after connection revoke',
       }),
@@ -957,35 +885,35 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       configureCrmToolset: false,
       capabilities: { steer: false, resume: true, mcpToolsets: false, approvalInteractive: false },
     });
-    // Device 3: adapter supports mcpToolsets, but device has NOT configured crm.renewals_due toolset.
+    // Device 3: adapter supports mcpToolsets, but device has NOT configured the renewals toolset.
     const noToolsetDevice = await h.pairDevice(TENANT_A, {
       deviceName: 'headless-daemon-no-toolset',
       configureCrmToolset: false,
       capabilities: { steer: false, resume: true, mcpToolsets: true, approvalInteractive: false },
     });
 
-    h.host.grantTenantCapability(TENANT_A, 'crm.renewals_due');
-    h.host.grantTenantCapability(TENANT_A, 'report.print_pdf');
-    h.host.grantTenantCapability(TENANT_A, 'feishu.save');
-    h.host.grantTenantCapability(TENANT_A, 'dingtalk.connect');
+    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    h.host.grantTenantCapability(TENANT_A, operationKey(REPORT_PRINT_PDF));
+    h.host.grantTenantCapability(TENANT_A, operationKey(FEISHU_SAVE));
+    h.host.grantTenantCapability(TENANT_A, operationKey(DINGTALK_CONNECT));
     h.host.bindTenantConnection(TENANT_A, {
       connectionId: 'conn-crm-env',
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       accountLabel: 'Acme CRM',
       credentialRef: 'crm-secret-env',
     });
 
     // 1. ADR-0088 D6: desktop-renderer (e.g., local print-PDF) is refused deterministically before dispatch.
-    const printPdfInspection = h.host.inspectDeclaration('report.print_pdf', TENANT_A);
+    const printPdfInspection = h.host.inspectDeclaration(operationKey(REPORT_PRINT_PDF), TENANT_A);
     expect(printPdfInspection.topologyH.supported).toBe(false);
     expect(printPdfInspection.topologyH.blockers[0]).toMatchObject({
       code: 'environment_dependency_desktop_renderer_unsupported',
-      dependency: 'desktop-renderer',
+      dependency: 'renderer',
       resolver: 'owner',
     });
     const printPdfResult = await h.host.dispatchOperation({
       tenant: TENANT_A,
-      declarationId: 'report.print_pdf',
+      declarationId: operationKey(REPORT_PRINT_PDF),
       deviceId: fullDevice.deviceId,
       instruction: 'Print local PDF',
     });
@@ -994,14 +922,14 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       refusal: {
         admitted: false,
         code: 'environment_dependency_desktop_renderer_unsupported',
-        missingDependencies: ['desktop-renderer'],
+        missingDependencies: ['renderer'],
       },
     });
 
     // 2. ADR-0088 D6: device-local CLI login (Feishu / DingTalk CLI) is refused deterministically before dispatch.
     const feishuResult = await h.host.dispatchOperation({
       tenant: TENANT_A,
-      declarationId: 'feishu.save',
+      declarationId: operationKey(FEISHU_SAVE),
       deviceId: fullDevice.deviceId,
       instruction: 'Save report via local feishu CLI',
     });
@@ -1010,12 +938,12 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       refusal: {
         admitted: false,
         code: 'environment_dependency_local_cli_unsupported',
-        missingDependencies: ['local-cli-auth', 'filesystem'],
+        missingDependencies: ['cli', 'filesystem'],
       },
     });
     const dingtalkResult = await h.host.dispatchOperation({
       tenant: TENANT_A,
-      declarationId: 'dingtalk.connect',
+      declarationId: operationKey(DINGTALK_CONNECT),
       deviceId: fullDevice.deviceId,
       instruction: 'Connect local dingtalk CLI',
     });
@@ -1030,7 +958,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 3. Device capability mismatch: restricted device lacks toolset-selection flag.
     const missingFlagResult = await h.host.dispatchOperation({
       tenant: TENANT_A,
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       deviceId: restrictedDevice.deviceId,
       instruction: 'Attempt CRM query on device without mcpToolsets',
     });
@@ -1046,7 +974,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // Even for an operation requiring extra unsupported capability flags (e.g. sealed-payload-v2 / native-sessions), fails closed.
     const extraMissingFlag = await h.host.dispatchOperation({
       tenant: TENANT_A,
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       deviceId: fullDevice.deviceId,
       extraRequiredDeviceCapabilities: ['sealed-payload-v2', 'native-sessions'],
       instruction: 'Require unadvertised device capabilities',
@@ -1070,7 +998,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
           agentRef: { agentId: 'crm-agent', profileRevision: 'rev-1' },
           session: { mode: 'fresh' },
           target: { lane: 'auto' },
-          requiredToolsets: ['crm.renewals_due'],
+          requiredToolsets: [renewals.extensionId],
           egressPolicy: DEFAULT_EGRESS_POLICY,
           terminalProjection: { mode: 'none' },
         },
@@ -1079,20 +1007,14 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(await h.cloud.readTaskAttempt(TENANT_A, 'direct-cloud-missing-cap')).toBeUndefined();
 
     // 4. Harness capability mismatch: interactive approval required on harness with approvalInteractive: false.
-    const interactiveDecl = declarePortableCapability({
-      id: 'crm.interactive_review',
-      domain: 'crm',
-      description: 'CRM review requiring interactive approval',
-      executionLocation: 'device',
-      protocol: 'mcp',
-      environmentDependencies: ['runtime', 'connection'],
-      credentialCustody: 'service',
-      effectKind: 'read',
-      recoveryKind: 'confirm',
-      requiredDeviceCapabilities: ['agent-home-contract', 'toolset-selection'],
-      requiredHarnessCapabilities: { mcpToolsets: true, approvalInteractive: true },
+    const interactiveDecl = h.host.registerDeclaration({
+      operation: { ...renewals, id: 'interactive-review', recovery: 'confirm' },
+      requirements: {
+        connection: true,
+        deviceCapabilities: ['agent-home-contract', 'toolset-selection'],
+        harnessCapabilities: { mcpToolsets: true, approvalInteractive: true },
+      },
     });
-    h.host.registerDeclaration(interactiveDecl);
     h.host.grantTenantCapability(TENANT_A, interactiveDecl.id);
     h.host.bindTenantConnection(TENANT_A, {
       connectionId: 'conn-crm-interactive',
@@ -1114,16 +1036,16 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 5. Missing configured toolset on device (presence reports configuredToolsets: []).
     const missingToolset = await h.host.dispatchOperation({
       tenant: TENANT_A,
-      declarationId: 'crm.renewals_due',
+      declarationId: RENEWALS_ID,
       deviceId: noToolsetDevice.deviceId,
-      instruction: 'Requires crm.renewals_due toolset',
+      instruction: 'Requires the renewals toolset',
     });
     expect(missingToolset).toMatchObject({
       dispatched: false,
       refusal: {
         admitted: false,
         code: 'device_toolset_missing',
-        missingToolsets: ['crm.renewals_due'],
+        missingToolsets: [renewals.extensionId],
       },
     });
 

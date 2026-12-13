@@ -440,6 +440,9 @@ test('a platform family is selected only by a path it owns', () => {
   for (const file of ['inspect.ts', 'preview.ts', 'preview.test.ts', 'starter.ts', 'starter.test.ts']) {
     assert.ok(selectImpact([`examples/desktop-bot-app/extensions/${file}`]).families.includes('desktop'), file);
   }
+  for (const file of ['preview.ts', 'starter.ts']) {
+    assert.ok(selectImpact([`examples/desktop-bot-app/extensions/${file}`]).dirs.includes('examples/hosted-bot-collaboration'), file);
+  }
   assert.throws(() => selectImpact(['examples/desktop-bot-app/extensions/other.ts']), /mapping/i);
   assert.throws(() => selectImpact(['examples/desktop-bot-app/extensions/other.mjs']), /mapping/i);
   // #2457 / #2460 Slice 0: the reviewed Rust shell crate files select the desktop example; unmapped native paths still throw.
