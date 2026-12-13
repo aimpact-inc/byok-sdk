@@ -434,6 +434,26 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
       },
     });
   });
+
+  it('validates provider and effort overrides in preflight', async () => {
+    const fakeHandlers = {
+      'settings.device': async () => ({ runtimes: [{ id: 'codex', present: true, version: '0.177.3', verdict: 'allow', authPresent: true }] }),
+      'board.view': async () => ({ models: [{ id: 'codex', mcpToolsets: true }] }),
+      'settings.providers': async () => ({
+        models: [
+          { id: 'codex:sol', runtime: 'codex', admitted: true, effort: true },
+          { id: 'claude:opus', runtime: 'claude', admitted: true, effort: true },
+          { id: 'codex:blocked', runtime: 'codex', admitted: false, effort: false },
+        ],
+      }),
+    } as unknown as Handlers;
+    expect(await preflight(fakeHandlers, 'codex', { provider: 'codex:sol', effort: 'high' })).toMatchObject({ ok: true, problems: [] });
+    expect(await preflight(fakeHandlers, 'codex', { provider: 'claude:opus' })).toMatchObject({ ok: false, problems: [expect.stringContaining('belongs to claude')] });
+    expect(await preflight(fakeHandlers, 'codex', { provider: 'codex:blocked', effort: 'medium' })).toMatchObject({
+      ok: false,
+      problems: [expect.stringContaining('not admitted'), expect.stringContaining('reasoning effort')],
+    });
+  });
 });
 
 describe('runTurn', () => {
