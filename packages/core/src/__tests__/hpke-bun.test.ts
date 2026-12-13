@@ -42,8 +42,8 @@ function resolveBun(): string | undefined {
 const bun = resolveBun();
 const probe = fileURLToPath(new URL('./support/hpke-bun-probe.ts', import.meta.url));
 
-describe('HPKE under Bun', () => {
-  it.skipIf(bun === undefined)('passes the RFC 9180 oracle, independent interop and sealed round trip', () => {
+describe('Portable crypto under Bun', () => {
+  it.skipIf(bun === undefined)('passes the direct-channel identity and HPKE vectors, independent interop and sealed round trip', () => {
     const result = spawnSync(bun!, [probe], { encoding: 'utf8', timeout: 60_000 });
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);

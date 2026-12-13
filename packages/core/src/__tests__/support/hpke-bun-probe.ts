@@ -4,6 +4,15 @@
  * provider-secret round trip run under Bun's WebCrypto as well as Node's.
  * Prints one JSON line; any failure exits non-zero.
  */
+import * as dc from '@byok-sdk/core/direct-channel';
+import { checkDirectChannelNegativeVectors } from './direct-channel-negative-vectors';
+import {
+  checkClientKeyStoreVectors,
+  checkGoldenHandshakeAndFramingVectors,
+  checkGoldenPairingVectors,
+  checkPhoneIdentityVectors,
+  createMemoryKeyStore,
+} from './direct-channel-vectors';
 import { hpkeSealBase, importP256PublicKey } from '../../hpke';
 import {
   deriveSealingKeyId,
@@ -32,6 +41,11 @@ async function expectCode(label: string, promise: Promise<unknown>, code: string
 const bunVersion = (globalThis as { Bun?: { version: string } }).Bun?.version;
 
 async function main(): Promise<void> {
+  await checkPhoneIdentityVectors(dc);
+  await checkClientKeyStoreVectors(createMemoryKeyStore(), dc);
+  await checkGoldenPairingVectors(dc);
+  await checkGoldenHandshakeAndFramingVectors(dc);
+  await checkDirectChannelNegativeVectors(dc);
   const encryptions = await runRfc9180A31Conformance();
   await runIndependentInterop();
   const wycheproofEcdh = await runWycheproofEcdhP256Conformance();

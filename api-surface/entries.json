@@ -2364,11 +2364,47 @@
       "codegen": []
     }
   },
+  "@byok-sdk/core/direct-channel": {
+    "kind": "exports",
+    "policy": {
+      "portableQuickJS": true,
+      "purpose": "Direct-channel E2EE pairing, handshake, activation, framed transport, and qr-pinned trust anchor",
+      "budgetBytes": 106662,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/core/dist/direct-channel/index.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/core/dist/direct-channel/index.d.ts"
+      ],
+      "bareImports": [
+        "#byok-core-errors"
+      ],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/core/package.json": {
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 2210,
+      "budgetBytes": 2357,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {

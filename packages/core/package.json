@@ -29,6 +29,10 @@
       "types": "./dist/crypto.d.ts",
       "import": "./dist/crypto.js"
     },
+    "./direct-channel": {
+      "types": "./dist/direct-channel/index.d.ts",
+      "import": "./dist/direct-channel/index.js"
+    },
     "./sealed-payload": {
       "types": "./dist/sealed-payload/index.d.ts",
       "import": "./dist/sealed-payload/index.js"

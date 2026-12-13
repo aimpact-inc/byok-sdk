@@ -219,7 +219,8 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/cloud/package.json` | Package metadata | — | forbidden | 1408 B |
 | `@byok-sdk/core` | Shared contracts and validation | `zod` | allowed | 111707 B |
 | `@byok-sdk/core/crypto` | Single portable WebCrypto entry: one-shot HPKE, Ed25519, P-256 ECDSA/ECDH, HMAC | — | forbidden | 19452 B |
-| `@byok-sdk/core/package.json` | Package metadata | — | forbidden | 2210 B |
+| `@byok-sdk/core/direct-channel` | Direct-channel E2EE pairing, handshake, activation, framed transport, and qr-pinned trust anchor | — | forbidden | 106662 B |
+| `@byok-sdk/core/package.json` | Package metadata | — | forbidden | 2357 B |
 | `@byok-sdk/core/provider-model` | Shared provider model validation and failure classification | — | forbidden | 1533 B |
 | `@byok-sdk/core/sealed-payload` | Sealed payload v1 byte rules | `zod` | allowed | 71636 B |
 | `@byok-sdk/core/sqlite-node` | Read-only SQLite format admission and private snapshots for Node stores | — | forbidden | 5648 B |

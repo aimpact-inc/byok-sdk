@@ -655,19 +655,19 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       && isDeepStrictEqual(after.exports?.['./sqlite-node'], sqliteNode)) {
       if (prior === undefined) delete after.exports['./sqlite-node']; else after.exports['./sqlite-node'] = prior;
     }
-    // #2419: admit this core entry until the release containing it becomes the base.
-    const providerModel = { types: './dist/provider-model.d.ts', import: './dist/provider-model.js' };
-    if (path === 'packages/core/package.json' && !Object.hasOwn(before.exports ?? {}, './provider-model')
-      && isDeepStrictEqual(after.exports?.['./provider-model'], providerModel)) {
-      delete after.exports['./provider-model'];
-      qualify.push('packages/core');
-    }
-    // #3081: admit the single portable WebCrypto entry on core and watch-worker's edge to it until the release containing them becomes the base.
-    const coreCrypto = { types: './dist/crypto.d.ts', import: './dist/crypto.js' };
-    if (path === 'packages/core/package.json' && !Object.hasOwn(before.exports ?? {}, './crypto')
-      && isDeepStrictEqual(after.exports?.['./crypto'], coreCrypto)) {
-      delete after.exports['./crypto'];
-      qualify.push('packages/core');
+    // Admit each exact core export only while the comparison base lacks it.
+    if (path === 'packages/core/package.json') {
+      const newEntries = {
+        './provider-model': { types: './dist/provider-model.d.ts', import: './dist/provider-model.js' },
+        './crypto': { types: './dist/crypto.d.ts', import: './dist/crypto.js' },
+        './direct-channel': { types: './dist/direct-channel/index.d.ts', import: './dist/direct-channel/index.js' },
+      };
+      for (const [key, entry] of Object.entries(newEntries)) {
+        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
+          delete after.exports[key];
+          qualify.push('packages/core');
+        }
+      }
     }
     if (path === 'packages/watch-worker/package.json' && !Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/core')
       && after.dependencies?.['@byok-sdk/core'] === 'workspace:*') {

@@ -255,6 +255,89 @@
 //   signEd25519 -> dist/webcrypto.d.ts
 //   verifyEcdsaP256 -> dist/webcrypto.d.ts
 //   verifyEd25519 -> dist/webcrypto.d.ts
+// entry @byok-sdk/core/direct-channel
+//   ClientConfirmMessage -> dist/direct-channel/session.d.ts
+//   ClientDirectChannelSession -> dist/direct-channel/session.d.ts
+//   ClientHelloMessage -> dist/direct-channel/session.d.ts
+//   ClientKeyStore -> dist/direct-channel/key-store.d.ts
+//   DIRECT_CHANNEL_AEAD_TAG_BYTES -> dist/direct-channel/framing.d.ts
+//   DIRECT_CHANNEL_DEFAULT_CLOCK_SKEW_MS -> dist/direct-channel/pairing.d.ts
+//   DIRECT_CHANNEL_DEFAULT_MAX_CHALLENGE_AGE_MS -> dist/direct-channel/session.d.ts
+//   DIRECT_CHANNEL_DEFAULT_MAX_FRAMES_PER_KEY -> dist/direct-channel/framing.d.ts
+//   DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES -> dist/direct-channel/keys.d.ts
+//   DIRECT_CHANNEL_FRAME_HEADER_BYTES -> dist/direct-channel/framing.d.ts
+//   DIRECT_CHANNEL_ID_BYTES -> dist/direct-channel/keys.d.ts
+//   DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES -> dist/direct-channel/codec.d.ts
+//   DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES -> dist/direct-channel/codec.d.ts
+//   DIRECT_CHANNEL_NONCE_BYTES -> dist/direct-channel/pairing.d.ts
+//   DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES -> dist/direct-channel/keys.d.ts
+//   DIRECT_CHANNEL_PAIRING_SECRET_BYTES -> dist/direct-channel/pairing.d.ts
+//   DIRECT_CHANNEL_PROTOCOL_MAX_FRAMES_PER_KEY -> dist/direct-channel/framing.d.ts
+//   DIRECT_CHANNEL_SESSION_ID_BYTES -> dist/direct-channel/session.d.ts
+//   DIRECT_CHANNEL_SUITE -> dist/direct-channel/trust.d.ts
+//   DIRECT_CHANNEL_TRUST_MODES -> dist/direct-channel/trust.d.ts
+//   DIRECT_CHANNEL_VERSION -> dist/direct-channel/trust.d.ts
+//   DirectChannelDirection -> dist/direct-channel/framing.d.ts
+//   DirectChannelError -> dist/direct-channel/errors.d.ts
+//   DirectChannelFailureReason -> dist/direct-channel/errors.d.ts
+//   DirectChannelHandshakeMessage -> dist/direct-channel/session.d.ts
+//   DirectChannelJsonObject -> dist/direct-channel/codec.d.ts
+//   DirectChannelJsonPrimitive -> dist/direct-channel/codec.d.ts
+//   DirectChannelJsonValue -> dist/direct-channel/codec.d.ts
+//   DirectChannelRole -> dist/direct-channel/framing.d.ts
+//   DirectChannelTrustMode -> dist/direct-channel/trust.d.ts
+//   HostActivationFenceResult -> dist/direct-channel/session.d.ts
+//   HostDirectChannelSession -> dist/direct-channel/session.d.ts
+//   HostPhoneLookupResult -> dist/direct-channel/session.d.ts
+//   HostStaticKeyRecord -> dist/direct-channel/keys.d.ts
+//   HostStaticKeys -> dist/direct-channel/keys.d.ts
+//   PairedHostRecord -> dist/direct-channel/key-store.d.ts
+//   PairingCommitInput -> dist/direct-channel/pairing.d.ts
+//   PairingCommitResult -> dist/direct-channel/pairing.d.ts
+//   PairingConfirmationMessage -> dist/direct-channel/pairing.d.ts
+//   PairingRequestMessage -> dist/direct-channel/pairing.d.ts
+//   PeerTrustVerifier -> dist/direct-channel/trust.d.ts
+//   PeerTrustVerifyInput -> dist/direct-channel/trust.d.ts
+//   PeerTrustVerifyResult -> dist/direct-channel/trust.d.ts
+//   PendingPairingState -> dist/direct-channel/pairing.d.ts
+//   PhoneIdentityKeyRecord -> dist/direct-channel/keys.d.ts
+//   PhoneIdentityKeys -> dist/direct-channel/keys.d.ts
+//   QrPairingPayload -> dist/direct-channel/pairing.d.ts
+//   RevocationNoticeMessage -> dist/direct-channel/session.d.ts
+//   ServerActivateMessage -> dist/direct-channel/session.d.ts
+//   ServerChallengeMessage -> dist/direct-channel/session.d.ts
+//   ServerHelloMessage -> dist/direct-channel/session.d.ts
+//   createClientDirectChannelSession -> dist/direct-channel/session.d.ts
+//   createHostDirectChannelSession -> dist/direct-channel/session.d.ts
+//   createPairingRequest -> dist/direct-channel/pairing.d.ts
+//   createQrPinnedPeerTrustVerifier -> dist/direct-channel/trust.d.ts
+//   decodeQrPairingPayload -> dist/direct-channel/pairing.d.ts
+//   deriveFrameNonce -> dist/direct-channel/framing.d.ts
+//   deriveHostKeyId -> dist/direct-channel/keys.d.ts
+//   deriveHostKeyIdBytes -> dist/direct-channel/keys.d.ts
+//   derivePhoneId -> dist/direct-channel/keys.d.ts
+//   derivePhoneIdBytes -> dist/direct-channel/keys.d.ts
+//   deriveQrPinnedTrustContextBytes -> dist/direct-channel/trust.d.ts
+//   encodeQrPairingPayload -> dist/direct-channel/pairing.d.ts
+//   extractClaimedPhoneId -> dist/direct-channel/session.d.ts
+//   generateHostStaticKeyRecord -> dist/direct-channel/keys.d.ts
+//   generatePairingSecret -> dist/direct-channel/pairing.d.ts
+//   generatePhoneIdentityKeyRecord -> dist/direct-channel/keys.d.ts
+//   isDirectChannelError -> dist/direct-channel/errors.d.ts
+//   loadPairedHostFromStore -> dist/direct-channel/key-store.d.ts
+//   loadPhoneIdentityFromStore -> dist/direct-channel/key-store.d.ts
+//   openHostStaticKeys -> dist/direct-channel/keys.d.ts
+//   openPhoneIdentityKeys -> dist/direct-channel/keys.d.ts
+//   p256BytesToPublicJwk -> dist/direct-channel/keys.d.ts
+//   p256PublicJwkToBytes -> dist/direct-channel/keys.d.ts
+//   parseHandshakeMessage -> dist/direct-channel/session.d.ts
+//   parsePairedHostRecord -> dist/direct-channel/key-store.d.ts
+//   redeemPairingRequest -> dist/direct-channel/pairing.d.ts
+//   savePairedHostToStore -> dist/direct-channel/key-store.d.ts
+//   savePhoneIdentityToStore -> dist/direct-channel/key-store.d.ts
+//   validateP256PublicKey -> dist/direct-channel/keys.d.ts
+//   verifyPairingConfirmation -> dist/direct-channel/pairing.d.ts
+//   verifyRevocationNotice -> dist/direct-channel/session.d.ts
 // entry @byok-sdk/core/provider-model
 //   PI_PROVIDER_MODEL_UNAVAILABLE_EXIT -> dist/provider-model.d.ts
 //   classifyModelProviderHttpError -> dist/provider-model.d.ts
@@ -754,6 +837,444 @@ export interface AuthenticatedTaskAssertion extends AuthenticatedAssertionBase {
     readonly toolsetId: string;
 }
 export declare function authenticateTaskAssertion(input: unknown, deps: AuthenticateDeviceAssertionDeps): Promise<AuthenticatedTaskAssertion | undefined>;
+// ==== @byok-sdk/core dist/direct-channel/codec.d.ts ====
+// support
+export type Bytes = Uint8Array<ArrayBuffer>;
+export type DirectChannelJsonPrimitive = string | number | boolean | null;
+export type DirectChannelJsonValue = DirectChannelJsonPrimitive | readonly DirectChannelJsonValue[] | {
+    readonly [key: string]: DirectChannelJsonValue;
+};
+export type DirectChannelJsonObject = {
+    readonly [key: string]: DirectChannelJsonValue;
+};
+export declare const DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES: number;
+export declare const DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES: number;
+// ==== @byok-sdk/core dist/direct-channel/errors.d.ts ====
+import { ByokCoreError } from '../errors.js';
+export type DirectChannelFailureReason = 'invalid_input' | 'invalid_public_key' | 'unsupported_trust_mode' | 'pairing_invalid' | 'pairing_commit_rejected' | 'handshake_rejected' | 'trust_verification_failed' | 'revoked' | 'not_active' | 'replay_detected' | 'out_of_order' | 'frame_limit_reached' | 'frame_too_large' | 'decrypt_failed';
+export declare class DirectChannelError extends ByokCoreError {
+    readonly reason: DirectChannelFailureReason;
+    constructor(reason: DirectChannelFailureReason, message: string, options?: ErrorOptions);
+}
+export declare function isDirectChannelError(value: unknown, reason?: DirectChannelFailureReason): value is DirectChannelError;
+// ==== @byok-sdk/core dist/direct-channel/framing.d.ts ====
+import { type Bytes } from './codec.js';
+export declare const DIRECT_CHANNEL_FRAME_HEADER_BYTES = 32;
+export declare const DIRECT_CHANNEL_AEAD_TAG_BYTES = 16;
+export declare const DIRECT_CHANNEL_DEFAULT_MAX_FRAMES_PER_KEY = 65536;
+export declare const DIRECT_CHANNEL_PROTOCOL_MAX_FRAMES_PER_KEY = 1048576;
+export type DirectChannelRole = 'host' | 'phone';
+export type DirectChannelDirection = 'phone-to-host' | 'host-to-phone';
+export declare function deriveFrameNonce(ivPrefix: Uint8Array, direction: DirectChannelDirection, seq: number): Bytes;
+// ==== @byok-sdk/core dist/direct-channel/index.d.ts ====
+export { DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES, DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES, type DirectChannelJsonObject, type DirectChannelJsonPrimitive, type DirectChannelJsonValue, } from './codec.js';
+export { DirectChannelError, isDirectChannelError, type DirectChannelFailureReason, } from './errors.js';
+export { DIRECT_CHANNEL_AEAD_TAG_BYTES, DIRECT_CHANNEL_DEFAULT_MAX_FRAMES_PER_KEY, DIRECT_CHANNEL_FRAME_HEADER_BYTES, DIRECT_CHANNEL_PROTOCOL_MAX_FRAMES_PER_KEY, deriveFrameNonce, type DirectChannelDirection, type DirectChannelRole, } from './framing.js';
+export { loadPairedHostFromStore, loadPhoneIdentityFromStore, parsePairedHostRecord, savePairedHostToStore, savePhoneIdentityToStore, type ClientKeyStore, type PairedHostRecord, } from './key-store.js';
+export { DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES, DIRECT_CHANNEL_ID_BYTES, DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES, deriveHostKeyId, deriveHostKeyIdBytes, derivePhoneId, derivePhoneIdBytes, generateHostStaticKeyRecord, generatePhoneIdentityKeyRecord, openHostStaticKeys, openPhoneIdentityKeys, p256BytesToPublicJwk, p256PublicJwkToBytes, validateP256PublicKey, type HostStaticKeyRecord, type HostStaticKeys, type PhoneIdentityKeyRecord, type PhoneIdentityKeys, } from './keys.js';
+export { DIRECT_CHANNEL_DEFAULT_CLOCK_SKEW_MS, DIRECT_CHANNEL_NONCE_BYTES, DIRECT_CHANNEL_PAIRING_SECRET_BYTES, createPairingRequest, decodeQrPairingPayload, encodeQrPairingPayload, generatePairingSecret, redeemPairingRequest, verifyPairingConfirmation, type PairingCommitInput, type PairingCommitResult, type PairingConfirmationMessage, type PairingRequestMessage, type PendingPairingState, type QrPairingPayload, } from './pairing.js';
+export { DIRECT_CHANNEL_DEFAULT_MAX_CHALLENGE_AGE_MS, DIRECT_CHANNEL_SESSION_ID_BYTES, createClientDirectChannelSession, createHostDirectChannelSession, extractClaimedPhoneId, parseHandshakeMessage, verifyRevocationNotice, type ClientConfirmMessage, type ClientDirectChannelSession, type ClientHelloMessage, type DirectChannelHandshakeMessage, type HostActivationFenceResult, type HostDirectChannelSession, type HostPhoneLookupResult, type RevocationNoticeMessage, type ServerActivateMessage, type ServerChallengeMessage, type ServerHelloMessage, } from './session.js';
+export { DIRECT_CHANNEL_SUITE, DIRECT_CHANNEL_TRUST_MODES, DIRECT_CHANNEL_VERSION, createQrPinnedPeerTrustVerifier, deriveQrPinnedTrustContextBytes, type DirectChannelTrustMode, type PeerTrustVerifier, type PeerTrustVerifyInput, type PeerTrustVerifyResult, } from './trust.js';
+// ==== @byok-sdk/core dist/direct-channel/key-store.d.ts ====
+import { type DirectChannelJsonObject } from './codec.js';
+import { type PhoneIdentityKeyRecord, type PhoneIdentityKeys } from './keys.js';
+import { type DirectChannelTrustMode } from './trust.js';
+export interface ClientKeyStore {
+    get(key: string): Promise<Uint8Array | null>;
+    set(key: string, value: Uint8Array): Promise<void>;
+    delete(key: string): Promise<boolean>;
+}
+export interface PairedHostRecord {
+    readonly v: 1;
+    readonly trustMode: DirectChannelTrustMode;
+    readonly hostUrl: string;
+    readonly hostKeyId: string;
+    readonly hostSignPublicKey: string;
+    readonly hostKemPublicKey: string;
+    readonly phoneId: string;
+    readonly pairedAtMs: number;
+    readonly hostMetadata: DirectChannelJsonObject;
+}
+export declare function parsePairedHostRecord(raw: unknown): PairedHostRecord;
+export declare function savePairedHostToStore(store: ClientKeyStore, storageKey: string, record: PairedHostRecord): Promise<void>;
+export declare function loadPairedHostFromStore(store: ClientKeyStore, storageKey: string): Promise<PairedHostRecord | null>;
+export declare function savePhoneIdentityToStore(store: ClientKeyStore, storageKey: string, record: PhoneIdentityKeyRecord): Promise<PhoneIdentityKeys>;
+export declare function loadPhoneIdentityFromStore(store: ClientKeyStore, storageKey: string): Promise<PhoneIdentityKeys | null>;
+// ==== @byok-sdk/core dist/direct-channel/keys.d.ts ====
+import { type P256PrivateJwk, type P256PublicJwk, type WebCryptoKey } from '../crypto.js';
+import { type Bytes } from './codec.js';
+export declare const DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES = 65;
+export declare const DIRECT_CHANNEL_ID_BYTES = 32;
+export declare const DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES = 64;
+export interface HostStaticKeyRecord {
+    readonly v: 1;
+    readonly signingJwk: P256PrivateJwk;
+    readonly kemJwk: P256PrivateJwk;
+}
+export interface HostStaticKeys {
+    readonly hostKeyId: string;
+    readonly hostKeyIdBytes: Uint8Array;
+    readonly signingPublicKey: Uint8Array;
+    readonly signingPublicJwk: P256PublicJwk;
+    readonly signingPrivateKey: WebCryptoKey;
+    readonly kemPublicKey: Uint8Array;
+    readonly kemPublicJwk: P256PublicJwk;
+    readonly kemPrivateKey: WebCryptoKey;
+}
+export interface PhoneIdentityKeyRecord {
+    readonly v: 1;
+    readonly signingJwk: P256PrivateJwk;
+}
+export interface PhoneIdentityKeys {
+    readonly phoneId: string;
+    readonly phoneIdBytes: Uint8Array;
+    readonly signingPublicKey: Uint8Array;
+    readonly signingPublicJwk: P256PublicJwk;
+    readonly signingPrivateKey: WebCryptoKey;
+}
+export declare function validateP256PublicKey(publicKey: Uint8Array): Promise<Bytes>;
+export declare function p256PublicJwkToBytes(jwk: P256PublicJwk): Promise<Uint8Array>;
+export declare function p256BytesToPublicJwk(publicKey: Uint8Array): Promise<P256PublicJwk>;
+export declare function derivePhoneIdBytes(phoneSigningPublicKey: Uint8Array): Promise<Uint8Array>;
+export declare function derivePhoneId(phoneSigningPublicKey: Uint8Array): Promise<string>;
+export declare function deriveHostKeyIdBytes(hostSignPublicKey: Uint8Array, hostKemPublicKey: Uint8Array): Promise<Uint8Array>;
+export declare function deriveHostKeyId(hostSignPublicKey: Uint8Array, hostKemPublicKey: Uint8Array): Promise<string>;
+export declare function generateHostStaticKeyRecord(): Promise<HostStaticKeyRecord>;
+export declare function openHostStaticKeys(record: unknown): Promise<HostStaticKeys>;
+export declare function generatePhoneIdentityKeyRecord(): Promise<PhoneIdentityKeyRecord>;
+export declare function openPhoneIdentityKeys(record: unknown): Promise<PhoneIdentityKeys>;
+// ==== @byok-sdk/core dist/direct-channel/pairing.d.ts ====
+import { type Bytes, type DirectChannelJsonObject } from './codec.js';
+import type { PairedHostRecord } from './key-store.js';
+import { type HostStaticKeys, type PhoneIdentityKeys } from './keys.js';
+import { DIRECT_CHANNEL_SUITE, DIRECT_CHANNEL_VERSION, type DirectChannelTrustMode } from './trust.js';
+export declare const DIRECT_CHANNEL_PAIRING_SECRET_BYTES = 16;
+export declare const DIRECT_CHANNEL_NONCE_BYTES = 32;
+export declare const DIRECT_CHANNEL_DEFAULT_CLOCK_SKEW_MS = 300000;
+export interface QrPairingPayload {
+    readonly version: typeof DIRECT_CHANNEL_VERSION;
+    readonly trustMode: DirectChannelTrustMode;
+    readonly hostUrl: string;
+    readonly hostSignPublicKey: Uint8Array;
+    readonly hostKemPublicKey: Uint8Array;
+    readonly hostKeyId: string;
+    readonly pairingSecret: Uint8Array;
+}
+export interface PairingRequestMessage {
+    readonly type: 'pairing_request';
+    readonly v: typeof DIRECT_CHANNEL_VERSION;
+    readonly suite: typeof DIRECT_CHANNEL_SUITE;
+    readonly trustMode: DirectChannelTrustMode;
+    readonly hostKeyId: string;
+    readonly phonePairEphPub: string;
+    readonly clientPairingNonce: string;
+    readonly issuedAtMs: number;
+    readonly ciphertext: string;
+}
+export interface PairingConfirmationMessage {
+    readonly type: 'pairing_confirmation';
+    readonly v: typeof DIRECT_CHANNEL_VERSION;
+    readonly suite: typeof DIRECT_CHANNEL_SUITE;
+    readonly trustMode: DirectChannelTrustMode;
+    readonly hostKeyId: string;
+    readonly ciphertext: string;
+    readonly hostConfirmSig: string;
+}
+export interface PendingPairingState {
+    readonly trustMode: DirectChannelTrustMode;
+    readonly hostUrl: string;
+    readonly hostKeyId: string;
+    readonly hostSignPublicKey: Uint8Array;
+    readonly hostKemPublicKey: Uint8Array;
+    readonly phoneId: string;
+    readonly respKey: Bytes;
+    readonly respNonce: Bytes;
+    readonly pairingBindingHash: Bytes;
+    consumed: boolean;
+}
+export interface PairingCommitInput {
+    readonly phoneId: string;
+    readonly phoneIdBytes: Uint8Array;
+    readonly phoneSignPublicKey: Uint8Array;
+    readonly phoneLabel: string;
+    readonly trustMode: DirectChannelTrustMode;
+    readonly pairedAtMs: number;
+}
+export type PairingCommitResult = {
+    readonly ok: true;
+    readonly committedAtMs: number;
+} | {
+    readonly ok: false;
+    readonly reason: string;
+};
+export declare function generatePairingSecret(): Uint8Array;
+export declare function encodeQrPairingPayload(input: {
+    readonly hostUrl: string;
+    readonly hostSignPublicKey: Uint8Array;
+    readonly hostKemPublicKey: Uint8Array;
+    readonly hostKeyId?: string;
+    readonly pairingSecret: Uint8Array;
+    readonly trustMode?: DirectChannelTrustMode;
+}): Promise<string>;
+export declare function decodeQrPairingPayload(text: unknown): Promise<QrPairingPayload>;
+export declare function createPairingRequest(input: {
+    readonly qr: QrPairingPayload;
+    readonly phoneKeys: PhoneIdentityKeys;
+    readonly phoneLabel: string;
+    readonly issuedAtMs: number;
+}): Promise<{
+    readonly request: PairingRequestMessage;
+    readonly pending: PendingPairingState;
+}>;
+export declare function redeemPairingRequest(input: {
+    readonly request: unknown;
+    readonly hostKeys: HostStaticKeys;
+    readonly activeQr: {
+        readonly hostUrl: string;
+        readonly pairingSecret: Uint8Array;
+        readonly expiresAtMs: number;
+    };
+    readonly hostMetadata: DirectChannelJsonObject;
+    readonly nowMs: number;
+    readonly maxClockSkewMs?: number;
+    readonly commitPairing: (commit: PairingCommitInput) => Promise<PairingCommitResult>;
+}): Promise<{
+    readonly ok: true;
+    readonly phoneId: string;
+    readonly phoneIdBytes: Uint8Array;
+    readonly phoneSignPublicKey: Uint8Array;
+    readonly phoneLabel: string;
+    readonly confirmation: PairingConfirmationMessage;
+} | {
+    readonly ok: false;
+    readonly reason: 'pairing_invalid' | 'pairing_expired' | 'pairing_commit_rejected';
+}>;
+export declare function verifyPairingConfirmation(input: {
+    readonly pending: PendingPairingState;
+    readonly confirmation: unknown;
+}): Promise<{
+    readonly pairedHost: PairedHostRecord;
+    readonly hostMetadata: DirectChannelJsonObject;
+}>;
+// ==== @byok-sdk/core dist/direct-channel/session.d.ts ====
+import { type PairedHostRecord } from './key-store.js';
+import { type HostStaticKeys, type PhoneIdentityKeys } from './keys.js';
+import { DIRECT_CHANNEL_SUITE, DIRECT_CHANNEL_VERSION, type DirectChannelTrustMode, type PeerTrustVerifier } from './trust.js';
+export declare const DIRECT_CHANNEL_SESSION_ID_BYTES = 16;
+export declare const DIRECT_CHANNEL_DEFAULT_MAX_CHALLENGE_AGE_MS = 30000;
+export interface ServerChallengeMessage {
+    readonly type: 'server_challenge';
+    readonly v: typeof DIRECT_CHANNEL_VERSION;
+    readonly suite: typeof DIRECT_CHANNEL_SUITE;
+    readonly hostKeyId: string;
+    readonly serverNonce: string;
+    readonly issuedAtMs: number;
+}
+export interface ClientHelloMessage {
+    readonly type: 'client_hello';
+    readonly v: typeof DIRECT_CHANNEL_VERSION;
+    readonly suite: typeof DIRECT_CHANNEL_SUITE;
+    readonly trustMode: DirectChannelTrustMode;
+    readonly hostKeyId: string;
+    readonly phoneId: string;
+    readonly phoneEphPub: string;
+    readonly clientNonce: string;
+    readonly phoneAuthSig: string;
+    readonly phoneSignPublicKey?: string;
+}
+export interface ServerHelloMessage {
+    readonly type: 'server_hello';
+    readonly v: typeof DIRECT_CHANNEL_VERSION;
+    readonly suite: typeof DIRECT_CHANNEL_SUITE;
+    readonly trustMode: DirectChannelTrustMode;
+    readonly sessionId: string;
+    readonly hostKeyId: string;
+    readonly phoneId: string;
+    readonly hostEphPub: string;
+    readonly serverNonce: string;
+    readonly clientNonce: string;
+    readonly maxFramesPerKey: number;
+    readonly hostAuthSig: string;
+    readonly serverKeyConfirm: string;
+}
+export interface ClientConfirmMessage {
+    readonly type: 'client_confirm';
+    readonly v: typeof DIRECT_CHANNEL_VERSION;
+    readonly sessionId: string;
+    readonly clientKeyConfirm: string;
+}
+export interface ServerActivateMessage {
+    readonly type: 'server_activate';
+    readonly v: typeof DIRECT_CHANNEL_VERSION;
+    readonly sessionId: string;
+    readonly hostActivateMac: string;
+    readonly hostActivateSig: string;
+}
+export interface RevocationNoticeMessage {
+    readonly type: 'revocation_notice';
+    readonly v: typeof DIRECT_CHANNEL_VERSION;
+    readonly hostKeyId: string;
+    readonly phoneId: string;
+    readonly bindingKind: 'handshake' | 'session';
+    readonly serverNonce?: string;
+    readonly clientNonce?: string;
+    readonly sessionId?: string;
+    readonly revokedAtMs: number;
+    readonly hostRevocationSig: string;
+}
+export type DirectChannelHandshakeMessage = ServerChallengeMessage | ClientHelloMessage | ServerHelloMessage | ClientConfirmMessage | ServerActivateMessage | RevocationNoticeMessage;
+export type HostPhoneLookupResult = {
+    readonly status: 'active';
+    readonly phoneSignPublicKey: Uint8Array;
+} | {
+    readonly status: 'revoked';
+    readonly phoneSignPublicKey?: Uint8Array;
+    readonly revokedAtMs: number;
+} | {
+    readonly status: 'unknown';
+};
+export type HostActivationFenceResult = {
+    readonly allowed: true;
+} | {
+    readonly allowed: false;
+    readonly revokedAtMs?: number;
+};
+export interface HostDirectChannelSession {
+    readonly state: 'awaiting_client_hello' | 'awaiting_client_confirm' | 'active' | 'closed';
+    readonly sessionId: string | null;
+    readonly phoneId: string | null;
+    readonly sendSeq: number;
+    readonly recvSeq: number;
+    readonly maxFramesPerKey: number;
+    createChallenge(nowMs: number): ServerChallengeMessage;
+    acceptClientHello(input: {
+        readonly clientHello: unknown;
+        readonly nowMs: number;
+        readonly maxChallengeAgeMs?: number;
+        readonly maxFramesPerKey?: number;
+        readonly lookupPhone: (phoneId: string) => Promise<HostPhoneLookupResult>;
+        readonly trustVerifier?: PeerTrustVerifier;
+    }): Promise<{
+        readonly ok: true;
+        readonly kind: 'server_hello';
+        readonly serverHello: ServerHelloMessage;
+        readonly phoneId: string;
+        readonly sessionId: string;
+    } | {
+        readonly ok: true;
+        readonly kind: 'revocation_notice';
+        readonly notice: RevocationNoticeMessage;
+        readonly phoneId: string;
+    } | {
+        readonly ok: false;
+        readonly reason: 'handshake_rejected';
+    }>;
+    acceptClientConfirm(input: {
+        readonly clientConfirm: unknown;
+        readonly registerAndCheckFence: (info: {
+            readonly sessionId: string;
+            readonly phoneId: string;
+        }) => Promise<HostActivationFenceResult>;
+    }): Promise<{
+        readonly ok: true;
+        readonly kind: 'activated';
+        readonly serverActivate: ServerActivateMessage;
+    } | {
+        readonly ok: true;
+        readonly kind: 'revocation_notice';
+        readonly notice: RevocationNoticeMessage;
+    } | {
+        readonly ok: false;
+        readonly reason: 'handshake_rejected';
+    }>;
+    issueRevocationNotice(revokedAtMs: number): Promise<RevocationNoticeMessage>;
+    sealFrame(plaintext: Uint8Array): Promise<Uint8Array>;
+    sealJson(value: unknown): Promise<Uint8Array>;
+    openFrame(wireFrame: Uint8Array): Promise<Uint8Array>;
+    openJson<T = unknown>(wireFrame: Uint8Array): Promise<T>;
+    close(): void;
+}
+export interface ClientDirectChannelSession {
+    readonly state: 'awaiting_challenge' | 'awaiting_server_hello' | 'awaiting_activation' | 'active' | 'revoked' | 'closed';
+    readonly sessionId: string | null;
+    readonly sendSeq: number;
+    readonly recvSeq: number;
+    readonly maxFramesPerKey: number;
+    acceptChallenge(input: {
+        readonly challenge: unknown;
+        readonly trustVerifier?: PeerTrustVerifier;
+        readonly includePhoneSignPublicKey?: boolean;
+    }): Promise<ClientHelloMessage>;
+    acceptServerMessage(message: unknown): Promise<{
+        readonly kind: 'client_confirm';
+        readonly clientConfirm: ClientConfirmMessage;
+    } | {
+        readonly kind: 'revoked';
+        readonly notice: RevocationNoticeMessage;
+    }>;
+    acceptActivation(serverActivate: unknown): Promise<void>;
+    verifySessionRevocationNotice(notice: unknown): Promise<RevocationNoticeMessage>;
+    sealFrame(plaintext: Uint8Array): Promise<Uint8Array>;
+    sealJson(value: unknown): Promise<Uint8Array>;
+    openFrame(wireFrame: Uint8Array): Promise<Uint8Array>;
+    openJson<T = unknown>(wireFrame: Uint8Array): Promise<T>;
+    close(): void;
+}
+export declare function extractClaimedPhoneId(rawMessage: unknown): string | null;
+export declare function parseHandshakeMessage(raw: unknown): DirectChannelHandshakeMessage;
+export declare function verifyRevocationNotice(input: {
+    readonly notice: unknown;
+    readonly hostSignPublicKey: Uint8Array;
+    readonly hostKeyId: string;
+    readonly phoneId: string;
+    readonly expectedBinding: {
+        readonly kind: 'handshake';
+        readonly serverNonce: string;
+        readonly clientNonce: string;
+    } | {
+        readonly kind: 'session';
+        readonly sessionId: string;
+    };
+}): Promise<RevocationNoticeMessage>;
+export declare function createHostDirectChannelSession(input: {
+    readonly hostKeys: HostStaticKeys;
+}): HostDirectChannelSession;
+export declare function createClientDirectChannelSession(input: {
+    readonly pairedHost: PairedHostRecord;
+    readonly phoneKeys: PhoneIdentityKeys;
+}): ClientDirectChannelSession;
+// ==== @byok-sdk/core dist/direct-channel/trust.d.ts ====
+export declare const DIRECT_CHANNEL_VERSION: 1;
+export declare const DIRECT_CHANNEL_SUITE: 'byok-direct-v1.p256.hkdf-sha256.aes-256-gcm';
+export declare const DIRECT_CHANNEL_TRUST_MODES: readonly ['qr-pinned'];
+export type DirectChannelTrustMode = (typeof DIRECT_CHANNEL_TRUST_MODES)[number];
+export interface PeerTrustVerifyInput {
+    readonly role: 'host' | 'phone';
+    readonly trustMode: DirectChannelTrustMode;
+    readonly hostKeyId: string;
+    readonly hostSignPublicKey: Uint8Array;
+    readonly hostKemPublicKey: Uint8Array;
+    readonly phoneId: string;
+    readonly phoneSignPublicKey: Uint8Array;
+}
+export type PeerTrustVerifyResult = {
+    readonly trusted: true;
+    readonly trustContextBytes: Uint8Array;
+} | {
+    readonly trusted: false;
+    readonly reason: 'unknown_or_untrusted' | 'revoked' | 'trust_mode_unsupported';
+};
+export interface PeerTrustVerifier {
+    verify(input: PeerTrustVerifyInput): Promise<PeerTrustVerifyResult>;
+}
+export declare function deriveQrPinnedTrustContextBytes(input: {
+    readonly hostKeyId: string;
+    readonly hostSignPublicKey: Uint8Array;
+    readonly hostKemPublicKey: Uint8Array;
+    readonly phoneId: string;
+    readonly phoneSignPublicKey: Uint8Array;
+}): Promise<Uint8Array>;
+export declare function createQrPinnedPeerTrustVerifier(isPeerTrusted?: (input: PeerTrustVerifyInput) => Promise<'trusted' | 'revoked' | 'untrusted'> | 'trusted' | 'revoked' | 'untrusted'): PeerTrustVerifier;
 // ==== @byok-sdk/core dist/errors.d.ts ====
 // support
 export declare const CORE_ERROR_CODES: {

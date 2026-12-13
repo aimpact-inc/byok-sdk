@@ -72,8 +72,9 @@ function resolveNsh(): string | undefined {
 
 const nshBin = resolveNsh();
 
-describe('Portable SDK entries and HPKE vectors under hardened NSH QuickJS (Policy::harden)', () => {
+describe('Portable SDK entries and crypto vectors under hardened NSH QuickJS (Policy::harden)', () => {
   it.skipIf(nshBin === undefined).each([
+    { file: 'direct-channel-vectors.test.ts', passed: 4 },
     { file: 'hpke-vectors.test.ts', passed: 7 },
     { file: 'portable-subpaths.test.ts', passed: 3 },
   ])('runs $file in nsh test', ({ file, passed }) => {
@@ -84,7 +85,7 @@ describe('Portable SDK entries and HPKE vectors under hardened NSH QuickJS (Poli
     if (result.error) throw result.error;
     expect(result.status, `nsh test failed:\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`).toBe(0);
     const combined = `${result.stdout}\n${result.stderr}`;
-    expect(combined).toContain(`tests: ${passed} passed, 0 failed`);
+    expect(combined).toMatch(new RegExp(`\\b${passed} tests?: ${passed} passed, 0 failed\\b`));
   });
 
   it('is wired into CI targeted and build-test jobs with BYOK_REQUIRE_NSH=1', () => {

@@ -128,7 +128,7 @@ describe('dependency isolation', () => {
     // The protocol root needs Intl.Segmenter, its testing fixtures use
     // structuredClone, and the keys root and two other core entries need Node.
     expect(portable).toEqual([
-      '@byok-sdk/core', '@byok-sdk/core/crypto', '@byok-sdk/core/provider-model', '@byok-sdk/core/sealed-payload',
+      '@byok-sdk/core', '@byok-sdk/core/crypto', '@byok-sdk/core/direct-channel', '@byok-sdk/core/provider-model', '@byok-sdk/core/sealed-payload',
       '@byok-sdk/keys/model-route', '@byok-sdk/keys/pi-catalog',
       '@byok-sdk/protocol/agent-memory', '@byok-sdk/protocol/constants', '@byok-sdk/protocol/report-layout',
       '@byok-sdk/protocol/watch',
@@ -287,6 +287,70 @@ describe('public API surface', () => {
       'verifyMemberKem',
     ]);
     for (const name of Object.keys(subpath)) expect(Object.keys(publicApi)).not.toContain(name);
+  });
+
+  it('keeps direct-channel on a portable subpath with zero node:, Buffer, zod, or relay coupling', async () => {
+    const subpath = await import('../direct-channel/index');
+    expect(Object.keys(subpath).sort()).toEqual([
+      'DIRECT_CHANNEL_AEAD_TAG_BYTES',
+      'DIRECT_CHANNEL_DEFAULT_CLOCK_SKEW_MS',
+      'DIRECT_CHANNEL_DEFAULT_MAX_CHALLENGE_AGE_MS',
+      'DIRECT_CHANNEL_DEFAULT_MAX_FRAMES_PER_KEY',
+      'DIRECT_CHANNEL_ECDSA_SIGNATURE_BYTES',
+      'DIRECT_CHANNEL_FRAME_HEADER_BYTES',
+      'DIRECT_CHANNEL_ID_BYTES',
+      'DIRECT_CHANNEL_MAX_PLAINTEXT_BYTES',
+      'DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES',
+      'DIRECT_CHANNEL_NONCE_BYTES',
+      'DIRECT_CHANNEL_P256_PUBLIC_KEY_BYTES',
+      'DIRECT_CHANNEL_PAIRING_SECRET_BYTES',
+      'DIRECT_CHANNEL_PROTOCOL_MAX_FRAMES_PER_KEY',
+      'DIRECT_CHANNEL_SESSION_ID_BYTES',
+      'DIRECT_CHANNEL_SUITE',
+      'DIRECT_CHANNEL_TRUST_MODES',
+      'DIRECT_CHANNEL_VERSION',
+      'DirectChannelError',
+      'createClientDirectChannelSession',
+      'createHostDirectChannelSession',
+      'createPairingRequest',
+      'createQrPinnedPeerTrustVerifier',
+      'decodeQrPairingPayload',
+      'deriveFrameNonce',
+      'deriveHostKeyId',
+      'deriveHostKeyIdBytes',
+      'derivePhoneId',
+      'derivePhoneIdBytes',
+      'deriveQrPinnedTrustContextBytes',
+      'encodeQrPairingPayload',
+      'extractClaimedPhoneId',
+      'generateHostStaticKeyRecord',
+      'generatePairingSecret',
+      'generatePhoneIdentityKeyRecord',
+      'isDirectChannelError',
+      'loadPairedHostFromStore',
+      'loadPhoneIdentityFromStore',
+      'openHostStaticKeys',
+      'openPhoneIdentityKeys',
+      'p256BytesToPublicJwk',
+      'p256PublicJwkToBytes',
+      'parseHandshakeMessage',
+      'parsePairedHostRecord',
+      'redeemPairingRequest',
+      'savePairedHostToStore',
+      'savePhoneIdentityToStore',
+      'validateP256PublicKey',
+      'verifyPairingConfirmation',
+      'verifyRevocationNotice',
+    ]);
+    for (const name of Object.keys(subpath)) expect(Object.keys(publicApi)).not.toContain(name);
+    const dcFiles = SHIPPED_SOURCES.filter((file) => file.path.startsWith('direct-channel/'));
+    expect(dcFiles.length).toBeGreaterThanOrEqual(8);
+    for (const file of dcFiles) {
+      const code = stripComments(file.text);
+      expect(code, file.path).not.toMatch(/\bBuffer\b/);
+      expect(code, file.path).not.toMatch(/from\s+'(?!\.)/);
+      expect(code, file.path).not.toMatch(/\b(?:eval|Function|Date\.now|tenantId|chainHead|member-chain)\b/);
+    }
   });
 
   it('freezes the runtime export list', () => {
@@ -495,10 +559,9 @@ const PORT_SOURCE_FILES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Member-side custody ports (#654 owner 10c): each member implements one for
- * its own keys. They are not Host composition ports.
+ * Member and direct-channel client custody ports belong to the device.
  */
-const MEMBER_CUSTODY_PORTS: ReadonlySet<string> = new Set(['MemberKeyStore']);
+const MEMBER_CUSTODY_PORTS: ReadonlySet<string> = new Set(['MemberKeyStore', 'ClientKeyStore']);
 
 describe('store port inventory (I7)', () => {
   it('declares exactly the ports the composition contract names', () => {

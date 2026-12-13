@@ -652,24 +652,30 @@ test('#2286: core admits exactly its sqlite-node entry', t => {
   }
 });
 
-test('#2419: core admits only the exact new provider-model entry', t => {
-  const f = fixture(t), path = 'packages/core/package.json';
-  const manifest = { name: '@byok-sdk/core', version: '0.44.1', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
-  f.write(path, manifest); rebase(f, 'core before provider-model');
-  const entry = { types: './dist/provider-model.d.ts', import: './dist/provider-model.js' };
-  const write = (value, extra = {}) => f.write(path, { ...manifest, exports: { ...manifest.exports, './provider-model': value, ...extra } });
-  write(entry);
-  assert.ok(selectImpact([path], f).dirs.includes('packages/core'));
-  for (const invalid of [{ ...entry, types: './dist/other.d.ts' }, { ...entry, import: './dist/other.js' }, { ...entry, default: entry.import }]) {
-    write(invalid);
+for (const [key, target] of [
+  ['./provider-model', './dist/provider-model'],
+  ['./crypto', './dist/crypto'],
+  ['./direct-channel', './dist/direct-channel/index'],
+]) {
+  test(`core admits only the exact new ${key} entry`, t => {
+    const f = fixture(t), path = 'packages/core/package.json';
+    const manifest = { name: '@byok-sdk/core', version: '0.52.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
+    f.write(path, manifest); rebase(f, 'core before subpath addition');
+    const entry = { types: `${target}.d.ts`, import: `${target}.js` };
+    const write = (value, extra = {}) => f.write(path, { ...manifest, exports: { ...manifest.exports, [key]: value, ...extra } });
+    write(entry);
+    assert.ok(selectImpact([path], f).dirs.includes('packages/core'));
+    for (const invalid of [{ ...entry, types: './dist/other.d.ts' }, { ...entry, import: './dist/other.js' }, { ...entry, default: entry.import }]) {
+      write(invalid);
+      assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+    }
+    write(entry, { './other': './dist/other.js' });
     assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-  write(entry, { './other': './dist/other.js' });
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  write({ ...entry, import: './dist/other.js' }); rebase(f, 'core with a different provider-model entry');
-  write(entry);
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-});
+    write({ ...entry, import: './dist/other.js' }); rebase(f, 'core with a different subpath target');
+    write(entry);
+    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  });
+}
 
 test('#2704: protocol admits only the exact report-layout and report-layout/testing entries', t => {
   const f = fixture(t), path = 'packages/protocol/package.json';
@@ -712,22 +718,6 @@ test('ADR-059 D12: protocol admits only the exact watch entry', t => {
     write(invalid);
     assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
   }
-});
-
-test('#3081: core admits only the exact crypto entry', t => {
-  const f = fixture(t), path = 'packages/core/package.json';
-  const manifest = { name: '@byok-sdk/core', version: '0.52.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
-  f.write(path, manifest); rebase(f, 'core before crypto');
-  const entry = { types: './dist/crypto.d.ts', import: './dist/crypto.js' };
-  const write = (value, extra = {}) => f.write(path, { ...manifest, exports: { ...manifest.exports, './crypto': value, ...extra } });
-  write(entry);
-  assert.ok(selectImpact([path], f).dirs.includes('packages/core'));
-  for (const invalid of [{ ...entry, types: './dist/other.d.ts' }, { ...entry, import: './dist/other.js' }, { ...entry, default: entry.import }]) {
-    write(invalid);
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
-  write(entry, { './other': './dist/other.js' });
-  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
 test('#3081: watch-worker admits only adding the workspace core dependency', t => {

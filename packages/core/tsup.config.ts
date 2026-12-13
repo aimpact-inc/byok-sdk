@@ -18,7 +18,7 @@ const shared: Options = {
 const ERRORS_MODULE = path.resolve('src/errors.ts');
 
 /**
- * Root, `crypto`, and `sealed-payload` share `ByokCoreError` through the
+ * The root and portable crypto subpaths share `ByokCoreError` through the
  * private `#byok-core-errors` entry so `isCoreError` works across every
  * subpath without pulling root's `zod` dependency into `@byok-sdk/core/crypto`.
  */
@@ -34,9 +34,10 @@ const errorsFromShared: EsbuildPlugin = {
 
 export default defineConfig([
   // The configs build in parallel, so the root clean keeps the subpath output.
-  { ...shared, entry: ['src/index.ts'], clean: ['!crypto.*', '!errors.*', '!sealed-payload/**', '!provider-model.*', '!sqlite-node.*', '!system-tool.*'], esbuildPlugins: [errorsFromShared] },
+  { ...shared, entry: ['src/index.ts'], clean: ['!crypto.*', '!direct-channel/**', '!errors.*', '!sealed-payload/**', '!provider-model.*', '!sqlite-node.*', '!system-tool.*'], esbuildPlugins: [errorsFromShared] },
   { ...shared, entry: ['src/errors.ts'], clean: false },
   { ...shared, entry: ['src/crypto.ts'], clean: false, esbuildPlugins: [errorsFromShared] },
+  { ...shared, entry: { 'direct-channel/index': 'src/direct-channel/index.ts' }, clean: false, esbuildPlugins: [errorsFromShared] },
   { ...shared, entry: { 'sealed-payload/index': 'src/sealed-payload/index.ts' }, clean: false, esbuildPlugins: [errorsFromShared] },
   { ...shared, entry: ['src/provider-model.ts'], clean: false },
   { ...shared, entry: ['src/sqlite-node.ts'], platform: 'node', clean: false },

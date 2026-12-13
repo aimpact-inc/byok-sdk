@@ -4,6 +4,7 @@ import { describe, expect, test } from 'nsh/test';
 // NSH project has no runtime dependencies on the other SDK packages.
 import * as core from '../../dist/index.js';
 import * as cryptoEntry from '../../dist/crypto.js';
+import * as directChannel from '../../dist/direct-channel/index.js';
 import * as provider from '../../dist/provider-model.js';
 import * as sealed from '../../dist/sealed-payload/index.js';
 import * as routes from '../../../keys/dist/model-route.js';
@@ -22,7 +23,7 @@ describe('Portable SDK entries under hardened QuickJS', () => {
   });
 
   test('loads the public runtime exports', () => {
-    for (const entry of [core, cryptoEntry, provider, sealed, routes, catalog, memory, constants, reports, watch]) {
+    for (const entry of [core, cryptoEntry, directChannel, provider, sealed, routes, catalog, memory, constants, reports, watch]) {
       expect(Object.keys(entry).length > 0).toBe(true);
     }
   });
