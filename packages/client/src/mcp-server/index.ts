@@ -1,3 +1,4 @@
+/// <reference types="node" preserve="true" />
 /**
  * `@byok-sdk/client/mcp-server` — a tools-only MCP **server** over stdio.
  *
@@ -97,6 +98,8 @@ import {
 import { encodeToolResultFrame } from './call-frame.js';
 import { MCP_MAX_FRAME_BYTES } from '../mcp/frame-limit.js';
 import { classifyJsonRpcMessage, isUsableRequestId, SeenRequestIds, type McpServerRequestId } from './dispatch.js';
+import type { McpServerToolCall, McpServerToolDefinition, McpServerToolHandler } from './types.js';
+export type { McpServerToolCall, McpServerToolDefinition, McpServerToolHandler } from './types.js';
 
 /** The revisions this core implements and will answer `initialize` with. Final; see the module header for each entry's and each exclusion's citation. */
 export const MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS: readonly string[] = ['2025-11-25', '2025-06-18', '2024-11-05'];
@@ -118,40 +121,6 @@ const DEFAULT_PROTOCOL_VERSION = MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS[0] as st
 
 /** The revision whose error responses OMIT the id when no usable id could be read, rather than nulling it. */
 const OMITS_UNREADABLE_ID = '2025-11-25';
-
-export interface McpServerToolDefinition {
-  readonly name: string;
-  readonly description?: string;
-  readonly title?: string;
-  readonly annotations?: Readonly<{ title?: string; readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }>;
-  readonly outputSchema?: Readonly<Record<string, unknown>>;
-  /** Caller-supplied, passed through verbatim. The core never authors, validates against, or rewrites it. */
-  readonly inputSchema: Readonly<Record<string, unknown>>;
-  /** Caller-owned MCP metadata, passed through verbatim with the tool definition. */
-  readonly _meta?: Readonly<Record<string, unknown>>;
-}
-
-export interface McpServerToolCall {
-  readonly name: string;
-  /**
-   * The peer's `params.arguments` when the key was present; it is always a plain
-   * object because any present non-object (null, array, scalar) is refused at the
-   * protocol layer with -32602 before dispatch. `undefined` means the key was absent.
-   */
-  readonly arguments: Readonly<Record<string, unknown>> | undefined;
-  /** Aborted when the peer sends `notifications/cancelled` for this request id. */
-  readonly signal: AbortSignal;
-  /** Report increasing finite progress. No-op without a token or after cancellation/completion. */
-  readonly progress: (progress: number, total?: number, message?: string) => void;
-}
-
-/**
- * The handler's return value is written as the JSON-RPC `result` VERBATIM, and
- * a thrown {@link McpServerToolError} as the `error`. Mapping a domain failure
- * onto either is the SERVER'S decision, not this core's: a handler that returns
- * normally always produces a `result`.
- */
-export type McpServerToolHandler = (call: McpServerToolCall) => Promise<Record<string, unknown>>;
 
 /** Opt-in. A handler throws this to author its own JSON-RPC `error`; returning normally always produces a `result`. */
 export class McpServerToolError extends Error {

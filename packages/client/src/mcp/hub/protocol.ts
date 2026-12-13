@@ -1,4 +1,4 @@
-import type { McpServerToolDefinition } from '../../mcp-server/index.js';
+import type { McpServerToolDefinition } from '../../mcp-server/types.js';
 import { GRANTABLE_MCP_SERVER_NAME, GRANTABLE_TOOL_NAME } from '../observation.js';
 
 export const MCP_HUB_SERVER_NAME = 'byoktools';

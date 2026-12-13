@@ -7,6 +7,14 @@ import {
   collidingMcpToolsetServerName,
   createEnvelope,
 } from '../index';
+import {
+  declareReadToolset,
+  inspectOperation,
+  logicalId,
+  readOperation,
+  type HostEvidence,
+  type Operation,
+} from '../extension-preview';
 import { ConnHelloPayloadSchema } from '../messages-conn';
 
 const AGENT_REF = { agentId: 'agent-1', profileRevision: 'rev-1' };
@@ -94,5 +102,28 @@ describe('requiredToolsets on an Agent offer', () => {
     expect(collidingMcpToolsetServerName([])).toBeUndefined();
     expect(collidingMcpToolsetServerName([['docs'], ['mail']])).toBeUndefined();
     expect(collidingMcpToolsetServerName([['docs'], ['mail', 'docs']])).toBe('docs');
+  });
+
+  it('keeps extension-preview logicalId aligned with ToolsetIdSchema and validates read/write declarations fail-closed', () => {
+    for (const candidate of ['salesko.linkedin-read', 'example-renewals', 'renewals_due', 'a'.repeat(128), 'a'.repeat(129), '', '../salesko', 'Salesko', 'salesko\nother', 'a/b']) {
+      expect(logicalId(candidate), candidate).toBe(ToolsetIdSchema.safeParse(candidate).success);
+    }
+    const { mcpToolset: [declared] } = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
+    const frozen = readOperation({
+      extensionId: 'feishu', id: 'save', location: 'device', protocol: 'cli',
+      custody: 'device', effect: 'write', needs: ['renderer'], recovery: 'confirm',
+    });
+    expect(frozen.needs).toEqual(['renderer', 'cli']);
+    expect(Object.isFrozen(frozen) && Object.isFrozen(frozen.needs)).toBe(true);
+    const evidence: HostEvidence = {
+      extensionId: declared.extensionId, id: declared.id, location: declared.location,
+      protocol: declared.protocol, custody: declared.custody, effect: declared.effect,
+      source: 'product', available: true, enabled: true, environment: ['runtime'],
+      grants: { person: true },
+    };
+    expect(inspectOperation(declared, evidence)).toMatchObject({
+      dryRun: true, blockers: [], entries: { person: { visible: true, ready: true }, bot: { visible: false, ready: false } },
+    });
+    expect(() => readOperation({ ...frozen, recovery: 'retry' } as Operation)).toThrow(/^Invalid operation preview$/);
   });
 });

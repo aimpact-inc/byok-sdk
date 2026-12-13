@@ -3,7 +3,7 @@ import { marketWidgetPointer } from '@byok-sdk/market-data';
 import type { DaemonTaskMcpObservations } from '@byok-sdk/client';
 import type { ByokServer } from '@byok-sdk/server';
 import { marketFetch, recordedDates } from '../../test/market-data/market-fetch.ts';
-import { declareReadToolset, inspectOperation } from '../../../extensions/preview.ts';
+import { declareReadToolset, inspectOperation } from '@byok-sdk/protocol/extension-preview';
 import starter, { renewals } from '../../../extensions/starter.ts';
 import { checkConnectorSwitch, connectorsView } from '../connectors/view.ts';
 import type { DesktopHostExtensions } from '../launch.ts';

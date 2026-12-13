@@ -1,6 +1,6 @@
 /** Offline dry run. The bundled example uses simulated Host facts, never the owner's live credentials. */
 import { readFileSync } from 'node:fs';
-import { inspectOperation, type HostEvidence } from './preview.ts';
+import { inspectOperation, type HostEvidence } from '@byok-sdk/protocol/extension-preview';
 
 const example: HostEvidence = {
   extensionId: 'example-renewals', id: 'renewals_due', location: 'device', protocol: 'mcp', custody: 'none', effect: 'read',

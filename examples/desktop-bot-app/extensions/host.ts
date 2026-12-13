@@ -1,4 +1,4 @@
-import type { DesktopHostExtensions } from '../src/host/launch.ts';
+import type { DesktopHostExtensions } from '@byok-sdk/client';
 import {
   MARKET_DATA_MCP_COMMAND, marketDataToolset, marketSnapshotSources, runMarketDataMcpServer,
 } from '../src/host/market-data/mcp-server.ts';

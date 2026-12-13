@@ -725,3 +725,11 @@ export {
   type McpRemoteConnectionState,
   type McpRemoteOAuthOptions,
 } from './daemon/remote-mcp-oauth.js';
+export type {
+  DesktopHostExtensions,
+  HostArgvRoleContext,
+  HostCompositionExtensions,
+  HostExtensionContext,
+  ProductReservedToolsetSpec,
+  SnapshotSource,
+} from './host-extensions.js';

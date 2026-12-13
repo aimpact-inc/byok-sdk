@@ -646,6 +646,14 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       if (before.devDependencies === undefined && Object.keys(after.devDependencies).length === 0) delete after.devDependencies;
       qualify.push('packages/client');
     }
+    // #3166: admit adding @types/node to client dependencies so published .d.ts files resolve standalone.
+    if (path === 'packages/client/package.json'
+      && !Object.hasOwn(before.dependencies ?? {}, '@types/node')
+      && after.dependencies?.['@types/node'] === '^24') {
+      delete after.dependencies['@types/node'];
+      if (before.dependencies === undefined && Object.keys(after.dependencies).length === 0) delete after.dependencies;
+      qualify.push('packages/client');
+    }
     // #2286: core gains exactly its sqlite-node entry, from none or from part A's node-only shape. One-time: remove
     // this admission in the release that ships #2286, once that release's core manifest is the base (as #2218 did).
     const sqliteNode = { types: './dist/sqlite-node.d.ts', default: './dist/sqlite-node.js' };
@@ -677,6 +685,7 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     // #2704: admit exactly protocol's report-layout entry and its test-only fixtures entry, and
     // ADR-059 D12 its watch entry, until the release containing them becomes the base.
     const newProtocolEntries = {
+      './extension-preview': { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' },
       './report-layout': { types: './dist/report-layout.d.ts', import: './dist/report-layout.js' },
       './report-layout/testing': { types: './dist/report-layout-testing.d.ts', import: './dist/report-layout-testing.js' },
       './watch': { types: './dist/watch.d.ts', import: './dist/watch.js' },
@@ -691,6 +700,13 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       }
       if (admitted) qualify.push('packages/protocol');
     }
+  }
+  // #3166: hosted-bot-collaboration imports the shared @byok-sdk/protocol/extension-preview entry directly.
+  if (path === `${HOSTED.dir}/package.json`
+    && !Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/protocol')
+    && after.dependencies?.['@byok-sdk/protocol'] === 'workspace:*') {
+    delete after.dependencies['@byok-sdk/protocol'];
+    qualify.push(HOSTED.dir);
   }
   // ADR-0079 D5: admit just the first addition of the private phone entry, never a redirect or extra entry.
   const desktop = 'examples/desktop-bot-app';

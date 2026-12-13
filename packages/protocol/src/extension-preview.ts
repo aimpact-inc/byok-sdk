@@ -1,4 +1,5 @@
-// Desktop preview only (#3166). No execution entry, credential or tool configuration is required.
+// Host-neutral capability declaration and dry-run preview (#3166).
+// Pure data validation with zero runtime dependencies; no execution entry, credential or tool configuration is required.
 const binding = {
   location: ['device', 'host', 'service'],
   protocol: ['mcp', 'cli', 'http', 'internal'],
@@ -6,30 +7,68 @@ const binding = {
   effect: ['read', 'write'],
 } as const;
 
-type Binding = { readonly extensionId: string; readonly id: string } & { readonly [K in keyof typeof binding]: (typeof binding)[K][number] };
+export type OperationLocation = (typeof binding.location)[number];
+export type OperationProtocol = (typeof binding.protocol)[number];
+export type OperationCustody = (typeof binding.custody)[number];
+export type OperationEffect = (typeof binding.effect)[number];
+
 const dependencies = ['cli', 'renderer', 'filesystem', 'runtime'] as const;
 const recoveries = ['retry', 'read-back', 'confirm'] as const;
 const sources = ['product', 'user', 'tenant'] as const;
-type Dependency = (typeof dependencies)[number];
-type Entry = 'person' | 'bot' | 'routine';
 
-export interface Operation extends Binding {
-  readonly needs: readonly Dependency[];
-  readonly recovery: (typeof recoveries)[number];
+export type OperationDependency = (typeof dependencies)[number];
+export type OperationRecovery = (typeof recoveries)[number];
+export type OperationSource = (typeof sources)[number];
+export type OperationEntry = 'person' | 'bot' | 'routine';
+
+export interface OperationBinding {
+  readonly extensionId: string;
+  readonly id: string;
+  readonly location: OperationLocation;
+  readonly protocol: OperationProtocol;
+  readonly custody: OperationCustody;
+  readonly effect: OperationEffect;
+}
+
+export interface Operation extends OperationBinding {
+  readonly needs: readonly OperationDependency[];
+  readonly recovery: OperationRecovery;
 }
 
 /** The Host supplies its own reviewed binding and current facts for one account and target. */
-export interface HostEvidence extends Binding {
-  readonly source: (typeof sources)[number];
+export interface HostEvidence extends OperationBinding {
+  readonly source: OperationSource;
   readonly available: boolean;
   readonly enabled: boolean;
-  readonly environment: readonly Dependency[];
-  readonly grants: Readonly<Partial<Record<Entry, boolean>>>;
+  readonly environment: readonly OperationDependency[];
+  readonly grants: Readonly<Partial<Record<OperationEntry, boolean>>>;
 }
 
-interface Blocker {
-  readonly reason: 'disabled' | 'unavailable' | 'binding-mismatch' | `missing-${Dependency}`;
+export interface OperationBlocker {
+  readonly reason: 'disabled' | 'unavailable' | 'binding-mismatch' | `missing-${OperationDependency}`;
   readonly resolver: 'owner' | 'operator';
+}
+
+export interface OperationEntryPreview {
+  readonly visible: boolean;
+  readonly ready: boolean;
+}
+
+export interface OperationInspection {
+  readonly dryRun: true;
+  readonly operation: Operation;
+  readonly source: OperationSource;
+  readonly blockers: OperationBlocker[];
+  readonly entries: {
+    readonly person: OperationEntryPreview;
+    readonly bot: OperationEntryPreview;
+    readonly routine: OperationEntryPreview;
+  };
+}
+
+export interface ReadToolsetDeclaration<Names extends readonly string[] = readonly string[]> {
+  readonly id: string;
+  readonly mcpToolset: { readonly [K in keyof Names]: Operation & { readonly id: Names[K] } };
 }
 
 // Validate plain data before reading it. Even the validation error must omit untrusted keys and values.
@@ -48,6 +87,7 @@ function fields(data: object, keys: string[], optional = false) {
   }
 }
 
+/** Logical identifier matching `ToolsetIdSchema` without pulling Zod into this schema-free entry. */
 export function logicalId(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 128 && /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u.test(value);
 }
@@ -65,8 +105,7 @@ function values<T extends string>(list: readonly T[], valid: (value: T) => boole
 
 const bindingKeys = ['extensionId', 'id', ...Object.keys(binding)];
 
-// Match ToolsetIdSchema's logical ids without pulling the SDK into a standalone starter.
-function checkBinding(data: Binding) {
+function checkBinding(data: OperationBinding) {
   check(logicalId(data.extensionId) && logicalId(data.id)
     && binding.location.includes(data.location) && binding.protocol.includes(data.protocol)
     && binding.custody.includes(data.custody) && binding.effect.includes(data.effect));
@@ -88,7 +127,7 @@ export function readOperation(operation: Operation): Operation {
 /** A tool name is scoped to the reviewed product, even in a dry run. */
 export function declareReadToolset<const Names extends readonly string[]>(
   selection: { readonly id: string; readonly mcpToolset: Names },
-) {
+): ReadToolsetDeclaration<Names> {
   fields(selection, ['id', 'mcpToolset']);
   const { id, mcpToolset } = selection;
   check(logicalId(id));
@@ -107,7 +146,7 @@ export function declareReadToolset<const Names extends readonly string[]>(
  * Inspect plain data. A ready entry is advisory. A real call must freshly check the caller,
  * operation, account, target and task with the Host, even after a successful preview.
  */
-export function inspectOperation(operation: Operation, host: HostEvidence) {
+export function inspectOperation(operation: Operation, host: HostEvidence): OperationInspection {
   const declared = readOperation(operation);
   fields(host, [...bindingKeys, 'source', 'enabled', 'available', 'environment', 'grants']);
   checkBinding(host);
@@ -118,7 +157,7 @@ export function inspectOperation(operation: Operation, host: HostEvidence) {
   check(sources.includes(source) && typeof enabled === 'boolean' && typeof available === 'boolean');
   const environment = values(host.environment, value => dependencies.includes(value));
 
-  const blockers: Blocker[] = [];
+  const blockers: OperationBlocker[] = [];
   const bound = extensionId === host.extensionId && id === host.id && location === host.location && protocol === host.protocol
     && custody === host.custody && effect === host.effect;
   if (!bound) blockers.push({ reason: 'binding-mismatch', resolver: 'operator' });
@@ -130,7 +169,7 @@ export function inspectOperation(operation: Operation, host: HostEvidence) {
     }
   }
 
-  function entry(from: Entry) {
+  function entry(from: OperationEntry): OperationEntryPreview {
     const visible = bound && Object.hasOwn(grants, from) && grants[from] === true;
     return { visible, ready: visible && blockers.length === 0 };
   }

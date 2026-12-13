@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { declareReadToolset, inspectOperation, type HostEvidence, type Operation } from './preview.ts';
+import { declareReadToolset, inspectOperation, type HostEvidence, type Operation } from '@byok-sdk/protocol/extension-preview';
 
 const write = {
   extensionId: 'feishu', id: 'save', location: 'device', protocol: 'cli', custody: 'device', effect: 'write',
