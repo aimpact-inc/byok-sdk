@@ -1,6 +1,6 @@
 # desktop/desktop-bot-app 架構文檔
 
-<!-- BEGIN ARCHCONTEXT:generated target="projection_target.entity.capability-desktop-desktop-bot-app" rendererVersion="archcontext.docs-renderer/v6" outputDigest="sha256:d4baaed6f3c2ffcde784cd59f890651fc3d7f2b8492a5f61caff4443a2589daf" -->
+<!-- BEGIN ARCHCONTEXT:generated target="projection_target.entity.capability-desktop-desktop-bot-app" rendererVersion="archcontext.docs-renderer/v6" outputDigest="sha256:9403474ed41d207ecc1d2b40f3176b16020d153bfa8e222acef75f925ae7cf97" -->
 > **狀態**:`active`
 > **Capability ID**:`capability.desktop.desktop-bot-app`(kind `capability`)
 > **Matched Prefixes**:`examples/desktop-bot-app/**`
@@ -71,6 +71,7 @@ flowchart LR
   - `depends-on` → `component.desktop.bridge` — Serve the bridge protocol, join the domain method handlers and push state events.
   - `depends-on` → `module.sdk.client` — Compose the device daemon, the Host layout and SDK hosting for the local Host.
   - `depends-on` → `module.sdk.keys` — Hold provider keys through the key custody package.
+  - `depends-on` → `module.sdk.market-data` — Run market data tools on the device and offer their fin-ui snapshots through direct tool observations.
   - `depends-on` → `module.sdk.server` — Build the Host on the embedded server execution core.
 - `component.desktop.nsh-app`:
   - `depends-on` → `component.desktop.bridge` — Use the bridge method types and turn refusals into BridgeCallError by code.
@@ -83,10 +84,10 @@ flowchart LR
 
 | 組件 | 名稱 | 規模量級 | 宣告入口 |
 | --- | --- | --- | --- |
-| `component.desktop.bridge` | Shell–Host bridge | `20–50` 個文件 / `1000–2000` 行 | 未宣告 |
-| `component.desktop.host` | Host child process | `100–200` 個文件 / `20k–50k` 行 | `host.supervise` |
+| `component.desktop.bridge` | Shell–Host bridge | `20–50` 個文件 / `2000–5000` 行 | 未宣告 |
+| `component.desktop.host` | Host child process | `200–500` 個文件 / `50k–100k` 行 | `host.supervise` |
 | `component.desktop.nsh-app` | NSH UI | `200–500` 個文件 / `50k–100k` 行 | 未宣告 |
-| `component.desktop.shell` | Native shell | `10–20` 個文件 / `10k–20k` 行 | 未宣告 |
+| `component.desktop.shell` | Native shell | `20–50` 個文件 / `10k–20k` 行 | 未宣告 |
 
 ## 2. P2:端到端數據流
 

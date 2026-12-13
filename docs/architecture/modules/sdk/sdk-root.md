@@ -1,6 +1,6 @@
 # sdk/sdk-root 架構文檔
 
-<!-- BEGIN ARCHCONTEXT:generated target="projection_target.entity.capability-sdk-sdk-root" rendererVersion="archcontext.docs-renderer/v6" outputDigest="sha256:513affdb83cc372ec984ab9d02bc64779fdafc40a64185771743e279948f6217" -->
+<!-- BEGIN ARCHCONTEXT:generated target="projection_target.entity.capability-sdk-sdk-root" rendererVersion="archcontext.docs-renderer/v6" outputDigest="sha256:15ae3fb1845e0e8393ca47f1ea7474f0326d83e8c1831c42ca48d8768562c6a6" -->
 > **狀態**:`active`
 > **Capability ID**:`capability.sdk.sdk-root`(kind `capability`)
 > **Matched Prefixes**:`packages/**`
@@ -29,10 +29,10 @@ flowchart LR
   p1_module_sdk_conformance_72ebd5f0["Composition conformance"]:::component
   p1_module_sdk_core_f2477339["Platform contracts"]:::component
   p1_module_sdk_keys_49b8a62f["Provider key custody"]:::component
+  p1_module_sdk_market_data_e041f679["Device-local market data"]:::component
   p1_module_sdk_protocol_2f521c76["Wire protocol"]:::component
   p1_module_sdk_server_37cdf8e2["Embedded server composition"]:::component
   p1_module_sdk_testkit_7339d0cf["Device simulator"]:::component
-  p1_module_sdk_ui_runtime_630140bc["Timeline projection"]:::component
   p1_module_sdk_watch_worker_5d5c5c0a["Watch Worker template"]:::component
   p1_module_sdk_bot_collaboration_bc618b8a -->|"Compose the local Host and its device integration."| p1_module_sdk_client_0b7c484e
   p1_module_sdk_bot_collaboration_bc618b8a -->|"Reference the StoreCompatibility type in the published root declaration#59; core is currently a development dependency (see #35;2076)."| p1_module_sdk_core_f2477339
@@ -62,8 +62,6 @@ flowchart LR
   p1_component_sdk_client_service_615e61a6 -->|"Detect#44; probe and launch runtime adapters from the CLI and the runtime host bins."| p1_component_sdk_client_execution_1c4de85e
   p1_module_sdk_testkit_7339d0cf -->|"Sign device proofs as a simulated device."| p1_module_sdk_core_f2477339
   p1_module_sdk_testkit_7339d0cf -->|"Speak the wire protocol as a simulated device."| p1_module_sdk_protocol_2f521c76
-  p1_module_sdk_ui_runtime_630140bc -->|"Read the timeline event and approval observation schemas of the kernel."| p1_module_sdk_cloud_b266d415
-  p1_module_sdk_ui_runtime_630140bc -->|"Use wire activity types in the projection."| p1_module_sdk_protocol_2f521c76
   p1_module_sdk_watch_worker_5d5c5c0a -->|"Validate watch configs#44; compute the check calendar and speak watch-inbox.v1 from the one protocol watch module."| p1_module_sdk_protocol_2f521c76
   classDef actor fill:#111827,color:#ffffff,stroke:#f9fafb,stroke-width:2px
   classDef component fill:#075985,color:#ffffff,stroke:#bae6fd,stroke-width:2px
@@ -71,8 +69,8 @@ flowchart LR
   classDef external fill:#7c2d12,color:#ffffff,stroke:#fed7aa,stroke-width:2px
 ```
 
-- Proof: `proven` (`sha256:0b10faf114eaf85ee1c890f9b78b13a0d09eb4d0eaa7c4440f8b968fcf11b8f8`).
-- Semantic nodes: `19`; declared relations: `31`.
+- Proof: `proven` (`sha256:5ec6562cf639963fbdbbf74acd045f3d15b6393db44596c552895c1a4089bc34`).
+- Semantic nodes: `19`; declared relations: `29`.
 
 ### 1.2 模組職責表
 
@@ -96,7 +94,7 @@ flowchart LR
 
 ## 2. P2:端到端數據流
 
-> **Proof**: `proven` (`sha256:0b10faf114eaf85ee1c890f9b78b13a0d09eb4d0eaa7c4440f8b968fcf11b8f8`); selectors `4/4`.
+> **Proof**: `proven` (`sha256:5ec6562cf639963fbdbbf74acd045f3d15b6393db44596c552895c1a4089bc34`); selectors `4/4`.
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"background":"#0d1117","actorBkg":"#312e81","actorBorder":"#c4b5fd","actorTextColor":"#ffffff","signalColor":"#e5e7eb","signalTextColor":"#e5e7eb","labelBoxBkgColor":"#4c1d95","labelBoxBorderColor":"#c4b5fd","labelTextColor":"#ffffff","noteBkgColor":"#78350f","noteBorderColor":"#fcd34d","noteTextColor":"#ffffff","sequenceNumberColor":"#ffffff"}}}%%

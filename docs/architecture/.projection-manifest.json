@@ -1,11 +1,11 @@
 {
-  "schemaVersion": "archcontext.architecture-docs-projection-manifest/v4",
+  "schemaVersion": "archcontext.architecture-docs-projection-manifest/v5",
   "rendererVersion": "archcontext.docs-renderer/v6",
   "profile": "repo-harness/v1",
   "layoutVersion": "archcontext.docs-layout/v1",
-  "generatedFrom": {"codeGraphPackage":"@colbymchenry/codegraph","codeGraphVersion":"1.6.4"},
+  "generatedFrom": {"codeFactsProvider":"builtin","codeFactsVersion":"builtin-v4"},
   "semanticBaseline": {
-    "modelDigest": "sha256:b7f3770049f498d184bf3b90d5c9ce2037d2a1417554d684f6c416d263fef2fb",
+    "modelDigest": "sha256:fd4bf922a56805545d34fd65391ad9b3e6f12858ccab2f3dfcbea1bf29dd2109",
     "capabilities": [
       {
         "capabilityId": "capability.desktop.desktop-bot-app",
@@ -16,7 +16,7 @@
           "component.desktop.nsh-app",
           "component.desktop.shell"
         ],
-        "semanticFingerprint": "sha256:d74b71caa43555a391d2cee1ca00c2b000a92f5f5aec09992213080b7efa302c",
+        "semanticFingerprint": "sha256:8622fe6854da104ad4ee6d08c5b963c6f152c3fe36953a8baf4b42f9ed61c90e",
         "flowProofFingerprint": "sha256:595f137f2037f2117cb9aa0cf94ee52655f48378de64c60dee380a360cc45dd4",
         "proofStatus": {
           "p1": "proven",
@@ -30,7 +30,7 @@
           "names": "sha256:318becfff204a7f8a806c282ede808ca9af3a207a1cc194c20e9341206489c0d",
           "ownership": "sha256:4cb7f68b1dee2325c3325a9851692e489484327dfe4d0521ffe8fa8f326babb5",
           "placement": "sha256:4c1d52132f13b9591bccf8054419a2edbbf0c05ba31ec963e4c36b2f4e8b507e",
-          "relations": "sha256:304f9fc7e299809cd46a01bb2462d2a4cf38ef5d00c9275035256354381f1380",
+          "relations": "sha256:b4cc3c8116fd255e5fe2f19076d6e2e501e4239234a43e10f48f0a980e5e3a96",
           "responsibilities": "sha256:9dc31d093274fca642eb6cacd2a4c1f485312592b645e1d612bfa2152de0b9a1",
           "riskBoundaries": "sha256:4fbc97811dc3d4ba8df8a40b7f33969111b402a5154e5cbbeb41f682c1659cb5"
         },
@@ -53,29 +53,29 @@
           "module.sdk.conformance",
           "module.sdk.core",
           "module.sdk.keys",
+          "module.sdk.market-data",
           "module.sdk.protocol",
           "module.sdk.server",
           "module.sdk.testkit",
-          "module.sdk.ui-runtime",
           "module.sdk.watch-worker"
         ],
-        "semanticFingerprint": "sha256:cff6529f2140ddc14bbb46a9be603bbfc29209d71ff0ff0bbdc3bb6c5a43834e",
-        "flowProofFingerprint": "sha256:3f7970c2d4156acc54b5992f3c1f0785be09364e4753fea8baa25f3937621c4b",
+        "semanticFingerprint": "sha256:53738e44acf071fea58ea2d845a6b6447060d8ae25e7800b6a6e0fdcd840678f",
+        "flowProofFingerprint": "sha256:90e7e4a5559096951210d8e1a2c90b4022d20f72b7a548e3c659f6d38ebd28f8",
         "proofStatus": {
           "p1": "proven",
           "p2": "proven"
         },
         "facets": {
-          "constraints": "sha256:bb9445c2ec6f8e23bcefd841585b9d644c80f1011b88c354671e5c37c6890ea6",
-          "entrypoints": "sha256:1f35dbe00fec2b77b147aef0426ad9d2b745157f3d69e07e22ecf149ea2e0145",
-          "interfaces": "sha256:db8f60c6db41a60e17f6c619a415b81216b3036ec061374dcc3553b1b6f6cd63",
-          "lifecycle": "sha256:e896aad920a72a7cc0555b4fa3244e13442443901fce7339d340b48d6b7d5695",
-          "names": "sha256:1a1393968d94d1ed68ed267431c0cde3cc2326a4eeb0950ea8843c096196ac46",
-          "ownership": "sha256:0d0a27d8c5d8e558736fa1c9c10d0011db44e81ea9694b61bc28e4bb24c281ae",
-          "placement": "sha256:2ab2745d8f663336a3542432a519df59574d04f8a8861fc4219b0e53601189d0",
-          "relations": "sha256:57e7d424bcf4b738b237233556a1839de8f7af028f61a5fd766cf8293fdc829d",
-          "responsibilities": "sha256:d9aebac9550c8656d8431d6f8c0f5178b61112debc85f8f9c3e0547de2e242fc",
-          "riskBoundaries": "sha256:d058c22830a4dfcb6efa874c2a3234062e7d801e4b72029e34cd98e86b3a8b0c"
+          "constraints": "sha256:3700b136ccb4441c810140ac0f67dc678e9f761bf0e3480207eb27fbaf765059",
+          "entrypoints": "sha256:e77cb3d6cebb173c1205d6029e891a3f957b25af2483bac193ca5ac84e0582a9",
+          "interfaces": "sha256:befdf7a31e05d99df093dc74c7abcbc1553a8fee0b4e0b6e59b59e7a783b765e",
+          "lifecycle": "sha256:48628df90922d8a41fb8ca52415903f8a96355e75cde803b556b1bd13342df32",
+          "names": "sha256:a5b734505ccba459e3782e9094353851dd1ebc532f9f54dcc135fcce3b0c7c10",
+          "ownership": "sha256:f705156a4700cac20103da2a5a298ac0205137fcdef54674b2f20841e3cdb408",
+          "placement": "sha256:c5e9b1fb22426aeebc3d25c238fd175d46cfdbbc73e843f963efb6e608228248",
+          "relations": "sha256:c093f226507abb71d7c1f27419fc7fef6379bbc98af640ccb1db59e6f3833641",
+          "responsibilities": "sha256:1e5b436baf2eda2baaa16c14f0a54d4547261af11c3e99c6289e402e5ad1769b",
+          "riskBoundaries": "sha256:249493e53f00813d9d03f6dc04f31a6fcdf6db47dec452506ef948cf83b39b2c"
         },
         "selectorEvidenceDigest": "sha256:26ef8f0b971cc2eabb2d009a70fe9133f6bd7dbc6fefb7d78a0898c8413b5669"
       }
@@ -91,10 +91,10 @@
     "projection_target.agent-context.claude.capability-sdk-sdk-root":
       {"type":"agent-context","scope":{"kind":"entity","id":"capability.sdk.sdk-root","entityKind":"capability"},"path":"packages/CLAUDE.md","ownership":"mixed","format":"markdown","outputDigest":"sha256:caafe642fa8e7b94a53c605e9dd18f597952976596c6593d6443a2219c2eb12b"},
     "projection_target.architecture.history":
-      {"type":"architecture-history","scope":{"kind":"repository"},"path":"docs/architecture/history.md","ownership":"generated","format":"markdown","outputDigest":"sha256:3dc3b24074aa5c7d72de3ed3f3e6251b83d7ab00af34e65a9cb87b31ca9092b5"},
+      {"type":"architecture-history","scope":{"kind":"repository"},"path":"docs/architecture/history.md","ownership":"generated","format":"markdown","outputDigest":"sha256:9aa9a2955cc5567d2ad57f616d62cce25ce2fbc9c34bfa00924b80a4656f7ee1"},
     "projection_target.entity.capability-desktop-desktop-bot-app":
-      {"type":"entity-summary","scope":{"kind":"entity","id":"capability.desktop.desktop-bot-app","entityKind":"capability"},"path":"docs/architecture/modules/desktop/desktop-bot-app.md","ownership":"mixed","format":"markdown","outputDigest":"sha256:d4baaed6f3c2ffcde784cd59f890651fc3d7f2b8492a5f61caff4443a2589daf"},
+      {"type":"entity-summary","scope":{"kind":"entity","id":"capability.desktop.desktop-bot-app","entityKind":"capability"},"path":"docs/architecture/modules/desktop/desktop-bot-app.md","ownership":"mixed","format":"markdown","outputDigest":"sha256:9403474ed41d207ecc1d2b40f3176b16020d153bfa8e222acef75f925ae7cf97"},
     "projection_target.entity.capability-sdk-sdk-root":
-      {"type":"entity-summary","scope":{"kind":"entity","id":"capability.sdk.sdk-root","entityKind":"capability"},"path":"docs/architecture/modules/sdk/sdk-root.md","ownership":"mixed","format":"markdown","outputDigest":"sha256:513affdb83cc372ec984ab9d02bc64779fdafc40a64185771743e279948f6217"}
+      {"type":"entity-summary","scope":{"kind":"entity","id":"capability.sdk.sdk-root","entityKind":"capability"},"path":"docs/architecture/modules/sdk/sdk-root.md","ownership":"mixed","format":"markdown","outputDigest":"sha256:15ae3fb1845e0e8393ca47f1ea7474f0326d83e8c1831c42ca48d8768562c6a6"}
   }
 }

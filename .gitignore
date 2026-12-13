@@ -34,8 +34,6 @@ _ref/
 !.archcontext/policies/
 !.archcontext/practices/
 !.archcontext/projections/
-.codegraph/
-.claude/.codegraph-state/
 
 # Local operations state
 _ops/
@@ -52,6 +50,10 @@ _ops/
 .repo-harness/
 .codex/*
 .claude/worktrees/
+
+# Retired runtime state that still exists; rh upgrade lists these files
+.codegraph/
+.claude/.codegraph-state/
 # END: repo-harness generated-runtime
 
 # wrangler local-dev scratch (worker-smoke E2E); state itself goes to --persist-to tmp
