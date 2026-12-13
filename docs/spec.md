@@ -6296,7 +6296,8 @@ show.
 
 ## Desktop Host connection, usage, and permissions bridge (ADR-065)
 
-Desktop Host bridge version 29 includes `connect.*`, `usage.*`, and `permissions.*`.
+Desktop Host bridge version 29 introduced `connect.*`, `usage.*`, and
+`permissions.*`; current main uses `BRIDGE_VERSION` 32.
 Activity cards expose `turnOrdinal` for threaded Turns. The Host reports
 `undoability` on inline approvals and confirmation cards (#2847).
 The public desktop Host has no product account adapter, inbound MCP catalog, or
@@ -6312,6 +6313,10 @@ product meter. Downstream Hosts supply those extensions through
   `attachRemoteBridge(host, signal)` runs after the domains open. The Host
   aborts the attachment and awaits its cleanup and in-flight calls before
   closing the domains. Start fresh only calls the adapter to unpair.
+  The adapter's bridge handle fails closed unless the adapter reports account
+  state `connected`: calls, including completions of calls already in flight,
+  return `method_failed`, and pushed `state`, `changed` and `draft` events are
+  dropped. Local Host work continues.
 - `RemoteBridgeHost` dispatches allow-listed methods to the desktop's own
   handlers. Calls use the Bot/thread's configured runtime and workspace under
   the ordinary runtime sandbox. The remote UI can answer confirmation cards
@@ -6321,7 +6326,7 @@ product meter. Downstream Hosts supply those extensions through
   `remote_method_forbidden` with a `setupHint` naming the local destination.
 - Remote subscribers receive current Host state, change hints and live draft
   revisions for threads followed through `board.view`. The local shell/Host bridge
-  uses version 29.
+  uses the same `BRIDGE_VERSION`.
 - Inbound MCP uses a dedicated loopback listener and per-key MCP sessions.
   The stdio role proxies to the same listener using `BYOK_INBOUND_MCP_KEY`.
   The Host returns a key once and stores a salted digest. Revocation closes

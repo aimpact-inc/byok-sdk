@@ -237,22 +237,56 @@ export function createRemoteBridge(
   return { host, emit, changed: () => emit({ kind: 'changed', seq: ++seq }), drain: () => Promise.allSettled(inflight) };
 }
 
+export interface ScopeRemoteBridgeOptions {
+  readonly isAllowed?: () => boolean;
+  readonly deniedMessage?: string;
+}
+
 /**
  * Isolates one consumer attachment (`ProductAccountAdapter`, remote listener session) on a shared
  * `RemoteBridgeHost`: aborting `signal` cancels only calls made through this handle and removes
- * only listeners registered through it, without affecting sibling consumers.
+ * only listeners registered through it, without affecting sibling consumers. When `options.isAllowed`
+ * is provided, calls fail closed before dispatch and before returning in-flight results, and pushed
+ * events are suppressed whenever the gate returns `false` or throws.
  */
-export function scopeRemoteBridgeHost(host: RemoteBridgeHost, signal: AbortSignal): RemoteBridgeHost {
+export function scopeRemoteBridgeHost(
+  host: RemoteBridgeHost,
+  signal: AbortSignal,
+  options?: ScopeRemoteBridgeOptions,
+): RemoteBridgeHost {
+  const isAllowed = options?.isAllowed;
+  const deniedMessage = options?.deniedMessage ?? 'Product account connection is not active.';
+  const checkAllowed = (): boolean => {
+    if (isAllowed === undefined) return true;
+    try {
+      return isAllowed() === true;
+    } catch {
+      return false;
+    }
+  };
   return {
     bridgeVersion: host.bridgeVersion,
     allowedMethods: host.allowedMethods,
-    call: ((method: string, params: unknown, options?: RemoteCallOptions) => {
-      const callSignal = options?.signal ? AbortSignal.any([signal, options.signal]) : signal;
-      return host.call(method, params, { ...options, signal: callSignal });
+    call: (async (method: string, params: unknown, callOptions?: RemoteCallOptions) => {
+      const callSignal = callOptions?.signal ? AbortSignal.any([signal, callOptions.signal]) : signal;
+      if (callSignal.aborted) {
+        return host.call(method, params, { ...callOptions, signal: callSignal });
+      }
+      if (!checkAllowed()) {
+        return { ok: false, code: 'method_failed', message: deniedMessage };
+      }
+      const result = await host.call(method, params, { ...callOptions, signal: callSignal });
+      if (!callSignal.aborted && !checkAllowed()) {
+        return { ok: false, code: 'method_failed', message: deniedMessage };
+      }
+      return result;
     }) as RemoteBridgeHost['call'],
     subscribe(listener) {
       if (signal.aborted) return () => {};
-      const scopedListener = (event: RemoteBridgeEvent) => listener(event);
+      const scopedListener = (event: RemoteBridgeEvent) => {
+        if (!checkAllowed()) return;
+        listener(event);
+      };
       const unsubscribe = host.subscribe(scopedListener);
       const onAbort = () => unsubscribe();
       signal.addEventListener('abort', onAbort, { once: true });
