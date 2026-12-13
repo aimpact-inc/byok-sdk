@@ -1,3 +1,5 @@
+import { measure } from './windows-timing.test-support';
+let timing: ReturnType<typeof measure>;
 import { afterEach, expect, it, vi } from 'vitest';
 import { canonical, hash } from '@byok-sdk/server/execution-core';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
@@ -9,7 +11,7 @@ import { mainThreadId } from './rules/threads';
 import { botLedgerOptions } from './compaction';
 
 let fixture: TestHost | undefined, bot: BotCollaboration | undefined;
-afterEach(async () => { await bot?.close(); await fixture?.close(); bot = fixture = undefined; });
+afterEach(async () => { timing?.close(); timing = undefined; await bot?.close(); await fixture?.close(); bot = fixture = undefined; });
 
 const INJECTED: ContextTurn[] = [
   { id: 'cloud-1', root: 'cloud-1', threadId: mainThreadId('main'), source: 'user', request: 'Injected earlier request', status: 'succeeded', conclusion: 'succeeded', outcomeSummary: [] },
@@ -33,6 +35,7 @@ function contextOf(host: BotCollaboration, turnId: string): { history: { recent:
 it('#606 acceptance 4: the ContextPack has the injected history, and the collaboration state stores none of it', async () => {
   const reads: Array<{ botId: string; turnId: string }> = [];
   const { fixture, bot } = await open(async input => { reads.push(input); return INJECTED; });
+  timing = measure('history', fixture.daemon);
   const first = await bot.input('k1', 'First', { threadId: bot.mainThreadId() });
   expect(reads).toEqual([{ botId: 'main', threadId: mainThreadId('main'), turnId: first }]);
   expect(contextOf(bot, first).history.recent).toEqual(PACKED);
@@ -46,7 +49,14 @@ it('#606 acceptance 4: the ContextPack has the injected history, and the collabo
   }
   expect(stored).not.toContain('Injected reply text');
   // The device's own earlier Turn is not history in this mode: only the authority's rows are.
-  await vi.waitFor(async () => { await bot.drain(); expect(fixture.adapter.sessions.has(bot.core.intent(first)!.taskId)).toBe(true); });
+  timing?.begin();
+  await vi.waitFor(async () => {
+    const before = performance.now();
+    await bot.drain();
+    timing?.drain(before);
+    expect(fixture.adapter.sessions.has(bot.core.intent(first)!.taskId)).toBe(true);
+  });
+  timing?.done();
   fixture.adapter.sessions.get(bot.core.intent(first)!.taskId)!.finish({});
   await vi.waitFor(async () => { await bot.drain(); expect(bot.snapshot().turns[first]!.status).toBe('succeeded'); });
   const second = await bot.input('k2', 'Second', { threadId: bot.mainThreadId() });

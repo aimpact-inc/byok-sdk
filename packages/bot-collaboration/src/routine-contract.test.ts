@@ -1,3 +1,5 @@
+import { measure } from './windows-timing.test-support';
+let timing: ReturnType<typeof measure>;
 import { afterEach, expect, it, vi, describe } from 'vitest';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import { hash, taskId } from '@byok-sdk/server/execution-core';
@@ -13,7 +15,7 @@ import { occurrenceView, routineVectors, routineView, type RoutineSubject } from
 
 // #793 D2f-1: the routine vectors on the K8 L Host. Only the Bot Host and its K4 core read the test clock.
 const opened: Array<{ fixture: LTestHost; bot: BotCollaboration }> = [];
-afterEach(async () => {
+afterEach(async () => { timing?.close(); timing = undefined;
   for (const { fixture, bot } of opened.splice(0).reverse()) { await bot.close(); await fixture.close(); }
 });
 
@@ -24,6 +26,7 @@ async function ledgerSubject(): Promise<RoutineSubject> {
   bot = new BotCollaboration(fixture.server, fixture.ledger, { ...testProviderOptions(), botId: 'main', execution: template(fixture.deviceId), connector: { start: () => {} },
     now: () => clock, dreaming: false });
   opened.push({ fixture, bot });
+  if (expect.getState().currentTestName?.includes('at most eight')) timing = measure('routine');
   // Test fixture: the cases create routines through the Main Bot's outcomes (#1229).
   fixture.ledger.transaction(s => { stateOf(s.application).team.bots.main!.autonomy = 'auto'; });
   const host = bot, ledger = () => fixture.ledger.snapshot();
@@ -43,13 +46,17 @@ async function ledgerSubject(): Promise<RoutineSubject> {
     input: (key, request) => host.input(key, request, { threadId: host.mainThreadId() }),
     start: async turnId => {
       // K4 must see the device claim before the clock moves, or the wait limit expires the Turn.
+      timing?.begin();
       await vi.waitFor(async () => {
+        const before = performance.now();
         await host.drain();
+        timing?.drain(before);
         const taskId = intentOf(turnId)!.taskId;
         const started = ledger().executions[taskId]?.started;
         const attempt = started ? undefined : await fixture.server.tasks.attempt(taskId);
         expect(started, [attempt?.status, attempt?.terminalCause].filter(Boolean).join(': ')).toBe(true);
       }, { timeout: 10_000 });
+      timing?.done();
     },
     finish: async (turnId, document) => {
       await vi.waitFor(() => expect(fixture.adapter.sessions.has(intentOf(turnId)!.taskId)).toBe(true), { timeout: 10_000 });
