@@ -2,6 +2,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { ActivityMethods } from '../../bridge/domains/activity.ts';
+import { runLocalCommitUnderPhoneFence } from '../connect/commit-fence.ts';
 import type { HostDomain, HostContext } from '../domains.ts';
 import { approvalToolTarget } from '../permissions/tool-rules.ts';
 import type { InlineApproval, PendingApprovals, ResolvedToolApproval } from '../task-links.ts';
@@ -154,7 +155,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
       'activity.approve': async params => {
         const { taskId, approvalId, always } = approveParams(params);
         if (!always) {
-          await server.tasks.approve(taskId, { approvalId });
+          await runLocalCommitUnderPhoneFence(() => server.tasks.approve(taskId, { approvalId }));
           recordApprovalDecision(taskId, approvalId, 'approve');
           return null;
         }
@@ -164,7 +165,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
         if (!target) {
           throw new BridgeError('invalid_params', 'always is only supported for pending Host MCP tool approvals');
         }
-        await server.tasks.approve(taskId, { approvalId });
+        await runLocalCommitUnderPhoneFence(() => server.tasks.approve(taskId, { approvalId }));
         recordApprovalDecision(taskId, approvalId, 'approve');
         const saved = await context.permissionsController.allowTool(target.server, target.tool);
         if (!saved.ok) throw new Error(saved.message);
@@ -172,7 +173,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
       },
       'activity.reject': async params => {
         const { taskId, approvalId, reason } = rejectParams(params);
-        await server.tasks.reject(taskId, reason, { approvalId });
+        await runLocalCommitUnderPhoneFence(() => server.tasks.reject(taskId, reason, { approvalId }));
         recordApprovalDecision(taskId, approvalId, 'decline');
         return null;
       },

@@ -6,6 +6,7 @@
  */
 import path from 'node:path';
 import type { Daemon, DaemonConfig, RuntimeAdapter, SdkHelperHostConfig } from '@byok-sdk/client';
+import type { SecretStore } from '@byok-sdk/keys';
 import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
 import { joinHandlers, type MethodHandlers, type MethodTable } from '../bridge/domain.ts';
@@ -16,6 +17,7 @@ import type { ToolConnections } from './tools/connections.ts';
 import { createToolsDomain } from './tools/domain.ts';
 import { createEffectsDomain } from './effects/domain.ts';
 import { createConnectDomain, type ConnectOptions } from './connect/domain.ts';
+import type { RemoteBridgeHost } from './connect/remote-bridge.ts';
 import type { DraftUpdate } from './conversation/view.ts';
 import { createUsageDomain } from './usage/domain.ts';
 import { createBrowserDomain } from './browser/domain.ts';
@@ -92,6 +94,8 @@ export class LateProviders implements ProvidersPort {
 export interface HostContext {
   readonly daemon: Daemon;
   readonly store: HostStore;
+  readonly secrets: SecretStore<string>;
+  readonly bindMobileRemoteStarter?: (start: (bridge: RemoteBridgeHost) => Promise<void>) => void;
   readonly connect?: ConnectOptions;
   readonly usage?: UsageOptions;
   /** Only these data producers can back verified finance cards. */

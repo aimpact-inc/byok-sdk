@@ -10,6 +10,7 @@ import { BOT_ACTIVE_THREADS_MAX, type RootBudgetPolicy } from '@byok-sdk/bot-col
 import type { ByokServer, DueWake } from '@byok-sdk/server';
 import { HostLedger, taskId as k4TaskId, type Json } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { guardPhoneLedgerTransaction, assertPhoneCommitAuthorized } from '../connect/commit-fence.ts';
 import { CREATE_BOT_BRANCH } from '../conversation/create-bot.ts';
 import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
 import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
@@ -177,6 +178,8 @@ export class Conversation {
     const offer = hostOffer(options);
     const rules = options.standingRules ?? new StandingRulesService(options.store, options.changed ?? (() => {}));
     const ledger = new HostLedger(options.ledgerFile, k8LedgerTenant(options.productId), botLedgerOptions);
+    const rawLedgerTransaction = ledger.transaction.bind(ledger);
+    ledger.transaction = ((work, ...rest) => guardPhoneLedgerTransaction(() => rawLedgerTransaction(work, ...rest))) as typeof ledger.transaction;
     let bot: BotCollaboration;
     try {
       bot = new BotCollaboration(options.server, ledger, {
@@ -250,6 +253,7 @@ export class Conversation {
    * write refuses in K8, and the entry keeps K8's code (ADR-057 D4a: nothing moves to `main`).
    */
   async send(actionId: string, botId: string, threadId: string, text: string, rootBudget?: RootBudgetPolicy): Promise<string> {
+    assertPhoneCommitAuthorized();
     const thread = Object.hasOwn(this.bot.snapshot().threads, threadId) ? this.bot.snapshot().threads[threadId] : undefined;
     if (thread?.botId !== botId) throw new ThreadError('thread_bot_mismatch', 'The thread is not one of this Bot');
     if (thread.state !== 'open') throw new ThreadError('thread_closed', 'The thread is closed');
@@ -282,6 +286,7 @@ export class Conversation {
 
   /** ADR-057 D7 / ADR-064 D4: opens an owner thread under the renderer's request id (reused on retry), optionally pinning a provider. It starts no Turn. */
   openThread(botId: string, requestId: string, title: string, provider?: string): Promise<string> {
+    assertPhoneCommitAuthorized();
     return this.bot.openThread(botId, { requestId, title, ...(provider === undefined ? {} : { provider }) });
   }
 
@@ -313,7 +318,10 @@ export class Conversation {
   }
 
   /** ADR-057 D6: the owner saw the thread up to now; its `ready_for_review` ends until another Turn ends. */
-  markThreadViewed(threadId: string): Promise<number> { return this.bot.markThreadViewed(threadId); }
+  markThreadViewed(threadId: string): Promise<number> {
+    assertPhoneCommitAuthorized();
+    return this.bot.markThreadViewed(threadId);
+  }
 
   /**
    * ADR-057 D4b: forwards an owner input or a Bot reply to a thread of any Bot. A Bot reply's body is the transcript's,

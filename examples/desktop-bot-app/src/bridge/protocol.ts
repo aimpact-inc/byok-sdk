@@ -41,7 +41,7 @@ import { SHELL_DOMAIN, type ShellMethods } from './domains/shell.ts';
 import { DINGTALK_DOMAIN, FEISHU_DOMAIN, type CliAuthProgress, type CliConnectorMethods } from './domains/cli-connectors.ts';
 import { THREAD_DOMAIN, type ThreadMethods } from './domains/thread.ts';
 
-export const BRIDGE_VERSION = 31;
+export const BRIDGE_VERSION = 32;
 
 /**
  * What the Host is doing. `stopped` is final for this Host process: a store

@@ -1,8 +1,12 @@
 import type { BridgeDomain } from '../domain.ts';
 import type { ConnectChange, ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView,
-  McpCallLogParams, McpTestResult, ProductAccountView } from '../../host/connect/types.ts';
+  McpCallLogParams, McpTestResult, MobileRemoteActivePairingView, MobileRemotePairedPhoneView, MobileRemoteView,
+  ProductAccountView } from '../../host/connect/types.ts';
 
-export type { ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView, ProductAccountView };
+export type {
+  ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView,
+  MobileRemoteActivePairingView, MobileRemotePairedPhoneView, MobileRemoteView, ProductAccountView,
+};
 
 export interface ConnectMethods {
   'connect.view': { params: undefined; result: ConnectView };
@@ -15,11 +19,17 @@ export interface ConnectMethods {
   'connect.mcpRevokeKey': { params: { keyId: string }; result: ConnectChange<InboundMcpView> };
   'connect.mcpTest': { params: undefined; result: McpTestResult };
   'connect.mcpCallLog': { params: McpCallLogParams | undefined; result: readonly InboundMcpCallLogEntry[] };
+  'connect.mobileView': { params: undefined; result: MobileRemoteView };
+  'connect.mobileSetEnabled': { params: { enabled: boolean }; result: ConnectChange<MobileRemoteView> };
+  'connect.mobileStartPairing': { params: { hostUrl: string }; result: ConnectChange<MobileRemoteView> };
+  'connect.mobileCancelPairing': { params: undefined; result: ConnectChange<MobileRemoteView> };
+  'connect.mobileRevokePhone': { params: { phoneId: string }; result: ConnectChange<MobileRemoteView> };
 }
 
 export const CONNECT_DOMAIN = {
   renderer: ['connect.view', 'connect.accountStart', 'connect.accountCancel', 'connect.accountRefresh', 'connect.accountUnpair',
-    'connect.mcpSetEnabled', 'connect.mcpCreateKey', 'connect.mcpRevokeKey', 'connect.mcpTest', 'connect.mcpCallLog'],
+    'connect.mcpSetEnabled', 'connect.mcpCreateKey', 'connect.mcpRevokeKey', 'connect.mcpTest', 'connect.mcpCallLog',
+    'connect.mobileView', 'connect.mobileSetEnabled', 'connect.mobileStartPairing', 'connect.mobileCancelPairing', 'connect.mobileRevokePhone'],
   main: [],
   shellToHost: [],
 } as const satisfies BridgeDomain<ConnectMethods>;

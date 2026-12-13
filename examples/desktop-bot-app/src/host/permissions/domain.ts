@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { PermissionsMethods } from '../../bridge/domains/permissions.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { BROWSER_TOOLSET_ID, DESKTOP_TOOLSET_ID } from '../../effects/protocol.ts';
+import { runLocalCommitUnderPhoneFence } from '../connect/commit-fence.ts';
 import type { HostContext, HostDomain } from '../domains.ts';
 import { writeJsonAtomically } from '../settings/atomic-json.ts';
 import { hostToolCatalog, TOOL_DECISIONS, toolKey, type ToolDecisionStore } from './tool-rules.ts';
@@ -104,7 +105,7 @@ export function createPermissionsController(deps: PermissionsControllerDeps): Pe
     tools: hostToolCatalog(productToolsets, toolDecisions.current()),
   });
   const apply = (server: string, tool: string, nextDecision: ToolDecision | null, expected?: number): Promise<PermissionMutationResult> => {
-    const work = pending.then(async (): Promise<PermissionMutationResult> => {
+    const work = pending.then(() => runLocalCommitUnderPhoneFence(async (): Promise<PermissionMutationResult> => {
       const current = permissions.current();
       if (expected !== undefined && expected !== current.revision) {
         return { ok: false, code: 'permission_revision_conflict', message: 'Permission rules changed. Reload them and try again.' };
@@ -123,7 +124,7 @@ export function createPermissionsController(deps: PermissionsControllerDeps): Pe
       toolDecisions.replace(next.tools ?? {});
       deps.changed();
       return { ok: true, view: view() };
-    });
+    }));
     pending = work.then(() => {}, () => {});
     return work;
   };

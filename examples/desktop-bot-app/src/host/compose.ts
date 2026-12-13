@@ -21,6 +21,7 @@ import { productToolsetPolicy } from './permissions/product-toolsets.ts';
 import { productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
 import type { ProductReservedToolsetSpec } from './permissions/types.ts';
 import type { ConnectOptions } from './connect/domain.ts';
+import { guardRemoteHandlers } from './connect/mobile-remote.ts';
 import { createRemoteBridge, scopeRemoteBridgeHost, type RemoteBridgeHost } from './connect/remote-bridge.ts';
 import { composeDomains, type ComposedDomains, type ServerConsumers } from './domains.ts';
 import { EFFECTS_READER_TOOLSET_IDS, EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
@@ -687,12 +688,15 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       nativeAssetRoot: hosting?.daemon.nativeAssetRoot,
       ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
     });
+    let startMobileRemote: ((bridge: RemoteBridgeHost) => Promise<void>) | undefined;
     domains = await composeDomains({
       daemon: started, daemonConfig, adapters, runtime, offerOptions: { bind: offerOptions.bind },
       touchedFiles: { bind: touchedFiles.bind },
       shutdownSignal: shutdown.signal, server, storeDir: options.storeDir, hostStorageRoot: options.hostStorageRoot,
       ...(options.reportsDir === undefined ? {} : { reportsDir: options.reportsDir }),
       consumers: { bind: late.bind },
+      secrets,
+      bindMobileRemoteStarter: starter => { startMobileRemote = starter; },
       connect: options.connect, usage: options.usage, productToolsets, permissions: permissionsStore(permissions), toolDecisions, sdkHelperHost: options.sdkHosting?.helperHost,
       ...(widgets ? { widgets } : {}),
       snapshotSources: options.snapshotSources ?? [],
@@ -740,8 +744,9 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       return { google, drive, microsoft, onedrive, outlook };
     });
     const status = () => runningHostState(started);
-    const bridge = createRemoteBridge({ ...domains.handlers, status }, status, shutdown.signal);
+    const bridge = createRemoteBridge({ ...guardRemoteHandlers(domains.handlers), status }, status, shutdown.signal);
     remote = bridge;
+    await startMobileRemote?.(bridge.host);
     let previous = status();
     const unobserve = started.subscribe(() => {
       const state = status();

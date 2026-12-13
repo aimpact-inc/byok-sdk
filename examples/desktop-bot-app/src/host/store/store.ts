@@ -32,6 +32,7 @@ import { convertStoreRows, migrateHostStore, MIGRATABLE_SCHEMA, TOPIC_DECISIONS_
 
 import { INBOUND_MCP_CALL_METHODS, INBOUND_MCP_CALL_OUTCOMES, INBOUND_MCP_TRANSPORTS,
   type InboundMcpCallLogEntry, type InboundMcpKeyView, type McpCallLogParams } from '../connect/types.ts';
+import { assertPhoneCommitAuthorized } from '../connect/commit-fence.ts';
 
 type OAuthProvider = 'google' | 'microsoft';
 interface ArtifactReceipts {
@@ -42,6 +43,15 @@ interface ArtifactReceipts {
 export interface StoredInboundMcpKey extends InboundMcpKeyView {
   readonly salt: string;
   readonly digest: string;
+}
+
+export interface StoredRemotePhone {
+  readonly phoneId: string;
+  readonly signPubHex: string;
+  readonly label: string;
+  readonly trustMode: 'qr-pinned';
+  readonly pairedAt: number;
+  readonly lastSeenAt: number | null;
 }
 
 /** A report whose newest rev is not yet saved to an auto-save connector. */
@@ -99,7 +109,7 @@ CREATE INDEX entries_thread ON entries (thread_id, seq);
 CREATE TABLE turns (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT, root TEXT NOT NULL, seq INTEGER NOT NULL, projection TEXT NOT NULL,
   concluded INTEGER NOT NULL DEFAULT 0, retained INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE INDEX turns_bot ON turns (bot_id, seq);
-INSERT INTO meta (key, value) VALUES ('schema', ${SCHEMA_VERSION}), ('team_revision', 0), ('widget_seq', 0), ('report_seq', 0), ('page_seq', 0), ('inbound_mcp_enabled', 0), ('conflict_check_at', 0);
+INSERT INTO meta (key, value) VALUES ('schema', ${SCHEMA_VERSION}), ('team_revision', 0), ('widget_seq', 0), ('report_seq', 0), ('page_seq', 0), ('inbound_mcp_enabled', 0), ('mobile_remote_enabled', 0), ('conflict_check_at', 0);
 CREATE TABLE widgets (id INTEGER PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL,
   anchor INTEGER NOT NULL CHECK (anchor >= 0), component TEXT NOT NULL, record TEXT NOT NULL, actions TEXT NOT NULL, request TEXT) STRICT;
 CREATE INDEX widgets_bot ON widgets (bot_id, id);
@@ -224,6 +234,14 @@ CREATE TABLE standing_rules (
 ) STRICT;
 CREATE UNIQUE INDEX standing_rules_bot_action ON standing_rules (bot_id, action) WHERE bot_id IS NOT NULL;
 CREATE UNIQUE INDEX standing_rules_all_action ON standing_rules (action) WHERE bot_id IS NULL;
+CREATE TABLE remote_phones (
+  phone_id TEXT PRIMARY KEY,
+  sign_pub_hex TEXT NOT NULL,
+  label TEXT NOT NULL,
+  trust_mode TEXT NOT NULL CHECK (trust_mode IN ('qr-pinned')),
+  paired_at INTEGER NOT NULL,
+  last_seen_at INTEGER
+) STRICT;
 `;
 
 /** The newest screenshots a Bot keeps; an older one is deleted when a newer one is written, so the store stays bounded. */
@@ -620,6 +638,23 @@ export class HostStore {
       if (version === 'empty') {
         store.transaction(() => db.exec(SCHEMA));
         db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      } else {
+        const hasRemotePhones = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'remote_phones'`).get();
+        if (hasRemotePhones === undefined) {
+          store.transaction(() => {
+            db.exec(`
+              CREATE TABLE IF NOT EXISTS remote_phones (
+                phone_id TEXT PRIMARY KEY,
+                sign_pub_hex TEXT NOT NULL,
+                label TEXT NOT NULL,
+                trust_mode TEXT NOT NULL CHECK (trust_mode IN ('qr-pinned')),
+                paired_at INTEGER NOT NULL,
+                last_seen_at INTEGER
+              ) STRICT;
+              INSERT OR IGNORE INTO meta (key, value) VALUES ('mobile_remote_enabled', 0);
+            `);
+          });
+        }
       }
       return store;
     } catch (error) {
@@ -649,6 +684,60 @@ export class HostStore {
 
   setInboundMcpEnabled(enabled: boolean): void {
     this.db.prepare("UPDATE meta SET value = ? WHERE key = 'inbound_mcp_enabled'").run(Number(enabled));
+  }
+
+  mobileRemoteEnabled(): boolean {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'mobile_remote_enabled'").get();
+    return row?.value === 1;
+  }
+
+  setMobileRemoteEnabled(enabled: boolean): void {
+    this.db.prepare("INSERT INTO meta (key, value) VALUES ('mobile_remote_enabled', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+      .run(Number(enabled));
+  }
+
+  remotePhones(): StoredRemotePhone[] {
+    return this.db.prepare(`SELECT phone_id AS phoneId, sign_pub_hex AS signPubHex, label, trust_mode AS trustMode,
+      paired_at AS pairedAt, last_seen_at AS lastSeenAt FROM remote_phones ORDER BY paired_at DESC, phone_id`)
+      .all() as unknown as StoredRemotePhone[];
+  }
+
+  remotePhone(phoneId: string): StoredRemotePhone | undefined {
+    return this.db.prepare(`SELECT phone_id AS phoneId, sign_pub_hex AS signPubHex, label, trust_mode AS trustMode,
+      paired_at AS pairedAt, last_seen_at AS lastSeenAt FROM remote_phones WHERE phone_id = ?`)
+      .get(phoneId) as unknown as StoredRemotePhone | undefined;
+  }
+
+  registerRemotePhone(phone: Omit<StoredRemotePhone, 'lastSeenAt'>): StoredRemotePhone {
+    return this.transaction(() => {
+      this.db.prepare(`INSERT INTO remote_phones (phone_id, sign_pub_hex, label, trust_mode, paired_at, last_seen_at)
+        VALUES (?, ?, ?, ?, ?, NULL)
+        ON CONFLICT (phone_id) DO UPDATE SET sign_pub_hex = excluded.sign_pub_hex, label = excluded.label,
+          trust_mode = excluded.trust_mode, paired_at = excluded.paired_at`)
+        .run(phone.phoneId, phone.signPubHex, phone.label, phone.trustMode, phone.pairedAt);
+      return this.remotePhone(phone.phoneId)!;
+    });
+  }
+
+  touchRemotePhoneSeen(phoneId: string, seenAt = this.now()): void {
+    this.db.prepare(`UPDATE remote_phones SET last_seen_at = max(coalesce(last_seen_at, 0), ?) WHERE phone_id = ?`)
+      .run(seenAt, phoneId);
+  }
+
+  deleteRemotePhone(phoneId: string): boolean {
+    return this.db.prepare(`DELETE FROM remote_phones WHERE phone_id = ?`).run(phoneId).changes !== 0;
+  }
+
+  pruneRevokedRemotePhones(phoneIds: readonly string[]): number {
+    if (phoneIds.length === 0) return 0;
+    return this.transaction(() => {
+      const del = this.db.prepare(`DELETE FROM remote_phones WHERE phone_id = ?`);
+      let removed = 0;
+      for (const phoneId of phoneIds) {
+        removed += Number(del.run(phoneId).changes);
+      }
+      return removed;
+    });
   }
 
   addInboundMcpKey(key: StoredInboundMcpKey): void {
@@ -839,6 +928,7 @@ export class HostStore {
    */
   recordInput(actionId: string, botId: string, threadId: string, text: string): InputEntry {
     return this.transaction(() => {
+      assertPhoneCommitAuthorized();
       const prior = this.entryByActionId(actionId);
       if (prior) {
         if (prior.kind !== 'input' || prior.bot_id !== botId || prior.thread_id !== threadId || prior.text !== text) {
@@ -915,6 +1005,7 @@ export class HostStore {
   /** Advances one thread's context epoch. A retry with the same action id writes nothing. */
   recordClear(actionId: string, botId: string, threadId: string): void {
     this.transaction(() => {
+      assertPhoneCommitAuthorized();
       const prior = this.db.prepare(`SELECT kind, bot_id, thread_id FROM entries WHERE action_id = ?`).get(actionId) as { kind: string; bot_id: string; thread_id: string } | undefined;
       if (prior) {
         if (prior.kind !== 'clear' || prior.bot_id !== botId || prior.thread_id !== threadId) throw new StoreConflictError(`Action ${actionId} was committed with other arguments`);
@@ -1986,6 +2077,7 @@ export class HostStore {
    */
   addStandingRule(input: { readonly botId: string | null; readonly action: string }): StandingRule {
     return this.transaction(() => {
+      assertPhoneCommitAuthorized();
       if (input.botId !== null) this.requireBot(input.botId);
       const existing = (input.botId === null
         ? this.db.prepare(`SELECT id, bot_id, action, created_at FROM standing_rules WHERE bot_id IS NULL AND action = ?`).get(input.action)

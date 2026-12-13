@@ -5,11 +5,13 @@ import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostContext, HostDomain } from '../domains.ts';
 import { parseHostExternalUrl } from '../external-url.ts';
 import { InboundMcpService, inboundKeyId } from './inbound-mcp.ts';
+import { MobileRemoteService, type MobileRemoteOptions } from './mobile-remote.ts';
 import { INBOUND_MCP_STDIO, type ConnectChange, type InboundMcpProvider, type ProductAccountAdapter, type ProductAccountView } from './types.ts';
 
 export interface ConnectOptions {
   readonly productAccount?: ProductAccountAdapter;
   readonly inboundMcp?: InboundMcpProvider;
+  readonly mobileRemote?: MobileRemoteOptions;
 }
 
 const timestamp = z.string().refine(value => {
@@ -32,6 +34,7 @@ const createKeyParams = z.strictObject({
   scopes: z.array(z.string()).min(1),
 });
 const keyId = z.string().regex(inboundKeyId);
+const phoneId = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const logParams = z.strictObject({
   limit: z.number().int().min(1).max(100).optional(), beforeId: z.number().int().positive().optional(), keyId: keyId.optional(),
 });
@@ -51,6 +54,18 @@ export async function createConnectDomain(context: HostContext): Promise<HostDom
     command: { command: helper?.executable ?? process.execPath, args: [...(helper?.entry ? [helper.entry] : []), INBOUND_MCP_STDIO] },
     changed: context.changed, shutdownSignal: context.shutdownSignal,
   });
+  const mobile = new MobileRemoteService({
+    productId: context.daemonConfig.productId,
+    productName: context.daemonConfig.productName,
+    releaseVersion: context.daemonConfig.localAgentRelease?.version ?? '0.0.0',
+    hostStorageRoot: context.hostStorageRoot,
+    store: context.store,
+    secrets: context.secrets,
+    changed: context.changed,
+    ...(context.shutdownSignal === undefined ? {} : { shutdownSignal: context.shutdownSignal }),
+    ...(context.connect?.mobileRemote === undefined ? {} : { options: context.connect.mobileRemote }),
+  });
+  context.bindMobileRemoteStarter?.(bridge => mobile.start(bridge));
   const requireMcp = () => {
     if (!mcp) throw new BridgeError('invalid_params', 'Inbound MCP is not enabled in this build');
     return mcp;
@@ -97,7 +112,7 @@ export async function createConnectDomain(context: HostContext): Promise<HostDom
   try {
     unsubscribe = adapter?.subscribe(context.changed);
   } catch {
-    await mcp?.close();
+    await Promise.allSettled([mcp?.close(), mobile.close()]);
     throw new Error('Could not observe product account status');
   }
   return {
@@ -137,10 +152,15 @@ export async function createConnectDomain(context: HostContext): Promise<HostDom
         requireMcp();
         return context.store.inboundMcpCalls(params(logParams.optional(), raw ?? undefined) ?? {});
       },
+      'connect.mobileView': () => mobile.view(),
+      'connect.mobileSetEnabled': raw => mobile.setEnabled(params(z.strictObject({ enabled: z.boolean() }), raw).enabled),
+      'connect.mobileStartPairing': raw => mobile.startPairing(params(z.strictObject({ hostUrl: z.string() }), raw).hostUrl),
+      'connect.mobileCancelPairing': () => mobile.cancelPairing(),
+      'connect.mobileRevokePhone': raw => mobile.revokePhone(params(z.strictObject({ phoneId }), raw).phoneId),
     },
     close: async () => {
       try { unsubscribe?.(); }
-      finally { await mcp?.close(); }
+      finally { await Promise.allSettled([mcp?.close(), mobile.close()]); }
     },
   };
 }

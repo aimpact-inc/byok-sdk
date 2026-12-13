@@ -92,6 +92,33 @@ export interface InboundMcpView {
   readonly recentCallsCount: number;
 }
 
+export interface MobileRemoteActivePairingView {
+  readonly pairingId: string;
+  readonly hostUrl: string;
+  readonly qrPayload: string;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+}
+
+export interface MobileRemotePairedPhoneView {
+  readonly phoneId: string;
+  readonly label: string;
+  readonly pairedAt: number;
+  readonly lastSeenAt: number | null;
+  readonly connected: boolean;
+}
+
+export interface MobileRemoteView {
+  readonly enabled: boolean;
+  readonly listening: boolean;
+  readonly port: number | null;
+  readonly localUrl: string | null;
+  readonly hostKeyId: string | null;
+  readonly activePairing: MobileRemoteActivePairingView | null;
+  readonly phones: readonly MobileRemotePairedPhoneView[];
+  readonly damaged?: string;
+}
+
 export interface ConnectView {
   readonly account: ProductAccountView | null;
   readonly inboundMcp: InboundMcpView | null;
@@ -101,4 +128,4 @@ export type McpTestResult =
   | { readonly ok: true; readonly endpointUrl: string; readonly protocolVersion: string; readonly toolCount: number; readonly latencyMs: number }
   | { readonly ok: false; readonly code: 'mcp_unavailable'; readonly message: string; readonly latencyMs: number };
 export type ConnectChange<T> = T | { readonly ok: false; readonly code: 'auth_in_progress' | 'invalid_account_state' | 'account_unavailable'
-  | 'mcp_unavailable' | 'mcp_key_not_found'; readonly message: string };
+  | 'mcp_unavailable' | 'mcp_key_not_found' | 'mobile_unavailable' | 'mobile_disabled' | 'mobile_phone_not_found' | 'mobile_revocation_damaged'; readonly message: string };

@@ -5,12 +5,15 @@
  * store layout resolution and file manipulation solely in the Host (#1499 D4,
  * #1917, #2459).
  */
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import { clearDeviceEnrollment, DeviceEnrollmentClearError, type DeviceCredentialBackend } from '@byok-sdk/client';
-import { ByokKeysError, inspectProviderProfileStore, SqliteProviderProfileStore } from '@byok-sdk/keys';
+import { ByokKeysError, inspectProviderProfileStore, SqliteProviderProfileStore, type SecretStore } from '@byok-sdk/keys';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND, type RestoreReceipt, type SnapshotReceipt, type SnapshotStatusReceipt, type StartFreshReceipt } from '../recovery/protocol.ts';
+import { remoteHostSecretName } from './connect/mobile-custody.ts';
 import type { ProductAccountAdapter } from './connect/types.ts';
 import { keysDbPath } from './keys/launcher.ts';
-import { ciMacosKeychainPath } from './keys/secret-store.ts';
+import { ciMacosKeychainPath, platformSecretStore } from './keys/secret-store.ts';
 import {
   asideSets,
   completeSnapshot,
@@ -24,6 +27,16 @@ import {
   type StoreLayout,
 } from '../recovery/stores.ts';
 
+async function pathExists(file: string): Promise<boolean> {
+  try {
+    await lstat(file);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 export interface StartFreshOptions {
   readonly layout: StoreLayout;
   readonly productId: string;
@@ -32,6 +45,8 @@ export interface StartFreshOptions {
   readonly nativeAssetRoot?: string;
   /** Tests inject the device credential backend, as the daemon takes one. */
   readonly deviceCredentials?: DeviceCredentialBackend;
+  /** Tests inject an in-memory secret store for Host remote-control static keys. */
+  readonly remoteSecrets?: Pick<SecretStore<string>, 'delete'>;
   /** CI-only macOS keychain override (defaults to `BYOK_CI_MACOS_KEYCHAIN_PATH` when `CI=true` on macOS). */
   readonly macosKeychainPath?: string;
   /** The user chose Start fresh after a store_not_bound refusal. */
@@ -88,18 +103,26 @@ async function assertKeysConfigurationIdle(hostStorageRoot: string): Promise<voi
 
 /**
  * Moves the SDK store, the Host stores with their snapshots, and the Agent homes
- * aside, then clears the device enrollment of the moved SDK store, so the next
- * Host pairs a new device. The moves come first because they can be undone and
- * the clear cannot: a failed move, or a clear the SDK refuses, moves everything
- * back. The SDK binds an enrollment to the content of `device.json`, not to the
- * directory, so the moved store clears as the original would. After a
- * store_not_bound refusal, Start fresh can also discard another store's OS entry.
+ * aside, then clears the device enrollment of the moved SDK store and deletes
+ * the Host's remote-control static keys from `platformSecretStore`, so the next
+ * Host pairs a new device and invalidates all prior phone pairings in one step.
+ * The moves come first because they can be undone and the clears cannot: a
+ * failed move, or a clear the SDK/keychain refuses, moves everything back.
  */
 export async function startFresh(options: StartFreshOptions): Promise<readonly Move[]> {
   const macosKeychainPath = options.deviceCredentials === undefined
     ? (options.macosKeychainPath ?? ciMacosKeychainPath())
     : undefined;
-  const done = await moveAll(startFreshMoves(options.layout, options.stamp));
+  const hostDir = path.join(options.layout.hostStorageRoot, 'host');
+  const remoteDir = path.join(options.layout.hostStorageRoot, 'remote');
+  const hadRemoteBeforeMove = options.remoteSecrets !== undefined
+    || await pathExists(remoteDir)
+    || await pathExists(path.join(hostDir, 'remote-port'))
+    || await pathExists(path.join(hostDir, 'remote-key-id'));
+  const done = await moveAll([
+    ...startFreshMoves(options.layout, options.stamp),
+    { from: remoteDir, to: `${remoteDir}.aside-${options.stamp}` },
+  ]);
   const store = done.find(move => move.from === options.layout.storeDir);
   try {
     if (options.productAccount) {
@@ -119,6 +142,13 @@ export async function startFresh(options: StartFreshOptions): Promise<readonly M
           ...(options.replaceOtherStore ? { replaceOtherStore: true } : {}),
         },
       );
+    }
+    if (hadRemoteBeforeMove) {
+      const remoteSecrets = options.remoteSecrets ?? platformSecretStore<string>({
+        ...(options.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: options.nativeAssetRoot }),
+        ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
+      });
+      await remoteSecrets.delete(remoteHostSecretName(options.productId));
     }
   } catch (error) {
     await moveBack(done, error);
