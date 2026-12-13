@@ -193,6 +193,32 @@ isolates the width change. Keep the dependency pinned for the rehearsal and avoi
 actual lock and permissions menu in signed builds. This rehearsal did
 not test native keychain isolation, real accounts, historical data migration or release signing.
 
+### Published packages and tag
+
+On 2026-12-13 at 18:21 Taipei time, npm reported `latest=0.53.0` for all ten
+[release packages](../../scripts/release/registry-expectations.json). Download each
+`dist.tarball` and check SHA-512 against `dist.integrity`. All ten matched. Nine archives
+matched the local packs byte for byte. The published client added only two macOS binaries,
+a Windows binary and their manifest under `dist/native/agent-memory-fs/`. This checks
+registry bytes and the local rehearsal. It does not compare them with the CI archive.
+
+In a fresh copy of the staged desktop, replace the SDK file references with exact 0.53.0
+pins and remove all SDK overrides. Run `bun install --ignore-scripts` then
+`bun ci --ignore-scripts`. The lock matched all nine installed SDK package digests.
+Both typechecks and 66/66 product tests passed. Linux CJS and SEA both passed the finance
+and Excel checks above, with the same partial license inventory. The two brand findings
+remain open for the shipping product.
+
+Run `npm run update:byok -- --version 0.53.0` in the unported 0.52.0 control.
+The [updater](https://github.com/Ancienttwo/aiphabee/blob/022fb50cce29c0dd191c8172739411bd5e690cee/scripts/update-byok-sdk.mjs#L44-L56)
+first stopped because the new Git tag was absent. At 18:26 the
+[release](https://github.com/aimpact-inc/byok-sdk/releases/tag/v0.53.0) appeared and
+`v0.53.0^{commit}` resolved to `9112149e82a60f954e62b108e9002070e8d226b8`. Running the
+same command then reported exactly the 26 distinct migration IDs returned by the published
+CLI, with no extras. Both stops preserved the SHA-256 digests of the desktop manifest,
+lock, `UPSTREAM.json` and installed client manifest. No migrations were acknowledged and
+the downstream checkout stayed on 0.52.0.
+
 ### Extension package boundary
 
 In a network-disabled Ubuntu 24.04 container, mount only the ten locally packed SDK archives,

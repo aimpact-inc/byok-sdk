@@ -116,7 +116,7 @@ AiphaBee 金融研究提供真实下游场景。客户续约只做可控的非�
 
 1. **参考产品。** 通过已有的 [Host 扩展入口](../examples/desktop-bot-app/extensions/host.ts)组合行情声明及 stdio 入口。保留默认选中、主动关闭、16 个名额已满时保留原选择、逐工具授权与同任务图表证据。重启不覆盖用户选择。
 2. **无金融产品。** 同一 Host 基础实现只换产品配置和扩展。验证没有行情注册、命令、面板行或专属打包依赖。用该构建完成基础任务、取消、审批与恢复。已有工作仍要求行情时明确提示，既有结果仍可查看。另跑 [basic](../examples/basic/README.md) 作对照。
-3. **下游产品。** 基于[含 NSH Design 的隔离演练](researches/2026-12-13-3165-aiphabee-cutover.md#nsh-design-rehearsal)复验 [AiphaBee 的金融和 Excel 工具](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/aiphabee/index.ts)。保留金融必选且指定读取可免询问、Excel 必选且读取仍需询问的差异。核对账号、计量、远程连接、打包和升级时还需手改的文件。
+3. **下游产品。** 基于[0.53.0 正式包隔离演练](researches/2026-12-13-3165-aiphabee-cutover.md#published-packages-and-tag)复验 [AiphaBee 的金融和 Excel 工具](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/aiphabee/index.ts)。保留金融必选且指定读取可免询问、Excel 必选且读取仍需询问的差异。核对账号、计量、远程连接、打包和升级时还需手改的文件。
 4. **按证据提取。** [三方基线](sdk-refactor-13-weeks.zh-CN.md#三方基线)显示两份工具策略的差异来自上游演进。先检验下游能否直接采用新版本。分别比较可选全集和初始选中集合。只有两端能删除对应副本且维护成本下降时才提取公共实现。否则保留行为测试，回退到各自固定的版本。
 
 ### 中期 · 交付可独立使用的扩展开发套件
