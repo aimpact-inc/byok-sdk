@@ -754,27 +754,31 @@ export class HostStore {
   }
 
   /**
-   * Seed each product default once. On withdrawal, detach its selections before K8 freezes any new
-   * offers. A 0 marker remembers the withdrawal so a later user tool with that id is left alone and
-   * restoring the extension does not silently re-enable it. Unknown ids keep their ordinary refusal.
+   * Track selectable products before K8 freezes new offers. Existing markers 1 (no reseed) and 0
+   * (withdrawn) keep their meaning. An opt-in can become a default once while still installed.
+   * Withdrawal detaches selections once, leaving later custom tools and frozen work untouched.
    */
   syncDefaultToolsets(defaults: readonly string[], selectable: readonly string[]): void {
     this.transaction(() => {
       const prefix = 'default_toolset:';
+      const optIn = 2;
       const markers = this.db.prepare('SELECT key, value FROM meta WHERE key GLOB ?').all(prefix + '*') as { key: string; value: number }[];
-      const seeded = new Map(markers.map(({ key, value }) => [key.slice(prefix.length), value]));
-      const added = defaults.filter(id => !seeded.has(id));
+      const known = new Map(markers.map(({ key, value }) => [key.slice(prefix.length), value]));
+      const added = new Set(defaults.filter(id => !known.has(id) || known.get(id) === optIn));
       const removed = new Set<string>();
       const available = new Set(selectable);
       const mark = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
       for (const id of added) mark.run(prefix + id, 1);
-      for (const [id, active] of seeded) {
-        const enabled = available.has(id) ? 1 : 0;
-        if (enabled === active) continue;
-        mark.run(prefix + id, enabled);
+      for (const id of available) {
+        if (!known.has(id) && !added.has(id)) mark.run(prefix + id, optIn);
+      }
+      for (const [id, state] of known) {
+        const enabled = available.has(id);
+        if (enabled === (state !== 0)) continue;
+        mark.run(prefix + id, enabled ? 1 : 0);
         if (!enabled) removed.add(id);
       }
-      if (!added.length && !removed.size) return;
+      if (!added.size && !removed.size) return;
       const bots = this.db.prepare('SELECT * FROM bots WHERE archived = 0').all() as BotRecord[];
       const update = this.db.prepare('UPDATE bots SET toolsets = ? WHERE id = ?');
       let changed = false;

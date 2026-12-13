@@ -1,8 +1,11 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, expectTypeOf, test, vi } from 'vitest';
 import { marketWidgetPointer } from '@byok-sdk/market-data';
 import type { DaemonTaskMcpObservations } from '@byok-sdk/client';
 import type { ByokServer } from '@byok-sdk/server';
 import { marketFetch, recordedDates } from '../../../../../packages/market-data/tests/fixtures/market-fetch.ts';
+import { declareReadToolset, inspectOperation } from '../../../extensions/preview.ts';
+import starter, { renewals } from '../../../extensions/starter.ts';
+import type { DesktopHostExtensions } from '../launch.ts';
 import { productToolsetPolicy } from '../permissions/product-toolsets.ts';
 import { HostStore, USER_BOT_TOOLSETS_MAX } from '../store/store.ts';
 import { WidgetService } from '../widgets/service.ts';
@@ -109,6 +112,29 @@ test('resolves selectable and all-Bot product reads together and rejects ambiguo
   expect(() => productToolsetPolicy([excel], ['sheets'])).toThrow(/reserved or duplicate/);
 });
 
+test('composes the opt-in starter and Market data independently through the existing Host policy', () => {
+  expectTypeOf(starter).toMatchTypeOf<DesktopHostExtensions>();
+  const host = { executable: 'byok-host' };
+  const { productToolsets } = starter.createExtensions({ helperHost: host });
+  const market = marketDataToolset(host.executable, []);
+  const policy = productToolsetPolicy([market, ...productToolsets], []);
+  expect(policy.defaults).toEqual([market.id]);
+  expect(policy.requiredIds).toEqual([]);
+  expect(policy.mcpToolRules.at(-1)).toEqual({
+    server: renewals.extensionId, tool: renewals.id, access: 'read', decision: 'ask',
+  });
+  const names = policy.mcpToolRules.filter(rule => rule.server === market.id).map(rule => rule.tool);
+  const reads = declareReadToolset({ id: market.id, mcpToolset: names });
+  expect(reads.mcpToolset).toHaveLength(9);
+  for (const { extensionId, id, location, protocol, custody, effect } of reads.mcpToolset) {
+    const facts = { extensionId, id, location, protocol, custody, effect,
+      source: 'product', enabled: true, available: true, environment: ['runtime'], grants: { bot: true } } as const;
+    expect(inspectOperation(renewals, facts).entries.bot).toEqual({ visible: false, ready: false });
+  }
+  expect(productToolsetPolicy(productToolsets, []).defaults).toEqual([]);
+  expect(starter.runArgvRole({ args: ['byok-desktop-market-data-mcp'] })).toBeUndefined();
+});
+
 test('attaches Market data as a selectable direct read and keeps an existing Bot’s opt-out', () => {
   const policy = productToolsetPolicy([marketDataToolset('byok-host', [])], []);
   expect(policy.requiredIds).toEqual([]);
@@ -130,19 +156,26 @@ test('attaches Market data as a selectable direct read and keeps an existing Bot
   }
 });
 
-test('detaches only previously seeded defaults on withdrawal and never silently restores them', () => {
+test.each(['default', 'opt-in'])('detaches the selected %s product on withdrawal and never silently restores it', kind => {
   const store = HostStore.open(':memory:');
   const ids = [MARKET_DATA_TOOLSET_ID];
   try {
     store.saveBot({ ...bot, toolsets: ['custom', 'missing'] }, () => {});
-    store.syncDefaultToolsets(ids, ids);
+    if (kind === 'opt-in') {
+      const original = store.roster();
+      store.syncDefaultToolsets([], ids);
+      expect(store.roster()).toEqual(original);
+      store.saveBot({ ...bot, toolsets: ['custom', 'missing', ...ids] }, () => {});
+    } else {
+      store.syncDefaultToolsets(ids, ids);
+    }
     const before = store.roster();
     store.syncDefaultToolsets([], ids);
     expect(store.roster()).toEqual(before);
     store.syncDefaultToolsets([], []);
     expect(store.bots()[0]?.toolsets).toEqual(['custom', 'missing']);
     const withdrawn = store.roster();
-    expect(withdrawn.revision).toBeGreaterThan(before.revision);
+    expect(withdrawn.revision).toBe(before.revision + 1);
     store.syncDefaultToolsets([], []);
     store.syncDefaultToolsets(ids, ids);
     expect(store.roster()).toEqual(withdrawn);

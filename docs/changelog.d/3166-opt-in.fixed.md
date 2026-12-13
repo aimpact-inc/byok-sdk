@@ -1,0 +1,1 @@
+- **Fixed (desktop example, #3166).** Withdrawing a previously observed opt-in product toolset clears active selections before new work starts. Reinstalling it preserves opt-outs and frozen tasks keep their original requirements.
