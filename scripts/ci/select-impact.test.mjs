@@ -199,6 +199,9 @@ test('packages/AGENTS.md and packages/CLAUDE.md are docs-only like the root agen
   assert.deepEqual(selectImpact(['packages/AGENTS.md', 'packages/CLAUDE.md']), {
     dirs: [], files: ['packages/AGENTS.md', 'packages/CLAUDE.md'], families: [], reason: 'docs-only',
   });
+  assert.deepEqual(selectImpact(['GEMINI.md']), {
+    dirs: [], files: ['GEMINI.md'], families: [], reason: 'docs-only',
+  });
 });
 
 test('#1322: the reviewed ArchContext model, policy, projection config and archimap select no workspace', () => {

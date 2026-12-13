@@ -1,3 +1,11 @@
+---
+schemaVersion: archcontext.adr/v1
+title: One Microsoft account for OneDrive and Outlook
+decidedAt: 2026-12-11
+appliesTo:
+  - capability.desktop.desktop-bot-app
+---
+
 # ADR-0078 One Microsoft account for OneDrive and Outlook
 
 [Issue #3062](https://github.com/aimpact-inc/byok-sdk/issues/3062) · Owner decision 2026-12-11
