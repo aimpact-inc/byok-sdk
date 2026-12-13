@@ -3057,6 +3057,40 @@
       "codegen": []
     }
   },
+  "@byok-sdk/protocol/extension-preview": {
+    "kind": "exports",
+    "policy": {
+      "portableQuickJS": true,
+      "purpose": "Host-neutral capability declaration and dry-run preview; schema-free",
+      "budgetBytes": 4499,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/protocol/dist/extension-preview.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/protocol/dist/extension-preview.d.ts"
+      ],
+      "bareImports": [],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/protocol/package.json": {
     "kind": "exports",
     "policy": {

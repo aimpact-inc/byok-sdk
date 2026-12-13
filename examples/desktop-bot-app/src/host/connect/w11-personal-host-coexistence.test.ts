@@ -10,7 +10,7 @@ import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { freezeRuntimeAdapterDescriptor, type RuntimeOperationStartInput } from '@byok-sdk/client';
 import * as runtimeAdapters from '@byok-sdk/client/adapters';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import { inspectOperation, type HostEvidence } from '../../../extensions/preview.ts';
+import { inspectOperation, type HostEvidence } from '@byok-sdk/protocol/extension-preview';
 import starterExtension, { renewals as starterRenewalsTrait } from '../../../extensions/starter.ts';
 import { connectTestMcp } from '../../test/mcp-gateway.test-support.ts';
 import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';

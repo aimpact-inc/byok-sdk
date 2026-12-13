@@ -7,8 +7,8 @@ import type {
   InboundMcpCallLogEntry,
   InboundMcpKeyView,
   InboundMcpView,
+  McpTestResult,
 } from "../../../../src/bridge/domains/connect.ts";
-import type { McpTestResult } from "../../../../src/host/connect/types.ts";
 import {
   Badge,
   Button,

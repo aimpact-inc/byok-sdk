@@ -7,7 +7,14 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { bundledSdkHelperHost, resolveSdkHosting, runSdkReservedHelperCommand, sdkPackagingAssetLayout, type SdkHostingOptions } from '@byok-sdk/client';
+import {
+  bundledSdkHelperHost, resolveSdkHosting, runSdkReservedHelperCommand, sdkPackagingAssetLayout,
+  type DesktopHostExtensions as SdkDesktopHostExtensions,
+  type HostArgvRoleContext,
+  type HostCompositionExtensions as SdkHostCompositionExtensions,
+  type HostExtensionContext,
+  type SdkHostingOptions,
+} from '@byok-sdk/client';
 import { resolveHostLayout } from '@byok-sdk/client/host-layout';
 import brand from '../../brand.config.ts';
 import manifest from '../../package.json' with { type: 'json' };
@@ -164,31 +171,14 @@ function watchesOf(executable: string | undefined, entry: string | undefined): P
 }
 
 /** Host composition options a fork may supply through `extensions/host.ts`. */
-export type HostCompositionExtensions = Pick<
+export type HostCompositionExtensions = SdkHostCompositionExtensions & Pick<
   HostCompositionOptions,
-  'connect' | 'usage' | 'productToolsets' | 'snapshotSources' | 'reportExtensions' | 'mcpToolRules'
+  'connect' | 'usage' | 'reportExtensions'
 >;
 
-export interface HostExtensionContext {
-  readonly productId: string;
-  readonly productName: string;
-  readonly releaseVersion: string;
-  readonly layout: ReturnType<typeof resolveHostLayout>;
-  readonly helperHost: ReturnType<typeof bundledSdkHelperHost>;
-  readonly assetRoot: string;
-  readonly nativeAssetRoot: string | undefined;
-}
+export type { HostArgvRoleContext, HostExtensionContext };
 
-export interface HostArgvRoleContext extends HostExtensionContext {
-  readonly args: readonly string[];
-}
-
-export interface DesktopHostExtensions extends HostCompositionExtensions {
-  /** Handles custom re-entered argv commands after built-in Host roles; return an exit code to claim the command, or `undefined` to decline. */
-  readonly runArgvRole?: (context: HostArgvRoleContext) => number | undefined | Promise<number | undefined>;
-  /** Builds Host composition extensions from the resolved runtime context; mutually exclusive with static composition fields. */
-  readonly createExtensions?: (context: HostExtensionContext) => HostCompositionExtensions | Promise<HostCompositionExtensions>;
-}
+export type DesktopHostExtensions = SdkDesktopHostExtensions<HostCompositionExtensions>;
 
 const COMPOSITION_EXTENSION_KEYS = ['connect', 'usage', 'productToolsets', 'snapshotSources', 'reportExtensions', 'mcpToolRules'] as const;
 

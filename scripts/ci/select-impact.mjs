@@ -104,6 +104,7 @@ export const workspaceGraph = {
       "@byok-sdk/cloud-dataplane",
       "@byok-sdk/core",
       "@byok-sdk/example-host-execution-core",
+      "@byok-sdk/protocol",
       "@byok-sdk/server"
     ]
   },

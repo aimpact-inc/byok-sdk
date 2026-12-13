@@ -1,10 +1,10 @@
 import type { BridgeDomain } from '../domain.ts';
 import type { ConnectChange, ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView,
   McpCallLogParams, McpTestResult, MobileRemoteActivePairingView, MobileRemotePairedPhoneView, MobileRemoteView,
-  ProductAccountView } from '../../host/connect/types.ts';
+  ProductAccountView } from '../../host/connect/view-types.ts';
 
 export type {
-  ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView,
+  ConnectView, InboundMcpCallLogEntry, InboundMcpKeyView, InboundMcpView, McpTestResult,
   MobileRemoteActivePairingView, MobileRemotePairedPhoneView, MobileRemoteView, ProductAccountView,
 };
 
