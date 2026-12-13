@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/client';
 import { appImageRuntimeLayout, verifyAppImagePrefix } from './appimage-runtime.mjs';
+import { injectSeaExecutable, probeSeaStageAccess, stripAuthenticodeSignature } from './bundle-host.mjs';
 import { appImageRuntimeNotice } from './license-gate.mjs';
 import { deriveDeterministicMachoUuid, readMachoLcUuids, rewriteMachoLcUuid, rewriteMachoLcUuidFile } from './macho-uuid.mjs';
 import { auditAppImageRuntime, auditLinuxLinks, buildAppImage, buildDeb, stageLinuxInstall, verifyLinuxMetadata } from './nsh-linux.mjs';
@@ -122,6 +123,152 @@ it('leaves competing output alone before and during a retry', async () => {
     }, () => mkdirSync(to)), error => error === denied);
     assert.equal(attempts, 1);
     assert.ok(existsSync(from) && existsSync(to));
+  }
+});
+
+it('strips Windows Authenticode signatures in memory without mutating the input image', () => {
+  const peOffset = 0x80;
+  const securityOffset = peOffset + 24 + 112 + 4 * 8;
+  const bodyLength = 0x200;
+  const signature = Buffer.from('CERTDATA');
+  const signed = Buffer.alloc(bodyLength + signature.length);
+  signed.writeUInt32LE(peOffset, 0x3c);
+  signed.write('PE\0\0', peOffset, 'latin1');
+  signed.writeUInt16LE(0x20b, peOffset + 24);
+  signed.writeUInt32LE(bodyLength, securityOffset);
+  signed.writeUInt32LE(signature.length, securityOffset + 4);
+  signature.copy(signed, bodyLength);
+
+  const stripped = stripAuthenticodeSignature(signed, 'node.exe');
+  assert.equal(stripped.length, bodyLength);
+  assert.equal(stripped.readUInt32LE(securityOffset), 0);
+  assert.equal(stripped.readUInt32LE(securityOffset + 4), 0);
+  assert.equal(signed.readUInt32LE(securityOffset), bodyLength);
+  assert.equal(stripAuthenticodeSignature(stripped, 'node.exe'), stripped);
+
+  assert.throws(() => stripAuthenticodeSignature(Buffer.from('not-pe'), 'bad.exe'), /not a PE image/);
+  const trailing = Buffer.concat([signed, Buffer.from([1])]);
+  assert.throws(() => stripAuthenticodeSignature(trailing, 'trailing.exe'), /not at the end of the file/);
+});
+
+it('stages Windows SEA injection under a non-.exe path, recovers a truncated retry, and publishes atomically', async () => {
+  const out = scratch();
+  const executable = path.join(out, 'host.exe');
+  const baseImage = Buffer.from('stripped-pe-node-image');
+  const blob = Buffer.from('sea-blob-bytes');
+  const delays = [];
+  const renameDelays = [];
+  let injectAttempts = 0;
+  let probeCalls = 0;
+  let renameAttempts = 0;
+
+  await injectSeaExecutable({
+    platform: 'win32',
+    baseImage,
+    blob,
+    executable,
+    async inject(staged, resourceName, resourceBytes, options) {
+      assert.equal(resourceName, 'NODE_SEA_BLOB');
+      assert.deepEqual(resourceBytes, blob);
+      assert.equal(options.machoSegmentName, undefined);
+      assert.equal(path.extname(staged), '.sea-stage');
+      assert.equal(path.dirname(path.dirname(staged)), out);
+      assert.equal(existsSync(executable), false);
+      assert.deepEqual(readFileSync(staged), baseImage);
+      if (++injectAttempts === 1) {
+        writeFileSync(staged, Buffer.alloc(0));
+        throw new Error("Couldn't write executable");
+      }
+      writeFileSync(staged, Buffer.concat([baseImage, resourceBytes]));
+    },
+    probe(file) {
+      if (++probeCalls === 1) return { writable: false, code: 'EBUSY' };
+      return probeSeaStageAccess(file);
+    },
+    wait: ms => delays.push(ms),
+    move: (platform, from, to) => movePackageDirectory(platform, from, to, (source, destination) => {
+      if (++renameAttempts === 1) throw Object.assign(new Error('rename denied'), { code: 'EPERM' });
+      renameSync(source, destination);
+    }, ms => renameDelays.push(ms)),
+  });
+
+  assert.equal(injectAttempts, 2);
+  assert.deepEqual(delays, [250]);
+  assert.equal(renameAttempts, 2);
+  assert.deepEqual(renameDelays, [100]);
+  assert.deepEqual(readFileSync(executable), Buffer.concat([baseImage, blob]));
+  assert.deepEqual(readdirSync(out), ['host.exe']);
+});
+
+it('surfaces Windows SEA stage probe diagnostics on persistent or non-retryable errors and never retries other errors or platforms', async () => {
+  const baseImage = Buffer.from('node-image');
+  const blob = Buffer.from('blob');
+
+  // Persistent Windows write denial exhausts 5 retries and surfaces the probe errno.
+  const persistentOut = scratch();
+  const persistentDelays = [];
+  let persistentAttempts = 0;
+  await assert.rejects(injectSeaExecutable({
+    platform: 'win32',
+    baseImage,
+    blob,
+    executable: path.join(persistentOut, 'host.exe'),
+    async inject() {
+      persistentAttempts++;
+      throw new Error("Couldn't write executable");
+    },
+    probe: () => ({ writable: false, code: 'EPERM' }),
+    wait: ms => persistentDelays.push(ms),
+  }), error => /Couldn't write executable.*host\.exe.*code=EPERM.*attempts=6/.test(error.message) && error.cause?.message === "Couldn't write executable");
+  assert.equal(persistentAttempts, 6);
+  assert.deepEqual(persistentDelays, [250, 500, 750, 1000, 1250]);
+  assert.deepEqual(readdirSync(persistentOut), []);
+
+  // Non-retryable probe code (e.g. ENOENT after quarantine) fails closed on attempt 1.
+  const missingOut = scratch();
+  const missingDelays = [];
+  let missingAttempts = 0;
+  await assert.rejects(injectSeaExecutable({
+    platform: 'win32',
+    baseImage,
+    blob,
+    executable: path.join(missingOut, 'host.exe'),
+    async inject() {
+      missingAttempts++;
+      throw new Error("Couldn't write executable");
+    },
+    probe: () => ({ writable: false, code: 'ENOENT' }),
+    wait: ms => missingDelays.push(ms),
+  }), /code=ENOENT.*attempts=1/);
+  assert.equal(missingAttempts, 1);
+  assert.deepEqual(missingDelays, []);
+
+  // Other postject errors and non-Windows platforms never retry.
+  for (const [platform, message] of [
+    ['win32', 'Could not find the sentinel'],
+    ['darwin', "Couldn't write executable"],
+    ['linux', "Couldn't write executable"],
+  ]) {
+    const out = scratch();
+    const delays = [];
+    let attempts = 0;
+    await assert.rejects(injectSeaExecutable({
+      platform,
+      baseImage,
+      blob,
+      executable: path.join(out, platform === 'win32' ? 'host.exe' : 'host'),
+      async inject(staged) {
+        attempts++;
+        if (platform !== 'win32') assert.equal(path.basename(staged), 'host');
+        throw new Error(message);
+      },
+      removeMacSignature: () => {},
+      signMacAdhoc: () => {},
+      wait: ms => delays.push(ms),
+    }), new RegExp(message));
+    assert.equal(attempts, 1);
+    assert.deepEqual(delays, []);
+    assert.deepEqual(readdirSync(out), []);
   }
 });
 

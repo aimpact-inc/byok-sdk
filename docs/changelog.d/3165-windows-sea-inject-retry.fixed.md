@@ -1,0 +1,1 @@
+- **Fixed (desktop).** Windows SEA packaging now strips Node's Authenticode signature in memory, stages `postject` injection under a non-`.exe` sibling path with bounded retry and access-probe diagnostics for transient write denials, and publishes `host.exe` with one atomic rename.
