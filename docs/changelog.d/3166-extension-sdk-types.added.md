@@ -1,0 +1,1 @@
+- **Added (client, #3166).** Export `HostExtensionContext`, `HostArgvRoleContext`, `ProductReservedToolsetSpec`, and `SnapshotSource` from `@byok-sdk/client`, and update the desktop example starter to import them instead of declaring inline structural types.

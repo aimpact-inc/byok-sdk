@@ -144,6 +144,12 @@ export type {
   SdkReservedHelperKind,
   ResolvedSdkReservedHelperBin,
 } from './sdk-reserved-helper-host.js';
+export type {
+  HostArgvRoleContext,
+  HostExtensionContext,
+  ProductReservedToolsetSpec,
+  SnapshotSource,
+} from './host-extension.js';
 export {
   RuntimeExecutionFailure,
   RuntimeStartupDisposalFailure,

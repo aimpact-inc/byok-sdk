@@ -1,7 +1,7 @@
 import { addAbortListener } from 'node:events';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/client/validators/cf-worker';
 import { withOversizeToolResult } from '../../mcp-server/call-frame.js';
-import { serveMcpOverStdio, type McpServerOptions, type McpServerToolCall } from '../../mcp-server/index.js';
+import { serveMcpOverStdio, type McpServerToolCall } from '../../mcp-server/index.js';
 import { McpAuthorityError } from '../client.js';
 import { McpQualifiedToolNameCollisionError } from '../projection.js';
 import { McpCallOutcomeUnknownError, McpServerDriftError, McpServerPool } from '../server-pool.js';
@@ -13,7 +13,9 @@ import { searchMcpHubCatalog } from './search.js';
 export { readMcpHubCatalog, type McpHubCatalog, type McpHubCatalogBinding } from './catalog.js';
 export { HUB_CALL_TOOL, HUB_SEARCH_TOOL, MCP_HUB_SERVER_NAME, MCP_HUB_TOOLS, parseHubCall, type McpHubCall } from './protocol.js';
 
-interface McpHubOptions extends Pick<McpServerOptions, 'input' | 'output'> {
+interface McpHubOptions {
+  readonly input?: NodeJS.ReadableStream;
+  readonly output?: NodeJS.WritableStream;
   readonly binding: McpHubCatalogBinding;
   readonly isActive?: (signal: AbortSignal) => boolean | Promise<boolean>;
   readonly authorizeCall?: (call: McpHubCall, signal: AbortSignal) => boolean | Promise<boolean>;

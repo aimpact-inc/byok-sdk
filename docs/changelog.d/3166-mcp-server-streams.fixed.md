@@ -1,0 +1,1 @@
+- **Fixed (client, #3166).** Replace `NodeJS.ReadableStream` and `NodeJS.WritableStream` in `@byok-sdk/client/mcp-server` with structural `McpServerReadableStream` and `McpServerWritableStream` interfaces so TypeScript 7 strict consumers compile without `@types/node`.

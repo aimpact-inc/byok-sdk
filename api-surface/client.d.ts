@@ -217,7 +217,9 @@
 //   ExportDeviceSupportBundleInput -> dist/diagnostics/operator-actions.d.ts
 //   GrokAdapter -> dist/adapters/grok/grok-adapter.d.ts
 //   GrokAdapterOptions -> dist/adapters/grok/grok-adapter.d.ts
+//   HostArgvRoleContext -> dist/host-extension.d.ts
 //   HostDeviceProofSigner -> dist/daemon/device-proof-signer.d.ts
+//   HostExtensionContext -> dist/host-extension.d.ts
 //   HostMcpToolRule -> dist/tool-authorization.d.ts
 //   HostReservedToolsetConfig -> dist/types.d.ts
 //   HostReservedToolsetConfigInput -> dist/daemon/toolset-registry.d.ts
@@ -381,6 +383,7 @@
 //   PinnedSkillFile -> dist/daemon/skill-registry.d.ts
 //   PolicyUnsupportedError -> dist/types.d.ts
 //   PreparedRuntimeOperation -> dist/types.d.ts
+//   ProductReservedToolsetSpec -> dist/host-extension.d.ts
 //   ProgressBatcherOptions -> dist/daemon/progress-batcher.d.ts
 //   ProjectedSkill -> dist/types.d.ts
 //   ProtectedClassId -> dist/daemon/retention/registry.d.ts
@@ -535,6 +538,7 @@
 //   SkillReloadReceipt -> dist/types.d.ts
 //   SkillRevisionConflictError -> dist/daemon/skill-registry.d.ts
 //   SkillSource -> dist/types.d.ts
+//   SnapshotSource -> dist/host-extension.d.ts
 //   SqliteLocalTaskJournal -> dist/daemon/journal/sqlite-journal.d.ts
 //   SqliteLocalTaskJournalOptions -> dist/daemon/journal/sqlite-journal.d.ts
 //   SteerUnsupportedError -> dist/types.d.ts
@@ -825,11 +829,13 @@
 //   McpServerFrameTooLargeError -> dist/mcp-server/index.d.ts
 //   McpServerHandle -> dist/mcp-server/index.d.ts
 //   McpServerOptions -> dist/mcp-server/index.d.ts
+//   McpServerReadableStream -> dist/mcp-server/framing.d.ts
 //   McpServerToolCall -> dist/mcp-server/index.d.ts
 //   McpServerToolDefinition -> dist/mcp-server/index.d.ts
 //   McpServerToolError -> dist/mcp-server/index.d.ts
 //   McpServerToolHandler -> dist/mcp-server/index.d.ts
 //   McpServerToolsListChangedEmitter -> dist/mcp-server/index.d.ts
+//   McpServerWritableStream -> dist/mcp-server/framing.d.ts
 //   serveMcpOverStdio -> dist/mcp-server/index.d.ts
 // entry @byok-sdk/client/mcp-server/http
 //   MCP_HTTP_MAX_BODY_BYTES -> dist/mcp-server/http.d.ts
@@ -4593,6 +4599,38 @@ export interface FileScopeGrant {
     readonly roots: readonly FileScopeRootGrant[];
     readonly digest: string;
 }
+// ==== @byok-sdk/client dist/host-extension.d.ts ====
+import type { HostLayout } from './daemon/host-layout.js';
+import type { SdkHelperHostConfig } from './sdk-reserved-helper-host.js';
+import type { HostReservedToolsetConfig } from './types.js';
+export interface HostExtensionContext {
+    readonly productId: string;
+    readonly productName: string;
+    readonly releaseVersion: string;
+    readonly layout: HostLayout;
+    readonly helperHost: SdkHelperHostConfig & {
+        readonly executable: string;
+    };
+    readonly assetRoot: string;
+    readonly nativeAssetRoot: string | undefined;
+}
+export interface HostArgvRoleContext extends HostExtensionContext {
+    readonly args: readonly string[];
+}
+export interface ProductReservedToolsetSpec {
+    readonly id: string;
+    readonly label: string;
+    readonly description?: string;
+    readonly config: HostReservedToolsetConfig;
+    readonly attachment: 'all_bots' | 'selectable';
+    readonly defaultSelected?: boolean;
+    readonly allowWithoutAsking?: boolean;
+}
+export interface SnapshotSource {
+    readonly toolsetId: string;
+    readonly server: string;
+    readonly tool: string;
+}
 // ==== @byok-sdk/client dist/host-layout.d.ts ====
 export { HostLayoutInputError, resolveHostLayout, type HostLayout, type HostLayoutOptions, type HostLayoutPlatform, } from './daemon/host-layout.js';
 // ==== @byok-sdk/client dist/index.d.ts ====
@@ -4616,6 +4654,7 @@ export type { LocalAgentReleaseIdentity } from './release-identity.js';
 export { BYOK_SDK_HELPER_SUBCOMMAND, bundledSdkHelperHost, resolveSdkReservedHelperBin, } from './sdk-reserved-helper-host.js';
 export { runSdkReservedHelperCommand } from './lifecycle/sdk-reserved-helper-command.js';
 export type { SdkHelperHostConfig, SdkReservedHelperKind, ResolvedSdkReservedHelperBin, } from './sdk-reserved-helper-host.js';
+export type { HostArgvRoleContext, HostExtensionContext, ProductReservedToolsetSpec, SnapshotSource, } from './host-extension.js';
 export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure, RuntimeDisposalFailure, RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON, isRuntimeDisposalFailure, isRuntimeExecutionFailure, projectRuntimeBoundaryFailure, projectRuntimeExecutionFailure, } from './runtime-failure.js';
 export type { RuntimeExecutionFailureInput, RuntimeDisposalFailureInput, RuntimeDisposalStage, RuntimeFailurePhase, RuntimeFailureProjection, RuntimeRetryDisposition, } from './runtime-failure.js';
 export { createDaemon, createDaemonWithAdapters } from './daemon/create-daemon.js';
@@ -5546,6 +5585,23 @@ export declare class RuntimeEnvironmentUnavailableError extends Error {
 // ==== @byok-sdk/client dist/mcp-server/dispatch.d.ts ====
 // support
 export type McpServerRequestId = string | number;
+// ==== @byok-sdk/client dist/mcp-server/framing.d.ts ====
+export interface McpServerReadableStream {
+    on(event: 'data', listener: (chunk: Uint8Array | string) => void): unknown;
+    on(event: 'end', listener: () => void): unknown;
+    off(event: 'data', listener: (chunk: Uint8Array | string) => void): unknown;
+    off(event: 'end', listener: () => void): unknown;
+    pause(): unknown;
+}
+export interface McpServerWritableStream {
+    write(chunk: string, callback?: () => void): boolean;
+    once(event: 'drain', listener: () => void): unknown;
+    once(event: 'close', listener: () => void): unknown;
+    once(event: 'error', listener: () => void): unknown;
+    off(event: 'drain', listener: () => void): unknown;
+    off(event: 'close', listener: () => void): unknown;
+    off(event: 'error', listener: () => void): unknown;
+}
 // ==== @byok-sdk/client dist/mcp-server/http.d.ts ====
 import { type McpServerOptions } from './index.js';
 export declare const MCP_HTTP_MAX_BODY_BYTES: number;
@@ -5563,6 +5619,8 @@ export interface McpHttpServer {
 }
 export declare function createMcpHttpServer(options: McpHttpServerOptions): McpHttpServer;
 // ==== @byok-sdk/client dist/mcp-server/index.d.ts ====
+import { type McpServerReadableStream, type McpServerWritableStream } from './framing.js';
+export type { McpServerReadableStream, McpServerWritableStream } from './framing.js';
 import { type McpServerRequestId } from './dispatch.js';
 export declare const MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS: readonly string[];
 export declare const MCP_SERVER_MAX_LINE_BYTES = 1048576;
@@ -5636,8 +5694,8 @@ export interface McpServerOptions {
     readonly maxLineBytes?: number;
     readonly maxOutboundFrameBytes?: number;
     readonly maxInFlight?: number;
-    readonly input?: NodeJS.ReadableStream;
-    readonly output?: NodeJS.WritableStream;
+    readonly input?: McpServerReadableStream;
+    readonly output?: McpServerWritableStream;
     readonly onClose?: (reason: McpServerCloseReason) => void;
 }
 export interface McpServerHandle {

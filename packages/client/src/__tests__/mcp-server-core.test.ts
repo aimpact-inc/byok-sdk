@@ -10,7 +10,7 @@
  * never appear.
  */
 import { PassThrough, Writable } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   MCP_SERVER_MAX_FRAME_BYTES,
   MCP_SERVER_MAX_IN_FLIGHT,
@@ -22,7 +22,9 @@ import {
   serveMcpOverStdio,
   type McpServerCloseReason,
   type McpServerOptions,
+  type McpServerReadableStream,
   type McpServerToolCall,
+  type McpServerWritableStream,
 } from '../mcp-server';
 
 const TOOL = {
@@ -806,5 +808,55 @@ describe('request-scoped tool progress', () => {
     const dispatch = vi.fn(async () => ({})); const h = start({ callTool: dispatch });
     try { await initialize(h, '2025-11-25'); h.send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'echo', _meta: { progressToken: token } } }); await h.expectLines(2); expect(h.parsed(1)).toMatchObject({ error: { code: -32602 } }); expect(dispatch).not.toHaveBeenCalled(); }
     finally { h.handle.close(); }
+  });
+});
+
+describe('structural stdio streams', () => {
+  it('accepts minimal structural streams emitting plain Uint8Array chunks and remains compatible with NodeJS streams', async () => {
+    expectTypeOf<NodeJS.ReadableStream>().toMatchTypeOf<McpServerReadableStream>();
+    expectTypeOf<NodeJS.WritableStream>().toMatchTypeOf<McpServerWritableStream>();
+    expectTypeOf(process.stdin).toMatchTypeOf<McpServerReadableStream>();
+    expectTypeOf(process.stdout).toMatchTypeOf<McpServerWritableStream>();
+
+    const dataListeners = new Set<(chunk: Uint8Array | string) => void>();
+    const endListeners = new Set<() => void>();
+    let paused = false;
+    const input: McpServerReadableStream = {
+      on(event: 'data' | 'end', listener: ((chunk: Uint8Array | string) => void) | (() => void)) {
+        if (event === 'data') dataListeners.add(listener as (chunk: Uint8Array | string) => void);
+        else endListeners.add(listener as () => void);
+      },
+      off(event: 'data' | 'end', listener: ((chunk: Uint8Array | string) => void) | (() => void)) {
+        if (event === 'data') dataListeners.delete(listener as (chunk: Uint8Array | string) => void);
+        else endListeners.delete(listener as () => void);
+      },
+      pause() { paused = true; },
+    };
+    const written: string[] = [];
+    const output: McpServerWritableStream = {
+      write(chunk, callback) { written.push(chunk); callback?.(); return true; },
+      once() {},
+      off() {},
+    };
+    const closes: McpServerCloseReason[] = [];
+    serveMcpOverStdio({
+      serverInfo: { name: 'structural', version: '1' },
+      tools: [TOOL],
+      callTool: async () => ({ content: [] }),
+      input,
+      output,
+      onClose: reason => closes.push(reason),
+    });
+    const encoded = new TextEncoder().encode('{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}\n');
+    const slice = new Uint8Array(encoded.byteLength + 4);
+    slice.set(encoded, 2);
+    const view = slice.subarray(2, 2 + encoded.byteLength);
+    expect(Buffer.isBuffer(view)).toBe(false);
+    for (const listener of dataListeners) listener(view);
+    for (const listener of endListeners) listener();
+    await waitUntil(() => closes.length === 1);
+    expect(paused).toBe(true);
+    expect(closes).toEqual([{ kind: 'eof' }]);
+    expect(JSON.parse(written[0]!)).toMatchObject({ id: 1, result: { tools: [{ name: 'echo' }] } });
   });
 });

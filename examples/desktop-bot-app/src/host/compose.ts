@@ -5,7 +5,7 @@ import {
   createDaemonWithAdapters, DaemonConfigInvalidError, DaemonHaltError, EmbeddedPairingError, McpRemoteOAuth, McpToolsetValidationError,
   resolveSdkHosting, SdkHostingAssetsMissingError,
   type Daemon, type DaemonConfig, type DeviceCredentialBackend, type RuntimeAdapter, type RuntimeEnvironmentPolicy,
-  type SdkHosting, type SdkHostingOptions,
+  type ProductReservedToolsetSpec, type SdkHosting, type SdkHostingOptions, type SnapshotSource,
 } from '@byok-sdk/client';
 import { createRuntimeAdapters, delegateAdmissionDetection } from '@byok-sdk/client/adapters';
 import { createBotPersonaProjection, type BotRuntimeAccess } from '@byok-sdk/bot-collaboration';
@@ -19,7 +19,6 @@ import type { UsageOptions } from './usage/types.ts';
 import { permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
 import { productToolsetPolicy } from './permissions/product-toolsets.ts';
 import { productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
-import type { ProductReservedToolsetSpec } from './permissions/types.ts';
 import type { ConnectOptions } from './connect/domain.ts';
 import { guardRemoteHandlers } from './connect/mobile-remote.ts';
 import { createRemoteBridge, scopeRemoteBridgeHost, type RemoteBridgeHost } from './connect/remote-bridge.ts';
@@ -68,7 +67,6 @@ import {
 } from './widgets/protocol.ts';
 import { filePortStore } from './loopback-port.ts';
 import { lateWidgetRoute } from './widgets/service.ts';
-import type { SnapshotSource } from './widgets/snapshot.ts';
 import { localTool, ToolConnections } from './tools/connections.ts';
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
 import { lateTaskFileSink, observeAdapterFiles } from './groups/touched-files.ts';

@@ -12,7 +12,8 @@ import type { ReportToolRead } from '../reports/service.ts';
 import { refuseCall, widgetTaskInactive, type HostStore } from '../store/store.ts';
 import type { AdmittedWidget, ReportWriteResult, WidgetCaller } from '../store/types.ts';
 import { WIDGET_CATALOG, WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, type WidgetToolRoute } from './protocol.ts';
-import { type SnapshotSource, resolveSnapshot, snapshotRefUnavailable, snapshotRefUnresolved } from './snapshot.ts';
+import type { SnapshotSource } from '@byok-sdk/client';
+import { resolveSnapshot, snapshotRefUnavailable, snapshotRefUnresolved } from './snapshot.ts';
 
 const SNAPSHOT_WAIT_MS = 5_000;
 

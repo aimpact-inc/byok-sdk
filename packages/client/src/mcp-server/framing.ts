@@ -18,8 +18,28 @@
 /** `\n`. UTF-8 never encodes a continuation byte as 0x0A, so a raw byte split is safe for multi-byte text. */
 const NEWLINE_BYTE = 0x0a;
 
+/** Minimal structural readable stream required by {@link createBoundedLineReader} and `serveMcpOverStdio`. Satisfied by `process.stdin`, `stream.Readable`, `PassThrough`, and `NodeJS.ReadableStream` without pulling `@types/node` into public `.d.ts` files. */
+export interface McpServerReadableStream {
+  on(event: 'data', listener: (chunk: Uint8Array | string) => void): unknown;
+  on(event: 'end', listener: () => void): unknown;
+  off(event: 'data', listener: (chunk: Uint8Array | string) => void): unknown;
+  off(event: 'end', listener: () => void): unknown;
+  pause(): unknown;
+}
+
+/** Minimal structural writable stream required by {@link createBoundedFrameWriter} and `serveMcpOverStdio`. Satisfied by `process.stdout`, `stream.Writable`, `PassThrough`, and `NodeJS.WritableStream` without pulling `@types/node` into public `.d.ts` files. */
+export interface McpServerWritableStream {
+  write(chunk: string, callback?: () => void): boolean;
+  once(event: 'drain', listener: () => void): unknown;
+  once(event: 'close', listener: () => void): unknown;
+  once(event: 'error', listener: () => void): unknown;
+  off(event: 'drain', listener: () => void): unknown;
+  off(event: 'close', listener: () => void): unknown;
+  off(event: 'error', listener: () => void): unknown;
+}
+
 export interface BoundedLineReaderOptions {
-  readonly input: NodeJS.ReadableStream;
+  readonly input: McpServerReadableStream;
   /** Maximum bytes between two newlines. Exceeding it is fatal to the session. */
   readonly maxLineBytes: number;
   /** One complete line, newline stripped, decoded as UTF-8. */
@@ -70,9 +90,13 @@ export function createBoundedLineReader(options: BoundedLineReaderOptions): Boun
     detach();
   };
 
-  function handleData(chunk: Buffer | string): void {
+  function handleData(chunk: Uint8Array | string): void {
     if (stopped) return;
-    const buffer = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+    const buffer = typeof chunk === 'string'
+      ? Buffer.from(chunk, 'utf8')
+      : Buffer.isBuffer(chunk)
+        ? chunk
+        : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
     let offset = 0;
     for (;;) {
       const newlineAt = buffer.indexOf(NEWLINE_BYTE, offset);
@@ -122,7 +146,7 @@ export const MCP_SERVER_MAX_PENDING_BYTES = 4 * 1_048_576;
 export const MCP_SERVER_MAX_PENDING_FRAMES = 256;
 
 export interface BoundedFrameWriterOptions {
-  readonly output: NodeJS.WritableStream;
+  readonly output: McpServerWritableStream;
   /** Maximum UTF-8 bytes of one encoded frame, newline included. */
   readonly maxFrameBytes: number;
 }

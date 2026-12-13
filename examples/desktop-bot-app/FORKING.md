@@ -143,15 +143,16 @@ npx tsc --noEmit --strict --allowImportingTsExtensions --types node extensions/*
 npx vitest run extensions
 ```
 
-TypeScript 7 defaults `--types` to `[]` when no `tsconfig.json` is present, and `@byok-sdk/client/mcp-server`
-references `NodeJS.ReadableStream` and `NodeJS.WritableStream` without `@byok-sdk/client` declaring
-`@types/node` as a direct dependency. Passing `--allowImportingTsExtensions` (for direct `.ts` module
-imports under `--noEmit`) and `--types node` (with `@types/node` installed) resolves both `node:*` imports
-and `NodeJS.*` types. Notice also that `@byok-sdk/client` exports the MCP server runtime
-(`@byok-sdk/client/mcp-server`), not desktop Host extension types (`createExtensions`, `runArgvRole`,
-`productToolsets`, `snapshotSources`) or `extensions/preview.ts`; [`starter.ts`](extensions/starter.ts)
-declares inline structural types for `createExtensions` and `runArgvRole` and imports preview helpers
-from the copied [`extensions/preview.ts`](extensions/preview.ts).
+TypeScript 7 defaults `--types` to `[]` when no `tsconfig.json` is present. `@byok-sdk/client/mcp-server`
+uses structural stream types (`McpServerReadableStream`, `McpServerWritableStream`) and compiles without
+`@types/node`, while checking all of `extensions/*.ts` together still needs `--allowImportingTsExtensions`
+(for direct `.ts` module imports under `--noEmit`) and `--types node` (with `@types/node` installed) to
+resolve `node:*` imports in `inspect.ts`/`starter.test.ts` and the root `@byok-sdk/client` types.
+`@byok-sdk/client` exports the leaf Host extension contracts (`HostExtensionContext`,
+`HostArgvRoleContext`, `ProductReservedToolsetSpec`, `SnapshotSource`), which
+[`starter.ts`](extensions/starter.ts) imports directly. The full `DesktopHostExtensions` composition type
+remains in `src/host/launch.ts` (it references Host-only runtime types such as `HostStore`), and preview
+helpers remain in the copied [`extensions/preview.ts`](extensions/preview.ts).
 
 The default preview simulates a person allowed to look up renewals. The second command reports
 `missing-renderer` and `missing-cli` for a document export. The device owner can install the PDF

@@ -1,6 +1,6 @@
+import type { ProductReservedToolsetSpec } from '@byok-sdk/client';
 import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
 import { callMarketTool, MARKET_TOOL_CATALOG, marketWidgetPointer } from '@byok-sdk/market-data';
-import type { ProductReservedToolsetSpec } from '../permissions/types.ts';
 import { MARKET_DATA_TOOLSET_ID } from './identity.ts';
 
 export const MARKET_DATA_MCP_COMMAND = 'byok-desktop-market-data-mcp';

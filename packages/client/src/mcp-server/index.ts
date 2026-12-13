@@ -93,7 +93,10 @@ import {
   createBoundedLineReader,
   MCP_SERVER_MAX_PENDING_BYTES,
   MCP_SERVER_MAX_PENDING_FRAMES,
+  type McpServerReadableStream,
+  type McpServerWritableStream,
 } from './framing.js';
+export type { McpServerReadableStream, McpServerWritableStream } from './framing.js';
 import { encodeToolResultFrame } from './call-frame.js';
 import { MCP_MAX_FRAME_BYTES } from '../mcp/frame-limit.js';
 import { classifyJsonRpcMessage, isUsableRequestId, SeenRequestIds, type McpServerRequestId } from './dispatch.js';
@@ -229,8 +232,8 @@ export interface McpServerOptions {
   readonly maxOutboundFrameBytes?: number;
   /** Default {@link MCP_SERVER_MAX_IN_FLIGHT}. Over-limit `tools/call` requests get a typed `-32000` refusal. */
   readonly maxInFlight?: number;
-  readonly input?: NodeJS.ReadableStream;
-  readonly output?: NodeJS.WritableStream;
+  readonly input?: McpServerReadableStream;
+  readonly output?: McpServerWritableStream;
   /** Called at most once, when the read side ends or a bound is breached. An explicit `close()` does not fire it. */
   readonly onClose?: (reason: McpServerCloseReason) => void;
 }

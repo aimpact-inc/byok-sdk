@@ -5,7 +5,7 @@
  * domain gives another meets here, so no domain imports another.
  */
 import path from 'node:path';
-import type { Daemon, DaemonConfig, RuntimeAdapter, SdkHelperHostConfig } from '@byok-sdk/client';
+import type { Daemon, DaemonConfig, RuntimeAdapter, SdkHelperHostConfig, SnapshotSource } from '@byok-sdk/client';
 import type { SecretStore } from '@byok-sdk/keys';
 import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
@@ -60,7 +60,6 @@ import type { TaskFileRecorder } from './groups/touched-files.ts';
 import type { PageToolsetHandlers } from './pages/service.ts';
 import type { ReportExtensionsFactory } from './reports/extensions.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
-import type { SnapshotSource } from './widgets/snapshot.ts';
 
 /** The embedded server's wake and Agent message consumers. */
 export interface ServerConsumers {

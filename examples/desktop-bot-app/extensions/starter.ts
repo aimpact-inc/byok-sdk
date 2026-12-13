@@ -1,4 +1,5 @@
 /** Optional read-only example. Export this module's default from host.ts to try it in a disposable app. */
+import type { HostArgvRoleContext, HostExtensionContext, ProductReservedToolsetSpec } from '@byok-sdk/client';
 import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
 import { z } from 'zod';
 import { declareReadToolset } from './preview.ts';
@@ -28,7 +29,9 @@ export async function handleRenewals(call: Pick<McpServerToolCall, 'name' | 'arg
 }
 
 const extension = {
-  createExtensions({ helperHost: { executable, entry } }: { helperHost: { executable: string; entry?: string } }) {
+  createExtensions(
+    { helperHost: { executable, entry } }: { readonly helperHost: Pick<HostExtensionContext['helperHost'], 'executable' | 'entry'> },
+  ): { readonly productToolsets: readonly ProductReservedToolsetSpec[] } {
     return { productToolsets: [{
       id: server, label: 'Renewal demo', description: tool.description, attachment: 'selectable' as const, defaultSelected: false,
       config: { exposure: 'direct' as const, mcpServers: {
@@ -36,7 +39,7 @@ const extension = {
       } },
     }] };
   },
-  runArgvRole({ args }: { args: readonly string[] }) {
+  runArgvRole({ args }: Pick<HostArgvRoleContext, 'args'>) {
     if (args[0] !== role) return undefined;
     if (args.length !== 1) return 1;
     return new Promise<number>(resolve => {

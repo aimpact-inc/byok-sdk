@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import type { DaemonTaskMcpObservation, DaemonTaskMcpObservations } from '@byok-sdk/client';
+import type { DaemonTaskMcpObservation, DaemonTaskMcpObservations, SnapshotSource } from '@byok-sdk/client';
 import { isPlainObject, type SnapshotRef } from '../../widgets/spec.ts';
 import type { WidgetOutcome } from '../../widgets/types.ts';
 import { refuseCall } from '../store/store.ts';
@@ -15,13 +15,6 @@ export const snapshotRefUnresolved = () => refuseCall(
 /** Most server ids an unknown-server refusal lists. */
 const KNOWN_SERVERS_MAX = 8;
 const MAX_SNAPSHOT_CHOICES = 8;
-
-/** Declared by the embedding Host, independently of the permission to invoke a tool. */
-export interface SnapshotSource {
-  readonly toolsetId: string;
-  readonly server: string;
-  readonly tool: string;
-}
 
 /** A selector, never authority. The task assertion and frozen binding are checked again on every call. */
 function snapshotId(taskId: string, toolsetId: string, use: ToolUse): string {

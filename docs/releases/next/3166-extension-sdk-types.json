@@ -1,0 +1,25 @@
+[
+  {
+    "id": "client-mcp-server-structural-streams",
+    "impact": "additive",
+    "summary": "Replaces NodeJS.ReadableStream and NodeJS.WritableStream in @byok-sdk/client/mcp-server McpServerOptions with structural McpServerReadableStream and McpServerWritableStream interfaces so TypeScript 7 strict consumers compile without @types/node or --types node. Node streams remain structurally assignable.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3166",
+    "items": [
+      "export:@byok-sdk/client/mcp-server#McpServerOptions",
+      "export:@byok-sdk/client/mcp-server#McpServerReadableStream",
+      "export:@byok-sdk/client/mcp-server#McpServerWritableStream"
+    ]
+  },
+  {
+    "id": "client-host-extension-types",
+    "impact": "additive",
+    "summary": "Exports HostExtensionContext, HostArgvRoleContext, ProductReservedToolsetSpec, and SnapshotSource from @byok-sdk/client for standalone Host extension authors. The full DesktopHostExtensions composition type stays in the desktop app because it reaches Host-only runtime types.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3166",
+    "items": [
+      "export:@byok-sdk/client#HostArgvRoleContext",
+      "export:@byok-sdk/client#HostExtensionContext",
+      "export:@byok-sdk/client#ProductReservedToolsetSpec",
+      "export:@byok-sdk/client#SnapshotSource"
+    ]
+  }
+]

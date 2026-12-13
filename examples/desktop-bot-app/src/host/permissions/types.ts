@@ -1,4 +1,4 @@
-import type { HostReservedToolsetConfig } from '@byok-sdk/client';
+import type { ProductReservedToolsetSpec } from '@byok-sdk/client';
 
 /** The owner's per-tool decision (ADR-058 D1 as revised by #2856): run, ask each time, or never. */
 export type ToolDecision = 'allow' | 'ask' | 'deny';
@@ -14,17 +14,6 @@ export interface HostToolView {
   /** From the tool's classification: effects tools run (their runner owns first-use grants), product reads per spec. */
   readonly defaultDecision: ToolDecision;
   readonly decision: ToolDecision;
-}
-
-
-export interface ProductReservedToolsetSpec {
-  readonly id: string;
-  readonly label: string;
-  readonly description?: string;
-  readonly config: HostReservedToolsetConfig;
-  readonly attachment: 'all_bots' | 'selectable';
-  readonly defaultSelected?: boolean;
-  readonly allowWithoutAsking?: boolean;
 }
 
 export interface LockedToolsetView {

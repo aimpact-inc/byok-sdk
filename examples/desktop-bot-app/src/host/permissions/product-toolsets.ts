@@ -1,5 +1,5 @@
-import type { DaemonConfig, HostMcpToolRule } from '@byok-sdk/client';
-import type { LockedToolsetView, ProductReservedToolsetSpec } from './types.ts';
+import type { DaemonConfig, HostMcpToolRule, ProductReservedToolsetSpec } from '@byok-sdk/client';
+import type { LockedToolsetView } from './types.ts';
 
 /** Resolve immutable product rows and the daemon's registry from the same declarations. */
 export function productToolsetPolicy(specs: readonly ProductReservedToolsetSpec[],
