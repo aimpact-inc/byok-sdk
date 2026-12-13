@@ -18,7 +18,7 @@ Host app ⇄ Server / Cloud kernel ⇄ Local device daemon (byok-agent)
 
 ## Quick start
 
-Use the commands below once 0.53.0 is published. Existing Hosts should first read the [upgrade checklist](docs/releases/host-upgrade-0.53.0.md).
+Existing Hosts should first read the [upgrade checklist](docs/releases/host-upgrade-0.53.0.md).
 
 Install the packages for your deployment. To try pairing and dispatch end to end, start with the [basic example](examples/basic/README.md).
 
@@ -78,7 +78,7 @@ In a second terminal, run `npm exec --no -- byok-agent status --config device.js
 
 ## Packages
 
-All ten public packages in this candidate use **0.53.0**.
+All ten public packages in this release use **0.53.0**.
 
 | Package | Role |
 | --- | --- |
@@ -151,7 +151,7 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 
 ## Release status
 
-**0.53.0 is a release candidate.** Wire v9 stays unchanged. K8 ledger format 11 and hosted collaboration store version 10 require fresh stores. Upgrade the desktop Host and native shell together to store schema 18 and bridge 31. Export required history and retain a complete backup before leaving 0.52.0.
+**0.53.0 was published on 2026-12-13.** Wire v9 stays unchanged. K8 ledger format 11 and hosted collaboration store version 10 require fresh stores. Upgrade the desktop Host and native shell together to store schema 18 and bridge 31. Export required history and retain a complete backup before leaving 0.52.0.
 
 [Release notes](docs/releases/v0.53.0.md) · [Host upgrade checklist](docs/releases/host-upgrade-0.53.0.md) · [Changelog](CHANGELOG.md) · [Release archive](docs/releases/README.md)
 

@@ -2,7 +2,7 @@
 
 ## 0.53.0 — 2026-12-13
 
-The 0.53.0 candidate keeps wire v9 and changes the Host storage formats. Back up before moving to fresh stores. Desktop Hosts compose product tools through extensions, load market data from its own package and continue work within the same Bot thread.
+The 0.53.0 release keeps wire v9 and changes the Host storage formats. Back up before moving to fresh stores. Desktop Hosts compose product tools through extensions, load market data from its own package and continue work within the same Bot thread.
 
 [Release notes](docs/releases/v0.53.0.md) · [Host upgrade checklist](docs/releases/host-upgrade-0.53.0.md)
 
