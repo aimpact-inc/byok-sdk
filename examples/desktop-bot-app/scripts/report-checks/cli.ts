@@ -45,6 +45,8 @@ Options:
   --label <key=value>    Repeatable; recorded in every record, e.g. model=<the engine's default model>
   --keep-host            Keep the temporary Host data root
   --fresh-session        Close and reopen the thread before each later Turn: no resumed engine session
+  --provider <id>        Optional Host provider key on this engine (e.g. codex:sol)
+  --effort <level>       Optional per-thread reasoning effort (e.g. high, medium)
 `;
 
 class UsageError extends Error {}
@@ -59,6 +61,8 @@ interface Options {
   readonly labels: Readonly<Record<string, string>>;
   readonly keepHost: boolean;
   readonly freshSession: boolean;
+  readonly provider?: string;
+  readonly effort?: string;
 }
 
 function parse(argv: readonly string[]): Options {
@@ -68,7 +72,8 @@ function parse(argv: readonly string[]): Options {
       engine: { type: 'string' }, scenario: { type: 'string', multiple: true }, locale: { type: 'string', multiple: true },
       execute: { type: 'boolean', default: false }, out: { type: 'string' }, 'turn-timeout-ms': { type: 'string' },
       label: { type: 'string', multiple: true }, 'keep-host': { type: 'boolean', default: false },
-      'fresh-session': { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
+      'fresh-session': { type: 'boolean', default: false }, provider: { type: 'string' }, effort: { type: 'string' },
+      help: { type: 'boolean', default: false },
     },
   });
   if (values.help) throw new UsageError('');
@@ -86,6 +91,8 @@ function parse(argv: readonly string[]): Options {
   const timeout = Number(values['turn-timeout-ms'] ?? 900_000);
   if (!Number.isSafeInteger(timeout) || timeout < 1_000) throw new UsageError('--turn-timeout-ms must be an integer of at least 1000');
   if (values.execute && values.out === undefined) throw new UsageError('--execute needs --out');
+  if (values.provider === '') throw new UsageError('--provider must be non-empty');
+  if (values.effort === '') throw new UsageError('--effort must be non-empty');
   const labels = Object.fromEntries((values.label ?? []).map(label => {
     const at = label.indexOf('=');
     if (at < 1) throw new UsageError('--label takes key=value');
@@ -94,6 +101,8 @@ function parse(argv: readonly string[]): Options {
   return {
     engine, scenarios, locales, execute: values.execute, ...(values.out === undefined ? {} : { out: path.resolve(values.out) }),
     turnTimeoutMs: timeout, labels, keepHost: values['keep-host'], freshSession: values['fresh-session'],
+    ...(values.provider === undefined ? {} : { provider: values.provider }),
+    ...(values.effort === undefined ? {} : { effort: values.effort }),
   };
 }
 
@@ -151,7 +160,10 @@ export async function main(argv: readonly string[]): Promise<number> {
     for (const tool of measured.tools) log(`tools/list ${tool.name}: ${tool.toolBytes} bytes (inputSchema ${tool.inputSchemaBytes}, description ${tool.descriptionBytes})`);
 
     const toolsetsRevision = await attachFixtureToolset(handlers);
-    const checked = await preflight(handlers, options.engine);
+    const checked = await preflight(handlers, options.engine, {
+      ...(options.provider === undefined ? {} : { provider: options.provider }),
+      ...(options.effort === undefined ? {} : { effort: options.effort }),
+    });
     const runtime = checked.runtime;
     log(`Engine ${options.engine}: ${runtime?.present ? `present, version ${runtime.version ?? 'unknown'}, verdict ${runtime.verdict ?? 'none'}, login ${runtime.authPresent === undefined ? 'not probed' : runtime.authPresent ? 'present' : 'absent'}` : 'absent'}`);
     for (const note of checked.unverified) log(`Unverified: ${note}`);
@@ -175,6 +187,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         handlers, daemon: host.daemon, engine: options.engine, ...(runtime === undefined ? {} : { runtime }), toolsetsRevision, scenario, locale,
         timeoutMs: options.turnTimeoutMs, labels: options.labels, ...(reportStore === undefined ? {} : { reportReader: reportStore }),
         ...(options.freshSession ? { freshSession: true } : {}),
+        ...(options.provider === undefined ? {} : { provider: options.provider }),
+        ...(options.effort === undefined ? {} : { effort: options.effort }),
         onTurn: turn => log(`  Turn ${turn.turn}: ${turn.conclusion}${turn.reason === undefined ? '' : ` (${turn.reason})`}, ${turn.mcpCalls.length} MCP call(s), ${turn.reports.length} report(s), ${turn.refusals.length} refusal(s), ${Math.round(turn.elapsedMs / 1000)} s`),
       });
       runs.push(run);

@@ -100,7 +100,9 @@ export interface Preflight {
 }
 
 /** The engine's detection, with its login probe (`settings.device` with `checkAuth`), and its k8 catalog entry. */
-export async function preflight(handlers: Handlers, engine: EngineId): Promise<Preflight> {
+export async function preflight(
+  handlers: Handlers, engine: EngineId, options?: { readonly provider?: string; readonly effort?: string },
+): Promise<Preflight> {
   const spec = ENGINES[engine];
   const device = await handlers['settings.device']({ checkAuth: true });
   const runtime = device.runtimes.find(({ id }) => id === engine);
@@ -116,6 +118,16 @@ export async function preflight(handlers: Handlers, engine: EngineId): Promise<P
     if (runtime.verdict === 'block') problems.push(`The ${engine} version ${runtime.version ?? 'unknown'} is blocked by the SDK version policy`);
     if (runtime.authPresent === false) problems.push(`Missing credential for ${engine}: ${spec.credential}`);
     if (runtime.authPresent === undefined) unverified.push(`The Host does not probe the ${engine} login; a Turn fails without ${spec.credential}`);
+  }
+  const provider = options?.provider ?? spec.model;
+  if (options?.provider !== undefined || options?.effort !== undefined) {
+    const providerRow = (await handlers['settings.providers'](undefined)).models.find(({ id }) => id === provider);
+    if (providerRow === undefined) problems.push(`The Host has no ${provider} provider entry`);
+    else if (providerRow.runtime !== engine) problems.push(`Provider ${provider} belongs to ${providerRow.runtime}, not ${engine}`);
+    else {
+      if (!providerRow.admitted) problems.push(`Provider ${provider} is not admitted by the Host`);
+      if (options?.effort !== undefined && !providerRow.effort) problems.push(`Provider ${provider} does not take a reasoning effort`);
+    }
   }
   return { ok: problems.length === 0, ...(runtime === undefined ? {} : { runtime }), problems, unverified };
 }
@@ -755,6 +767,10 @@ export interface ScenarioOptions {
    * next Turn starts fresh and can find an earlier report only through `read_report`; the thread's reports stay.
    */
   readonly freshSession?: boolean;
+  /** Optional Host provider key on the same engine (e.g. `codex:sol`); defaults to the engine's device-default key. */
+  readonly provider?: string;
+  /** Optional per-thread reasoning effort pick (ADR-064 D6), set via `threadModel` without touching user config. */
+  readonly effort?: string;
 }
 
 /** Runs one scenario's Turns, in order, in a new Bot. A Turn that ends without any MCP call stops the scenario. */
@@ -762,12 +778,15 @@ export async function runScenario(options: ScenarioOptions): Promise<RunRecord> 
   const { handlers, daemon, engine, runtime, scenario, locale, timeoutMs } = options;
   const startedAt = new Date();
   const botId = await createCheckBot(handlers, engine, options.toolsetsRevision, `${scenario.id} ${locale}`);
-  const provider = ENGINES[engine].model;
+  const provider = options.provider ?? ENGINES[engine].model;
   // Report creation and patching belong to one executor thread (ADR-057 D2/D4).
   const { configuration } = await handlers['settings.providers'](undefined);
   await handlers['settings.setProviders']({ configuration: { ...configuration, bots: {
     ...configuration.bots,
-    [botId]: { overlays: { [provider]: { classification: { tier: 'deep', capabilities: ['reasoning'] } } } },
+    [botId]: {
+      overlays: { [provider]: { classification: { tier: 'deep', capabilities: ['reasoning'] } } },
+      ...(options.effort === undefined ? {} : { threadModel: { model: provider, effort: options.effort } }),
+    },
   } } });
   const { threadId } = await handlers['thread.open']({ requestId: randomUUID(), botId, title: 'Report checks', provider });
   const turns: TurnRecord[] = [];
