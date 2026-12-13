@@ -31,6 +31,7 @@ import { filePortStore, listenMobileRemote, remotePortFile, type MobileRemoteLis
 import { MobileAdmissionLimiters, type MobileAdmissionLimiterOptions } from './mobile-rate-limit.ts';
 import { RevocationLedger, RevocationLedgerDamagedError, revocationsFile } from './mobile-revocations.ts';
 import type { MobileWebSocketConnection, WebSocketMessage } from './mobile-ws.ts';
+import { sanitizePhoneCallResult } from './phone-sanitize.ts';
 import {
   createPhoneRemoteBridge,
   type PhoneRemoteBridgeHost,
@@ -495,53 +496,59 @@ export class MobileRemoteService {
       return { status: 503, body: { error: 'remote_unavailable' } };
     }
 
-    const result = await redeemPairingRequest({
-      request: rawBody,
-      hostKeys,
-      activeQr: {
-        hostUrl: pairing.hostUrl,
-        pairingSecret: pairing.pairingSecret,
-        expiresAtMs: pairing.expiresAt,
-      },
-      hostMetadata: {
-        productId: this.#deps.productId,
-        productName: this.#deps.productName,
-        deviceName: this.#deps.options?.deviceName ?? os.hostname(),
-        releaseVersion: this.#deps.releaseVersion,
-      },
-      nowMs: this.#now(),
-      ...(this.#deps.options?.maxClockSkewMs === undefined ? {} : { maxClockSkewMs: this.#deps.options.maxClockSkewMs }),
-      commitPairing: async commit => {
-        if (
-          this.#closed
-          || this.#listener === undefined
-          || this.#activePairing !== pairing
-          || pairing.redeemed
-          || this.#now() > pairing.expiresAt
-        ) {
-          return { ok: false, reason: 'pairing_inactive' };
-        }
-        if (revocations.isRevoked(commit.phoneId) || this.#commitCoordinator.isFenced(commit.phoneId)) {
-          return { ok: false, reason: 'phone_revoked' };
-        }
-        pairing.redeemed = true;
-        this.#activePairing = undefined;
-        pairing.pairingSecret.fill(0);
-        const committedAtMs = this.#now();
-        try {
-          this.#deps.store.registerRemotePhone({
-            phoneId: commit.phoneId,
-            signPubHex: bytesToHex(commit.phoneSignPublicKey),
-            label: commit.phoneLabel,
-            trustMode: commit.trustMode,
-            pairedAt: commit.pairedAtMs,
-          });
-        } catch {
-          return { ok: false, reason: 'store_failed' };
-        }
-        return { ok: true, committedAtMs };
-      },
-    });
+    const secretSnapshot = new Uint8Array(pairing.pairingSecret);
+    let result: Awaited<ReturnType<typeof redeemPairingRequest>>;
+    try {
+      result = await redeemPairingRequest({
+        request: rawBody,
+        hostKeys,
+        activeQr: {
+          hostUrl: pairing.hostUrl,
+          pairingSecret: secretSnapshot,
+          expiresAtMs: pairing.expiresAt,
+        },
+        hostMetadata: {
+          productId: this.#deps.productId,
+          productName: this.#deps.productName,
+          deviceName: this.#deps.options?.deviceName ?? os.hostname(),
+          releaseVersion: this.#deps.releaseVersion,
+        },
+        nowMs: this.#now(),
+        ...(this.#deps.options?.maxClockSkewMs === undefined ? {} : { maxClockSkewMs: this.#deps.options.maxClockSkewMs }),
+        commitPairing: async commit => {
+          if (
+            this.#closed
+            || this.#listener === undefined
+            || this.#activePairing !== pairing
+            || pairing.redeemed
+            || this.#now() > pairing.expiresAt
+          ) {
+            return { ok: false, reason: 'pairing_inactive' };
+          }
+          if (revocations.isRevoked(commit.phoneId) || this.#commitCoordinator.isFenced(commit.phoneId)) {
+            return { ok: false, reason: 'phone_revoked' };
+          }
+          pairing.redeemed = true;
+          this.#activePairing = undefined;
+          pairing.pairingSecret.fill(0);
+          const committedAtMs = this.#now();
+          try {
+            this.#deps.store.registerRemotePhone({
+              phoneId: commit.phoneId,
+              signPubHex: bytesToHex(commit.phoneSignPublicKey),
+              label: commit.phoneLabel,
+              trustMode: commit.trustMode,
+              pairedAt: commit.pairedAtMs,
+            });
+          } catch {
+            return { ok: false, reason: 'store_failed' };
+          }
+          return { ok: true, committedAtMs };
+        },
+      });
+    } finally {
+      secretSnapshot.fill(0);
+    }
 
     if (result.ok) {
       this.#deps.changed();
@@ -634,7 +641,7 @@ export class MobileRemoteService {
         ws.sendBinary(sealed);
       });
       target.sendQueue = sendWork.catch(() => {
-        if (!ws.closed) ws.close(1008, 'session_closed');
+        if (!target.closed && !ws.closed) ws.close(1008, 'session_closed');
       });
     };
 
@@ -798,6 +805,16 @@ export class MobileRemoteService {
       try {
         decoded = await dcSession.openJson(msg.data);
       } catch {
+        if (
+          !activeSession
+          || activeSession.closed
+          || ws.closed
+          || sessionAbort.signal.aborted
+          || revocations.isRevoked(phoneId)
+          || this.#commitCoordinator.isFenced(phoneId)
+        ) {
+          return;
+        }
         ws.close(1008, 'invalid_frame');
         return;
       }
@@ -830,7 +847,11 @@ export class MobileRemoteService {
             kind: 'rpc_result',
             id: decoded.id,
             method: decoded.method,
-            result: { ok: false, code: failure.code, message: failure.message },
+            result: sanitizePhoneCallResult(decoded.method as PhoneRemoteMethod, {
+              ok: false,
+              code: failure.code,
+              message: failure.message,
+            }),
           });
         },
       );
@@ -838,7 +859,7 @@ export class MobileRemoteService {
 
     ws.onMessage = msg => {
       recvQueue = recvQueue.then(() => processMessage(msg)).catch(() => {
-        if (!ws.closed) ws.close(1008, 'protocol_error');
+        if (!activeSession?.closed && !ws.closed) ws.close(1008, 'protocol_error');
       });
     };
 

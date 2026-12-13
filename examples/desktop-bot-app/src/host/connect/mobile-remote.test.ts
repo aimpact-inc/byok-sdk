@@ -29,7 +29,8 @@ import { MOBILE_REMOTE_PAIR_PATH, MOBILE_REMOTE_WS_PATH, remotePortFile } from '
 import { remoteHostKeyIdFile, remoteHostSecretName } from './mobile-custody.ts';
 import type { MobileEventPushFrame, MobileRpcReplyFrame, PhoneCallResult } from './mobile-protocol.ts';
 import { revocationsFile } from './mobile-revocations.ts';
-import type { PhoneRemoteMethod, RemoteBridgeEvent } from './remote-bridge.ts';
+import type { PhoneRemoteMethod, RemoteBridgeEvent, RemoteBridgeHost } from './remote-bridge.ts';
+import type { ProductAccountAdapter } from './types.ts';
 
 let root: string;
 const makeRoot = async () => {
@@ -66,7 +67,7 @@ function useFakeRuntimeAdapters(): void {
   onTestFinished(() => spy.mockRestore());
 }
 
-async function pairPhone(port: number, qrPayload: string, phoneLabel = 'iPhone 16 Pro') {
+async function createPairAttempt(qrPayload: string, phoneLabel = 'iPhone 16 Pro') {
   const keyRecord = await generatePhoneIdentityKeyRecord();
   const phoneKeys = await openPhoneIdentityKeys(keyRecord);
   const qr = await decodeQrPairingPayload(qrPayload);
@@ -76,6 +77,11 @@ async function pairPhone(port: number, qrPayload: string, phoneLabel = 'iPhone 1
     phoneLabel,
     issuedAtMs: Date.now(),
   });
+  return { phoneKeys, request, pending };
+}
+
+async function pairPhone(port: number, qrPayload: string, phoneLabel = 'iPhone 16 Pro') {
+  const { phoneKeys, request, pending } = await createPairAttempt(qrPayload, phoneLabel);
   const response = await fetch(`http://127.0.0.1:${port}${MOBILE_REMOTE_PAIR_PATH}`, {
     method: 'POST',
     headers: {
@@ -89,6 +95,19 @@ async function pairPhone(port: number, qrPayload: string, phoneLabel = 'iPhone 1
   const body = (await response.json()) as { confirmation: unknown };
   const { pairedHost } = await verifyPairingConfirmation({ pending, confirmation: body.confirmation });
   return { phoneKeys, pairedHost, request };
+}
+
+function pairedAccount(attach: ProductAccountAdapter['attachRemoteBridge']): ProductAccountAdapter {
+  return {
+    label: 'Account',
+    status: () => ({ state: 'connected', accountLabel: 'owner@example.com', deviceLabel: 'Desktop', pairedAt: '2026-04-01T00:00:00Z', relayState: 'connected' }),
+    subscribe: () => () => {},
+    startAuth: async () => {},
+    cancelAuth: async () => {},
+    refresh: async () => {},
+    unpair: async () => {},
+    attachRemoteBridge: attach,
+  };
 }
 
 interface PhoneWsClient {
@@ -344,18 +363,68 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
           message: 'Request failed',
         });
 
-        // Widget thread.act refused; Ask thread.act forwarded cleanly.
+        // Widget and non-answer thread.act refused; Ask thread.act (action: 'answer') forwarded cleanly.
         await expect(phone.call('thread.act', {
           botId: 'writer', itemKey: 'w1', action: 'run', actionKey: 'k1', values: {},
         })).resolves.toMatchObject({ ok: false, code: 'remote_method_forbidden', setupHint: 'desktop' });
+        await expect(phone.call('thread.act', {
+          botId: 'writer', itemKey: 'q1', action: 'custom', actionKey: 'k2', values: {},
+        })).resolves.toMatchObject({ ok: false, code: 'remote_method_forbidden', setupHint: 'desktop' });
+
+        const askStartIndex = runtime.starts.length;
+        await expect(phone.call('thread.send', {
+          actionId: 'mob-ask-1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Need decision',
+        })).resolves.toMatchObject({ ok: true, result: { turnId: expect.any(String) } });
+        const askTaskId = await vi.waitFor(() => {
+          const id = runtime.starts[askStartIndex]?.manifest.taskId;
+          if (!id || !runtime.sessions.has(id)) throw new Error('ask task not started');
+          return id;
+        }, { timeout: 10_000 });
+        await runtime.sessions.get(askTaskId)!.finish({
+          ask_user: {
+            question: 'Deploy target?',
+            answerKind: 'single_choice',
+            options: [{ id: 'staging', label: 'Staging' }, { id: 'prod', label: 'Prod' }],
+            recommended: 'staging',
+            undoable: true,
+          },
+          status_note: 'Waiting on deploy target',
+        }, true, 'Choose a deploy target');
+        const questionKey = await vi.waitFor(async () => {
+          const b = await phone.call('board.view', { botId: 'writer', threadId: mainThreadId('writer') });
+          if (!b.ok) throw new Error(b.message);
+          const q = b.result.thread?.items.find(item => item.kind === 'question' && item.answer === undefined);
+          if (!q || b.result.thread?.thread.status !== 'needs_you') throw new Error('ask_user question not active');
+          return q.key;
+        }, { timeout: 5000 });
+        expect(questionKey.startsWith('q')).toBe(true);
+
+        const answerStartIndex = runtime.starts.length;
+        await expect(phone.call('thread.act', {
+          botId: 'writer', itemKey: questionKey, action: 'answer', actionKey: 'ans-1', values: { answer: 'staging' },
+        })).resolves.toEqual({ ok: true, result: null });
+        const answerTaskId = await vi.waitFor(() => {
+          const id = runtime.starts[answerStartIndex]?.manifest.taskId;
+          if (!id || !runtime.sessions.has(id)) throw new Error('answer continuation task not started');
+          return id;
+        }, { timeout: 10_000 });
+        await runtime.sessions.get(answerTaskId)!.finish({}, true, 'Using staging');
+        await vi.waitFor(async () => {
+          const b = await phone.call('board.view', { botId: 'writer', threadId: mainThreadId('writer') });
+          if (!b.ok) throw new Error(b.message);
+          expect(b.result.thread?.items.find(item => item.kind === 'question' && item.key === questionKey))
+            .toMatchObject({ kind: 'question', answer: 'staging', answeredBy: 'owner' });
+          expect(b.result.busy).toBe(false);
+        }, { timeout: 5000 });
 
         // Send a turn from the phone and approve tool execution.
+        const mobStartIndex = runtime.starts.length;
         const sendRes = await phone.call('thread.send', {
           actionId: 'mob-1', botId: 'writer', threadId: mainThreadId('writer'), text: 'Hi from phone',
         });
         expect(sendRes).toMatchObject({ ok: true, result: { turnId: expect.any(String) } });
         const taskId = await vi.waitFor(() => {
-          const id = runtime.starts[0]?.manifest.taskId;
+          const id = runtime.starts[mobStartIndex]?.manifest.taskId;
           if (!id || !host.daemon.tasks().some(t => t.taskId === id && t.state === 'Running')) {
             throw new Error('task not running');
           }
@@ -735,6 +804,210 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
       await expect(approvalPromise).resolves.toMatchObject({ approved: false });
       await runtime.sessions.get(taskId)!.finish({}, true, 'Done');
     } finally {
+      await host.close();
+    }
+  });
+
+  it('enforces single-use QR under concurrent Promise.all pairing attempts', async () => {
+    await makeRoot();
+    useFakeRuntimeAdapters();
+    const secrets = new InMemorySecretStore<string>();
+    const host = await composeHost(baseOptions(secrets));
+    try {
+      const enabled = await host.domains.handlers['connect.mobileSetEnabled']({ enabled: true });
+      if ('ok' in enabled) throw new Error(enabled.message);
+      const port = enabled.port!;
+      const minted = await host.domains.handlers['connect.mobileStartPairing']({ hostUrl: 'https://my-host.example.ts.net' });
+      if ('ok' in minted) throw new Error(minted.message);
+      const qrPayload = minted.activePairing!.qrPayload;
+
+      const attemptA = await createPairAttempt(qrPayload, 'Phone Race A');
+      const attemptB = await createPairAttempt(qrPayload, 'Phone Race B');
+      const [resA, resB] = await Promise.all([
+        fetch(`http://127.0.0.1:${port}${MOBILE_REMOTE_PAIR_PATH}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(attemptA.request),
+        }),
+        fetch(`http://127.0.0.1:${port}${MOBILE_REMOTE_PAIR_PATH}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(attemptB.request),
+        }),
+      ]);
+
+      const outcomes = [
+        { res: resA, attempt: attemptA },
+        { res: resB, attempt: attemptB },
+      ];
+      const winners = outcomes.filter(entry => entry.res.status === 200);
+      const losers = outcomes.filter(entry => entry.res.status !== 200);
+      expect(winners).toHaveLength(1);
+      expect(losers).toHaveLength(1);
+      expect([403, 404, 409]).toContain(losers[0]!.res.status);
+
+      const winner = winners[0]!;
+      const body = (await winner.res.json()) as { confirmation: unknown };
+      const { pairedHost } = await verifyPairingConfirmation({
+        pending: winner.attempt.pending,
+        confirmation: body.confirmation,
+      });
+
+      const view = await host.domains.handlers['connect.mobileView'](undefined);
+      expect(view.activePairing).toBeNull();
+      expect(view.phones).toHaveLength(1);
+      expect(view.phones[0]!.phoneId).toBe(winner.attempt.phoneKeys.phoneId);
+      expect(view.phones[0]!.phoneId).not.toBe(losers[0]!.attempt.phoneKeys.phoneId);
+
+      const client = await connectPhoneWs(port, pairedHost, winner.attempt.phoneKeys);
+      try {
+        await expect(client.call('status')).resolves.toMatchObject({ ok: true, result: { state: 'running' } });
+      } finally {
+        client.close();
+      }
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('preserves active QR across pre-crypto 429 + Retry-After on /remote/v1/pair and allows subsequent pairPhone', async () => {
+    await makeRoot();
+    useFakeRuntimeAdapters();
+    let nowMs = Date.now();
+    const secrets = new InMemorySecretStore<string>();
+    const host = await composeHost(baseOptions(secrets, {
+      connect: {
+        mobileRemote: {
+          now: () => nowMs,
+          limiters: {
+            pairing: { messagesPerSecond: 1, burst: 2 },
+          },
+        },
+      },
+    }));
+    try {
+      const enabled = await host.domains.handlers['connect.mobileSetEnabled']({ enabled: true });
+      if ('ok' in enabled) throw new Error(enabled.message);
+      const port = enabled.port!;
+      const minted = await host.domains.handlers['connect.mobileStartPairing']({ hostUrl: 'https://my-host.example.ts.net' });
+      if ('ok' in minted) throw new Error(minted.message);
+      const activePairing = minted.activePairing!;
+
+      // Exhaust the listener pairing burst with two bad attempts.
+      for (let i = 0; i < 2; i++) {
+        const res = await fetch(`http://127.0.0.1:${port}${MOBILE_REMOTE_PAIR_PATH}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ type: 'pairing_request', bad: i }),
+        });
+        expect(res.status).toBe(403);
+      }
+
+      // Third attempt hits pre-crypto 429 + Retry-After without touching SubtleCrypto, HostStore, or the active QR.
+      const queuedAttempt = await createPairAttempt(activePairing.qrPayload, 'Phone After 429');
+      const deriveBitsSpy = vi.spyOn(globalThis.crypto.subtle, 'deriveBits');
+      const registerSpy = vi.spyOn(HostStore.prototype, 'registerRemotePhone');
+      try {
+        const throttled = await fetch(`http://127.0.0.1:${port}${MOBILE_REMOTE_PAIR_PATH}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(queuedAttempt.request),
+        });
+        expect(throttled.status).toBe(429);
+        expect(Number(throttled.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+        await expect(throttled.json()).resolves.toMatchObject({
+          error: 'rate_limit_exceeded',
+          retryAfterMs: expect.any(Number),
+        });
+        expect(deriveBitsSpy).not.toHaveBeenCalled();
+        expect(registerSpy).not.toHaveBeenCalled();
+      } finally {
+        deriveBitsSpy.mockRestore();
+        registerSpy.mockRestore();
+      }
+
+      const viewBeforeRetry = await host.domains.handlers['connect.mobileView'](undefined);
+      expect(viewBeforeRetry.activePairing?.pairingId).toBe(activePairing.pairingId);
+      expect(viewBeforeRetry.phones).toEqual([]);
+
+      // Advance clock so the bucket refills, then pair cleanly using the preserved active QR.
+      nowMs += 1000;
+      const paired = await pairPhone(port, activePairing.qrPayload, 'Phone After 429');
+      const viewAfterRetry = await host.domains.handlers['connect.mobileView'](undefined);
+      expect(viewAfterRetry.activePairing).toBeNull();
+      expect(viewAfterRetry.phones).toHaveLength(1);
+      expect(viewAfterRetry.phones[0]).toMatchObject({ phoneId: paired.phoneKeys.phoneId, label: 'Phone After 429' });
+
+      const client = await connectPhoneWs(port, paired.pairedHost, paired.phoneKeys);
+      try {
+        await expect(client.call('status')).resolves.toMatchObject({ ok: true, result: { state: 'running' } });
+      } finally {
+        client.close();
+      }
+    } finally {
+      await host.close();
+    }
+  });
+
+  it('keeps connected WS phone serving RPCs & events when ProductAccountAdapter detaches or rejects', { timeout: 15_000 }, async () => {
+    await makeRoot();
+    useFakeRuntimeAdapters();
+    let rejectAdapter!: (error: Error) => void;
+    let adapterHost!: RemoteBridgeHost;
+    let adapterSignal!: AbortSignal;
+    const adapterEvents: RemoteBridgeEvent[] = [];
+    const adapter = pairedAccount(async (bridge, signal) => {
+      adapterHost = bridge;
+      adapterSignal = signal;
+      bridge.subscribe(event => adapterEvents.push(event));
+      await new Promise<void>((_resolve, reject) => {
+        rejectAdapter = reject;
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    });
+
+    const secrets = new InMemorySecretStore<string>();
+    const host = await composeHost(baseOptions(secrets, { connect: { productAccount: adapter } }));
+    let phone: PhoneWsClient | undefined;
+    try {
+      const enabled = await host.domains.handlers['connect.mobileSetEnabled']({ enabled: true });
+      if ('ok' in enabled) throw new Error(enabled.message);
+      const port = enabled.port!;
+      const minted = await host.domains.handlers['connect.mobileStartPairing']({ hostUrl: 'https://my-host.example.ts.net' });
+      if ('ok' in minted) throw new Error(minted.message);
+      const paired = await pairPhone(port, minted.activePairing!.qrPayload, 'Phone Surviving Detach');
+
+      phone = await connectPhoneWs(port, paired.pairedHost, paired.phoneKeys);
+      await vi.waitFor(() => expect(phone!.events[0]).toMatchObject({ kind: 'state', state: { state: 'running' } }));
+      expect(adapterEvents[0]).toMatchObject({ kind: 'state', state: { state: 'running' } });
+
+      // Detach/reject the ProductAccountAdapter remote bridge attachment.
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        rejectAdapter(new Error('product account detached'));
+        await vi.waitFor(() => expect(adapterSignal.aborted).toBe(true));
+      } finally {
+        consoleError.mockRestore();
+      }
+      const adapterEventsAfterDetach = adapterEvents.length;
+
+      await expect(adapterHost.call('status', undefined)).resolves.toMatchObject({ ok: false, code: 'method_failed' });
+
+      // Connected WS phone stays connected, serves RPCs, and receives subsequent Host events.
+      expect((await host.domains.handlers['connect.mobileView'](undefined)).phones[0]?.connected).toBe(true);
+      await expect(phone.call('status')).resolves.toMatchObject({ ok: true, result: { state: 'running' } });
+      await expect(phone.call('board.view', { botId: null, threadId: null })).resolves.toMatchObject({ ok: true });
+
+      const eventsBefore = phone.events.length;
+      await host.domains.handlers['bot.save']({
+        id: 'writer', name: 'Writer', role: 'Writes', persona: 'Short.', model: 'pi', autonomy: 'auto',
+      });
+      await vi.waitFor(() => {
+        expect(phone!.events.slice(eventsBefore)).toContainEqual({ kind: 'changed', seq: expect.any(Number) });
+      });
+      expect(adapterEvents).toHaveLength(adapterEventsAfterDetach);
+    } finally {
+      phone?.close();
       await host.close();
     }
   });
