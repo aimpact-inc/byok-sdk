@@ -518,7 +518,13 @@ export const reviewedScripts = Object.freeze({
   'scripts/release/upgrade-manifest/snapshot.mjs': { tests: ['scripts/release/check-upgrade-manifest.test.mjs'] },
   'scripts/release/upgrade-manifest/next.mjs': { tests: ['scripts/release/check-upgrade-manifest.test.mjs'] },
 });
-export const scriptChecksForPaths = paths => resolveScriptChecks(paths, reviewedScripts);
+export const scriptChecksForPaths = paths => {
+  const resolved = resolveScriptChecks(paths, reviewedScripts);
+  if (paths.some(path => path.startsWith('examples/mobile-remote-app/'))) {
+    return { ...resolved, install: true };
+  }
+  return resolved;
+};
 
 // An OAR or rpiv-todo re-vendor adds one snapshot directory and deletes the
 // previous one. A snapshot path is reviewed only when that snapshot's

@@ -128,7 +128,7 @@ export function MobileRemoteApp(props: MobileRemoteAppProps = {}) {
 
   const openAskDetail = (ask: UnifiedAsk) => {
     const title = ask.kind === "approval" ? "Approval" : ask.kind === "card" ? "Confirm" : "Question";
-    if (ask.kind === "question" && ask.question === undefined) {
+    if (ask.kind === "card" || (ask.kind === "question" && ask.question === undefined)) {
       void store.selectThread(ask.botId, ask.threadId);
     }
     asksNav.push({ name: "detail", askKey: ask.key, title });

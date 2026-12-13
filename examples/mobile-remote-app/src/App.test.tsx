@@ -222,4 +222,43 @@ describe("BYOK Mobile Remote end-to-end acceptance (hardened QuickJS + mock Host
     await app.drag("id:bots-scroll", { x: 0, y: 240 });
     await app.waitUntil(() => mockHost.rpcCount("board.view") > boardCountBefore);
   });
+
+  test("declining card from AsksScreen never fabricates Confirmed; mid-reconcile changed event and failed sync recover cleanly", async () => {
+    const mockHost = await createMockHost();
+    const app = await openPairedMockApp(mockHost);
+
+    // 1. Open confirmation card from AsksScreen (activeThread initially null) and decline it.
+    await app.press("id:ask-row-card:card-1");
+    await app.waitFor("id:card-decline-btn");
+    await app.press("id:card-decline-btn");
+    await app.waitFor("text:Declined", { timeout: 5000 });
+    expect(app.shows("text:Confirmed")).toBe(false);
+    await app.back();
+    await app.waitFor("id:asks-pending-list");
+
+    // 2. Mid-reconciliation `changed` event between activity.cards and board.view forces a fresh pass
+    //    before unlocking buttons, so desktop rejecting appr-1 mid-sync never leaves stale Approve enabled.
+    await app.press("id:ask-row-approval:task-1:appr-1");
+    await app.waitFor("id:ask-approve-btn");
+    await app.setLifecycle("background");
+    mockHost.injectChangedBeforeNextReply("board.view", () => {
+      mockHost.desktopResolveApproval("task-1", "appr-1", "rejected");
+    });
+    await app.setLifecycle("active");
+    await app.waitFor("text:Rejected", { timeout: 5000 });
+    expect(app.shows("text:Approved")).toBe(false);
+    expect(app.shows("id:ask-approve-btn")).toBe(false);
+    expect(mockHost.rpcCount("activity.approve")).toBe(0);
+
+    // 3. Failed RPC during foreground reconciliation exits "reconciling" into "disconnected" with Reconnect.
+    await app.setLifecycle("background");
+    mockHost.failNextRpc("status", "Temporary Host error");
+    await app.setLifecycle("active");
+    await app.waitFor("id:reconnect-banner-btn", { timeout: 5000 });
+    expect(app.shows("id:reconciling-banner")).toBe(false);
+
+    // Pressing Reconnect recovers cleanly to ready state.
+    await app.press("id:reconnect-banner-btn");
+    await app.waitUntil(() => !app.shows("id:reconnect-banner-btn"), { timeout: 5000 });
+  });
 });

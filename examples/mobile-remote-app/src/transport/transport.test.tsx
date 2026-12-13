@@ -243,6 +243,31 @@ describe("mobile transport boundaries, origin gate, direct-channel, and revocati
     expect(freshKey.phoneId.length).toBe(43);
   });
 
+  test("teardown rejects pending connect() promises when disconnected mid-handshake", async () => {
+    const mockHost = await createMockHost();
+    const store = createMemoryKeyStore();
+    const hooks = mockHost.createInMemoryClientHooks();
+    const silentSocketFactory = () => ({
+      onOpen: null,
+      onMessage: null,
+      onClose: null,
+      onError: null,
+      send() {},
+      close() {},
+    });
+    const transport = createMobileTransport({
+      keychain: store,
+      fetchFn: hooks.fetchFn,
+      socketFactory: silentSocketFactory,
+    });
+
+    const qr = await mockHost.qrPayload();
+    await transport.pairWithQr(qr, "iPhone 17");
+    const pendingConnect = transport.connect();
+    transport.disconnect();
+    await expectAsyncTransportCode(pendingConnect, "connection_lost");
+  });
+
   test("production App.tsx mounts under Policy::harden and renders Pair screen when unpaired", async () => {
     const app = await open("../../App.tsx", { platform: "ios", safeArea: { top: 47, bottom: 34 } });
     await app.fake("byok-keychain", "useMemory");

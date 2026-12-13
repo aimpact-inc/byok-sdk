@@ -169,6 +169,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
   let activeSocket: DirectSocket | null = null;
   let activeSession: ClientDirectChannelSession | null = null;
   let activeGeneration = 0;
+  let pendingConnectReject: ((error: Error) => void) | null = null;
   let sendQueue: Promise<void> = Promise.resolve();
   let nextRpcId = 1;
   const pendingRpc = new Map<string | number, {
@@ -194,12 +195,20 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
     pendingRpc.clear();
   }
 
-  function teardownConnection(code?: number, reason?: string): void {
+  function teardownConnection(
+    code?: number,
+    reason?: string,
+    options: { readonly rejectConnect?: boolean } = {},
+  ): void {
     activeGeneration += 1;
     const sock = activeSocket;
     const dc = activeSession;
+    const rejectConnect = options.rejectConnect === false ? null : pendingConnectReject;
     activeSocket = null;
     activeSession = null;
+    if (options.rejectConnect !== false) {
+      pendingConnectReject = null;
+    }
     sendQueue = Promise.resolve();
     if (sock) {
       sock.onOpen = null;
@@ -209,7 +218,9 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
       sock.close(code, reason);
     }
     dc?.close();
-    rejectAllPending(new TransportError("connection_lost", "Connection closed before Host confirmed"));
+    const lost = new TransportError("connection_lost", "Connection closed before Host confirmed");
+    rejectAllPending(lost);
+    rejectConnect?.(lost);
   }
 
   async function doGatedFetch(url: string, allowedOrigin: string, init?: RequestInit): Promise<Response> {
@@ -398,13 +409,20 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
         const finishReject = (err: Error) => {
           if (settled) return;
           settled = true;
+          if (pendingConnectReject === finishReject) {
+            pendingConnectReject = null;
+          }
           rejectConnect(err);
         };
         const finishResolve = () => {
           if (settled) return;
           settled = true;
+          if (pendingConnectReject === finishReject) {
+            pendingConnectReject = null;
+          }
           resolveConnect();
         };
+        pendingConnectReject = finishReject;
 
         socket.onMessage = (data) => {
           if (generation !== activeGeneration) return;
@@ -503,7 +521,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
                 ? new TransportError("handshake_failed", error.message, { cause: error })
                 : new TransportError("protocol_error", error instanceof Error ? error.message : String(error), { cause: error });
             // Failed verification or protocol error closes the socket WITHOUT deleting Keychain pairing.
-            teardownConnection(1008, "protocol_error");
+            teardownConnection(1008, "protocol_error", { rejectConnect: false });
             emit({ kind: "disconnected", reason: err.message, edgeAuthBlocked: false });
             finishReject(err);
           });
@@ -514,7 +532,7 @@ export function createMobileTransport(options: MobileTransportOptions = {}): Mob
           recvQueue = recvQueue.finally(async () => {
             if (revokedInSession || generation !== activeGeneration) return;
             const wasActive = dc.state === "active";
-            teardownConnection();
+            teardownConnection(undefined, undefined, { rejectConnect: false });
             const postTeardownGen = activeGeneration;
 
             const edgeAuthBlocked = !wasActive

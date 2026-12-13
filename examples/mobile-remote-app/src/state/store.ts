@@ -34,7 +34,7 @@ export interface UnifiedApprovalItem {
   readonly approvalId: string;
   readonly botId?: string;
   readonly summary: string;
-  readonly status: "pending" | "approved" | "rejected";
+  readonly status: "pending" | "approved" | "rejected" | "resolved";
   readonly resolvedBy?: "local" | "host";
 }
 
@@ -45,7 +45,7 @@ export interface UnifiedCardItem {
   readonly botId: string;
   readonly threadId: string;
   readonly summary: string;
-  readonly phase: CardConversationItem["phase"];
+  readonly phase: CardConversationItem["phase"] | "resolved";
   readonly undoability: CardConversationItem["undoability"];
 }
 
@@ -176,6 +176,7 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
   let knownPendingKeys = new Set<string>();
   let changedRefreshInFlight: Promise<void> | null = null;
   let changedRefreshQueued = false;
+  let changedDuringReconcile = false;
   let disposed = false;
 
   function dismissToast(id: string): void {
@@ -331,14 +332,14 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
       }
     }
 
-    // Preserve previously opened items that disappeared from the pending list (e.g. answered on desktop)
-    // as resolved so an open detail screen immediately disables stale actions.
+    // Preserve previously opened items that disappeared from the pending list (e.g. resolved/expired on
+    // desktop) with a neutral non-pending state so stale buttons disable without fabricating success.
     for (const [key, prev] of Object.entries(previousTracked)) {
       if (byKey.has(key)) continue;
       if (prev.kind === "approval" && prev.status === "pending") {
-        byKey.set(key, { ...prev, status: "approved" });
+        byKey.set(key, { ...prev, status: "resolved" });
       } else if (prev.kind === "card" && prev.phase === "pending") {
-        byKey.set(key, { ...prev, phase: "succeeded" });
+        byKey.set(key, { ...prev, phase: "resolved" });
       } else if (prev.kind === "question" && prev.answer === undefined && !prev.closed) {
         byKey.set(key, { ...prev, closed: true });
       } else {
@@ -399,74 +400,86 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
   }
 
   async function fetchAuthoritativeState(epoch: number): Promise<boolean> {
-    const botId = selectedBotId();
-    const threadId = selectedThreadId();
+    // Re-read until a full authoritative snapshot completes without an intervening `changed` event
+    // so reconciliation never unlocks buttons on a stale mid-sync snapshot.
+    const MAX_SYNC_PASSES = 5;
+    for (let pass = 0; pass < MAX_SYNC_PASSES; pass += 1) {
+      changedDuringReconcile = false;
+      const botId = selectedBotId();
+      const threadId = selectedThreadId();
 
-    const statusRes = await transport.call("status");
-    if (disposed || epoch !== syncEpoch) return false;
-    if (!statusRes.ok) {
-      statusNotice.set(statusRes.message);
-      return false;
-    }
+      const statusRes = await transport.call("status");
+      if (disposed || epoch !== syncEpoch) return false;
+      if (!statusRes.ok) {
+        statusNotice.set(statusRes.message);
+        return false;
+      }
 
-    const cardsRes = await transport.call("activity.cards");
-    if (disposed || epoch !== syncEpoch) return false;
-    if (!cardsRes.ok) {
-      statusNotice.set(cardsRes.message);
-      return false;
-    }
+      const cardsRes = await transport.call("activity.cards");
+      if (disposed || epoch !== syncEpoch) return false;
+      if (!cardsRes.ok) {
+        statusNotice.set(cardsRes.message);
+        return false;
+      }
 
-    const boardRes = await transport.call("board.view", { botId, threadId });
-    if (disposed || epoch !== syncEpoch) return false;
-    if (!boardRes.ok) {
-      statusNotice.set(boardRes.message);
-      return false;
-    }
+      const boardRes = await transport.call("board.view", { botId, threadId });
+      if (disposed || epoch !== syncEpoch) return false;
+      if (!boardRes.ok) {
+        statusNotice.set(boardRes.message);
+        return false;
+      }
 
-    const nextBoard = boardRes.result;
-    const nextThread = nextBoard.thread ?? null;
-    const nextCards = cardsRes.result;
-    const nextAsks = collectAuthoritativeAsks(nextCards, nextBoard, nextThread, trackedAsks());
+      if (changedDuringReconcile && pass + 1 < MAX_SYNC_PASSES) {
+        continue;
+      }
 
-    const nextTracked: Record<string, UnifiedAsk> = {};
-    for (const item of nextAsks) {
-      nextTracked[item.key] = item;
-    }
+      const nextBoard = boardRes.result;
+      const nextThread = nextBoard.thread ?? null;
+      const nextCards = cardsRes.result;
+      const nextAsks = collectAuthoritativeAsks(nextCards, nextBoard, nextThread, trackedAsks());
 
-    batch(() => {
-      hostState.set(statusRes.result);
-      activityCards.set(nextCards);
-      board.set(nextBoard);
-      if (botId !== null && threadId !== null) {
-        activeThread.set(nextThread);
-        if (nextThread) {
-          const hasWorking = nextThread.items.some((item) => item.kind === "working");
-          if (!hasWorking) {
-            const key = threadKey(botId, threadId);
-            liveDrafts.update((prev) => {
-              if (!Object.hasOwn(prev, key)) return prev;
-              const copy = { ...prev };
-              delete copy[key];
-              return copy;
-            });
+      const nextTracked: Record<string, UnifiedAsk> = {};
+      for (const item of nextAsks) {
+        nextTracked[item.key] = item;
+      }
+
+      batch(() => {
+        hostState.set(statusRes.result);
+        activityCards.set(nextCards);
+        board.set(nextBoard);
+        if (botId !== null && threadId !== null && selectedBotId() === botId && selectedThreadId() === threadId) {
+          activeThread.set(nextThread);
+          if (nextThread) {
+            const hasWorking = nextThread.items.some((item) => item.kind === "working");
+            if (!hasWorking) {
+              const key = threadKey(botId, threadId);
+              liveDrafts.update((prev) => {
+                if (!Object.hasOwn(prev, key)) return prev;
+                const copy = { ...prev };
+                delete copy[key];
+                return copy;
+              });
+            }
           }
         }
-      }
-      trackedAsks.set(nextTracked);
-      reconcileUnconfirmedAgainstHost(nextAsks);
-      cardsStale.set(false);
-      reconciling.set(false);
-      connectionState.set("ready");
-      statusNotice.set(null);
-    });
+        trackedAsks.set(nextTracked);
+        reconcileUnconfirmedAgainstHost(nextAsks);
+        cardsStale.set(false);
+        reconciling.set(false);
+        connectionState.set("ready");
+        statusNotice.set(null);
+      });
 
-    notifyNewPendingAsks(nextAsks);
-    return true;
+      notifyNewPendingAsks(nextAsks);
+      return true;
+    }
+    return false;
   }
 
   async function connectAndReconcile(): Promise<void> {
     if (disposed) return;
     const epoch = ++syncEpoch;
+    changedDuringReconcile = false;
     batch(() => {
       cardsStale.set(true);
       reconciling.set(true);
@@ -478,7 +491,17 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
       await transport.connect();
       if (disposed || epoch !== syncEpoch) return;
       connectionState.set("reconciling");
-      await fetchAuthoritativeState(epoch);
+      const ok = await fetchAuthoritativeState(epoch);
+      if (!ok && !disposed && epoch === syncEpoch) {
+        batch(() => {
+          reconciling.set(false);
+          cardsStale.set(true);
+          connectionState.set("disconnected");
+          if (statusNotice() === null || statusNotice() === "Syncing with Host…") {
+            statusNotice.set("Host sync failed");
+          }
+        });
+      }
     } catch (error) {
       if (disposed || epoch !== syncEpoch) return;
       if (isTransportError(error) && error.code === "revoked") {
@@ -499,7 +522,11 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
   }
 
   function scheduleChangedRefresh(): void {
-    if (connectionState() !== "ready" || reconciling()) return;
+    if (reconciling() || connectionState() === "reconciling") {
+      changedDuringReconcile = true;
+      return;
+    }
+    if (connectionState() !== "ready") return;
     if (changedRefreshInFlight) {
       changedRefreshQueued = true;
       return;
@@ -751,13 +778,16 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
     },
 
     async selectThread(botId: string, threadId: string): Promise<PhoneThreadView | null> {
+      const epoch = syncEpoch;
       batch(() => {
         selectedBotId.set(botId);
         selectedThreadId.set(threadId);
       });
       if (!transport.isConnected()) return activeThread();
       const res = await transport.call("board.view", { botId, threadId });
-      if (!res.ok || disposed) return null;
+      if (!res.ok || disposed || epoch !== syncEpoch || selectedBotId() !== botId || selectedThreadId() !== threadId) {
+        return null;
+      }
       const nextThread = res.result.thread ?? null;
       // Items already visible in the thread the user just opened are not new background alerts.
       if (nextThread) {

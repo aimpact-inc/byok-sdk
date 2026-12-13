@@ -1224,6 +1224,7 @@ test('#3088/#3092: mobile remote app and keychain nshm paths select root CI chec
       dirs: [], files: [path], families: [], reason: 'root-ci-scripts',
     }, path);
   }
+  assert.equal(needsBuild({ dirs: [], files: ['examples/mobile-remote-app/App.tsx'], families: [] }), true);
   for (const path of [
     'examples/mobile-remote-app/other.json',
     'examples/mobile-remote-app/ext/byok-keychain/build.rs',

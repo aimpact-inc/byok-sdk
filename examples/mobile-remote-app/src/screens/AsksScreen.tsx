@@ -42,12 +42,15 @@ function askStatusBadge(ask: UnifiedAsk, unconfirmed: string | null): { label: s
   if (ask.kind === "approval") {
     if (ask.status === "pending") return { label: "Waiting", variant: "default" };
     if (ask.status === "approved") return { label: "Approved", variant: "secondary" };
-    return { label: "Rejected", variant: "outline" };
+    if (ask.status === "rejected") return { label: "Rejected", variant: "outline" };
+    return { label: "Resolved", variant: "secondary" };
   }
   if (ask.kind === "card") {
     if (ask.phase === "pending") return { label: "Waiting", variant: "default" };
     if (ask.phase === "rejected" || ask.phase === "cancelled") return { label: "Declined", variant: "outline" };
     if (ask.phase === "expired") return { label: "Expired", variant: "outline" };
+    if (ask.phase === "failed") return { label: "Failed", variant: "outline" };
+    if (ask.phase === "resolved") return { label: "Resolved", variant: "secondary" };
     return { label: "Confirmed", variant: "secondary" };
   }
   if (ask.answer !== undefined) return { label: "Answered", variant: "secondary" };

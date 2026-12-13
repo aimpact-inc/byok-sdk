@@ -64,7 +64,9 @@ export function AskDetailScreen(props: AskDetailScreenProps) {
                         ? "Pending"
                         : approval().status === "approved"
                           ? "Approved"
-                          : "Rejected"}
+                          : approval().status === "rejected"
+                            ? "Rejected"
+                            : "Resolved"}
                     </Badge>
                     <If when={approval().botId !== undefined}>
                       <Text class="text-xs text-muted-foreground">{approval().botId}</Text>
@@ -110,6 +112,7 @@ export function AskDetailScreen(props: AskDetailScreenProps) {
               if (phase === "rejected" || phase === "cancelled") return "Declined";
               if (phase === "expired") return "Expired";
               if (phase === "failed") return "Failed";
+              if (phase === "resolved") return "Resolved";
               return "Confirmed";
             };
             return (

@@ -80,6 +80,12 @@ export function createDefaultMockHostState(): MockHostState {
       status: "needs_you",
       at: 1_765_500_000_000,
       unread: true,
+      reason: {
+        kind: "card",
+        cardId: "card-1",
+        summary: "Publish alert webhook",
+        undoability: "not-undoable",
+      },
       approvals: [
         {
           taskId: "task-1",
@@ -289,6 +295,10 @@ export interface MockHostController {
   setMethodDelay(method: string, delayMs: number): void;
   /** Simulates a connection drop after receiving an RPC (D7 case b, with or without Host commit). */
   dropNextRpc(rule: DropRpcRule | null): void;
+  /** Returns `{ ok: false }` for the next call to `method` to exercise reconciliation failure recovery. */
+  failNextRpc(method: string | null, message?: string): void;
+  /** Runs `mutate()` and delivers a `{ kind: "changed" }` event BEFORE returning the next `method` reply. */
+  injectChangedBeforeNextReply(method: string | null, mutate?: () => void): void;
   /** Simulates the desktop resolving an approval while the phone is backgrounded (D7 case a). */
   desktopResolveApproval(taskId: string, approvalId: string, decision: "approved" | "rejected"): void;
   /** Simulates the desktop deciding a confirmation card while backgrounded. */
@@ -317,6 +327,8 @@ export async function createMockHost(
   let forgeInvalidRevocation = false;
   const methodDelays = new Map<string, number>();
   let nextDropRule: DropRpcRule | null = null;
+  let nextFailRule: { method: string; message: string } | null = null;
+  let nextInjectChangedRule: { method: string; mutate?: () => void } | null = null;
 
   const registeredPhones = new Map<string, Uint8Array>();
   const revokedPhones = new Map<string, { revokedAtMs: number; pubKey?: Uint8Array }>();
@@ -387,12 +399,29 @@ export async function createMockHost(
   function applyCardDecision(cardId: string, phase: "succeeded" | "rejected"): boolean {
     let found = false;
     for (const [key, thread] of Object.entries(initialState.threads)) {
+      let threadChanged = false;
       const items = thread.items.map((item) => {
         if (item.kind !== "card" || item.id !== cardId) return item;
         found = true;
+        threadChanged = true;
         return { ...item, phase, decidedAt: Date.now() };
       });
-      initialState.threads[key] = { ...thread, items };
+      if (!threadChanged) continue;
+      let nextThreadSummary = thread.thread;
+      if (thread.thread.reason?.kind === "card" && thread.thread.reason.cardId === cardId) {
+        const { reason: _removed, ...restSummary } = thread.thread;
+        nextThreadSummary = restSummary;
+      }
+      initialState.threads[key] = { ...thread, thread: nextThreadSummary, items };
+      initialState.board = {
+        ...initialState.board,
+        groups: initialState.board.groups.map((group) => ({
+          ...group,
+          threads: group.threads.map((summary) =>
+            summary.id === thread.threadId && summary.botId === thread.botId ? nextThreadSummary : summary,
+          ),
+        })),
+      };
     }
     return found;
   }
@@ -734,6 +763,30 @@ export async function createMockHost(
     }
 
     const delayMs = methodDelays.get(req.method);
+    if (nextFailRule && nextFailRule.method === req.method) {
+      const fail = nextFailRule;
+      nextFailRule = null;
+      rpcCalls.push({ method: req.method, params: req.params });
+      const failFrame: MobileRpcReplyFrame = {
+        kind: "rpc_result",
+        id: req.id,
+        method: req.method,
+        result: { ok: false, code: "invalid_params", message: fail.message },
+      };
+      const sealedFail = await dc.sealJson(failFrame);
+      emitEnvelope(session, { kind: "binary", payload: bytesToBase64(sealedFail) });
+      return delayMs === undefined ? {} : { delayMs };
+    }
+
+    if (nextInjectChangedRule && nextInjectChangedRule.method === req.method) {
+      const rule = nextInjectChangedRule;
+      nextInjectChangedRule = null;
+      rule.mutate?.();
+      const changedFrame: MobileEventPushFrame = { kind: "event", event: { kind: "changed", seq: Date.now() } };
+      const sealedChanged = await dc.sealJson(changedFrame);
+      emitEnvelope(session, { kind: "binary", payload: bytesToBase64(sealedChanged) });
+    }
+
     const { reply, followUpEvents } = executeRpc(req.method as PhoneRemoteMethod, req.params);
     const replyFrame: MobileRpcReplyFrame = {
       kind: "rpc_result",
@@ -824,6 +877,14 @@ export async function createMockHost(
 
     dropNextRpc(rule: DropRpcRule | null): void {
       nextDropRule = rule;
+    },
+
+    failNextRpc(method: string | null, message = "Host busy"): void {
+      nextFailRule = method ? { method, message } : null;
+    },
+
+    injectChangedBeforeNextReply(method: string | null, mutate?: () => void): void {
+      nextInjectChangedRule = method ? { method, mutate } : null;
     },
 
     desktopResolveApproval(taskId: string, approvalId: string, decision: "approved" | "rejected"): void {
