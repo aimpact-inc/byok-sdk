@@ -440,7 +440,7 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.53.0`, in preparation. Nine packages
+The current aligned release is `0.53.0`, published on 2026-12-13. Nine packages
 continue from 0.52.0. `@byok-sdk/market-data` joins the release and
 `@byok-sdk/ui-runtime` has been folded into cloud. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
@@ -453,7 +453,7 @@ in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
 
-0.53.0 is the candidate MINOR after 0.52.0. It keeps wire v9. Use fresh K8
+0.53.0 is the published MINOR after 0.52.0. It keeps wire v9. Use fresh K8
 ledgers (format 11) and hosted collaboration stores (version 10), and
 regenerate switch exports (version 6). The desktop Host and shell move
 together to schema 18 and bridge 31. Back up schema 15 before Start fresh.

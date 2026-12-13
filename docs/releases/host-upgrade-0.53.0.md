@@ -9,7 +9,7 @@ and hosted collaboration store 10 require fresh stores. Regenerate switch
 exports at version 6. Keep the old set together for rollback.
 
 **Desktop forks including AiphaBee.** Read [the schema 18 procedure](#desktop-host-store-schema-18-3058)
-before opening the candidate. Ship bridge 31 on both sides. A schema 15
+before opening 0.53.0. Ship bridge 31 on both sides. A schema 15
 workspace requires explicit consent to Start fresh. A schema 17 prerelease
 store has a separate conversion path. Review [product tools and packaging](#device-local-market-data)
 before building the native bundles.
@@ -138,7 +138,7 @@ Manifest entry `cards-evidence-v4` folds decision-card undoability/expiry and re
 ## Remove cross-Bot delegation and add continue_thread (#3049)
 
 **Before upgrading.** Stop the old Hosts and keep their stores and switch
-exports for rollback. This change folds into the unreleased 0.53.0 format
+exports for rollback. This change folds into the 0.53.0 format
 versions (`bot-turn-outcome.v4`, K8 format 11, hosted store 10, switch export 6,
 desktop store schema 18, bridge 31) with no migrator or compatibility path for
 stored `delegations` / `batches` rows or removed outcome actions.
@@ -247,7 +247,7 @@ permissions as needed. Check remote saves separately before retrying them.
 Manifest entry `desktop-connector-switches` covers the Host store schema 18, bridge 31, and reserved Outlook MCP toolset changes for autonomous Bot connector switches (ADR-0087).
 
 - **Host store schema 18.** `notion_saves` and `cli_artifact_saves` each add `rev INTEGER NOT NULL CHECK (rev >= 1)`, and `notion_account` keeps the app language from the last Notion sign-in. Check for unversioned receipts before upgrading from pre-release schema 17 (see #2975).
-- **Bridge version 31.** Folded into unreleased `BRIDGE_VERSION = 31` (`EXPECTED_BRIDGE_VERSION = 31`): adds `onedrive.pending`, adds `rev` to `NotionSaved` and `CliSavedArtifact` (`notion.saved`, `feishu.saved`, `dingtalk.saved`, `feishu.save`, `dingtalk.save`), requires `rev` on `feishu.save` / `dingtalk.save`, and moves Notion's `locale` from `notion.save` to a required `notion.connect` parameter. Package the desktop Host and shell together.
+- **Bridge version 31.** Folded into `BRIDGE_VERSION = 31` (`EXPECTED_BRIDGE_VERSION = 31`): adds `onedrive.pending`, adds `rev` to `NotionSaved` and `CliSavedArtifact` (`notion.saved`, `feishu.saved`, `dingtalk.saved`, `feishu.save`, `dingtalk.save`), requires `rev` on `feishu.save` / `dingtalk.save`, and moves Notion's `locale` from `notion.save` to a required `notion.connect` parameter. Package the desktop Host and shell together.
 - **Outlook Bot toolset (`byok-desktop-outlook`).** Registers the Host-reserved MCP toolset with `outlook_agenda` (`read`/`allow`) and `outlook_create_draft` (`write`/`allow`, drafts only). No user or product toolset may claim `byok-desktop-outlook`.
 
 ## Desktop WeChat phone push (trial) (#3062)
@@ -255,7 +255,7 @@ Manifest entry `desktop-connector-switches` covers the Host store schema 18, bri
 Manifest entry `desktop-wechat-push` covers the Host store schema 18 and bridge 31 changes for trial WeChat phone push via Tencent's unofficial iLink Bot HTTP protocol (ADR-0069 D7).
 
 - **Host store schema 18.** The Host adds singleton table `wechat_account` (`context_token`, `cursor`, `hello_at`, `expired`), cleared on disconnect. Credentials (`bot_token`, `ilink_user_id`, `ilink_bot_id`) live in the OS secret store. The schema 17 converter creates the table if it was absent.
-- **Bridge version 31.** Folded into unreleased `BRIDGE_VERSION = 31` (`EXPECTED_BRIDGE_VERSION = 31`): adds renderer-forwarded Host methods `wechat.view`, `wechat.connect`, `wechat.cancel`, `wechat.disconnect`, `wechat.sendToSelf`, push event `wechat.auth`, and structured error codes `wechat_not_connected` and `wechat_waiting_hello`. Package the desktop Host and shell together.
+- **Bridge version 31.** Folded into `BRIDGE_VERSION = 31` (`EXPECTED_BRIDGE_VERSION = 31`): adds renderer-forwarded Host methods `wechat.view`, `wechat.connect`, `wechat.cancel`, `wechat.disconnect`, `wechat.sendToSelf`, push event `wechat.auth`, and structured error codes `wechat_not_connected` and `wechat_waiting_hello`. Package the desktop Host and shell together.
 
 ## Device-local market data
 

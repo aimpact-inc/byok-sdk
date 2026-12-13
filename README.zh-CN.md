@@ -18,7 +18,7 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 
 ## 快速开始
 
-以下命令适用于 0.53.0 发布后。现有用户请先阅读 [Host 升级清单](docs/releases/host-upgrade-0.53.0.md)。
+现有用户请先阅读 [Host 升级清单](docs/releases/host-upgrade-0.53.0.md)。
 
 按部署方式选择要安装的包。想完整体验设备配对和任务派发，可以从[基础示例](examples/basic/README.md)开始。
 
@@ -70,7 +70,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 软件包
 
-本次候选版本的 10 个公开包统一为 **0.53.0**。
+本次发布的 10 个公开包统一为 **0.53.0**。
 
 | 软件包 | 用途 |
 | --- | --- |
@@ -143,7 +143,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 发布状态
 
-**0.53.0 是候选版本。** 通信协议保持 wire v9。K8 账本升级到格式 11，托管协作存储升级到版本 10，桌面 Host 和原生外壳需一同升级到 schema 18 和 bridge 31。从 0.52.0 升级前请导出所需历史并保留完整备份。
+**0.53.0 已于 2026-12-13 发布。** 通信协议保持 wire v9。K8 账本升级到格式 11，托管协作存储升级到版本 10，桌面 Host 和原生外壳需一同升级到 schema 18 和 bridge 31。从 0.52.0 升级前请导出所需历史并保留完整备份。
 
 [发布说明](docs/releases/v0.53.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.53.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
 
