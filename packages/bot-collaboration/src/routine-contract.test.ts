@@ -48,12 +48,14 @@ async function ledgerSubject(): Promise<RoutineSubject> {
       // K4 must see the device claim before the clock moves, or the wait limit expires the Turn.
       timing?.begin();
       await vi.waitFor(async () => {
-        const before = performance.now();
-        await host.drain();
-        timing?.drain(before);
         const taskId = intentOf(turnId)!.taskId;
+        const attempt = await fixture.server.tasks.attempt(taskId);
+        // During admission the daemon needs this same event loop. Each full Host pass
+        // rewrites the growing SQLite ledger even when the offer has not changed.
+        if (attempt?.status !== 'offered') {
+          const before = performance.now(); await host.drain(); timing?.drain(before);
+        }
         const started = ledger().executions[taskId]?.started;
-        const attempt = started ? undefined : await fixture.server.tasks.attempt(taskId);
         expect(started, [attempt?.status, attempt?.terminalCause].filter(Boolean).join(': ')).toBe(true);
       }, { timeout: 10_000 });
       timing?.done();
@@ -61,7 +63,13 @@ async function ledgerSubject(): Promise<RoutineSubject> {
     finish: async (turnId, document) => {
       await vi.waitFor(() => expect(fixture.adapter.sessions.has(intentOf(turnId)!.taskId)).toBe(true), { timeout: 10_000 });
       await fixture.adapter.sessions.get(intentOf(turnId)!.taskId)!.finish(document);
-      await vi.waitFor(async () => { await host.drain(); expect(intentOf(turnId)!.conclusion).toBeDefined(); }, { timeout: 10_000 });
+      timing?.begin();
+      await vi.waitFor(async () => {
+        // K4 settles the intent on the terminal event. Then flush the resulting K8 work.
+        expect(intentOf(turnId)!.conclusion).toBeDefined();
+        const before = performance.now(); await host.drain(); timing?.drain(before);
+      }, { timeout: 10_000 });
+      timing?.done();
     },
     fire: async id => {
       const next = ledger().routines[hash(id)]!.next!;

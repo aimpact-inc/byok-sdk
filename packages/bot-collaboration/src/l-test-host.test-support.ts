@@ -1,4 +1,3 @@
-import { channel } from 'node:diagnostics_channel';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -196,7 +195,6 @@ export async function openLTestHost(options: {
   const pairing = await server.pairing.createPairingCode({ productId });
   const { deviceId } = await daemon.pair(pairing.code);
   await daemon.start(); await waitForReady(daemon);
-  if (process.env.K8_OBSERVE) channel('tests.k8').publish(daemon);
   let closed = false;
   return {
     root, ledgerPath, server, ledger, deviceId, adapter,

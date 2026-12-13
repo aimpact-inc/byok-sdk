@@ -5,9 +5,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { ChildProcess } from 'node:child_process';
 import type { Daemon } from '@byok-sdk/client';
 
-let daemon: Daemon;
-if (process.env.K8_OBSERVE) channel('tests.k8').subscribe(value => { daemon = value as Daemon; });
-export function measure(kind: 'routine' | 'history', source = daemon) {
+export function measure(kind: 'routine' | 'history', source?: Daemon) {
   const output = process.env.K8_OBSERVE;
   if (!output) return;
   const lag = monitorEventLoopDelay({ resolution: 10 });
@@ -17,7 +15,7 @@ export function measure(kind: 'routine' | 'history', source = daemon) {
   const elapsed = () => Math.round(performance.now() - start);
   const events: string[] = [];
   const mark = (s: string) => { if (events.length < 35) events.push(s + elapsed()); };
-  const unsubscribe = source.subscribe(event => {
+  const unsubscribe = source?.subscribe(event => {
     switch (event.kind) {
       case 'offered': mark('O'); break;
       case 'claimed': {
@@ -33,7 +31,8 @@ export function measure(kind: 'routine' | 'history', source = daemon) {
   const spawn = channel('tracing:child_process.spawn:start'), headers = channel('undici:request:headers');
   const child = (data: unknown) => {
     const { process: proc, options } = data as { process: ChildProcess; options: { file: string } };
-    const code = /node(\.exe)?$/i.test(options.file) ? 'N' : /icacls/i.test(options.file) ? 'A' : 'X';
+    const code = /node(\.exe)?$/i.test(options.file) ? 'N' : /icacls/i.test(options.file) ? 'A'
+      : /powershell/i.test(options.file) ? 'W' : /reg(\.exe)?$/i.test(options.file) ? 'R' : 'X';
     const began = performance.now();
     mark(code);
     proc.once('close', () => { if (code === 'N' || performance.now() - began > 80) mark(code.toLowerCase()); });
@@ -54,7 +53,7 @@ export function measure(kind: 'routine' | 'history', source = daemon) {
     drain(t: number) { checks++; maxDrain = Math.max(maxDrain, Math.round(performance.now() - t)); },
     done() { record('P'); },
     close() {
-      record('!'); unsubscribe(); spawn.unsubscribe(child); headers.unsubscribe(http); lag.disable();
+      record('!'); unsubscribe?.(); spawn.unsubscribe(child); headers.unsubscribe(http); lag.disable();
       if (rows.length > 0) appendFileSync(output, kind + ' ' + rows.join(' | ') + '\n');
     },
   };
