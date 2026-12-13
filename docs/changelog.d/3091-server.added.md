@@ -1,0 +1,1 @@
+- **Added (server, #3091).** `CreateByokServerOptions.publicRouteLimiter` forwards public auth route rate-limiting to `createByokCloud` (`POST /byok/pair`, `POST /byok/challenge`, `POST /byok/token`) and guards `GET /byok/capabilities` at the Hono layer with `429 { error: 'rate limit exceeded' }` when denied while leaving `GET /healthz` unaffected.

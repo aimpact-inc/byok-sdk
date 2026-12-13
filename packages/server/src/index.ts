@@ -47,6 +47,7 @@ import {
   AgentContentReadPayloadSchema,
   AgentHomeProjectionPayloadSchema,
   AgentRefSchema,
+  BYOK_CAPABILITIES_PATH,
   INPUT_IMAGE_MAX_BYTES,
   InputImagesSchema,
   type InputImageBlobRef,
@@ -507,6 +508,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
       onInboundRefused: ({ reason }) => { inboundRefusals[reason] += 1; },
     },
     ...(opts.agentMessage === undefined ? {} : { agentMessage: opts.agentMessage }),
+    ...(opts.publicRouteLimiter === undefined ? {} : { publicRouteLimiter: opts.publicRouteLimiter }),
     maxBlobSizeBytes,
     longPollHoldMs,
     presenceTtlMs,
@@ -521,6 +523,15 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
     // a device credential, and the body carries no device ids and no counts.
     // `stats()` is the richer surface and is never routed anywhere by this SDK.
     hono.get('/healthz', (c) => c.json({ ok: true, uptimeMs: Date.now() - startedAtMs }, 200));
+  }
+  if (opts.publicRouteLimiter !== undefined) {
+    const limiter = opts.publicRouteLimiter;
+    hono.get(BYOK_CAPABILITIES_PATH, async (c) => {
+      if (!(await limiter({ method: 'GET', path: BYOK_CAPABILITIES_PATH }, c.req.raw))) {
+        return c.json({ error: 'rate limit exceeded' }, 429);
+      }
+      return cloud.fetch(c.req.raw);
+    });
   }
   // Everything else IS the kernel. Mounted as a fallthrough rather than
   // re-declared route by route so this package can never publish a route the

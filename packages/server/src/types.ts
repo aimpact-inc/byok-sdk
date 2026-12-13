@@ -11,6 +11,7 @@ import type {
   AgentMessagePublishPlainPayload,
   AgentRef,
   BlobRef,
+  BYOK_CAPABILITIES_PATH,
   ClaimedExecutor,
   ExecutionTarget,
   InputImageBlobRef,
@@ -103,6 +104,20 @@ export interface CreateByokServerOptions {
    * and are not on this bucket.
    */
   rateLimit?: RateLimiterOptions;
+  /**
+   * Admission hook for the unauthenticated public routes (`POST /byok/pair`,
+   * `POST /byok/challenge`, `POST /byok/token`, and `GET /byok/capabilities`).
+   * Forwarded to `createByokCloud` for the three auth routes and enforced at
+   * the Hono layer in front of `GET /byok/capabilities` (`429`
+   * `{ error: 'rate limit exceeded' }` when returning `false`). Absent means no
+   * limit on public routes; `GET /healthz` (when enabled) is unaffected.
+   */
+  readonly publicRouteLimiter?: (
+    route:
+      | import('@byok-sdk/cloud').LimitedPublicRoute
+      | { readonly method: 'GET'; readonly path: typeof BYOK_CAPABILITIES_PATH },
+    request: Request,
+  ) => boolean | Promise<boolean>;
   /**
    * M4 Phase 4 (part B.2): opt-in `GET /healthz` liveness route layered on the
    * Hono app in front of the kernel — deliberately unauthenticated (no bearer
