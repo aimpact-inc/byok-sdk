@@ -39,7 +39,7 @@ import { hostedSwitchContent, importMarkOf, writeSwitchRows, type SwitchImportMa
 export type Publish = (id: string, value: Json) => void;
 /** `now` is the clock of the writer. A transaction that settles a delivery must give it, for the outbox index. */
 export type Decision<T> = { value: T; outbox: OutboxIntent[]; now?: number };
-type CommitExtra = (state: CollaborationState, ports: StorePorts) => { remember?: CommandPorts['remember']; outcome?: Omit<NonNullable<CommandPorts['outcome']>, 'committed'> };
+type CommitExtra = (state: CollaborationState, ports: StorePorts) => { remember?: CommandPorts['remember']; outcome?: CommandPorts['outcome'] };
 type Decide<T> = (state: CollaborationState, publish: Publish, client: PoolClient) => Decision<T> | Promise<Decision<T>>;
 type TurnHistory = NonNullable<SyncOptions<never>['history']>;
 /**

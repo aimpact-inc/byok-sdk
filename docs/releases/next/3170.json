@@ -1,0 +1,13 @@
+[
+  {
+    "id": "remove-outcome-ports-committed",
+    "impact": "breaking",
+    "summary": "@byok-sdk/bot-collaboration removes unused OutcomePorts.committed (reached via BotOptions, CommandPorts, and botOutcomePorts); botOutcomePorts now returns OutcomePorts directly instead of Omit<OutcomePorts, 'committed'>. Drop committed when constructing OutcomePorts or CommandPorts['outcome'] (IntentRows stays on SyncFacts, turnCancelAnswer, and CommandPorts.intents).",
+    "migration": "docs/releases/next/3170.md#remove-unused-committed-from-outcomeports-3170",
+    "items": [
+      "export:@byok-sdk/bot-collaboration#BotOptions",
+      "export:@byok-sdk/bot-collaboration/host-kit#CommandPorts",
+      "export:@byok-sdk/bot-collaboration/host-kit#botOutcomePorts"
+    ]
+  }
+]

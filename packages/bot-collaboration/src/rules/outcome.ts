@@ -1,6 +1,6 @@
 import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type AskUserAction, type BotTurnOutcome, type ResultSchema } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { json, type Card, type IntentRows, type Json, type Publish, type Question, type Rejection, type Turn } from './turn.js';
+import { json, type Card, type Json, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
 import { inactive } from './team.js';
 import { autonomyGate, observes, type Autonomy, type AutonomyState } from './autonomy.js';
@@ -31,8 +31,6 @@ export interface OutcomePorts {
   /** The Host clock. Each action reads it when it runs. */
   now(): number;
   publish: Publish;
-  /** The committed K4 intents, for `resolve_thread` close disposal. */
-  committed: IntentRows;
   /** Team management actions. Run each one through `managed`. */
   manage(turn: Turn, outcome: BotTurnOutcome, managed: Accept): void;
   /** Returns the new routine's id: the rules open its `routine` thread (ADR-057 D8). */

@@ -26,8 +26,7 @@ export const vectorClock = (): number => VECTOR_NOW;
 export function callbackPorts(state: CollaborationState, publish: CommandPorts['publish'], taskId: string | undefined): CommandPorts {
   return { now: vectorClock, publish, teamBot: row => writeSnapshotBot(state, row, testHostConfig().models, VECTOR_NOW),
     admitInput: fields => admitUserInput(state, fields, undefined, VECTOR_NOW),
-    ...(taskId === undefined ? {} : { outcome: { committed: { intent: () => undefined },
-      ...botOutcomePorts({ taskId, routines: VECTOR_ROUTINES, manage: () => {} }) } }) };
+    ...(taskId === undefined ? {} : { outcome: botOutcomePorts({ taskId, routines: VECTOR_ROUTINES, manage: () => {} }) }) };
 }
 /** The routine store of the K8 commit vectors: validates routine actions without persisting them. */
 export const VECTOR_ROUTINES: RoutineCommands = { create: () => {}, update: () => {}, lifecycle: () => {}, list: () => [] };

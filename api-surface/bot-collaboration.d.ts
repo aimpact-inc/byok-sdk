@@ -518,7 +518,7 @@ export declare function botOutcomePorts({ taskId, routines, manage, providerAvai
     manage: OutcomePorts['manage'];
     providerAvailable?: OutcomePorts['providerAvailable'];
     rootBudget?: OutcomePorts['rootBudget'];
-}): Omit<OutcomePorts, 'committed'>;
+}): OutcomePorts;
 export declare function syncHead(state: CollaborationState, coalesce: CoalescePolicy | undefined, now: number, emit: Publish): boolean;
 export declare function syncTail(state: CollaborationState, conclusions: IntentConclusions | undefined, now: number, emit: Publish): void;
 // ==== @byok-sdk/bot-collaboration dist/channel.d.ts ====
@@ -2461,7 +2461,7 @@ export type MessageDisposition = {
 export declare function hostMessageDisposition(result: unknown): MessageDisposition;
 // ==== @byok-sdk/bot-collaboration dist/rules/outcome.d.ts ====
 import { type BotTurnOutcome, type ResultSchema } from '@byok-sdk/protocol';
-import { type Card, type IntentRows, type Json, type Publish, type Question, type Rejection, type Turn } from './turn.js';
+import { type Card, type Json, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
 import { type Autonomy, type AutonomyState } from './autonomy.js';
 import { type ThreadRuntimeFacts } from './threads.js';
@@ -2498,7 +2498,6 @@ export interface OutcomeState extends ThreadActionState, AutonomyState {
 export interface OutcomePorts {
     now(): number;
     publish: Publish;
-    committed: IntentRows;
     manage(turn: Turn, outcome: BotTurnOutcome, managed: Accept): void;
     createRoutine(turn: Turn, action: Action<'create_routine'>, index: number): string;
     updateRoutine(turn: Turn, action: Action<'update_routine'>): void;

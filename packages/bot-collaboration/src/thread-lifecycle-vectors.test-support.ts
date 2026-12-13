@@ -495,7 +495,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         expect(overview).toContainEqual(expect.objectContaining({ id: tB, latestReportSummary: 'Summary from root B' }));
 
         const outcomePorts = (now: number): OutcomePorts => ({
-          now: () => now, publish: () => {}, committed: { intent: () => undefined },
+          now: () => now, publish: () => {},
           manage: () => {}, createRoutine: () => 'r', updateRoutine: () => {}, cancelRoutine: () => {},
           providerAvailable: ALLOW_DEFAULT, rootBudget: budgetPolicy,
         });
@@ -597,7 +597,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         };
         state.schemas.m1 = composeBotTurnOutcomeSchema({ message_thread: f.messageThread({ threadIds: targets }) });
         applyTurnOutcome(state, 'm1', 'task-msg', outcome, {
-          now: () => 100, publish: () => {}, committed: { intent: () => undefined },
+          now: () => 100, publish: () => {},
           manage: () => {}, createRoutine: () => 'r', updateRoutine: () => {}, cancelRoutine: () => {},
         });
         expect(state.budgets.m1!.threadMessage).toBe(8);

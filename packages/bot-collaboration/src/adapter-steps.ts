@@ -53,12 +53,12 @@ export function outcomeFailure(key: string, cause: unknown): IntentOutcomeError 
   return new IntentOutcomeError(key, 'outcome_failed', cause instanceof Error ? cause.message : String(cause));
 }
 
-/** The outcome ports shared by L, H and their vector subjects. The caller adds `committed`. */
+/** The outcome ports shared by L, H and their vector subjects. */
 export function botOutcomePorts({ taskId, routines, manage, providerAvailable, rootBudget }: {
   taskId: string; routines: RoutineCommands; manage: OutcomePorts['manage'];
   providerAvailable?: OutcomePorts['providerAvailable'];
   rootBudget?: OutcomePorts['rootBudget'];
-}): Omit<OutcomePorts, 'committed'> {
+}): OutcomePorts {
   return {
     manage,
     createRoutine: (turn, action, index) => {

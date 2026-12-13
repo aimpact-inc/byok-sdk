@@ -29,7 +29,7 @@ function setup(authority: 'owner' | 'bot', channel = true, thread: 'main' | 'own
   const log: string[] = [];
   const delivered: Array<{ key: string; text: string }> = [];
   const ports: OutcomePorts = {
-    now: () => 1000, publish: key => { log.push(`publish ${key}`); }, committed: { intent: () => undefined },
+    now: () => 1000, publish: key => { log.push(`publish ${key}`); },
     manage: (_turn, outcome, managed) => {
       if (outcome.team_note) managed('team_note', () => { log.push('manage team_note'); });
     },

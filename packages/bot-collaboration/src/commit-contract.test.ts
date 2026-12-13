@@ -42,9 +42,10 @@ afterAll(() => {
 function ports(state: CollaborationState, publish: CommandPorts['publish'], command?: Command): CommandPorts {
   return { now: () => VECTOR_NOW, publish, admitInput: fields => admitUserInput(state, fields, undefined, VECTOR_NOW),
     teamBot: row => writeSnapshotBot(state, row, { default: template('device', 'main') }, VECTOR_NOW),
-    ...(command?.kind === 'outcome' ? { outcome: { committed: { intent: () => undefined },
-      ...botOutcomePorts({ taskId: command.taskId, manage: () => {}, providerAvailable: (_b, key) => key === 'default',
-        routines: { create: () => {}, update: () => {}, lifecycle: () => {}, list: () => [] } }) } } : {}) };
+    ...(command?.kind === 'outcome' ? { outcome: botOutcomePorts({
+      taskId: command.taskId, manage: () => {}, providerAvailable: (_b, key) => key === 'default',
+      routines: { create: () => {}, update: () => {}, lifecycle: () => {}, list: () => [] },
+    }) } : {}) };
 }
 /** Rows that retention moved, and permanent tombstones, kept in memory like the K4 row port. */
 interface MemoryArchive { rows: Record<string, { value: Json; expiresAt?: number }>; retired: string[] }

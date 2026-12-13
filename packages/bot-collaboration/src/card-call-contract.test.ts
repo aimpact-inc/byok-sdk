@@ -35,7 +35,7 @@ function cardCallSubject(): CardCallSubject & { ledger: HostLedger; restart(): v
     const state = stateOf(s.application);
     return { now: () => VECTOR_NOW, publish: (id, value) => project(s, id, value), admitInput: fields => admitUserInput(state, fields, undefined, VECTOR_NOW),
       intents: intentRows(s),
-      outcome: { committed: intentRows(s), manage: () => {}, createRoutine: () => 'routine', updateRoutine: () => {}, cancelRoutine: () => {} } };
+      outcome: { manage: () => {}, createRoutine: () => 'routine', updateRoutine: () => {}, cancelRoutine: () => {} } };
   };
   return {
     scope: ledger.tenant,

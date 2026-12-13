@@ -199,8 +199,6 @@ export function commitBotOutcomeInHost(
     publish: tx.publish,
     ...ctx.deliverPort(state, taskId),
     outcome: {
-      // The terminal transaction has not written yet, so a ledger snapshot is the committed state.
-      committed: { intent: id => intentRows(committed).intent(id) },
       ...botOutcomePorts({
         taskId,
         routines: tx.routines,
