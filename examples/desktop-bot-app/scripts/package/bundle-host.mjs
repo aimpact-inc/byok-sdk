@@ -11,10 +11,11 @@
 // names the official Node binary a SEA is made from (default: this Node); some
 // package-manager builds omit the SEA fuse.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import postject from 'postject';
@@ -23,9 +24,12 @@ import { byokSdkPackaging, copySdkPackagingAssets, sdkBundleImportMetaExemptions
 import packaging from '../../extensions/packaging.mjs';
 import { licenseInventory } from './license-gate.mjs';
 import { rewriteMachoLcUuidFile } from './macho-uuid.mjs';
+import { movePackageDirectory } from './nsh-package.mjs';
 import { watchTemplateDefine } from './watch-template.mjs';
 
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
+const POSTJECT_WRITE_ERROR = "Couldn't write executable";
+const WINDOWS_RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 /** The Host executable a bundle of `format` runs as: the CommonJS file under Node, or the SEA itself. */
@@ -132,46 +136,119 @@ export function seaNodeLicense() {
   return { version: execFileSync(node, ['--version'], { encoding: 'utf8' }).trim(), licenseFile: nodeLicenseFile(node) };
 }
 
-async function injectSea(bundle, work, executable) {
-  const node = seaNode();
-  if (!readFileSync(node).includes(SEA_FUSE)) throw new Error(`${node} has no SEA fuse; set SEA_NODE to an official Node binary`);
-  const config = path.join(work, 'sea-config.json'), blob = path.join(work, 'sea.blob');
-  writeFileSync(config, JSON.stringify({ main: bundle, output: blob, disableExperimentalSEAWarning: true }));
-  execFileSync(node, ['--experimental-sea-config', config], { stdio: 'inherit' });
-  copyFileSync(node, executable);
-  chmodSync(executable, 0o755);
-  if (process.platform === 'darwin') execFileSync('codesign', ['--remove-signature', executable]);
-  if (process.platform === 'win32') removeAuthenticodeSignature(executable);
-  await postject.inject(executable, 'NODE_SEA_BLOB', readFileSync(blob),
-    { sentinelFuse: SEA_FUSE, ...(process.platform === 'darwin' ? { machoSegmentName: 'NODE_SEA' } : {}) });
-  // Packaging re-signs it inside the app; the ad-hoc signature lets it run before that.
-  if (process.platform === 'darwin') {
-    const { id: bundleId } = JSON.parse(readFileSync(new URL('../../nsh-app/nsh.json', import.meta.url), 'utf8'));
-    rewriteMachoLcUuidFile(executable, { bundleId, executableName: path.basename(executable) });
-    execFileSync('codesign', ['--sign', '-', executable]);
+export function probeSeaStageAccess(file, { open = openSync, close = closeSync, stat = statSync } = {}) {
+  try {
+    const { size } = stat(file);
+    const fd = open(file, 'r+');
+    close(fd);
+    return { writable: true, size };
+  } catch (error) {
+    return { writable: false, code: error?.code ?? error?.message ?? 'UNKNOWN' };
   }
 }
 
+// postject 1.0.0-alpha.6 swallows the underlying fs.writeFile errno behind
+// "Couldn't write executable". Stage each Windows attempt under a fresh non-.exe
+// name in a sibling directory on the same filesystem so a locked or truncated
+// prior file cannot poison retries, probe errno on failure, and publish into
+// host.exe with one atomic rename.
+export async function injectSeaExecutable({
+  platform = process.platform,
+  baseImage,
+  blob,
+  executable,
+  inject = postject.inject,
+  move = movePackageDirectory,
+  probe = probeSeaStageAccess,
+  writeStage = writeFileSync,
+  wait = delay,
+  removeMacSignature = file => execFileSync('codesign', ['--remove-signature', file]),
+  signMacAdhoc = file => {
+    const { id: bundleId } = JSON.parse(readFileSync(new URL('../../nsh-app/nsh.json', import.meta.url), 'utf8'));
+    rewriteMachoLcUuidFile(file, { bundleId, executableName: path.basename(executable) });
+    execFileSync('codesign', ['--sign', '-', file]);
+  },
+}) {
+  const stageDir = mkdtempSync(path.join(path.dirname(executable), '.byok-sea-'));
+  let published = false;
+  try {
+    const injectOptions = { sentinelFuse: SEA_FUSE, ...(platform === 'darwin' ? { machoSegmentName: 'NODE_SEA' } : {}) };
+    const winStem = path.parse(executable).name;
+    let staged;
+    for (let retry = 1; ; retry++) {
+      staged = path.join(stageDir, platform === 'win32' ? `${winStem}.sea-stage-${retry}` : path.basename(executable));
+      try {
+        writeStage(staged, baseImage);
+        chmodSync(staged, 0o755);
+        if (platform === 'darwin') removeMacSignature(staged);
+        await inject(staged, 'NODE_SEA_BLOB', blob, injectOptions);
+        break;
+      } catch (error) {
+        if (platform !== 'win32') throw error;
+        const writeDenied = error?.message === POSTJECT_WRITE_ERROR;
+        const fsDenied = WINDOWS_RETRYABLE_CODES.has(error?.code);
+        if (!writeDenied && !fsDenied) throw error;
+        const access = writeDenied ? probe(staged) : { writable: false, code: error.code };
+        const detail = access.writable ? `writable (size=${access.size})` : `code=${access.code}`;
+        const retryable = fsDenied || access.writable || WINDOWS_RETRYABLE_CODES.has(access.code);
+        if (!retryable || retry > 5) {
+          throw new Error(`${error.message} (${path.basename(executable)}; Windows SEA stage probe: ${detail}, attempts=${retry})`, { cause: error });
+        }
+        console.warn(`Retrying Windows SEA injection of ${path.basename(executable)} after write failure (attempt ${retry}/5, probe: ${detail})`);
+        try {
+          rmSync(staged, { force: true });
+        } catch {
+          // Best-effort cleanup of a locked attempt; finally enforces clean removal of stageDir.
+        }
+        await wait(250 * retry);
+      }
+    }
+    // Packaging re-signs it inside the app; the ad-hoc signature lets it run before that.
+    if (platform === 'darwin') signMacAdhoc(staged);
+    await move(platform, staged, executable);
+    published = true;
+  } finally {
+    try {
+      rmSync(stageDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (cleanupError) {
+      if (published) throw cleanupError;
+    }
+  }
+}
+
+async function injectSea(bundle, work, executable) {
+  const node = seaNode();
+  const rawNode = readFileSync(node);
+  if (!rawNode.includes(SEA_FUSE)) throw new Error(`${node} has no SEA fuse; set SEA_NODE to an official Node binary`);
+  const config = path.join(work, 'sea-config.json'), blob = path.join(work, 'sea.blob');
+  writeFileSync(config, JSON.stringify({ main: bundle, output: blob, disableExperimentalSEAWarning: true }));
+  execFileSync(node, ['--experimental-sea-config', config], { stdio: 'inherit' });
+  const baseImage = process.platform === 'win32' ? stripAuthenticodeSignature(rawNode, node) : rawNode;
+  await injectSeaExecutable({ baseImage, blob: readFileSync(blob), executable });
+}
+
 /**
- * Drops Node's own Authenticode signature, as codesign --remove-signature does on
- * macOS: injection leaves it stale, and signtool then refuses the SEA
- * (0x800700C1). The certificate table is the PE security directory and sits at
- * the end of the file.
+ * Drops Node's own Authenticode signature from a PE buffer in memory, as
+ * codesign --remove-signature does on macOS: injection leaves it stale, and
+ * signtool then refuses the SEA (0x800700C1). The certificate table is the PE
+ * security directory and sits at the end of the file.
  */
-export function removeAuthenticodeSignature(file) {
-  const image = readFileSync(file);
+export function stripAuthenticodeSignature(image, label = 'PE image') {
+  if (image.length < 0x40) throw new Error(`${label} is not a PE image`);
   const pe = image.readUInt32LE(0x3c);
-  if (image.toString('latin1', pe, pe + 4) !== 'PE\0\0') throw new Error(`${file} is not a PE image`);
+  if (pe + 26 > image.length || image.toString('latin1', pe, pe + 4) !== 'PE\0\0') throw new Error(`${label} is not a PE image`);
   const optional = pe + 24;
   const magic = image.readUInt16LE(optional);
-  if (magic !== 0x20b && magic !== 0x10b) throw new Error(`${file} has an unknown PE optional header`);
+  if (magic !== 0x20b && magic !== 0x10b) throw new Error(`${label} has an unknown PE optional header`);
   const security = optional + (magic === 0x20b ? 112 : 96) + 4 * 8;
+  if (security + 8 > image.length) throw new Error(`${label} is truncated before the PE security directory`);
   const offset = image.readUInt32LE(security), size = image.readUInt32LE(security + 4);
-  if (size === 0) return;
-  if (offset + size !== image.length) throw new Error(`${file}: the certificate table is not at the end of the file`);
-  image.writeUInt32LE(0, security);
-  image.writeUInt32LE(0, security + 4);
-  writeFileSync(file, image.subarray(0, offset));
+  if (size === 0) return image;
+  if (offset < security + 8 || offset + size !== image.length) throw new Error(`${label}: the certificate table is not at the end of the file`);
+  const stripped = Buffer.from(image.subarray(0, offset));
+  stripped.writeUInt32LE(0, security);
+  stripped.writeUInt32LE(0, security + 4);
+  return stripped;
 }
 
 if (import.meta.main) {
