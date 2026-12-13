@@ -758,10 +758,13 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     else shutdown.signal.addEventListener('abort', unobserve, { once: true });
     const account = options.connect?.productAccount;
     const attach = account?.attachRemoteBridge;
-    if (attach && !shutdown.signal.aborted) {
+    if (account && attach && !shutdown.signal.aborted) {
       const detach = new AbortController();
       const adapterSignal = AbortSignal.any([shutdown.signal, detach.signal]);
-      const adapterHost = scopeRemoteBridgeHost(bridge.host, adapterSignal);
+      const adapterHost = scopeRemoteBridgeHost(bridge.host, adapterSignal, {
+        isAllowed: () => account.status().state === 'connected',
+        deniedMessage: 'Product account connection is disconnected or requires re-authentication.',
+      });
       relay = (async () => {
         try {
           await attach.call(account, adapterHost, adapterSignal);
