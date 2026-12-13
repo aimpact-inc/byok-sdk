@@ -47,7 +47,7 @@ checks the running model's image support before delivery.
 <!-- generated:capability-matrix:start -->
 | Capability | Wire field | agy | Claude | Codex | dsh | Grok | Cursor | OpenCode | Pi | Pi (`durableLane`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Minimum version | — | `1.5.25` | `2.1.336` | `0.175.0` | `0.2.2-rc.1` | `1.0.106` | `none (fake-CLI)` | `1.19.5` | `1.9.1` | `1.9.1` |
+| Minimum version | — | `1.5.25` | `2.1.336` | `0.175.0` | `0.2.2-rc.1` | `1.0.112` | `none (fake-CLI)` | `1.19.5` | `1.9.1` | `1.9.1` |
 | Resume a known native session | `resume` | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | Redirect the active turn | `steer` | yes | no | yes | yes | no | no | no | yes | no |
 | Image input declared by descriptor | `images` | no | no | no | no | no | no | no | yes | no |
@@ -790,7 +790,7 @@ task's and the SDK's MCP servers. It changes MCP servers only; the user's
 `AGENTS.md` still loads unless `agentUserContext` is also `excluded`. A run without an `agentRef`, and the default
 `'inherit'`, are unchanged. The adapter works on the session's own
 app server, through two caller-owned steps of the
-[vendored session](../packages/client/vendor/oar/fac30a4/PROVENANCE.md):
+[vendored session](../packages/client/vendor/oar/9893b62/PROVENANCE.md):
 
 - Before the thread opens, `config/read` for the task cwd lists the servers of
   the user and project `config.toml` layers. Each one that is not a task
@@ -846,7 +846,7 @@ ACP `terminal: false` does not hide Grok 1.0.52's native terminal tool. The SDK
 does not provide a hidden-terminal mode; see the [qualified observation and
 limits](researches/2026-10-28-grok-terminal-capability-boundary.md).
 
-The [vendored launch profile](../packages/client/vendor/oar/fac30a4/runtimes/grok/session.ts)
+The [vendored launch profile](../packages/client/vendor/oar/9893b62/runtimes/grok/session.ts)
 uses `agent --always-approve --no-leader stdio`; the adapter forwards the task
 environment. `grok agent` 1.0.52 has no flag for rule loading or folder trust.
 Grok's [Project rules guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md)
@@ -1200,7 +1200,7 @@ What the upstream runtimes offer that the SDK does not use:
 
 - Codex: the 0.164.0 app-server schema has `ephemeral` on `thread/start` (a
   thread that "should not be materialized on disk"), and `codex exec --help`
-  lists `--ephemeral`. The [launch](../packages/client/vendor/oar/fac30a4/runtimes/codex/open.ts)
+  lists `--ephemeral`. The [launch](../packages/client/vendor/oar/9893b62/runtimes/codex/open.ts)
   does not send it. Inferred: 0.160.0 has the field, and an ephemeral thread
   leaves the other `CODEX_HOME` files alone.
 - Grok: `grok` 1.0.62 has no persistence flag, and the `session/new` `_meta`
@@ -1307,7 +1307,7 @@ and adding persona text alone does not establish isolation.
 
 `GrokAdapter` runs Grok Build over ACP: `grok agent --always-approve
 --no-leader stdio`, through the vendored OAR Grok profile
-(`packages/client/vendor/oar/fac30a4`). The ACP stack is a private entry that
+(`packages/client/vendor/oar/9893b62`). The ACP stack is a private entry that
 loads at session start, so `@byok-sdk/client/adapters` carries no ACP
 dependency.
 
@@ -1375,11 +1375,11 @@ dependency.
   unchanged: no usage is lost or counted twice. This is reopened on a Host
   report of own-turn text inside a task's reply, or a Grok wire capture that
   shows own-turn output inside the publication of a completed task turn.
-- Minimum version: 1.0.106, the version OAR 0.148.0 accepts for its native
+- Minimum version: 1.0.112, the version OAR 0.152.0 accepts for its native
   ACP contracts. Grok gates its own turns at 1.0.70, and OAR 0.99's native-turn
   wire evidence is 1.0.77. The 1.0.52 probes recorded elsewhere on this page
-  were not repeated on 1.0.106 unless they say so; the runtime contract runs on
-  1.0.106.
+  were not repeated on 1.0.112 unless they say so; the runtime contract runs on
+  1.0.112.
 - Failure classes: a 429 is `quota` or `billing` when Grok's answer names a
   spending limit (Grok's free-usage code, or a provider error type such as
   `insufficient_quota`), otherwise `rate_limited`. A -32603 that carries the

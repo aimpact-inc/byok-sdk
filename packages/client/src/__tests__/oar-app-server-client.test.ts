@@ -5,10 +5,10 @@ import path from 'node:path';
 import {
   startAppServerClient,
   type LineProcess, type SpawnLineProcess,
-} from '../../vendor/oar/fac30a4/runtimes/codex/app-server-client.js';
-import { rpcControl } from '../../vendor/oar/fac30a4/runtimes/codex/rpc-control.js';
-import { createSessionKernel } from '../../vendor/oar/fac30a4/shared/session-kernel.js';
-import { sessionCredentialRedactor } from '../../vendor/oar/fac30a4/shared/credential-redactor.js';
+} from '../../vendor/oar/9893b62/runtimes/codex/app-server-client.js';
+import { rpcControl } from '../../vendor/oar/9893b62/runtimes/codex/rpc-control.js';
+import { createSessionKernel } from '../../vendor/oar/9893b62/shared/session-kernel.js';
+import { sessionCredentialRedactor } from '../../vendor/oar/9893b62/shared/credential-redactor.js';
 
 function fakeProcess() {
   const lines: Array<(line: string) => void> = [];
@@ -200,7 +200,7 @@ describe('OAR session kernel record redaction', () => {
 });
 
 it('accounts for every vendored file and the maintained source deltas', () => {
-  const root = path.resolve(import.meta.dirname, '../../vendor/oar/fac30a4');
+  const root = path.resolve(import.meta.dirname, '../../vendor/oar/9893b62');
   const manifest = JSON.parse(readFileSync(path.join(root, 'source-manifest.json'), 'utf8')) as {
     packageVersion: string;
     commit: string;
@@ -217,14 +217,14 @@ it('accounts for every vendored file and the maintained source deltas', () => {
     if (row.path.endsWith('.ts')) expect(row.sourcePath).toBe(`packages/oar/src/${row.path}`);
   }
   expect(manifest.release).toEqual({
-    ecosystem: 'npm', name: '@botiverse/oar', version: '0.148.0',
-    integrity: 'sha512-iTTr8b96k3ZvJH82AEeFjfD6ORsx5lBx4ylJSVemz6DU/0Me0UX0Rb5m8bkQPx8zniij1ESTZ+8YSEGAnbrbGA==',
-    gitCommit: 'fac30a4c6d6ac8953d8e1563876ad23c12b47916',
-    provenance: 'https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.148.0',
+    ecosystem: 'npm', name: '@botiverse/oar', version: '0.152.0',
+    integrity: 'sha512-EVmYW0yhx2cTTlIhxrS6X9JaQV5Z5dO96hMT2u3KtJi44IaJvqzUQGvrqc8LApoOiabmOZ+cUX+qvwu0tCKZjw==',
+    gitCommit: '9893b62447db52c638735d9e4fea6c53f4b38423',
+    provenance: 'https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.152.0',
   });
   expect(manifest.packageVersion).toBe(manifest.release.version);
   expect(manifest.commit).toBe(manifest.release.gitCommit);
-  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.148.0', commit: '288c7fcf4e62a18552783dd4a11e36a4a5a1e5ae' });
+  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.152.0', commit: 'd9bc0f5ba9b03ca3ec0b17793d1d2d7a1a67790f' });
   expect(manifest.files.filter(row => row.delta).map(row => row.path).sort()).toEqual([
     'contracts/failure.ts',
     'contracts/list-models.ts',
@@ -233,6 +233,7 @@ it('accounts for every vendored file and the maintained source deltas', () => {
     'observe/events.ts',
     'runtimes/antigravity/account-usage.ts',
     'runtimes/antigravity/auth.ts',
+    'runtimes/antigravity/conversation-cleanup.ts',
     'runtimes/antigravity/list-models.ts',
     'runtimes/antigravity/session.ts',
     'runtimes/antigravity/version.ts',

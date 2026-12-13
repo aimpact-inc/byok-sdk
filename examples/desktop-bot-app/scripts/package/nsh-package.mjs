@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import brand from '../../brand.config.ts';
 import { bundleHost, hostLicenseInventory, seaNodeLicense } from './bundle-host.mjs';
@@ -113,6 +114,22 @@ export async function runDesktopPackage(args, { root, readConfig, packageShell, 
   console.log(`NSH Mixed ${target}-${arch} package: ${output}`);
 }
 
+// Windows can deny a directory rename briefly after signing. Keep both handoffs atomic.
+// Never repeat signing, copy a partial tree or delete a competing destination.
+export async function movePackageDirectory(platform, from, to, move = renameSync, wait = delay) {
+  for (let retry = 1; ; retry++) {
+    try {
+      move(from, to);
+      return;
+    } catch (error) {
+      if (platform !== 'win32' || !['EPERM', 'EBUSY'].includes(error?.code) || retry > 5 || existsSync(to)) throw error;
+      if (retry === 1) console.warn(`Retrying Windows package rename of ${path.basename(from)} after ${error.code}`);
+      await wait(100 * retry);
+      if (existsSync(to)) throw error;
+    }
+  }
+}
+
 async function assemble({ root, config, target, platform, signing, runtime, runtimeNotice, work, output, packageShell, readNshPackages = () => [], verifyPackagedNsh, localLicenses }) {
   const shellDir = path.join(work, 'shell');
   const deliverables = path.join(work, 'out');
@@ -170,7 +187,7 @@ async function assemble({ root, config, target, platform, signing, runtime, runt
     // Pinned NSH skips AppleDouble entries when it unpacks a macOS bundle.
     run('tar', ['-czf', archive, '-C', shellDir, '--', path.basename(app)], { env: { COPYFILE_DISABLE: '1' } });
   }
-  renameSync(app, path.join(deliverables, path.basename(app)));
+  await movePackageDirectory(platform, app, path.join(deliverables, path.basename(app)));
   writeFileSync(path.join(deliverables, 'license-inventory.json'), `${JSON.stringify({
     packages: inventory.packages,
     nshPackages: nshPackages.map(({ name, version, license, source, commit }) => ({ name, version, license, source, commit })),
@@ -178,5 +195,5 @@ async function assemble({ root, config, target, platform, signing, runtime, runt
     embeddedComponents: [...embedded, ...nshEmbedded].map(({ owner, component, files }) => ({ owner, component, notices: files.map(({ file }) => file) })),
     appImageRuntime,
   }, null, 2)}\n`, { flag: 'wx' });
-  renameSync(deliverables, output);
+  await movePackageDirectory(platform, deliverables, output);
 }

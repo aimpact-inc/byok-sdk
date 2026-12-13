@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { appImageRuntimeLayout, verifyAppImagePrefix } from './appimage-runtime.
 import { appImageRuntimeNotice } from './license-gate.mjs';
 import { deriveDeterministicMachoUuid, readMachoLcUuids, rewriteMachoLcUuid, rewriteMachoLcUuidFile } from './macho-uuid.mjs';
 import { auditAppImageRuntime, auditLinuxLinks, buildAppImage, buildDeb, stageLinuxInstall, verifyLinuxMetadata } from './nsh-linux.mjs';
-import { packageLayout, runDesktopPackage } from './nsh-package.mjs';
+import { movePackageDirectory, packageLayout, runDesktopPackage } from './nsh-package.mjs';
 import { finishMac, finishWindows, injectHost, verifyKoffi } from './nsh-sign.mjs';
 import { noticesText } from './notices.mjs';
 
@@ -60,6 +60,68 @@ it('keeps the updater project through crate notices and removes it on either ass
     else await packageRun;
     assert.equal(path.dirname(project), root);
     assert.equal(existsSync(project), false);
+  }
+});
+
+it('retries just the Windows directory moves and publishes the same files together', async () => {
+  const root = scratch();
+  const shell = path.join(root, 'shell', appConfig.name);
+  const out = path.join(root, 'out');
+  const output = path.join(root, 'package');
+  mkdirSync(shell, { recursive: true });
+  mkdirSync(out);
+  const runner = `${appConfig.name}.exe`;
+  const installer = `${appConfig.name}-setup.exe`;
+  writeFileSync(path.join(shell, runner), 'signed runner');
+  writeFileSync(path.join(out, installer), 'signed installer');
+  for (const [from, to, code] of [[shell, path.join(out, appConfig.name), 'EPERM'], [out, output, 'EBUSY']]) {
+    const delays = [];
+    let attempts = 0;
+    await movePackageDirectory('win32', from, to, (source, destination) => {
+      assert.deepEqual([source, destination], [from, to]);
+      assert.equal(existsSync(output), false);
+      if (++attempts === 1) throw Object.assign(new Error(code), { code });
+      renameSync(source, destination);
+    }, ms => delays.push(ms));
+    assert.deepEqual(delays, [100]);
+    assert.equal(attempts, 2);
+    assert.equal(existsSync(from), false);
+  }
+  assert.equal(readFileSync(path.join(output, appConfig.name, runner), 'utf8'), 'signed runner');
+  assert.equal(readFileSync(path.join(output, installer), 'utf8'), 'signed installer');
+});
+
+it('surfaces the final Windows rename error on persistent denial and never retries other errors or platforms', async () => {
+  const from = scratch();
+  const to = path.join(scratch(), 'output');
+  for (const [platform, code] of [['win32', 'EPERM'], ['win32', 'EXDEV'], ['win32', 'EEXIST'], ['win32', 'ENOENT'],
+    ['darwin', 'EPERM'], ['linux', 'EBUSY']]) {
+    const delays = [];
+    let lastError;
+    let attempts = 0;
+    await assert.rejects(movePackageDirectory(platform, from, to, () => {
+      lastError = Object.assign(new Error(`rename attempt ${++attempts}`), { code, path: from, dest: to });
+      throw lastError;
+    }, ms => delays.push(ms)), error => error === lastError);
+    assert.deepEqual(delays, platform === 'win32' && code === 'EPERM' ? [100, 200, 300, 400, 500] : []);
+    assert.equal(attempts, delays.length + 1);
+    assert.ok(existsSync(from) && !existsSync(to));
+  }
+});
+
+it('leaves competing output alone before and during a retry', async () => {
+  const from = scratch();
+  const denied = Object.assign(new Error('rename denied'), { code: 'EPERM' });
+  for (const occupied of [true, false]) {
+    const to = path.join(scratch(), 'output');
+    if (occupied) mkdirSync(to);
+    let attempts = 0;
+    await assert.rejects(movePackageDirectory('win32', from, to, () => {
+      attempts++;
+      throw denied;
+    }, () => mkdirSync(to)), error => error === denied);
+    assert.equal(attempts, 1);
+    assert.ok(existsSync(from) && existsSync(to));
   }
 });
 

@@ -1,13 +1,13 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { codexSession } from '../../vendor/oar/fac30a4/runtimes/codex/session';
-import * as projection from '../../vendor/oar/fac30a4/runtimes/codex/projection';
-import * as rpc from '../../vendor/oar/fac30a4/runtimes/codex/rpc-control';
-import type { LineProcess, SpawnLineProcess } from '../../vendor/oar/fac30a4/runtimes/codex/app-server-client';
-import { SessionNotFoundError } from '../../vendor/oar/fac30a4/contracts/session-not-found-error';
-import { SessionUnavailableError } from '../../vendor/oar/fac30a4/contracts/session-unavailable-error';
-import { UnsupportedOptionError } from '../../vendor/oar/fac30a4/contracts/errors';
-import { inputImagesRefusal } from '../../vendor/oar/fac30a4/shared/input-images';
+import { codexSession } from '../../vendor/oar/9893b62/runtimes/codex/session';
+import * as projection from '../../vendor/oar/9893b62/runtimes/codex/projection';
+import * as rpc from '../../vendor/oar/9893b62/runtimes/codex/rpc-control';
+import type { LineProcess, SpawnLineProcess } from '../../vendor/oar/9893b62/runtimes/codex/app-server-client';
+import { SessionNotFoundError } from '../../vendor/oar/9893b62/contracts/session-not-found-error';
+import { SessionUnavailableError } from '../../vendor/oar/9893b62/contracts/session-unavailable-error';
+import { UnsupportedOptionError } from '../../vendor/oar/9893b62/contracts/errors';
+import { inputImagesRefusal } from '../../vendor/oar/9893b62/shared/input-images';
 
 function fakeServer(openReply: Record<string, unknown> = {}) {
   let receive!: (line: string) => void;

@@ -1,0 +1,1 @@
+- **Fixed (desktop).** Windows packaging retries a briefly denied directory rename after signing. A persistent error or a competing output still fails the build.

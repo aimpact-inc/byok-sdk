@@ -95,14 +95,14 @@ describe('GrokAdapter detection', () => {
     vi.stubEnv('FAKE_ACP_VERSION', 'grok 1.0.62 (fixture)');
     expect(await adapter().detect()).toEqual({
       kind: 'refused', reason: 'version_unsupported',
-      unsupportedVersion: { installedVersion: '1.0.62', requiredVersion: '1.0.106' },
+      unsupportedVersion: { installedVersion: '1.0.62', requiredVersion: '1.0.112' },
     });
-    vi.stubEnv('FAKE_ACP_VERSION', 'grok 1.0.107 (fixture)');
+    vi.stubEnv('FAKE_ACP_VERSION', 'grok 1.0.113 (fixture)');
     expect(await adapter().detect()).toEqual({
-      kind: 'available', version: 'grok 1.0.107 (fixture)', authPresent: false,
+      kind: 'available', version: 'grok 1.0.113 (fixture)', authPresent: false,
       sessionCapabilities: { images: true, steer: false },
       executablePath: fixture, executableSource: 'config',
-      versionVerdict: { state: 'allow', minimumVersion: '1.0.106' },
+      versionVerdict: { state: 'allow', minimumVersion: '1.0.112' },
     });
   });
 
@@ -110,12 +110,12 @@ describe('GrokAdapter detection', () => {
     const home = await tempDir();
     vi.stubEnv('XAI_API_KEY', '');
     vi.stubEnv('GROK_HOME', home);
-    vi.stubEnv('FAKE_ACP_VERSION', 'grok 1.0.106 (fixture)');
+    vi.stubEnv('FAKE_ACP_VERSION', 'grok 1.0.112 (fixture)');
     expect(await adapter().detect()).toEqual({
-      kind: 'available', version: 'grok 1.0.106 (fixture)', authPresent: false,
+      kind: 'available', version: 'grok 1.0.112 (fixture)', authPresent: false,
       sessionCapabilities: { images: true, steer: false },
       executablePath: fixture, executableSource: 'config',
-      versionVerdict: { state: 'allow', minimumVersion: '1.0.106' },
+      versionVerdict: { state: 'allow', minimumVersion: '1.0.112' },
     });
     await fs.writeFile(path.join(home, 'auth.json'), 'not read');
     await fs.chmod(path.join(home, 'auth.json'), 0o000);
@@ -197,7 +197,7 @@ describe('GrokAdapter sessions', () => {
     expect(a.descriptor).toEqual({
       id: 'grok', selectionModes: ['device-default', 'adapter-model'], supportsEffort: true, requiresMcpToolsetToolObservation: true, mcpLoopbackGateway: true, platforms: ['darwin', 'linux'],
       readerResourceFolders: false,
-      versionPolicy: { minimumVersion: '1.0.106' },
+      versionPolicy: { minimumVersion: '1.0.112' },
       capabilities: {
         steer: false, resume: true, approvalInteractive: false, mcpToolsets: true, skills: false, messageDraft: true, preparedLane: false,
         isolation: { userInstructions: false, userOutputStyle: false, userMemory: false, userSkills: false, userHookContext: false, userMcpServers: false, sessionPersistence: false },

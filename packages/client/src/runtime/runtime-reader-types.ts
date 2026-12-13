@@ -24,6 +24,12 @@ export interface RuntimeModelEntry {
   readonly resolvedId?: string;
   readonly displayName?: string;
   readonly effortLevels?: readonly string[];
+  /** Native picker labels and descriptions, in the same order as effortLevels. */
+  readonly effortDetails?: readonly {
+    readonly id: string;
+    readonly displayName?: string;
+    readonly description?: string;
+  }[];
   readonly defaultEffort?: string;
   readonly effortUnavailableReason?: string;
   readonly serviceTiers?: readonly string[];
