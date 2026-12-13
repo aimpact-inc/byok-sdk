@@ -2,7 +2,7 @@
 
 [父任务 #3161](https://github.com/aimpact-inc/byok-sdk/issues/3161) · [ADR-0088](adr/ADR-0088-sdk-capability-extensions.md) · [产品方向 S7](product-direction.zh-CN.md#s7-社区扩展) · [现行接口](spec.md#host-extension-seams-without-a-plugin-api-1846) · [六个 Sprint](#六个-sprint)
 
-**2026-12-13 复盘。[v0.53.0](https://github.com/aimpact-inc/byok-sdk/releases/tag/v0.53.0) 已发布。下一步是 S2，在副本里完成 AiphaBee 接入。** [#3173](https://github.com/aimpact-inc/byok-sdk/pull/3173) 已合入 [`9112149e8`](https://github.com/aimpact-inc/byok-sdk/commit/9112149e82a60f954e62b108e9002070e8d226b8)，含 [#3176](https://github.com/aimpact-inc/byok-sdk/pull/3176) 的 NSH Design。AiphaBee 用同一版的包、模板与契约只切一次。扩展开发套件先验证只读操作，写入恢复另行决策。
+**2026-12-13 复盘。[v0.53.0](https://github.com/aimpact-inc/byok-sdk/releases/tag/v0.53.0) 已发布。下一步是 S2，在副本里完成 AiphaBee 接入。** [#3173](https://github.com/aimpact-inc/byok-sdk/pull/3173) 已合入 [`9112149e8`](https://github.com/aimpact-inc/byok-sdk/commit/9112149e82a60f954e62b108e9002070e8d226b8)，含 [#3176](https://github.com/aimpact-inc/byok-sdk/pull/3176) 的 NSH Design。AiphaBee 用同一版的包、模板与契约只切一次。扩展开发套件方面，[#3181](https://github.com/aimpact-inc/byok-sdk/pull/3181) 已将只读预览与按需退场合入 `main`，工作分支 `feat/s3-s4-execution` 已补齐 [S3–S4 离线证据与 S4 门禁裁定](researches/2026-12-13-3166-s3-s4-evidence.md)（保留 schema 18 与 Bridge 31，真机厂商账号与 S2/S5/S6 待继续推进）。
 
 ## 进度与缺口
 
@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | 0.53 集成与行情装配 | [#3168](https://github.com/aimpact-inc/byok-sdk/pull/3168) 已合入，[#3163](https://github.com/aimpact-inc/byok-sdk/issues/3163) 和 [#3164](https://github.com/aimpact-inc/byok-sdk/issues/3164) 已关闭。[#3177](https://github.com/aimpact-inc/byok-sdk/pull/3177) 修复 Windows K8 测试等待，未放宽断言 | [发布核验](#发布核验与下游接入)已对齐 10 个正式包和标签。用正式版复核模型样本，保留首轮失败记录 |
 | 桌面打包与下游 [#3165](https://github.com/aimpact-inc/byok-sdk/issues/3165) | [正式包复验](researches/2026-12-13-3165-aiphabee-cutover.md#published-packages-and-tag)。下游预检列出 26 项待迁移。试移植后产品测试 66/66，Linux CJS、SEA 和部分许可检查通过。直接套用模板的界面测试 12/14 | [下游主线](https://github.com/Ancienttwo/aiphabee/blob/022fb50cce29c0dd191c8172739411bd5e690cee/desktop/UPSTREAM.json)仍锁 0.52.0。先决定旧数据处置，解决两项品牌测试失败，再用正式包验三端、真实账号和回退 |
-| 扩展开发套件 [#3166](https://github.com/aimpact-inc/byok-sdk/issues/3166) | [#3172 草稿](https://github.com/aimpact-inc/byok-sdk/pull/3172)已有只读模板、脱敏检查、三类授权试跑、可选工具退场和两家 CLI 首次保存恢复。复测 `282605d19` 的 8 个测试文件，116/116 通过 | 分开评审可复用的声明与写入迁移。补独立作者、原生交互和实际供应商验证。桌面示例尚未形成公共插件 API |
-| 双 Host 与非金融 [#3167](https://github.com/aimpact-inc/byok-sdk/issues/3167) | 已有[托管示例](../examples/hosted-bot-collaboration/README.md)、AiphaBee 产品连接和草稿中的 `renewals_due` 样例 | 缺同一声明的双租户隔离、个人连接断线恢复、独立作者交付 CRM 全流程。三项分别记录结论 |
+| 扩展开发套件 [#3166](https://github.com/aimpact-inc/byok-sdk/issues/3166) | [#3181](https://github.com/aimpact-inc/byok-sdk/pull/3181) 已合入 `main`（[`d3fe4b8`](https://github.com/aimpact-inc/byok-sdk/commit/d3fe4b8ac2c71506a9378c8da3909c3c86e2fd45)）；[S3–S4 证据](researches/2026-12-13-3166-s3-s4-evidence.md)（`feat/s3-s4-execution`，`5c62c3f` 基线）：S3 便携夹具与 Notion OAuth 拆分完成（私有路径泄漏 `0` 处；桌面 `264/264`、Notion 私测 `2/2`）；S4 审计固定 CLI `@larksuite/cli@1.0.101` 与 `dingtalk-workspace-cli@1.0.72` 均无客户端幂等键或精确回读（`idempotency=unknown`），裁定保留 schema 18 / Bridge 31、延后 [#3172](https://github.com/aimpact-inc/byok-sdk/pull/3172) 的 schema 19/Bridge 32；加入写入前的账号与开关检查，完成写入必留回执，并完成 SQLite 离线故障矩阵（`31/31`，含 `s4-recovery.test.ts` `12/12`）；独立空白盲测 Run 1（`195s`，暴露 `FORKING.md` TS7/`@types/node`/公开 Host 类型缺口）及修订后 Run 2/2b（`77s`/`52s`，`16/16`）通过 | **仍待补齐**：同账号丢回执后停在待核对（schema 18 重启后仍会重复创建）；真实飞书、钉钉测试账号写入/故障核对；原生 NSH UI 与签名安装验收；以及 `@byok-sdk/client/mcp-server` 补充 `@types/node` 依赖、公开 Host 扩展类型与 `preview.ts` 导出评估 |
+| 双 Host 与非金融 [#3167](https://github.com/aimpact-inc/byok-sdk/issues/3167) | 已有[托管示例](../examples/hosted-bot-collaboration/README.md)、AiphaBee 产品连接和 `examples/desktop-bot-app/extensions/starter.ts` 的 `renewals_due` 只读样例 | 缺同一声明的双租户隔离、个人连接断线恢复、独立作者交付 CRM 全流程（S5–S6）。三项分别记录结论 |
 
 <a id="13-周排期"></a>
 
@@ -23,8 +23,8 @@
 | --- | --- | --- |
 | **S1 · 交付 0.53** | 发布负责人按[发布清单](#发布核验与下游接入)验证最终提交。记录 basic、桌面、产品连接、托管调度四条路径的结果、权限、耗时与内存 | 确认模型样本、完整矩阵和发布凭证。10 个正式包、标签、模板、Bridge 31 与升级清单可相互核对。下游两步升级检查能拒绝漏报和多报 |
 | **S2 · AiphaBee 一次接入** | 对照默认、无行情和产品构建。按[接入清单](#aiphabee-一次接入清单)完成品牌、报告与三端打包，验证内置命令优先、未知命令拒绝和 16 个工具名额边界 | 通过[装配决策](#三次决策)。记录保留历史与自愿重建两条数据路径。无行业扩展时仍可审批、取消、恢复和交付 |
-| **S3 · 只读扩展与保存对照** | 复用 #3172 的声明和脱敏检查器。用行情和续约查询验证独立绑定、取消、同任务证据和退场。区分用户 MCP、产品工具和连接引用。记录飞书手动保存与 Bot 队列现状 | 只读扩展可独立移除。人、Bot、定时任务分别授权，试跑对外写入为零。按 [ADR-0088 D6](adr/ADR-0088-sdk-capability-extensions.md#d6-声明授权和执行分开)核对六个维度，缺 CLI 或 PDF 渲染器时提示补齐方式，无关工作继续 |
-| **S4 · 验证恢复和独立接入** | 飞书、钉钉分别重放中断、并发、换账号和撤权。独立作者用交付包运行 TypeScript 样例、检查器和契约测试 | 按[套件决策](#三次决策)分别记录只读、写入和迁移结论。只读盲测通过即可开始 S5，写入证据不足则保留 schema 18 和人工核对 |
+| **S3 · 只读扩展与保存对照** | **已离线闭环（[#3181](https://github.com/aimpact-inc/byok-sdk/pull/3181) + `feat/s3-s4-execution`）。** 落地只读预览、脱敏检查、`starter.ts`、`defaultSelected: false` 退场与便携夹具（`src/test/`、`scripts/testing/desktop/notion.test.ts`，`0` 私有路径引用）；完成行情与续约查询的独立绑定、`AbortSignal`、`snapshotSources` 与用户 MCP/产品工具/连接器隔离验证 | 只读扩展可独立移除。人、Bot、定时任务分别授权，试跑对外写入为零。按 [ADR-0088 D6](adr/ADR-0088-sdk-capability-extensions.md#d6-声明授权和执行分开)核对六个维度，缺 CLI 或 PDF 渲染器时提示补齐方式，无关工作继续（外部厂商实测并入 S4 真实账号清单） |
+| **S4 · 验证恢复和独立接入** | **离线审计、恢复矩阵与两轮盲测已完成；真实厂商账号仍开放。** 固定 CLI（`@larksuite/cli@1.0.101`、`dingtalk-workspace-cli@1.0.72`）审计确认无幂等键与精确回读；在真实 SQLite（schema 18）重放中断、并发、换账号与撤权（`31/31`）；独立作者在空白环境完成 Run 1、修订 [`FORKING.md`](../examples/desktop-bot-app/FORKING.md) 并复验 Run 2/2b | 按[套件决策](#三次决策)与[S3–S4 证据](researches/2026-12-13-3166-s3-s4-evidence.md)记录结论：已裁定保留 schema 18 与 Bridge 31、延后 `#3172` 的 schema 19/Bridge 32；只读盲测已通过，**可按只读基准开始 S5**，写入未通过：同账号丢回执并重启后，Bot 自动保存仍会再建一份，需人工核对远端 |
 | **S5 · 双 Host 验收** | 同一声明走两条路径。Personal Host 经 AiphaBee `remote-bridge-v1` 接受网页请求。SaaS Host 经 Topology H 调度配对 daemon，租户甲允许、乙拒绝，各自绑定连接 | 路径 A 重放断网、解绑、撤权、取消、丢回执，审批只处理一次，原 Host 恢复，本地工作继续。路径 B 验证租户隔离，设备不支持或缺连接时拒绝。各自通过才计入 S6 的适用范围 |
 | **S6 · 独立交付 CRM** | 新作者从空项目做续约摘要，完成安装、授权、试跑、执行、审批保存、换源、升级与移除。复跑四条基线、下游回归和回退 | 交付试用包、兼容矩阵、限制、接入与回退说明和[四维实测](#回归方法与四维对照)。未获准的写入只演示模拟结果。按双 Host 决策标明范围，公开发布单独决定 |
 
@@ -35,14 +35,14 @@
 | 验收点与最迟复盘日 | 通过条件 | 缺证据或失败时 |
 | --- | --- | --- |
 | S2 装配 · 2027-01-08 | 默认、无行情和 AiphaBee 正式包构建分别通过。产品无需改启动与打包脚本，三端和数据回退有记录 | 保留已验证产品组合。只有隔离演练时 #3165 继续开放，标明缺的平台、依赖或产品决定 |
-| S4 套件 · 2027-02-05 | 只读试用需独立复现、无私有依赖和权限扩大。两家 CLI 的真实保存分别验证授权、结果、回执和恢复，满足[写入条件](#3166-扩展开发套件的补充验收)后再评估迁移 | 缺独立复现时仅限内部试验。读写分开交付，未验证的写入停在人工核对，撤回未通过的存储改动 |
+| S4 套件 · 2027-02-05 | 只读试用需独立复现、无私有依赖和权限扩大。两家 CLI 的真实保存分别验证授权、结果、回执和恢复，满足[写入条件](#3166-扩展开发套件的补充验收)后再评估迁移 | 缺独立复现时仅限内部试验。读写分开交付，未验证的写入停在人工核对，撤回未通过的存储改动。**2026-12-13 裁定：** 只读盲测（Run 1–2b）与离线恢复矩阵已通过；两家固定 CLI 均缺幂等键与精确回读且无真实账号，保留 schema 18、Bridge 31，延后 schema 19，丢回执后的重复文档靠人工核对，先按只读基准推进 S5 |
 | S6 双 Host · 2027-03-12 | 两条路径各自通过，跨租户泄漏、越权、重复写入与丢失成果均为零。CRM 仅依赖对外入口和产品配置，金融包、协调器、运行时适配器、Rust 外壳零改动 | 分项交付。托管未通过仅标桌面预览，缺独立作者证据仍为内部试验。单机结果只计入个人端 |
 
 ## 0.53 冻结范围
 
 [正式升级清单](releases/host-upgrade-0.53.0.md)对应从 0.52.0 升级的 26 项破坏性变更和 8 项新增。保留 [#3154](https://github.com/aimpact-inc/byok-sdk/pull/3154) 的线程续做、[#3156](https://github.com/aimpact-inc/byok-sdk/pull/3156) 的话题持久化、[#3124](https://github.com/aimpact-inc/byok-sdk/pull/3124) 的报告改动和 #3168 的桌面装配结果。继续回归建 Bot 确认、群组决策与提醒、用户 MCP、网页成果和按 Bot 授权的保存。微信推送仍标注试用。
 
-**0.54 预览单独验证。** 0.53 固定桌面 schema 18、Bridge 31。#3172 草稿用 schema 19，Bridge 仍写 31，渲染端方法从 184 个增至 186 个，新增 `feishu.prepareRetry` 和 `dingtalk.prepareRetry`。用仓库的 [Bridge 版本检查](../scripts/ci/check-bridge-version.mjs)复算，两个分支以 v0.52.0 为基线都能通过。以 0.53 的 Bridge 31 为基线检查 #3172 时，检查器要求版本 32。存储迁移和协议变更分别决策。只有后续保留这两个方法，才需要为它们同步升级 TypeScript Host 和 Rust shell、重新生成契约、写升级说明并验证旧版拒绝混用。AiphaBee 接入 0.53 无需采用预览库或新方法。
+**0.54 预览单独验证。** 0.53 固定桌面 schema 18、Bridge 31。#3172 草稿用 schema 19，Bridge 仍写 31，渲染端方法从 184 个增至 186 个，新增 `feishu.prepareRetry` 和 `dingtalk.prepareRetry`。用仓库的 [Bridge 版本检查](../scripts/ci/check-bridge-version.mjs)复算，两个分支以 v0.52.0 为基线都能通过。以 0.53 的 Bridge 31 为基线检查 #3172 时，检查器要求版本 32。存储迁移和协议变更分别决策。只有后续保留这两个方法，才需要为它们同步升级 TypeScript Host 和 Rust shell、重新生成契约、写升级说明并验证旧版拒绝混用。AiphaBee 接入 0.53 无需采用预览库或新方法；经 [S4 固定 CLI 审计](researches/2026-12-13-3166-s3-s4-evidence.md#2-s4-pinned-vendor-cli-capability-audit)确认两家 CLI 均缺幂等键与精确回读后，`feat/s3-s4-execution` 已延后 schema 19 与 #3172 的两个新方法。`main` 后来因 [#3189](https://github.com/aimpact-inc/byok-sdk/pull/3189) 的远程控制升到 Bridge 32，以后若加入这两个方法，需再升一版。
 
 ### AiphaBee 一次接入清单
 
@@ -120,13 +120,13 @@
 
 ### #3166 扩展开发套件的补充验收
 
-- **S3 复测退场。** 对 `defaultSelected: false` 的工具依次手动选中、移除、重启、重装。普通任务和 Bot 设置保存照常进行，同名用户工具与冻结任务要求保留，重装须重新选择。
-- **S3–S4 验证写入。** 手动保存和 Bot 共享同账号回执，各自校验授权。关 Bot 后手动仍可用。A 的旧操作不能写到 B，B 另行授权的新操作应成功。对飞书、钉钉的测试账号分别注入远端成功后丢回执、超时、崩溃重启、并发、过期确认、换账号和撤权。逐次核对目标、修订、尝试、远端对象数和本地回执。结果未知时停在待核对，禁止按标题认领、自动重建或报告成功。
-- **S4 决定是否需要 schema 19。** 两家供应商须分别证明能按账号、目标和本次操作精确读回，或用供应商认可的幂等键核对原结果。缺任一方的证据，保持 schema 18。即使两家通过，也须证明现有表无法满足已验证的需求，并演练迁移、中断重试和回退。仅本机双连接竞争、未来可能合表都不足以启动迁移。
-- **#3172 的人工重试只在草稿验证。** 当前适配器无法精确读回首次写入。草稿允许本机用户核对目标不存在后确认重试一次，误判仍可能重复。换账号、过期、重启或同修订换尝试后旧确认均应失效。重试未启动须保留原待核对状态。
-- **S4 和 S6 分开盲测。** 每次由未参与实现的作者或独立 Agent 从空环境开始，只提供已打包的 tarball 和公开文档。不得挂载源码仓、兄弟工作区、私有夹具或旧缓存。S4 运行只读样例、脱敏检查、试跑与契约测试，S6 独立交付 CRM。记录包摘要、命令、用时、求助、手改和缺失入口。任一步需要私有路径或额外口头指导，修正文档或交付包后在新环境重测。
-- **S4 先核对交付物。** [隔离检查](researches/2026-12-13-3165-aiphabee-cutover.md#extension-package-boundary)确认 0.53 的十个包提供 MCP 服务入口，不含 [#3172 的桌面样例](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/examples/desktop-bot-app/extensions/starter.ts)。先试用带样例的独立归档，记录缺少的公开接口。无需为盲测改动 0.53 或新建 npm 包。
-- **仓内回归独立保留。** 复用[草稿的便携夹具](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/docs/researches/2026-12-13-3166-extension-preview.md#template-checks)，检查会话、widget 和行情用例不读 SDK 私有目录。Notion 私有协议测试留在 SDK 仓，不为测试增加公共导出。带模板源码的副本只算移植演练。
+- **S3 复测退场（已完成）。** 对 `defaultSelected: false` 的工具依次手动选中、移除、重启、重装。普通任务和 Bot 设置保存照常进行，同名用户工具与冻结任务要求保留，重装须重新选择。[#3181](https://github.com/aimpact-inc/byok-sdk/pull/3181) 与 `feat/s3-s4-execution` 已验证退场、`AbortSignal`、`snapshotSources` 与三类来源隔离（[证据](researches/2026-12-13-3166-s3-s4-evidence.md#1-s3-closure-read-only-extensions--portable-desktop-fixtures)）。
+- **S3–S4 验证写入（离线模拟已完成，真实厂商账号待测）。** 手动保存和 Bot 共享同账号回执，各自校验授权。关 Bot 后手动仍可用。A 的旧操作不能写到 B，B 另行授权的新操作应成功。对飞书、钉钉的测试账号分别注入远端成功后丢回执、超时、崩溃重启、并发、过期确认、换账号和撤权。逐次核对目标、修订、尝试、远端对象数和本地回执。结果未知时停在待核对，禁止按标题认领、自动重建或报告成功。离线真实 SQLite（schema 18）矩阵（`31/31`，含 `s4-recovery.test.ts` `12/12`）已通过：换账号或撤权后，排队中的旧操作不再写出，已完成的写入保留原账号回执。同账号丢回执后重启仍会重复创建，尚未满足“停在待核对”；外部凭据实测按[真机清单](researches/2026-12-13-3166-s3-s4-evidence.md#7-live-account-verification-checklist--rollback)单列待补。
+- **S4 决定是否需要 schema 19（已裁定保留 schema 18）。** 两家供应商须分别证明能按账号、目标和本次操作精确读回，或用供应商认可的幂等键核对原结果。缺任一方的证据，保持 schema 18。即使两家通过，也须证明现有表无法满足已验证的需求，并演练迁移、中断重试和回退。仅本机双连接竞争、未来可能合表都不足以启动迁移。审计 `@larksuite/cli@1.0.101` 与 `dingtalk-workspace-cli@1.0.72` 均无客户端幂等键或无猜测精确回读（`idempotency=unknown`），继续保留 schema 18 与 Bridge 31（[审计记录](researches/2026-12-13-3166-s3-s4-evidence.md#2-s4-pinned-vendor-cli-capability-audit)）。
+- **#3172 的人工重试只在草稿验证（已延后）。** 当前适配器无法精确读回首次写入。草稿允许本机用户核对目标不存在后确认重试一次，误判仍可能重复。换账号、过期、重启或同修订换尝试后旧确认均应失效。重试未启动须保留原待核对状态。`#3172` 69 个改动文件已完成分流，schema 19 / Bridge 32 / `prepareRetry` / UI 重试继续延后（[分流表](researches/2026-12-13-3166-s3-s4-evidence.md#4-s4-gate-ruling--pr-3172-69-file-triage)）。
+- **S4 和 S6 分开盲测（S4 已完成，S6 待执行）。** 每次由未参与实现的作者或独立 Agent 从空环境开始，只提供已打包的 tarball 和公开文档。不得挂载源码仓、兄弟工作区、私有夹具或旧缓存。S4 运行只读样例、脱敏检查、试跑与契约测试，S6 独立交付 CRM。记录包摘要、命令、用时、求助、手改和缺失入口。任一步需要私有路径或额外口头指导，修正文档或交付包后在新环境重测。S4 Run 1（`195s`）暴露 [`FORKING.md`](../examples/desktop-bot-app/FORKING.md) 与公开类型缺口；修订文档后 Run 2（`77s`）及最终校对 Run 2b（`52s`，`16/16`）在零源码隔离环境下一次性通过（[盲测明细](researches/2026-12-13-3166-s3-s4-evidence.md#5-clean-room-blind-test-results--packaging-gap-inventory)）。
+- **S4 先核对交付物（已完成并记录缺口）。** [隔离检查](researches/2026-12-13-3165-aiphabee-cutover.md#extension-package-boundary)确认 0.53 的十个包提供 MCP 服务入口，不含 [#3172 的桌面样例](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/examples/desktop-bot-app/extensions/starter.ts)。先试用带样例的独立归档，记录缺少的公开接口。无需为盲测改动 0.53 或新建 npm 包。已登记三项公开接口/打包缺口：`@byok-sdk/client/mcp-server` 缺少 `@types/node` 依赖声明、`@byok-sdk/client` 尚未导出桌面 Host 扩展类型（`createExtensions` / `runArgvRole` / `productToolsets` / `snapshotSources`）、以及 `preview.ts` 未随包发布。
+- **仓内回归独立保留（已完成）。** 复用[草稿的便携夹具](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/docs/researches/2026-12-13-3166-extension-preview.md#template-checks)，检查会话、widget 和行情用例不读 SDK 私有目录。Notion 私有协议测试留在 SDK 仓，不为测试增加公共导出。带模板源码的副本只算移植演练。桌面夹具已迁至 `examples/desktop-bot-app/src/test/`，Notion OAuth 私测已迁至 `scripts/testing/desktop/notion.test.ts`，`examples/desktop-bot-app/src/` 与 `extensions/` 私有路径引用为 `0`。
 
 ## 回归方法与四维对照
 

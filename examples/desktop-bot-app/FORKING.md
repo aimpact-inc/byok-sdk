@@ -21,7 +21,7 @@ Upgrade K8 with the other SDK packages. The app imports K8 through its public en
 
 Import only from these entries: a deep import into the package's files is not part of its contract.
 
-Run the template tests that use private fixtures in the matching SDK checkout. The Notion and market data tests use sibling package sources, and the widget and conversation tests import `scripts/testing/host-turn.ts`. Use product-owned fixtures when porting those tests to a standalone app. Keep private SDK paths out of production imports.
+Keep the Host turn helper and recorded market responses in `src/test/` (`src/test/host-turn.test-support.ts` and `src/test/market-data/`). The Notion disconnect tests (`src/host/notion/disconnect.test.ts`) also run locally. Only the SDK checkout runs `scripts/testing/desktop/notion.test.ts`, which exercises the real OAuth client with private fixtures. For a standalone fork, copy the SDK root `tsconfig.json` as `tsconfig.base.json` and `scripts/vitest/tmp-root.mjs` from the matching tag, update `extends` and `globalSetup` to those local paths, and remove `../../scripts/testing/desktop/notion.test.ts` from `tsconfig.json` and `vitest.config.ts`. Keep private SDK paths out of production imports.
 
 `scripts/ci/*` and `.github/workflows/ci.yml` are this repository's gates. Take the `desktop` job of `ci.yml` as the model for your own pipeline, because the package smoke there is the only check that runs the packaged Host on all three platforms.
 
@@ -110,11 +110,26 @@ removing them. It cannot infer the ownership of an unknown ID after the declarat
 
 ### Try a read-only extension in a disposable fork
 
-Use Node 24.22.3 or later. From the app directory run the preview and the two extension tests.
+Use Node 24.22.3 or later. From the app directory run the preview, strict typecheck, and two extension tests.
 You can also copy just `extensions/{preview,inspect,starter}.ts` and the two `extensions/*.test.ts`
 files into an empty project with that directory layout. In the standalone project set
-`"type": "module"` in `package.json` and install the public packages
-`@byok-sdk/client@0.53.0`, `zod@4.6.7` and `vitest@5.1.0`.
+`"type": "module"` in `package.json`, then install the SDK package, runtime schema dependency, and
+TypeScript/test tooling:
+
+- **From npm:**
+  ```sh
+  npm install @byok-sdk/client@0.53.0 zod@4.6.7
+  npm install --save-dev vitest@5.1.0 typescript @types/node
+  ```
+- **From offline release tarballs** (pass the `@byok-sdk/client`, `@byok-sdk/core`, and `@byok-sdk/protocol` `.tgz` archives from your `packages/` directory together so npm resolves `@byok-sdk/*` workspace dependencies locally without overrides):
+  ```sh
+  npm install ./packages/byok-sdk-client-0.53.0.tgz ./packages/byok-sdk-core-0.53.0.tgz ./packages/byok-sdk-protocol-0.53.0.tgz zod@4.6.7
+  npm install --save-dev vitest@5.1.0 typescript @types/node
+  ```
+
+> Note: npm 11 may warn about skipped install scripts on optional native packages (`koffi`, `protobufjs`); that does not affect this trial.
+
+Run the preview CLI, strict TypeScript 7 check, and Vitest suite:
 
 ```sh
 node extensions/inspect.ts
@@ -124,8 +139,19 @@ node extensions/inspect.ts --stdin <<'JSON'
   {"extensionId":"feishu","id":"save","location":"device","protocol":"cli","custody":"device","effect":"write","source":"user","enabled":true,"available":true,"environment":["filesystem"],"grants":{"person":true}}
 ]
 JSON
+npx tsc --noEmit --strict --allowImportingTsExtensions --types node extensions/*.ts
 npx vitest run extensions
 ```
+
+TypeScript 7 defaults `--types` to `[]` when no `tsconfig.json` is present, and `@byok-sdk/client/mcp-server`
+references `NodeJS.ReadableStream` and `NodeJS.WritableStream` without `@byok-sdk/client` declaring
+`@types/node` as a direct dependency. Passing `--allowImportingTsExtensions` (for direct `.ts` module
+imports under `--noEmit`) and `--types node` (with `@types/node` installed) resolves both `node:*` imports
+and `NodeJS.*` types. Notice also that `@byok-sdk/client` exports the MCP server runtime
+(`@byok-sdk/client/mcp-server`), not desktop Host extension types (`createExtensions`, `runArgvRole`,
+`productToolsets`, `snapshotSources`) or `extensions/preview.ts`; [`starter.ts`](extensions/starter.ts)
+declares inline structural types for `createExtensions` and `runArgvRole` and imports preview helpers
+from the copied [`extensions/preview.ts`](extensions/preview.ts).
 
 The default preview simulates a person allowed to look up renewals. The second command reports
 `missing-renderer` and `missing-cli` for a document export. The device owner can install the PDF
@@ -136,6 +162,23 @@ Supply only [plain metadata](extensions/preview.ts). The output includes the two
 Keep account identifiers, credentials, commands and connection files out of the input. Malformed input
 exits 2 without echoing the rejected value. At execution the Host must check the real caller, account,
 target, task and current authorization. A connected user tool stays on its own task gateway.
+
+To exercise the [sample](extensions/starter.ts) directly without the full desktop app, run a **standalone
+stdio MCP smoke check** via `runArgvRole({ args: ['example-renewals-mcp'] })` (or call `handleRenewals` in code;
+[`starter.test.ts`](extensions/starter.test.ts) also verifies `AbortSignal` cancellation on `handleRenewals`):
+
+```sh
+node --input-type=module -e "import extension from './extensions/starter.ts'; process.exitCode = await extension.runArgvRole({ args: ['example-renewals-mcp'] });" <<'NDJSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"renewals_due","arguments":{"days":7}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"renewals_due","arguments":{"days":0}}}
+NDJSON
+```
+
+`tools/list` returns `renewals_due` (`readOnlyHint: true`, `openWorldHint: false`), `{"days":7}` returns
+only `DEMO-01`, `{"days":0}` returns JSON-RPC `-32602`, and closing stdin exits `0`.
 
 To run the [sample](extensions/starter.ts) as the product in a **disposable desktop fork**, replace
 `extensions/host.ts` with `export { default } from './starter.ts';`, then run `bun run build:host`.

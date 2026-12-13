@@ -1,12 +1,11 @@
-import type { McpAuthorizationEvent } from '@byok-sdk/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OsCredentialEntry } from '../../../../../packages/client/src/daemon/device-credential-store.ts';
-import { McpRemoteOAuth } from '../../../../../packages/client/src/daemon/remote-mcp-oauth.ts';
-import { startFakeRemoteMcp, type FakeMcpRequest } from '../../../../../packages/client/src/__tests__/fixtures/fake-remote-mcp.ts';
-import { seedReport } from '../../test/report-store.test-support.ts';
-import { HostStore } from '../store/store.ts';
-import { createNotionDomain } from './domain.ts';
-import { NotionService } from './service.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OsCredentialEntry } from '../../../packages/client/src/daemon/device-credential-store.ts';
+import { McpRemoteOAuth, type McpAuthorizationEvent } from '../../../packages/client/src/daemon/remote-mcp-oauth.ts';
+import { startFakeRemoteMcp, type FakeMcpRequest } from '../../../packages/client/src/__tests__/fixtures/fake-remote-mcp.ts';
+import { seedReport } from '../../../examples/desktop-bot-app/src/test/report-store.test-support.ts';
+import { HostStore } from '../../../examples/desktop-bot-app/src/host/store/store.ts';
+import { createNotionDomain } from '../../../examples/desktop-bot-app/src/host/notion/domain.ts';
+import { NotionService } from '../../../examples/desktop-bot-app/src/host/notion/service.ts';
 
 function seedNotionReport(store: HostStore) {
   store.saveBot({ id: 'b1', name: 'Research Bot', role: 'Research', persona: 'Short.', model: 'pi' }, () => {});
@@ -19,13 +18,15 @@ function seedNotionReport(store: HostStore) {
 const text = (data: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(data) }] });
 
 describe('Notion connector', () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it('authorizes, creates private per-Bot pages, replaces a report, attaches HTML and clears mappings on disconnect', async () => {
+  beforeEach(() => {
     let credential: string | undefined;
     vi.spyOn(OsCredentialEntry.prototype, 'read').mockImplementation(async () => credential);
     vi.spyOn(OsCredentialEntry.prototype, 'replace').mockImplementation(async value => { credential = value; });
     vi.spyOn(OsCredentialEntry.prototype, 'delete').mockImplementation(async () => { credential = undefined; });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('authorizes, creates private per-Bot pages, replaces a report, attaches HTML and clears mappings on disconnect', async () => {
     const store = HostStore.open(':memory:');
     seedNotionReport(store);
     const calls: FakeMcpRequest[] = [];
@@ -160,10 +161,6 @@ describe('Notion connector', () => {
   });
 
   it('revokes consent and clears local Notion mappings and switches on disconnect', async () => {
-    let credential: string | undefined;
-    vi.spyOn(OsCredentialEntry.prototype, 'read').mockImplementation(async () => credential);
-    vi.spyOn(OsCredentialEntry.prototype, 'replace').mockImplementation(async value => { credential = value; });
-    vi.spyOn(OsCredentialEntry.prototype, 'delete').mockImplementation(async () => { credential = undefined; });
     const store = HostStore.open(':memory:');
     seedNotionReport(store);
     let pageCount = 0;

@@ -2,13 +2,17 @@ import { afterEach, expect, expectTypeOf, test, vi } from 'vitest';
 import { marketWidgetPointer } from '@byok-sdk/market-data';
 import type { DaemonTaskMcpObservations } from '@byok-sdk/client';
 import type { ByokServer } from '@byok-sdk/server';
-import { marketFetch, recordedDates } from '../../../../../packages/market-data/tests/fixtures/market-fetch.ts';
+import { marketFetch, recordedDates } from '../../test/market-data/market-fetch.ts';
 import { declareReadToolset, inspectOperation } from '../../../extensions/preview.ts';
 import starter, { renewals } from '../../../extensions/starter.ts';
+import { checkConnectorSwitch, connectorsView } from '../connectors/view.ts';
 import type { DesktopHostExtensions } from '../launch.ts';
 import { productToolsetPolicy } from '../permissions/product-toolsets.ts';
+import { reservedToolsetConflict } from '../settings/domain.ts';
+import { MCP_TOOLSETS_SCHEMA_VERSION } from '../settings/mcp-store.ts';
 import { HostStore, USER_BOT_TOOLSETS_MAX } from '../store/store.ts';
 import { WidgetService } from '../widgets/service.ts';
+import { resolveSnapshot } from '../widgets/snapshot.ts';
 import { MARKET_DATA_TOOLSET_ID } from './identity.ts';
 import { handleMarketDataCall, marketDataToolset, marketSnapshotSources } from './mcp-server.ts';
 
@@ -196,6 +200,142 @@ test('preserves a Bot’s full existing tool selection', () => {
     const before = store.roster();
     store.syncDefaultToolsets([MARKET_DATA_TOOLSET_ID], [MARKET_DATA_TOOLSET_ID]);
     expect(store.roster()).toEqual(before);
+  } finally {
+    store.close();
+  }
+});
+
+test('honors task cancellation before fetching market data', async () => {
+  const fetchSpy = vi.fn(marketFetch);
+  vi.stubGlobal('fetch', fetchSpy);
+  const reason = new Error('Market task cancelled');
+  await expect(handleMarketDataCall({
+    name: 'get_quote_snapshot',
+    arguments: { instrumentId: 'eq_cn_sh_600519' },
+    signal: AbortSignal.abort(reason),
+  })).rejects.toBe(reason);
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test('refuses widget snapshot evidence across tasks, omitted products, or user MCP servers', async () => {
+  vi.stubGlobal('fetch', marketFetch);
+  const store = HostStore.open(':memory:');
+  store.saveBot(bot, () => {});
+  const args = { instrumentId: 'eq_cn_sh_600519' };
+  const output = await handleMarketDataCall({
+    name: 'get_quote_snapshot', arguments: args, signal: new AbortController().signal,
+  });
+  const { component, pointer } = marketWidgetPointer('get_quote_snapshot')!;
+  const observations = (server: string, toolsetId: string): DaemonTaskMcpObservations => ({
+    status: 'active', revision: 2,
+    entries: [
+      { type: 'tool_use', toolCallId: 'q1', mcp: { server, tool: 'get_quote_snapshot' }, input: args },
+      { type: 'tool_result', toolCallId: 'q1', mcp: { server, tool: 'get_quote_snapshot' }, isError: false, output },
+      { type: 'tool_use', toolCallId: 'q2', mcp: { server, tool: 'get_quote_snapshot' }, input: args },
+      { type: 'tool_result', toolCallId: 'q2', mcp: { server, tool: 'get_quote_snapshot' }, isError: false, output },
+    ],
+    toolsetServers: { [server]: { exposure: 'direct', toolsetId } },
+  });
+
+  // Same-task snapshotId resolves only for its own task and declared snapshotSources.
+  const productRef = { server: MARKET_DATA_TOOLSET_ID, tool: 'get_quote_snapshot', input: args, pointer };
+  const productObs = observations(MARKET_DATA_TOOLSET_ID, MARKET_DATA_TOOLSET_ID);
+  const ambiguous = resolveSnapshot(productObs, productRef, taskId, marketSnapshotSources);
+  expect(ambiguous).toMatchObject({ ok: false, failure: { error: 'SNAPSHOT_REF_AMBIGUOUS' } });
+  const snapshotId = !('afterRevision' in ambiguous) && !ambiguous.ok
+    ? ambiguous.failure.issues[0]?.message.match(/s_[a-f0-9]+/)?.[0] : undefined;
+  expect(snapshotId).toBeDefined();
+  expect(resolveSnapshot(productObs, { ...productRef, snapshotId }, taskId, marketSnapshotSources)).toMatchObject({ ok: true });
+  expect(resolveSnapshot(productObs, { ...productRef, snapshotId }, 'other-task', marketSnapshotSources)).toMatchObject({
+    ok: false, failure: { error: 'SNAPSHOT_REF_UNAVAILABLE' },
+  });
+
+  // Omitting market snapshotSources or observing from a user MCP server is refused end-to-end by WidgetService.
+  const makeService = (snapshotSources: typeof marketSnapshotSources, server: string, toolsetId: string) => new WidgetService({
+    snapshotSources,
+    server: { tasks: { attempt: async () => ({ status: 'running' }) } } as unknown as ByokServer,
+    serverUrl: 'http://127.0.0.1:1',
+    daemon: {
+      readTaskMcpObservations: () => ({
+        status: 'active', revision: 1,
+        entries: [
+          { type: 'tool_use', toolCallId: 'q1', mcp: { server, tool: 'get_quote_snapshot' }, input: args },
+          { type: 'tool_result', toolCallId: 'q1', mcp: { server, tool: 'get_quote_snapshot' }, isError: false, output },
+        ],
+        toolsetServers: { [server]: { exposure: 'direct', toolsetId } },
+      }),
+      waitForTaskMcpObservations: () => { throw new Error('Expected immediate snapshot resolution'); },
+    },
+    conversation: {
+      widgetCaller: () => ({ activeTurn: () => ({ id: 'turn', botId: bot.id, source: 'answer', threadId }), inputRoot: () => undefined }),
+    },
+    store, changed: () => {},
+    composeReport: () => { throw new Error('Unexpected report call'); },
+    patchReport: () => { throw new Error('Unexpected report call'); },
+    readReport: () => { throw new Error('Unexpected report call'); },
+  });
+  const withoutProduct = makeService([], MARKET_DATA_TOOLSET_ID, MARKET_DATA_TOOLSET_ID);
+  const fromUserServer = makeService(marketSnapshotSources, 'user-market', 'user-market');
+  try {
+    const omitted = await (await withoutProduct.handle(new Request('http://127.0.0.1:1/desktop/widgets/render', {
+      method: 'POST', body: JSON.stringify({ assertion: 'admitted-task', arguments: { component, props: {}, snapshotRef: productRef } }),
+    }))).json();
+    expect(omitted).toMatchObject({ ok: false, failure: { error: 'SNAPSHOT_REF_UNAVAILABLE' } });
+
+    const userMcp = await (await fromUserServer.handle(new Request('http://127.0.0.1:1/desktop/widgets/render', {
+      method: 'POST', body: JSON.stringify({
+        assertion: 'admitted-task',
+        arguments: { component, props: {}, snapshotRef: { server: 'user-market', tool: 'get_quote_snapshot', input: args, pointer } },
+      }),
+    }))).json();
+    expect(userMcp).toMatchObject({ ok: false, failure: { error: 'SNAPSHOT_REF_UNAVAILABLE' } });
+    expect(store.widgets(bot.id)).toEqual([]);
+  } finally {
+    await withoutProduct.close();
+    await fromUserServer.close();
+    store.close();
+  }
+});
+
+test('keeps user MCP toolsets, product toolsets, and Bot connector switches strictly separate (ADR-0088 D2/D6)', () => {
+  const host = { executable: 'byok-host' };
+  const { productToolsets } = starter.createExtensions({ helperHost: host });
+  const market = marketDataToolset(host.executable, []);
+  const policy = productToolsetPolicy([market, ...productToolsets], []);
+
+  // Product declarations stay locked with source: 'product' and reserve their ids/server names against user MCP configs.
+  expect(policy.rows.map(row => ({ id: row.id, source: row.source, locked: row.locked, readOnly: row.readOnly }))).toEqual([
+    { id: MARKET_DATA_TOOLSET_ID, source: 'product', locked: true, readOnly: true },
+    { id: 'example-renewals', source: 'product', locked: true, readOnly: true },
+  ]);
+  const userToolset = { command: 'node', args: ['user-mcp.mjs'] };
+  const collidingUserRegistry = {
+    schemaVersion: MCP_TOOLSETS_SCHEMA_VERSION,
+    toolsets: { 'custom-market': { config: { mcpServers: { [MARKET_DATA_TOOLSET_ID]: userToolset } } } },
+  };
+  expect(reservedToolsetConflict(collidingUserRegistry, policy.names)).toBe('custom-market');
+  const cleanUserRegistry = {
+    schemaVersion: MCP_TOOLSETS_SCHEMA_VERSION,
+    toolsets: { 'user-crm': { config: { mcpServers: { 'user-crm': userToolset } } } },
+  };
+  expect(reservedToolsetConflict(cleanUserRegistry, policy.names)).toBeUndefined();
+
+  // Bot toolsets (user + product) remain separate from connector references and device-wide connector auth.
+  const store = HostStore.open(':memory:');
+  try {
+    store.saveBot({ ...bot, toolsets: ['user-crm'] }, () => {});
+    store.syncDefaultToolsets([MARKET_DATA_TOOLSET_ID], [MARKET_DATA_TOOLSET_ID]);
+    expect(store.bots()[0]?.toolsets).toEqual([MARKET_DATA_TOOLSET_ID, 'user-crm']);
+    expect(store.botConnectors(bot.id)).toEqual([]);
+    expect(() => checkConnectorSwitch('feishu', 'none', true)).toThrow(/connector_not_connected/);
+    store.setBotConnector(bot.id, 'feishu', true);
+    expect(connectorsView(store, bot.id, [{ id: 'feishu', connection: 'connected', watches: 0 }])).toEqual({
+      connectors: [{ id: 'feishu', connection: 'connected', enabled: true, watches: 0 }],
+    });
+    // Retiring product toolsets never removes user MCP toolsets or disables connector switches.
+    store.syncDefaultToolsets([], []);
+    expect(store.bots()[0]?.toolsets).toEqual(['user-crm']);
+    expect(store.botConnectors(bot.id)).toEqual(['feishu']);
   } finally {
     store.close();
   }

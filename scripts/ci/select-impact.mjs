@@ -717,6 +717,9 @@ export function selectImpact(paths, context = {}) {
     if (path === 'scripts/testing/host-turn.ts') {
       dirs.add('packages/bot-collaboration'); dirs.add('examples/desktop-bot-app'); continue;
     }
+    if (path === 'scripts/testing/desktop/notion.test.ts') {
+      dirs.add('examples/desktop-bot-app'); families.add('desktop'); continue;
+    }
     if (path === 'api-surface/entries.json') {
       for (const dir of changedApiOwners(context)) {
         // #3071: the package is deleted; its deleted paths select API and release checks.

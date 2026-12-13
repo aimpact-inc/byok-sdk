@@ -24,7 +24,7 @@ import type { BaseModelArgs, FinanceModelArgs, ModelArgs, SnapshotRef, WidgetIte
 import type { WidgetErrorCode } from '../../widgets/types.ts';
 import { composeHost, type ComposedHost, type HostCompositionOptions } from '../compose.ts';
 import { Conversation } from '../k8/conversation.ts';
-import { waitForTurnEnd } from '../../../../../scripts/testing/host-turn.ts';
+import { waitForTurnEnd } from '../../test/host-turn.test-support.ts';
 import { TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
 import { widgetView } from '../genui/project.ts';
 import { defaultReportExtensions } from '../reports/defaults.ts';

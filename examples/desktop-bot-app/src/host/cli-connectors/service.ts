@@ -15,6 +15,20 @@ export interface ArtifactSaves {
   put(account: string, artifact: Pick<CliSaveParams, 'artifactId' | 'format'>, remote: StoredCliArtifact): void;
 }
 
+/** Raised when a Host-internal auto-save precondition (expected account or Bot switch) changed before saving. */
+export class CliAutoSaveSkipped extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CliAutoSaveSkipped';
+  }
+}
+
+export interface CliSaveOptions {
+  readonly expectedAccount?: string;
+  readonly enabled?: () => boolean;
+  readonly skipIfSavedRev?: boolean;
+}
+
 const STATUS_TIMEOUT = 15_000;
 const OPERATION_TIMEOUT = 360_000;
 const LOGIN_TIMEOUT = 600_000;
@@ -171,14 +185,27 @@ export class CliConnectorService {
     });
   }
 
-  save(input: CliSaveParams): Promise<StoredCliArtifact> {
+  save(input: CliSaveParams, options?: CliSaveOptions): Promise<StoredCliArtifact> {
     return this.#queue(async () => {
       const signal = this.#signal(OPERATION_TIMEOUT);
       const account = await this.#account(signal);
+      if (options?.expectedAccount !== undefined && account.key !== options.expectedAccount) {
+        throw new CliAutoSaveSkipped('Connector account changed before saving');
+      }
+      if (options?.enabled && !options.enabled()) {
+        throw new CliAutoSaveSkipped('The Bot connector is off');
+      }
       const existing = this.artifacts.get(account.key, input);
+      if (options?.skipIfSavedRev && existing && existing.rev >= input.rev) {
+        return existing;
+      }
       await mkdir(this.scratchRoot, { recursive: true, mode: 0o700 });
       const cwd = await mkdtemp(path.join(this.scratchRoot, 'artifact-'));
       try {
+        signal.throwIfAborted();
+        if (options?.enabled && !options.enabled()) {
+          throw new CliAutoSaveSkipped('The Bot connector is off');
+        }
         let remote: SavedRemote;
         if (input.format === 'markdown') {
           remote = await this.vendor.document(this.cli.run, account, input, existing, cwd, signal);
@@ -186,8 +213,14 @@ export class CliConnectorService {
           const name = `${input.title}.${input.format}`;
           const file = `artifact.${input.format}`;
           await writeFile(path.join(cwd, file), input.content, { encoding: input.format === 'pdf' ? 'base64' : 'utf8', mode: 0o600 });
+          signal.throwIfAborted();
+          if (options?.enabled && !options.enabled()) {
+            throw new CliAutoSaveSkipped('The Bot connector is off');
+          }
           remote = await this.vendor.upload(this.cli.run, account, file, name, existing, cwd, signal);
         }
+        // A completed remote write always keeps its receipt, even if the account, switch or Host state changed meanwhile.
+        // Without the receipt the next save creates a second remote document.
         const stored: StoredCliArtifact = { ...remote, rev: input.rev };
         this.artifacts.put(account.key, input, stored);
         return stored;

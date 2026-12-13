@@ -140,6 +140,19 @@ test('shared device credential fixtures select client consumers and native smoke
   }
   const hostTurn = selectImpact(['scripts/testing/host-turn.ts']).dirs;
   for (const dir of ['packages/bot-collaboration', 'examples/desktop-bot-app']) assert.ok(hostTurn.includes(dir), dir);
+  const desktopHostTurn = selectImpact(['examples/desktop-bot-app/src/test/host-turn.test-support.ts']);
+  assert.deepEqual(desktopHostTurn.dirs, ['examples/desktop-bot-app']);
+  assert.deepEqual(desktopHostTurn.families, ['desktop']);
+  const marketFixtures = selectImpact([
+    'examples/desktop-bot-app/src/test/market-data/market-fetch.ts',
+    'examples/desktop-bot-app/src/test/market-data/tencent-eastmoney-2026-12-11.json',
+  ]);
+  assert.deepEqual(marketFixtures.dirs, ['examples/desktop-bot-app']);
+  assert.deepEqual(marketFixtures.families, ['desktop']);
+  assert.deepEqual(selectImpact(['scripts/testing/desktop/notion.test.ts']), {
+    dirs: ['examples/desktop-bot-app'], files: ['scripts/testing/desktop/notion.test.ts'], families: ['desktop'], reason: 'impacted',
+  });
+  assert.throws(() => selectImpact(['scripts/testing/desktop/other.test.ts']), /Reviewed CI mapping required/);
   assert.throws(() => selectImpact(['scripts/testing/unreviewed-backend.mjs']), /Reviewed CI mapping required/);
 });
 

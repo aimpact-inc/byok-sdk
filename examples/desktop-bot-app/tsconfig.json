@@ -6,5 +6,5 @@
     "moduleResolution": "Bundler",
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["brand.config.ts", "extensions", "src", "scripts/report-checks"]
+  "include": ["brand.config.ts", "extensions", "src", "scripts/report-checks", "../../scripts/testing/desktop/notion.test.ts"]
 }

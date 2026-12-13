@@ -1,12 +1,13 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CliConnectorId, CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { HostBridgeEvent } from '../../bridge/protocol.ts';
+import { managedCli } from './cli.ts';
 import { createCliConnectorDomain, createCliConnectors } from './domain.ts';
 import pins from './pins.json' with { type: 'json' };
-import type { StoredCliArtifact } from './service.ts';
+import { CliAutoSaveSkipped, CliConnectorService, type StoredCliArtifact } from './service.ts';
 
 const fake = String.raw`const fs = require('node:fs');
 const path = require('node:path');
@@ -113,7 +114,7 @@ async function fixture(id: CliConnectorId) {
   const domain = await createCliConnectorDomain({ cliConnectors });
   cleanups.push(() => domain.close!());
   return {
-    root, events, domain,
+    root, events, domain, cliConnectors,
     mark: (name: string) => writeFile(path.join(prefix, name), ''),
     read: (name: string) => readFile(path.join(prefix, name), 'utf8'),
     calls: async () => (await readFile(path.join(prefix, 'calls'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[]),
@@ -221,5 +222,57 @@ describe.skipIf(process.platform === 'win32')('official CLI connectors', () => {
     expect(await h['feishu.saved'](artifact)).toBeNull();
     expect(await readdir(path.join(f.root, 'host', 'connector-staging'))).toEqual([]);
     expect(() => h['feishu.save']({ ...artifact, title: 'Page', path: '/test/private' })).toThrow('Invalid connector request.');
+  });
+
+  it.each(['feishu', 'dingtalk'] as const)('aborts %s save before remote write when expectedAccount mismatches or enabled() is false', async id => {
+    const f = await fixture(id);
+    await f.mark('configured');
+    await f.mark('signed-in');
+    const payload = { artifactId: 'r1', format: 'markdown', title: 'Report', content: 'body', rev: 1 } as const;
+
+    await expect(f.cliConnectors[id].save(payload, { expectedAccount: 'stale-account' })).rejects.toThrow(CliAutoSaveSkipped);
+    const active = await f.cliConnectors[id].connectedAccount();
+    expect(active).toBeTruthy();
+    await expect(f.cliConnectors[id].save(payload, { expectedAccount: active!, enabled: () => false })).rejects.toThrow(CliAutoSaveSkipped);
+
+    const calls = await f.calls();
+    expect(calls.filter(args => args[0] === 'docs' || args[0] === 'doc' || args[0] === 'drive')).toEqual([]);
+    expect(await f.domain.handlers[`${id}.saved`]({ artifactId: 'r1', format: 'markdown' })).toBeNull();
+  });
+
+  it('keeps the receipt of a completed write under its own account if the account switches mid-flight', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'byok-cli-midflight-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const pin = pins.feishu;
+    const pkg = path.join(root, 'host', 'tools', pin.binary, 'lib', 'node_modules', pin.package);
+    await mkdir(path.join(pkg, pin.nativeDirectory), { recursive: true });
+    await writeFile(path.join(pkg, 'package.json'), JSON.stringify({ version: pin.version }));
+    await writeFile(path.join(pkg, pin.nativeDirectory, pin.binary), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+
+    let activeAccount = { key: 'acct-a', recipient: 'ou_a' };
+    const put = vi.fn();
+    const service = new CliConnectorService(
+      managedCli(root, 'feishu'),
+      {
+        status: async () => ({ state: 'connected', account: activeAccount }),
+        login: async () => 'done',
+        logout: async () => {},
+        document: async () => {
+          activeAccount = { key: 'acct-b', recipient: 'ou_b' };
+          return { id: 'doc-1', url: 'https://example.com/doc-1' };
+        },
+        upload: async () => ({ id: 'file-1', url: 'https://example.com/file-1' }),
+        send: async () => {},
+      },
+      { get: () => undefined, put },
+      path.join(root, 'host', 'connector-staging'),
+      () => {},
+    );
+    cleanups.push(() => service.close());
+
+    const input = { artifactId: 'r1', format: 'markdown', title: 'Race', content: 'hello', rev: 1 } as const;
+    const receipt = { id: 'doc-1', url: 'https://example.com/doc-1', rev: 1 };
+    await expect(service.save(input, { expectedAccount: 'acct-a' })).resolves.toEqual(receipt);
+    expect(put.mock.calls).toEqual([['acct-a', input, receipt]]);
   });
 });

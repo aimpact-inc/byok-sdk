@@ -104,4 +104,24 @@ describe('credential-free product reads', () => {
     }
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it('keeps product read declarations, user MCP bindings, and device connector writes separated across sources', () => {
+    const { mcpToolset: [productRead] } = declareReadToolset({ id: 'market-data', mcpToolset: ['get_quote'] });
+    const userBinding = {
+      extensionId: 'user-notes', id: 'search', location: 'device', protocol: 'mcp',
+      custody: 'none', effect: 'read',
+    } as const;
+    const userMcp: Operation = { ...userBinding, needs: ['runtime'], recovery: 'retry' };
+    const userPreview = inspectOperation(userMcp, {
+      ...userBinding, source: 'user', available: true, enabled: true, environment: ['runtime'], grants: { bot: true },
+    });
+    expect(userPreview).toMatchObject({ dryRun: true, source: 'user', blockers: [], entries: { bot: { visible: true, ready: true } } });
+    expect(inspectOperation(productRead, {
+      ...userBinding, source: 'user', available: true, enabled: true, environment: ['runtime'], grants: { bot: true },
+    }).blockers).toEqual([{ reason: 'binding-mismatch', resolver: 'operator' }]);
+    const { needs: _needs, recovery: _recovery, ...productBinding } = productRead;
+    expect(inspectOperation(write, {
+      ...productBinding, source: 'product', available: true, enabled: true, environment: ['runtime', 'renderer', 'cli'], grants: { person: true, bot: true },
+    }).blockers).toEqual([{ reason: 'binding-mismatch', resolver: 'operator' }]);
+  });
 });

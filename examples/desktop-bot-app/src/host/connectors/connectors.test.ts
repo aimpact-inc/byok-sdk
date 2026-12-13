@@ -3,6 +3,7 @@ import type { CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { GoogleView } from '../../bridge/domains/google.ts';
 import type { NotionArtifactRef, NotionView } from '../../bridge/domains/notion.ts';
 import { seedReport } from '../../test/report-store.test-support.ts';
+import { CliAutoSaveSkipped } from '../cli-connectors/service.ts';
 import { HostStore } from '../store/store.ts';
 import type { WatchConnectionView } from '../watch/types.ts';
 import { createReportAutoSave } from './auto-save.ts';
@@ -306,6 +307,105 @@ describe('Notion and CLI report auto-save (ADR-0087)', () => {
     await restarted.idle();
     expect(feishuSaved).toEqual(['a/r1', 'a/r2']);
     await restarted.close();
+    s.close();
+  });
+
+  it('aborts stale A saves on A -> B switch without poisoning B, scopes #failed by account, and honors mid-queue Bot switch off', async () => {
+    const s = store();
+    writeSimpleReport(s, 'a', 't1', 'Quarterly Review');
+    s.setBotConnector('a', 'feishu', true);
+    s.setBotConnector('a', 'dingtalk', true);
+
+    let activeFeishuAccount: string | undefined = 'acct-A';
+    let switchDuringPending = true;
+    let failDingtalkForA = true;
+    let activeDingtalkAccount: string | undefined = 'ding-A';
+    const feishuWrites: Array<{ account: string; artifactId: string }> = [];
+    const dingtalkWrites: Array<{ account: string; artifactId: string }> = [];
+    const logs: string[] = [];
+    const changed = vi.fn();
+
+    const runner = createReportAutoSave({
+      store: s,
+      logError: message => logs.push(message),
+      changed,
+      notion: {
+        view: async () => ({ state: 'none' }),
+        save: async () => {},
+      },
+      cliConnectors: {
+        feishu: {
+          connectedAccount: async () => {
+            const current = activeFeishuAccount;
+            if (switchDuringPending && current === 'acct-A') {
+              switchDuringPending = false;
+              activeFeishuAccount = 'acct-B';
+            }
+            return current;
+          },
+          save: async (input, options) => {
+            if (options?.expectedAccount !== undefined && activeFeishuAccount !== options.expectedAccount) {
+              throw new CliAutoSaveSkipped('Connector account changed before saving');
+            }
+            if (options?.enabled && !options.enabled()) {
+              throw new CliAutoSaveSkipped('The Bot connector is off');
+            }
+            feishuWrites.push({ account: activeFeishuAccount!, artifactId: input.artifactId });
+            s.putCliArtifactSave('feishu', activeFeishuAccount!, input, { id: `doc-${activeFeishuAccount}`, url: 'https://acme.feishu.cn/d', rev: input.rev });
+          },
+        },
+        dingtalk: {
+          connectedAccount: async () => activeDingtalkAccount,
+          save: async (input, options) => {
+            expect(options?.expectedAccount).toBe(activeDingtalkAccount);
+            if (activeDingtalkAccount === 'ding-A' && failDingtalkForA) {
+              throw new Error('transient error on ding-A');
+            }
+            dingtalkWrites.push({ account: activeDingtalkAccount!, artifactId: input.artifactId });
+            s.putCliArtifactSave('dingtalk', activeDingtalkAccount!, input, { id: `node-${activeDingtalkAccount}`, url: 'https://alidocs.dingtalk.com/d', rev: input.rev });
+          },
+        },
+      },
+    });
+
+    // 1) Feishu A -> B race aborts A's stale item with 0 writes to B and 0 error logs;
+    //    DingTalk ding-A fails at rev 1 (logged once).
+    runner.triggerAll();
+    await runner.idle();
+    expect(feishuWrites).toEqual([]);
+    expect(s.cliArtifactSave('feishu', 'acct-A', { artifactId: 'a/r1', format: 'markdown' })).toBeUndefined();
+    expect(s.cliArtifactSave('feishu', 'acct-B', { artifactId: 'a/r1', format: 'markdown' })).toBeUndefined();
+    expect(dingtalkWrites).toEqual([]);
+    expect(logs).toEqual(['Auto-save failed for dingtalk report r1 (rev 1)']);
+
+    // 2) Switching DingTalk to ding-B is NOT poisoned by ding-A's #failed rev 1 entry;
+    //    Feishu B's authorized trigger succeeds cleanly under acct-B.
+    activeDingtalkAccount = 'ding-B';
+    runner.triggerAll();
+    await runner.idle();
+    expect(feishuWrites).toEqual([{ account: 'acct-B', artifactId: 'a/r1' }]);
+    expect(s.cliArtifactSave('feishu', 'acct-B', { artifactId: 'a/r1', format: 'markdown' })).toMatchObject({ id: 'doc-acct-B', rev: 1 });
+    expect(dingtalkWrites).toEqual([{ account: 'ding-B', artifactId: 'a/r1' }]);
+    expect(s.cliArtifactSave('dingtalk', 'ding-B', { artifactId: 'a/r1', format: 'markdown' })).toMatchObject({ id: 'node-ding-B', rev: 1 });
+
+    // 3) Disabling Bot switch prevents save cleanly without poisoning rev 2; re-enabling saves rev 2.
+    failDingtalkForA = false;
+    s.updateReport('a', 'r1', r => ({ ok: true, value: { spec: r.spec, requests: r.requests, record: { ...r.record, rev: 2 } } }));
+    s.setBotConnector('a', 'feishu', false);
+    runner.trigger('feishu');
+    await runner.idle();
+    expect(feishuWrites).toHaveLength(1);
+
+    s.setBotConnector('a', 'feishu', true);
+    runner.trigger('feishu');
+    await runner.idle();
+    expect(feishuWrites).toEqual([
+      { account: 'acct-B', artifactId: 'a/r1' },
+      { account: 'acct-B', artifactId: 'a/r1' },
+    ]);
+    expect(s.cliArtifactSave('feishu', 'acct-B', { artifactId: 'a/r1', format: 'markdown' })).toMatchObject({ rev: 2 });
+
+    await runner.close();
     s.close();
   });
 });

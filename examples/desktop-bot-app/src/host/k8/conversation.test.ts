@@ -36,7 +36,7 @@ import { autonomyParams, autonomyView } from '../autonomy/view.ts';
 import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, watchThreadId, wouldDoRows, type ConfirmableSpec, type Watch, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import { StandingRulesService } from '../rules/service.ts';
 import { Conversation, hostOffer, type ConversationWatches } from './conversation.ts';
-import { waitForTurnEnd } from '../../../../../scripts/testing/host-turn.ts';
+import { waitForTurnEnd } from '../../test/host-turn.test-support.ts';
 
 const productId = 'desktop-k8-test';
 const policy: AgentEgressPolicy = {

@@ -1,6 +1,7 @@
 import type { CliConnectorId, CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { NotionArtifactRef, NotionView } from '../../bridge/domains/notion.ts';
 import { reportMarkdown } from '../../widgets/report-markdown.ts';
+import { CliAutoSaveSkipped, type CliSaveOptions } from '../cli-connectors/service.ts';
 import type { HostStore, PendingReport } from '../store/store.ts';
 import type { BotConnector } from '../store/types.ts';
 
@@ -11,10 +12,14 @@ export function isAutoSaveService(connector: BotConnector): connector is AutoSav
   return (AUTO_SAVE_SERVICES as readonly string[]).includes(connector);
 }
 
+export interface QueuedReport extends PendingReport {
+  readonly account?: string;
+}
+
 export interface AutoSaveRunnerOptions {
   readonly service: AutoSaveService;
-  readonly pending: (signal: AbortSignal) => Promise<readonly PendingReport[]> | readonly PendingReport[];
-  readonly save: (report: PendingReport, signal: AbortSignal) => Promise<void>;
+  readonly pending: (signal: AbortSignal) => Promise<readonly QueuedReport[]> | readonly QueuedReport[];
+  readonly save: (report: QueuedReport, signal: AbortSignal) => Promise<void>;
   readonly shutdownSignal?: AbortSignal;
   readonly logError?: (message: string) => void;
 }
@@ -62,7 +67,7 @@ export class ReportAutoSaveRunner {
       do {
         this.#rerun = false;
         if (this.#signal.aborted) break;
-        let reports: readonly PendingReport[];
+        let reports: readonly QueuedReport[];
         try {
           reports = await this.#options.pending(this.#signal);
         } catch {
@@ -71,13 +76,14 @@ export class ReportAutoSaveRunner {
         }
         for (const report of reports) {
           if (this.#signal.aborted) break;
-          const id = `${report.botId}/${report.key}`;
+          const id = JSON.stringify([report.account, report.botId, report.key]);
           if (this.#failed.get(id) === report.rev) continue;
           try {
             await this.#options.save(report, this.#signal);
             this.#failed.delete(id);
-          } catch {
+          } catch (error) {
             if (this.#signal.aborted) break;
+            if (error instanceof CliAutoSaveSkipped) continue;
             this.#failed.set(id, report.rev);
             this.#log(`Auto-save failed for ${this.#options.service} report ${report.key} (rev ${report.rev})`);
           }
@@ -96,11 +102,11 @@ export interface AutoSaveNotion {
 
 export interface AutoSaveCliConnector {
   connectedAccount(): Promise<string | undefined>;
-  save(input: CliSaveParams): Promise<unknown>;
+  save(input: CliSaveParams, options?: CliSaveOptions): Promise<unknown>;
 }
 
 export interface ReportAutoSaveOptions {
-  readonly store: Pick<HostStore, 'report' | 'notionPending' | 'hasConnectorReports' | 'cliPending'>;
+  readonly store: Pick<HostStore, 'report' | 'notionPending' | 'hasConnectorReports' | 'cliPending' | 'botConnectors'>;
   readonly notion: AutoSaveNotion;
   readonly cliConnectors: Readonly<Record<CliConnectorId, AutoSaveCliConnector>>;
   readonly changed: () => void;
@@ -128,19 +134,35 @@ export function createReportAutoSave(options: ReportAutoSaveOptions): ReportAuto
     pending: async () => {
       if (!store.hasConnectorReports(id)) return [];
       const account = await cliConnectors[id].connectedAccount();
-      return account === undefined ? [] : store.cliPending(id, account);
+      return account === undefined ? [] : store.cliPending(id, account).map(row => ({ ...row, account }));
     },
-    save: async ({ botId, key }) => {
+    save: async ({ botId, key, account }) => {
+      if (account === undefined) return;
       const report = store.report(botId, key);
       if (!report) return;
       const { title, markdown } = reportMarkdown(report);
-      await cliConnectors[id].save({
-        artifactId: `${botId}/${key}`,
-        format: 'markdown',
-        title,
-        content: markdown,
-        rev: report.record.rev,
-      });
+      try {
+        await cliConnectors[id].save({
+          artifactId: `${botId}/${key}`,
+          format: 'markdown',
+          title,
+          content: markdown,
+          rev: report.record.rev,
+        }, {
+          expectedAccount: account,
+          enabled: () => {
+            try {
+              return store.botConnectors(botId).includes(id);
+            } catch {
+              return false;
+            }
+          },
+          skipIfSavedRev: true,
+        });
+      } catch (error) {
+        if (error instanceof CliAutoSaveSkipped) return;
+        throw error;
+      }
       changed();
     },
   });

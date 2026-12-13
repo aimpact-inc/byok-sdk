@@ -49,12 +49,22 @@ describe('optional TypeScript example', () => {
       { id: 2, method: 'tools/list', params: {} },
       { id: 3, method: 'tools/call', params: { name: 'renewals_due', arguments: { days: 7 } } },
       { id: 4, method: 'tools/call', params: { name: 'renewals_due', arguments: { days: -1 } } },
+      { id: 5, method: 'tools/call', params: { name: 'other_tool', arguments: {} } },
     ].map(message => JSON.stringify({ jsonrpc: '2.0', ...message })).join('\n') + '\n';
     const probe = run(['--input-type=module', '-e', `
-      import extension from './extensions/starter.ts';
+      import extension, { renewals } from './extensions/starter.ts';
       import assert from 'node:assert/strict';
+      assert.deepEqual({
+        extensionId: renewals.extensionId, id: renewals.id,
+        location: renewals.location, protocol: renewals.protocol, custody: renewals.custody, effect: renewals.effect,
+      }, {
+        extensionId: 'example-renewals', id: 'renewals_due',
+        location: 'device', protocol: 'mcp', custody: 'none', effect: 'read',
+      });
       for (const entry of ['host.cjs', undefined]) {
-        const { productToolsets: [spec] } = extension.createExtensions({helperHost: {executable: 'host', entry}});
+        const created = extension.createExtensions({helperHost: {executable: 'host', entry}});
+        assert.deepEqual(Object.keys(created), ['productToolsets']);
+        const { productToolsets: [spec] } = created;
         assert.equal(spec.attachment, 'selectable');
         assert.equal(spec.defaultSelected, false);
         const command = spec.config.mcpServers[spec.id];
@@ -67,8 +77,11 @@ describe('optional TypeScript example', () => {
     `], input);
     expect(probe.status, probe.stderr).toBe(0);
     const responses = probe.stdout.trim().split('\n').map(line => JSON.parse(line));
-    expect(responses.find(r => r.id === 2).result.tools).toMatchObject([{ name: 'renewals_due', annotations: { readOnlyHint: true } }]);
+    expect(responses.find(r => r.id === 2).result.tools).toMatchObject([{
+      name: 'renewals_due', annotations: { readOnlyHint: true, openWorldHint: false },
+    }]);
     expect(responses.find(r => r.id === 3).result.structuredContent).toEqual({ contracts: [{ reference: 'DEMO-01', daysLeft: 5 }] });
     expect(responses.find(r => r.id === 4).error.code).toBe(-32602);
+    expect(responses.find(r => r.id === 5).error.code).toBe(-32602);
   });
 });
