@@ -123,6 +123,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         newBotId: randomUUID,
       }, port, live),
       standingRules: context.standingRules,
+      ...(context.remoteOnboarding === undefined ? {} : { remoteOnboarding: context.remoteOnboarding }),
       ...(watches ? { watches: {
         options: watchOptions!, connected: () => watches.connected(), confirmable: () => watches.confirmable(),
         connector: port => watches.connector(port),

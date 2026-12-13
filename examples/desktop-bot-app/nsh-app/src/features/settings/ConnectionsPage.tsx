@@ -1,12 +1,13 @@
 import { View } from "nsh";
 import { t } from "../../i18n.ts";
-import { cliConnectorViews, connectView, googleView, hostReady, microsoftView, notionView, watchView } from "../../store.ts";
+import { cliConnectorViews, connectView, googleView, hostReady, microsoftView, mobileRemoteSetupView, notionView, watchView } from "../../store.ts";
 import { CLI_CONNECTORS } from "../../../../src/bridge/domains/cli-connectors.ts";
 import { ConnectAppsPage } from "./ConnectAppsPage.tsx";
 import { ConnectorsPage } from "./ConnectorsPage.tsx";
 import { CliConnector } from "./CliConnector.tsx";
 import { DriveConnector } from "./DriveConnector.tsx";
 import { MicrosoftConnector } from "./MicrosoftConnector.tsx";
+import { MobileRemoteSection } from "./MobileRemoteSection.tsx";
 import { NotionConnector } from "./NotionConnector.tsx";
 import { PageIntro } from "./SettingsLayout.tsx";
 
@@ -30,6 +31,9 @@ export function ConnectionsPage() {
   return (
     <View testID="connections-page" class="gap-6">
       <PageIntro text={hostReady() ? undefined : t("settings.wait")} />
+      <If when={mobileRemoteSetupView()}>
+        {(view) => <MobileRemoteSection view={view()} />}
+      </If>
       <If when={watchView() !== null}>
         <ConnectorsPage />
       </If>

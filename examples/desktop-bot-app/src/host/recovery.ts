@@ -10,7 +10,7 @@ import path from 'node:path';
 import { clearDeviceEnrollment, DeviceEnrollmentClearError, type DeviceCredentialBackend } from '@byok-sdk/client';
 import { ByokKeysError, inspectProviderProfileStore, SqliteProviderProfileStore, type SecretStore } from '@byok-sdk/keys';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND, type RestoreReceipt, type SnapshotReceipt, type SnapshotStatusReceipt, type StartFreshReceipt } from '../recovery/protocol.ts';
-import { remoteHostSecretName } from './connect/mobile-custody.ts';
+import { allRemoteSecretNames } from './connect/mobile-custody.ts';
 import type { ProductAccountAdapter } from './connect/types.ts';
 import { keysDbPath } from './keys/launcher.ts';
 import { ciMacosKeychainPath, platformSecretStore } from './keys/secret-store.ts';
@@ -148,7 +148,9 @@ export async function startFresh(options: StartFreshOptions): Promise<readonly M
         ...(options.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: options.nativeAssetRoot }),
         ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
       });
-      await remoteSecrets.delete(remoteHostSecretName(options.productId));
+      for (const secretName of allRemoteSecretNames(options.productId)) {
+        await remoteSecrets.delete(secretName);
+      }
     }
   } catch (error) {
     await moveBack(done, error);

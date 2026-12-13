@@ -1,5 +1,6 @@
 import type { McpServerToolDefinition } from '@byok-sdk/client/mcp-server';
 import type { RemoteBridgeHost } from './remote-bridge.ts';
+import type { RemoteOnboardingErrorCode } from './remote-onboarding-guidance.ts';
 
 interface AccountError { readonly code: string; readonly message: string; readonly at: number }
 
@@ -128,4 +129,5 @@ export type McpTestResult =
   | { readonly ok: true; readonly endpointUrl: string; readonly protocolVersion: string; readonly toolCount: number; readonly latencyMs: number }
   | { readonly ok: false; readonly code: 'mcp_unavailable'; readonly message: string; readonly latencyMs: number };
 export type ConnectChange<T> = T | { readonly ok: false; readonly code: 'auth_in_progress' | 'invalid_account_state' | 'account_unavailable'
-  | 'mcp_unavailable' | 'mcp_key_not_found' | 'mobile_unavailable' | 'mobile_disabled' | 'mobile_phone_not_found' | 'mobile_revocation_damaged'; readonly message: string };
+  | 'mcp_unavailable' | 'mcp_key_not_found' | 'mobile_unavailable' | 'mobile_disabled' | 'mobile_phone_not_found' | 'mobile_revocation_damaged'
+  | RemoteOnboardingErrorCode; readonly message: string };

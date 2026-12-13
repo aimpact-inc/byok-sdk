@@ -28,8 +28,8 @@ export function ConfirmCard(props: { item: () => CardItem }) {
   };
   const pending = () => item().phase === "pending";
   const stoppable = () => item().phase === "starting" || item().phase === "running";
-  /** A standing rule can cover the card's kind of action: not a new Bot, and not a rule proposal itself. */
-  const ruleable = () => item().subject.kind !== "bot" && item().subject.kind !== "rule_proposal";
+  /** A standing rule can cover the card's kind of action: not a new Bot, not a rule proposal, and never remote access. */
+  const ruleable = () => item().subject.kind !== "bot" && item().subject.kind !== "rule_proposal" && item().subject.kind !== "remote_setup";
 
   let declineButton: ViewRef | undefined;
   cleanup(() => {
@@ -148,6 +148,18 @@ function Subject(props: { subject: CardSubject; testID: string }) {
               <Text class="text-sm font-medium text-foreground">{subject().action}</Text>
             </View>
             <Text class="text-sm text-foreground">{subject().reason}</Text>
+          </View>
+        )}
+      </If>
+      <If when={props.subject.kind === "remote_setup" ? props.subject : undefined}>
+        {(subject) => (
+          <View testID={`${props.testID}-remote-setup`} class="flex-row items-center gap-2">
+            <Icon name="link-2" class="size-3.5 text-muted-foreground" />
+            <Text class="text-sm font-medium text-foreground">
+              {subject().provider === undefined
+                ? t(`effects.remoteSetup.operation.${subject().operation}`)
+                : `${t(`effects.remoteSetup.operation.${subject().operation}`)} · ${t(`mobileRemote.provider.${subject().provider}`)}`}
+            </Text>
           </View>
         )}
       </If>

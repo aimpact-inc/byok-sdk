@@ -9,6 +9,7 @@ import { CARD_CANCELLED_BEFORE_START } from '@byok-sdk/bot-collaboration/rules';
 import { WATCH_ACTIONS, type WatchAction } from '@byok-sdk/protocol/watch';
 import type { JsonValue as Json } from '@byok-sdk/core';
 import { WATCH_CATALOG } from '../../watch/sources.ts';
+import { REMOTE_SETUP_ACTION, type RemoteSetupDraft } from '../connect/remote-onboarding-guidance.ts';
 import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 import type { CardActivity, CardItem, CardLabelledId, CardPhase, CardSubject } from './card-types.ts';
 import type { CreateBotDraft } from './create-bot.ts';
@@ -59,6 +60,15 @@ export function cardSubject(card: Card, labels: CardCatalogLabels): CardSubject 
     const parsed = draft as unknown as ProposeRuleDraft;
     return { kind: 'rule_proposal', botId: parsed.botId, action: parsed.action, reason: parsed.reason };
   }
+  if (action === REMOTE_SETUP_ACTION) {
+    const parsed = draft as unknown as RemoteSetupDraft;
+    return {
+      kind: 'remote_setup',
+      operation: parsed.operation,
+      ...(parsed.provider === undefined ? {} : { provider: parsed.provider }),
+      ...(parsed.hostname === undefined ? {} : { hostname: parsed.hostname }),
+    };
+  }
   if (action === CLOUDFLARE_PUT_SECRET && isRecord(draft) && typeof draft.name === 'string') return { kind: 'secret', name: draft.name };
   return { kind: 'other', action, draft: draft as Json };
 }
@@ -76,8 +86,8 @@ export function cardPhase(card: Card): CardPhase {
 
 function undoability(subject: CardSubject): Undoability {
   if (subject.kind === 'secret') return 'not-undoable';
-  // A created Bot can be archived afterwards; a standing rule can be removed afterwards.
-  if (subject.kind === 'bot' || subject.kind === 'rule_proposal') return 'undoable';
+  // A created Bot can be archived afterwards; a standing rule can be removed; remote access can be turned off.
+  if (subject.kind === 'bot' || subject.kind === 'rule_proposal' || subject.kind === 'remote_setup') return 'undoable';
   if (subject.kind === 'watch') {
     switch (subject.action) {
       case 'watch_pause':
@@ -108,6 +118,10 @@ export function cardActivity(card: Card): CardActivity {
   if (isWatchAction(action) && card.watch) return { subject: 'watch', target: card.watch.config.title };
   if (action === CREATE_BOT_ACTION) return { subject: 'bot', target: (draft as unknown as CreateBotDraft).name };
   if (action === PROPOSE_RULE_ACTION) return { subject: 'rule_proposal', target: (draft as unknown as ProposeRuleDraft).action };
+  if (action === REMOTE_SETUP_ACTION) {
+    const parsed = draft as unknown as RemoteSetupDraft;
+    return { subject: 'remote_setup', target: parsed.provider ?? parsed.operation };
+  }
   if (action === CLOUDFLARE_PUT_SECRET && isRecord(draft) && typeof draft.name === 'string') return { subject: 'secret', target: draft.name };
   return { subject: 'other', target: action };
 }

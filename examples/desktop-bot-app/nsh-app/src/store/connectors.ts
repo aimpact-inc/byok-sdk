@@ -1,5 +1,5 @@
 import { batch, resource, signal } from "nsh";
-import type { ConnectView } from "../../../src/bridge/domains/connect.ts";
+import type { ConnectView, MobileRemoteSetupView } from "../../../src/bridge/domains/connect.ts";
 import type { DriveSaved, DriveSaveTarget, DriveView } from "../../../src/bridge/domains/drive.ts";
 import type { GoogleLoginEvent, GoogleView } from "../../../src/bridge/domains/google.ts";
 import type { MicrosoftView } from "../../../src/bridge/domains/microsoft.ts";
@@ -23,6 +23,7 @@ const driveSavedReloadSignal = signal(0);
 /** The latest `google.auth` push of the Google sign-in (ADR-0075); null before one arrived. */
 const googleAuthSignal = signal<GoogleLoginEvent | null>(null);
 const connectReloadSignal = signal(0);
+const mobileRemoteReloadSignal = signal(0);
 const microsoftReloadSignal = signal(0);
 /** The latest `microsoft.auth` push of the Microsoft 365 sign-in (ADR-0078); null before one arrived. */
 const microsoftAuthSignal = signal<OAuthLoginEvent | null>(null);
@@ -394,4 +395,21 @@ export async function readConnectView(): Promise<ConnectView> {
 /** Reads `connect.view` again (Retry, and after a Connect mutation). */
 export function reloadConnectView(): void {
   connectReloadSignal.update((n) => n + 1);
+}
+
+/**
+ * Settings › Connections › Phone access (#3093): reads real Host setup progress, provider availability,
+ * reachability state, active pairing QR, and paired phones on every Connections view load and Host hint.
+ */
+export const mobileRemoteSetupView = resource(
+  () =>
+    hostReady() && onConnectorsPage()
+      ? { tick: stateHintCount() + mobileRemoteReloadSignal() }
+      : false,
+  async (): Promise<MobileRemoteSetupView | null> => await bridge.call("connect.mobileSetupView", undefined),
+);
+
+/** Reads `connect.mobileSetupView` again after a remote-access mutation. */
+export function reloadMobileRemoteSetupView(): void {
+  mobileRemoteReloadSignal.update((n) => n + 1);
 }

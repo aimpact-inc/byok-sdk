@@ -31,6 +31,8 @@ export function cardTitle(subject: CardSubject): string {
       return t("effects.card.title.bot");
     case "rule_proposal":
       return t("effects.card.title.rule_proposal");
+    case "remote_setup":
+      return t(`effects.card.title.remote_setup.${subject.operation}`);
     case "secret":
       return t("effects.card.title.secret");
     case "other":
