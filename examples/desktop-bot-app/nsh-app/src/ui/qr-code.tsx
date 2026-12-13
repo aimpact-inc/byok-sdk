@@ -1,6 +1,6 @@
 import { View } from "nsh";
 import { encodeQr } from "./qr.ts";
-import { cn } from "./utils.tsx";
+import { cn } from "nsh-design";
 
 export interface QrCodeProps {
   /** What a phone's camera reads: a link, at most 213 UTF-8 bytes. Longer text draws nothing. */

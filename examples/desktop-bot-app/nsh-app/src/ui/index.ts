@@ -1,43 +1,10 @@
-// The kit's one entry: shadcn/ui's components and names on `nsh/base` (README.md).
-export * from "./alert.tsx";
-export * from "./avatar.tsx";
-export * from "./badge.tsx";
-export * from "./button.tsx";
-export * from "./card.tsx";
-export * from "./checkbox.tsx";
-export * from "./collapsible.tsx";
-export * from "./context-menu.tsx";
-export * from "./dialog.tsx";
-export * from "./dropdown-menu.tsx";
-export * from "./empty.tsx";
+// The app supplies its own registered fonts, print palette and sign-in QR view.
+import { setControlDefaults } from "nsh-design";
+import { SERIF } from "./fonts.ts";
+
+setControlDefaults({ titleFont: SERIF, cardRadius: "xl", progressColor: "progress" });
+
+export * from "nsh-design";
 export * from "./fonts.ts";
-export * from "./field.tsx";
-export * from "./hover-card.tsx";
-export * from "./icon.tsx";
-export * from "./input-group.tsx";
-export * from "./input.tsx";
-export * from "./item.tsx";
-export * from "./kbd.tsx";
-export * from "./label.tsx";
-export * from "./overlay.ts";
 export * from "./paper.ts";
-export * from "./popover.tsx";
-export * from "./popup.ts";
-export * from "./progress.tsx";
 export * from "./qr-code.tsx";
-export * from "./radio-group.tsx";
-export * from "./resizable.tsx";
-export * from "./scroll-area.tsx";
-export * from "./select.tsx";
-export * from "./separator.tsx";
-export * from "./sheet.tsx";
-export * from "./sidebar.tsx";
-export * from "./skeleton.tsx";
-export * from "./sonner.tsx";
-export * from "./spinner.tsx";
-export * from "./switch.tsx";
-export * from "./tabs.tsx";
-export * from "./textarea.tsx";
-export * from "./toggle.tsx";
-export * from "./tooltip.tsx";
-export * from "./utils.tsx";

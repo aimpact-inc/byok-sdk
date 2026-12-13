@@ -17,14 +17,14 @@ This document defines the design system for the NSH Mixed desktop frontend of `e
 - **Window constraints**: Minimum comfortable content baseline `840 × 560` pt. The shell (§16) is a sidebar (`240` pt at first, dragged between `200` and `400`), the conversation (absorbs surplus, at least `400`), and an inspector (`360` pt at first, dragged between `320` and `960` so it holds a thread's whole conversation, owner 2026-12-08; its Widen button sets the widest the window allows and back) that collapses when the window narrows below `1100` pt. The columns are NSH `ResizablePanelGroup` panels (`App.tsx`); a drag of a column's inner edge resizes it, and the widths are kept on the device (`src/features/shell/paneWidths.ts`, `Storage` key `pane-widths`).
 - **Input & focus**: Pointer and keyboard first.
   - Every clickable control shows an intentional hover wash and pressed response without layout shift.
-  - Every focusable control shows shadcn/ui's focus ring (`focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50`, `focusRing` in `src/ui/utils.tsx`).
+  - Every focusable control shows shadcn/ui's focus ring (`focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50`, `focusRing` from the `src/ui` entry).
   - Default cursor on buttons (never `cursor-pointer` on application action buttons); `cursor-pointer` is reserved strictly for URL links.
   - Dialogs, alert dialogs, sheets, menus, and popovers dismiss on `Escape` and manage focus cleanly.
 - **Desktop density scale**: shadcn/ui's control sizes (`src/ui/README.md`): `Button` `xs` `24` pt, `sm` `32` pt,
   `default` `36` pt, `lg` `40` pt, icon buttons square at the same steps; `Input` and `Select` `36` pt (`sm` `32` pt);
-  `14` pt text (`text-sm`), `16` pt icons (`size-4`). The icons are Lucide's (ISC) stroke SVGs, vendored in
-  `assets/icons` because NSH ships only files inside the app and kept byte-equal to the pinned `lucide-static`
-  devDependency (`bun run icons:sync`, checked by `scripts/sync-icons.test.mjs`). `Icon` draws one as a template
+  `14` pt text (`text-sm`), `16` pt icons (`size-4`). The shared `nsh-design` module supplies Lucide stroke icons
+  and the underlying license notices. The app keeps two static SVGs in `assets/icons` for the brand-mark test fixture.
+  `Icon` draws a vector as a template
   `Image` tinted by its control's text color, so an icon always takes the color of the label beside it (owner
   2026-12-05: text glyphs such as ⚙ were too small and blurry to read). Status marks inside text (`Badge`, runtime and
   task status) stay text glyphs: they are part of the label.
@@ -277,7 +277,7 @@ Covers `src/features/settings/UpdateSettings.tsx`, the sidebar's `src/features/s
 
 ## 14. Motion Inventory — Bot Sheet (`ProfileEditor.tsx`, `BotMemoryPanel.tsx`, `BotToolsPanel.tsx`, `BotSkillsPicker.tsx`, #2699)
 
-Written before the Bot sheet implementation. Since 2026-12-07 the sheet only creates Bots (editing moved to §14a). New Bot opens one modal sheet through `store.ts` `openBotSheet({ mode: "new" })`: the sidebar's `+` (`conv-new-bot`), File › New Bot… `mod+n`. A request while a sheet is open changes nothing. The sheet registers as an open overlay (`trackOverlay`, §16), so Escape closes it, or a popup over it, before Stop Turn sees the key. `src/ui/sheet.tsx` `Dialog` is a fixed-size (`w-140 h-170`, capped by the window) centered panel at the card radius (`radiusClass("card")`) on `bg-background`, holding grouped `Card`s (the skills-unsupported callout is `Card tone="warning"`): title and close button, then the `Profile / Memory / Tools` segmented tabs, a body that alone scrolls, and a fixed footer. Every state change accounts for tool, tokens, and reduced motion:
+Written before the Bot sheet implementation. Since 2026-12-07 the sheet only creates Bots (editing moved to §14a). New Bot opens one modal sheet through `store.ts` `openBotSheet({ mode: "new" })`: the sidebar's `+` (`conv-new-bot`), File › New Bot… `mod+n`. A request while a sheet is open changes nothing. The sheet registers as an open overlay (`trackOverlay`, §16), so Escape closes it, or a popup over it, before Stop Turn sees the key. `nsh-design/src/sheet.tsx` `Dialog` is a fixed-size (`w-140 h-170`, capped by the window) centered panel at the card radius (`radiusClass("card")`) on `bg-background`, holding grouped `Card`s (the skills-unsupported callout is `Card tone="warning"`): title and close button, then the `Profile / Memory / Tools` segmented tabs, a body that alone scrolls, and a fixed footer. Every state change accounts for tool, tokens, and reduced motion:
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
@@ -420,7 +420,7 @@ Written before the P3 Bot list, tray and inspector Activity changes (`ShellSideb
 ## 18. Host State Screen & First Run — Motion Inventory (#2701)
 
 Written before the P6 code (`App.tsx`, `src/features/shell/HostStateScreen.tsx`, `src/features/shell/RecoveryPanel.tsx`,
-`src/features/onboarding/OnboardingScreen.tsx`, `src/ui/radio-group.tsx`, `src/ui/badge.tsx` `HostStateMark`). Boards:
+`src/features/onboarding/OnboardingScreen.tsx`, `nsh-design/src/radio-group.tsx`, `nsh-design/src/badge.tsx` `HostStateMark`). Boards:
 HostState, Win-HostState, FirstRun.
 
 - **Host state gate** (`store.ts` `hostGate()`): while the Host is `starting` (or no Host state arrived yet and the

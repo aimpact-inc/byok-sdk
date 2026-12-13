@@ -9,7 +9,7 @@ import { createCommand } from "./command.ts";
 import { ComposerModelPicker, ComposerPlusMenu, type SkillOption } from "./ComposerTools.tsx";
 import { Alert, AlertDescription, Button, Icon, InputGroupTextarea, Tooltip, trackOverlay, type IconName } from "../../ui/index.ts";
 import { createVoiceInput, type VoiceProblem } from "./voice.ts";
-import { cn } from "../../ui/utils.tsx";
+import { cn } from "../../ui/index.ts";
 
 export interface ComposerProps {
   botId: string;

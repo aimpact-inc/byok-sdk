@@ -36,6 +36,20 @@
       }
     },
     {
+      "name": "nsh-design",
+      "version": "0.1.1",
+      "source": "git+https://github.com/aimpact-inc/nsh-design?rev=a12b82894f1d4ea5311a35c3717b5ce2b3847780",
+      "commit": "a12b82894f1d4ea5311a35c3717b5ce2b3847780",
+      "dir": "github.com/aimpact-inc/nsh-design/0.1.1",
+      "exports": {
+        "nsh-design": "./src/index.ts",
+        "nsh-design/icons": "./src/icon.tsx",
+        "nsh-design/motion": "./src/motion.ts",
+        "nsh-design/themes": "./src/themes.ts",
+        "nsh-design/typography": "./src/typography.tsx"
+      }
+    },
+    {
       "name": "nsh-extra",
       "version": "0.9.0",
       "source": "crates.io",

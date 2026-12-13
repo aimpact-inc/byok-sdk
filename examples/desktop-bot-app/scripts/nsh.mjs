@@ -1085,7 +1085,13 @@ function releaseIsolationInputs(chunkPath, source, map, appDir) {
       source: content,
       ext: extname(name),
       visit: (sourceFile) => {
-        assert.ok(!extractSpecifiersFromAst(sourceFile).includes('nsh/updater'),
+        const specifiers = extractSpecifiersFromAst(sourceFile);
+        // The app UI entry applies the brand's typography, status and progress defaults (ADR-0052 D6).
+        if (name === 'App.tsx' || name.startsWith('src/features/') || name.startsWith('src/components/')) {
+          assert.ok(!specifiers.some((item) => item === 'nsh-design' || item.startsWith('nsh-design/')),
+            `Import NSH Design through src/ui/index.ts in ${entry} (${chunkPath})`);
+        }
+        assert.ok(!specifiers.includes('nsh/updater'),
           `ADR-052 D5 forbids importing nsh/updater in ${entry} (${chunkPath})`);
         for (const finding of isolationFindingsFromAst(sourceFile)) {
           assert.ok(

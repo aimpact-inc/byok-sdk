@@ -4,7 +4,7 @@ import type { RuntimeQuotaView } from "../../../../src/bridge/domains/usage.ts";
 import { toBridgeCallError } from "../../bridge.ts";
 import { openSettings, refreshUsage, usageView, type SettingsPage } from "../../store.ts";
 import { Avatar, Button, Icon, Popover, Progress, Separator } from "../../ui/index.ts";
-import { cn } from "../../ui/utils.tsx";
+import { cn } from "../../ui/index.ts";
 
 /** From this share of a window on, the line and the bar turn to the warning colour (P-Usage board). */
 export const NEAR_LIMIT = 0.8;

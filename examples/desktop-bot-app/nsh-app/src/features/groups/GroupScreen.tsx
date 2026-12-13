@@ -39,7 +39,7 @@ import {
   InputGroupTextarea, Spinner, showAlertDialog, type IconName,
 } from "../../ui/index.ts";
 import { BotAvatar, MarkdownView } from "../../components/index.ts";
-import { cn } from "../../ui/utils.tsx";
+import { cn } from "../../ui/index.ts";
 
 const nameOf = (id: string) => botName(id) ?? id;
 /** The Bots a post can call: every Bot the rail lists that is not archived. */

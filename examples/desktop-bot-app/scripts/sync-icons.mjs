@@ -1,7 +1,5 @@
-// The app's icons are Lucide's (ISC), copied into nsh-app/assets/icons because NSH ships only files inside the app.
-// The copies follow the pinned lucide-static devDependency: this script refreshes every copy (and the license) from it;
-// `--check` fails instead when a copy differs. To add an icon, copy its SVG from lucide-static/icons and import it in
-// nsh-app/src/ui/icon.tsx.
+// Only the brand-mark fixture uses static SVG assets (sun and moon). Control icons
+// come from nsh-design. Check the two fixtures and their license against Lucide.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";

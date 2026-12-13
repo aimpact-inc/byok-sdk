@@ -1,23 +1,23 @@
 # `src/ui` — the app's shadcn/ui kit for NSH
 
-`src/ui` is the one UI standard of the desktop app (owner 2026-12-05): the components of
-[shadcn/ui](https://ui.shadcn.com) (new-york v4, on Radix / Base UI) rebuilt on NSH's unstyled `nsh/base` primitives,
-with shadcn/ui's names, props, variants and class recipes, shadcn/ui's token names over the app's own **neutral white +
-clay** palette, bundled fonts and **Lucide** icons. A person who knows
-shadcn/ui reads a screen here without a glossary; a screen that needs a control asks the kit for it and styles nothing
-of its own.
+[NSH Design](https://github.com/aimpact-inc/nsh-design) supplies shared TSX controls, Lucide icons and
+motion on `nsh/base`. The controls use [shadcn/ui](https://ui.shadcn.com) names and variants.
+Screens import the app's `src/ui/index.ts` so they receive the app configuration with every control.
+BYOK keeps its neutral and clay palette, registered fonts, serif titles, print styles and QR view here.
+The entry selects the app's title class, `rounded-xl` cards and `progress` color. The application continues
+to own translations and the component gallery. Its `nsh.json` and `nsh.lock` pin the shared source.
 
 ## Layers
 
 | Layer | Where | What it may import | Rule |
 | --- | --- | --- | --- |
 | Behavior | `nsh/base` (NSH) | — | Focus, keyboard, accessibility, overlays, anchoring. Unstyled. |
-| Kit | `src/ui/` | `nsh`, `nsh/base`, its own files, `assets/icons`, `brand/ui.ts`, `i18n.ts` (`appLocale` for Windows CJK) | Every color, radius, size and motion class. No `store` import. |
+| Kit | `src/ui/` | `nsh-design`, `nsh`, `nsh/base`, its own files, `brand/ui.ts`, `i18n.ts` (`appLocale` for Windows CJK) | Every color, radius, size and motion class. No `store` import. |
 | App components | `src/components/` | the kit, `nsh`, the app | App-only pieces composed from the kit: `Bubble`, `MarkdownView`, `AiNarrative`, `CopyButton`, `HostStatus`, `WindowTitleBar`, price formatting. |
 | Screens | `src/features/`, `App.tsx` | the kit, app components, `nsh` layout (`View`, `Text`, `Scroll`, `List`) | Layout classes only (`flex-*`, `gap-*`, `p-*`, `w-*`) and the semantic text colors. No `nsh/base` control, no hex or palette class, no arbitrary radius or font size (`scripts/nsh.test.mjs` guards the literals). |
 
-The kit is self-contained so it can be lifted out whole (a community NSH kit upstream). It never reads `platform.os`:
-there is no per-platform look, one set of tokens, fonts and recipes on macOS, Windows and Linux.
+The app uses one set of tokens and control recipes across macOS, Windows and Linux. The UI entry
+selects the brand fonts. Desktop window behavior lives in `src/desktop.ts`.
 
 ## Tokens
 
@@ -88,7 +88,7 @@ label says it in words.
 
 ## Components
 
-Names follow shadcn/ui. Files are kebab-case as in a shadcn/ui project (`button.tsx`), and `index.ts` exports them all.
+The app re-exports shared controls from `index.ts` alongside its own components.
 
 | shadcn/ui | Kit | Built on | Notes |
 | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ NSH has no DOM, no `asChild` and no CSS cascade, so a few shapes differ. Each ke
 - **Triggers are a prop** (`DropdownMenu`, `ContextMenu`, `Popover`, `HoverCard`, `Select`): `nsh/base` anchors the
   popup to the element it renders, so there is no `…Trigger` child and no `…Content` wrapper.
 - **`Dialog` is root and content in one**: the root is the panel. Open it from state; there is no `DialogTrigger`.
-- **One modal layer under `Dialog` and `Sheet`** (`modal.tsx` `ModalLayer`): `nsh/base`'s `Dialog` for the focus trap,
+- **One modal layer under `Dialog` and `Sheet`** (NSH Design’s internal `ModalLayer`): `nsh/base`'s `Dialog` for the focus trap,
   Escape and the dialog's name, with the kit's own `bg-black/50` backdrop, hidden from screen readers and no Tab stop.
   `nsh/base`'s own backdrop (`backdropClass`, and `Sheet`'s) is an unnamed pressable view, which Windows UI Automation
   exposes as a focusable Button over the window (win2 150% run, #2516). The layer fades in and out as one.
@@ -148,13 +148,12 @@ The kit says a few words itself (a close button's label, a spinner's "Loading", 
 "Dismiss"). They are English until the app calls `setUiStrings(() => ({ … }))` once with its translations (`App.tsx`),
 so the kit stays free of the app's i18n.
 
-## Adding to the kit
+## Extending the kit
 
-1. Start from the shadcn/ui component's source (new-york v4): keep its name, props, variants and classes; replace
-   Radix / Base UI with the matching `nsh/base` primitive.
-2. Use only theme tokens (`bg-primary`, `text-muted-foreground`, `border-input`, `ring-ring/50`), Tailwind steps and
-   `focusRing` / `motion` from `utils.tsx`; no hex, palette class or arbitrary size.
-3. Export it from `index.ts`, show every variant in the Component Gallery (`src/features/gallery`), and cover new
-   tokens in `theme.test.tsx`.
-4. Icons: copy the SVG from `lucide-static/icons` into `assets/icons`; `icon.tsx` lists every file there
-   (`node scripts/sync-icons.mjs --check` keeps the copies byte-equal; `bun run icons:sync` refreshes them).
+1. Add reusable control variants and icon names upstream in [NSH Design](https://github.com/aimpact-inc/nsh-design).
+   Include a gallery example and a test with the shared change.
+2. Pin the reviewed commit in `nsh.json` and resolve `nsh.lock` with `nsh check`. Keep app-specific components,
+   local fonts and palette choices in the app.
+3. Exercise the integration in `theme.fixture.tsx` and cover new tokens in `theme.test.tsx`.
+   Show new controls in `src/features/gallery`. The two static SVG files in `assets/icons` belong to
+   the brand-mark test fixture. `bun run icons:sync` maintains those copies and their license.

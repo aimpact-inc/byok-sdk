@@ -4,7 +4,7 @@ import { setTopicBudget } from "../../store.ts";
 import type { TopicBudget } from "../../../../src/host/groups/view.ts";
 import { createCommand } from "../conversation/command.ts";
 import { Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuSeparator, Icon } from "../../ui/index.ts";
-import { cn } from "../../ui/utils.tsx";
+import { cn } from "../../ui/index.ts";
 
 /** The budgets a topic can take, in tokens; the menu also clears it. */
 export const TOPIC_BUDGET_PRESETS = [100_000, 500_000, 1_000_000, 5_000_000] as const;

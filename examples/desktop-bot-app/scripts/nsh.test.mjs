@@ -494,6 +494,20 @@ test('verifyBundle rejects Gallery modules and text, openUrl outside src/links.t
     write('import{openUrl as o}from"nsh";export const a=o;', { 'src/links.ts': linksSource, 'src/components/markdown-view.tsx': markdown });
     verifyBundle(bundle, { repoRoot: root, appDir: root });
 
+    write('export {};', {
+      'src/ui/index.ts': 'export * from "nsh-design";',
+      'src/features/Settings.tsx': 'import { Button } from "../ui/index.ts";',
+    });
+    verifyBundle(bundle, { repoRoot: root, appDir: root });
+    for (const [file, code] of [
+      ['App.tsx', 'import { Button } from "nsh-design";'],
+      ['src/components/mark.tsx', 'export { Icon } from "nsh-design/icons";'],
+      ['src/features/Settings.tsx', 'const kit = import("nsh-design");'],
+    ]) {
+      write('export {};', { [file]: code });
+      assert.throws(() => verifyBundle(bundle, { repoRoot: root, appDir: root }), /Import NSH Design through src\/ui\/index\.ts/);
+    }
+
     write('export const t="Foundations Gallery";', { 'App.tsx': 'export {};' });
     assert.throws(() => verifyBundle(bundle, { repoRoot: root, appDir: root }), /Gallery-only text "Foundations Gallery"/);
     write('export {};', { 'src/features/gallery/GalleryScreen.tsx': 'export {};' });

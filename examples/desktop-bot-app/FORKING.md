@@ -46,6 +46,11 @@ Run the template tests that use private fixtures in the matching SDK checkout. T
 
 The UI reads only semantic theme tokens from `theme.cssVars` in `nsh-app/nsh.json`, verified in light and dark by `nsh-app/src/ui/theme.test.tsx`. `nsh-app/DESIGN.md` describes the design.
 
+The shared controls and icons come from [NSH Design](https://github.com/aimpact-inc/nsh-design).
+Import through `nsh-app/src/ui/index.ts` so all screens use your brand typography and control defaults.
+To adopt a new shared release, pin its reviewed revision in `nsh-app/nsh.json`, run `nsh check` and `nsh test`
+from `nsh-app/`, and commit the resulting `nsh.lock` with the manifest.
+
 ### Product extensions and packaged assets
 
 Use [`extensions/host.ts`](extensions/host.ts) to supply the product's Host roles and composition. A custom `runArgvRole` handles only its own commands, returns an exit code on completion and returns `undefined` for the rest. Built-in commands run first. An unclaimed command exits with status 1. Start the supervised Host with no arguments. Use the `helperHost` executable and optional entry supplied to `createExtensions` for child commands. Choose either this factory or static composition fields. Keep the same role names and argument handling in development and in the Node single executable (SEA).

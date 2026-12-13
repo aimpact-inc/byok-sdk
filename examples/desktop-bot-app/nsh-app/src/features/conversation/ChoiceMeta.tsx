@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { formatAgo, t } from "../../i18n.ts";
 import { Icon } from "../../ui/index.ts";
-import { cn } from "../../ui/utils.tsx";
+import { cn } from "../../ui/index.ts";
 
 /** How long until `at`, as a thread row writes a time ("12m", "2h", "3d"). */
 export const timeLeft = (at: number, now: number = Date.now()): string => formatAgo(now, at);
