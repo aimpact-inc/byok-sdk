@@ -300,6 +300,88 @@ describe('desktop Host composition', () => {
     } finally { await reopened.close(); }
   });
 
+  it('retires an opt-in product selection without changing frozen work or selecting it on reinstall', { timeout: 60_000 }, async () => {
+    await makeRoot();
+    const runtime = new DesktopResultRuntime();
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    const recovery = vi.spyOn(BotCollaboration.prototype, 'recover');
+    onTestFinished(() => { adapters.mockRestore(); recovery.mockRestore(); });
+    const config = options();
+    const id = 'optional-research';
+    const enabled: HostCompositionOptions = { ...config, productToolsets: [{
+      id, label: 'Research', attachment: 'selectable', defaultSelected: false, config: { mcpServers: { research: exitingServer } },
+    }] };
+    const bot = { id: 'writer', name: 'Writer', role: 'Writes', persona: 'Short.', model: 'pi', autonomy: 'auto' as const };
+    const board = { botId: bot.id, threadId: null };
+    const send = { botId: bot.id, threadId: mainThreadId(bot.id), text: 'Hello' };
+    const current = () => {
+      const k8 = recovery.mock.contexts.at(-1);
+      if (!(k8 instanceof BotCollaboration)) throw new Error('K8 has not recovered');
+      return k8;
+    };
+    const first = await composeHost(enabled);
+    let prior: string;
+    try {
+      const { handlers } = first.domains;
+      await first.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
+      expect(await handlers['bot.save'](bot)).toBeNull();
+      expect((await handlers['board.view'](board)).bots[0]!.toolsets ?? []).toEqual([]);
+      const { revision } = await handlers['settings.toolsets'](undefined);
+      expect(await handlers['bot.save']({ ...bot, toolsets: [id], toolsetsRevision: revision })).toBeNull();
+      prior = (await handlers['thread.send']({ ...send, actionId: 'with-product' })).turnId;
+      await vi.waitFor(() => expect(current().core.intent(prior)?.execution.payload.requiredToolsets).toEqual([id]), { timeout: 10_000 });
+    } finally { await first.close(); }
+
+    const omitted = await composeHost(config);
+    try {
+      const { handlers } = omitted.domains;
+      await omitted.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      expect((await handlers['board.view'](board)).bots[0]!.toolsets ?? []).toEqual([]);
+      expect(await handlers['bot.save']({ ...bot, persona: 'Detailed.' })).toBeNull();
+      const k8 = current();
+      expect(k8.core.intent(prior)?.execution.payload.requiredToolsets).toEqual([id]);
+      if (!k8.core.intent(prior)?.conclusion) await handlers['thread.cancel']({ turnId: prior });
+      const { turnId } = await handlers['thread.send']({ ...send, actionId: 'without-product' });
+      await vi.waitFor(() => {
+        const intent = k8.core.intent(turnId);
+        expect(intent?.execution.payload.requiredToolsets ?? []).toEqual([]);
+        expect(runtime.starts.some(start => start.manifest.taskId === intent?.taskId)).toBe(true);
+      }, { timeout: 10_000 });
+      await handlers['thread.cancel']({ turnId });
+    } finally { await omitted.close(); }
+
+    const reinstalled = await composeHost(enabled);
+    try {
+      const { handlers } = reinstalled.domains;
+      expect((await handlers['board.view'](board)).bots[0]!.toolsets ?? []).toEqual([]);
+      const { revision } = await handlers['settings.toolsets'](undefined);
+      expect(await handlers['bot.save']({ ...bot, toolsets: [id], toolsetsRevision: revision })).toBeNull();
+    } finally { await reinstalled.close(); }
+  });
+
+  it('seeds a promoted default once and leaves a later custom tool with a retired product id alone', async () => {
+    await makeRoot();
+    const file = path.join(root, 'store.sqlite');
+    const bot = { id: 'writer', name: 'Writer', role: 'Writes', persona: '', model: 'pi' };
+    const store = HostStore.open(file);
+    try {
+      store.syncDefaultToolsets([], ['promoted', 'retired']);
+      store.saveBot({ ...bot, toolsets: ['retired', 'unknown'] }, () => {});
+      store.syncDefaultToolsets(['promoted'], ['promoted']);
+      expect(store.bots()[0]?.toolsets).toEqual(['promoted', 'unknown']);
+      // The owner opts out of the default and chooses a custom tool that now owns the old id.
+      store.saveBot({ ...bot, toolsets: ['retired'] }, () => {});
+    } finally { store.close(); }
+    const reopened = HostStore.open(file);
+    try {
+      const before = reopened.roster();
+      reopened.syncDefaultToolsets(['promoted'], ['promoted']);
+      expect(reopened.roster()).toEqual(before);
+      expect(reopened.bots()[0]?.toolsets).toEqual(['retired']);
+    } finally { reopened.close(); }
+  });
+
   it('attaches after the domains open and aborts and awaits the attachment before closing them', async () => {
     await makeRoot();
     useFakeRuntimeAdapters();

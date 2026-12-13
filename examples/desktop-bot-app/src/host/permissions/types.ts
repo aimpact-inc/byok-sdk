@@ -23,7 +23,7 @@ export interface ProductReservedToolsetSpec {
   readonly description?: string;
   readonly config: HostReservedToolsetConfig;
   readonly attachment: 'all_bots' | 'selectable';
-  readonly defaultSelected?: true;
+  readonly defaultSelected?: boolean;
   readonly allowWithoutAsking?: boolean;
 }
 
