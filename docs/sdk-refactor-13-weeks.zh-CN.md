@@ -1,49 +1,52 @@
-# BYOK SDK 三个月重构方案
+# BYOK SDK 重构方案 · 六个 Sprint
 
-[父任务 #3161](https://github.com/aimpact-inc/byok-sdk/issues/3161) · [ADR-0088](adr/ADR-0088-sdk-capability-extensions.md) · [产品方向 S7](product-direction.zh-CN.md#s7-社区扩展) · [现行接口](spec.md#host-extension-seams-without-a-plugin-api-1846) · [13 周排期](#13-周排期)
+[父任务 #3161](https://github.com/aimpact-inc/byok-sdk/issues/3161) · [ADR-0088](adr/ADR-0088-sdk-capability-extensions.md) · [产品方向 S7](product-direction.zh-CN.md#s7-社区扩展) · [现行接口](spec.md#host-extension-seams-without-a-plugin-api-1846) · [六个 Sprint](#六个-sprint)
 
-**2026-12-13 复盘。先让 AiphaBee 用正式包完成一次升级。** 0.53 的集成已合入，最新正式版仍为 [v0.52.0](https://github.com/aimpact-inc/byok-sdk/releases/tag/v0.52.0)。下一步用同一套包、桌面模板和生成契约复验产品。扩展开发套件已有草稿，可以并行评审，不能把它的存储与 Bridge 变更带进 0.53。
+**2026-12-13 复盘。当前在 S1，先完成 0.53 的发布验证。** [#3173](https://github.com/aimpact-inc/byok-sdk/pull/3173) 已合入 [`9112149e8`](https://github.com/aimpact-inc/byok-sdk/commit/9112149e82a60f954e62b108e9002070e8d226b8)，含 [#3176](https://github.com/aimpact-inc/byok-sdk/pull/3176) 的 NSH Design。复盘时最新正式版为 [v0.52.0](https://github.com/aimpact-inc/byok-sdk/releases/tag/v0.52.0)。AiphaBee 用同一版的包、模板与契约只切一次。扩展开发套件先验证只读操作，写入恢复另行决策。
 
 ## 进度与缺口
 
 | 工作 | 已有证据 | 下一份验收证据 |
 | --- | --- | --- |
-| 0.53 集成与行情装配 | [#3168](https://github.com/aimpact-inc/byok-sdk/pull/3168) 已合入，[#3163](https://github.com/aimpact-inc/byok-sdk/issues/3163) 和 [#3164](https://github.com/aimpact-inc/byok-sdk/issues/3164) 已关闭。[#3177](https://github.com/aimpact-inc/byok-sdk/pull/3177) 修复 Windows K8 测试等待，未放宽断言 | [#3173](https://github.com/aimpact-inc/byok-sdk/pull/3173) 的 `1e2c9392e` 已含该修复，处于发版准备阶段。核对带正式版本号的最终提交、完整发布验证与实际发布记录 |
-| 桌面打包与下游 [#3165](https://github.com/aimpact-inc/byok-sdk/issues/3165) | [隔离演练](researches/2026-12-13-3165-aiphabee-cutover.md)通过 Linux CJS 与 SEA、模拟账号和数据回退。AiphaBee 已合入 [Worker 保护](https://github.com/Ancienttwo/aiphabee/pull/2635)、[重连回读](https://github.com/Ancienttwo/aiphabee/pull/2636)和[两步升级检查](https://github.com/Ancienttwo/aiphabee/pull/2644) | [下游主线](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/UPSTREAM.json)仍锁 0.52.0。用正式包补验三端打包、原生凭据、真实报告和回退，由 #3165 跟踪 |
+| 0.53 集成与行情装配 | [#3168](https://github.com/aimpact-inc/byok-sdk/pull/3168) 已合入，[#3163](https://github.com/aimpact-inc/byok-sdk/issues/3163) 和 [#3164](https://github.com/aimpact-inc/byok-sdk/issues/3164) 已关闭。[#3177](https://github.com/aimpact-inc/byok-sdk/pull/3177) 修复 Windows K8 测试等待，未放宽断言 | 跟踪[同一提交的发布验证](https://github.com/aimpact-inc/byok-sdk/actions/runs/49090072673)，核对模型样本、完整矩阵、10 个包与正式发布记录 |
+| 桌面打包与下游 [#3165](https://github.com/aimpact-inc/byok-sdk/issues/3165) | [含 NSH Design 的复验](researches/2026-12-13-3165-aiphabee-cutover.md#nsh-design-rehearsal)。Linux CJS、SEA 与部分许可检查通过。适配报告夹具后产品测试 66/66，直接套用模板的界面测试 12/14 | [下游主线](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/UPSTREAM.json)仍锁 0.52.0。先决定旧数据处置，解决两项品牌测试失败，再用正式包验三端、真实账号和回退 |
 | 扩展开发套件 [#3166](https://github.com/aimpact-inc/byok-sdk/issues/3166) | [#3172 草稿](https://github.com/aimpact-inc/byok-sdk/pull/3172)已有只读模板、脱敏检查、三类授权试跑、可选工具退场和两家 CLI 首次保存恢复。复测 `282605d19` 的 8 个测试文件，116/116 通过 | 分开评审可复用的声明与写入迁移。补独立作者、原生交互和实际供应商验证。桌面示例尚未形成公共插件 API |
 | 双 Host 与非金融 [#3167](https://github.com/aimpact-inc/byok-sdk/issues/3167) | 已有[托管示例](../examples/hosted-bot-collaboration/README.md)、AiphaBee 产品连接和草稿中的 `renewals_due` 样例 | 缺同一声明的双租户隔离、个人连接断线恢复、独立作者交付 CRM 全流程。三项分别记录结论 |
 
-## 13 周排期
+<a id="13-周排期"></a>
 
-2026-12-14 至 2027-03-12，共六个双周 Sprint，W9 单留缓冲。日期用于复盘，发版按证据推进。若 0.53 延后，继续做隔离测试、评审和样本准备。正式包、真实下游与独立作者验收顺延，缺项在决策日列明。
+## 六个 Sprint
 
-| Sprint | 第一周交付 | 第二周交付 |
+每个 Sprint 预计 **2–3 天**。前置验收通过就进入下一批，外部条件齐备时六批约 **12–18 天**。准备工作可以并行，未验收的结果不能当作下一批的依据。没有正式包时可在副本移植，没有厂商账号时可重放模拟故障。缺哪份外部证据，就暂停对应的推广或删除。
+
+| Sprint | 本批交付 | 解锁下一批的证据 |
 | --- | --- | --- |
-| **1 · 解除接入阻塞** | **W1 12/14–12/18** 发布负责人分开跟踪[候选 CI 失败](#发布前的集成与验收)，核对同一候选的版本、升级清单和模型样本。记录 basic、桌面、产品连接、托管调度四条路径的任务结果、权限、耗时与内存 | **W2 12/21–12/25** 桌面团队重放默认与无行情构建、已选工具退场和 16 个名额边界。AiphaBee 验证升级检查能拒绝遗漏或多报的迁移项，正式包可用即启动两步切换 |
-| **2 · 验收真实下游** | **W3 12/28–01/01** 在 macOS、Windows、Linux 比较开发模式和 SEA，验证内置命令优先、未知命令拒绝、Excel Wasm、许可证及 `xlsx` 排除。macOS CI 配置隔离的 `BYOK_CI_MACOS_KEYCHAIN_PATH` 并验证隔离。只盘点回执，不改表 | **W4 01/04–01/08** 复核登录、计量、金融与 Excel 权限、远程回读、三端打包与回退。记录真实手改点。无行业扩展时仍能审批、取消、恢复与交付。按 1/8 条件判断 #3165 |
-| **3 · 从声明到首次写入** | **W5 01/11–01/15** 复用 #3172 的模板。用行情和续约查询验证无凭据声明、独立绑定、取消、同任务证据和退场。区分用户 MCP、产品工具与连接引用 | **W6 01/18–01/22** 飞书手动保存与 Bot 队列复用同一操作。按 [ADR-0088 D6](adr/ADR-0088-sdk-capability-extensions.md#d6-声明授权和执行分开)核对执行位置、协议、资源、凭据归属、效果和恢复。缺 CLI 或 PDF 渲染器时说明由谁补齐，无关任务继续 |
-| **4 · 验证恢复和可移植性** | **W7 01/25–01/29** 钉钉复跑同一组中断、并发、过期确认、换账号和撤权用例。记录远端对象数、回执、耗时与回退。决定是否接受 schema 19 和配套 Bridge 变更 | **W8 02/01–02/05** 第二名开发者从干净目录用打包依赖运行 TypeScript 样例、脱敏检查和契约测试。人、Bot、定时任务分别授权，同一操作试跑外部写入为零。按 2/5 条件限定试用范围 |
-| **缓冲** | **W9 02/08–02/12** 春节缓冲，重放失败样本，核对已切换消费者和回退路径 | 不安排关键交付。没有替代验证的旧路径继续保留 |
-| **5 · 两种 Host 分别验收** | **W10 02/15–02/19** 路径 B。SaaS Host 通过 Topology H 调度配对 daemon。与个人示例共用声明，租户甲允许、乙拒绝，分别绑定连接。设备不支持或缺连接时明确拒绝 | **W11 02/22–02/26** 路径 A。AiphaBee 网页经 `remote-bridge-v1` 访问 Personal Host。断网、解绑、撤权、取消和丢回执分别重放。审批只处理一次，原 Host 恢复，无关本地工作继续 |
-| **6 · 验证可独立交付** | **W12 03/01–03/05** 非核心作者将只读样例扩展成 CRM 续约摘要，完成安装、授权、试跑、执行、审批保存、替换来源、升级与移除。记录用时和私有源码依赖 | **W13 03/08–03/12** 重跑四条基线、契约与下游回归，演练回退。交付试用包、兼容矩阵、限制、接入和回退说明、四维实测。公开发布单独决定 |
+| **S1 · 交付 0.53** | 发布负责人按[发布清单](#发布前的集成与验收)验证最终提交。记录 basic、桌面、产品连接、托管调度四条路径的结果、权限、耗时与内存 | 确认模型样本、完整矩阵和发布凭证。10 个正式包、标签、模板、Bridge 31 与升级清单可相互核对。下游两步升级检查能拒绝漏报和多报 |
+| **S2 · AiphaBee 一次接入** | 对照默认、无行情和产品构建。按[接入清单](#aiphabee-一次接入清单)完成品牌、报告与三端打包，验证内置命令优先、未知命令拒绝和 16 个工具名额边界 | 通过[装配决策](#三次决策)。记录保留历史与自愿重建两条数据路径。无行业扩展时仍可审批、取消、恢复和交付 |
+| **S3 · 只读扩展与保存对照** | 复用 #3172 的声明和脱敏检查器。用行情和续约查询验证独立绑定、取消、同任务证据和退场。区分用户 MCP、产品工具和连接引用。记录飞书手动保存与 Bot 队列现状 | 只读扩展可独立移除。人、Bot、定时任务分别授权，试跑对外写入为零。按 [ADR-0088 D6](adr/ADR-0088-sdk-capability-extensions.md#d6-声明授权和执行分开)核对六个维度，缺 CLI 或 PDF 渲染器时提示补齐方式，无关工作继续 |
+| **S4 · 验证恢复和独立接入** | 飞书、钉钉分别重放中断、并发、换账号和撤权。独立作者用交付包运行 TypeScript 样例、检查器和契约测试 | 按[套件决策](#三次决策)分别记录只读、写入和迁移结论。只读盲测通过即可开始 S5，写入证据不足则保留 schema 18 和人工核对 |
+| **S5 · 双 Host 验收** | 同一声明走两条路径。Personal Host 经 AiphaBee `remote-bridge-v1` 接受网页请求。SaaS Host 经 Topology H 调度配对 daemon，租户甲允许、乙拒绝，各自绑定连接 | 路径 A 重放断网、解绑、撤权、取消、丢回执，审批只处理一次，原 Host 恢复，本地工作继续。路径 B 验证租户隔离，设备不支持或缺连接时拒绝。各自通过才计入 S6 的适用范围 |
+| **S6 · 独立交付 CRM** | 新作者从空项目做续约摘要，完成安装、授权、试跑、执行、审批保存、换源、升级与移除。复跑四条基线、下游回归和回退 | 交付试用包、兼容矩阵、限制、接入与回退说明和[四维实测](#回归方法与四维对照)。未获准的写入只演示模拟结果。按双 Host 决策标明范围，公开发布单独决定 |
 
 ## 三次决策
 
-| 时间 | 通过条件 | 缺证据或失败时 |
+原 13 周计划的日期只作最迟复盘点。提前通过就推进，到期仍缺证据时记录阻塞项和可交付范围。旧任务中的 W1–W4 对应 S1–S2，W5–W8 对应 S3–S4，W10–W13 对应 S5–S6。重放失败样本和演练回退随批进行。
+
+| 验收点与最迟复盘日 | 通过条件 | 缺证据或失败时 |
 | --- | --- | --- |
-| 1/8 · 装配 | 默认、无行情和 AiphaBee 正式包构建分别通过。产品无需改启动与打包脚本，三端和数据回退有记录 | 保留已验证产品组合。若只有隔离演练，#3165 继续开放，明确哪个平台或依赖未通过 |
-| 2/5 · 套件 | 一个读操作和两个 CLI 的保存复用既有授权与执行，独立作者复现，权限未扩大，无静默重复写入、误报成功或成果丢失 | 声明可单独试用。未验证的写入保留人工核对，撤回未通过的存储改动。若缺独立复现，仅限内部试验 |
-| 3/12 · 双 Host | 两条路径各自通过，跨租户泄漏、越权、重复写入与丢失成果均为零。CRM 仅依赖对外入口和产品配置，金融包、协调器、运行时适配器、Rust 外壳零改动 | 分项交付。托管未通过仅标桌面预览，缺独立作者证据仍为内部试验。不得以单机成功代替托管验收 |
+| S2 装配 · 2027-01-08 | 默认、无行情和 AiphaBee 正式包构建分别通过。产品无需改启动与打包脚本，三端和数据回退有记录 | 保留已验证产品组合。只有隔离演练时 #3165 继续开放，标明缺的平台、依赖或产品决定 |
+| S4 套件 · 2027-02-05 | 只读试用需独立复现、无私有依赖和权限扩大。两家 CLI 的真实保存分别验证授权、结果、回执和恢复，满足[写入条件](#3166-扩展开发套件的补充验收)后再评估迁移 | 缺独立复现时仅限内部试验。读写分开交付，未验证的写入停在人工核对，撤回未通过的存储改动 |
+| S6 双 Host · 2027-03-12 | 两条路径各自通过，跨租户泄漏、越权、重复写入与丢失成果均为零。CRM 仅依赖对外入口和产品配置，金融包、协调器、运行时适配器、Rust 外壳零改动 | 分项交付。托管未通过仅标桌面预览，缺独立作者证据仍为内部试验。单机结果只计入个人端 |
 
 ## 0.53 冻结范围
 
-[候选升级清单](https://github.com/aimpact-inc/byok-sdk/blob/1e2c9392e774f4623862caae3641cb3848faa454/docs/releases/host-upgrade-0.53.0.md)对应从 0.52.0 升级的 26 项破坏性变更和 8 项新增。保留 [#3154](https://github.com/aimpact-inc/byok-sdk/pull/3154) 的线程续做、[#3156](https://github.com/aimpact-inc/byok-sdk/pull/3156) 的话题持久化、[#3124](https://github.com/aimpact-inc/byok-sdk/pull/3124) 的报告改动和 #3168 的桌面装配结果。继续回归建 Bot 确认、群组决策与提醒、用户 MCP、网页成果和按 Bot 授权的保存。微信推送仍标注试用。
+[候选升级清单](releases/host-upgrade-0.53.0.md)对应从 0.52.0 升级的 26 项破坏性变更和 8 项新增。保留 [#3154](https://github.com/aimpact-inc/byok-sdk/pull/3154) 的线程续做、[#3156](https://github.com/aimpact-inc/byok-sdk/pull/3156) 的话题持久化、[#3124](https://github.com/aimpact-inc/byok-sdk/pull/3124) 的报告改动和 #3168 的桌面装配结果。继续回归建 Bot 确认、群组决策与提醒、用户 MCP、网页成果和按 Bot 授权的保存。微信推送仍标注试用。
 
-**0.54 预览单独验证。** 0.53 固定桌面 schema 18、Bridge 31。#3172 草稿用 schema 19，Bridge 仍写 31，渲染端方法从 184 个增至 186 个，新增 `feishu.prepareRetry` 和 `dingtalk.prepareRetry`。用仓库的 [Bridge 版本检查](../scripts/ci/check-bridge-version.mjs)复算，两个分支以 v0.52.0 为基线都能通过。以 0.53 候选为基线检查 #3172 时，检查器要求版本 32。若保留该方案，等 0.53 发布后再将 TypeScript Host 和 Rust shell 同步升到 32，重新生成契约、写升级说明并验证旧版拒绝混用。AiphaBee 接入 0.53 无需采用预览库或新方法。
+**0.54 预览单独验证。** 0.53 固定桌面 schema 18、Bridge 31。#3172 草稿用 schema 19，Bridge 仍写 31，渲染端方法从 184 个增至 186 个，新增 `feishu.prepareRetry` 和 `dingtalk.prepareRetry`。用仓库的 [Bridge 版本检查](../scripts/ci/check-bridge-version.mjs)复算，两个分支以 v0.52.0 为基线都能通过。以 0.53 候选为基线检查 #3172 时，检查器要求版本 32。存储迁移和协议变更分别决策。只有后续保留这两个方法，才需要为它们同步升级 TypeScript Host 和 Rust shell、重新生成契约、写升级说明并验证旧版拒绝混用。AiphaBee 接入 0.53 无需采用预览库或新方法。
 
 ### AiphaBee 一次接入清单
 
-[下游基线](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/package.json)固定在 SDK 0.52.0。验收时以**同一候选 SHA 的包、桌面源码和生成契约**为准，不能混用几个 PR 的产物。
+[下游基线](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/package.json)固定在 SDK 0.52.0。验收时以**同一候选 SHA 的包、桌面源码和生成契约**为准，不能混用几个 PR 的产物。 下游已合入 [Worker 保护](https://github.com/Ancienttwo/aiphabee/pull/2635)、[重连回读](https://github.com/Ancienttwo/aiphabee/pull/2636)和[两步升级检查](https://github.com/Ancienttwo/aiphabee/pull/2644)，三组保护都须保留。
 
 | 接入面 | 0.52.0 下游现状 → 0.53 目标 | 一次验收 |
 | --- | --- | --- |
@@ -58,14 +61,16 @@
 
 ### 发布前的集成与验收
 
-1. **查清候选 CI。** [#3173 此轮运行](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692)的 [Windows K8](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150986836274) 已通过。各失败项分别记录命令、复现条件和处置后的通过记录，保留现有超时和断言。
-   - **原生组件。** [macOS Intel 测试步骤](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150988036606)退出码 16。需要完整日志定位到具体命令，不能仅凭退出码归因。
-   - **客户端升级恢复。** [工作区检查](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150986836310)中，[进程中断测试](../packages/client/src/__tests__/lifecycle-installation.test.ts)按命令名等待结束后，[`recover()`](../packages/client/src/lifecycle/service-installation-operations.ts) 仍因进程组可能存活而返回 `upgrade_pending`。Linux 隔离对照中，临时子进程退出但尚未回收时，5/5 次命令名已消失、[进程组检查](../packages/client/src/adapters/process-tree.ts)仍判存活，回收后两者一致。需在失败环境核对这一时间差。保留进程组未确认退出时禁止恢复或启动的保护。
+1. **保留首轮失败样本。** [#3173 第二次运行](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/attempts/2)已通过，含工作区和 macOS Intel。[Windows K8](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150986836274) 首轮已通过。完整矩阵若再失败，保留现有超时与断言，按下列线索复现。
+   - **原生组件。** [macOS Intel 测试步骤](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150988036606)首轮退出码 16。需要完整日志定位到具体命令，不能仅凭退出码归因。
+   - **客户端升级恢复。** [工作区检查](https://github.com/aimpact-inc/byok-sdk/actions/runs/49084503692/job/150986836310)首轮中，[进程中断测试](../packages/client/src/__tests__/lifecycle-installation.test.ts)按命令名等待结束后，[`recover()`](../packages/client/src/lifecycle/service-installation-operations.ts) 仍因进程组可能存活而返回 `upgrade_pending`。Linux 隔离对照中，临时子进程退出但尚未回收时，5/5 次命令名已消失、[进程组检查](../packages/client/src/adapters/process-tree.ts)仍判存活，回收后两者一致。该时间差尚未在失败环境证实。保留进程组未确认退出时禁止恢复或启动的保护。
 2. **复核真实模型。** [#3146](https://github.com/aimpact-inc/byok-sdk/pull/3146) 的本地合并样本中，Claude Code 和 Codex 各 8/8 成稿、8/8 原位编辑、16/16 合格回报被消费。按 [#3144](https://github.com/aimpact-inc/byok-sdk/issues/3144) 在冻结候选复验，每引擎各 4 英文、4 简中，普通追问零拒绝，每个合格回合仅消费一份回报，成稿与原位编辑各至少 7/8。单列 [#3147](https://github.com/aimpact-inc/byok-sdk/issues/3147) 重复快照和 [#3148](https://github.com/aimpact-inc/byok-sdk/issues/3148) 周期数字。未触发的失败路径不能记为恢复成功。
 3. **验证最终提交。** [旧验证](https://github.com/aimpact-inc/byok-sdk/actions/runs/49020321825)的包版本仍是 0.52.0。按[发布流程](../deploy/runbooks/release-responsibility.md#release-checklist)在获准的 `main` 或 `release/*` 完整提交上运行 Release Validation，核对 10 个包、首次发布的 `@byok-sdk/market-data`、API、打包产物和 `host-upgrade-0.53.0.md`。用该批产物执行 [`byok-agent upgrade check --from 0.52.0 --json`](upgrade-manifest.md)。换提交重新验证。发布需另行批准。
 4. **下游只切一次。** 正式包和标签齐备后，按[下游规程](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/AGENTS.md)从根目录执行 `npm run update:byok -- --version 0.53.0`。首次拒绝后保留旧依赖和锁文件，逐项移植同标签模板，更新 `UPSTREAM.json`，仅对完成的项目用 `--migrated` 复跑。以实际清单为准，核对类型、测试与回退。不叠加 [#2623](https://github.com/Ancienttwo/aiphabee/pull/2623) 的过渡副本。
 
-**数据处置。** 按[存储规则](../examples/desktop-bot-app/src/host/store/fixtures/README.md)和 [ADR-0057 D11](adr/ADR-0057-bot-threads.md) 先停工作、备份并演练恢复。15 拒绝打开。用户明确同意 **Start fresh** 后新建空库 18，重新配对、授权。需要原历史的安装保留原版和原库，等待直达导入方案。仅符合条件的预发布 17 可转换到 18，分别验证有无话题表、中断重试、占位、未导入的报告与缺失回执。K8 账本和托管库另建新库，重新导出 switch。回退时恢复匹配的程序、库、权限文件和 Agent 目录，另存新数据并核对远端结果。
+**数据处置由 AiphaBee 产品负责人在 S2 切换前确认。** 记录哪些安装可接受空库重建、哪些必须保留历史。未作决定时只在副本演练，不默认清库。
+
+按[存储规则](../examples/desktop-bot-app/src/host/store/fixtures/README.md)和 [ADR-0057 D11](adr/ADR-0057-bot-threads.md) 先停工作、备份并演练恢复。0.53 拒绝打开 schema 15。用户明确同意 **Start fresh** 后新建空库 18，重新配对、授权。需要原历史的安装保留原版和原库，等待直达导入方案。仅符合条件的预发布 17 可转换到 18，分别验证有无话题表、中断重试、占位、未导入的报告与缺失回执。K8 账本和托管库另建新库，重新导出 switch。回退时恢复匹配的程序、库、权限文件和 Agent 目录，另存新数据并核对远端结果。
 
 ## 并行开发分工
 
@@ -73,33 +78,34 @@
 
 | 负责人 | 可以立即开始 | 完成条件与停止点 |
 | --- | --- | --- |
-| 发布负责人 · #3173 | 核对失败步骤、最终变更集和模型样本。隔离后续功能 | 交付同一提交的验证记录、升级清单和发布凭证。未发布时下游只在副本演练 |
+| 发布负责人 · #3173 | 跟踪完整矩阵、最终变更集和模型样本。隔离后续功能 | 交付同一提交的验证记录、升级清单和发布凭证。未发布时下游只在副本演练 |
 | 桌面与 AiphaBee · #3165 | 复用现有样本演练三端安装与回退。先做 [#2569](https://github.com/Ancienttwo/aiphabee/issues/2569) 的模板升级，再按 [#2628](https://github.com/Ancienttwo/aiphabee/issues/2628) 对照九个工具 | 保留 A 股、港股专有数据、Excel、Worker 和研究基准。替代实现逐项等价后才删副本，再以 [#2629](https://github.com/Ancienttwo/aiphabee/issues/2629) 验收同一报告的生成、修改、重开 |
-| 扩展与连接器 · #3166 | 在 #3172 隔离副本评审声明、权限与恢复测试。W6–W7 比较原表与 schema 19 的恢复行为 | 不把预览变成下游升级前置条件。若写入方案未通过，先交付只读试用，保留人工核对 |
-| 托管与独立作者 · #3167 | 准备两租户、两连接、设备缺依赖与非金融样本，邀请未参与核心开发的人试用 | W8 确定可试用范围后分别验收两种 Host。W11 依赖可运行的 AiphaBee，W10 可独立进行 |
+| 扩展与连接器 · #3166 | 在 #3172 隔离副本评审声明、权限与恢复测试。S3–S4 比较原表与草稿，收集真实供应商证据 | 不把预览变成下游升级前置条件。若写入方案未通过，先交付只读试用，保留人工核对 |
+| 托管与独立作者 · #3167 | 准备两租户、两连接、设备缺依赖与非金融样本，邀请未参与核心开发的人试用 | S4 确定试用范围后分别验收。路径 A 依赖可运行的 AiphaBee，路径 B 可独立准备 |
 
 **相邻工作单独排期。** [#3171](https://github.com/aimpact-inc/byok-sdk/pull/3171) 只处理 [#3170](https://github.com/aimpact-inc/byok-sdk/issues/3170) 的设计文案。下游续做适配随 0.53 验收。删除公开的 `OutcomePorts.committed` 需先核对调用方，再同步更新 API 快照和升级清单。[#3135](https://github.com/aimpact-inc/byok-sdk/issues/3135) 等含迁移的版本已发布、后续次版本准备中且 AiphaBee 已发布会写入 v3 的桌面版本，再删除 v2 读取器并验证拒读。
 
-[#3176](https://github.com/aimpact-inc/byok-sdk/pull/3176) 的 NSH 组件替换独立验证。[本轮改动](https://github.com/aimpact-inc/byok-sdk/commit/821878a39e850cb672ba2b564b67a7e9715fec07)涉及下游改过的 5 个打包文件中的 3 个，分别是许可检查、对应测试和 NSH 打包脚本。若最终模板包含这批改动，复测许可清单、Wasm 打包、保存菜单和品牌主题，再核对能否移除下游分叉。
+**S2 复验 NSH Design。** [#3176](https://github.com/aimpact-inc/byok-sdk/pull/3176) 已进入 0.53 候选模板，涉及下游改过的许可检查、对应测试和 NSH 打包脚本。[复验](researches/2026-12-13-3165-aiphabee-cutover.md#nsh-design-rehearsal)发现按钮夹具仍从已删除的文件导入 `Foreground`，应改用品牌 UI 入口。权限菜单选项在 Linux 无头测试中从 134 pt 降到 79 pt。保留原断言，待正式依赖或产品配置恢复 9rem 菜单后复跑。同步验证主题、保存菜单、Excel Wasm、`xlsx` 排除与完整许可清单。macOS CI 用 `BYOK_CI_MACOS_KEYCHAIN_PATH` 验证隔离。macOS、Windows 检查签名安装包和原生凭据，Linux 检查安装与密钥存储。三端分别对照开发模式与 SEA。
 
-[手机线 #3078](https://github.com/aimpact-inc/byok-sdk/issues/3078) 的[设备存储 #3153](https://github.com/aimpact-inc/byok-sdk/pull/3153) 已合入 `111f27d9c`。桌面模板与下方复盘基线一致。[身份与密钥接口 #3162](https://github.com/aimpact-inc/byok-sdk/pull/3162) 和[模拟器记录 #3169](https://github.com/aimpact-inc/byok-sdk/pull/3169) 仍在评审。完整直连会话、iOS 和 Android 真机、双 Host 分别验收。
+[手机线 #3078](https://github.com/aimpact-inc/byok-sdk/issues/3078) 的[设备存储 #3153](https://github.com/aimpact-inc/byok-sdk/pull/3153) 已合入 `111f27d9c`。该提交未改桌面模板。[身份与密钥接口 #3162](https://github.com/aimpact-inc/byok-sdk/pull/3162) 和[模拟器记录 #3169](https://github.com/aimpact-inc/byok-sdk/pull/3169) 仍在评审。完整直连会话、iOS 和 Android 真机、双 Host 分别验收。
 
 ## 三方基线
 
-以 [SDK v0.52.0](https://github.com/aimpact-inc/byok-sdk/tree/v0.52.0/examples/desktop-bot-app) 为共同起点，对 [SDK 主线](https://github.com/aimpact-inc/byok-sdk/commit/9a3268d135b490e4db310eccf90889dad86b55d1) 的 `examples/desktop-bot-app` 和 [AiphaBee](https://github.com/Ancienttwo/aiphabee/tree/bbcb968df237e30ed915678815eda49775c17026/desktop) 的 `desktop` 执行 `git ls-tree -r <commit>:<directory>`。排除 node_modules、target、dist、build，按共同相对路径比较 blob ID。
+以 [SDK v0.52.0](https://github.com/aimpact-inc/byok-sdk/tree/v0.52.0/examples/desktop-bot-app) 为共同起点，对 [#3176 前的 SDK](https://github.com/aimpact-inc/byok-sdk/commit/9a3268d135b490e4db310eccf90889dad86b55d1) 的 `examples/desktop-bot-app` 和 [AiphaBee](https://github.com/Ancienttwo/aiphabee/tree/bbcb968df237e30ed915678815eda49775c17026/desktop) 的 `desktop` 执行 `git ls-tree -r <commit>:<directory>`。排除 node_modules、target、dist、build，按共同相对路径比较 blob ID。
 
 | 观测 | 结论和局限 |
 | --- | --- |
 | SDK `9a3268d13` 有 791 个文件，下游 `bbcb968d` 有 664 个。三方共有 559 个路径，309 个未改、203 个仅 SDK 改、14 个仅下游改、33 个双方改 | [原始对照](researches/2026-12-13-3164-desktop-market-data.md#three-way-comparison)共有 585 个路径。新增和删除不计入重叠，33 个双方改动也不能当成冲突数 |
+| 同法复算 [`9112149e8`](https://github.com/aimpact-inc/byok-sdk/tree/9112149e82a60f954e62b108e9002070e8d226b8/examples/desktop-bot-app) 共 674 个文件，三方共有 450 个路径，199 个未改、205 个仅 SDK 改、14 个仅下游改、32 个双方改 | 另有三个下游改过的文件在 SDK 已删除。除两份报告和组件测试外，本次还需处理 `nsh-app/src/ui/select.tsx`。路径变少不能证明维护成本下降 |
 | [隔离移植](researches/2026-12-13-3165-aiphabee-cutover.md#what-the-counts-measure)中下游改过的上游文件 49 → 36，Host 8 → 3，打包脚本 5 → 0。产品测试原版 62/62，移植后 63/63，回退 62/62 | 还剩三处 Host 测试夹具导入。下游主线仍记录 49 个改动，实际升级后重计。保留现有 `productToolsetPolicy`，可选全集与初始默认值分开 |
-| [行情装配实验](researches/2026-12-13-3164-desktop-market-data.md#isolated-desktop-measurements)每组 7 次，固定声明、扩展、无行情的 Linux 冷启动中位数为 2596.6、2691.6、2796.4 ms。无行情构建的专用命令返回 1 | 区间重叠，未证明提速。未测原生启动、首次任务和云端耗时。SDK 主线本次抽测 Host、行情、CLI、迁移与连接器共 103/103 通过 |
-| [#3172 两家 CLI 实验](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/docs/researches/2026-12-13-3166-extension-preview.md#delivery-recovery-in-schema-19)从 schema 18 预览到 19，两连接竞争同一修订时获准替换次数各从 2 降至 1。两版重开均保留 3,500/3,500 份回执 | 一表变两表，生产 TypeScript 净增 187 行。7 组每 500 次本地首次保存的中位数从 408.40 升到 504.16 ms，区间重叠。仅测本地存储，未向供应商写入。W7 决定是否值得承担迁移和维护成本 |
+| [行情装配实验](researches/2026-12-13-3164-desktop-market-data.md#isolated-desktop-measurements)每组 7 次，固定声明、扩展、无行情的 Linux 冷启动中位数为 2596.6、2691.6、2796.4 ms。无行情构建的专用命令返回 1 | 区间重叠，未证明提速。未测原生启动、首次任务和云端耗时。SDK `9a3268d13` 抽测 Host、行情、CLI、迁移与连接器共 103/103 通过 |
+| [#3172 两家 CLI 实验](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/docs/researches/2026-12-13-3166-extension-preview.md#delivery-recovery-in-schema-19)从 schema 18 预览到 19，两连接竞争同一修订时获准替换次数各从 2 降至 1。两版重开均保留 3,500/3,500 份回执 | 一表变两表，生产 TypeScript 净增 187 行。7 组每 500 次本地首次保存的中位数从 408.40 升到 504.16 ms，区间重叠。仅测本地存储，未向供应商写入。本地互斥改善不足以批准 schema 19 |
 
-## 季度交付
+## 交付目标
 
 **目标**　验证一套下游可独立试用的扩展 SDK。沿用 TypeScript Host、Hono HTTP 入口与 Rust 原生组件。每项工作只有一个 Host 负责调度和恢复，任务终态以 SDK 执行记录为准。共享声明不共享凭据、租户数据或批准记录。
 
-### 3 月 12 日的验收演示
+### S6 验收演示
 
 1. **基础执行**　在无金融和报告保存扩展的桌面构建上运行基础任务，另跑 basic 作对照。验证审批、取消、重启后核对结果，缺少特定扩展只影响依赖它的工作。
 2. **个人使用**　用户配置收盘研究，选择行情和飞书，预览要读取和写入的内容。试跑无外部写入。确认后保存报告，再修改同一份报告。关闭该 Bot 的自动保存后，手动保存仍可用。
@@ -108,9 +114,13 @@
 
 ### #3166 扩展开发套件的补充验收
 
-- **W5 复测退场。** 对 `defaultSelected: false` 的工具依次手动选中、移除、重启、重装。普通任务和 Bot 设置保存照常进行，同名用户工具与冻结任务要求保留，重装须重新选择。
-- **W6–W7 验证写入边界。** 手动保存和 Bot 共享同账号回执，各自校验授权。关 Bot 后手动仍可用。A 的旧操作不能写到 B，B 另行授权的新操作应成功。当前飞书和钉钉适配器无法精确读回首次写入，结果未知时暂停，不能按标题认领或自动重建。仅本机用户核对目标不存在后可确认重试一次，误判仍可能造成重复。验证换账号、过期、重启和同修订换尝试后旧确认均无效，人工重试未启动也须保留原待核对状态。
-- **W8 复测独立项目。** 复用[草稿的便携夹具](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/docs/researches/2026-12-13-3166-extension-preview.md#template-checks)，验证独立副本的会话、widget 和行情测试不读 SDK 私有目录。Notion 私有协议测试留在 SDK 仓内执行。记录作者仍需访问的私有文件，避免为了测试新增公共导出。
+- **S3 复测退场。** 对 `defaultSelected: false` 的工具依次手动选中、移除、重启、重装。普通任务和 Bot 设置保存照常进行，同名用户工具与冻结任务要求保留，重装须重新选择。
+- **S3–S4 验证写入。** 手动保存和 Bot 共享同账号回执，各自校验授权。关 Bot 后手动仍可用。A 的旧操作不能写到 B，B 另行授权的新操作应成功。对飞书、钉钉的测试账号分别注入远端成功后丢回执、超时、崩溃重启、并发、过期确认、换账号和撤权。逐次核对目标、修订、尝试、远端对象数和本地回执。结果未知时停在待核对，禁止按标题认领、自动重建或报告成功。
+- **S4 决定是否需要 schema 19。** 两家供应商须分别证明能按账号、目标和本次操作精确读回，或用供应商认可的幂等键核对原结果。缺任一方的证据，保持 schema 18。即使两家通过，也须证明现有表无法满足已验证的需求，并演练迁移、中断重试和回退。仅本机双连接竞争、未来可能合表都不足以启动迁移。
+- **#3172 的人工重试只在草稿验证。** 当前适配器无法精确读回首次写入。草稿允许本机用户核对目标不存在后确认重试一次，误判仍可能重复。换账号、过期、重启或同修订换尝试后旧确认均应失效。重试未启动须保留原待核对状态。
+- **S4 和 S6 分开盲测。** 每次由未参与实现的作者或独立 Agent 从空环境开始，只提供已打包的 tarball 和公开文档。不得挂载源码仓、兄弟工作区、私有夹具或旧缓存。S4 运行只读样例、脱敏检查、试跑与契约测试，S6 独立交付 CRM。记录包摘要、命令、用时、求助、手改和缺失入口。任一步需要私有路径或额外口头指导，修正文档或交付包后在新环境重测。
+- **S4 先核对交付物。** [隔离检查](researches/2026-12-13-3165-aiphabee-cutover.md#extension-package-boundary)确认 0.53 的十个包提供 MCP 服务入口，不含 [#3172 的桌面样例](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/examples/desktop-bot-app/extensions/starter.ts)。先试用带样例的独立归档，记录缺少的公开接口。无需为盲测改动 0.53 或新建 npm 包。
+- **仓内回归独立保留。** 复用[草稿的便携夹具](https://github.com/aimpact-inc/byok-sdk/blob/282605d19bc04b605a7447e829dacf37ba7feb9f/docs/researches/2026-12-13-3166-extension-preview.md#template-checks)，检查会话、widget 和行情用例不读 SDK 私有目录。Notion 私有协议测试留在 SDK 仓，不为测试增加公共导出。带模板源码的副本只算移植演练。
 
 ## 回归方法与四维对照
 
@@ -143,4 +153,4 @@ bun run test --maxWorkers=1 extensions src/host/market-data/market-data.test.ts 
 
 ## 范围控制
 
-本季度不把插件市场、任意热加载、通用事件总线、新工作流语言、跨 Host 工作迁移、多 SaaS 同时接入、手机完整交付、VPS 自动部署或重写 Rust 后端列为验收条件。若进度不足，优先缩减供应商数量、可视化编辑和打包自动化，保留授权、恢复、租户隔离和回退验证。
+本轮不把插件市场、任意热加载、通用事件总线、新工作流语言、跨 Host 工作迁移、多 SaaS 同时接入、手机完整交付、VPS 自动部署或重写 Rust 后端列为验收条件。若进度不足，优先缩减供应商数量、可视化编辑和打包自动化，保留授权、恢复、租户隔离和回退验证。
