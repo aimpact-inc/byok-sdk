@@ -18,6 +18,7 @@ import { agentHomesDir } from '../../recovery/stores.ts';
 import { desktopStubDescriptor, DesktopResultRuntime } from '../../test/result-runtime.test-support.ts';
 import type { BasePropsMap, WidgetItemId } from '../../widgets/spec.ts';
 import { executionCatalog } from '../conversation/catalog.ts';
+import { REMOTE_SETUP_BRANCH } from '../connect/remote-onboarding.ts';
 import { CREATE_BOT_BRANCH, createBotConnector, createBotDraftChoices } from '../conversation/create-bot.ts';
 import { CREATE_BOT_ACTION, CREATE_BOT_GUIDANCE } from '../conversation/create-bot-guidance.ts';
 import { WIDGET_GUIDANCE } from '../widgets/protocol.ts';
@@ -2541,6 +2542,9 @@ describe('hostOffer', () => {
     expect(on.actions?.turn).toContain('confirmable_action');
     expect(on.confirmable).toEqual([CREATE_BOT_BRANCH, cfSecretBranch]);
     expect(on.timeZones).toEqual(['UTC']);
+
+    const withRemote = hostOffer({ timeZones: ['UTC'], remoteOnboarding: () => undefined });
+    expect(withRemote.confirmable).toEqual([CREATE_BOT_BRANCH, REMOTE_SETUP_BRANCH]);
   });
 });
 

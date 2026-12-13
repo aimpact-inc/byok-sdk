@@ -109,6 +109,7 @@ export interface RemoteOnboardingLogEntry {
     | 'probe_passed'
     | 'probe_failed'
     | 'pairing_minted'
+    | 'teardown_failed'
     | 'disabled';
   readonly provider: MobileRemoteProvider | null;
   readonly step?: RemoteOnboardingStepId;
@@ -771,12 +772,13 @@ export class RemoteOnboardingService {
   }
 
   /** Turns remote access on or off, tearing down tunnels and disconnecting phones cleanly when turning off. */
-  async setEnabled(enabled: boolean): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async setEnabled(enabled: boolean, callerSignal?: AbortSignal): Promise<ConnectChange<MobileRemoteSetupView>> {
     if (!enabled) {
       this.#signInAbort?.abort(new RemoteOnboardingError('sign_in_cancelled', 'Remote access turned off'));
     }
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
       if (!enabled) {
         const prevPort = this.#deps.mobile.view().port;
         await this.#teardownTunnel(prevPort, signal);
@@ -796,16 +798,18 @@ export class RemoteOnboardingService {
       this.#lastError = null;
       this.#deps.changed();
       return this.#buildView(started);
-    });
+    }, callerSignal);
   }
 
   /** Selects a tunnel provider. Fails closed for Cloudflare BEFORE any side effect if Access policy adapter is unavailable. */
   async selectProvider(
     provider: MobileRemoteProvider,
     hostname?: string,
+    callerSignal?: AbortSignal,
   ): Promise<ConnectChange<MobileRemoteSetupView>> {
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
       const mobile = this.#deps.mobile.view();
       if (!mobile.enabled || !mobile.listening) {
         return this.#fail('remote_disabled', 'Turn on mobile remote access first');
@@ -829,13 +833,17 @@ export class RemoteOnboardingService {
       if (providerChanged || hostnameChanged) {
         await this.#stopConnector();
         await this.#deps.mobile.cancelPairing();
+        if (this.#persisted.tunnelId !== null) {
+          await this.#deps.secrets.delete(remoteTunnelSecretName(this.#deps.productId, 'cloudflare', 'token'));
+        }
         this.#liveSignInDone = false;
         this.#liveRouteDone = false;
         this.#persisted = {
           ...EMPTY_PERSISTED,
           provider,
           hostname: provider === 'cloudflare' ? normalizedHostname : null,
-          hostUrl: provider === 'cloudflare' && normalizedHostname !== null ? `https://${normalizedHostname}` : null,
+          // Keep hostUrl null for Cloudflare until `tunnel route dns` actually succeeds.
+          hostUrl: null,
         };
         await this.#savePersisted();
       } else if (this.#persisted.provider === null) {
@@ -843,7 +851,7 @@ export class RemoteOnboardingService {
           ...this.#persisted,
           provider,
           ...(provider === 'cloudflare' && normalizedHostname !== null
-            ? { hostname: normalizedHostname, hostUrl: `https://${normalizedHostname}` }
+            ? { hostname: normalizedHostname, hostUrl: null }
             : {}),
         };
         await this.#savePersisted();
@@ -854,7 +862,7 @@ export class RemoteOnboardingService {
       this.#log({ event: 'provider_selected', provider });
       this.#deps.changed();
       return this.view();
-    });
+    }, callerSignal);
   }
 
   /** Cancels an active browser sign-in flow. */
@@ -872,9 +880,10 @@ export class RemoteOnboardingService {
    * Idempotently advances guided setup from the next incomplete step without redoing completed steps.
    * Never mints a pairing QR until HTTPS reachability succeeds for the live `(hostUrl, remotePort)`.
    */
-  async continueSetup(options?: { readonly targetPortOverride?: number }): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async continueSetup(options?: { readonly targetPortOverride?: number; readonly signal?: AbortSignal }): Promise<ConnectChange<MobileRemoteSetupView>> {
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
       let mobile = this.#deps.mobile.view();
       if (!mobile.enabled || !mobile.listening) {
         const started = await this.#deps.mobile.setEnabled(true);
@@ -894,6 +903,7 @@ export class RemoteOnboardingService {
 
       // Reconcile live Host & provider progress first so completed steps are never repeated.
       await this.#reconcileLiveState(signal);
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
       this.#lastError = null;
 
       // Step 1: Sign in (skipped if already signed in).
@@ -903,16 +913,19 @@ export class RemoteOnboardingService {
         this.#deps.changed();
         try {
           await this.#runSignIn(provider, signal);
+          if (signal.aborted) throw new RemoteOnboardingError('sign_in_cancelled', 'Remote setup was cancelled');
           this.#liveSignInDone = true;
           this.#log({ event: 'step_completed', provider, step: 'sign_in' });
         } catch (error) {
-          return this.#handleStepError('sign_in', provider, error);
+          return this.#handleStepError('sign_in', provider, error, signal);
         } finally {
           this.#activeStep = null;
           this.#signIn = null;
           this.#signInAbort = null;
         }
       }
+
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
 
       // Step 2: Configure route strictly to http://127.0.0.1:<remote-port> (skipped if already routed).
       if (!this.#liveRouteDone) {
@@ -921,14 +934,17 @@ export class RemoteOnboardingService {
         this.#deps.changed();
         try {
           await this.#runConfigureRoute(provider, options?.targetPortOverride, signal);
+          if (signal.aborted) throw new RemoteOnboardingError('sign_in_cancelled', 'Remote setup was cancelled');
           this.#liveRouteDone = true;
           this.#log({ event: 'step_completed', provider, step: 'route' });
         } catch (error) {
-          return this.#handleStepError('route', provider, error);
+          return this.#handleStepError('route', provider, error, signal);
         } finally {
           this.#activeStep = null;
         }
       }
+
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
 
       // Step 3: Verify HTTPS reachability before minting any pairing QR (skipped if already verified for live port).
       if (!this.#isReachabilityVerified(this.#deps.mobile.view())) {
@@ -937,13 +953,16 @@ export class RemoteOnboardingService {
         this.#deps.changed();
         try {
           await this.#runProbe(provider, signal);
+          if (signal.aborted) throw new RemoteOnboardingError('sign_in_cancelled', 'Remote setup was cancelled');
           this.#log({ event: 'step_completed', provider, step: 'reachability' });
         } catch (error) {
-          return this.#handleStepError('reachability', provider, error);
+          return this.#handleStepError('reachability', provider, error, signal);
         } finally {
           this.#activeStep = null;
         }
       }
+
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
 
       // Step 4: Mint pairing QR only after reachability is verified and when no phone is paired yet.
       const afterProbe = this.#deps.mobile.view();
@@ -954,13 +973,14 @@ export class RemoteOnboardingService {
 
       this.#deps.changed();
       return this.view();
-    });
+    }, options?.signal);
   }
 
   /** Runs an explicit HTTPS reachability probe for the configured hostUrl and live remote port. */
-  async probeReachability(): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async probeReachability(callerSignal?: AbortSignal): Promise<ConnectChange<MobileRemoteSetupView>> {
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
       const mobile = this.#deps.mobile.view();
       if (!mobile.enabled || !mobile.listening || mobile.port === null) {
         return this.#fail('remote_disabled', 'Turn on mobile remote access first');
@@ -976,6 +996,7 @@ export class RemoteOnboardingService {
         }
       }
       await this.#reconcileLiveState(signal);
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
       if (!this.#liveSignInDone) {
         return this.#fail('sign_in_required', 'Finish signing in before checking connection');
       }
@@ -988,18 +1009,19 @@ export class RemoteOnboardingService {
       try {
         await this.#runProbe(provider, signal);
       } catch (error) {
-        return this.#handleStepError('reachability', provider, error);
+        return this.#handleStepError('reachability', provider, error, signal);
       } finally {
         this.#activeStep = null;
       }
       return this.view();
-    });
+    }, callerSignal);
   }
 
   /** Mints a pairing QR ONLY after HTTPS reachability is verified for the live `(hostUrl, remotePort)`. */
-  async startVerifiedPairing(): Promise<ConnectChange<MobileRemoteSetupView>> {
+  async startVerifiedPairing(callerSignal?: AbortSignal): Promise<ConnectChange<MobileRemoteSetupView>> {
     return this.#runExclusive(async signal => {
       await this.#loadPersisted();
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
       const mobile = this.#deps.mobile.view();
       if (!mobile.enabled || !mobile.listening || mobile.port === null) {
         return this.#fail('remote_disabled', 'Turn on mobile remote access first');
@@ -1015,37 +1037,47 @@ export class RemoteOnboardingService {
         }
       }
       await this.#reconcileLiveState(signal);
+      if (signal.aborted) return this.#fail('sign_in_cancelled', 'Remote setup was cancelled');
       const refreshed = this.#deps.mobile.view();
       const minted = await this.#mintVerifiedPairing(refreshed);
       if (isRefusal(minted)) return minted;
       this.#deps.changed();
       return this.view();
-    });
+    }, callerSignal);
   }
 
   /** Executes a Desktop Agent confirmed `remote_setup` draft and returns strictly non-secret `MobileRemoteAgentStatus`. */
   async runAgentOperation(
     draft: RemoteSetupDraft,
-    _signal: AbortSignal,
+    signal: AbortSignal,
   ): Promise<{ readonly ok: true; readonly status: MobileRemoteAgentStatus } | { readonly ok: false; readonly code: string; readonly message: string }> {
+    if (signal.aborted) {
+      return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
+    }
     let outcome: ConnectChange<MobileRemoteSetupView>;
     switch (draft.operation) {
       case 'disable':
-        outcome = await this.setEnabled(false);
+        outcome = await this.setEnabled(false, signal);
         break;
       case 'enable': {
-        const enabled = await this.setEnabled(true);
+        const enabled = await this.setEnabled(true, signal);
         if (isRefusal(enabled)) {
           outcome = enabled;
           break;
         }
+        if (signal.aborted) {
+          return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
+        }
         if (draft.provider !== undefined) {
-          const selected = await this.selectProvider(draft.provider, draft.hostname);
+          const selected = await this.selectProvider(draft.provider, draft.hostname, signal);
           if (isRefusal(selected)) {
             outcome = selected;
             break;
           }
-          outcome = await this.continueSetup();
+          if (signal.aborted) {
+            return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
+          }
+          outcome = await this.continueSetup({ signal });
         } else {
           outcome = enabled;
         }
@@ -1053,22 +1085,28 @@ export class RemoteOnboardingService {
       }
       case 'continue': {
         if (draft.provider !== undefined) {
-          const enabled = this.#deps.mobile.view().enabled ? this.view() : await this.setEnabled(true);
+          const enabled = this.#deps.mobile.view().enabled ? this.view() : await this.setEnabled(true, signal);
           if (isRefusal(enabled)) {
             outcome = enabled;
             break;
           }
-          const selected = await this.selectProvider(draft.provider, draft.hostname);
+          if (signal.aborted) {
+            return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
+          }
+          const selected = await this.selectProvider(draft.provider, draft.hostname, signal);
           if (isRefusal(selected)) {
             outcome = selected;
             break;
           }
+          if (signal.aborted) {
+            return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
+          }
         }
-        outcome = await this.continueSetup();
+        outcome = await this.continueSetup({ signal });
         break;
       }
       case 'probe':
-        outcome = await this.probeReachability();
+        outcome = await this.probeReachability(signal);
         break;
     }
     if (isRefusal(outcome)) {
@@ -1079,9 +1117,13 @@ export class RemoteOnboardingService {
 
   async #runExclusive(
     work: (signal: AbortSignal) => Promise<ConnectChange<MobileRemoteSetupView>>,
+    callerSignal?: AbortSignal,
   ): Promise<ConnectChange<MobileRemoteSetupView>> {
     if (this.#closed) {
       return { ok: false, code: 'mobile_unavailable', message: 'Host remote service is closed' };
+    }
+    if (callerSignal?.aborted) {
+      return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' };
     }
     if (this.#busy) {
       return { ok: false, code: 'setup_busy', message: 'Remote access setup is already running' };
@@ -1093,7 +1135,11 @@ export class RemoteOnboardingService {
         if (this.#closed) {
           return { ok: false, code: 'mobile_unavailable', message: 'Host remote service is closed' } as const;
         }
-        outcome = await work(this.#opSignal());
+        const combined = callerSignal ? AbortSignal.any([this.#opSignal(), callerSignal]) : this.#opSignal();
+        if (combined.aborted) {
+          return { ok: false, code: 'sign_in_cancelled', message: 'Remote setup was cancelled' } as const;
+        }
+        outcome = await work(combined);
       } finally {
         this.#busy = false;
         this.#activeStep = null;
@@ -1393,8 +1439,10 @@ export class RemoteOnboardingService {
     let tunnelId = this.#persisted.tunnelId;
     let tunnelName = this.#persisted.tunnelName;
     let token = await this.#deps.secrets.get(tokenKey);
+    const expectedHostUrl = `https://${hostname}`;
+    const needsDnsRoute = this.#persisted.hostUrl !== expectedHostUrl;
 
-    if (tunnelId === null || !token) {
+    if (tunnelId === null || !token || needsDnsRoute) {
       const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'byok-cf-setup-'));
       const certPath = path.join(tmpDir, 'cert.pem');
       try {
@@ -1420,6 +1468,13 @@ export class RemoteOnboardingService {
             throw new RemoteOnboardingError('route_failed', 'Cloudflare Tunnel creation returned no tunnel id');
           }
           tunnelId = parsedId;
+          // Persist tunnel identity immediately so a later token/DNS failure never orphans this tunnel or pairs a mismatched token on retry.
+          this.#persisted = {
+            ...this.#persisted,
+            tunnelId,
+            tunnelName,
+          };
+          await this.#savePersisted();
         }
         if (!token) {
           const tokenOut = await runCli(this.#cloudflared, ['tunnel', 'token', tunnelId], {
@@ -1434,24 +1489,26 @@ export class RemoteOnboardingService {
           await this.#deps.secrets.set(tokenKey, rawToken);
           token = rawToken;
         }
-        const routed = await runCli(this.#cloudflared, ['tunnel', 'route', 'dns', tunnelId, hostname], {
-          signal,
-          timeoutMs: CLI_ACTION_TIMEOUT_MS,
-          extraEnv: { TUNNEL_ORIGIN_CERT: certPath, HOME: tmpDir },
-        });
-        if (!routed.ok) {
-          throw new RemoteOnboardingError('route_failed', 'Could not route Cloudflare Tunnel DNS hostname');
+        if (needsDnsRoute) {
+          const routed = await runCli(this.#cloudflared, ['tunnel', 'route', 'dns', tunnelId, hostname], {
+            signal,
+            timeoutMs: CLI_ACTION_TIMEOUT_MS,
+            extraEnv: { TUNNEL_ORIGIN_CERT: certPath, HOME: tmpDir },
+          });
+          if (!routed.ok) {
+            throw new RemoteOnboardingError('route_failed', 'Could not route Cloudflare Tunnel DNS hostname');
+          }
+          this.#persisted = {
+            ...this.#persisted,
+            tunnelId,
+            tunnelName,
+            hostUrl: expectedHostUrl,
+          };
+          await this.#savePersisted();
         }
       } finally {
         await rm(tmpDir, { recursive: true, force: true });
       }
-      this.#persisted = {
-        ...this.#persisted,
-        tunnelId,
-        tunnelName,
-        hostUrl: `https://${hostname}`,
-      };
-      await this.#savePersisted();
     }
 
     if (this.#persisted.policyId === null) {
@@ -1526,10 +1583,13 @@ export class RemoteOnboardingService {
   async #teardownTunnel(port: number | null, signal: AbortSignal): Promise<void> {
     await this.#stopConnector();
     if (this.#persisted.provider === 'tailscale' && port !== null) {
-      await runCli(this.#tailscale, ['serve', '--https=443', `http://127.0.0.1:${port}`, 'off'], {
+      const off = await runCli(this.#tailscale, ['serve', '--https=443', 'off'], {
         signal,
         timeoutMs: 5_000,
-      }).catch(() => {});
+      }).catch(() => null);
+      if (off === null || !off.ok) {
+        this.#log({ event: 'teardown_failed', provider: 'tailscale', code: 'route_failed' });
+      }
     }
   }
 
@@ -1554,10 +1614,11 @@ export class RemoteOnboardingService {
     step: RemoteOnboardingStepId,
     provider: MobileRemoteProvider,
     error: unknown,
+    signal?: AbortSignal,
   ): Extract<ConnectChange<MobileRemoteSetupView>, { readonly ok: false }> {
     const code: RemoteOnboardingErrorCode = error instanceof RemoteOnboardingError
       ? error.code
-      : this.#signInAbort?.signal.aborted
+      : this.#signInAbort?.signal.aborted || signal?.aborted
         ? 'sign_in_cancelled'
         : step === 'sign_in'
           ? 'sign_in_failed'
@@ -1566,7 +1627,9 @@ export class RemoteOnboardingService {
             : 'reachability_failed';
     const message = error instanceof RemoteOnboardingError
       ? scrubOnboardingSecrets(error.message)
-      : 'Remote access setup step did not complete';
+      : code === 'sign_in_cancelled'
+        ? 'Remote setup was cancelled'
+        : 'Remote access setup step did not complete';
     this.#log({ event: 'step_failed', provider, step, code });
     return this.#fail(code, message);
   }

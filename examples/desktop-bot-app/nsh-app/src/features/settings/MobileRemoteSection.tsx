@@ -54,6 +54,7 @@ function stepIcon(step: RemoteOnboardingStepView): { readonly name: IconName; re
  */
 export function MobileRemoteSection(props: { view: MobileRemoteSetupView }) {
   const busy = signal(false);
+  const cancellingSignIn = signal(false);
   const localError = signal<string | null>(null);
   const pickingProvider = signal(false);
   const cloudflareHostDraft = signal("");
@@ -84,6 +85,11 @@ export function MobileRemoteSection(props: { view: MobileRemoteSetupView }) {
   const connectedCount = () => view().phones.filter((phone) => phone.connected).length;
   const showPicker = () => view().enabled && (view().provider === null || pickingProvider());
   const verifiedPairing = () => (reachabilityDone() ? view().activePairing : null);
+  const activeSignIn = () =>
+    view().signIn
+    ?? (busy() && view().nextStep === "sign_in" && view().provider !== null
+      ? { provider: view().provider!, url: null, startedAt: 0 }
+      : null);
 
   // Open browser sign-in URL once per challenge through the exact origin allowlist.
   effect(() => {
@@ -155,9 +161,26 @@ export function MobileRemoteSection(props: { view: MobileRemoteSetupView }) {
     void run(() => bridge.call("connect.mobileCancelPairing", undefined));
   };
 
+  // Bypass the `run()` busy guard because browser sign-in holds `connect.mobileSetupContinue` open until cancelled or completed.
   const cancelSignIn = () => {
+    if (cancellingSignIn()) return;
+    cancellingSignIn.set(true);
     lastOpenedSignInUrl.set(null);
-    void run(() => bridge.call("connect.mobileSetupCancelSignIn", undefined));
+    localError.set(null);
+    void bridge
+      .call("connect.mobileSetupCancelSignIn", undefined)
+      .then((result) => {
+        if (isRefusal(result)) {
+          localError.set(t(`connect.refusal.${result.code}`));
+        }
+      })
+      .catch((failure) => {
+        localError.set(toBridgeCallError(failure).message);
+      })
+      .finally(() => {
+        cancellingSignIn.set(false);
+        reloadMobileRemoteSetupView();
+      });
   };
 
   const refreshSetup = () => {
@@ -357,7 +380,7 @@ export function MobileRemoteSection(props: { view: MobileRemoteSetupView }) {
               </Each>
             </View>
 
-            <If when={view().signIn}>
+            <If when={activeSignIn()}>
               {(signIn) => (
                 <View testID="mobile-remote-signin" class="flex-row flex-wrap items-center gap-3 rounded-lg bg-muted px-4 py-3">
                   <Spinner />
@@ -375,14 +398,21 @@ export function MobileRemoteSection(props: { view: MobileRemoteSetupView }) {
                       </Button>
                     )}
                   </If>
-                  <Button testID="mobile-remote-signin-cancel" variant="ghost" size="sm" onPress={cancelSignIn}>
+                  <Button
+                    testID="mobile-remote-signin-cancel"
+                    variant="ghost"
+                    size="sm"
+                    loading={cancellingSignIn()}
+                    disabled={!hostReady() || cancellingSignIn()}
+                    onPress={cancelSignIn}
+                  >
                     {t("common.cancel")}
                   </Button>
                 </View>
               )}
             </If>
 
-            <If when={view().signIn === null && verifiedPairing() === null}>
+            <If when={activeSignIn() === null && verifiedPairing() === null}>
               <If when={view().resumable}>
                 <View class="flex-row">
                   <Button

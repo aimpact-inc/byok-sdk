@@ -61,6 +61,7 @@ async function createFakeTailscale(dir: string, initialState: {
   dnsName: string;
   authUrl?: string;
   serveTarget?: string | null;
+  hangUp?: boolean;
 }): Promise<{
   readonly command: RemoteCliCommand;
   readonly stateFile: string;
@@ -93,6 +94,11 @@ if (args[0] === 'status' && args[1] === '--json') {
 }
 if (args[0] === 'up') {
   process.stderr.write('To authenticate, visit:\\n\\t' + (state.authUrl ?? 'https://login.tailscale.com/a/fake-session') + '\\n');
+  if (state.hangUp) {
+    process.on('SIGTERM', () => process.exit(143));
+    setInterval(() => {}, 10_000);
+    await new Promise(() => {});
+  }
   state.loggedIn = true;
   writeFileSync(stateFile, JSON.stringify(state));
   process.exit(0);
@@ -105,7 +111,7 @@ if (args[0] === 'serve' && args[1] === 'status' && args[2] === '--json') {
   }
   process.exit(0);
 }
-if (args[0] === 'serve' && args[args.length - 1] === 'off') {
+if (args[0] === 'serve' && args[1] === '--https=443' && args[2] === 'off' && args.length === 3) {
   state.serveTarget = null;
   writeFileSync(stateFile, JSON.stringify(state));
   process.exit(0);
@@ -138,6 +144,7 @@ async function createFakeCloudflared(dir: string, config: {
   readonly certPem: string;
   readonly tunnelId: string;
   readonly tunnelToken: string;
+  readonly failRouteDnsOnce?: boolean;
 }): Promise<{
   readonly command: RemoteCliCommand;
   readonly callsFile: string;
@@ -146,12 +153,14 @@ async function createFakeCloudflared(dir: string, config: {
 }> {
   const callsFile = path.join(dir, 'cf-calls.jsonl');
   const connectorEnvFile = path.join(dir, 'cf-connector-env.json');
+  const routeFailMarker = path.join(dir, 'cf-route-failed-once');
   const scriptFile = path.join(dir, 'fake-cloudflared.mjs');
   await writeFile(callsFile, '', 'utf8');
   await writeFile(scriptFile, `
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 const callsFile = process.env.FAKE_CF_CALLS;
 const envFile = process.env.FAKE_CF_ENV;
+const routeFailMarker = process.env.FAKE_CF_FAIL_ROUTE_ONCE;
 const args = process.argv.slice(2);
 appendFileSync(callsFile, JSON.stringify(args) + '\\n');
 if (args[0] === '--version') {
@@ -175,6 +184,11 @@ if (args[0] === 'tunnel' && args[1] === 'token') {
 }
 if (args[0] === 'tunnel' && args[1] === 'route' && args[2] === 'dns') {
   if (!existsSync(process.env.TUNNEL_ORIGIN_CERT)) process.exit(2);
+  if (routeFailMarker && !existsSync(routeFailMarker)) {
+    writeFileSync(routeFailMarker, 'failed-once');
+    process.stderr.write('transient dns api failure\\n');
+    process.exit(1);
+  }
   console.log('routed');
   process.exit(0);
 }
@@ -201,6 +215,7 @@ if (args[0] === 'tunnel' && args[1] === 'run') {
         FAKE_CF_CERT: config.certPem,
         FAKE_CF_TUNNEL_ID: config.tunnelId,
         FAKE_CF_TOKEN: config.tunnelToken,
+        ...(config.failRouteDnsOnce ? { FAKE_CF_FAIL_ROUTE_ONCE: routeFailMarker } : {}),
       },
     },
     callsFile,
@@ -792,9 +807,9 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     const closed = await conn.closed;
     expect(closed.code).toBe(1001);
 
-    // Tailscale serve off ran.
+    // Tailscale serve off ran with exact CLI syntax (`tailscale serve --https=443 off`).
     const calls = await ts.readCalls();
-    expect(calls.some(args => args[0] === 'serve' && args[args.length - 1] === 'off')).toBe(true);
+    expect(calls).toContainEqual(['serve', '--https=443', 'off']);
 
     // Running Host / Bots / listenLoopback remain completely healthy and untouched.
     const botsAfter = (await handlers['board.view']({ botId: null, threadId: null })).bots;
@@ -887,5 +902,134 @@ describe('guided mobile remote-access onboarding (#3093, ADR-0079)', () => {
     const capsPath = path.resolve(import.meta.dirname, '../../../nsh-app/capabilities.expected.json');
     const caps = JSON.parse(await readFile(capsPath, 'utf8')) as { network: { hosts: string[]; http: string[] } };
     expect(caps.network).toEqual({ hosts: [], http: [] });
+  });
+
+  it('aborts in-flight K8 remote_setup card work on AbortSignal without configuring routes, minting QR, or wedging busy', { timeout: 20_000 }, async () => {
+    await makeRoot();
+    useFakeRuntimeAdapters();
+    const secrets = new InMemorySecretStore<string>();
+    const ts = await createFakeTailscale(root, {
+      loggedIn: false,
+      dnsName: 'cancel-mac.tail1234.ts.net',
+      hangUp: true,
+    });
+    let probeCalls = 0;
+
+    const host = await composeHost(hostOptions(secrets, {
+      connect: {
+        remoteOnboarding: {
+          tailscaleCommand: ts.command,
+          reachabilityProbe: async () => {
+            probeCalls++;
+            return { ok: true, status: 426 };
+          },
+        },
+      },
+    }));
+    onTestFinished(() => host.close());
+
+    const handlers = host.domains.handlers;
+    const standalone = new RemoteOnboardingService({
+      productId: 'byok-desktop-onboarding-test',
+      hostStorageRoot: path.join(root, 'home'),
+      mobile: {
+        view: () => handlers['connect.mobileView'](undefined),
+        setEnabled: (e: boolean) => handlers['connect.mobileSetEnabled']({ enabled: e }),
+        startPairing: (u: string) => handlers['connect.mobileStartPairing']({ hostUrl: u }),
+        cancelPairing: () => handlers['connect.mobileCancelPairing'](undefined),
+      } as never,
+      secrets,
+      changed: () => {},
+      options: {
+        tailscaleCommand: ts.command,
+        reachabilityProbe: async () => {
+          probeCalls++;
+          return { ok: true, status: 426 };
+        },
+      },
+    });
+    onTestFinished(() => standalone.close());
+
+    const abort = new AbortController();
+    let settledOutcome: unknown;
+    const connector = createRemoteSetupConnector(
+      () => standalone,
+      { owner: () => undefined, settle: async (_id, outcome) => { settledOutcome = outcome; } },
+      () => false,
+    );
+    expect(connector(
+      { id: 'card-abort', action: REMOTE_SETUP_ACTION, draft: { operation: 'enable', provider: 'tailscale' } } as never,
+      abort.signal,
+    )).toBe(true);
+
+    // Wait until `tailscale up` is actively running, then abort the card signal.
+    await vi.waitFor(async () => {
+      const calls = await ts.readCalls();
+      expect(calls.some(args => args[0] === 'up')).toBe(true);
+    }, { timeout: 5_000 });
+    abort.abort(new Error('card cancelled by owner'));
+
+    await vi.waitFor(() => expect(settledOutcome).toBeDefined(), { timeout: 5_000 });
+    expect(settledOutcome).toMatchObject({ error: expect.stringContaining('sign_in_cancelled') });
+    expect(probeCalls).toBe(0);
+    const calls = await ts.readCalls();
+    expect(calls.some(args => args[0] === 'serve' && args.includes('--bg'))).toBe(false);
+    expect(standalone.view().busy).toBe(false);
+    expect(standalone.view().activePairing).toBeNull();
+    // Busy lock was released so subsequent Settings operations succeed.
+    const nextDisable = await standalone.setEnabled(false);
+    expect('ok' in nextDisable).toBe(false);
+  });
+
+  it('reuses persisted Cloudflare tunnelId and token on retry after transient DNS route failure without creating orphan tunnels', { timeout: 20_000 }, async () => {
+    await makeRoot();
+    useFakeRuntimeAdapters();
+    const secrets = new InMemorySecretStore<string>();
+    const certPem = '-----BEGIN ARGO TUNNEL TOKEN-----\nRETRY_CERT_SECRET\n-----END ARGO TUNNEL TOKEN-----';
+    const tokenVal = 'eyJhIjoiYWNjIiwidCI6InR1bi05OTkiLCJzIjoic2VjcmV0In0=';
+    const cf = await createFakeCloudflared(root, {
+      certPem,
+      tunnelId: 'tun-retry-1',
+      tunnelToken: tokenVal,
+      failRouteDnsOnce: true,
+    });
+    const accessAdapter: CloudflareAccessPolicyAdapter = {
+      availability: () => ({ available: true }),
+      ensureWarpPolicy: async () => ({ policyId: 'pol-retry-1' }),
+    };
+    const host = await composeHost(hostOptions(secrets, {
+      connect: {
+        remoteOnboarding: {
+          cloudflaredCommand: cf.command,
+          cloudflareAccess: accessAdapter,
+          reachabilityProbe: async () => ({ ok: true, status: 426 }),
+          connectorStartupMs: 100,
+        },
+      },
+    }));
+    onTestFinished(() => host.close());
+
+    const handlers = host.domains.handlers;
+    await handlers['connect.mobileSetupSetEnabled']({ enabled: true });
+    await handlers['connect.mobileSetupSelectProvider']({ provider: 'cloudflare', hostname: 'retry.example.com' });
+
+    // Attempt 1 fails on `tunnel route dns` after `tunnel create` + `tunnel token`.
+    const first = await handlers['connect.mobileSetupContinue'](undefined);
+    expect(first).toMatchObject({ ok: false, code: 'route_failed' });
+
+    // Attempt 2 must NOT recreate tunnel or refetch token; it retries DNS route on the exact same tunnelId.
+    const second = await handlers['connect.mobileSetupContinue'](undefined);
+    if ('ok' in second) throw new Error(`expected retry to succeed, got ${JSON.stringify(second)}`);
+    expect(second.activePairing).not.toBeNull();
+
+    const calls = await cf.readCalls();
+    expect(calls.filter(args => args[0] === 'tunnel' && args[1] === 'create')).toHaveLength(1);
+    expect(calls.filter(args => args[0] === 'tunnel' && args[1] === 'token')).toHaveLength(1);
+    expect(calls.filter(args => args[0] === 'tunnel' && args[1] === 'route' && args[2] === 'dns')).toEqual([
+      ['tunnel', 'route', 'dns', 'tun-retry-1', 'retry.example.com'],
+      ['tunnel', 'route', 'dns', 'tun-retry-1', 'retry.example.com'],
+    ]);
+    const connectorEnv = JSON.parse(await readFile(cf.connectorEnvFile, 'utf8')) as { tokenMatches: boolean };
+    expect(connectorEnv.tokenMatches).toBe(true);
   });
 });

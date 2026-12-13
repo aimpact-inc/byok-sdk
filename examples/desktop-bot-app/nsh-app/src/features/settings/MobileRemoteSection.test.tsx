@@ -296,4 +296,64 @@ describe("Settings › Connections › Phone access (#3093)", () => {
     expect(matrix).not.toBeNull();
     expect(matrix!.length).toBeGreaterThanOrEqual(69);
   });
+
+  test("cancelling browser sign-in sends connect.mobileSetupCancelSignIn even while connect.mobileSetupContinue is still pending", async () => {
+    const calls: Call[] = [];
+    let resolveContinue: ((view: MobileRemoteSetupView) => void) | undefined;
+    let current = setupView({
+      enabled: true,
+      listening: true,
+      provider: "tailscale",
+      steps: [
+        { id: "sign_in", status: "pending" },
+        { id: "route", status: "pending" },
+        { id: "reachability", status: "pending" },
+        { id: "pair", status: "pending" },
+      ],
+      nextStep: "sign_in",
+    });
+
+    let cancelVisibleWhileBusy = false;
+    let app!: Awaited<ReturnType<typeof openConnections>>;
+    app = await openConnections(
+      remoteShell(calls, () => current, (method) => {
+        if (method === "connect.mobileSetupContinue") {
+          return new Promise<MobileRemoteSetupView>((resolve) => {
+            resolveContinue = resolve;
+            // `press` waits until pending calls settle; press Cancel while `connect.mobileSetupContinue` is still pending (local busy=true).
+            setTimeout(() => {
+              cancelVisibleWhileBusy = app.shows("id:mobile-remote-signin-cancel");
+              void app.press("id:mobile-remote-signin-cancel");
+            }, 50);
+          });
+        }
+        if (method === "connect.mobileSetupCancelSignIn") {
+          current = setupView({
+            enabled: true,
+            listening: true,
+            busy: false,
+            provider: "tailscale",
+            steps: [
+              { id: "sign_in", status: "pending" },
+              { id: "route", status: "pending" },
+              { id: "reachability", status: "pending" },
+              { id: "pair", status: "pending" },
+            ],
+            nextStep: "sign_in",
+            signIn: null,
+          });
+          resolveContinue?.(current);
+          return current;
+        }
+        return null;
+      }),
+    );
+
+    await app.waitFor("id:mobile-remote-continue");
+    await app.press("id:mobile-remote-continue");
+    await app.waitFor("id:mobile-remote-continue");
+    expect(cancelVisibleWhileBusy).toBe(true);
+    expect(calls.filter((call) => call.method === "connect.mobileSetupCancelSignIn")).toHaveLength(1);
+    expect(app.shows("id:mobile-remote-signin")).toBe(false);
+  });
 });

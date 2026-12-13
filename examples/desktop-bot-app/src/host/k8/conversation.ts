@@ -136,9 +136,13 @@ function teamSnapshot(roster: Roster): TeamSnapshot {
  * K8's `watch_*` branches and the Host's Cloudflare branches still join only while watches are connected (ADR-059 D9).
  * Browser and desktop tools run as MCP tools on reader Turns (ADR-058 D1).
  */
-export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches'>): OutcomeOffer {
+export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding'>): OutcomeOffer {
   const watching = options.watches?.connected() === true;
-  const confirmable: ConfirmableSpec[] = [CREATE_BOT_BRANCH, REMOTE_SETUP_BRANCH, ...(watching ? options.watches!.confirmable() : [])];
+  const confirmable: ConfirmableSpec[] = [
+    CREATE_BOT_BRANCH,
+    ...(options.remoteOnboarding === undefined ? [] : [REMOTE_SETUP_BRANCH]),
+    ...(watching ? options.watches!.confirmable() : []),
+  ];
   return { actions: { turn: [...TURN_ACTIONS] }, confirmable, timeZones: options.timeZones };
 }
 /** The Bot and Turn of a card, while its Bot is not archived. */
