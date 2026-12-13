@@ -888,9 +888,10 @@ export function selectImpact(paths, context = {}) {
     // test input, so an exact-path change needs no job. The exact file only: any
     // other .ai/ path stays fail-closed here.
     if (path === '.ai/harness/policy.json') continue;
-    // Agent skills installed by `npx skills add` and their lock file are read by
-    // coding agents only, never by a build or test.
-    if (path === 'skills-lock.json' || /^\.agents\/skills\/[a-z0-9-]+\/.+\.md$/.test(path)) continue;
+    // Agent skills installed by `npx skills add`, their lock file, and the cloud
+    // agent environment setup manifest are read by coding agents only, never by
+    // a build or test. Other `.agents/` paths stay fail-closed here.
+    if (path === 'skills-lock.json' || path === '.agents/environment.json' || /^\.agents\/skills\/[a-z0-9-]+\/.+\.md$/.test(path)) continue;
     // W7: a ci.yml change can change any family job, so it selects every
     // routine family. The client suite also runs: two of its tests read this
     // workflow. The complete test suite stays nightly/release-validation only.
