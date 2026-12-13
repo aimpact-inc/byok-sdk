@@ -440,7 +440,7 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.53.0`, in preparation. Nine packages
+The current aligned release is `0.53.0`, published on 2026-12-13. Nine packages
 continue from 0.52.0. `@byok-sdk/market-data` joins the release and
 `@byok-sdk/ui-runtime` has been folded into cloud. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
@@ -453,7 +453,7 @@ in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
 
-0.53.0 is the candidate MINOR after 0.52.0. It keeps wire v9. Use fresh K8
+0.53.0 is the published MINOR after 0.52.0. It keeps wire v9. Use fresh K8
 ledgers (format 11) and hosted collaboration stores (version 10), and
 regenerate switch exports (version 6). The desktop Host and shell move
 together to schema 18 and bridge 31. Back up schema 15 before Start fresh.
@@ -4151,10 +4151,19 @@ supervisor. An unclaimed command exits with status 1. A product can provide stat
 fields or a `createExtensions` factory. The reference product supplies its
 market-data declaration, stdio role and trusted widget sources together.
 A fork can omit all three by exporting an empty object. On startup a
-withdrawn product default is detached from active Bot choices before new
-work is scheduled. A previous opt-out survives restarts. Missing user
-tools still go through normal admission. An offer that already requires a
+withdrawn selectable product previously observed by this Host is detached
+from active Bot choices before new work is scheduled, even when it was
+selected manually. Reinstallation does not reselect it. Unrecognized IDs
+still go through normal admission. An offer that already requires a
 specific toolset cannot substitute another one. See [#3164](https://github.com/aimpact-inc/byok-sdk/issues/3164).
+
+**Extension preview ([#3166](https://github.com/aimpact-inc/byok-sdk/issues/3166)).**
+The [offline example](../examples/desktop-bot-app/FORKING.md#try-a-read-only-extension-in-a-disposable-fork)
+compares a public extension and operation ID with matching Host facts.
+It reports location, protocol, dependencies, credential custody, effect,
+recovery, configuration source and independent decisions for a person,
+Bot and routine. The dry run cannot install a tool, grant access or confirm
+a remote write. The Host checks the caller and target again on each call.
 
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists

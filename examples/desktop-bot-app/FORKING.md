@@ -100,10 +100,48 @@ command exits with status 1. For localized labels and descriptions, define
 `productToolset.<id>.label` and `productToolset.<id>.description` in `nsh-app/brand/locales/`.
 Untranslated rows use the text from the Host.
 
-A new selectable default fills an available slot on each existing Bot once. Turning off the default
-while retaining the toolset preserves selections. Withdrawing it detaches the formerly seeded id
-from active Bots before new work starts. Frozen work keeps its original requirements. If you restore
-the extension, existing Bots must opt back in. New Bots still receive the declared defaults.
+A new selectable default fills an available slot on each existing Bot once. Omit `defaultSelected`
+or set it to `false` for an opt-in toolset. Promoting it to a default while it remains installed
+seeds it once. Turning off a default preserves existing choices. Removing an observed selectable
+toolset detaches even a manual selection before new work starts. Frozen work keeps its requirements.
+Reinstalling the extension requires existing Bots to opt back in. New Bots receive declared defaults.
+When upgrading an older fork, start the updated Host once with any opt-in tools still present before
+removing them. It cannot infer the ownership of an unknown ID after the declaration is gone.
+
+### Try a read-only extension in a disposable fork
+
+Use Node 24.22.3 or later. From the app directory run the preview and the two extension tests.
+You can also copy just `extensions/{preview,inspect,starter}.ts` and the two `extensions/*.test.ts`
+files into an empty project with that directory layout. In the standalone project set
+`"type": "module"` in `package.json` and install the public packages
+`@byok-sdk/client@0.53.0`, `zod@4.6.7` and `vitest@5.1.0`.
+
+```sh
+node extensions/inspect.ts
+node extensions/inspect.ts --stdin <<'JSON'
+[
+  {"extensionId":"feishu","id":"save","location":"device","protocol":"cli","custody":"device","effect":"write","needs":["filesystem","renderer"],"recovery":"confirm"},
+  {"extensionId":"feishu","id":"save","location":"device","protocol":"cli","custody":"device","effect":"write","source":"user","enabled":true,"available":true,"environment":["filesystem"],"grants":{"person":true}}
+]
+JSON
+npx vitest run extensions
+```
+
+The default preview simulates a person allowed to look up renewals. The second command reports
+`missing-renderer` and `missing-cli` for a document export. The device owner can install the PDF
+renderer and vendor CLI. Add `"renderer"` and `"cli"` to `environment` to simulate that fix. The person
+is ready. The Bot and routine still lack their own grants. A preview performs no vendor operations.
+
+Supply only [plain metadata](extensions/preview.ts). The output includes the two public logical IDs.
+Keep account identifiers, credentials, commands and connection files out of the input. Malformed input
+exits 2 without echoing the rejected value. At execution the Host must check the real caller, account,
+target, task and current authorization. A connected user tool stays on its own task gateway.
+
+To run the [sample](extensions/starter.ts) as the product in a **disposable desktop fork**, replace
+`extensions/host.ts` with `export { default } from './starter.ts';`, then run `bun run build:host`.
+This replaces the reference Market data extension. Select Renewal demo for one Bot and approve the
+read when prompted. `renewals_due` with `{"days":7}` returns only `DEMO-01`. No account is needed.
+Restore the original export and rebuild to remove the demo. Its ID stays on already frozen work.
 
 ### Verified finance widgets
 

@@ -436,6 +436,9 @@ test('a platform family is selected only by a path it owns', () => {
   for (const path of ['extensions/host.ts', 'extensions/packaging.mjs', 'scripts/package/bundle-host.mjs', 'scripts/package/smoke-host.ts', 'scripts/package/entitlements-mac.plist', 'scripts/package/license-gate.test.mjs', 'electron-builder.config.mjs']) {
     assert.ok(selectImpact([`examples/desktop-bot-app/${path}`]).families.includes('desktop'), path);
   }
+  for (const file of ['inspect.ts', 'preview.ts', 'preview.test.ts', 'starter.ts', 'starter.test.ts']) {
+    assert.ok(selectImpact([`examples/desktop-bot-app/extensions/${file}`]).families.includes('desktop'), file);
+  }
   assert.throws(() => selectImpact(['examples/desktop-bot-app/extensions/other.ts']), /mapping/i);
   assert.throws(() => selectImpact(['examples/desktop-bot-app/extensions/other.mjs']), /mapping/i);
   // #2457 / #2460 Slice 0: the reviewed Rust shell crate files select the desktop example; unmapped native paths still throw.
@@ -932,8 +935,8 @@ test('upgrade-manifest data files select the script checks', () => {
   }
   assert.throws(() => selectImpact(['docs/releases/next/Bad.json']), /reviewed CI mapping required/i);
   // #1316: each archived manifest is admitted by its exact path.
-  assert.deepEqual(selectImpact(['packages/client/upgrade-history/0.51.0-0.52.0.json']), {
-    dirs: [], files: ['packages/client/upgrade-history/0.51.0-0.52.0.json'], families: ['npm-release-pack'], reason: 'impacted',
+  assert.deepEqual(selectImpact(['packages/client/upgrade-history/0.52.0-0.53.0.json']), {
+    dirs: [], files: ['packages/client/upgrade-history/0.52.0-0.53.0.json'], families: ['npm-release-pack'], reason: 'impacted',
   });
   assert.throws(() => selectImpact(['packages/client/upgrade-history/0.42.0-0.42.0.json']), /reviewed CI mapping required/i);
 });

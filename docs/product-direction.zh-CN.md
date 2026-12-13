@@ -99,7 +99,7 @@
 
 [ADR-0088](adr/ADR-0088-sdk-capability-extensions.md) 记录长期取舍。[当前规格](spec.md#host-extension-seams-without-a-plugin-api-1846) 说明今天的接入方式。以下方案按证据推进，不预定发版日期或公共 API。#3094 已完成基础拆分，后续重点验证扩展能否独立接入和退出。
 
-[三个月重构方案](sdk-refactor-13-weeks.zh-CN.md)列出开发分工、验收与回退（2026-12-14 至 2027-03-12）。[0.53 冻结范围](sdk-refactor-13-weeks.zh-CN.md#053-冻结范围)列出 AiphaBee 一次接入的条件。任务进度见 [#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161)。
+[六个重构 Sprint](sdk-refactor-13-weeks.zh-CN.md#六个-sprint)按验收证据推进，每批预计 2–3 天。正式包、真实账号、双 Host 隔离和独立作者验收分别留证，日期只作复盘上限。[0.53 冻结范围](sdk-refactor-13-weeks.zh-CN.md#053-冻结范围)列出 AiphaBee 一次接入的条件。任务进度见 [#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161)。
 
 ### 两种定制，一条工作路径
 
@@ -116,7 +116,7 @@ AiphaBee 金融研究提供真实下游场景。客户续约只做可控的非�
 
 1. **参考产品。** 通过已有的 [Host 扩展入口](../examples/desktop-bot-app/extensions/host.ts)组合行情声明及 stdio 入口。保留默认选中、主动关闭、16 个名额已满时保留原选择、逐工具授权与同任务图表证据。重启不覆盖用户选择。
 2. **无金融产品。** 同一 Host 基础实现只换产品配置和扩展。验证没有行情注册、命令、面板行或专属打包依赖。用该构建完成基础任务、取消、审批与恢复。已有工作仍要求行情时明确提示，既有结果仍可查看。另跑 [basic](../examples/basic/README.md) 作对照。
-3. **下游产品。** 基于[隔离演练](researches/2026-12-13-3165-aiphabee-cutover.md)复验 [AiphaBee 的金融和 Excel 工具](https://github.com/Ancienttwo/aiphabee/blob/3161c9b5d815b62c1d7934deee134e58b1876559/desktop/aiphabee/index.ts)。保留金融必选且指定读取可免询问、Excel 必选且读取仍需询问的差异。核对账号、计量、远程连接、打包和升级时还需手改的文件。
+3. **下游产品。** 基于[0.53.0 正式包隔离演练](researches/2026-12-13-3165-aiphabee-cutover.md#published-packages-and-tag)复验 [AiphaBee 的金融和 Excel 工具](https://github.com/Ancienttwo/aiphabee/blob/bbcb968df237e30ed915678815eda49775c17026/desktop/aiphabee/index.ts)。保留金融必选且指定读取可免询问、Excel 必选且读取仍需询问的差异。核对账号、计量、远程连接、打包和升级时还需手改的文件。
 4. **按证据提取。** [三方基线](sdk-refactor-13-weeks.zh-CN.md#三方基线)显示两份工具策略的差异来自上游演进。先检验下游能否直接采用新版本。分别比较可选全集和初始选中集合。只有两端能删除对应副本且维护成本下降时才提取公共实现。否则保留行为测试，回退到各自固定的版本。
 
 ### 中期 · 交付可独立使用的扩展开发套件

@@ -1444,12 +1444,10 @@ their source contract rather than being assigned invented release versions:
   [the shared approval path](security.md#3-shared-approval-path).
 
 <!-- generated:migrations:start -->
-Manifest transition: **0.52.0 → 0.53.0**. Versions and entries below come from the current package manifest; they are not a release announcement.
+Manifest transition: **0.53.0 → 0.53.0**. Versions and entries below come from the current package manifest; they are not a release announcement.
 
 | Entry | Impact | Change and migration |
 |-------|--------|----------------------|
-| connected-user-toolsets | breaking | User MCP server definitions can contain a connection reference. Narrow by connectionId before reading stdio fields and handle the new connection gateway upstream. Existing keyless configurations remain valid. [Migration](../docs/releases/host-upgrade-0.53.0.md#connected-user-toolsets-2978) |
-| embedded-toolset-resolver | additive | Embedded Hosts may resolve approved connection references and connect a local MCP client with connectMcpStdio. Credential custody remains local. [Migration](../docs/releases/host-upgrade-0.53.0.md#connected-user-toolsets-2978) |
 <!-- generated:migrations:end -->
 
 ## Maintaining this guide

@@ -32,7 +32,7 @@ const repoRoot = path.resolve(here, '..', '..', '..', '..');
 const indexFile = path.join(here, 'index.json');
 
 /** Released builds kept as fixtures: every release the latest Host upgrade checklist starts from (0.30.2 while AiphaBee upgrades from it, 0.31.0, 0.32.0, 0.33.0, 0.34.0, 0.35.0, 0.36.0, 0.37.0, 0.38.0) and the latest release. */
-export const RELEASES = ['0.30.2', '0.31.0', '0.32.0', '0.33.0', '0.34.0', '0.35.0', '0.36.0', '0.37.0', '0.38.0', '0.39.0', '0.40.0', '0.41.0', '0.42.0', '0.43.0', '0.44.0', '0.44.1', '0.45.0', '0.45.1', '0.46.0', '0.46.1', '0.47.0', '0.47.1', '0.48.0', '0.49.0', '0.50.0', '0.51.0', '0.52.0'];
+export const RELEASES = ['0.30.2', '0.31.0', '0.32.0', '0.33.0', '0.34.0', '0.35.0', '0.36.0', '0.37.0', '0.38.0', '0.39.0', '0.40.0', '0.41.0', '0.42.0', '0.43.0', '0.44.0', '0.44.1', '0.45.0', '0.45.1', '0.46.0', '0.46.1', '0.47.0', '0.47.1', '0.48.0', '0.49.0', '0.50.0', '0.51.0', '0.52.0', '0.53.0'];
 
 /** Where each store lives inside a fixture directory. */
 export const FIXTURE_LAYOUT = {

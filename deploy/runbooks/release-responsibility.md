@@ -77,10 +77,12 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
-0.53.0 is the candidate MINOR. Confirm the package set change and the
+0.53.0 is the published MINOR for all ten public packages. It adds
+`@byok-sdk/market-data` and folds `@byok-sdk/ui-runtime` into cloud.
+Wire v9 stays unchanged. K8 ledger format 11 and hosted store version 10
+require fresh stores. Desktop uses schema 18 and bridge 31.
+[Release notes](../../docs/releases/v0.53.0.md) ·
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.53.0.md)
-before following the [release checklist](#release-checklist). Only a
-validation on the approved versioned source can supply 0.53.0 tarballs.
 
 0.52.0 is the published MINOR for all ten public packages. It keeps wire v9
 and all SDK store formats unchanged, moves `@byok-sdk/server` and
@@ -185,7 +187,7 @@ published on 2026-11-14 (UTC). cloud-do left the release train at 0.43.0 (#1959)
 its existing npm versions are deprecated and receive no further releases or fixes.
 See the [release notes](../../docs/releases/v0.43.0.md)
 and [Host upgrade order](../../docs/releases/v0.43.0.md#host-upgrade-order).
-The registry read of 2026-12-10 (UTC) reports `latest` 0.52.0 for all ten published
+The registry read of 2026-12-13 (UTC) reports `latest` 0.53.0 for all ten published
 packages.
 
 Use the authoritative [pre-1.0 version policy](../../docs/spec.md#pre-10-package-version-policy).
