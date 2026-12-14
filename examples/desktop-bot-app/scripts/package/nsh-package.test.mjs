@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,8 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/client';
 import { appImageRuntimeLayout, verifyAppImagePrefix } from './appimage-runtime.mjs';
-import { injectSeaExecutable, probeSeaStageAccess, stripAuthenticodeSignature } from './bundle-host.mjs';
-import { appImageRuntimeNotice } from './license-gate.mjs';
+import { buildHostExecutable, copyGenUiHostWasm, GEN_UI_HOST_WASM, hostLicenseInventory, injectSeaExecutable, probeSeaStageAccess, stripAuthenticodeSignature } from './bundle-host.mjs';
+import { appImageRuntimeNotice, licenseReport } from './license-gate.mjs';
 import { deriveDeterministicMachoUuid, readMachoLcUuids, rewriteMachoLcUuid, rewriteMachoLcUuidFile } from './macho-uuid.mjs';
 import { auditAppImageRuntime, auditLinuxLinks, buildAppImage, buildDeb, stageLinuxInstall, verifyLinuxMetadata } from './nsh-linux.mjs';
 import { movePackageDirectory, packageLayout, runDesktopPackage } from './nsh-package.mjs';
@@ -758,4 +759,65 @@ it('strips the runner signature and rewrites its LC_UUID before signing the macO
   if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o755);
 
   await assert.rejects(() => finishMac({ app, host, runner, dmg, dmgRoot: path.join(root, 'dmg2'), run }), /both runner and bundleId/);
+});
+
+it('stages gen-ui-host WASM beside the bundled Host, passes the license gate, and fails closed if missing', async () => {
+  const desktopRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+  const root = scratch();
+  const stage = path.join(root, 'host');
+  mkdirSync(stage, { recursive: true });
+  const wasmFile = copyGenUiHostWasm(stage);
+  assert.equal(path.basename(wasmFile), GEN_UI_HOST_WASM);
+  assert.deepEqual(readFileSync(wasmFile).subarray(0, 4), Buffer.from([0x00, 0x61, 0x73, 0x6d]));
+  assert.throws(() => copyGenUiHostWasm(stage), /EEXIST/);
+
+  const hostCjs = path.join(stage, 'host.cjs');
+  const metafile = await buildHostExecutable({
+    entry: path.join(desktopRoot, 'src/host/supervise.ts'),
+    format: 'cjs',
+    executable: hostCjs,
+  });
+
+  // License inventory and THIRD_PARTY_NOTICES admit the staged WASM under @aimpact-inc/gen-ui-host (Apache-2.0).
+  const seaStage = path.join(root, 'sea-stage');
+  mkdirSync(seaStage, { recursive: true });
+  writeFileSync(path.join(seaStage, process.platform === 'win32' ? 'host.exe' : 'host'), '');
+  copyGenUiHostWasm(seaStage);
+  const inventory = hostLicenseInventory({ root: desktopRoot, host: seaStage, metafiles: [metafile] });
+  assert.deepEqual(licenseReport(inventory).refused, []);
+  const genUiEntry = inventory.packages.find(entry => entry.name === '@aimpact-inc/gen-ui-host');
+  assert.equal(genUiEntry?.license, 'Apache-2.0');
+  assert.ok(inventory.reviewed.some(entry => entry.file.endsWith(`/${GEN_UI_HOST_WASM}`) && entry.package === `${genUiEntry.name}@${genUiEntry.version}`));
+  const nodeLicense = path.join(root, 'NODE-LICENSE');
+  writeFileSync(nodeLicense, 'Node.js is licensed for use as follows:\nfixture');
+  const notices = noticesText({
+    root: desktopRoot,
+    packages: inventory.packages,
+    node: { version: 'v24.0.0', licenseFile: nodeLicense },
+    firstParty: inventory.reviewed.filter(entry => !entry.package).map(entry => path.basename(entry.file)),
+    nsh: { crates: [], packages: [], systemLibraries: [], embedded: [...inventory.wasmNotices] },
+    localLicenses: new Map([['.', path.resolve(desktopRoot, '../../LICENSE')]]),
+  });
+  assert.ok(notices.includes(`${genUiEntry.name}@${genUiEntry.version}\nLicense: Apache-2.0`));
+
+  // Bundled CJS Host loads WASM cleanly and lists all 4 model tools; removing the WASM fails closed.
+  const probeInput = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+  ].map(msg => `${JSON.stringify(msg)}\n`).join('');
+  const okRun = spawnSync(process.execPath, [hostCjs, 'byok-desktop-widgets-mcp', 'http://127.0.0.1:1'], {
+    input: probeInput, encoding: 'utf8', timeout: 30_000,
+  });
+  assert.equal(okRun.status, 0, okRun.stderr);
+  const reply = okRun.stdout.trim().split('\n').map(line => JSON.parse(line)).find(msg => msg.id === 2);
+  assert.deepEqual(reply?.result?.tools?.map(tool => tool.name), ['render_widget', 'compose_report', 'patch_report', 'read_report']);
+
+  rmSync(wasmFile);
+  const missingRun = spawnSync(process.execPath, [hostCjs, 'byok-desktop-widgets-mcp', 'http://127.0.0.1:1'], {
+    input: probeInput, encoding: 'utf8', timeout: 30_000,
+  });
+  assert.notEqual(missingRun.status, 0);
+  assert.match(missingRun.stderr, /ENOENT/);
+  assert.match(missingRun.stderr, /gen_ui_wasm_bg\.wasm/);
 });

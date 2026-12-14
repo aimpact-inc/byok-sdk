@@ -373,22 +373,53 @@ it('replays the original input after a revision removes the action and option', 
   } finally { input.mockRestore(); }
 });
 
-it('keeps a lone surrogate action ID distinct from its replacement character across a revision', async () => {
+it('refuses lone surrogate widget action IDs at WASM admission while HostStore keeps pre-existing surrogate action bindings distinct from replacement characters', async () => {
   const fx = await open();
   await fx.conversation.saveBot(WRITER);
   const original = 'a\ud800';
   const revised = 'a\ufffd';
   const props = { ...choice, submit: { ...choice.submit, actionId: original } };
-  const widgetId = writeChoice(fx.store, props);
+  const caller = {
+    activeTurn: () => ({ id: 'widget-turn', botId: WRITER.id, source: 'answer' as const, threadId: mainThreadId(WRITER.id) }),
+    inputRoot: () => undefined,
+  };
+
+  // Rust/WASM gen-ui-host enforces RFC 8259 UTF-8 JSON and fails closed on lone UTF-16 surrogates.
+  expect(writeRenderedWidget(fx.store, caller, { component: 'choice', props })).toMatchObject({
+    ok: false,
+    failure: { error: 'WIDGET_INVALID', reason: 'schema-mismatch' },
+  });
+
+  // HostStore's widget_actions JSON encoding still keeps a pre-existing lone-surrogate action ID distinct from U+FFFD across a revision.
+  const validId = writeChoice(fx.store, { ...choice, submit: { ...choice.submit, actionId: revised } });
+  const baseRecord = fx.store.widgets(WRITER.id).find(widget => widget.id === validId)!.record;
+  const legacyWidget = (itemId: WidgetItemId, rev: number, actionId: string) => ({
+    record: {
+      ...baseRecord,
+      itemId,
+      rev,
+      components: baseRecord.components.map(component =>
+        component.component === 'Form'
+          ? { ...component, action: { ...(component.action as Record<string, unknown>), event: { ...(component.action as { event: Record<string, unknown> }).event, name: actionId } } }
+          : component,
+      ),
+    },
+    actions: { [actionId]: { label: choice.submit.label } },
+    request: null,
+  });
+  const seeded = fx.store.writeWidget(caller, { component: 'choice' }, id => ({ ok: true, value: legacyWidget(id, 1, original) }));
+  if (!seeded.ok) throw new Error(seeded.failure.reason);
+  const widgetId = seeded.value.id;
   const submission = { botId: WRITER.id, widgetId, values: { choice: 'a' } };
 
   await fx.conversation.submitWidgetAction({ ...submission, action: original, actionKey: 'choice-1' });
-  expect(fx.store.widgets(WRITER.id)[0]?.acceptedActions).toEqual([original]);
-  writeChoice(fx.store, { ...props, submit: { ...props.submit, actionId: revised } }, widgetId);
-  expect(fx.store.widgets(WRITER.id)[0]?.acceptedActions).toEqual([original]);
+  expect(fx.store.widgets(WRITER.id).find(widget => widget.id === widgetId)?.acceptedActions).toEqual([original]);
+  const replaced = fx.store.writeWidget(caller, { component: 'choice', replaces: widgetId }, id => ({ ok: true, value: legacyWidget(id, 2, revised) }));
+  if (!replaced.ok) throw new Error(replaced.failure.reason);
+  expect(fx.store.widgets(WRITER.id).find(widget => widget.id === widgetId)?.acceptedActions).toEqual([original]);
 
   await fx.conversation.submitWidgetAction({ ...submission, action: revised, actionKey: 'choice-2' });
-  expect(fx.store.widgets(WRITER.id)[0]?.acceptedActions).toEqual([original, revised]);
+  expect(fx.store.widgets(WRITER.id).find(widget => widget.id === widgetId)?.acceptedActions).toEqual([original, revised]);
 });
 
 it('leaves an input pending after a K8 refusal and retries with its stored text', async () => {

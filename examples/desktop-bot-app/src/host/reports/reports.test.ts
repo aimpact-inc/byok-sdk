@@ -256,7 +256,7 @@ describe('compose_report over the L1 golden fixtures', () => {
     const composed = store.report(WRITER.id, 'r1')!;
     expect(composed.spec).toEqual(VALID_SPEC);
     expect(composed.record.components).toEqual(componentsOf(composed.spec));
-    expect(Object.keys(composed.record.bindings)).toEqual(['s_revenue', 's_margin']);
+    expect(Object.keys(composed.record.bindings).sort()).toEqual(['s_margin', 's_revenue']);
     expect(patchReport({ reportId: 'r1', baseRev: 1, ops: [...PATCH_SCENARIO.addSource, ...PATCH_SCENARIO.title] }, turn('t2'), extensions))
       .toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
     const patched = store.report(WRITER.id, 'r1')!;
