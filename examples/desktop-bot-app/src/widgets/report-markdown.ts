@@ -153,15 +153,18 @@ function resolveBlockContext(
   }
   if (report.surface?.kind === 'surface') {
     const surface = report.surface.createSurface.createSurface;
-    const { bindings } = surface.dataModel;
+    const { bindings, status } = surface.dataModel;
     if (!Object.hasOwn(bindings, blockId)) return undefined;
     const targetPath = `/bindings/${blockId}`;
     const drawn = surface.components.find(component =>
-      isPlainObject(component.snapshot) && component.snapshot['@path'] === targetPath,
+      Object.values(component).some(value => isPlainObject(value) && value['@path'] === targetPath),
     );
-    const catalogId = drawn !== undefined && typeof drawn['@catalogId'] === 'string' ? drawn['@catalogId'] : undefined;
-    const component = drawn !== undefined && typeof drawn.component === 'string' ? drawn.component : undefined;
-    const title = drawn !== undefined && typeof drawn.title === 'string' ? drawn.title : undefined;
+    if (drawn === undefined || typeof drawn.id !== 'string') return undefined;
+    const blockStatus = Object.hasOwn(status, drawn.id) ? status[drawn.id] : undefined;
+    if (blockStatus !== 'ready') return undefined;
+    const catalogId = typeof drawn['@catalogId'] === 'string' ? drawn['@catalogId'] : undefined;
+    const component = typeof drawn.component === 'string' ? drawn.component : undefined;
+    const title = typeof drawn.title === 'string' ? drawn.title : undefined;
     return {
       blockId,
       kind,
