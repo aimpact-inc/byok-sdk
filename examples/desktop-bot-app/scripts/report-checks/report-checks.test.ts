@@ -20,7 +20,7 @@ import {
   attachFixtureToolset, countPatchReportCalls, countReadReportCalls, ERROR_TEXT_MAX, figureRefusals, fixtureMcpToolRules, mcpCalls, preflight, rawValueKeys,
   discoveryChecks, runScenario, runTurn, SCENARIOS, summarizeRuns, widgetServerCommand, type Handlers, type McpCall, type ObservationSource, type RunRecord,
 } from './harness.ts';
-import { DESKTOP_VALUES, measureBridgeBytes, runDeterministicCases } from './surface-probe.ts';
+import { DESKTOP_VALUES, measureBridgeBytes, ProbeBot, runDeterministicCases } from './surface-probe.ts';
 import { measureToolsList, TOOL_ENTRY_BUDGET_BYTES } from './tools-list.ts';
 import { offlineFetch } from '../../src/host/effects/fake-tools.ts';
 
@@ -133,7 +133,7 @@ describe('the deterministic S3 cases through the Host report admission', () => {
 });
 
 describe('the fixture data', () => {
-  it('keeps period counts out of card titles even when the fixture has that many points (#3148)', () => {
+  it('admits verified bound-series period counts in card and report block titles while refusing mismatches and cited narratives (#3148)', () => {
     const tool = 'get_price_history';
     const input = { code: 'PRLR.FIX' };
     const result = callFixtureTool(tool, input);
@@ -143,10 +143,49 @@ describe('the fixture data', () => {
     if (!snapshot.ok) throw new Error(JSON.stringify(snapshot.failure));
     expect(snapshot.value).toMatchObject({ points: { length: 60 } });
     const show = (title: string) => admitWidget({ ...args, props: { title } }, snapshot.value)('w1', undefined);
-    for (const title of ['Share Price — Last 60 Sessions', '近 60 個交易日收盤價']) {
-      expect(show(title)).toMatchObject({ ok: false, failure: { error: 'WIDGET_INVALID', reason: 'unsupported_number' } });
+    for (const title of [
+      'Share Price — Last 60 Sessions',
+      '近 60 個交易日收盤價',
+      'PRLR.FIX daily close, last 60 sessions (HKD)',
+      'PRLR.FIX 股价走势（近 60 个交易日，HKD）',
+      'Daily close',
+    ]) {
+      expect(show(title).ok, title).toBe(true);
     }
-    expect(show('Daily close').ok).toBe(true);
+    for (const title of ['Share Price — Last 30 Sessions', 'Share Price — Last 60 Years', 'PRLR.FIX Close 60']) {
+      expect(show(title), title).toMatchObject({ ok: false, failure: { error: 'WIDGET_INVALID', reason: 'unsupported_number' } });
+    }
+
+    const relativeInput = { codes: ['HBLH.FIX', 'KWNE.FIX'] };
+    const relativeResult = callFixtureTool('get_relative_performance', relativeInput);
+    const relativeArgs = {
+      component: 'relative_trend', props: { title: '60-Session Relative Share-Price Performance' },
+      snapshotRef: { server: FIXTURE_TOOLSET_ID, tool: 'get_relative_performance', input: relativeInput, pointer: SNAPSHOT_POINTER },
+    } as const;
+    const relativeSnapshot = validateSnapshot(relativeArgs, relativeResult?.structuredContent);
+    if (!relativeSnapshot.ok) throw new Error(JSON.stringify(relativeSnapshot.failure));
+    expect(admitWidget(relativeArgs, relativeSnapshot.value)('w2', undefined).ok).toBe(true);
+
+    // Mounting the 60-session card in compose_report passes own_binding; citing "60 sessions" in narrative stays refused (§13.2).
+    const admitted = show('PRLR.FIX daily close, last 60 sessions (HKD)');
+    if (!admitted.ok) throw new Error(JSON.stringify(admitted.failure));
+    const bot = new ProbeBot();
+    const { actions: _, ...source } = admitted.value;
+    bot.widgets.set('w1', { ...source, turnId: bot.turn, folded: false, component: 'price_chart' });
+    const specWith = (markdown: string) => ({
+      schemaVersion: 'dynamic_report.v1',
+      root: 'root',
+      blocks: [{ blockId: 'b_price', kind: 'price_chart', binding: { widgetId: 'w1' } }],
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'PRLR.FIX', layout: 'report' }, children: ['chart', 'note'] },
+        { id: 'chart', type: 'data_block', props: { blockId: 'b_price', emphasis: 'primary' } },
+        { id: 'note', type: 'narrative', props: { markdown, citations: ['b_price'] } },
+      ],
+    });
+    expect(bot.compose(specWith('PRLR.FIX closed steadily over the window.')).ok).toBe(true);
+    expect(bot.compose(specWith('Over the last 60 sessions, PRLR.FIX moved steadily.'))).toMatchObject({
+      ok: false, failure: { error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', reason: 'unsupported_number' },
+    });
   });
 
   it('answers every tool with a snapshot that render_widget pins at the documented pointer', () => {
