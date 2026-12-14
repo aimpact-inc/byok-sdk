@@ -70,7 +70,29 @@ function execute(command: string, args: readonly string[], env: NodeJS.ProcessEn
   });
 }
 
-export function managedCli(root: string, id: CliConnectorId) {
+/**
+ * Builds the `npm install --global` argument list for a pinned connector CLI.
+ * Passes `--allow-scripts=<pkg>@<version>` so npm 12.2.3+ runs the pinned package's binary-download
+ * `postinstall` without enabling lifecycle scripts for transitive dependencies.
+ */
+export function connectorInstallArgs(
+  prefix: string,
+  pin: { readonly package: string; readonly version: string },
+): readonly string[] {
+  const spec = `${pin.package}@${pin.version}`;
+  return [
+    'install', '--global', '--prefix', prefix,
+    '--no-audit', '--no-fund', '--no-progress',
+    `--allow-scripts=${spec}`,
+    spec,
+  ];
+}
+
+export interface ManagedCliOptions {
+  readonly npm?: () => { readonly command: string; readonly args: readonly string[] };
+}
+
+export function managedCli(root: string, id: CliConnectorId, options?: ManagedCliOptions) {
   const pin = pins[id];
   const windows = process.platform === 'win32';
   const prefix = path.join(root, 'host', 'tools', pin.binary);
@@ -90,17 +112,19 @@ export function managedCli(root: string, id: CliConnectorId) {
       throw error;
     }
   };
-  const run: RunCli = (args, options) => execute(executable, args, env, options);
+  const run: RunCli = (args, runOptions) => execute(executable, args, env, runOptions);
   return {
     present, run,
     async provision(signal: AbortSignal): Promise<void> {
       if (!await present()) {
         await mkdir(prefix, { recursive: true, mode: 0o700 });
-        const npm = npmNodeInvocation();
-        const install = await execute(npm.command, [
-          ...npm.args, 'install', '--global', '--prefix', prefix, '--no-audit', '--no-fund', '--no-progress',
-          `${pin.package}@${pin.version}`,
-        ], env, { signal: AbortSignal.any([signal, AbortSignal.timeout(180_000)]) });
+        const npm = (options?.npm ?? npmNodeInvocation)();
+        const install = await execute(
+          npm.command,
+          [...npm.args, ...connectorInstallArgs(prefix, pin)],
+          env,
+          { signal: AbortSignal.any([signal, AbortSignal.timeout(180_000)]) },
+        );
         if (!install.ok || !await present()) throw new Error('Connector installation failed');
       }
       const skill = path.join(root, 'host', 'skills', id === 'feishu' ? 'lark-cli' : 'dws-cli');

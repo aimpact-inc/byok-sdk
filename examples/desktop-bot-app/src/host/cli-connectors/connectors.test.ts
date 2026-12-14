@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CliConnectorId, CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { HostBridgeEvent } from '../../bridge/protocol.ts';
-import { managedCli } from './cli.ts';
+import { connectorInstallArgs, managedCli } from './cli.ts';
 import { createCliConnectorDomain, createCliConnectors } from './domain.ts';
 import pins from './pins.json' with { type: 'json' };
 import { CliAutoSaveSkipped, CliConnectorService, type StoredCliArtifact } from './service.ts';
@@ -38,13 +38,39 @@ if (area === 'auth' && verb === 'status') {
 } else if (area === 'config' && verb === 'init') {
   process.stderr.write('  https://open.feishu.cn/page/');
   process.stderr.write('cli?user_code=CREATE-APP\n');
+  if (has('init-fail-no-config')) {
+    console.error(JSON.stringify({ok:false,error:{type:'authentication',subtype:'unknown',message:'app registration failed'}}));
+    process.exit(1);
+  }
   mark('configured');
   json({appId:'app1',appSecret:'****',brand:'feishu'});
+  if (has('init-exit-after-save')) {
+    console.error(JSON.stringify({ok:false,error:{type:'api',subtype:'unknown',message:'post-save probe failed'}}));
+    process.exit(1);
+  }
 } else if (area === 'auth' && verb === 'login') {
   if (lark && args.includes('--no-wait')) {
+    if (has('start-policy-21001')) {
+      console.error('[lark-cli] [WARN] device-flow: tenant policy check');
+      console.error(JSON.stringify({ok:false,error:{type:'policy',subtype:'access_denied',code:21001,message:'The requested scope is blocked by data security policy.'}}));
+      process.exit(6);
+    }
     json({verification_url:'https://accounts.feishu.cn/device?user_code=AUTH-CODE',device_code:'private-device',expires_in:120});
   } else {
     if (lark && option('--device-code') !== 'private-device') fail();
+    if (lark && has('poll-expired')) {
+      console.error('[lark-cli] [WARN] device-flow: slow_down, interval increased to 10s');
+      console.error(JSON.stringify({ok:false,error:{type:'authentication',subtype:'unknown',message:'authorization failed: Device code expired, please try again'}}));
+      process.exit(4);
+    }
+    if (lark && has('poll-denied')) {
+      console.error(JSON.stringify({ok:false,error:{type:'authentication',subtype:'unknown',message:'authorization failed: Authorization denied by user'}}));
+      process.exit(4);
+    }
+    if (lark && has('poll-policy-org')) {
+      console.error(JSON.stringify({ok:false,error:{type:'authentication',subtype:'unknown',message:"authorization failed: Unable to authorize. These permissions are restricted by your organization's security policy."}}));
+      process.exit(4);
+    }
     if (!lark) {
       if (args.includes('--device')) {
         console.error('  授权码: ABCD-5678');
@@ -143,7 +169,110 @@ describe.skipIf(process.platform === 'win32')('official CLI connectors', () => {
     await h['feishu.connect'](undefined);
     await expect.poll(() => h['feishu.view'](undefined)).toEqual({ state: 'connected' });
     expect((await f.calls()).filter(args => args[0] === 'config')).toEqual([['config', 'init', '--new', '--brand', 'feishu', '--lang', 'en']]);
+    expect(await f.calls()).toContainEqual(['auth', 'login', '--domain', 'docs,drive', '--no-wait', '--json']);
+    expect((await f.calls()).some(args => args.includes('--recommend'))).toBe(false);
   });
+
+  it('provisions pinned CLIs with package-scoped --allow-scripts and fails closed if the binary is absent (#3166 §7)', async () => {
+    for (const id of ['feishu', 'dingtalk'] as const) {
+      const pin = pins[id];
+      const spec = `${pin.package}@${pin.version}`;
+      const args = connectorInstallArgs('/tmp/prefix', pin);
+      expect(args).toContain(`--allow-scripts=${spec}`);
+      expect(args).toContain(spec);
+      expect(args).not.toContain('--dangerously-allow-all-scripts');
+      expect(args).not.toContain('--ignore-scripts=false');
+
+      const root = await mkdtemp(path.join(os.tmpdir(), `byok-cli-provision-${id}-`));
+      cleanups.push(() => rm(root, { recursive: true, force: true }));
+      const npmCallsFile = path.join(root, 'npm-args.json');
+      const fakeNpm = path.join(root, 'fake-npm.cjs');
+      await writeFile(fakeNpm, String.raw`
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const argv = process.argv.slice(2);
+        fs.writeFileSync(${JSON.stringify(npmCallsFile)}, JSON.stringify(argv));
+        if (process.env.SKIP_BINARY === '1') process.exit(0);
+        const prefix = argv[argv.indexOf('--prefix') + 1];
+        const pkg = path.join(prefix, 'lib', 'node_modules', ${JSON.stringify(pin.package)});
+        fs.mkdirSync(path.join(pkg, ${JSON.stringify(pin.nativeDirectory)}), { recursive: true });
+        fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ version: ${JSON.stringify(pin.version)} }));
+        fs.writeFileSync(path.join(pkg, ${JSON.stringify(pin.nativeDirectory)}, ${JSON.stringify(pin.binary)}), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+      `);
+
+      // Negative: if npm exits 0 without installing the pinned native binary, provision fails closed.
+      process.env.SKIP_BINARY = '1';
+      try {
+        const cliFail = managedCli(root, id, { npm: () => ({ command: process.execPath, args: [fakeNpm] }) });
+        await expect(cliFail.provision(AbortSignal.timeout(5_000))).rejects.toThrow('Connector installation failed');
+      } finally {
+        delete process.env.SKIP_BINARY;
+      }
+
+      // Positive: fake npm receives exact --allow-scripts=<pkg>@<version> and installs the binary + SKILL.md.
+      const cliOk = managedCli(root, id, { npm: () => ({ command: process.execPath, args: [fakeNpm] }) });
+      await cliOk.provision(AbortSignal.timeout(5_000));
+      expect(await cliOk.present()).toBe(true);
+      const recorded = JSON.parse(await readFile(npmCallsFile, 'utf8')) as string[];
+      expect(recorded).toContain(`--allow-scripts=${spec}`);
+    }
+  });
+
+  it('recovers when Feishu config init --new exits non-zero after persisting config.json, and fails closed when unconfigured (#3166 §7)', async () => {
+    const ok = await fixture('feishu');
+    await ok.mark('init-exit-after-save');
+    await ok.mark('continue');
+    await ok.domain.handlers['feishu.connect'](undefined);
+    await expect.poll(() => ok.domain.handlers['feishu.view'](undefined), { timeout: 10_000 }).toEqual({ state: 'connected' });
+    expect(ok.events.at(-1)).toEqual({ event: 'feishu.auth', auth: { state: 'succeeded', step: 'authorize' } });
+
+    const fail = await fixture('feishu');
+    await fail.mark('init-fail-no-config');
+    await fail.domain.handlers['feishu.connect'](undefined);
+    await expect.poll(() => fail.events.at(-1), { timeout: 10_000 }).toEqual({
+      event: 'feishu.auth', auth: { state: 'failed', step: 'create_app', code: 'sign_in_failed' },
+    });
+    expect(await fail.domain.handlers['feishu.view'](undefined)).toEqual({ state: 'none' });
+  }, 15_000);
+
+  it('maps Feishu Step 2 server-side expiry to sign_in_expired without misclassifying user denial (#3166 §7)', async () => {
+    const expired = await fixture('feishu');
+    await expired.mark('configured');
+    await expired.mark('poll-expired');
+    await expired.domain.handlers['feishu.connect'](undefined);
+    await expect.poll(() => expired.events.at(-1), { timeout: 10_000 }).toEqual({
+      event: 'feishu.auth', auth: { state: 'failed', step: 'authorize', code: 'sign_in_expired' },
+    });
+    expect(await expired.domain.handlers['feishu.view'](undefined)).toEqual({ state: 'none' });
+
+    const denied = await fixture('feishu');
+    await denied.mark('configured');
+    await denied.mark('poll-denied');
+    await denied.domain.handlers['feishu.connect'](undefined);
+    await expect.poll(() => denied.events.at(-1), { timeout: 10_000 }).toEqual({
+      event: 'feishu.auth', auth: { state: 'failed', step: 'authorize', code: 'sign_in_failed' },
+    });
+    expect(await denied.domain.handlers['feishu.view'](undefined)).toEqual({ state: 'none' });
+  }, 15_000);
+
+  it('classifies Feishu tenant security policy refusals (code 21001 and org policy poll error) as needs_admin (#3166 §7)', async () => {
+    const byCode = await fixture('feishu');
+    await byCode.mark('configured');
+    await byCode.mark('start-policy-21001');
+    await byCode.domain.handlers['feishu.connect'](undefined);
+    await expect.poll(() => byCode.domain.handlers['feishu.view'](undefined), { timeout: 10_000 }).toEqual({ state: 'needs_admin' });
+    expect(byCode.events).toEqual([
+      { event: 'feishu.auth', auth: { state: 'starting', step: 'authorize', mode: 'device-code' } },
+      { event: 'feishu.auth', auth: { state: 'needs_admin', step: 'authorize' } },
+    ]);
+
+    const byPoll = await fixture('feishu');
+    await byPoll.mark('configured');
+    await byPoll.mark('poll-policy-org');
+    await byPoll.domain.handlers['feishu.connect'](undefined);
+    await expect.poll(() => byPoll.domain.handlers['feishu.view'](undefined), { timeout: 10_000 }).toEqual({ state: 'needs_admin' });
+    expect(byPoll.events.at(-1)).toEqual({ event: 'feishu.auth', auth: { state: 'needs_admin', step: 'authorize' } });
+  }, 15_000);
 
   it('surfaces DingTalk device login and the vendor admin denial', async () => {
     const f = await fixture('dingtalk');

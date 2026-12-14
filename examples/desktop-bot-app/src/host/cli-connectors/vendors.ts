@@ -37,6 +37,19 @@ function json(stdout: string): Json {
   catch { return {}; }
 }
 
+/** Parses a JSON object from CLI output, tolerating leading diagnostic lines before a trailing JSON envelope. */
+function trailingJson(text: string): Json {
+  const direct = json(text);
+  if (Object.keys(direct).length > 0) return direct;
+  const trimmed = text.trimEnd();
+  if (!trimmed.endsWith('}')) return {};
+  for (let pos = trimmed.lastIndexOf('\n{'); pos >= 0; pos = trimmed.lastIndexOf('\n{', pos - 1)) {
+    const parsed = json(trimmed.slice(pos + 1));
+    if (Object.keys(parsed).length > 0) return parsed;
+  }
+  return {};
+}
+
 function output(result: CliResult): Json {
   if (!result.ok) throw new Error('Connector operation failed');
   return json(result.stdout);
@@ -78,10 +91,51 @@ function larkChallenge(url: string, step: 'create_app' | 'authorize'): CliAuthPr
   return challenge(url, step, 'device-code', parsed.searchParams.get('user_code') ?? undefined);
 }
 
+const feishuPolicyNotice = /restricted by your organization(?:'|’)s security policy|blocked by data security policy/i;
+const feishuExpiredNotice = /expired_token|device code expired|authorization timed out|registration (?:has )?expired|registration timed out|授权码已过期|授权已过期|授权超时/i;
+
+function feishuError(result: CliResult) {
+  const fromStderr = trailingJson(result.stderr);
+  const fromStdout = trailingJson(result.stdout);
+  const errObj = Object.keys(record(fromStderr.error)).length > 0
+    ? record(fromStderr.error)
+    : record(fromStdout.error);
+  const message = typeof errObj.message === 'string'
+    ? errObj.message
+    : typeof fromStdout.error === 'string'
+      ? fromStdout.error
+      : '';
+  const code = typeof errObj.code === 'number' && Number.isSafeInteger(errObj.code) ? errObj.code : undefined;
+  return {
+    type: typeof errObj.type === 'string' ? errObj.type : '',
+    subtype: typeof errObj.subtype === 'string' ? errObj.subtype : '',
+    code,
+    message,
+    raw: `${result.stderr}\n${result.stdout}`,
+  };
+}
+
+function isFeishuPolicyError(result: CliResult): boolean {
+  const err = feishuError(result);
+  return err.code === 21001
+    || (err.type === 'policy' && (err.subtype === '' || err.subtype === 'access_denied'))
+    || feishuPolicyNotice.test(err.message)
+    || feishuPolicyNotice.test(err.raw);
+}
+
+function isFeishuExpiredError(result: CliResult): boolean {
+  const err = feishuError(result);
+  return err.subtype === 'token_expired'
+    || err.subtype === 'expired_token'
+    || err.subtype === 'timeout'
+    || feishuExpiredNotice.test(err.message)
+    || feishuExpiredNotice.test(err.raw);
+}
+
 export const feishuCli: ConnectorCli = {
   async status(run, signal) {
     const result = await run(['auth', 'status', '--json'], { signal });
-    const payload = json(result.ok ? result.stdout : result.stderr);
+    const payload = trailingJson(result.ok ? result.stdout : result.stderr);
     if (!result.ok && record(payload.error).subtype === 'not_configured') {
       return { state: 'none', needsSetup: true };
     }
@@ -92,6 +146,7 @@ export const feishuCli: ConnectorCli = {
       return { state: 'connected', account: { key: JSON.stringify([required(payload.appId), recipient]), recipient } };
     }
     if (user.available === false && ['missing', 'not_configured'].includes(String(user.status))) {
+      required(payload.appId);
       return { state: user.openId ? 'expired' : 'none' };
     }
     throw new Error('Feishu account status is unavailable');
@@ -100,7 +155,7 @@ export const feishuCli: ConnectorCli = {
   async login(run, status, _mode, signal, emit) {
     if (status.state !== 'connected' && status.needsSetup) {
       emit({ state: 'starting', step: 'create_app', mode: 'device-code' });
-      accepted(await run(['config', 'init', '--new', '--brand', 'feishu', '--lang', 'en'], {
+      const init = await run(['config', 'init', '--new', '--brand', 'feishu', '--lang', 'en'], {
         signal,
         onStderr(line) {
           // Registration prints the URL on its own indented line before polling.
@@ -109,10 +164,32 @@ export const feishuCli: ConnectorCli = {
             emit(challenge(line, 'create_app', 'device-code', url.searchParams.get('user_code')!));
           }
         },
-      }));
+      });
+      if (!init.ok) {
+        signal.throwIfAborted();
+        if (isFeishuPolicyError(init)) {
+          emit({ state: 'needs_admin', step: 'create_app' });
+          return 'needs_admin';
+        }
+        if (isFeishuExpiredError(init)) throw new SignInExpiredError();
+        // lark-cli@1.0.101 runs a post-save probe after writing config.json and may exit non-zero even after saving
+        // the app config. Confirm via authoritative `auth status --json`; stay fail-closed if still unconfigured.
+        const postInit = await feishuCli.status(run, signal);
+        if (postInit.state === 'connected') return 'done';
+        if (postInit.needsSetup) accepted(init);
+      }
     }
     emit({ state: 'starting', step: 'authorize', mode: 'device-code' });
-    const payload = output(await run(['auth', 'login', '--recommend', '--no-wait', '--json'], { signal }));
+    // User-identity operations only require `docs` and `drive`; bot push runs `--as bot` using the self-built app.
+    const start = await run(['auth', 'login', '--domain', 'docs,drive', '--no-wait', '--json'], { signal });
+    if (!start.ok) {
+      if (isFeishuPolicyError(start)) {
+        emit({ state: 'needs_admin', step: 'authorize' });
+        return 'needs_admin';
+      }
+      accepted(start);
+    }
+    const payload = output(start);
     const event = larkChallenge(required(payload.verification_url), 'authorize');
     const code = required(payload.device_code);
     const seconds = payload.expires_in;
@@ -121,7 +198,15 @@ export const feishuCli: ConnectorCli = {
     }
     emit(event);
     const expiry = AbortSignal.timeout(Math.min(seconds, 600) * 1000);
-    accepted(await run(['auth', 'login', '--device-code', code, '--json'], { signal: AbortSignal.any([signal, expiry]) }));
+    const poll = await run(['auth', 'login', '--device-code', code, '--json'], { signal: AbortSignal.any([signal, expiry]) });
+    if (!poll.ok) {
+      if (isFeishuPolicyError(poll)) {
+        emit({ state: 'needs_admin', step: 'authorize' });
+        return 'needs_admin';
+      }
+      if (isFeishuExpiredError(poll)) throw new SignInExpiredError();
+      accepted(poll);
+    }
     return 'done';
   },
 
