@@ -15,11 +15,13 @@ import trayIcon from "../assets/tray/tray.png";
 import trayTemplateIcon from "../assets/tray/trayTemplate.svg";
 import brand from "../../brand.config.ts";
 import type { SupervisedHostState } from "../../src/bridge/protocol.ts";
-import { inQuietHours, nextDigestAt, noticeOptions, notifyPrefs, type NotifyPrefs } from "./notifyPrefs.ts";
+import { inQuietHours, nextDigestAt, noticeOptions, notifyPrefs, type NotifyPrefs, type PhoneChannel } from "./notifyPrefs.ts";
 import { bridge } from "./bridge.ts";
 import {
+  activeImPushChannel,
   bindMainWindow,
   phoneChannelConnected,
+  reloadImPushView,
   hideMainWindow,
   openThread,
   requestMainWindowAttention,
@@ -429,7 +431,15 @@ export interface ThreadMark {
   readonly id: string;
   readonly title: string;
   readonly finished: boolean;
+  /** Deterministic per-completion sequence (`reviewSeq ?? at`) so repeated completions get distinct `deliveryId`s. */
+  readonly seq: number;
 }
+
+/** Deterministic logical delivery id for an ask push notification (#3223 Stage A). */
+export const askDeliveryId = (notice: Pick<AskNotice, "key">): string => `ask:${notice.key}`;
+
+/** Deterministic logical delivery id for a thread completion push notification (#3223 Stage A). */
+export const doneDeliveryId = (mark: Pick<ThreadMark, "id" | "seq">): string => `done:${mark.id}:${mark.seq}`;
 
 /** Whether a notification may go out now: notifications on, not quiet hours, and the app's windows behind others. */
 const away = (prefs: NotifyPrefs) => prefs.enabled && !inQuietHours(prefs, new Date()) && focusedWindow() === null;
@@ -438,20 +448,41 @@ const away = (prefs: NotifyPrefs) => prefs.enabled && !inQuietHours(prefs, new D
 const phoneLine = (notice: { readonly title: string; readonly body: string }) => t("notify.phoneLine", { title: notice.title, body: notice.body });
 
 /**
- * Sends final notification lines to the owner's phone channel (#3062, #3223 Stage A) when phone push is on and its
- * service can send. Feishu and DingTalk enterprise robot carry stable logical `deliveryId`s through the Host outbox
- * (`accepted` / `rejected` / `unknown`, never blindly retried on timeout).
+ * Sends final notification lines to the owner's phone channel (#3062, #3223 Stage A).
+ * For Feishu and DingTalk enterprise robot, the Host `imPushView().activeRoute` is the single authority (R1);
+ * WeChat trial push remains governed by `prefs.phone`. Non-`accepted` outcomes are logged and `unknown` reloads
+ * `imPushView` so Settings surfaces the R3 manual resend control.
  */
 function pushToPhone(prefs: NotifyPrefs, items: readonly { readonly deliveryId: string; readonly text: string }[]): void {
-  const { on, channel } = prefs.phone;
-  if (!on || channel === null || !phoneChannelConnected(channel)) return;
+  const activeIm = activeImPushChannel();
+  const channel: PhoneChannel | null = activeIm !== null
+    ? activeIm
+    : prefs.phone.on && prefs.phone.channel === "wechat"
+      ? "wechat"
+      : null;
+  if (channel === null || !phoneChannelConnected(channel)) return;
   for (const { deliveryId, text } of items) {
-    const call = channel === "wechat"
-      ? bridge.call("wechat.sendToSelf", { text })
-      : channel === "dingtalk"
-        ? bridge.call("dingtalkRobot.sendToSelf", { deliveryId, text })
-        : bridge.call("feishu.sendToSelf", { deliveryId, text });
-    void call.catch((error: unknown) => console.error(`Phone push to ${channel} failed:`, error));
+    if (channel === "wechat") {
+      void bridge.call("wechat.sendToSelf", { text })
+        .catch((error: unknown) => console.error("Phone push to wechat failed:", error));
+      continue;
+    }
+    const call = channel === "dingtalk"
+      ? bridge.call("dingtalkRobot.sendToSelf", { deliveryId, text })
+      : bridge.call("feishu.sendToSelf", { deliveryId, text });
+    void call.then(
+      (result) => {
+        if (result.state !== "accepted") {
+          console.warn(`Phone push to ${channel} settled as ${result.state}`, {
+            deliveryId: result.deliveryId,
+            code: result.code,
+            attempts: result.attempts,
+          });
+        }
+        if (result.state === "unknown") reloadImPushView();
+      },
+      (error: unknown) => console.error(`Phone push to ${channel} failed:`, error),
+    );
   }
 }
 
@@ -510,7 +541,7 @@ export function syncAskNotifications(notices: readonly AskNotice[] | null): void
   const urgent = fresh.filter((notice) => notice.urgent);
   const prefs = notifyPrefs();
   if (urgent.length === 0 || !away(prefs)) return;
-  pushToPhone(prefs, urgent.map((notice) => ({ deliveryId: `ask:${notice.key}`, text: phoneLine(notice) })));
+  pushToPhone(prefs, urgent.map((notice) => ({ deliveryId: askDeliveryId(notice), text: phoneLine(notice) })));
   // Keeps asking (the Dock icon bounces, the taskbar button flashes) until the owner brings the app forward.
   if (prefs.insist) requestMainWindowAttention();
   permission ??= Notifications.requestPermission().then((state) => state === "granted", () => false);
@@ -539,7 +570,7 @@ export function syncDoneNotices(marks: readonly ThreadMark[] | null): void {
   const prefs = notifyPrefs();
   if (done.length === 0 || !prefs.phone.done || !away(prefs)) return;
   pushToPhone(prefs, done.map((mark) => ({
-    deliveryId: `done:${mark.id}`,
+    deliveryId: doneDeliveryId(mark),
     text: phoneLine({ title: mark.title, body: t("notify.body.done") }),
   })));
 }

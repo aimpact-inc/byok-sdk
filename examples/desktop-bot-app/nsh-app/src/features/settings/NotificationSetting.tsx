@@ -1,12 +1,20 @@
-import { Text, View } from "nsh";
-import { bridge } from "../../bridge.ts";
+import { signal, Text, View } from "nsh";
+import { bridge, toBridgeCallError } from "../../bridge.ts";
 import { formattingLocale, t } from "../../i18n.ts";
 import { DEFAULT_QUIET, notifyPrefs, PHONE_CHANNELS, saveNotifyPrefs, type PhoneChannel, type PhonePush } from "../../notifyPrefs.ts";
-import { dingtalkRobotAvailable, openSettings, phoneChannelConnected, reloadImPushView } from "../../store.ts";
+import {
+  activeImPushChannel,
+  dingtalkRobotAvailable,
+  imPushView,
+  openSettings,
+  phoneChannelConnected,
+  reloadImPushView,
+  setImPushView,
+} from "../../store.ts";
 import { Button, RadioGroup, RadioGroupItem, Select, Switch } from "../../ui/index.ts";
 import { ConnectorMark } from "./ConnectorMark.tsx";
 import { DingtalkRobotAction, DingtalkRobotBadges, DingtalkRobotSignIn } from "./DingtalkRobotPush.tsx";
-import { Row } from "./SettingsLayout.tsx";
+import { ErrorText, Row } from "./SettingsLayout.tsx";
 import { WechatAction, WechatBadges, WechatSignIn } from "./WechatPush.tsx";
 
 /** Each hour of the day as a clock time ("22:00", "10 PM") in the app's locale. */
@@ -24,29 +32,77 @@ const hours = () => Array.from({ length: 24 }, (_, hour) => ({
  * right there with a QR code), and "also when a task is done".
  */
 export function NotificationSetting() {
+  const resendingId = signal<string | null>(null);
+  const pushError = signal<string | null>(null);
   const prefs = () => notifyPrefs();
   const quiet = () => prefs().quiet;
   const phone = () => prefs().phone;
-  const syncImPushRoute = (next: PhonePush) => {
-    const channel = next.on ? next.channel : null;
-    if (channel === "feishu" || channel === "dingtalk") {
-      const target = channel === "dingtalk" ? "dingtalk_robot" : "feishu";
-      void bridge.call("imPush.enable", { channel: target }).then(() => reloadImPushView(), () => undefined);
-    } else {
-      void bridge.call("imPush.revoke", undefined).then(() => reloadImPushView(), () => undefined);
-    }
-  };
-  const savePhone = (next: Partial<PhonePush>) => {
-    const merged: PhonePush = { ...phone(), ...next };
-    saveNotifyPrefs({ ...prefs(), phone: merged });
-    if ("on" in next || "channel" in next) syncImPushRoute(merged);
-  };
   const visibleChannels = () => PHONE_CHANNELS.filter((id) => id !== "dingtalk" || dingtalkRobotAvailable());
   const connected = () => visibleChannels().filter((id) => phoneChannelConnected(id));
-  /** The service that phone push uses: the one picked while connected, else the first connected one. */
-  const channel = () => {
+  /**
+   * Authoritative active phone push channel (#3223 R1):
+   * - Feishu and DingTalk enterprise robot follow Host `imPushView().activeRoute` exclusively, so upgrade or
+   *   disconnect+reconnect never renders ON while the Host has no active route.
+   * - WeChat trial push has no Host IM outbox route and stays on `notifyPrefs().phone`.
+   */
+  const activeChannel = (): PhoneChannel | null => {
+    const imChannel = activeImPushChannel();
+    if (imChannel !== null && visibleChannels().includes(imChannel) && phoneChannelConnected(imChannel)) {
+      return imChannel;
+    }
+    return phone().on && phone().channel === "wechat" && phoneChannelConnected("wechat") ? "wechat" : null;
+  };
+  /** Candidate service when toggling phone push ON: preferred connected channel, else the first connected one. */
+  const candidateChannel = (): PhoneChannel | null => {
     const picked = phone().channel;
     return picked !== null && visibleChannels().includes(picked) && phoneChannelConnected(picked) ? picked : connected()[0] ?? null;
+  };
+  const phoneOn = () => activeChannel() !== null;
+  const unknownDeliveries = () => imPushView()?.unknownDeliveries ?? [];
+
+  const setPhoneRoute = async (on: boolean, target: PhoneChannel | null) => {
+    pushError.set(null);
+    if (on && (target === "feishu" || target === "dingtalk")) {
+      const channel = target === "dingtalk" ? "dingtalk_robot" : "feishu";
+      try {
+        const view = await bridge.call("imPush.enable", { channel });
+        if (view && typeof view === "object" && "activeRoute" in view) setImPushView(view);
+        else reloadImPushView();
+        saveNotifyPrefs({ ...prefs(), phone: { ...phone(), on: true, channel: target } });
+      } catch (error) {
+        pushError.set(toBridgeCallError(error).message);
+        reloadImPushView();
+      }
+      return;
+    }
+    const next: PhonePush = on && target === "wechat"
+      ? { ...phone(), on: true, channel: "wechat" }
+      : { ...phone(), on: false };
+    saveNotifyPrefs({ ...prefs(), phone: next });
+    try {
+      const view = await bridge.call("imPush.revoke", undefined);
+      if (view && typeof view === "object" && "activeRoute" in view) setImPushView(view);
+      else reloadImPushView();
+    } catch {
+      reloadImPushView();
+    }
+  };
+
+  const resendDelivery = async (deliveryId: string) => {
+    if (resendingId() !== null) return;
+    resendingId.set(deliveryId);
+    pushError.set(null);
+    try {
+      const result = await bridge.call("imPush.resend", { deliveryId });
+      if (result.state === "rejected") {
+        pushError.set(t("notify.phoneResendFailed", { code: result.code ?? "rejected" }));
+      }
+    } catch (error) {
+      pushError.set(toBridgeCallError(error).message);
+    } finally {
+      resendingId.set(null);
+      reloadImPushView();
+    }
   };
   return (
     <View>
@@ -112,17 +168,17 @@ export function NotificationSetting() {
         <Switch
           testID="settings-notify-phone"
           accessibilityLabel={t("notify.phone")}
-          checked={phone().on && channel() !== null}
-          disabled={!prefs().enabled || channel() === null}
-          onChange={(on) => savePhone({ on, channel: channel() })}
+          checked={phoneOn()}
+          disabled={!prefs().enabled || (!phoneOn() && candidateChannel() === null)}
+          onChange={(on) => void setPhoneRoute(on, on ? candidateChannel() : null)}
         />
       </Row>
       <If when={prefs().enabled}>
         <RadioGroup
           testID="settings-notify-phone-channel"
           accessibilityLabel={t("notify.phoneChannels")}
-          value={phone().on ? channel() : null}
-          onValueChange={(id) => savePhone({ on: true, channel: id as PhoneChannel })}
+          value={activeChannel()}
+          onValueChange={(id) => void setPhoneRoute(true, id as PhoneChannel)}
           class="pb-2 pl-2"
         >
           <Each of={visibleChannels()} key={(id) => id}>
@@ -173,10 +229,46 @@ export function NotificationSetting() {
           testID="settings-notify-phone-done"
           accessibilityLabel={t("notify.phoneDone")}
           checked={phone().done}
-          disabled={!prefs().enabled || !phone().on || channel() === null}
-          onChange={(done) => savePhone({ done })}
+          disabled={!prefs().enabled || !phoneOn()}
+          onChange={(done) => saveNotifyPrefs({ ...prefs(), phone: { ...phone(), done } })}
         />
       </Row>
+      <If when={unknownDeliveries().length > 0}>
+        <View testID="settings-notify-phone-unknown" class="mt-2 gap-2 rounded-lg bg-muted p-3">
+          <Text class="text-xs font-medium text-foreground">{t("notify.phoneUnknownTitle")}</Text>
+          <Each of={unknownDeliveries()} key={(item) => item.deliveryId}>
+            {(item) => {
+              const channelName = () =>
+                item().channel === "dingtalk_robot" ? t("connectors.dingtalkTitle") : t("connectors.feishuTitle");
+              const time = () =>
+                new Date(item().updatedAt).toLocaleTimeString(formattingLocale(), { hour: "numeric", minute: "2-digit" });
+              return (
+                <View testID={`settings-notify-phone-unknown-${item().deliveryId}`} class="flex-row items-center gap-2">
+                  <View class="min-w-0 flex-1 gap-0.5">
+                    <Text class="text-xs font-medium text-foreground">
+                      {t("notify.phoneUnknownRow", { channel: channelName(), time: time() })}
+                    </Text>
+                    <Text class="text-xs text-muted-foreground">{t("notify.phoneUnknownHint")}</Text>
+                  </View>
+                  <Button
+                    testID={`settings-notify-phone-resend-${item().deliveryId}`}
+                    variant="outline"
+                    size="sm"
+                    loading={resendingId() === item().deliveryId}
+                    disabled={resendingId() !== null && resendingId() !== item().deliveryId}
+                    onPress={() => void resendDelivery(item().deliveryId)}
+                  >
+                    {t("notify.phoneResend")}
+                  </Button>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+      </If>
+      <If when={pushError()}>
+        {(message) => <ErrorText testID="settings-notify-phone-error" class="pt-1" message={message()} />}
+      </If>
     </View>
   );
 }

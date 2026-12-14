@@ -80,6 +80,10 @@ function settingsShell(
     imPush?: (method: string, params: any) => unknown;
   } = {},
 ) {
+  let defaultImPush: {
+    activeRoute: { id: string; channel: string; optedInAt: number } | null;
+    unknownDeliveries: unknown[];
+  } = { activeRoute: null, unknownDeliveries: [] };
   return {
     "byok-nsh-adapter": {
       "ByokShell.start": {
@@ -101,7 +105,18 @@ function settingsShell(
         if (method.startsWith("agents.")) return options.agents?.(method, params) ?? null;
         if (method.startsWith("wechat.")) return options.wechat?.(method) ?? { state: "none" };
         if (method.startsWith("dingtalkRobot.")) return options.dingtalkRobot?.(method) ?? { state: "unavailable" };
-        if (method.startsWith("imPush.")) return options.imPush?.(method, params) ?? { activeRoute: null, unknownDeliveries: [] };
+        if (method.startsWith("imPush.")) {
+          if (options.imPush) return options.imPush(method, params);
+          if (method === "imPush.enable") {
+            defaultImPush = {
+              ...defaultImPush,
+              activeRoute: { id: `push_${params.channel}`, channel: params.channel, optedInAt: 1 },
+            };
+          } else if (method === "imPush.revoke") {
+            defaultImPush = { ...defaultImPush, activeRoute: null };
+          }
+          return defaultImPush;
+        }
         if (method === "feishu.view" || method === "dingtalk.view") {
           return { state: options.cli?.includes(method.split(".")[0]!) ? "connected" : "none" };
         }
@@ -321,6 +336,67 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await ready.press("id:settings-notify-phone");
     await ready.waitUntil(() => JSON.parse(ready.storage()["notify-prefs"] ?? "{}").phone?.channel === "dingtalk");
     expect(readyCalls.some((call) => call.method === "imPush.enable" && call.params?.channel === "dingtalk_robot")).toBe(true);
+  });
+
+  test("phone push: stale notify-prefs cannot show ON without an active Host route, and unknown deliveries offer Resend (#3223 R1/R3)", async () => {
+    const calls: Call[] = [];
+    let state: any = {
+      activeRoute: null,
+      unknownDeliveries: [
+        {
+          deliveryId: "done:t1:10",
+          channel: "feishu",
+          routeId: "push_old",
+          state: "unknown",
+          attempts: 1,
+          code: "send_timeout",
+          createdAt: Date.UTC(2026, 11, 15, 10, 0),
+          updatedAt: Date.UTC(2026, 11, 15, 10, 0),
+        },
+      ],
+    };
+    const app = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      locale: "en-US",
+      storage: {
+        "notify-prefs": JSON.stringify({
+          enabled: true,
+          sound: true,
+          insist: false,
+          quiet: null,
+          phone: { on: true, channel: "feishu", done: true },
+        }),
+      },
+      modules: settingsShell(calls, {
+        cli: ["feishu"],
+        imPush: (method, params) => {
+          if (method === "imPush.enable") {
+            state = { ...state, activeRoute: { id: "push_new", channel: params.channel, optedInAt: 2 } };
+            return state;
+          }
+          if (method === "imPush.resend") {
+            state = { ...state, unknownDeliveries: [] };
+            return { deliveryId: `${params.deliveryId}:resend:1`, state: "accepted", attempts: 1, platformMessageId: "om_1" };
+          }
+          return state;
+        },
+      }),
+    });
+    await app.keyboard.press("mod+,");
+    await app.waitFor("id:settings-notify-phone-unknown");
+    // Host `activeRoute` is null -> switch truthfully shows OFF despite stale `notify-prefs.phone.on === true` (R1).
+    expect(app.accessibility("id:settings-notify-phone")?.checked).toBe("false");
+    expect(app.accessibility("id:settings-notify-phone-done")?.disabled).toBe(true);
+    expect(app.shows("id:settings-notify-phone-unknown >> text:Possibly not delivered")).toBe(true);
+
+    // Owner explicitly re-enables push route, then triggers manual resend for the `unknown` delivery (R3).
+    await app.press("id:settings-notify-phone");
+    await app.waitUntil(() => app.accessibility("id:settings-notify-phone")?.checked === "true");
+    await app.press("id:settings-notify-phone-resend-done:t1:10");
+    await app.waitFor("id:settings-notify-phone-unknown", { state: "gone" });
+    expect(calls.some((call) => call.method === "imPush.resend" && call.params?.deliveryId === "done:t1:10")).toBe(true);
   });
 
   test("phone push: WeChat signs in with a QR code, waits for the owner's first message, then can be picked (#3062)", async () => {

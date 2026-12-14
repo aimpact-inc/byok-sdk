@@ -83,8 +83,12 @@ function isDeliveryState(value: unknown): value is ImPushDeliveryState {
   return value === 'pending' || value === 'sending' || value === 'accepted' || value === 'rejected' || value === 'unknown';
 }
 
+function emptyMap<V>(): Record<string, V> {
+  return Object.create(null) as Record<string, V>;
+}
+
 function emptyState(): PersistedOutbox {
-  return { schemaVersion: SCHEMA_VERSION, seq: 0, activeRouteId: null, routes: {}, deliveries: {} };
+  return { schemaVersion: SCHEMA_VERSION, seq: 0, activeRouteId: null, routes: emptyMap(), deliveries: emptyMap() };
 }
 
 function parsePersistedOutbox(raw: string, file: string): PersistedOutbox {
@@ -110,7 +114,7 @@ function parsePersistedOutbox(raw: string, file: string): PersistedOutbox {
   if (typeof obj.deliveries !== 'object' || obj.deliveries === null || Array.isArray(obj.deliveries)) {
     throw new Error(`IM push outbox ${file} has invalid deliveries`);
   }
-  const routes: Record<string, StoredPushRoute> = {};
+  const routes: Record<string, StoredPushRoute> = emptyMap();
   for (const [id, entry] of Object.entries(obj.routes as Record<string, unknown>)) {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
       throw new Error(`IM push outbox ${file} has malformed route ${id}`);
@@ -127,7 +131,7 @@ function parsePersistedOutbox(raw: string, file: string): PersistedOutbox {
       ...(typeof route.revokedAt === 'number' ? { revokedAt: route.revokedAt } : {}),
     };
   }
-  const deliveries: Record<string, StoredDelivery> = {};
+  const deliveries: Record<string, StoredDelivery> = emptyMap();
   for (const [id, entry] of Object.entries(obj.deliveries as Record<string, unknown>)) {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
       throw new Error(`IM push outbox ${file} has malformed delivery ${id}`);
@@ -406,17 +410,17 @@ export class ImPushOutbox {
     }
   }
 
-  async deliver(input: DeliverInput): Promise<ImPushDeliveryResult> {
+  deliver(input: DeliverInput): Promise<ImPushDeliveryResult> {
     this.#assertLoaded();
     const deliveryId = input.deliveryId.trim();
     if (!deliveryId) {
-      return { deliveryId: '', state: 'rejected', attempts: 0, code: 'invalid_delivery_id' };
+      return Promise.resolve({ deliveryId: '', state: 'rejected', attempts: 0, code: 'invalid_delivery_id' });
     }
     if (input.contentKind !== undefined && input.contentKind !== 'final') {
-      return { deliveryId, state: 'rejected', attempts: 0, code: 'non_final_content' };
+      return Promise.resolve({ deliveryId, state: 'rejected', attempts: 0, code: 'non_final_content' });
     }
     if (!input.text.trim() || input.text.includes('\0')) {
-      return { deliveryId, state: 'rejected', attempts: 0, code: 'invalid_body' };
+      return Promise.resolve({ deliveryId, state: 'rejected', attempts: 0, code: 'invalid_body' });
     }
 
     const existingInflight = this.#inflight.get(deliveryId);
@@ -426,23 +430,22 @@ export class ImPushOutbox {
     if (existing !== undefined) {
       // Never auto-retry `unknown`, `accepted`, or `rejected` rows (R3).
       if (existing.state !== 'pending') {
-        return deliveryResult(existing);
+        return Promise.resolve(deliveryResult(existing));
       }
-      const route = this.#state.routes[existing.routeId];
+      const route = Object.hasOwn(this.#state.routes, existing.routeId) ? this.#state.routes[existing.routeId] : undefined;
       if (route === undefined || route.revokedAt !== undefined) {
         existing.state = 'rejected';
         existing.code = 'route_revoked';
         delete existing.nextAttemptAt;
         existing.updatedAt = this.#now();
-        await this.#persist();
-        return deliveryResult(existing);
+        return this.#persist().then(() => deliveryResult(existing));
       }
-      return this.#driveDelivery(existing, route, input.resolveTarget, input.port);
+      return this.#driveDelivery(existing, route, input.resolveTarget, input.port, false);
     }
 
     const active = this.#activeRoute();
     if (active === undefined || active.channel !== input.channel) {
-      return { deliveryId, state: 'rejected', attempts: 0, code: 'no_push_route' };
+      return Promise.resolve({ deliveryId, state: 'rejected', attempts: 0, code: 'no_push_route' });
     }
 
     const now = this.#now();
@@ -457,15 +460,15 @@ export class ImPushOutbox {
       updatedAt: now,
     };
     this.#state.deliveries[deliveryId] = row;
-    await this.#persist();
-    return this.#driveDelivery(row, active, input.resolveTarget, input.port);
+    // Register in `#inflight` synchronously before awaiting initial persistence so concurrent calls share one driver.
+    return this.#driveDelivery(row, active, input.resolveTarget, input.port, true);
   }
 
   /**
    * Owner manual resend of an active `unknown` delivery (R3).
    * Creates a new delivery with a new logical id and `resendOf`; the old row stays `unknown` for audit only.
    */
-  async resendUnknown(
+  resendUnknown(
     originalDeliveryId: string,
     resolveChannel: (channel: ImRobotPushChannel) => ImPushDeliveryChannel | undefined,
   ): Promise<ImPushDeliveryResult> {
@@ -474,18 +477,18 @@ export class ImPushOutbox {
       ? this.#state.deliveries[originalDeliveryId]
       : undefined;
     if (original === undefined || original.state !== 'unknown') {
-      return { deliveryId: originalDeliveryId, state: 'rejected', attempts: 0, code: 'delivery_not_unknown' };
+      return Promise.resolve({ deliveryId: originalDeliveryId, state: 'rejected', attempts: 0, code: 'delivery_not_unknown' });
     }
     if (this.#supersededIds().has(originalDeliveryId)) {
-      return { deliveryId: originalDeliveryId, state: 'rejected', attempts: 0, code: 'delivery_already_resent' };
+      return Promise.resolve({ deliveryId: originalDeliveryId, state: 'rejected', attempts: 0, code: 'delivery_already_resent' });
     }
     const active = this.#activeRoute();
     if (active === undefined || active.channel !== original.channel) {
-      return { deliveryId: originalDeliveryId, state: 'rejected', attempts: 0, code: 'no_push_route' };
+      return Promise.resolve({ deliveryId: originalDeliveryId, state: 'rejected', attempts: 0, code: 'no_push_route' });
     }
     const targetChannel = resolveChannel(original.channel);
     if (targetChannel === undefined) {
-      return { deliveryId: originalDeliveryId, state: 'rejected', attempts: 0, code: 'channel_unavailable' };
+      return Promise.resolve({ deliveryId: originalDeliveryId, state: 'rejected', attempts: 0, code: 'channel_unavailable' });
     }
 
     const seq = ++this.#state.seq;
@@ -503,9 +506,7 @@ export class ImPushOutbox {
       updatedAt: now,
     };
     this.#state.deliveries[newId] = replacement;
-    await this.#persist();
-    this.#changed?.();
-    return this.#driveDelivery(replacement, active, targetChannel.resolveTarget, targetChannel.port);
+    return this.#driveDelivery(replacement, active, targetChannel.resolveTarget, targetChannel.port, true, true);
   }
 
   #driveDelivery(
@@ -513,8 +514,16 @@ export class ImPushOutbox {
     route: StoredPushRoute,
     resolveTarget: (signal: AbortSignal) => Promise<string | undefined>,
     port: ChannelPort,
+    persistInitial: boolean,
+    notifyAfterPersist = false,
   ): Promise<ImPushDeliveryResult> {
-    const task = this.#runLoop(row, route, resolveTarget, port).finally(() => {
+    const task = (async () => {
+      if (persistInitial) {
+        await this.#persist();
+        if (notifyAfterPersist) this.#changed?.();
+      }
+      return await this.#runLoop(row, route, resolveTarget, port);
+    })().finally(() => {
       this.#inflight.delete(row.deliveryId);
       this.#changed?.();
     });

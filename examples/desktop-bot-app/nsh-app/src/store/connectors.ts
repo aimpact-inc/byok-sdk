@@ -348,14 +348,35 @@ export const dingtalkRobotAvailable = () => {
 };
 
 /** Authoritative Host-side Stage A IM push route and active `unknown` delivery state. */
-export const imPushView = resource(
+const imPushLatestSignal = signal<ImPushView | null>(null);
+const imPushResource = resource(
   () => (hostReady() ? { tick: imPushReloadSignal() + (route().mode === "settings" ? stateHintCount() : 0) } : false),
-  async (): Promise<ImPushView> => await bridge.call("imPush.view", undefined),
+  async (): Promise<ImPushView> => {
+    const view = await bridge.call("imPush.view", undefined);
+    imPushLatestSignal.set(view);
+    return view;
+  },
 );
+
+export const imPushView = (): ImPushView | undefined => {
+  if (!hostReady()) return undefined;
+  const fetched = imPushResource();
+  return imPushLatestSignal() ?? fetched;
+};
+
+export function setImPushView(view: ImPushView): void {
+  imPushLatestSignal.set(view);
+}
 
 export function reloadImPushView(): void {
   imPushReloadSignal.update((n) => n + 1);
 }
+
+/** Authoritative active Stage A IM push channel from the Host outbox, or null when no IM push route is enabled. */
+export const activeImPushChannel = (): "feishu" | "dingtalk" | null => {
+  const ch = imPushView()?.activeRoute?.channel;
+  return ch === "feishu" ? "feishu" : ch === "dingtalk_robot" ? "dingtalk" : null;
+};
 
 /** Whether a phone push channel can send now. DingTalk uses enterprise robot only (`dws` self-message push removed). */
 export const phoneChannelConnected = (channel: PhoneChannel) =>

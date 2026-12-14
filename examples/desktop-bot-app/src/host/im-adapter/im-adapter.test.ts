@@ -388,4 +388,52 @@ describe('ImPushOutbox durable R1/R3/R4 delivery semantics', () => {
     await pendingPromise.catch(() => {});
     expect(sendCalls).toBe(1);
   });
+
+  it('deduplicates concurrent deliver() calls before initial persistence and handles prototype-key deliveryIds safely', async () => {
+    const dir = await makeTempDir();
+    const file = path.join(dir, 'im-push-outbox.json');
+    const outbox = new ImPushOutbox({ file, sendTimeoutMs: 5_000, sleep: async () => {} });
+    await outbox.open();
+    cleanups.push(() => outbox.close());
+    await outbox.enablePushRoute('feishu');
+
+    let sendCalls = 0;
+    const port: ChannelPort = {
+      send: async () => {
+        sendCalls += 1;
+        await new Promise(resolve => setTimeout(resolve, 15));
+        return { result: 'accepted', platformMessageId: `om_${sendCalls}` };
+      },
+    };
+    const delayedTarget = async () => {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      return 'ou_owner';
+    };
+
+    const [first, second] = await Promise.all([
+      outbox.deliver({ channel: 'feishu', deliveryId: 'concurrent-1', text: 'Bot · Task: Done', resolveTarget: delayedTarget, port }),
+      outbox.deliver({ channel: 'feishu', deliveryId: 'concurrent-1', text: 'Bot · Task: Done', resolveTarget: delayedTarget, port }),
+    ]);
+    expect(sendCalls).toBe(1);
+    expect(first).toEqual({ deliveryId: 'concurrent-1', state: 'accepted', attempts: 1, platformMessageId: 'om_1' });
+    expect(second).toEqual(first);
+
+    // Prototype keys like `__proto__` stay own keys in null-prototype maps and never pollute Object.prototype.
+    const protoRes = await outbox.deliver({
+      channel: 'feishu',
+      deliveryId: '__proto__',
+      text: 'Bot · Proto: Done',
+      resolveTarget: async () => 'ou_owner',
+      port,
+    });
+    expect(protoRes).toEqual({ deliveryId: '__proto__', state: 'accepted', attempts: 1, platformMessageId: 'om_2' });
+    expect(({} as Record<string, unknown>).deliveryId).toBeUndefined();
+
+    // Reload from disk to confirm `__proto__` round-trips without corrupting prototypes.
+    const reloaded = new ImPushOutbox({ file, sendTimeoutMs: 5_000, sleep: async () => {} });
+    await reloaded.open();
+    cleanups.push(() => reloaded.close());
+    expect(reloaded.deliveries().map(d => d.deliveryId)).toContain('__proto__');
+    expect(({} as Record<string, unknown>).deliveryId).toBeUndefined();
+  });
 });
