@@ -197,10 +197,21 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
       expect((tools?.[0]?.inputSchema as { properties?: { props?: { description?: string } } })?.properties?.props?.description)
         .toContain(`${FIN_UI_LIMITS.COMPARE_METRICS_MIN} to ${FIN_UI_LIMITS.COMPARE_METRICS_MAX}`);
       expect(tools?.[1]?.description).toMatch(/report_root/);
+      expect(tools?.[1]?.description).toContain('binding: { widgetId: "w<n>" }');
+      expect(tools?.[1]?.description).toContain('data_table');
+      expect(tools?.[1]?.description).toContain('price_trend');
+      expect(tools?.[1]?.description).toContain('data_block');
       expect(tools?.[1]?.description).toContain(REPORT_INPUT_SCHEMA.description);
+      expect(tools?.[2]?.description).toContain('binding: { widgetId: "w<n>" }');
+      expect(tools?.[2]?.description).toContain('price_trend');
       expect(WIDGET_CATALOG.argsSchemas.has('data_table')).toBe(true);
       expect(WIDGET_CATALOG.argsSchemas.has('metric_compare')).toBe(false);
     }
+
+    const coreProbe = mcpClient({ ...widgetTestServer(WIDGET_TOOLSET_ID, { finance: false }), args: [...widgetTestServer(WIDGET_TOOLSET_ID, { finance: false }).args, serverUrl] });
+    const coreTools = (await coreProbe.list()).result?.tools;
+    expect(coreTools?.[1]?.description).toContain('kind: "data_table", binding: { widgetId: "w<n>" }');
+    expect(coreTools?.[1]?.description).not.toContain('price_trend');
 
     changed.mockClear();
     expect((await task.call(JSON.stringify(progress(35)))).result).toMatchObject({ structuredContent: { id: 'w1', rev: 1 } });

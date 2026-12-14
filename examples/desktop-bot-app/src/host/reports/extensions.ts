@@ -76,6 +76,8 @@ export interface ReportRerunScope extends ReportScope {
 
 /** The source registry: the one place that decides what a report source is and where its data comes from. */
 export interface ReportSourceRegistry {
+  /** Optional list of active Host-bound source kinds, surfaced in validation errors when a caller passes an unknown kind. */
+  readonly hostBoundKinds?: readonly string[];
   /** The class of a kind, or undefined for a kind this registry does not know. Only `host_bound` kinds may back sources. */
   kindClass(kind: string): ReportSourceKindClass | undefined;
   /** The binding's deduplication key, without resolving its data. */

@@ -26,6 +26,7 @@ export const WIDGET_OWN = new Set(['id', 'component', '@catalogId', 'snapshot', 
  */
 export function dataTableSourceRegistry(store: Pick<HostStore, 'widgetSource'>): ReportSourceRegistry {
   return {
+    hostBoundKinds: [DATA_TABLE_WIDGET_COMPONENT],
     kindClass: kind =>
       kind === DATA_TABLE_WIDGET_COMPONENT
         ? 'host_bound'

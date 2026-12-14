@@ -1,6 +1,6 @@
 import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
 import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
-import { buildWidgetCatalog, CORE_WIDGET_CATALOG, type WidgetDomainAssembly } from '../../widgets/spec.ts';
+import { buildWidgetCatalog, CORE_WIDGET_CATALOG, DATA_TABLE_WIDGET_COMPONENT, type WidgetDomainAssembly } from '../../widgets/spec.ts';
 import type { ToolOutcome } from '../../widgets/types.ts';
 import {
   COMPOSE_REPORT_TOOL, encodeJson, PATCH_REPORT_INPUT_SCHEMA, PATCH_REPORT_TOOL, READ_REPORT_INPUT_SCHEMA, READ_REPORT_TOOL,
@@ -46,6 +46,10 @@ export async function runWidgetMcpServer(
   const catalog = assemblies.length === 0 ? CORE_WIDGET_CATALOG : buildWidgetCatalog(assemblies);
   const extraGuidance = assemblies.map(assembly => assembly.toolGuidance).filter(Boolean).join(' ');
   const renderDescription = extraGuidance === '' ? BASE_RENDER_DESCRIPTION : `${BASE_RENDER_DESCRIPTION} ${extraGuidance}`;
+  const domainKinds = assemblies.flatMap(assembly => assembly.components.map(component => component.name));
+  const reportSourceGuidance = domainKinds.length === 0
+    ? `Each sources[] entry binds a Host-bound widget rendered via ${RENDER_WIDGET_TOOL} in this turn: { sourceId: "s_<name>", kind: "${DATA_TABLE_WIDGET_COMPONENT}", binding: { widgetId: "w<n>" } }, mounted by a table element (declaring sourceId and ordered column keys only, never rows). Model-filled base widgets (table, metric_tiles, key_value, progress, etc.) cannot back sources[].`
+    : `Each sources[] entry binds a Host-bound widget rendered via ${RENDER_WIDGET_TOOL} in this turn using { sourceId: "s_<name>", kind: "<widget component>", binding: { widgetId: "w<n>" } }: mount kind "${DATA_TABLE_WIDGET_COMPONENT}" with a table element (declaring sourceId and ordered column keys only, never rows), or mount kind in [${domainKinds.join(', ')}] with a data_block element. Model-filled base widgets (table, metric_tiles, key_value, progress, etc.) cannot back sources[].`;
 
   return new Promise(resolve => {
     serveMcpOverStdio({
@@ -56,11 +60,11 @@ export async function runWidgetMcpServer(
         inputSchema: catalog.inputSchema,
       }, {
         name: COMPOSE_REPORT_TOOL,
-        description: `Lays out one dynamic_report.v2 report of sections, grids, tabs, tables, data blocks, and cited commentary. Put Host-resolvable sources in sources[] (sourceId matching s_<name>, kind, binding) and mount each source with one table (declaring sourceId and ordered column keys only, never rows) or data_block. For pure narrative reports without data, set sources: [] and omit citations/tables/data_blocks. root is the id of the one report_root element. Put optional visibleWhen { filter, in } on elements controlled by a root filter_bar. ${REPORT_INPUT_SCHEMA.description} Returns the report id and rev.`,
+        description: `Lays out one dynamic_report.v2 report of sections, grids, tabs, tables, data blocks, and cited commentary. ${reportSourceGuidance} For pure narrative reports without data, set sources: [] and omit citations/tables/data_blocks. root is the id of the one report_root element. Put optional visibleWhen { filter, in } on elements controlled by a root filter_bar. ${REPORT_INPUT_SCHEMA.description} Returns the report id and rev.`,
         inputSchema: REPORT_INPUT_SCHEMA,
       }, {
         name: PATCH_REPORT_TOOL,
-        description: `Edits a visible dynamic_report.v2 report by elementId and sourceId (no JSON Pointer paths). Call read_report first for baseRev, elementIds, and sourceIds. Ops run in order: update_element (shallow partial props patch; null clears optional fields; visibleWhen sets/clears visibility; forbids changing sourceId), set_children, add_element (with parentId and optional index), remove_element (cannot remove root), add_source (must use a new sourceId), remove_source. Returns id and rev. On REPORT_REV_CONFLICT, call read_report again before retrying. ${REPORT_INPUT_SCHEMA.description}`,
+        description: `Edits a visible dynamic_report.v2 report by elementId and sourceId (no JSON Pointer paths). Call read_report first for baseRev, elementIds, and sourceIds. Ops run in order: update_element (shallow partial props patch; null clears optional fields; visibleWhen sets/clears visibility; forbids changing sourceId), set_children, add_element (with parentId and optional index), remove_element (cannot remove root), add_source (must use a new sourceId), remove_source. ${reportSourceGuidance} Returns id and rev. On REPORT_REV_CONFLICT, call read_report again before retrying. ${REPORT_INPUT_SCHEMA.description}`,
         inputSchema: PATCH_REPORT_INPUT_SCHEMA,
       }, {
         name: READ_REPORT_TOOL,
