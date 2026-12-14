@@ -9,6 +9,7 @@ import {
   writeSavedTab,
 } from "../platform/lifecycle.ts";
 import { defaultMobileQrScanner, type MobileQrScanner } from "../platform/qr.ts";
+import { ASKS_TAB_ICONS, BOTS_TAB_ICONS, HOST_TAB_ICONS } from "../platform/tab-icons.ts";
 import { AsksScreen } from "../screens/AsksScreen.tsx";
 import { AskDetailScreen } from "../screens/AskDetailScreen.tsx";
 import { BotsScreen } from "../screens/BotsScreen.tsx";
@@ -102,19 +103,16 @@ export function MobileRemoteApp(props: MobileRemoteAppProps = {}) {
     return [
       {
         title: "Asks",
-        icon: "bell",
-        selectedIcon: "bell.fill",
+        ...ASKS_TAB_ICONS,
         ...(pending > 0 ? { badge: String(pending) } : {}),
       },
       {
         title: "Bots",
-        icon: "cpu",
-        selectedIcon: "cpu.fill",
+        ...BOTS_TAB_ICONS,
       },
       {
         title: "Host",
-        icon: "lock.shield",
-        selectedIcon: "lock.shield.fill",
+        ...HOST_TAB_ICONS,
       },
     ];
   };

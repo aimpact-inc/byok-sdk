@@ -47,6 +47,7 @@ export function PairScreen(props: PairScreenProps) {
   return (
     <Scroll
       testID="pair-screen"
+      keyboardShouldPersistTaps="handled"
       class={`flex-1 bg-background ${SAFE_AREA_TOP_CLASS} ${SAFE_AREA_BOTTOM_CLASS}`}
       contentClass="grow justify-center px-5 py-8 gap-6"
     >

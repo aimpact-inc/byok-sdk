@@ -13,7 +13,7 @@ import {
 } from "nsh-design";
 import { Text } from "nsh-design/typography";
 import type { PhoneConversationItem } from "@byok-sdk/example-desktop-bot-app/phone-contract";
-import { SAFE_AREA_BOTTOM_CLASS } from "../platform/safe-area.ts";
+import { bottomBarInsetClass } from "../platform/safe-area.ts";
 import {
   approvalDecisionKey,
   cardDecisionKey,
@@ -344,6 +344,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     <View testID="thread-screen" class="flex-1 bg-background">
       <Scroll
         testID="thread-scroll"
+        keyboardShouldPersistTaps="handled"
         class="flex-1"
         contentClass="px-4 pt-3 pb-4 gap-3"
         refreshing={props.store.refreshing()}
@@ -358,7 +359,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </If>
       </Scroll>
 
-      <View class={`border-t border-border bg-background ${SAFE_AREA_BOTTOM_CLASS}`}>
+      <View class={`border-t border-border bg-background ${bottomBarInsetClass()}`}>
         <View class="flex-row items-center gap-2 px-3 py-2.5">
           <View class="flex-1">
             <Input

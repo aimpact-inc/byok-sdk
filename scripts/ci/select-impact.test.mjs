@@ -1203,7 +1203,7 @@ test('#3088/#3092: mobile remote app and keychain nshm paths select root CI chec
     'examples/mobile-remote-app/tsconfig.json',
     'examples/mobile-remote-app/App.tsx',
     'examples/mobile-remote-app/scripts/verify-keychain.test.mjs',
-    'examples/mobile-remote-app/device/ios-simulator.test.tsx',
+    'examples/mobile-remote-app/device/phone-shell.test.tsx',
     'examples/mobile-remote-app/src/App.test.tsx',
     'examples/mobile-remote-app/src/theme/brand.ts',
     'examples/mobile-remote-app/src/platform/keychain.ts',
