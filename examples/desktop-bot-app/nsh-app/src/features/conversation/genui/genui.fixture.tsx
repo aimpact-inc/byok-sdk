@@ -1,13 +1,15 @@
 import { cleanup, effect, List, mount, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { GenUiSurface } from "nsh-gen-ui";
+import { saveLanguagePreference, savePriceConventionPreference } from "../../../i18n.ts";
 import { dropWidgetDetail, noteWindowWidth, openWidgetDetail, submitAction, widgetDetailInInspector, type DetailItem } from "../../../store.ts";
 import { Button } from "../../../ui/index.ts";
-import { GenUiItem } from "nsh-gen-ui";
 import { ReportDetails, WidgetDetailPane, WidgetDetailSheet } from "./Details.tsx";
 import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
-import { itemAppearance, itemRenderer, registryOf } from "./renderer.tsx";
+import { logSurfaceDiagnostic, openSurfaceLink, readerState, registryOf, renderSurfaceFallback, standardStrings, UpgradeRequired } from "./renderer.tsx";
 import { CHOICE, CONNECTION, FAILED, READY, REVISED, STATEMENT, progress, surfaceOf, tabbed, type WidgetFixture } from "./fixtures.ts";
 import { ReportCard } from "./ReportCard.tsx";
-import { WidgetCard, widgetProjection, widgetSource } from "./WidgetCard.tsx";
+import { contentOf, surfaceMessageOf } from "./surface.ts";
+import { WidgetCard, widgetProjection } from "./WidgetCard.tsx";
 
 registerFinanceUiPlugin();
 
@@ -17,10 +19,12 @@ const BOT = "fixture";
 const selected = signal("");
 /** The rev the list and report revision cases show. */
 const rev = signal<1 | 2 | 3>(1);
+const acceptedChoice = signal<readonly string[]>([]);
 
 function show(name: string): void {
   dropWidgetDetail();
   rev.set(1);
+  acceptedChoice.set([]);
   selected.set(name);
 }
 
@@ -47,22 +51,60 @@ function FailingChart() {
     ...finance,
     components: {
       ...finance.components,
-      StatementChart: {
-        render: () => {
-          throw new Error("chart failed");
-        },
+      StatementChart: () => {
+        throw new Error("chart failed");
       },
     },
   }));
-  const source = widgetSource(() => STATEMENT, async () => {});
+  const projection = widgetProjection(() => STATEMENT);
   return (
-    <GenUiItem
-      renderer={itemRenderer(registry, source)}
+    <GenUiSurface
       botId={BOT}
       itemKey={STATEMENT.key}
-      projection={widgetProjection(() => STATEMENT)}
-      appearance={itemAppearance("failing-chart")}
+      surface={surfaceMessageOf(STATEMENT.surface)}
+      projection={projection()}
+      readerState={readerState}
+      catalogRegistry={registry}
+      profile
+      strings={standardStrings()}
+      renderFallback={renderSurfaceFallback("en")}
+      renderUpgradeRequired={() => <UpgradeRequired testID="failing-chart-upgrade" />}
+      onDiagnostic={logSurfaceDiagnostic}
+      onOpenLink={(event) => openSurfaceLink(event.url)}
     />
+  );
+}
+
+/** Choice card with independent `acceptedActions` update at same `rev` and a `rev 2` transition. */
+function ChoiceProjectionStage() {
+  const choiceComponents = contentOf(CHOICE.surface)!.components;
+  const item = (): WidgetFixture => ({
+    ...CHOICE,
+    key: "w21",
+    rev: rev() === 1 ? 1 : 2,
+    surface: surfaceOf("w21", rev() === 1 ? 1 : 2, choiceComponents, { ui: { choice: "" } }),
+    acceptedActions: acceptedChoice(),
+  });
+  return (
+    <View class="gap-2">
+      <View class="flex-row gap-2">
+        <Button testID="accept-choice" size="sm" variant="ghost" onPress={() => acceptedChoice.set(["report.frequency"])}>
+          accept
+        </Button>
+        <Button
+          testID="choice-rev-2"
+          size="sm"
+          variant="ghost"
+          onPress={() => {
+            acceptedChoice.set([]);
+            rev.set(2);
+          }}
+        >
+          rev 2
+        </Button>
+      </View>
+      <WidgetCard botId={BOT} item={item()} onAct={act(CHOICE)} onExpand={() => {}} />
+    </View>
   );
 }
 
@@ -191,6 +233,20 @@ const CASES: Readonly<Record<string, () => JSX.Element>> = {
       <ReportDetails testID="revision-details" botId={BOT} item={rev() === 1 ? READY.item : REVISED.item} tab="data" onTabChange={() => {}} />
     </View>
   ),
+  "report-surface-rev": () => (
+    <View class="gap-2">
+      <View class="flex-row flex-wrap gap-1">
+        <Button testID="report-surface-next-rev" size="sm" variant="ghost" onPress={() => rev.set(2)}>rev 2</Button>
+        <Button testID="locale-zh-hans" size="sm" variant="ghost" onPress={() => void saveLanguagePreference("zh-Hans")}>zh-Hans</Button>
+        <Button testID="locale-zh-hant" size="sm" variant="ghost" onPress={() => void saveLanguagePreference("zh-Hant")}>zh-Hant</Button>
+        <Button testID="locale-en" size="sm" variant="ghost" onPress={() => void saveLanguagePreference("en")}>en</Button>
+        <Button testID="convention-red-up" size="sm" variant="ghost" onPress={() => void savePriceConventionPreference("red_up")}>red_up</Button>
+        <Button testID="convention-green-up" size="sm" variant="ghost" onPress={() => void savePriceConventionPreference("green_up")}>green_up</Button>
+      </View>
+      <ReportDetails testID="surface-revision-details" botId={BOT} item={rev() === 1 ? READY.item : REVISED.item} tab="report" onTabChange={() => {}} />
+    </View>
+  ),
+  "choice-projection": () => <ChoiceProjectionStage />,
   failed: () => <ReportStage item={FAILED.item} />,
   connection: () => <WidgetStage item={CONNECTION} />,
   statement: () => <WidgetStage item={STATEMENT} />,

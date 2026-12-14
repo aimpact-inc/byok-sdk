@@ -92,6 +92,8 @@ export const PRINT_SCRIPT_HASH = "sha256-xP95DFigFMw2VNxhwGhNsbPCBegBd1jig1xe76y
 export interface PrintOptions {
   readonly locale: RoleLocale;
   readonly convention?: PriceConvention;
+  /** Precomputed visible component IDs from Rust `selectVisibleIds`; defaults to Rust `visibleIds(components, selection)`. */
+  readonly visible?: ReadonlySet<string>;
   /** Optional override drawing a domain chart block as inline SVG; throws when a chart fails to draw. */
   readonly chartSvg?: (component: SelectComponent, content: SurfaceContent, label: string) => string | undefined;
 }
@@ -125,7 +127,7 @@ export function reportHeader(content: SurfaceContent): PrintHeader {
  */
 export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, selection: FilterSelection, options: PrintOptions): string {
   const byId = new Map(content.components.map((component) => [component.id, component]));
-  const visible = visibleIds(content.components, selection, childIds);
+  const visible = options.visible ?? visibleIds(content.components, selection);
   const blocks = new Map(dataBlocks(content, options.locale).map((block) => [block.componentId, block]));
   const node = (id: string): string => {
     const component = byId.get(id);

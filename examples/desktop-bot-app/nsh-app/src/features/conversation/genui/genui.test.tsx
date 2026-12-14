@@ -1,16 +1,18 @@
 import { describe, expect, open, test, type App } from "nsh/test";
-import type { SelectComponent } from "nsh-gen-ui/select";
+import { filterSelection, selectVisibleIds, type SelectComponent } from "nsh-gen-ui/select";
 import { escapeHtml, markdownHtml, PRINT_SCRIPT, PRINT_SCRIPT_HASH, reportCsv, reportHeader, reportPrintHtml } from "./export.ts";
 import { dataBlocks } from "./data.ts";
 import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
-import { READY, REVISED, TEXT, readOf } from "./fixtures.ts";
+import { READY, REPORT_COMPONENTS, REVISED, TEXT, readOf, surfaceOf } from "./fixtures.ts";
+import { readerState } from "./renderer.tsx";
+import { readerReportDocument, reportPdfTarget } from "./reports.ts";
 import { contentOf, type SurfaceContent } from "./surface.ts";
 
 registerFinanceUiPlugin();
 
 type Call = { readonly method: string; readonly params: Readonly<Record<string, unknown>> };
 
-function shell(calls: Call[], report = readOf) {
+function shell(calls: Call[], report: (itemKey: string) => unknown = readOf) {
   return {
     "byok-nsh-adapter": {
       "ByokShell.call": (method: string, params: Readonly<Record<string, unknown>>) => {
@@ -26,7 +28,7 @@ function shell(calls: Call[], report = readOf) {
   };
 }
 
-async function launch(options: { width?: number; calls?: Call[]; report?: typeof readOf; locale?: string; clock?: {} } = {}): Promise<App> {
+async function launch(options: { width?: number; calls?: Call[]; report?: (itemKey: string) => unknown; locale?: string; clock?: {} } = {}): Promise<App> {
   return open("./genui.fixture.tsx", {
     platform: "macos",
     width: options.width ?? 1200,
@@ -145,6 +147,97 @@ describe("Print (ADR-056 D18)", () => {
     expect(String(printed.params.html)).toContain("<strong>Report filters</strong> Period: Interim");
     expect(String(printed.params.html)).toContain(TEXT.interim);
   });
+
+  test("auto-save PDF uses default filters via Rust visibleWhen even while ReaderStateStore holds an active reader filter", () => {
+    const botId = "pdf-parity-bot";
+    const itemKey = READY.item.key;
+    readerState.set(botId, itemKey, "T1", "interim");
+    expect(filterSelection(readerState, botId, itemKey, content.components)).toEqual({ period: "interim" });
+    expect(filterSelection(null, "", "", content.components)).toEqual({ period: "fy" });
+    const readerVisible = selectVisibleIds(readerState, botId, itemKey, content.components);
+    const defaultVisible = selectVisibleIds(null, "", "", content.components);
+    expect(readerVisible).toContain("interim_note");
+    expect(readerVisible).not.toContain("statement");
+    expect(defaultVisible).toContain("statement");
+    expect(defaultVisible).not.toContain("interim_note");
+
+    const manual = readerReportDocument(botId, itemKey, content);
+    expect(manual.html).toContain("<strong>Report filters</strong> Period: Interim");
+    expect(manual.html).toContain(TEXT.interim);
+
+    const autoPdf = reportPdfTarget(itemKey, READY.read);
+    expect(autoPdf.kind).toBe("report_pdf");
+    if (autoPdf.kind !== "report_pdf") throw new Error("expected report_pdf target");
+    expect(autoPdf.html).toContain("<strong>Report filters</strong> Period: Full year");
+    expect(autoPdf.html).not.toContain(TEXT.interim);
+  });
+
+  test("late rev-1 response arriving after rev-2 mounted is discarded and never overwrites rev-2", async () => {
+    let resolveRev1!: (value: typeof READY.read) => void;
+    let calls = 0;
+    const rev2Text = "Rev 2 verified summary.";
+    const rev2Surface = surfaceOf(
+      "r1",
+      2,
+      REPORT_COMPONENTS.map((component) => (component.id === "reading" ? { ...component, text: rev2Text } : component)),
+      { bindings: content.dataModel.bindings, status: content.dataModel.status },
+    );
+    const rev2Read = { ...REVISED.read, rev: 2, surface: rev2Surface };
+    let app!: App;
+    app = await launch({
+      report: () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise<typeof READY.read>((resolve) => {
+            resolveRev1 = resolve;
+            // `press` waits until pending bridge calls settle; advance to rev 2 while rev 1 is still in flight.
+            setTimeout(() => void app.press("id:report-surface-next-rev"), 20);
+          });
+        }
+        // Rev 2 finishes first; settle the older rev-1 promise late so it would overwrite if not discarded.
+        setTimeout(() => resolveRev1(READY.read), 20);
+        return rev2Read;
+      },
+    });
+    await app.press("id:show-report-surface-rev");
+    await app.waitUntil(() => app.texts().some((line) => line.includes(rev2Text)));
+    expect(calls).toBe(2);
+    expect(app.texts().some((line) => line.includes(rev2Text))).toBe(true);
+    expect(app.texts().some((line) => line.includes(TEXT.reading))).toBe(false);
+  });
+
+  test("switching locale across all three languages and priceConvention preserves the reader's active report filter", async () => {
+    const app = await launch();
+    await app.press("id:show-report-surface-rev");
+    await app.waitFor("id:a2ui-r1-T1-option-interim");
+    await app.press("id:a2ui-r1-T1-option-interim");
+    await app.waitFor("id:a2ui-r1-interim_note");
+    expect(app.shows("id:a2ui-r1-statement")).toBe(false);
+
+    await app.press("id:locale-zh-hans");
+    await app.waitFor("text:AI 解读");
+    expect(app.shows("id:a2ui-r1-interim_note")).toBe(true);
+    expect(app.shows("id:a2ui-r1-statement")).toBe(false);
+    expect(app.accessibility("id:a2ui-r1-T1-option-interim")?.selected).toBe(true);
+
+    await app.press("id:convention-red-up");
+    await app.waitFor("id:a2ui-r1-interim_note");
+    expect(app.shows("id:a2ui-r1-statement")).toBe(false);
+    expect(app.accessibility("id:a2ui-r1-T1-option-interim")?.selected).toBe(true);
+
+    await app.press("id:locale-zh-hant");
+    await app.waitFor("text:AI 解讀");
+    expect(app.shows("id:a2ui-r1-interim_note")).toBe(true);
+    expect(app.shows("id:a2ui-r1-statement")).toBe(false);
+    expect(app.accessibility("id:a2ui-r1-T1-option-interim")?.selected).toBe(true);
+
+    await app.press("id:convention-green-up");
+    await app.press("id:locale-en");
+    await app.waitFor("text:AI interpretation");
+    expect(app.shows("id:a2ui-r1-interim_note")).toBe(true);
+    expect(app.shows("id:a2ui-r1-statement")).toBe(false);
+    expect(app.accessibility("id:a2ui-r1-T1-option-interim")?.selected).toBe(true);
+  });
 });
 
 describe("model text and links (ADR-053 D8)", () => {
@@ -261,6 +354,28 @@ describe("a choice in a recycled List row", () => {
     await app.scroll("id:choice-list", -4000);
     await app.waitFor(MONTHLY);
     expect(app.accessibility(MONTHLY)?.selected).toBe(true);
+  });
+
+  test("acceptedActions locks Form submit at the same rev without remounting, and rev 2 resets /ui draft", async () => {
+    const MONTHLY = "id:a2ui-w21-c1-option-monthly";
+    const SUBMIT = "id:a2ui-w21-c2-submit";
+    const app = await launch();
+    await app.press("id:show-choice-projection");
+    await app.waitFor(MONTHLY);
+    await app.press(MONTHLY);
+    expect(app.accessibility(MONTHLY)?.selected).toBe(true);
+    expect(app.enabled(SUBMIT)).toBe(true);
+
+    // Updating acceptedActions at the same rev locks Submit and keeps the selection intact.
+    await app.press("id:accept-choice");
+    await app.waitUntil(() => !app.enabled(SUBMIT));
+    expect(app.accessibility(MONTHLY)?.selected).toBe(true);
+    expect(app.shows("id:widget-w21-notice >> text:✓ Submitted")).toBe(true);
+
+    // Advancing to rev 2 resets the /ui draft and re-enables Submit.
+    await app.press("id:choice-rev-2");
+    await app.waitUntil(() => app.enabled(SUBMIT));
+    expect(app.accessibility(MONTHLY)?.selected).toBe(false);
   });
 });
 

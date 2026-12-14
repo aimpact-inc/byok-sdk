@@ -10,16 +10,10 @@
     {
       "name": "fin-ui",
       "version": "0.5.0",
-      "source": "git+https://github.com/aimpact-inc/fin-ui?tag=v0.5.0",
-      "commit": "ee65e7d57357abca23ff40b97e533ba42b64946d",
-      "dir": "github.com/aimpact-inc/fin-ui/0.5.0",
-      "module": "fin-ui",
-      "exports": {
-        "fin-ui/catalog": "catalog/nsh/catalog.tsx"
-      },
-      "dependencies": [
-        "nsh-gen-ui"
-      ]
+      "source": "crates.io",
+      "checksum": "sha256-0e12cf0e20f99dfb3ccb94a77225dea05586c8d5eb05d4266075b57ccbc93e09",
+      "dir": "fin-ui/0.5.0",
+      "module": "fin-ui"
     },
     {
       "name": "nsh-design",
@@ -46,14 +40,15 @@
     },
     {
       "name": "nsh-gen-ui",
-      "version": "0.2.0",
-      "source": "git+https://github.com/aimpact-inc/gen-ui?tag=v0.2.0",
-      "commit": "c576dcf06670fab00f0d4faf46110e43147e3ff0b67c811fa40d23d4b89d565e",
-      "dir": "github.com/aimpact-inc/gen-ui/0.2.0",
+      "version": "0.4.0",
+      "source": "git+https://github.com/aimpact-inc/gen-ui?tag=v0.4.0",
+      "commit": "518db4f7dcf78338f1737adac879738d0c854862578381bc8f9387ecae49258a",
+      "dir": "github.com/aimpact-inc/gen-ui/0.4.0",
+      "module": "nsh-gen-ui/native",
       "exports": {
-        "nsh-gen-ui": "./src/index.ts",
-        "nsh-gen-ui/select": "./src/core/select/index.ts",
-        "nsh-gen-ui/standard": "./catalogs/standard/nsh/index.ts",
+        "nsh-gen-ui": "./packages/nsh/src/index.ts",
+        "nsh-gen-ui/select": "./packages/nsh/src/select.ts",
+        "nsh-gen-ui/standard": "./packages/nsh/src/standard.tsx",
         "nsh-gen-ui/testkit": "./testkit/catalog-checks.ts",
         "nsh-gen-ui/testkit/render": "./testkit/render-checks.ts",
         "nsh-gen-ui/testkit/standard": "./testkit/standard.ts"

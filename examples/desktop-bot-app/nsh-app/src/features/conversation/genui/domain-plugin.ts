@@ -1,4 +1,5 @@
-import type { CatalogImplementation } from "nsh-gen-ui";
+import type { JSX } from "nsh";
+import type { ComponentFallbackProps, TsxLeafCatalogImplementation } from "nsh-gen-ui";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
 import type { PriceConvention } from "../../../components/price.ts";
@@ -20,12 +21,14 @@ export interface GenUiDomainChartRenderOptions {
  */
 export interface GenUiDomainUiPlugin {
   readonly catalogId: string;
-  /** Builds the `nsh-gen-ui` catalog implementation for `locale` and optional `convention`. */
+  /** Builds the `nsh-gen-ui` TSX leaf catalog implementation for `locale` and optional `convention`. */
   createCatalog(options: {
     readonly locale: RoleLocale;
     readonly convention?: PriceConvention;
-    readonly wrap?: (catalog: CatalogImplementation) => CatalogImplementation;
-  }): CatalogImplementation;
+    readonly wrap?: (catalog: TsxLeafCatalogImplementation) => TsxLeafCatalogImplementation;
+  }): TsxLeafCatalogImplementation;
+  /** Optional component-level fallback view rendered inside `<GenUiSurface renderFallback={...} />`. */
+  renderFallback?(payload: ComponentFallbackProps, locale: RoleLocale): JSX.Element | undefined;
   /** True when `component` belongs to this plugin's catalog and is recognized. */
   matches(component: SelectComponent): boolean;
   /** True when a widget drawing this component exposes a Chart tab in `WidgetDetails`. */
@@ -84,6 +87,14 @@ export function genUiDomainPlugins(): readonly GenUiDomainUiPlugin[] {
 export function findGenUiDomainPlugin(component: SelectComponent): GenUiDomainUiPlugin | undefined {
   for (const plugin of plugins) {
     if (plugin.matches(component)) return plugin;
+  }
+  return undefined;
+}
+
+/** Returns the registered domain UI plugin matching `catalogId`, if any. */
+export function findGenUiDomainPluginByCatalogId(catalogId: string): GenUiDomainUiPlugin | undefined {
+  for (const plugin of plugins) {
+    if (plugin.catalogId === catalogId) return plugin;
   }
   return undefined;
 }

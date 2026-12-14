@@ -16,13 +16,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, relative, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { SyntaxKind as K } from 'typescript/unstable/ast';
 import { API as TsApi } from 'typescript/unstable/sync';
-import { nshTsxPackageInventory, readCargoMetadata, rustLicenseInventory } from './package/license-gate.mjs';
+import { defaultNshmsRoot, nshTsxPackageInventory, readCargoMetadata, rustLicenseInventory } from './package/license-gate.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const SCRIPT_DIR = dirname(SCRIPT_PATH);
@@ -41,6 +41,7 @@ const DEFAULT_BUILT_CAPABILITIES = resolve(NSH_APP_DIR, '.nsh/out/capabilities.j
 const DEFAULT_EXPECTED_CAPABILITIES = resolve(NSH_APP_DIR, 'capabilities.expected.json');
 const DEFAULT_BUILT_BUNDLE = resolve(NSH_APP_DIR, '.nsh/out/bundle.js');
 const DEFAULT_APP_CONFIG = resolve(NSH_APP_DIR, 'nsh.json');
+const DEFAULT_APP_LOCK = resolve(NSH_APP_DIR, 'nsh.lock');
 /** The app-owned Rust code linked into the release runner: the NSH adapter crate and the `byok-shell` it wraps. */
 const DEFAULT_APP_RUST_SOURCES = [
   resolve(NSH_APP_DIR, 'ext/byok-nsh-adapter/src'),
@@ -206,16 +207,73 @@ function assertPinnedNshPackageSource(pkg, pin) {
   }
 }
 
-export function verifyCargoMetadataNshProvenance(metadata, pin) {
+function normalizeManifestPath(filePath) {
+  try {
+    return realpathSync(filePath);
+  } catch {
+    return resolve(filePath);
+  }
+}
+
+function normalizedRepoUrl(url) {
+  return typeof url === 'string' ? url.trim().replace(/\/+$/, '').replace(/\.git$/, '') : '';
+}
+
+function loadLockedThirdPartyNshms(lockPath) {
+  if (!lockPath || !existsSync(lockPath)) return new Map();
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  const packages = Array.isArray(lock?.packages) ? lock.packages : [];
+  const locked = new Map();
+  for (const pkg of packages) {
+    if (
+      typeof pkg?.name === 'string'
+      && pkg.name.startsWith('nsh-')
+      && typeof pkg.module === 'string'
+      && pkg.module.length > 0
+      && typeof pkg.version === 'string'
+      && pkg.version.length > 0
+      && typeof pkg.dir === 'string'
+      && pkg.dir.length > 0
+      && !pkg.path
+    ) {
+      locked.set(pkg.name, { version: pkg.version, dir: pkg.dir });
+    }
+  }
+  return locked;
+}
+
+function isLockedThirdPartyNshm(pkg, pin, lockedNshms, nshmsRoot) {
+  const locked = lockedNshms.get(pkg.name);
+  if (!locked || pkg.version !== locked.version) return false;
+  const repo = normalizedRepoUrl(pkg.repository);
+  if (!repo || repo === normalizedRepoUrl(pin.sourceRepo)) return false;
+  if (typeof pkg.manifest_path !== 'string' || !pkg.manifest_path) return false;
+  const root = normalizeManifestPath(nshmsRoot);
+  const manifest = normalizeManifestPath(pkg.manifest_path);
+  const expected = normalizeManifestPath(join(root, locked.dir, 'Cargo.toml'));
+  const rel = relative(root, manifest);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return false;
+  return manifest === expected;
+}
+
+export function verifyCargoMetadataNshProvenance(
+  metadata,
+  pin,
+  { lockPath = DEFAULT_APP_LOCK, nshmsRoot = defaultNshmsRoot() } = {},
+) {
   if (!metadata || !Array.isArray(metadata.packages)) {
     throw new Error('cargo metadata output missing packages array');
   }
+  const lockedThirdPartyNshms = loadLockedThirdPartyNshms(lockPath);
   const isGeneratedRunnerCrate = pkg =>
     pkg.name.startsWith('nsh-app-')
     && typeof pkg.manifest_path === 'string'
     && isGeneratedRunnerManifest(pkg.manifest_path);
   const nshPackages = metadata.packages.filter(
-    pkg => (pkg.name === 'nsh' || pkg.name.startsWith('nsh-')) && !isGeneratedRunnerCrate(pkg),
+    pkg =>
+      (pkg.name === 'nsh' || pkg.name.startsWith('nsh-'))
+      && !isGeneratedRunnerCrate(pkg)
+      && !isLockedThirdPartyNshm(pkg, pin, lockedThirdPartyNshms, nshmsRoot),
   );
   if (nshPackages.length === 0) {
     throw new Error('cargo metadata contains no nsh or nsh-* packages');
@@ -435,7 +493,7 @@ export function verifyManifestNshProvenance(
   { cargoBin = 'cargo', env = rustToolEnv(), locked = false } = {},
 ) {
   const metadata = readCargoMetadata(manifestPath, { cargoBin, env, locked });
-  return verifyCargoMetadataNshProvenance(metadata, pin);
+  return verifyCargoMetadataNshProvenance(metadata, pin, { nshmsRoot: defaultNshmsRoot(env) });
 }
 
 const CARGO_COMPILE_SUBCOMMANDS = new Set(['build', 'check', 'test', 'run', 'rustc']);

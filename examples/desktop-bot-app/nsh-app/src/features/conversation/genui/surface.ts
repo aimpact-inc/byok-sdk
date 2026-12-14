@@ -1,4 +1,4 @@
-import type { AcceptedAction, BlockStatus } from "nsh-gen-ui";
+import type { AcceptedAction, BlockStatus, CreateSurfaceMessage, UpgradeRequiredInfo } from "nsh-gen-ui";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import type { RendererReadEnvelope } from "@aimpact-inc/gen-ui-host";
 import type { ReportViewItem, WidgetViewItem } from "../../../../../src/host/genui/wire.ts";
@@ -22,6 +22,19 @@ export interface SurfaceContent {
 
 export const contentOf = (envelope: RendererReadEnvelope | null): SurfaceContent | null =>
   envelope?.kind === "surface" ? (envelope.createSurface.createSurface as unknown as SurfaceContent) : null;
+
+/** The committed A2UI v1.0 `createSurface` message passed into `<GenUiSurface surface={...} />`, or null when unavailable/upgrade-required. */
+export const surfaceMessageOf = (envelope: RendererReadEnvelope | null): CreateSurfaceMessage | null =>
+  envelope?.kind === "surface" ? (envelope.createSurface as unknown as CreateSurfaceMessage) : null;
+
+/** Item-level upgrade notice info passed into `<GenUiSurface upgradeRequired={...} />` when the Host returns `upgrade_required`. */
+export const upgradeRequiredOf = (envelope: RendererReadEnvelope | null): UpgradeRequiredInfo | null =>
+  envelope?.kind === "upgrade_required"
+    ? {
+        reason: envelope.reason,
+        ...(envelope.missingCatalogIds[0] === undefined ? {} : { missingCatalogId: envelope.missingCatalogIds[0] }),
+      }
+    : null;
 
 const ids = (value: unknown): string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
 

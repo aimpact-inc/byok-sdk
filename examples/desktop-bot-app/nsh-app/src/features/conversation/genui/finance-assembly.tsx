@@ -1,17 +1,39 @@
 import { CATALOG_COMPONENTS, FINANCE_CATALOG_ID, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
 import { FINANCE_CATALOG } from "@aimpact-inc/fin-ui-spec/catalog";
-import { ErrorBoundary, Text, View } from "nsh";
+import { Text, View, type JSX } from "nsh";
 import {
+  ChangeListCard,
+  EventTimelineCard,
+  FinancialTrendChart,
+  KpiStrip,
+  MetricCompareCard,
+  MetricTableCard,
+  PeerComparisonChart,
+  PriceChart,
+  PriceTrendChart,
+  RelativeTrendChart,
+  ShareholdingCard,
+  StatementChart,
+  ValuationSensitivityCard,
   financeLabels,
   financeTables,
   renderChartSvg,
   type ChartPaletteInput,
   type FinanceItem,
+  type Locale,
+  type PeerComparisonSnapshot,
   type PriceConvention,
+  type PriceIndicator,
+  type PriceOverlay,
 } from "fin-ui";
-import { financeCatalog } from "fin-ui/catalog";
-import type { CatalogImplementation } from "nsh-gen-ui";
-import { valueAt } from "nsh-gen-ui/standard";
+import type {
+  CatalogDefinition,
+  ComponentFallbackProps,
+  TsxLeafCatalogImplementation,
+  TsxLeafComponentContext,
+  TsxLeafRenderer,
+} from "nsh-gen-ui";
+import { DataAsOf, MODEL_TEXT, MUTED_TEXT, valueAt, type StandardStringsInput } from "nsh-gen-ui/standard";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import brand from "../../../../../brand.config.ts";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
@@ -28,8 +50,8 @@ import { standardStrings } from "./renderer.tsx";
 import { boundSnapshot, type SurfaceContent } from "./surface.ts";
 
 /**
- * Single optional NSH UI finance assembly (#3216): the ONLY module under `nsh-app/src/features/conversation/genui/`
- * that imports `fin-ui`, `fin-ui/catalog`, or `@aimpact-inc/fin-ui-spec`.
+ * Single optional NSH UI finance assembly (#3216, ADR-0089 D4): the ONLY module under
+ * `nsh-app/src/features/conversation/genui/` that imports `fin-ui` or `@aimpact-inc/fin-ui-spec`.
  *
  * A no-finance build never imports this file and therefore loads zero `fin-ui` / `@aimpact-inc/fin-ui-spec` modules.
  */
@@ -82,35 +104,128 @@ function financeBlockTables(
   );
 }
 
-/**
- * fin-ui's components, each under an ErrorBoundary: a chart that fails to draw shows its Data tables in its place
- * (ADR-053 D7.8 `failed`).
- */
-function withDataFallback(catalog: CatalogImplementation, locale: RoleLocale): CatalogImplementation {
-  const components: CatalogImplementation["components"] = Object.fromEntries(
-    Object.entries(catalog.components).map(([name, implementation]) => [
-      name,
-      {
-        ...implementation,
-        render: (ctx) => {
-          const Drawn = () => implementation.render(ctx);
-          return (
-            <ErrorBoundary
-              fallback={() => (
-                <View testID={`${ctx.testID}-fallback`} class="gap-1">
-                  <Text class="text-xs text-muted-foreground">{`✕ ${t("report.block.notDrawn")}`}</Text>
-                  <DataView tables={() => financeBlockTables(name as CatalogComponent, ctx.props(), locale)} />
-                </View>
-              )}
-            >
-              <Drawn />
-            </ErrorBoundary>
-          );
-        },
-      },
-    ]),
+interface FinanceLeafOptions {
+  readonly strings: StandardStringsInput;
+  readonly locale: Locale;
+  readonly convention?: PriceConvention;
+  readonly allowedOrigins?: readonly string[];
+}
+
+type Snapshot = Record<string, any>;
+type Subject = { readonly code: string; readonly name: string };
+
+const snapshotOf = (ctx: TsxLeafComponentContext): Snapshot | undefined => {
+  const value = ctx.props.snapshot;
+  return typeof value === "object" && value !== null ? (value as Snapshot) : undefined;
+};
+
+const propString = (ctx: TsxLeafComponentContext, prop: string): string | undefined => {
+  const value = ctx.props[prop];
+  return typeof value === "string" ? value : undefined;
+};
+
+const cardDisplayProps = (ctx: TsxLeafComponentContext) => {
+  const props = ctx.props;
+  return {
+    ...(typeof props.title === "string" ? { title: props.title } : {}),
+    ...(typeof props.size === "string" ? { size: props.size as "sm" | "md" | "lg" } : {}),
+    ...(typeof props.layout === "string" ? { layout: props.layout as "compact" | "full" } : {}),
+  };
+};
+
+function subjectOf(name: CatalogComponent, snapshot: Snapshot): Subject | undefined {
+  if (name === "PeerComparison") {
+    const peers = snapshot as PeerComparisonSnapshot;
+    return peers.companies.find((company) => company.code === peers.subject);
+  }
+  return snapshot.subject as Subject | undefined;
+}
+
+type LeafBody = (ctx: TsxLeafComponentContext, snapshot: Snapshot, options: FinanceLeafOptions) => JSX.Element;
+
+const FINANCE_BODIES: Readonly<Record<CatalogComponent, LeafBody>> = {
+  MetricCompare: (ctx, s, o) => (
+    <MetricCompareCard
+      snapshot={s as any}
+      props={{ ...cardDisplayProps(ctx), metrics: (ctx.props.metrics ?? []) as string[] }}
+      locale={o.locale}
+      convention={o.convention ?? null}
+    />
+  ),
+  StatementChart: (_ctx, s, o) => <StatementChart snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />,
+  PriceChart: (_ctx, s, o) => <PriceChart snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />,
+  PriceTrend: (ctx, s, o) => (
+    <PriceTrendChart
+      snapshot={s as any}
+      overlay={(propString(ctx, "overlay") as PriceOverlay | undefined) ?? null}
+      indicator={(propString(ctx, "indicator") as PriceIndicator | undefined) ?? null}
+      locale={o.locale}
+      convention={o.convention ?? null}
+    />
+  ),
+  RelativeTrend: (_ctx, s, o) => <RelativeTrendChart snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />,
+  FinancialTrend: (_ctx, s, o) => <FinancialTrendChart snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />,
+  Shareholding: (_ctx, s, o) => <ShareholdingCard snapshot={s as any} locale={o.locale} />,
+  PeerComparison: (_ctx, s, o) => <PeerComparisonChart snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />,
+  MetricTable: (ctx, s, o) => <MetricTableCard snapshot={s as any} props={cardDisplayProps(ctx)} locale={o.locale} />,
+  EventTimeline: (_ctx, s, o) => (
+    <EventTimelineCard snapshot={s as any} locale={o.locale} allowedOrigins={[...(o.allowedOrigins ?? [])]} />
+  ),
+  ChangeList: (_ctx, s, o) => <ChangeListCard snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />,
+  KpiStrip: (_ctx, s, o) => <KpiStrip snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />,
+  ValuationSensitivity: (_ctx, s, o) => (
+    <ValuationSensitivityCard snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />
+  ),
+};
+
+function FinanceLeafBlock(props: { name: CatalogComponent; ctx: TsxLeafComponentContext; options: FinanceLeafOptions }): JSX.Element {
+  const { ctx, name, options } = props;
+  const snapshot = snapshotOf(ctx);
+  const title = propString(ctx, "title");
+  const subject = snapshot === undefined ? undefined : subjectOf(name, snapshot);
+  const asOf = FINANCE_CATALOG.components[name]!.metadata.extensions.com_aimpact_genui.asOf;
+  return (
+    <View testID={ctx.testID} class="gap-2 rounded-xl border border-border bg-card p-4">
+      <If when={title !== undefined}>
+        <Text testID={`${ctx.testID}-title`} class={`text-sm font-semibold ${MODEL_TEXT}`}>
+          {title ?? ""}
+        </Text>
+      </If>
+      <If when={subject !== undefined}>
+        <Text testID={`${ctx.testID}-subject`} class={`text-xs ${MUTED_TEXT}`}>
+          {`${subject?.name ?? ""} · ${subject?.code ?? ""}`}
+        </Text>
+      </If>
+      <If when={snapshot !== undefined}>{FINANCE_BODIES[name](ctx, snapshot ?? {}, options)}</If>
+      <DataAsOf testID={`${ctx.testID}-as-of`} snapshot={snapshot} asOf={asOf} strings={options.strings} />
+    </View>
   );
-  return { ...catalog, components };
+}
+
+/**
+ * Thin 13-component TSX leaf adapter over standalone `fin-ui` for `gen-ui-nsh`'s `HybridCatalogRegistry` (ADR-0089 D4).
+ *
+ * TODO(aimpact-inc/fin-ui#89): Remove this TSX leaf wrapper once `fin-ui` publishes native Rust `finance_catalog`
+ * registration for `gen-ui-nsh`.
+ */
+function financeLeafCatalog(options: FinanceLeafOptions): TsxLeafCatalogImplementation {
+  const components: Record<string, TsxLeafRenderer> = {};
+  for (const name of Object.keys(FINANCE_CATALOG.components) as CatalogComponent[]) {
+    components[name] = (ctx) => <FinanceLeafBlock name={name} ctx={ctx} options={options} />;
+  }
+  return { definition: FINANCE_CATALOG as unknown as CatalogDefinition, components };
+}
+
+/** Component-level `<DataView>` fallback for a `fin-ui` chart that fails during rendering (ADR-053 D7.8, ADR-0089 D4). */
+function financeFallback(payload: ComponentFallbackProps, locale: RoleLocale): JSX.Element | undefined {
+  if (!Object.hasOwn(CATALOG_COMPONENTS, payload.componentType)) return undefined;
+  const name = payload.componentType as CatalogComponent;
+  return (
+    <View testID={`${payload.testId}-fallback`} class="gap-1">
+      <Text class="text-xs text-muted-foreground">{`✕ ${t("report.block.notDrawn")}`}</Text>
+      <DataView tables={() => financeBlockTables(name, payload.props, locale)} />
+    </View>
+  );
 }
 
 /** The paper's light tokens as literal colors: fin-ui writes them into SVG attributes, which cannot read `var(--…)`. */
@@ -127,14 +242,15 @@ export const FINANCE_UI_PLUGIN: GenUiDomainUiPlugin = {
   catalogId: FINANCE_CATALOG_ID,
   hasChartTab: true,
   createCatalog({ locale, convention, wrap }) {
-    const base = financeCatalog({
+    const base = financeLeafCatalog({
       strings: standardStrings(),
       locale,
       ...(convention === undefined ? {} : { convention: convention as PriceConvention }),
       allowedOrigins: brand.externalOrigins,
     });
-    return withDataFallback(wrap ? wrap(base) : base, locale);
+    return wrap ? wrap(base) : base;
   },
+  renderFallback: (payload, locale) => financeFallback(payload, locale),
   matches: (component) => financeName(component) !== null,
   bodyHeight: (component) => FINANCE_HEIGHTS[component.component],
   componentLabel(component, locale) {

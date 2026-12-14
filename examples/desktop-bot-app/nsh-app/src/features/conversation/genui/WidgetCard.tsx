@@ -1,5 +1,5 @@
-import { cleanup, computed, Scroll, Text, untracked, View, type ViewRef } from "nsh";
-import { GenUiItem, type ItemProjection, type RendererSource } from "nsh-gen-ui";
+import { cleanup, computed, Scroll, Text, View, type ViewRef } from "nsh";
+import { GenUiSurface, type ItemProjection, type SurfaceActionEvent } from "nsh-gen-ui";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import { appLocale, priceConventionOverride, t } from "../../../i18n.ts";
 import { errorText } from "../../../statusCopy.ts";
@@ -7,8 +7,26 @@ import { itemActionDraft } from "../../../store.ts";
 import { Button, Card, Separator, cn } from "../../../ui/index.ts";
 import { isDataTableComponent } from "./data-catalog.tsx";
 import { findGenUiDomainPlugin } from "./domain-plugin.ts";
-import { catalogRegistry, itemAppearance, itemRenderer } from "./renderer.tsx";
-import { acceptedActionsOf, childIds, contentOf, panelTabs, type PanelTab, type SurfaceContent, type WidgetShape } from "./surface.ts";
+import {
+  catalogRegistry,
+  logSurfaceDiagnostic,
+  openSurfaceLink,
+  readerState,
+  renderSurfaceFallback,
+  standardStrings,
+  UpgradeRequired,
+} from "./renderer.tsx";
+import {
+  acceptedActionsOf,
+  childIds,
+  contentOf,
+  panelTabs,
+  surfaceMessageOf,
+  upgradeRequiredOf,
+  type PanelTab,
+  type SurfaceContent,
+  type WidgetShape,
+} from "./surface.ts";
 
 /**
  * Gives the focus back to an opener (Expand, Open report) while its card is mounted; afterwards it does nothing. The
@@ -78,38 +96,41 @@ export function widgetKind(item: WidgetShape): string {
   return findGenUiDomainPlugin(body)?.componentLabel(body, appLocale()) ?? t("widget.component.unknown");
 }
 
-/** gen-ui's read of a widget: the surface the transcript view carries, at the rev it is read. */
-export function widgetSource(item: () => WidgetShape, act: RendererSource["act"]): RendererSource {
-  return {
-    read: async () => {
-      const surface = untracked(item).surface;
-      if (surface === null) throw new Error("A widget without a surface is not mounted");
-      return surface;
-    },
-    act,
-    // A widget's blocks have no Host retry; the refusal stays a renderer diagnostic.
-    retryBlock: async () => {
-      throw new Error("A widget block has no retry");
-    },
-  };
-}
-
 /** The projection gen-ui follows: the rev, and the accepted actions named by the components that send them. */
 export const widgetProjection = (item: () => WidgetShape) =>
   computed<ItemProjection>(() => ({ rev: item().rev, acceptedActions: acceptedActionsOf(contentOf(item().surface), item().acceptedActions) }));
 
-/** A widget mounted through gen-ui in its own renderer, rebuilt when the language or the price convention changes. */
-export function WidgetSurface(props: { botId: string; item: () => WidgetShape; source: RendererSource; testID: string }) {
+/**
+ * A widget mounted through Rust `<GenUiSurface>` (pure data-in / events-out), rebuilt when the language or the price
+ * convention changes while external `readerState` survives across remounts and `List` recycling.
+ */
+export function WidgetSurface(props: {
+  botId: string;
+  item: () => WidgetShape;
+  onAction?: (event: SurfaceActionEvent) => void;
+  testID: string;
+}) {
   const projection = widgetProjection(props.item);
+  const surface = () => surfaceMessageOf(props.item().surface);
+  const upgradeRequired = () => upgradeRequiredOf(props.item().surface);
   return (
     <Each of={[{ locale: appLocale(), convention: priceConventionOverride() }]} key={(each) => `${each.locale}:${each.convention ?? ""}`}>
       {(each) => (
-        <GenUiItem
-          renderer={itemRenderer(catalogRegistry(each().locale, each().convention), props.source)}
+        <GenUiSurface
           botId={props.botId}
           itemKey={props.item().key}
-          projection={projection}
-          appearance={itemAppearance(props.testID)}
+          surface={surface()}
+          upgradeRequired={upgradeRequired()}
+          projection={projection()}
+          readerState={readerState}
+          catalogRegistry={catalogRegistry(each().locale, each().convention)}
+          profile
+          strings={standardStrings()}
+          renderFallback={renderSurfaceFallback(each().locale)}
+          renderUpgradeRequired={() => <UpgradeRequired testID={`${props.testID}-upgrade`} />}
+          onAction={props.onAction}
+          onDiagnostic={logSurfaceDiagnostic}
+          onOpenLink={(event) => openSurfaceLink(event.url)}
         />
       )}
     </Each>
@@ -135,7 +156,6 @@ export function WidgetCard(props: WidgetCardProps) {
     opener = undefined;
   });
   const restoreFocus: RestoreFocus = () => opener?.focus();
-  const source = widgetSource(() => props.item, async (action) => props.onAct(action.name, action.context));
   // An acceptance at this rev wins over a failure a lost reply left behind.
   const notice = () => {
     if ((props.item.acceptedActions ?? []).length > 0) return { text: `✓ ${t("widget.notice.submitted")}`, failed: false };
@@ -150,7 +170,12 @@ export function WidgetCard(props: WidgetCardProps) {
           when={props.item.surface !== null}
           else={<Text testID={`widget-${key()}-unavailable`} class="text-xs text-muted-foreground">{t("widget.unavailable")}</Text>}
         >
-          <WidgetSurface botId={props.botId} item={() => props.item} source={source} testID={`widget-${key()}`} />
+          <WidgetSurface
+            botId={props.botId}
+            item={() => props.item}
+            onAction={(event) => props.onAct(event.name, event.context)}
+            testID={`widget-${key()}`}
+          />
         </If>
       </Scroll>
       <View testID={`widget-${key()}-notice`} accessibilityLiveRegion="polite" class="h-4">

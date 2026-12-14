@@ -1,5 +1,5 @@
 import { cleanup, resource, Scroll, signal, Text, View, type JSX } from "nsh";
-import { GenUiItem, type RendererSource } from "nsh-gen-ui";
+import { GenUiSurface } from "nsh-gen-ui";
 import brand from "../../../../../brand.config.ts";
 import type { ReportSurfaceRead } from "../../../../../src/host/genui/wire.ts";
 import { appLocale, priceConventionOverride, t } from "../../../i18n.ts";
@@ -18,11 +18,28 @@ import { Button, Icon, Sheet, SheetContent, SheetHeader, SheetTitle, Spinner, Ta
 import { dataBlocks, type DataBlock } from "./data.ts";
 import { DataView } from "./DataView.tsx";
 import { reportCsv, reportFileName } from "./export.ts";
-import { catalogRegistry, itemAppearance, itemRenderer } from "./renderer.tsx";
-import { readerSelection, readReport, reportCard, reportDocument } from "./reports.ts";
+import {
+  catalogRegistry,
+  logSurfaceDiagnostic,
+  openSurfaceLink,
+  readerState,
+  renderSurfaceFallback,
+  standardStrings,
+  UpgradeRequired,
+} from "./renderer.tsx";
+import { readerReportDocument, readReport, reportCard } from "./reports.ts";
 import { SaveMenu, type SaveService } from "./SaveMenu.tsx";
-import { contentOf, panelTabs, type PanelTab, type ReportShape, type SurfaceContent, type WidgetShape } from "./surface.ts";
-import { widgetSource, WidgetSurface, widgetTitle } from "./WidgetCard.tsx";
+import {
+  contentOf,
+  panelTabs,
+  surfaceMessageOf,
+  upgradeRequiredOf,
+  type PanelTab,
+  type ReportShape,
+  type SurfaceContent,
+  type WidgetShape,
+} from "./surface.ts";
+import { WidgetSurface, widgetTitle } from "./WidgetCard.tsx";
 
 const TAB_LABELS: Readonly<Record<PanelTab, string>> = { chart: "widget.chart", data: "widget.data", report: "report.tab.report" };
 
@@ -70,10 +87,6 @@ function PanelTabs(props: { tabs: readonly PanelTab[]; tab: PanelTab; label: str
 export function WidgetDetails(props: { testID: string; botId: string; item: WidgetShape; tab: PanelTab; onTabChange: (tab: PanelTab) => void; trailing?: JSX.Element }) {
   const tabs = () => panelTabs(props.item);
   const tab = () => (tabs().includes(props.tab) ? props.tab : tabs()[0]!);
-  // The chart tab draws no action: only chart-bearing Host-bound domain widgets expose it, and they send none.
-  const source = widgetSource(() => props.item, async () => {
-    throw new Error("The detail panel sends no actions");
-  });
   const content = () => contentOf(props.item.surface);
   return (
     <View testID={props.testID} class="flex-1 gap-3">
@@ -95,7 +108,8 @@ export function WidgetDetails(props: { testID: string; botId: string; item: Widg
             when={props.item.surface !== null}
             else={<Text testID={`${props.testID}-unavailable`} class="text-sm text-muted-foreground">{t("widget.unavailable")}</Text>}
           >
-            <WidgetSurface botId={props.botId} item={() => props.item} source={source} testID={`${props.testID}-surface`} />
+            {/* The chart tab draws no action: only chart-bearing Host-bound domain widgets expose it, and they send none. */}
+            <WidgetSurface botId={props.botId} item={() => props.item} testID={`${props.testID}-surface`} />
           </If>
         </If>
       </Scroll>
@@ -135,7 +149,7 @@ function exporter(run: () => Promise<{ path: string } | null>) {
  * OneDrive, Notion, 飞书, 钉钉; #3062). What an action did, or why it failed, shows under the header row's end.
  */
 function ReportActions(props: { botId: string; itemKey: string; read: ReportSurfaceRead; content: SurfaceContent; tab: PanelTab }) {
-  const document = () => reportDocument(props.content, readerSelection(props.botId, props.itemKey, props.content));
+  const document = () => readerReportDocument(props.botId, props.itemKey, props.content);
   const csv = () => reportCsv(document().title, dataBlocks(props.content, appLocale()));
   const printing = exporter(() => printReport(reportFileName(document().title, "html"), document().html));
   const exporting = exporter(() => saveFile(reportFileName(document().title, "csv"), csv()));
@@ -198,10 +212,13 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
  */
 export function ReportDetails(props: { testID: string; botId: string; item: ReportShape; tab: PanelTab; onTabChange: (tab: PanelTab) => void; trailing?: JSX.Element }) {
   const requestKey = () => JSON.stringify([props.botId, props.item.key, props.item.rev]);
-  const read = resource(requestKey, async (key) => ({
-    key,
-    report: await readReport(props.botId, props.item.key, props.item.rev),
-  }));
+  const read = resource(requestKey, async (key) => {
+    const requestedRev = props.item.rev;
+    const report = await readReport(props.botId, props.item.key, requestedRev);
+    // Discard stale Host responses older than the requested revision so an older rev never overwrites a newer rev.
+    if (report.rev < requestedRev) return { key, report: undefined };
+    return { key, report };
+  });
   // A resource keeps its last success during a refresh and after a failure. Only expose this request's data.
   const currentRead = () => {
     const value = read();
@@ -217,14 +234,6 @@ export function ReportDetails(props: { testID: string; botId: string; item: Repo
     return current === undefined || drawn === null ? null : { read: current, content: drawn };
   };
   const tab = () => (REPORT_TABS.includes(props.tab) ? props.tab : REPORT_TABS[0]!);
-  const source: RendererSource = {
-    read: async () => (await readReport(props.botId, props.item.key, props.item.rev)).surface,
-    // A report holds only Host-bound data blocks: the Host refuses model-filled kinds (choice, form, confirm_action).
-    act: async () => {
-      throw new Error("A report sends no actions");
-    },
-    retryBlock: (itemKey, componentId) => retryReportBlock(props.botId, itemKey, componentId),
-  };
   const card = () => reportCard(props.item);
   return (
     <View testID={props.testID} class="flex-1 gap-3">
@@ -251,17 +260,34 @@ export function ReportDetails(props: { testID: string; botId: string; item: Repo
             </If>
           </If>
         }>
-          <Each of={[{ locale: appLocale(), convention: priceConventionOverride() }]} key={(each) => `${each.locale}:${each.convention ?? ""}`}>
-            {(each) => (
-              <GenUiItem
-                renderer={itemRenderer(catalogRegistry(each().locale, each().convention), source)}
-                botId={props.botId}
-                itemKey={props.item.key}
-                projection={() => ({ rev: props.item.rev, acceptedActions: [] })}
-                appearance={itemAppearance("report")}
-              />
+          <If when={currentRead()} else={<Loading read={read} />}>
+            {(current) => (
+              <Each of={[{ locale: appLocale(), convention: priceConventionOverride() }]} key={(each) => `${each.locale}:${each.convention ?? ""}`}>
+                {(each) => (
+                  <GenUiSurface
+                    botId={props.botId}
+                    itemKey={props.item.key}
+                    surface={surfaceMessageOf(current().surface)}
+                    upgradeRequired={upgradeRequiredOf(current().surface)}
+                    projection={{ rev: current().rev, acceptedActions: [] }}
+                    readerState={readerState}
+                    catalogRegistry={catalogRegistry(each().locale, each().convention)}
+                    profile
+                    strings={standardStrings()}
+                    renderFallback={renderSurfaceFallback(each().locale)}
+                    renderUpgradeRequired={() => <UpgradeRequired testID="report-upgrade" />}
+                    onRetry={(event) => {
+                      void retryReportBlock(props.botId, event.itemKey, event.componentId).catch((error) =>
+                        console.warn("gen-ui retry failed:", error),
+                      );
+                    }}
+                    onDiagnostic={logSurfaceDiagnostic}
+                    onOpenLink={(event) => openSurfaceLink(event.url)}
+                  />
+                )}
+              </Each>
             )}
-          </Each>
+          </If>
         </If>
       </Scroll>
     </View>
