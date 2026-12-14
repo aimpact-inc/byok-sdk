@@ -77,14 +77,23 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
-0.54.0 is the candidate MINOR (Dual-Host + Extension SDK Developer Preview).
-Confirm the [Host upgrade checklist](../../docs/releases/host-upgrade-0.54.0.md)
-and scope boundaries (experimental test-only `@byok-sdk/cloud/experimental/saas-host`,
-preview-only mobile remote control, simulated Tailscale, unavailable Cloudflare,
-`permissions.json` v2 → v3 retained for `0.52.0 -> 0.54.0` cutover, and
-Feishu/DingTalk/physical devices/real product relay/production SaaS deferred
-to 0.55) before following the [release checklist](#release-checklist). Only a
-validation on the approved versioned source can supply 0.54.0 tarballs.
+0.54.0 is the published MINOR for all ten public packages (Dual-Host +
+Extension SDK Developer Preview). It was published on npm `latest` on
+2026-12-14 (UTC) from annotated tag `v0.54.0`
+(`cc690a84fb082841951e5e9a241c74a357a1d33b`) using exact-SHA release
+validation
+[run 49292207796](https://github.com/aimpact-inc/byok-sdk/actions/runs/49292207796)
+and accepted artifact `16754037745`
+(`sha256:98a635b89c73f0d5f4fb7fcc268a7d65f8ba3f692dc38996c7c308d2d9601e54`).
+Wire v9 and core SDK store formats stay unchanged from 0.53.0; desktop uses
+HostStore schema 19 and Bridge 32 (`permissions.json` v2 → v3 retained for
+`0.52.0 -> 0.54.0` cutover; `#3135`, Feishu/DingTalk live writes, physical
+mobile devices, real product relay, and production SaaS deferred to 0.55).
+`@byok-sdk/cloud/experimental/saas-host` is experimental and test-only;
+mobile remote control is preview-only (Tailscale simulated, Cloudflare
+unavailable).
+[Release notes](../../docs/releases/v0.54.0.md) ·
+[Host upgrade checklist](../../docs/releases/host-upgrade-0.54.0.md)
 
 0.53.0 is the published MINOR for all ten public packages. It adds
 `@byok-sdk/market-data` and folds `@byok-sdk/ui-runtime` into cloud.
@@ -196,8 +205,8 @@ published on 2026-11-14 (UTC). cloud-do left the release train at 0.43.0 (#1959)
 its existing npm versions are deprecated and receive no further releases or fixes.
 See the [release notes](../../docs/releases/v0.43.0.md)
 and [Host upgrade order](../../docs/releases/v0.43.0.md#host-upgrade-order).
-The registry read of 2026-12-14 (UTC) reports `latest` 0.53.0 for all ten published
-packages, and E404 for `0.54.0` across all ten packages.
+The registry read of 2026-12-14 (UTC) reports `latest` 0.54.0 for all ten published
+packages.
 
 Use the authoritative [pre-1.0 version policy](../../docs/spec.md#pre-10-package-version-policy).
 Historical 0.27.0 preparation named train 0.27.0 and
@@ -216,9 +225,10 @@ differs from the train. `@byok-sdk/implementation-identity` remains retired. Eve
 the dist-tag `latest`. The
 [reviewed registry baseline](../../scripts/release/registry-expectations.json)
 for 0.54.0 records all ten returning packages with `priorPublication: "existing"`
-and `previousLatest: "0.53.0"`. On 2026-12-14 (UTC), the public npm registry
-returned `latest` 0.53.0 and E404 for `0.54.0` across all ten packages.
-Recheck registry state at publication.
+and `previousLatest: "0.53.0"`. On 2026-12-14 (UTC), all ten packages shipped
+to npm `latest` `0.54.0` (`14:31:05Z`–`14:40:23Z`) and passed full registry
+readback against frozen CI artifact `16754037745`.
+Recheck registry state before the next publication.
 The [implemented contract](../../scripts/release/registry-contract.mjs) verifies
 package-document absence before a declared first publication, then exact-version
 readback and the declared absent `latest` after an RC. Missing tags/versions or

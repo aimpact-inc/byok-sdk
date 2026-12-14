@@ -151,7 +151,7 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 
 ## Release status
 
-**0.54.0 is a release candidate (Dual-Host + Extension SDK Developer Preview).** Wire v9 and core SDK store formats stay unchanged from 0.53.0. `@byok-sdk/protocol/report-layout` cuts over to `dynamic_report.v2` (non-finance builds load zero `fin-ui`), `@byok-sdk/client` adds pure-data Host extension contracts and the live `authorizeMcpToolCall` hook, and the desktop reference Host and native shell move together to HostStore schema 19 and Bridge 32 (`permissions.json` v2 → v3 migration retained for `0.52.0 -> 0.54.0` cutover). `@byok-sdk/cloud/experimental/saas-host` is experimental and test-only; mobile remote control is preview-only.
+**0.54.0 was published on 2026-12-14 (Dual-Host + Extension SDK Developer Preview).** Wire v9 and core SDK store formats stay unchanged from 0.53.0. `@byok-sdk/protocol/report-layout` cuts over to `dynamic_report.v2` (non-finance builds load zero `fin-ui`), `@byok-sdk/client` adds pure-data Host extension contracts and the live `authorizeMcpToolCall` hook, and the desktop reference Host and native shell move together to HostStore schema 19 and Bridge 32 (`permissions.json` v2 → v3 migration retained for `0.52.0 -> 0.54.0` cutover). `@byok-sdk/cloud/experimental/saas-host` is experimental and test-only; mobile remote control is preview-only.
 
 [Release notes](docs/releases/v0.54.0.md) · [Host upgrade checklist](docs/releases/host-upgrade-0.54.0.md) · [Changelog](CHANGELOG.md) · [Release archive](docs/releases/README.md)
 
