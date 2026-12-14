@@ -415,6 +415,70 @@ function readInstalledFiles(root) {
   return files;
 }
 
+const isPlainRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Parse the single tarball filename from `npm pack --json` stdout.
+ *
+ * npm 11 emits a single-element array `[{ filename, ... }]`; npm 12 emits a
+ * single-entry package-keyed object `{ "<pkg>": { filename, ... } }`. Empty,
+ * multi-entry, wrong-package, or malformed payloads fail closed.
+ *
+ * @param {string} stdout
+ * @param {{ expectedName?: string, label?: string }} [options]
+ * @returns {string}
+ */
+export function parseNpmPackFilename(stdout, { expectedName, label = 'npm pack --json' } = {}) {
+  let parsed;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch (cause) {
+    throw new Error(`${label}: npm pack --json returned unreadable JSON`, { cause });
+  }
+  let entry;
+  if (Array.isArray(parsed)) {
+    if (parsed.length !== 1) {
+      throw new Error(`${label}: npm pack --json returned ${parsed.length} array entries, expected exactly 1`);
+    }
+    entry = parsed[0];
+  } else if (isPlainRecord(parsed)) {
+    const entries = Object.entries(parsed);
+    if (entries.length !== 1) {
+      throw new Error(`${label}: npm pack --json returned ${entries.length} package entries, expected exactly 1`);
+    }
+    const [key, value] = entries[0];
+    if (expectedName !== undefined && key !== expectedName) {
+      throw new Error(`${label}: npm pack --json returned package key ${JSON.stringify(key)}, expected ${expectedName}`);
+    }
+    if (isPlainRecord(value) && value.name !== undefined && value.name !== key) {
+      throw new Error(`${label}: npm pack --json entry name ${JSON.stringify(value.name)} does not match key ${JSON.stringify(key)}`);
+    }
+    entry = value;
+  } else {
+    throw new Error(`${label}: npm pack --json must return a single-element array or single-entry object`);
+  }
+  if (!isPlainRecord(entry)) {
+    throw new Error(`${label}: npm pack --json entry must be an object`);
+  }
+  if (expectedName !== undefined && entry.name !== undefined && entry.name !== expectedName) {
+    throw new Error(`${label}: npm pack --json entry reported name ${JSON.stringify(entry.name)}, expected ${expectedName}`);
+  }
+  const { filename } = entry;
+  if (
+    typeof filename !== 'string' ||
+    filename.length === 0 ||
+    filename === '.' ||
+    filename === '..' ||
+    filename.includes('\0') ||
+    filename.includes('/') ||
+    filename.includes('\\') ||
+    path.basename(filename) !== filename
+  ) {
+    throw new Error(`${label}: npm pack --json entry must carry a bare filename string, got ${JSON.stringify(filename ?? null)}`);
+  }
+  return filename;
+}
+
 /**
  * Download one official tarball with `npm pack`, require its `sha512` to be the
  * locked integrity, and return its file set as relative path -> sha256.
@@ -427,8 +491,14 @@ function readOfficialTarball(name, version, integrity, label, npm) {
       [...npm.prefix, 'pack', `${name}@${version}`, '--pack-destination', packDir, '--json', '--ignore-scripts'],
       { cwd: packDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
-    if (result.status !== 0) throw new Error(`${label}: npm pack ${name}@${version} failed (${result.status})\n${result.stderr}`);
-    const [{ filename }] = JSON.parse(result.stdout);
+    if (result.error || result.signal || result.status !== 0) {
+      const detail = result.error?.message ?? result.signal ?? result.status;
+      throw new Error(`${label}: npm pack ${name}@${version} failed (${detail})\n${result.stderr ?? ''}`);
+    }
+    const filename = parseNpmPackFilename(result.stdout, {
+      expectedName: name,
+      label: `${label}: ${name}@${version}`,
+    });
     const tarballPath = path.join(packDir, filename);
     const actual = `sha512-${createHash('sha512').update(readFileSync(tarballPath)).digest('base64')}`;
     if (actual !== integrity) {

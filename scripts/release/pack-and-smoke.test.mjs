@@ -8,9 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import {
-  parseBunLock, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER, PI_DIRECT_CLOSURE, PI_RUNTIME_CLOSURE, readInstalledPiClosure,
-  assertRecordedPiClosureIntegrity, piCertificateIdentityPattern, readLockedPiClosure,
+  assertInstalledPiRuntime, parseBunLock, parseNpmPackFilename, parsePiRuntimeIdentity, PI_DEPENDENCY_SPECIFIER,
+  PI_DIRECT_CLOSURE, PI_RUNTIME_CLOSURE, readInstalledPiClosure, assertRecordedPiClosureIntegrity,
+  piCertificateIdentityPattern, readLockedPiClosure,
 } from './pi-runtime-identity.mjs';
 import { assertNoStorePaths } from './published-store-paths.mjs';
 import { assertNpmCoreClosure, assertSingleVersionSet } from './install-graph.mjs';
@@ -462,4 +464,131 @@ test('published manifests carry the same direct Pi pins without relying on works
       if (PI_RUNTIME_CLOSURE.includes(name)) assert.equal(version, identity.version, `${directory}: ${name} must match the installed closure`);
     }
   }
+});
+
+test('parseNpmPackFilename accepts npm 11 array and npm 12 package-keyed object shapes and fails closed on invalid output', (t) => {
+  const pkg = PI_DEPENDENCY_SPECIFIER;
+  const filename = 'earendil-works-pi-coding-agent-1.9.1.tgz';
+  const entry = { id: `${pkg}@1.9.1`, name: pkg, version: '1.9.1', filename };
+
+  assert.equal(parseNpmPackFilename(JSON.stringify([entry]), { expectedName: pkg, label: 'fixture' }), filename);
+  assert.equal(parseNpmPackFilename(JSON.stringify([{ filename }]), { expectedName: pkg, label: 'fixture' }), filename);
+  assert.equal(parseNpmPackFilename(JSON.stringify({ [pkg]: entry }), { expectedName: pkg, label: 'fixture' }), filename);
+  assert.equal(parseNpmPackFilename(JSON.stringify({ [pkg]: { filename } }), { expectedName: pkg, label: 'fixture' }), filename);
+
+  // Live check against the installed npm binary (works under both npm 11 and npm 12).
+  const packRoot = mkdtempSync(path.join(os.tmpdir(), 'byok-npm-pack-json-'));
+  t.after(() => rmSync(packRoot, { recursive: true, force: true }));
+  const pkgDir = path.join(packRoot, 'pkg');
+  const destDir = path.join(packRoot, 'dest');
+  mkdirSync(pkgDir, { recursive: true });
+  mkdirSync(destDir, { recursive: true });
+  writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: '@byok-sdk/pack-json-probe', version: '0.0.0' }));
+  writeFileSync(path.join(packRoot, 'userconfig'), '');
+  writeFileSync(path.join(packRoot, 'globalconfig'), '');
+  const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  const npmInvocation = process.platform === 'win32'
+    ? { command: process.execPath, prefix: [npmCli] }
+    : { command: 'npm', prefix: [] };
+  const livePack = spawnSync(
+    npmInvocation.command,
+    [...npmInvocation.prefix, 'pack', '.', '--pack-destination', destDir, '--json', '--ignore-scripts'],
+    {
+      cwd: pkgDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        PATH: process.env.PATH,
+        HOME: packRoot,
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        ...(process.env.WINDIR ? { WINDIR: process.env.WINDIR } : {}),
+        npm_config_userconfig: path.join(packRoot, 'userconfig'),
+        npm_config_globalconfig: path.join(packRoot, 'globalconfig'),
+        npm_config_cache: path.join(packRoot, 'cache'),
+      },
+    },
+  );
+  assert.equal(livePack.status, 0, livePack.stderr);
+  assert.equal(
+    parseNpmPackFilename(livePack.stdout, { expectedName: '@byok-sdk/pack-json-probe', label: 'live-npm' }),
+    'byok-sdk-pack-json-probe-0.0.0.tgz',
+  );
+
+  for (const [stdout, expectedError] of [
+    ['', /unreadable JSON/],
+    ['{not-json', /unreadable JSON/],
+    ['null', /single-element array or single-entry object/],
+    ['42', /single-element array or single-entry object/],
+    [JSON.stringify(filename), /single-element array or single-entry object/],
+    ['[]', /returned 0 array entries, expected exactly 1/],
+    [JSON.stringify([entry, entry]), /returned 2 array entries, expected exactly 1/],
+    ['{}', /returned 0 package entries, expected exactly 1/],
+    [JSON.stringify({ [pkg]: entry, '@earendil-works/pi-ai': entry }), /returned 2 package entries, expected exactly 1/],
+    [JSON.stringify({ filename }), /returned package key "filename"/],
+    [JSON.stringify({ '@earendil-works/pi-ai': entry }), /returned package key "@earendil-works\/pi-ai"/],
+    [JSON.stringify({ [pkg]: { ...entry, name: '@earendil-works/pi-ai' } }), /does not match key/],
+    [JSON.stringify([{ ...entry, name: '@earendil-works/pi-ai' }]), /reported name "@earendil-works\/pi-ai"/],
+    ['[null]', /entry must be an object/],
+    [JSON.stringify({ [pkg]: null }), /entry must be an object/],
+    [JSON.stringify([{}]), /bare filename string/],
+    [JSON.stringify([{ filename: 123 }]), /bare filename string/],
+    [JSON.stringify([{ filename: '' }]), /bare filename string/],
+    [JSON.stringify([{ filename: '.' }]), /bare filename string/],
+    [JSON.stringify([{ filename: '..' }]), /bare filename string/],
+    [JSON.stringify([{ filename: '../escape.tgz' }]), /bare filename string/],
+    [JSON.stringify([{ filename: 'nested/pkg.tgz' }]), /bare filename string/],
+    [JSON.stringify([{ filename: 'nested\\pkg.tgz' }]), /bare filename string/],
+    [JSON.stringify({ [pkg]: { filename: null } }), /bare filename string/],
+  ]) {
+    assert.throws(
+      () => parseNpmPackFilename(stdout, { expectedName: pkg, label: 'fixture' }),
+      expectedError,
+      `expected failure for ${stdout}`,
+    );
+  }
+  // Even without expectedName, flat objects and mismatched key/name fail closed.
+  assert.throws(() => parseNpmPackFilename(JSON.stringify({ filename })), /entry must be an object/);
+  assert.throws(() => parseNpmPackFilename(JSON.stringify({ [pkg]: { name: '@other/pkg', filename } })), /does not match key/);
+});
+
+test('assertInstalledPiRuntime verifies tarballs under both npm 11 and npm 12 pack --json shapes', (t) => {
+  const version = '1.1.0';
+  const manifestBytes = Buffer.from(JSON.stringify({ name: PI_DEPENDENCY_SPECIFIER, version }));
+  const header = Buffer.alloc(512);
+  header.write('package/package.json');
+  header.write(`${manifestBytes.length.toString(8).padStart(11, '0')}\0`, 124);
+  header[156] = 48;
+  const tarballBytes = gzipSync(Buffer.concat([
+    header, manifestBytes, Buffer.alloc((512 - (manifestBytes.length % 512)) % 512), Buffer.alloc(1024),
+  ]));
+  const piIntegrity = `sha512-${createHash('sha512').update(tarballBytes).digest('base64')}`;
+  const integrityOf = (name) => (name === PI_DEPENDENCY_SPECIFIER ? piIntegrity : `sha512-${Buffer.from(name).toString('base64')}`);
+  const locked = new Map(PI_RUNTIME_CLOSURE.map((name) => [name, integrityOf(name)]));
+  const root = npmInstallFixture(PI_DIRECT.map((name) => ({ name, version, integrity: integrityOf(name) })));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const tarballName = 'earendil-works-pi-coding-agent-1.1.0.tgz';
+  const tarballHex = tarballBytes.toString('hex');
+  const fakeNpm = (payload) => ({
+    command: process.execPath,
+    prefix: [
+      '-e',
+      `const fs = require('node:fs'), path = require('node:path');
+       const dest = process.argv[process.argv.indexOf('--pack-destination') + 1];
+       fs.writeFileSync(path.join(dest, ${JSON.stringify(tarballName)}), Buffer.from(${JSON.stringify(tarballHex)}, 'hex'));
+       process.stdout.write(${JSON.stringify(payload)});`,
+      '--',
+    ],
+  });
+  const entry = { id: `${PI_DEPENDENCY_SPECIFIER}@${version}`, name: PI_DEPENDENCY_SPECIFIER, version, filename: tarballName };
+  const identity = { packageName: PI_DEPENDENCY_SPECIFIER, version };
+
+  for (const payload of [JSON.stringify([entry]), JSON.stringify({ [PI_DEPENDENCY_SPECIFIER]: entry })]) {
+    const installed = assertInstalledPiRuntime(root, identity, locked, 'fixture', fakeNpm(payload));
+    assert.equal(installed.manifest.name, PI_DEPENDENCY_SPECIFIER);
+  }
+  assert.throws(
+    () => assertInstalledPiRuntime(root, identity, locked, 'fixture', fakeNpm(JSON.stringify({}))),
+    /returned 0 package entries, expected exactly 1/,
+  );
 });

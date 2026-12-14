@@ -307,7 +307,7 @@ the committed budgets between releases.
 
       After a large tarball is published, registry visibility can lag beyond the `publish.mjs` readback window. The first 0.48.0 run received `E404` for the client for roughly four minutes, and the first 0.49.0 and 0.50.0 runs for roughly eight. The first 0.51.0 and 0.52.0 runs stopped after seven `E404` probes for the client. Every run exited before tagging. Re-run the same command to resume readback under the rules for uncertain or partial publication and **Partial stable** below.
 
-      npm `12.2.3` returns `npm view <pkg>@<ver> version --json` as an array, which `publish.mjs` refuses (fix tracked separately). The 0.52.0 rerun put npm `11.21.3` first on `PATH`.
+      npm 12 (`12.2.3+`) changed JSON output shapes for `npm view --json` (single-element array) and `npm pack --json` (single-entry package-keyed object); `scripts/release/registry-contract.mjs` and `scripts/release/pi-runtime-identity.mjs` accept both npm 11 and npm 12 single-package shapes, so putting npm 11 first on `PATH` is no longer required.
 
       npm `E409` (`Cannot publish over previously staged version`) means the registry holds a staged copy awaiting approval. The owner approves it in npmjs.com under Staged Packages or uses `npx npm@latest stage list` and `npx npm@latest stage approve <id>`. Re-run the same publish command. It skips versions already published with the frozen integrity, reads back the full release and creates the tag.
 

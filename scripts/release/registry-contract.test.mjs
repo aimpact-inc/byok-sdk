@@ -200,6 +200,10 @@ test('exact-version npmView unwraps a single-element array from npm 12 without a
   assert.deepEqual(view(exact, ['version'], true), { found: true, value: '0.52.0' });
   responses.set(exact, good(['0.52.0', '0.52.1']));
   assert.deepEqual(view(exact, ['version'], true), { found: true, value: ['0.52.0', '0.52.1'] });
+  responses.set(exact, good([]));
+  assert.deepEqual(view(exact, ['version'], true), { found: true, value: [] });
+  responses.set(exact, good([{ error: { code: 'E404' } }]));
+  assert.throws(() => view(exact, ['version'], true), /returned an error payload/);
   assert.deepEqual(view(old, ['versions'], false), { found: true, value: ['0.52.0'] });
 });
 
@@ -297,6 +301,7 @@ test('package absence requires a package-document HTTP 404, never tag selection,
     failure('E404', `Not Found - GET https://registry.fixture/-/package/${fresh}/dist-tags - Not found`),
     failure('E404', 'Not Found - GET https://registry.fixture/wrong-package - Not found'),
     failure('E401'), failure('E403'), failure('ECONNRESET'), good({ error: { code: 'E404' } }),
+    good([]), good([fresh, fresh]), good(['@byok-sdk/other']),
     { status: 0, stdout: '<html>bad gateway</html>', stderr: '' },
   ]) {
     assert.throws(() => npmPackageExists({ ...options, spawn: () => response }), /package probe/);
