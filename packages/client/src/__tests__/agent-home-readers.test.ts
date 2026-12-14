@@ -1337,4 +1337,78 @@ describe('reader admission after a published reader terminal (#476)', () => {
     for (const session of pi.sessions.slice(1)) session.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
   });
+
+  it('a resumed reader below the concurrency limit waits for its finishing predecessor and is admitted once its session lease is released', async () => {
+    const hostStorageRoot = await temp('byok-readers-resume-finishing-home-');
+    const storeDir = await temp('byok-readers-resume-finishing-store-');
+    try {
+      const pi = new StubRuntimeAdapter('pi');
+      const sent: Envelope[] = [];
+      const agentHome = new AgentHomeManager({ hostStorageRoot });
+      const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
+        adapters: [pi],
+        agentHome,
+        agentSessionHandoffs: new AgentSessionHandoffStore(),
+        deviceId: 'device-1',
+        send: (envelope) => sent.push(envelope),
+        blobClient: {
+          resolveInstruction: async () => { throw new Error('not used'); },
+          uploadArtifact: async () => { throw new Error('not used'); },
+        },
+        approvalRegistry: new ApprovalRegistry(),
+        storeDir,
+        productId: 'product-1',
+        maxConcurrentReaderAttemptsPerAgentHome: 4,
+      });
+      const readerOffer = (taskId: string, seq: number, sessionRef?: string): Envelope => createEnvelope('task.offer', {
+        instruction: 'read',
+        target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
+        agentRef: { agentId: 'finishing-resume-reader', profileRevision: 'r1' },
+        ...(sessionRef === undefined ? FRESH_OFFER : { session: { mode: 'resume' as const, sessionRef } }),
+        homeAccess: 'memory-reader',
+      }, { taskId, seq });
+      const declinesOf = (taskId: string) => sent.filter((entry) => entry.type === 'task.decline' && entry.task_id === taskId);
+
+      await runner.handleEnvelope(readerOffer('reader-1', 1));
+      expect(pi.startCalls).toHaveLength(1);
+      const sessionRef = pi.sessions[0]!.sessionRef;
+
+      // reader-1 publishes its terminal while its close, and so its session lease release, is held.
+      const releaseClose = pi.sessions[0]!.blockClose();
+      pi.sessions[0]!.emit({ type: 'turn_end' });
+      await vi.waitFor(() => expect(sent.some((entry) => entry.type === 'task.complete' && entry.task_id === 'reader-1')).toBe(true));
+      expect(agentHome.executionLeaseManager.activeAttemptSummary()).toMatchObject({ readerAttempts: 1 });
+
+      // Keep reader-1's close held until reader-2 checks home admission: without waiting on
+      // the finishing session holder, reader-2 skips the capacity wait (1 < 4), advances to
+      // prepare/acquireExecution while reader-1 still holds the session lease, and declines busy.
+      const counted = vi.spyOn(agentHome.executionLeaseManager, 'activeAttemptCount');
+      const prepare = vi.spyOn(pi, 'prepare');
+      const offer = runner.handleEnvelope(readerOffer('reader-2', 2, sessionRef));
+      await vi.waitFor(() => expect(counted).toHaveBeenCalled());
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(prepare).not.toHaveBeenCalled();
+      expect(declinesOf('reader-2')).toEqual([]);
+      releaseClose();
+      await offer;
+
+      expect(declinesOf('reader-2')).toEqual([]);
+      expect(pi.startCalls).toHaveLength(2);
+      expect(pi.startCalls[1]!.ctx.workspaceDir).toBe(pi.startCalls[0]!.ctx.workspaceDir);
+      const claim2 = sent.find((entry) => entry.type === 'task.claim' && entry.task_id === 'reader-2');
+      expect((claim2?.payload as { admission?: unknown })?.admission).toEqual({
+        totalMs: expect.any(Number),
+        agentHomeWaitMs: expect.any(Number),
+      });
+      expect(agentHome.executionLeaseManager.activeAttemptSummary()).toMatchObject({ readerAttempts: 1 });
+
+      vi.restoreAllMocks();
+      pi.sessions[1]!.emit({ type: 'turn_end' });
+      await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(hostStorageRoot, { recursive: true, force: true });
+      await fs.rm(storeDir, { recursive: true, force: true });
+    }
+  });
 });

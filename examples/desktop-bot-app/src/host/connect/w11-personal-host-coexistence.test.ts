@@ -1182,6 +1182,10 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       });
       await waitForThreadTask('writer', mainId, cancelTurnId);
       const startsBeforeCancel = runtime.starts.length;
+      const writerStartsBeforeCancel = runtime.starts
+        .filter(s => s.manifest.agentRef?.agentId === 'writer')
+        .map(s => s.manifest.taskId);
+      expect(writerStartsBeforeCancel).toHaveLength(4);
 
       const cancelResult = await aiphaBee.host.call('thread.cancel', { turnId: cancelTurnId });
       expect(cancelResult).toMatchObject({ ok: true, result: { turnId: cancelTurnId } });
@@ -1202,7 +1206,22 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
           expect.objectContaining({ kind: 'ended', end: expect.objectContaining({ turnId: cancelTurnId, conclusion: 'cancelled' }) }),
         ]));
       }, { timeout: 10_000 });
-      expect(runtime.starts).toHaveLength(startsBeforeCancel);
+      // Writer must have zero re-dispatches after cancellation; any additional runtime start
+      // during Section C can only be builder's debounced executor-to-main thread_report from Section B.
+      const writerStartsAfterCancel = runtime.starts
+        .filter(s => s.manifest.agentRef?.agentId === 'writer')
+        .map(s => s.manifest.taskId);
+      expect(writerStartsAfterCancel).toEqual(writerStartsBeforeCancel);
+      for (const extra of runtime.starts.slice(startsBeforeCancel)) {
+        expect(extra.manifest.agentRef?.agentId).toBe('builder');
+        expect(extra.manifest.homeAccess).toBeUndefined();
+        expect(extra.kind).toBe('instruction');
+        if (extra.kind === 'instruction') {
+          const requestSection = extra.instruction.split('\n\nContextPack:\n')[0] ?? '';
+          expect(requestSection).toContain('Request:\n--- thread report 1 (');
+          expect(requestSection).toContain(`"threadId":"${execThread}"`);
+        }
+      }
     } finally {
       await host.close();
     }
