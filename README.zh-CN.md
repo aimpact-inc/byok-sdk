@@ -143,7 +143,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 发布状态
 
-**0.54.0 是候选版本（双 Host + 扩展 SDK 开发者预览）。** 通信协议保持 wire v9，核心 SDK 存储格式不变。报告一次切换至 `dynamic_report.v2`（无金融构建默认不加载 `fin-ui`），客户端新增纯数据 Host 扩展契约与 `authorizeMcpToolCall` 实时 MCP 授权钩子，桌面 Host 与原生外壳需一同升级至 HostStore schema 19 与 Bridge 32（保留 `permissions.json` v2 → v3 迁移供 0.52 → 0.54 一次切版）。`@byok-sdk/cloud/experimental/saas-host` 仅供实验测试，手机远程控制为预览范围。
+**0.54.0 已于 2026-12-14 发布（双 Host + 扩展 SDK 开发者预览）。** 通信协议保持 wire v9，核心 SDK 存储格式不变。报告一次切换至 `dynamic_report.v2`（无金融构建默认不加载 `fin-ui`），客户端新增纯数据 Host 扩展契约与 `authorizeMcpToolCall` 实时 MCP 授权钩子，桌面 Host 与原生外壳需一同升级至 HostStore schema 19 与 Bridge 32（保留 `permissions.json` v2 → v3 迁移供 0.52 → 0.54 一次切版）。`@byok-sdk/cloud/experimental/saas-host` 仅供实验测试，手机远程控制为预览范围。
 
 [发布说明](docs/releases/v0.54.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.54.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
 
