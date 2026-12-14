@@ -16,13 +16,15 @@ import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import type { FinanceModelArgs, ModelArgs } from '../../widgets/spec.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import { validateSnapshot } from '../../widgets/validate.ts';
+import { reportMarkdown } from '../../widgets/report-markdown.ts';
 import { itemConfig, TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
+import { reportView } from '../genui/project.ts';
 import { HostStore, StoreFormatError } from '../store/store.ts';
 import type { WidgetCaller } from '../store/types.ts';
 import { admitWidget, writeRenderedWidget } from '../widgets/service.ts';
 import { defaultReportExtensions, hostStoreOutlet } from './defaults.ts';
 import { BLOCK_REF_RULES, type BlockRefRule, type ReportExtensions, type ResolvedReportBlock } from './extensions.ts';
-import { composeReport, fieldPointer, patchReport, readReport, ReportService } from './service.ts';
+import { composeReport, fieldPointer, genUiRuntimeOf, patchReport, readReport, ReportService } from './service.ts';
 import { boundBlockOf, withUpgradeMounts } from './upgrade.ts';
 
 const WRITER = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
@@ -897,6 +899,7 @@ describe('the Host\'s text and number checks', () => {
     ['subject code', '腾讯控股（00700）'],
     ['ordinals and counts a cited block shows', '第3名，前5家，共 5 家公司。'],
     ['list markers', '1. Revenue\n2. Margin'],
+    ['hyphenated ASCII record identifiers', 'Contract CTR-1001, DEMO-01, and CTR-2026-01 carry revenue 48,210.'],
   ])('accepts %s', async (_label, markdown) => {
     expect((await checker())(markdown)).toBeNull();
   });
@@ -916,6 +919,15 @@ describe('the Host\'s text and number checks', () => {
     ['a count of the subjects of all blocks, which no block shows', '共 6 家公司。', '6'],
     ['a sign the data does not have', 'Gross margin -39.3%.', '-39.3%'],
     ['a spoofed subject code that no bound snapshot has', '腾讯控股（00701）', '00701'],
+    ['a bare negative integer', 'Net change -1001.', '-1001'],
+    ['a spaced negative after letters', 'ARR -1001.', '-1001'],
+    ['an attached negative percent', 'YoY-5%.', '-5%'],
+    ['an attached negative decimal', 'ARR-5.2.', '-5.2'],
+    ['an attached comma-grouped negative', 'ARR-1,000.', '-1,000'],
+    ['an attached negative multiple', 'PE-15x.', '-15x'],
+    ['a CJK-prefixed negative', '同比-5。', '-5'],
+    ['a pure numeric subtraction', 'Spread 100-50.', '100'],
+    ['a Unicode minus identifier lookalike', 'Contract CTR\u22121001.', '\u22121001'],
   ])('refuses %s', async (_label, markdown, token) => {
     expect((await checker())(markdown)).toContain(token);
   });
@@ -1026,5 +1038,283 @@ describe('the store\'s reports table', () => {
       db.prepare(`UPDATE reports SET ${column} = ? WHERE id = 1`).run(row[column]);
     }
     expect(store.report(WRITER.id, 'r1')).toMatchObject({ id: 'r1' });
+  });
+});
+
+describe('non-finance custom report catalog and Markdown export', () => {
+  const CRM_CATALOG_ID = 'example.com/crm/v1';
+  const CRM_CATALOG = {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://example.com/crm/v1/catalog.json',
+    protocolVersion: '1.0',
+    title: 'CRM Renewals',
+    description: 'Non-finance CRM renewal blocks.',
+    catalogId: CRM_CATALOG_ID,
+    components: {
+      RenewalTable: {
+        type: 'object',
+        description: 'Pinned renewal contract table.',
+        metadata: {
+          extensions: {
+            com_aimpact_genui: {
+              hostBound: true,
+              dataProp: 'snapshot',
+              evidence: ['/rows/*/arrUsd', '/rows/*/daysLeft'],
+              citable: true,
+              asOf: '/asOf',
+            },
+          },
+        },
+        properties: {
+          component: { const: 'RenewalTable' },
+          snapshot: { $ref: 'common_types.json#/$defs/DataBinding' },
+          title: { type: 'string', minLength: 1 },
+          layout: { type: 'string', enum: ['compact', 'full'] },
+        },
+        required: ['component', 'snapshot'],
+        additionalProperties: false,
+      },
+    },
+    functions: {},
+    $defs: {},
+  } as const;
+
+  const CRM_SNAPSHOT = {
+    asOf: '2026-12-14',
+    title: 'Upcoming Renewals',
+    columns: [
+      { key: 'contractId', label: 'Contract' },
+      { key: 'customer', label: 'Customer' },
+      { key: 'arrUsd', label: 'ARR (USD)' },
+      { key: 'daysLeft', label: 'Days Left' },
+    ],
+    rows: [
+      { contractId: 'CTR-1001', customer: 'Acme | West', arrUsd: 120000, daysLeft: 7 },
+      { contractId: 'CTR-2026-01', customer: 'Northwind', arrUsd: 45000, daysLeft: 14 },
+    ],
+  };
+
+  function crmExtensions(store: HostStore, options?: { renderBlockMarkdown?: ReportExtensions['renderBlockMarkdown'] }): ReportExtensions {
+    return {
+      outlet: hostStoreOutlet(store),
+      registry: {
+        kindClass: kind => (kind === 'crm_renewals' ? 'host_bound' : undefined),
+        sourceOf: block => (typeof (block.binding as { batch?: unknown })?.batch === 'string' ? (block.binding as { batch: string }).batch : undefined),
+        resolve: block => {
+          const batch = (block.binding as { batch?: unknown })?.batch;
+          if (typeof batch !== 'string') return { ok: false, rule: 'block_ref_binding' };
+          return {
+            ok: true,
+            value: {
+              source: batch,
+              catalogId: CRM_CATALOG_ID,
+              component: 'RenewalTable',
+              props: { title: 'Upcoming Renewals' },
+              snapshot: CRM_SNAPSHOT,
+              request: { batch },
+            },
+          };
+        },
+        rerun: async () => ({ kind: 'unavailable' }),
+      },
+      genui: {
+        catalogs: [{
+          catalog: CRM_CATALOG,
+          rendererSupported: true,
+          adapters: {
+            RenewalTable: {
+              validateSnapshot: raw => (typeof raw === 'object' && raw !== null && Array.isArray((raw as { rows?: unknown }).rows)
+                ? { ok: true, value: raw } : { ok: false, errors: ['invalid_crm_snapshot'] }),
+              deriveStatus: () => 'ready',
+              extractEvidence: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).flatMap(row => [
+                { value: row.arrUsd, unit: 'plain' as const },
+                { value: row.daysLeft, unit: 'plain' as const },
+              ]),
+              subjectCodes: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).map(row => row.contractId),
+            },
+          },
+        }],
+      },
+      ...(options?.renderBlockMarkdown === undefined ? {} : { renderBlockMarkdown: options.renderBlockMarkdown }),
+    };
+  }
+
+  it('composes, patches, views, and reads a non-finance custom catalog report without finance coupling', async () => {
+    const { store } = await openStore();
+    const extensions = crmExtensions(store);
+    const spec: ReportLayoutSpec = {
+      schemaVersion: 'dynamic_report.v1',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'Weekly CRM Renewals', layout: 'report' }, children: ['sec'] },
+        { id: 'sec', type: 'section', props: { heading: 'Expiring Contracts' }, children: ['tbl', 'note'] },
+        { id: 'tbl', type: 'data_block', props: { blockId: 'b_crm', emphasis: 'primary' } },
+        { id: 'note', type: 'narrative', props: { markdown: 'CTR-1001 ($120,000, 7 days) and CTR-2026-01 ($45,000, 14 days).', citations: ['b_crm'] } },
+      ],
+      blocks: [{ blockId: 'b_crm', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
+    };
+
+    expect(composeReport(spec, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+
+    // Unbacked figures remain strictly rejected on custom non-finance reports.
+    const badPatch = patchReport({
+      reportId: 'r1',
+      baseRev: 1,
+      ops: [{ op: 'replace', path: '/elements/3/props/markdown', value: 'CTR-1001 owes $999,999.' }],
+    }, turn('t2'), extensions);
+    expect(failureOf(badPatch)).toMatchObject({ error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', reason: 'unsupported_number' });
+
+    // Valid patch preserves the custom catalogId on the retained block.
+    expect(patchReport({
+      reportId: 'r1',
+      baseRev: 1,
+      ops: [{ op: 'replace', path: '/elements/3/props/markdown', value: 'CTR-1001 ($120,000) renews in 7 days.' }],
+    }, turn('t2'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
+
+    const stored = store.report(WRITER.id, 'r1')!;
+    expect(stored.record.hostBoundByComponentId['tbl']?.catalogId).toBe(CRM_CATALOG_ID);
+
+    const runtime = genUiRuntimeOf(extensions);
+    const onRefused = vi.fn();
+    expect(reportView(stored, onRefused, runtime)).toMatchObject({
+      kind: 'report', key: 'r1', rev: 2, title: 'Weekly CRM Renewals', subjects: ['CTR-1001', 'CTR-2026-01'],
+      envelope: { blockCount: 1, readyBlockCount: 1, degradedBlockCount: 0 },
+    });
+    expect(onRefused).not.toHaveBeenCalled();
+
+    const listed = readReport({}, turn('t2'), store, extensions);
+    expect(listed.ok).toBe(true);
+    if (listed.ok && 'reports' in listed.value) {
+      expect(listed.value.reports[0]).toMatchObject({ id: 'r1', rev: 2, subjects: ['CTR-1001', 'CTR-2026-01'] });
+    }
+
+    const service = new ReportService({ store, extensions, changed: () => {} });
+    const surfaceRead = service.read({ botId: WRITER.id, itemKey: 'r1' });
+    expect(surfaceRead.rev).toBe(2);
+    expect(surfaceRead.surface.kind).toBe('surface');
+
+    // Default Markdown projection exports tabular blocks from both Host ReportRecord and UI ReportSurfaceRead.
+    const fromRecord = reportMarkdown(stored);
+    expect(fromRecord.title).toBe('Weekly CRM Renewals');
+    expect(fromRecord.markdown).toContain('| Contract | Customer | ARR (USD) | Days Left |');
+    expect(fromRecord.markdown).toContain('| CTR-1001 | Acme \\| West | 120000 | 7 |');
+    expect(fromRecord.markdown).toContain('CTR-1001 ($120,000) renews in 7 days.');
+    expect(reportMarkdown({ spec: surfaceRead.spec, surface: surfaceRead.surface }).markdown).toBe(fromRecord.markdown);
+
+    // Custom renderBlockMarkdown overrides built-in formatting cleanly.
+    const customMd = reportMarkdown(stored, {
+      renderBlock: ctx => `> Custom CRM block ${ctx.blockId} (${ctx.catalogId})`,
+    });
+    expect(customMd.markdown).toContain(`> Custom CRM block b_crm (${CRM_CATALOG_ID})`);
+    expect(customMd.markdown).not.toContain('| Contract | Customer |');
+  });
+
+  it('refuses a custom report catalog whose catalogId collides with a built-in catalog', async () => {
+    const { store } = await openStore();
+    const colliding = crmExtensions(store);
+    const bad: ReportExtensions = {
+      ...colliding,
+      genui: {
+        catalogs: [{
+          catalog: { ...CRM_CATALOG, catalogId: FINANCE_CATALOG_ID },
+          adapters: colliding.genui!.catalogs![0]!.adapters,
+        }],
+      },
+    };
+    expect(() => genUiRuntimeOf(bad)).toThrow(/collides with an already registered catalog/);
+  });
+
+  it('exports KpiStrip blocks as GFM tables and omits non-tabular chart snapshots in default reportMarkdown', async () => {
+    const { store } = await openStore();
+    const caller = turn('t1');
+    const kpiSpec: ReportLayoutSpec = {
+      schemaVersion: 'dynamic_report.v1',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'Mixed Report', layout: 'report' }, children: ['kpi', 'chart', 'note'] },
+        { id: 'kpi', type: 'data_block', props: { blockId: 'b_kpi', emphasis: 'compact' } },
+        { id: 'chart', type: 'data_block', props: { blockId: 'b_chart', emphasis: 'primary' } },
+        { id: 'note', type: 'narrative', props: { markdown: 'Summary note.', citations: ['b_kpi'] } },
+      ],
+      blocks: [
+        { blockId: 'b_kpi', kind: 'kpi_strip', binding: { widgetId: renderFixture(store, caller, ofComponent('kpi_strip').name) } },
+        { blockId: 'b_chart', kind: 'price_chart', binding: { widgetId: renderFixture(store, caller, ofComponent('price_chart').name) } },
+      ],
+    };
+    expect(composeReport(kpiSpec, caller, defaultReportExtensions(store)).ok).toBe(true);
+    const md = reportMarkdown(store.report(WRITER.id, 'r1')!).markdown;
+    expect(md).toContain('| Metric | Value |');
+    expect(md).toContain('Summary note.');
+    expect(md).not.toContain('"points"');
+  });
+
+  it('omits non-ready data blocks consistently across Host record and UI surface reportMarkdown paths', async () => {
+    const { store } = await openStore();
+    const base = crmExtensions(store);
+    const degradedSnapshot = {
+      asOf: '2026-12-14',
+      title: 'Partial Renewals',
+      columns: [{ key: 'contractId', label: 'Contract' }, { key: 'arrUsd', label: 'ARR (USD)' }],
+      rows: [{ contractId: 'CTR-9999', arrUsd: 55000 }],
+      degraded: true,
+    };
+    const extensions: ReportExtensions = {
+      ...base,
+      registry: {
+        ...base.registry,
+        resolve: block => {
+          const batch = (block.binding as { batch?: unknown })?.batch;
+          if (typeof batch !== 'string') return { ok: false, rule: 'block_ref_binding' };
+          return {
+            ok: true,
+            value: {
+              source: batch,
+              catalogId: CRM_CATALOG_ID,
+              component: 'RenewalTable',
+              props: { title: batch === 'degraded' ? 'Partial Renewals' : 'Upcoming Renewals' },
+              snapshot: batch === 'degraded' ? degradedSnapshot : CRM_SNAPSHOT,
+              request: { batch },
+            },
+          };
+        },
+      },
+      genui: {
+        catalogs: [{
+          ...base.genui!.catalogs![0]!,
+          adapters: {
+            RenewalTable: {
+              ...base.genui!.catalogs![0]!.adapters.RenewalTable!,
+              deriveStatus: snapshot => ((snapshot as { degraded?: boolean }).degraded ? 'partial' : 'ready'),
+            },
+          },
+        }],
+      },
+    };
+    const spec: ReportLayoutSpec = {
+      schemaVersion: 'dynamic_report.v1',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'Partial Block Report', layout: 'report' }, children: ['ok', 'bad', 'note'] },
+        { id: 'ok', type: 'data_block', props: { blockId: 'b_ready', emphasis: 'primary' } },
+        { id: 'bad', type: 'data_block', props: { blockId: 'b_partial', emphasis: 'compact' } },
+        { id: 'note', type: 'narrative', props: { markdown: 'Ready block CTR-1001 ($120,000).', citations: ['b_ready'] } },
+      ],
+      blocks: [
+        { blockId: 'b_ready', kind: 'crm_renewals', binding: { batch: 'ready' } },
+        { blockId: 'b_partial', kind: 'crm_renewals', binding: { batch: 'degraded' } },
+      ],
+    };
+    expect(composeReport(spec, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+
+    const stored = store.report(WRITER.id, 'r1')!;
+    const surfaceRead = new ReportService({ store, extensions, changed: () => {} }).read({ botId: WRITER.id, itemKey: 'r1' });
+    expect(surfaceRead.summary).toMatchObject({ blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 });
+
+    const fromRecord = reportMarkdown(stored).markdown;
+    const fromSurface = reportMarkdown({ spec: surfaceRead.spec, surface: surfaceRead.surface }).markdown;
+    expect(fromRecord).toContain('CTR-1001');
+    expect(fromRecord).not.toContain('CTR-9999');
+    expect(fromSurface).toBe(fromRecord);
+    expect(fromSurface).not.toContain('CTR-9999');
   });
 });

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import type { ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { autonomyOf, wouldDoRows } from '@byok-sdk/bot-collaboration/host-kit';
+import { autonomyOf, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
 import type { RuntimeModelEntry } from '@byok-sdk/client/adapters';
 import { mergeModelProfile } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
@@ -24,7 +24,7 @@ import { executionCatalog } from '../conversation/catalog.ts';
 import { createBotConnector, createBotDraftChoices } from '../conversation/create-bot.ts';
 import { ConversationService } from '../conversation/service.ts';
 import type { HostDomain, HostContext } from '../domains.ts';
-import { composeReport, patchReport, readReport, ReportService } from '../reports/service.ts';
+import { composeReport, genUiRuntimeOf, patchReport, readReport, ReportService } from '../reports/service.ts';
 import { dreamingOption, settingsFile, settingsStore } from '../settings/store.ts';
 import type { ProviderExhaustionView, ProviderModelView, ProviderQuotaSummary, ProvidersView } from '../settings/types.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
@@ -47,7 +47,7 @@ import { PAGE_CREATE_ROUTE, PAGE_READ_ROUTE, PAGE_UPDATE_ROUTE } from '../pages/
 import { PageService } from '../pages/service.ts';
 import { REPORT_PATCH_ROUTE, REPORT_READ_ROUTE, REPORT_ROUTE, WIDGET_ROUTE } from '../widgets/protocol.ts';
 import { WidgetService } from '../widgets/service.ts';
-import { Conversation, routineTimeZones } from './conversation.ts';
+import { Conversation, routineTimeZones, validateConfirmableExtensions } from './conversation.ts';
 
 /**
  * Opens the K8 conversation on this device's catalog, then binds the server's consumers to it. The
@@ -60,11 +60,18 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   if (deviceId === undefined) throw new Error('The daemon has no device id after start');
   const hostDir = path.join(context.hostStorageRoot, 'host');
   const store = context.store;
+  const now = () => (context.now ? context.now() : Date.now());
+  const confirmableExtensions = context.confirmableExtensions ?? [];
+  // Fail closed before opening K8 if any custom confirmable action collides or duplicates.
+  validateConfirmableExtensions(confirmableExtensions);
+  const extraGuidance = confirmableExtensions
+    .map(extension => extension.guidance)
+    .filter((guidance): guidance is string => typeof guidance === 'string' && guidance.trim() !== '');
   const catalogOf = (profiles: Parameters<typeof executionCatalog>[3]) =>
     executionCatalog(
       brand, deviceId, context.adapters, profiles,
       context.mcpToolsets.reservedIds.filter(id => !(EFFECTS_READER_TOOLSET_IDS as readonly string[]).includes(id)),
-      { remoteSetup: context.remoteOnboarding !== undefined },
+      { remoteSetup: context.remoteOnboarding !== undefined, ...(extraGuidance.length === 0 ? {} : { extraGuidance }) },
     );
   let catalog: ReturnType<typeof executionCatalog>;
   let opened: Conversation | undefined;
@@ -107,11 +114,26 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       onBotCreated: bot => context.offerOptions.bind(bot.resolveOfferOptions),
       changed,
       timeZones: routineTimeZones(),
-      draftChoices: () => createBotDraftChoices({
-        models: catalog.choices.map(choice => choice.id),
-        tools: toolsets.botToolsetIds(),
-        skills: skills.verifiedSkills().map(skill => skill.id),
-      }),
+      draftChoices: botId => {
+        const merged: Record<string, Readonly<Record<string, readonly string[]>>> = {
+          ...createBotDraftChoices({
+            models: catalog.choices.map(choice => choice.id),
+            tools: toolsets.botToolsetIds(),
+            skills: skills.verifiedSkills().map(skill => skill.id),
+          }),
+        };
+        for (const extension of confirmableExtensions) {
+          if (extension.draftChoices === undefined) continue;
+          const allowed = new Set(extension.branches.map(branch => branch.action));
+          for (const [action, fields] of Object.entries(extension.draftChoices(botId))) {
+            if (!allowed.has(action)) {
+              throw new Error(`Confirmable extension returned draftChoices for undeclared action ${JSON.stringify(action)}`);
+            }
+            merged[action] = fields;
+          }
+        }
+        return merged as DraftChoices;
+      },
       botCreator: (port, live) => createBotConnector({
         store,
         models: () => catalog.choices,
@@ -125,6 +147,21 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       }, port, live),
       standingRules: context.standingRules,
       ...(context.remoteOnboarding === undefined ? {} : { remoteOnboarding: context.remoteOnboarding }),
+      ...(confirmableExtensions.length === 0 ? {} : {
+        confirmableExtensions: confirmableExtensions.map(extension => ({
+          branches: extension.branches,
+          connector: port => extension.connector({
+            store,
+            port,
+            cliConnectors: context.cliConnectors,
+            notion: context.notion,
+            changed: context.changed,
+            closed: () => closed,
+            now,
+          }),
+        })),
+      }),
+      ...(context.now === undefined ? {} : { now: context.now }),
       ...(watches ? { watches: {
         options: watchOptions!, connected: () => watches.connected(), confirmable: () => watches.confirmable(),
         connector: port => watches.connector(port),
@@ -171,6 +208,8 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     bots: () => store.bots(),
     active: () => conversation.activeSkillUses(),
   });
+  const reportExtensions = context.reportExtensions;
+  const genui = genUiRuntimeOf(reportExtensions);
   const service = new ConversationService({
     conversation, store, server: context.server, brand, models: () => catalog.choices, changed: context.changed,
     onDraft: context.onDraft,
@@ -186,6 +225,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       ...context.productToolsets.rows.map(row => [row.id, row.label] as const),
     ]),
     skillLabels: () => new Map(skills.verifiedSkills().map(skill => [skill.id, skill.label] as const)),
+    genui,
     topicNeedsYou: () => topics.needsYou(),
     standingRules: context.standingRules,
   });
@@ -203,9 +243,9 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       const runtime = adapter.descriptor.id;
       if (!adapter.listModels) continue;
       const read = modelReads.get(runtime);
-      const now = Date.now();
-      if (read?.pending === true || (read?.failedAt !== undefined && now - read.failedAt < MODEL_RETRY_MS)
-        || (read?.readAt !== undefined && now - read.readAt < MODEL_REFRESH_MS)) continue;
+      const currentTime = now();
+      if (read?.pending === true || (read?.failedAt !== undefined && currentTime - read.failedAt < MODEL_RETRY_MS)
+        || (read?.readAt !== undefined && currentTime - read.readAt < MODEL_REFRESH_MS)) continue;
       modelReads.set(runtime, { ...read, pending: true });
       void (async () => {
         try {
@@ -213,25 +253,25 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
           if (listed.kind === 'ok') {
             const changed = JSON.stringify(modelLists.get(runtime)) !== JSON.stringify(listed.models);
             modelLists.set(runtime, listed.models);
-            modelReads.set(runtime, { pending: false, readAt: Date.now() });
+            modelReads.set(runtime, { pending: false, readAt: now() });
             if (changed) context.changed();
             return;
           }
         } catch {
           // An unreadable list keeps the last one read (or none) until the next try.
         }
-        modelReads.set(runtime, { ...modelReads.get(runtime), pending: false, failedAt: Date.now() });
+        modelReads.set(runtime, { ...modelReads.get(runtime), pending: false, failedAt: now() });
       })();
     }
   };
   const providersView = (): ProvidersView => {
     readModelLists();
-    const now = Date.now();
+    const currentTime = now();
     const state = conversation.bot.snapshot();
     const configuration: ProviderConfiguration = state.providers?.configuration ?? {};
     const usage = state.providers?.usage ?? {};
     const activeExhausted: ProviderExhaustionView[] = Object.values(state.providers?.exhausted ?? {})
-      .filter(mark => mark.until > now)
+      .filter(mark => mark.until > currentTime)
       .map(mark => ({
         deviceId: mark.deviceId,
         provider: mark.provider,
@@ -350,7 +390,6 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       ...cli,
     ];
   };
-  const reportExtensions = context.reportExtensions(store);
   const reportChanged = () => context.autoSave?.triggerAll();
   const reports = new ReportService({
     store, extensions: reportExtensions,
@@ -372,7 +411,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       if (result.ok) reportChanged();
       return result;
     },
-    readReport: (args, caller) => readReport(args, caller, store),
+    readReport: (args, caller) => readReport(args, caller, store, reportExtensions),
     daemon: context.daemon, shutdownSignal: context.shutdownSignal,
   });
   context.widgets?.bind({

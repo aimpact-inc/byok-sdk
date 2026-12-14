@@ -14,7 +14,7 @@ import { BridgeError } from '../../bridge/protocol.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { ReportSurfaceRead } from '../genui/wire.ts';
-import { itemConfig, TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
+import { createGenUiRuntime, DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE, type GenUiRuntime } from '../genui/config.ts';
 import { reportHeader, reportRead } from '../genui/project.ts';
 import { reportRefusal } from '../genui/errors.ts';
 import { refuseCall, reportNotFound, widgetTaskInactive, type HostStore } from '../store/store.ts';
@@ -120,7 +120,7 @@ function patchFailure(error: ReportPatchError) {
 }
 
 /** A block the stored report already holds: the record keeps its binding, and the data block draws what it drew. */
-interface RetainedBlock { readonly retained: true; readonly component: string; readonly props: Readonly<Record<string, unknown>> }
+interface RetainedBlock { readonly retained: true; readonly catalogId: string; readonly component: string; readonly props: Readonly<Record<string, unknown>> }
 type BlockDraw = ResolvedReportBlock | RetainedBlock;
 
 /** What a data block does not take from a stored component: its identity, its binding and the spec's own placement. */
@@ -132,11 +132,13 @@ function retainedBlocks(record: HostItemRecord, mounts: ReadonlyMap<string, Stor
   for (const [componentId, identity] of Object.entries(record.hostBoundByComponentId)) {
     const drawn = record.components.find(component => component.id === componentId)!;
     held.set(identity.bindingName, {
-      retained: true, component: identity.component,
+      retained: true, catalogId: identity.catalogId, component: identity.component,
       props: Object.fromEntries(Object.entries(drawn).filter(([key]) => !DRAWN_ELSEWHERE.has(key))),
     });
   }
-  for (const mount of mounts.values()) held.set(mount.blockId, { retained: true, component: mount.missingComponent, props: {} });
+  for (const mount of mounts.values()) {
+    held.set(mount.blockId, { retained: true, catalogId: mount.missingCatalogId, component: mount.missingComponent, props: {} });
+  }
   return held;
 }
 
@@ -190,9 +192,21 @@ function checkSpec(args: unknown, scope: ReportScope, extensions: ReportExtensio
   return { ok: true, value: { spec: validated.value, blocks: resolved.blocks } };
 }
 
+const GENUI_CACHE = new WeakMap<ReportExtensions, GenUiRuntime>();
+
+/** One cached gen-ui runtime per `ReportExtensions` instance (returns the default runtime when `genui` is omitted). */
+export function genUiRuntimeOf(extensions?: Pick<ReportExtensions, 'genui'>): GenUiRuntime {
+  if (extensions?.genui === undefined) return DEFAULT_GENUI_RUNTIME;
+  const cached = GENUI_CACHE.get(extensions as ReportExtensions);
+  if (cached !== undefined) return cached;
+  const created = createGenUiRuntime(extensions.genui);
+  GENUI_CACHE.set(extensions as ReportExtensions, created);
+  return created;
+}
+
 /** The report item config: a new block's binding resolves to the snapshot its registry pinned. */
-function reportConfig(id: string, blocks: ReadonlyMap<string, BlockDraw>) {
-  return itemConfig(id, 'report', (_entry, bindingName) => {
+function reportConfig(id: string, blocks: ReadonlyMap<string, BlockDraw>, runtime: GenUiRuntime = DEFAULT_GENUI_RUNTIME) {
+  return runtime.itemConfig(id, 'report', (_entry, bindingName) => {
     const block = blocks.get(bindingName);
     return block === undefined || 'retained' in block
       ? { ok: false, reason: 'block_ref_binding' }
@@ -207,7 +221,7 @@ function reportConfig(id: string, blocks: ReadonlyMap<string, BlockDraw>) {
 function surfaceOf(spec: ReportLayoutSpec, blocks: ReadonlyMap<string, BlockDraw>, stored?: StoredReport) {
   const translated = translateReportSpec(spec, block => {
     const draw = blocks.get(block.blockId)!;
-    return { ok: true, catalogId: FINANCE_CATALOG_ID, component: draw.component, props: draw.props };
+    return { ok: true, catalogId: draw.catalogId ?? FINANCE_CATALOG_ID, component: draw.component, props: draw.props };
   });
   // Every block resolved above, so the translator has nothing to refuse.
   if (!translated.ok) throw new Error(`The report translator refused block ${translated.index}: ${translated.rule}`);
@@ -243,12 +257,13 @@ function refusalContext(spec: ReportLayoutSpec, surface: ReturnType<typeof surfa
 export function composeReport(args: unknown, caller: WidgetCaller, extensions: ReportExtensions): ReportToolOutcome<ReportWriteResult> {
   const turn = caller.activeTurn();
   if (!turn) return widgetTaskInactive();
+  const runtime = genUiRuntimeOf(extensions);
   const checked = checkSpec(args, { botId: turn.botId, turnId: turn.id }, extensions);
   if (!checked.ok) return checked;
   const { spec, blocks } = checked.value;
   const surface = surfaceOf(spec, blocks);
   return extensions.outlet.write(caller, (id): ReportToolOutcome<AdmittedReport> => {
-    const created = HostSurfaceItem.create(reportConfig(id, blocks), surface.submission);
+    const created = HostSurfaceItem.create(reportConfig(id, blocks, runtime), surface.submission);
     return created.ok
       ? { ok: true, value: { spec, record: created.item.record(), requests: requestsOf(spec, blocks) } }
       : reportRefusal(created.errors, refusalContext(spec, surface), 0);
@@ -258,6 +273,7 @@ export function composeReport(args: unknown, caller: WidgetCaller, extensions: R
 export function patchReport(args: unknown, caller: WidgetCaller, extensions: ReportExtensions): ReportToolOutcome<ReportWriteResult> {
   const parsed = parseReportPatch(args);
   if (!parsed.ok) return patchFailure(parsed.error);
+  const runtime = genUiRuntimeOf(extensions);
   const { reportId, baseRev, ops } = parsed.value;
   return extensions.outlet.patch(caller, reportId, (stored, turnId): ReportToolOutcome<AdmittedReport> => {
     if (baseRev !== stored.record.rev) {
@@ -271,7 +287,7 @@ export function patchReport(args: unknown, caller: WidgetCaller, extensions: Rep
     if (!checked.ok) return checked;
     const { spec, blocks } = checked.value;
     const surface = surfaceOf(spec, blocks, held);
-    const item = restore(stored, blocks);
+    const item = restore(stored, blocks, runtime);
     const edited = item.edit({ baseRev, submission: surface.submission });
     return edited.ok
       ? { ok: true, value: { spec, record: item.record(), requests: requestsOf(spec, blocks, stored) } }
@@ -280,8 +296,8 @@ export function patchReport(args: unknown, caller: WidgetCaller, extensions: Rep
 }
 
 /** A stored report as a live item. Its record was admitted by this build, so a refusal is a store defect. */
-function restore(stored: ReportRecord, blocks: ReadonlyMap<string, BlockDraw> = new Map()): HostSurfaceItem {
-  const restored = HostSurfaceItem.restore(reportConfig(stored.id, blocks), stored.record);
+function restore(stored: ReportRecord, blocks: ReadonlyMap<string, BlockDraw> = new Map(), runtime: GenUiRuntime = DEFAULT_GENUI_RUNTIME): HostSurfaceItem {
+  const restored = HostSurfaceItem.restore(reportConfig(stored.id, blocks, runtime), stored.record);
   if (!restored.ok) throw new Error(`Stored report ${stored.id} no longer restores: ${restored.errors[0]?.code}`);
   return restored.item;
 }
@@ -294,22 +310,28 @@ interface ReportToolDetail extends ReportWriteResult {
   blocks: { blockId: string; status: ReportToolBlockStatus; attempts: number }[];
 }
 
-function reportToolSummary(stored: ReportRecord) {
-  const { blockCount, readyBlockCount, degradedBlockCount } = restore(stored).summaryEnvelope();
-  return { id: stored.id, rev: stored.record.rev, ...reportHeader(stored), blockCount, readyBlockCount, degradedBlockCount };
+function reportToolSummary(stored: ReportRecord, runtime: GenUiRuntime = DEFAULT_GENUI_RUNTIME) {
+  const { blockCount, readyBlockCount, degradedBlockCount } = restore(stored, new Map(), runtime).summaryEnvelope();
+  return { id: stored.id, rev: stored.record.rev, ...reportHeader(stored, runtime), blockCount, readyBlockCount, degradedBlockCount };
 }
 
 export type ReportToolRead = ReportToolDetail | { reports: ReturnType<typeof reportToolSummary>[]; truncated: boolean };
 
-export function readReport(args: unknown, caller: WidgetCaller, store: Pick<HostStore, 'visibleReport' | 'visibleReports'>): ReportToolOutcome<ReportToolRead> {
+export function readReport(
+  args: unknown,
+  caller: WidgetCaller,
+  store: Pick<HostStore, 'visibleReport' | 'visibleReports'>,
+  extensions?: Pick<ReportExtensions, 'genui'>,
+): ReportToolOutcome<ReportToolRead> {
   const turn = caller.activeTurn();
   if (!turn) return widgetTaskInactive();
   const parsed = READ_REPORT_INPUT.safeParse(args);
   if (!parsed.success) return specInvalid('reportId', 'schema', 'Supply only a valid reportId or omit it to list visible reports');
   const { reportId } = parsed.data;
   if (reportId === undefined) {
+    const runtime = genUiRuntimeOf(extensions);
     const { reports, truncated } = store.visibleReports(turn);
-    return { ok: true, value: { reports: reports.map(reportToolSummary), truncated } };
+    return { ok: true, value: { reports: reports.map(report => reportToolSummary(report, runtime)), truncated } };
   }
   const stored = store.visibleReport(turn, reportId);
   if (!stored) return reportNotFound();
@@ -376,7 +398,8 @@ export class ReportService {
     const value = record(params, 'thread.report');
     const stored = this.#store.report(text(value.botId, 'botId'), text(value.itemKey, 'itemKey'));
     if (!stored) throw unknownReport();
-    return reportRead(stored, restore(stored));
+    const runtime = genUiRuntimeOf(this.#extensions);
+    return reportRead(stored, restore(stored, new Map(), runtime), runtime);
   }
 
   retryBlock(params: unknown): Promise<{ rev: number }> {
@@ -403,7 +426,7 @@ export class ReportService {
   async #retry(botId: string, itemKey: string, componentId: string): Promise<{ rev: number }> {
     const stored = this.#store.report(botId, itemKey);
     if (!stored) throw unknownReport();
-    const item = restore(stored);
+    const item = restore(stored, new Map(), genUiRuntimeOf(this.#extensions));
     // Judged from the stored report alone, before anything reruns.
     const ineligible = item.canRetryBlock(componentId);
     if (ineligible === 'block_ready') return { rev: stored.record.rev };
