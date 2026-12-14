@@ -6,13 +6,15 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import type { ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { autonomyOf, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
+import { autonomyOf, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
 import type { RuntimeModelEntry } from '@byok-sdk/client/adapters';
 import { mergeModelProfile } from '@byok-sdk/protocol';
+import { occurrenceIntentKey } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import brand from '../../../brand.config.ts';
 import type { BoardMethods } from '../../bridge/domains/board.ts';
 import type { BotMethods } from '../../bridge/domains/bot.ts';
+import type { ExtensionMethods } from '../../bridge/domains/extension.ts';
 import type { GroupMethods } from '../../bridge/domains/group.ts';
 import type { TopicMethods } from '../../bridge/domains/topic.ts';
 import type { RoutineMethods } from '../../bridge/domains/routine.ts';
@@ -38,6 +40,9 @@ import {
 import { ConflictChecker } from '../groups/conflict-check.ts';
 import { TopicService } from '../groups/service.ts';
 import { budgetParams, groupProfile, idParam, pinParams, similarParams, topicPost } from '../groups/view.ts';
+import {
+  extensionDryRunParams, RoutineAuthorizationService, routineDryRunParams, routineGrantsParams, setRoutineGrantParams,
+} from '../routines/grants.ts';
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { BotResources } from '../resources/service.ts';
 import { StoreConflictError } from '../store/store.ts';
@@ -55,7 +60,7 @@ import { Conversation, routineTimeZones, validateConfirmableExtensions } from '.
  * custody receipt (`ProviderProfiles`).
  * Closing first drains the widget calls, then ends the external-operation sessions, then closes the conversation (and its K8 ledger) before domain composition closes the store; the daemon stops after every domain closed.
  */
-export async function createK8Domain(context: HostContext): Promise<HostDomain<BoardMethods & BotMethods & ThreadMethods & RoutineMethods & GroupMethods & TopicMethods>> {
+export async function createK8Domain(context: HostContext): Promise<HostDomain<BoardMethods & BotMethods & ThreadMethods & RoutineMethods & ExtensionMethods & GroupMethods & TopicMethods>> {
   const { deviceId } = context.daemon.status();
   if (deviceId === undefined) throw new Error('The daemon has no device id after start');
   const hostDir = path.join(context.hostStorageRoot, 'host');
@@ -448,6 +453,82 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     [OUTLOOK_CREATE_DRAFT_ROUTE]: outlookService.createDraft,
     [OUTLOOK_AGENDA_ROUTE]: outlookService.agenda,
   });
+  const routineAuth = new RoutineAuthorizationService({
+    store,
+    productToolsetSpecs: context.productToolsetSpecs,
+    productToolsets: context.productToolsets,
+    toolDecisions: context.toolDecisions,
+    ...(context.extraMcpToolRules === undefined ? {} : { extraMcpToolRules: context.extraMcpToolRules }),
+    ...(context.readOperations === undefined ? {} : { readOperations: context.readOperations }),
+    ...(context.confirmableActions === undefined ? {} : { confirmableActions: context.confirmableActions }),
+    userToolsets: () => toolsets.savedToolsets(),
+    isConnectionAvailable: (toolsetId, serverName, connectionId) => {
+      const resolved = context.toolConnections?.resolve({ toolsetId, serverName, connectionId });
+      return resolved !== undefined && !resolved.signal.aborted;
+    },
+    ...(context.resolveReadOperationEvidence === undefined ? {} : { resolveReadOperationEvidence: context.resolveReadOperationEvidence }),
+    routines: botId => conversation.routines(botId),
+    ledgerSnapshot: () => conversation.bot.ledger.snapshot(),
+  });
+  context.mcpToolAuthorizer?.bind(call => routineAuth.authorizeMcpToolCall(call));
+  context.bindHeadlessRoutineHost?.({
+    deliverScheduledWake: async (botId, routineId, nowMs) => {
+      const ledger = conversation.bot.ledger.snapshot();
+      const routine = ledger.routines[hash(routineId)];
+      const input = routine?.definition.hostOccurrence?.type === 'bot-routine'
+        ? (routine.definition.hostOccurrence.input as { owner?: unknown } | undefined)
+        : undefined;
+      if (!routine || input?.owner !== botId) {
+        throw new Error(`Routine ${routineId} does not exist for Bot ${botId}`);
+      }
+      if (routine.lifecycle !== 'active' || routine.next === null) {
+        throw new Error(`Routine ${routineId} is ${routine.lifecycle} and has no scheduled wake`);
+      }
+      if (nowMs < routine.next.availableAt) {
+        throw new Error(`Clock ${nowMs} has not reached scheduled wake availableAt ${routine.next.availableAt}`);
+      }
+      const next = routine.next;
+      await context.server.wakes.cancel(next.dedupKey);
+      const controller = new AbortController();
+      await conversation.consume({
+        wakeId: `headless-wake:${randomUUID()}`,
+        dedupKey: next.dedupKey,
+        availableAt: next.availableAt,
+        deliveredAt: nowMs,
+        delivery: 1,
+        ...(next.payload === undefined ? {} : { payload: next.payload }),
+      }, controller.signal);
+      service.changed();
+      const after = conversation.bot.ledger.snapshot();
+      const occurrenceKey = after.slots[hash(next.dedupKey)];
+      if (occurrenceKey === undefined) {
+        throw new Error(`Scheduled wake ${next.dedupKey} did not commit a K4 occurrence`);
+      }
+      const occurrence = after.occurrences[occurrenceKey];
+      const turnId = occurrenceIntentKey(occurrenceKey);
+      const turn = conversation.bot.snapshot().turns[turnId];
+      if (!occurrence || !turn || turn.threadId === undefined) {
+        throw new Error(`Scheduled wake ${next.dedupKey} did not create a routine Turn`);
+      }
+      return {
+        turnId,
+        occurrenceKey,
+        definitionVersion: occurrence.definitionVersion,
+        threadId: turn.threadId,
+      };
+    },
+    updateRoutine: async (botId, input) => {
+      await conversation.bot.updateRoutine(botId, input);
+      service.changed();
+    },
+    taskIdForTurn: turnId => {
+      const ledger = conversation.bot.ledger.snapshot();
+      const turn = conversation.bot.snapshot().turns[turnId];
+      if (!turn) return undefined;
+      return ledger.intents[hash(turnIntentKey(turn))]?.taskId;
+    },
+    turnConcluded: turnId => conversation.bot.snapshot().turns[turnId]?.conclusion !== undefined,
+  });
   return {
     handlers: {
       'board.view': params => service.view(params),
@@ -537,6 +618,14 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         service.changed();
         return null;
       },
+      'routine.dryRun': async params => routineAuth.routineDryRun(routineDryRunParams(params)),
+      'routine.grants': async params => routineAuth.routineGrants(routineGrantsParams(params)),
+      'routine.setGrant': async params => {
+        const result = routineAuth.setRoutineGrant(setRoutineGrantParams(params));
+        service.changed();
+        return result;
+      },
+      'extension.dryRun': async params => routineAuth.extensionDryRun(extensionDryRunParams(params)),
       'group.list': () => topics.list(),
       'group.view': params => topics.view(idParam(params, 'group.view', 'groupId')),
       'group.save': params => {

@@ -24,6 +24,11 @@ it('refuses every desktop-only method with a setup hint before dispatch', async 
   }
   await expect(host.call('agents.signInStart', {})).resolves.toMatchObject({ setupHint: 'settings.accounts' });
   await expect(host.call('bot.linkFolder', {})).resolves.toMatchObject({ setupHint: 'bot.resources' });
+  for (const method of ['extension.dryRun', 'routine.dryRun', 'routine.grants', 'routine.setGrant']) {
+    await expect(host.call(method, {})).resolves.toMatchObject({
+      ok: false, code: 'remote_method_forbidden', setupHint: 'settings.permissions',
+    });
+  }
   await expect(host.call('constructor', undefined)).resolves.toMatchObject({ ok: false, code: 'unknown_method' });
   expect(call).not.toHaveBeenCalled();
 });
@@ -242,5 +247,16 @@ describe('desktop bridge', () => {
     expect(contract.rendererMethods).toContain('topic.setBudget');
     expect(contract.hostMethods).toContain('topic.setBudget');
     expect(contract.mainMethods).not.toContain('topic.setBudget');
+    for (const method of ['extension.dryRun', 'routine.dryRun', 'routine.grants', 'routine.setGrant']) {
+      expect(contract.rendererMethods).toContain(method);
+      expect(contract.hostMethods).toContain(method);
+      expect(contract.mainMethods).not.toContain(method);
+      expect(contract.shellToHostMethods).not.toContain(method);
+    }
+    for (const bypass of ['routine.create', 'routine.runNow']) {
+      expect(contract.rendererMethods).not.toContain(bypass);
+      expect(contract.hostMethods).not.toContain(bypass);
+      expect(contract.shellToHostMethods).not.toContain(bypass);
+    }
   });
 });

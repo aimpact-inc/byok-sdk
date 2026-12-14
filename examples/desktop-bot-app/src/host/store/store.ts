@@ -23,12 +23,12 @@ import { CLI_ARTIFACT_FORMATS, CLI_CONNECTORS, type CliConnectorId, type CliSave
 import type { SavedRemote } from '../cli-connectors/vendors.ts';
 import type {
   AdmittedReport, AdmittedWidget, BotConnector, BotProfile, BotResource, BotRow, EffectShot, EffectShotOwner, HiddenRootKind, InputEntry,
-  PageCaller, PageRecord, ReportItemId, ReportRecord, GroupProfile, GroupRow, Roster, TopicDecision, TopicDecisionBy, TopicDecisionKind,
+  PageCaller, PageRecord, ReportItemId, ReportRecord, GroupProfile, GroupRow, Roster, RoutineGrantRecord, RoutineGrantStatus,
+  TopicDecision, TopicDecisionBy, TopicDecisionKind,
   TopicDecisionRecord, TopicFileRow, TopicForwardKind, TopicForwardRow, TopicPostKind,
   TopicPostRecord, TopicRow, TopicBotRow, StandingRule, TranscriptEntry, TurnProjection, TurnRecord, WidgetActionSubmission,
   ReportWriteResult, WidgetCaller, WidgetRecord, WidgetSource,
 } from './types.ts';
-import { convertStoreRows, migrateHostStore, MIGRATABLE_SCHEMA, TOPIC_DECISIONS_PENDING, StoreMigrationRefused, type ConvertedRows } from './migrate-18.ts';
 
 import { INBOUND_MCP_CALL_METHODS, INBOUND_MCP_CALL_OUTCOMES, INBOUND_MCP_TRANSPORTS,
   type InboundMcpCallLogEntry, type InboundMcpKeyView, type McpCallLogParams } from '../connect/types.ts';
@@ -74,8 +74,9 @@ export interface WechatAccount {
 
 const sqlEnum = (values: readonly string[]) => values.map(value => `'${value}'`).join(', ');
 
-// Schema 17 converts once. Earlier stores use explicit Start fresh (ADR-0057 D11).
-const SCHEMA_VERSION = 18;
+// Schema 19 is opened directly; earlier stores (including schema 18) use explicit Start fresh (ADR-0057 D11).
+export const HOST_STORE_SCHEMA_VERSION = 19;
+const SCHEMA_VERSION = HOST_STORE_SCHEMA_VERSION;
 const CONFLICT_TOPIC_PREFIX = 'conflict_check_topic:';
 /**
  * `entries.thread_id`: an input or a clear names its thread, a reply has its Turn's. `entries.refused`: K8's refusal code
@@ -242,7 +243,103 @@ CREATE TABLE remote_phones (
   paired_at INTEGER NOT NULL,
   last_seen_at INTEGER
 ) STRICT;
+CREATE TABLE routine_grants (
+  bot_id TEXT NOT NULL REFERENCES bots (id),
+  routine_id TEXT NOT NULL CHECK (routine_id <> ''),
+  extension_id TEXT NOT NULL CHECK (extension_id <> ''),
+  operation_id TEXT NOT NULL CHECK (operation_id <> ''),
+  definition_version INTEGER NOT NULL CHECK (definition_version >= 1),
+  binding_digest TEXT NOT NULL CHECK (binding_digest <> ''),
+  scope_summary TEXT NOT NULL DEFAULT '',
+  effect TEXT NOT NULL CHECK (effect = 'read'),
+  status TEXT NOT NULL CHECK (status IN ('granted', 'revoked')),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, routine_id, extension_id, operation_id)
+) STRICT;
+CREATE INDEX routine_grants_routine ON routine_grants (bot_id, routine_id);
 `;
+
+const SCHEMA_19_TABLES = new Set([
+  'meta',
+  'bots',
+  'entries',
+  'turns',
+  'widgets',
+  'widget_actions',
+  'reports',
+  'report_turn_patches',
+  'pages',
+  'page_versions',
+  'groups',
+  'topics',
+  'topic_posts',
+  'topic_bots',
+  'topic_inputs',
+  'topic_forwards',
+  'topic_tags',
+  'topic_decisions',
+  'topic_files',
+  'hidden_roots',
+  'bot_resources',
+  'bot_connectors',
+  'oauth_accounts',
+  'drive_folders',
+  'onedrive_root',
+  'onedrive_folders',
+  'artifact_saves',
+  'cli_artifact_saves',
+  'notion_account',
+  'notion_root',
+  'notion_bot_pages',
+  'notion_saves',
+  'wechat_account',
+  'effect_shots',
+  'inbound_mcp_keys',
+  'inbound_mcp_calls',
+  'standing_rules',
+  'remote_phones',
+  'routine_grants',
+]);
+
+const SCHEMA_19_REQUIRED_META_KEYS = [
+  'schema',
+  'team_revision',
+  'widget_seq',
+  'report_seq',
+  'page_seq',
+  'inbound_mcp_enabled',
+  'mobile_remote_enabled',
+  'conflict_check_at',
+] as const;
+
+const SCHEMA_19_TABLE_COLUMNS: Readonly<Record<string, readonly { readonly name: string; readonly type: string; readonly notnull: number; readonly pk: number }[]>> = {
+  meta: [
+    { name: 'key', type: 'TEXT', notnull: 1, pk: 1 },
+    { name: 'value', type: 'INTEGER', notnull: 1, pk: 0 },
+  ],
+  remote_phones: [
+    { name: 'phone_id', type: 'TEXT', notnull: 1, pk: 1 },
+    { name: 'sign_pub_hex', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'label', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'trust_mode', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'paired_at', type: 'INTEGER', notnull: 1, pk: 0 },
+    { name: 'last_seen_at', type: 'INTEGER', notnull: 0, pk: 0 },
+  ],
+  routine_grants: [
+    { name: 'bot_id', type: 'TEXT', notnull: 1, pk: 1 },
+    { name: 'routine_id', type: 'TEXT', notnull: 1, pk: 2 },
+    { name: 'extension_id', type: 'TEXT', notnull: 1, pk: 3 },
+    { name: 'operation_id', type: 'TEXT', notnull: 1, pk: 4 },
+    { name: 'definition_version', type: 'INTEGER', notnull: 1, pk: 0 },
+    { name: 'binding_digest', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'scope_summary', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'effect', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'status', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'revision', type: 'INTEGER', notnull: 1, pk: 0 },
+    { name: 'updated_at', type: 'INTEGER', notnull: 1, pk: 0 },
+  ],
+};
 
 /** The newest screenshots a Bot keeps; an older one is deleted when a newer one is written, so the store stays bounded. */
 export const EFFECT_SHOTS_PER_BOT = 240;
@@ -270,7 +367,19 @@ export class WidgetActionInputError extends Error {
   }
 }
 
-export type StoreFormatErrorCode = 'host_store_schema_unsupported' | 'host_store_schema_invalid' | 'host_store_migration_refused';
+/** A routine grant update whose expected revision does not match the current persisted revision. */
+export class RoutineGrantRevisionConflictError extends Error {
+  readonly expectedRevision: number;
+  readonly actualRevision: number;
+  constructor(expectedRevision: number, actualRevision: number) {
+    super(`Routine grant revision conflict: expected ${expectedRevision}, actual ${actualRevision}`);
+    this.name = 'RoutineGrantRevisionConflictError';
+    this.expectedRevision = expectedRevision;
+    this.actualRevision = actualRevision;
+  }
+}
+
+export type StoreFormatErrorCode = 'host_store_schema_unsupported' | 'host_store_schema_invalid';
 
 /** A file in another format than this Host's store. It is refused before any write and left as it is. */
 export class StoreFormatError extends Error {
@@ -287,22 +396,71 @@ export class StoreFormatError extends Error {
 }
 
 function requiresFreshStore(version: unknown): boolean {
-  return typeof version === 'number' && Number.isInteger(version) && version >= 0 && version < MIGRATABLE_SCHEMA;
+  return typeof version === 'number' && Number.isInteger(version) && version >= 0 && version < SCHEMA_VERSION;
 }
 
-/** Only an empty file, the current format or the one format that migrates to it can be opened. */
-function assertSupportedStore(db: DatabaseSync, file: string): 'empty' | typeof SCHEMA_VERSION | typeof MIGRATABLE_SCHEMA {
+function assertSchema19Structure(db: DatabaseSync, file: string): void {
+  const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND ${SQLITE_USER_OBJECT}`).all() as { name: string }[];
+  const tableNames = new Set(tables.map(row => row.name));
+  const missingTables = [...SCHEMA_19_TABLES].filter(name => !tableNames.has(name)).sort();
+  const unexpectedTables = [...tableNames].filter(name => !SCHEMA_19_TABLES.has(name)).sort();
+  if (missingTables.length > 0 || unexpectedTables.length > 0) {
+    const details = [
+      ...(missingTables.length > 0 ? [`missing tables: ${missingTables.join(', ')}`] : []),
+      ...(unexpectedTables.length > 0 ? [`unexpected tables: ${unexpectedTables.join(', ')}`] : []),
+    ].join('; ');
+    throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} with incompatible structure (${details})`, {
+      code: 'host_store_schema_invalid',
+    });
+  }
+  for (const [table, expected] of Object.entries(SCHEMA_19_TABLE_COLUMNS)) {
+    const actual = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; type: string; notnull: number; pk: number }[];
+    const matches = actual.length === expected.length && expected.every((col, index) => {
+      const got = actual[index];
+      return got !== undefined
+        && got.name === col.name
+        && got.type.toUpperCase() === col.type
+        && got.notnull === col.notnull
+        && got.pk === col.pk;
+    });
+    if (!matches) {
+      throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} with incompatible columns in ${table}`, {
+        code: 'host_store_schema_invalid',
+      });
+    }
+  }
+  const index = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'routine_grants_routine'`).get();
+  if (index === undefined) {
+    throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} without routine_grants_routine index`, {
+      code: 'host_store_schema_invalid',
+    });
+  }
+  for (const key of SCHEMA_19_REQUIRED_META_KEYS) {
+    const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: unknown } | undefined;
+    if (row === undefined || typeof row.value !== 'number' || !Number.isInteger(row.value)) {
+      throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} without required meta key ${key}`, {
+        code: 'host_store_schema_invalid',
+      });
+    }
+  }
+}
+
+/** Only an empty file or a structurally valid schema-19 store can be opened. */
+function assertSupportedStore(db: DatabaseSync, file: string): 'empty' | typeof SCHEMA_VERSION {
   const objects = db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE ${SQLITE_USER_OBJECT}`).get() as { n: number };
   if (objects.n === 0) return 'empty';
   const meta = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).get();
   if (meta === undefined) throw new StoreFormatError(`Host store ${file} holds tables but no schema version`, { code: 'host_store_schema_invalid' });
   const version = (db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get() as { value: unknown } | undefined)?.value;
-  if (version === SCHEMA_VERSION || version === MIGRATABLE_SCHEMA) return version;
+  if (version === SCHEMA_VERSION) {
+    assertSchema19Structure(db, file);
+    return version;
+  }
   const action = requiresFreshStore(version)
     ? 'Start fresh creates a new store and K8 ledger. Take a snapshot with the previous app first. Your existing data stays in the previous folders after they move aside.'
     : 'Keep the original store and use a matching version of the app.';
   throw new StoreFormatError(
-    `Host store ${file} has schema ${String(version)}; this Host reads schema ${SCHEMA_VERSION} and migrates schema ${MIGRATABLE_SCHEMA}. ${action}`,
+    `Host store ${file} has schema ${String(version)}; this Host reads schema ${SCHEMA_VERSION}. ${action}`,
     { code: 'host_store_schema_unsupported', ...(typeof version === 'number' && Number.isInteger(version) ? { foundVersion: version } : {}) },
   );
 }
@@ -322,16 +480,6 @@ function statOrUndefined(file: string): Stats | undefined {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
-  }
-}
-
-/** The converted rows of a schema-17 store and the reports it drops, or a `StoreFormatError` naming a row that is not a schema-17 row. */
-function migrationRows(db: DatabaseSync, file: string): ConvertedRows {
-  try {
-    return convertStoreRows(db);
-  } catch (error) {
-    if (!(error instanceof StoreMigrationRefused)) throw error;
-    throw new StoreFormatError(`Host store ${file} cannot move to schema ${SCHEMA_VERSION}: ${error.message}`, { code: 'host_store_migration_refused' });
   }
 }
 
@@ -361,8 +509,7 @@ export function inspectHostStore(storePath: string): HostStoreCompatibility {
   try {
     return readSqliteSnapshot(file, db => {
       try {
-        // The same conversion as open(): a placeholder or a dropped report is accepted, and what open() would refuse is refused.
-        if (assertSupportedStore(db, file) === MIGRATABLE_SCHEMA) migrationRows(db, file);
+        assertSupportedStore(db, file);
         return { store: 'host-store', path: file, verdict: 'accepted' as const, reason: 'This build opens the store' };
       } catch (error) {
         return hostStoreRefusal(file, error);
@@ -420,6 +567,36 @@ interface StandingRuleRecord { id: string; bot_id: string | null; action: string
 
 function standingRuleOf(row: StandingRuleRecord): StandingRule {
   return { id: row.id, botId: row.bot_id, action: row.action, createdAt: row.created_at };
+}
+
+interface RoutineGrantRow {
+  bot_id: string;
+  routine_id: string;
+  extension_id: string;
+  operation_id: string;
+  definition_version: number;
+  binding_digest: string;
+  scope_summary: string;
+  effect: 'read';
+  status: RoutineGrantStatus;
+  revision: number;
+  updated_at: number;
+}
+
+function routineGrantOf(row: RoutineGrantRow): RoutineGrantRecord {
+  return {
+    botId: row.bot_id,
+    routineId: row.routine_id,
+    extensionId: row.extension_id,
+    operationId: row.operation_id,
+    definitionVersion: row.definition_version,
+    bindingDigest: row.binding_digest,
+    scopeSummary: row.scope_summary,
+    effect: row.effect,
+    status: row.status,
+    revision: row.revision,
+    updatedAt: row.updated_at,
+  };
 }
 
 interface GroupRecord { id: string; name: string; announcement: string; archived: number; created: number }
@@ -604,57 +781,24 @@ export class HostStore {
     this.now = now;
   }
 
-  /** Opens the store, creating the schema in an empty file. Another version is refused before a writable open. */
+  /** Opens the store, creating the schema in an empty file. Any incompatible or older store is refused before a writable open. */
   static open(file: string, now: () => number = Date.now): HostStore {
     const dbPath = sqliteOpenPath(file);
     if (file !== ':memory:' && statSync(dbPath, { throwIfNoEntry: false })) {
-      // A read-only SQLite connection sees committed WAL frames without checkpointing on close.
-      const reader = new DatabaseSync(dbPath, { readOnly: true });
-      let version: ReturnType<typeof assertSupportedStore>;
-      try {
-        version = assertSupportedStore(reader, file);
-      } finally {
-        reader.close();
-      }
-      if (version === MIGRATABLE_SCHEMA) {
-        try {
-          migrateHostStore(dbPath, SCHEMA, db => migrationRows(db, file));
-        } catch (error) {
-          // Past the rows the precheck converts: the table set, foreign keys, the SQL copy, the checkpoint and the file
-          // swap. Each leaves a schema-17 store, so each is a refusal of the store, never a crash of the open.
-          if (error instanceof StoreFormatError) throw error;
-          const reason = error instanceof Error ? error.message : String(error);
-          throw new StoreFormatError(`Host store ${file} cannot move to schema ${SCHEMA_VERSION}: ${reason}`, { code: 'host_store_migration_refused' });
-        }
-      }
+      // Inspect a private snapshot copy (including any WAL) so refused stores never get `-wal`/`-shm` or mutations.
+      readSqliteSnapshot(dbPath, reader => {
+        assertSupportedStore(reader, file);
+      });
     }
     const db = new DatabaseSync(dbPath);
     const store = new HostStore(db, now);
     try {
       // Recheck in case the existing file changed between the two opens.
       const version = assertSupportedStore(db, file);
-      if (version === MIGRATABLE_SCHEMA) throw new StoreFormatError(`Host store ${file} changed while it moved to schema ${SCHEMA_VERSION}`, { code: 'host_store_schema_invalid' });
       db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
       if (version === 'empty') {
         store.transaction(() => db.exec(SCHEMA));
         db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-      } else {
-        const hasRemotePhones = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'remote_phones'`).get();
-        if (hasRemotePhones === undefined) {
-          store.transaction(() => {
-            db.exec(`
-              CREATE TABLE IF NOT EXISTS remote_phones (
-                phone_id TEXT PRIMARY KEY,
-                sign_pub_hex TEXT NOT NULL,
-                label TEXT NOT NULL,
-                trust_mode TEXT NOT NULL CHECK (trust_mode IN ('qr-pinned')),
-                paired_at INTEGER NOT NULL,
-                last_seen_at INTEGER
-              ) STRICT;
-              INSERT OR IGNORE INTO meta (key, value) VALUES ('mobile_remote_enabled', 0);
-            `);
-          });
-        }
       }
       return store;
     } catch (error) {
@@ -692,7 +836,7 @@ export class HostStore {
   }
 
   setMobileRemoteEnabled(enabled: boolean): void {
-    this.db.prepare("INSERT INTO meta (key, value) VALUES ('mobile_remote_enabled', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+    this.db.prepare("UPDATE meta SET value = ? WHERE key = 'mobile_remote_enabled'")
       .run(Number(enabled));
   }
 
@@ -1717,19 +1861,6 @@ export class HostStore {
     return (this.db.prepare(`SELECT * FROM topics WHERE archived = 0 ORDER BY created, id`).all() as unknown as TopicRecord[]).map(topicOf);
   }
 
-  /** Complete the schema-17 import before serving topics. Read the other stores outside the write transaction. */
-  async backfillTopicDecisions(load: () => Promise<readonly (TopicDecisionRecord & { answerRoot?: string })[]>): Promise<void> {
-    if (!this.db.prepare('SELECT 1 FROM meta WHERE key = ?').get(TOPIC_DECISIONS_PENDING)) return;
-    const rows = await load();
-    this.transaction(() => {
-      for (const row of rows) {
-        if (row.answerRoot !== undefined) this.recordTopicForward(row.answerRoot, row.topicId, row.botId, 'answer');
-        this.recordTopicDecision(row);
-      }
-      this.db.prepare('DELETE FROM meta WHERE key = ?').run(TOPIC_DECISIONS_PENDING);
-    });
-  }
-
   /** Records one decision for a topic keyed by its unique question, card, or tool-approval id; idempotent on id. */
   recordTopicDecision(decision: TopicDecisionRecord): boolean {
     const { changes } = this.db.prepare(
@@ -2110,6 +2241,106 @@ export class HostStore {
         ORDER BY (bot_id IS NULL) ASC, created_at ASC, id ASC LIMIT 1`,
     ).get(action, botId) as StandingRuleRecord | undefined;
     return row ? standingRuleOf(row) : undefined;
+  }
+
+  /** Persisted per-routine read grants for one Bot (optionally filtered to one routine), deterministic order. */
+  routineGrants(botId: string, routineId?: string): RoutineGrantRecord[] {
+    const rows = (routineId === undefined
+      ? this.db.prepare(
+        `SELECT bot_id, routine_id, extension_id, operation_id, definition_version, binding_digest, scope_summary, effect, status, revision, updated_at
+          FROM routine_grants WHERE bot_id = ?
+          ORDER BY routine_id ASC, extension_id ASC, operation_id ASC`,
+      ).all(botId)
+      : this.db.prepare(
+        `SELECT bot_id, routine_id, extension_id, operation_id, definition_version, binding_digest, scope_summary, effect, status, revision, updated_at
+          FROM routine_grants WHERE bot_id = ? AND routine_id = ?
+          ORDER BY extension_id ASC, operation_id ASC`,
+      ).all(botId, routineId)) as unknown as RoutineGrantRow[];
+    return rows.map(routineGrantOf);
+  }
+
+  /** One persisted per-routine read grant, or undefined when never set. */
+  routineGrant(botId: string, routineId: string, extensionId: string, operationId: string): RoutineGrantRecord | undefined {
+    const row = this.db.prepare(
+      `SELECT bot_id, routine_id, extension_id, operation_id, definition_version, binding_digest, scope_summary, effect, status, revision, updated_at
+        FROM routine_grants WHERE bot_id = ? AND routine_id = ? AND extension_id = ? AND operation_id = ?`,
+    ).get(botId, routineId, extensionId, operationId) as RoutineGrantRow | undefined;
+    return row ? routineGrantOf(row) : undefined;
+  }
+
+  /**
+   * Atomically creates or updates a per-routine read grant with optimistic revision concurrency.
+   * Revocations retain the row and increment `revision` so stale UIs can never overwrite newer decisions.
+   */
+  setRoutineGrant(input: {
+    readonly botId: string;
+    readonly routineId: string;
+    readonly extensionId: string;
+    readonly operationId: string;
+    readonly definitionVersion: number;
+    readonly bindingDigest: string;
+    readonly scopeSummary: string;
+    readonly effect: 'read';
+    readonly status: RoutineGrantStatus;
+    readonly expectedRevision: number;
+  }): RoutineGrantRecord {
+    return this.transaction(() => {
+      assertPhoneCommitAuthorized();
+      this.requireBot(input.botId);
+      if (input.effect !== 'read') throw new Error('Routine grants permit read operations only');
+      if (input.status !== 'granted' && input.status !== 'revoked') throw new Error(`Invalid routine grant status: ${String(input.status)}`);
+      if (!Number.isInteger(input.definitionVersion) || input.definitionVersion < 1) throw new Error('Invalid routine definition version');
+      if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0) throw new Error('Invalid expected grant revision');
+      if (!input.routineId || !input.extensionId || !input.operationId || !input.bindingDigest) {
+        throw new Error('Routine grant key fields and bindingDigest must be non-empty');
+      }
+      const existing = this.db.prepare(
+        `SELECT revision FROM routine_grants WHERE bot_id = ? AND routine_id = ? AND extension_id = ? AND operation_id = ?`,
+      ).get(input.botId, input.routineId, input.extensionId, input.operationId) as { revision: number } | undefined;
+      const actualRevision = existing?.revision ?? 0;
+      if (actualRevision !== input.expectedRevision) {
+        throw new RoutineGrantRevisionConflictError(input.expectedRevision, actualRevision);
+      }
+      const nextRevision = actualRevision + 1;
+      const updatedAt = this.now();
+      this.db.prepare(
+        `INSERT INTO routine_grants (
+          bot_id, routine_id, extension_id, operation_id, definition_version, binding_digest, scope_summary, effect, status, revision, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'read', ?, ?, ?)
+        ON CONFLICT (bot_id, routine_id, extension_id, operation_id) DO UPDATE SET
+          definition_version = excluded.definition_version,
+          binding_digest = excluded.binding_digest,
+          scope_summary = excluded.scope_summary,
+          effect = excluded.effect,
+          status = excluded.status,
+          revision = excluded.revision,
+          updated_at = excluded.updated_at`,
+      ).run(
+        input.botId,
+        input.routineId,
+        input.extensionId,
+        input.operationId,
+        input.definitionVersion,
+        input.bindingDigest,
+        input.scopeSummary,
+        input.status,
+        nextRevision,
+        updatedAt,
+      );
+      return {
+        botId: input.botId,
+        routineId: input.routineId,
+        extensionId: input.extensionId,
+        operationId: input.operationId,
+        definitionVersion: input.definitionVersion,
+        bindingDigest: input.bindingDigest,
+        scopeSummary: input.scopeSummary,
+        effect: 'read',
+        status: input.status,
+        revision: nextRevision,
+        updatedAt,
+      };
+    });
   }
 
   private connectorRows(botId: string): BotConnector[] {

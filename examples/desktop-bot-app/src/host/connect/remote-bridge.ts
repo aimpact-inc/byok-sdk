@@ -61,6 +61,8 @@ const LOCAL_SETUP_HINTS = {
   'connect.mobileSetupProbe': 'settings.connectors', 'connect.mobileSetupStartPairing': 'settings.connectors',
   'effects.settings': 'settings.effects', 'effects.setEnabled': 'settings.effects', 'effects.retryInstall': 'settings.effects',
   'effects.closeSession': 'settings.effects', 'effects.shot': 'settings.effects',
+  'extension.dryRun': 'settings.permissions',
+  'routine.dryRun': 'settings.permissions', 'routine.grants': 'settings.permissions', 'routine.setGrant': 'settings.permissions',
   'permissions.view': 'settings.permissions', 'permissions.setToolDecision': 'settings.permissions',
   'rules.list': 'settings.permissions', 'rules.add': 'settings.permissions', 'rules.remove': 'settings.permissions',
   'settings.device': 'settings.device', 'settings.get': 'settings', 'settings.setDreaming': 'settings',

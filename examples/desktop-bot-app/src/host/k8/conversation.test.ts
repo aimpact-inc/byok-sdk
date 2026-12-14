@@ -948,13 +948,25 @@ it.each([
     `);
     old.close();
   }],
+  ['a v17 store without routine_grants', async (file: string) => {
+    HostStore.open(file).close();
+    const old = new DatabaseSync(file);
+    old.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; UPDATE meta SET value = 17 WHERE key = 'schema';`);
+    old.close();
+  }],
+  ['a v18 store without routine_grants', async (file: string) => {
+    HostStore.open(file).close();
+    const old = new DatabaseSync(file);
+    old.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; UPDATE meta SET value = 18 WHERE key = 'schema';`);
+    old.close();
+  }],
 ])('refuses %s with a start-fresh reason and leaves it unchanged', async (_label, write) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-old-'));
   try {
     const file = path.join(root, 'store.sqlite');
     await write(file);
     const before = await readFile(file);
-    expect(() => HostStore.open(file)).toThrow(/reads schema 18 and migrates schema 17\. Start fresh/);
+    expect(() => HostStore.open(file)).toThrow(/reads schema 19\. Start fresh/);
     expect(await readFile(file)).toEqual(before);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -970,15 +982,15 @@ it('refuses a newer committed WAL schema without checkpointing it', async () => 
     execFileSync(process.execPath, ['-e', `
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(process.argv[1]);
-      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 19 WHERE key = 'schema'; COMMIT;");
+      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 20 WHERE key = 'schema'; COMMIT;");
       process.exit(0);
     `, file]);
     const version = (db: DatabaseSync) => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value;
-    expect(readSqliteFileUnchanged(file, version)).toBe(18);
+    expect(readSqliteFileUnchanged(file, version)).toBe(19);
     const wal = `${file}-wal`;
     const mainBefore = await readFile(file);
     const walBefore = await readFile(wal);
-    expect(() => HostStore.open(file)).toThrow(/schema 19/);
+    expect(() => HostStore.open(file)).toThrow(/schema 20/);
     expect(await readFile(file)).toEqual(mainBefore);
     expect(await readFile(wal)).toEqual(walBefore);
   } finally {
@@ -996,7 +1008,13 @@ it.each([
   ['a future Host store', (file: string) => {
     HostStore.open(file).close();
     const next = new DatabaseSync(file);
-    next.exec(`PRAGMA journal_mode = DELETE; UPDATE meta SET value = 19 WHERE key = 'schema';`);
+    next.exec(`PRAGMA journal_mode = DELETE; UPDATE meta SET value = 20 WHERE key = 'schema';`);
+    next.close();
+  }],
+  ['a heterogeneous schema-19 store (#3172 deliveries shape)', (file: string) => {
+    HostStore.open(file).close();
+    const next = new DatabaseSync(file);
+    next.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; CREATE TABLE deliveries (id TEXT PRIMARY KEY) STRICT;`);
     next.close();
   }],
   // `_` is a LIKE wildcard: NOT LIKE 'sqlite_%' would count this file as new (#2318).
@@ -2157,7 +2175,7 @@ describe('group topic P2 follow-ups (#3048)', () => {
 });
 
 describe('group topic memory follow-ups (#3049)', () => {
-  it('preserves TopicView.decisions for two Bots across a schema-17 upgrade and restart', async () => {
+  it('preserves TopicView.decisions for two Bots across a HostStore restart', async () => {
     const fx = await open();
     await fx.conversation.saveBot(WRITER);
     await fx.conversation.saveBot(READER);
@@ -2273,49 +2291,17 @@ describe('group topic memory follow-ups (#3049)', () => {
       { at: snap.questions[otherQ]!.answeredAt!, botId: WRITER.id, kind: 'text', question: 'Other question?', answer: 'Other answer', by: 'owner' },
     ]);
 
-    // Simulate the earlier schema 17 after all projections were acknowledged. No outbox replay can restore these rows.
+    // Reopen the Schema 19 store and Conversation to verify persisted decisions survive restart without migration.
     await fx.conversation.close();
     fx.store.close();
     const file = path.join(fx.root, 'host', 'store.sqlite');
-    const legacy = new DatabaseSync(file);
-    try {
-      legacy.exec(`
-        UPDATE meta SET value = 17 WHERE key = 'schema';
-        ALTER TABLE widgets RENAME COLUMN record TO item;
-        ALTER TABLE reports RENAME COLUMN record TO payload;
-        ALTER TABLE reports ADD COLUMN rev INTEGER;
-        ALTER TABLE reports ADD COLUMN items TEXT;
-        DELETE FROM topic_forwards WHERE kind = 'answer';
-        DROP TABLE topic_decisions;
-        DROP TABLE topic_files;
-      `);
-    } finally { legacy.close(); }
-    const approvals = vi.spyOn(fx.server.tasks, 'approvals').mockImplementation(async taskId =>
-      taskId === rChildTaskId ? { taskId, dropped: 0, items: [{
-        kind: 'approval', approvalId: 'ap-1', status: 'approved', lifecycle: 'approval-responded',
-        correlation: 'paired', firstRevision: 1, sourceRevisions: [1, 2], sourceEnvelopeIds: ['request', 'resolution'],
-        summary: 'Run release dry-run', resolvedAt: toolResolvedAt,
-      }, {
-        kind: 'approval', approvalId: 'ap-2', status: 'pending', lifecycle: 'approval-requested',
-        correlation: 'unpaired-request', firstRevision: 3, sourceRevisions: [3], sourceEnvelopeIds: ['waiting'],
-      }] } : undefined);
-    fx.store = HostStore.open(file);
-    // Losing access to approvals during the first open must leave the import retryable after the SQLite swap.
-    approvals.mockRejectedValueOnce(new Error('Approval read interrupted'));
-    await expect(openConversation(fx)).rejects.toThrow('Approval read interrupted');
-    expect(fx.store.topicDecisions(topicId)).toEqual([]);
-    fx.store.close();
     fx.store = HostStore.open(file);
     fx.conversation = await openConversation(fx);
     expect(fx.store.topicDecisions(topicId)).toEqual(view.decisions);
     expect(fx.store.topicDecisions(otherTopic)).toEqual([expect.objectContaining({ answer: 'Other answer' })]);
     expect(fx.store.topicForwards(topicId).filter(row => row.kind === 'answer')).toHaveLength(2);
-    expect(approvals).toHaveBeenCalledWith(rChildTaskId);
-    approvals.mockClear();
     await reopen(fx);
-    expect(approvals).not.toHaveBeenCalled();
     expect(fx.store.topicDecisions(topicId)).toEqual(view.decisions);
-    approvals.mockRestore();
   }, 90_000);
 
   it('captures previous seen boundary in TopicView.lastSeenAt before marking replies seen', async () => {
