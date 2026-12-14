@@ -40,7 +40,7 @@ import { MicrosoftConnection } from './microsoft/service.ts';
 import { OneDriveArtifacts } from './onedrive/service.ts';
 import { ciMacosKeychainPath, platformSecretStore } from './keys/secret-store.ts';
 import { EffectsTools } from './effects/tools.ts';
-import { k8LedgerTenant } from './k8/conversation.ts';
+import { k8LedgerTenant, validateConfirmableExtensions, type ConfirmableExtension } from './k8/conversation.ts';
 import { keysDbPath, piByokLauncher } from './keys/launcher.ts';
 import { precheckHostStores } from './precheck.ts';
 import { defaultReportExtensions } from './reports/defaults.ts';
@@ -129,11 +129,19 @@ export interface HostCompositionOptions {
   /** Readiness of the Host-installed Cloudflare CLI and its usage skill (ADR-058 D1, D5). */
   readonly cloudflareCli?: CloudflareCliProvisioning;
   /**
-   * The four report extension points (ADR-056 D12): block registry, number evidence, forbidden terms and storage
-   * outlet. Omitted, the public app's defaults (`reports/defaults.ts`). A custom build replaces them here and changes no
-   * caller.
+   * The report extension points (ADR-056 D12): block registry, storage outlet, optional custom gen-ui catalogs/number
+   * comparator, and optional Markdown block renderer. Omitted, the public app's defaults (`reports/defaults.ts`).
    */
   readonly reportExtensions?: ReportExtensionsFactory;
+  /** Optional product-supplied K8 `confirmable_action` branches, guidance, draft choices, and card connectors. */
+  readonly confirmableExtensions?: readonly ConfirmableExtension[];
+  /**
+   * Optional runtime adapters injected directly instead of calling `createRuntimeAdapters` (e.g. headless tests in
+   * standalone ESM forks without `vi.spyOn`). Still wrapped with catalog tools and task file observation.
+   */
+  readonly adapters?: readonly RuntimeAdapter[];
+  /** Optional clock injected into K8 and conversation domain checks for deterministic headless tests. */
+  readonly now?: () => number;
   /** Enrollment custody; omitted, the daemon uses this product's OS credential store. */
   readonly deviceCredentials?: DeviceCredentialBackend;
   /** Resolves a Bot-owned ADR-0070 HTML artifact from the Host's Page store. */
@@ -459,6 +467,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     options.onChanged();
     remote?.changed();
   };
+  // Fail closed before opening stores or listeners if any custom confirmable action collides or duplicates.
+  validateConfirmableExtensions(options.confirmableExtensions);
   const hosting = hostingOf(options.sdkHosting);
   const macosKeychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
   const hostDir = path.join(options.hostStorageRoot, 'host');
@@ -575,7 +585,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     const launcher = launcherOf(hosting, options.hostStorageRoot, macosKeychainPath);
     const toolsRoot = catalogToolsRoot(options.hostStorageRoot);
     const touchedFiles = lateTaskFileSink();
-    const adapters = createRuntimeAdapters({
+    const rawAdapters = options.adapters ?? createRuntimeAdapters({
       ...hosting?.adapters,
       ...launcher,
       runtimes: {
@@ -584,7 +594,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         codex: { runtimeEnvironment: LOGIN_SHELL },
         agy: { runtimeEnvironment: LOGIN_SHELL },
       },
-    }).map(adapter => observeAdapterFiles(withCatalogTools(adapter, toolsRoot), touchedFiles.record));
+    });
+    const adapters = rawAdapters.map(adapter => observeAdapterFiles(withCatalogTools(adapter, toolsRoot), touchedFiles.record));
     // ADR-057 D2: `main` answers with widgets, so render_widget counts as a read there (it only shows the
     // reply in this conversation). Report mutations stay writes.
     const widgetRules = options.widgetServer
@@ -708,6 +719,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(pages ? { pages } : {}),
       ...(outlookTools ? { outlookTools } : {}),
       reportExtensions: options.reportExtensions ?? defaultReportExtensions,
+      ...(options.confirmableExtensions === undefined ? {} : { confirmableExtensions: options.confirmableExtensions }),
+      ...(options.now === undefined ? {} : { now: options.now }),
       mcpToolsets, skills, toolConnections,
       effects,
       ...(watches ? { watches } : {}),

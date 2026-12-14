@@ -4,9 +4,10 @@
  * text check are gen-ui's item config (`genui/config.ts`: fin-ui's adapters and `checkText`). The spec, the check
  * order of `compose_report` (D3), the renderer and the bridge are not extension points.
  */
-import type { RerunBlockContext, RerunResult } from '@aimpact-inc/gen-ui-host';
+import type { DomainComponentAdapter, NumberComparatorConfig, RerunBlockContext, RerunResult } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/core';
 import type { ReportBlockSpec } from '@byok-sdk/protocol/report-layout';
+import type { ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { HostStore } from '../store/store.ts';
 import type { AdmittedReport, ReportItemId, ReportRecord, ReportWriteResult, WidgetCaller } from '../store/types.ts';
@@ -44,11 +45,13 @@ export interface ReportScope {
   readonly turnId: string;
 }
 
-/** A block of a composing report as its registry resolved it: the fin-ui component its data block draws, and the data. */
+/** A block of a composing report as its registry resolved it: the catalog component its data block draws, and the data. */
 export interface ResolvedReportBlock {
   /** What the binding names; no two blocks of a report may name the same (`block_ref_duplicate`). */
   readonly source: string;
-  /** The fin-ui catalog component, such as `MetricCompare`. */
+  /** The gen-ui catalog id that owns `component`. Omitted: defaults to the desktop finance catalog. */
+  readonly catalogId?: string;
+  /** The catalog component, such as `MetricCompare` or a custom domain block component. */
   readonly component: string;
   /** Its props without the snapshot, as the cited widget drew them. */
   readonly props: Readonly<Record<string, unknown>>;
@@ -97,9 +100,35 @@ export interface ReportOutlet {
     { ok: true; rev: number } | { ok: false; refusal: R } | undefined;
 }
 
+/** Host-bound domain component adapter for a custom report catalog, with optional subject-code extraction. */
+export interface ReportBlockAdapter extends DomainComponentAdapter {
+  readonly subjectCodes?: (snapshot: unknown) => readonly string[];
+}
+
+/** A domain-owned A2UI catalog and its Host-bound component adapters registered alongside the built-in catalogs. */
+export interface ReportDomainCatalog {
+  /** A2UI catalog JSON document registered via `registerCatalog(catalog, { profileEnabled: true })`. */
+  readonly catalog: unknown;
+  /** Host-bound adapters keyed by component name declared in `catalog`. */
+  readonly adapters: Readonly<Record<string, ReportBlockAdapter>>;
+  /** Expose this catalog directly in renderer surface projections (`readForRenderer`); defaults to `false`. */
+  readonly rendererSupported?: boolean;
+}
+
+/** Optional gen-ui report configuration supplied by a product extension (custom catalogs, number rules, policy). */
+export interface ReportGenUiConfig {
+  readonly catalogs?: readonly ReportDomainCatalog[];
+  readonly numberComparator?: NumberComparatorConfig;
+  readonly requireReadyBlock?: boolean;
+}
+
 export interface ReportExtensions {
   readonly registry: ReportBlockRegistry;
   readonly outlet: ReportOutlet;
+  /** Optional custom domain report catalogs, adapters, and number comparator settings. */
+  readonly genui?: ReportGenUiConfig;
+  /** Optional custom Markdown renderer for Host-bound data blocks (Notion, Feishu, DingTalk exports). */
+  readonly renderBlockMarkdown?: ReportBlockMarkdownRenderer;
 }
 
 /** How `compose.ts` makes the extension points once the k8 domain has opened the Host store. */

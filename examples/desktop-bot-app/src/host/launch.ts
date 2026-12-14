@@ -22,6 +22,7 @@ import { joinHandlers } from '../bridge/domain.ts';
 import { encodeMessage, type HostBridgeEvent, type HostState } from '../bridge/protocol.ts';
 import { serveBridge, type BridgeHandlers } from '../bridge/server.ts';
 import { composeHost, HostEnrollmentRefusedError, HostStoppedError, runningHostState, stoppedDaemonConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
+import type { ConfirmableExtension, ConfirmableExtensionContext } from './k8/conversation.ts';
 import { exportDiagnostics } from './settings/device.ts';
 import { isKeysCommand, runKeysCommand } from './keys/commands.ts';
 import { runRestoreCommand, runSnapshotCommand, runSnapshotStatusCommand, runStartFreshCommand } from './recovery.ts';
@@ -173,14 +174,14 @@ function watchesOf(executable: string | undefined, entry: string | undefined): P
 /** Host composition options a fork may supply through `extensions/host.ts`. */
 export type HostCompositionExtensions = SdkHostCompositionExtensions & Pick<
   HostCompositionOptions,
-  'connect' | 'usage' | 'reportExtensions'
+  'connect' | 'usage' | 'reportExtensions' | 'confirmableExtensions'
 >;
 
-export type { HostArgvRoleContext, HostExtensionContext };
+export type { ConfirmableExtension, ConfirmableExtensionContext, HostArgvRoleContext, HostExtensionContext };
 
 export type DesktopHostExtensions = SdkDesktopHostExtensions<HostCompositionExtensions>;
 
-const COMPOSITION_EXTENSION_KEYS = ['connect', 'usage', 'productToolsets', 'snapshotSources', 'reportExtensions', 'mcpToolRules'] as const;
+const COMPOSITION_EXTENSION_KEYS = ['connect', 'usage', 'productToolsets', 'snapshotSources', 'reportExtensions', 'confirmableExtensions', 'mcpToolRules'] as const;
 
 function pickCompositionExtensions(source: HostCompositionExtensions): HostCompositionExtensions {
   return {
@@ -189,6 +190,7 @@ function pickCompositionExtensions(source: HostCompositionExtensions): HostCompo
     ...(source.snapshotSources === undefined ? {} : { snapshotSources: source.snapshotSources }),
     ...(source.productToolsets === undefined ? {} : { productToolsets: source.productToolsets }),
     ...(source.reportExtensions === undefined ? {} : { reportExtensions: source.reportExtensions }),
+    ...(source.confirmableExtensions === undefined ? {} : { confirmableExtensions: source.confirmableExtensions }),
     ...(source.mcpToolRules === undefined ? {} : { mcpToolRules: source.mcpToolRules }),
   };
 }

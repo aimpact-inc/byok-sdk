@@ -12,6 +12,12 @@ Then replace the workspace dependencies:
 | --- | --- |
 | All `@byok-sdk/*` dependencies marked `workspace:*` in [package.json](package.json) | The npm packages at the version of the tag you copied. The SDK packages are released together under one version, K8 (`@byok-sdk/bot-collaboration`) included, so pin all of them to exactly that version. |
 
+For an **offline full desktop fork** installed from local `.tgz` release tarballs instead of npm:
+
+- Place all 10 published `@byok-sdk/*` tarballs in your local `packages/` directory — including `@byok-sdk/cloud`, which `@byok-sdk/server` pulls in transitively — and pin all 10 in both `dependencies`/`devDependencies` and `package.json` `overrides` so transitive `@byok-sdk/*` dependencies stay on the local archives.
+- Use `bun install` rather than `npm install` when `overrides` points at local `file:./packages/*.tgz` archives (`npm install` can stall resolving transitive local tarball overrides).
+- Ensure `byok-sdk-client-<version>.tgz` is a **release-complete** tarball containing `dist/native/agent-memory-fs/*` (published npm tarballs and `bun run build:release` include these helpers; a plain monorepo `bun run build && bun pm pack` omits them, which makes `bun run build:host` fail on missing native helper assets).
+
 Upgrade K8 with the other SDK packages. The app imports K8 through its public entries only.
 
 - `@byok-sdk/bot-collaboration`: `BotCollaboration`, `teamSnapshot` and `TeamModeError`, `createBotPersonaProjection`, `botLedgerOptions`, and the message types.
@@ -54,6 +60,14 @@ from `nsh-app/`, and commit the resulting `nsh.lock` with the manifest.
 ### Product extensions and packaged assets
 
 Use [`extensions/host.ts`](extensions/host.ts) to supply the product's Host roles and composition. A custom `runArgvRole` handles only its own commands, returns an exit code on completion and returns `undefined` for the rest. Built-in commands run first. An unclaimed command exits with status 1. Start the supervised Host with no arguments. Use the `helperHost` executable and optional entry supplied to `createExtensions` for child commands. Choose either this factory or static composition fields. Keep the same role names and argument handling in development and in the Node single executable (SEA).
+
+Because `bun run build:host` bundles `src/host/launch.ts` and `extensions/host.ts` into CommonJS (`dist/host/host.cjs`), do **not** load extension JSON fixtures via `import.meta.url`-relative `readFileSync` paths — they break inside the CJS bundle. Use static JSON imports (`import fixtures from './fixtures.json' with { type: 'json' }`) so esbuild embeds them directly.
+
+Beyond `productToolsets`, `snapshotSources`, and `mcpToolRules`, a desktop fork can supply:
+
+- **`reportExtensions`**: replace or extend the report block registry, outlet, custom domain `genui` catalogs/adapters (`ReportExtensions.genui`), and Markdown block formatting (`ReportExtensions.renderBlockMarkdown`, used by Notion, Feishu, and DingTalk exports alongside built-in GFM table projection for structured snapshots).
+- **`confirmableExtensions`**: register custom K8 `confirmable_action` branches (`branches`, optional `guidance`, optional scoped `draftChoices`, and an action-isolated `connector(ctx)` receiving `{ store, port, cliConnectors, notion, changed, closed, now }`). Actions cannot shadow built-in Host/K8 actions (`create_bot`, `remote_setup`, `propose_rule`, `cloudflare_put_secret`, `watch_*`) and render cleanly through the existing bridge (`{ kind: 'other', action, draft }`) without raising `BRIDGE_VERSION`.
+- **Headless testing (`composeHost`)**: pass `adapters` and `now` directly on `HostCompositionOptions` in standalone fork tests instead of spying on `createRuntimeAdapters` (which throws `TypeError: Cannot redefine property` on native ESM `.tgz` modules).
 
 A product that supplies spreadsheet tools can set `excludedCatalogSkills: ['xlsx']` in `brand.config.ts`. This removes the skill from the catalog and its install commands. It leaves previously installed skills, user imports and tool approvals alone.
 

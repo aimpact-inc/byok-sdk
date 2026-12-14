@@ -3,7 +3,7 @@ import type { NotionArtifactRef, NotionLocale, NotionSaved, NotionView } from '.
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';
 import { NotionApi, NotionPageGoneError } from './api.ts';
-import { reportMarkdown } from '../../widgets/report-markdown.ts';
+import { reportMarkdown, type ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 
 export const NOTION_MCP_URL = 'https://mcp.notion.com/mcp';
 
@@ -20,6 +20,7 @@ interface NotionOptions {
   readonly store: NotionStore;
   readonly productName: string;
   readonly readPage?: ReadNotionPageArtifact;
+  readonly renderBlockMarkdown?: ReportBlockMarkdownRenderer;
   readonly openUrl: (url: string) => void | Promise<void>;
   readonly shutdownSignal?: AbortSignal;
   readonly onAuth: (auth: McpAuthorizationEvent) => void;
@@ -173,7 +174,13 @@ export class NotionService {
   async #artifact(ref: NotionArtifactRef) {
     if (ref.kind === 'report') {
       const report = this.options.store.report(ref.botId, ref.artifactKey);
-      if (report) return { ...reportMarkdown(report), rev: report.record.rev };
+      if (report) {
+        const rendered = reportMarkdown(
+          report,
+          this.options.renderBlockMarkdown === undefined ? undefined : { renderBlock: this.options.renderBlockMarkdown },
+        );
+        return { ...rendered, rev: report.record.rev };
+      }
     } else {
       const page = await this.options.readPage?.(ref.botId, ref.artifactKey);
       if (page) return page;

@@ -4,21 +4,27 @@ import {
   type AgentMessageInput, type BotExecutionTemplate, type BotOptions, type BotRuntimeAccess, type MessageServer,
   type ProviderConfiguration, type RoutineSummary, type TeamSnapshot, type WatchOptions,
 } from '@byok-sdk/bot-collaboration';
-import { historyRowFromTurn, RetentionRefused, stateOf, ThreadError, turnForIntent, type Autonomy, type Card, type CardStart,
+import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, ThreadError, turnForIntent, type Autonomy, type Card, type CardStart,
   type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { BOT_ACTIVE_THREADS_MAX, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
+import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
 import { HostLedger, taskId as k4TaskId, type Json } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
+import type { CliConnectors } from '../cli-connectors/domain.ts';
 import { guardPhoneLedgerTransaction, assertPhoneCommitAuthorized } from '../connect/commit-fence.ts';
 import { createRemoteSetupConnector, REMOTE_SETUP_BRANCH, type RemoteOnboardingService } from '../connect/remote-onboarding.ts';
+import { REMOTE_SETUP_ACTION } from '../connect/remote-onboarding-guidance.ts';
 import { CREATE_BOT_BRANCH } from '../conversation/create-bot.ts';
+import { CREATE_BOT_ACTION } from '../conversation/create-bot-guidance.ts';
 import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
+import type { NotionService } from '../notion/service.ts';
 import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
 import type { HostStore } from '../store/store.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
 import type { ResolvedToolApproval, TaskOwner } from '../task-links.ts';
 import type { BotProfile, HiddenRootKind, InputEntry, Roster, TopicDecisionRecord, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
+import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 
 /** K8's side of a card connector (watch and Cloudflare cards), bound after K8 exists. */
 export interface CardPort {
@@ -93,6 +99,8 @@ export interface ConversationOptions {
   readonly botCreator: (port: CardPort, conversation: () => Conversation) => (card: CardStart, signal: AbortSignal) => boolean;
   /** Optional guided mobile remote-access onboarding controller for confirmed `remote_setup` cards (#3093). */
   readonly remoteOnboarding?: () => RemoteOnboardingService | undefined;
+  /** Optional product-supplied K8 `confirmable_action` branches and their isolated connectors. */
+  readonly confirmableExtensions?: readonly ConversationConfirmable[];
   /** Standing auto-confirm rules service (ADR-0084); defaults to a service over `store`. */
   readonly standingRules?: StandingRulesService;
   /** Signalled after outbox projections reach the store, so views reading it refresh. */
@@ -100,7 +108,77 @@ export interface ConversationOptions {
   readonly now?: () => number;
 }
 
-/** What the Host's watches add to K8: its `watches` option, the Host's own Cloudflare branches, and their connector. */
+/** Built-in Host and K8 confirmable action names that product extensions may never claim or shadow. */
+export const RESERVED_CONFIRMABLE_ACTIONS: ReadonlySet<string> = new Set([
+  CREATE_BOT_ACTION,
+  REMOTE_SETUP_ACTION,
+  PROPOSE_RULE_ACTION,
+  CLOUDFLARE_PUT_SECRET,
+  ...WATCH_ACTIONS,
+]);
+
+/** Runtime services handed to a custom K8 `confirmable_action` extension connector when a confirmed card starts. */
+export interface ConfirmableExtensionContext {
+  readonly store: HostStore;
+  readonly port: CardPort;
+  readonly cliConnectors: CliConnectors;
+  readonly notion: NotionService;
+  readonly changed: () => void;
+  readonly closed: () => boolean;
+  readonly now: () => number;
+}
+
+/** Product-supplied K8 `confirmable_action` extension registered via `extensions/host.ts` or `HostCompositionOptions`. */
+export interface ConfirmableExtension {
+  /** One or more K8 `confirmable_action` branch specs (`action`, closed draft JSON Schema, `runDeadlineMs`). */
+  readonly branches: readonly ConfirmableSpec[];
+  /** Optional prompt guidance appended to the Bot's base instruction when this extension is registered. */
+  readonly guidance?: string;
+  /** Optional dynamic per-Bot draft enum choices merged into K8's `draftChoices` on Turn freeze (scoped strictly to `branches`). */
+  readonly draftChoices?: (botId: string) => DraftChoices;
+  /**
+   * Handles confirmed cards whose `action` belongs to this extension's `branches`.
+   * Return `true` when claimed (settling via `port.settle(card.id, ...)`), or `false` to pass.
+   */
+  connector(context: ConfirmableExtensionContext): (card: CardStart, signal: AbortSignal) => boolean;
+}
+
+/** Low-level bound confirmable extension passed to `Conversation.open`. */
+export interface ConversationConfirmable {
+  readonly branches: readonly ConfirmableSpec[];
+  readonly connector: (port: CardPort) => (card: CardStart, signal: AbortSignal) => boolean;
+}
+
+/**
+ * Validates custom confirmable branches fail-closed: rejects empty action names, collisions with built-in Host/K8
+ * actions (including any `watch_*` name), and duplicate actions across extensions.
+ */
+export function validateConfirmableExtensions(
+  extensions: readonly { readonly branches: readonly ConfirmableSpec[] }[] | undefined,
+): ConfirmableSpec[] {
+  if (extensions === undefined || extensions.length === 0) return [];
+  const seen = new Set<string>();
+  const specs: ConfirmableSpec[] = [];
+  for (const extension of extensions) {
+    for (const branch of extension.branches) {
+      const action = branch.action;
+      if (typeof action !== 'string' || action.trim() === '') {
+        throw new Error('Confirmable extension branch action must be a non-empty string');
+      }
+      if (RESERVED_CONFIRMABLE_ACTIONS.has(action) || action.startsWith('watch_')) {
+        throw new Error(`Confirmable extension action ${JSON.stringify(action)} collides with a built-in Host action`);
+      }
+      if (seen.has(action)) {
+        throw new Error(`Duplicate confirmable extension action ${JSON.stringify(action)}`);
+      }
+      seen.add(action);
+      specs.push(branch);
+    }
+  }
+  return specs;
+}
+
+/** The Host's own watches add to K8: its `watches` option, the Host's own Cloudflare branches, and their connector. */
 export interface ConversationWatches {
   readonly options: WatchOptions;
   /** While connected, K8 adds its `watch_*` branches and the Host adds its Cloudflare branches (ADR-059 D9). */
@@ -136,12 +214,13 @@ function teamSnapshot(roster: Roster): TeamSnapshot {
  * K8's `watch_*` branches and the Host's Cloudflare branches still join only while watches are connected (ADR-059 D9).
  * Browser and desktop tools run as MCP tools on reader Turns (ADR-058 D1).
  */
-export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding'>): OutcomeOffer {
+export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding' | 'confirmableExtensions'>): OutcomeOffer {
   const watching = options.watches?.connected() === true;
   const confirmable: ConfirmableSpec[] = [
     CREATE_BOT_BRANCH,
     ...(options.remoteOnboarding === undefined ? [] : [REMOTE_SETUP_BRANCH]),
     ...(watching ? options.watches!.confirmable() : []),
+    ...validateConfirmableExtensions(options.confirmableExtensions),
   ];
   return { actions: { turn: [...TURN_ACTIONS] }, confirmable, timeZones: options.timeZones };
 }
@@ -210,6 +289,11 @@ export class Conversation {
               ? [createRemoteSetupConnector(options.remoteOnboarding, port, () => conversation?.closed ?? true)]
               : []),
             standingRuleConnector({ rules, changed: () => options.changed?.(), closed: () => conversation?.closed ?? true }, port),
+            ...(options.confirmableExtensions ?? []).map(extension => {
+              const allowed = new Set(extension.branches.map(branch => branch.action));
+              const handle = extension.connector(port);
+              return (card: CardStart, signal: AbortSignal) => allowed.has(card.action) && handle(card, signal);
+            }),
           ];
           return {
             start: (card, signal) => {

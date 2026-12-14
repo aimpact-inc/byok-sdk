@@ -29,7 +29,10 @@ import { DesktopResultRuntime } from '../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../test/widget-server.test-support.ts';
 import * as composition from './compose.ts';
 import { composeHost, lateOfferOptions, lateServerConsumers, stoppedDaemonConfig, type HostCompositionOptions } from './compose.ts';
-import { k8LedgerTenant } from './k8/conversation.ts';
+import { k8LedgerTenant, type ConfirmableExtension } from './k8/conversation.ts';
+import { reportMarkdown } from '../widgets/report-markdown.ts';
+import { hostStoreOutlet } from './reports/defaults.ts';
+import type { ReportExtensions } from './reports/extensions.ts';
 import { precheckHostStores } from './precheck.ts';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND } from '../recovery/protocol.ts';
 import { snapshotStores } from '../recovery/stores.ts';
@@ -48,7 +51,7 @@ import { EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
 import { effectsMcpToolRules } from './effects/mcp-endpoint.ts';
 import { OUTLOOK_TOOLSET_AUDIENCE } from './outlook/protocol.ts';
 import { PAGE_TOOLSET_AUDIENCE } from './pages/protocol.ts';
-import { WIDGET_ROUTE, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID } from './widgets/protocol.ts';
+import { REPORT_ROUTE, WIDGET_ROUTE, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID } from './widgets/protocol.ts';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { cfInstallLayout, CLOUDFLARE_CLI_SKILL_ID, type CloudflareCliInstallation } from '../watch/cf-cli.ts';
 
@@ -486,6 +489,14 @@ describe('desktop Host composition', () => {
     expectTypeOf(runDesktopHost).toBeCallableWith(exit);
 
     const reportExtensions = vi.fn(defaultReportExtensions);
+    const confirmableExtensions: readonly ConfirmableExtension[] = [{
+      branches: [{
+        action: 'crm_publish_renewal',
+        runDeadlineMs: 15_000,
+        draft: { type: 'object', additionalProperties: false, required: ['reportId'], properties: { reportId: { type: 'string', minLength: 1 } } },
+      }],
+      connector: () => () => false,
+    }];
     const mcpToolRules = [{ server: 'product-data', tool: 'read_report', access: 'read', decision: 'allow' }] as const;
     const input = new PassThrough(), output = new PassThrough();
     const argv = process.argv;
@@ -499,10 +510,11 @@ describe('desktop Host composition', () => {
       input.write(encodeMessage({ id: 1, method: 'hello', params: { bridgeVersion: BRIDGE_VERSION } }));
       input.write(encodeMessage({ id: 2, method: 'shutdown' }));
 
-      await runDesktopHost(exit, { ...existingExtensions, reportExtensions, mcpToolRules });
+      await runDesktopHost(exit, { ...existingExtensions, reportExtensions, confirmableExtensions, mcpToolRules });
 
       expect(compose).toHaveBeenCalledOnce();
       expect(compose.mock.calls[0]![0].reportExtensions).toBe(reportExtensions);
+      expect(compose.mock.calls[0]![0].confirmableExtensions).toBe(confirmableExtensions);
       expect(compose.mock.calls[0]![0].mcpToolRules).toBe(mcpToolRules);
       expect(exit).toHaveBeenCalledExactlyOnceWith(0);
     } finally {
@@ -2745,6 +2757,247 @@ describe('ADR-065 Host bridge', () => {
       }, { timeout: 5000 });
     } finally {
       readView = undefined;
+      await host.close();
+    }
+  });
+
+  it('composes a non-finance extension end-to-end with injected adapters, clock, custom report catalog, and confirmable_action card', { timeout: 60_000 }, async () => {
+    await makeRoot();
+    const runtime = new DesktopResultRuntime('codex');
+    const baseClock = Date.now();
+    let clock = baseClock;
+    const CRM_CATALOG_ID = 'example.com/crm-host/v1';
+    const CRM_ACTION = 'crm_publish_renewal';
+    const CRM_SNAPSHOT = {
+      asOf: '2026-12-14',
+      title: 'Expiring Contracts',
+      columns: [
+        { key: 'contractId', label: 'Contract' },
+        { key: 'arrUsd', label: 'ARR (USD)' },
+      ],
+      rows: [{ contractId: 'CTR-1001', arrUsd: 88000 }],
+    };
+    const published: { title: string; markdown: string; confirmedAt: number; target: string }[] = [];
+
+    // Colliding confirmable action fails closed before creating stores.
+    await expect(composeHost({
+      ...options(),
+      adapters: [runtime],
+      confirmableExtensions: [{
+        branches: [{
+          action: 'remote_setup',
+          runDeadlineMs: 15_000,
+          draft: { type: 'object', additionalProperties: false, required: ['x'], properties: { x: { type: 'string' } } },
+        }],
+        connector: () => () => false,
+      }],
+    })).rejects.toThrow(/collides with a built-in Host action/);
+
+    const reportExtensions = (store: HostStore): ReportExtensions => ({
+      outlet: hostStoreOutlet(store),
+      registry: {
+        kindClass: kind => (kind === 'crm_renewals' ? 'host_bound' : undefined),
+        sourceOf: block => (typeof (block.binding as { batch?: unknown })?.batch === 'string' ? (block.binding as { batch: string }).batch : undefined),
+        resolve: block => {
+          const batch = (block.binding as { batch?: unknown })?.batch;
+          if (typeof batch !== 'string') return { ok: false, rule: 'block_ref_binding' };
+          return {
+            ok: true,
+            value: {
+              source: batch,
+              catalogId: CRM_CATALOG_ID,
+              component: 'RenewalTable',
+              props: { title: 'Expiring Contracts' },
+              snapshot: CRM_SNAPSHOT,
+              request: { batch },
+            },
+          };
+        },
+        rerun: async () => ({ kind: 'unavailable' }),
+      },
+      genui: {
+        catalogs: [{
+          catalog: {
+            $schema: 'https://json-schema.org/draft/2020-12/schema',
+            $id: 'https://example.com/crm-host/v1/catalog.json',
+            protocolVersion: '1.0',
+            title: 'CRM Host',
+            description: 'Non-finance CRM blocks.',
+            catalogId: CRM_CATALOG_ID,
+            components: {
+              RenewalTable: {
+                type: 'object',
+                description: 'Renewal table.',
+                metadata: {
+                  extensions: {
+                    com_aimpact_genui: {
+                      hostBound: true,
+                      dataProp: 'snapshot',
+                      evidence: ['/rows/*/arrUsd'],
+                      citable: true,
+                      asOf: '/asOf',
+                    },
+                  },
+                },
+                properties: {
+                  component: { const: 'RenewalTable' },
+                  snapshot: { $ref: 'common_types.json#/$defs/DataBinding' },
+                  title: { type: 'string', minLength: 1 },
+                  layout: { type: 'string', enum: ['compact', 'full'] },
+                },
+                required: ['component', 'snapshot'],
+                additionalProperties: false,
+              },
+            },
+            functions: {},
+            $defs: {},
+          },
+          rendererSupported: true,
+          adapters: {
+            RenewalTable: {
+              validateSnapshot: raw => ({ ok: true, value: raw }),
+              deriveStatus: () => 'ready',
+              extractEvidence: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).map(row => ({ value: row.arrUsd, unit: 'plain' as const })),
+              subjectCodes: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).map(row => row.contractId),
+            },
+          },
+        }],
+      },
+      renderBlockMarkdown: ctx => `### ${ctx.title ?? ctx.blockId}\n\n| Contract | ARR |\n| --- | --- |\n| CTR-1001 | 88000 |`,
+    });
+
+    const confirmableExtensions: readonly ConfirmableExtension[] = [{
+      branches: [{
+        action: CRM_ACTION,
+        runDeadlineMs: 15_000,
+        draft: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['reportId', 'target'],
+          properties: {
+            reportId: { type: 'string', minLength: 1, maxLength: 40 },
+            target: { type: 'string', enum: ['_'] },
+          },
+        },
+      }],
+      guidance: 'Use crm_publish_renewal when the owner should confirm saving a CRM renewal report.',
+      draftChoices: () => ({ [CRM_ACTION]: { target: ['feishu'] } }),
+      connector: ctx => card => {
+        if (card.action !== CRM_ACTION) return false;
+        const owner = ctx.port.owner(card.id);
+        const draft = card.draft as { reportId: string; target: string };
+        const report = owner === undefined ? undefined : ctx.store.report(owner.botId, draft.reportId);
+        if (report === undefined) {
+          void ctx.port.settle(card.id, { error: 'report_not_found' });
+          return true;
+        }
+        const md = reportMarkdown(report, { renderBlock: reportExtensions(ctx.store).renderBlockMarkdown });
+        published.push({ title: md.title, markdown: md.markdown, confirmedAt: ctx.now(), target: draft.target });
+        void ctx.port.settle(card.id, { result: { ok: true, target: draft.target, title: md.title } });
+        ctx.changed();
+        return true;
+      },
+    }];
+
+    // Zero vi.spyOn(runtimeAdapters, 'createRuntimeAdapters'): inject adapters & now directly.
+    const host = await composeHost({
+      ...options(),
+      widgetServer: widgetTestServer(),
+      adapters: [runtime],
+      now: () => clock,
+      reportExtensions,
+      confirmableExtensions,
+    });
+    try {
+      await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      const { handlers } = host.domains;
+      await handlers['settings.setProviders']({
+        configuration: {
+          coordinator: 'codex',
+          overlays: { codex: { classification: { tier: 'fast', capabilities: ['coding'] } } },
+        },
+      });
+      const bot = { id: 'crm-bot', name: 'CRM', role: 'Renewals', persona: 'Track renewals.', model: 'codex', autonomy: 'auto' as const };
+      await handlers['bot.save'](bot);
+      const { threadId } = await handlers['thread.open']({ botId: bot.id, requestId: 'crm-thread-1', title: 'Weekly renewals', provider: 'codex' });
+      await handlers['thread.send']({ actionId: 'crm-turn-1', botId: bot.id, threadId, text: 'Draft renewal report' });
+
+      const started = await vi.waitFor(() => {
+        const entry = runtime.starts[0];
+        const session = entry ? runtime.sessions.get(entry.manifest.taskId) : undefined;
+        if (!entry || !session) throw new Error('The CRM executor session has not started');
+        return { entry, session };
+      }, { timeout: 10_000 });
+
+      // Guidance reached the frozen executor Turn (and K8 validates the confirmed card's draft against the scoped draftChoices below).
+      expect(started.entry.kind).toBe('instruction');
+      if (started.entry.kind === 'instruction') expect(started.entry.instruction).toContain('crm_publish_renewal');
+
+      // Compose a non-finance report through the live widget loopback route during the active Turn.
+      const { args } = await widgetTestLaunch(started.entry);
+      const [serverUrl, contextFile] = args.slice(-2) as [string, string];
+      const issued = await requestTaskAssertion({ contextFile, audience: WIDGET_TOOLSET_AUDIENCE });
+      if (!issued.ok) throw new Error(`No assertion: ${issued.code}`);
+      const composeResp = await fetch(new URL(REPORT_ROUTE, serverUrl), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          assertion: issued.assertion,
+          arguments: {
+            schemaVersion: 'dynamic_report.v1',
+            root: 'root',
+            elements: [
+              { id: 'root', type: 'report_root', props: { title: 'CRM Renewals W50', layout: 'report' }, children: ['sec'] },
+              { id: 'sec', type: 'section', props: { heading: 'Action Items' }, children: ['tbl', 'note'] },
+              { id: 'tbl', type: 'data_block', props: { blockId: 'b_crm', emphasis: 'primary' } },
+              { id: 'note', type: 'narrative', props: { markdown: 'Contract CTR-1001 ($88,000) needs renewal.', citations: ['b_crm'] } },
+            ],
+            blocks: [{ blockId: 'b_crm', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
+          },
+        }),
+      });
+      expect(await composeResp.json()).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+
+      // Emit the custom confirmable_action card from the Turn.
+      await started.session.finish({
+        confirmable_action: [{
+          action: CRM_ACTION,
+          summary: 'Save CRM Renewals W50 to Feishu',
+          draft: { reportId: 'r1', target: 'feishu' },
+        }],
+      }, true, 'Ready to save renewal report.');
+
+      const cardId = await vi.waitFor(async () => {
+        const view = await handlers['board.view']({ botId: bot.id, threadId });
+        const card = view.thread?.items.find(item => item.kind === 'card');
+        if (!card || card.kind !== 'card') throw new Error('Card not projected yet');
+        expect(card.subject).toEqual({ kind: 'other', action: CRM_ACTION, draft: { reportId: 'r1', target: 'feishu' } });
+        expect(card.phase).toBe('pending');
+        return card.id;
+      }, { timeout: 10_000 });
+
+      // Advance the injected clock and confirm the card via the existing bridge RPC.
+      clock += 5_000;
+      await handlers['thread.decideCard']({ cardId, decision: 'confirmed' });
+
+      await vi.waitFor(async () => {
+        const view = await handlers['board.view']({ botId: bot.id, threadId });
+        const card = view.thread?.items.find(item => item.kind === 'card' && item.id === cardId);
+        if (!card || card.kind !== 'card' || card.phase !== 'succeeded') throw new Error('Card not settled yet');
+      }, { timeout: 10_000 });
+
+      expect(published).toEqual([{
+        title: 'CRM Renewals W50',
+        markdown: expect.stringContaining('| CTR-1001 | 88000 |'),
+        confirmedAt: baseClock + 5_000,
+        target: 'feishu',
+      }]);
+      expect(published[0]!.markdown).toContain('Contract CTR-1001 ($88,000) needs renewal.');
+
+      // Report view & thread.report restore cleanly with the custom catalog.
+      const read = await handlers['thread.report']({ botId: bot.id, itemKey: 'r1' });
+      expect(read.summary).toMatchObject({ blockCount: 1, readyBlockCount: 1, degradedBlockCount: 0 });
+    } finally {
       await host.close();
     }
   });

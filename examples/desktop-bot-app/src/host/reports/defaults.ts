@@ -1,4 +1,4 @@
-import { catalogComponentOf } from '@aimpact-inc/fin-ui-spec/adapters';
+import { catalogComponentOf, FINANCE_CATALOG_ID } from '@aimpact-inc/fin-ui-spec/adapters';
 import type { FinanceComponent } from '@aimpact-inc/fin-ui-spec';
 import type { JsonValue } from '@byok-sdk/core';
 import { BASE_PROPS, FINANCE_PROPS, isPlainObject } from '../../widgets/spec.ts';
@@ -48,7 +48,7 @@ export function widgetBlockRegistry(store: Pick<HostStore, 'widgetSource'>): Rep
       return {
         ok: true,
         value: {
-          source: widgetId, component: drawn.component,
+          source: widgetId, catalogId: FINANCE_CATALOG_ID, component: drawn.component,
           props: Object.fromEntries(Object.entries(drawn).filter(([key]) => !WIDGET_OWN.has(key))),
           snapshot: binding.snapshotRoot,
           // SAFETY: a `snapshotRef` is part of the JSON arguments of `render_widget`.

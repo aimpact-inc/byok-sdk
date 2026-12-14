@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { botRoutines, stateOf, threadFacts, ThreadError, type Autonomy, type CollaborationState, type MessageRef, type Turn, type TurnCancelResult, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
+import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';
 import { todoProgress, type ByokServer, type TodoProgress } from '@byok-sdk/server';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
@@ -92,6 +93,7 @@ export class ConversationService {
   readonly #skillLabels: () => ReadonlyMap<string, string>;
   readonly #topicNeedsYou?: () => readonly TopicNeedsYou[];
   readonly #standingRules: StandingRulesService;
+  readonly #genui: GenUiRuntime;
 
   constructor(options: {
     conversation: Conversation; store: HostStore; server: Pick<ByokServer, 'tasks'>; brand: Pick<ConversationBrand, 'roles'>;
@@ -118,6 +120,8 @@ export class ConversationService {
     toolLabels: () => ReadonlyMap<string, string>;
     /** Display labels for verified skills, used to project `create_bot` confirmation cards. */
     skillLabels: () => ReadonlyMap<string, string>;
+    /** Resolved gen-ui runtime for report headers and summaries (includes any custom domain catalogs). */
+    genui?: GenUiRuntime;
     /** Unarchived group topics needing owner action (e.g. budget warning), surfaced in the overview inbox. */
     topicNeedsYou?: () => readonly TopicNeedsYou[];
     /** Standing auto-confirm rules service (ADR-0084); defaults to a service over `store`. */
@@ -126,6 +130,7 @@ export class ConversationService {
     this.#watchFacts = options.watchFacts;
     this.#toolLabels = options.toolLabels;
     this.#skillLabels = options.skillLabels;
+    this.#genui = options.genui ?? DEFAULT_GENUI_RUNTIME;
     this.#topicNeedsYou = options.topicNeedsYou;
     this.#standingRules = options.standingRules ?? new StandingRulesService(options.store, options.changed);
     this.#desktopQueueReason = options.desktopQueueReason;
@@ -642,7 +647,11 @@ export class ConversationService {
       threadId: report.threadId,
       placement: {
         anchor: report.anchor,
-        item: reportView(report, code => console.error(`Report ${report.id} of Bot ${botId} is stored with a record gen-ui refuses (${code}); it is shown without an envelope.`)),
+        item: reportView(
+          report,
+          code => console.error(`Report ${report.id} of Bot ${botId} is stored with a record gen-ui refuses (${code}); it is shown without an envelope.`),
+          this.#genui,
+        ),
       },
     }));
   }

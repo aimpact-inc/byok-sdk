@@ -1,6 +1,6 @@
 import type { CliConnectorId, CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { NotionArtifactRef, NotionView } from '../../bridge/domains/notion.ts';
-import { reportMarkdown } from '../../widgets/report-markdown.ts';
+import { reportMarkdown, type ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import { CliAutoSaveSkipped, type CliSaveOptions } from '../cli-connectors/service.ts';
 import type { HostStore, PendingReport } from '../store/store.ts';
 import type { BotConnector } from '../store/types.ts';
@@ -110,6 +110,7 @@ export interface ReportAutoSaveOptions {
   readonly notion: AutoSaveNotion;
   readonly cliConnectors: Readonly<Record<CliConnectorId, AutoSaveCliConnector>>;
   readonly changed: () => void;
+  readonly renderBlockMarkdown?: ReportBlockMarkdownRenderer;
   readonly shutdownSignal?: AbortSignal;
   readonly logError?: (message: string) => void;
 }
@@ -123,7 +124,7 @@ export interface ReportAutoSave {
 
 /** One serial auto-save queue each for Notion, Feishu, and DingTalk (reports only; pages stay manual). */
 export function createReportAutoSave(options: ReportAutoSaveOptions): ReportAutoSave {
-  const { store, notion, cliConnectors, changed, shutdownSignal, logError } = options;
+  const { store, notion, cliConnectors, changed, renderBlockMarkdown, shutdownSignal, logError } = options;
   const common = {
     ...(shutdownSignal === undefined ? {} : { shutdownSignal }),
     ...(logError === undefined ? {} : { logError }),
@@ -140,7 +141,10 @@ export function createReportAutoSave(options: ReportAutoSaveOptions): ReportAuto
       if (account === undefined) return;
       const report = store.report(botId, key);
       if (!report) return;
-      const { title, markdown } = reportMarkdown(report);
+      const { title, markdown } = reportMarkdown(
+        report,
+        renderBlockMarkdown === undefined ? undefined : { renderBlock: renderBlockMarkdown },
+      );
       try {
         await cliConnectors[id].save({
           artifactId: `${botId}/${key}`,

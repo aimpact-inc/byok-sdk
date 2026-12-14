@@ -36,7 +36,7 @@ import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
 import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, watchThreadId, wouldDoRows, type ConfirmableSpec, type Watch, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import { StandingRulesService } from '../rules/service.ts';
-import { Conversation, hostOffer, type ConversationWatches } from './conversation.ts';
+import { Conversation, hostOffer, validateConfirmableExtensions, type ConversationWatches } from './conversation.ts';
 import { waitForTurnEnd } from '../../test/host-turn.test-support.ts';
 
 const productId = 'desktop-k8-test';
@@ -2890,4 +2890,27 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
       service.close();
     }
   }, 60_000);
+
+  it('validates custom confirmableExtensions fail-closed and isolates each connector to its declared branches', () => {
+    const branch = (action: string): ConfirmableSpec => ({
+      action,
+      runDeadlineMs: 15_000,
+      draft: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', minLength: 1 } } },
+    });
+    for (const reserved of [CREATE_BOT_ACTION, 'remote_setup', PROPOSE_RULE_ACTION, 'cloudflare_put_secret', 'watch_create', 'watch_custom']) {
+      expect(() => validateConfirmableExtensions([{ branches: [branch(reserved)] }]))
+        .toThrow(/collides with a built-in Host action/);
+    }
+    expect(() => validateConfirmableExtensions([{ branches: [branch('')] }])).toThrow(/non-empty string/);
+    expect(() => validateConfirmableExtensions([
+      { branches: [branch('crm_publish')] },
+      { branches: [branch('crm_publish')] },
+    ])).toThrow(/Duplicate confirmable extension action/);
+
+    const offer = hostOffer({
+      timeZones: ['UTC'],
+      confirmableExtensions: [{ branches: [branch('crm_publish')], connector: () => () => false }],
+    });
+    expect(offer.confirmable?.map(spec => spec.action)).toEqual([CREATE_BOT_ACTION, 'crm_publish']);
+  });
 });

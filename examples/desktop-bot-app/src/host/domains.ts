@@ -50,6 +50,7 @@ import { createWatchDomain } from './watch/domain.ts';
 import type { WatchService } from './watch/service.ts';
 import type { EffectsService } from './effects/service.ts';
 import { createK8Domain } from './k8/domain.ts';
+import type { ConfirmableExtension } from './k8/conversation.ts';
 import { ProviderProfiles } from './keys/catalog.ts';
 import { createKeysDomain } from './keys/domain.ts';
 import { keysDbPath } from './keys/launcher.ts';
@@ -59,7 +60,7 @@ import type { ProvidersView } from './settings/types.ts';
 import { TaskLinks } from './task-links.ts';
 import type { TaskFileRecorder } from './groups/touched-files.ts';
 import type { PageToolsetHandlers } from './pages/service.ts';
-import type { ReportExtensionsFactory } from './reports/extensions.ts';
+import type { ReportExtensions, ReportExtensionsFactory } from './reports/extensions.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
 import type { SnapshotSource } from './widgets/snapshot.ts';
 
@@ -136,8 +137,12 @@ export interface HostContext {
   readonly pages?: { bind(handlers: PageToolsetHandlers): void };
   /** The Outlook toolset's routes, when this Host has the toolset. They answer 503 until the k8 domain binds them. */
   readonly outlookTools?: { bind(handlers: OutlookToolsetHandlers): void };
-  /** The report extension points (ADR-056 D12), made once the k8 domain has opened the Host store. */
-  readonly reportExtensions: ReportExtensionsFactory;
+  /** The report extension points (ADR-056 D12), resolved once after `composeDomains` opens the Host store. */
+  readonly reportExtensions: ReportExtensions;
+  /** Optional product-supplied K8 `confirmable_action` branches and connectors. */
+  readonly confirmableExtensions?: readonly ConfirmableExtension[];
+  /** Optional clock override for deterministic headless testing (defaults to `Date.now`). */
+  readonly now?: () => number;
   /** A domain's views changed: the Host pushes its state again, so main hints the renderer to pull. */
   changed(): void;
   /** The live revision of a draft followed by the conversation view. */
@@ -205,8 +210,9 @@ async function closeAll(domains: readonly { close?(): Promise<void> }[]): Promis
 type OAuthConnectors = Pick<HostContext, 'google' | 'drive' | 'microsoft' | 'onedrive' | 'outlook'>;
 
 export async function composeDomains(
-  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'autoSave' | 'permissionsController' | 'standingRules' | keyof OAuthConnectors>,
-  notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected'>,
+  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | keyof OAuthConnectors>
+    & { readonly reportExtensions: ReportExtensionsFactory },
+  notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected' | 'renderBlockMarkdown'>,
   wechatOptions: Omit<ConstructorParameters<typeof WechatService>[0], 'store' | 'changed' | 'shutdownSignal'>,
   createConnectors: (store: HostStore) => OAuthConnectors,
 ): Promise<ComposedDomains> {
@@ -223,11 +229,13 @@ export async function composeDomains(
   const opened: { close?(): Promise<void> }[] = [{ close: async () => store.close() }];
   let autoSave: ReportAutoSave | undefined;
   try {
+    const reportExtensions = host.reportExtensions(store);
     const cliConnectors = createCliConnectors(
       host.hostStorageRoot, store, host.onEvent, host.shutdownSignal, id => autoSave?.trigger(id),
     );
     const notion = new NotionService({
       ...notionOptions, store, changed: host.changed,
+      ...(reportExtensions.renderBlockMarkdown === undefined ? {} : { renderBlockMarkdown: reportExtensions.renderBlockMarkdown }),
       ...(host.shutdownSignal === undefined ? {} : { shutdownSignal: host.shutdownSignal }),
       onConnected: () => autoSave?.trigger('notion'),
     });
@@ -238,6 +246,7 @@ export async function composeDomains(
     opened.push({ close: () => wechat.close() });
     autoSave = createReportAutoSave({
       store, notion, cliConnectors, changed: host.changed,
+      ...(reportExtensions.renderBlockMarkdown === undefined ? {} : { renderBlockMarkdown: reportExtensions.renderBlockMarkdown }),
       ...(host.shutdownSignal === undefined ? {} : { shutdownSignal: host.shutdownSignal }),
     });
     const runners = autoSave;
@@ -245,6 +254,7 @@ export async function composeDomains(
     const context: HostContext = {
       ...host,
       ...createConnectors(store),
+      reportExtensions,
       store,
       cliConnectors,
       notion,

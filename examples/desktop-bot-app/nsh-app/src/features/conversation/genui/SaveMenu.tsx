@@ -68,7 +68,7 @@ export function SaveMenu(props: {
     service: id,
     connected: () => cliConnectorConnected(id),
     current: () => atRev(cliCopies[id]() ?? undefined),
-    save: () => saveToCliConnector(id, props.botId, props.itemKey, rev(), reportMarkdown({ spec: props.read.spec })),
+    save: () => saveToCliConnector(id, props.botId, props.itemKey, rev(), reportMarkdown({ spec: props.read.spec, surface: props.read.surface })),
   });
   const entries = (): readonly SaveEntry[] => [
     {
