@@ -175,6 +175,86 @@ test('verifyCargoMetadataNshProvenance enforces a single pinned git source', () 
   );
 });
 
+test('verifyCargoMetadataNshProvenance exempts only locked third-party nsh-* nshms in nshmsRoot and fails closed otherwise', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'byok-nsh-third-party-'));
+  try {
+    const nshmsRoot = join(dir, 'nshms');
+    const genUiDir = join(nshmsRoot, 'github.com/aimpact-inc/gen-ui/0.4.0');
+    const evilDir = join(dir, 'evil/nsh-gen-ui');
+    mkdirSync(genUiDir, { recursive: true });
+    mkdirSync(evilDir, { recursive: true });
+    const genUiManifest = join(genUiDir, 'Cargo.toml');
+    const evilManifest = join(evilDir, 'Cargo.toml');
+    writeFileSync(genUiManifest, '[package]\nname = "nsh-gen-ui"\nversion = "0.4.0"\n');
+    writeFileSync(evilManifest, '[package]\nname = "nsh-gen-ui"\nversion = "0.4.0"\n');
+    const lockPath = join(dir, 'nsh.lock');
+    writeFileSync(lockPath, JSON.stringify({
+      version: 2,
+      packages: [
+        {
+          name: 'nsh-gen-ui',
+          version: '0.4.0',
+          source: 'git+https://github.com/aimpact-inc/gen-ui?tag=v0.4.0',
+          dir: 'github.com/aimpact-inc/gen-ui/0.4.0',
+          module: 'nsh-gen-ui/native',
+        },
+        {
+          name: 'nsh-extra',
+          version: pin.version,
+          source: 'crates.io',
+          dir: `nsh-extra/${pin.version}`,
+          module: 'nsh-extra',
+        },
+      ],
+    }));
+    const stablePin = { ...pin, channel: 'stable' };
+    const registry = 'registry+https://github.com/rust-lang/crates.io-index';
+    const nshCore = { name: 'nsh-core', version: stablePin.version, source: registry, repository: stablePin.sourceRepo };
+    const validGenUi = {
+      name: 'nsh-gen-ui',
+      version: '0.4.0',
+      source: null,
+      manifest_path: genUiManifest,
+      repository: 'https://github.com/aimpact-inc/gen-ui',
+    };
+    const opts = { lockPath, nshmsRoot };
+
+    assert.deepStrictEqual(
+      verifyCargoMetadataNshProvenance({ packages: [nshCore, validGenUi] }, stablePin, opts),
+      { count: 1, source: registry },
+    );
+
+    // Version mismatch against nsh.lock must fail closed.
+    assert.throws(
+      () => verifyCargoMetadataNshProvenance({ packages: [nshCore, { ...validGenUi, version: '0.3.9' }] }, stablePin, opts),
+      /nsh-gen-ui.*unpinned path dependency/i,
+    );
+    // Arbitrary local path outside nshmsRoot must fail closed.
+    assert.throws(
+      () => verifyCargoMetadataNshProvenance({ packages: [nshCore, { ...validGenUi, manifest_path: evilManifest }] }, stablePin, opts),
+      /nsh-gen-ui.*unpinned path dependency/i,
+    );
+    // Missing repository or repository matching longbridge/nsh must never be exempted (e.g. nsh-extra / spoofed core).
+    assert.throws(
+      () => verifyCargoMetadataNshProvenance({ packages: [nshCore, { ...validGenUi, repository: null }] }, stablePin, opts),
+      /nsh-gen-ui.*unpinned path dependency/i,
+    );
+    assert.throws(
+      () => verifyCargoMetadataNshProvenance({ packages: [nshCore, { ...validGenUi, repository: stablePin.sourceRepo }] }, stablePin, opts),
+      /nsh-gen-ui.*unpinned path dependency/i,
+    );
+    // Unlocked third-party nsh-* crate must fail closed.
+    assert.throws(
+      () => verifyCargoMetadataNshProvenance({
+        packages: [nshCore, { ...validGenUi, name: 'nsh-rogue' }],
+      }, stablePin, opts),
+      /nsh-rogue.*unpinned path dependency/i,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('runCargoGuard fails closed naming nsh-core before cargo compiles when a generated runner mixes crates.io and git', () => {
   const gitSource = `git+${pin.sourceRepo}?rev=${pin.commit}#${pin.commit}`;
   const runnerManifest = resolve('/repo/examples/desktop-bot-app/nsh-app/.nsh/rust/Cargo.toml');

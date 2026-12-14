@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
-import type { CatalogDefinition, CatalogImplementation, ComponentContext } from "nsh-gen-ui";
-import { MODEL_TEXT, MUTED_TEXT, type StandardStrings } from "nsh-gen-ui/standard";
+import type { CatalogDefinition, TsxLeafCatalogImplementation, TsxLeafComponentContext } from "nsh-gen-ui";
+import { MODEL_TEXT, MUTED_TEXT, type StandardStringsInput } from "nsh-gen-ui/standard";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import {
   DATA_CATALOG,
@@ -72,10 +72,10 @@ export function dataTableAsOfDate(component: SelectComponent, content: SurfaceCo
   return projected.table.asOf;
 }
 
-function DataTableBlock(props: { ctx: ComponentContext; strings: StandardStrings }) {
+function DataTableBlock(props: { ctx: TsxLeafComponentContext; strings: StandardStringsInput }) {
   const { ctx, strings } = props;
   const resolved = () => {
-    const raw = ctx.props();
+    const raw = ctx.props;
     const columns = stringArray(raw.columns);
     const title = optionalString(raw.title);
     const projected = projectDataTable(raw.snapshot, columns, title);
@@ -86,7 +86,10 @@ function DataTableBlock(props: { ctx: ComponentContext; strings: StandardStrings
         ? `${projected.table.source.label} (${projected.table.source.ref})`
         : projected.table.source.label
       : "";
-    const asOfLine = projected.table.asOf !== "" ? strings.dataAsOf(projected.table.asOf) : "";
+    const asOfLine =
+      projected.table.asOf !== "" && strings.dataAsOf !== undefined
+        ? strings.dataAsOf(projected.table.asOf)
+        : "";
     const footer = [sourceLabel, asOfLine].filter((part) => part !== "").join(" · ");
     return {
       title: projected.table.title,
@@ -97,7 +100,7 @@ function DataTableBlock(props: { ctx: ComponentContext; strings: StandardStrings
   };
 
   return (
-    <View testID={ctx.testID} ref={ctx.ref} class="gap-2 rounded-xl border border-border bg-card p-4">
+    <View testID={ctx.testID} class="gap-2 rounded-xl border border-border bg-card p-4">
       <If
         when={resolved()}
         else={
@@ -116,7 +119,7 @@ function DataTableBlock(props: { ctx: ComponentContext; strings: StandardStrings
             <DataTable table={ready().model} />
             <If when={ready().empty}>
               <Text testID={`${ctx.testID}-empty`} class={`text-xs ${MUTED_TEXT}`}>
-                {strings.status.empty}
+                {strings.status?.empty ?? t("genui.status.empty")}
               </Text>
             </If>
             <If when={ready().footer !== ""}>
@@ -132,16 +135,15 @@ function DataTableBlock(props: { ctx: ComponentContext; strings: StandardStrings
 }
 
 /**
- * Built-in Host-bound generic table catalog (`aimpact-inc/byok/data/v1`, #3216) for `nsh-gen-ui`'s `CatalogRegistry`.
- * Reuses `DataView.tsx` without modifying `nsh-gen-ui` or `@aimpact-inc/gen-ui-host`. Zero `fin-ui` imports.
+ * Built-in Host-bound generic table leaf catalog (`aimpact-inc/byok/data/v1`, #3216) for `gen-ui-nsh`'s
+ * `HybridCatalogRegistry`. Reuses `DataView.tsx` without modifying `nsh-gen-ui` or `@aimpact-inc/gen-ui-host`.
+ * Zero `fin-ui` imports.
  */
-export function dataTableCatalog(options: { readonly strings: StandardStrings }): CatalogImplementation {
+export function dataTableCatalog(options: { readonly strings: StandardStringsInput }): TsxLeafCatalogImplementation {
   return {
     definition: DATA_CATALOG as unknown as CatalogDefinition,
     components: {
-      [DATA_TABLE_COMPONENT]: {
-        render: (ctx) => <DataTableBlock ctx={ctx} strings={options.strings} />,
-      },
+      [DATA_TABLE_COMPONENT]: (ctx) => <DataTableBlock ctx={ctx} strings={options.strings} />,
     },
   };
 }
