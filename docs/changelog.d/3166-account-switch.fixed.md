@@ -1,1 +1,0 @@
-- **Fixed (desktop example, #3166).** Guard Feishu and DingTalk CLI report auto-save against account switches and mid-queue Bot switch revocation on schema 18, and scope auto-save failure tracking per account so an aborted stale save never writes to or poisons the new account.

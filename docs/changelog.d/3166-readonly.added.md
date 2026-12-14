@@ -1,1 +1,0 @@
-- **Added (desktop example, #3166).** A standalone read-only MCP starter and an offline dependency and grant preview for people, Bots and routines.
