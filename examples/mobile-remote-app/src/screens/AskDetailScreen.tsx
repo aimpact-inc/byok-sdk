@@ -27,6 +27,7 @@ export function AskDetailScreen(props: AskDetailScreenProps) {
   return (
     <Scroll
       testID="ask-detail-screen"
+      keyboardShouldPersistTaps="handled"
       class="flex-1 bg-background"
       contentClass={`px-4 pt-3 pb-8 gap-4 ${SAFE_AREA_BOTTOM_CLASS}`}
     >

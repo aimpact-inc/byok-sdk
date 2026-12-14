@@ -177,3 +177,19 @@ On each phone, in light and dark: switch tabs; open a request and swipe back; pu
 - NSH 0.9.x: `calc()`/`min()`/`max()` number tokens and `font-weight-*` names ([#5167](https://github.com/longbridge/nsh/pull/5167), [#5169](https://github.com/longbridge/nsh/pull/5169), merged after 0.9.0). Apps on 0.9.0 need the mapping table in §2.
 - fin-ui `KLine`: the first legend line overflows a 390 pt phone width and is cut (simulator screenshots, light and dark). Candidate for the next nsh-kline / fin-ui patch under #2849.
 - nsh-longbridge: phones are not reviewed upstream yet. The shell above uses only NSH primitives, so no nsh-longbridge change is needed for it.
+
+## 9. Addendum 2026-12-14: Android emulator (not a device)
+
+Emulator `sdk_gphone64_arm64`, Android 16 (API 36), arm64; NSH 0.9.0 `24aaed6`; nsh-design 0.3.2. No physical phone was reachable, so every device row in §6 stays `unverified`. The probe app was disposable, outside the repository, and used fin-ui 0.5.0 and the vector functions in `packages/core/src/__tests__/support/`.
+
+| Check | Observed | Emulator verdict |
+| --- | --- | --- |
+| Phone app flow with `byok-keychain` on the real Android Keystore (`device/phone-shell.test.tsx --target android`) | pair, asks, ask detail, bots, thread, report, host, unpair; light and dark | pass, after the fixes in #3239 |
+| Pairing across an OS reboot (`adb reboot`, new `boot_id`) | the paired Host and its key fingerprint are unchanged and the app does not return to the pair screen | pass |
+| Pairing link in the packaged APK (`am start -a android.intent.action.VIEW`) | opens the pair screen with the code filled in, cold and warm; a malformed code shows an error | pass; the system camera was not tested |
+| Crypto: RFC 9180 A.3.1, `@hpke/core` interop, Wycheproof ECDH and AES-GCM, rust-hpke, direct-channel golden and negative vectors | 10 of 10 groups pass | pass |
+| K-line pan, vertical page scroll from the chart (light, dark) | the time axis moves to older sessions; the page scrolls | pass |
+| K-line long-press crosshair (light) | one line through the price, volume and MACD panes; the legends read the held session | pass |
+| K-line pinch, background resume, tunnel rows | none | not run |
+
+The first legend line of `KLine`, cut at 390 pt with fin-ui 0.3.0 (§6), wraps with fin-ui 0.5.0.

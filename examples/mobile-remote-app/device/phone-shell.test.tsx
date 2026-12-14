@@ -1,7 +1,7 @@
 import { describe, expect, open, test, type App } from "nsh/test";
 import { createMockHost, type MockHostController } from "../src/testing/mock-host.ts";
 
-const SHOTS_DIR = ".nsh/sim-shots";
+const SHOTS_DIR = ".nsh";
 
 async function ensurePaired(
   app: App,
@@ -21,18 +21,18 @@ async function ensurePaired(
 }
 
 /**
- * Real iOS simulator visual & shell verification (`nsh test device/ios-simulator.test.tsx --target ios`).
- * Runs with native iOS Keychain (`byok-keychain`) and `nsh/test` network stubs for the mock Host.
+ * Visual & shell verification on a simulator, emulator or phone
+ * (`nsh test device/phone-shell.test.tsx --target ios|android`).
+ * Runs with the native Keychain/Keystore (`byok-keychain`) and `nsh/test` network stubs for the mock Host.
  * Not executed headless (`app.screenshot` requires `--target`).
  */
-describe("BYOK Mobile Remote iOS simulator visual & shell check", () => {
+describe("BYOK Mobile Remote visual & shell check on a phone target", () => {
   for (const scheme of ["light", "dark"] as const) {
     test(`renders pair, asks, ask detail, bots, thread, report, and host screens in ${scheme} mode`, async () => {
       const mockHost = await createMockHost();
 
       // 1. Unpaired screen + pairing flow.
       const app = await open("../src/testing/MockHostApp.tsx", {
-        platform: "ios",
         colorScheme: scheme,
         network: mockHost.networkRoutes(),
       });
@@ -58,7 +58,6 @@ describe("BYOK Mobile Remote iOS simulator visual & shell check", () => {
 
       // 3. Bots, Thread, and Report screens (opening Bots tab via Storage per NSH TabBar test note).
       const botsApp = await open("../src/testing/MockHostApp.tsx", {
-        platform: "ios",
         colorScheme: scheme,
         network: mockHost.networkRoutes(),
         storage: { "mobile.selectedTab": "bots" },
@@ -77,7 +76,6 @@ describe("BYOK Mobile Remote iOS simulator visual & shell check", () => {
 
       // 4. Host screen + Unpair cleanup so next scheme starts unpaired cleanly.
       const hostApp = await open("../src/testing/MockHostApp.tsx", {
-        platform: "ios",
         colorScheme: scheme,
         network: mockHost.networkRoutes(),
         storage: { "mobile.selectedTab": "host" },
