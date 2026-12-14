@@ -1,6 +1,6 @@
 # 飞书与钉钉开源接入调研及方案更新记录
 
-关联议题：[#3062](https://github.com/aimpact-inc/byok-sdk/issues/3062)、[#3166](https://github.com/aimpact-inc/byok-sdk/issues/3166)、[#3172](https://github.com/aimpact-inc/byok-sdk/pull/3172)、[#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161)。本次为基于公开源码与文档摘要的只读调研，未使用真实飞书或钉钉账号实测，所有未经真机或官方原文核实的行为均标注“未核实”。
+关联议题：[#3062](https://github.com/aimpact-inc/byok-sdk/issues/3062)、[#3166](https://github.com/aimpact-inc/byok-sdk/issues/3166)、[#3172](https://github.com/aimpact-inc/byok-sdk/pull/3172)、[#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161)、[#3223](https://github.com/aimpact-inc/byok-sdk/issues/3223)。本次为基于公开源码与文档摘要的只读调研，未使用真实飞书或钉钉账号实测，所有未经真机或官方原文核实的行为均标注“未核实”。
 
 ## 1. 调研对象与核对版本
 
@@ -35,6 +35,14 @@
 | `zhayujie/chatgpt-on-wechat` | `79911e2` | Stream、`msgId` 去重、`AICardReplier` |
 | `langbot-app/LangBot` | 浅克隆 HEAD 异常，仅读取文件内容 | Stream 与卡片回调 topic |
 | `open-dingtalk/dingtalk-mcp` | `12a87ec`（仓库仅余 `README.md`） | 凭据与 profile 说明 |
+
+### Hermes Agent（飞书 / 企业微信 / 钉钉参照）
+
+| 仓库 | 核对版本 / Commit | 关注范围 |
+| --- | --- | --- |
+| `NousResearch/hermes-agent` | `2843525`（`28435251c4148f3a2e22ad2e709c46eeb6db6e26`） | 核心 gateway 抽象、`BasePlatformAdapter`、delivery ledger、pairing、审批权限（MIT） |
+| `NousResearch/hermes-official-plugins` | `a42a3b2`（`a42a3b2208a9`，catalog 钉 `a2cd37a`） | `feishu/` 官方插件（MIT） |
+| `NousResearch/hermes-labs-plugins` | `99a5050`（`99a50507c449`，catalog 钉 `49f0c0f`） | `wecom/` 与 `dingtalk/` Labs 插件，标为 "not supported / likely not maintained"（MIT） |
 
 ## 2. 飞书发现
 
@@ -127,11 +135,11 @@
   - 飞书返回 `code 2200` 或超时一律按“可能已送达”处理、不重发，与 D7 一致。
   - 继续沿用 `#3062` 已有评论的 P3 约束：外送通知文字不得包含 Bot 写入的线程标题。
 - **依据**：`larksuite/cli@ed12508` `shortcuts/im/im_messages_send.go:34,93-94`；`cc-connect@362fe1a` `platform/feishu/feishu.go:5103-5125`；`dingtalk-workspace-cli@v1.0.72` `internal/helpers/chat.go:4321,4495,6035`。
-- **风险与待验证项**：钉钉 `--as user` 给自己发消息在手机端是否触发推送提醒**未核实**。如果真机确认不提醒，是否引入企业机器人或应用需由 owner 单独决策，本季度不默认引入。
+- **风险与待验证项**：owner 2026-12-14 决定：企业机器人随重构引入，见 [#3223](https://github.com/aimpact-inc/byok-sdk/issues/3223)；钉钉自发消息是否提醒仍列入实测，但已不再是前提。
 
-### D4 · 通过飞书/钉钉聊天入站远程控制（`#3062` 延后目标）
+### D4 · 通过飞书/钉钉聊天入站远程控制（`#3062`、`#3223`）
 
-- **结论**：手机远程控制当前已由 `ADR-0079` 的 NSH 手机端承担，飞书/钉钉聊天入站远程控制仅记为**延后目标**，不进入当前交付范围。
+- **结论**：IM 入站（1:1 指令与审批）纳入 [#3223](https://github.com/aimpact-inc/byok-sdk/issues/3223) 的 B 阶段，A 阶段推送有真机证据后进入；技术基线同下。
 - **未来若启动的技术基线**：
   - 飞书走 `lark-cli event consume im.message.receive_v1 --as bot`（WebSocket，需自建应用，同应用仅允许单消费者，事件须在 3 秒内 ack）。
   - 钉钉优先走 `dws event consume user_im_message_receive_o2o`（用户身份，无需应用），企业机器人 Stream 作为后备。
@@ -173,3 +181,61 @@
 - 钉钉 AI 卡片 `outTrackId` 的服务端去重语义，以及工作通知 `asyncsend_v2` 的每日限额与去重规则。
 - 钉钉设备流应用注册接口的管理员审批条件与第三方使用限制，以及 `dws event consume user_im_message_receive_o2o` 手机端给自己发消息是否触发事件。
 - 飞书 macOS Keychain 条目在不同 `LARKSUITE_CLI_CONFIG_DIR` 之间是否共享。
+- 企业微信智能机器人的官方创建或授权路径。
+- 钉钉 `oToMessages/batchSend` 的幂等语义与 `staffId` 映射（`dws` 返回的 `user_id` 是否即 `staffId`）。
+
+## 8. Hermes Agent 参照
+
+### 仓库、分层与许可
+
+三个适配器均已移出 `NousResearch/hermes-agent@2843525` 核心网关：飞书位于官方插件仓 `NousResearch/hermes-official-plugins@a42a3b2`（`plugin-catalog/feishu.yaml:2-4`），属完整实现；企业微信与钉钉位于实验插件仓 `NousResearch/hermes-labs-plugins@99a5050`（`plugin-catalog/wecom.yaml`、`dingtalk.yaml:2-5`），均标为 "not supported, and likely not maintained going forward"，属部分实现。三个仓库均为 **MIT** 许可（各仓 `LICENSE:1-3`），参考或移植代码须保留版权声明。
+
+### 共享架构（`hermes-agent` 核心）
+
+- **适配器基类**：各平台继承 `BasePlatformAdapter`（`gateway/platforms/base.py:1755,2508-3780`），实现 `connect`、`disconnect`、`send`、`edit_message`、`send_exec_approval`、`handle_message`，通过 `ctx.register_platform()` 注册（`gateway/platforms/ADDING_A_PLATFORM.md:5-50`）。
+- **重试与超时语义**：`SendResult` 携带 `retryable` / `error_kind`（`base.py:1547-1574`）；核心重试刻意跳过普通读写超时，注释说明“请求可能已到达服务端，重试会重复”（`base.py:1689-1693`）。
+- **Delivery ledger**：状态为 `pending` / `attempting` / `delivered` / `failed`，模糊发送不静默重发（`gateway/delivery_ledger.py:1-10`），与我们的 `accepted`/`rejected`/`unknown` 接近。
+- **凭据、配对与审批权限**：密钥明文存于 profile `.env` / `config.yaml`（`gateway/platforms/_shared.py:61`，无 OS keychain）；陌生私聊发 8 字符 1 小时一次性码并在 CLI 批准（`gateway/pairing.py:1-37`）；审批答复默认 `approvers: ["*"]` 允许任意已准入成员响应（`gateway/approval_actor.py:11-14,40-99`）。
+
+### 三家适配器要点
+
+- **飞书（`hermes-official-plugins` `feishu/adapter.py`，4716 行）**
+  - 默认走 `lark-oapi` `ws.Client`，必须传 `extra_ua_tags=["channel"]` 否则群 `@` 事件不推送（`adapter.py:4077-4085`）；webhook 模式校验 300s 时间窗口与 timing-safe 签名但**拒绝加密 payload**（`:2864-2958`）。
+  - 扫码建应用走 `/oauth/v1/app/registration`（`archetype=PersonalAgent`、`request_user_info=open_id`），返回 `app_id`/`app_secret` 与扫码者 `open_id`，随后执行 bot 探测并强制启用 WS（`:4306-4397,4517,4636`）。
+  - 按 `message_id` 持久化到磁盘去重（`feishu_seen_message_ids.json`，24h TTL、2048 条，`:160-165,3719-3748`）；卡片点击 token 15 分钟去重（`:174,2518`）。
+  - 每次逻辑发送生成单个 `uuid` 并在最多 3 次异常重试中复用（含超时，依赖 `uuid` 1 小时去重，`:154,3900-3904,4180-4192`）；主动推送走 `im.v1.message.create(receive_id_type=open_id)`（`:3896-3931,4538-4568`）。
+  - 审批按钮校验（`cards/authz.py:20-133`）：匹配点击人三类 ID、校验回调会话等于卡片会话、会话类型缓存未命中按群聊 fail-closed、消费状态前二次校验。
+- **企业微信（`hermes-labs-plugins` `wecom/`）**
+  - 支持智能机器人 WebSocket（`wss://openws.work.weixin.qq.com`，`WECOM_BOT_ID`/`SECRET`，无公网 URL，`adapter.py:50,137-138`）与自建应用回调（本地 8645 端口、需公网 HTTPS 与 AES-CBC 解密，`callback_adapter.py:44-45,114-115`、`wecom_crypto.py:53-97`）；未使用群机器人 webhook。
+  - 扫码建 bot 调用**未公开**控制台接口 `work.weixin.qq.com/ai/qc/generate` 与 `query_result`（`adapter.py:660-721`，源码注明可能变动）。
+  - 单 bot 仅允许一条 WS 连接，第二条会踢掉第一条，因此收到 `disconnected_event` 停止重连（`:360-363,776-777`）；30s 心跳 ping **不能带 body**（`:320-331`，修 `d1076a8`）；每会话限流 30 条/分钟（24 普通 + 6 控制，`send_queue.py:1-34`）。
+  - 被动回复走 `aibot_respond_msg`（带 `req_id`），主动推送走 `aibot_send_msg{chatid}` 且仅限已出现过的会话（`:609-610,636-638`）；流式尾帧 ack 超时被判作“已送达且不回退”（`streaming.py:17-32,120-125`）；无审批按钮，仅纯文本 `/approve`（`:460,618`）。
+- **钉钉（`hermes-labs-plugins` `dingtalk/`）**
+  - 入站走 `dingtalk-stream` `ChatbotHandler`（`adapter.py:254-266`），设备注册调 `/app/registration/{init,begin,poll}` 但硬编码 `source="openClaw"`（`dingtalk_auth.py:12-58,134`）。
+  - **先回 ACK `STATUS_OK` 再 `create_task` 异步处理**，崩溃即丢消息（`adapter.py:845-863`）；内存 `msgId` 去重 1000 条 / 300s（`:233,481`）。
+  - 回复仅走缓存的 `sessionWebhook`（过期前 5 分钟丢弃，`:529-532,586-593`）；**无 `oToMessages/batchSend`**，主动推送仅靠静态无签名的群机器人 webhook（`:872-903`）；无幂等键、无卡片按钮回调（`:266,551-564`）。
+
+### Hermes 三家适配器对比
+
+| 通道 | 传输 | 是否需要公网 | 推送到 Owner 的 API | 幂等 | 审批按钮 |
+| --- | --- | --- | --- | --- | --- |
+| 飞书（official） | `lark-oapi` WS（webhook 可选） | 否（WS） | `im.v1.message.create`（`receive_id_type=open_id`） | 逻辑发送复用 `uuid`（1h 窗口未核实） | 有，校验点击人（`cards/authz.py`） |
+| 企业微信（labs） | 智能机器人 WS / 自建应用回调 | 否（WS）/ **是**（回调） | `aibot_send_msg{chatid}`（仅限已有会话）/ `cgi-bin/message/send` | 无（`req_id` 为回复路由） | 无（纯文本 `/approve`） |
+| 钉钉（labs） | Stream WS | 否 | 无原生私聊推送（仅静态群 webhook） | 无 | 无 |
+
+### 与 `docs/host-im-adapter.md` 的冲突（不可照搬）
+
+- **密钥存储**：Hermes 明文写 `.env`（Feishu `:4632`、DingTalk `:926`、WeCom `:857`），冲突 R7；我们必须用 OS credential store（`@byok-sdk/keys`）或厂商 CLI 托管。
+- **只发最终内容**：Hermes 默认流式（钉钉 AI Card `StreamingUpdate`、企业微信流式帧、飞书 `update`/`patch`），冲突 R4。
+- **超时语义**：企业微信将尾帧 ack 超时视为已送达（`streaming.py:120-125`）；飞书对超时自动重试；冲突 R3，我们必须记 `unknown` 且不盲目重发。
+- **回复与推送混用**：企业微信被动回复失败时回退主动推送（`adapter.py:629-635`）；钉钉主动推向静态群 webhook；冲突 R1。
+- **主体与准入**：Hermes 允许空 allowlist 进入多人配对、默认 `approvers: ["*"]`、支持群聊与 `allow_bots`；冲突 R2 / R5 / R6（我们仅认 Owner、群与 bot 消息只审计、审批只认按钮回调）。
+- **先 ACK 后处理与注册未探测**：Hermes 在入站持久化前先回 ACK 会导致崩溃丢消息；钉钉与企业微信扫码保存凭据未做真实探测（冲突 R7 的 `unverified` 门禁）。
+
+### 可直接借鉴的工程加固
+
+- 长连接端点 POST 超时 + supervisor 5→60s 退避重建连接（Hermes `84b5147`）与每 IP 4s failover（`ff8590a`）。
+- 钉钉阻塞式 `open_connection` 移出事件循环（`b40eef9`）、懒加载 SDK 后重绑 handler（`9ad1ec1`）。
+- 连续 5 次同类错误触发熔断（300s 冷却）叠加 SDK 日志限流，避免数百 MB 日志风暴（`42e3066` / `43f7a40`，`dingtalk/adapter.py:95-131,300-341`）。
+- 飞书 `uuid` 必须按单次逻辑发送固定（避免 `36329fc` 每次重试换新 `uuid` 导致重复，也避免 `afd6af7` 按正文哈希误吞相同合法回复）。
+- 飞书磁盘持久化 `message_id` 去重（24h）与 `cards/authz.py` 点击人二次校验、会话一致性校验及点击 token 去重。
