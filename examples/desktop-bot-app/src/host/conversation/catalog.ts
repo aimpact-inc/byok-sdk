@@ -3,6 +3,7 @@ import type { AgentEgressPolicy, RuntimeAdapter, RuntimeAdapterDescriptor } from
 import type { ModelProviderProfile } from '@byok-sdk/keys';
 import { MODEL_PROFILES } from '@byok-sdk/protocol';
 import { catalogEntryFor } from '../keys/catalog.ts';
+import { REMOTE_SETUP_GUIDANCE } from '../connect/remote-onboarding-guidance.ts';
 import { WIDGET_GUIDANCE, WIDGET_TOOLSET_ID } from '../widgets/protocol.ts';
 import { CREATE_BOT_GUIDANCE } from './create-bot-guidance.ts';
 
@@ -89,6 +90,7 @@ export function executionCatalog(
   brand: Pick<ConversationBrand, 'instruction' | 'models'>, deviceId: string,
   adapters: readonly Pick<RuntimeAdapter, 'descriptor'>[], profiles: readonly ModelProviderProfile[],
   requiredToolsets: readonly string[] = [],
+  options?: { readonly remoteSetup?: boolean },
 ): {
   readonly execution: BotExecutionTemplate;
   readonly models: Readonly<Record<string, BotExecutionTemplate>>;
@@ -108,6 +110,7 @@ export function executionCatalog(
   const instruction = [
     brand.instruction,
     CREATE_BOT_GUIDANCE,
+    ...(options?.remoteSetup === true ? [REMOTE_SETUP_GUIDANCE] : []),
     ...(requiredToolsets.includes(WIDGET_TOOLSET_ID) ? [WIDGET_GUIDANCE] : []),
   ].join('\n\n');
   const template = (harnessId: string): BotExecutionTemplate => ({

@@ -11,6 +11,7 @@ import type { ByokServer, DueWake } from '@byok-sdk/server';
 import { HostLedger, taskId as k4TaskId, type Json } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { guardPhoneLedgerTransaction, assertPhoneCommitAuthorized } from '../connect/commit-fence.ts';
+import { createRemoteSetupConnector, REMOTE_SETUP_BRANCH, type RemoteOnboardingService } from '../connect/remote-onboarding.ts';
 import { CREATE_BOT_BRANCH } from '../conversation/create-bot.ts';
 import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
 import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
@@ -90,6 +91,8 @@ export interface ConversationOptions {
   readonly draftChoices: (botId: string) => DraftChoices;
   /** Bot-roster connector chained after the watch connector to handle confirmed `create_bot` cards. */
   readonly botCreator: (port: CardPort, conversation: () => Conversation) => (card: CardStart, signal: AbortSignal) => boolean;
+  /** Optional guided mobile remote-access onboarding controller for confirmed `remote_setup` cards (#3093). */
+  readonly remoteOnboarding?: () => RemoteOnboardingService | undefined;
   /** Standing auto-confirm rules service (ADR-0084); defaults to a service over `store`. */
   readonly standingRules?: StandingRulesService;
   /** Signalled after outbox projections reach the store, so views reading it refresh. */
@@ -133,9 +136,13 @@ function teamSnapshot(roster: Roster): TeamSnapshot {
  * K8's `watch_*` branches and the Host's Cloudflare branches still join only while watches are connected (ADR-059 D9).
  * Browser and desktop tools run as MCP tools on reader Turns (ADR-058 D1).
  */
-export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches'>): OutcomeOffer {
+export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding'>): OutcomeOffer {
   const watching = options.watches?.connected() === true;
-  const confirmable: ConfirmableSpec[] = [CREATE_BOT_BRANCH, ...(watching ? options.watches!.confirmable() : [])];
+  const confirmable: ConfirmableSpec[] = [
+    CREATE_BOT_BRANCH,
+    ...(options.remoteOnboarding === undefined ? [] : [REMOTE_SETUP_BRANCH]),
+    ...(watching ? options.watches!.confirmable() : []),
+  ];
   return { actions: { turn: [...TURN_ACTIONS] }, confirmable, timeZones: options.timeZones };
 }
 /** The Bot and Turn of a card, while its Bot is not archived. */
@@ -199,6 +206,9 @@ export class Conversation {
           const chain = [
             ...(options.watches ? [options.watches.connector(port)] : []),
             options.botCreator(port, bound),
+            ...(options.remoteOnboarding
+              ? [createRemoteSetupConnector(options.remoteOnboarding, port, () => conversation?.closed ?? true)]
+              : []),
             standingRuleConnector({ rules, changed: () => options.changed?.(), closed: () => conversation?.closed ?? true }, port),
           ];
           return {

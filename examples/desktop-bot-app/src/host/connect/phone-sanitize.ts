@@ -494,7 +494,7 @@ function projectThreadReason(raw: unknown): ThreadReason | undefined {
         undoability: raw.undoability as ThreadApproval['undoability'],
       };
     case 'action':
-      if ((raw.subject !== 'watch' && raw.subject !== 'bot' && raw.subject !== 'rule_proposal' && raw.subject !== 'secret' && raw.subject !== 'other') || typeof raw.target !== 'string') {
+      if ((raw.subject !== 'watch' && raw.subject !== 'bot' && raw.subject !== 'rule_proposal' && raw.subject !== 'remote_setup' && raw.subject !== 'secret' && raw.subject !== 'other') || typeof raw.target !== 'string') {
         return undefined;
       }
       return { kind: 'action', subject: raw.subject, target: raw.target };
@@ -850,6 +850,17 @@ function projectCardSubject(raw: unknown): CardSubject | undefined {
       return typeof raw.botId === 'string' && typeof raw.action === 'string' && typeof raw.reason === 'string'
         ? { kind: 'rule_proposal', botId: raw.botId, action: raw.action, reason: raw.reason }
         : undefined;
+    case 'remote_setup': {
+      if (raw.operation !== 'enable' && raw.operation !== 'continue' && raw.operation !== 'probe' && raw.operation !== 'disable') {
+        return undefined;
+      }
+      const provider = raw.provider === 'tailscale' || raw.provider === 'cloudflare' ? raw.provider : undefined;
+      return {
+        kind: 'remote_setup',
+        operation: raw.operation,
+        ...(provider === undefined ? {} : { provider }),
+      };
+    }
     case 'other':
       // Drop CardItem.subject other.draft by default (untyped action draft JSON).
       return typeof raw.action === 'string' ? ({ kind: 'other', action: raw.action } as unknown as CardSubject) : undefined;

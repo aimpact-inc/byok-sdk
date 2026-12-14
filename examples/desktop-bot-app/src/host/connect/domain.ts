@@ -6,12 +6,15 @@ import type { HostContext, HostDomain } from '../domains.ts';
 import { parseHostExternalUrl } from '../external-url.ts';
 import { InboundMcpService, inboundKeyId } from './inbound-mcp.ts';
 import { MobileRemoteService, type MobileRemoteOptions } from './mobile-remote.ts';
+import { MOBILE_REMOTE_PROVIDERS } from './remote-onboarding-guidance.ts';
+import { RemoteOnboardingService, type RemoteOnboardingOptions } from './remote-onboarding.ts';
 import { INBOUND_MCP_STDIO, type ConnectChange, type InboundMcpProvider, type ProductAccountAdapter, type ProductAccountView } from './types.ts';
 
 export interface ConnectOptions {
   readonly productAccount?: ProductAccountAdapter;
   readonly inboundMcp?: InboundMcpProvider;
   readonly mobileRemote?: MobileRemoteOptions;
+  readonly remoteOnboarding?: RemoteOnboardingOptions;
 }
 
 const timestamp = z.string().refine(value => {
@@ -35,6 +38,10 @@ const createKeyParams = z.strictObject({
 });
 const keyId = z.string().regex(inboundKeyId);
 const phoneId = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const selectProviderParams = z.strictObject({
+  provider: z.enum(MOBILE_REMOTE_PROVIDERS),
+  hostname: z.string().min(1).max(253).optional(),
+});
 const logParams = z.strictObject({
   limit: z.number().int().min(1).max(100).optional(), beforeId: z.number().int().positive().optional(), keyId: keyId.optional(),
 });
@@ -65,7 +72,21 @@ export async function createConnectDomain(context: HostContext): Promise<HostDom
     ...(context.shutdownSignal === undefined ? {} : { shutdownSignal: context.shutdownSignal }),
     ...(context.connect?.mobileRemote === undefined ? {} : { options: context.connect.mobileRemote }),
   });
-  context.bindMobileRemoteStarter?.(bridge => mobile.start(bridge));
+  const onboarding = new RemoteOnboardingService({
+    productId: context.daemonConfig.productId,
+    hostStorageRoot: context.hostStorageRoot,
+    mobile,
+    secrets: context.connect?.mobileRemote?.secrets ?? context.secrets,
+    changed: context.changed,
+    ...(context.shutdownSignal === undefined ? {} : { shutdownSignal: context.shutdownSignal }),
+    ...(context.loopbackPort === undefined ? {} : { loopbackPort: context.loopbackPort }),
+    ...(context.connect?.remoteOnboarding === undefined ? {} : { options: context.connect.remoteOnboarding }),
+  });
+  context.bindRemoteOnboarding?.(onboarding);
+  context.bindMobileRemoteStarter?.(async bridge => {
+    await mobile.start(bridge);
+    await onboarding.reconcileAndView();
+  });
   const requireMcp = () => {
     if (!mcp) throw new BridgeError('invalid_params', 'Inbound MCP is not enabled in this build');
     return mcp;
@@ -112,7 +133,7 @@ export async function createConnectDomain(context: HostContext): Promise<HostDom
   try {
     unsubscribe = adapter?.subscribe(context.changed);
   } catch {
-    await Promise.allSettled([mcp?.close(), mobile.close()]);
+    await Promise.allSettled([mcp?.close(), onboarding.close(), mobile.close()]);
     throw new Error('Could not observe product account status');
   }
   return {
@@ -153,14 +174,29 @@ export async function createConnectDomain(context: HostContext): Promise<HostDom
         return context.store.inboundMcpCalls(params(logParams.optional(), raw ?? undefined) ?? {});
       },
       'connect.mobileView': () => mobile.view(),
-      'connect.mobileSetEnabled': raw => mobile.setEnabled(params(z.strictObject({ enabled: z.boolean() }), raw).enabled),
+      'connect.mobileSetEnabled': async raw => {
+        const enabled = params(z.strictObject({ enabled: z.boolean() }), raw).enabled;
+        if (!enabled) await onboarding.teardownBeforeMobileDisable(mobile.view().port);
+        return mobile.setEnabled(enabled);
+      },
       'connect.mobileStartPairing': raw => mobile.startPairing(params(z.strictObject({ hostUrl: z.string() }), raw).hostUrl),
       'connect.mobileCancelPairing': () => mobile.cancelPairing(),
       'connect.mobileRevokePhone': raw => mobile.revokePhone(params(z.strictObject({ phoneId }), raw).phoneId),
+      'connect.mobileSetupView': () => onboarding.reconcileAndView(),
+      'connect.mobileSetupRefresh': () => onboarding.reconcileAndView(),
+      'connect.mobileSetupSetEnabled': raw => onboarding.setEnabled(params(z.strictObject({ enabled: z.boolean() }), raw).enabled),
+      'connect.mobileSetupSelectProvider': raw => {
+        const { provider, hostname } = params(selectProviderParams, raw);
+        return onboarding.selectProvider(provider, hostname);
+      },
+      'connect.mobileSetupContinue': () => onboarding.continueSetup(),
+      'connect.mobileSetupCancelSignIn': () => onboarding.cancelSignIn(),
+      'connect.mobileSetupProbe': () => onboarding.probeReachability(),
+      'connect.mobileSetupStartPairing': () => onboarding.startVerifiedPairing(),
     },
     close: async () => {
       try { unsubscribe?.(); }
-      finally { await Promise.allSettled([mcp?.close(), mobile.close()]); }
+      finally { await Promise.allSettled([mcp?.close(), onboarding.close(), mobile.close()]); }
     },
   };
 }

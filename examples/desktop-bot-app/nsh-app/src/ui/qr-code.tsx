@@ -3,7 +3,7 @@ import { encodeQr } from "./qr.ts";
 import { cn } from "nsh-design";
 
 export interface QrCodeProps {
-  /** What a phone's camera reads: a link, at most 213 UTF-8 bytes. Longer text draws nothing. */
+  /** What a phone's camera reads: a link or pairing URI, at most 666 UTF-8 bytes. Longer text draws nothing. */
   text: string;
   /** What the code holds, for screen readers ("Sign-in link as a QR code"); the page shows the text itself too. */
   accessibilityLabel: string;

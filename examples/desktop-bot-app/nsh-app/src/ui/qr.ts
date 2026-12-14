@@ -1,13 +1,13 @@
 /**
- * A QR code encoder (ISO/IEC 18004, model 2): byte mode, error correction level M, versions 1–10 (up to 213 bytes, more
- * than any sign-in link needs), the mask with the lowest penalty. NSH has no QR drawing, and the app imports nothing
- * outside its folder, so the few rules a sign-in link needs live here.
+ * A QR code encoder (ISO/IEC 18004, model 2): byte mode, error correction level M, versions 1–20 (up to 666 bytes,
+ * covering sign-in links and mobile remote pairing payloads), the mask with the lowest penalty. NSH has no QR drawing,
+ * and the app imports nothing outside its folder, so the encoder lives here.
  */
 
 /** Error-correction codewords per block and block count at level M, by version (index 0 unused). */
-const ECC_PER_BLOCK = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26] as const;
-const BLOCKS = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5] as const;
-const MAX_VERSION = 10;
+const ECC_PER_BLOCK = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26] as const;
+const BLOCKS = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16] as const;
+const MAX_VERSION = 20;
 /** Level M's two format bits. */
 const FORMAT_LEVEL_M = 0;
 
@@ -274,7 +274,7 @@ function utf8(text: string): number[] {
 
 /**
  * The modules of `text`'s QR code (row by row, true = dark), without the quiet zone; null when the UTF-8 text is longer
- * than version 10 holds at level M.
+ * than version 20 holds at level M (666 bytes).
  */
 export function encodeQr(text: string): boolean[][] | null {
   const bytes = utf8(text);

@@ -22,6 +22,7 @@ import { productToolRules, toolDecisionStore } from './permissions/tool-rules.ts
 import type { ProductReservedToolsetSpec } from './permissions/types.ts';
 import type { ConnectOptions } from './connect/domain.ts';
 import { guardRemoteHandlers } from './connect/mobile-remote.ts';
+import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
 import { createRemoteBridge, scopeRemoteBridgeHost, type RemoteBridgeHost } from './connect/remote-bridge.ts';
 import { composeDomains, type ComposedDomains, type ServerConsumers } from './domains.ts';
 import { EFFECTS_READER_TOOLSET_IDS, EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
@@ -689,6 +690,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
     });
     let startMobileRemote: ((bridge: RemoteBridgeHost) => Promise<void>) | undefined;
+    let remoteOnboardingService: RemoteOnboardingService | undefined;
     domains = await composeDomains({
       daemon: started, daemonConfig, adapters, runtime, offerOptions: { bind: offerOptions.bind },
       touchedFiles: { bind: touchedFiles.bind },
@@ -697,6 +699,9 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       consumers: { bind: late.bind },
       secrets,
       bindMobileRemoteStarter: starter => { startMobileRemote = starter; },
+      remoteOnboarding: () => remoteOnboardingService,
+      bindRemoteOnboarding: service => { remoteOnboardingService = service; },
+      loopbackPort: () => Number(new URL(listener.serverUrl).port),
       connect: options.connect, usage: options.usage, productToolsets, permissions: permissionsStore(permissions), toolDecisions, sdkHelperHost: options.sdkHosting?.helperHost,
       ...(widgets ? { widgets } : {}),
       snapshotSources: options.snapshotSources ?? [],

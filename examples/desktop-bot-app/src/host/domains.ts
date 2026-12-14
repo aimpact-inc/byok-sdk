@@ -18,6 +18,7 @@ import { createToolsDomain } from './tools/domain.ts';
 import { createEffectsDomain } from './effects/domain.ts';
 import { createConnectDomain, type ConnectOptions } from './connect/domain.ts';
 import type { RemoteBridgeHost } from './connect/remote-bridge.ts';
+import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
 import type { DraftUpdate } from './conversation/view.ts';
 import { createUsageDomain } from './usage/domain.ts';
 import { createBrowserDomain } from './browser/domain.ts';
@@ -96,6 +97,11 @@ export interface HostContext {
   readonly store: HostStore;
   readonly secrets: SecretStore<string>;
   readonly bindMobileRemoteStarter?: (start: (bridge: RemoteBridgeHost) => Promise<void>) => void;
+  /** Late-bound guided remote-access onboarding service, bound by connect domain and read by K8 confirm cards. */
+  readonly remoteOnboarding?: () => RemoteOnboardingService | undefined;
+  readonly bindRemoteOnboarding?: (service: RemoteOnboardingService) => void;
+  /** Active `listenLoopback` port; remote-onboarding fails closed if any tunnel attempts to target it. */
+  readonly loopbackPort?: () => number | null;
   readonly connect?: ConnectOptions;
   readonly usage?: UsageOptions;
   /** Only these data producers can back verified finance cards. */

@@ -6,6 +6,7 @@ import type { CardConfirmer, WatchCard } from '@byok-sdk/bot-collaboration/host-
 import type { CardRunEnd } from '@byok-sdk/bot-collaboration/rules';
 import type { WatchAction, WatchConfig } from '@byok-sdk/protocol/watch';
 import type { JsonValue as Json } from '@byok-sdk/core';
+import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
 import type { Undoability } from '../task-links.ts';
 
 /**
@@ -52,11 +53,20 @@ export interface RuleProposalSubject {
   readonly reason: string;
 }
 
+/** A Desktop Agent proposal for a guided mobile remote-access setup step (`remote_setup` card, #3093). */
+export interface RemoteSetupSubject {
+  readonly kind: 'remote_setup';
+  readonly operation: RemoteSetupOperation;
+  readonly provider?: MobileRemoteProvider;
+  readonly hostname?: string;
+}
+
 /** What a card would do, parsed from its draft by the action the Host offered. */
 export type CardSubject =
   | WatchSubject
   | BotSubject
   | RuleProposalSubject
+  | RemoteSetupSubject
   /** `cloudflare_put_secret`: the data key's name, never its value (ADR-058 D5). */
   | { readonly kind: 'secret'; readonly name: string }
   | { readonly kind: 'other'; readonly action: string; readonly draft: Json };

@@ -131,7 +131,12 @@ async function openSettingsPage(modules: ReturnType<typeof shell>, page?: string
 }
 
 const sent = (calls: Call[], prefix: string) =>
-  calls.filter((call) => call.method.startsWith(prefix) && !call.method.endsWith(".view") && call.method !== "connect.mcpCallLog");
+  calls.filter((call) =>
+    call.method.startsWith(prefix)
+    && !call.method.endsWith(".view")
+    && call.method !== "connect.mcpCallLog"
+    && call.method !== "connect.mobileSetupView",
+  );
 
 describe("Settings › Connect apps, Usage, Permissions (ADR-065 Slice 4, #2692)", () => {
   test("a build with no product account and no inbound MCP shows no Connect apps section and no built-in tools", async () => {
