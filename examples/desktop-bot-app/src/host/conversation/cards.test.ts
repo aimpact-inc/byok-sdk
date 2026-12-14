@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PROPOSE_RULE_ACTION, type Card } from '@byok-sdk/bot-collaboration/host-kit';
+import { PROPOSE_RULE_ACTION, type Card, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
 import type { WatchConfig } from '@byok-sdk/protocol/watch';
-import { cardActivity, cardItem, cardPhase, cardSubject, type CardCatalogLabels } from './cards.ts';
+import {
+  cardActivity, cardItem, cardPhase, cardSubject, containsLocalFilesystemPath, sanitizeExtensionCardPreview,
+  type CardCatalogLabels, type ExtensionCardPreview,
+} from './cards.ts';
 
 const EMPTY_LABELS: CardCatalogLabels = { models: new Map(), tools: new Map(), skills: new Map() };
 
@@ -29,13 +32,15 @@ describe('confirmation cards (DESIGN.md §26)', () => {
     }))).toBe('unknown');
   });
 
-  it('parses each action the Host offers into its subject, and leaves another action as it is', () => {
+  it('parses each action the Host offers into its subject, and fails closed to unknown without draft for unregistered actions', () => {
     expect(cardSubject(card('cloudflare_put_secret', { name: 'FX_KEY' }), EMPTY_LABELS)).toEqual({ kind: 'secret', name: 'FX_KEY' });
     const preview = { value: 1.21, asOf: 1, checkedAt: 2, satisfied: true, nextCheckAt: 3, usage: {} as never };
     expect(cardSubject(card('watch_create', {}, { watch: { watchId: 'w1', version: 1, config, state: 'active', threadId: 'th', preview } }), EMPTY_LABELS)).toEqual({
       kind: 'watch', action: 'watch_create', watchId: 'w1', config, source: { label: expect.any(String), unit: '' }, preview,
     });
-    expect(cardSubject(card('send_message', { text: 'hi' }), EMPTY_LABELS)).toEqual({ kind: 'other', action: 'send_message', draft: { text: 'hi' } });
+    const unknown = cardSubject(card('send_message', { text: 'secret draft body' }), EMPTY_LABELS);
+    expect(unknown).toEqual({ kind: 'unknown', action: 'send_message' });
+    expect('draft' in unknown).toBe(false);
   });
 
   it('projects a create_bot card into a Bot subject with live catalog labels and id fallbacks (#3021)', () => {
@@ -105,7 +110,7 @@ describe('confirmation cards (DESIGN.md §26)', () => {
     expect(cardItem(card('send_message', { text: 'hi' }), EMPTY_LABELS).decidedAt).toBeUndefined();
     expect(cardActivity(watch)).toEqual({ subject: 'watch', target: 'EUR above 1.2' });
     expect(cardActivity(card('cloudflare_put_secret', { name: 'FX_KEY' }))).toEqual({ subject: 'secret', target: 'FX_KEY' });
-    expect(cardActivity(card('send_message', { text: 'hi' }))).toEqual({ subject: 'other', target: 'send_message' });
+    expect(cardActivity(card('send_message', { text: 'hi' }))).toEqual({ subject: 'unknown', target: 'send_message' });
   });
 
   it('projects propose_rule cards and carries confirmedBy / confirmedRuleId on CardItem (ADR-0084)', () => {
@@ -125,5 +130,118 @@ describe('confirmation cards (DESIGN.md §26)', () => {
     expect(cardItem(autoConfirmed, EMPTY_LABELS)).toMatchObject({
       phase: 'succeeded', confirmedBy: 'rule', confirmedRuleId: 'rule-42',
     });
+  });
+
+  it('sanitizes registered extension previews and rejects undisclosed params or local paths (#3217)', () => {
+    const branch: ConfirmableSpec = {
+      action: 'example-renewals/save_local_report',
+      runDeadlineMs: 15_000,
+      draft: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['reportId', 'rev', 'format'],
+        properties: {
+          reportId: { type: 'string', minLength: 2, maxLength: 32 },
+          rev: { type: 'integer', minimum: 1 },
+          format: { type: 'string', enum: ['markdown'] },
+        },
+      },
+    };
+    const extCard = card('example-renewals/save_local_report', { reportId: 'r1', rev: 2, format: 'markdown' });
+    const goodPreview: ExtensionCardPreview = {
+      title: 'Save renewal report locally',
+      target: 'r1-rev2-0123456789abcdef.md',
+      report: { reportId: 'r1', rev: 2 },
+      fields: [
+        { label: 'Format', value: 'markdown' },
+        { label: 'Destination', value: 'Local exports' },
+      ],
+      risk: 'medium',
+      resultSummary: 'Saved r1 rev 2 (r1-rev2-0123456789abcdef.md)',
+    };
+    const ok = sanitizeExtensionCardPreview({
+      extensionId: 'example-renewals',
+      branch,
+      card: extCard,
+      preview: goodPreview,
+    });
+    expect(ok).toEqual({
+      ok: true,
+      card: {
+        subject: {
+          kind: 'extension',
+          extensionId: 'example-renewals',
+          action: 'example-renewals/save_local_report',
+          title: 'Save renewal report locally',
+          target: 'r1-rev2-0123456789abcdef.md',
+          report: { reportId: 'r1', rev: 2 },
+          fields: [
+            { label: 'Format', value: 'markdown' },
+            { label: 'Destination', value: 'Local exports' },
+          ],
+          risk: 'medium',
+          resultSummary: 'Saved r1 rev 2 (r1-rev2-0123456789abcdef.md)',
+        },
+        undoability: 'not-undoable',
+      },
+    });
+
+    const item = cardItem(extCard, EMPTY_LABELS, () => ok);
+    expect(item.subject).toEqual(ok.ok ? ok.card.subject : undefined);
+    expect(item.undoability).toBe('not-undoable');
+    expect(cardActivity(extCard, () => ok)).toEqual({ subject: 'extension', target: 'r1-rev2-0123456789abcdef.md' });
+
+    // Rejects undeclared draft parameter.
+    expect(sanitizeExtensionCardPreview({
+      extensionId: 'example-renewals',
+      branch,
+      card: card('example-renewals/save_local_report', { reportId: 'r1', rev: 2, format: 'markdown', extra: 'hidden' }),
+      preview: goodPreview,
+    })).toEqual({ ok: false, error: expect.stringMatching(/^card_undisclosed_params:/) });
+
+    // Rejects declared draft parameter that is not displayed in preview.
+    expect(sanitizeExtensionCardPreview({
+      extensionId: 'example-renewals',
+      branch,
+      card: extCard,
+      preview: { ...goodPreview, fields: [{ label: 'Destination', value: 'Local exports' }] },
+    })).toEqual({ ok: false, error: expect.stringMatching(/^card_undisclosed_params:/) });
+
+    // Rejects mismatched pinned report revision in preview vs draft.
+    expect(sanitizeExtensionCardPreview({
+      extensionId: 'example-renewals',
+      branch,
+      card: extCard,
+      preview: { ...goodPreview, report: { reportId: 'r1', rev: 1 } },
+    })).toEqual({ ok: false, error: expect.stringMatching(/^card_undisclosed_params:/) });
+
+    // Rejects raw local filesystem paths in target, fields, or resultSummary.
+    expect(containsLocalFilesystemPath('/Users/alice/secret.md')).toBe(true);
+    expect(containsLocalFilesystemPath('C:\\Users\\alice\\secret.md')).toBe(true);
+    expect(containsLocalFilesystemPath('file:///etc/passwd')).toBe(true);
+    expect(containsLocalFilesystemPath('example-renewals/save_local_report')).toBe(false);
+    expect(containsLocalFilesystemPath('r1-rev2-0123456789abcdef.md')).toBe(false);
+    for (const badPreview of [
+      { ...goodPreview, target: '/Users/alice/r1.md' },
+      { ...goodPreview, fields: [{ label: 'Format', value: 'markdown' }, { label: 'Path', value: '/tmp/out/r1.md' }] },
+      { ...goodPreview, resultSummary: 'Saved to C:\\Users\\alice\\r1.md' },
+    ]) {
+      const res = sanitizeExtensionCardPreview({ extensionId: 'example-renewals', branch, card: extCard, preview: badPreview });
+      expect(res).toEqual({ ok: false, error: expect.stringMatching(/^card_preview_invalid:/) });
+      expect(cardSubject(extCard, EMPTY_LABELS, () => res)).toEqual({ kind: 'unknown', action: 'example-renewals/save_local_report' });
+    }
+
+    // Scrubs local filesystem paths from extension card summary and connector error lines.
+    const leakyCard: Card = {
+      ...extCard,
+      state: 'confirmed',
+      conclusion: 'failed',
+      action: { ...extCard.action, summary: 'Save into /Users/alice/private/r1.md' },
+      error: 'local_save_failed: EACCES opening /Users/alice/private/r1.md',
+    };
+    const leakyItem = cardItem(leakyCard, EMPTY_LABELS, () => ok);
+    expect(leakyItem.summary).toBe('Save renewal report locally');
+    expect(leakyItem.error).toBe('local_save_failed: EACCES opening <local-path>');
+    expect(JSON.stringify(leakyItem)).not.toContain('/Users/alice');
   });
 });

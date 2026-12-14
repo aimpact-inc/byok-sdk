@@ -358,4 +358,66 @@ describe("Confirmation cards and external operations (#2714, #2856, ADR-058, DES
     expect(app.texts().join(" ")).not.toContain("/v1/push/stripe-hook");
     expect(app.shows("id:conv-card-cw1-watch >> text:When")).toBe(false);
   });
+
+  test("an extension confirmation card renders structured sanitized fields without Always allow, and an unknown action cannot be confirmed (#3217)", async () => {
+    const calls: Call[] = [];
+    const extCard = card({
+      id: "ce1",
+      key: "kce1",
+      summary: "Save weekly renewal summary rev 2 locally",
+      undoability: "not-undoable",
+      subject: {
+        kind: "extension",
+        extensionId: "example-renewals",
+        action: "example-renewals/save_local_report",
+        title: "Save renewal report locally",
+        target: "r1-rev2-0123456789abcdef.md",
+        report: { reportId: "r1", rev: 2 },
+        fields: [
+          { label: "Format", value: "markdown" },
+          { label: "Destination", value: "Local exports" },
+        ],
+        risk: "medium",
+        resultSummary: "Saved r1 rev 2 (r1-rev2-0123456789abcdef.md)",
+      },
+    });
+    const unknownCard = card({
+      id: "cu1",
+      key: "kcu1",
+      summary: "Legacy action",
+      undoability: "unknown",
+      subject: {
+        kind: "unknown",
+        action: "removed-ext/legacy_write",
+      },
+    });
+    const host: Host = {
+      items: [reply, extCard, unknownCard],
+      effects: EMPTY_EFFECTS,
+      summary: mainSummary("w", { status: "needs_you", reason: { kind: "card", cardId: "ce1", summary: "Save weekly renewal summary", undoability: "not-undoable" } }),
+    };
+    const app = await openBot(calls, host);
+    await app.waitFor("id:conv-card-ce1-extension");
+    expect(app.shows("id:conv-card-ce1 >> text:Save renewal report locally")).toBe(true);
+    expect(app.shows("id:conv-card-ce1-extension >> text:r1-rev2-0123456789abcdef.md")).toBe(true);
+    expect(app.shows("id:conv-card-ce1-extension >> text:r1 · rev 2")).toBe(true);
+    expect(app.shows("id:conv-card-ce1-extension >> text:Medium")).toBe(true);
+    expect(app.shows("id:conv-card-ce1-extension >> text:markdown")).toBe(true);
+    expect(app.shows("id:conv-card-ce1-extension >> text:Saved r1 rev 2 (r1-rev2-0123456789abcdef.md)")).toBe(true);
+    // Extension cards hide "Always allow" by default and allow single-use Confirm / Decline.
+    expect(app.shows("id:conv-card-ce1-always")).toBe(false);
+    expect(app.shows("id:conv-card-ce1-confirm")).toBe(true);
+    expect(app.shows("id:conv-card-ce1-reject")).toBe(true);
+
+    // Unknown actions render non-confirmable notice with zero raw draft and no Confirm or Always allow button.
+    await app.waitFor("id:conv-card-cu1-unknown");
+    expect(app.shows("id:conv-card-cu1 >> text:Unsupported action (removed-ext/legacy_write)")).toBe(true);
+    expect(app.shows("id:conv-card-cu1-confirm")).toBe(false);
+    expect(app.shows("id:conv-card-cu1-always")).toBe(false);
+    expect(app.shows("id:conv-card-cu1-reject")).toBe(true);
+
+    await app.press("id:conv-card-ce1-confirm");
+    await app.waitUntil(() => sent(calls, "thread.decideCard").length === 1);
+    expect(sent(calls, "thread.decideCard")).toEqual([{ cardId: "ce1", decision: "confirmed" }]);
+  });
 });

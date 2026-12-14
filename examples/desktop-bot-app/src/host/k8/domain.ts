@@ -154,7 +154,11 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       ...(context.remoteOnboarding === undefined ? {} : { remoteOnboarding: context.remoteOnboarding }),
       ...(confirmableExtensions.length === 0 ? {} : {
         confirmableExtensions: confirmableExtensions.map(extension => ({
+          extensionId: extension.extensionId,
           branches: extension.branches,
+          preview: extension.preview,
+          ...(extension.validateDraft === undefined ? {} : { validateDraft: extension.validateDraft }),
+          ...(extension.checkBeforeConfirm === undefined ? {} : { checkBeforeConfirm: extension.checkBeforeConfirm }),
           connector: port => extension.connector({
             store,
             port,
@@ -233,6 +237,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     genui,
     topicNeedsYou: () => topics.needsYou(),
     standingRules: context.standingRules,
+    ...(confirmableExtensions.length === 0 ? {} : { confirmableExtensions }),
   });
   // ADR-064 D6: each composer's model gets its facts from the runtime's own model list, read in the background
   // (the adapter caches it); until then a model shows no listed facts. A read that fails or finds the runtime signed

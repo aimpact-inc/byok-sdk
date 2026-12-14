@@ -1,6 +1,7 @@
 import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
 import type { AgentEventSpill } from '@byok-sdk/protocol';
 import type { SurfaceSummaryEnvelope } from '@aimpact-inc/gen-ui-host';
+import { logicalId } from '@byok-sdk/protocol/extension-preview';
 import type { WatchCondition, WatchConfig, WatchHealth, WatchUsageProjection } from '@byok-sdk/protocol/watch';
 import type {
   ApprovalProjectionItem,
@@ -16,7 +17,14 @@ import type {
 import type { BridgeErrorCode, BridgeMethods, HostState } from '../../bridge/protocol.ts';
 import type { WidgetItemId } from '../../widgets/spec.ts';
 import type { ActivityCard } from '../activity/cards.ts';
-import type { CardLabelledId, CardSubject } from '../conversation/card-types.ts';
+import type {
+  CardLabelledId, CardSubject, ExtensionCardField, ExtensionCardReportRef, ExtensionCardRisk,
+} from '../conversation/card-types.ts';
+import {
+  containsLocalFilesystemPath, EXTENSION_CARD_MAX_FIELD_LABEL, EXTENSION_CARD_MAX_FIELD_VALUE, EXTENSION_CARD_MAX_FIELDS,
+  EXTENSION_CARD_MAX_RESULT_SUMMARY, EXTENSION_CARD_MAX_TARGET, EXTENSION_CARD_MAX_TITLE, EXTENSION_CARD_RISKS,
+  REPORT_ID_PATTERN, sanitizeCardDisplayText,
+} from '../conversation/card-sanitize.ts';
 import type { ModelChoice, RolePreset } from '../conversation/catalog.ts';
 import type { BoardView } from '../conversation/types.ts';
 import type {
@@ -490,14 +498,24 @@ function projectThreadReason(raw: unknown): ThreadReason | undefined {
       return {
         kind: 'card',
         cardId: raw.cardId,
-        summary: raw.summary,
+        summary: sanitizeCardDisplayText(raw.summary, 240) ?? '',
         undoability: raw.undoability as ThreadApproval['undoability'],
       };
-    case 'action':
-      if ((raw.subject !== 'watch' && raw.subject !== 'bot' && raw.subject !== 'rule_proposal' && raw.subject !== 'remote_setup' && raw.subject !== 'secret' && raw.subject !== 'other') || typeof raw.target !== 'string') {
+    case 'action': {
+      if (
+        (raw.subject !== 'watch' && raw.subject !== 'bot' && raw.subject !== 'rule_proposal'
+          && raw.subject !== 'remote_setup' && raw.subject !== 'secret'
+          && raw.subject !== 'extension' && raw.subject !== 'unknown')
+        || typeof raw.target !== 'string'
+      ) {
         return undefined;
       }
-      return { kind: 'action', subject: raw.subject, target: raw.target };
+      const target = raw.subject === 'extension' || raw.subject === 'unknown'
+        ? sanitizeCardDisplayText(raw.target, EXTENSION_CARD_MAX_TARGET)
+        : (containsLocalFilesystemPath(raw.target) ? undefined : raw.target);
+      if (target === undefined) return undefined;
+      return { kind: 'action', subject: raw.subject, target };
+    }
     case 'blocked':
       return { kind: 'blocked', code: 'blocked' };
     case 'failed':
@@ -861,9 +879,55 @@ function projectCardSubject(raw: unknown): CardSubject | undefined {
         ...(provider === undefined ? {} : { provider }),
       };
     }
-    case 'other':
-      // Drop CardItem.subject other.draft by default (untyped action draft JSON).
-      return typeof raw.action === 'string' ? ({ kind: 'other', action: raw.action } as unknown as CardSubject) : undefined;
+    case 'extension': {
+      if (typeof raw.extensionId !== 'string' || !logicalId(raw.extensionId) || typeof raw.action !== 'string') {
+        return undefined;
+      }
+      const parts = raw.action.split('/');
+      if (raw.action.length > 128 || parts.length !== 2 || parts[0] !== raw.extensionId || !logicalId(parts[1])) {
+        return undefined;
+      }
+      const title = sanitizeCardDisplayText(raw.title, EXTENSION_CARD_MAX_TITLE);
+      const target = sanitizeCardDisplayText(raw.target, EXTENSION_CARD_MAX_TARGET);
+      if (title === undefined || target === undefined) return undefined;
+      if (typeof raw.risk !== 'string' || !EXTENSION_CARD_RISKS.has(raw.risk as ExtensionCardRisk)) return undefined;
+      if (!Array.isArray(raw.fields)) return undefined;
+      const fields: ExtensionCardField[] = [];
+      for (const entry of raw.fields) {
+        if (fields.length >= EXTENSION_CARD_MAX_FIELDS) break;
+        if (!isPlainRecord(entry)) continue;
+        const label = sanitizeCardDisplayText(entry.label, EXTENSION_CARD_MAX_FIELD_LABEL);
+        const value = sanitizeCardDisplayText(entry.value, EXTENSION_CARD_MAX_FIELD_VALUE);
+        if (label !== undefined && value !== undefined) fields.push({ label, value });
+      }
+      let report: ExtensionCardReportRef | undefined;
+      if (
+        isPlainRecord(raw.report)
+        && typeof raw.report.reportId === 'string'
+        && REPORT_ID_PATTERN.test(raw.report.reportId)
+        && isFiniteNumber(raw.report.rev)
+        && Number.isSafeInteger(raw.report.rev)
+        && raw.report.rev >= 1
+      ) {
+        report = { reportId: raw.report.reportId, rev: raw.report.rev };
+      }
+      const resultSummary = sanitizeCardDisplayText(raw.resultSummary, EXTENSION_CARD_MAX_RESULT_SUMMARY);
+      return {
+        kind: 'extension',
+        extensionId: raw.extensionId,
+        action: raw.action,
+        title,
+        target,
+        ...(report === undefined ? {} : { report }),
+        fields,
+        risk: raw.risk as ExtensionCardRisk,
+        ...(resultSummary === undefined ? {} : { resultSummary }),
+      };
+    }
+    case 'unknown': {
+      const action = sanitizeCardDisplayText(raw.action, 128);
+      return action === undefined ? undefined : { kind: 'unknown', action };
+    }
     case 'bot': {
       if (typeof raw.name !== 'string' || typeof raw.role !== 'string' || typeof raw.persona !== 'string') return undefined;
       if (raw.autonomy !== 'auto' && raw.autonomy !== 'observe') return undefined;
@@ -1122,7 +1186,7 @@ function projectConversationItem(raw: unknown): PhoneConversationItem | undefine
         folded: raw.folded,
         subject,
         undoability: raw.undoability as InlineApproval['undoability'],
-        summary: raw.summary,
+        summary: sanitizeCardDisplayText(raw.summary, 240) ?? '',
         phase: raw.phase as Extract<ConversationItem, { kind: 'card' }>['phase'],
         expiresAt: raw.expiresAt,
         ...(isFiniteNumber(raw.decidedAt) ? { decidedAt: raw.decidedAt } : {}),

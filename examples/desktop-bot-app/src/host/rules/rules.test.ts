@@ -9,8 +9,11 @@ import { approvalToolTarget, toolDecisionStore } from '../permissions/tool-rules
 import type { ProductToolsetPolicy } from '../permissions/product-toolsets.ts';
 import { HostStore } from '../store/store.ts';
 import type { HostContext } from '../domains.ts';
+import { DatabaseSync } from 'node:sqlite';
 import { createRulesDomain } from './domain.ts';
-import { standingRuleConnector, StandingRulesService } from './service.ts';
+import {
+  isStandingRuleAllowedAction, STANDING_RULE_ALLOWED_ACTIONS, standingRuleConnector, StandingRulesService,
+} from './service.ts';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -60,10 +63,17 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       expect(await handlers['rules.remove']({ id: specific.id })).toEqual({ removed: false });
       expect(standingRules.match('bot-a', 'create_bot')).toBe(wildcard.id);
 
-      // Refuses propose_rule itself, unknown/archived Bots, blank/whitespace actions, and malformed params.
+      // Refuses propose_rule, remote_setup, wildcards, extension actions, unknown actions, unknown/archived Bots, and malformed params.
       for (const bad of [
         { botId: null, action: PROPOSE_RULE_ACTION },
         { botId: 'bot-a', action: PROPOSE_RULE_ACTION },
+        { botId: null, action: 'remote_setup' },
+        { botId: 'bot-a', action: 'remote_setup' },
+        { botId: null, action: '*' },
+        { botId: null, action: 'watch_*' },
+        { botId: null, action: 'example-renewals/save_local_report' },
+        { botId: 'bot-a', action: 'example-renewals/save_local_report' },
+        { botId: 'bot-a', action: 'unknown_custom_action' },
         { botId: 'unknown-bot', action: 'create_bot' },
         { botId: 'bot-archived', action: 'create_bot' },
         { botId: 'bot-a', action: '' },
@@ -74,10 +84,36 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       ]) {
         await expect(Promise.resolve().then(() => handlers['rules.add'](bad as never))).rejects.toMatchObject({ code: 'invalid_params' });
       }
+      expect(() => standingRules.add({ botId: 'bot-a', action: 'example-renewals/save_local_report' }))
+        .toThrow(/standing_rule_action_not_allowed/);
+      expect(isStandingRuleAllowedAction('example-renewals/save_local_report')).toBe(false);
+      expect(isStandingRuleAllowedAction('*')).toBe(false);
+      expect(isStandingRuleAllowedAction('remote_setup')).toBe(false);
+      expect(STANDING_RULE_ALLOWED_ACTIONS.has('watch_create')).toBe(true);
       for (const badRemove of [{}, { id: '' }, { id: 'r1', extra: 1 }, 'r1']) {
         await expect(Promise.resolve().then(() => handlers['rules.remove'](badRemove as never))).rejects.toMatchObject({ code: 'invalid_params' });
       }
       expect(standingRules.match('bot-a', PROPOSE_RULE_ACTION)).toBeUndefined();
+      expect(standingRules.match('bot-a', 'example-renewals/save_local_report')).toBeUndefined();
+
+      // Even if a pre-existing or raw SQLite row names an extension action or wildcard, match() fails closed.
+      const rawDb = new DatabaseSync(path.join(dir, 'store.sqlite'));
+      try {
+        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
+          'rule-ext-wildcard', null, 'example-renewals/save_local_report', 500,
+        );
+        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
+          'rule-ext-bot', 'bot-a', 'example-renewals/save_local_report', 501,
+        );
+        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
+          'rule-star', null, '*', 502,
+        );
+      } finally {
+        rawDb.close();
+      }
+      expect(standingRules.match('bot-a', 'example-renewals/save_local_report')).toBeUndefined();
+      expect(standingRules.match('bot-b', 'example-renewals/save_local_report')).toBeUndefined();
+      expect(standingRules.match('bot-a', '*')).toBeUndefined();
     } finally {
       store.close();
     }
@@ -121,6 +157,18 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       }, new AbortController().signal)).toBe(true);
       await vi.waitFor(() => expect(settled).toBeDefined());
       expect(settled).toEqual({ error: expect.stringMatching(/^bot_archived:/) });
+      expect(rules.list()).toHaveLength(1);
+
+      // Extension action proposals are refused fail-closed without writing a standing rule.
+      settled = undefined;
+      expect(connector({
+        id: 'c-ok',
+        action: PROPOSE_RULE_ACTION,
+        draft: { botId: 'bot-a', action: 'example-renewals/save_local_report', reason: 'Confirmed twice' },
+        deadlineAt: Date.now() + 5_000,
+      }, new AbortController().signal)).toBe(true);
+      await vi.waitFor(() => expect(settled).toBeDefined());
+      expect(settled).toEqual({ error: expect.stringMatching(/^standing_rule_action_not_allowed:/) });
       expect(rules.list()).toHaveLength(1);
     } finally {
       store.close();

@@ -1,14 +1,21 @@
 import path from 'node:path';
-import { botRoutines, stateOf, threadFacts, ThreadError, type Autonomy, type CollaborationState, type MessageRef, type Turn, type TurnCancelResult, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  botRoutines, PROPOSE_RULE_ACTION, stateOf, threadFacts, ThreadError, type Autonomy, type Card, type CollaborationState,
+  type ConfirmableSpec, type MessageRef, type ProposeRuleDraft, type Turn, type TurnCancelResult, type WatchFacts,
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
+import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
 import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';
 import { todoProgress, type ByokServer, type TodoProgress } from '@byok-sdk/server';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
-import { OWNER_PRINCIPAL, type Conversation } from '../k8/conversation.ts';
-import { addRuleParams, StandingRulesService } from '../rules/service.ts';
+import { isRemoteBridgeCaller, RemoteMethodForbiddenError } from '../connect/caller-origin.ts';
+import {
+  OWNER_PRINCIPAL, RESERVED_CONFIRMABLE_ACTIONS, validateConfirmableExtensions, type ConfirmableExtension, type Conversation,
+} from '../k8/conversation.ts';
+import { addRuleParams, isStandingRuleAllowedAction, StandingRulesService } from '../rules/service.ts';
 import type { CheckBotSkills } from '../settings/skills-controller.ts';
 import { StoreConflictError, WidgetActionInputError, type HostStore } from '../store/store.ts';
 import type { BotProfile, ReportRecord, TranscriptEntry, TurnRecord, WidgetRecord } from '../store/types.ts';
@@ -20,7 +27,9 @@ import { DraftFollowers, type DraftTarget } from './drafts.ts';
 import { memoryFilePath, readMemoryFiles, readMemoryNote } from './memory.ts';
 import { forwardParts } from '../threads/forward.ts';
 import { threadReportParts } from '../threads/report.ts';
-import { cardActivity, cardItem, type CardCatalogLabels } from './cards.ts';
+import {
+  cardActivity, cardItem, sanitizeExtensionCardPreview, type CardCatalogLabels, type ExtensionCardValidationResult,
+} from './cards.ts';
 import { groupThreads, progressTurn, ThreadIndex, type ThreadApproval } from '../threads/project.ts';
 import type { TopicNeedsYou } from '../groups/budget.ts';
 import type { BoardView, BotMemory } from './types.ts';
@@ -94,6 +103,7 @@ export class ConversationService {
   readonly #topicNeedsYou?: () => readonly TopicNeedsYou[];
   readonly #standingRules: StandingRulesService;
   readonly #genui: GenUiRuntime;
+  readonly #confirmableByAction = new Map<string, { readonly extension: ConfirmableExtension; readonly branch: ConfirmableSpec }>();
 
   constructor(options: {
     conversation: Conversation; store: HostStore; server: Pick<ByokServer, 'tasks'>; brand: Pick<ConversationBrand, 'roles'>;
@@ -126,6 +136,8 @@ export class ConversationService {
     topicNeedsYou?: () => readonly TopicNeedsYou[];
     /** Standing auto-confirm rules service (ADR-0084); defaults to a service over `store`. */
     standingRules?: StandingRulesService;
+    /** Validated confirmable extensions used to project sanitized card previews and guard `thread.decideCard`. */
+    confirmableExtensions?: readonly ConfirmableExtension[];
   }) {
     this.#watchFacts = options.watchFacts;
     this.#toolLabels = options.toolLabels;
@@ -133,6 +145,14 @@ export class ConversationService {
     this.#genui = options.genui ?? DEFAULT_GENUI_RUNTIME;
     this.#topicNeedsYou = options.topicNeedsYou;
     this.#standingRules = options.standingRules ?? new StandingRulesService(options.store, options.changed);
+    if (options.confirmableExtensions !== undefined && options.confirmableExtensions.length > 0) {
+      validateConfirmableExtensions(options.confirmableExtensions);
+      for (const extension of options.confirmableExtensions) {
+        for (const branch of extension.branches) {
+          this.#confirmableByAction.set(branch.action, { extension, branch });
+        }
+      }
+    }
     this.#desktopQueueReason = options.desktopQueueReason;
     this.#hasResources = options.hasResources;
     this.#archived = options.archived;
@@ -188,13 +208,14 @@ export class ConversationService {
     const rows = this.#store.bots();
     const progressByTurn = await this.#progressByTurn(ledger, state, rows.map(row => row.id));
     const records = new Map(rows.map(row => [row.id, this.#store.turns(row.id)] as const));
+    const resolveExtension = (card: Card) => this.#resolveExtensionCard(card, state);
     const index = new ThreadIndex({
       bots: rows, ledger, state, viewer: OWNER_PRINCIPAL, records, times: this.#store.threadTimes(),
       approvals: approvalsByTurn, progress: progressByTurn, watches: this.#watchFacts?.(),
-      cardActivity: cardId => Object.hasOwn(state.cards, cardId) ? cardActivity(state.cards[cardId]!) : undefined,
+      cardActivity: cardId => Object.hasOwn(state.cards, cardId) ? cardActivity(state.cards[cardId]!, resolveExtension) : undefined,
       cardAsk: cardId => {
         if (!Object.hasOwn(state.cards, cardId)) return undefined;
-        const { summary, undoability } = cardItem(state.cards[cardId]!, cardLabels);
+        const { summary, undoability } = cardItem(state.cards[cardId]!, cardLabels, resolveExtension);
         return { summary, undoability };
       },
       statusOf: id => statuses.get(id),
@@ -298,7 +319,7 @@ export class ConversationService {
         questions: Object.values(state.questions).filter(question => mine(question.turnId)),
         drafts: this.#drafts.drafts(), taskReasons, tasks, cards: index.cards(thread.id),
         confirmations: Object.values(state.cards).filter(card => mine(card.turnId))
-          .map(card => ({ turnId: card.turnId, item: cardItem(card, cardLabels) })),
+          .map(card => ({ turnId: card.turnId, item: cardItem(card, cardLabels, resolveExtension) })),
         prompts: prompts([...ended.map(record => record.projection), ...open], index),
         forwardTargets: forwardTargets(index, thread.id, selected.id, listed),
         liveTurns: new Set(Object.keys(state.turns)),
@@ -498,9 +519,32 @@ export class ConversationService {
     };
   }
 
+  #resolveExtensionCard(
+    card: Card,
+    state: Pick<CollaborationState, 'turns'>,
+  ): ExtensionCardValidationResult | undefined {
+    const entry = this.#confirmableByAction.get(card.action.action);
+    if (entry === undefined) return undefined;
+    const turn = state.turns[card.turnId];
+    if (!turn) return { ok: false, error: 'card_owner_missing: Card owner turn is unavailable' };
+    let rawPreview;
+    try {
+      rawPreview = entry.extension.preview({ card, botId: turn.botId, store: this.#store });
+    } catch {
+      return { ok: false, error: 'card_preview_invalid: Extension preview threw an error' };
+    }
+    return sanitizeExtensionCardPreview({
+      extensionId: entry.extension.extensionId,
+      branch: entry.branch,
+      card,
+      preview: rawPreview,
+    });
+  }
+
   /**
    * The owner confirms or declines a pending card (ADR-058 D1: the one authority of the owner's yes). K8 throws a refusal
    * after its process pass; it reaches the renderer as `invalid_params` led by its code: `card_expired`, `card_decided`.
+   * Extension and unknown cards require the local desktop owner (`RemoteMethodForbiddenError` for paired phone / Web relay).
    */
   async decideCard(params: unknown): Promise<null> {
     const value = record(params, 'thread.decideCard');
@@ -518,10 +562,55 @@ export class ConversationService {
     const snapshot = this.#conversation.bot.snapshot();
     if (!Object.hasOwn(snapshot.cards, cardId)) throw new BridgeError('invalid_params', `card_not_found: Card ${cardId} not found`);
     const card = snapshot.cards[cardId]!;
-    const botId = snapshot.turns[card.turnId]!.botId;
-    const ruleInput = always ? addRuleParams({ botId, action: card.action.action }) : undefined;
+    const turn = snapshot.turns[card.turnId];
+    if (!turn) throw new BridgeError('invalid_params', `card_not_found: Card ${cardId} has no owning turn`);
+    const botId = turn.botId;
+    const action = card.action.action;
+    const isBuiltIn = RESERVED_CONFIRMABLE_ACTIONS.has(action) || (WATCH_ACTIONS as readonly string[]).includes(action);
+    if (!isBuiltIn && isRemoteBridgeCaller()) {
+      throw new RemoteMethodForbiddenError('desktop');
+    }
+    const ruleInput = always ? addRuleParams({ botId, action }) : undefined;
     if (always && snapshot.team.bots[botId]?.archived) {
       throw new BridgeError('invalid_params', `Bot ${botId} is archived`);
+    }
+    if (action === PROPOSE_RULE_ACTION && decision === 'confirmed') {
+      const proposed = (card.action.draft as unknown as ProposeRuleDraft | undefined)?.action;
+      if (typeof proposed !== 'string' || !isStandingRuleAllowedAction(proposed)) {
+        throw new BridgeError('invalid_params', `standing_rule_action_not_allowed: Standing rules are not allowed for ${String(proposed)}`);
+      }
+    }
+    if (!isBuiltIn && decision === 'confirmed') {
+      const entry = this.#confirmableByAction.get(action);
+      if (entry === undefined) {
+        throw new BridgeError('invalid_params', `card_action_unknown: Action ${action} is not registered and cannot be confirmed`);
+      }
+      if (card.state === 'pending' && this.#conversation.now() < card.expiresAt) {
+        if (snapshot.team.bots[botId]?.archived) {
+          throw new BridgeError('invalid_params', `bot_archived: Bot ${botId} is archived`);
+        }
+        const resolved = this.#resolveExtensionCard(card, snapshot);
+        if (!resolved || !resolved.ok) {
+          throw new BridgeError('invalid_params', resolved?.error ?? 'card_preview_invalid: Extension preview is unavailable');
+        }
+        const pinnedReport = resolved.card.subject.report;
+        if (pinnedReport !== undefined) {
+          const current = this.#store.report(botId, pinnedReport.reportId);
+          if (!current) {
+            throw new BridgeError('invalid_params', `report_not_found: Report ${pinnedReport.reportId} is no longer available`);
+          }
+          if (current.record.rev !== pinnedReport.rev) {
+            throw new BridgeError(
+              'invalid_params',
+              `report_revision_changed: Report ${pinnedReport.reportId} changed from rev ${pinnedReport.rev} to rev ${current.record.rev}`,
+            );
+          }
+        }
+        const refusal = entry.extension.checkBeforeConfirm?.({ card, botId, store: this.#store });
+        if (typeof refusal === 'string' && refusal.trim() !== '') {
+          throw new BridgeError('invalid_params', refusal);
+        }
+      }
     }
     try {
       try {
