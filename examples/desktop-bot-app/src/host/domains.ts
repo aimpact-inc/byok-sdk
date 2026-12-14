@@ -5,7 +5,10 @@
  * domain gives another meets here, so no domain imports another.
  */
 import path from 'node:path';
-import type { Daemon, DaemonConfig, RuntimeAdapter, SdkHelperHostConfig } from '@byok-sdk/client';
+import type {
+  Daemon, DaemonConfig, HostConfirmableActionDeclaration, HostReadOperationDeclaration, HostReportDeclaration,
+  RuntimeAdapter, SdkHelperHostConfig,
+} from '@byok-sdk/client';
 import type { SecretStore } from '@byok-sdk/keys';
 import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
@@ -139,6 +142,12 @@ export interface HostContext {
   readonly outlookTools?: { bind(handlers: OutlookToolsetHandlers): void };
   /** The report extension points (ADR-056 D12), resolved once after `composeDomains` opens the Host store. */
   readonly reportExtensions: ReportExtensions;
+  /** Optional pure-data read-only extension operation declarations (0.54 P0-0). */
+  readonly readOperations?: readonly HostReadOperationDeclaration[];
+  /** Optional pure-data report declarations (0.54 P0-0). */
+  readonly reportDeclarations?: readonly HostReportDeclaration[];
+  /** Optional pure-data confirmable action declarations (0.54 P0-0). */
+  readonly confirmableActions?: readonly HostConfirmableActionDeclaration[];
   /** Optional product-supplied K8 `confirmable_action` branches and connectors. */
   readonly confirmableExtensions?: readonly ConfirmableExtension[];
   /** Optional clock override for deterministic headless testing (defaults to `Date.now`). */
@@ -219,7 +228,7 @@ export async function composeDomains(
   const storeFile = path.join(host.hostStorageRoot, 'host', 'store.sqlite');
   let store: HostStore;
   try {
-    store = HostStore.open(storeFile);
+    store = HostStore.open(storeFile, host.now);
   } catch (error) {
     // The precheck dry-runs a migration's rows only; the copy, checkpoint and swap can still refuse here. The store is
     // then still schema 17, so the Host stops with the refusal rather than crashing the composition.

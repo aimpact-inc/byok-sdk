@@ -220,9 +220,15 @@
 //   GrokAdapterOptions -> dist/adapters/grok/grok-adapter.d.ts
 //   HostArgvRoleContext -> dist/host-extensions.d.ts
 //   HostCompositionExtensions -> dist/host-extensions.d.ts
+//   HostConfirmableActionDeclaration -> dist/host-extensions.d.ts
+//   HostConfirmableRisk -> dist/host-extensions.d.ts
 //   HostDeviceProofSigner -> dist/daemon/device-proof-signer.d.ts
 //   HostExtensionContext -> dist/host-extensions.d.ts
+//   HostMcpToolAuthorizer -> dist/daemon/create-daemon.d.ts
+//   HostMcpToolCallContext -> dist/daemon/create-daemon.d.ts
 //   HostMcpToolRule -> dist/tool-authorization.d.ts
+//   HostReadOperationDeclaration -> dist/host-extensions.d.ts
+//   HostReportDeclaration -> dist/host-extensions.d.ts
 //   HostReservedToolsetConfig -> dist/types.d.ts
 //   HostReservedToolsetConfigInput -> dist/daemon/toolset-registry.d.ts
 //   HostReservedToolsetServerConfig -> dist/types.d.ts
@@ -462,6 +468,7 @@
 //   RuntimeVersionPolicy -> dist/types.d.ts
 //   RuntimeVersionSpec -> dist/types.d.ts
 //   RuntimeVersionVerdict -> dist/types.d.ts
+//   SDK_HOST_COMPOSITION_EXTENSION_KEYS -> dist/host-extensions.d.ts
 //   SENSITIVE_HOME_PATHS -> dist/tool-authorization.d.ts
 //   SERVICE_PAYLOAD_MANIFEST -> dist/service-payload-manifest.d.ts
 //   SERVICE_REDIRECT_LIMITS -> dist/lifecycle/service-log.d.ts
@@ -681,6 +688,8 @@
 //   upgradeRuntime -> dist/lifecycle/runtime-installation.d.ts
 //   validateAgentRef -> dist/agent-home.d.ts
 //   validateDaemonConfig -> dist/daemon/config-schema/validate.d.ts
+//   validateDesktopHostExtensions -> dist/host-extensions.d.ts
+//   validateHostCompositionExtensions -> dist/host-extensions.d.ts
 //   validateInputPreparationLimits -> dist/input-preparation.d.ts
 // entry @byok-sdk/client/adapters
 //   AgyAdapter -> dist/adapters/antigravity/agy-adapter.d.ts
@@ -2635,12 +2644,22 @@ export interface DaemonBranding {
     supportUrl?: string;
     accent?: string;
 }
+export interface HostMcpToolCallContext {
+    readonly taskId: string;
+    readonly agentRef: AgentRef;
+    readonly server: string;
+    readonly tool: string;
+    readonly arguments: Readonly<Record<string, unknown>>;
+    readonly signal: AbortSignal;
+}
+export type HostMcpToolAuthorizer = (call: HostMcpToolCallContext) => import('../tool-authorization.js').ToolAuthorizationVerdict | undefined | Promise<import('../tool-authorization.js').ToolAuthorizationVerdict | undefined>;
 export interface DaemonOfferOptions {
     readonly resourceFolders?: readonly {
         readonly path: string;
         readonly access: 'read' | 'write';
     }[];
     readonly mcpToolRules?: readonly import('../tool-authorization.js').HostMcpToolRule[];
+    readonly authorizeMcpToolCall?: HostMcpToolAuthorizer;
     readonly cloudflareCli?: {
         readonly binDir: string;
         readonly skillId: string;
@@ -4618,11 +4637,41 @@ export interface SnapshotSource {
     readonly server: string;
     readonly tool: string;
 }
+export interface HostReadOperationDeclaration {
+    readonly extensionId: string;
+    readonly operationId: string;
+    readonly server: string;
+    readonly tool: string;
+    readonly effect: 'read';
+    readonly label?: string;
+    readonly scopeSummary?: string;
+}
+export interface HostReportDeclaration {
+    readonly extensionId: string;
+    readonly kind: string;
+    readonly catalogId: string;
+    readonly component: string;
+    readonly label?: string;
+}
+export type HostConfirmableRisk = 'low' | 'medium' | 'high';
+export interface HostConfirmableActionDeclaration {
+    readonly extensionId: string;
+    readonly id: string;
+    readonly action: string;
+    readonly title: string;
+    readonly risk: HostConfirmableRisk;
+    readonly effect: 'write';
+    readonly recovery: 'confirm' | 'read-back';
+}
 export interface HostCompositionExtensions {
     readonly productToolsets?: readonly ProductReservedToolsetSpec[];
     readonly snapshotSources?: readonly SnapshotSource[];
     readonly mcpToolRules?: readonly HostMcpToolRule[];
+    readonly readOperations?: readonly HostReadOperationDeclaration[];
+    readonly reportDeclarations?: readonly HostReportDeclaration[];
+    readonly confirmableActions?: readonly HostConfirmableActionDeclaration[];
 }
+export declare const SDK_HOST_COMPOSITION_EXTENSION_KEYS: readonly ["productToolsets", "snapshotSources", "mcpToolRules", "readOperations", "reportDeclarations", "confirmableActions"];
 export interface HostExtensionContext {
     readonly productId: string;
     readonly productName: string;
@@ -4641,6 +4690,8 @@ export type DesktopHostExtensions<TComposition extends HostCompositionExtensions
     readonly runArgvRole?: (context: HostArgvRoleContext) => number | undefined | Promise<number | undefined>;
     readonly createExtensions?: (context: HostExtensionContext) => TComposition | Promise<TComposition>;
 };
+export declare function validateHostCompositionExtensions(extensions: HostCompositionExtensions): void;
+export declare function validateDesktopHostExtensions<TComposition extends HostCompositionExtensions>(extensions: DesktopHostExtensions<TComposition>, extraStaticKeys?: readonly string[]): void;
 // ==== @byok-sdk/client dist/host-layout.d.ts ====
 export { HostLayoutInputError, resolveHostLayout, type HostLayout, type HostLayoutOptions, type HostLayoutPlatform, } from './daemon/host-layout.js';
 // ==== @byok-sdk/client dist/index.d.ts ====
@@ -4678,7 +4729,7 @@ export { DaemonJournalProtocolUnsupportedError, DeviceStoreBindingMismatchError,
 export { APPROVAL_REQUIRES_HOST } from './daemon/approvals.js';
 export type { ApprovalKind, LocalToolApprovalPolicy } from './daemon/approvals.js';
 export { RESULT_NOT_SUBMITTED_REASON_PREFIX, RESULT_UNREADABLE_REASON_PREFIX } from './daemon/task-runner/result-reason-prefixes.js';
-export type { Daemon, EmbeddedPairingServer, DaemonConfig, DaemonOfferOptions, DaemonStatus, DaemonOverrides, DaemonBranding, DeviceAssertionConfig, InputPreparationDaemonConfig, AgentEgressConfig, AgentContentReadConfig, AgentContentReadSurfaceConfig, AgentReliableEgressInput, } from './daemon/create-daemon.js';
+export type { Daemon, EmbeddedPairingServer, DaemonConfig, DaemonOfferOptions, HostMcpToolAuthorizer, HostMcpToolCallContext, DaemonStatus, DaemonOverrides, DaemonBranding, DeviceAssertionConfig, InputPreparationDaemonConfig, AgentEgressConfig, AgentContentReadConfig, AgentContentReadSurfaceConfig, AgentReliableEgressInput, } from './daemon/create-daemon.js';
 export { ProviderProvisioningNoticeError, PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS, } from './daemon/provider-provisioning.js';
 export type { ProviderProvisioningHandler, ProviderProvisioningNotice, ProviderProvisioningNoticeFailureReason, } from './daemon/provider-provisioning.js';
 export { AgentMemoryIntentNoticeError, AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS, } from './daemon/agent-memory-intent.js';
@@ -4809,7 +4860,8 @@ export { RuntimeAccounts, claudeKeychainService, type RuntimeAccountsOptions, ty
 export { RuntimeAccountStoreError, ACCOUNT_LABEL_MAX, type RuntimeAccount, type RuntimeAccountIdentity } from './accounts/account-store.js';
 export { SIGN_IN_ARGS, SIGN_IN_ORIGINS, SIGN_IN_TIMEOUT_MS, signInUrl, type SignInChange, type SignInError, type SignInPhase, type SignInProcess, type SignInSpawn, type SignInView, } from './accounts/account-sign-in.js';
 export { connectMcpStdio, McpRemoteOAuth, type McpAuthorizationEvent, type McpAuthorizationResult, type McpAuthorizeOptions, type McpRemoteConnectionState, type McpRemoteOAuthOptions, } from './daemon/remote-mcp-oauth.js';
-export type { DesktopHostExtensions, HostArgvRoleContext, HostCompositionExtensions, HostExtensionContext, ProductReservedToolsetSpec, SnapshotSource, } from './host-extensions.js';
+export { SDK_HOST_COMPOSITION_EXTENSION_KEYS, validateDesktopHostExtensions, validateHostCompositionExtensions, } from './host-extensions.js';
+export type { DesktopHostExtensions, HostArgvRoleContext, HostCompositionExtensions, HostConfirmableActionDeclaration, HostConfirmableRisk, HostExtensionContext, HostReadOperationDeclaration, HostReportDeclaration, ProductReservedToolsetSpec, SnapshotSource, } from './host-extensions.js';
 // ==== @byok-sdk/client dist/input-preparation.d.ts ====
 import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/protocol';
 export declare const INPUT_PREPARATION_REQUEST_FORMAT = "byok.input-preparation.request";

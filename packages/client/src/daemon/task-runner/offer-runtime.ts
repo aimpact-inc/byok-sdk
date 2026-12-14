@@ -93,7 +93,8 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
   let hostMcpPermissions: ReturnType<typeof createHostMcpPermissions> | undefined;
   let authorizeActiveMcpCall: ((server: string, call: McpServerToolCall) => Promise<ToolAuthorizationVerdict>) | undefined;
   const mediateMcp = resolvedMcp?.ok === true && (readerAttempt || disableNativeWriteTools
-    || localOptions.mcpToolRules !== undefined || resolvedMcp.connections.size > 0);
+    || localOptions.mcpToolRules !== undefined || localOptions.authorizeMcpToolCall !== undefined
+    || resolvedMcp.connections.size > 0);
   if (mediateMcp && (preparation !== undefined || payload.nativeSessions !== undefined || pick.descriptor.mcpLoopbackGateway !== true)) {
     decline({ reason: `runtime ${pick.descriptor.id} cannot enforce Host MCP permissions for this offer`,
       retryable: false, code: 'tool_authorization_unsupported' });
@@ -499,13 +500,28 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     bindMcpPermissionContext(waitForLaunch: Promise<void>) {
       const permissions = hostMcpPermissions;
       if (permissions === undefined) return;
+      const liveAuthorize = localOptions.authorizeMcpToolCall;
       authorizeActiveMcpCall = async (server, call) => {
         await waitForLaunch;
         const active = taskRunner['tasks'].get(taskId);
         if (active === undefined || call.signal.aborted || taskTearingDown(taskRunner, taskId)) {
           return { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Task is not active' };
         }
-        return permissions.authorize(server, call.name, call.arguments ?? {}, active.workspaceDir, call.signal);
+        const liveCheck = liveAuthorize === undefined ? undefined : async () => {
+          const current = taskRunner['tasks'].get(taskId);
+          if (current === undefined || call.signal.aborted || taskTearingDown(taskRunner, taskId)) {
+            return { decision: 'deny' as const, code: 'tool_authorization_unavailable' as const, reason: 'Task is not active' };
+          }
+          return await liveAuthorize(Object.freeze({
+            taskId,
+            agentRef,
+            server,
+            tool: call.name,
+            arguments: Object.freeze({ ...(call.arguments ?? {}) }),
+            signal: call.signal,
+          }));
+        };
+        return permissions.authorize(server, call.name, call.arguments ?? {}, active.workspaceDir, call.signal, liveCheck);
       };
     },
   };

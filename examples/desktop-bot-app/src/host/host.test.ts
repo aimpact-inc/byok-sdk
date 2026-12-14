@@ -3001,4 +3001,53 @@ describe('ADR-065 Host bridge', () => {
       await host.close();
     }
   });
+
+  it('lateOfferOptions preserves and fail-closed composes authorizeMcpToolCall, and composeHost validates SDK extension declarations', async () => {
+    await makeRoot();
+    const offer = { taskId: 't-live', agentRef: { agentId: 'bot-1', profileRevision: '1' } };
+    const call = {
+      taskId: offer.taskId,
+      agentRef: offer.agentRef,
+      server: 'crm',
+      tool: 'renewals_due',
+      arguments: Object.freeze({}),
+      signal: new AbortController().signal,
+    };
+    const order: string[] = [];
+    const optionsHook = lateOfferOptions(
+      () => [{ server: 'crm', tool: 'renewals_due', access: 'read', decision: 'allow' }],
+      () => async () => {
+        order.push('host');
+        return { decision: 'deny', code: 'tool_authorization_denied', reason: 'routine revoked' };
+      },
+    );
+    optionsHook.bind(() => ({
+      authorizeMcpToolCall: () => {
+        order.push('k8');
+        return { decision: 'allow' };
+      },
+    }));
+    const resolved = optionsHook.resolve(offer);
+    expect(resolved?.authorizeMcpToolCall).toBeTypeOf('function');
+    await expect(resolved?.authorizeMcpToolCall?.(call)).resolves.toEqual({
+      decision: 'deny',
+      code: 'tool_authorization_denied',
+      reason: 'routine revoked',
+    });
+    expect(order).toEqual(['host']);
+
+    // composeHost rejects invalid SDK pure-data declarations before opening any stores.
+    await expect(composeHost({
+      ...options(),
+      confirmableActions: [{
+        extensionId: 'byok',
+        id: 'spoof',
+        action: 'byok/spoof',
+        title: 'Reserved prefix',
+        risk: 'high',
+        effect: 'write',
+        recovery: 'confirm',
+      }],
+    })).rejects.toThrow(/HostConfirmableActionDeclaration/);
+  });
 });

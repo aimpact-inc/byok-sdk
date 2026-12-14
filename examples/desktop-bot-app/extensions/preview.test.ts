@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { registerCatalog } from '@aimpact-inc/gen-ui-host';
+import {
+  validateDesktopHostExtensions,
+  validateHostCompositionExtensions,
+  type HostCompositionExtensions,
+} from '@byok-sdk/client';
 import { declareReadToolset, inspectOperation, type HostEvidence, type Operation } from '@byok-sdk/protocol/extension-preview';
 
 const write = {
@@ -123,5 +129,117 @@ describe('credential-free product reads', () => {
     expect(inspectOperation(write, {
       ...productBinding, source: 'product', available: true, enabled: true, environment: ['runtime', 'renderer', 'cli'], grants: { person: true, bot: true },
     }).blockers).toEqual([{ reason: 'binding-mismatch', resolver: 'operator' }]);
+  });
+});
+
+describe('0.54 P0-0 frozen contract samples (test fixtures only)', () => {
+  it('verifies pure-data tool, report catalog, confirmable approval, per-routine grant, and tenant-isolation samples', () => {
+    // 1. Tool + report + confirmable action pure-data declarations (positive + negative).
+    const sampleExtensions: HostCompositionExtensions = {
+      readOperations: [{
+        extensionId: 'example-renewals',
+        operationId: 'renewals_due',
+        server: 'example-renewals',
+        tool: 'renewals_due',
+        effect: 'read',
+        label: 'Renewals due',
+        scopeSummary: 'Read-only CRM renewals within 1..90 days',
+      }],
+      reportDeclarations: [{
+        extensionId: 'example-renewals',
+        kind: 'crm_renewals_table',
+        catalogId: 'aimpact-inc/byok/data/v1',
+        component: 'DataTable',
+        label: 'Renewals table',
+      }],
+      confirmableActions: [{
+        extensionId: 'example-renewals',
+        id: 'save_local_report',
+        action: 'example-renewals/save_local_report',
+        title: 'Save renewal report locally',
+        risk: 'medium',
+        effect: 'write',
+        recovery: 'read-back',
+      }],
+    };
+    expect(() => validateHostCompositionExtensions(sampleExtensions)).not.toThrow();
+    expect(() => validateDesktopHostExtensions({
+      createExtensions: () => sampleExtensions,
+      readOperations: sampleExtensions.readOperations,
+    })).toThrow(/createExtensions/);
+    expect(() => validateHostCompositionExtensions({
+      confirmableActions: [{
+        ...sampleExtensions.confirmableActions![0]!,
+        extensionId: 'byok',
+        action: 'byok/save_local_report',
+      }],
+    })).toThrow(/HostConfirmableActionDeclaration/);
+
+    // 2. Per-routine grant separation & tenant isolation via shared extension-preview inspector.
+    const { mcpToolset: [renewalsRead] } = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
+    const { needs: _n, recovery: _r, ...renewalsBinding } = renewalsRead;
+    expect(inspectOperation(renewalsRead, {
+      ...renewalsBinding, source: 'product', available: true, enabled: true, environment: ['runtime'],
+      grants: { person: false, bot: false, routine: true },
+    }).entries).toEqual({
+      person: { visible: false, ready: false },
+      bot: { visible: false, ready: false },
+      routine: { visible: true, ready: true },
+    });
+    expect(inspectOperation(renewalsRead, {
+      ...renewalsBinding, source: 'product', available: true, enabled: true, environment: ['runtime'],
+      grants: { person: true, bot: true, routine: false },
+    }).entries.routine).toEqual({ visible: false, ready: false });
+    expect(inspectOperation(renewalsRead, {
+      ...renewalsBinding, source: 'tenant', available: true, enabled: true, environment: ['runtime'],
+      grants: { person: true, bot: false, routine: false },
+    }).entries.person).toEqual({ visible: true, ready: true });
+    expect(inspectOperation(renewalsRead, {
+      ...renewalsBinding, source: 'tenant', available: true, enabled: true, environment: ['runtime'],
+      grants: { person: false, bot: false, routine: false },
+    }).entries.person).toEqual({ visible: false, ready: false });
+
+    // 3. Built-in Host-bound generic table catalog sample registers cleanly under @aimpact-inc/gen-ui-host.
+    const dataCatalog = registerCatalog({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      $id: 'https://aimpact.inc/byok/data/v1/catalog.json',
+      protocolVersion: '1.0',
+      title: 'BYOK Generic Data',
+      description: 'Host-bound generic tabular data catalog.',
+      catalogId: 'aimpact-inc/byok/data/v1',
+      components: {
+        DataTable: {
+          type: 'object',
+          description: 'Host-bound tabular data block.',
+          metadata: {
+            extensions: {
+              com_aimpact_genui: {
+                hostBound: true,
+                dataProp: 'snapshot',
+                evidence: [],
+                citable: true,
+                asOf: '/asOf',
+              },
+            },
+          },
+          properties: {
+            component: { const: 'DataTable' },
+            snapshot: { $ref: 'common_types.json#/$defs/DataBinding' },
+            columns: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: 16 },
+            title: { type: 'string', minLength: 1 },
+            layout: { type: 'string', enum: ['compact', 'full'] },
+          },
+          required: ['component', 'snapshot', 'columns'],
+          additionalProperties: false,
+        },
+      },
+      functions: {},
+      $defs: {},
+    }, { profileEnabled: true });
+    expect(dataCatalog.ok).toBe(true);
+    if (dataCatalog.ok) {
+      expect(dataCatalog.catalog.catalogId).toBe('aimpact-inc/byok/data/v1');
+      expect(dataCatalog.catalog.components.has('DataTable')).toBe(true);
+    }
   });
 });

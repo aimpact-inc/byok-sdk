@@ -56,6 +56,7 @@
 | SDK `main`（[`63a3eba3c`](https://github.com/aimpact-inc/byok-sdk/commit/63a3eba3cd45ec679eeeaa767c0e2aef084743cd)） | 18 | 32 | [#3189](https://github.com/aimpact-inc/byok-sdk/pull/3189) 的手机远程控制（[ADR-0079](adr/ADR-0079-mobile-remote-control.md)）新增 5 个 `connect.mobile*` 渲染端方法，Bridge 升到 32。schema 编号不变，打开 0.53.0 的库时补建 `remote_phones` 表和 `mobile_remote_enabled` 标记 |
 | AiphaBee 本次升级 | 18 | 31 | 固定 0.53.0 的包、模板与生成契约，不采用 `main` 的 Bridge 32 |
 | [#3172](https://github.com/aimpact-inc/byok-sdk/pull/3172) 草稿（已延后） | 19 | 未定 | 暂不引入 schema 19。若以后保留 `prepareRetry`，以 `main` 为基线须在 Bridge 32 之上再升一版 |
+| 0.54 开发者预览目标（[#3213](https://github.com/aimpact-inc/byok-sdk/issues/3213) / [#3214](https://github.com/aimpact-inc/byok-sdk/issues/3214) 进行中，未终验） | 19 | 32 | 正式 DDL 含 `routine_grants`、`remote_phones`、`mobile_remote_enabled`（排除 `#3172` `deliveries`，拒绝 `<=18` 与异构 19）；报告一次切至 `dynamic_report.v2` + 内建 `aimpact-inc/byok/data/v1`；Bridge 32 新增桌面专用 `extension.dryRun`/`routine.dryRun`/`routine.grants`/`routine.setGrant`；新增仅供测试的 `@byok-sdk/cloud/experimental/saas-host`；保留 `permissions.json` v2→v3 迁移（`#3135` 留 0.55） |
 
 ### AiphaBee 一次接入清单
 
