@@ -440,7 +440,8 @@ function hostDaemonConfig(
     },
     agentEgress: { policy: AGENT_EGRESS_POLICY },
     // Per-MCP-tool authorization is enforced through `resolveOfferOptions().mcpToolRules` across all runtimes (ADR-058 D1).
-    // The Host's own widget and pages toolsets are trusted, so they never ask.
+    // The Host's own widget/pages/outlook toolsets and Pi's built-in `todo` tracker (session-only `pi.appendEntry`,
+    // projected by `todoProgress`) are explicitly allowed so file-scoped turns do not stall on progress updates.
     toolAuthorization: {
       default: 'all',
       rules: {
@@ -448,6 +449,7 @@ function hostDaemonConfig(
           { id: 'desktop-widgets', match: { mcpServer: WIDGET_TOOLSET_ID } },
           { id: 'desktop-pages', match: { mcpServer: PAGE_TOOLSET_ID } },
           { id: 'desktop-outlook', match: { mcpServer: OUTLOOK_TOOLSET_ID } },
+          { id: 'pi-todo', match: { toolName: 'todo' } },
         ],
       },
     },
