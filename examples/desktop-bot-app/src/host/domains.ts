@@ -6,8 +6,8 @@
  */
 import path from 'node:path';
 import type {
-  Daemon, DaemonConfig, HostConfirmableActionDeclaration, HostReadOperationDeclaration, HostReportDeclaration,
-  RuntimeAdapter, SdkHelperHostConfig,
+  Daemon, DaemonConfig, HostConfirmableActionDeclaration, HostMcpToolAuthorizer, HostMcpToolRule,
+  HostReadOperationDeclaration, HostReportDeclaration, RuntimeAdapter, SdkHelperHostConfig,
 } from '@byok-sdk/client';
 import type { SecretStore } from '@byok-sdk/keys';
 import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
@@ -29,6 +29,9 @@ import type { UsageOptions } from './usage/types.ts';
 import { createPermissionsController, createPermissionsDomain, type PermissionsController, type PermissionsStore } from './permissions/domain.ts';
 import type { ProductToolsetPolicy } from './permissions/product-toolsets.ts';
 import type { ToolDecisionStore } from './permissions/tool-rules.ts';
+import type { ProductReservedToolsetSpec } from './permissions/types.ts';
+import type { HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
+import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
 import { createRulesDomain } from './rules/domain.ts';
 import { StandingRulesService } from './rules/service.ts';
 import { HostStore, hostStoreRefusal, StoreFormatError } from './store/store.ts';
@@ -111,6 +114,11 @@ export interface HostContext {
   /** Only these data producers can back verified finance cards. */
   readonly snapshotSources?: readonly SnapshotSource[];
   readonly productToolsets: ProductToolsetPolicy;
+  readonly productToolsetSpecs: readonly ProductReservedToolsetSpec[];
+  readonly extraMcpToolRules?: readonly HostMcpToolRule[];
+  readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
+  readonly mcpToolAuthorizer?: { bind(authorizer: HostMcpToolAuthorizer): void };
+  readonly bindHeadlessRoutineHost?: (handle: HeadlessRoutineHostHandle) => void;
   readonly permissions: PermissionsStore;
   /** The owner's per-tool decisions every offer reads; `permissions.setToolDecision` replaces them. */
   readonly toolDecisions: ToolDecisionStore;
@@ -230,8 +238,7 @@ export async function composeDomains(
   try {
     store = HostStore.open(storeFile, host.now);
   } catch (error) {
-    // The precheck dry-runs a migration's rows only; the copy, checkpoint and swap can still refuse here. The store is
-    // then still schema 17, so the Host stops with the refusal rather than crashing the composition.
+    // Schema 19 opens fail-closed without mutating existing stores; propagate format refusals as HostStoreRefusedError.
     if (error instanceof StoreFormatError) throw new HostStoreRefusedError(hostStoreRefusal(path.resolve(storeFile), error));
     throw error;
   }

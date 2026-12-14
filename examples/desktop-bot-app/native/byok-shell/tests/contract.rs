@@ -59,6 +59,9 @@ fn embedded_bridge_contract_loads_and_matches_expected_versions() {
     assert!(contract.allows_renderer_forwarded_host_method("board.view"));
     assert!(contract.allows_renderer_forwarded_host_method("bot.memory"));
     assert!(contract.allows_renderer_forwarded_host_method("routine.setLifecycle"));
+    for method in ["extension.dryRun", "routine.dryRun", "routine.grants", "routine.setGrant"] {
+        assert!(contract.allows_renderer_forwarded_host_method(method), "{method} must reach the Host");
+    }
     assert!(contract.allows_renderer_forwarded_host_method("group.post"));
     assert!(!contract.allows_renderer_forwarded_host_method("room.send"));
     assert!(contract.allows_renderer_forwarded_host_method("bot.setAutonomy"));

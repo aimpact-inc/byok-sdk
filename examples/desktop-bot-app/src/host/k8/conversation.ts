@@ -23,7 +23,7 @@ import { standingRuleConnector, StandingRulesService } from '../rules/service.ts
 import type { HostStore } from '../store/store.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
 import type { ResolvedToolApproval, TaskOwner } from '../task-links.ts';
-import type { BotProfile, HiddenRootKind, InputEntry, Roster, TopicDecisionRecord, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
+import type { BotProfile, HiddenRootKind, InputEntry, Roster, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
 import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 
 /** K8's side of a card connector (watch and Cloudflare cards), bound after K8 exists. */
@@ -316,7 +316,6 @@ export class Conversation {
     conversation = new Conversation(options, bot);
     options.onBotCreated?.(bot);
     try {
-      await options.store.backfillTopicDecisions(() => bound().retainedTopicDecisions());
       await conversation.applyRoster(options.store.roster());
       await bot.recover();
       for (const input of options.store.unboundInputs()) {
@@ -629,57 +628,6 @@ export class Conversation {
       }
     }
     return forwards;
-  }
-
-  /** Old Hosts acknowledged projections without storing decisions. Read retained evidence once, before recovery. */
-  private async retainedTopicDecisions() {
-    const ledger = this.bot.ledger.snapshot();
-    const state = stateOf(ledger.application);
-    const rows: (TopicDecisionRecord & { answerRoot?: string })[] = [];
-    const roots = new Map<string, Map<string, string>>();
-    const topicOf = (turn: CollaborationState['turns'][string] | undefined) => {
-      if (!turn) return undefined;
-      let topics = roots.get(turn.botId);
-      if (!topics) {
-        topics = this.topicRoots(turn.botId);
-        roots.set(turn.botId, topics);
-      }
-      return topics.get(turn.root);
-    };
-    for (const question of Object.values(state.questions)) {
-      if (question.answer === undefined) continue;
-      const turn = state.turns[question.turnId];
-      const topicId = topicOf(turn);
-      if (turn && topicId !== undefined) rows.push({
-        ...questionDecisionRecord(topicId, turn.botId, question), answerRoot: hash(['answer', question.id]),
-      });
-    }
-    for (const card of Object.values(state.cards)) {
-      const turn = state.turns[card.turnId];
-      const topicId = topicOf(turn);
-      if (!turn || topicId === undefined) continue;
-      const decision = cardDecisionRecord(topicId, turn.botId, card);
-      if (decision) rows.push(decision);
-    }
-    for (const intent of Object.values(ledger.intents)) {
-      const turn = turnForIntent(state.turns, intent.key);
-      const topicId = topicOf(turn);
-      if (!turn || topicId === undefined) continue;
-      for (let gen = 0; gen <= intent.generation; gen++) {
-        const taskId = gen === intent.generation ? intent.taskId : k4TaskId(intent.key, gen);
-        if (gen !== intent.generation && !Object.hasOwn(ledger.executions, taskId)) continue;
-        const snapshot = await this.options.server.tasks.approvals(taskId);
-        for (const item of snapshot?.items ?? []) {
-          if (item.status === 'pending' || item.resolvedAt === undefined) continue;
-          rows.push(toolApprovalDecisionRecord(topicId, turn.botId, {
-            taskId, approvalId: item.approvalId ?? hash(['resolution', item.sourceEnvelopeIds]),
-            kind: item.status === 'approved' ? 'approve' : 'decline',
-            question: item.summary ?? '', at: Date.parse(item.resolvedAt),
-          }));
-        }
-      }
-    }
-    return rows;
   }
 
   /** Resolves the topic owning `turnId` (if any), following answered-question roots and in-flight forwards. */

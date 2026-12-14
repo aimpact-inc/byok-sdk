@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   McpToolsetDefinitionRevisionConflictError, McpToolsetRevisionConflictError, McpToolsetValidationError,
-  type Daemon, type McpToolsetRegistryStatus, type McpToolsetReloadReceipt,
+  type Daemon, type McpToolsetConfig, type McpToolsetRegistryStatus, type McpToolsetReloadReceipt,
 } from '@byok-sdk/client';
 import {
   MODEL_CAPABILITIES, MODEL_FAMILIES, MODEL_RELATIVE_COSTS, MODEL_RELATIVE_SPEEDS, MODEL_TIERS, QUOTA_ACCOUNTS,
@@ -306,6 +306,11 @@ export class McpToolsetsController {
   /** Selectable toolset ids currently committed for Bots: product selectable ids first, then saved custom toolsets. */
   botToolsetIds(): readonly string[] {
     return [...this.selectableProductIds, ...Object.keys(this.current.toolsets).sort()];
+  }
+
+  /** Committed custom user MCP toolsets for binding-digest and dry-run evaluation. */
+  savedToolsets(): Readonly<Record<string, McpToolsetConfig>> {
+    return daemonToolsets(this.current);
   }
 
   /** Validate the effective selection while holding the registry mutex. */

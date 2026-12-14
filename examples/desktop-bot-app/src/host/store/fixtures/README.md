@@ -1,6 +1,6 @@
-This Host reads schema 18. It converts pre-release schema 17 once and keeps the original as `<store>.schema17`. The migration tests cover stores with and without the topic decisions and files tables. A Notion or CLI save receipt with no saved revision blocks the conversion to protect the remote mapping.
+This Host reads schema 19 directly (including `routine_grants`, `remote_phones`, and `meta.mobile_remote_enabled`). There is no automatic 17→18 or 18→19 SQLite store converter; heterogeneous schema-19 stores (such as `#3172` stores with `deliveries` or missing required tables/columns) are also refused unchanged.
 
-v0.52.0 schema 15, pre-release schema 16 and the `store-v2.sqlite` fixture are refused unchanged. For an explicit **Start fresh** (ADR-0057 D11), take a snapshot with the old app first. The action moves the original stores, including snapshots and permissions, aside. The new Host creates schema 18 directly. Keep the old app and its matching data for rollback.
+Schema 18, schema 17, pre-release schema 16, v0.52.0 schema 15, and the `store-v2.sqlite` fixture are all refused unchanged. For an explicit **Start fresh** (ADR-0057 D11), take a snapshot with the old app first. The action moves the original stores, including snapshots and permissions, aside. The new Host creates schema 19 directly. Keep the old app and its matching data for rollback.
 
 `store-v2.sqlite` was created by `HostStore` at `fa287bc6d` with Node 24.22.1 and the script below. It seeds two Bots, one with toolsets and one archived. The transcript has a retained Turn, a clear, a failed Turn and an unbound input. `close()` left no `-wal` or `-shm` file. SHA-256: `bd1945aa9da1a4b4b6eb1b12009e280ed8b5259adeb4040811e2281c3e0e400f`.
 
@@ -31,4 +31,4 @@ store.archiveBot('critic');
 store.close();
 ```
 
-`../../k8/conversation.test.ts` and `../../host.test.ts` check that a store of any other schema (this fixture, schemas 6–16 from fixed SQL, a future schema 18) is refused with its file unchanged. The v2 SQLite fixture retains its original bytes.
+`../../k8/conversation.test.ts` and `../../host.test.ts` check that a store of any other schema (this fixture, schemas 6–18 from fixed SQL, heterogeneous schema 19, and future schema 20) is refused with its file unchanged. The v2 SQLite fixture retains its original bytes.

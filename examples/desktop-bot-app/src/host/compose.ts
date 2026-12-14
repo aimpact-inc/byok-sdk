@@ -5,7 +5,7 @@ import {
   createDaemonWithAdapters, DaemonConfigInvalidError, DaemonHaltError, EmbeddedPairingError, McpRemoteOAuth, McpToolsetValidationError,
   resolveSdkHosting, SdkHostingAssetsMissingError, validateHostCompositionExtensions,
   type Daemon, type DaemonConfig, type DeviceCredentialBackend, type HostCompositionExtensions as SdkHostCompositionExtensions,
-  type HostMcpToolAuthorizer, type RuntimeAdapter, type RuntimeEnvironmentPolicy,
+  type HostMcpToolAuthorizer, type HostReadOperationDeclaration, type RuntimeAdapter, type RuntimeEnvironmentPolicy,
   type SdkHosting, type SdkHostingOptions,
 } from '@byok-sdk/client';
 import { createRuntimeAdapters, delegateAdmissionDetection } from '@byok-sdk/client/adapters';
@@ -43,6 +43,8 @@ import { EffectsTools } from './effects/tools.ts';
 import { k8LedgerTenant, validateConfirmableExtensions, type ConfirmableExtension } from './k8/conversation.ts';
 import { keysDbPath, piByokLauncher } from './keys/launcher.ts';
 import { precheckHostStores } from './precheck.ts';
+import { registerHeadlessRoutineHost, unregisterHeadlessRoutineHost, type HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
+import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
 import { defaultReportExtensions } from './reports/defaults.ts';
 import type { ReportExtensionsFactory } from './reports/extensions.ts';
 import { McpToolsetsController, reservedToolsetConflict } from './settings/domain.ts';
@@ -106,6 +108,8 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
    * How to start the Outlook MCP server (ADR-0087). Omitted, the Host has no Outlook toolset and its routes do not exist.
    */
   readonly outlookServer?: OutlookServerCommand;
+  /** Optional runtime account/source/binding evidence resolver for read-only operation dry-run and grant digests. */
+  readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
   /** How to start the external-operations runner (ADR-058 D5): this Host's executable under `byok-effects-runner`. */
   readonly effectsRunner: RunnerCommand;
   /**
@@ -645,7 +649,19 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...productToolRules(productToolsets.mcpToolRules, overrides), ...(options.mcpToolRules ?? []),
       ]);
     };
-    const offerOptions = lateOfferOptions(offerMcpToolRules);
+    let boundMcpToolAuthorizer: HostMcpToolAuthorizer | undefined;
+    const mcpToolAuthorizer = {
+      bind(authorizer: HostMcpToolAuthorizer): void {
+        if (boundMcpToolAuthorizer !== undefined) throw new Error('MCP tool authorizer is already bound');
+        boundMcpToolAuthorizer = authorizer;
+      },
+    };
+    const offerOptions = lateOfferOptions(offerMcpToolRules, () => call => {
+      if (boundMcpToolAuthorizer === undefined) {
+        return { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Host MCP tool authorizer is not bound yet' };
+      }
+      return boundMcpToolAuthorizer(call);
+    });
     const baseConfig = hostDaemonConfig(options, hosting, listener.serverUrl, {
       mcpToolsets: daemonToolsets(toolsets),
       skills: library.verified,
@@ -716,6 +732,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     });
     let startMobileRemote: ((bridge: RemoteBridgeHost) => Promise<void>) | undefined;
     let remoteOnboardingService: RemoteOnboardingService | undefined;
+    let headlessRoutineHost: HeadlessRoutineHostHandle | undefined;
+    let composedHost: ComposedHost | undefined;
     domains = await composeDomains({
       daemon: started, daemonConfig, adapters, runtime, offerOptions: { bind: offerOptions.bind },
       touchedFiles: { bind: touchedFiles.bind },
@@ -727,7 +745,13 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       remoteOnboarding: () => remoteOnboardingService,
       bindRemoteOnboarding: service => { remoteOnboardingService = service; },
       loopbackPort: () => Number(new URL(listener.serverUrl).port),
-      connect: options.connect, usage: options.usage, productToolsets, permissions: permissionsStore(permissions), toolDecisions, sdkHelperHost: options.sdkHosting?.helperHost,
+      connect: options.connect, usage: options.usage, productToolsets,
+      productToolsetSpecs: options.productToolsets ?? [],
+      ...(options.mcpToolRules === undefined ? {} : { extraMcpToolRules: options.mcpToolRules }),
+      ...(options.resolveReadOperationEvidence === undefined ? {} : { resolveReadOperationEvidence: options.resolveReadOperationEvidence }),
+      mcpToolAuthorizer,
+      bindHeadlessRoutineHost: handle => { headlessRoutineHost = handle; },
+      permissions: permissionsStore(permissions), toolDecisions, sdkHelperHost: options.sdkHosting?.helperHost,
       ...(widgets ? { widgets } : {}),
       snapshotSources: options.snapshotSources ?? [],
       ...(pages ? { pages } : {}),
@@ -809,7 +833,13 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         }
       })();
     }
-    return { daemon: started, domains, remoteBridge: bridge.host, close };
+    const hostClose = async () => {
+      if (composedHost !== undefined) unregisterHeadlessRoutineHost(composedHost);
+      await close();
+    };
+    composedHost = { daemon: started, domains, remoteBridge: bridge.host, close: hostClose };
+    if (headlessRoutineHost !== undefined) registerHeadlessRoutineHost(composedHost, headlessRoutineHost);
+    return composedHost;
   } catch (error) {
     await close();
     if (error instanceof DaemonHaltError) throw new HostStoppedError(`Daemon halted at start: ${error.reason}`, { cause: error });

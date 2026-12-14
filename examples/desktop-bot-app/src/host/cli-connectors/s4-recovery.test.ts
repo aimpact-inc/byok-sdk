@@ -423,7 +423,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
       const host = await createTestHost(root, dbPath);
       cleanups.push(() => host.close());
 
-      expect(readSchemaVersion(dbPath)).toBe(18);
+      expect(readSchemaVersion(dbPath)).toBe(19);
       host.store.saveBot({ id: 'bot1', name: 'Analyst', role: 'Reads', persona: 'Concise.', model: 'pi' }, () => {});
       const { id: reportKey } = seedSimpleReport(host.store, 'bot1', 't1', 'Quarterly Forecast');
       expect(reportKey).toBe('r1');
@@ -616,7 +616,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
 
       const host2 = await createTestHost(root, dbPath);
       cleanups.push(() => host2.close());
-      expect(readSchemaVersion(dbPath)).toBe(18);
+      expect(readSchemaVersion(dbPath)).toBe(19);
       expect(host2.store.cliArtifactSave(id, accountA, { artifactId: 'bot1/r1', format: 'markdown' })).toBeUndefined();
       expect(host2.store.cliArtifactSave(id, accountB, { artifactId: 'bot1/r1', format: 'markdown' })).toBeUndefined();
 

@@ -330,3 +330,20 @@ export interface StandingRule {
   readonly action: string;
   readonly createdAt: number;
 }
+
+export type RoutineGrantStatus = 'granted' | 'revoked';
+
+/** One persisted per-routine read grant in HostStore Schema 19 (`routine_grants`). Never stores credentials or raw sessions. */
+export interface RoutineGrantRecord {
+  readonly botId: string;
+  readonly routineId: string;
+  readonly extensionId: string;
+  readonly operationId: string;
+  readonly definitionVersion: number;
+  readonly bindingDigest: string;
+  readonly scopeSummary: string;
+  readonly effect: 'read';
+  readonly status: RoutineGrantStatus;
+  readonly revision: number;
+  readonly updatedAt: number;
+}
