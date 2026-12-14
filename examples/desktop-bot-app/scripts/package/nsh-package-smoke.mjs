@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { sdkNativeAssetTargets } from '@byok-sdk/client';
-import { hostFile } from './bundle-host.mjs';
+import { GEN_UI_HOST_WASM, hostFile } from './bundle-host.mjs';
 import { verifyAppImagePrefix } from './appimage-runtime.mjs';
 import { auditAppImageRuntime, verifyLinuxMetadata } from './nsh-linux.mjs';
 import { packageLayout, updateArchiveName, verifyShellMetadata } from './nsh-package.mjs';
@@ -32,6 +32,7 @@ const run = (tool, args, { capture = false, env, ...options } = {}) =>
 
 accessSync(runner, constants.X_OK);
 accessSync(path.join(host, hostFile('sea')), constants.X_OK);
+accessSync(path.join(host, GEN_UI_HOST_WASM), constants.R_OK);
 const packagedNotices = readFileSync(path.join(resources, NOTICES_FILE), 'utf8');
 const nshLock = JSON.parse(readFileSync(new URL('../../nsh-app/nsh.lock', import.meta.url), 'utf8'));
 for (const pkg of nshLock.packages.filter(entry => !entry.module)) {
@@ -71,6 +72,7 @@ function verifyLinuxInstall(root) {
   const icon = path.join(usr, 'share', 'icons', 'hicolor', '256x256', 'apps', `${id}.png`);
   accessSync(path.join(usr, 'bin', stem), constants.X_OK);
   accessSync(path.join(usr, 'lib', id, 'resources', 'host', hostFile('sea')), constants.X_OK);
+  accessSync(path.join(usr, 'lib', id, 'resources', 'host', GEN_UI_HOST_WASM), constants.R_OK);
   verifyLinuxMetadata({ desktop, icon, id, executable: stem });
   run('desktop-file-validate', [desktop]);
 }
@@ -111,6 +113,7 @@ if (platform === 'darwin') {
   try {
     run(installer, [...silent, '/NOCLOSEAPPLICATIONS', '/NOICONS', `/DIR=${install}`]);
     accessSync(uninstaller, constants.X_OK);
+    accessSync(path.join(install, 'resources', 'host', GEN_UI_HOST_WASM), constants.R_OK);
     verifyKoffi(path.join(install, 'resources', 'host'));
   } finally {
     try {
@@ -168,9 +171,10 @@ if (platform !== 'win32') {
     const extracted = packageLayout(platform, config, work);
     const relativeProgram = path.relative(work, extracted.runner);
     const relativeHost = path.relative(work, path.join(extracted.resources, 'host', hostFile('sea')));
-    for (const executable of [relativeProgram, relativeHost]) {
-      assert.equal(entries.filter(entry => entry === executable).length, 1,
-        `Expected one ${executable} in ${archive}`);
+    const relativeWasm = path.relative(work, path.join(extracted.resources, 'host', GEN_UI_HOST_WASM));
+    for (const file of [relativeProgram, relativeHost, relativeWasm]) {
+      assert.equal(entries.filter(entry => entry === file).length, 1,
+        `Expected one ${file} in ${archive}`);
     }
     run('tar', ['-xzpf', archive, '-C', work]);
     assert.ok(lstatSync(extracted.app).isDirectory(), `Expected an app directory at ${extracted.app}`);
@@ -179,6 +183,9 @@ if (platform !== 'win32') {
       assert.ok(lstatSync(file).isFile(), `Expected a regular executable at ${file}`);
       accessSync(file, constants.X_OK);
     }
+    const extractedWasm = path.join(work, relativeWasm);
+    assert.ok(lstatSync(extractedWasm).isFile(), `Expected a regular WASM asset at ${extractedWasm}`);
+    accessSync(extractedWasm, constants.R_OK);
     verifyShellMetadata(extracted.nsh, config);
     if (platform === 'darwin') run('codesign', ['--verify', '--deep', '--strict', extracted.app]);
   } finally {

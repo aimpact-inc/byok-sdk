@@ -11,7 +11,7 @@
 // names the official Node binary a SEA is made from (default: this Node); some
 // package-manager builds omit the SEA fuse.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,12 +28,28 @@ import { movePackageDirectory } from './nsh-package.mjs';
 import { watchTemplateDefine } from './watch-template.mjs';
 
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
+const GEN_UI_HOST_PACKAGE = '@aimpact-inc/gen-ui-host';
+export const GEN_UI_HOST_WASM = 'gen_ui_wasm_bg.wasm';
+const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d]);
 const POSTJECT_WRITE_ERROR = "Couldn't write executable";
 const WINDOWS_RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 /** The Host executable a bundle of `format` runs as: the CommonJS file under Node, or the SEA itself. */
 export const hostFile = format => format === 'sea' ? (process.platform === 'win32' ? 'host.exe' : 'host') : 'host.cjs';
+
+/** Copies @aimpact-inc/gen-ui-host's compiled WASM module beside the bundled Host executable (cjs or sea). */
+export function copyGenUiHostWasm(outDir) {
+  const manifest = manifestOf(import.meta.url, GEN_UI_HOST_PACKAGE);
+  const source = path.join(path.dirname(manifest), GEN_UI_HOST_WASM);
+  const bytes = readFileSync(source);
+  if (bytes.length < WASM_MAGIC.length || !bytes.subarray(0, WASM_MAGIC.length).equals(WASM_MAGIC)) {
+    throw new Error(`Invalid WASM binary at ${source}`);
+  }
+  const destination = path.join(outDir, GEN_UI_HOST_WASM);
+  copyFileSync(source, destination, constants.COPYFILE_EXCL);
+  return destination;
+}
 
 /** Writes this platform's Host into the new or empty `outDir`: the SDK assets, then the app's Host beside them. Returns the bundle's esbuild metafile. */
 export async function bundleHost({ format, outDir }) {
@@ -42,6 +58,7 @@ export async function bundleHost({ format, outDir }) {
     if (error.code !== 'ENOENT' || !String(error.path).includes('agent-memory-fs')) throw error;
     throw new Error('The Agent memory helper is not built: run `bun run --filter @byok-sdk/client build:agent-memory-helper` with verified native inputs, then build:host again', { cause: error });
   });
+  copyGenUiHostWasm(outDir);
   return buildHostExecutable({ entry: path.join(root, 'src', 'host', 'supervise.ts'), format, executable: path.join(outDir, hostFile(format)) });
 }
 
@@ -59,8 +76,10 @@ export function hostLicenseInventory({ root, host, metafiles, manifests = [] }) 
   const win32 = sdkNativeAssetTargets['win32-x64'];
   const client = manifestOf(import.meta.url, '@byok-sdk/client');
   const piManifest = manifestOf(client, PI_PACKAGE_NAME);
+  const genUiHostManifest = manifestOf(import.meta.url, GEN_UI_HOST_PACKAGE);
   const unpackaged = Object.fromEntries([
     [hostFile('sea'), { provenance: "the app's Host: the bundled inputs above inside the official Node binary" }],
+    [GEN_UI_HOST_WASM, { provenance: "@aimpact-inc/gen-ui-host's wasm, which bundleHost copies beside the Host executable", source: genUiHostManifest }],
     [`${pi}/photon_rs_bg.wasm`, { provenance: "photon-node's wasm, which copyPiRuntimeAssets adds to the Pi root", source: manifestOf(piManifest, '@silvia-odwyer/photon-node') }],
     ...win32.files.map(file => [`${native}/${file}`, { provenance: `${win32.package} ${win32.version}, the official koffi addon @byok-sdk/client pins`, source: manifestOf(client, 'koffi') }]),
     ...[...sdkNativeAssetTargets.darwin.files, ...win32.agentMemoryHelper.files].map(file => [`${native}/${file}`, { provenance: 'the Agent memory helper of @byok-sdk/client (this repository, Apache-2.0)' }]),
