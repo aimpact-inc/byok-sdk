@@ -31,6 +31,12 @@ manifest from these files and deletes them
 
 ## Upgrade manifest
 
+The [0.54.0 candidate](v0.54.0.md) carries the 0.53.0 → 0.54.0 manifest
+with five breaking entries and seven additive entries. Read the
+[Host upgrade checklist](host-upgrade-0.54.0.md) before changing desktop
+stores, Bridge 32, or report layouts. Keep the 0.53.0 baseline until
+publication.
+
 The [0.53.0 release](v0.53.0.md) carries the 0.52.0 → 0.53.0 manifest
 with 26 breaking entries and eight additive entries. Read the
 [Host upgrade checklist](host-upgrade-0.53.0.md) before changing stores.

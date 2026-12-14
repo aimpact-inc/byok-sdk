@@ -440,9 +440,8 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.53.0`, published on 2026-12-13. Nine packages
-continue from 0.52.0. `@byok-sdk/market-data` joins the release and
-`@byok-sdk/ui-runtime` has been folded into cloud. The packed
+The current aligned release is `0.54.0`, in preparation. All ten public
+packages continue from 0.53.0. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
 
 The owner's 2026-10-22 decision puts keys on the release train version from
@@ -452,6 +451,23 @@ version alignment, not a breaking change. The keys changes in this train are
 in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
+
+0.54.0 is the candidate MINOR after 0.53.0 (Dual-Host + Extension SDK
+Developer Preview). All ten public packages move together and keep wire v9
+and core SDK store formats (K8 ledger format 11, hosted collaboration store
+version 10, switch export version 6, server SQLite, daemon journal, keys
+profile store) unchanged from 0.53.0. `@byok-sdk/protocol/report-layout`
+cuts over atomically to `dynamic_report.v2`, `@byok-sdk/client` adds pure-data
+Host extension contracts, `DaemonOfferOptions.authorizeMcpToolCall`, and OAR
+0.152.0 (Grok >= 1.0.112), `@byok-sdk/bot-collaboration` drops unused
+`OutcomePorts.committed`, `@byok-sdk/core/direct-channel` adds v1 E2EE direct
+channels (mobile remote preview-only), and `@byok-sdk/cloud/experimental/saas-host`
+adds an experimental test-only Topology H SaaS Host entry. The desktop
+reference Host and Rust shell move together to HostStore schema 19 and
+Bridge 32 (`permissions.json` v2 → v3 migration retained for `0.52.0 -> 0.54.0`
+cutover; `#3135` deferred to 0.55).
+[0.54.0 release notes](releases/v0.54.0.md) ·
+[Host upgrade checklist](releases/host-upgrade-0.54.0.md)
 
 0.53.0 is the published MINOR after 0.52.0. It keeps wire v9. Use fresh K8
 ledgers (format 11) and hosted collaboration stores (version 10), and
@@ -710,9 +726,9 @@ included additive public APIs and new public behavior. See the
 its additive APIs and persistence changes. See the
 [0.28.1 release notes](releases/v0.28.1.md).
 
-The registry read of 2026-12-10 (UTC) reports `latest` 0.52.0 for all ten
-packages in the 0.52.0 release, and cloud-do remains archived at 0.42.0. The
-earlier published versions include 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
+The registry read of 2026-12-14 (UTC) reports `latest` 0.53.0 for all ten
+packages in the 0.53.0 release, and cloud-do remains archived at 0.42.0. The
+earlier published versions include 0.52.0, 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
 0.30.0, 0.29.0, 0.28.3, 0.28.2, 0.28.1 / keys 0.13.1 and 0.28.0 / keys 0.13.0. The registry publication times are 2026-10-20 (UTC) for
 0.28.0 / keys 0.13.0, 2026-10-21 (UTC) for 0.28.1 / keys 0.13.1, 2026-10-22
 (UTC) for 0.28.2 and 0.28.3, 2026-10-23 (UTC) for 0.29.0, 2026-10-24 (UTC)

@@ -3,7 +3,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local Host: BotCollaboration, persona projection, compaction veto, team snapshot",
-      "budgetBytes": 3870426,
+      "budgetBytes": 3879694,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -324,7 +324,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 shared vectors and L test Host",
-      "budgetBytes": 4361563,
+      "budgetBytes": 4371244,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -506,7 +506,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Local daemon composition",
-      "budgetBytes": 3326123,
+      "budgetBytes": 3335452,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -650,7 +650,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapters; private hosts load lazily",
-      "budgetBytes": 927129,
+      "budgetBytes": 927392,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -965,7 +965,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 6132,
+      "budgetBytes": 6160,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1041,7 +1041,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapter and device credential test doubles and runtime-environment source setters",
-      "budgetBytes": 864759,
+      "budgetBytes": 865015,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1121,7 +1121,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private ACP runtime stack (Grok, agy, OpenCode, Cursor)",
-      "budgetBytes": 237549,
+      "budgetBytes": 239399,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1362,7 +1362,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private on-demand OAR runtime readers",
-      "budgetBytes": 94476,
+      "budgetBytes": 94951,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1411,7 +1411,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private Pi runtime host",
-      "budgetBytes": 700475,
+      "budgetBytes": 700783,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2432,7 +2432,7 @@
     "policy": {
       "portableQuickJS": true,
       "purpose": "Direct-channel E2EE pairing, handshake, activation, framed transport, and qr-pinned trust anchor",
-      "budgetBytes": 106662,
+      "budgetBytes": 107881,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3158,7 +3158,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 2086,
+      "budgetBytes": 2229,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -3310,7 +3310,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Resident Node server",
-      "budgetBytes": 877003,
+      "budgetBytes": 877421,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3737,7 +3737,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Device daemon CLI",
-      "budgetBytes": 3267593,
+      "budgetBytes": 3270905,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

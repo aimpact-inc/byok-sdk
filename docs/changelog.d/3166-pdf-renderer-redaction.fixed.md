@@ -1,1 +1,0 @@
-- **Fixed (desktop example, #3166).** Redact local browser paths, command arguments, and stderr from PDF renderer failures in Google Drive and OneDrive artifact saves via shared `renderReportPdf`, distinguishing cancelled (`AbortError`) renders from an unavailable desktop PDF renderer without affecting non-PDF saves.

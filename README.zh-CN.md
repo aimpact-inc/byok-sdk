@@ -4,7 +4,7 @@
 
 [English](README.md) | 简体中文
 
-`v0.53.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache-2.0 许可证](LICENSE)
+`v0.54.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache-2.0 许可证](LICENSE)
 
 ## 概览
 
@@ -18,7 +18,7 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 
 ## 快速开始
 
-现有用户请先阅读 [Host 升级清单](docs/releases/host-upgrade-0.53.0.md)。
+现有用户请先阅读 [Host 升级清单](docs/releases/host-upgrade-0.54.0.md)。
 
 按部署方式选择要安装的包。想完整体验设备配对和任务派发，可以从[基础示例](examples/basic/README.md)开始。
 
@@ -27,7 +27,7 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 `server` 是共享 `cloud` 内核的 Hono/HTTP 接口，`client` 提供本地守护进程，`keys` 将模型服务商凭证保存在设备上。
 
 ```sh
-npm install @byok-sdk/client@0.53.0 @byok-sdk/server@0.53.0 @byok-sdk/keys@0.53.0
+npm install @byok-sdk/client@0.54.0 @byok-sdk/server@0.54.0 @byok-sdk/keys@0.54.0
 ```
 
 同时安装 `@byok-sdk/cloud`、`@byok-sdk/core` 和 `@byok-sdk/protocol`。
@@ -41,7 +41,7 @@ import { createByokServer } from '@byok-sdk/server';
 `cloud` 提供设备路由和活动/审批时间线折叠，`cloud-dataplane` 提供 Postgres 和 R2 数据层。在 Workers 上，通过 Hyperdrive 使用 `@byok-sdk/cloud-dataplane/runtime`。
 
 ```sh
-npm install @byok-sdk/cloud@0.53.0 @byok-sdk/cloud-dataplane@0.53.0
+npm install @byok-sdk/cloud@0.54.0 @byok-sdk/cloud-dataplane@0.54.0
 ```
 
 同时安装 `@byok-sdk/core` 和 `@byok-sdk/protocol`。
@@ -49,9 +49,9 @@ npm install @byok-sdk/cloud@0.53.0 @byok-sdk/cloud-dataplane@0.53.0
 按需安装扩展包。自托管安装组合已包含 `keys`。
 
 ```sh
-npm install @byok-sdk/bot-collaboration@0.53.0
-npm install @byok-sdk/watch-worker@0.53.0
-npm install @byok-sdk/keys@0.53.0
+npm install @byok-sdk/bot-collaboration@0.54.0
+npm install @byok-sdk/watch-worker@0.54.0
+npm install @byok-sdk/keys@0.54.0
 ```
 
 ### 配对设备并派发任务
@@ -70,7 +70,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 软件包
 
-本次发布的 10 个公开包统一为 **0.53.0**。
+本次发布的 10 个公开包统一为 **0.54.0**。
 
 | 软件包 | 用途 |
 | --- | --- |
@@ -143,9 +143,9 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 发布状态
 
-**0.53.0 已于 2026-12-13 发布。** 通信协议保持 wire v9。K8 账本升级到格式 11，托管协作存储升级到版本 10，桌面 Host 和原生外壳需一同升级到 schema 18 和 bridge 31。从 0.52.0 升级前请导出所需历史并保留完整备份。
+**0.54.0 是候选版本（双 Host + 扩展 SDK 开发者预览）。** 通信协议保持 wire v9，核心 SDK 存储格式不变。报告一次切换至 `dynamic_report.v2`（无金融构建默认不加载 `fin-ui`），客户端新增纯数据 Host 扩展契约与 `authorizeMcpToolCall` 实时 MCP 授权钩子，桌面 Host 与原生外壳需一同升级至 HostStore schema 19 与 Bridge 32（保留 `permissions.json` v2 → v3 迁移供 0.52 → 0.54 一次切版）。`@byok-sdk/cloud/experimental/saas-host` 仅供实验测试，手机远程控制为预览范围。
 
-[发布说明](docs/releases/v0.53.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.53.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
+[发布说明](docs/releases/v0.54.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.54.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
 
 ## 开发与问题反馈
 
