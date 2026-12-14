@@ -129,14 +129,70 @@ read-only capability inspection and multi-tenant orchestration layer over
   strictly in the Host. The experimental entry queries only desensitized
   `DesensitizedTenantAccount` availability and exposes no credential-resolution
   API.
-- **Read-only enforcement & dry-run:** `evaluateSaasHostEnvironment` and
+- **Read-only enforcement & dry-run parity:** `evaluateSaasHostEnvironment` and
   `dryRunOperation` refuse write operations (`effect !== 'read'`), desktop-only
   dependencies (`renderer`, `cli`, `filesystem`), and `device` credential
   custody with zero dispatches, zero tasks, and zero writes. `dispatchOperation`
-  requires explicit Host-authenticated `tenant` and `actor`, re-checks grants,
-  account availability, device/harness capabilities, and presence toolset
-  inventory freshly, and verifies executed `accountLabel` during
-  `syncTenantOutcome` without blind re-dispatch on missing or conflicting state.
+  runs the same shared pre-dispatch admission check freshly with explicit
+  Host-authenticated `tenant` and `actor`, verifying grants, account
+  availability, baseline + declared device capabilities, harness requirements,
+  presence toolset inventory, and account-bound `terminalProjection`.
+- **In-memory cloud quota entitlement setup (`createInMemoryByokCloud`):**
+  `createInMemoryByokCloud()` starts with no tenant storage entitlements, so
+  `dispatchOperation` (`ByokCloud.submitAgentExecution`) refuses mailbox appends
+  with `TaskOfferAppendRefusedError` (cause: `ByokCoreError`
+  `storage_entitlement_missing`) until you seed a tenant entitlement:
+
+  ```ts
+  const { cloud, core } = createInMemoryByokCloud({ longPollHoldMs: 100 });
+  await core.quota.writeEntitlement(tenant, {
+    version: 1n,
+    hardLimitBytes: 1_000_000_000n,
+    maxObjectBytes: 100_000_000n,
+    maxInlineBytes: 1_000_000n,
+    mailboxLimitBytes: 100_000_000n,
+    retentionPolicyId: 'test',
+  });
+  ```
+
+  When `submitAgentExecution` throws a deterministic pre-commit refusal proving
+  zero offer was appended (`TaskOfferAppendRefusedError` caused by
+  `storage_entitlement_missing`, `storage_quota_exceeded`, or
+  `storage_write_suspended`, or pre-enqueue `agent_capability_missing`,
+  `invalid_request`, `agent_message_consumer_missing`, or
+  `agent_message_sealed_consumer_missing`), `dispatchOperation` releases its
+  freshly claimed `taskId` via `SaasHostStore.releaseTaskOwnership` so retrying
+  the same `taskId` after fixing the precondition converges on one offer.
+  Unknown or transport errors keep ownership claimed fail-closed
+  (`task_outcome_conflict` on retry) so duplicate dispatch stays impossible.
+- **Baseline device capabilities required by `submitAgentExecution`:** both
+  `dryRunOperation` and `dispatchOperation` automatically enforce the exact
+  device capabilities required by `ByokCloud.submitAgentExecution` (derived from
+  `@byok-sdk/protocol`'s `requiredReceiverCapabilities('task.offer', ...)`),
+  even if a declaration omits `requirements.deviceCapabilities`:
+  - Always required for fresh execution with `egressPolicy`:
+    `agent-home-contract`, `agent-egress-policy`, `agent-egress-reliable-ack`,
+    and `agent-egress-fresh-session`.
+  - Also required when `requiredToolsets` is non-empty (every `protocol: 'mcp'`
+    operation or `extraRequiredToolsets`): `toolset-selection` (plus
+    `extended-toolset-selection` when more than 16 toolsets are requested).
+- **Account-bound projection & `result.document.accountLabel` verification:**
+  whenever `requirements.account: true` or `accountId` is passed, both
+  `dryRunOperation` and `dispatchOperation` require
+  `terminalProjection: { mode: 'result-document', contract, schema }` and refuse
+  with `tenant_account_unverified` if `terminalProjection` is omitted or set to
+  `{ mode: 'none' }`. During `syncTenantOutcome`, a completed account-bound task
+  must include a non-empty trimmed string at `result.document.accountLabel`
+  matching the bound `DesensitizedTenantAccount.accountLabel`; missing or
+  malformed `result.document.accountLabel` throws
+  `SaasHostRefusalError('tenant_account_unverified')`, and a different label
+  throws `SaasHostRefusalError('tenant_account_mismatch')`.
+- **Mid-execution grant revocation scope:** `revokeTenantCapability(tenant, declarationId)`
+  immediately blocks subsequent `dryRunOperation` and `dispatchOperation` calls
+  (`tenant_capability_not_granted`), but it does **not** automatically cancel
+  already in-flight tasks. Hosts must explicitly call
+  `cancelTask(tenant, taskId, reason)` and/or re-check live tenant grants at
+  their own tool/data boundary before honoring in-flight execution.
 - **Out of scope / productionization gaps:** this entry provides **no** report
   UI, **no** desktop file saving, **no** durable database store, **no**
   cross-instance recovery, **no** production OAuth/account custody, **no**
