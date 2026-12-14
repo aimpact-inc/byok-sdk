@@ -15,8 +15,8 @@ export interface BridgeHandlers<M extends MethodTable<M> = HostMethods> {
 
 /**
  * The Host's end of the bridge. Resolves after `shutdown` or when main closes
- * the pipe; rejects after replying to a hello from another bridge version, or on
- * a malformed line, so the Host exits non-zero.
+ * the pipe; rejects after replying to a hello from another bridge version, a
+ * failed `shutdown`, or a malformed line, so the Host exits non-zero.
  */
 export function serveBridge<M extends MethodTable<M> = HostMethods>(handlers: BridgeHandlers<M>, io: { input: Readable; output: Writable } = { input: process.stdin, output: process.stdout }): Promise<void> {
   const lines = createInterface({ input: io.input });
@@ -48,7 +48,14 @@ export function serveBridge<M extends MethodTable<M> = HostMethods>(handlers: Br
         }
         if (!greeted) throw new BridgeError('hello_required', 'The first bridge call must be hello');
         if (message.method === 'shutdown') {
-          await handlers.shutdown();
+          try {
+            await handlers.shutdown();
+          } catch (error) {
+            const failure = bridgeCallFailure(error);
+            reply({ id, error: { code: failure.code, message: failure.message } });
+            stop(failure);
+            return;
+          }
           reply({ id, result: null });
           stop();
           return;

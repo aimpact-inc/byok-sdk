@@ -175,6 +175,35 @@ describe('desktop bridge', () => {
     await served;
   });
 
+  it('replies method_failed and stops the bridge when shutdown rejects with a plain Error', async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const replies = createInterface({ input: output })[Symbol.asyncIterator]();
+    const next = async () => JSON.parse((await replies.next()).value as string) as unknown;
+    const served = serveBridge<TestMethods>({
+      greeted: () => {},
+      shutdown: async () => { throw new Error('close failed'); },
+      methods: {
+        'test.echo': () => ({ text: '' }),
+        'test.reset': () => null,
+        'test.boom': () => null,
+      },
+    }, { input, output });
+    const outcome = served.then(
+      () => { throw new Error('expected serveBridge to reject'); },
+      error => error,
+    );
+
+    input.write(encodeMessage({ id: 1, method: 'hello', params: { bridgeVersion: BRIDGE_VERSION } }));
+    expect(await next()).toEqual({ id: 1, result: { bridgeVersion: BRIDGE_VERSION } });
+    input.write(encodeMessage({ id: 2, method: 'shutdown' }));
+    expect(await next()).toEqual({ id: 2, error: { code: 'method_failed', message: 'close failed' } });
+    const failure = await outcome;
+    expect(failure).toBeInstanceOf(BridgeError);
+    expect(failure).toMatchObject({ code: 'method_failed', message: 'close failed' });
+    expect(input.destroyed).toBe(true);
+  });
+
   it('keeps committed bridge-contract.json aligned with buildBridgeContract() (S2)', () => {
     const file = fileURLToPath(new URL('./bridge-contract.json', import.meta.url));
     const committed = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
