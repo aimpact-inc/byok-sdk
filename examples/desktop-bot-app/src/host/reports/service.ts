@@ -33,16 +33,23 @@ export function fieldPointer(field: string): string {
 }
 
 const SOURCE_REF_MESSAGES: Readonly<Record<SourceRefRule, string>> = {
-  source_ref_unknown_kind: 'Not a source kind of this app',
-  source_ref_model_filled: 'This kind shows numbers from the model; only a Host-bound source can back a report',
-  source_ref_binding: 'The binding must name a valid source for this registry',
+  source_ref_unknown_kind: 'Not a Host-bound source kind of this app',
+  source_ref_model_filled: 'This kind shows numbers from the model; only a Host-bound render_widget component (with snapshotRef) can back a report source via binding { "widgetId": "w<n>" }',
+  source_ref_binding: 'The binding must name a valid source for this registry (for desktop widgets, use { "widgetId": "w<n>" } from render_widget in this turn)',
   source_ref_not_found: 'This Bot has no source with this binding',
   source_ref_other_turn: 'The source was created in another turn; fetch or render it again in this turn',
   source_ref_folded: 'The source is above a context clear',
-  source_ref_kind_mismatch: 'The source does not match the declared kind or element type',
+  source_ref_kind_mismatch: 'The source does not match the declared kind or element type (mount kind "data_table" with a table element and other Host-bound kinds with a data_block element)',
   source_ref_duplicate: 'Another source of this report already cites the same underlying data',
   source_unknown_column: 'The table requested a column key that does not exist in the bound DataTable snapshot',
 };
+
+function sourceRefMessage(rule: SourceRefRule, registry: ReportExtensions['registry']): string {
+  if (rule === 'source_ref_unknown_kind' && registry.hostBoundKinds && registry.hostBoundKinds.length > 0) {
+    return `${SOURCE_REF_MESSAGES.source_ref_unknown_kind}; valid kinds are: ${registry.hostBoundKinds.join(', ')} (with binding { "widgetId": "w<n>" } from render_widget in this turn)`;
+  }
+  return SOURCE_REF_MESSAGES[rule];
+}
 
 /**
  * What each structural layout rule asks for, so the model can correct the field the pointer names. A `schema` refusal
@@ -254,7 +261,7 @@ function checkSpec(args: unknown, scope: ReportScope, extensions: ReportExtensio
   const resolved = resolveSources(validated.value, scope, extensions, stored);
   if (!resolved.ok) {
     const at = `sources[${resolved.index}].${KIND_RULES.has(resolved.rule) ? 'kind' : 'binding'}`;
-    return specInvalid(at, resolved.rule, SOURCE_REF_MESSAGES[resolved.rule]);
+    return specInvalid(at, resolved.rule, sourceRefMessage(resolved.rule, extensions.registry));
   }
   const tables = checkTableMounts(validated.value, resolved.sources);
   if (!tables.ok) return tables;

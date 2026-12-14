@@ -602,7 +602,14 @@ describe('the finance widget source registry', () => {
       expect(refused(sources, caller)).toEqual({ error: 'REPORT_SPEC_INVALID', reason: rule, issues: [{ pointer, keyword: rule, message: expect.any(String) }], truncated: false });
     const ok = cite('s_ok', 'metric_compare', compare);
 
-    expectRule([ok, cite('s_x', 'pie_chart', compare)], 'source_ref_unknown_kind', '/sources/1/kind');
+    const unknownKind = refused([ok, cite('s_x', 'pie_chart', compare)]);
+    expect(unknownKind).toEqual({
+      error: 'REPORT_SPEC_INVALID',
+      reason: 'source_ref_unknown_kind',
+      issues: [{ pointer: '/sources/1/kind', keyword: 'source_ref_unknown_kind', message: expect.stringContaining('price_trend') }],
+      truncated: false,
+    });
+    expect(unknownKind?.issues[0]?.message).toContain('{ "widgetId": "w<n>" }');
     // Model-filled kinds, an interactive one and `tabs` among them, are never report sources (O11).
     for (const kind of ['progress', 'key_value', 'choice', 'tabs', 'form', 'confirm_action']) expectRule([ok, cite('s_x', kind, progress)], 'source_ref_model_filled', '/sources/1/kind');
     for (const binding of [null, 'w1', { widgetId: 'x1' }, { widgetId: compare, rev: 1 }, { widgetId: 'w01' }]) {
@@ -1465,7 +1472,7 @@ describe('dynamic_report.v2 built-in DataTable, pure narrative, and zero-fin-ui 
       ]),
     });
 
-    expect(failureOf(composeReport({
+    const noFinanceUnknown = failureOf(composeReport({
       schemaVersion: 'dynamic_report.v2',
       root: 'root',
       elements: [
@@ -1473,7 +1480,10 @@ describe('dynamic_report.v2 built-in DataTable, pure narrative, and zero-fin-ui 
         { id: 'b', type: 'data_block', props: { sourceId: 's_fin', emphasis: 'primary' } },
       ],
       sources: [{ sourceId: 's_fin', kind: 'metric_compare', binding: { widgetId } }],
-    }, t1, extensions))).toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'source_ref_unknown_kind' });
+    }, t1, extensions));
+    expect(noFinanceUnknown).toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'source_ref_unknown_kind' });
+    expect(noFinanceUnknown?.issues[0]?.message).toContain('data_table');
+    expect(noFinanceUnknown?.issues[0]?.message).not.toContain('price_trend');
 
     // Cited bound identifiers + backed evidence pass.
     expect(composeReport(okSpec, t1, extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });

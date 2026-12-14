@@ -11,7 +11,7 @@ import { createNumberComparator } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/core';
 import { z } from 'zod';
 import {
-  buildWidgetCatalog, snapshotWidgetCommon, unique, widgetIdentifier,
+  buildWidgetCatalog, DATA_TABLE_WIDGET_COMPONENT, snapshotWidgetCommon, unique, widgetIdentifier,
   type Catalog, type ModelArgs, type WidgetDomainAssembly,
 } from '../../widgets/spec.ts';
 import { pointerOf, refuseWidget } from '../../widgets/validate.ts';
@@ -201,6 +201,7 @@ export const FINANCE_GENUI_RUNTIME: GenUiRuntime = createGenUiRuntime(createFina
 export function financeWidgetSourceRegistry(store: Pick<HostStore, 'widgetSource'>): ReportSourceRegistry {
   const core = dataTableSourceRegistry(store);
   return {
+    hostBoundKinds: [DATA_TABLE_WIDGET_COMPONENT, ...(Object.keys(FINANCE_PROPS) as FinanceComponent[])],
     kindClass: kind => Object.hasOwn(FINANCE_PROPS, kind) ? 'host_bound' : core.kindClass(kind),
     sourceOf: source => widgetIdOf(source.binding),
     resolve: (source, scope) => {
