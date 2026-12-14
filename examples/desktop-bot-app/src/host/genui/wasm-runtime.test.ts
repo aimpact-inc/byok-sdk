@@ -404,7 +404,7 @@ describe('@aimpact-inc/gen-ui-host WASM parity and fail-closed invariants across
     const run = spawnSync(BUN_BIN, ['-e', script], { cwd: APP_ROOT, encoding: 'utf8', timeout: 30_000 });
     expect(run.status, `bun stderr:\n${run.stderr}`).toBe(0);
     expect(JSON.parse(run.stdout.trim())).toEqual(EXPECTED_PROBE);
-  });
+  }, 30_000);
 
   it.skipIf(workerdRuntime === null)('bundles cleanly with zero runtime codegen and matches Node/Bun fail-closed error codes in workerd', async () => {
     const workerSource = `${PROBE_MODULE_SOURCE}

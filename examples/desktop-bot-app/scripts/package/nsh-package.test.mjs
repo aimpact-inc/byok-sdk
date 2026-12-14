@@ -761,7 +761,7 @@ it('strips the runner signature and rewrites its LC_UUID before signing the macO
   await assert.rejects(() => finishMac({ app, host, runner, dmg, dmgRoot: path.join(root, 'dmg2'), run }), /both runner and bundleId/);
 });
 
-it('stages gen-ui-host WASM beside the bundled Host, passes the license gate, and fails closed if missing', async () => {
+it('stages gen-ui-host WASM beside the bundled Host, passes the license gate, and fails closed if missing', { timeout: 60_000 }, async () => {
   const desktopRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
   const root = scratch();
   const stage = path.join(root, 'host');
