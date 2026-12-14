@@ -35,8 +35,10 @@ export function cardTitle(subject: CardSubject): string {
       return t(`effects.card.title.remote_setup.${subject.operation}`);
     case "secret":
       return t("effects.card.title.secret");
-    case "other":
-      return t("effects.card.title.other", { action: subject.action });
+    case "extension":
+      return subject.title;
+    case "unknown":
+      return t("effects.card.title.unknown", { action: subject.action });
   }
 }
 
@@ -99,7 +101,18 @@ export function actionReasonText(reason: Extract<ThreadReason, { kind: "action" 
 }
 
 /** The leading code of a card command's refusal (`card_expired: ...`), which the Host answers as `invalid_params`. */
-const CARD_REFUSALS = ["card_not_found", "card_expired", "card_decided", "card_not_running"] as const;
+const CARD_REFUSALS = [
+  "card_not_found",
+  "card_expired",
+  "card_decided",
+  "card_not_running",
+  "card_action_unknown",
+  "card_preview_invalid",
+  "card_undisclosed_params",
+  "report_not_found",
+  "report_revision_changed",
+  "standing_rule_action_not_allowed",
+] as const;
 
 export function cardErrorText(error: { readonly code: string; readonly message: string }): string {
   const code = error.code === "invalid_params" ? /^([a-z_]+): /.exec(error.message)?.[1] : undefined;

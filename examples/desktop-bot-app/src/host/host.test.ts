@@ -282,13 +282,20 @@ describe('desktop Host composition', () => {
       await expect(approval).resolves.toEqual({ approved: true });
 
       const cardId = 'pending-card';
+      const unknownCardId = 'pending-unknown-card';
       k8.ledger.transaction(snapshot => {
         stateOf(snapshot.application).cards[cardId] = { id: cardId, turnId, state: 'pending', expiresAt: Date.now() + 60_000,
-          action: { action: 'send_message', summary: 'Confirm this action', draft: { text: 'Draft' } } };
+          action: { action: 'create_bot', summary: 'Confirm this action', draft: { name: 'Helper', role: 'Helps', model: 'codex', persona: 'Help.', tools: [], skills: [], autonomy: 'auto' } } };
+        stateOf(snapshot.application).cards[unknownCardId] = { id: unknownCardId, turnId, state: 'pending', expiresAt: Date.now() + 60_000,
+          action: { action: 'send_message', summary: 'Unknown action', draft: { text: 'Draft' } } };
       });
       const decision = { cardId, decision: 'rejected' as const };
       expect(await remote.call('thread.decideCard', decision)).toEqual({ ok: true, result: null });
       expect(k8.snapshot().cards[cardId]?.state).toBe('rejected');
+      expect(await remote.call('thread.decideCard', { cardId: unknownCardId, decision: 'rejected' })).toMatchObject({
+        ok: false, code: 'remote_method_forbidden', setupHint: 'desktop',
+      });
+      expect(k8.snapshot().cards[unknownCardId]?.state).toBe('pending');
       expect(k8.core.intent(turnId)!.execution.payload.requiredToolsets ?? []).not.toContain('market-data');
       await handlers['thread.cancel']({ turnId });
       await vi.waitFor(() => expect(k8.core.intent(turnId)?.conclusion).toBeDefined());
@@ -490,11 +497,18 @@ describe('desktop Host composition', () => {
 
     const reportExtensions = vi.fn(defaultReportExtensions);
     const confirmableExtensions: readonly ConfirmableExtension[] = [{
+      extensionId: 'example-crm',
       branches: [{
-        action: 'crm_publish_renewal',
+        action: 'example-crm/publish_renewal',
         runDeadlineMs: 15_000,
         draft: { type: 'object', additionalProperties: false, required: ['reportId'], properties: { reportId: { type: 'string', minLength: 1 } } },
       }],
+      preview: ({ card }) => ({
+        title: 'Publish CRM renewal report',
+        target: String((card.action.draft as { reportId: string }).reportId),
+        fields: [{ label: 'Report', value: String((card.action.draft as { reportId: string }).reportId) }],
+        risk: 'medium',
+      }),
       connector: () => () => false,
     }];
     const mcpToolRules = [{ server: 'product-data', tool: 'read_report', access: 'read', decision: 'allow' }] as const;
@@ -2790,7 +2804,7 @@ describe('ADR-065 Host bridge', () => {
     const baseClock = Date.now();
     let clock = baseClock;
     const CRM_CATALOG_ID = 'example.com/crm-host/v1';
-    const CRM_ACTION = 'crm_publish_renewal';
+    const CRM_ACTION = 'example-crm/publish_renewal';
     const CRM_SNAPSHOT = {
       asOf: '2026-12-14',
       title: 'Expiring Contracts',
@@ -2807,11 +2821,13 @@ describe('ADR-065 Host bridge', () => {
       ...options(),
       adapters: [runtime],
       confirmableExtensions: [{
+        extensionId: 'example-crm',
         branches: [{
           action: 'remote_setup',
           runDeadlineMs: 15_000,
           draft: { type: 'object', additionalProperties: false, required: ['x'], properties: { x: { type: 'string' } } },
         }],
+        preview: () => ({ title: 'Colliding', target: 'x', fields: [{ label: 'X', value: 'x' }], risk: 'low' }),
         connector: () => () => false,
       }],
     })).rejects.toThrow(/collides with a built-in Host action/);
@@ -2890,6 +2906,7 @@ describe('ADR-065 Host bridge', () => {
     });
 
     const confirmableExtensions: readonly ConfirmableExtension[] = [{
+      extensionId: 'example-crm',
       branches: [{
         action: CRM_ACTION,
         runDeadlineMs: 15_000,
@@ -2903,8 +2920,22 @@ describe('ADR-065 Host bridge', () => {
           },
         },
       }],
-      guidance: 'Use crm_publish_renewal when the owner should confirm saving a CRM renewal report.',
+      guidance: 'Use example-crm/publish_renewal when the owner should confirm saving a CRM renewal report.',
       draftChoices: () => ({ [CRM_ACTION]: { target: ['feishu'] } }),
+      preview: ({ card }) => {
+        const draft = card.action.draft as { reportId: string; target: string };
+        return {
+          title: 'Publish CRM renewal report',
+          target: draft.target,
+          report: { reportId: draft.reportId, rev: 1 },
+          fields: [
+            { label: 'Report', value: draft.reportId },
+            { label: 'Target', value: draft.target },
+          ],
+          risk: 'medium',
+          ...(card.conclusion === 'succeeded' ? { resultSummary: `Published ${draft.reportId} to ${draft.target}` } : {}),
+        };
+      },
       connector: ctx => card => {
         if (card.action !== CRM_ACTION) return false;
         const owner = ctx.port.owner(card.id);
@@ -2954,7 +2985,7 @@ describe('ADR-065 Host bridge', () => {
 
       // Guidance reached the frozen executor Turn (and K8 validates the confirmed card's draft against the scoped draftChoices below).
       expect(started.entry.kind).toBe('instruction');
-      if (started.entry.kind === 'instruction') expect(started.entry.instruction).toContain('crm_publish_renewal');
+      if (started.entry.kind === 'instruction') expect(started.entry.instruction).toContain('example-crm/publish_renewal');
 
       // Compose a non-finance report through the live widget loopback route during the active Turn.
       const { args } = await widgetTestLaunch(started.entry);
@@ -2994,12 +3025,34 @@ describe('ADR-065 Host bridge', () => {
         const view = await handlers['board.view']({ botId: bot.id, threadId });
         const card = view.thread?.items.find(item => item.kind === 'card');
         if (!card || card.kind !== 'card') throw new Error('Card not projected yet');
-        expect(card.subject).toEqual({ kind: 'other', action: CRM_ACTION, draft: { reportId: 'r1', target: 'feishu' } });
+        expect(card.subject).toEqual({
+          kind: 'extension',
+          extensionId: 'example-crm',
+          action: CRM_ACTION,
+          title: 'Publish CRM renewal report',
+          target: 'feishu',
+          report: { reportId: 'r1', rev: 1 },
+          fields: [
+            { label: 'Report', value: 'r1' },
+            { label: 'Target', value: 'feishu' },
+          ],
+          risk: 'medium',
+        });
         expect(card.phase).toBe('pending');
         return card.id;
       }, { timeout: 10_000 });
 
-      // Advance the injected clock and confirm the card via the existing bridge RPC.
+      // Remote Web relay and paired phone cannot decide an extension confirmation card; only desktop owner succeeds.
+      await expect(host.remoteBridge.call('thread.decideCard', { cardId, decision: 'confirmed' })).resolves.toEqual({
+        ok: false,
+        code: 'remote_method_forbidden',
+        message: 'Use the desktop app for this action.',
+        setupHint: 'desktop',
+      });
+      await expect(handlers['thread.decideCard']({ cardId, decision: 'confirmed', always: true }))
+        .rejects.toMatchObject({ code: 'invalid_params' });
+
+      // Advance the injected clock and confirm the card via the desktop bridge RPC.
       clock += 5_000;
       await handlers['thread.decideCard']({ cardId, decision: 'confirmed' });
 

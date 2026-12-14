@@ -5,7 +5,6 @@
 import type { CardConfirmer, WatchCard } from '@byok-sdk/bot-collaboration/host-kit';
 import type { CardRunEnd } from '@byok-sdk/bot-collaboration/rules';
 import type { WatchAction, WatchConfig } from '@byok-sdk/protocol/watch';
-import type { JsonValue as Json } from '@byok-sdk/core';
 import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
 import type { Undoability } from '../task-links.ts';
 
@@ -61,6 +60,40 @@ export interface RemoteSetupSubject {
   readonly hostname?: string;
 }
 
+/** Risk level displayed on a registered extension confirmation card (#3217). */
+export type ExtensionCardRisk = 'low' | 'medium' | 'high';
+
+/** One sanitized label/value row shown on an extension confirmation card (#3217). */
+export interface ExtensionCardField {
+  readonly label: string;
+  readonly value: string;
+}
+
+/** Fixed report revision pinned by an extension confirmation card (#3217). */
+export interface ExtensionCardReportRef {
+  readonly reportId: string;
+  readonly rev: number;
+}
+
+/** Structured, Host-sanitized confirmation preview for a registered extension action (#3217). */
+export interface ExtensionCardSubject {
+  readonly kind: 'extension';
+  readonly extensionId: string;
+  readonly action: string;
+  readonly title: string;
+  readonly target: string;
+  readonly report?: ExtensionCardReportRef;
+  readonly fields: readonly ExtensionCardField[];
+  readonly risk: ExtensionCardRisk;
+  readonly resultSummary?: string;
+}
+
+/** Unregistered or unpreviewable action: carries zero raw `draft` and cannot be confirmed (#3217). */
+export interface UnknownCardSubject {
+  readonly kind: 'unknown';
+  readonly action: string;
+}
+
 /** What a card would do, parsed from its draft by the action the Host offered. */
 export type CardSubject =
   | WatchSubject
@@ -69,7 +102,8 @@ export type CardSubject =
   | RemoteSetupSubject
   /** `cloudflare_put_secret`: the data key's name, never its value (ADR-058 D5). */
   | { readonly kind: 'secret'; readonly name: string }
-  | { readonly kind: 'other'; readonly action: string; readonly draft: Json };
+  | ExtensionCardSubject
+  | UnknownCardSubject;
 
 /** A card of the thread, after the reply of its Turn (`k<cardId>`). */
 export interface CardItem {

@@ -2877,26 +2877,52 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     }
   }, 60_000);
 
-  it('validates custom confirmableExtensions fail-closed and isolates each connector to its declared branches', () => {
-    const branch = (action: string): ConfirmableSpec => ({
+  it('validates custom confirmableExtensions fail-closed on namespace, reserved prefixes/built-ins, duplicates, schemas, and preview/connector (#3217)', () => {
+    const branch = (action: string, overrides: Partial<ConfirmableSpec> = {}): ConfirmableSpec => ({
       action,
       runDeadlineMs: 15_000,
       draft: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', minLength: 1 } } },
+      ...overrides,
+    });
+    const ext = (extensionId: string, actions: readonly string[]) => ({
+      extensionId,
+      branches: actions.map(action => branch(action)),
+      preview: () => ({ title: 'Act', target: 'target', fields: [{ label: 'Id', value: '1' }], risk: 'low' as const }),
+      connector: () => () => false,
     });
     for (const reserved of [CREATE_BOT_ACTION, 'remote_setup', PROPOSE_RULE_ACTION, 'cloudflare_put_secret', 'watch_create', 'watch_custom']) {
-      expect(() => validateConfirmableExtensions([{ branches: [branch(reserved)] }]))
+      expect(() => validateConfirmableExtensions([ext('example-crm', [reserved])]))
         .toThrow(/collides with a built-in Host action/);
     }
-    expect(() => validateConfirmableExtensions([{ branches: [branch('')] }])).toThrow(/non-empty string/);
+    for (const reservedPrefix of ['byok', 'byok-acme', 'host', 'host.custom', 'system', 'watch', 'watch_custom', 'k8', 'rule', 'bot', 'remote']) {
+      expect(() => validateConfirmableExtensions([ext(reservedPrefix, [`${reservedPrefix}/save`])]))
+        .toThrow(/reserved Host prefix/);
+    }
+    expect(() => validateConfirmableExtensions([ext('example-crm', [''])])).toThrow(/non-empty string/);
+    expect(() => validateConfirmableExtensions([ext('example-crm', ['crm_publish'])])).toThrow(/namespace/);
+    expect(() => validateConfirmableExtensions([ext('example-crm', ['other-ext/publish'])])).toThrow(/namespace/);
+    expect(() => validateConfirmableExtensions([ext('example-crm', [])])).toThrow(/at least one branch/);
     expect(() => validateConfirmableExtensions([
-      { branches: [branch('crm_publish')] },
-      { branches: [branch('crm_publish')] },
+      ext('example-crm', ['example-crm/publish']),
+      ext('example-crm', ['example-crm/publish']),
     ])).toThrow(/Duplicate confirmable extension action/);
+    expect(() => validateConfirmableExtensions([{
+      ...ext('example-crm', ['example-crm/publish']),
+      preview: undefined as never,
+    }])).toThrow(/preview function/);
+    expect(() => validateConfirmableExtensions([{
+      ...ext('example-crm', ['example-crm/publish']),
+      connector: undefined as never,
+    }])).toThrow(/connector function/);
+    expect(() => validateConfirmableExtensions([{
+      ...ext('example-crm', ['example-crm/publish']),
+      branches: [branch('example-crm/publish', { draft: { type: 'object', properties: { id: { type: 'string' } } } })],
+    }])).toThrow(/additionalProperties: false/);
 
     const offer = hostOffer({
       timeZones: ['UTC'],
-      confirmableExtensions: [{ branches: [branch('crm_publish')], connector: () => () => false }],
+      confirmableExtensions: [ext('example-crm', ['example-crm/publish'])],
     });
-    expect(offer.confirmable?.map(spec => spec.action)).toEqual([CREATE_BOT_ACTION, 'crm_publish']);
+    expect(offer.confirmable?.map(spec => spec.action)).toEqual([CREATE_BOT_ACTION, 'example-crm/publish']);
   });
 });

@@ -2,6 +2,7 @@ import type { MethodHandlers } from '../../bridge/domain.ts';
 import { BRIDGE_VERSION, bridgeCallFailure, type BridgeErrorCode, type BridgeMethods, type HostMethods, type HostState, type RendererMethod } from '../../bridge/protocol.ts';
 import type { PhoneCallResult } from './phone-contract.ts';
 import type { DraftUpdate } from '../conversation/view.ts';
+import { RemoteMethodForbiddenError, runWithBridgeCallerOrigin } from './caller-origin.ts';
 import { PHONE_RESULT_PROJECTORS, sanitizePhoneBridgeEvent, sanitizePhoneCallResult } from './phone-sanitize.ts';
 
 export { PHONE_RESULT_PROJECTORS, sanitizePhoneBridgeEvent, sanitizePhoneCallResult };
@@ -214,12 +215,21 @@ export function createRemoteBridge(
       const failure = bridgeCallFailure(callSignal.reason ?? new Error('Aborted'));
       return { ok: false, code: failure.code, message: failure.message };
     }
-    const execution = Promise.resolve().then(() => handlers[method](params));
+    const execution = runWithBridgeCallerOrigin('web', () => {
+      try {
+        return Promise.resolve(handlers[method](params));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    });
     inflight.add(execution);
     execution.then(() => inflight.delete(execution), () => inflight.delete(execution));
     try {
       return { ok: true, result: await raceAbort(execution, callSignal) };
     } catch (error) {
+      if (error instanceof RemoteMethodForbiddenError) {
+        return { ok: false, code: 'remote_method_forbidden', message: 'Use the desktop app for this action.', setupHint: error.setupHint };
+      }
       const failure = bridgeCallFailure(error);
       return { ok: false, code: failure.code, message: failure.message };
     }
@@ -354,7 +364,7 @@ export function createPhoneRemoteBridge(host: RemoteBridgeHost, signal?: AbortSi
       const refusal = checkPhoneThreadAct(params);
       if (refusal !== null) return refusal;
     }
-    const result = await scoped.call(method, params, options);
+    const result = await runWithBridgeCallerOrigin('phone', () => scoped.call(method, params, options));
     return sanitizePhoneCallResult(method, result as RemoteCallResult<PhoneRemoteMethod>);
   };
   return {

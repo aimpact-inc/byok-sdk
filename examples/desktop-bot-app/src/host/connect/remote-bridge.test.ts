@@ -7,6 +7,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { BRIDGE_VERSION, buildBridgeContract } from '../../bridge/protocol.ts';
 import type { BoardView } from '../conversation/types.ts';
 import type { ThreadSummary } from '../threads/project.ts';
+import { currentBridgeCallerOrigin, RemoteMethodForbiddenError } from './caller-origin.ts';
 import * as phoneContract from './phone-contract.ts';
 import {
   PHONE_REMOTE_METHODS,
@@ -430,7 +431,7 @@ describe('outbound phone sanitizer', () => {
     }
   });
 
-  it('drops CardItem.subject other.draft on board.view', () => {
+  it('clips extension and unknown card subjects, drops raw draft/output/local paths, and maps errors to generic labels', () => {
     const reply = sanitizePhoneCallResult('board.view', {
       ok: true,
       result: {
@@ -438,7 +439,7 @@ describe('outbound phone sanitizer', () => {
         roles: [],
         models: [],
         groups: [],
-        needsYou: 0,
+        needsYou: 1,
         topicNeedsYou: [],
         thread: {
           botId: 'b1',
@@ -450,28 +451,60 @@ describe('outbound phone sanitizer', () => {
             title: null,
             state: 'open',
             status: 'needs_you',
+            reason: { kind: 'action', subject: 'extension', target: 'r1-rev2-0123456789abcdef.md' },
             approvals: [],
             at: 100,
           },
-          items: [{
-            kind: 'card',
-            key: 'k1',
-            id: 'c1',
-            folded: false,
-            subject: {
-              kind: 'other',
-              action: 'custom_connect',
-              draft: {
-                authUrl: 'https://microsoft.com/devicelogin',
-                codeVerifier: 'secret-verifier',
-                localPath: '/Users/alice/secret',
+          items: [
+            {
+              kind: 'card',
+              key: 'k1',
+              id: 'c1',
+              folded: false,
+              subject: {
+                kind: 'unknown',
+                action: 'removed-ext/custom_connect',
+                draft: {
+                  authUrl: 'https://microsoft.com/devicelogin',
+                  codeVerifier: 'secret-verifier',
+                  localPath: '/Users/alice/secret',
+                },
               },
+              undoability: 'unknown',
+              summary: 'Connect service',
+              phase: 'pending',
+              expiresAt: 500,
             },
-            undoability: 'unknown',
-            summary: 'Connect service',
-            phase: 'pending',
-            expiresAt: 500,
-          }],
+            {
+              kind: 'card',
+              key: 'k2',
+              id: 'c2',
+              folded: false,
+              subject: {
+                kind: 'extension',
+                extensionId: 'example-renewals',
+                action: 'example-renewals/save_local_report',
+                title: 'Save renewal report locally',
+                target: 'r1-rev2-0123456789abcdef.md',
+                report: { reportId: 'r1', rev: 2 },
+                fields: [
+                  { label: 'Format', value: 'markdown' },
+                  { label: 'Leaked', value: '/Users/alice/private/r1.md' },
+                  { label: 'WinLeaked', value: 'C:\\Users\\alice\\r1.md' },
+                ],
+                risk: 'medium',
+                resultSummary: 'Saved to /Users/alice/private/r1.md',
+                draft: { secret: 'must-drop' },
+                output: 'raw-output-must-drop',
+              },
+              undoability: 'not-undoable',
+              summary: 'Saved to /tmp/secret/r1.md',
+              phase: 'failed',
+              expiresAt: 500,
+              error: 'EACCES: open /Users/alice/private/r1.md',
+              result: { rawFile: '/Users/alice/private/r1.md' },
+            },
+          ],
           artifacts: [],
           cancellable: [],
           forwardTargets: [],
@@ -484,15 +517,69 @@ describe('outbound phone sanitizer', () => {
     const serialized = JSON.stringify(reply);
     expect(serialized).not.toContain('microsoft.com/devicelogin');
     expect(serialized).not.toContain('secret-verifier');
-    expect(serialized).not.toContain('/Users/alice/secret');
+    expect(serialized).not.toContain('/Users/alice');
+    expect(serialized).not.toContain('C:\\Users\\alice');
+    expect(serialized).not.toContain('/tmp/secret');
+    expect(serialized).not.toContain('must-drop');
+    expect(serialized).not.toContain('EACCES');
     if (reply.ok) {
-      const card = reply.result.thread!.items[0]!;
-      expect(card.kind).toBe('card');
-      if (card.kind === 'card') {
-        expect(card.subject).toEqual({ kind: 'other', action: 'custom_connect' });
-        expect('draft' in card.subject).toBe(false);
+      expect(reply.result.thread!.thread.reason).toEqual({
+        kind: 'action',
+        subject: 'extension',
+        target: 'r1-rev2-0123456789abcdef.md',
+      });
+      const unknownCard = reply.result.thread!.items[0]!;
+      expect(unknownCard.kind).toBe('card');
+      if (unknownCard.kind === 'card') {
+        expect(unknownCard.subject).toEqual({ kind: 'unknown', action: 'removed-ext/custom_connect' });
+        expect('draft' in unknownCard.subject).toBe(false);
+      }
+      const extCard = reply.result.thread!.items[1]!;
+      expect(extCard.kind).toBe('card');
+      if (extCard.kind === 'card') {
+        expect(extCard.subject).toEqual({
+          kind: 'extension',
+          extensionId: 'example-renewals',
+          action: 'example-renewals/save_local_report',
+          title: 'Save renewal report locally',
+          target: 'r1-rev2-0123456789abcdef.md',
+          report: { reportId: 'r1', rev: 2 },
+          fields: [{ label: 'Format', value: 'markdown' }],
+          risk: 'medium',
+        });
+        expect(extCard.summary).toBe('');
+        expect(extCard.error).toBe('Card action failed');
+        expect('result' in extCard).toBe(false);
       }
     }
+  });
+
+  it('tracks web and phone caller origins and maps RemoteMethodForbiddenError to remote_method_forbidden for both', async () => {
+    const origins: string[] = [];
+    const handlers = new Proxy({}, {
+      get: (_target, prop) => () => {
+        origins.push(currentBridgeCallerOrigin());
+        if (prop === 'thread.decideCard') throw new RemoteMethodForbiddenError('desktop');
+        return null;
+      },
+    }) as Parameters<typeof createRemoteBridge>[0];
+    const { host } = createRemoteBridge(handlers, runningStatus, new AbortController().signal);
+    const phone = createPhoneRemoteBridge(host);
+
+    expect(currentBridgeCallerOrigin()).toBe('desktop');
+    expect(await host.call('thread.decideCard', { cardId: 'c1', decision: 'confirmed' })).toEqual({
+      ok: false,
+      code: 'remote_method_forbidden',
+      message: 'Use the desktop app for this action.',
+      setupHint: 'desktop',
+    });
+    expect(await phone.call('thread.decideCard', { cardId: 'c1', decision: 'confirmed' })).toEqual({
+      ok: false,
+      code: 'remote_method_forbidden',
+      message: 'Use the desktop app for this action.',
+      setupHint: 'desktop',
+    });
+    expect(origins).toEqual(['web', 'phone']);
   });
 
   it('exposes only the phone report shape: rev, block counts and ready block references', async () => {

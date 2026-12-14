@@ -6,7 +6,8 @@ import {
 } from '@byok-sdk/bot-collaboration';
 import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, ThreadError, turnForIntent, type Autonomy, type Card, type CardStart,
   type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
-import { BOT_ACTIVE_THREADS_MAX, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
+import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
+import { logicalId } from '@byok-sdk/protocol/extension-preview';
 import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
 import { HostLedger, taskId as k4TaskId, type Json } from '@byok-sdk/server/execution-core';
@@ -15,6 +16,7 @@ import type { CliConnectors } from '../cli-connectors/domain.ts';
 import { guardPhoneLedgerTransaction, assertPhoneCommitAuthorized } from '../connect/commit-fence.ts';
 import { createRemoteSetupConnector, REMOTE_SETUP_BRANCH, type RemoteOnboardingService } from '../connect/remote-onboarding.ts';
 import { REMOTE_SETUP_ACTION } from '../connect/remote-onboarding-guidance.ts';
+import type { ExtensionCardPreview } from '../conversation/cards.ts';
 import { CREATE_BOT_BRANCH } from '../conversation/create-bot.ts';
 import { CREATE_BOT_ACTION } from '../conversation/create-bot-guidance.ts';
 import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
@@ -117,6 +119,27 @@ export const RESERVED_CONFIRMABLE_ACTIONS: ReadonlySet<string> = new Set([
   ...WATCH_ACTIONS,
 ]);
 
+/** Reserved extension namespace prefixes that product confirmable extensions may never claim (#3214, #3217). */
+export const RESERVED_CONFIRMABLE_PREFIXES: ReadonlySet<string> = new Set([
+  'byok', 'host', 'system', 'watch', 'k8', 'rule', 'bot', 'remote',
+]);
+
+export const CONFIRMABLE_ACTION_MAX_LENGTH = 128;
+
+/** Context handed to `ConfirmableExtension.preview()` to project a structured, Host-sanitized card preview. */
+export interface ConfirmableExtensionPreviewContext {
+  readonly card: Card;
+  readonly botId: string;
+  readonly store: HostStore;
+}
+
+/** Context handed to `ConfirmableExtension.checkBeforeConfirm()` on `thread.decideCard(..., 'confirmed')`. */
+export interface ConfirmableExtensionConfirmCheckContext {
+  readonly card: Card;
+  readonly botId: string;
+  readonly store: HostStore;
+}
+
 /** Runtime services handed to a custom K8 `confirmable_action` extension connector when a confirmed card starts. */
 export interface ConfirmableExtensionContext {
   readonly store: HostStore;
@@ -130,8 +153,16 @@ export interface ConfirmableExtensionContext {
 
 /** Product-supplied K8 `confirmable_action` extension registered via `extensions/host.ts` or `HostCompositionOptions`. */
 export interface ConfirmableExtension {
-  /** One or more K8 `confirmable_action` branch specs (`action`, closed draft JSON Schema, `runDeadlineMs`). */
+  /** Logical extension namespace (`logicalId`, excluding reserved prefixes). Every branch action must use `${extensionId}/${actionId}`. */
+  readonly extensionId: string;
+  /** One or more K8 `confirmable_action` branch specs (`action`, closed object draft JSON Schema, `runDeadlineMs`). */
   readonly branches: readonly ConfirmableSpec[];
+  /** Mandatory structured, sanitized preview projector; unknown or invalid previews cannot be confirmed. */
+  preview(context: ConfirmableExtensionPreviewContext): ExtensionCardPreview | undefined;
+  /** Optional synchronous draft validator run before K8 stages a card; return a refusal reason string to reject. */
+  readonly validateDraft?: (action: string, draft: Json) => string | undefined;
+  /** Optional confirm-time authorization/target check run by `thread.decideCard`; return a coded refusal string to reject. */
+  readonly checkBeforeConfirm?: (context: ConfirmableExtensionConfirmCheckContext) => string | undefined;
   /** Optional prompt guidance appended to the Bot's base instruction when this extension is registered. */
   readonly guidance?: string;
   /** Optional dynamic per-Bot draft enum choices merged into K8's `draftChoices` on Turn freeze (scoped strictly to `branches`). */
@@ -145,34 +176,112 @@ export interface ConfirmableExtension {
 
 /** Low-level bound confirmable extension passed to `Conversation.open`. */
 export interface ConversationConfirmable {
+  readonly extensionId: string;
   readonly branches: readonly ConfirmableSpec[];
+  readonly preview: (context: ConfirmableExtensionPreviewContext) => ExtensionCardPreview | undefined;
+  readonly validateDraft?: (action: string, draft: Json) => string | undefined;
+  readonly checkBeforeConfirm?: (context: ConfirmableExtensionConfirmCheckContext) => string | undefined;
   readonly connector: (port: CardPort) => (card: CardStart, signal: AbortSignal) => boolean;
 }
 
+const isPlainSchemaObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function validateClosedDraftSchema(action: string, draft: ConfirmableSpec['draft']): void {
+  if (!isPlainSchemaObject(draft) || draft.type !== 'object' || draft.additionalProperties !== false) {
+    throw new Error(`Confirmable extension action ${JSON.stringify(action)} must declare a closed object draft schema (additionalProperties: false)`);
+  }
+  if ('patternProperties' in draft && draft.patternProperties !== undefined) {
+    throw new Error(`Confirmable extension action ${JSON.stringify(action)} draft schema must not use patternProperties`);
+  }
+  const properties = draft.properties;
+  if (!isPlainSchemaObject(properties)) {
+    throw new Error(`Confirmable extension action ${JSON.stringify(action)} draft schema must declare properties`);
+  }
+  if (draft.required !== undefined) {
+    if (!Array.isArray(draft.required) || !draft.required.every(key => typeof key === 'string' && Object.hasOwn(properties, key))) {
+      throw new Error(`Confirmable extension action ${JSON.stringify(action)} draft required keys must exist in properties`);
+    }
+  }
+}
+
 /**
- * Validates custom confirmable branches fail-closed: rejects empty action names, collisions with built-in Host/K8
- * actions (including any `watch_*` name), and duplicate actions across extensions.
+ * Validates custom confirmable extensions fail-closed (#3214, #3217):
+ * - Enforces `${extensionId}/${actionId}` namespace (`logicalId` segments, `<= 128` chars)
+ * - Rejects reserved prefixes (`byok`, `host`, `system`, `watch`, `k8`, `rule`, `bot`, `remote`) and built-ins
+ * - Rejects duplicate actions, empty branches, non-closed draft schemas, invalid `runDeadlineMs`, and missing `preview`/`connector`.
  */
+export interface ConfirmableExtensionSpecInput {
+  readonly extensionId: string;
+  readonly branches: readonly ConfirmableSpec[];
+  readonly preview: unknown;
+  readonly connector: unknown;
+  readonly draftChoices?: unknown;
+  readonly validateDraft?: unknown;
+  readonly checkBeforeConfirm?: unknown;
+}
+
 export function validateConfirmableExtensions(
-  extensions: readonly { readonly branches: readonly ConfirmableSpec[] }[] | undefined,
+  extensions: readonly ConfirmableExtensionSpecInput[] | undefined,
 ): ConfirmableSpec[] {
   if (extensions === undefined || extensions.length === 0) return [];
   const seen = new Set<string>();
   const specs: ConfirmableSpec[] = [];
   for (const extension of extensions) {
-    for (const branch of extension.branches) {
-      const action = branch.action;
-      if (typeof action !== 'string' || action.trim() === '') {
-        throw new Error('Confirmable extension branch action must be a non-empty string');
+    if (!isPlainSchemaObject(extension)) {
+      throw new Error('Confirmable extension entry must be an object');
+    }
+    const { extensionId, branches, preview, connector } = extension;
+    if (!logicalId(extensionId)) {
+      throw new Error(`Confirmable extension id ${JSON.stringify(extensionId)} must be a valid logical id`);
+    }
+    const extensionHead = extensionId.split(/[._-]/u)[0] ?? '';
+    if (RESERVED_CONFIRMABLE_PREFIXES.has(extensionId) || RESERVED_CONFIRMABLE_PREFIXES.has(extensionHead)) {
+      throw new Error(`Confirmable extension id ${JSON.stringify(extensionId)} uses a reserved Host prefix`);
+    }
+    if (!Array.isArray(branches) || branches.length === 0) {
+      throw new Error(`Confirmable extension ${JSON.stringify(extensionId)} must declare at least one branch`);
+    }
+    if (typeof preview !== 'function') {
+      throw new Error(`Confirmable extension ${JSON.stringify(extensionId)} must provide a preview function`);
+    }
+    if (typeof connector !== 'function') {
+      throw new Error(`Confirmable extension ${JSON.stringify(extensionId)} must provide a connector function`);
+    }
+    if (extension.draftChoices !== undefined && typeof extension.draftChoices !== 'function') {
+      throw new Error(`Confirmable extension ${JSON.stringify(extensionId)} draftChoices must be a function`);
+    }
+    if (extension.validateDraft !== undefined && typeof extension.validateDraft !== 'function') {
+      throw new Error(`Confirmable extension ${JSON.stringify(extensionId)} validateDraft must be a function`);
+    }
+    if (extension.checkBeforeConfirm !== undefined && typeof extension.checkBeforeConfirm !== 'function') {
+      throw new Error(`Confirmable extension ${JSON.stringify(extensionId)} checkBeforeConfirm must be a function`);
+    }
+    for (const branch of branches) {
+      if (!isPlainSchemaObject(branch)) {
+        throw new Error(`Confirmable extension ${JSON.stringify(extensionId)} contains an invalid branch`);
+      }
+      const spec = branch as unknown as ConfirmableSpec;
+      const action = spec.action;
+      if (typeof action !== 'string' || action.trim() === '' || action.length > CONFIRMABLE_ACTION_MAX_LENGTH) {
+        throw new Error('Confirmable extension branch action must be a non-empty string up to 128 characters');
       }
       if (RESERVED_CONFIRMABLE_ACTIONS.has(action) || action.startsWith('watch_')) {
         throw new Error(`Confirmable extension action ${JSON.stringify(action)} collides with a built-in Host action`);
       }
+      const parts = action.split('/');
+      if (parts.length !== 2 || parts[0] !== extensionId || !logicalId(parts[1])) {
+        throw new Error(`Confirmable extension action ${JSON.stringify(action)} must use namespace "${extensionId}/<logical-action-id>"`);
+      }
       if (seen.has(action)) {
         throw new Error(`Duplicate confirmable extension action ${JSON.stringify(action)}`);
       }
+      if (!Number.isSafeInteger(spec.runDeadlineMs) || spec.runDeadlineMs < RUN_DEADLINE_MIN_MS || spec.runDeadlineMs > RUN_DEADLINE_MAX_MS) {
+        throw new Error(`Confirmable extension action ${JSON.stringify(action)} needs runDeadlineMs from ${RUN_DEADLINE_MIN_MS} to ${RUN_DEADLINE_MAX_MS}`);
+      }
+      validateClosedDraftSchema(action, spec.draft);
       seen.add(action);
-      specs.push(branch);
+      specs.push(spec);
     }
   }
   return specs;
@@ -282,6 +391,26 @@ export class Conversation {
             owner: cardId => cardOwner(bound().bot, cardId),
             settle: (cardId, outcome) => bound().bot.settleCard(cardId, outcome),
           };
+          const extensionByAction = new Map<string, { readonly extension: ConversationConfirmable; readonly branch: ConfirmableSpec }>();
+          for (const extension of options.confirmableExtensions ?? []) {
+            for (const branch of extension.branches) {
+              extensionByAction.set(branch.action, { extension, branch });
+            }
+          }
+          const scopedPort = (allowed: ReadonlySet<string>): CardPort => ({
+            owner: cardId => {
+              const card = bound().bot.snapshot().cards[cardId];
+              if (!card || !allowed.has(card.action.action)) return undefined;
+              return cardOwner(bound().bot, cardId);
+            },
+            settle: (cardId, outcome) => {
+              const card = bound().bot.snapshot().cards[cardId];
+              if (!card || !allowed.has(card.action.action)) {
+                return Promise.reject(new Error(`cross_action_refused: Card ${cardId} does not belong to this extension`));
+              }
+              return bound().bot.settleCard(cardId, outcome);
+            },
+          });
           const chain = [
             ...(options.watches ? [options.watches.connector(port)] : []),
             options.botCreator(port, bound),
@@ -291,7 +420,7 @@ export class Conversation {
             standingRuleConnector({ rules, changed: () => options.changed?.(), closed: () => conversation?.closed ?? true }, port),
             ...(options.confirmableExtensions ?? []).map(extension => {
               const allowed = new Set(extension.branches.map(branch => branch.action));
-              const handle = extension.connector(port);
+              const handle = extension.connector(scopedPort(allowed));
               return (card: CardStart, signal: AbortSignal) => allowed.has(card.action) && handle(card, signal);
             }),
           ];
@@ -301,6 +430,20 @@ export class Conversation {
                 if (handler(card, signal)) return;
               }
               throw new Error(`This Host has no connector for ${card.action}`);
+            },
+            validateDraft: (action, draft) => {
+              const entry = extensionByAction.get(action);
+              if (entry === undefined) return undefined;
+              if (!isPlainSchemaObject(draft)) {
+                return `card_invalid_draft: Draft for ${action} must be an object`;
+              }
+              const allowedProps = entry.branch.draft.properties ?? {};
+              for (const key of Object.keys(draft)) {
+                if (!Object.hasOwn(allowedProps, key)) {
+                  return `card_undisclosed_params: Undeclared parameter ${key} for ${action}`;
+                }
+              }
+              return entry.extension.validateDraft?.(action, draft);
             },
           } satisfies BotOptions['connector'];
         })(),
@@ -532,6 +675,9 @@ export class Conversation {
 
   /** Current model execution templates registered with K8. */
   modelTemplates(): Readonly<Record<string, BotExecutionTemplate>> { return this.models; }
+
+  /** Current clock epoch ms (injected test clock when provided, else `Date.now()`). */
+  now(): number { return (this.options.now ?? Date.now)(); }
 
   /** The id of a Bot's `main` thread, where the owner talks to its coordinator. */
   mainThreadId(botId: string): string { return this.bot.mainThreadId(botId); }

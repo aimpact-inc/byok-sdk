@@ -1,6 +1,8 @@
 import { cleanup, effect, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { formatDate, formatNumber, t } from "../../i18n.ts";
-import type { BotSubject, CardItem, CardSubject, WatchSubject } from "../../../../src/host/conversation/view.ts";
+import type {
+  BotSubject, CardItem, CardSubject, ExtensionCardSubject, WatchSubject,
+} from "../../../../src/host/conversation/view.ts";
 import { BotAvatar } from "../../components/bot-avatar.tsx";
 import {
   cancelCard, claimApprovalFocus, decideCard, hostReady,
@@ -28,8 +30,10 @@ export function ConfirmCard(props: { item: () => CardItem }) {
   };
   const pending = () => item().phase === "pending";
   const stoppable = () => item().phase === "starting" || item().phase === "running";
-  /** A standing rule can cover the card's kind of action: not a new Bot, not a rule proposal, and never remote access. */
-  const ruleable = () => item().subject.kind !== "bot" && item().subject.kind !== "rule_proposal" && item().subject.kind !== "remote_setup";
+  /** Unknown actions have no registered sanitized preview and cannot be confirmed (#3217). */
+  const confirmable = () => item().subject.kind !== "unknown";
+  /** Positive allowlist: standing rules never auto-confirm extension, unknown, bot, rule proposal, or remote setup cards (#3214, #3217). */
+  const ruleable = () => item().subject.kind === "watch" || item().subject.kind === "secret";
 
   let declineButton: ViewRef | undefined;
   cleanup(() => {
@@ -101,14 +105,16 @@ export function ConfirmCard(props: { item: () => CardItem }) {
                 {t("effects.card.always")}
               </Button>
             </If>
-            <Button
-              testID={`${testID()}-confirm`}
-              loading={pressed() === "confirm"}
-              disabled={pressed() !== null || !hostReady()}
-              onPress={() => run("confirm", () => decideCard(item().id, "confirmed"))}
-            >
-              {t(item().subject.kind === "bot" ? "effects.card.create" : "effects.card.confirm")}
-            </Button>
+            <If when={confirmable()}>
+              <Button
+                testID={`${testID()}-confirm`}
+                loading={pressed() === "confirm"}
+                disabled={pressed() !== null || !hostReady()}
+                onPress={() => run("confirm", () => decideCard(item().id, "confirmed"))}
+              >
+                {t(item().subject.kind === "bot" ? "effects.card.create" : "effects.card.confirm")}
+              </Button>
+            </If>
           </View>
         </If>
         <If when={stoppable()}>
@@ -165,6 +171,57 @@ function Subject(props: { subject: CardSubject; testID: string }) {
       </If>
       <If when={props.subject.kind === "secret" ? props.subject : undefined}>
         {(subject) => <Text class="text-sm text-foreground">{subject().name}</Text>}
+      </If>
+      <If when={props.subject.kind === "extension" ? props.subject : undefined}>
+        {(subject) => <ExtensionFacts subject={subject()} testID={props.testID} />}
+      </If>
+      <If when={props.subject.kind === "unknown" ? props.subject : undefined}>
+        {(subject) => (
+          <View testID={`${props.testID}-unknown`} class="gap-1">
+            <Text class="text-xs text-muted-foreground">{t("effects.card.unknownNotice", { action: subject().action })}</Text>
+          </View>
+        )}
+      </If>
+    </View>
+  );
+}
+
+/** A Host-sanitized extension confirmation card (#3217): target, risk, pinned report revision, fields, and result summary. */
+function ExtensionFacts(props: { subject: ExtensionCardSubject; testID: string }) {
+  const facts = () => {
+    const rows: Array<readonly [string, string]> = [
+      [t("effects.extension.label.target"), props.subject.target],
+      [t("effects.extension.label.risk"), t(`effects.extension.risk.${props.subject.risk}`)],
+    ];
+    if (props.subject.report !== undefined) {
+      rows.push([
+        t("effects.extension.label.report"),
+        t("effects.extension.reportValue", { reportId: props.subject.report.reportId, rev: String(props.subject.report.rev) }),
+      ]);
+    }
+    for (const field of props.subject.fields) {
+      rows.push([field.label, field.value]);
+    }
+    return rows;
+  };
+  return (
+    <View testID={`${props.testID}-extension`} class="gap-2">
+      <View class="gap-1">
+        <Each of={facts()} key="index">
+          {(fact) => (
+            <View class="flex-row gap-3" accessible accessibilityLabel={t("common.fact", { label: fact()[0], value: fact()[1] })}>
+              <Text class="text-xs basis-1/3 min-w-0 text-muted-foreground">{fact()[0]}</Text>
+              <Text class="text-xs flex-1 min-w-0 text-foreground">{fact()[1]}</Text>
+            </View>
+          )}
+        </Each>
+      </View>
+      <If when={props.subject.resultSummary}>
+        {(summary) => (
+          <Text testID={`${props.testID}-extension-result`} class="text-xs text-muted-foreground">
+            {summary()}
+          </Text>
+        )}
       </If>
     </View>
   );
