@@ -11,7 +11,7 @@ appliesTo:
 # ADR-068：生成式 UI 改用 A2UI v1.0
 
 > **来源与追踪**：[#2968](https://github.com/aimpact-inc/byok-sdk/issues/2968)。评估与探针见 [A2UI 评估记录](../researches/2026-12-09-2968-a2ui-genui-evaluation.md)（[#2969](https://github.com/aimpact-inc/byok-sdk/pull/2969)，下称「评估」）。
-> **承接与修订**：[ADR-052](./ADR-0052-desktop-native-ui-nsh-mixed.md) §4 的归属规则、[ADR-053](./ADR-0053-chat-dynamic-widgets.md)、[ADR-056](./ADR-0056-desktop-dynamic-reports.md)、[ADR-061](./ADR-0061-nsh-kline-chart.md) D5、[ADR-062](./ADR-0062-report-patches.md)。逐条处置见 §3。
+> **承接与修订**：[ADR-052](./ADR-0052-desktop-native-ui-nsh-mixed.md) §4 的归属规则、[ADR-053](./ADR-0053-chat-dynamic-widgets.md)、[ADR-056](./ADR-0056-desktop-dynamic-reports.md)、[ADR-061](./ADR-0061-nsh-kline-chart.md) D5、[ADR-062](./ADR-0062-report-patches.md)。逐条处置见 §3。本 ADR 的 O2（校验与渲染层核心实现语言）与 §5 Rust 排除条目已由 [ADR-0089](./ADR-0089-gen-ui-rust-core-and-native-renderer.md) 修订。
 > **签核记录**：Owner 于 2026-12-09 批准 §6 全部建议（O1–O4 均按「建议」列裁定），按 D9 分片实施。council 意见已并入本稿：
 > - 第 1 轮（2026-12-09，carbon 与 astra）：修正重试路径、读取语义与无迁移器的依据；补 D3 的绑定漏洞、S0 的可观察门槛和 §3 的逐条处置。
 > - 第 2 轮（2026-12-09，fable）：profile 声明改放进 A2UI 自己的扩展字段；来源认证改由应用提供 resolver；补无障碍文本、子路径、文字字段函数、模型通道允许清单、标的身份等漏洞；补 S0b 的门槛，并定下未知块的处理机制。
@@ -392,14 +392,14 @@ S4 的内容：
 - AiphaBee 定制版的目录与扩展点实现。
 - AstroZi 应用的接入细节。
 - A2UI MCP 目录的 `McpApp` 组件：它是 iframe 里的 HTML，NSH 不渲染。MCP Apps 内容由 [ADR-0070](./ADR-0070-web-page-artifacts-mcp-apps.md) 的网页 Artifact 在默认浏览器中承接。
-- gen-ui 的 Rust 宿主 SDK：A2UI 仓库没有 Rust 实现。
+- gen-ui 的 Rust 核心与原生渲染器：已由 [ADR-0089](./ADR-0089-gen-ui-rust-core-and-native-renderer.md) 纳入并修订（原 2026-12-09 基线排除不再适用）。
 - 不用 A2UI、直接抽出现有渲染层的方案：它是 D8 证伪后的退路，不是并行路线。
 
 ## 6. Owner 问题
 
 裁定（2026-12-09；O1 于 2026-12-10 改定）：
 - **O1**：采用 (b)（S0b 未通过，见 D8 与[研究记录](../researches/2026-12-10-2968-s0b-model-surface.md)）。
-- **O2**：Host 准入采用 (c)，渲染层核心采用 (i)；(i) 若在 S1a 的体积与性能测量中不达标，改 (ii)。
+- **O2**：Host 准入采用 (c)，渲染层核心采用 (i)；(i) 若在 S1a 的体积与性能测量中不达标，改 (ii)（已由 [ADR-0089](./ADR-0089-gen-ui-rust-core-and-native-renderer.md) 修订为 Rust `gen-ui-core` + 原生 `gen-ui-nsh` + WASM `@aimpact-inc/gen-ui-host`）。
 - **O3**：采用 (b)，ADR-052 §4 后半条按本条修订，S1 拆成 S1a 与 S1b。
 - **O4**：S4 等 AiphaBee 同一 train，train 内含 `subject` 数据工具改动与云端已存研报的处置。
 
