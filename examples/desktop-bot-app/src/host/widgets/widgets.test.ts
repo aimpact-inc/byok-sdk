@@ -756,6 +756,17 @@ function openSnapshotService(index = observations([priceUse, priceResult])) {
 describe('render_widget with task observations', () => {
   afterEach(() => { vi.useRealTimers(); });
 
+  it('admits an exact bound-series period count alongside a hyphenated ID and refuses mismatches (#3148)', async () => {
+    const { render } = openSnapshotService();
+    // w05 (`price`) binds 180 daily bars.
+    expect(await render({ ...price.args, props: { title: 'HBLH daily close, last 180 sessions (CTR-1001)' } }))
+      .toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
+    for (const title of ['HBLH daily close, last 60 sessions', 'HBLH close 180']) {
+      expect(await render({ ...price.args, props: { title } }))
+        .toMatchObject({ ok: false, failure: { error: 'WIDGET_INVALID', reason: 'unsupported_number' } });
+    }
+  });
+
   it('keeps identical observations distinct and skips an unfinished repeat in the retry choices (#3147)', async () => {
     const entries = [priceUse, priceResult, toolUse(priceRef, 'pending'), toolUse(priceRef, 'repeat'),
       { ...priceResult, toolCallId: 'repeat' }];

@@ -12,6 +12,7 @@ import { REPORT_LIMITS } from '@byok-sdk/protocol/report-layout';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import type { ReportGenUiConfig } from '../reports/extensions.ts';
 import { DESKTOP_CATALOGS, FINANCE_CATALOG_ID, STANDARD_CATALOG_ID } from './catalogs.ts';
+import { seriesPeriodExemption } from './series-period-exemption.ts';
 import { RENDERER_CATALOG_IDS } from './wire.ts';
 
 /**
@@ -167,9 +168,13 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
 
   const numberCheck = createReportNumberCheckHook({
     comparator,
-    exemptionForScope: scope => subjectCodeExemption(
-      scope.sourceBlocks.flatMap(block => subjectCodes(block.catalogId, block.componentType, block.snapshotRoot)),
-    ),
+    exemptionForScope: scope => {
+      const isSubjectCode = subjectCodeExemption(
+        scope.sourceBlocks.flatMap(block => subjectCodes(block.catalogId, block.componentType, block.snapshotRoot)),
+      );
+      const isSeriesPeriod = seriesPeriodExemption(scope);
+      return isSeriesPeriod === undefined ? isSubjectCode : input => isSubjectCode(input) || isSeriesPeriod(input);
+    },
   });
 
   const policies: Readonly<Record<Presentation, PresentationPolicy>> = config?.requireReadyBlock === undefined || config.requireReadyBlock === true

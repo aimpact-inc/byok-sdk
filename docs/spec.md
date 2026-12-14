@@ -6764,9 +6764,15 @@ renderer draws the A2UI surfaces gen-ui projects for its catalogs.
   request order. Retry `render_widget` with the chosen `snapshotRef.snapshotId`.
   The Host checks the original reference and result again and discards the ID
   before storage. A missing or invalid selection never chooses the latest result.
-  The desktop tool description steers titles away from unsupported period counts
-  ([#3148](https://github.com/aimpact-inc/byok-sdk/issues/3148)). The gen-ui number
-  check applies unchanged.
+  For Host-bound finance time-series components (`price_chart`, `price_trend`,
+  `relative_trend`, `financial_trend`, `statement_chart`), `own_binding` title
+  checks admit an unsigned bare integer period count only when it equals the
+  bound snapshot's series length, carries no currency prefix, and uses a period
+  unit matching the snapshot's verified date cadence (and `periodType` for
+  `statement_chart`), failing closed when cadence is ambiguous
+  ([#3148](https://github.com/aimpact-inc/byok-sdk/issues/3148)). Cited report
+  narratives and callouts remain unchanged; the `render_widget` tool description
+  continues steering titles away from unverified or approximate period counts.
 - **Store.** `store.sqlite` is schema 18: each `widgets` and `reports` row
   holds a gen-ui item record (`HostItemRecord`), and a report row also holds
   its spec. A schema-17 store migrates once at open; every earlier schema is

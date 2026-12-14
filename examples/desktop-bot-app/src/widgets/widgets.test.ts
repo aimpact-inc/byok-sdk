@@ -344,6 +344,7 @@ describe('snapshots', () => {
     const titled = (title: string) => ({ ...compare.args, props: { ...compare.args.props, title } });
     // w01 shows revenue 48,210 against 44,875 (HKD million).
     expect(summary(render(titled('Revenue 99,999'), compare.payload))).toEqual(['WIDGET_INVALID', '/props unsupported_number']);
+    expect(summary(render(titled('Revenue — Last 60 Sessions'), compare.payload))).toEqual(['WIDGET_INVALID', '/props unsupported_number']);
     expect(render(titled('Revenue 48,210'), compare.payload).ok).toBe(true);
   });
 
