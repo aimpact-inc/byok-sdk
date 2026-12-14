@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { InMemorySecretStore } from '@byok-sdk/keys';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MICROSOFT_LINK_ORIGINS, MICROSOFT_SERVICE_SCOPES, type MicrosoftService } from '../../bridge/domains/microsoft.ts';
 import type { OneDriveSaveTarget } from '../../bridge/domains/onedrive.ts';
 import type { OAuthLoginEvent, OAuthLoginMode } from '../../bridge/domains/oauth.ts';
@@ -58,7 +58,7 @@ async function fixture() {
   const calls: Call[] = [];
   const events: OAuthLoginEvent[] = [];
   const intervals: number[] = [];
-  const rendered: string[] = [];
+  const renderPdf = vi.fn(async (_html: string) => Buffer.from('%PDF-1.4'));
   const refreshErrors = { denied: false };
   const missing = new Set<string>();
   const folderMeta = { name: FOLDER };
@@ -169,7 +169,7 @@ async function fixture() {
   cleanup.push(async () => { await microsoft.cancel(); });
   const onedrive = new OneDriveArtifacts({
     microsoft, store, externalOrigins: MICROSOFT_LINK_ORIGINS, origin: server.url, shutdownSignal, now: () => now,
-    renderPdf: async html => { rendered.push(html); return Buffer.from('%PDF-1.4'); },
+    renderPdf,
   });
   const m = (await createMicrosoftDomain({ microsoft })).handlers;
   const d = (await createOneDriveDomain({ onedrive })).handlers;
@@ -183,7 +183,7 @@ async function fixture() {
   const save = (target: OneDriveSaveTarget) =>
     d['onedrive.save']({ botId: BOT, target });
   return {
-    m, d, save, outlook: new Outlook(microsoft, server.url), store, signIn, calls, secrets, events, intervals, rendered,
+    m, d, save, outlook: new Outlook(microsoft, server.url), store, signIn, calls, secrets, events, intervals, renderPdf,
     missing, folderMeta, refreshErrors, profile, advance: () => { now += 30_001; },
   };
 }
@@ -299,13 +299,27 @@ describe('Microsoft 365 Host', () => {
     });
   });
 
+  it('reports a local PDF renderer failure before any OneDrive write and still saves pages', async () => {
+    const f = await fixture();
+    await f.signIn();
+    const before = f.calls.length;
+    f.renderPdf.mockImplementationOnce(() => { throw new Error('Cannot start /private/browser --token=private'); });
+    await expect(f.save(PDF)).rejects.toMatchObject({
+      code: 'onedrive_failed', message: 'The desktop PDF renderer is unavailable. Try saving again or use Print to save a PDF in your browser.',
+    });
+    expect(f.calls).toHaveLength(before);
+    expect(f.d['onedrive.saved']({ botId: BOT })).toEqual([]);
+    expect(await f.save(PAGE)).toMatchObject({ kind: 'page_html' });
+    expect(f.renderPdf).toHaveBeenCalledTimes(1);
+  });
+
   it('renders a report PDF and saves the page HTML as supplied', async () => {
     const f = await fixture();
     await f.signIn();
     await f.save(PDF);
     expect(f.calls.at(-1)?.url.pathname).toMatch(/Report\.pdf:\/content$/);
     expect(f.calls.at(-1)?.body.toString()).toBe('%PDF-1.4');
-    expect(f.rendered).toEqual([PDF.html]);
+    expect(f.renderPdf.mock.calls).toEqual([[PDF.html]]);
     await f.save(PAGE);
     expect(f.calls.at(-1)?.url.pathname).toMatch(/Summary\.html:\/content$/);
     expect(f.calls.at(-1)?.body.toString()).toBe(PAGE.html);

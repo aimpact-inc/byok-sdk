@@ -10,6 +10,18 @@ import { listenEphemeralLoopback } from '../loopback-port.ts';
 
 const execute = promisify(execFile);
 
+export type DrivePdfRenderer = (html: string) => Promise<Uint8Array<ArrayBuffer>>;
+
+/** Browser setup and process failures may include local paths, command arguments or stderr. */
+export async function renderReportPdf(render: DrivePdfRenderer, html: string): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    return await render(html);
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw new Error('PDF rendering was cancelled.');
+    throw new Error('The desktop PDF renderer is unavailable. Try saving again or use Print to save a PDF in your browser.');
+  }
+}
+
 export async function renderDrivePdf(tools: EffectsTools, html: string): Promise<Uint8Array<ArrayBuffer>> {
   const { agentBrowser, chrome } = await tools.ensure('browser');
   const dir = await mkdtemp(path.join(tmpdir(), 'byok-drive-'));

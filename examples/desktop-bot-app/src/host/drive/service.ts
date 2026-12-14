@@ -6,6 +6,7 @@ import { googleFailure } from '../google/oauth.ts';
 import type { GoogleConnection } from '../google/service.ts';
 import { OAuthConsentRequired, type OAuthAccess } from '../oauth/connection.ts';
 import type { HostStore } from '../store/store.ts';
+import { renderReportPdf, type DrivePdfRenderer } from './pdf.ts';
 
 const ROOT = '';
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -21,7 +22,7 @@ interface DriveOptions {
   readonly store: HostStore;
   readonly productName: string;
   readonly externalOrigins: readonly string[];
-  readonly renderPdf: (html: string) => Promise<Uint8Array<ArrayBuffer>>;
+  readonly renderPdf: DrivePdfRenderer;
   /** The fake Drive server runs on loopback in tests. */
   readonly origin?: string;
   readonly now?: () => number;
@@ -57,7 +58,7 @@ export class DriveArtifacts {
       return await google.use('drive', async access => {
         const bot = store.bots().find(bot => bot.id === botId);
         if (!bot) throw new BridgeError('invalid_params', `Unknown Bot ${botId}`);
-        const bytes = target.kind === 'report_pdf' ? await renderPdf(target.html) : new TextEncoder().encode(target.csv);
+        const bytes = target.kind === 'report_pdf' ? await renderReportPdf(renderPdf, target.html) : new TextEncoder().encode(target.csv);
         const mime = target.kind === 'report_pdf' ? 'application/pdf' : 'text/csv';
         const rootName = `${productName} ${access.locale === 'en' ? 'Artifacts' : '作品'}`;
         const root = await this.#folder(access, ROOT, rootName, 'root');
