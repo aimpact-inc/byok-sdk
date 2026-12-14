@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { InMemorySecretStore } from '@byok-sdk/keys';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DRIVE_LINK_ORIGINS } from '../../bridge/domains/drive.ts';
 import { GOOGLE_SERVICE_SCOPES, type GoogleLoginEvent, type GoogleService } from '../../bridge/domains/google.ts';
 import { createGoogleDomain } from '../google/domain.ts';
@@ -42,7 +42,7 @@ async function fixture(options: FakeOptions = {}) {
   let trashed = false;
   const calls: Call[] = [];
   const wait: number[] = [];
-  const rendered: string[] = [];
+  const renderPdf = vi.fn(async (_html: string) => new TextEncoder().encode('%PDF-1.4'));
   const auth: GoogleLoginEvent[] = [];
   const terminal = receipt<GoogleLoginEvent>();
   const browser = receipt<string>();
@@ -131,7 +131,7 @@ async function fixture(options: FakeOptions = {}) {
   close.push(async () => { await google.cancel(); });
   const drive = new DriveArtifacts({
     google, store, productName: 'Example', externalOrigins: DRIVE_LINK_ORIGINS, origin: server.url, now: () => now,
-    renderPdf: async html => { rendered.push(html); return new TextEncoder().encode('%PDF-1.4'); },
+    renderPdf,
   });
   const g = (await createGoogleDomain({ google })).handlers;
   const d = (await createDriveDomain({ drive })).handlers;
@@ -145,7 +145,7 @@ async function fixture(options: FakeOptions = {}) {
     const text = await callback.text();
     return { authorization, status: callback.status, text, terminal: await terminal.promise };
   };
-  return { g, d, secrets, store, calls, auth, wait, rendered, terminal, browser, browserSignIn, advance: () => { now += 30_001; } };
+  return { g, d, secrets, store, calls, auth, wait, renderPdf, terminal, browser, browserSignIn, advance: () => { now += 30_001; } };
 }
 
 describe('Google Drive Host', () => {
@@ -250,6 +250,30 @@ describe('Google Drive Host', () => {
     expect(f.d['drive.saved']({ botId: 'bot' })).toEqual([next]);
   });
 
+  it('reports a local PDF renderer failure before any Drive write and still saves tables', async () => {
+    const f = await fixture();
+    await f.browserSignIn();
+    const before = f.calls.length;
+    f.renderPdf.mockRejectedValueOnce(new Error('spawn /private/chrome --token=private ENOENT'));
+    await expect(f.d['drive.save']({ botId: 'bot', target: PDF })).rejects.toMatchObject({
+      code: 'drive_failed', message: 'The desktop PDF renderer is unavailable. Try saving again or use Print to save a PDF in your browser.',
+    });
+    expect(f.calls).toHaveLength(before);
+    expect(f.d['drive.saved']({ botId: 'bot' })).toEqual([]);
+    expect(await f.d['drive.save']({ botId: 'bot', target: TABLE })).toMatchObject({ kind: 'report_table' });
+    expect(f.renderPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes cancelled PDF rendering from an unavailable renderer', async () => {
+    const f = await fixture();
+    await f.browserSignIn();
+    f.renderPdf.mockRejectedValueOnce(new DOMException('Cancelled /private/process', 'AbortError'));
+    await expect(f.d['drive.save']({ botId: 'bot', target: PDF })).rejects.toMatchObject({
+      code: 'drive_failed', message: 'PDF rendering was cancelled.',
+    });
+    expect(f.d['drive.saved']({ botId: 'bot' })).toEqual([]);
+  });
+
   it('replaces a missing Drive file mapping and recreates a trashed folder', async () => {
     const f = await fixture({ missingFile: true, trashRoot: true });
     await f.browserSignIn();
@@ -257,7 +281,7 @@ describe('Google Drive Host', () => {
     const next = await f.d['drive.save']({ botId: 'bot', target: PDF });
     expect(next.url).not.toBe(first.url);
     expect(f.calls.at(-1)?.body).toBe('%PDF-1.4');
-    expect(f.rendered).toEqual([PDF.html, PDF.html]);
+    expect(f.renderPdf.mock.calls).toEqual([[PDF.html], [PDF.html]]);
     expect(f.calls.filter(call => call.method === 'POST' && call.path === '/drive/v3/files').at(-1)?.body)
       .toContain('"parents":["folder-3"]');
     expect(f.d['drive.view'](undefined)).toMatchObject({ folderUrl: 'https://drive.google.com/drive/folders/folder-3', saved: 1 });

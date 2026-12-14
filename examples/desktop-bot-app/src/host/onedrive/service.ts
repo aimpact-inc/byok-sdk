@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { OneDrivePending, OneDriveSaved, OneDriveSaveTarget, OneDriveView } from '../../bridge/domains/onedrive.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
+import { renderReportPdf, type DrivePdfRenderer } from '../drive/pdf.ts';
 import { parseHostExternalUrl } from '../external-url.ts';
 import { GRAPH_ORIGIN, graphReply, graphUrl } from '../microsoft/graph.ts';
 import type { MicrosoftConnection } from '../microsoft/service.ts';
@@ -23,7 +24,7 @@ interface OneDriveOptions {
   readonly microsoft: MicrosoftConnection;
   readonly store: HostStore;
   readonly externalOrigins: readonly string[];
-  readonly renderPdf: (html: string) => Promise<Uint8Array<ArrayBuffer>>;
+  readonly renderPdf: DrivePdfRenderer;
   readonly shutdownSignal: AbortSignal;
   /** The fake Graph server runs on loopback in tests. */
   readonly origin?: string;
@@ -61,7 +62,7 @@ export class OneDriveArtifacts {
       return await microsoft.use('onedrive', async access => {
         const bot = store.bots().find(bot => bot.id === botId);
         if (!bot) throw new BridgeError('invalid_params', `Unknown Bot ${botId}`);
-        const [extension, mime, bytes] = target.kind === 'report_pdf' ? ['pdf', 'application/pdf', await renderPdf(target.html)]
+        const [extension, mime, bytes] = target.kind === 'report_pdf' ? ['pdf', 'application/pdf', await renderReportPdf(renderPdf, target.html)]
           : target.kind === 'report_table' ? ['csv', 'text/csv; charset=utf-8', utf8.encode(target.csv)]
             : ['html', 'text/html; charset=utf-8', utf8.encode(target.html)];
         const previous = store.artifactFile('onedrive', botId, target.key, target.kind);
