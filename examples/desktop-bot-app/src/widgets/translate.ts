@@ -1,15 +1,18 @@
-import { catalogComponentOf, FINANCE_CATALOG_ID } from '@aimpact-inc/fin-ui-spec/adapters';
-import type { ActionSpec, BaseModelArgs, Block, FinanceModelArgs, ModelArgs, SnapshotRef, Variant } from './spec.ts';
+import { DATA_CATALOG_ID, DATA_TABLE_COMPONENT, validateDataTableSnapshot } from './data-table.ts';
+import {
+  DATA_TABLE_WIDGET_COMPONENT,
+  type ActionSpec, type BaseModelArgs, type Block, type ModelArgs, type SnapshotModelArgs, type SnapshotRef, type Variant,
+  type WidgetDomainAssembly,
+} from './spec.ts';
 
 /**
- * The one translation of a validated `render_widget` call into a gen-ui card submission (ADR-068 D2, #2975 O1 (b)).
- * Every component it writes is a gen-ui standard or fin-ui catalog component, so admission sees only catalog shapes.
- * A model-written typed value (a table cell, a tile delta, a row total) becomes deterministic text: verified figures
- * belong to fin-ui's snapshot components. `asOf` and `code` stay visible as a caption.
+ * The one translation of a validated `render_widget` call into a gen-ui card submission (ADR-068 D2, #2975 O1 (b),
+ * #3216). Zero `fin-ui` / `@aimpact-inc/fin-ui-spec` imports: handles base standard widgets, the built-in Host-bound
+ * `data_table` widget (`aimpact-inc/byok/data/v1#DataTable`), and optional domain assemblies passed via `assemblies`.
  */
 
 /**
- * A finance widget's bound component and its binding are named for the widget revision that bound them (`f2`, `d2`):
+ * A snapshot-bound widget's component and binding are named for the widget revision that bound them (`f2`, `d2`):
  * gen-ui freezes a Host-bound component's id and binding name (ADR-068 D3.7), so `replaces` binds a new snapshot under
  * a new pair and the `root` wrapper stays.
  */
@@ -37,10 +40,6 @@ export interface WidgetSubmission {
 type Tone = 'neutral' | 'positive' | 'warning' | 'negative';
 const TONE: Readonly<Record<Variant, Tone>> = { default: 'neutral', muted: 'neutral', positive: 'positive', negative: 'negative', warning: 'warning' };
 
-/**
- * Builds components with ids that are unique within one submission: `root`, then `c1`, `c2`, ... Each component is
- * recorded against `at`, the argument the translation is drawing.
- */
 class Tree {
   readonly components: Record<string, unknown>[] = [];
   readonly pointers: Record<string, string> = {};
@@ -88,7 +87,6 @@ function eventOf(action: ActionSpec, context?: Record<string, unknown>) {
   return { event: { name: action.actionId, ...(context === undefined ? {} : { context }) } };
 }
 
-/** One base block into the tree; returns its id. `at` is the pointer of the block's props. */
 function addBlock(tree: Tree, block: Block, at: string, id?: string): string {
   return tree.within(at, () => drawBlock(tree, block, at, id));
 }
@@ -139,7 +137,6 @@ function drawBlock(tree: Tree, block: Block, at: string, id?: string): string {
       return tree.add({ component: 'Column', children: [badge, detail] }, id);
     }
     case 'progress': {
-      // The live schema requires `value`; only a schema-17 row that the store migration translates lacks it.
       const bar = block.props.value === undefined
         ? tree.add({ component: 'Status', state: 'partial', label: block.props.label })
         : tree.add({ component: 'Progress', label: block.props.label, fraction: block.props.value / 100 });
@@ -179,7 +176,6 @@ function frame(tree: Tree, props: { title?: string | undefined; code?: string | 
 function translateBase(args: BaseModelArgs): WidgetSubmission {
   const tree = new Tree();
   const uiInitial: Record<string, unknown> = {};
-  // Model-chosen ids such as `__proto__` become keys: collect them, then let fromEntries create own properties.
   const actions = new Map<string, WidgetActionFacts>();
   const intake = (action: ActionSpec, required: readonly string[] = []) => {
     actions.set(action.actionId, {
@@ -193,7 +189,6 @@ function translateBase(args: BaseModelArgs): WidgetSubmission {
   switch (args.component) {
     case 'choice': {
       const { prompt, mode, options, submit } = args.props;
-      // The submitted values keep the shape of today's `thread.act`: `{ choice }` for one pick, `{ choices }` for several.
       const key = mode === 'single' ? 'choice' : 'choices';
       uiInitial[key] = mode === 'single' ? '' : [];
       const picker = tree.add({
@@ -222,8 +217,6 @@ function translateBase(args: BaseModelArgs): WidgetSubmission {
     }
     case 'confirm_action': {
       const { description, action } = args.props;
-      // A confirm_action always asks before it sends (ADR-053 D4). Without its own confirmation it gets an empty one,
-      // which the app fills with its own words; only the model's `destructive` makes the submit red.
       intake({ ...action, confirm: action.confirm ?? { title: '', body: '', confirmLabel: '' } });
       body = tree.add({
         component: 'Confirm', message: description, confirmLabel: action.label,
@@ -249,24 +242,69 @@ function translateBase(args: BaseModelArgs): WidgetSubmission {
   return { components: tree.components, uiInitial, actions: Object.fromEntries(actions), pointers: tree.pointers };
 }
 
-function translateFinance(args: FinanceModelArgs, rev: number): WidgetSubmission {
+function translateSnapshotBound(
+  args: SnapshotModelArgs,
+  rev: number,
+  assemblies: readonly WidgetDomainAssembly[],
+  snapshot?: unknown,
+): WidgetSubmission {
   const bound = `f${rev}`;
-  return {
-    components: [
-      { id: 'root', component: 'Column', children: [bound] },
-      {
-        id: bound, component: catalogComponentOf(args.component), '@catalogId': FINANCE_CATALOG_ID,
-        snapshot: { '@path': `/bindings/${widgetBinding(rev)}` }, ...args.props,
-      },
-    ],
-    bindings: { [widgetBinding(rev)]: { snapshotRef: args.snapshotRef } },
-    uiInitial: {},
-    actions: {},
-    pointers: { root: '/props', [bound]: '/props' },
-  };
+  if (args.component === DATA_TABLE_WIDGET_COMPONENT) {
+    const props = args.props as { readonly title?: string; readonly columns?: readonly string[]; readonly layout?: 'compact' | 'full' };
+    let columns = props.columns;
+    if (columns === undefined) {
+      const validated = validateDataTableSnapshot(snapshot);
+      columns = validated.ok ? validated.value.columns.map(column => column.key).slice(0, 16) : [];
+    }
+    return {
+      components: [
+        { id: 'root', component: 'Column', children: [bound] },
+        {
+          id: bound,
+          component: DATA_TABLE_COMPONENT,
+          '@catalogId': DATA_CATALOG_ID,
+          snapshot: { '@path': `/bindings/${widgetBinding(rev)}` },
+          columns: [...columns],
+          ...(props.title === undefined ? {} : { title: props.title }),
+          ...(props.layout === undefined ? {} : { layout: props.layout }),
+        },
+      ],
+      bindings: { [widgetBinding(rev)]: { snapshotRef: args.snapshotRef } },
+      uiInitial: {},
+      actions: {},
+      pointers: { root: '/props', [bound]: '/props' },
+    };
+  }
+  for (const assembly of assemblies) {
+    const spec = assembly.components.find(component => component.name === args.component);
+    if (spec !== undefined) {
+      return {
+        components: [
+          { id: 'root', component: 'Column', children: [bound] },
+          {
+            id: bound,
+            component: spec.catalogComponent,
+            '@catalogId': spec.catalogId,
+            snapshot: { '@path': `/bindings/${widgetBinding(rev)}` },
+            ...args.props,
+          },
+        ],
+        bindings: { [widgetBinding(rev)]: { snapshotRef: args.snapshotRef } },
+        uiInitial: {},
+        actions: {},
+        pointers: { root: '/props', [bound]: '/props' },
+      };
+    }
+  }
+  throw new Error(`No widget translator is registered for snapshot-bound component ${JSON.stringify(args.component)}`);
 }
 
 /** `rev` is the widget revision this call writes: 1 for a new widget, one more for each `replaces`. */
-export function translateWidget(args: ModelArgs, rev: number): WidgetSubmission {
-  return 'snapshotRef' in args ? translateFinance(args, rev) : translateBase(args);
+export function translateWidget(
+  args: ModelArgs,
+  rev: number,
+  assemblies: readonly WidgetDomainAssembly[] = [],
+  snapshot?: unknown,
+): WidgetSubmission {
+  return 'snapshotRef' in args ? translateSnapshotBound(args, rev, assemblies, snapshot) : translateBase(args);
 }

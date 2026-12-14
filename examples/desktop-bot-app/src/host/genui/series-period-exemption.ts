@@ -1,4 +1,3 @@
-import { FINANCE_CATALOG_ID } from '@aimpact-inc/fin-ui-spec/adapters';
 import type { NumberCheckScope, NumberExemptionPredicate } from '@aimpact-inc/gen-ui-host';
 
 /**
@@ -173,25 +172,29 @@ function boundSeriesOf(componentType: string, snapshotRoot: unknown): BoundSerie
 }
 
 /**
- * Per-scope exemption hook for `createReportNumberCheckHook`: exempts a verified period count in a bound finance
- * time-series component's own title while leaving cited narratives, non-series components, and non-finance catalogs
- * untouched.
+ * Creates a per-scope exemption hook for `createReportNumberCheckHook` bound to `catalogId`: exempts a verified
+ * period count in a bound finance time-series component's own title while leaving cited narratives, non-series
+ * components, and other catalogs untouched.
  */
-export function seriesPeriodExemption(scope: NumberCheckScope): NumberExemptionPredicate | undefined {
-  if (scope.scope !== 'own_binding' || scope.sourceBlocks.length !== 1) return undefined;
-  const block = scope.sourceBlocks[0]!;
-  if (block.catalogId !== FINANCE_CATALOG_ID) return undefined;
-  const series = boundSeriesOf(block.componentType, block.snapshotRoot);
-  if (series === undefined) return undefined;
-  const periodAfter = CADENCE_PERIOD_AFTER[series.cadence];
-  const expectedDigits = String(series.length);
-  return input => (
-    input.integer
-    && !input.signed
-    && input.unit === 'none'
-    && input.value === series.length
-    && input.digits === expectedDigits
-    && !CURRENCY_BEFORE.test(input.before)
-    && periodAfter.test(input.after)
-  );
+export function createSeriesPeriodExemption(
+  catalogId: string,
+): (scope: NumberCheckScope) => NumberExemptionPredicate | undefined {
+  return (scope) => {
+    if (scope.scope !== 'own_binding' || scope.sourceBlocks.length !== 1) return undefined;
+    const block = scope.sourceBlocks[0]!;
+    if (block.catalogId !== catalogId) return undefined;
+    const series = boundSeriesOf(block.componentType, block.snapshotRoot);
+    if (series === undefined) return undefined;
+    const periodAfter = CADENCE_PERIOD_AFTER[series.cadence];
+    const expectedDigits = String(series.length);
+    return input => (
+      input.integer
+      && !input.signed
+      && input.unit === 'none'
+      && input.value === series.length
+      && input.digits === expectedDigits
+      && !CURRENCY_BEFORE.test(input.before)
+      && periodAfter.test(input.after)
+    );
+  };
 }

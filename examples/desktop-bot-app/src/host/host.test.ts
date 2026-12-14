@@ -2836,10 +2836,10 @@ describe('ADR-065 Host bridge', () => {
       outlet: hostStoreOutlet(store),
       registry: {
         kindClass: kind => (kind === 'crm_renewals' ? 'host_bound' : undefined),
-        sourceOf: block => (typeof (block.binding as { batch?: unknown })?.batch === 'string' ? (block.binding as { batch: string }).batch : undefined),
-        resolve: block => {
-          const batch = (block.binding as { batch?: unknown })?.batch;
-          if (typeof batch !== 'string') return { ok: false, rule: 'block_ref_binding' };
+        sourceOf: source => (typeof (source.binding as { batch?: unknown })?.batch === 'string' ? (source.binding as { batch: string }).batch : undefined),
+        resolve: source => {
+          const batch = (source.binding as { batch?: unknown })?.batch;
+          if (typeof batch !== 'string') return { ok: false, rule: 'source_ref_binding' };
           return {
             ok: true,
             value: {
@@ -2894,15 +2894,16 @@ describe('ADR-065 Host bridge', () => {
           rendererSupported: true,
           adapters: {
             RenewalTable: {
-              validateSnapshot: raw => ({ ok: true, value: raw }),
+              validateSnapshot: () => ({ ok: true }),
               deriveStatus: () => 'ready',
               extractEvidence: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).map(row => ({ value: row.arrUsd, unit: 'plain' as const })),
+              boundIdentifiers: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).map(row => row.contractId),
               subjectCodes: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).map(row => row.contractId),
             },
           },
         }],
       },
-      renderBlockMarkdown: ctx => `### ${ctx.title ?? ctx.blockId}\n\n| Contract | ARR |\n| --- | --- |\n| CTR-1001 | 88000 |`,
+      renderBlockMarkdown: ctx => `### ${ctx.title ?? ctx.sourceId}\n\n| Contract | ARR |\n| --- | --- |\n| CTR-1001 | 88000 |`,
     });
 
     const confirmableExtensions: readonly ConfirmableExtension[] = [{
@@ -2998,15 +2999,15 @@ describe('ADR-065 Host bridge', () => {
         body: JSON.stringify({
           assertion: issued.assertion,
           arguments: {
-            schemaVersion: 'dynamic_report.v1',
+            schemaVersion: 'dynamic_report.v2',
             root: 'root',
             elements: [
               { id: 'root', type: 'report_root', props: { title: 'CRM Renewals W50', layout: 'report' }, children: ['sec'] },
               { id: 'sec', type: 'section', props: { heading: 'Action Items' }, children: ['tbl', 'note'] },
-              { id: 'tbl', type: 'data_block', props: { blockId: 'b_crm', emphasis: 'primary' } },
-              { id: 'note', type: 'narrative', props: { markdown: 'Contract CTR-1001 ($88,000) needs renewal.', citations: ['b_crm'] } },
+              { id: 'tbl', type: 'data_block', props: { sourceId: 's_crm', emphasis: 'primary' } },
+              { id: 'note', type: 'narrative', props: { markdown: 'Contract CTR-1001 ($88,000) needs renewal.', citations: ['s_crm'] } },
             ],
-            blocks: [{ blockId: 'b_crm', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
+            sources: [{ sourceId: 's_crm', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
           },
         }),
       });

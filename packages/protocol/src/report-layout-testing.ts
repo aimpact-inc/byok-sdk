@@ -1,9 +1,8 @@
 /**
- * Golden fixtures for `dynamic_report.v1` (L1), published as
+ * Golden fixtures for `dynamic_report.v2` (L1), published as
  * `@byok-sdk/protocol/report-layout/testing`. Every host that implements L1
- * runs these unchanged: one valid report, one invalid sample per structural
- * spec rule, and the patch edits. Number, text and retry cases belong to
- * gen-ui's shared fixtures (ADR-068).
+ * runs these unchanged: valid data-block, tabular, and pure-narrative reports,
+ * one invalid sample per structural spec rule, and element-ID patch edits.
  *
  * TEST USE ONLY. Import this entry from test code, never from runtime code.
  * It is a separate entry point that no runtime entry imports, so it never
@@ -12,28 +11,62 @@
  */
 import type { ReportLayoutError, ReportLayoutSpec, ReportPatchError, ReportPatchOp } from "./report-layout.js";
 
-/** Two blocks under one grid, with a narrative citing both. */
+/** Two data blocks under one grid, with a narrative citing both. */
 export const VALID_SPEC: ReportLayoutSpec = {
-  schemaVersion: "dynamic_report.v1",
+  schemaVersion: "dynamic_report.v2",
   root: "root",
   elements: [
     { id: "root", type: "report_root", props: { title: "腾讯控股 FY25 盈利概览", layout: "report" }, children: ["profit"] },
     { id: "profit", type: "section", props: { heading: "盈利", description: "FY25 年报" }, children: ["blocks", "reading"] },
     { id: "blocks", type: "grid", props: { columns: 2 }, children: ["revenue", "margin"] },
-    { id: "revenue", type: "data_block", props: { blockId: "b_revenue", emphasis: "primary" } },
-    { id: "margin", type: "data_block", props: { blockId: "b_margin", emphasis: "compact" } },
+    { id: "revenue", type: "data_block", props: { sourceId: "s_revenue", emphasis: "primary" } },
+    { id: "margin", type: "data_block", props: { sourceId: "s_margin", emphasis: "compact" } },
     {
       id: "reading",
       type: "narrative",
       props: {
         markdown: "腾讯控股（00700）2025年营业额按年增长 12.3%，毛利率 45.7%，营业额约 6,603亿。",
-        citations: ["b_revenue", "b_margin"],
+        citations: ["s_revenue", "s_margin"],
       },
     },
   ],
-  blocks: [
-    { blockId: "b_revenue", kind: "statement_chart", binding: { opaque: "host binding for revenue" } },
-    { blockId: "b_margin", kind: "metric_compare", binding: { opaque: "host binding for margin" } },
+  sources: [
+    { sourceId: "s_revenue", kind: "statement_chart", binding: { opaque: "host binding for revenue" } },
+    { sourceId: "s_margin", kind: "metric_compare", binding: { opaque: "host binding for margin" } },
+  ],
+};
+
+/** Pure narrative report with zero sources and zero citations. */
+export const PURE_NARRATIVE_SPEC: ReportLayoutSpec = {
+  schemaVersion: "dynamic_report.v2",
+  root: "root",
+  elements: [
+    { id: "root", type: "report_root", props: { title: "续约说明", layout: "report" }, children: ["note"] },
+    { id: "note", type: "narrative", props: { markdown: "请核对到期合同" } },
+  ],
+  sources: [],
+};
+
+/** Non-finance tabular report with Host-bound table columns and a cited narrative. */
+export const TABLE_SPEC: ReportLayoutSpec = {
+  schemaVersion: "dynamic_report.v2",
+  root: "root",
+  elements: [
+    { id: "root", type: "report_root", props: { title: "周度续约清单", layout: "report" }, children: ["summary"] },
+    { id: "summary", type: "section", props: { heading: "即将到期合同" }, children: ["renewals_table", "reading"] },
+    {
+      id: "renewals_table",
+      type: "table",
+      props: { sourceId: "s_renewals", columns: ["contract_id", "customer", "days_left", "arr_usd"], title: "到期合同", emphasis: "primary" },
+    },
+    {
+      id: "reading",
+      type: "narrative",
+      props: { markdown: "合同 CTR-1001 距离到期还有 5 天。", citations: ["s_renewals"] },
+    },
+  ],
+  sources: [
+    { sourceId: "s_renewals", kind: "data_table", binding: { opaque: "host binding for renewals" } },
   ],
 };
 
@@ -77,6 +110,20 @@ export const INVALID_CASES: readonly InvalidCase[] = [
   { name: "schema: unknown prop", build: withElements((e) => (e[1].props.color = "red")), expected: { code: "REPORT_SPEC_INVALID", rule: "schema", issues: [{ pointer: "/elements/1/props/color", problem: "unknown" }] } },
   { name: "schema: leaf with children", build: withElements((e) => (e[3].children = ["margin"])), expected: { code: "REPORT_SPEC_INVALID", rule: "schema", issues: [{ pointer: "/elements/3/children", problem: "unknown" }] } },
   {
+    name: "schema: dynamic_report.v1 refused",
+    build: (s) => {
+      const n = clone(s) as any;
+      n.schemaVersion = "dynamic_report.v1";
+      return n;
+    },
+    expected: { code: "REPORT_SPEC_INVALID", rule: "schema", issues: [{ pointer: "/schemaVersion", problem: "value", expected: '"dynamic_report.v2"' }] },
+  },
+  {
+    name: "schema: model-filled table rows refused",
+    build: () => withElements((e) => (e[2].props.rows = [{ contract_id: "CTR-1001" }]))(TABLE_SPEC),
+    expected: { code: "REPORT_SPEC_INVALID", rule: "schema", issues: [{ pointer: "/elements/2/props/rows", problem: "unknown" }] },
+  },
+  {
     // A literal key keeps its dots and slashes: the pointer names the key to remove, not a nested field.
     name: "schema: literal key with a dot",
     build: withElements((e) => (e[5]["props.citations/x"] = e[5].props.citations)),
@@ -101,12 +148,11 @@ export const INVALID_CASES: readonly InvalidCase[] = [
         { pointer: "/elements/3/props/emphasis", problem: "missing", expected: '"primary" | "compact"' },
         { pointer: "/elements/3/emphasis", problem: "unknown" },
         { pointer: "/elements/4/props/emphasis", problem: "value", expected: '"primary" | "compact"' },
-        { pointer: "/elements/5/props/citations", problem: "missing", expected: "array" },
         { pointer: "/elements/5/citations", problem: "unknown" },
       ],
     },
   },
-  { name: "spec_bytes", build: withElements((e) => { for (let i = 0; i < 30; i += 1) e.push({ id: `pad_${i}`, type: "narrative", props: { markdown: "填".repeat(2000), citations: ["b_revenue"] } }); }), expected: { code: "REPORT_SPEC_INVALID", field: "", rule: "spec_bytes" } },
+  { name: "spec_bytes", build: withElements((e) => { for (let i = 0; i < 30; i += 1) e.push({ id: `pad_${i}`, type: "narrative", props: { markdown: "填".repeat(2000), citations: ["s_revenue"] } }); }), expected: { code: "REPORT_SPEC_INVALID", field: "", rule: "spec_bytes" } },
   { name: "duplicate_id", build: withElements((e) => (e[4].id = "revenue")), expected: { code: "REPORT_SPEC_INVALID", field: "elements[4].id", rule: "duplicate_id" } },
   { name: "root_not_report_root", build: (s) => ({ ...clone(s), root: "profit" }), expected: { code: "REPORT_SPEC_INVALID", field: "root", rule: "root_not_report_root" } },
   { name: "multiple_report_root", build: withElements((e) => e.push({ id: "root2", type: "report_root", props: { title: "另一个", layout: "report" }, children: ["profit"] })), expected: { code: "REPORT_SPEC_INVALID", field: "elements[6].type", rule: "multiple_report_root" } },
@@ -125,7 +171,7 @@ export const INVALID_CASES: readonly InvalidCase[] = [
     name: "orphan",
     build: withElements((e) => {
       e.push({ id: "lost", type: "section", props: { heading: "孤儿" }, children: ["solo"] });
-      e.push({ id: "solo", type: "data_block", props: { blockId: "b_revenue", emphasis: "compact" } });
+      e.push({ id: "solo", type: "data_block", props: { sourceId: "s_revenue", emphasis: "compact" } });
     }),
     expected: { code: "REPORT_SPEC_INVALID", field: "elements[6]", rule: "orphan" },
   },
@@ -143,8 +189,8 @@ export const INVALID_CASES: readonly InvalidCase[] = [
       e[0].children = ["profit", "switch"];
       e.push({ id: "switch", type: "tabs", props: { defaultTabId: "tab_a" }, children: ["tab_a", "solo"] });
       e.push({ id: "tab_a", type: "tab_panel", props: { label: "甲" }, children: ["solo_a"] });
-      e.push({ id: "solo", type: "data_block", props: { blockId: "b_margin", emphasis: "compact" } });
-      e.push({ id: "solo_a", type: "data_block", props: { blockId: "b_revenue", emphasis: "compact" } });
+      e.push({ id: "solo", type: "data_block", props: { sourceId: "s_margin", emphasis: "compact" } });
+      e.push({ id: "solo_a", type: "data_block", props: { sourceId: "s_revenue", emphasis: "compact" } });
     }),
     expected: { code: "REPORT_SPEC_INVALID", field: "elements[6].children[1]", rule: "tabs_child_not_tab_panel" },
   },
@@ -153,7 +199,7 @@ export const INVALID_CASES: readonly InvalidCase[] = [
     build: withElements((e) => {
       e[0].children = ["profit", "panel"];
       e.push({ id: "panel", type: "tab_panel", props: { label: "甲" }, children: ["solo"] });
-      e.push({ id: "solo", type: "data_block", props: { blockId: "b_revenue", emphasis: "compact" } });
+      e.push({ id: "solo", type: "data_block", props: { sourceId: "s_revenue", emphasis: "compact" } });
     }),
     expected: { code: "REPORT_SPEC_INVALID", field: "elements[6]", rule: "tab_panel_outside_tabs" },
   },
@@ -164,8 +210,8 @@ export const INVALID_CASES: readonly InvalidCase[] = [
       e.push({ id: "switch", type: "tabs", props: { defaultTabId: "tab_c" }, children: ["tab_a", "tab_b"] });
       e.push({ id: "tab_a", type: "tab_panel", props: { label: "甲" }, children: ["solo_a"] });
       e.push({ id: "tab_b", type: "tab_panel", props: { label: "乙" }, children: ["solo_b"] });
-      e.push({ id: "solo_a", type: "data_block", props: { blockId: "b_revenue", emphasis: "compact" } });
-      e.push({ id: "solo_b", type: "data_block", props: { blockId: "b_margin", emphasis: "compact" } });
+      e.push({ id: "solo_a", type: "data_block", props: { sourceId: "s_revenue", emphasis: "compact" } });
+      e.push({ id: "solo_b", type: "data_block", props: { sourceId: "s_margin", emphasis: "compact" } });
     }),
     expected: { code: "REPORT_SPEC_INVALID", field: "elements[6].props.defaultTabId", rule: "default_tab_missing" },
   },
@@ -175,16 +221,17 @@ export const INVALID_CASES: readonly InvalidCase[] = [
       e[0].children = ["profit", "outer_grid"];
       e.push({ id: "outer_grid", type: "grid", props: { columns: 2 }, children: ["solo", "inner"] });
       e.push({ id: "inner", type: "grid", props: { columns: 2 }, children: ["solo_a", "solo_b"] });
-      e.push({ id: "solo", type: "data_block", props: { blockId: "b_revenue", emphasis: "compact" } });
-      e.push({ id: "solo_a", type: "data_block", props: { blockId: "b_revenue", emphasis: "compact" } });
-      e.push({ id: "solo_b", type: "data_block", props: { blockId: "b_margin", emphasis: "compact" } });
+      e.push({ id: "solo", type: "data_block", props: { sourceId: "s_revenue", emphasis: "compact" } });
+      e.push({ id: "solo_a", type: "data_block", props: { sourceId: "s_revenue", emphasis: "compact" } });
+      e.push({ id: "solo_b", type: "data_block", props: { sourceId: "s_margin", emphasis: "compact" } });
     }),
     expected: { code: "REPORT_SPEC_INVALID", field: "elements[6].children[1]", rule: "grid_nested_container" },
   },
-  { name: "duplicate_block_id", build: (s) => { const n = clone(s); n.blocks.push({ ...n.blocks[0]! }); return n; }, expected: { code: "REPORT_SPEC_INVALID", field: "blocks[2].blockId", rule: "duplicate_block_id" } },
-  { name: "unknown_block: data_block", build: withElements((e) => (e[4].props.blockId = "b_ghost")), expected: { code: "REPORT_SPEC_INVALID", field: "elements[4].props.blockId", rule: "unknown_block" } },
-  { name: "unknown_block: citation", build: withElements((e) => (e[5].props.citations = ["b_revenue", "b_ghost"])), expected: { code: "REPORT_SPEC_INVALID", field: "elements[5].props.citations[1]", rule: "unknown_block" } },
-  { name: "block_not_mounted", build: (s) => { const n = clone(s); n.blocks.push({ blockId: "b_spare", kind: "price_chart", binding: null }); return n; }, expected: { code: "REPORT_SPEC_INVALID", field: "blocks[2]", rule: "block_not_mounted" } },
+  { name: "duplicate_source_id", build: (s) => { const n = clone(s); n.sources.push({ ...n.sources[0]! }); return n; }, expected: { code: "REPORT_SPEC_INVALID", field: "sources[2].sourceId", rule: "duplicate_source_id" } },
+  { name: "unknown_source: data_block", build: withElements((e) => (e[4].props.sourceId = "s_ghost")), expected: { code: "REPORT_SPEC_INVALID", field: "elements[4].props.sourceId", rule: "unknown_source" } },
+  { name: "unknown_source: citation", build: withElements((e) => (e[5].props.citations = ["s_revenue", "s_ghost"])), expected: { code: "REPORT_SPEC_INVALID", field: "elements[5].props.citations[1]", rule: "unknown_source" } },
+  { name: "source_not_mounted", build: (s) => { const n = clone(s); n.sources.push({ sourceId: "s_spare", kind: "price_chart", binding: null }); return n; }, expected: { code: "REPORT_SPEC_INVALID", field: "sources[2]", rule: "source_not_mounted" } },
+  { name: "duplicate_column", build: () => withElements((e) => (e[2].props.columns = ["contract_id", "customer", "contract_id"]))(TABLE_SPEC), expected: { code: "REPORT_SPEC_INVALID", field: "elements[2].props.columns[2]", rule: "duplicate_column" } },
   { name: "raw_html", build: withElements((e) => (e[5].props.markdown = "营业额按年增长 12.3%<script>x</script>")), expected: { code: "REPORT_SPEC_INVALID", field: "elements[5].props.markdown", rule: "raw_html" } },
   { name: "schema: visibleWhen on the root", build: withFilters((e) => (e[0].visibleWhen = { filter: "period", in: ["fy"] })), expected: { code: "REPORT_SPEC_INVALID", rule: "schema", issues: [{ pointer: "/elements/0/visibleWhen", problem: "unknown" }] } },
   { name: "filter_bar_placement", build: withFilters((e) => { e[0].children = ["profit"]; e[1].children.push("filters"); }), expected: { code: "REPORT_SPEC_INVALID", field: "elements[6]", rule: "filter_bar_placement" } },
@@ -199,41 +246,41 @@ export const INVALID_CASES: readonly InvalidCase[] = [
   { name: "filter_empty_container: a grid", build: withFilters((e) => (e[3].visibleWhen = { filter: "period", in: ["h1"] }, e[4].visibleWhen.in = ["h1"])), expected: { code: "REPORT_SPEC_INVALID", field: "elements[2]", rule: "filter_empty_container" } },
 ];
 
-type PatchEdits = "title" | "reorder" | "addBlock" | "removeMargin" | "removeRevenue" | "reviseReading" | "optionalFields";
+type PatchEdits = "title" | "reorder" | "addSource" | "removeMargin" | "removeRevenue" | "reviseReading" | "optionalFields";
 
-/** ADR-062 edits against VALID_SPEC. Append first; remove indices in descending order. */
+/** Element-ID patch edits against VALID_SPEC. */
 export const PATCH_SCENARIO: Readonly<Record<PatchEdits, readonly ReportPatchOp[]>> = {
-  title: [{ op: "replace", path: "/elements/0/props/title", value: "Earnings overview" }],
-  reorder: [{ op: "replace", path: "/elements/2/children", value: ["margin", "revenue"] }],
-  addBlock: [
-    { op: "add", path: "/blocks/-", value: { blockId: "b_price", kind: "price_chart", binding: { opaque: "price history" } } },
-    { op: "add", path: "/elements/-", value: { id: "price", type: "data_block", props: { blockId: "b_price", emphasis: "primary" } } },
-    { op: "add", path: "/elements/1/children/-", value: "price" },
-    { op: "add", path: "/elements/5/props/citations/1", value: "b_price" },
+  title: [{ op: "update_element", elementId: "root", props: { title: "Earnings overview" } }],
+  reorder: [{ op: "set_children", elementId: "blocks", children: ["margin", "revenue"] }],
+  addSource: [
+    { op: "add_source", source: { sourceId: "s_price", kind: "price_chart", binding: { opaque: "price history" } } },
+    { op: "add_element", parentId: "profit", element: { id: "price", type: "data_block", props: { sourceId: "s_price", emphasis: "primary" } } },
+    { op: "update_element", elementId: "reading", props: { citations: ["s_revenue", "s_price", "s_margin"] } },
   ],
   removeMargin: [
-    { op: "replace", path: "/elements/1/children/0", value: "revenue" },
-    { op: "remove", path: "/elements/5/props/citations/1" },
-    { op: "remove", path: "/elements/4" },
-    { op: "remove", path: "/elements/2" },
-    { op: "remove", path: "/blocks/1" },
+    { op: "set_children", elementId: "profit", children: ["revenue", "reading"] },
+    { op: "update_element", elementId: "reading", props: { citations: ["s_revenue"] } },
+    { op: "remove_element", elementId: "margin" },
+    { op: "remove_element", elementId: "blocks" },
+    { op: "remove_source", sourceId: "s_margin" },
   ],
   removeRevenue: [
-    { op: "replace", path: "/elements/1/children", value: ["margin"] },
-    { op: "remove", path: "/elements/5" },
-    { op: "remove", path: "/elements/3" },
-    { op: "remove", path: "/elements/2" },
-    { op: "remove", path: "/blocks/0" },
+    { op: "set_children", elementId: "profit", children: ["margin"] },
+    { op: "remove_element", elementId: "reading" },
+    { op: "remove_element", elementId: "revenue" },
+    { op: "remove_element", elementId: "blocks" },
+    { op: "remove_source", sourceId: "s_revenue" },
   ],
   reviseReading: [{
-    op: "replace", path: "/elements/5/props",
-    value: { markdown: "腾讯控股（00700）营业额约 6,603亿。", citations: ["b_revenue", "b_margin"] },
+    op: "update_element",
+    elementId: "reading",
+    props: { markdown: "腾讯控股（00700）营业额约 6,603亿。", citations: ["s_revenue", "s_margin"] },
   }],
   optionalFields: [
-    { op: "add", path: "/elements/0/props/subtitle", value: "Annual results" },
-    { op: "remove", path: "/elements/0/props/subtitle" },
-    { op: "add", path: "/elements/1/props/description", value: "Annual earnings" },
-    { op: "remove", path: "/elements/1/props/description" },
+    { op: "update_element", elementId: "root", props: { subtitle: "Annual results" } },
+    { op: "update_element", elementId: "root", props: { subtitle: null } },
+    { op: "update_element", elementId: "profit", props: { description: "Annual earnings" } },
+    { op: "update_element", elementId: "profit", props: { description: null } },
   ],
 };
 
@@ -242,27 +289,52 @@ const invalidPatch = (rule: Exclude<ReportPatchError["rule"], "schema">, opIndex
   code: "REPORT_PATCH_INVALID", rule, opIndex,
 } as const);
 
-/** One refusal per patch rule. Application failures start from VALID_SPEC. */
+/** One refusal per patch rule, plus legacy JSON-Pointer path refusal. Application failures start from VALID_SPEC. */
 export const INVALID_PATCH_CASES: readonly { name: string; input: unknown; expected: ReportPatchError }[] = [
   { name: "patch bytes before schema", input: { oversize: "字".repeat(6_000) }, expected: invalidPatch("patch_bytes", -1) },
   {
-    name: "operation outside the subset",
-    input: patch([{ op: "move", path: "/elements/0/children/0", from: "/elements/1/children/0" }]),
+    name: "legacy JSON Pointer path op refused",
+    input: patch([{ op: "replace", path: "/elements/0/props/title", value: "Legacy" }]),
     expected: {
       code: "REPORT_PATCH_INVALID", rule: "schema",
-      issues: [{ pointer: "/ops/0/op", problem: "value", expected: '"add" | "remove" | "replace"' }],
+      issues: [{
+        pointer: "/ops/0/op",
+        problem: "value",
+        expected: '"update_element" | "set_children" | "add_element" | "remove_element" | "add_source" | "remove_source"',
+      }],
     },
   },
-  { name: "a block's immutable binding", input: patch([{ op: "replace", path: "/blocks/0/binding", value: {} }]), expected: invalidPatch("path_forbidden") },
-  { name: "root removal", input: patch([{ op: "remove", path: "/elements/0" }]), expected: invalidPatch("root_remove_forbidden") },
+  { name: "missing element on update_element", input: patch([{ op: "update_element", elementId: "ghost", props: { title: "Nope" } }]), expected: invalidPatch("element_not_found") },
   {
-    name: "missing target on a later op", input: patch([...PATCH_SCENARIO.title, { op: "replace", path: "/elements/0/props/subtitle", value: "Absent" }]),
-    expected: invalidPatch("path_not_found", 1),
+    name: "missing parent on add_element",
+    input: patch([{ op: "add_element", parentId: "ghost", element: { id: "extra", type: "narrative", props: { markdown: "Hi" } } }]),
+    expected: invalidPatch("parent_not_found"),
   },
-  { name: "out of bounds insertion", input: patch([{ op: "add", path: "/elements/0/children/2", value: "reading" }]), expected: invalidPatch("index_out_of_bounds") },
+  {
+    name: "leaf is not a container",
+    input: patch([{ op: "set_children", elementId: "reading", children: ["revenue"] }]),
+    expected: invalidPatch("element_not_container"),
+  },
+  {
+    name: "duplicate element id on add_element",
+    input: patch([{ op: "add_element", parentId: "profit", element: { id: "reading", type: "narrative", props: { markdown: "Dup" } } }]),
+    expected: invalidPatch("duplicate_element_id"),
+  },
+  { name: "root removal", input: patch([{ op: "remove_element", elementId: "root" }]), expected: invalidPatch("root_remove_forbidden") },
+  {
+    name: "out of bounds insertion",
+    input: patch([{ op: "add_element", parentId: "profit", index: 5, element: { id: "extra", type: "narrative", props: { markdown: "Hi" } } }]),
+    expected: invalidPatch("index_out_of_bounds"),
+  },
+  { name: "missing source on remove_source", input: patch([{ op: "remove_source", sourceId: "s_ghost" }]), expected: invalidPatch("source_not_found") },
   {
     name: "reuse after removal in the same patch",
-    input: patch([{ op: "remove", path: "/blocks/1" }, { op: "add", path: "/blocks/-", value: VALID_SPEC.blocks[1] }]),
-    expected: invalidPatch("block_id_reused", 1),
+    input: patch([{ op: "remove_source", sourceId: "s_margin" }, { op: "add_source", source: VALID_SPEC.sources[1] }]),
+    expected: invalidPatch("source_id_reused", 1),
+  },
+  {
+    name: "replacing a data element's sourceId",
+    input: patch([{ op: "update_element", elementId: "margin", props: { sourceId: "s_revenue" } }]),
+    expected: invalidPatch("source_replace_forbidden"),
   },
 ];

@@ -1,9 +1,9 @@
-import { CATALOG_COMPONENTS, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
-import { financeLabels, financeTables, type FinanceItem } from "fin-ui";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
 import { t } from "../../../i18n.ts";
-import { childIds, financeDisplayProps, financeItemOf, financeName, treeOrder, type SurfaceContent } from "./surface.ts";
+import { dataTableBlockOf, isDataTableComponent } from "./data-catalog.tsx";
+import { findGenUiDomainPlugin } from "./domain-plugin.ts";
+import { childIds, treeOrder, type SurfaceContent } from "./surface.ts";
 
 /** A cell carries its column's layout, so a row never looks up a column that a newer rev removed. */
 export interface DataCell {
@@ -22,6 +22,10 @@ export interface DataTableModel {
   readonly title: string;
   readonly header: readonly DataCell[];
   readonly rows: readonly (readonly DataCell[])[];
+  /** Optional source provenance + `asOf` line for Host-bound generic tables. */
+  readonly provenance?: string;
+  /** Optional explicit empty-state message when a verified Host-bound table has zero rows. */
+  readonly emptyMessage?: string;
 }
 
 /** One block of the Data view: its tables, or why it has none. */
@@ -59,23 +63,24 @@ const tileRow = (tile: SelectComponent): readonly DataCell[] => [
   { text: text(tile.caption) },
 ];
 
-/** A block's title: the one the Bot gave it, else the name fin-ui gives a finance component, else a generic one. */
+/** A block's title: the one the Bot gave it, else its catalog/plugin label, else a generic one. */
 export function blockTitle(component: SelectComponent, locale: RoleLocale): string {
-  const name = financeName(component);
   if (text(component.title) !== "") return text(component.title);
-  return name === null ? t("report.block.unknown") : financeLabels(locale).components[CATALOG_COMPONENTS[name]];
+  if (isDataTableComponent(component)) return t("widget.component.table");
+  const plugin = findGenUiDomainPlugin(component);
+  return plugin?.componentLabel(component, locale) ?? t("report.block.unknown");
 }
 
 /**
- * The Data view of a surface (ADR-053 D1, ADR-056 D17): every block in reading order, also the ones a filter or a tab
- * hides now, so the Data tab and the CSV hold all the data. A finance block's tables are fin-ui's, built from its
- * bound snapshot, so they keep the figures as numbers. The tiles of one container are one table.
+ * The Data view of a surface (ADR-053 D1, ADR-056 D17, #3216): every block in reading order, also the ones a filter
+ * or a tab hides now, so the Data tab and the CSV hold all the data. Host-bound `DataTable` and optional domain
+ * plugin blocks build tables from their bound snapshot, keeping verified figures as numbers.
  */
 export function dataBlocks(content: SurfaceContent, locale: RoleLocale): readonly DataBlock[] {
   const byId = new Map(content.components.map((component) => [component.id, component]));
   const parents = new Map<string, string>();
   for (const component of content.components) for (const child of childIds(component)) parents.set(child, component.id);
-  // A standard table names itself after the nearest titled container (a widget's card, a report's section).
+  // A table names itself after the nearest titled container (a widget's card, a report's section).
   const titleAbove = (id: string): string => {
     for (let at = parents.get(id); at !== undefined; at = parents.get(at)) {
       const title = text(byId.get(at)?.title);
@@ -86,14 +91,27 @@ export function dataBlocks(content: SurfaceContent, locale: RoleLocale): readonl
   const blocks: DataBlock[] = [];
   const tiles = new Map<string, { componentId: string; rows: (readonly DataCell[])[] }>();
   for (const component of treeOrder(content)) {
-    if (financeName(component) !== null) {
+    if (isDataTableComponent(component)) {
+      const above = titleAbove(component.id);
+      const fallbackTitle = text(component.title) || above || t("widget.component.table");
+      const status = content.dataModel.status[component.id];
+      const model = status === "failed" ? null : dataTableBlockOf(component, content, fallbackTitle);
+      blocks.push(
+        model === null
+          ? { componentId: component.id, title: fallbackTitle, reason: t(status === "failed" ? "report.block.failed" : "report.block.unavailable") }
+          : { componentId: component.id, title: model.title, tables: [model] },
+      );
+      continue;
+    }
+    const plugin = findGenUiDomainPlugin(component);
+    if (plugin !== undefined) {
       const title = blockTitle(component, locale);
       const status = content.dataModel.status[component.id];
-      const item = status === "failed" ? null : financeItemOf(component, content);
+      const tables = status === "failed" ? null : plugin.tablesOf(component, content, locale);
       blocks.push(
-        item === null
+        tables === null
           ? { componentId: component.id, title, reason: t(status === "failed" ? "report.block.failed" : "report.block.unavailable") }
-          : { componentId: component.id, title, tables: financeTables(item, locale) },
+          : { componentId: component.id, title, tables },
       );
       continue;
     }
@@ -128,14 +146,4 @@ export function dataBlocks(content: SurfaceContent, locale: RoleLocale): readonl
     }
   }
   return blocks;
-}
-
-/**
- * The tables of a fin-ui component from its resolved props (`snapshot` already holds the bound snapshot), for the
- * on-screen fallback of a chart that fails to draw. Empty while the block has no snapshot.
- */
-export function financeBlockTables(name: CatalogComponent, props: Readonly<Record<string, unknown>>, locale: RoleLocale): readonly DataTableModel[] {
-  const { snapshot } = props;
-  if (typeof snapshot !== "object" || snapshot === null) return [];
-  return financeTables({ component: CATALOG_COMPONENTS[name], props: financeDisplayProps(props), snapshot } as unknown as FinanceItem, locale);
 }

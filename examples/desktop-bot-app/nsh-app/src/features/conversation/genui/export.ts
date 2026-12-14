@@ -1,14 +1,14 @@
-import { FINANCE_CATALOG } from "@aimpact-inc/fin-ui-spec/catalog";
-import { renderChartSvg, type ChartPaletteInput, type FinanceItem, type PriceConvention } from "fin-ui";
-import { valueAt } from "nsh-gen-ui/standard";
 import { visibleIds, type FilterSelection, type SelectComponent } from "nsh-gen-ui/select";
 import brand from "../../../../../brand.config.ts";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
 import { t } from "../../../i18n.ts";
 import { AI_NARRATIVE_PRINT_CSS } from "../../../components/index.ts";
-import { paperColor, paperTokensCss } from "../../../ui/index.ts";
+import type { PriceConvention } from "../../../components/price.ts";
+import { paperTokensCss } from "../../../ui/index.ts";
 import { blockTitle, dataBlocks, type DataBlock, type DataCell, type DataTableModel } from "./data.ts";
-import { childIds, financeItemOf, financeName, boundSnapshot, type SurfaceContent } from "./surface.ts";
+import { dataTableAsOfDate, isDataTableComponent } from "./data-catalog.tsx";
+import { findGenUiDomainPlugin } from "./domain-plugin.ts";
+import { childIds, type SurfaceContent } from "./surface.ts";
 
 /** A file name from the report title, for its CSV or its print document: the characters a file system refuses become `-`, at most 80 of them. */
 export function reportFileName(title: string, extension: "csv" | "html"): string {
@@ -17,11 +17,12 @@ export function reportFileName(title: string, extension: "csv" | "html"): string
 }
 
 /**
- * A report's Data tab as one CSV file (ADR-056 D17): each block's tables in reading order, hidden blocks included, each
- * table its title row, its header and its rows, with a blank line between tables. A block without tables is one row
- * that says why. A cell that shows one verified figure holds its unscaled number, so a spreadsheet can compute with it;
- * any other cell holds the text the Data tab shows. RFC 4180 quoting and CRLF line ends, with a byte order mark so that
- * Excel reads it as UTF-8.
+ * A report's Data tab as one CSV file (ADR-056 D17, #3216): each block's tables in reading order, hidden blocks
+ * included, each table its title row, its header and its rows (plus optional empty-state and provenance metadata rows
+ * for Host-bound generic tables), with a blank line between tables. A block without tables is one row that says why.
+ * A cell that shows one verified figure holds its unscaled number, so a spreadsheet can compute with it; any other
+ * cell holds the text the Data tab shows. RFC 4180 quoting and CRLF line ends, with a byte order mark so that Excel
+ * reads it as UTF-8.
  */
 export function reportCsv(title: string, blocks: readonly DataBlock[]): string {
   const records: (readonly string[])[] = [[safe(title)]];
@@ -40,7 +41,18 @@ export function reportCsv(title: string, blocks: readonly DataBlock[]): string {
 }
 
 function tableRecords(table: DataTableModel): (readonly string[])[] {
-  return [[safe(table.title)], table.header.map((cell) => safe(cell.text)), ...table.rows.map((row) => row.map(cellField))];
+  const rows: (readonly string[])[] = [
+    [safe(table.title)],
+    table.header.map((cell) => safe(cell.text)),
+    ...table.rows.map((row) => row.map(cellField)),
+  ];
+  if (table.rows.length === 0 && table.emptyMessage !== undefined && table.emptyMessage !== "") {
+    rows.push([safe(table.emptyMessage)]);
+  }
+  if (table.provenance !== undefined && table.provenance !== "") {
+    rows.push([safe(table.provenance)]);
+  }
+  return rows;
 }
 
 /** A number as JavaScript prints it in full, which every spreadsheet reads: no grouping, a dot for decimals. */
@@ -77,42 +89,18 @@ export const PRINT_SCRIPT =
 /** `sha256-` of `PRINT_SCRIPT` in base64; `genui.test.tsx` computes it again, so the two cannot drift. */
 export const PRINT_SCRIPT_HASH = "sha256-xP95DFigFMw2VNxhwGhNsbPCBegBd1jig1xe76yZ8tY=";
 
-/** The paper's light tokens as literal colors: fin-ui writes them into SVG attributes, which cannot read `var(--…)`. */
-const palette = (): ChartPaletteInput => ({
-  foreground: paperColor("foreground"),
-  mutedForeground: paperColor("muted-foreground"),
-  border: paperColor("border"),
-  chart: ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"].map(paperColor),
-  priceUp: paperColor("price-up"),
-  priceDown: paperColor("price-down"),
-});
-
 export interface PrintOptions {
   readonly locale: RoleLocale;
   readonly convention?: PriceConvention;
-  /** Draws a finance block's chart as SVG; throws for a block that is not a chart or that fails to draw. */
-  readonly chartSvg?: (item: FinanceItem, label: string) => string;
+  /** Optional override drawing a domain chart block as inline SVG; throws when a chart fails to draw. */
+  readonly chartSvg?: (component: SelectComponent, content: SurfaceContent, label: string) => string | undefined;
 }
 
-/**
- * A finance block's chart as static inline SVG for paper (ADR-056 D18). NSH cannot capture the screen's drawing, so
- * fin-ui renders the same chart from the snapshot, in the reader's locale and price convention, escaping every text.
- */
-const finUiChart = (options: PrintOptions) => (item: FinanceItem, label: string) =>
-  renderChartSvg(item, {
-    locale: options.locale,
-    palette: palette(),
-    fontFamily: "inherit",
-    label,
-    ...(options.convention === undefined ? {} : { convention: options.convention }),
-  });
-
-/** A Host-bound block's data date: the string at the catalog's declared `asOf` pointer in its snapshot. */
+/** A Host-bound block's data date, from `DataTable` or a registered optional domain plugin. */
 function asOfDate(component: SelectComponent, content: SurfaceContent): string | undefined {
-  const name = financeName(component);
-  if (name === null || content.dataModel.status[component.id] === "failed") return undefined;
-  const at = valueAt(boundSnapshot(component, content), FINANCE_CATALOG.components[name]!.metadata.extensions.com_aimpact_genui.asOf);
-  return typeof at === "string" && at !== "" ? at : undefined;
+  if (content.dataModel.status[component.id] === "failed") return undefined;
+  if (isDataTableComponent(component)) return dataTableAsOfDate(component, content);
+  return findGenUiDomainPlugin(component)?.asOfDate(component, content);
 }
 
 const blockAsOf = (component: SelectComponent, content: SurfaceContent): string => {
@@ -129,17 +117,16 @@ export function reportHeader(content: SurfaceContent): PrintHeader {
 }
 
 /**
- * A report as one self-contained HTML document to print (ADR-056 D18): what the Report tab shows at the reader's current
- * filters, which the document names; every tab of a `Tabs` is printed under its title, since paper cannot switch tabs.
- * A finance block prints its chart, its Data tables (the Data tab's) and its own Data as of; a chart that fails to draw
- * leaves its tables. Model text is escaped, Markdown keeps no HTML, images or links (ADR-053 D8), and the policy lets the
- * page load nothing and run only `PRINT_SCRIPT`.
+ * A report as one self-contained HTML document to print (ADR-056 D18, #3216): what the Report tab shows at the
+ * reader's current filters, which the document names; every tab of a `Tabs` is printed under its title, since paper
+ * cannot switch tabs. Works identically for non-finance `DataTable` reports (zero `fin-ui`) and optional domain chart
+ * plugins. Model text is escaped, Markdown keeps no HTML, images or links (ADR-053 D8), and the policy lets the page
+ * load nothing and run only `PRINT_SCRIPT`.
  */
 export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, selection: FilterSelection, options: PrintOptions): string {
   const byId = new Map(content.components.map((component) => [component.id, component]));
   const visible = visibleIds(content.components, selection, childIds);
   const blocks = new Map(dataBlocks(content, options.locale).map((block) => [block.componentId, block]));
-  const chart = options.chartSvg ?? finUiChart(options);
   const node = (id: string): string => {
     const component = byId.get(id);
     return component === undefined || !visible.has(id) ? "" : print(component);
@@ -151,7 +138,9 @@ export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, se
   };
   const print = (component: SelectComponent): string => {
     const text = (prop: string) => (typeof component[prop] === "string" ? (component[prop] as string) : "");
-    if (financeName(component) !== null) return financeBlock(component);
+    if (isDataTableComponent(component)) return dataTableBlock(component);
+    const plugin = findGenUiDomainPlugin(component);
+    if (plugin !== undefined) return domainBlock(component, plugin);
     switch (component.component) {
       case "Card":
         return component.id === "root"
@@ -193,16 +182,34 @@ export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, se
         return "";
     }
   };
-  const financeBlock = (component: SelectComponent): string => {
+  const dataTableBlock = (component: SelectComponent): string => {
     const block = blocks.get(component.id);
-    const heading = `<h4>${escapeHtml(blockTitle(component, options.locale))}</h4>`;
+    const label = block?.title ?? blockTitle(component, options.locale);
+    const heading = `<h4>${escapeHtml(label)}</h4>`;
     if (block === undefined || !("tables" in block)) {
       return `<div class="block">${heading}<p class="muted">✕ ${escapeHtml(block?.reason ?? t("report.block.unavailable"))}</p></div>`;
     }
-    const item = financeItemOf(component, content);
+    const asOf = blockAsOf(component, content);
+    const hasProvenance = block.tables.some((entry) => entry.provenance !== undefined && entry.provenance !== "");
+    return `<div class="block">${heading}${block.tables.map(table).join("")}${!hasProvenance && asOf ? `<p class="muted small">${escapeHtml(asOf)}</p>` : ""}</div>`;
+  };
+  const domainBlock = (component: SelectComponent, plugin: NonNullable<ReturnType<typeof findGenUiDomainPlugin>>): string => {
+    const block = blocks.get(component.id);
+    const label = blockTitle(component, options.locale);
+    const heading = `<h4>${escapeHtml(label)}</h4>`;
+    if (block === undefined || !("tables" in block)) {
+      return `<div class="block">${heading}<p class="muted">✕ ${escapeHtml(block?.reason ?? t("report.block.unavailable"))}</p></div>`;
+    }
     let svg = "";
     try {
-      svg = item === null ? "" : `<div class="chart">${chart(item, blockTitle(component, options.locale))}</div>`;
+      const rendered = options.chartSvg !== undefined
+        ? options.chartSvg(component, content, label)
+        : plugin.renderChartSvg?.(component, content, {
+            locale: options.locale,
+            ...(options.convention === undefined ? {} : { convention: options.convention }),
+            label,
+          });
+      svg = rendered ? `<div class="chart">${rendered}</div>` : "";
     } catch {
       svg = "";
     }
@@ -246,13 +253,20 @@ function filterLine(component: SelectComponent, selection: FilterSelection): str
 const cellHtml = (tag: "th" | "td", cell: DataCell) => `<${tag}${cell.numeric ? ' class="num"' : ""}>${escapeHtml(cell.text)}</${tag}>`;
 
 function table(model: DataTableModel): string {
-  return [
+  const parts = [
     "<table>",
     model.title === "" ? "" : `<caption>${escapeHtml(model.title)}</caption>`,
     `<thead><tr>${model.header.map((cell) => cellHtml("th", cell)).join("")}</tr></thead>`,
     `<tbody>${model.rows.map((row) => `<tr>${row.map((cell) => cellHtml("td", cell)).join("")}</tr>`).join("")}</tbody>`,
     "</table>",
-  ].join("");
+  ];
+  if (model.rows.length === 0 && model.emptyMessage !== undefined && model.emptyMessage !== "") {
+    parts.push(`<p class="muted small">${escapeHtml(model.emptyMessage)}</p>`);
+  }
+  if (model.provenance !== undefined && model.provenance !== "") {
+    parts.push(`<p class="muted small">${escapeHtml(model.provenance)}</p>`);
+  }
+  return parts.join("");
 }
 
 /**

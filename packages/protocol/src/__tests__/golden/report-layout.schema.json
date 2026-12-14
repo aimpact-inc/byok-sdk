@@ -4,7 +4,7 @@
   "properties": {
     "schemaVersion": {
       "type": "string",
-      "const": "dynamic_report.v1"
+      "const": "dynamic_report.v2"
     },
     "root": {
       "type": "string",
@@ -289,13 +289,12 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^b_[a-z0-9_]{1,46}$"
+                      "pattern": "^s_[a-z0-9_]{1,46}$"
                     }
                   }
                 },
                 "required": [
-                  "markdown",
-                  "citations"
+                  "markdown"
                 ],
                 "additionalProperties": false
               },
@@ -348,15 +347,14 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^b_[a-z0-9_]{1,46}$"
+                      "pattern": "^s_[a-z0-9_]{1,46}$"
                     }
                   }
                 },
                 "required": [
                   "tone",
                   "title",
-                  "body",
-                  "citations"
+                  "body"
                 ],
                 "additionalProperties": false
               },
@@ -385,9 +383,9 @@
               "props": {
                 "type": "object",
                 "properties": {
-                  "blockId": {
+                  "sourceId": {
                     "type": "string",
-                    "pattern": "^b_[a-z0-9_]{1,46}$"
+                    "pattern": "^s_[a-z0-9_]{1,46}$"
                   },
                   "emphasis": {
                     "type": "string",
@@ -398,8 +396,65 @@
                   }
                 },
                 "required": [
-                  "blockId",
+                  "sourceId",
                   "emphasis"
+                ],
+                "additionalProperties": false
+              },
+              "visibleWhen": {
+                "$ref": "#/$defs/visibleWhen"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "props"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,47}$"
+              },
+              "type": {
+                "type": "string",
+                "const": "table"
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "sourceId": {
+                    "type": "string",
+                    "pattern": "^s_[a-z0-9_]{1,46}$"
+                  },
+                  "columns": {
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+                    }
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "emphasis": {
+                    "type": "string",
+                    "enum": [
+                      "primary",
+                      "compact"
+                    ]
+                  }
+                },
+                "required": [
+                  "sourceId",
+                  "columns"
                 ],
                 "additionalProperties": false
               },
@@ -499,16 +554,15 @@
         ]
       }
     },
-    "blocks": {
-      "minItems": 1,
+    "sources": {
       "maxItems": 8,
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "blockId": {
+          "sourceId": {
             "type": "string",
-            "pattern": "^b_[a-z0-9_]{1,46}$"
+            "pattern": "^s_[a-z0-9_]{1,46}$"
           },
           "kind": {
             "type": "string",
@@ -517,7 +571,7 @@
           "binding": {}
         },
         "required": [
-          "blockId",
+          "sourceId",
           "kind",
           "binding"
         ],
@@ -529,7 +583,7 @@
     "schemaVersion",
     "root",
     "elements",
-    "blocks"
+    "sources"
   ],
   "additionalProperties": false,
   "$defs": {

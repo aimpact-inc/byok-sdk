@@ -1,26 +1,24 @@
-import { FINANCE_CATALOG_ID, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
-import { ErrorBoundary, Text, View, type JSX } from "nsh";
-import type { PriceConvention } from "fin-ui";
+import { Text, View, type JSX } from "nsh";
 import { CatalogRegistry, GenUiRenderer, ReaderStateStore, type CatalogImplementation, type ItemAppearance, type RendererSource } from "nsh-gen-ui";
 import { standardBlockAppearance, standardCatalog, type StandardStrings } from "nsh-gen-ui/standard";
-import { financeCatalog } from "fin-ui/catalog";
 import brand from "../../../../../brand.config.ts";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
-import type { RENDERER_CATALOG_IDS } from "../../../../../src/host/genui/wire.ts";
+import type { CORE_RENDERER_CATALOG_IDS } from "../../../../../src/host/genui/wire.ts";
+import type { PriceConvention } from "../../../components/price.ts";
 import { t } from "../../../i18n.ts";
 import { openAllowedExternalUrl } from "../../../links.ts";
 import { openSettings } from "../../../store.ts";
 import { Button } from "../../../ui/index.ts";
-import { financeBlockTables } from "./data.ts";
-import { DataView } from "./DataView.tsx";
+import { DATA_CATALOG_ID, dataTableCatalog } from "./data-catalog.tsx";
+import { genUiDomainPlugins, onDomainPluginsChanged } from "./domain-plugin.ts";
 import { loadWidgetTranslations } from "./translations.ts";
 
 loadWidgetTranslations();
 
 const STANDARD_CATALOG_ID = "aimpact-inc/gen-ui/standard/v1";
 
-/** The catalogs this renderer registers are exactly the ones the bridge contract names. */
-const REGISTERED = [STANDARD_CATALOG_ID, FINANCE_CATALOG_ID] as const satisfies typeof RENDERER_CATALOG_IDS;
+/** The core catalogs always registered by the desktop renderer (zero `fin-ui`). */
+const CORE_REGISTERED = [STANDARD_CATALOG_ID, DATA_CATALOG_ID] as const satisfies typeof CORE_RENDERER_CATALOG_IDS;
 
 /** gen-ui's own words, in the app's language (gen-ui has no defaults). */
 export function standardStrings(): StandardStrings {
@@ -44,56 +42,28 @@ export function standardStrings(): StandardStrings {
 }
 
 /**
- * fin-ui's components, each under a boundary: a chart that fails to draw shows its Data tables in its place (ADR-053
- * D7.8 `failed`).
- */
-function withDataFallback(catalog: CatalogImplementation, locale: RoleLocale): CatalogImplementation {
-  const components: CatalogImplementation["components"] = Object.fromEntries(
-    Object.entries(catalog.components).map(([name, implementation]) => [
-      name,
-      {
-        ...implementation,
-        render: (ctx) => {
-          // Drawn as a child component, so that a throw while drawing lands inside the boundary.
-          const Drawn = () => implementation.render(ctx);
-          return (
-            <ErrorBoundary
-              fallback={() => (
-                <View testID={`${ctx.testID}-fallback`} class="gap-1">
-                  <Text class="text-xs text-muted-foreground">{`✕ ${t("report.block.notDrawn")}`}</Text>
-                  <DataView tables={() => financeBlockTables(name as CatalogComponent, ctx.props(), locale)} />
-                </View>
-              )}
-            >
-              <Drawn />
-            </ErrorBoundary>
-          );
-        },
-      },
-    ]),
-  );
-  return { ...catalog, components };
-}
-
-/**
- * The catalogs of one language and price convention. Both catalogs take their strings, locale and convention when
- * they register, so a change of either builds another registry; reader state lives apart (`readerState`) and stays.
+ * The catalogs of one language and price convention. A change of language, convention, or registered optional domain
+ * plugins builds another registry; reader state lives apart (`readerState`) and stays.
  */
 const registries = new Map<string, CatalogRegistry>();
+onDomainPluginsChanged(() => registries.clear());
 
 export function catalogRegistry(locale: RoleLocale, convention: PriceConvention | undefined): CatalogRegistry {
   const key = `${locale}:${convention ?? ""}`;
   const known = registries.get(key);
   if (known !== undefined) return known;
-  const registry = registryOf(locale, (finance) => finance, convention);
+  const registry = registryOf(locale, undefined, convention);
   registries.set(key, registry);
   return registry;
 }
 
-/** The app's catalogs, with `finance` able to stand in for one of fin-ui's components (a screen test's failing chart). */
+/**
+ * The app's catalogs (`standard` + `aimpact-inc/byok/data/v1` + any registered optional domain UI plugins).
+ * Optional `wrapDomainCatalog` lets a test wrap a registered domain catalog (e.g. a failing chart in `genui.fixture.tsx`).
+ */
 export function registryOf(
   locale: RoleLocale,
-  finance: (catalog: CatalogImplementation) => CatalogImplementation,
+  wrapDomainCatalog?: (catalog: CatalogImplementation) => CatalogImplementation,
   convention?: PriceConvention,
 ): CatalogRegistry {
   const strings = standardStrings();
@@ -101,13 +71,21 @@ export function registryOf(
   // A pressed Link opens only an `https:` URL of the app's allow-listed origins (`links.ts`); any other opens nothing.
   // `openAllowedExternalUrl` reaches `openUrl` before its first await, so the press still counts as the user's.
   registry.register(standardCatalog({ strings, openLink: (url) => void openAllowedExternalUrl(url) }));
-  registry.register(
-    withDataFallback(
-      finance(financeCatalog({ strings, locale, ...(convention === undefined ? {} : { convention }), allowedOrigins: brand.externalOrigins })),
-      locale,
-    ),
-  );
-  if (registry.supportedCatalogIds().join() !== REGISTERED.join()) throw new Error("The registered catalogs drifted from the bridge contract");
+  registry.register(dataTableCatalog({ strings }));
+  const plugins = genUiDomainPlugins();
+  for (const plugin of plugins) {
+    registry.register(
+      plugin.createCatalog({
+        locale,
+        ...(convention === undefined ? {} : { convention }),
+        ...(wrapDomainCatalog === undefined ? {} : { wrap: wrapDomainCatalog }),
+      }),
+    );
+  }
+  const expected = [...CORE_REGISTERED, ...plugins.map((plugin) => plugin.catalogId)];
+  if (registry.supportedCatalogIds().join() !== expected.join()) {
+    throw new Error("The registered catalogs drifted from the bridge contract");
+  }
   return registry;
 }
 

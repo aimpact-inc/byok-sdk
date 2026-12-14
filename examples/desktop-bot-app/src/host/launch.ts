@@ -223,7 +223,23 @@ export async function runDesktopHost(
   const args = process.argv.slice(2);
   // The built-in MCP servers and the effects runner need no Host layout: the runner's paths arrive in its `open` message.
   if (args[0] === WIDGET_MCP_COMMAND) {
-    exit(await runWidgetMcpServer(args.slice(1)));
+    let reportFactory = 'reportExtensions' in extensions ? extensions.reportExtensions : undefined;
+    if ('createExtensions' in extensions && extensions.createExtensions !== undefined) {
+      const layout = resolveHostLayout({ productId: brand.productId, productName: brand.productName });
+      const sdkHosting = hostedBesideExecutable();
+      const resolved = await resolveCompositionExtensions(extensions, {
+        productId: brand.productId,
+        productName: brand.productName,
+        releaseVersion: manifest.version,
+        layout,
+        helperHost: sdkHosting.helperHost,
+        assetRoot: sdkHosting.assetRoot,
+        nativeAssetRoot: keysNativeAssetRoot(sdkHosting.assetRoot),
+      });
+      reportFactory = resolved.reportExtensions;
+    }
+    const assemblies = reportFactory?.widgetAssembly === undefined ? [] : [reportFactory.widgetAssembly];
+    exit(await runWidgetMcpServer(args.slice(1), assemblies));
     return;
   }
   if (args[0] === PAGE_MCP_COMMAND) {

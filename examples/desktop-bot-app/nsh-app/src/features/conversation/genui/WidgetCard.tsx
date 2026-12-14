@@ -1,14 +1,14 @@
-import { CATALOG_COMPONENTS } from "@aimpact-inc/fin-ui-spec/adapters";
 import { cleanup, computed, Scroll, Text, untracked, View, type ViewRef } from "nsh";
-import { financeLabels } from "fin-ui";
 import { GenUiItem, type ItemProjection, type RendererSource } from "nsh-gen-ui";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import { appLocale, priceConventionOverride, t } from "../../../i18n.ts";
 import { errorText } from "../../../statusCopy.ts";
 import { itemActionDraft } from "../../../store.ts";
 import { Button, Card, Separator, cn } from "../../../ui/index.ts";
+import { isDataTableComponent } from "./data-catalog.tsx";
+import { findGenUiDomainPlugin } from "./domain-plugin.ts";
 import { catalogRegistry, itemAppearance, itemRenderer } from "./renderer.tsx";
-import { acceptedActionsOf, childIds, contentOf, financeName, panelTabs, type PanelTab, type SurfaceContent, type WidgetShape } from "./surface.ts";
+import { acceptedActionsOf, childIds, contentOf, panelTabs, type PanelTab, type SurfaceContent, type WidgetShape } from "./surface.ts";
 
 /**
  * Gives the focus back to an opener (Expand, Open report) while its card is mounted; afterwards it does nothing. The
@@ -19,7 +19,7 @@ export type RestoreFocus = () => void;
 /** Opens the detail panel on one of its tabs, with the way to give the focus back to the card's Expand button. */
 export type ExpandPanel = (restoreFocus: RestoreFocus, tab: PanelTab) => void;
 
-/** The component a widget's card draws: the standard `Card`'s child (past the caption column) or the fin-ui component. */
+/** The component a widget's card draws: the standard `Card`'s child (past the caption column) or the Host-bound component. */
 function bodyOf(content: SurfaceContent): SelectComponent | undefined {
   const byId = new Map(content.components.map((component) => [component.id, component]));
   const root = byId.get("root");
@@ -50,27 +50,13 @@ const STANDARD_HEIGHTS: Readonly<Record<string, string>> = {
   Confirm: "h-40",
 };
 
-const FINANCE_HEIGHTS: Readonly<Record<string, string>> = {
-  MetricCompare: "h-48",
-  StatementChart: "h-72",
-  PriceChart: "h-64",
-  PriceTrend: "h-96",
-  RelativeTrend: "h-72",
-  FinancialTrend: "h-64",
-  Shareholding: "h-56",
-  PeerComparison: "h-80",
-  MetricTable: "h-64",
-  EventTimeline: "h-80",
-  ChangeList: "h-64",
-  KpiStrip: "h-80",
-  ValuationSensitivity: "h-80",
-};
-
 export function bodyHeight(item: WidgetShape): string {
   const content = contentOf(item.surface);
   const body = content === null ? undefined : bodyOf(content);
   if (body === undefined) return "h-24";
-  return (financeName(body) !== null ? FINANCE_HEIGHTS[body.component] : STANDARD_HEIGHTS[body.component]) ?? "h-40";
+  if (isDataTableComponent(body)) return "h-56";
+  const pluginHeight = findGenUiDomainPlugin(body)?.bodyHeight?.(body);
+  return pluginHeight ?? STANDARD_HEIGHTS[body.component] ?? "h-40";
 }
 
 /** A widget's name, as its Expand button, its detail panel and its Library tile say it. */
@@ -83,12 +69,13 @@ export function widgetTitle(item: WidgetShape): string {
   return widgetKind(item);
 }
 
-/** What kind of widget it is: fin-ui's name for its finance component, else a generic name. */
+/** What kind of widget it is: `DataTable` table label, registered domain label, else a generic name. */
 export function widgetKind(item: WidgetShape): string {
   const content = contentOf(item.surface);
   const body = content === null ? undefined : bodyOf(content);
-  const name = body === undefined ? null : financeName(body);
-  return name === null ? t("widget.component.unknown") : financeLabels(appLocale()).components[CATALOG_COMPONENTS[name]];
+  if (body === undefined) return t("widget.component.unknown");
+  if (isDataTableComponent(body)) return t("widget.component.table");
+  return findGenUiDomainPlugin(body)?.componentLabel(body, appLocale()) ?? t("widget.component.unknown");
 }
 
 /** gen-ui's read of a widget: the surface the transcript view carries, at the rev it is read. */

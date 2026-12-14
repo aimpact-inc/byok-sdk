@@ -70,7 +70,7 @@ function PanelTabs(props: { tabs: readonly PanelTab[]; tab: PanelTab; label: str
 export function WidgetDetails(props: { testID: string; botId: string; item: WidgetShape; tab: PanelTab; onTabChange: (tab: PanelTab) => void; trailing?: JSX.Element }) {
   const tabs = () => panelTabs(props.item);
   const tab = () => (tabs().includes(props.tab) ? props.tab : tabs()[0]!);
-  // The chart tab draws no action: only a finance widget has it, and fin-ui's components send none.
+  // The chart tab draws no action: only chart-bearing Host-bound domain widgets expose it, and they send none.
   const source = widgetSource(() => props.item, async () => {
     throw new Error("The detail panel sends no actions");
   });

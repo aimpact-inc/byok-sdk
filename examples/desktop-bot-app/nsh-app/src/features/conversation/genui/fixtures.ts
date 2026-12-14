@@ -282,12 +282,12 @@ export const REPORT_COMPONENTS: readonly Component[] = [
   { id: "root", component: "Card", title: TEXT.title, child: "T2" },
   { id: "T3", component: "Column", children: ["compare", "statement", "reading", "interim_note"] },
   { id: "results", component: "Card", title: TEXT.results, child: "T3" },
-  { metrics: ALL_METRICS, id: "compare", component: "MetricCompare", "@catalogId": FINANCE_CATALOG_ID, snapshot: { "@path": "/bindings/b_compare" }, layout: "full" },
+  { metrics: ALL_METRICS, id: "compare", component: "MetricCompare", "@catalogId": FINANCE_CATALOG_ID, snapshot: { "@path": "/bindings/s_compare" }, layout: "full" },
   {
     id: "statement",
     component: "StatementChart",
     "@catalogId": FINANCE_CATALOG_ID,
-    snapshot: { "@path": "/bindings/b_statement" },
+    snapshot: { "@path": "/bindings/s_statement" },
     layout: "compact",
     visibleWhen: { filter: "period", in: ["fy"] },
   },
@@ -310,14 +310,14 @@ export const REPORT_COMPONENTS: readonly Component[] = [
     id: "notes",
     component: "MetricCompare",
     "@catalogId": FINANCE_CATALOG_ID,
-    snapshot: { "@path": "/bindings/b_notes" },
+    snapshot: { "@path": "/bindings/s_notes" },
     layout: "compact",
   },
 ];
 
-/** The spec the model wrote for r1 and r2, which `REPORT_COMPONENTS` is translated from; `thread.report` carries it. */
+/** The `dynamic_report.v2` spec the model wrote for r1 and r2; `thread.report` carries it. */
 const REPORT_SPEC: ReportLayoutSpec = {
-  schemaVersion: "dynamic_report.v1",
+  schemaVersion: "dynamic_report.v2",
   root: "report",
   elements: [
     { id: "report", type: "report_root", props: { title: TEXT.title, layout: "report" }, children: ["filters", "results", "more"] },
@@ -329,25 +329,25 @@ const REPORT_SPEC: ReportLayoutSpec = {
       },
     },
     { id: "results", type: "section", props: { heading: TEXT.results }, children: ["compare", "statement", "reading", "interim_note"] },
-    { id: "compare", type: "data_block", props: { blockId: "b_compare", emphasis: "primary" } },
-    { id: "statement", type: "data_block", props: { blockId: "b_statement", emphasis: "compact" }, visibleWhen: { filter: "period", in: ["fy"] } },
-    { id: "reading", type: "narrative", props: { markdown: TEXT.reading, citations: ["b_compare", "b_statement"] } },
+    { id: "compare", type: "data_block", props: { sourceId: "s_compare", emphasis: "primary" } },
+    { id: "statement", type: "data_block", props: { sourceId: "s_statement", emphasis: "compact" }, visibleWhen: { filter: "period", in: ["fy"] } },
+    { id: "reading", type: "narrative", props: { markdown: TEXT.reading, citations: ["s_compare", "s_statement"] } },
     {
       id: "interim_note",
       type: "callout",
-      props: { tone: "caution", title: "Interim", body: TEXT.interim, citations: ["b_compare"] },
+      props: { tone: "caution", title: "Interim", body: TEXT.interim, citations: ["s_compare"] },
       visibleWhen: { filter: "period", in: ["interim"] },
     },
     { id: "more", type: "tabs", props: { defaultTabId: "summary_panel" }, children: ["summary_panel", "notes_panel"] },
     { id: "summary_panel", type: "tab_panel", props: { label: "Summary" }, children: ["summary"] },
-    { id: "summary", type: "narrative", props: { markdown: "Both years are audited.", citations: ["b_compare"] } },
+    { id: "summary", type: "narrative", props: { markdown: "Both years are audited.", citations: ["s_compare"] } },
     { id: "notes_panel", type: "tab_panel", props: { label: "Notes" }, children: ["notes"] },
-    { id: "notes", type: "data_block", props: { blockId: "b_notes", emphasis: "compact" } },
+    { id: "notes", type: "data_block", props: { sourceId: "s_notes", emphasis: "compact" } },
   ],
-  blocks: [
-    { blockId: "b_compare", kind: "metric_compare", binding: { snapshotRef: "s1" } },
-    { blockId: "b_statement", kind: "statement_chart", binding: { snapshotRef: "s2" } },
-    { blockId: "b_notes", kind: "metric_compare", binding: { snapshotRef: "s3" } },
+  sources: [
+    { sourceId: "s_compare", kind: "metric_compare", binding: { snapshotRef: "s1" } },
+    { sourceId: "s_statement", kind: "statement_chart", binding: { snapshotRef: "s2" } },
+    { sourceId: "s_notes", kind: "metric_compare", binding: { snapshotRef: "s3" } },
   ],
 };
 
@@ -355,8 +355,8 @@ const reportSurface = (key: string, rev: number, statement: BlockStatus) =>
   surfaceOf(key, rev, REPORT_COMPONENTS, {
     bindings:
       statement === "failed"
-        ? { b_compare: COMPARE_SNAPSHOT, b_notes: NOTES_SNAPSHOT }
-        : { b_compare: COMPARE_SNAPSHOT, b_statement: STATEMENT_SNAPSHOT, b_notes: NOTES_SNAPSHOT },
+        ? { s_compare: COMPARE_SNAPSHOT, s_notes: NOTES_SNAPSHOT }
+        : { s_compare: COMPARE_SNAPSHOT, s_statement: STATEMENT_SNAPSHOT, s_notes: NOTES_SNAPSHOT },
     status: { compare: "ready", statement, notes: "ready" },
   });
 
@@ -367,9 +367,9 @@ type ReportFixture = { readonly item: Omit<ReportViewItem, "folded">; readonly r
  * gen-ui-host's `snapshotDigest` of the block's snapshot (FNV-1a 64 over its canonical JSON).
  */
 const REFS = {
-  b_compare: "b_compare@fnv1a64:ecd9065cc3e94a04",
-  b_notes: "b_notes@fnv1a64:b1a3309ab77f8d4e",
-  b_statement: "b_statement@fnv1a64:c3beb3f6cced204d",
+  s_compare: "s_compare@fnv1a64:ecd9065cc3e94a04",
+  s_notes: "s_notes@fnv1a64:b1a3309ab77f8d4e",
+  s_statement: "s_statement@fnv1a64:c3beb3f6cced204d",
 } as const;
 
 const report = (key: `r${number}`, statement: BlockStatus, rev = 1): ReportFixture => {
@@ -390,7 +390,7 @@ const report = (key: `r${number}`, statement: BlockStatus, rev = 1): ReportFixtu
       surface: reportSurface(key, rev, statement),
       spec: REPORT_SPEC,
       summary,
-      items: (ready ? [REFS.b_compare, REFS.b_notes, REFS.b_statement] : [REFS.b_compare, REFS.b_notes]).map((ref) => ({ ref })),
+      items: (ready ? [REFS.s_compare, REFS.s_notes, REFS.s_statement] : [REFS.s_compare, REFS.s_notes]).map((ref) => ({ ref })),
     },
   };
 };

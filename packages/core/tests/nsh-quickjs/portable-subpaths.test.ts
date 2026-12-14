@@ -34,14 +34,14 @@ describe('Portable SDK entries under hardened QuickJS', () => {
       schemaVersion: reports.REPORT_LAYOUT_SCHEMA_VERSION, root: 'report',
       elements: [
         { id: 'report', type: 'report_root', props: { title: 'A', layout: 'report' }, children: ['data'] },
-        { id: 'data', type: 'data_block', props: { blockId: 'b_data', emphasis: 'primary' } },
+        { id: 'data', type: 'data_block', props: { sourceId: 's_data', emphasis: 'primary' } },
       ],
-      blocks: [{ blockId: 'b_data', kind: 'table', binding: {} }],
+      sources: [{ sourceId: 's_data', kind: 'table', binding: {} }],
     });
-    const props = { title: 'B', layout: 'report' };
+    const props = { title: 'B', layout: 'report' as const };
     const result = reports.applyReportSpecPatch(base, [
-      { op: 'replace', path: '/elements/0/props', value: props },
-      { op: 'replace', path: '/elements/0/props/title', value: 'C' },
+      { op: 'update_element', elementId: 'report', props },
+      { op: 'update_element', elementId: 'report', props: { title: 'C' } },
     ]);
     expect(result.ok).toBe(true);
     if (result.ok) expect(reports.reportLayoutSpec.parse(result.value).elements[0]!.props).toEqual({ ...props, title: 'C' });

@@ -6582,10 +6582,10 @@ and autonomous intent set for queued, never-submitted work; device slot
 reservation remains outside this hosted change. Dreaming from device-native
 sessions is a separate workstream.
 
-## Dynamic report layout (#2704)
+## Dynamic report layout (#2704, #3216)
 
 `@byok-sdk/protocol/report-layout` is the layout layer (L1) of multi-block
-reports, `dynamic_report.v1`. It is the only definition: Hosts import the
+reports, `dynamic_report.v2`. It is the only definition: Hosts import the
 subpath and keep no copy or re-export. It depends only on zod, knows no
 component, product or field name, and imports no other protocol module.
 [ADR-056](adr/ADR-0056-desktop-dynamic-reports.md) records the rationale and
@@ -6593,44 +6593,49 @@ how the desktop app uses it. Since #2975 the admitted surface, its number and
 text checks, block attempts and retries, and the summary envelope belong to
 gen-ui's Host entry (`@aimpact-inc/gen-ui-host`,
 [ADR-068](adr/ADR-0068-gen-ui-a2ui.md)); L1 keeps the spec, its structural
-validator, the patch operations and the translation of a spec into an A2UI
-report surface.
+validator, element-ID patch operations and the translation of a spec into an
+A2UI report surface.
 
 **What L1 defines.**
 
-- The spec (`reportLayoutSpec`): `schemaVersion: "dynamic_report.v1"`, a
-  `root` id, a flat `elements` list and a `blocks` list. Elements are the
-  containers `report_root`, `section`, `grid`, `tabs` and `tab_panel`, and the
-  leaves `narrative`, `callout` (markdown with `citations` of block ids) and
-  `data_block` (mounts one `blockId`), and the `filter_bar` leaf. Every object
-  is closed. A `blockId` that two `data_block`s mount is refused as
-  `duplicate_block_id`.
+- The spec (`reportLayoutSpec`): `schemaVersion: "dynamic_report.v2"`, a
+  `root` id, a flat `elements` list and a `sources` list (zero sources are
+  allowed for pure narrative reports). Elements are the containers
+  `report_root`, `section`, `grid`, `tabs` and `tab_panel`, and the leaves
+  `narrative`, `callout` (markdown with optional `citations` of source ids),
+  `data_block` (mounts one `sourceId`), `table` (mounts one `sourceId` with
+  ordered `columns` keys and optional `title` / `emphasis`; never model-filled
+  rows), and `filter_bar`. Every object is closed. A `sourceId` that two
+  elements mount is refused as `duplicate_source_id`. `dynamic_report.v1` is
+  refused by schema validation at `/schemaVersion` (no runtime compatibility shim).
 - Filters (#2798): at most one `filter_bar`, a direct child of the root, holds
   1 to 3 filters `{ id, label, options (2 to 8 { value, label }), defaultValue }`.
-  `section`, `grid`, `tabs`, `narrative`, `callout` and `data_block` may take
-  `visibleWhen: { filter, in }`: the element shows while that filter has one of
-  those values and its parent shows (`visibleReportElements`, the one rule for
-  the validator and every reader). A reader starts from
+  `section`, `grid`, `tabs`, `narrative`, `callout`, `data_block` and `table`
+  may take `visibleWhen: { filter, in }`: the element shows while that filter
+  has one of those values and its parent shows (`visibleReportElements`, the
+  one rule for the validator and every reader). A reader starts from
   `defaultReportFilterSelection`, filters on its own and never tells the Host;
-  a hidden element keeps its blocks. No combination of filter values may leave
+  a hidden element keeps its sources. No combination of filter values may leave
   a shown container without a shown child (`filter_empty_container`).
-- Blocks: `{ blockId, kind, binding }`. `blockId` matches `b_[a-z0-9_]{1,46}`
-  and is fixed once the report is accepted. `kind` and `binding` are opaque to
-  L1.
-- The translation (`translateReportSpec(spec, blockComponent)`): the one
+- Sources: `{ sourceId, kind, binding }`. `sourceId` matches
+  `s_[a-z0-9_]{1,46}` and is fixed once the report is accepted. `kind` and
+  `binding` are opaque to L1.
+- The translation (`translateReportSpec(spec, sourceComponent)`): the one
   deterministic projection of a spec into an A2UI component list and a binding
-  table, with the host's component for each block. It also returns `sources`
-  (each component id to the spec member it draws) and `fields` (each model
-  text a component shows, such as `title`, `text` or `tabs/0/title`, to its
-  spec member), so a host points every refusal into the model's arguments. A
-  report title, section heading, tab label and callout title draw as
+  table, with the host's explicit catalog component for each mounted source
+  (such as `aimpact-inc/byok/data/v1#DataTable` for `table` elements, or an
+  optional domain catalog component for `data_block`). It also returns
+  `sources` (each component id to the spec member it draws) and `fields` (each
+  model text a component shows, such as `title`, `text` or `tabs/0/title`, to
+  its spec member), so a host points every refusal into the model's arguments.
+  A report title, section heading, tab label and callout title draw as
   component props; a subtitle or section description draws as a `Narrative`
   without citations.
 
-**Limits** (`REPORT_LIMITS`): 40 elements, depth 4, 8 blocks, 4 attempts per
-block, 16 KiB spec, 64 KiB admitted item, 3 filters of 8 options, 16
+**Limits** (`REPORT_LIMITS`): 40 elements, depth 4, 8 sources, 4 attempts per
+source, 16 KiB spec, 64 KiB admitted item, 3 filters of 8 options, 16
 operations per patch, and 16 KiB per patch. Bytes are UTF-8 bytes of
-`JSON.stringify`. A host passes the item, attempt and block limits to gen-ui's
+`JSON.stringify`. A host passes the item, attempt and source limits to gen-ui's
 report policy.
 
 **Errors.** Report-level codes are the closed list `REPORT_ERROR_CODES`:
@@ -6638,60 +6643,69 @@ report policy.
 | Code | Detail |
 | --- | --- |
 | `REPORT_SPEC_INVALID` | `{ field, rule }`; `rule` is one of `REPORT_SPEC_RULES` and `field` is a path such as `elements[5].props.markdown`. Rule `schema` has `issues` in place of `field`: every field the schema refuses, each `{ pointer, problem, expected? }` (see below), where `pointer` is an RFC 6901 JSON Pointer such as `/elements/5/props/citations` |
-| `REPORT_NARRATIVE_UNSUPPORTED_NUMBER` | a number in model text that no block the text may draw on shows; the host's issue points at that text's field |
+| `REPORT_NARRATIVE_UNSUPPORTED_NUMBER` | a number in model text that no source the text may draw on shows; the host's issue points at that text's field |
 | `REPORT_PAYLOAD_LIMIT` | the admitted item exceeds `maxPayloadBytes` |
-| `REPORT_NO_READY_BLOCK` | no block has data |
+| `REPORT_NO_READY_BLOCK` | a report with sources has no ready source with data |
 | `REPORT_PATCH_INVALID` | `{ rule, opIndex }`; `rule` is one of `REPORT_PATCH_RULES`. `schema` returns `issues` in place of `opIndex`, and `patch_bytes` uses `opIndex: -1` |
 | `REPORT_REV_CONFLICT` | `{ expectedRev, currentRev }`; the submitted `baseRev` differs from the stored revision |
 
-`validateReportLayout(input)` checks spec bytes, the schema, the tree,
-nesting, filters, block references and raw HTML, in that order, and returns
-the first failing rule. Every rule but `schema` names one field. A `schema`
-failure lists every field the schema refuses, in schema order, so the model
-fixes them in one call: `problem` is one of `REPORT_SCHEMA_PROBLEMS`
-(`missing` for an absent required field, `unknown` for a field the object
-does not have, one issue per field, or `type`, `value`, `format`,
-`too_small`, `too_big` for a present field), and `expected` says what the
-schema takes there (`array`, `"primary" | "compact"`, `at most 80
+`validateReportLayout(input)` checks spec bytes, schema version, the schema,
+the tree, nesting, filters, source references, duplicate table columns, and raw
+HTML, in that order, and returns the first failing rule. Every rule but
+`schema` names one field. A `schema` failure lists every field the schema
+refuses, in schema order, so the model fixes them in one call: `problem` is one
+of `REPORT_SCHEMA_PROBLEMS` (`missing` for an absent required field, `unknown`
+for a field the object does not have, one issue per field, or `type`, `value`,
+`format`, `too_small`, `too_big` for a present field), and `expected` says what
+the schema takes there (`array`, `"primary" | "compact"`, `at most 80
 characters`; absent for `unknown`). A Host passes the list on; the desktop
 Host returns one issue per field, up to its tool-failure issue limit.
 
 **Numbers and text.** gen-ui checks every model text of the translated
 surface against the evidence of bound snapshots, with the comparator and the
-per-component adapters the host configures (the desktop app uses fin-ui's).
-A `narrative` or `callout` may show only numbers that a block it cites shows,
-and may cite only blocks with data. The report title, section headings and
-filter labels may show a number that any block with data shows. A subtitle
-or section description draws as a `Narrative` without citations and may show
-no figure. Text a filter hides is checked like text it shows. A security code is exempt only as the `subject` of a bound
-snapshot, never from model-written props. The host's `checkText` refuses a
-forbidden term as `REPORT_SPEC_INVALID` with rule `forbidden_term` and never
-repeats it; the desktop app refuses credential shapes (`redactSecrets`).
+per-component adapters the host configures (core desktop uses the built-in
+Host-bound `aimpact-inc/byok/data/v1#DataTable` catalog with zero `fin-ui`;
+finance apps opt in via `finance-assembly`). A `narrative` or `callout` may
+show only numbers that a source it cites shows, and may cite only sources with
+data; pure narrative reports (`sources: []`) pass when they contain no unbacked
+figures and refuse any numeric claim. The report title, section headings and
+filter labels may show a number that any source with data shows. A subtitle or
+section description draws as a `Narrative` without citations and may show no
+figure. Text a filter hides is checked like text it shows. Identifier tokens
+(such as `CTR-1001`) are exempt only by exact boundary-checked match against
+Host-typed `identifier` columns of bound cited snapshots (and security codes
+only from optional domain subject adapters), never via global hyphen regexes or
+model-written props. The host's `checkText` refuses a forbidden term as
+`REPORT_SPEC_INVALID` with rule `forbidden_term` and never repeats it; the
+desktop app refuses credential shapes (`redactSecrets`).
 
-**Retries.** A retry names a block's component. gen-ui answers
+**Retries.** A retry names a source's component. gen-ui answers
 `unknown_block`, `block_ready` or `attempt_limit` from the stored record
-alone; otherwise the host re-runs the block's binding and gen-ui records the
+alone; otherwise the host re-runs the source's binding and gen-ui records the
 attempt, whatever its outcome, and writes the next rev. Only binding state
 changes: the spec and every component stay byte-identical. The model is not
 called and no Turn opens.
 
-### Report patches (#2798)
+### Report patches (#2798, #3216)
 
-[ADR-062](adr/ADR-0062-report-patches.md) defines the closed patch grammar.
-`reportPatchInput` accepts `{ reportId, baseRev, ops }`. Only `add`,
-`remove` and `replace` are available. Paths address the layout spec, including
-elements, their props and child lists, citations and whole block declarations.
-New elements and blocks are appended. The root, element ids and types, the
-contents of existing block declarations and Host-owned attempt records are
-immutable. A removed block id cannot be reused in the same patch.
+[ADR-062](adr/ADR-0062-report-patches.md) and #3216 define the closed
+element-ID patch grammar. `reportPatchInput` accepts `{ reportId, baseRev, ops }`.
+Legacy JSON Pointer path operations are refused (`REPORT_PATCH_INVALID`).
+Supported operations address stable IDs:
 
-Issue #2846 adds `/elements/<i>/visibleWhen` for the whole top-level
-`{ filter, in }` condition. Use `add` to set or overwrite it, `replace` to
-update an existing condition and `remove` to clear it. `replace` and
-`remove` require the field to exist. Subpaths are forbidden. Put condition
-edits before any `remove /elements/<j>` because element removal shifts
-higher indices. Remove elements from highest index to lowest. A patch still
-has at most 16 operations.
+- `add_element`: `{ op: "add_element", parentId, index?, element }`
+- `update_element`: `{ op: "update_element", elementId, props?, visibleWhen? }`
+  (shallow partial merge on `props`; `null` clears an optional prop or
+  `visibleWhen`; `sourceId` is immutable)
+- `remove_element`: `{ op: "remove_element", elementId }` (cannot remove root)
+- `set_children`: `{ op: "set_children", elementId, children }`
+- `add_source`: `{ op: "add_source", source }`
+- `remove_source`: `{ op: "remove_source", sourceId }` (a removed `sourceId`
+  cannot be reused in the same patch)
+
+The root, element ids and types, existing source declarations, a mounted
+element's `sourceId`, and Host-owned attempt records are immutable. A patch has
+at most 16 operations and 16 KiB.
 
 A Host calls `parseReportPatch` before looking up the report. In the write
 transaction it checks visibility, any quotas and the revision before applying

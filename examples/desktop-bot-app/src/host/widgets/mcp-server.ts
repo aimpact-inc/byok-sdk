@@ -1,10 +1,10 @@
-import { FIN_UI_LIMITS } from '@aimpact-inc/fin-ui-spec';
 import { requestTaskAssertion } from '@byok-sdk/client/assertion-client';
 import { McpServerToolError, serveMcpOverStdio, type McpServerToolCall } from '@byok-sdk/client/mcp-server';
+import { buildWidgetCatalog, CORE_WIDGET_CATALOG, type WidgetDomainAssembly } from '../../widgets/spec.ts';
 import type { ToolOutcome } from '../../widgets/types.ts';
 import {
   COMPOSE_REPORT_TOOL, encodeJson, PATCH_REPORT_INPUT_SCHEMA, PATCH_REPORT_TOOL, READ_REPORT_INPUT_SCHEMA, READ_REPORT_TOOL,
-  RENDER_WIDGET_TOOL, REPORT_INPUT_SCHEMA, WIDGET_CATALOG, WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID,
+  RENDER_WIDGET_TOOL, REPORT_INPUT_SCHEMA, WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID,
 } from './protocol.ts';
 
 // Fixed texts: an error message reaches the engine, so it must not carry an assertion, a path or an argument.
@@ -29,32 +29,42 @@ async function callHost(call: McpServerToolCall, route: string, serverUrl: strin
   throw response.status === 401 ? unauthorized() : unavailable();
 }
 
+const BASE_RENDER_DESCRIPTION = 'Shows a widget to the user in this conversation. For data components that take snapshotRef (such as data_table), props carry no asOf or figures (optional title, columns, layout). Omit period counts in titles (use "Daily close"). Fetch each dataset once and reuse its snapshotRef for multiple cards. On SNAPSHOT_REF_AMBIGUOUS retry with the indicated snapshotId. Never draw a chart in text (ASCII art, block characters, or a chart in a code block): when no data tool result backs a snapshot widget, use metric_tiles, table or key_value. Returns its id and rev; pass the id as replaces to update that widget in place.';
+
 /**
- * The stdio MCP server of the widget toolset. `args` is the Host's URL, then the context path that
- * the daemon appends in a task. A `tools/list` probe has no context path. Resolves with the exit code once the session
- * closes.
+ * The stdio MCP server of the widget toolset. `args` is the Host's URL, then the context path that the daemon appends
+ * in a task. A `tools/list` probe has no context path. Carries zero `fin-ui` / `@aimpact-inc/fin-ui-spec` references;
+ * optional domain assemblies (such as `FINANCE_WIDGET_ASSEMBLY`) are passed in by the product Host entrypoint.
  */
-export async function runWidgetMcpServer(args: readonly string[]): Promise<number> {
+export async function runWidgetMcpServer(
+  args: readonly string[],
+  assemblies: readonly WidgetDomainAssembly[] = [],
+): Promise<number> {
   const [serverUrl, contextFile] = args;
   if (serverUrl === undefined || args.length > 2) return 1;
+
+  const catalog = assemblies.length === 0 ? CORE_WIDGET_CATALOG : buildWidgetCatalog(assemblies);
+  const extraGuidance = assemblies.map(assembly => assembly.toolGuidance).filter(Boolean).join(' ');
+  const renderDescription = extraGuidance === '' ? BASE_RENDER_DESCRIPTION : `${BASE_RENDER_DESCRIPTION} ${extraGuidance}`;
+
   return new Promise(resolve => {
     serveMcpOverStdio({
       serverInfo: { name: WIDGET_TOOLSET_ID, version: '1' },
       tools: [{
         name: RENDER_WIDGET_TOOL,
-        description: `Shows a widget to the user in this conversation. For data components that take snapshotRef, props carry no asOf or figures (optional title, size, layout, never code). Omit period counts in titles (use "Daily close"). Fetch each dataset once and reuse its snapshotRef for multiple cards. On SNAPSHOT_REF_AMBIGUOUS retry with the indicated snapshotId. Only metric_compare takes props.metrics (${FIN_UI_LIMITS.COMPARE_METRICS_MIN} to ${FIN_UI_LIMITS.COMPARE_METRICS_MAX} unique metric ids from the snapshot), and no other component accepts props.metrics. price_trend also takes optional overlay (ma, ema, boll, none) and indicator (none, macd, rsi, kdj); the chart computes them from the bars. Never draw a chart in text (ASCII art, block characters, or a chart in a code block): when no data tool result backs a finance widget, use metric_tiles, table or key_value. Returns its id and rev; pass the id as replaces to update that widget in place.`,
-        inputSchema: WIDGET_CATALOG.inputSchema,
+        description: renderDescription,
+        inputSchema: catalog.inputSchema,
       }, {
         name: COMPOSE_REPORT_TOOL,
-        description: `Lays out one report of sections, grids, tabs and cited commentary over data widgets of this turn. First render each data block with render_widget; then call compose_report once. Each block is { blockId, kind, binding: { widgetId } }: widgetId is an id that render_widget returned in this turn, and kind is that widget's component, which must be a data component. root is the id of the one element whose type is report_root, never a new id. An element has only id, type, props, children for a container, and an optional visibleWhen; every other field (citations, emphasis, blockId, filters) goes in props. To let the reader switch between views of one report (such as full year and half year), put one filter_bar directly under report_root and give the elements of each view visibleWhen { filter, in }. ${REPORT_INPUT_SCHEMA.description} Returns the report id and rev.`,
+        description: `Lays out one dynamic_report.v2 report of sections, grids, tabs, tables, data blocks, and cited commentary. Put Host-resolvable sources in sources[] (sourceId matching s_<name>, kind, binding) and mount each source with one table (declaring sourceId and ordered column keys only, never rows) or data_block. For pure narrative reports without data, set sources: [] and omit citations/tables/data_blocks. root is the id of the one report_root element. Put optional visibleWhen { filter, in } on elements controlled by a root filter_bar. ${REPORT_INPUT_SCHEMA.description} Returns the report id and rev.`,
         inputSchema: REPORT_INPUT_SCHEMA,
       }, {
         name: PATCH_REPORT_TOOL,
-        description: `Edits a visible report in this thread. Use read_report (omit reportId to list) for baseRev and indices. Ops run in order against spec. Add elements or blocks only at /elements/- or /blocks/-. Remove by index. Replace props, existing props fields or children lists. Add or remove subtitle and description. Add, replace or remove the whole { filter, in } at /elements/<i>/visibleWhen before deleting elements. Edit children or props/citations entries by index or append with -. Put additions and replacements before removals. Delete list entries highest index first. To add a block, render its data widget this turn, then add the block, its data_block and its mount in children in one patch. Remove mounts and citations for deleted blocks. Returns id and rev. On REPORT_REV_CONFLICT, read again before retrying. ${REPORT_INPUT_SCHEMA.description}`,
+        description: `Edits a visible dynamic_report.v2 report by elementId and sourceId (no JSON Pointer paths). Call read_report first for baseRev, elementIds, and sourceIds. Ops run in order: update_element (shallow partial props patch; null clears optional fields; visibleWhen sets/clears visibility; forbids changing sourceId), set_children, add_element (with parentId and optional index), remove_element (cannot remove root), add_source (must use a new sourceId), remove_source. Returns id and rev. On REPORT_REV_CONFLICT, call read_report again before retrying. ${REPORT_INPUT_SCHEMA.description}`,
         inputSchema: PATCH_REPORT_INPUT_SCHEMA,
       }, {
         name: READ_REPORT_TOOL,
-        description: 'Reads a visible report in this thread (id, revision, layout spec and block statuses with attempt counts). Omit reportId to list visible reports in this thread.',
+        description: 'Reads a visible report in this thread (id, revision, dynamic_report.v2 layout spec, and source statuses with attempt counts). Omit reportId to list visible reports in this thread.',
         inputSchema: READ_REPORT_INPUT_SCHEMA,
       }],
       callTool: async call => {

@@ -661,8 +661,6 @@
 //   REPORT_PATCH_RULES -> dist/report-layout.d.ts
 //   REPORT_SCHEMA_PROBLEMS -> dist/report-layout.d.ts
 //   REPORT_SPEC_RULES -> dist/report-layout.d.ts
-//   ReportBlockComponent -> dist/report-layout-surface.d.ts
-//   ReportBlockSpec -> dist/report-layout.d.ts
 //   ReportErrorCode -> dist/report-layout.d.ts
 //   ReportFilter -> dist/report-layout.d.ts
 //   ReportFilterSelection -> dist/report-layout.d.ts
@@ -677,6 +675,9 @@
 //   ReportResult -> dist/report-layout.d.ts
 //   ReportSchemaIssue -> dist/report-layout.d.ts
 //   ReportSchemaProblem -> dist/report-layout.d.ts
+//   ReportSourceComponent -> dist/report-layout-surface.d.ts
+//   ReportSourceElement -> dist/report-layout-surface.d.ts
+//   ReportSourceSpec -> dist/report-layout.d.ts
 //   ReportSpecRule -> dist/report-layout.d.ts
 //   ReportSurfaceResult -> dist/report-layout-surface.d.ts
 //   ReportSurfaceSubmission -> dist/report-layout-surface.d.ts
@@ -684,15 +685,16 @@
 //   applyReportSpecPatch -> dist/report-layout.d.ts
 //   defaultReportFilterSelection -> dist/report-layout.d.ts
 //   parseReportPatch -> dist/report-layout.d.ts
-//   reportBlockId -> dist/report-layout.d.ts
-//   reportBlockKind -> dist/report-layout.d.ts
-//   reportBlockSpec -> dist/report-layout.d.ts
+//   reportColumnKey -> dist/report-layout.d.ts
 //   reportElementId -> dist/report-layout.d.ts
 //   reportFilterBar -> dist/report-layout.d.ts
 //   reportFilterKey -> dist/report-layout.d.ts
 //   reportLayoutElement -> dist/report-layout.d.ts
 //   reportLayoutSpec -> dist/report-layout.d.ts
 //   reportPatchInput -> dist/report-layout.d.ts
+//   reportSourceId -> dist/report-layout.d.ts
+//   reportSourceKind -> dist/report-layout.d.ts
+//   reportSourceSpec -> dist/report-layout.d.ts
 //   reportVisibleWhen -> dist/report-layout.d.ts
 //   translateReportSpec -> dist/report-layout-surface.d.ts
 //   utf8Bytes -> dist/report-layout.d.ts
@@ -704,6 +706,8 @@
 //   INVALID_PATCH_CASES -> dist/report-layout-testing.d.ts
 //   InvalidCase -> dist/report-layout-testing.d.ts
 //   PATCH_SCENARIO -> dist/report-layout-testing.d.ts
+//   PURE_NARRATIVE_SPEC -> dist/report-layout-testing.d.ts
+//   TABLE_SPEC -> dist/report-layout-testing.d.ts
 //   VALID_SPEC -> dist/report-layout-testing.d.ts
 // entry @byok-sdk/protocol/watch
 //   BOT_WATCH_MAX -> dist/watch.d.ts
@@ -7698,8 +7702,11 @@ export type ProviderProvisioningReadback = z.infer<typeof ProviderProvisioningRe
 export declare const REACTION_EMOJI_MAX_BYTES = 32;
 export declare function isReactionEmoji(emoji: unknown): emoji is string;
 // ==== @byok-sdk/protocol dist/report-layout-surface.d.ts ====
-import type { ReportBlockSpec, ReportLayoutSpec } from "./report-layout.js";
-export type ReportBlockComponent = {
+import type { ReportLayoutElement, ReportLayoutSpec, ReportSourceSpec } from "./report-layout.js";
+export type ReportSourceElement = Extract<ReportLayoutElement, {
+    type: "data_block" | "table";
+}>;
+export type ReportSourceComponent = {
     readonly ok: true;
     readonly catalogId: string;
     readonly component: string;
@@ -7723,10 +7730,12 @@ export type ReportSurfaceResult = {
     index: number;
     rule: string;
 };
-export declare function translateReportSpec(spec: ReportLayoutSpec, blockComponent: (block: ReportBlockSpec) => ReportBlockComponent): ReportSurfaceResult;
+export declare function translateReportSpec(spec: ReportLayoutSpec, sourceComponent: (source: ReportSourceSpec, element: ReportSourceElement) => ReportSourceComponent): ReportSurfaceResult;
 // ==== @byok-sdk/protocol dist/report-layout-testing.d.ts ====
 import type { ReportLayoutError, ReportLayoutSpec, ReportPatchError, ReportPatchOp } from "./report-layout.js";
 export declare const VALID_SPEC: ReportLayoutSpec;
+export declare const PURE_NARRATIVE_SPEC: ReportLayoutSpec;
+export declare const TABLE_SPEC: ReportLayoutSpec;
 export declare const FILTERED_SPEC: ReportLayoutSpec;
 // support
 type Mutate = (spec: ReportLayoutSpec) => unknown;
@@ -7737,7 +7746,7 @@ export interface InvalidCase {
 }
 export declare const INVALID_CASES: readonly InvalidCase[];
 // support
-type PatchEdits = "title" | "reorder" | "addBlock" | "removeMargin" | "removeRevenue" | "reviseReading" | "optionalFields";
+type PatchEdits = "title" | "reorder" | "addSource" | "removeMargin" | "removeRevenue" | "reviseReading" | "optionalFields";
 export declare const PATCH_SCENARIO: Readonly<Record<PatchEdits, readonly ReportPatchOp[]>>;
 export declare const INVALID_PATCH_CASES: readonly {
     name: string;
@@ -7746,11 +7755,12 @@ export declare const INVALID_PATCH_CASES: readonly {
 }[];
 // ==== @byok-sdk/protocol dist/report-layout.d.ts ====
 import { z } from "zod";
-export declare const REPORT_LAYOUT_SCHEMA_VERSION: "dynamic_report.v1";
+export declare const REPORT_LAYOUT_SCHEMA_VERSION: "dynamic_report.v2";
 export declare const REPORT_LIMITS: {
     readonly maxElements: 40;
     readonly maxDepth: 4;
-    readonly maxBlocks: 8;
+    readonly maxSources: 8;
+    readonly maxTableColumns: 16;
     readonly maxAttemptsPerBlock: 4;
     readonly maxSpecBytes: number;
     readonly maxPayloadBytes: number;
@@ -7761,14 +7771,15 @@ export declare const REPORT_LIMITS: {
 };
 export declare const REPORT_ERROR_CODES: readonly ["REPORT_SPEC_INVALID", "REPORT_NARRATIVE_UNSUPPORTED_NUMBER", "REPORT_PAYLOAD_LIMIT", "REPORT_NO_READY_BLOCK", "REPORT_PATCH_INVALID", "REPORT_REV_CONFLICT"];
 export type ReportErrorCode = (typeof REPORT_ERROR_CODES)[number];
-export declare const REPORT_SPEC_RULES: readonly ["schema", "spec_bytes", "duplicate_id", "root_not_report_root", "multiple_report_root", "unknown_child", "multiple_parents", "cycle", "orphan", "depth", "tabs_child_not_tab_panel", "tab_panel_outside_tabs", "default_tab_missing", "grid_nested_container", "duplicate_block_id", "unknown_block", "block_not_mounted", "raw_html", "forbidden_term", "filter_bar_placement", "multiple_filter_bar", "duplicate_filter_id", "duplicate_filter_value", "default_filter_value_missing", "visible_when_unknown_filter", "visible_when_unknown_value", "filter_empty_container"];
+export declare const REPORT_SPEC_RULES: readonly ["schema", "spec_bytes", "duplicate_id", "root_not_report_root", "multiple_report_root", "unknown_child", "multiple_parents", "cycle", "orphan", "depth", "tabs_child_not_tab_panel", "tab_panel_outside_tabs", "default_tab_missing", "grid_nested_container", "duplicate_source_id", "unknown_source", "source_not_mounted", "duplicate_column", "raw_html", "forbidden_term", "filter_bar_placement", "multiple_filter_bar", "duplicate_filter_id", "duplicate_filter_value", "default_filter_value_missing", "visible_when_unknown_filter", "visible_when_unknown_value", "filter_empty_container"];
 export type ReportSpecRule = (typeof REPORT_SPEC_RULES)[number];
-export declare const REPORT_PATCH_RULES: readonly ["patch_bytes", "schema", "path_forbidden", "root_remove_forbidden", "path_not_found", "index_out_of_bounds", "block_id_reused"];
+export declare const REPORT_PATCH_RULES: readonly ["patch_bytes", "schema", "element_not_found", "parent_not_found", "element_not_container", "duplicate_element_id", "root_remove_forbidden", "index_out_of_bounds", "source_not_found", "source_id_reused", "source_replace_forbidden"];
 export type ReportPatchRule = (typeof REPORT_PATCH_RULES)[number];
 export declare const reportElementId: z.ZodString;
-export declare const reportBlockId: z.ZodString;
+export declare const reportSourceId: z.ZodString;
+export declare const reportColumnKey: z.ZodString;
 export declare const reportFilterKey: z.ZodString;
-export declare const reportBlockKind: z.ZodString;
+export declare const reportSourceKind: z.ZodString;
 export declare const reportVisibleWhen: z.ZodObject<{
     filter: z.ZodString;
     in: z.ZodArray<z.ZodString>;
@@ -7855,7 +7866,7 @@ export declare const reportLayoutElement: z.ZodDiscriminatedUnion<[z.ZodObject<{
     type: z.ZodLiteral<"narrative">;
     props: z.ZodObject<{
         markdown: z.ZodString;
-        citations: z.ZodArray<z.ZodString>;
+        citations: z.ZodOptional<z.ZodArray<z.ZodString>>;
     }, z.core.$strict>;
 }, z.core.$strict>, z.ZodObject<{
     visibleWhen?: z.ZodOptional<z.ZodObject<{
@@ -7872,7 +7883,7 @@ export declare const reportLayoutElement: z.ZodDiscriminatedUnion<[z.ZodObject<{
         }>;
         title: z.ZodString;
         body: z.ZodString;
-        citations: z.ZodArray<z.ZodString>;
+        citations: z.ZodOptional<z.ZodArray<z.ZodString>>;
     }, z.core.$strict>;
 }, z.core.$strict>, z.ZodObject<{
     visibleWhen?: z.ZodOptional<z.ZodObject<{
@@ -7882,11 +7893,27 @@ export declare const reportLayoutElement: z.ZodDiscriminatedUnion<[z.ZodObject<{
     id: z.ZodString;
     type: z.ZodLiteral<"data_block">;
     props: z.ZodObject<{
-        blockId: z.ZodString;
+        sourceId: z.ZodString;
         emphasis: z.ZodEnum<{
             compact: "compact";
             primary: "primary";
         }>;
+    }, z.core.$strict>;
+}, z.core.$strict>, z.ZodObject<{
+    visibleWhen?: z.ZodOptional<z.ZodObject<{
+        filter: z.ZodString;
+        in: z.ZodArray<z.ZodString>;
+    }, z.core.$strict>> | undefined;
+    id: z.ZodString;
+    type: z.ZodLiteral<"table">;
+    props: z.ZodObject<{
+        sourceId: z.ZodString;
+        columns: z.ZodArray<z.ZodString>;
+        title: z.ZodOptional<z.ZodString>;
+        emphasis: z.ZodOptional<z.ZodEnum<{
+            compact: "compact";
+            primary: "primary";
+        }>>;
     }, z.core.$strict>;
 }, z.core.$strict>, z.ZodObject<{
     visibleWhen?: z.ZodOptional<z.ZodObject<{
@@ -7909,14 +7936,14 @@ export declare const reportLayoutElement: z.ZodDiscriminatedUnion<[z.ZodObject<{
 }, z.core.$strict>], "type">;
 export type ReportLayoutElement = z.infer<typeof reportLayoutElement>;
 export type ReportLayoutElementType = ReportLayoutElement["type"];
-export declare const reportBlockSpec: z.ZodObject<{
-    blockId: z.ZodString;
+export declare const reportSourceSpec: z.ZodObject<{
+    sourceId: z.ZodString;
     kind: z.ZodString;
     binding: z.ZodUnknown;
 }, z.core.$strict>;
-export type ReportBlockSpec = z.infer<typeof reportBlockSpec>;
+export type ReportSourceSpec = z.infer<typeof reportSourceSpec>;
 export declare const reportLayoutSpec: z.ZodObject<{
-    schemaVersion: z.ZodLiteral<"dynamic_report.v1">;
+    schemaVersion: z.ZodLiteral<"dynamic_report.v2">;
     root: z.ZodString;
     elements: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
         visibleWhen?: z.ZodOptional<z.ZodObject<{
@@ -7988,7 +8015,7 @@ export declare const reportLayoutSpec: z.ZodObject<{
         type: z.ZodLiteral<"narrative">;
         props: z.ZodObject<{
             markdown: z.ZodString;
-            citations: z.ZodArray<z.ZodString>;
+            citations: z.ZodOptional<z.ZodArray<z.ZodString>>;
         }, z.core.$strict>;
     }, z.core.$strict>, z.ZodObject<{
         visibleWhen?: z.ZodOptional<z.ZodObject<{
@@ -8005,7 +8032,7 @@ export declare const reportLayoutSpec: z.ZodObject<{
             }>;
             title: z.ZodString;
             body: z.ZodString;
-            citations: z.ZodArray<z.ZodString>;
+            citations: z.ZodOptional<z.ZodArray<z.ZodString>>;
         }, z.core.$strict>;
     }, z.core.$strict>, z.ZodObject<{
         visibleWhen?: z.ZodOptional<z.ZodObject<{
@@ -8015,11 +8042,27 @@ export declare const reportLayoutSpec: z.ZodObject<{
         id: z.ZodString;
         type: z.ZodLiteral<"data_block">;
         props: z.ZodObject<{
-            blockId: z.ZodString;
+            sourceId: z.ZodString;
             emphasis: z.ZodEnum<{
                 compact: "compact";
                 primary: "primary";
             }>;
+        }, z.core.$strict>;
+    }, z.core.$strict>, z.ZodObject<{
+        visibleWhen?: z.ZodOptional<z.ZodObject<{
+            filter: z.ZodString;
+            in: z.ZodArray<z.ZodString>;
+        }, z.core.$strict>> | undefined;
+        id: z.ZodString;
+        type: z.ZodLiteral<"table">;
+        props: z.ZodObject<{
+            sourceId: z.ZodString;
+            columns: z.ZodArray<z.ZodString>;
+            title: z.ZodOptional<z.ZodString>;
+            emphasis: z.ZodOptional<z.ZodEnum<{
+                compact: "compact";
+                primary: "primary";
+            }>>;
         }, z.core.$strict>;
     }, z.core.$strict>, z.ZodObject<{
         visibleWhen?: z.ZodOptional<z.ZodObject<{
@@ -8040,8 +8083,8 @@ export declare const reportLayoutSpec: z.ZodObject<{
             }, z.core.$strict>>;
         }, z.core.$strict>;
     }, z.core.$strict>], "type">>;
-    blocks: z.ZodArray<z.ZodObject<{
-        blockId: z.ZodString;
+    sources: z.ZodArray<z.ZodObject<{
+        sourceId: z.ZodString;
         kind: z.ZodString;
         binding: z.ZodUnknown;
     }, z.core.$strict>>;
@@ -8051,16 +8094,172 @@ export declare const reportPatchInput: z.ZodObject<{
     reportId: z.ZodString;
     baseRev: z.ZodNumber;
     ops: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
-        op: z.ZodLiteral<"add">;
-        path: z.ZodString;
-        value: z.ZodUnknown;
+        op: z.ZodLiteral<"update_element">;
+        elementId: z.ZodString;
+        props: z.ZodOptional<z.ZodObject<{}, z.core.$loose>>;
+        visibleWhen: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            filter: z.ZodString;
+            in: z.ZodArray<z.ZodString>;
+        }, z.core.$strict>>>;
     }, z.core.$strict>, z.ZodObject<{
-        op: z.ZodLiteral<"remove">;
-        path: z.ZodString;
+        op: z.ZodLiteral<"set_children">;
+        elementId: z.ZodString;
+        children: z.ZodArray<z.ZodString>;
     }, z.core.$strict>, z.ZodObject<{
-        op: z.ZodLiteral<"replace">;
-        path: z.ZodString;
-        value: z.ZodUnknown;
+        op: z.ZodLiteral<"add_element">;
+        element: z.ZodDiscriminatedUnion<[z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"report_root">;
+            props: z.ZodObject<{
+                title: z.ZodString;
+                subtitle: z.ZodOptional<z.ZodString>;
+                layout: z.ZodEnum<{
+                    dashboard: "dashboard";
+                    report: "report";
+                }>;
+            }, z.core.$strict>;
+            children: z.ZodArray<z.ZodString>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"section">;
+            props: z.ZodObject<{
+                heading: z.ZodString;
+                description: z.ZodOptional<z.ZodString>;
+            }, z.core.$strict>;
+            children: z.ZodArray<z.ZodString>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"grid">;
+            props: z.ZodObject<{
+                columns: z.ZodUnion<readonly [z.ZodLiteral<2>, z.ZodLiteral<3>]>;
+            }, z.core.$strict>;
+            children: z.ZodArray<z.ZodString>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"tabs">;
+            props: z.ZodObject<{
+                defaultTabId: z.ZodString;
+            }, z.core.$strict>;
+            children: z.ZodArray<z.ZodString>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"tab_panel">;
+            props: z.ZodObject<{
+                label: z.ZodString;
+            }, z.core.$strict>;
+            children: z.ZodArray<z.ZodString>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"narrative">;
+            props: z.ZodObject<{
+                markdown: z.ZodString;
+                citations: z.ZodOptional<z.ZodArray<z.ZodString>>;
+            }, z.core.$strict>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"callout">;
+            props: z.ZodObject<{
+                tone: z.ZodEnum<{
+                    caution: "caution";
+                    info: "info";
+                    neutral: "neutral";
+                }>;
+                title: z.ZodString;
+                body: z.ZodString;
+                citations: z.ZodOptional<z.ZodArray<z.ZodString>>;
+            }, z.core.$strict>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"data_block">;
+            props: z.ZodObject<{
+                sourceId: z.ZodString;
+                emphasis: z.ZodEnum<{
+                    compact: "compact";
+                    primary: "primary";
+                }>;
+            }, z.core.$strict>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"table">;
+            props: z.ZodObject<{
+                sourceId: z.ZodString;
+                columns: z.ZodArray<z.ZodString>;
+                title: z.ZodOptional<z.ZodString>;
+                emphasis: z.ZodOptional<z.ZodEnum<{
+                    compact: "compact";
+                    primary: "primary";
+                }>>;
+            }, z.core.$strict>;
+        }, z.core.$strict>, z.ZodObject<{
+            visibleWhen?: z.ZodOptional<z.ZodObject<{
+                filter: z.ZodString;
+                in: z.ZodArray<z.ZodString>;
+            }, z.core.$strict>> | undefined;
+            id: z.ZodString;
+            type: z.ZodLiteral<"filter_bar">;
+            props: z.ZodObject<{
+                filters: z.ZodArray<z.ZodObject<{
+                    id: z.ZodString;
+                    label: z.ZodString;
+                    options: z.ZodArray<z.ZodObject<{
+                        value: z.ZodString;
+                        label: z.ZodString;
+                    }, z.core.$strict>>;
+                    defaultValue: z.ZodString;
+                }, z.core.$strict>>;
+            }, z.core.$strict>;
+        }, z.core.$strict>], "type">;
+        parentId: z.ZodString;
+        index: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strict>, z.ZodObject<{
+        op: z.ZodLiteral<"remove_element">;
+        elementId: z.ZodString;
+    }, z.core.$strict>, z.ZodObject<{
+        op: z.ZodLiteral<"add_source">;
+        source: z.ZodObject<{
+            sourceId: z.ZodString;
+            kind: z.ZodString;
+            binding: z.ZodUnknown;
+        }, z.core.$strict>;
+    }, z.core.$strict>, z.ZodObject<{
+        op: z.ZodLiteral<"remove_source">;
+        sourceId: z.ZodString;
     }, z.core.$strict>], "op">>;
 }, z.core.$strict>;
 export type ReportPatchInput = z.infer<typeof reportPatchInput>;

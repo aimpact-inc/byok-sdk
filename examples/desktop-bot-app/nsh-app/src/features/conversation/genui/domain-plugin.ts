@@ -1,0 +1,89 @@
+import type { CatalogImplementation } from "nsh-gen-ui";
+import type { SelectComponent } from "nsh-gen-ui/select";
+import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
+import type { PriceConvention } from "../../../components/price.ts";
+import type { DataTableModel } from "./data.ts";
+import type { SurfaceContent } from "./surface.ts";
+
+export interface GenUiDomainChartRenderOptions {
+  readonly locale: RoleLocale;
+  readonly convention?: PriceConvention;
+  readonly label: string;
+}
+
+/**
+ * Optional domain UI plugin for `nsh-app`'s gen-ui surface layer (#3216).
+ *
+ * Core `nsh-app/src/features/conversation/genui/**` registers zero domain plugins by default (`standard` +
+ * `aimpact-inc/byok/data/v1` only) so a no-finance desktop UI build loads zero `fin-ui` / `@aimpact-inc/fin-ui-spec`.
+ * Finance-enabled products opt in via `finance-assembly.tsx`.
+ */
+export interface GenUiDomainUiPlugin {
+  readonly catalogId: string;
+  /** Builds the `nsh-gen-ui` catalog implementation for `locale` and optional `convention`. */
+  createCatalog(options: {
+    readonly locale: RoleLocale;
+    readonly convention?: PriceConvention;
+    readonly wrap?: (catalog: CatalogImplementation) => CatalogImplementation;
+  }): CatalogImplementation;
+  /** True when `component` belongs to this plugin's catalog and is recognized. */
+  matches(component: SelectComponent): boolean;
+  /** True when a widget drawing this component exposes a Chart tab in `WidgetDetails`. */
+  readonly hasChartTab?: boolean;
+  /** Fixed transcript card body height class (e.g. `"h-64"`) for `component`. */
+  bodyHeight?(component: SelectComponent): string | undefined;
+  /** Localized display label when `component.title` is omitted. */
+  componentLabel(component: SelectComponent, locale: RoleLocale): string | undefined;
+  /** Extracts `DataTableModel[]` for the Data tab, CSV export, and print fallback. */
+  tablesOf(component: SelectComponent, content: SurfaceContent, locale: RoleLocale): readonly DataTableModel[] | null;
+  /** Extracts the block's `asOf` date string from its bound snapshot, if ready. */
+  asOfDate(component: SelectComponent, content: SurfaceContent): string | undefined;
+  /** Optional static inline SVG chart renderer for Print HTML export. */
+  renderChartSvg?(component: SelectComponent, content: SurfaceContent, options: GenUiDomainChartRenderOptions): string | undefined;
+}
+
+const plugins: GenUiDomainUiPlugin[] = [];
+const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+/** Subscribe to domain plugin registration changes (used by `renderer.tsx` to invalidate cached registries). */
+export function onDomainPluginsChanged(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Registers an optional domain UI plugin (idempotent by `catalogId`). */
+export function registerGenUiDomainPlugin(plugin: GenUiDomainUiPlugin): void {
+  const index = plugins.findIndex((existing) => existing.catalogId === plugin.catalogId);
+  if (index >= 0) {
+    if (plugins[index] === plugin) return;
+    plugins[index] = plugin;
+  } else {
+    plugins.push(plugin);
+  }
+  notify();
+}
+
+/** Unregisters a previously registered domain UI plugin by `catalogId`. */
+export function unregisterGenUiDomainPlugin(catalogId: string): void {
+  const index = plugins.findIndex((existing) => existing.catalogId === catalogId);
+  if (index < 0) return;
+  plugins.splice(index, 1);
+  notify();
+}
+
+/** Snapshot of all currently registered optional domain UI plugins, in registration order. */
+export function genUiDomainPlugins(): readonly GenUiDomainUiPlugin[] {
+  return plugins;
+}
+
+/** Returns the registered domain UI plugin owning `component`, if any. */
+export function findGenUiDomainPlugin(component: SelectComponent): GenUiDomainUiPlugin | undefined {
+  for (const plugin of plugins) {
+    if (plugin.matches(component)) return plugin;
+  }
+  return undefined;
+}

@@ -4,18 +4,22 @@ import { z } from 'zod';
 import { ADDED, GOLDEN, HOST_REFUSED, LIVE_UPDATES, peers, priceTrend, REFUSED, relativeTrend } from './fixtures.ts';
 import { WIDGET_LIMITS } from './limits.ts';
 import {
-  BASE_CATALOG, FINANCE_PROPS, FULL_CATALOG, type FinanceComponent, type FinanceModelArgs, type ModelArgs,
+  BASE_CATALOG, CORE_WIDGET_CATALOG, DATA_TABLE_WIDGET_COMPONENT, type ModelArgs,
 } from './spec.ts';
 import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
-import { itemConfig } from '../host/genui/config.ts';
+import { DEFAULT_GENUI_RUNTIME } from '../host/genui/config.ts';
+import {
+  FINANCE_CATALOG_ID, FINANCE_GENUI_RUNTIME, FINANCE_PROPS, FINANCE_WIDGET_ASSEMBLY, FULL_WIDGET_CATALOG,
+  type FinanceComponent, type FinanceModelArgs,
+} from '../host/genui/finance-assembly.ts';
 import { widgetView } from '../host/genui/project.ts';
-import { RENDERER_CATALOG_IDS } from '../host/genui/wire.ts';
+import { STANDARD_CATALOG_ID } from '../host/genui/catalogs.ts';
 import { admitWidget } from '../host/widgets/service.ts';
 import type { WidgetFailure, WidgetOutcome } from './types.ts';
 import { validateSnapshot as selectSnapshot, validateWidgetArgs as validateArgs } from './validate.ts';
 
-const { argsSchemas: ARGS_SCHEMAS, inputSchema: renderWidgetInputSchema } = FULL_CATALOG;
-const validateWidgetArgs = (args: unknown) => validateArgs(args, FULL_CATALOG);
+const { argsSchemas: ARGS_SCHEMAS, inputSchema: renderWidgetInputSchema } = FULL_WIDGET_CATALOG;
+const validateWidgetArgs = (args: unknown) => validateArgs(args, FULL_WIDGET_CATALOG);
 const ref = { server: 'findata', tool: 'get', input: {} };
 const nested = (depth: number): unknown => JSON.parse('['.repeat(depth) + ']'.repeat(depth));
 /** Read back from the emitted JSON Schema, not from the zod schema that it came from. */
@@ -25,9 +29,9 @@ const option = { id: 'a', label: 'A' };
 
 /** The snapshot step and gen-ui's admission of a validated call, as the Host's write step runs them. */
 function admit(args: ModelArgs, payload: unknown, id: `w${number}` = 'w1', current?: HostItemRecord) {
-  if (!('snapshotRef' in args)) return admitWidget(args, undefined)(id, current);
-  const selected = selectSnapshot(args, payload);
-  return selected.ok ? admitWidget(args, selected.value)(id, current) : selected;
+  if (!('snapshotRef' in args)) return admitWidget(args, undefined, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })(id, current);
+  const selected = selectSnapshot(args, payload, [FINANCE_WIDGET_ASSEMBLY]);
+  return selected.ok ? admitWidget(args, selected.value, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })(id, current) : selected;
 }
 
 /** Every step, as the Host runs them. */
@@ -73,7 +77,9 @@ describe('golden fixtures', () => {
   });
 
   it('cover every component, so each one is checked against the advertised schema', () => {
-    expect(new Set([...GOLDEN, ...ADDED].map(({ args }) => args.component))).toEqual(new Set(ARGS_SCHEMAS.keys()));
+    expect(new Set([...GOLDEN, ...ADDED].map(({ args }) => args.component))).toEqual(
+      new Set([...ARGS_SCHEMAS.keys()].filter(name => name !== DATA_TABLE_WIDGET_COMPONENT)),
+    );
   });
 
   it.each(REFUSED)('$name is refused by the spec', ({ args, payload, error, pointers }) => {
@@ -97,15 +103,16 @@ describe('golden fixtures', () => {
 describe('renderer reads of a stored finance card', () => {
   const compare = GOLDEN.find(({ name }) => name === 'w01')!;
   const record = recordOf(admit(compare.args, compare.payload, 'w1'));
-  const [standard, finance] = RENDERER_CATALOG_IDS;
+  const standard = STANDARD_CATALOG_ID;
+  const finance = FINANCE_CATALOG_ID;
   const readBy = (catalogs: readonly string[]) => {
-    const restored = HostSurfaceItem.restore(itemConfig('w1', 'card', () => ({ ok: false, reason: 'unresolved' })), record);
+    const restored = HostSurfaceItem.restore(FINANCE_GENUI_RUNTIME.itemConfig('w1', 'card', () => ({ ok: false, reason: 'unresolved' })), record);
     if (!restored.ok) throw new Error('The card no longer restores');
     return restored.item.readForRenderer(new Set(catalogs));
   };
 
   it('gives the desktop renderer, which reads every catalog, the surface with its bound snapshot', () => {
-    const { surface } = widgetView({ id: 'w1', record, actions: {}, acceptedActions: [], anchor: 0, threadId: 'main', turnId: 't1', component: 'metric_compare', request: null }, code => { throw new Error(code); });
+    const { surface } = widgetView({ id: 'w1', record, actions: {}, acceptedActions: [], anchor: 0, threadId: 'main', turnId: 't1', component: 'metric_compare', request: null }, code => { throw new Error(code); }, FINANCE_GENUI_RUNTIME);
     expect(surface).toMatchObject({ kind: 'surface', rev: 1, substitutedBlocks: [] });
     if (surface?.kind !== 'surface') return;
     expect(Object.values(surface.createSurface.createSurface.dataModel.bindings)).toEqual(Object.values(record.bindings).map(({ snapshotRoot }) => snapshotRoot));
@@ -431,7 +438,7 @@ describe('snapshots', () => {
   it('follows RFC 6901 escapes and array indexes, and refuses a malformed pointer', () => {
     const snapshot = { asOf, subject, holders: [], totalHolders: 0 };
     const at = (pointer: string) =>
-      selectSnapshot({ component: 'shareholding', props: {}, snapshotRef: { ...ref, pointer } } as FinanceModelArgs, { 'a/b~c': [snapshot] }).ok;
+      selectSnapshot({ component: 'shareholding', props: {}, snapshotRef: { ...ref, pointer } } as FinanceModelArgs, { 'a/b~c': [snapshot] }, [FINANCE_WIDGET_ASSEMBLY]).ok;
     expect(['/a~1b~0c/0', '/a~1b~0c/00', '/a~1b~0c/length', 'a~1b~0c/0', '/a~1b~2c/0'].map(at)).toEqual([true, false, false, false, false]);
   });
 });
@@ -441,18 +448,42 @@ it('advertises one closed root object that names every component', () => {
     type: 'object', additionalProperties: false, required: ['component', 'props'],
     properties: { component: { enum: [...ARGS_SCHEMAS.keys()] } },
   });
-  expect(ARGS_SCHEMAS.size).toBe(26);
+  expect(ARGS_SCHEMAS.size).toBe(27);
   for (const union of ['oneOf', 'anyOf', 'allOf']) expect(renderWidgetInputSchema).not.toHaveProperty(union);
 });
 
-it('limits the base catalog to the 13 components without snapshotRef', () => {
+it('limits the base catalog to the 13 components without snapshotRef, and core catalog to base + data_table (zero finance)', () => {
   const { argsSchemas, inputSchema } = BASE_CATALOG;
-  const base = [...ARGS_SCHEMAS.keys()].filter(name => !Object.hasOwn(FINANCE_PROPS, name));
+  const base = [...ARGS_SCHEMAS.keys()].filter(name => !Object.hasOwn(FINANCE_PROPS, name) && name !== DATA_TABLE_WIDGET_COMPONENT);
   expect([...argsSchemas.keys()]).toEqual(base);
   expect(argsSchemas.size).toBe(13);
   expect(inputSchema).toMatchObject({ properties: { component: { enum: base } } });
   expect(JSON.stringify(inputSchema)).not.toContain('snapshotRef');
   expect(JSON.stringify(inputSchema)).not.toContain('metric_compare');
+  expect([...CORE_WIDGET_CATALOG.argsSchemas.keys()]).toEqual([...base, DATA_TABLE_WIDGET_COMPONENT]);
+  expect(JSON.stringify(CORE_WIDGET_CATALOG.inputSchema)).not.toContain('metric_compare');
+  // Built-in Host-bound data_table admits cleanly on the no-finance DEFAULT_GENUI_RUNTIME.
+  const dtArgs = validateArgs({
+    component: DATA_TABLE_WIDGET_COMPONENT,
+    props: { title: 'Due contracts', columns: ['contract_id', 'days_left'] },
+    snapshotRef: ref,
+  }, CORE_WIDGET_CATALOG);
+  expect(dtArgs.ok).toBe(true);
+  if (dtArgs.ok && 'snapshotRef' in dtArgs.value) {
+    const dtSnap = selectSnapshot(dtArgs.value, {
+      asOf: '2026-12-10',
+      columns: [
+        { key: 'contract_id', label: 'Contract ID', type: 'identifier' },
+        { key: 'days_left', label: 'Days Left', type: 'number' },
+      ],
+      rows: [{ contract_id: 'CTR-1001', days_left: 5 }],
+    });
+    expect(dtSnap.ok).toBe(true);
+    if (dtSnap.ok) {
+      const admitted = admitWidget(dtArgs.value, dtSnap.value, { runtime: DEFAULT_GENUI_RUNTIME })('w1', undefined);
+      expect(admitted.ok).toBe(true);
+    }
+  }
   for (const { name, args } of [...GOLDEN, ...LIVE_UPDATES, ...ADDED]) {
     const parsed = validateArgs({ ...args }, BASE_CATALOG);
     if (base.includes(args.component)) expect(parsed, name).toEqual({ ok: true, value: args });

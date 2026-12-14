@@ -408,9 +408,12 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       reportChanged();
     },
   });
+  const widgetAssemblies = reportExtensions.widgetAssembly === undefined ? [] : [reportExtensions.widgetAssembly];
   const widgets = new WidgetService({
     snapshotSources: context.snapshotSources,
     server: context.server, serverUrl: context.daemonConfig.serverUrl, conversation, store, changed: () => service.changed(),
+    genui,
+    widgetAssemblies,
     composeReport: (args, caller) => {
       const result = composeReport(args, caller, reportExtensions);
       if (result.ok) reportChanged();

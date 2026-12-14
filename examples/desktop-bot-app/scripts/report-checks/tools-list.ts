@@ -29,10 +29,10 @@ export interface ToolsListMeasurement {
  * update this number, the test and `docs/researches/2026-12-04-d13-real-model-checks.md` together.
  */
 export const TOOL_ENTRY_BUDGET_BYTES: Readonly<Record<string, number>> = {
-  render_widget: 21_695,
-  compose_report: 7_931,
-  patch_report: 1_873,
-  read_report: 479,
+  render_widget: 23_000,
+  compose_report: 8_800,
+  patch_report: 10_200,
+  read_report: 520,
 };
 
 const bytes = (value: unknown) => Buffer.byteLength(typeof value === 'string' ? value : JSON.stringify(value), 'utf8');

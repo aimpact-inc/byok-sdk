@@ -1,20 +1,24 @@
-import { validateSnapshot as validateFinanceSnapshot } from '@aimpact-inc/fin-ui-spec';
 import type { ResultIssue } from '@byok-sdk/protocol';
 import type { z } from 'zod';
+import { validateDataTableSnapshot } from './data-table.ts';
 import { WIDGET_LIMITS } from './limits.ts';
-import { isPlainObject, type Catalog, type FinanceModelArgs, type FinanceSnapshotMap, type ModelArgs } from './spec.ts';
+import {
+  DATA_TABLE_WIDGET_COMPONENT, isPlainObject,
+  type Catalog, type ModelArgs, type SnapshotModelArgs, type WidgetDomainAssembly,
+} from './spec.ts';
 import type { WidgetErrorCode, WidgetFailure, WidgetOutcome } from './types.ts';
 
 /**
- * The single validation of a `render_widget` call (ADR-053 D3, D5 rule 4, D6). Both steps are pure. Finding the
- * referenced tool result, the quotas and the `replaces` target need Host state and belong to the caller.
+ * The single validation of a `render_widget` call (ADR-053 D3, D5 rule 4, D6; #3216). Both steps are pure and carry
+ * zero `fin-ui` / `@aimpact-inc/fin-ui-spec` imports — optional domain assemblies (such as finance widgets) supply
+ * their own snapshot validators through `assemblies`.
  */
 
-function pointerOf(path: readonly PropertyKey[]): string {
+export function pointerOf(path: readonly PropertyKey[]): string {
   return path.map(token => `/${String(token).replace(/~/g, '~0').replace(/\//g, '~1')}`).join('');
 }
 
-function refuse(error: WidgetErrorCode, reason: string, issues: ResultIssue[]): { ok: false; failure: WidgetFailure } {
+export function refuseWidget(error: WidgetErrorCode, reason: string, issues: ResultIssue[]): { ok: false; failure: WidgetFailure } {
   return { ok: false, failure: { error, reason, issues: issues.slice(0, WIDGET_LIMITS.issues), truncated: issues.length > WIDGET_LIMITS.issues } };
 }
 
@@ -41,8 +45,6 @@ function issuesOf(error: z.ZodError, base = ''): ResultIssue[] {
 /**
  * Whether `Buffer.byteLength(JSON.stringify(value)) > cap`, for any value that `JSON.parse` can produce.
  * `JSON.stringify` overflows the call stack on nesting that fits in the arguments cap, so this keeps its own stack.
- * Each lower bound is checked before any work that grows with the value. The exception is listing one object's own
- * keys, which JavaScript cannot do in part.
  */
 function exceeds(value: unknown, cap: number): boolean {
   let remaining = cap;
@@ -50,11 +52,9 @@ function exceeds(value: unknown, cap: number): boolean {
   while (pending.length > 0) {
     const node = pending.pop();
     if (typeof node === 'string') {
-      // Two quotes, and at least one byte for each UTF-16 unit.
       if (node.length + 2 > remaining) return true;
       remaining -= Buffer.byteLength(JSON.stringify(node));
     } else if (Array.isArray(node)) {
-      // Two brackets, the commas, and at least one byte for each member.
       if (node.length > 0 && 2 * node.length + 1 > remaining) return true;
       remaining -= Math.max(2, node.length + 1);
       for (const member of node) pending.push(member);
@@ -62,13 +62,11 @@ function exceeds(value: unknown, cap: number): boolean {
       const keys = Object.keys(node);
       remaining -= Math.max(2, keys.length + 1);
       for (const key of keys) {
-        // Two quotes, a colon, and at least one byte for the member.
         if (key.length + 4 > remaining) return true;
         remaining -= Buffer.byteLength(JSON.stringify(key)) + 1;
         pending.push((node as Record<string, unknown>)[key]);
       }
     } else {
-      // `null` is 4 bytes. A non-finite number becomes `null`, and `jsonFault` then refuses it.
       remaining -= typeof node === 'boolean' || Number.isFinite(node) ? String(node).length : 4;
     }
     if (remaining < 0) return true;
@@ -77,13 +75,12 @@ function exceeds(value: unknown, cap: number): boolean {
 }
 
 function tooLarge(what: string, cap: number) {
-  return refuse('WIDGET_TOO_LARGE', 'over-cap', [{ pointer: '', keyword: 'over-cap', message: `The ${what} is over the cap of ${cap} bytes of JSON` }]);
+  return refuseWidget('WIDGET_TOO_LARGE', 'over-cap', [{ pointer: '', keyword: 'over-cap', message: `The ${what} is over the cap of ${cap} bytes of JSON` }]);
 }
 
 /**
  * The first place where a value is not JSON data, such as a `Date` or the `Infinity` that `JSON.parse` makes of
- * `1e999`, or nests too deep. It descends no further than the limit. Every value passes this check before zod, which
- * recurses, sees it.
+ * `1e999`, or nests too deep. It descends no further than the limit.
  */
 function jsonFault(value: unknown, base = '', path: readonly string[] = []): ResultIssue | undefined {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) return undefined;
@@ -103,22 +100,22 @@ function jsonFault(value: unknown, base = '', path: readonly string[] = []): Res
 export function validateWidgetArgs<Args extends ModelArgs>(args: unknown, catalog: Catalog<Args>): WidgetOutcome<Args> {
   if (exceeds(args, WIDGET_LIMITS.argsBytes)) return tooLarge('arguments object', WIDGET_LIMITS.argsBytes);
   if (typeof args !== 'object' || args === null || Array.isArray(args)) {
-    return refuse('WIDGET_INVALID', 'schema-mismatch', [{ pointer: '', keyword: 'type', message: 'The arguments must be an object' }]);
+    return refuseWidget('WIDGET_INVALID', 'schema-mismatch', [{ pointer: '', keyword: 'type', message: 'The arguments must be an object' }]);
   }
   const component = 'component' in args ? args.component : undefined;
   if (typeof component !== 'string') {
-    return refuse('WIDGET_INVALID', 'schema-mismatch', [{ pointer: '/component', keyword: 'type', message: 'component must be a string' }]);
+    return refuseWidget('WIDGET_INVALID', 'schema-mismatch', [{ pointer: '/component', keyword: 'type', message: 'component must be a string' }]);
   }
   const schema = catalog.argsSchemas.get(component);
   if (!schema) {
-    return refuse('WIDGET_UNKNOWN_COMPONENT', 'unknown-component', [{ pointer: '/component', keyword: 'enum', message: 'Not a component of the Host catalog' }]);
+    return refuseWidget('WIDGET_UNKNOWN_COMPONENT', 'unknown-component', [{ pointer: '/component', keyword: 'enum', message: 'Not a component of the Host catalog' }]);
   }
 
   const fault = jsonFault(args);
-  if (fault) return refuse('WIDGET_INVALID', fault.keyword, [fault]);
+  if (fault) return refuseWidget('WIDGET_INVALID', fault.keyword, [fault]);
   const parsed = schema.safeParse(args);
   // A copy, because a record schema returns its input object. `structuredClone` keeps an own `__proto__` key as a key.
-  return parsed.success ? { ok: true, value: structuredClone(parsed.data) } : refuse('WIDGET_INVALID', 'schema-mismatch', issuesOf(parsed.error));
+  return parsed.success ? { ok: true, value: structuredClone(parsed.data) } : refuseWidget('WIDGET_INVALID', 'schema-mismatch', issuesOf(parsed.error));
 }
 
 const isPointer = (pointer: string): boolean => (pointer === '' || pointer.startsWith('/')) && !/~(?![01])/.test(pointer);
@@ -136,36 +133,49 @@ function select(document: unknown, pointer: string): unknown {
 }
 
 /**
- * The snapshot a finance call binds: the value `snapshotRef.pointer` selects in the tool result, checked against the
- * component's fin-ui schema and its props, as a copy that shares no object with the result.
+ * Validates the snapshot a snapshot-bound widget call binds: selects `snapshotRef.pointer`, checks plain-JSON depth,
+ * and delegates built-in `data_table` to `validateDataTableSnapshot` or optional domain components to `assemblies`.
  */
-export function validateSnapshot(args: FinanceModelArgs, payload: unknown): WidgetOutcome<FinanceSnapshotMap[FinanceModelArgs['component']]> {
+export function validateSnapshot(
+  args: SnapshotModelArgs,
+  payload: unknown,
+  assemblies: readonly WidgetDomainAssembly[] = [],
+): WidgetOutcome<unknown> {
   const base = args.snapshotRef.pointer ?? '';
   if (!isPointer(base)) {
-    // The text is not echoed: a malformed pointer is not a valid issue pointer.
-    return refuse('SNAPSHOT_INVALID', 'pointer-malformed', [{ pointer: '', keyword: 'pointer', message: 'snapshotRef.pointer is not a JSON Pointer' }]);
+    return refuseWidget('SNAPSHOT_INVALID', 'pointer-malformed', [{ pointer: '', keyword: 'pointer', message: 'snapshotRef.pointer is not a JSON Pointer' }]);
   }
   const selected = select(payload, base);
   if (selected === undefined) {
-    return refuse('SNAPSHOT_INVALID', 'pointer-not-found', [{ pointer: base, keyword: 'pointer', message: 'snapshotRef.pointer selects nothing in the tool result' }]);
+    return refuseWidget('SNAPSHOT_INVALID', 'pointer-not-found', [{ pointer: base, keyword: 'pointer', message: 'snapshotRef.pointer selects nothing in the tool result' }]);
   }
-  // Only the selected value, so a pointer can reach a valid part of a deep result. No snapshot schema nests deeper than 4.
   const fault = jsonFault(selected, base);
-  if (fault) return refuse('SNAPSHOT_INVALID', fault.keyword, [fault]);
-  const parsed = validateFinanceSnapshot(args.component, selected);
-  if (!parsed.ok) {
-    return refuse('SNAPSHOT_INVALID', 'schema-mismatch', parsed.issues.map(({ path, keyword, message }) => ({ pointer: base + pointerOf(path), keyword, message })));
-  }
-  if (args.component === 'metric_compare') {
-    const { metrics } = parsed.value as FinanceSnapshotMap['metric_compare'];
-    const declared = new Set(metrics.map(({ id }) => id));
-    const missing = args.props.metrics.filter(id => !declared.has(id));
-    if (missing.length > 0) {
-      return refuse('SNAPSHOT_INVALID', 'schema-mismatch', missing.map(metric => ({
-        pointer: base + pointerOf(['values', metric]), keyword: 'missing-key', message: 'The props show this metric',
+  if (fault) return refuseWidget('SNAPSHOT_INVALID', fault.keyword, [fault]);
+
+  if (args.component === DATA_TABLE_WIDGET_COMPONENT) {
+    const parsed = validateDataTableSnapshot(selected);
+    if (!parsed.ok) {
+      return refuseWidget('SNAPSHOT_INVALID', 'schema-mismatch', parsed.issues.map(({ path, message }) => ({
+        pointer: `${base}${path}`, keyword: 'schema-mismatch', message,
       })));
     }
+    const requestedColumns = (args.props as { readonly columns?: readonly string[] }).columns;
+    if (requestedColumns !== undefined) {
+      const declared = new Set(parsed.value.columns.map(column => column.key));
+      const missing = requestedColumns.filter(key => !declared.has(key));
+      if (missing.length > 0) {
+        return refuseWidget('SNAPSHOT_INVALID', 'schema-mismatch', missing.map(key => ({
+          pointer: base + pointerOf(['columns', key]), keyword: 'missing-key', message: `The props request unknown column ${key}`,
+        })));
+      }
+    }
+    return { ok: true, value: structuredClone(parsed.value) };
   }
-  // fin-ui's validator returns the input itself; the Host keeps its own copy.
-  return { ok: true, value: structuredClone(parsed.value) };
+
+  for (const assembly of assemblies) {
+    if (assembly.components.some(component => component.name === args.component)) {
+      return assembly.validateSnapshot(args.component, args.props as Readonly<Record<string, unknown>>, selected, base);
+    }
+  }
+  return refuseWidget('SNAPSHOT_INVALID', 'schema-mismatch', [{ pointer: base, keyword: 'unknown-component', message: 'No snapshot validator is registered for this component' }]);
 }

@@ -63,23 +63,23 @@ async function tempDir(prefix: string): Promise<string> {
 }
 
 function makeReportRecord(id: 'r1', rev: number, title: string, body: string) {
-  const spec = {
-    schemaVersion: 'dynamic_report.v1',
+  const spec: ReportLayoutSpec = {
+    schemaVersion: 'dynamic_report.v2',
     root: 'root',
     elements: [
       { id: 'root', type: 'report_root', props: { title, layout: 'report' }, children: ['sec'] },
       { id: 'sec', type: 'section', props: { heading: 'Summary' }, children: ['blk', 'note'] },
-      { id: 'blk', type: 'data_block', props: { blockId: 'b_1', emphasis: 'primary' } },
-      { id: 'note', type: 'narrative', props: { markdown: body, citations: ['b_1'] } },
+      { id: 'blk', type: 'data_block', props: { sourceId: 's_1', emphasis: 'primary' } },
+      { id: 'note', type: 'narrative', props: { markdown: body, citations: ['s_1'] } },
     ],
-    blocks: [{ blockId: 'b_1', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
-  } as unknown as ReportLayoutSpec;
+    sources: [{ sourceId: 's_1', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
+  };
   const record = {
     recordVersion: 1,
     itemId: id,
     presentation: 'report',
     rev,
-    components: {},
+    components: [],
     bindings: {},
     hostBoundByComponentId: {},
   } as unknown as HostItemRecord;

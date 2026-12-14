@@ -1,10 +1,8 @@
 import type { ResultIssue } from '@byok-sdk/protocol';
 import type { ReportErrorCode } from '@byok-sdk/protocol/report-layout';
-import type {
-  BaseComponent, BasePropsMap, FinanceComponent, FinancePropsMap, FinanceSnapshotMap, ISODate, WidgetItemId,
-} from './spec.ts';
+import type { BaseComponent, BasePropsMap, ISODate, WidgetItemId } from './spec.ts';
 
-/** What the Host writes for a widget and answers to the model (ADR-053 D6, D7.1). */
+/** What the Host writes for a widget and answers to the model (ADR-053 D6, D7.1). Zero `fin-ui` imports. */
 
 interface ItemCommon {
   kind: 'widget';
@@ -27,17 +25,15 @@ export type BaseItem = {
   }
 }[BaseComponent];
 
-export type FinanceItem = {
-  [K in FinanceComponent]: ItemCommon & {
-    component: K;
-    props: FinancePropsMap[K];
-    snapshot: FinanceSnapshotMap[K];
-    state: 'ready' | 'empty' | 'degraded';
-    source: { label: string; asOf: ISODate };
-  }
-}[FinanceComponent];
+export interface DomainItem extends ItemCommon {
+  component: string;
+  props: Readonly<Record<string, unknown>>;
+  snapshot: unknown;
+  state: 'ready' | 'empty' | 'degraded';
+  source: { label: string; asOf: ISODate };
+}
 
-export type HostItem = BaseItem | FinanceItem;
+export type HostItem = BaseItem | DomainItem;
 
 /** The `structuredContent` of an accepted call. */
 export interface RenderWidgetResult {
@@ -61,7 +57,7 @@ export type WidgetErrorCode =
  * Report tool refusals use L1's report codes and the Host's turn, visibility and task checks.
  */
 export type ReportToolErrorCode =
-  | Exclude<ReportErrorCode, 'REPORT_RETRY_REJECTED'>
+  | ReportErrorCode
   | 'REPORT_NOT_FOUND'
   | 'REPORT_TURN_LIMIT'
   | 'WIDGET_TASK_INACTIVE';

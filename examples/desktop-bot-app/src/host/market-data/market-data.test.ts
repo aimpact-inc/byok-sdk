@@ -11,6 +11,7 @@ import { productToolsetPolicy } from '../permissions/product-toolsets.ts';
 import { reservedToolsetConflict } from '../settings/domain.ts';
 import { MCP_TOOLSETS_SCHEMA_VERSION } from '../settings/mcp-store.ts';
 import { HostStore, USER_BOT_TOOLSETS_MAX } from '../store/store.ts';
+import { FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY } from '../genui/finance-assembly.ts';
 import { WidgetService } from '../widgets/service.ts';
 import { resolveSnapshot } from '../widgets/snapshot.ts';
 import { MARKET_DATA_TOOLSET_ID } from './identity.ts';
@@ -35,6 +36,8 @@ test('commits each validated market snapshot through render_widget using its ori
   const observations: Extract<DaemonTaskMcpObservations, { status: 'active' }>['entries'][number][] = [];
   const service = new WidgetService({
     snapshotSources: marketSnapshotSources,
+    genui: FINANCE_GENUI_RUNTIME,
+    widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
     server: { tasks: { attempt: async () => ({ status: 'running' }) } } as unknown as ByokServer,
     serverUrl: 'http://127.0.0.1:1',
     daemon: {
@@ -253,6 +256,8 @@ test('refuses widget snapshot evidence across tasks, omitted products, or user M
   // Omitting market snapshotSources or observing from a user MCP server is refused end-to-end by WidgetService.
   const makeService = (snapshotSources: typeof marketSnapshotSources, server: string, toolsetId: string) => new WidgetService({
     snapshotSources,
+    genui: FINANCE_GENUI_RUNTIME,
+    widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
     server: { tasks: { attempt: async () => ({ status: 'running' }) } } as unknown as ByokServer,
     serverUrl: 'http://127.0.0.1:1',
     daemon: {

@@ -1,43 +1,48 @@
 /**
- * The two Host extension points of a report (ADR-056 D12): the block registry and the storage outlet. `compose.ts`
- * assembles them; a custom build replaces their implementations and changes no caller. The number evidence and the
- * text check are gen-ui's item config (`genui/config.ts`: fin-ui's adapters and `checkText`). The spec, the check
- * order of `compose_report` (D3), the renderer and the bridge are not extension points.
+ * Host extension points for `dynamic_report.v2` (ADR-056 D12, #3214, #3216): the source registry, storage outlet,
+ * optional domain gen-ui catalogs/adapters, optional widget domain assembly (e.g. `fin-ui`), and optional custom
+ * Markdown source renderer. Zero `fin-ui` imports.
  */
-import type { DomainComponentAdapter, NumberComparatorConfig, RerunBlockContext, RerunResult } from '@aimpact-inc/gen-ui-host';
+import type {
+  DomainComponentAdapter, NumberCheckScope, NumberComparatorConfig, NumberExemptionPredicate, RerunBlockContext,
+  RerunResult,
+} from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/core';
-import type { ReportBlockSpec } from '@byok-sdk/protocol/report-layout';
+import type { ReportSourceSpec } from '@byok-sdk/protocol/report-layout';
 import type { ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
+import type { WidgetDomainAssembly } from '../../widgets/spec.ts';
 import type { HostStore } from '../store/store.ts';
 import type { AdmittedReport, ReportItemId, ReportRecord, ReportWriteResult, WidgetCaller } from '../store/types.ts';
 
 /**
- * The Host's own `REPORT_SPEC_INVALID.rule` values for the blocks of a spec, apart from L1's `REPORT_SPEC_RULES`, in
- * the order they are checked for one block.
+ * The Host's own `REPORT_SPEC_INVALID.rule` values for the sources and table mounts of a spec, apart from L1's
+ * `REPORT_SPEC_RULES`, in the order they are checked.
  */
-export const BLOCK_REF_RULES = [
+export const SOURCE_REF_RULES = [
   /** The registry does not know the `kind`. */
-  'block_ref_unknown_kind',
-  /** The `kind` is model-filled: its numbers come from the model's arguments, so it is no data block (O11). */
-  'block_ref_model_filled',
+  'source_ref_unknown_kind',
+  /** The `kind` is model-filled: its numbers come from the model's arguments, so it cannot back a report source. */
+  'source_ref_model_filled',
   /** The `binding` is not one this registry reads. */
-  'block_ref_binding',
+  'source_ref_binding',
   /** Nothing the Bot owns answers the binding. */
-  'block_ref_not_found',
-  /** The binding names something of another Turn. */
-  'block_ref_other_turn',
+  'source_ref_not_found',
+  /** The binding names something from another Turn. */
+  'source_ref_other_turn',
   /** A clear folded what the binding names. */
-  'block_ref_folded',
-  /** What the binding names is not of this `kind`. */
-  'block_ref_kind_mismatch',
-  /** Another block of the spec already cites what the binding names. */
-  'block_ref_duplicate',
+  'source_ref_folded',
+  /** What the binding names does not match this `kind` or element type (`table` vs `data_block`). */
+  'source_ref_kind_mismatch',
+  /** Another source of the spec already cites what the binding names. */
+  'source_ref_duplicate',
+  /** A `table` element requested a column key absent from the Host-bound `DataTableSnapshot`. */
+  'source_unknown_column',
 ] as const;
-export type BlockRefRule = (typeof BLOCK_REF_RULES)[number];
+export type SourceRefRule = (typeof SOURCE_REF_RULES)[number];
 
 /** Whether a kind's numbers are bound by the Host or filled in by the model (ADR-056 O11). */
-export type ReportBlockKindClass = 'host_bound' | 'model_filled';
+export type ReportSourceKindClass = 'host_bound' | 'model_filled';
 
 /** The Bot and Turn that compose a report, or that composed the report a retry acts on. */
 export interface ReportScope {
@@ -45,77 +50,86 @@ export interface ReportScope {
   readonly turnId: string;
 }
 
-/** A block of a composing report as its registry resolved it: the catalog component its data block draws, and the data. */
-export interface ResolvedReportBlock {
-  /** What the binding names; no two blocks of a report may name the same (`block_ref_duplicate`). */
+/** A source of a composing report as its registry resolved it: its explicit catalog id, component, display props, and pinned snapshot. */
+export interface ResolvedReportSource {
+  /** Deduplication key for the underlying data source (`source_ref_duplicate`). */
   readonly source: string;
-  /** The gen-ui catalog id that owns `component`. Omitted: defaults to the desktop finance catalog. */
-  readonly catalogId?: string;
-  /** The catalog component, such as `MetricCompare` or a custom domain block component. */
+  /** Explicit gen-ui catalog id that owns `component` (no implicit finance fallback). */
+  readonly catalogId: string;
+  /** The catalog component, such as `DataTable` or an optional domain component like `MetricCompare`. */
   readonly component: string;
-  /** Its props without the snapshot, as the cited widget drew them. */
+  /** Display props without the snapshot (never figures). */
   readonly props: Readonly<Record<string, unknown>>;
-  /** The snapshot the block pins. */
+  /** The snapshot the source pins. */
   readonly snapshot: unknown;
   /**
-   * What `rerun` needs to fetch this block's data again, pinned with the snapshot and kept by the Host beside the
-   * report; null when the binding cannot be rerun. Only the registry reads it.
+   * What `rerun` needs to fetch this source's data again, pinned beside the report; null when the binding cannot be
+   * rerun. Only the registry reads it.
    */
   readonly request: JsonValue | null;
 }
 
-/** A retry's scope: the report's, and the request its block pinned (undefined when it pinned none). */
+/** A retry's scope: the report's, and the request its source pinned (undefined when it pinned none). */
 export interface ReportRerunScope extends ReportScope {
   readonly request: JsonValue | undefined;
 }
 
-/** The block registry: the one place that decides what a block is and where its data comes from (ADR-056 §3). */
-export interface ReportBlockRegistry {
-  /** The class of a kind, or undefined for a kind this registry does not know. Only `host_bound` kinds may be data blocks. */
-  kindClass(kind: string): ReportBlockKindClass | undefined;
+/** The source registry: the one place that decides what a report source is and where its data comes from. */
+export interface ReportSourceRegistry {
+  /** The class of a kind, or undefined for a kind this registry does not know. Only `host_bound` kinds may back sources. */
+  kindClass(kind: string): ReportSourceKindClass | undefined;
   /** The binding's deduplication key, without resolving its data. */
-  sourceOf(block: ReportBlockSpec): string | undefined;
+  sourceOf(source: ReportSourceSpec): string | undefined;
   /**
-   * Resolves a block of a host-bound kind. It runs in the synchronous step of `compose_report` and `patch_report`, so
-   * it reads Host state and never waits. It may refuse with any rule from `block_ref_binding` on, except
-   * `block_ref_duplicate`, which the caller checks across blocks.
+   * Resolves a source of a host-bound kind synchronously against Host state. May refuse with any rule from
+   * `source_ref_binding` through `source_ref_kind_mismatch`.
    */
-  resolve(block: ReportBlockSpec, scope: ReportScope): { ok: true; value: ResolvedReportBlock } | { ok: false; rule: Exclude<BlockRefRule, 'block_ref_unknown_kind' | 'block_ref_model_filled' | 'block_ref_duplicate'> };
-  /** Reruns a block's binding for a single-block retry (gen-ui's `RerunHandler`, with the report's scope and the block's request). */
+  resolve(source: ReportSourceSpec, scope: ReportScope):
+    | { ok: true; value: ResolvedReportSource }
+    | { ok: false; rule: Exclude<SourceRefRule, 'source_ref_unknown_kind' | 'source_ref_model_filled' | 'source_ref_duplicate' | 'source_unknown_column'> };
+  /** Reruns a source's binding for a single-block retry (gen-ui's `RerunHandler`, with the report's scope and pinned request). */
   rerun(block: RerunBlockContext, attemptId: string, scope: ReportRerunScope): Promise<RerunResult>;
 }
 
 /**
- * Where an accepted report goes. The Host store stays the one source that the transcript, `thread.report` and retries read:
- * a custom outlet writes through the default one first, then publishes elsewhere after the commit, keyed by the report
- * id.
+ * Where an accepted report goes. The Host store stays the one source that the transcript, `thread.report`, and retries
+ * read; a custom outlet writes through the default one first, then publishes elsewhere after the commit.
  */
 export interface ReportOutlet {
   /** Writes an accepted report in the transaction of `compose_report` (`HostStore.writeReport`). */
   write(caller: WidgetCaller, admit: (id: ReportItemId, turnId: string) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult>;
   /** Writes one accepted patch and counts it against the calling Turn. */
   patch(caller: WidgetCaller, key: string, admit: (stored: ReportRecord, turnId: string) => ReportToolOutcome<AdmittedReport>): ReportToolOutcome<ReportWriteResult>;
-  /** Writes one retried block (`HostStore.updateReport`). */
+  /** Writes one retried source (`HostStore.updateReport`). */
   update<R>(botId: string, key: string, stage: (record: ReportRecord) => { ok: true; value: AdmittedReport } | { ok: false; refusal: R }):
     { ok: true; rev: number } | { ok: false; refusal: R } | undefined;
 }
 
-/** Host-bound domain component adapter for a custom report catalog, with optional subject-code extraction. */
-export interface ReportBlockAdapter extends DomainComponentAdapter {
+/** Host-bound domain component adapter for a custom or optional report catalog, with optional subject/identifier extraction. */
+export interface ReportDomainAdapter extends DomainComponentAdapter {
+  /** Optional subject codes (e.g. ticker symbols) extracted from the bound snapshot for report headers and exemption. */
   readonly subjectCodes?: (snapshot: unknown) => readonly string[];
+  /** Optional exact bound record identifiers (e.g. `CTR-1001`) extracted strictly from Host-typed identifier fields. */
+  readonly boundIdentifiers?: (snapshot: unknown) => readonly string[];
 }
 
-/** A domain-owned A2UI catalog and its Host-bound component adapters registered alongside the built-in catalogs. */
+/** A domain-owned A2UI catalog and its Host-bound component adapters registered alongside the core desktop catalogs. */
 export interface ReportDomainCatalog {
   /** A2UI catalog JSON document registered via `registerCatalog(catalog, { profileEnabled: true })`. */
   readonly catalog: unknown;
   /** Host-bound adapters keyed by component name declared in `catalog`. */
-  readonly adapters: Readonly<Record<string, ReportBlockAdapter>>;
+  readonly adapters: Readonly<Record<string, ReportDomainAdapter>>;
   /** Expose this catalog directly in renderer surface projections (`readForRenderer`); defaults to `false`. */
   readonly rendererSupported?: boolean;
+  /** Also admit this catalog's components in single-widget `card` presentation; defaults to `false`. */
+  readonly cardSupported?: boolean;
+  /** Optional subject-code exemption builder (e.g. `fin-ui`'s `subjectCodeExemption`) scoped to cited blocks' subjects. */
+  readonly subjectExemption?: (subjects: readonly string[]) => NumberExemptionPredicate;
+  /** Optional per-scope exemption hook (e.g. `#3148` bound finance series period count in own_binding titles). */
+  readonly scopeExemption?: (scope: NumberCheckScope) => NumberExemptionPredicate | undefined;
 }
 
-/** Optional gen-ui report configuration supplied by a product extension (custom catalogs, number rules, policy). */
+/** Optional gen-ui report configuration supplied by a product assembly (optional finance or custom domain catalogs). */
 export interface ReportGenUiConfig {
   readonly catalogs?: readonly ReportDomainCatalog[];
   readonly numberComparator?: NumberComparatorConfig;
@@ -123,13 +137,17 @@ export interface ReportGenUiConfig {
 }
 
 export interface ReportExtensions {
-  readonly registry: ReportBlockRegistry;
+  readonly registry: ReportSourceRegistry;
   readonly outlet: ReportOutlet;
-  /** Optional custom domain report catalogs, adapters, and number comparator settings. */
+  /** Optional domain report catalogs, adapters, and number comparator settings (e.g. optional `fin-ui` assembly). */
   readonly genui?: ReportGenUiConfig;
-  /** Optional custom Markdown renderer for Host-bound data blocks (Notion, Feishu, DingTalk exports). */
+  /** Optional domain widget assembly (e.g. `fin-ui` finance widgets) for `render_widget`. */
+  readonly widgetAssembly?: WidgetDomainAssembly;
+  /** Optional custom Markdown renderer for Host-bound report sources (Notion, Feishu, DingTalk exports). */
   readonly renderBlockMarkdown?: ReportBlockMarkdownRenderer;
 }
 
-/** How `compose.ts` makes the extension points once the k8 domain has opened the Host store. */
-export type ReportExtensionsFactory = (store: HostStore) => ReportExtensions;
+/** How `compose.ts` makes the extension points once the Host store is open, with optional widget MCP assembly metadata. */
+export type ReportExtensionsFactory = ((store: HostStore) => ReportExtensions) & {
+  readonly widgetAssembly?: WidgetDomainAssembly;
+};

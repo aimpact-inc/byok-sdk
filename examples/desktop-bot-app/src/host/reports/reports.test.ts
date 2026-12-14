@@ -1,31 +1,39 @@
-import { FINANCE_CATALOG_ID } from '@aimpact-inc/fin-ui-spec/adapters';
 import { HostSurfaceItem, type RerunResult } from '@aimpact-inc/gen-ui-host';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import {
   applyReportSpecPatch, REPORT_LIMITS, REPORT_SPEC_RULES, translateReportSpec,
   type ReportLayoutError, type ReportLayoutSpec, type ReportPatchOp,
 } from '@byok-sdk/protocol/report-layout';
-import { FILTERED_SPEC, INVALID_CASES, INVALID_PATCH_CASES, PATCH_SCENARIO, VALID_SPEC } from '@byok-sdk/protocol/report-layout/testing';
-import { mkdtemp, rm } from 'node:fs/promises';
+import {
+  FILTERED_SPEC, INVALID_CASES, INVALID_PATCH_CASES, PATCH_SCENARIO, PURE_NARRATIVE_SPEC, VALID_SPEC,
+} from '@byok-sdk/protocol/report-layout/testing';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DATA_CATALOG_ID, type DataTableSnapshot } from '../../widgets/data-table.ts';
 import { ADDED, GOLDEN, LIVE_UPDATES } from '../../widgets/fixtures.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
-import type { FinanceModelArgs, ModelArgs } from '../../widgets/spec.ts';
+import { DATA_TABLE_WIDGET_COMPONENT, type ModelArgs } from '../../widgets/spec.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import { validateSnapshot } from '../../widgets/validate.ts';
 import { reportMarkdown } from '../../widgets/report-markdown.ts';
-import { itemConfig, TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
+import { DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
+import {
+  createFinanceGenUiConfig, FINANCE_CATALOG_ID, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY,
+  financeReportExtensions, type FinanceModelArgs,
+} from '../genui/finance-assembly.ts';
 import { reportView } from '../genui/project.ts';
 import { HostStore, StoreFormatError } from '../store/store.ts';
 import type { WidgetCaller } from '../store/types.ts';
 import { admitWidget, writeRenderedWidget } from '../widgets/service.ts';
 import { defaultReportExtensions, hostStoreOutlet } from './defaults.ts';
-import { BLOCK_REF_RULES, type BlockRefRule, type ReportExtensions, type ResolvedReportBlock } from './extensions.ts';
+import { SOURCE_REF_RULES, type ReportExtensions, type ResolvedReportSource, type SourceRefRule } from './extensions.ts';
 import { composeReport, fieldPointer, genUiRuntimeOf, patchReport, readReport, ReportService } from './service.ts';
-import { boundBlockOf, withUpgradeMounts } from './upgrade.ts';
+import { boundSourceOf, withUpgradeMounts } from './upgrade.ts';
 
 const WRITER = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
 const CRITIC = { ...WRITER, id: 'critic', name: 'Critic' };
@@ -79,15 +87,16 @@ const ofComponent = (component: string) => [...GOLDEN, ...ADDED].find(candidate 
 const WIDGET_OWN = new Set(['id', 'component', '@catalogId', 'snapshot']);
 
 /** The fin-ui component, display props and snapshot that a finance widget of `args` draws. */
-function drawn(args: FinanceModelArgs, payload: unknown): Omit<ResolvedReportBlock, 'source'> {
-  const selected = validateSnapshot(args, payload);
+function drawn(args: FinanceModelArgs, payload: unknown): Omit<ResolvedReportSource, 'source'> {
+  const selected = validateSnapshot(args, payload, [FINANCE_WIDGET_ASSEMBLY]);
   if (!selected.ok) throw new Error(`The fixture snapshot is refused: ${JSON.stringify(selected.failure)}`);
-  const admitted = admitWidget(args, selected.value)('w1', undefined);
+  const admitted = admitWidget(args, selected.value, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })('w1', undefined);
   if (!admitted.ok) throw new Error(`The fixture is refused: ${JSON.stringify(admitted.failure)}`);
   const { record } = admitted.value;
   const [componentId, bound] = Object.entries(record.hostBoundByComponentId)[0]!;
   const component = record.components.find(candidate => candidate.id === componentId)!;
   return {
+    catalogId: FINANCE_CATALOG_ID,
     component: component.component,
     props: Object.fromEntries(Object.entries(component).filter(([key]) => !WIDGET_OWN.has(key))),
     snapshot: record.bindings[bound.bindingName]!.snapshotRoot,
@@ -106,7 +115,7 @@ const shareholding = (count: number) => drawn({ component: 'shareholding', props
 const WIDE_HOLDERS = holders(50, index => `${index}`.padEnd(120, '\u0001'));
 
 /** Revenue of 6,603亿 for FY2025 (statement), and revenue growth of 12.3% and a gross margin of 45.7% (comparison). */
-const GOLDEN_BLOCKS: Readonly<Record<string, Omit<ResolvedReportBlock, 'source'>>> = (() => {
+const GOLDEN_SOURCES: Readonly<Record<string, Omit<ResolvedReportSource, 'source'>>> = (() => {
   const statement = fixture('w02'), compare = fixture('w01'), price = fixture('w05');
   const lines = structuredClone((statement.payload as { statement: { periods: { metrics: Record<string, number> }[] } }).statement);
   lines.periods[0]!.metrics.revenue = 6603;
@@ -125,39 +134,41 @@ const GOLDEN_BLOCKS: Readonly<Record<string, Omit<ResolvedReportBlock, 'source'>
 const opaqueOf = (binding: unknown) => typeof binding === 'object' && binding !== null ? (binding as { opaque?: unknown }).opaque : undefined;
 
 interface GoldenOptions {
-  /** Blocks by opaque binding, over the golden ones. */
-  readonly blocks?: Readonly<Record<string, Omit<ResolvedReportBlock, 'source'>>>;
+  /** Sources by opaque binding, over the golden ones. */
+  readonly sources?: Readonly<Record<string, Omit<ResolvedReportSource, 'source'>>>;
   readonly rerun?: ReportExtensions['registry']['rerun'];
 }
 
 function goldenExtensions(store: HostStore, options: GoldenOptions = {}): ReportExtensions {
-  const blocks = { ...GOLDEN_BLOCKS, ...options.blocks };
+  const sources = { ...GOLDEN_SOURCES, ...options.sources };
   return {
     registry: {
       kindClass: kind => ['statement_chart', 'metric_compare', 'price_chart'].includes(kind) ? 'host_bound' : kind === 'progress' ? 'model_filled' : undefined,
-      sourceOf: block => block.blockId,
-      resolve: block => {
-        const opaque = opaqueOf(block.binding);
-        const draw = typeof opaque === 'string' && Object.hasOwn(blocks, opaque) ? blocks[opaque] : undefined;
-        return draw ? { ok: true, value: { source: block.blockId, ...draw } } : { ok: false, rule: 'block_ref_not_found' };
+      sourceOf: source => source.sourceId,
+      resolve: source => {
+        const opaque = opaqueOf(source.binding);
+        const draw = typeof opaque === 'string' && Object.hasOwn(sources, opaque) ? sources[opaque] : undefined;
+        return draw ? { ok: true, value: { source: source.sourceId, ...draw } } : { ok: false, rule: 'source_ref_not_found' };
       },
       rerun: options.rerun ?? (async () => ({ kind: 'unavailable' })),
     },
     outlet: hostStoreOutlet(store),
+    genui: createFinanceGenUiConfig(),
+    widgetAssembly: FINANCE_WIDGET_ASSEMBLY,
   };
 }
 
 /**
- * The surface components that the spec translates to, with each block drawn as the test registry draws it: the
+ * The surface components that the spec translates to, with each source drawn as the test registry draws it: the
  * stored spec is the one authority of a report's layout, and its record is a deterministic projection of it.
  */
-function componentsOf(spec: ReportLayoutSpec, blocks: GoldenOptions['blocks'] = {}) {
-  const draws = { ...GOLDEN_BLOCKS, ...blocks };
-  const translated = translateReportSpec(spec, block => {
-    const draw = draws[opaqueOf(block.binding) as string]!;
-    return { ok: true, catalogId: FINANCE_CATALOG_ID, component: draw.component, props: draw.props };
+function componentsOf(spec: ReportLayoutSpec, sources: GoldenOptions['sources'] = {}) {
+  const draws = { ...GOLDEN_SOURCES, ...sources };
+  const translated = translateReportSpec(spec, source => {
+    const draw = draws[opaqueOf(source.binding) as string]!;
+    return { ok: true, catalogId: draw.catalogId, component: draw.component, props: draw.props };
   });
-  if (!translated.ok) throw new Error(`The translator refused block ${translated.index}`);
+  if (!translated.ok) throw new Error(`The translator refused source ${translated.index}`);
   return translated.value.components;
 }
 
@@ -188,12 +199,12 @@ describe('compose_report over the L1 golden fixtures', () => {
     const { store } = await openStore();
     const spec = structuredClone(VALID_SPEC) as unknown as { elements: { props: Record<string, unknown>; [key: string]: unknown }[] };
     spec.elements[5]!.citations = spec.elements[5]!.props.citations;
-    delete spec.elements[5]!.props.citations;
+    spec.elements[5]!.props.markdown = 42;
     spec.elements[0]!.props.title = 7;
     expect(failureOf(composeReport(spec, turn('t1'), goldenExtensions(store)))).toEqual({
       error: 'REPORT_SPEC_INVALID', reason: 'schema', truncated: false, issues: [
         { pointer: '/elements/0/props/title', keyword: 'type', message: 'This field has the wrong type; expected string' },
-        { pointer: '/elements/5/props/citations', keyword: 'missing', message: 'This required field is missing; expected array' },
+        { pointer: '/elements/5/props/markdown', keyword: 'type', message: 'This field has the wrong type; expected string' },
         { pointer: '/elements/5/citations', keyword: 'unknown', message: 'This object has no such field in the schema' },
       ],
     });
@@ -208,12 +219,12 @@ describe('compose_report over the L1 golden fixtures', () => {
     expect(failure.issues).toHaveLength(WIDGET_LIMITS.issues);
   });
 
-  it('covers every L1 structural rule and every Host block rule with its own case', () => {
+  it('covers every L1 structural rule and every Host source rule with its own case', () => {
     const l1 = new Set<string>(INVALID_CASES.map(({ expected }) => expected.rule));
     // `forbidden_term` is the app's text check in gen-ui's config ("the Host's text and number checks" below).
     expect(REPORT_SPEC_RULES.filter(rule => !l1.has(rule))).toEqual(['forbidden_term']);
-    // The block rules are covered one by one in "the default block registry" below.
-    expect(BLOCK_REF_RULES).toHaveLength(8);
+    // The source rules (incl. source_unknown_column) are covered in the registry & DataTable suites below.
+    expect(SOURCE_REF_RULES).toHaveLength(9);
   });
 
   it('admits every golden spec and patch edit under the report item config', async () => {
@@ -226,12 +237,12 @@ describe('compose_report over the L1 golden fixtures', () => {
       if (!outcome.ok) throw new Error(JSON.stringify(outcome.failure));
       return { id: outcome.value.id, caller };
     };
-    for (const spec of [VALID_SPEC, FILTERED_SPEC]) {
+    for (const spec of [VALID_SPEC, FILTERED_SPEC, PURE_NARRATIVE_SPEC]) {
       const { id } = composed(spec);
       expect(store.report(WRITER.id, id)).toMatchObject({ spec, record: { itemId: id, presentation: 'report', rev: 1 } });
     }
     for (const [name, ops] of Object.entries(PATCH_SCENARIO)) {
-      // Removing the margin block takes its number out of the reading first.
+      // Removing the margin source takes its number out of the reading first.
       const edit = name === 'removeMargin' ? [...PATCH_SCENARIO.reviseReading, ...ops] : ops;
       const { id, caller } = composed(VALID_SPEC);
       expect([name, patchReport({ reportId: id, baseRev: 1, ops: edit }, caller, extensions)]).toEqual([name, { ok: true, value: { id, rev: 2 } }]);
@@ -245,42 +256,42 @@ describe('compose_report over the L1 golden fixtures', () => {
     const composed = store.report(WRITER.id, 'r1')!;
     expect(composed.spec).toEqual(VALID_SPEC);
     expect(composed.record.components).toEqual(componentsOf(composed.spec));
-    expect(Object.keys(composed.record.bindings)).toEqual(['b_revenue', 'b_margin']);
-    expect(patchReport({ reportId: 'r1', baseRev: 1, ops: [...PATCH_SCENARIO.addBlock, ...PATCH_SCENARIO.title] }, turn('t2'), extensions))
+    expect(Object.keys(composed.record.bindings)).toEqual(['s_revenue', 's_margin']);
+    expect(patchReport({ reportId: 'r1', baseRev: 1, ops: [...PATCH_SCENARIO.addSource, ...PATCH_SCENARIO.title] }, turn('t2'), extensions))
       .toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
     const patched = store.report(WRITER.id, 'r1')!;
-    const applied = applyReportSpecPatch(VALID_SPEC, [...PATCH_SCENARIO.addBlock, ...PATCH_SCENARIO.title]);
+    const applied = applyReportSpecPatch(VALID_SPEC, [...PATCH_SCENARIO.addSource, ...PATCH_SCENARIO.title]);
     if (!applied.ok) throw new Error(JSON.stringify(applied.error));
     expect(patched.spec).toEqual(applied.value);
     expect(patched.record.components).toEqual(componentsOf(patched.spec));
-    // The blocks the report held keep their pinned bindings; only the new one resolves.
-    expect(patched.record.bindings.b_revenue).toEqual(composed.record.bindings.b_revenue);
-    expect(patched.record.bindings.b_margin).toEqual(composed.record.bindings.b_margin);
-    expect(patched.record.bindings.b_price?.snapshotRoot).toEqual(GOLDEN_BLOCKS['price history']!.snapshot);
+    // The sources the report held keep their pinned bindings; only the new one resolves.
+    expect(patched.record.bindings.s_revenue).toEqual(composed.record.bindings.s_revenue);
+    expect(patched.record.bindings.s_margin).toEqual(composed.record.bindings.s_margin);
+    expect(patched.record.bindings.s_price?.snapshotRoot).toEqual(GOLDEN_SOURCES['price history']!.snapshot);
   });
 
   it.each([
-    ['the report title', 'replace', '/elements/0/props/title', 'Tencent 77'],
-    ['the subtitle', 'add', '/elements/0/props/subtitle', 'Covers 77 days'],
-    ['a section description', 'add', '/elements/1/props/description', 'Covers 77 days'],
-    ['a narrative', 'replace', '/elements/5/props/markdown', 'Revenue 77.'],
-  ] as const)('refuses a figure that no block shows in %s at that field, and says what to do instead', async (_name, op, path, text) => {
+    ['the report title', 'root', 'title', '/elements/0/props/title', 'Tencent 77'],
+    ['the subtitle', 'root', 'subtitle', '/elements/0/props/subtitle', 'Covers 77 days'],
+    ['a section description', 'profit', 'description', '/elements/1/props/description', 'Covers 77 days'],
+    ['a narrative', 'reading', 'markdown', '/elements/5/props/markdown', 'Revenue 77.'],
+  ] as const)('refuses a figure that no source shows in %s at that field, and says what to do instead', async (_name, elementId, field, pointer, text) => {
     const { store } = await openStore();
-    const spec = applyReportSpecPatch(VALID_SPEC, [{ op, path, value: text }]);
+    const spec = applyReportSpecPatch(VALID_SPEC, [{ op: 'update_element', elementId, props: { [field]: text } }]);
     if (!spec.ok) throw new Error(JSON.stringify(spec.error));
     const [issue, ...rest] = failureOf(composeReport(spec.value, turn('t1'), goldenExtensions(store))).issues;
     expect(rest).toEqual([]);
-    expect(issue).toMatchObject({ pointer: path, keyword: 'unsupported_number', message: expect.stringContaining('"77"') });
-    expect(issue!.message).toContain('Cite the block that shows it in a narrative or callout; elsewhere move the figure into a data block, or drop it');
+    expect(issue).toMatchObject({ pointer, keyword: 'unsupported_number', message: expect.stringContaining('"77"') });
+    expect(issue!.message).toContain('Cite the source that shows it in a narrative or callout; elsewhere move the figure into a bound table or data block, or drop it');
   });
 
-  it('refuses a report with no ready block as REPORT_NO_READY_BLOCK and spends no id', async () => {
+  it('refuses a report with sources but no ready source as REPORT_NO_READY_BLOCK and spends no id', async () => {
     const { store } = await openStore();
     const empty = { 'host binding for revenue': shareholding(0), 'host binding for margin': shareholding(0) };
-    // Without the reading: a narrative may cite only a block with data.
-    const spec = applyReportSpecPatch(VALID_SPEC, [{ op: 'replace', path: '/elements/1/children', value: ['blocks'] }, { op: 'remove', path: '/elements/5' }]);
+    // Without the reading: a narrative may cite only a source with data.
+    const spec = applyReportSpecPatch(VALID_SPEC, [{ op: 'remove_element', elementId: 'reading' }]);
     if (!spec.ok) throw new Error(JSON.stringify(spec.error));
-    expect(failureOf(composeReport(spec.value, turn('t1'), goldenExtensions(store, { blocks: empty })))).toMatchObject({ error: 'REPORT_NO_READY_BLOCK' });
+    expect(failureOf(composeReport(spec.value, turn('t1'), goldenExtensions(store, { sources: empty })))).toMatchObject({ error: 'REPORT_NO_READY_BLOCK' });
     expect(store.reports(WRITER.id)).toEqual([]);
     expect(composeReport(VALID_SPEC, turn('t1'), goldenExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
   });
@@ -307,43 +318,43 @@ describe('compose_report over the L1 golden fixtures', () => {
     expect(store.reports(WRITER.id).map(({ id, turnId }) => [id, turnId])).toEqual([['r1', 't1'], ['r2', 't2']]);
   });
 
-  it('keeps a model-filled kind out of the blocks, before any number is judged', async () => {
+  it('keeps a model-filled kind out of the sources, before any number is judged', async () => {
     const { store } = await openStore();
     const spec = structuredClone(VALID_SPEC);
-    spec.blocks[1] = { ...spec.blocks[1]!, kind: 'progress' };
+    spec.sources[1] = { ...spec.sources[1]!, kind: 'progress' };
     expect(failureOf(composeReport(spec, turn('t1'), goldenExtensions(store)))).toMatchObject({
-      error: 'REPORT_SPEC_INVALID', reason: 'block_ref_model_filled', issues: [{ pointer: '/blocks/1/kind' }],
+      error: 'REPORT_SPEC_INVALID', reason: 'source_ref_model_filled', issues: [{ pointer: '/sources/1/kind' }],
     });
   });
 
   it('refuses a report over the payload limit as REPORT_PAYLOAD_LIMIT and spends no id', async () => {
     const { store } = await openStore();
     const wide = drawn({ component: 'shareholding', props: {}, snapshotRef: SNAPSHOT_REF } as FinanceModelArgs, WIDE_HOLDERS);
-    const spec = applyReportSpecPatch(VALID_SPEC, PATCH_SCENARIO.addBlock);
+    const spec = applyReportSpecPatch(VALID_SPEC, PATCH_SCENARIO.addSource);
     if (!spec.ok) throw new Error(JSON.stringify(spec.error));
     const added = spec.value as ReportLayoutSpec;
     const narrow = { ...added, elements: added.elements.map(element => element.id === 'reading'
-      ? { ...element, props: { markdown: '腾讯控股（00700）营业额约 6,603亿。', citations: ['b_revenue'] } } : element) } as ReportLayoutSpec;
-    expect(failureOf(composeReport(narrow, turn('t1'), goldenExtensions(store, { blocks: { 'host binding for margin': wide, 'price history': wide } })))).toEqual({
+      ? { ...element, props: { markdown: '腾讯控股（00700）营业额约 6,603亿。', citations: ['s_revenue'] } } : element) } as ReportLayoutSpec;
+    expect(failureOf(composeReport(narrow, turn('t1'), goldenExtensions(store, { sources: { 'host binding for margin': wide, 'price history': wide } })))).toEqual({
       error: 'REPORT_PAYLOAD_LIMIT', reason: 'payload_limit', issues: [{ pointer: '', keyword: 'payload_limit', message: 'The report is over the payload limit' }], truncated: false,
     });
     expect(store.reports(WRITER.id)).toEqual([]);
-    expect(composeReport(narrow, turn('t1'), goldenExtensions(store, { blocks: { 'host binding for margin': wide } }))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+    expect(composeReport(narrow, turn('t1'), goldenExtensions(store, { sources: { 'host binding for margin': wide } }))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
   });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The golden spec whose reading cites only the revenue block, so the margin block may be a block with no data. */
+/** The golden spec whose reading cites only the revenue source, so the margin source may have no data. */
 const READING_REVENUE = { ...structuredClone(VALID_SPEC), elements: VALID_SPEC.elements.map(element => element.id === 'reading'
-  ? { ...element, props: { markdown: '腾讯控股（00700）营业额约 6,603亿。', citations: ['b_revenue'] } } : element) } as ReportLayoutSpec;
+  ? { ...element, props: { markdown: '腾讯控股（00700）营业额约 6,603亿。', citations: ['s_revenue'] } } : element) } as ReportLayoutSpec;
 
 describe('single-block retry', () => {
   const ready = (count = 1): RerunResult => ({ kind: 'snapshot', snapshotRoot: holders(count), sourceId: TASK_OBSERVATION_SOURCE });
   /** A report whose margin block is a shareholding with no holders: `empty`, so the user may retry it. */
-  async function composed(rerun: ReportExtensions['registry']['rerun'] = async () => ready(), spec = READING_REVENUE, more: GoldenOptions['blocks'] = {}) {
+  async function composed(rerun: ReportExtensions['registry']['rerun'] = async () => ready(), spec = READING_REVENUE, more: GoldenOptions['sources'] = {}) {
     const { store, file } = await openStore();
-    const extensions = goldenExtensions(store, { blocks: { 'host binding for margin': shareholding(0), ...more }, rerun });
+    const extensions = goldenExtensions(store, { sources: { 'host binding for margin': shareholding(0), ...more }, rerun });
     expect(composeReport(spec, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
     const changed = vi.fn();
     const service = new ReportService({ store, extensions, changed });
@@ -361,16 +372,16 @@ describe('single-block retry', () => {
     expect(await retry('margin')).toEqual({ rev: 2 });
     expect(rerun).toHaveBeenCalledOnce();
     expect(rerun.mock.calls[0]).toEqual([
-      expect.objectContaining({ componentId: 'margin', bindingName: 'b_margin', component: 'Shareholding' }), 'a2', { botId: WRITER.id, turnId: 't1' },
+      expect.objectContaining({ componentId: 'margin', bindingName: 's_margin', component: 'Shareholding' }), 'a2', { botId: WRITER.id, turnId: 't1' },
     ]);
     expect(changed).toHaveBeenCalledOnce();
     const after = stored();
     expect(after.record.rev).toBe(2);
     expect(JSON.stringify(after.spec)).toBe(JSON.stringify(before.spec));
     expect(JSON.stringify(after.record.components)).toBe(JSON.stringify(before.record.components));
-    expect(JSON.stringify(after.record.bindings.b_revenue)).toBe(JSON.stringify(before.record.bindings.b_revenue));
-    expect(after.record.bindings.b_margin).toMatchObject({ status: 'ready', snapshotRoot: holders(1) });
-    expect(after.record.bindings.b_margin!.attempts.map(({ attemptId, status }) => [attemptId, status])).toEqual([['a1', 'empty'], ['a2', 'ready']]);
+    expect(JSON.stringify(after.record.bindings.s_revenue)).toBe(JSON.stringify(before.record.bindings.s_revenue));
+    expect(after.record.bindings.s_margin).toMatchObject({ status: 'ready', snapshotRoot: holders(1) });
+    expect(after.record.bindings.s_margin!.attempts.map(({ attemptId, status }) => [attemptId, status])).toEqual([['a1', 'empty'], ['a2', 'ready']]);
     expect(service.read({ botId: WRITER.id, itemKey: 'r1' })).toMatchObject({ rev: 2, surface: { kind: 'surface' } });
     // A retry is no widget of the Turn: the widget table and its quota are untouched.
     expect(store.widgets(WRITER.id)).toEqual([]);
@@ -405,7 +416,7 @@ describe('single-block retry', () => {
     const rerun = vi.fn(async (): Promise<RerunResult> => ({ kind: 'failed', failureCode: 'WIDGET_SOURCE_NOT_FOUND' }));
     const { retry, stored } = await composed(rerun);
     for (let rev = 2; rev <= REPORT_LIMITS.maxAttemptsPerBlock; rev++) expect(await retry('margin')).toEqual({ rev });
-    expect(stored().record.bindings.b_margin!.attempts.map(({ attemptId, status }) => [attemptId, status]))
+    expect(stored().record.bindings.s_margin!.attempts.map(({ attemptId, status }) => [attemptId, status]))
       .toEqual([['a1', 'empty'], ['a2', 'failed'], ['a3', 'failed'], ['a4', 'failed']]);
     expect(rerun).toHaveBeenCalledTimes(REPORT_LIMITS.maxAttemptsPerBlock - 1);
     await expect(retry('margin')).rejects.toMatchObject({ name: 'BridgeError', code: 'method_failed', message: 'This block has no retries left' });
@@ -427,14 +438,14 @@ describe('single-block retry', () => {
     // Once ready, the block answers its rev again and reruns nothing.
     expect(await retry('margin')).toEqual({ rev: 2 });
     expect(rerun).toHaveBeenCalledOnce();
-    expect(stored().record.bindings.b_margin!.attempts).toHaveLength(2);
+    expect(stored().record.bindings.s_margin!.attempts).toHaveLength(2);
   });
 
   it('applies concurrent retries of different blocks one after the other', async () => {
     const spec = structuredClone(READING_REVENUE);
-    spec.blocks.push({ blockId: 'b_extra', kind: 'price_chart', binding: { opaque: 'extra' } });
+    spec.sources.push({ sourceId: 's_extra', kind: 'price_chart', binding: { opaque: 'extra' } });
     (spec.elements[2] as { children: string[] }).children.push('extra');
-    spec.elements.push({ id: 'extra', type: 'data_block', props: { blockId: 'b_extra', emphasis: 'compact' } });
+    spec.elements.push({ id: 'extra', type: 'data_block', props: { sourceId: 's_extra', emphasis: 'compact' } });
     const { service, stored } = await composed(async () => ready(), spec, { extra: shareholding(0) });
     const revs = await Promise.all(['margin', 'extra'].map(componentId => service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId })));
     expect(revs.map(({ rev }) => rev).sort()).toEqual([2, 3]);
@@ -443,9 +454,9 @@ describe('single-block retry', () => {
 
   it('refuses a retry past the payload limit as method_failed and keeps the report', async () => {
     const spec = structuredClone(READING_REVENUE);
-    spec.blocks.push({ blockId: 'b_extra', kind: 'price_chart', binding: { opaque: 'extra' } });
+    spec.sources.push({ sourceId: 's_extra', kind: 'price_chart', binding: { opaque: 'extra' } });
     (spec.elements[2] as { children: string[] }).children.push('extra');
-    spec.elements.push({ id: 'extra', type: 'data_block', props: { blockId: 'b_extra', emphasis: 'compact' } });
+    spec.elements.push({ id: 'extra', type: 'data_block', props: { sourceId: 's_extra', emphasis: 'compact' } });
     const wide: RerunResult = { kind: 'snapshot', snapshotRoot: WIDE_HOLDERS, sourceId: TASK_OBSERVATION_SOURCE };
     const { retry, stored, changed } = await composed(async () => wide, spec, { extra: shareholding(0) });
     expect(await retry('margin')).toEqual({ rev: 2 });
@@ -456,11 +467,11 @@ describe('single-block retry', () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
-  it('answers binding_unavailable from the default registry, which cannot rerun a binding (O3)', async () => {
+  it('answers binding_unavailable from the finance widget registry, which cannot rerun a binding (O3)', async () => {
     const { store, stored } = await composed();
     const before = stored();
     const changed = vi.fn();
-    const service = new ReportService({ store, extensions: defaultReportExtensions(store), changed });
+    const service = new ReportService({ store, extensions: financeReportExtensions(store), changed });
     await expect(service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId: 'margin' }))
       .rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params', message: 'This block cannot be fetched again' });
     expect(stored()).toEqual(before);
@@ -500,16 +511,17 @@ describe('single-block retry', () => {
     const pending = retry('margin');
     await running;
     const remove: ReportPatchOp[] = [
-      { op: 'replace', path: '/elements/1/children/0', value: 'revenue' }, { op: 'remove', path: '/elements/4' },
-      { op: 'remove', path: '/elements/2' }, { op: 'remove', path: '/blocks/1' },
+      { op: 'set_children', elementId: 'profit', children: ['revenue', 'reading'] },
+      { op: 'remove_element', elementId: 'margin' },
+      { op: 'remove_element', elementId: 'blocks' },
+      { op: 'remove_source', sourceId: 's_margin' },
     ];
     const t2 = turn('t2');
     expect(patchReport({ reportId: 'r1', baseRev: 1, ops: change === 'retain' ? PATCH_SCENARIO.title : remove }, t2, extensions).ok).toBe(true);
     if (change === 'rebind') {
       expect(patchReport({ reportId: 'r1', baseRev: 2, ops: [
-        { op: 'add', path: '/blocks/-', value: { ...VALID_SPEC.blocks[1], blockId: 'b_margin_2', binding: { opaque: 'host binding for margin' } } },
-        { op: 'add', path: '/elements/-', value: { id: 'margin_2', type: 'data_block', props: { blockId: 'b_margin_2', emphasis: 'compact' } } },
-        { op: 'add', path: '/elements/1/children/-', value: 'margin_2' },
+        { op: 'add_source', source: { ...VALID_SPEC.sources[1]!, sourceId: 's_margin_2', binding: { opaque: 'host binding for margin' } } },
+        { op: 'add_element', parentId: 'profit', element: { id: 'margin_2', type: 'data_block', props: { sourceId: 's_margin_2', emphasis: 'compact' } } },
       ] }, t2, extensions).ok).toBe(true);
     }
     const before = stored();
@@ -521,93 +533,96 @@ describe('single-block retry', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The public app's default registry: finance widgets of the same Turn.
+// The public app's finance registry: finance widgets of the same Turn.
 
 function render(store: HostStore, caller: WidgetCaller, args: ModelArgs, payload?: unknown): `w${number}` {
-  const outcome = writeRenderedWidget(store, caller, args, payload);
+  const outcome = writeRenderedWidget(store, caller, args, payload, {
+    runtime: FINANCE_GENUI_RUNTIME,
+    widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
+  });
   if (!outcome.ok) throw new Error(`The fixture did not render: ${JSON.stringify(outcome.failure)}`);
   return outcome.value.id;
 }
 const renderFixture = (store: HostStore, caller: WidgetCaller, name: string) => render(store, caller, fixture(name).args, fixture(name).payload);
 
-interface Cite { readonly blockId: string; readonly kind: string; readonly binding: unknown }
-const cite = (blockId: string, kind: string, widgetId: string): Cite => ({ blockId, kind, binding: { widgetId } });
+interface Cite { readonly sourceId: string; readonly kind: string; readonly binding: unknown }
+const cite = (sourceId: string, kind: string, widgetId: string): Cite => ({ sourceId, kind, binding: { widgetId } });
 
-/** A report of `blocks`, four to a section, and one narrative citing all of them. */
-function reportOver(blocks: readonly Cite[], markdown = 'The blocks show the data.', title = 'Report'): ReportLayoutSpec {
-  const sections = Array.from({ length: Math.ceil(blocks.length / 4) }, (_, index) => blocks.slice(index * 4, index * 4 + 4));
+/** A report of `sources`, four to a section, and one narrative citing all of them. */
+function reportOver(sources: readonly Cite[], markdown = 'The sources show the data.', title = 'Report'): ReportLayoutSpec {
+  const sections = Array.from({ length: Math.ceil(sources.length / 4) }, (_, index) => sources.slice(index * 4, index * 4 + 4));
   return {
-    schemaVersion: 'dynamic_report.v1', root: 'root',
+    schemaVersion: 'dynamic_report.v2', root: 'root',
     elements: [
       { id: 'root', type: 'report_root', props: { title, layout: 'report' }, children: [...sections.map((_, index) => `s${index}`), 'reading'] },
-      ...sections.map((section, index) => ({ id: `s${index}`, type: 'section', props: { heading: 'Data' }, children: section.map(block => `d_${block.blockId}`) })),
-      ...blocks.map(block => ({ id: `d_${block.blockId}`, type: 'data_block', props: { blockId: block.blockId, emphasis: 'compact' } })),
-      { id: 'reading', type: 'narrative', props: { markdown, citations: blocks.map(block => block.blockId) } },
+      ...sections.map((section, index) => ({ id: `s${index}`, type: 'section', props: { heading: 'Data' }, children: section.map(source => `d_${source.sourceId}`) })),
+      ...sources.map(source => ({ id: `d_${source.sourceId}`, type: 'data_block', props: { sourceId: source.sourceId, emphasis: 'compact' } })),
+      { id: 'reading', type: 'narrative', props: { markdown, citations: sources.map(source => source.sourceId) } },
     ],
-    blocks,
+    sources,
   } as ReportLayoutSpec;
 }
 
-const summaryOf = (store: HostStore, caller: WidgetCaller, id: string) => {
-  const read = readReport({}, caller, store);
+const summaryOf = (store: HostStore, caller: WidgetCaller, id: string, extensions?: ReportExtensions) => {
+  const read = readReport({}, caller, store, extensions ?? financeReportExtensions(store));
   if (!read.ok || !('reports' in read.value)) throw new Error('Expected the report list');
   return read.value.reports.find(report => report.id === id);
 };
 
-describe('the default block registry', () => {
+describe('the finance widget source registry', () => {
   it('pins each cited finance widget\'s snapshot and draws its props, and lists its subjects', async () => {
     const { store } = await openStore();
     const t1 = turn('t1');
     const compare = renderFixture(store, t1, 'w01'), peers = renderFixture(store, t1, 'w08');
-    expect(composeReport(reportOver([cite('b_compare', 'metric_compare', compare), cite('b_peers', 'peer_comparison', peers)]), t1, defaultReportExtensions(store)))
+    expect(composeReport(reportOver([cite('s_compare', 'metric_compare', compare), cite('s_peers', 'peer_comparison', peers)]), t1, financeReportExtensions(store)))
       .toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
     const { record } = store.report(WRITER.id, 'r1')!;
-    for (const [blockId, widgetId] of [['b_compare', compare], ['b_peers', peers]] as const) {
+    for (const [sourceId, widgetId] of [['s_compare', compare], ['s_peers', peers]] as const) {
       const widget = store.widgetSource(WRITER.id, widgetId)!.record;
       const [componentId, bound] = Object.entries(widget.hostBoundByComponentId)[0]!;
       const { id: _widgetComponent, snapshot: _widgetPath, ...widgetDraw } = widget.components.find(component => component.id === componentId)!;
-      expect(record.bindings[blockId]!.snapshotRoot).toEqual(widget.bindings[bound.bindingName]!.snapshotRoot);
-      // The block draws the widget's component and display props at its own binding, in the spec's emphasis.
-      const { id: _blockComponent, snapshot, layout, ...blockDraw } = record.components.find(component => component.id === `d_${blockId}`)!;
-      expect([blockDraw, snapshot, layout]).toEqual([widgetDraw, { '@path': `/bindings/${blockId}` }, 'compact']);
+      expect(record.bindings[sourceId]!.snapshotRoot).toEqual(widget.bindings[bound.bindingName]!.snapshotRoot);
+      // The data_block draws the widget's component and display props at its own binding, in the spec's emphasis.
+      const { id: _blockComponent, snapshot, layout, ...blockDraw } = record.components.find(component => component.id === `d_${sourceId}`)!;
+      expect([blockDraw, snapshot, layout]).toEqual([widgetDraw, { '@path': `/bindings/${sourceId}` }, 'compact']);
     }
     expect(summaryOf(store, t1, 'r1')).toMatchObject({ subjects: ['HBLH', 'KWNE', 'PRLR', 'TMSQ', 'LNTU'], blockCount: 2, readyBlockCount: 2, degradedBlockCount: 0 });
   });
 
-  it('refuses each block_ref rule at the block\'s kind or binding', async () => {
+  it('refuses each source_ref rule at the source\'s kind or binding', async () => {
     const { store } = await openStore();
     const t1 = turn('t1'), t0 = turn('t0');
     const earlier = renderFixture(store, t0, 'w02');
     const elsewhere = renderFixture(store, turn('t9', CRITIC.id), 'w02');
     const compare = renderFixture(store, t1, 'w01');
     const progress = render(store, t1, ofComponent('progress').args);
-    const extensions = defaultReportExtensions(store);
-    const refused = (blocks: Cite[], caller = t1) => failureOf(composeReport(reportOver(blocks), caller, extensions));
-    const expectRule = (blocks: Cite[], rule: BlockRefRule, pointer: string, caller = t1) =>
-      expect(refused(blocks, caller)).toEqual({ error: 'REPORT_SPEC_INVALID', reason: rule, issues: [{ pointer, keyword: rule, message: expect.any(String) }], truncated: false });
-    const ok = cite('b_ok', 'metric_compare', compare);
+    const extensions = financeReportExtensions(store);
+    const refused = (sources: Cite[], caller = t1) => failureOf(composeReport(reportOver(sources), caller, extensions));
+    const expectRule = (sources: Cite[], rule: SourceRefRule, pointer: string, caller = t1) =>
+      expect(refused(sources, caller)).toEqual({ error: 'REPORT_SPEC_INVALID', reason: rule, issues: [{ pointer, keyword: rule, message: expect.any(String) }], truncated: false });
+    const ok = cite('s_ok', 'metric_compare', compare);
 
-    expectRule([ok, cite('b_x', 'pie_chart', compare)], 'block_ref_unknown_kind', '/blocks/1/kind');
-    // Model-filled kinds, an interactive one and `tabs` among them, are never data blocks (O11).
-    for (const kind of ['progress', 'key_value', 'choice', 'tabs', 'form', 'confirm_action']) expectRule([ok, cite('b_x', kind, progress)], 'block_ref_model_filled', '/blocks/1/kind');
+    expectRule([ok, cite('s_x', 'pie_chart', compare)], 'source_ref_unknown_kind', '/sources/1/kind');
+    // Model-filled kinds, an interactive one and `tabs` among them, are never report sources (O11).
+    for (const kind of ['progress', 'key_value', 'choice', 'tabs', 'form', 'confirm_action']) expectRule([ok, cite('s_x', kind, progress)], 'source_ref_model_filled', '/sources/1/kind');
     for (const binding of [null, 'w1', { widgetId: 'x1' }, { widgetId: compare, rev: 1 }, { widgetId: 'w01' }]) {
-      expectRule([ok, { blockId: 'b_x', kind: 'metric_compare', binding }], 'block_ref_binding', '/blocks/1/binding');
+      expectRule([ok, { sourceId: 's_x', kind: 'metric_compare', binding }], 'source_ref_binding', '/sources/1/binding');
     }
-    expectRule([ok, cite('b_x', 'statement_chart', 'w99')], 'block_ref_not_found', '/blocks/1/binding');
+    expectRule([ok, cite('s_x', 'statement_chart', 'w99')], 'source_ref_not_found', '/sources/1/binding');
     // Another Bot's widget does not exist for this Bot.
-    expectRule([ok, cite('b_x', 'statement_chart', elsewhere)], 'block_ref_not_found', '/blocks/1/binding');
-    expectRule([ok, cite('b_x', 'statement_chart', earlier)], 'block_ref_other_turn', '/blocks/1/binding');
-    expectRule([ok, cite('b_x', 'statement_chart', compare)], 'block_ref_kind_mismatch', '/blocks/1/kind');
+    expectRule([ok, cite('s_x', 'statement_chart', elsewhere)], 'source_ref_not_found', '/sources/1/binding');
+    expectRule([ok, cite('s_x', 'statement_chart', earlier)], 'source_ref_other_turn', '/sources/1/binding');
+    expectRule([ok, cite('s_x', 'statement_chart', compare)], 'source_ref_kind_mismatch', '/sources/1/kind');
     // A base widget cited under a finance kind is a mismatch too.
-    expectRule([ok, cite('b_x', 'metric_compare', progress)], 'block_ref_kind_mismatch', '/blocks/1/kind');
-    expectRule([ok, cite('b_x', 'metric_compare', compare)], 'block_ref_duplicate', '/blocks/1/binding');
-    // The first block that fails is reported; a structure error of L1 comes before any block rule.
-    expectRule([cite('b_x', 'progress', progress), cite('b_y', 'statement_chart', 'w99')], 'block_ref_model_filled', '/blocks/0/kind');
-    const html = reportOver([cite('b_x', 'statement_chart', 'w99')], 'See <b>this</b>.');
+    expectRule([ok, cite('s_x', 'metric_compare', progress)], 'source_ref_kind_mismatch', '/sources/1/kind');
+    expectRule([ok, cite('s_x', 'metric_compare', compare)], 'source_ref_duplicate', '/sources/1/binding');
+    // The first source that fails is reported; a structure error of L1 comes before any source rule.
+    expectRule([cite('s_x', 'progress', progress), cite('s_y', 'statement_chart', 'w99')], 'source_ref_model_filled', '/sources/0/kind');
+    const html = reportOver([cite('s_x', 'statement_chart', 'w99')], 'See <b>this</b>.');
     expect(failureOf(composeReport(html, t1, extensions))).toMatchObject({ reason: 'raw_html', issues: [{ pointer: '/elements/3/props/markdown' }] });
     // A bad reference is reported as itself, not as the unsupported number it would cause.
-    expect(failureOf(composeReport(reportOver([cite('b_x', 'statement_chart', 'w99')], 'Revenue 48,210.'), t1, extensions)))
-      .toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'block_ref_not_found' });
+    expect(failureOf(composeReport(reportOver([cite('s_x', 'statement_chart', 'w99')], 'Revenue 48,210.'), t1, extensions)))
+      .toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'source_ref_not_found' });
     expect(store.reports(WRITER.id)).toEqual([]);
   });
 
@@ -616,31 +631,31 @@ describe('the default block registry', () => {
     const t1 = turn('t1');
     const compare = renderFixture(store, t1, 'w01');
     store.recordClear('c1', WRITER.id, mainThreadId(WRITER.id));
-    expect(failureOf(composeReport(reportOver([cite('b_x', 'metric_compare', compare)]), t1, defaultReportExtensions(store))))
-      .toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'block_ref_folded', issues: [{ pointer: '/blocks/0/binding' }] });
+    expect(failureOf(composeReport(reportOver([cite('s_x', 'metric_compare', compare)]), t1, financeReportExtensions(store))))
+      .toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'source_ref_folded', issues: [{ pointer: '/sources/0/binding' }] });
   });
 
-  it('cites as many blocks as one Turn can render widgets', async () => {
-    expect(REPORT_LIMITS.maxBlocks).toBeLessThanOrEqual(WIDGET_LIMITS.widgetsPerTurn);
+  it('cites as many sources as one Turn can render widgets', async () => {
+    expect(REPORT_LIMITS.maxSources).toBeLessThanOrEqual(WIDGET_LIMITS.widgetsPerTurn);
     const { store } = await openStore();
     const t1 = turn('t1');
     const names = ['w01', 'w02', 'w03', 'w04', 'w05', 'w07', 'w08', 'w09'];
-    const blocks = names.map(name => cite(`b_${name}`, fixture(name).args.component, renderFixture(store, t1, name)));
-    expect(blocks).toHaveLength(REPORT_LIMITS.maxBlocks);
-    expect(composeReport(reportOver(blocks), t1, defaultReportExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+    const sources = names.map(name => cite(`s_${name}`, fixture(name).args.component, renderFixture(store, t1, name)));
+    expect(sources).toHaveLength(REPORT_LIMITS.maxSources);
+    expect(composeReport(reportOver(sources), t1, financeReportExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
   });
 
   it('keeps the report content when a later Turn replaces a cited widget', async () => {
     const { store } = await openStore();
     const price = fixture('w05'), next = LIVE_UPDATES.find(update => update.name === 'w05 rev 2')!;
     const widgetId = render(store, turn('t1'), price.args, price.payload);
-    expect(composeReport(reportOver([cite('b_price', 'price_chart', widgetId)]), turn('t1'), defaultReportExtensions(store))).toMatchObject({ ok: true });
+    expect(composeReport(reportOver([cite('s_price', 'price_chart', widgetId)]), turn('t1'), financeReportExtensions(store))).toMatchObject({ ok: true });
     const before = store.report(WRITER.id, 'r1')!;
     expect(render(store, turn('t2'), { ...next.args, replaces: widgetId } as ModelArgs, next.payload)).toBe(widgetId);
     expect(store.widgetSource(WRITER.id, widgetId)!.record.rev).toBe(2);
     expect(store.report(WRITER.id, 'r1')).toEqual(before);
     // The new rev is of another Turn now, so it cannot be cited from there either.
-    expect(failureOf(composeReport(reportOver([cite('b_price', 'price_chart', widgetId)]), turn('t2'), defaultReportExtensions(store))).reason).toBe('block_ref_other_turn');
+    expect(failureOf(composeReport(reportOver([cite('s_price', 'price_chart', widgetId)]), turn('t2'), financeReportExtensions(store))).reason).toBe('source_ref_other_turn');
   });
 });
 
@@ -656,56 +671,55 @@ describe('report patches', () => {
       error: expected.code, reason: expected.rule,
       issues: expected.rule === 'schema'
         ? expected.issues.map(({ pointer, problem }) => ({ pointer, keyword: problem }))
-        : [{ pointer: expected.rule === 'patch_bytes' ? '' : `/ops/${expected.opIndex}/path`, keyword: expected.rule }],
+        : [{ pointer: expected.rule === 'patch_bytes' ? '' : `/ops/${expected.opIndex}`, keyword: expected.rule }],
     });
     expect(store.report(WRITER.id, 'r1')).toEqual(before);
   });
 
-  it('extends a report across Turns with pinned data and recomputes subjects when a block is removed', async () => {
+  it('extends a report across Turns with pinned data and recomputes subjects when a source is removed', async () => {
     const { store } = await openStore();
     const t1 = turn('t1'), t2 = turn('t2');
-    const extensions = defaultReportExtensions(store);
+    const extensions = financeReportExtensions(store);
     const price = renderFixture(store, t1, 'w05');
-    expect(composeReport(reportOver([cite('b_price', 'price_chart', price)]), t1, extensions).ok).toBe(true);
+    expect(composeReport(reportOver([cite('s_price', 'price_chart', price)]), t1, extensions).ok).toBe(true);
     const before = store.report(WRITER.id, 'r1')!;
     const update = LIVE_UPDATES.find(candidate => candidate.name === 'w05 rev 2')!;
     render(store, t2, { ...update.args, replaces: price } as ModelArgs, update.payload);
     const peers = renderFixture(store, t2, 'w08');
-    const add = (block: Cite): ReportPatchOp[] => [
-      { op: 'add', path: '/blocks/-', value: block },
-      { op: 'add', path: '/elements/-', value: { id: 'peers', type: 'data_block', props: { blockId: block.blockId, emphasis: 'compact' } } },
-      { op: 'add', path: '/elements/1/children/-', value: 'peers' },
+    const add = (source: Cite): ReportPatchOp[] => [
+      { op: 'add_source', source: source as never },
+      { op: 'add_element', parentId: 's0', element: { id: 'peers', type: 'data_block', props: { sourceId: source.sourceId, emphasis: 'compact' } } },
     ];
-    expect(failureOf(patchReport(args(1, add(cite('b_old', 'price_chart', price))), t2, extensions))).toMatchObject({
-      reason: 'block_ref_other_turn',
+    expect(failureOf(patchReport(args(1, add(cite('s_old', 'price_chart', price))), t2, extensions))).toMatchObject({
+      reason: 'source_ref_other_turn',
     });
-    expect(patchReport(args(1, add(cite('b_peers', 'peer_comparison', peers))), t2, extensions))
+    expect(patchReport(args(1, add(cite('s_peers', 'peer_comparison', peers))), t2, extensions))
       .toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
     const extended = store.report(WRITER.id, 'r1')!;
     expect(extended).toMatchObject({ turnId: before.turnId, anchor: before.anchor });
-    expect(extended.record.bindings.b_price).toEqual(before.record.bindings.b_price);
+    expect(extended.record.bindings.s_price).toEqual(before.record.bindings.s_price);
     expect(summaryOf(store, t2, 'r1')!.subjects).toEqual(expect.arrayContaining(['HBLH', 'LNTU']));
     expect(patchReport(args(2, [
-      { op: 'remove', path: '/elements/1/children/1' }, { op: 'remove', path: '/elements/4' }, { op: 'remove', path: '/blocks/1' },
+      { op: 'remove_element', elementId: 'peers' },
+      { op: 'remove_source', sourceId: 's_peers' },
     ]), t2, extensions).ok).toBe(true);
-    expect(store.report(WRITER.id, 'r1')!.record).toMatchObject({ rev: 3, bindings: { b_price: before.record.bindings.b_price } });
+    expect(store.report(WRITER.id, 'r1')!.record).toMatchObject({ rev: 3, bindings: { s_price: before.record.bindings.s_price } });
     expect(summaryOf(store, t2, 'r1')!.subjects).toEqual(summaryOf(store, t1, 'r1')!.subjects);
     expect(summaryOf(store, t2, 'r1')!.subjects).toEqual(['HBLH']);
-    expect(composeReport(reportOver([cite('b_peers', 'peer_comparison', peers)]), t2, extensions))
+    expect(composeReport(reportOver([cite('s_peers', 'peer_comparison', peers)]), t2, extensions))
       .toEqual({ ok: true, value: { id: 'r2', rev: 1 } });
   });
 
   it('checks retained and newly added sources for duplicates in the composing Turn', async () => {
     const { store } = await openStore();
     const caller = turn('t1');
-    const extensions = defaultReportExtensions(store);
+    const extensions = financeReportExtensions(store);
     const widgetId = renderFixture(store, caller, 'w05');
-    expect(composeReport(reportOver([cite('b_price', 'price_chart', widgetId)]), caller, extensions).ok).toBe(true);
+    expect(composeReport(reportOver([cite('s_price', 'price_chart', widgetId)]), caller, extensions).ok).toBe(true);
     expect(failureOf(patchReport(args(1, [
-      { op: 'add', path: '/blocks/-', value: cite('b_duplicate', 'price_chart', widgetId) },
-      { op: 'add', path: '/elements/-', value: { id: 'duplicate', type: 'data_block', props: { blockId: 'b_duplicate', emphasis: 'compact' } } },
-      { op: 'add', path: '/elements/1/children/-', value: 'duplicate' },
-    ]), caller, extensions))).toMatchObject({ reason: 'block_ref_duplicate', issues: [{ pointer: '/blocks/1/binding' }] });
+      { op: 'add_source', source: cite('s_duplicate', 'price_chart', widgetId) as never },
+      { op: 'add_element', parentId: 's0', element: { id: 'duplicate', type: 'data_block', props: { sourceId: 's_duplicate', emphasis: 'compact' } } },
+    ]), caller, extensions))).toMatchObject({ reason: 'source_ref_duplicate', issues: [{ pointer: '/sources/1/binding' }] });
   });
 
   it('refuses missing, cross-Bot, cross-thread and folded reports uniformly for both model tools', async () => {
@@ -740,9 +754,9 @@ describe('report patches', () => {
       expect(composeReport(VALID_SPEC, turn(`t${id}`), extensions)).toEqual({ ok: true, value: { id: `r${id}`, rev: 1 } });
     }
     const expected = Array.from({ length: 20 }, (_, i) => ({ id: `r${20 - i}` }));
-    expect(readReport({}, turn('reader'), store)).toMatchObject({ ok: true, value: { reports: expected, truncated: false } });
+    expect(readReport({}, turn('reader'), store, extensions)).toMatchObject({ ok: true, value: { reports: expected, truncated: false } });
     expect(composeReport(VALID_SPEC, turn('older-turn'), extensions)).toEqual({ ok: true, value: { id: 'r21', rev: 1 } });
-    expect(readReport({}, turn('reader'), store)).toMatchObject({ ok: true, value: { reports: expected, truncated: true } });
+    expect(readReport({}, turn('reader'), store, extensions)).toMatchObject({ ok: true, value: { reports: expected, truncated: true } });
   });
 
   it('rejects unknown read_report arguments', async () => {
@@ -774,45 +788,43 @@ describe('report patches', () => {
   it('refuses a patch whose new block takes the report past the payload limit, before committing it', async () => {
     const { store } = await openStore();
     const wide = drawn({ component: 'shareholding', props: {}, snapshotRef: SNAPSHOT_REF } as FinanceModelArgs, WIDE_HOLDERS);
-    const extensions = goldenExtensions(store, { blocks: { 'host binding for margin': wide, 'price history': wide } });
+    const extensions = goldenExtensions(store, { sources: { 'host binding for margin': wide, 'price history': wide } });
     expect(composeReport(READING_REVENUE, turn('t1'), extensions).ok).toBe(true);
     const before = store.report(WRITER.id, 'r1');
-    expect(failureOf(patchReport(args(1, PATCH_SCENARIO.addBlock), turn('t2'), extensions)).error).toBe('REPORT_PAYLOAD_LIMIT');
+    expect(failureOf(patchReport(args(1, PATCH_SCENARIO.addSource), turn('t2'), extensions)).error).toBe('REPORT_PAYLOAD_LIMIT');
     expect(store.report(WRITER.id, 'r1')).toEqual(before);
   });
 
-  it('refuses a patch that moves a stored block to another element id as REPORT_PATCH_INVALID at that element', async () => {
+  it('refuses a patch that moves a stored source to another element id as REPORT_PATCH_INVALID at that element', async () => {
     const { store } = await openStore();
     const extensions = goldenExtensions(store);
     expect(composeReport(READING_REVENUE, turn('t1'), extensions).ok).toBe(true);
     const before = store.report(WRITER.id, 'r1');
     expect(failureOf(patchReport(args(1, [
-      { op: 'remove', path: '/elements/4' },
-      { op: 'add', path: '/elements/-', value: { id: 'margin_2', type: 'data_block', props: { blockId: 'b_margin', emphasis: 'compact' } } },
-      { op: 'replace', path: '/elements/2/children', value: ['revenue', 'margin_2'] },
+      { op: 'remove_element', elementId: 'margin' },
+      { op: 'add_element', parentId: 'blocks', element: { id: 'margin_2', type: 'data_block', props: { sourceId: 's_margin', emphasis: 'compact' } } },
     ]), turn('t2'), extensions))).toMatchObject({
-      error: 'REPORT_PATCH_INVALID', reason: 'block_id_reused', issues: [{ pointer: '/elements/5', keyword: 'block_id_reused' }],
+      error: 'REPORT_PATCH_INVALID', reason: 'source_id_reused', issues: [{ pointer: '/elements/5', keyword: 'source_id_reused' }],
     });
     expect(store.report(WRITER.id, 'r1')).toEqual(before);
   });
 
   /**
-   * Rewrites stored report r1 as the schema-18 migration leaves a block whose snapshot fin-ui no longer reads: drawn as
-   * `UpgradeRequired` where the spec mounts it, with no binding.
+   * Rewrites stored report r1 with a source drawn as `UpgradeRequired` where the spec mounts it, with no binding.
    */
-  function upgradeStoredBlock(file: string, spec: ReportLayoutSpec, blockId: string, blocks: GoldenOptions['blocks'] = {}) {
-    const draws = { ...GOLDEN_BLOCKS, ...blocks };
-    const drawOf = (blockIdOf: string) => draws[opaqueOf(spec.blocks.find(block => block.blockId === blockIdOf)!.binding) as string]!;
-    const translated = translateReportSpec(spec, block => {
-      const { component, props } = drawOf(block.blockId);
+  function upgradeStoredBlock(file: string, spec: ReportLayoutSpec, sourceId: string, sources: GoldenOptions['sources'] = {}) {
+    const draws = { ...GOLDEN_SOURCES, ...sources };
+    const drawOf = (sourceIdOf: string) => draws[opaqueOf(spec.sources.find(source => source.sourceId === sourceIdOf)!.binding) as string]!;
+    const translated = translateReportSpec(spec, source => {
+      const { component, props } = drawOf(source.sourceId);
       return { ok: true, catalogId: FINANCE_CATALOG_ID, component, props };
     });
-    if (!translated.ok) throw new Error(`The translator refused block ${translated.index}`);
-    const mounted = translated.value.components.find(component => boundBlockOf(component) === blockId)!;
+    if (!translated.ok) throw new Error(`The translator refused source ${translated.index}`);
+    const mounted = translated.value.components.find(component => boundSourceOf(component) === sourceId)!;
     const { components, bindings } = withUpgradeMounts(translated.value, new Map([
       [mounted.id as string, { missingCatalogId: FINANCE_CATALOG_ID, missingComponent: mounted.component as string }],
     ]));
-    const created = HostSurfaceItem.create(itemConfig('r1', 'report', (_entry, name) => (
+    const created = HostSurfaceItem.create(FINANCE_GENUI_RUNTIME.itemConfig('r1', 'report', (_entry, name) => (
       { ok: true, snapshotRoot: drawOf(name).snapshot, sourceId: TASK_OBSERVATION_SOURCE })), { components, bindings });
     if (!created.ok) throw new Error(JSON.stringify(created.errors));
     const db = new DatabaseSync(file);
@@ -820,19 +832,19 @@ describe('report patches', () => {
     db.close();
   }
 
-  it('keeps an upgrade-only block held across a patch when its element is named root under another report root', async () => {
+  it('keeps an upgrade-only source held across a patch when its element is named root under another report root', async () => {
     const { store, file } = await openStore();
-    // The margin block's widget is gone by the patch, so only the stored report can still hold it.
-    const retired = { 'retired margin': GOLDEN_BLOCKS['host binding for margin']! };
+    // The margin source's widget is gone by the patch, so only the stored report can still hold it.
+    const retired = { 'retired margin': GOLDEN_SOURCES['host binding for margin']! };
     const spec = structuredClone(READING_REVENUE);
     spec.root = 'top';
     spec.elements[0]!.id = 'top';
     spec.elements[4]!.id = 'root';
     spec.elements[2] = { ...spec.elements[2], children: ['revenue', 'root'] } as ReportLayoutSpec['elements'][number];
-    spec.blocks[1] = { ...spec.blocks[1]!, binding: { opaque: 'retired margin' } };
-    expect(composeReport(spec, turn('t1'), goldenExtensions(store, { blocks: retired })).ok).toBe(true);
-    upgradeStoredBlock(file, spec, 'b_margin', retired);
-    expect(patchReport(args(1), turn('t2'), goldenExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
+    spec.sources[1] = { ...spec.sources[1]!, binding: { opaque: 'retired margin' } };
+    expect(composeReport(spec, turn('t1'), goldenExtensions(store, { sources: retired })).ok).toBe(true);
+    upgradeStoredBlock(file, spec, 's_margin', retired);
+    expect(patchReport(args(1, [{ op: 'update_element', elementId: 'top', props: { title: 'Earnings overview' } }]), turn('t2'), goldenExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
     expect(store.report(WRITER.id, 'r1')!.record.components).toContainEqual(expect.objectContaining({ id: 'Root', component: 'UpgradeRequired' }));
   });
 
@@ -840,11 +852,11 @@ describe('report patches', () => {
     const { store, file } = await openStore();
     const extensions = goldenExtensions(store);
     expect(composeReport(READING_REVENUE, turn('t1'), extensions).ok).toBe(true);
-    upgradeStoredBlock(file, READING_REVENUE, 'b_margin');
+    upgradeStoredBlock(file, READING_REVENUE, 's_margin');
     expect(patchReport(args(1, [
-      { op: 'remove', path: '/elements/4' },
-      { op: 'add', path: '/elements/-', value: { id: 'margin', type: 'narrative', props: { markdown: '营业额见左。', citations: ['b_revenue'] } } },
-      { op: 'remove', path: '/blocks/1' },
+      { op: 'remove_element', elementId: 'margin' },
+      { op: 'add_element', parentId: 'blocks', element: { id: 'margin', type: 'narrative', props: { markdown: '营业额见左。', citations: ['s_revenue'] } } },
+      { op: 'remove_source', sourceId: 's_margin' },
     ]), turn('t2'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
     const { spec, record } = store.report(WRITER.id, 'r1')!;
     expect(spec.elements.find(element => element.id === 'margin')?.type).toBe('narrative');
@@ -868,12 +880,12 @@ describe('the Host\'s text and number checks', () => {
     let next = 0;
     return (markdown: string, only?: readonly string[]) => {
       const caller = turn(`t${++next}`);
-      const blocks = [
-        cite('b_compare', 'metric_compare', renderFixture(store, caller, 'w01')),
-        cite('b_peers', 'peer_comparison', renderFixture(store, caller, 'w08')),
-        cite('b_statement', 'statement_chart', render(store, caller, statement.args, { statement: { ...statementSnapshot, subject: { code: '00700', name: 'Tencent' } } })),
-      ].filter(block => only === undefined || only.includes(block.blockId));
-      const outcome = composeReport(reportOver(blocks, markdown), caller, defaultReportExtensions(store));
+      const sources = [
+        cite('s_compare', 'metric_compare', renderFixture(store, caller, 'w01')),
+        cite('s_peers', 'peer_comparison', renderFixture(store, caller, 'w08')),
+        cite('s_statement', 'statement_chart', render(store, caller, statement.args, { statement: { ...statementSnapshot, subject: { code: '00700', name: 'Tencent' } } })),
+      ].filter(source => only === undefined || only.includes(source.sourceId));
+      const outcome = composeReport(reportOver(sources, markdown), caller, financeReportExtensions(store));
       if (outcome.ok) return null;
       expect(outcome.failure).toMatchObject({ error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', reason: 'unsupported_number' });
       // The pointer names the narrative's markdown; the message names the number.
@@ -899,7 +911,6 @@ describe('the Host\'s text and number checks', () => {
     ['subject code', '腾讯控股（00700）'],
     ['ordinals and counts a cited block shows', '第3名，前5家，共 5 家公司。'],
     ['list markers', '1. Revenue\n2. Margin'],
-    ['hyphenated ASCII record identifiers', 'Contract CTR-1001, DEMO-01, and CTR-2026-01 carry revenue 48,210.'],
   ])('accepts %s', async (_label, markdown) => {
     expect((await checker())(markdown)).toBeNull();
   });
@@ -919,6 +930,7 @@ describe('the Host\'s text and number checks', () => {
     ['a count of the subjects of all blocks, which no block shows', '共 6 家公司。', '6'],
     ['a sign the data does not have', 'Gross margin -39.3%.', '-39.3%'],
     ['a spoofed subject code that no bound snapshot has', '腾讯控股（00701）', '00701'],
+    ['an unbound hyphenated identifier (no global hyphen-regex exemption)', 'Contract CTR-1001 carry revenue 48,210.', '-1001'],
     ['a bare negative integer', 'Net change -1001.', '-1001'],
     ['a spaced negative after letters', 'ARR -1001.', '-1001'],
     ['an attached negative percent', 'YoY-5%.', '-5%'],
@@ -932,11 +944,11 @@ describe('the Host\'s text and number checks', () => {
     expect((await checker())(markdown)).toContain(token);
   });
 
-  it('takes evidence and the exempt subject code only from the cited blocks', async () => {
+  it('takes evidence and the exempt subject code only from the cited sources', async () => {
     const check = await checker();
-    expect(check('Revenue 48,210.', ['b_compare'])).toBeNull();
-    expect(check('Revenue 48,210.', ['b_peers'])).toContain('48,210');
-    expect(check('腾讯控股（00700）', ['b_compare'])).toContain('00700');
+    expect(check('Revenue 48,210.', ['s_compare'])).toBeNull();
+    expect(check('Revenue 48,210.', ['s_peers'])).toContain('48,210');
+    expect(check('腾讯控股（00700）', ['s_compare'])).toContain('00700');
   });
 
   it('checks text that a filter hides like text that it shows', async () => {
@@ -944,16 +956,16 @@ describe('the Host\'s text and number checks', () => {
     let next = 0;
     const compose = (markdown: string) => {
       const caller = turn(`t${++next}`);
-      const spec = reportOver([cite('b_compare', 'metric_compare', renderFixture(store, caller, 'w01'))], 'Revenue 48,210.') as unknown as {
+      const spec = reportOver([cite('s_compare', 'metric_compare', renderFixture(store, caller, 'w01'))], 'Revenue 48,210.') as unknown as {
         elements: Record<string, unknown>[] & { 0: { children: string[] } };
       };
       spec.elements[0].children.unshift('filters');
       spec.elements[0].children.push('later');
       spec.elements.push(
         { id: 'filters', type: 'filter_bar', props: { filters: [{ id: 'period', label: 'Period', options: [{ value: 'fy', label: 'FY' }, { value: 'h1', label: 'H1' }], defaultValue: 'fy' }] } },
-        { id: 'later', type: 'narrative', visibleWhen: { filter: 'period', in: ['h1'] }, props: { markdown, citations: ['b_compare'] } },
+        { id: 'later', type: 'narrative', visibleWhen: { filter: 'period', in: ['h1'] }, props: { markdown, citations: ['s_compare'] } },
       );
-      return composeReport(spec, caller, defaultReportExtensions(store));
+      return composeReport(spec, caller, financeReportExtensions(store));
     };
     expect(failureOf(compose('Revenue 99,999.'))).toMatchObject({
       error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', issues: [{ pointer: '/elements/5/props/markdown', message: expect.stringContaining('"99,999"') }],
@@ -968,7 +980,7 @@ describe('the Host\'s text and number checks', () => {
     let next = 0;
     const check = (markdown: string) => {
       const caller = turn(`t${++next}`);
-      const outcome = composeReport(reportOver([cite('b_actions', 'event_timeline', renderFixture(store, caller, 'w11'))], markdown), caller, defaultReportExtensions(store));
+      const outcome = composeReport(reportOver([cite('s_actions', 'event_timeline', renderFixture(store, caller, 'w11'))], markdown), caller, financeReportExtensions(store));
       return outcome.ok ? null : outcome.failure.issues[0]!.message;
     };
     expect(check('An interim dividend of HK$0.42 per share, ex on 2026-12-12; a final of HK$0.88.')).toBeNull();
@@ -985,7 +997,7 @@ describe('the Host\'s text and number checks', () => {
     let next = 0;
     const compose = (markdown: string) => {
       const caller = turn(`t${++next}`);
-      return composeReport(reportOver([cite('b_compare', 'metric_compare', renderFixture(store, caller, 'w01'))], markdown), caller, defaultReportExtensions(store));
+      return composeReport(reportOver([cite('s_compare', 'metric_compare', renderFixture(store, caller, 'w01'))], markdown), caller, financeReportExtensions(store));
     };
     for (const [text, secret] of [[`Sign in with ${jwt}.`, jwt], ['Set ANTHROPIC_API_KEY=abc123 first.', 'abc123'], [`The key is sk-${'a'.repeat(24)}.`, 'a'.repeat(24)]] as const) {
       const failure = failureOf(compose(text));
@@ -1005,7 +1017,7 @@ describe('the store\'s reports table', () => {
     const t1 = turn('t1');
     store.recordInput('a1', WRITER.id, mainThreadId(WRITER.id), 'one');
     const compare = renderFixture(store, t1, 'w01');
-    expect(composeReport(reportOver([cite('b_compare', 'metric_compare', compare)]), t1, defaultReportExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+    expect(composeReport(reportOver([cite('s_compare', 'metric_compare', compare)]), t1, financeReportExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
     expect(store.reports(WRITER.id)).toMatchObject([{ id: 'r1', threadId: mainThreadId(WRITER.id), anchor: 1, record: { rev: 1 } }]);
   });
 
@@ -1099,10 +1111,10 @@ describe('non-finance custom report catalog and Markdown export', () => {
       outlet: hostStoreOutlet(store),
       registry: {
         kindClass: kind => (kind === 'crm_renewals' ? 'host_bound' : undefined),
-        sourceOf: block => (typeof (block.binding as { batch?: unknown })?.batch === 'string' ? (block.binding as { batch: string }).batch : undefined),
-        resolve: block => {
-          const batch = (block.binding as { batch?: unknown })?.batch;
-          if (typeof batch !== 'string') return { ok: false, rule: 'block_ref_binding' };
+        sourceOf: source => (typeof (source.binding as { batch?: unknown })?.batch === 'string' ? (source.binding as { batch: string }).batch : undefined),
+        resolve: source => {
+          const batch = (source.binding as { batch?: unknown })?.batch;
+          if (typeof batch !== 'string') return { ok: false, rule: 'source_ref_binding' };
           return {
             ok: true,
             value: {
@@ -1124,13 +1136,14 @@ describe('non-finance custom report catalog and Markdown export', () => {
           adapters: {
             RenewalTable: {
               validateSnapshot: raw => (typeof raw === 'object' && raw !== null && Array.isArray((raw as { rows?: unknown }).rows)
-                ? { ok: true, value: raw } : { ok: false, errors: ['invalid_crm_snapshot'] }),
+                ? { ok: true, value: raw } : { ok: false, error: 'invalid_crm_snapshot' }),
               deriveStatus: () => 'ready',
               extractEvidence: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).flatMap(row => [
                 { value: row.arrUsd, unit: 'plain' as const },
                 { value: row.daysLeft, unit: 'plain' as const },
               ]),
               subjectCodes: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).map(row => row.contractId),
+              boundIdentifiers: snapshot => ((snapshot as typeof CRM_SNAPSHOT).rows ?? []).map(row => row.contractId),
             },
           },
         }],
@@ -1143,15 +1156,15 @@ describe('non-finance custom report catalog and Markdown export', () => {
     const { store } = await openStore();
     const extensions = crmExtensions(store);
     const spec: ReportLayoutSpec = {
-      schemaVersion: 'dynamic_report.v1',
+      schemaVersion: 'dynamic_report.v2',
       root: 'root',
       elements: [
         { id: 'root', type: 'report_root', props: { title: 'Weekly CRM Renewals', layout: 'report' }, children: ['sec'] },
         { id: 'sec', type: 'section', props: { heading: 'Expiring Contracts' }, children: ['tbl', 'note'] },
-        { id: 'tbl', type: 'data_block', props: { blockId: 'b_crm', emphasis: 'primary' } },
-        { id: 'note', type: 'narrative', props: { markdown: 'CTR-1001 ($120,000, 7 days) and CTR-2026-01 ($45,000, 14 days).', citations: ['b_crm'] } },
+        { id: 'tbl', type: 'data_block', props: { sourceId: 's_crm', emphasis: 'primary' } },
+        { id: 'note', type: 'narrative', props: { markdown: 'CTR-1001 ($120,000, 7 days) and CTR-2026-01 ($45,000, 14 days).', citations: ['s_crm'] } },
       ],
-      blocks: [{ blockId: 'b_crm', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
+      sources: [{ sourceId: 's_crm', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
     };
 
     expect(composeReport(spec, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
@@ -1160,15 +1173,15 @@ describe('non-finance custom report catalog and Markdown export', () => {
     const badPatch = patchReport({
       reportId: 'r1',
       baseRev: 1,
-      ops: [{ op: 'replace', path: '/elements/3/props/markdown', value: 'CTR-1001 owes $999,999.' }],
+      ops: [{ op: 'update_element', elementId: 'note', props: { markdown: 'CTR-1001 owes $999,999.' } }],
     }, turn('t2'), extensions);
     expect(failureOf(badPatch)).toMatchObject({ error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', reason: 'unsupported_number' });
 
-    // Valid patch preserves the custom catalogId on the retained block.
+    // Valid element-ID patch preserves the custom catalogId on the retained block.
     expect(patchReport({
       reportId: 'r1',
       baseRev: 1,
-      ops: [{ op: 'replace', path: '/elements/3/props/markdown', value: 'CTR-1001 ($120,000) renews in 7 days.' }],
+      ops: [{ op: 'update_element', elementId: 'note', props: { markdown: 'CTR-1001 ($120,000) renews in 7 days.' } }],
     }, turn('t2'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
 
     const stored = store.report(WRITER.id, 'r1')!;
@@ -1203,20 +1216,20 @@ describe('non-finance custom report catalog and Markdown export', () => {
 
     // Custom renderBlockMarkdown overrides built-in formatting cleanly.
     const customMd = reportMarkdown(stored, {
-      renderBlock: ctx => `> Custom CRM block ${ctx.blockId} (${ctx.catalogId})`,
+      renderBlock: ctx => `> Custom CRM block ${ctx.sourceId} (${ctx.catalogId})`,
     });
-    expect(customMd.markdown).toContain(`> Custom CRM block b_crm (${CRM_CATALOG_ID})`);
+    expect(customMd.markdown).toContain(`> Custom CRM block s_crm (${CRM_CATALOG_ID})`);
     expect(customMd.markdown).not.toContain('| Contract | Customer |');
   });
 
-  it('refuses a custom report catalog whose catalogId collides with a built-in catalog', async () => {
+  it('refuses a custom report catalog whose catalogId collides with the built-in DataTable catalog', async () => {
     const { store } = await openStore();
     const colliding = crmExtensions(store);
     const bad: ReportExtensions = {
       ...colliding,
       genui: {
         catalogs: [{
-          catalog: { ...CRM_CATALOG, catalogId: FINANCE_CATALOG_ID },
+          catalog: { ...CRM_CATALOG, catalogId: DATA_CATALOG_ID },
           adapters: colliding.genui!.catalogs![0]!.adapters,
         }],
       },
@@ -1224,24 +1237,24 @@ describe('non-finance custom report catalog and Markdown export', () => {
     expect(() => genUiRuntimeOf(bad)).toThrow(/collides with an already registered catalog/);
   });
 
-  it('exports KpiStrip blocks as GFM tables and omits non-tabular chart snapshots in default reportMarkdown', async () => {
+  it('exports KpiStrip blocks as GFM tables and omits non-tabular chart snapshots when finance assembly is enabled', async () => {
     const { store } = await openStore();
     const caller = turn('t1');
     const kpiSpec: ReportLayoutSpec = {
-      schemaVersion: 'dynamic_report.v1',
+      schemaVersion: 'dynamic_report.v2',
       root: 'root',
       elements: [
         { id: 'root', type: 'report_root', props: { title: 'Mixed Report', layout: 'report' }, children: ['kpi', 'chart', 'note'] },
-        { id: 'kpi', type: 'data_block', props: { blockId: 'b_kpi', emphasis: 'compact' } },
-        { id: 'chart', type: 'data_block', props: { blockId: 'b_chart', emphasis: 'primary' } },
-        { id: 'note', type: 'narrative', props: { markdown: 'Summary note.', citations: ['b_kpi'] } },
+        { id: 'kpi', type: 'data_block', props: { sourceId: 's_kpi', emphasis: 'compact' } },
+        { id: 'chart', type: 'data_block', props: { sourceId: 's_chart', emphasis: 'primary' } },
+        { id: 'note', type: 'narrative', props: { markdown: 'Summary note.', citations: ['s_kpi'] } },
       ],
-      blocks: [
-        { blockId: 'b_kpi', kind: 'kpi_strip', binding: { widgetId: renderFixture(store, caller, ofComponent('kpi_strip').name) } },
-        { blockId: 'b_chart', kind: 'price_chart', binding: { widgetId: renderFixture(store, caller, ofComponent('price_chart').name) } },
+      sources: [
+        { sourceId: 's_kpi', kind: 'kpi_strip', binding: { widgetId: renderFixture(store, caller, ofComponent('kpi_strip').name) } },
+        { sourceId: 's_chart', kind: 'price_chart', binding: { widgetId: renderFixture(store, caller, ofComponent('price_chart').name) } },
       ],
     };
-    expect(composeReport(kpiSpec, caller, defaultReportExtensions(store)).ok).toBe(true);
+    expect(composeReport(kpiSpec, caller, financeReportExtensions(store)).ok).toBe(true);
     const md = reportMarkdown(store.report(WRITER.id, 'r1')!).markdown;
     expect(md).toContain('| Metric | Value |');
     expect(md).toContain('Summary note.');
@@ -1262,9 +1275,9 @@ describe('non-finance custom report catalog and Markdown export', () => {
       ...base,
       registry: {
         ...base.registry,
-        resolve: block => {
-          const batch = (block.binding as { batch?: unknown })?.batch;
-          if (typeof batch !== 'string') return { ok: false, rule: 'block_ref_binding' };
+        resolve: source => {
+          const batch = (source.binding as { batch?: unknown })?.batch;
+          if (typeof batch !== 'string') return { ok: false, rule: 'source_ref_binding' };
           return {
             ok: true,
             value: {
@@ -1291,17 +1304,17 @@ describe('non-finance custom report catalog and Markdown export', () => {
       },
     };
     const spec: ReportLayoutSpec = {
-      schemaVersion: 'dynamic_report.v1',
+      schemaVersion: 'dynamic_report.v2',
       root: 'root',
       elements: [
         { id: 'root', type: 'report_root', props: { title: 'Partial Block Report', layout: 'report' }, children: ['ok', 'bad', 'note'] },
-        { id: 'ok', type: 'data_block', props: { blockId: 'b_ready', emphasis: 'primary' } },
-        { id: 'bad', type: 'data_block', props: { blockId: 'b_partial', emphasis: 'compact' } },
-        { id: 'note', type: 'narrative', props: { markdown: 'Ready block CTR-1001 ($120,000).', citations: ['b_ready'] } },
+        { id: 'ok', type: 'data_block', props: { sourceId: 's_ready', emphasis: 'primary' } },
+        { id: 'bad', type: 'data_block', props: { sourceId: 's_partial', emphasis: 'compact' } },
+        { id: 'note', type: 'narrative', props: { markdown: 'Ready block CTR-1001 ($120,000).', citations: ['s_ready'] } },
       ],
-      blocks: [
-        { blockId: 'b_ready', kind: 'crm_renewals', binding: { batch: 'ready' } },
-        { blockId: 'b_partial', kind: 'crm_renewals', binding: { batch: 'degraded' } },
+      sources: [
+        { sourceId: 's_ready', kind: 'crm_renewals', binding: { batch: 'ready' } },
+        { sourceId: 's_partial', kind: 'crm_renewals', binding: { batch: 'degraded' } },
       ],
     };
     expect(composeReport(spec, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
@@ -1316,5 +1329,467 @@ describe('non-finance custom report catalog and Markdown export', () => {
     expect(fromRecord).not.toContain('CTR-9999');
     expect(fromSurface).toBe(fromRecord);
     expect(fromSurface).not.toContain('CTR-9999');
+  });
+});
+
+describe('dynamic_report.v2 built-in DataTable, pure narrative, and zero-fin-ui proof (#3216)', () => {
+  const RENEWALS_SNAPSHOT: DataTableSnapshot = {
+    asOf: '2026-12-10',
+    source: { label: 'Renewals API' },
+    title: 'Expiring Contracts',
+    columns: [
+      { key: 'contract_id', label: 'Contract ID', type: 'identifier' },
+      { key: 'customer', label: 'Customer', type: 'text' },
+      { key: 'days_left', label: 'Days Left', type: 'number' },
+      { key: 'amount', label: 'Amount', type: 'currency', unit: 'USD' },
+    ],
+    rows: [
+      { contract_id: 'CTR-1001', customer: 'Acme | West', days_left: 5, amount: 120000 },
+      { contract_id: 'CTR-2026-01', customer: 'Northwind', days_left: 14, amount: 45000 },
+    ],
+  };
+
+  function renderDataTable(store: HostStore, caller: WidgetCaller, snapshot: DataTableSnapshot): string {
+    const args: ModelArgs = {
+      component: DATA_TABLE_WIDGET_COMPONENT,
+      props: { title: snapshot.title },
+      snapshotRef: { server: 'crm', tool: 'list_renewals', input: {} },
+    };
+    const outcome = writeRenderedWidget(store, caller, args, snapshot);
+    if (!outcome.ok) throw new Error(`DataTable widget refused: ${JSON.stringify(outcome.failure)}`);
+    return outcome.value.id;
+  }
+
+  function dataTableSpec(
+    widgetId: string,
+    markdown: string,
+    columns: readonly string[] = ['contract_id', 'customer', 'days_left', 'amount'],
+  ): ReportLayoutSpec {
+    return {
+      schemaVersion: 'dynamic_report.v2',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'Contract Renewals', layout: 'report' }, children: ['sec'] },
+        { id: 'sec', type: 'section', props: { heading: 'Expiring Soon' }, children: ['tbl', 'note'] },
+        {
+          id: 'tbl',
+          type: 'table',
+          props: {
+            sourceId: 's_renewals',
+            columns: [...columns],
+            emphasis: 'primary',
+          },
+        },
+        { id: 'note', type: 'narrative', props: { markdown, citations: ['s_renewals'] } },
+      ],
+      sources: [{ sourceId: 's_renewals', kind: DATA_TABLE_WIDGET_COMPONENT, binding: { widgetId } }],
+    };
+  }
+
+  it('accepts pure narrative reports with zero sources and refuses unbacked numbers in pure narratives', async () => {
+    const { store } = await openStore();
+    const extensions = defaultReportExtensions(store);
+
+    expect(composeReport(PURE_NARRATIVE_SPEC, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+    const stored = store.report(WRITER.id, 'r1')!;
+    expect(reportMarkdown(stored).markdown).toContain('请核对到期合同');
+    expect(reportView(stored, () => {}, DEFAULT_GENUI_RUNTIME)).toMatchObject({
+      kind: 'report', key: 'r1', rev: 1, envelope: { blockCount: 0, readyBlockCount: 0, degradedBlockCount: 0 },
+    });
+
+    const unsupported: ReportLayoutSpec = {
+      ...PURE_NARRATIVE_SPEC,
+      elements: PURE_NARRATIVE_SPEC.elements.map(el =>
+        el.id === 'note' && el.type === 'narrative' ? { ...el, props: { markdown: '合同还有 99 天到期。' } } : el,
+      ),
+    };
+    expect(failureOf(composeReport(unsupported, turn('t2'), extensions))).toMatchObject({
+      error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER',
+      reason: 'unsupported_number',
+    });
+  });
+
+  it('enforces exact Host-typed identifier and evidence rules on default no-finance DataTable reports', async () => {
+    const { store, file, close } = await openStore();
+    const extensions = defaultReportExtensions(store);
+    const t1 = turn('t1');
+    const widgetId = renderDataTable(store, t1, RENEWALS_SNAPSHOT);
+
+    // Refuses uncited identifiers, negative amounts, superstrings, decimals, and unbacked figures (before spending t1's 1-report quota).
+    for (const badText of [
+      '合同 CTR-1002 还有 5 天到期。',
+      '合同 CTR-1001 还有 99 天到期。',
+      '扣款 -1001 美元。',
+      '合同 CTR-10010 还有 5 天到期。',
+      '合同 XCTR-1001 还有 5 天到期。',
+      '合同 CTR-1001.5 还有 5 天到期。',
+      '合同 CTR-1001% 还有 5 天到期。',
+    ]) {
+      expect(failureOf(composeReport(dataTableSpec(widgetId, badText), t1, extensions)), badText).toMatchObject({
+        error: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER',
+        reason: 'unsupported_number',
+      });
+    }
+
+    // Refuses cross-turn widget reference.
+    expect(failureOf(composeReport(dataTableSpec(widgetId, '合同 CTR-1001 还有 5 天到期。'), turn('t2'), extensions))).toMatchObject({
+      error: 'REPORT_SPEC_INVALID',
+      reason: 'source_ref_other_turn',
+    });
+
+    // Refuses unknown columns on compose_report.
+    expect(failureOf(composeReport(dataTableSpec(widgetId, '请核对到期合同。', ['contract_id', 'ghost_col']), t1, extensions))).toMatchObject({
+      error: 'REPORT_SPEC_INVALID',
+      reason: 'source_unknown_column',
+    });
+
+    // Refuses model-filled rows on a table element, dynamic_report.v1 specs, and finance kinds on no-finance extensions.
+    const okSpec = dataTableSpec(widgetId, '合同 CTR-1001 还有 5 天到期，CTR-2026-01 还有 14 天到期。');
+    expect(failureOf(composeReport({
+      ...okSpec,
+      elements: okSpec.elements.map(el =>
+        el.id === 'tbl' ? { ...el, props: { ...el.props, rows: [{ contract_id: 'CTR-1001' }] } } : el,
+      ),
+    }, t1, extensions))).toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'schema' });
+
+    expect(failureOf(composeReport({
+      schemaVersion: 'dynamic_report.v1',
+      root: 'root',
+      elements: [{ id: 'root', type: 'report_root', props: { title: 'Legacy', layout: 'report' }, children: [] }],
+      blocks: [],
+    }, t1, extensions))).toMatchObject({
+      error: 'REPORT_SPEC_INVALID',
+      reason: 'schema',
+      issues: expect.arrayContaining([
+        expect.objectContaining({ pointer: '/schemaVersion', keyword: 'value' }),
+      ]),
+    });
+
+    expect(failureOf(composeReport({
+      schemaVersion: 'dynamic_report.v2',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'No Finance', layout: 'report' }, children: ['b'] },
+        { id: 'b', type: 'data_block', props: { sourceId: 's_fin', emphasis: 'primary' } },
+      ],
+      sources: [{ sourceId: 's_fin', kind: 'metric_compare', binding: { widgetId } }],
+    }, t1, extensions))).toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'source_ref_unknown_kind' });
+
+    // Cited bound identifiers + backed evidence pass.
+    expect(composeReport(okSpec, t1, extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+
+    // Refuses unknown columns and legacy JSON Pointer ops on patch_report.
+    expect(failureOf(patchReport({
+      reportId: 'r1',
+      baseRev: 1,
+      ops: [{ op: 'update_element', elementId: 'tbl', props: { columns: ['contract_id', 'ghost_col'] } }],
+    }, turn('t2'), extensions))).toMatchObject({
+      error: 'REPORT_SPEC_INVALID',
+      reason: 'source_unknown_column',
+    });
+
+    expect(failureOf(patchReport({
+      reportId: 'r1',
+      baseRev: 1,
+      ops: [{ op: 'replace', path: '/elements/3/props/markdown', value: 'Legacy patch.' }],
+    }, turn('t2'), extensions))).toMatchObject({ error: 'REPORT_PATCH_INVALID' });
+
+    // Element-ID patch reorders columns and updates narrative; survives SQLite reopen and exports identically.
+    expect(patchReport({
+      reportId: 'r1',
+      baseRev: 1,
+      ops: [
+        { op: 'update_element', elementId: 'tbl', props: { columns: ['days_left', 'contract_id', 'amount'] } },
+        { op: 'update_element', elementId: 'note', props: { markdown: '重点跟进 CTR-1001（剩余 5 天）。' } },
+      ],
+    }, turn('t2'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 2 } });
+
+    close();
+    const reopened = HostStore.open(file);
+    cleanups.push(() => reopened.close());
+    const reopenedExt = defaultReportExtensions(reopened);
+    const reopenedRecord = reopened.report(WRITER.id, 'r1')!;
+    expect(reopenedRecord.record.rev).toBe(2);
+    expect(reopenedRecord.record.hostBoundByComponentId['tbl']?.catalogId).toBe(DATA_CATALOG_ID);
+
+    const surfaceRead = new ReportService({ store: reopened, extensions: reopenedExt, changed: () => {} })
+      .read({ botId: WRITER.id, itemKey: 'r1' });
+    expect(surfaceRead.rev).toBe(2);
+    expect(surfaceRead.surface.kind).toBe('surface');
+
+    const mdFromRecord = reportMarkdown(reopenedRecord);
+    const mdFromSurface = reportMarkdown({ spec: surfaceRead.spec, surface: surfaceRead.surface });
+    expect(mdFromRecord.markdown).toContain('| Days Left | Contract ID | Amount |');
+    expect(mdFromRecord.markdown).toContain('| 5 | CTR-1001 | 120,000 USD |');
+    expect(mdFromRecord.markdown).toContain('Renewals API');
+    expect(mdFromRecord.markdown).toContain('重点跟进 CTR-1001（剩余 5 天）。');
+    expect(mdFromSurface.markdown).toBe(mdFromRecord.markdown);
+  });
+
+  it('handles an empty Host-bound DataTable snapshot cleanly across compose, persist, and Markdown export', async () => {
+    const { store } = await openStore();
+    const extensions = defaultReportExtensions(store);
+    const t1 = turn('t1');
+    const emptySnapshot: DataTableSnapshot = {
+      asOf: '2026-12-10',
+      source: { label: 'Renewals API' },
+      title: 'Overdue Contracts',
+      columns: [
+        { key: 'contract_id', label: 'Contract ID', type: 'identifier' },
+        { key: 'days_overdue', label: 'Days Overdue', type: 'number' },
+      ],
+      rows: [],
+    };
+    const widgetId = renderDataTable(store, t1, emptySnapshot);
+    expect(composeReport(dataTableSpec(widgetId, '当前无逾期合同。', ['contract_id', 'days_overdue']), t1, extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+    const md = reportMarkdown(store.report(WRITER.id, 'r1')!).markdown;
+    expect(md).toContain('| Contract ID | Days Overdue |');
+    expect(md).toContain('_No rows._');
+    expect(md).toContain('Renewals API');
+  });
+
+  it('validates declared table columns during non-finance DataTable retry and preserves provenance on valid rerun', async () => {
+    const { store, file } = await openStore();
+    const initialRetrySnapshot: DataTableSnapshot = {
+      asOf: '2026-12-10',
+      source: { label: 'Support Desk' },
+      title: 'Escalations',
+      columns: [
+        { key: 'ticket_id', label: 'Ticket', type: 'identifier' },
+        { key: 'owner', label: 'Owner', type: 'text' },
+        { key: 'sla_hours', label: 'SLA (h)', type: 'number' },
+      ],
+      rows: [],
+    };
+    let nextRerun: RerunResult = { kind: 'unavailable' };
+    const extensions: ReportExtensions = {
+      outlet: hostStoreOutlet(store),
+      registry: {
+        kindClass: kind => (kind === DATA_TABLE_WIDGET_COMPONENT ? 'host_bound' : undefined),
+        sourceOf: source => (typeof (source.binding as { feed?: unknown })?.feed === 'string' ? (source.binding as { feed: string }).feed : undefined),
+        resolve: source => {
+          const feed = (source.binding as { feed?: unknown })?.feed;
+          if (typeof feed !== 'string') return { ok: false, rule: 'source_ref_binding' };
+          return {
+            ok: true,
+            value: {
+              source: feed,
+              catalogId: DATA_CATALOG_ID,
+              component: 'DataTable',
+              props: {},
+              snapshot: feed === 'primary' ? RENEWALS_SNAPSHOT : initialRetrySnapshot,
+              request: { feed },
+            },
+          };
+        },
+        rerun: async () => nextRerun,
+      },
+    };
+    const spec: ReportLayoutSpec = {
+      schemaVersion: 'dynamic_report.v2',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'Renewals & Escalations', layout: 'report' }, children: ['primary_tbl', 'retry_tbl', 'note'] },
+        { id: 'primary_tbl', type: 'table', props: { sourceId: 's_primary', columns: ['contract_id', 'days_left'], emphasis: 'primary' } },
+        { id: 'retry_tbl', type: 'table', props: { sourceId: 's_retry', columns: ['ticket_id', 'owner', 'sla_hours'], emphasis: 'compact' } },
+        { id: 'note', type: 'narrative', props: { markdown: '合同 CTR-1001 还有 5 天到期。', citations: ['s_primary'] } },
+      ],
+      sources: [
+        { sourceId: 's_primary', kind: DATA_TABLE_WIDGET_COMPONENT, binding: { feed: 'primary' } },
+        { sourceId: 's_retry', kind: DATA_TABLE_WIDGET_COMPONENT, binding: { feed: 'escalations' } },
+      ],
+    };
+
+    expect(composeReport(spec, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+
+    // Place `retry_tbl` (`s_retry`) in a degraded/retryable binding state (matching a partial initial fetch).
+    const db = new DatabaseSync(file);
+    cleanups.push(() => { db.close(); });
+    const row = db.prepare('SELECT record FROM reports WHERE id = 1').get() as { record: string };
+    const storedRecord = JSON.parse(row.record) as Record<string, unknown>;
+    const bindings = storedRecord.bindings as Record<string, Record<string, unknown>>;
+    const statusByComponentId = storedRecord.statusByComponentId as Record<string, string>;
+    bindings.s_retry = {
+      ...bindings.s_retry,
+      status: 'partial',
+      attempts: [{ attemptId: 'a1', status: 'partial', digest: bindings.s_retry!.digest }],
+    };
+    statusByComponentId.retry_tbl = 'partial';
+    db.prepare('UPDATE reports SET record = ? WHERE id = 1').run(JSON.stringify(storedRecord));
+
+    const changed = vi.fn();
+    const service = new ReportService({ store, extensions, changed });
+    const before = store.report(WRITER.id, 'r1')!;
+    expect(before.record.statusByComponentId).toEqual({ primary_tbl: 'ready', retry_tbl: 'partial' });
+
+    // Valid DataTableSnapshot missing the declared `sla_hours` column must be refused before commit.
+    const missingColumnSnapshot: DataTableSnapshot = {
+      asOf: '2026-12-14',
+      source: { label: 'Support Desk' },
+      title: 'Escalations',
+      columns: [
+        { key: 'ticket_id', label: 'Ticket', type: 'identifier' },
+        { key: 'owner', label: 'Owner', type: 'text' },
+      ],
+      rows: [{ ticket_id: 'ESC-42', owner: 'Lin' }],
+    };
+    nextRerun = { kind: 'snapshot', snapshotRoot: missingColumnSnapshot, sourceId: TASK_OBSERVATION_SOURCE };
+    await expect(service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId: 'retry_tbl' })).rejects.toMatchObject({
+      name: 'BridgeError',
+      code: 'method_failed',
+      message: "The block's new data is not valid",
+    });
+    expect(store.report(WRITER.id, 'r1')).toEqual(before);
+    expect(changed).not.toHaveBeenCalled();
+
+    // Valid DataTableSnapshot containing all declared columns commits rev 2 and preserves provenance & Markdown export.
+    const validRerunSnapshot: DataTableSnapshot = {
+      asOf: '2026-12-14',
+      source: { label: 'Support Desk', ref: 'Region APAC' },
+      title: 'Escalations',
+      columns: [
+        { key: 'ticket_id', label: 'Ticket', type: 'identifier' },
+        { key: 'owner', label: 'Owner', type: 'text' },
+        { key: 'sla_hours', label: 'SLA (h)', type: 'number' },
+      ],
+      rows: [{ ticket_id: 'ESC-42', owner: 'Lin', sla_hours: 4 }],
+    };
+    nextRerun = { kind: 'snapshot', snapshotRoot: validRerunSnapshot, sourceId: TASK_OBSERVATION_SOURCE };
+    expect(await service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId: 'retry_tbl' })).toEqual({ rev: 2 });
+    expect(changed).toHaveBeenCalledOnce();
+
+    const after = store.report(WRITER.id, 'r1')!;
+    expect(after.record.rev).toBe(2);
+    expect(after.record.statusByComponentId).toEqual({ primary_tbl: 'ready', retry_tbl: 'ready' });
+    const surfaceRead = service.read({ botId: WRITER.id, itemKey: 'r1' });
+    expect(surfaceRead.summary).toMatchObject({ blockCount: 2, readyBlockCount: 2, degradedBlockCount: 0 });
+    const mdFromRecord = reportMarkdown(after).markdown;
+    const mdFromSurface = reportMarkdown({ spec: surfaceRead.spec, surface: surfaceRead.surface }).markdown;
+    expect(mdFromRecord).toContain('| Ticket | Owner | SLA (h) |');
+    expect(mdFromRecord).toContain('| ESC-42 | Lin | 4 |');
+    expect(mdFromRecord).toContain('Support Desk (Region APAC) · 2026-12-14');
+    expect(mdFromSurface).toBe(mdFromRecord);
+  });
+
+  it('keeps fin-ui and @aimpact-inc/fin-ui-spec isolated to optional finance-assembly modules (static + runtime zero-load proof)', async () => {
+    const desktopRoot = path.resolve(import.meta.dirname, '../../..');
+    const scanDirs = [
+      'src/widgets',
+      'src/host/genui',
+      'src/host/reports',
+      'src/host/widgets',
+      'nsh-app/src/features/conversation/genui',
+    ];
+    const allowedFinanceFiles = new Set([
+      'src/host/genui/finance-assembly.ts',
+      'nsh-app/src/features/conversation/genui/finance-assembly.tsx',
+    ]);
+    const forbiddenImport = /(?:^|\n)\s*(?:import|export)\b[^;\n]*(?:@aimpact-inc\/fin-ui-spec|['"]fin-ui(?:\/[^'"]*)?['"]|finance-assembly)|\b(?:import|require)\(\s*['"][^'"]*(?:fin-ui|finance-assembly)/;
+    const violations: string[] = [];
+
+    async function walk(relDir: string): Promise<void> {
+      const entries = await readdir(path.join(desktopRoot, relDir), { withFileTypes: true });
+      for (const entry of entries) {
+        const rel = `${relDir}/${entry.name}`;
+        if (entry.isDirectory()) {
+          await walk(rel);
+          continue;
+        }
+        if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
+        if (/\.(?:test|fixture)\.tsx?$/.test(entry.name) || entry.name === 'fixtures.ts') continue;
+        if (allowedFinanceFiles.has(rel)) continue;
+        const content = await readFile(path.join(desktopRoot, rel), 'utf8');
+        if (forbiddenImport.test(content)) violations.push(rel);
+      }
+    }
+
+    for (const dir of scanDirs) await walk(dir);
+    expect(violations).toEqual([]);
+
+    // Fresh Node process with module.registerHooks throwing on any fin-ui / fin-ui-spec resolution.
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'byok-nofin-proof-'));
+    cleanups.push(() => rm(tmp, { recursive: true, force: true }));
+    const dbFile = path.join(tmp, 'store.sqlite');
+    const urls = {
+      store: pathToFileURL(path.join(desktopRoot, 'src/host/store/store.ts')).href,
+      widgetSvc: pathToFileURL(path.join(desktopRoot, 'src/host/widgets/service.ts')).href,
+      defaults: pathToFileURL(path.join(desktopRoot, 'src/host/reports/defaults.ts')).href,
+      reportSvc: pathToFileURL(path.join(desktopRoot, 'src/host/reports/service.ts')).href,
+      markdown: pathToFileURL(path.join(desktopRoot, 'src/widgets/report-markdown.ts')).href,
+    };
+    const script = `
+      import { registerHooks } from 'node:module';
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (/fin-ui/.test(specifier)) throw new Error('FORBIDDEN_FIN_UI_SPECIFIER:' + specifier);
+          const resolved = nextResolve(specifier, context);
+          if (/fin-ui/.test(resolved.url)) throw new Error('FORBIDDEN_FIN_UI_URL:' + resolved.url);
+          return resolved;
+        },
+      });
+      const [{ HostStore }, { writeRenderedWidget }, { defaultReportExtensions }, { composeReport, patchReport, ReportService }, { reportMarkdown }] = await Promise.all([
+        import(${JSON.stringify(urls.store)}),
+        import(${JSON.stringify(urls.widgetSvc)}),
+        import(${JSON.stringify(urls.defaults)}),
+        import(${JSON.stringify(urls.reportSvc)}),
+        import(${JSON.stringify(urls.markdown)}),
+      ]);
+      const store = HostStore.open(${JSON.stringify(dbFile)});
+      store.saveBot({ id: 'writer', name: 'Writer', role: 'Ops', persona: 'Concise.', model: 'pi' }, () => {});
+      const turn = id => ({ activeTurn: () => ({ id, botId: 'writer', source: 'answer', threadId: 'main:writer' }), inputRoot: () => undefined });
+      const ext = defaultReportExtensions(store);
+      const snapshot = {
+        asOf: '2026-12-10',
+        source: { label: 'Renewals API' },
+        title: 'Expiring Contracts',
+        columns: [
+          { key: 'contract_id', label: 'Contract ID', type: 'identifier' },
+          { key: 'days_left', label: 'Days Left', type: 'number' },
+        ],
+        rows: [{ contract_id: 'CTR-1001', days_left: 5 }],
+      };
+      const w = writeRenderedWidget(store, turn('t1'), { component: 'data_table', props: { title: 'Expiring' }, snapshotRef: { server: 'crm', tool: 'list', input: {} } }, snapshot);
+      if (!w.ok) throw new Error('widget:' + JSON.stringify(w));
+      const c = composeReport({
+        schemaVersion: 'dynamic_report.v2',
+        root: 'root',
+        elements: [
+          { id: 'root', type: 'report_root', props: { title: 'Renewals', layout: 'report' }, children: ['tbl', 'note'] },
+          { id: 'tbl', type: 'table', props: { sourceId: 's_renewals', columns: ['contract_id', 'days_left'] } },
+          { id: 'note', type: 'narrative', props: { markdown: 'CTR-1001 还有 5 天到期。', citations: ['s_renewals'] } },
+        ],
+        sources: [{ sourceId: 's_renewals', kind: 'data_table', binding: { widgetId: w.value.id } }],
+      }, turn('t1'), ext);
+      if (!c.ok) throw new Error('compose:' + JSON.stringify(c));
+      const p = patchReport({
+        reportId: c.value.id,
+        baseRev: 1,
+        ops: [{ op: 'update_element', elementId: 'tbl', props: { columns: ['days_left', 'contract_id'] } }],
+      }, turn('t2'), ext);
+      if (!p.ok) throw new Error('patch:' + JSON.stringify(p));
+      const n = composeReport({
+        schemaVersion: 'dynamic_report.v2',
+        root: 'root',
+        elements: [
+          { id: 'root', type: 'report_root', props: { title: 'Memo', layout: 'report' }, children: ['note'] },
+          { id: 'note', type: 'narrative', props: { markdown: '请核对到期合同。' } },
+        ],
+        sources: [],
+      }, turn('t3'), ext);
+      if (!n.ok) throw new Error('narrative:' + JSON.stringify(n));
+      store.close();
+      const reopened = HostStore.open(${JSON.stringify(dbFile)});
+      const svc = new ReportService({ store: reopened, extensions: defaultReportExtensions(reopened), changed: () => {} });
+      const read = svc.read({ botId: 'writer', itemKey: c.value.id });
+      const md = reportMarkdown({ spec: read.spec, surface: read.surface });
+      reopened.close();
+      console.log(JSON.stringify({ rev: read.rev, hasReorderedCols: md.markdown.includes('| Days Left | Contract ID |'), pureNarrativeId: n.value.id }));
+    `;
+    const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: desktopRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+    expect(JSON.parse(stdout)).toEqual({ rev: 2, hasReorderedCols: true, pureNarrativeId: 'r2' });
   });
 });
