@@ -34,15 +34,27 @@ import {
 } from '@byok-sdk/cloud';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { waitForReady } from '../../basic/goal-btw.test-support';
-import { inspectOperation, type Operation } from '@byok-sdk/protocol/extension-preview';
+import { inspectOperation, logicalId, type Operation } from '@byok-sdk/protocol/extension-preview';
+import {
+  SaasHostRefusalError,
+  createExperimentalSaasHost,
+  createInMemorySaasHostStore,
+  operationDigest,
+  operationKey,
+  type DesensitizedTenantAccount,
+  type ExperimentalSaasHost,
+  type SaasHostAccountLookup,
+  type SaasHostAccountPort,
+  type SaasHostCapability,
+  type SaasHostStore,
+} from '@byok-sdk/cloud/experimental/saas-host';
 import { renewals } from '../../desktop-bot-app/extensions/starter';
-import { TopologyHRefusalError, TopologyHSaasHost, operationKey, type TopologyHCapability } from './capability-extension';
 
 // The desktop starter's own operation. This Host adds only its requirements.
-const RENEWALS: TopologyHCapability = {
+const RENEWALS: SaasHostCapability = {
   operation: renewals,
   requirements: {
-    connection: true,
+    account: true,
     deviceCapabilities: [
       'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'toolset-selection',
     ],
@@ -117,6 +129,107 @@ const DINGTALK_CONNECT = {
   extensionId: 'dingtalk', id: 'connect', location: 'device', protocol: 'cli', custody: 'device', effect: 'write',
   needs: [], recovery: 'confirm',
 } as const satisfies Operation;
+const WRITE_CRM_MUTATE = {
+  extensionId: renewals.extensionId, id: 'update_renewal', location: 'device', protocol: 'mcp', custody: 'none', effect: 'write',
+  needs: ['runtime'], recovery: 'confirm',
+} as const satisfies Operation;
+
+/**
+ * Example-owned tenant account & credential registry.
+ * Credentials stay strictly inside this Host-local fixture; only the desensitized
+ * `SaasHostAccountPort` projection is handed to `@byok-sdk/cloud/experimental/saas-host`.
+ */
+class ExampleHostAccountStore {
+  readonly #accounts = new Map<TenantId, Map<string, DesensitizedTenantAccount>>();
+  readonly #owners = new Map<string, TenantId>();
+  readonly #credentials = new Map<string, string>();
+
+  bindAccount(
+    tenant: TenantId,
+    input: {
+      readonly accountId: string;
+      readonly declarationId: string;
+      readonly accountLabel: string;
+      readonly credentialRef: string;
+      readonly status?: DesensitizedTenantAccount['status'];
+    },
+  ): DesensitizedTenantAccount {
+    if (!logicalId(input.accountId)) {
+      throw new SaasHostRefusalError('invalid_capability_declaration', 'Account id must be a logical identifier.');
+    }
+    if (typeof input.accountLabel !== 'string' || input.accountLabel.length === 0 || input.accountLabel !== input.accountLabel.trim()) {
+      throw new SaasHostRefusalError('invalid_capability_declaration', 'Account label must be a non-empty trimmed string.');
+    }
+    const existingOwner = this.#owners.get(input.accountId);
+    if (existingOwner !== undefined && existingOwner !== tenant) {
+      throw new SaasHostRefusalError('cross_tenant_access_denied', `Account ${input.accountId} is owned by another tenant.`);
+    }
+    const record: DesensitizedTenantAccount = Object.freeze({
+      accountId: input.accountId,
+      tenantId: tenant,
+      declarationId: input.declarationId,
+      accountLabel: input.accountLabel,
+      status: input.status ?? 'active',
+    });
+    let tenantMap = this.#accounts.get(tenant);
+    if (!tenantMap) {
+      tenantMap = new Map();
+      this.#accounts.set(tenant, tenantMap);
+    }
+    tenantMap.set(record.accountId, record);
+    this.#owners.set(record.accountId, tenant);
+    this.#credentials.set(`${tenant}\0${record.accountId}`, input.credentialRef);
+    return record;
+  }
+
+  revokeAccount(tenant: TenantId, accountId: string): void {
+    const owner = this.#owners.get(accountId);
+    if (owner !== undefined && owner !== tenant) {
+      throw new SaasHostRefusalError('cross_tenant_access_denied', `Tenant ${tenant} cannot revoke another tenant's account.`);
+    }
+    const existing = this.#accounts.get(tenant)?.get(accountId);
+    if (!existing) {
+      throw new SaasHostRefusalError('tenant_account_missing', `Account ${accountId} does not exist in tenant ${tenant}.`);
+    }
+    this.#accounts.get(tenant)!.set(accountId, Object.freeze({ ...existing, status: 'revoked' }));
+    this.#credentials.delete(`${tenant}\0${accountId}`);
+  }
+
+  resolvePrivateCredential(tenant: TenantId, accountId: string): string {
+    const owner = this.#owners.get(accountId);
+    if (owner !== undefined && owner !== tenant) {
+      throw new SaasHostRefusalError('cross_tenant_access_denied', `Tenant ${tenant} cannot access account ${accountId}.`);
+    }
+    const record = this.#accounts.get(tenant)?.get(accountId);
+    if (!record) {
+      throw new SaasHostRefusalError('tenant_account_missing', `Account ${accountId} is not bound in tenant ${tenant}.`);
+    }
+    if (record.status !== 'active') {
+      throw new SaasHostRefusalError('tenant_account_unavailable', `Account ${accountId} in tenant ${tenant} is ${record.status}.`);
+    }
+    const secret = this.#credentials.get(`${tenant}\0${accountId}`);
+    if (secret === undefined) {
+      throw new SaasHostRefusalError('tenant_account_unavailable', `Account ${accountId} has no active credential.`);
+    }
+    return secret;
+  }
+
+  asPort(): SaasHostAccountPort {
+    return {
+      getAccount: async (tenant: TenantId, accountId: string): Promise<SaasHostAccountLookup> => {
+        const owner = this.#owners.get(accountId);
+        if (owner !== undefined && owner !== tenant) return { kind: 'cross_tenant' };
+        const record = this.#accounts.get(tenant)?.get(accountId);
+        if (!record) return { kind: 'missing' };
+        return { kind: 'found', account: record };
+      },
+      listAccounts: async (tenant: TenantId, declarationId?: string): Promise<readonly DesensitizedTenantAccount[]> => {
+        const list = [...(this.#accounts.get(tenant)?.values() ?? [])];
+        return Object.freeze(declarationId === undefined ? list : list.filter((item) => item.declarationId === declarationId));
+      },
+    };
+  }
+}
 
 type Event = Session['events'] extends AsyncIterable<infer E> ? E : never;
 
@@ -365,7 +478,10 @@ interface PairedDaemonHandle {
 
 interface SaaSHarness {
   readonly cloud: ByokCloud;
-  readonly host: TopologyHSaasHost;
+  readonly host: ExperimentalSaasHost;
+  readonly store: SaasHostStore;
+  readonly accounts: ExampleHostAccountStore;
+  readonly declarations: readonly SaasHostCapability[];
   readonly url: string;
   pairDevice(
     tenant: TenantId,
@@ -394,14 +510,21 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
   if (!addr || typeof addr === 'string') throw new Error('Expected TCP address');
   const url = `http://127.0.0.1:${addr.port}`;
 
-  const host = new TopologyHSaasHost(cloud, {
+  const store = createInMemorySaasHostStore();
+  const accounts = new ExampleHostAccountStore();
+  const declarations: readonly SaasHostCapability[] = [
+    RENEWALS,
+    { operation: REPORT_PRINT_PDF },
+    { operation: FEISHU_SAVE },
+    { operation: DINGTALK_CONNECT },
+    { operation: WRITE_CRM_MUTATE },
+  ];
+  const host = createExperimentalSaasHost({
+    cloud,
+    store,
+    accounts: accounts.asPort(),
     egressPolicy: DEFAULT_EGRESS_POLICY,
-    declarations: [
-      RENEWALS,
-      { operation: REPORT_PRINT_PDF },
-      { operation: FEISHU_SAVE },
-      { operation: DINGTALK_CONNECT },
-    ],
+    declarations,
   });
 
   const cleanups: Array<() => Promise<void>> = [];
@@ -409,6 +532,9 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
   return {
     cloud,
     host,
+    store,
+    accounts,
+    declarations,
     url,
     async pairDevice(tenant, options = {}) {
       if ((await core.quota.readEntitlement(tenant)) === undefined) {
@@ -526,7 +652,7 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
   };
 }
 
-describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6)', () => {
+describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemons (#3167, #3218, ADR-0088 D5/D6)', () => {
   const harnesses: SaaSHarness[] = [];
   afterEach(async () => {
     for (const h of harnesses.splice(0)) {
@@ -554,26 +680,27 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     if (unexpectedTerminal !== undefined) throw new Error(unexpectedTerminal);
   }
 
-  it('loads the same operation as a Personal Host and applies its own facts to it', async () => {
+  it('loads the same operation and digest as a Personal Host and applies its own facts to it', async () => {
     const { needs: _needs, recovery: _recovery, ...binding } = renewals;
     expect(inspectOperation(renewals, {
       ...binding, source: 'user', available: true, enabled: true, environment: ['runtime'], grants: { person: true },
     }).entries.person).toEqual({ visible: true, ready: true });
 
     const { host } = await bootHarness();
-    const inspection = host.inspectDeclaration(RENEWALS_ID);
+    const inspection = await host.inspectDeclaration(RENEWALS_ID);
     expect(inspection.declaration.operation).toEqual(renewals);
-    expect(inspection.topologyH).toEqual({ supported: true, blockers: [] });
+    expect(inspection.digest).toBe(await operationDigest(renewals));
+    expect(inspection.environment).toEqual({ supported: true, blockers: [] });
 
     const deviceCapabilities = ['toolset-selection'];
     const harnessCapabilities = { mcpToolsets: true, approvalInteractive: true };
     const registered = host.registerDeclaration({
-      operation: { ...renewals, id: 'caller-edit' }, requirements: { connection: true, deviceCapabilities, harnessCapabilities },
+      operation: { ...renewals, id: 'caller-edit' }, requirements: { account: true, deviceCapabilities, harnessCapabilities },
     });
     deviceCapabilities.length = 0;
     harnessCapabilities.approvalInteractive = false;
     expect(registered.requirements).toEqual({
-      connection: true,
+      account: true,
       deviceCapabilities: ['toolset-selection'],
       harnessCapabilities: { mcpToolsets: true, approvalInteractive: true },
     });
@@ -586,7 +713,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('enforces two-tenant strict execution & isolation over real @byok-sdk/cloud and paired device daemons (no Personal Host)', async () => {
+  it('enforces two-tenant strict execution, dry-run zero-dispatch, & isolation over real @byok-sdk/cloud and paired device daemons', async () => {
     const h = await bootHarness();
     const TENANT_A = tenantId('tenant-a');
     const TENANT_B = tenantId('tenant-b');
@@ -602,35 +729,59 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       accountLabel: 'beta-crm',
     });
 
-    // Tenant A is granted the renewals operation and bound to Tenant A's CRM connection.
-    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-tenant-a',
+    // Tenant A is granted the renewals operation and bound to Tenant A's CRM account (credentials stay in Host).
+    await h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-tenant-a',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm',
       credentialRef: 'crm-secret-alpha-only',
     });
 
     // Desensitized inspection never exposes credentialRef and keeps Tenant B ungranted.
-    const inspectA = h.host.inspectDeclaration(RENEWALS_ID, TENANT_A);
-    const inspectB = h.host.inspectDeclaration(RENEWALS_ID, TENANT_B);
+    const inspectA = await h.host.inspectDeclaration(RENEWALS_ID, TENANT_A);
+    const inspectB = await h.host.inspectDeclaration(RENEWALS_ID, TENANT_B);
+    expect(inspectA.digest).toBe(await operationDigest(renewals));
+    expect(inspectB.digest).toBe(inspectA.digest);
     expect(inspectA.tenant).toMatchObject({
       tenantId: TENANT_A,
       granted: true,
       enabled: true,
-      connections: [{ connectionId: 'conn-crm-tenant-a', accountLabel: 'acme-crm', status: 'active' }],
+      accounts: [{ accountId: 'conn-crm-tenant-a', accountLabel: 'acme-crm', status: 'active' }],
     });
     expect(JSON.stringify(inspectA)).not.toContain('crm-secret-alpha-only');
     expect(inspectB.tenant).toMatchObject({
       tenantId: TENANT_B,
       granted: false,
       enabled: false,
-      connections: [],
+      accounts: [],
     });
+
+    // Dry-run succeeds for Tenant A and refuses for Tenant B with ZERO dispatches, tasks, receipts, or daemon starts.
+    const dryRunA = await h.host.dryRunOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: deviceA.deviceId,
+      terminalProjection: RENEWALS_TERMINAL_PROJECTION,
+    });
+    expect(dryRunA).toMatchObject({
+      admitted: true,
+      dryRun: true,
+      tenant: TENANT_A,
+      actor: 'person',
+      digest: inspectA.digest,
+      account: { accountId: 'conn-crm-tenant-a', accountLabel: 'acme-crm', status: 'active' },
+    });
+    expect(JSON.stringify(dryRunA)).not.toContain('crm-secret-alpha-only');
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(0);
+    expect(await h.host.listTenantReceipts(TENANT_A)).toEqual([]);
+    expect(deviceA.adapter.startedTaskIds).toHaveLength(0);
 
     // 1. Tenant B denied when ungranted: explicit refusal, zero dispatch, zero attempt, zero adapter work.
     const ungrantedB = await h.host.dispatchOperation({
       tenant: TENANT_B,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceB.deviceId,
       instruction: 'Check renewals due for Tenant B',
@@ -650,6 +801,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 2. Tenant A allowed: executes real MCP toolset via paired daemon + Host approval + isolated outcome receipt.
     const dispatchA = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'List CRM renewals due within 30 days [require-approval]',
@@ -671,11 +823,11 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
 
     // Cross-tenant isolation WHILE Tenant A's task is active and awaiting approval:
     await expect(h.host.approveTask(TENANT_B, taskIdA)).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
+      name: 'SaasHostRefusalError',
       code: 'cross_tenant_access_denied',
     });
     await expect(h.host.readTaskState(TENANT_B, taskIdA)).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
+      name: 'SaasHostRefusalError',
       code: 'cross_tenant_access_denied',
     });
     await expect(h.cloud.approveTask(TENANT_B, taskIdA)).rejects.toMatchObject({
@@ -754,46 +906,46 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     });
 
     // Tenant B still sees zero receipts, zero task result, zero terminal receipt for taskIdA.
-    expect(h.host.listTenantReceipts(TENANT_B)).toEqual([]);
+    expect(await h.host.listTenantReceipts(TENANT_B)).toEqual([]);
     expect(await h.cloud.readTaskResult(TENANT_B, taskIdA)).toBeUndefined();
     expect(await h.cloud.readTerminalReceipt(TENANT_B, taskIdA)).toBeUndefined();
     expect(JSON.stringify(await h.cloud.readTaskOffer(TENANT_A, taskIdA))).not.toContain('crm-secret-alpha-only');
     expect(JSON.stringify(receiptA)).not.toContain('crm-secret-alpha-only');
 
-    // 3. Grant Tenant B capability and verify cross-tenant connection/device hijacking fails closed.
-    h.host.grantTenantCapability(TENANT_B, RENEWALS_ID);
+    // 3. Grant Tenant B capability and verify cross-tenant account/device hijacking fails closed.
+    await h.host.grantTenantCapability(TENANT_B, RENEWALS_ID);
 
-    // Tenant B missing its own connection -> refused before dispatch.
-    const missingConnB = await h.host.dispatchOperation({
+    // Tenant B missing its own account -> refused before dispatch.
+    const missingAccountB = await h.host.dispatchOperation({
       tenant: TENANT_B,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceB.deviceId,
       instruction: 'List CRM renewals due for Tenant B',
     });
-    expect(missingConnB).toMatchObject({
+    expect(missingAccountB).toMatchObject({
       dispatched: false,
-      refusal: { code: 'tenant_connection_missing' },
+      refusal: { code: 'tenant_account_missing' },
     });
 
-    // Cross-tenant connection theft / replay fails closed.
+    // Cross-tenant account theft / replay fails closed.
     expect(() =>
-      h.host.bindTenantConnection(TENANT_B, {
-        connectionId: 'conn-crm-tenant-a',
+      h.accounts.bindAccount(TENANT_B, {
+        accountId: 'conn-crm-tenant-a',
         declarationId: RENEWALS_ID,
         accountLabel: 'Hijacked',
         credentialRef: 'hijack',
       }),
-    ).toThrow(TopologyHRefusalError);
-    expect(() => h.host.resolveTenantConnectionCredential(TENANT_B, 'conn-crm-tenant-a')).toThrow(
-      TopologyHRefusalError,
-    );
+    ).toThrow(SaasHostRefusalError);
+    expect(() => h.accounts.resolvePrivateCredential(TENANT_B, 'conn-crm-tenant-a')).toThrow(SaasHostRefusalError);
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
+        actor: 'person',
         declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
-        connectionId: 'conn-crm-tenant-a',
-        instruction: 'Use Tenant A connection',
+        accountId: 'conn-crm-tenant-a',
+        instruction: 'Use Tenant A account',
       }),
     ).toMatchObject({
       dispatched: false,
@@ -804,18 +956,19 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
+        actor: 'person',
         declarationId: RENEWALS_ID,
         deviceId: deviceA.deviceId,
         instruction: 'Target Tenant A device from Tenant B',
       }),
     ).toMatchObject({
       dispatched: false,
-      refusal: { code: 'tenant_connection_missing' },
+      refusal: { code: 'tenant_account_missing' },
     });
 
-    // Bind Tenant B's own isolated CRM connection and verify Tenant B cannot target deviceA even with its own connection!
-    h.host.bindTenantConnection(TENANT_B, {
-      connectionId: 'conn-crm-tenant-b',
+    // Bind Tenant B's own isolated CRM account and verify Tenant B cannot target deviceA even with its own account!
+    h.accounts.bindAccount(TENANT_B, {
+      accountId: 'conn-crm-tenant-b',
       declarationId: RENEWALS_ID,
       accountLabel: 'beta-crm',
       credentialRef: 'crm-secret-beta-only',
@@ -823,6 +976,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
+        actor: 'person',
         declarationId: RENEWALS_ID,
         deviceId: deviceA.deviceId,
         instruction: 'Target Tenant A device from Tenant B',
@@ -851,10 +1005,12 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
+        actor: 'person',
         taskId: taskIdA,
         declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
         instruction: 'Replay Tenant A taskId under Tenant B',
+        terminalProjection: RENEWALS_TERMINAL_PROJECTION,
       }),
     ).toMatchObject({
       dispatched: false,
@@ -862,10 +1018,11 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     });
 
     // Actor-scoped grant & disabled grant refuse before dispatch.
-    h.host.grantTenantCapability(TENANT_B, RENEWALS_ID, { enabled: false });
+    await h.host.grantTenantCapability(TENANT_B, RENEWALS_ID, { enabled: false });
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
+        actor: 'person',
         declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
         instruction: 'Disabled grant must refuse',
@@ -874,7 +1031,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       dispatched: false,
       refusal: { code: 'tenant_capability_disabled' },
     });
-    h.host.grantTenantCapability(TENANT_B, RENEWALS_ID, { enabled: true, allowedActors: ['person'] });
+    await h.host.grantTenantCapability(TENANT_B, RENEWALS_ID, { enabled: true, allowedActors: ['person'] });
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
@@ -888,9 +1045,10 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       refusal: { code: 'tenant_capability_not_granted' },
     });
 
-    // 4. Tenant B executes with its own connection and paired device daemon: strictly isolated outcomes.
+    // 4. Tenant B executes with its own account and paired device daemon: strictly isolated outcomes.
     const dispatchB = await h.host.dispatchOperation({
       tenant: TENANT_B,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceB.deviceId,
       instruction: 'List CRM renewals due within 30 days',
@@ -922,29 +1080,30 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     });
     expect(JSON.stringify(receiptB)).not.toContain('ACME-');
     expect(JSON.stringify(receiptA)).not.toContain('BETA-');
-    expect(h.host.resolveTenantConnectionCredential(TENANT_A, 'conn-crm-tenant-a')).toBe('crm-secret-alpha-only');
-    expect(h.host.resolveTenantConnectionCredential(TENANT_B, 'conn-crm-tenant-b')).toBe('crm-secret-beta-only');
+    expect(h.accounts.resolvePrivateCredential(TENANT_A, 'conn-crm-tenant-a')).toBe('crm-secret-alpha-only');
+    expect(h.accounts.resolvePrivateCredential(TENANT_B, 'conn-crm-tenant-b')).toBe('crm-secret-beta-only');
 
-    // Revoking Tenant B's connection and device stops Tenant B without affecting Tenant A.
-    h.host.revokeTenantConnection(TENANT_B, 'conn-crm-tenant-b');
+    // Revoking Tenant B's account and device stops Tenant B without affecting Tenant A.
+    h.accounts.revokeAccount(TENANT_B, 'conn-crm-tenant-b');
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
+        actor: 'person',
         declarationId: RENEWALS_ID,
         deviceId: deviceB.deviceId,
-        instruction: 'Should fail after connection revoke',
+        instruction: 'Should fail after account revoke',
       }),
     ).toMatchObject({
       dispatched: false,
-      refusal: { code: 'tenant_connection_unavailable' },
+      refusal: { code: 'tenant_account_unavailable' },
     });
     await h.cloud.revokeDevice(TENANT_B, deviceB.deviceId);
     expect((await h.cloud.listDevices(TENANT_A)).map((d) => d.deviceId)).toEqual([deviceA.deviceId]);
-    expect(h.host.listTenantReceipts(TENANT_A)).toHaveLength(1);
-    expect(h.host.listTenantReceipts(TENANT_B)).toHaveLength(1);
+    expect(await h.host.listTenantReceipts(TENANT_A)).toHaveLength(1);
+    expect(await h.host.listTenantReceipts(TENANT_B)).toHaveLength(1);
   }, 45_000);
 
-  it('refuses ADR-0088 D6 unsupported Topology H environment dependencies (desktop-renderer, local CLI) and device capability mismatches before dispatch', async () => {
+  it('refuses write operations, ADR-0088 D6 unsupported Topology H environment dependencies, and device capability/toolset mismatches before dispatch', async () => {
     const h = await bootHarness();
     const TENANT_A = tenantId('tenant-env-check');
 
@@ -967,27 +1126,52 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       capabilities: { steer: false, resume: true, mcpToolsets: true, approvalInteractive: false },
     });
 
-    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
-    h.host.grantTenantCapability(TENANT_A, operationKey(REPORT_PRINT_PDF));
-    h.host.grantTenantCapability(TENANT_A, operationKey(FEISHU_SAVE));
-    h.host.grantTenantCapability(TENANT_A, operationKey(DINGTALK_CONNECT));
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-env',
+    await h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    await h.host.grantTenantCapability(TENANT_A, operationKey(REPORT_PRINT_PDF));
+    await h.host.grantTenantCapability(TENANT_A, operationKey(FEISHU_SAVE));
+    await h.host.grantTenantCapability(TENANT_A, operationKey(DINGTALK_CONNECT));
+    await h.host.grantTenantCapability(TENANT_A, operationKey(WRITE_CRM_MUTATE));
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-env',
       declarationId: RENEWALS_ID,
       accountLabel: 'Acme CRM',
       credentialRef: 'crm-secret-env',
     });
 
+    // 0. Write operation on MCP runtime is refused deterministically before dispatch.
+    const writeInspect = await h.host.inspectDeclaration(operationKey(WRITE_CRM_MUTATE), TENANT_A);
+    expect(writeInspect.environment.supported).toBe(false);
+    expect(writeInspect.environment.blockers[0]).toMatchObject({
+      code: 'write_operation_unsupported',
+      resolver: 'operator',
+    });
+    expect(
+      await h.host.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: operationKey(WRITE_CRM_MUTATE),
+        deviceId: fullDevice.deviceId,
+        instruction: 'Attempt write MCP operation',
+      }),
+    ).toMatchObject({
+      dispatched: false,
+      refusal: {
+        admitted: false,
+        code: 'write_operation_unsupported',
+      },
+    });
+
     // 1. ADR-0088 D6: desktop-renderer (e.g., local print-PDF) is refused deterministically before dispatch.
-    const printPdfInspection = h.host.inspectDeclaration(operationKey(REPORT_PRINT_PDF), TENANT_A);
-    expect(printPdfInspection.topologyH.supported).toBe(false);
-    expect(printPdfInspection.topologyH.blockers[0]).toMatchObject({
+    const printPdfInspection = await h.host.inspectDeclaration(operationKey(REPORT_PRINT_PDF), TENANT_A);
+    expect(printPdfInspection.environment.supported).toBe(false);
+    expect(printPdfInspection.environment.blockers[0]).toMatchObject({
       code: 'environment_dependency_desktop_renderer_unsupported',
       dependency: 'renderer',
       resolver: 'owner',
     });
     const printPdfResult = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: operationKey(REPORT_PRINT_PDF),
       deviceId: fullDevice.deviceId,
       instruction: 'Print local PDF',
@@ -1004,6 +1188,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 2. ADR-0088 D6: device-local CLI login (Feishu / DingTalk CLI) is refused deterministically before dispatch.
     const feishuResult = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: operationKey(FEISHU_SAVE),
       deviceId: fullDevice.deviceId,
       instruction: 'Save report via local feishu CLI',
@@ -1018,6 +1203,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     });
     const dingtalkResult = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: operationKey(DINGTALK_CONNECT),
       deviceId: fullDevice.deviceId,
       instruction: 'Connect local dingtalk CLI',
@@ -1033,6 +1219,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 3. Device capability mismatch: restricted device lacks toolset-selection flag.
     const missingFlagResult = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: restrictedDevice.deviceId,
       instruction: 'Attempt CRM query on device without mcpToolsets',
@@ -1049,6 +1236,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // Even for an operation requiring extra unsupported capability flags (e.g. sealed-payload-v2 / native-sessions), fails closed.
     const extraMissingFlag = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: fullDevice.deviceId,
       extraRequiredDeviceCapabilities: ['sealed-payload-v2', 'native-sessions'],
@@ -1085,20 +1273,21 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     const interactiveDecl = h.host.registerDeclaration({
       operation: { ...renewals, id: 'interactive-review', recovery: 'confirm' },
       requirements: {
-        connection: true,
+        account: true,
         deviceCapabilities: ['agent-home-contract', 'toolset-selection'],
         harnessCapabilities: { mcpToolsets: true, approvalInteractive: true },
       },
     });
-    h.host.grantTenantCapability(TENANT_A, interactiveDecl.id);
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-interactive',
+    await h.host.grantTenantCapability(TENANT_A, interactiveDecl.id);
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-interactive',
       declarationId: interactiveDecl.id,
       accountLabel: 'Acme CRM',
       credentialRef: 'crm-secret-interactive',
     });
     const harnessMismatch = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: interactiveDecl.id,
       deviceId: noToolsetDevice.deviceId,
       instruction: 'Requires interactive approval harness',
@@ -1111,6 +1300,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 5. Missing configured toolset on device (presence reports configuredToolsets: []).
     const missingToolset = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: noToolsetDevice.deviceId,
       instruction: 'Requires the renewals toolset',
@@ -1131,7 +1321,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(noToolsetDevice.adapter.startedTaskIds).toHaveLength(0);
   }, 45_000);
 
-  it('enforces tenant connection and executed account consistency on dispatch and outcome reconciliation', async () => {
+  it('enforces tenant account and executed account consistency on dispatch and outcome reconciliation', async () => {
     const h = await bootHarness();
     const TENANT_A = tenantId('tenant-a');
 
@@ -1146,39 +1336,40 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       accountLabel: 'beta-crm',
     });
 
-    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    await h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
 
-    // 1. Blank or untrimmed accountLabel fails closed at connection binding.
+    // 1. Blank or untrimmed accountLabel fails closed at account binding.
     for (const invalidAccount of ['', '   ', ' acme-crm', 'acme-crm ']) {
       expect(() =>
-        h.host.bindTenantConnection(TENANT_A, {
-          connectionId: 'conn-crm-invalid',
+        h.accounts.bindAccount(TENANT_A, {
+          accountId: 'conn-crm-invalid',
           declarationId: RENEWALS_ID,
           accountLabel: invalidAccount,
           credentialRef: 'secret-invalid',
         }),
-      ).toThrow(TopologyHRefusalError);
+      ).toThrow(SaasHostRefusalError);
     }
 
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-tenant-a',
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-tenant-a',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm',
       credentialRef: 'secret-crm-a',
     });
 
-    // 2. Connection-bound dispatch without result-document projection refuses before dispatch.
+    // 2. Account-bound dispatch without result-document projection refuses before dispatch.
     const missingProjection = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
-      instruction: 'Must refuse connection-bound dispatch without result-document',
+      instruction: 'Must refuse account-bound dispatch without result-document',
     });
     expect(missingProjection).toMatchObject({
       dispatched: false,
       refusal: {
         admitted: false,
-        code: 'tenant_connection_account_unverified',
+        code: 'tenant_account_unverified',
       },
     });
     expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(0);
@@ -1187,6 +1378,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 3. Mismatched device toolset account fails closed in syncTenantOutcome without accepting the receipt.
     const mismatchDispatch = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: wrongAccountDevice.deviceId,
       instruction: 'List renewals on misconfigured device toolset account',
@@ -1198,33 +1390,35 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     }, { timeout: 20_000, interval: 25 });
 
     await expect(h.host.syncTenantOutcome(TENANT_A, mismatchDispatch.taskId)).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
-      code: 'tenant_connection_account_mismatch',
+      name: 'SaasHostRefusalError',
+      code: 'tenant_account_mismatch',
       details: {
         taskId: mismatchDispatch.taskId,
-        connectionId: 'conn-crm-tenant-a',
+        accountId: 'conn-crm-tenant-a',
         expectedAccount: 'acme-crm',
         actualAccount: 'beta-crm',
       },
     });
     // Repeat sync remains fail-closed and receipt never becomes complete or stores mismatched output.
     await expect(h.host.syncTenantOutcome(TENANT_A, mismatchDispatch.taskId)).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
-      code: 'tenant_connection_account_mismatch',
+      name: 'SaasHostRefusalError',
+      code: 'tenant_account_mismatch',
     });
-    expect(h.host.listTenantReceipts(TENANT_A)).toMatchObject([
+    const receiptsAfterMismatch = await h.host.listTenantReceipts(TENANT_A);
+    expect(receiptsAfterMismatch).toMatchObject([
       {
         taskId: mismatchDispatch.taskId,
-        connectionId: 'conn-crm-tenant-a',
+        accountId: 'conn-crm-tenant-a',
         accountLabel: 'acme-crm',
         status: 'offered',
       },
     ]);
-    expect(h.host.listTenantReceipts(TENANT_A)[0]?.result).toBeUndefined();
+    expect(receiptsAfterMismatch[0]?.result).toBeUndefined();
 
     // 4. Completed document omitting accountLabel fails closed as unverified.
     const unverifiedDispatch = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'List renewals [omit-account-label]',
@@ -1240,21 +1434,22 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     }, { timeout: 20_000, interval: 25 });
 
     await expect(h.host.syncTenantOutcome(TENANT_A, unverifiedDispatch.taskId)).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
-      code: 'tenant_connection_account_unverified',
+      name: 'SaasHostRefusalError',
+      code: 'tenant_account_unverified',
       details: {
         taskId: unverifiedDispatch.taskId,
-        connectionId: 'conn-crm-tenant-a',
+        accountId: 'conn-crm-tenant-a',
         expectedAccount: 'acme-crm',
       },
     });
-    const unverifiedReceipt = h.host.listTenantReceipts(TENANT_A).find((r) => r.taskId === unverifiedDispatch.taskId);
+    const unverifiedReceipt = (await h.host.listTenantReceipts(TENANT_A)).find((r) => r.taskId === unverifiedDispatch.taskId);
     expect(unverifiedReceipt).toMatchObject({ status: 'offered', accountLabel: 'acme-crm' });
     expect(unverifiedReceipt?.result).toBeUndefined();
 
-    // 5. Matching account succeeds, then rebinding connection to a new account rejects stale device account (ADR-0088 D3).
+    // 5. Matching account succeeds, then rebinding account to a new label rejects stale device account (ADR-0088 D3).
     const matchedDispatch = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'List renewals with matching account',
@@ -1268,19 +1463,20 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     const matchedReceipt = await h.host.syncTenantOutcome(TENANT_A, matchedDispatch.taskId);
     expect(matchedReceipt).toMatchObject({
       taskId: matchedDispatch.taskId,
-      connectionId: 'conn-crm-tenant-a',
+      accountId: 'conn-crm-tenant-a',
       accountLabel: 'acme-crm',
       status: 'complete',
     });
 
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-tenant-a',
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-tenant-a',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm-v2',
       credentialRef: 'secret-crm-a-v2',
     });
     const postRebindDispatch = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'List renewals after tenant account switch while device still uses acme-crm',
@@ -1292,20 +1488,20 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     }, { timeout: 20_000, interval: 25 });
 
     await expect(h.host.syncTenantOutcome(TENANT_A, postRebindDispatch.taskId)).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
-      code: 'tenant_connection_account_mismatch',
+      name: 'SaasHostRefusalError',
+      code: 'tenant_account_mismatch',
       details: {
         taskId: postRebindDispatch.taskId,
-        connectionId: 'conn-crm-tenant-a',
+        accountId: 'conn-crm-tenant-a',
         expectedAccount: 'acme-crm-v2',
         actualAccount: 'acme-crm',
       },
     });
     // Historical receipt keeps its original accountLabel untouched.
-    expect(h.host.listTenantReceipts(TENANT_A)).toContainEqual(matchedReceipt);
+    expect(await h.host.listTenantReceipts(TENANT_A)).toContainEqual(matchedReceipt);
   }, 45_000);
 
-  it('enforces capability grant, connection, and device revocation while preserving prior receipts and leaving Tenant C unaffected', async () => {
+  it('enforces capability grant, account, and device revocation while preserving prior receipts and leaving Tenant C unaffected', async () => {
     const h = await bootHarness();
     const TENANT_A = tenantId('tenant-a');
     const TENANT_C = tenantId('tenant-c');
@@ -1321,16 +1517,16 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       accountLabel: 'gamma-crm',
     });
 
-    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-tenant-a',
+    await h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-tenant-a',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm',
       credentialRef: 'secret-crm-a',
     });
-    h.host.grantTenantCapability(TENANT_C, RENEWALS_ID);
-    h.host.bindTenantConnection(TENANT_C, {
-      connectionId: 'conn-crm-tenant-c',
+    await h.host.grantTenantCapability(TENANT_C, RENEWALS_ID);
+    h.accounts.bindAccount(TENANT_C, {
+      accountId: 'conn-crm-tenant-c',
       declarationId: RENEWALS_ID,
       accountLabel: 'gamma-crm',
       credentialRef: 'secret-crm-c',
@@ -1339,6 +1535,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // Record an initial completed receipt for both Tenant A and Tenant C.
     const initialA = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'Initial Tenant A CRM read',
@@ -1349,6 +1546,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
 
     const initialC = await h.host.dispatchOperation({
       tenant: TENANT_C,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceC.deviceId,
       instruction: 'Initial Tenant C CRM read',
@@ -1363,13 +1561,14 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(receiptCInitial.status).toBe('complete');
 
     // 1. Disable Tenant A's capability grant -> immediate tenant_capability_disabled refusal, prior receipt kept, Tenant C unaffected.
-    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID, { enabled: false });
-    expect(h.host.inspectDeclaration(RENEWALS_ID, TENANT_A).tenant).toMatchObject({
+    await h.host.grantTenantCapability(TENANT_A, RENEWALS_ID, { enabled: false });
+    expect((await h.host.inspectDeclaration(RENEWALS_ID, TENANT_A)).tenant).toMatchObject({
       granted: true,
       enabled: false,
     });
     const disabledDispatch = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'Must refuse when capability disabled',
@@ -1385,11 +1584,12 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     });
     expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
     expect(deviceA.adapter.startedTaskIds).toEqual([initialA.taskId]);
-    expect(h.host.listTenantReceipts(TENANT_A)).toEqual([receiptAInitial]);
+    expect(await h.host.listTenantReceipts(TENANT_A)).toEqual([receiptAInitial]);
 
     // Tenant C remains unaffected.
     const cAfterGrantDisable = await h.host.dispatchOperation({
       tenant: TENANT_C,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceC.deviceId,
       instruction: 'Tenant C continues after Tenant A grant disabled',
@@ -1402,10 +1602,10 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     }, { timeout: 20_000, interval: 25 });
     await h.host.syncTenantOutcome(TENANT_C, cAfterGrantDisable.taskId);
 
-    // 2. Make Tenant A's connection unavailable (disabled, then revoked) -> immediate tenant_connection_unavailable refusal.
-    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID, { enabled: true });
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-tenant-a',
+    // 2. Make Tenant A's account unavailable (disabled, then revoked) -> immediate tenant_account_unavailable refusal.
+    await h.host.grantTenantCapability(TENANT_A, RENEWALS_ID, { enabled: true });
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-tenant-a',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm',
       credentialRef: 'secret-crm-a',
@@ -1414,47 +1614,47 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_A,
+        actor: 'person',
         declarationId: RENEWALS_ID,
         deviceId: deviceA.deviceId,
-        instruction: 'Must refuse with disabled connection',
+        instruction: 'Must refuse with disabled account',
         terminalProjection: RENEWALS_TERMINAL_PROJECTION,
       }),
     ).toMatchObject({
       dispatched: false,
-      refusal: { code: 'tenant_connection_unavailable' },
+      refusal: { code: 'tenant_account_unavailable' },
     });
-    expect(() => h.host.resolveTenantConnectionCredential(TENANT_A, 'conn-crm-tenant-a')).toThrow(
-      TopologyHRefusalError,
-    );
+    expect(() => h.accounts.resolvePrivateCredential(TENANT_A, 'conn-crm-tenant-a')).toThrow(SaasHostRefusalError);
 
-    h.host.revokeTenantConnection(TENANT_A, 'conn-crm-tenant-a');
+    h.accounts.revokeAccount(TENANT_A, 'conn-crm-tenant-a');
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_A,
+        actor: 'person',
         declarationId: RENEWALS_ID,
         deviceId: deviceA.deviceId,
-        connectionId: 'conn-crm-tenant-a',
-        instruction: 'Must refuse with revoked connection',
+        accountId: 'conn-crm-tenant-a',
+        instruction: 'Must refuse with revoked account',
         terminalProjection: RENEWALS_TERMINAL_PROJECTION,
       }),
     ).toMatchObject({
       dispatched: false,
-      refusal: { code: 'tenant_connection_unavailable' },
+      refusal: { code: 'tenant_account_unavailable' },
     });
     expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
-    expect(h.host.listTenantReceipts(TENANT_A)).toEqual([receiptAInitial]);
-    expect(h.host.resolveTenantConnectionCredential(TENANT_C, 'conn-crm-tenant-c')).toBe('secret-crm-c');
+    expect(await h.host.listTenantReceipts(TENANT_A)).toEqual([receiptAInitial]);
+    expect(h.accounts.resolvePrivateCredential(TENANT_C, 'conn-crm-tenant-c')).toBe('secret-crm-c');
 
-    // 3. Rebind an active connection for Tenant A and verify device revocation (`device_revoked` & cloud device retirement).
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-tenant-a-rebound',
+    // 3. Rebind an active account for Tenant A and verify device revocation (`device_revoked` & cloud device retirement).
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-tenant-a-rebound',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm',
       credentialRef: 'secret-crm-a-rebound',
       status: 'active',
     });
 
-    // Verify TopologyHSaasHost explicit `device_revoked` admission refusal when cloud directory flags `device.revoked: true`.
+    // Verify explicit `device_revoked` admission refusal when cloud directory flags `device.revoked: true`.
     const softRevokedCloud: ByokCloud = {
       ...h.cloud,
       async listDevices(tenant) {
@@ -1462,20 +1662,24 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
         return tenant === TENANT_A ? list.map((d) => ({ ...d, revoked: true })) : list;
       },
     };
-    const softRevokedHost = new TopologyHSaasHost(softRevokedCloud, {
-      egressPolicy: DEFAULT_EGRESS_POLICY,
-      declarations: [RENEWALS],
-    });
-    softRevokedHost.grantTenantCapability(TENANT_A, RENEWALS_ID);
-    softRevokedHost.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-soft-check',
+    const softRevokedAccounts = new ExampleHostAccountStore();
+    softRevokedAccounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-soft-check',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm',
       credentialRef: 'secret-soft-check',
     });
+    const softRevokedHost = createExperimentalSaasHost({
+      cloud: softRevokedCloud,
+      accounts: softRevokedAccounts.asPort(),
+      egressPolicy: DEFAULT_EGRESS_POLICY,
+      declarations: [RENEWALS],
+    });
+    await softRevokedHost.grantTenantCapability(TENANT_A, RENEWALS_ID);
     expect(
       await softRevokedHost.dispatchOperation({
         tenant: TENANT_A,
+        actor: 'person',
         declarationId: RENEWALS_ID,
         deviceId: deviceA.deviceId,
         instruction: 'Must refuse soft-revoked device',
@@ -1494,9 +1698,10 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // Now revoke Tenant A's device on real @byok-sdk/cloud while an active task is awaiting approval.
     const inflightA = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
-      connectionId: 'conn-crm-tenant-a-rebound',
+      accountId: 'conn-crm-tenant-a-rebound',
       instruction: 'In-flight task before device revocation [require-approval]',
       terminalProjection: RENEWALS_TERMINAL_PROJECTION,
     });
@@ -1516,7 +1721,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(inflightReceipt).toMatchObject({
       tenantId: TENANT_A,
       taskId: inflightA.taskId,
-      connectionId: 'conn-crm-tenant-a-rebound',
+      accountId: 'conn-crm-tenant-a-rebound',
       accountLabel: 'acme-crm',
       status: 'cancelled',
       result: { state: 'cancelled', terminalCause: 'device_revoked' },
@@ -1525,9 +1730,10 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // Subsequent dispatch on the revoked device is refused immediately.
     const afterDeviceRevoke = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
-      connectionId: 'conn-crm-tenant-a-rebound',
+      accountId: 'conn-crm-tenant-a-rebound',
       instruction: 'Must fail after device revocation',
       terminalProjection: RENEWALS_TERMINAL_PROJECTION,
     });
@@ -1537,13 +1743,14 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     });
     expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(2);
     expect(deviceA.adapter.startedTaskIds).toEqual([initialA.taskId, inflightA.taskId]);
-    expect(h.host.listTenantReceipts(TENANT_A)).toHaveLength(2);
-    expect(h.host.listTenantReceipts(TENANT_A)).toContainEqual(receiptAInitial);
+    expect(await h.host.listTenantReceipts(TENANT_A)).toHaveLength(2);
+    expect(await h.host.listTenantReceipts(TENANT_A)).toContainEqual(receiptAInitial);
 
     // Independent Tenant C remains completely operational.
     expect((await h.cloud.listDevices(TENANT_C)).map((d) => d.deviceId)).toEqual([deviceC.deviceId]);
     const finalC = await h.host.dispatchOperation({
       tenant: TENANT_C,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceC.deviceId,
       instruction: 'Tenant C unaffected after Tenant A full revocation',
@@ -1556,7 +1763,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     }, { timeout: 20_000, interval: 25 });
     const receiptCFinal = await h.host.syncTenantOutcome(TENANT_C, finalC.taskId);
     expect(receiptCFinal.status).toBe('complete');
-    expect(h.host.listTenantReceipts(TENANT_C)).toHaveLength(3);
+    expect(await h.host.listTenantReceipts(TENANT_C)).toHaveLength(3);
   }, 45_000);
 
   it('cancels an active Topology H task with cross-tenant isolation and settles terminal cancelled state', async () => {
@@ -1575,9 +1782,9 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       accountLabel: 'beta-crm',
     });
 
-    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-tenant-a',
+    await h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-tenant-a',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm',
       credentialRef: 'secret-crm-a',
@@ -1585,6 +1792,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
 
     const dispatchA = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'List CRM renewals due [require-approval]',
@@ -1603,7 +1811,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
 
     // Cross-tenant cancellation and inspection fail closed while active.
     await expect(h.host.cancelTask(TENANT_B, taskIdA, 'cross-tenant cancel')).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
+      name: 'SaasHostRefusalError',
       code: 'cross_tenant_access_denied',
     });
     await expect(h.cloud.cancelTask(TENANT_B, taskIdA, 'direct cloud cross-tenant cancel')).rejects.toMatchObject({
@@ -1611,7 +1819,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       code: 'task_not_found',
     });
     await expect(h.host.syncTenantOutcome(TENANT_B, taskIdA)).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
+      name: 'SaasHostRefusalError',
       code: 'cross_tenant_access_denied',
     });
     expect((await h.cloud.readTaskAttempt(TENANT_A, taskIdA))?.status).toBe('running');
@@ -1641,7 +1849,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(synced1).toMatchObject({
       tenantId: TENANT_A,
       taskId: taskIdA,
-      connectionId: 'conn-crm-tenant-a',
+      accountId: 'conn-crm-tenant-a',
       accountLabel: 'acme-crm',
       status: 'cancelled',
       result: terminalResult,
@@ -1656,16 +1864,16 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // Zero re-dispatch and zero cross-tenant access after settlement.
     expect(deviceA.adapter.startedTaskIds).toEqual([taskIdA]);
     expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
-    expect(h.host.listTenantReceipts(TENANT_B)).toEqual([]);
+    expect(await h.host.listTenantReceipts(TENANT_B)).toEqual([]);
     expect(await h.cloud.readTaskAttempt(TENANT_B, taskIdA)).toBeUndefined();
     expect(await h.cloud.readTaskResult(TENANT_B, taskIdA)).toBeUndefined();
     await expect(h.host.cancelTask(TENANT_B, taskIdA, 'post-terminal cross-tenant cancel')).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
+      name: 'SaasHostRefusalError',
       code: 'cross_tenant_access_denied',
     });
   }, 45_000);
 
-  it('reconciles completed Topology H outcomes idempotently via syncTenantOutcome after simulated lost notification', async () => {
+  it('reconciles completed Topology H outcomes idempotently via syncTenantOutcome after lost notification and fails closed after in-memory store reset', async () => {
     const h = await bootHarness();
     const TENANT_A = tenantId('tenant-a');
     const TENANT_B = tenantId('tenant-b');
@@ -1676,9 +1884,9 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
       accountLabel: 'acme-crm',
     });
 
-    h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
-    h.host.bindTenantConnection(TENANT_A, {
-      connectionId: 'conn-crm-tenant-a',
+    await h.host.grantTenantCapability(TENANT_A, RENEWALS_ID);
+    h.accounts.bindAccount(TENANT_A, {
+      accountId: 'conn-crm-tenant-a',
       declarationId: RENEWALS_ID,
       accountLabel: 'acme-crm',
       credentialRef: 'secret-crm-a',
@@ -1687,6 +1895,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     // 1. Dispatch and let device complete on @byok-sdk/cloud without Host polling/updating its receipt (lost notification).
     const dispatch1 = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'List CRM renewals due within 30 days',
@@ -1700,7 +1909,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     }, { timeout: 20_000, interval: 25 });
 
     // Before syncTenantOutcome, Host receipt still sits at `offered` (lost notification simulation).
-    expect(h.host.listTenantReceipts(TENANT_A)).toMatchObject([
+    expect(await h.host.listTenantReceipts(TENANT_A)).toMatchObject([
       { tenantId: TENANT_A, taskId: taskId1, accountLabel: 'acme-crm', status: 'offered' },
     ]);
 
@@ -1731,16 +1940,17 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
 
     // Exactly one attempt, one receipt, and one device dispatch — zero re-dispatch or duplicate attempts.
     expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
-    expect(h.host.listTenantReceipts(TENANT_A)).toEqual([first]);
+    expect(await h.host.listTenantReceipts(TENANT_A)).toEqual([first]);
     expect(deviceA.adapter.startedTaskIds).toEqual([taskId1]);
     await expect(h.host.syncTenantOutcome(TENANT_B, taskId1)).rejects.toMatchObject({
-      name: 'TopologyHRefusalError',
+      name: 'SaasHostRefusalError',
       code: 'cross_tenant_access_denied',
     });
 
     // 2. Syncing before completion stays at `offered` without re-dispatching, then settles once complete.
     const dispatch2 = await h.host.dispatchOperation({
       tenant: TENANT_A,
+      actor: 'person',
       declarationId: RENEWALS_ID,
       deviceId: deviceA.deviceId,
       instruction: 'List CRM renewals due [require-approval]',
@@ -1776,6 +1986,30 @@ describe('W10 Topology H multi-tenant SaaS Host isolation (#3167, ADR-0088 D5/D6
     expect(settledA.result.document).toEqual(expectedDocument);
     expect(settledB).toEqual(settledA);
 
+    expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(2);
+    expect(deviceA.adapter.startedTaskIds).toEqual([taskId1, taskId2]);
+
+    // 3. Resetting the in-memory SaasHostStore MUST fail closed and NEVER claim recovery succeeded or re-dispatch.
+    const resetHost = createExperimentalSaasHost({
+      cloud: h.cloud,
+      store: createInMemorySaasHostStore(),
+      accounts: h.accounts.asPort(),
+      egressPolicy: DEFAULT_EGRESS_POLICY,
+      declarations: h.declarations,
+    });
+    await expect(resetHost.syncTenantOutcome(TENANT_A, taskId1)).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'task_not_found',
+    });
+    await expect(resetHost.readTaskState(TENANT_A, taskId1)).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'task_not_found',
+    });
+    await expect(resetHost.cancelTask(TENANT_A, taskId1, 'after memory reset')).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'task_not_found',
+    });
+    expect(await resetHost.listTenantReceipts(TENANT_A)).toEqual([]);
     expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(2);
     expect(deviceA.adapter.startedTaskIds).toEqual([taskId1, taskId2]);
   }, 45_000);

@@ -1,7 +1,10 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: {
+    index: 'src/index.ts',
+    'experimental/saas-host': 'src/experimental/saas-host.ts',
+  },
   format: ['esm'],
   target: 'es2022',
   // Same posture as `@byok-sdk/core`: a hosted composition has to be loadable on

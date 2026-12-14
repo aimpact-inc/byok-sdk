@@ -751,6 +751,30 @@ test('#3166: protocol extension-preview, client @types/node, and hosted protocol
   assert.throws(() => selectImpact([hostedPath], f), /changes more than the reviewed fields/);
 });
 
+test('#3218: cloud admits only the exact experimental/saas-host export shape', t => {
+  const f = fixture(t);
+  const cloudPath = 'packages/cloud/package.json';
+  const cloudBase = {
+    name: '@byok-sdk/cloud',
+    version: '0.53.0',
+    exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './package.json': './package.json' },
+  };
+  f.write(cloudPath, cloudBase);
+  rebase(f, 'before 3218 experimental saas-host');
+
+  const entry = { types: './dist/experimental/saas-host.d.ts', import: './dist/experimental/saas-host.js' };
+  f.write(cloudPath, { ...cloudBase, exports: { ...cloudBase.exports, './experimental/saas-host': entry } });
+  assert.ok(selectImpact([cloudPath], f).dirs.includes('packages/cloud'));
+  for (const bad of [
+    { ...entry, import: './dist/experimental/other.js' },
+    { ...entry, types: './dist/other.d.ts' },
+    './dist/experimental/saas-host.js',
+  ]) {
+    f.write(cloudPath, { ...cloudBase, exports: { ...cloudBase.exports, './experimental/saas-host': bad } });
+    assert.throws(() => selectImpact([cloudPath], f), /changes more than the reviewed fields/);
+  }
+});
+
 test('#3081: watch-worker admits only adding the workspace core dependency', t => {
   const f = fixture(t), path = 'packages/watch-worker/package.json';
   const manifest = { name: '@byok-sdk/watch-worker', version: '0.52.0', dependencies: { '@byok-sdk/protocol': 'workspace:*' } };

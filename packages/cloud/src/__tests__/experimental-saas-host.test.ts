@@ -1,0 +1,715 @@
+/**
+ * Simulated-port unit & isolation suite for `@byok-sdk/cloud/experimental/saas-host`.
+ *
+ * Kept strictly separate from real paired-daemon integration tests
+ * (`examples/hosted-bot-collaboration/src/w10-saas-host-isolation.test.ts`) so
+ * simulated port guarantees and real paired-device guarantees are reported separately.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import {
+  declareReadToolset,
+  type Operation,
+} from '@byok-sdk/protocol/extension-preview';
+import {
+  ByokCloudError,
+  createInMemoryByokCloud,
+  tenantId,
+  type ByokCloud,
+  type DeviceRecord,
+  type EnqueuedOffer,
+  type TaskAttempt,
+  type TenantId,
+  type TerminalResult,
+} from '../index.js';
+import {
+  InMemorySaasHostStore,
+  SaasHostRefusalError,
+  createExperimentalSaasHost,
+  createInMemorySaasHostStore,
+  evaluateSaasHostEnvironment,
+  operationDigest,
+  operationKey,
+  type DesensitizedTenantAccount,
+  type SaasHostAccountLookup,
+  type SaasHostAccountPort,
+  type SaasHostCapability,
+  type SaasHostStore,
+} from '../experimental/saas-host.js';
+
+const { mcpToolset: [RENEWALS_OP] } = declareReadToolset({
+  id: 'example-renewals',
+  mcpToolset: ['renewals_due'],
+});
+const RENEWALS_ID = operationKey(RENEWALS_OP);
+
+const RENEWALS_CAPABILITY: SaasHostCapability = {
+  operation: RENEWALS_OP,
+  requirements: {
+    account: true,
+    deviceCapabilities: ['agent-home-contract', 'toolset-selection'],
+    harnessCapabilities: { mcpToolsets: true },
+  },
+};
+
+const WRITE_MCP_OP: Operation = {
+  extensionId: 'example-renewals',
+  id: 'update_contract',
+  location: 'device',
+  protocol: 'mcp',
+  custody: 'none',
+  effect: 'write',
+  needs: ['runtime'],
+  recovery: 'confirm',
+};
+
+const RESULT_PROJECTION = {
+  mode: 'result-document' as const,
+  contract: 'example.renewals-due.v1',
+  schema: {
+    type: 'object' as const,
+    properties: { accountLabel: { type: 'string' as const } },
+    required: ['accountLabel'],
+    additionalProperties: false,
+  },
+} as const;
+
+interface HostPrivateAccountRecord extends DesensitizedTenantAccount {
+  /** Secret kept strictly inside the simulated Host, never exposed via SaasHostAccountPort. */
+  readonly secretToken: string;
+}
+
+class SimulatedHostAccountRegistry {
+  readonly #records = new Map<string, HostPrivateAccountRecord>();
+
+  bind(record: HostPrivateAccountRecord): void {
+    const existing = this.#records.get(record.accountId);
+    if (existing !== undefined && existing.tenantId !== record.tenantId) {
+      throw new Error(`cross-tenant bind collision for ${record.accountId}`);
+    }
+    this.#records.set(record.accountId, Object.freeze({ ...record }));
+  }
+
+  setStatus(tenant: TenantId, accountId: string, status: DesensitizedTenantAccount['status']): void {
+    const existing = this.#records.get(accountId);
+    if (existing === undefined || existing.tenantId !== tenant) throw new Error('missing account');
+    this.#records.set(accountId, Object.freeze({ ...existing, status }));
+  }
+
+  /** Desensitized read-only query port handed to `@byok-sdk/cloud/experimental/saas-host`. */
+  asPort(options?: { readonly leakExtraSecretField?: boolean }): SaasHostAccountPort {
+    return {
+      getAccount: async (tenant: TenantId, accountId: string): Promise<SaasHostAccountLookup> => {
+        const record = this.#records.get(accountId);
+        if (record === undefined) return { kind: 'missing' };
+        if (record.tenantId !== tenant) return { kind: 'cross_tenant' };
+        const projected: DesensitizedTenantAccount = {
+          accountId: record.accountId,
+          tenantId: record.tenantId,
+          declarationId: record.declarationId,
+          accountLabel: record.accountLabel,
+          status: record.status,
+          ...(options?.leakExtraSecretField === true ? ({ secretToken: record.secretToken } as Record<string, unknown>) : {}),
+        };
+        return { kind: 'found', account: projected };
+      },
+      listAccounts: async (tenant: TenantId, declarationId?: string): Promise<readonly DesensitizedTenantAccount[]> => {
+        const out: DesensitizedTenantAccount[] = [];
+        for (const record of this.#records.values()) {
+          if (record.tenantId !== tenant) continue;
+          if (declarationId !== undefined && record.declarationId !== declarationId) continue;
+          out.push({
+            accountId: record.accountId,
+            tenantId: record.tenantId,
+            declarationId: record.declarationId,
+            accountLabel: record.accountLabel,
+            status: record.status,
+            ...(options?.leakExtraSecretField === true ? ({ secretToken: record.secretToken } as Record<string, unknown>) : {}),
+          });
+        }
+        return Object.freeze(out);
+      },
+    };
+  }
+}
+
+interface SimulatedCloudState {
+  readonly devices: Map<string, DeviceRecord>;
+  readonly presence: Map<string, { readonly tenant: TenantId; readonly deviceId: string; readonly configuredToolsets?: readonly string[] }>;
+  readonly attempts: Map<string, TaskAttempt>;
+  readonly results: Map<string, TerminalResult>;
+  readonly submitted: Array<{ readonly tenant: TenantId; readonly taskId: string; readonly deviceId: string }>;
+}
+
+function createSimulatedCloud(): { readonly cloud: ByokCloud; readonly state: SimulatedCloudState } {
+  const base = createInMemoryByokCloud().cloud;
+  const state: SimulatedCloudState = {
+    devices: new Map(),
+    presence: new Map(),
+    attempts: new Map(),
+    results: new Map(),
+    submitted: [],
+  };
+
+  const cloud: ByokCloud = {
+    ...base,
+    async listDevices(tenant) {
+      return [...state.devices.values()].filter((device) => device.tenantId === tenant);
+    },
+    async listPresence(tenant) {
+      return [...state.presence.values()]
+        .filter((hint) => hint.tenant === tenant)
+        .map((hint) => ({
+          tenantId: tenant,
+          deviceId: hint.deviceId,
+          level: 'online' as const,
+          observedAt: '2026-12-14T00:00:00.000Z',
+          expiresAt: '2026-12-14T01:00:00.000Z',
+          ...(hint.configuredToolsets === undefined ? {} : { configuredToolsets: [...hint.configuredToolsets] }),
+        }));
+    },
+    async submitAgentExecution(tenant, input): Promise<EnqueuedOffer> {
+      state.submitted.push({ tenant, taskId: input.taskId, deviceId: input.deviceId });
+      const now = '2026-12-14T00:00:01.000Z';
+      const attempt: TaskAttempt = {
+        tenantId: tenant,
+        taskId: input.taskId,
+        deviceId: input.deviceId,
+        agentRef: input.payload.agentRef,
+        status: 'offered',
+        offeredAt: now,
+        updatedAt: now,
+      };
+      state.attempts.set(`${tenant}:${input.taskId}`, attempt);
+      return {
+        taskId: input.taskId,
+        seq: 1,
+        envelope: {
+          v: 9,
+          id: `00000000-0000-4000-8000-${String(state.submitted.length).padStart(12, '0')}`,
+          type: 'task.offer',
+          task_id: input.taskId,
+          seq: 1,
+          ts: now,
+          payload: {
+            instruction: input.payload.instruction,
+            agentRef: input.payload.agentRef,
+            session: input.payload.session,
+            target: input.payload.target,
+          },
+        },
+        attempt,
+      };
+    },
+    async readTaskAttempt(tenant, taskId) {
+      return state.attempts.get(`${tenant}:${taskId}`);
+    },
+    async readTaskResult(tenant, taskId) {
+      return state.results.get(`${tenant}:${taskId}`);
+    },
+    async readTaskOffer() {
+      return undefined;
+    },
+    async readActivity() {
+      return undefined;
+    },
+    async readApprovalTimeline() {
+      return undefined;
+    },
+    async cancelTask(tenant, taskId, reason) {
+      const key = `${tenant}:${taskId}`;
+      const existing = state.attempts.get(key);
+      if (existing === undefined) throw new ByokCloudError('task_not_found', 'not found');
+      const cancelled: TaskAttempt = {
+        ...existing,
+        status: 'cancelled',
+        cancellation: { reason: reason ?? 'cancelled', requestedAt: '2026-12-14T00:00:02.000Z' },
+        updatedAt: '2026-12-14T00:00:02.000Z',
+      };
+      state.attempts.set(key, cancelled);
+      state.results.set(key, {
+        taskId,
+        state: 'cancelled',
+        reason: reason ?? 'cancelled',
+        recordedAt: '2026-12-14T00:00:02.000Z',
+      });
+      return cancelled;
+    },
+  };
+
+  return { cloud, state };
+}
+
+function makeDevice(
+  tenant: TenantId,
+  deviceId: string,
+  overrides: Partial<DeviceRecord> = {},
+): DeviceRecord {
+  return {
+    tenantId: tenant,
+    productId: 'saas-test',
+    deviceId,
+    deviceName: `device-${deviceId}`,
+    devicePublicKey: 'pub-key',
+    proofKeyId: 'proof-1',
+    proofKeyEpoch: 1,
+    revoked: false,
+    capabilities: ['agent-home-contract', 'toolset-selection'],
+    harnesses: [
+      {
+        id: 'pi',
+        capabilities: {
+          selectionModes: ['device-default'],
+          steer: false,
+          resume: true,
+          effort: false,
+          mcpToolsets: true,
+          approvalInteractive: true,
+        },
+      },
+    ],
+    ...overrides,
+  };
+}
+
+describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
+  it('computes identical operationDigest for equivalent declarations and rejects write / desktop-only operations', async () => {
+    const reordered: Operation = {
+      recovery: 'retry',
+      needs: ['runtime'],
+      effect: 'read',
+      custody: 'none',
+      protocol: 'mcp',
+      location: 'device',
+      id: 'renewals_due',
+      extensionId: 'example-renewals',
+    };
+    const [digestA, digestB] = await Promise.all([operationDigest(RENEWALS_OP), operationDigest(reordered)]);
+    expect(digestA).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(digestA).toBe(digestB);
+
+    const readEnv = evaluateSaasHostEnvironment(RENEWALS_OP);
+    expect(readEnv).toEqual({ supported: true, blockers: [] });
+
+    const writeEnv = evaluateSaasHostEnvironment(WRITE_MCP_OP);
+    expect(writeEnv.supported).toBe(false);
+    expect(writeEnv.blockers).toEqual([
+      expect.objectContaining({ code: 'write_operation_unsupported', resolver: 'operator' }),
+    ]);
+
+    const cliAndFs: Operation = {
+      extensionId: 'feishu',
+      id: 'save',
+      location: 'device',
+      protocol: 'cli',
+      custody: 'device',
+      effect: 'write',
+      needs: ['filesystem'],
+      recovery: 'confirm',
+    };
+    const cliEnv = evaluateSaasHostEnvironment(cliAndFs);
+    expect(cliEnv.supported).toBe(false);
+    expect(cliEnv.blockers.map((b) => b.code)).toEqual([
+      'environment_dependency_filesystem_unsupported',
+      'environment_dependency_local_cli_unsupported',
+      'environment_dependency_device_custody_unsupported',
+      'write_operation_unsupported',
+    ]);
+  });
+
+  it('enforces zero dispatches, zero tasks, and zero store writes on dryRunOperation and inspectDeclaration', async () => {
+    const TENANT_A = tenantId('tenant-a');
+    const { cloud, state } = createSimulatedCloud();
+    const store = createInMemorySaasHostStore();
+    const registry = new SimulatedHostAccountRegistry();
+
+    state.devices.set('dev-a', makeDevice(TENANT_A, 'dev-a'));
+    state.presence.set('dev-a', { tenant: TENANT_A, deviceId: 'dev-a', configuredToolsets: ['example-renewals'] });
+    registry.bind({
+      accountId: 'acct-a',
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      status: 'active',
+      secretToken: 'TOP_SECRET_MUST_NOT_LEAK',
+    });
+
+    const host = createExperimentalSaasHost({
+      cloud,
+      store,
+      accounts: registry.asPort({ leakExtraSecretField: true }),
+      declarations: [RENEWALS_CAPABILITY, { operation: WRITE_MCP_OP }],
+      clock: { now: () => new Date('2026-12-14T12:00:00.000Z') },
+    });
+    await host.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person', 'routine'] });
+
+    const putGrantSpy = vi.spyOn(store, 'putGrant');
+    const deleteGrantSpy = vi.spyOn(store, 'deleteGrant');
+    const claimSpy = vi.spyOn(store, 'claimTaskOwnership');
+    const putReceiptSpy = vi.spyOn(store, 'putReceipt');
+    const submitSpy = vi.spyOn(cloud, 'submitAgentExecution');
+
+    const inspection = await host.inspectDeclaration(RENEWALS_ID, TENANT_A);
+    expect(inspection.dryRun).toBe(true);
+    expect(inspection.digest).toBe(await operationDigest(RENEWALS_OP));
+    expect(inspection.tenant?.accounts).toEqual([
+      {
+        accountId: 'acct-a',
+        tenantId: TENANT_A,
+        declarationId: RENEWALS_ID,
+        accountLabel: 'acme-crm',
+        status: 'active',
+      },
+    ]);
+    // Extra secret fields accidentally returned by a Host adapter are stripped.
+    expect(JSON.stringify(inspection)).not.toContain('TOP_SECRET_MUST_NOT_LEAK');
+
+    const dryRun = await host.dryRunOperation({
+      tenant: TENANT_A,
+      actor: 'routine',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(dryRun.admitted).toBe(true);
+    if (!dryRun.admitted) throw new Error('expected dry-run admission');
+    expect(dryRun.dryRun).toBe(true);
+    expect(dryRun.digest).toBe(inspection.digest);
+    expect(JSON.stringify(dryRun)).not.toContain('TOP_SECRET_MUST_NOT_LEAK');
+
+    // Write operation dry-run is deterministically refused with zero side effects.
+    const writeDryRun = await host.dryRunOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: operationKey(WRITE_MCP_OP),
+      deviceId: 'dev-a',
+    });
+    expect(writeDryRun).toMatchObject({
+      admitted: false,
+      dryRun: true,
+      code: 'write_operation_unsupported',
+    });
+
+    expect(putGrantSpy).not.toHaveBeenCalled();
+    expect(deleteGrantSpy).not.toHaveBeenCalled();
+    expect(claimSpy).not.toHaveBeenCalled();
+    expect(putReceiptSpy).not.toHaveBeenCalled();
+    expect(submitSpy).not.toHaveBeenCalled();
+    expect(state.submitted).toHaveLength(0);
+    expect(await host.listTenantReceipts(TENANT_A)).toEqual([]);
+  });
+
+  it('isolates tenants, refuses missing toolset inventory/capabilities/write/wrong-account/revocation, and isolates store instances', async () => {
+    const TENANT_A = tenantId('tenant-a');
+    const TENANT_B = tenantId('tenant-b');
+    const { cloud, state } = createSimulatedCloud();
+    const storeA = createInMemorySaasHostStore();
+    const storeIsolated = createInMemorySaasHostStore();
+    const registry = new SimulatedHostAccountRegistry();
+
+    state.devices.set('dev-a', makeDevice(TENANT_A, 'dev-a'));
+    state.presence.set('dev-a', { tenant: TENANT_A, deviceId: 'dev-a', configuredToolsets: ['example-renewals'] });
+    state.devices.set('dev-b-no-presence', makeDevice(TENANT_B, 'dev-b-no-presence'));
+    state.devices.set('dev-b-revoked', makeDevice(TENANT_B, 'dev-b-revoked', { revoked: true }));
+    state.devices.set('dev-b-ok', makeDevice(TENANT_B, 'dev-b-ok'));
+    state.presence.set('dev-b-ok', { tenant: TENANT_B, deviceId: 'dev-b-ok', configuredToolsets: ['example-renewals'] });
+
+    registry.bind({
+      accountId: 'acct-a',
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      status: 'active',
+      secretToken: 'secret-a',
+    });
+    registry.bind({
+      accountId: 'acct-b',
+      tenantId: TENANT_B,
+      declarationId: RENEWALS_ID,
+      accountLabel: 'beta-crm',
+      status: 'active',
+      secretToken: 'secret-b',
+    });
+
+    let seq = 0;
+    const host = createExperimentalSaasHost({
+      cloud,
+      store: storeA,
+      accounts: registry.asPort(),
+      declarations: [RENEWALS_CAPABILITY, { operation: WRITE_MCP_OP }],
+      nextTaskId: () => `sim-task-${++seq}`,
+      clock: { now: () => new Date('2026-12-14T12:00:00.000Z') },
+    });
+
+    await host.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+    // Separate InMemorySaasHostStore instance has no visibility into storeA.
+    expect(await storeIsolated.getGrant(TENANT_A, RENEWALS_ID)).toBeUndefined();
+    expect(storeA).toBeInstanceOf(InMemorySaasHostStore);
+
+    // Explicit actor validation: missing/invalid actor fails closed.
+    expect(
+      await host.dryRunOperation({
+        tenant: TENANT_A,
+        actor: 'invalid-actor' as never,
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+      }),
+    ).toMatchObject({ admitted: false, code: 'invalid_request' });
+
+    // Tenant B ungranted -> refused.
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_B,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-b-ok',
+        instruction: 'Read renewals',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'tenant_capability_not_granted' } });
+
+    // Grant Tenant B and verify cross-tenant account, cross-tenant device, revoked device, and missing toolset inventory fail closed.
+    await host.grantTenantCapability(TENANT_B, RENEWALS_ID, { allowedActors: ['person'] });
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_B,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-b-ok',
+        accountId: 'acct-a',
+        instruction: 'Use Tenant A account',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'cross_tenant_access_denied' } });
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_B,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        instruction: 'Use Tenant A device',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'device_not_found_in_tenant' } });
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_B,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-b-revoked',
+        instruction: 'Use revoked device',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'device_revoked' } });
+    // Absence of published presence toolset inventory fails closed.
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_B,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-b-no-presence',
+        instruction: 'Device without toolset inventory',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({
+      dispatched: false,
+      refusal: { code: 'device_toolset_missing', missingToolsets: ['example-renewals'] },
+    });
+
+    // Write operation refused even if granted to Tenant A.
+    await host.grantTenantCapability(TENANT_A, operationKey(WRITE_MCP_OP), { allowedActors: ['person'] });
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: operationKey(WRITE_MCP_OP),
+        deviceId: 'dev-a',
+        instruction: 'Mutate contract',
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'write_operation_unsupported' } });
+
+    // Dry-run succeeds, then grant/account revocation BEFORE dispatch must stop dispatch freshly.
+    expect(
+      await host.dryRunOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ admitted: true });
+
+    registry.setStatus(TENANT_A, 'acct-a', 'revoked');
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        instruction: 'Dispatch after account revoke',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'tenant_account_unavailable' } });
+
+    registry.setStatus(TENANT_A, 'acct-a', 'active');
+    await host.revokeTenantCapability(TENANT_A, RENEWALS_ID);
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        instruction: 'Dispatch after grant revoke',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'tenant_capability_not_granted' } });
+
+    expect(state.submitted).toHaveLength(0);
+  });
+
+  it('refuses duplicate dispatch, missing/conflicting outcomes, wrong account, and in-memory store reset without claiming recovery', async () => {
+    const TENANT_A = tenantId('tenant-a');
+    const TENANT_B = tenantId('tenant-b');
+    const { cloud, state } = createSimulatedCloud();
+    const store = createInMemorySaasHostStore();
+    const registry = new SimulatedHostAccountRegistry();
+
+    state.devices.set('dev-a', makeDevice(TENANT_A, 'dev-a'));
+    state.presence.set('dev-a', { tenant: TENANT_A, deviceId: 'dev-a', configuredToolsets: ['example-renewals'] });
+    registry.bind({
+      accountId: 'acct-a',
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      status: 'active',
+      secretToken: 'secret-a',
+    });
+
+    const host = createExperimentalSaasHost({
+      cloud,
+      store,
+      accounts: registry.asPort(),
+      declarations: [RENEWALS_CAPABILITY],
+      clock: { now: () => new Date('2026-12-14T12:00:00.000Z') },
+    });
+    await host.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+
+    const dispatched = await host.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      taskId: 'task-fixed-1',
+      instruction: 'List renewals',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(dispatched.dispatched).toBe(true);
+    expect(state.submitted).toHaveLength(1);
+
+    // Same-tenant duplicate taskId refuses without re-dispatching.
+    expect(
+      await host.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        taskId: 'task-fixed-1',
+        instruction: 'Duplicate dispatch',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'task_outcome_conflict' } });
+    expect(state.submitted).toHaveLength(1);
+
+    // Wrong account in terminal document refuses without marking complete.
+    const key = `${TENANT_A}:task-fixed-1`;
+    state.attempts.set(key, { ...state.attempts.get(key)!, status: 'complete' });
+    state.results.set(key, {
+      taskId: 'task-fixed-1',
+      state: 'complete',
+      document: { accountLabel: 'wrong-crm' },
+      recordedAt: '2026-12-14T12:01:00.000Z',
+    });
+    await expect(host.syncTenantOutcome(TENANT_A, 'task-fixed-1')).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'tenant_account_mismatch',
+    });
+    expect((await host.listTenantReceipts(TENANT_A))[0]?.status).toBe('offered');
+
+    // Missing result while attempt is terminal refuses with task_outcome_missing.
+    state.results.delete(key);
+    await expect(host.syncTenantOutcome(TENANT_A, 'task-fixed-1')).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'task_outcome_missing',
+    });
+
+    // Matching result reconciles cleanly and is idempotent.
+    state.results.set(key, {
+      taskId: 'task-fixed-1',
+      state: 'complete',
+      document: { accountLabel: 'acme-crm' },
+      recordedAt: '2026-12-14T12:01:00.000Z',
+    });
+    const receipt = await host.syncTenantOutcome(TENANT_A, 'task-fixed-1');
+    expect(receipt.status).toBe('complete');
+    expect(await host.syncTenantOutcome(TENANT_A, 'task-fixed-1')).toEqual(receipt);
+
+    // Conflicting result after settlement refuses without overwriting.
+    state.results.set(key, {
+      taskId: 'task-fixed-1',
+      state: 'failed',
+      reason: 'tampered',
+      recordedAt: '2026-12-14T12:02:00.000Z',
+    });
+    await expect(host.syncTenantOutcome(TENANT_A, 'task-fixed-1')).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'task_outcome_conflict',
+    });
+    expect((await host.listTenantReceipts(TENANT_A))[0]?.status).toBe('complete');
+
+    // Cross-tenant sync fails closed.
+    await expect(host.syncTenantOutcome(TENANT_B, 'task-fixed-1')).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'cross_tenant_access_denied',
+    });
+
+    // Resetting the in-memory store (process restart simulation) MUST fail closed and never claim recovery succeeded.
+    const freshStore: SaasHostStore = createInMemorySaasHostStore();
+    const restartedHost = createExperimentalSaasHost({
+      cloud,
+      store: freshStore,
+      accounts: registry.asPort(),
+      declarations: [RENEWALS_CAPABILITY],
+    });
+    await expect(restartedHost.syncTenantOutcome(TENANT_A, 'task-fixed-1')).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'task_not_found',
+    });
+    await expect(restartedHost.readTaskState(TENANT_A, 'task-fixed-1')).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'task_not_found',
+    });
+    await expect(restartedHost.cancelTask(TENANT_A, 'task-fixed-1', 'after reset')).rejects.toMatchObject({
+      name: 'SaasHostRefusalError',
+      code: 'task_not_found',
+    });
+    expect(await restartedHost.listTenantReceipts(TENANT_A)).toEqual([]);
+
+    // Resetting cloud state while store still has an offered receipt also fails closed (no silent recovery or re-dispatch).
+    const offeredDispatch = await host.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      taskId: 'task-fixed-2',
+      instruction: 'Check renewals before cloud reset',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(offeredDispatch.dispatched).toBe(true);
+    state.attempts.delete(`${TENANT_A}:task-fixed-2`);
+    state.results.delete(`${TENANT_A}:task-fixed-2`);
+    await expect(host.syncTenantOutcome(TENANT_A, 'task-fixed-2')).rejects.toThrow(SaasHostRefusalError);
+    await expect(host.syncTenantOutcome(TENANT_A, 'task-fixed-2')).rejects.toMatchObject({
+      code: 'task_outcome_missing',
+    });
+    expect(state.submitted).toHaveLength(2);
+  });
+});

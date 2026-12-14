@@ -83,12 +83,26 @@ describe('dependency boundaries', () => {
   });
 
   it('imports nothing outside those four packages', () => {
-    const allowed = new Set(['@byok-sdk/core', '@byok-sdk/core/crypto', '@byok-sdk/core/provider-model', '@byok-sdk/protocol', 'hono', 'zod']);
+    const allowed = new Set([
+      '@byok-sdk/core',
+      '@byok-sdk/core/crypto',
+      '@byok-sdk/core/provider-model',
+      '@byok-sdk/protocol',
+      '@byok-sdk/protocol/extension-preview',
+      'hono',
+      'zod',
+    ]);
     for (const file of SHIPPED) {
       for (const [, specifier] of code(file.text).matchAll(/from\s+'([^']+)'/g)) {
         if (specifier === undefined) continue;
         if (specifier.startsWith('.')) continue;
         expect(allowed, `${file.path} imports ${specifier}`).toContain(specifier);
+        if (specifier === '@byok-sdk/protocol/extension-preview') {
+          expect(
+            file.path === 'composition/saas-host.ts' || file.path === 'stores/saas-host-port.ts',
+            `@byok-sdk/protocol/extension-preview is scoped to experimental saas-host only, found in ${file.path}`,
+          ).toBe(true);
+        }
       }
     }
   });
@@ -256,6 +270,37 @@ describe('the public surface', () => {
   it('exposes no naked cross-tenant lookup', () => {
     for (const exported of Object.keys(publicApi)) {
       expect(exported).not.toMatch(/resolveByDeviceId|redeemPairingCode/);
+    }
+  });
+
+  it('keeps experimental saas-host symbols and imports completely off the root entry', () => {
+    const rootIndex = shipped('index.ts');
+    expect(rootIndex).not.toContain('experimental/');
+    expect(rootIndex).not.toContain('saas-host');
+    for (const symbol of [
+      'createExperimentalSaasHost',
+      'InMemorySaasHostStore',
+      'createInMemorySaasHostStore',
+      'evaluateSaasHostEnvironment',
+      'operationKey',
+      'operationDigest',
+      'SaasHostRefusalError',
+    ]) {
+      expect(Object.hasOwn(publicApi, symbol), `root entry must not export ${symbol}`).toBe(false);
+    }
+  });
+
+  it('keeps credential storage and credential resolution out of the experimental saas-host entry', () => {
+    const saasHostFiles = new Set([
+      'experimental/saas-host.ts',
+      'composition/saas-host.ts',
+      'stores/saas-host-port.ts',
+      'stores/in-memory/saas-host.ts',
+    ]);
+    for (const file of SHIPPED.filter((candidate) => saasHostFiles.has(candidate.path))) {
+      const text = code(file.text);
+      expect(text, file.path).not.toContain('credentialRef');
+      expect(text, file.path).not.toContain('resolveTenantConnectionCredential');
     }
   });
 });

@@ -17,27 +17,3 @@ export { type HostedHomePort, type ProjectionPort, type SendFailure, type SendPa
 export { type RoutineFailure, type SchedulerOptions, type SchedulerPass } from './scheduler';
 export { EntryRefusedError, HostedCommandEntry, UnauthenticatedError, type CommandEntryOptions, type EntryCaller } from './entry';
 export { HostedPasses, type HostedPassPorts, type HostedPassTimings, type PassFailure, type PassReport, type PassSynced } from './passes';
-export {
-  TopologyHRefusalError,
-  TopologyHSaasHost,
-  evaluateTopologyHEnvironment,
-  operationKey,
-  type CapabilityActor,
-  type DesensitizedDeclarationInspection,
-  type DesensitizedTenantConnection,
-  type EnvironmentDependency,
-  type HarnessCapabilityRequirements,
-  type RegisteredCapability,
-  type TenantCapabilityGrant,
-  type TenantConnectionInput,
-  type TenantExecutionReceipt,
-  type TopologyHAdmissionRequest,
-  type TopologyHAdmissionResult,
-  type TopologyHBlocker,
-  type TopologyHCapability,
-  type TopologyHDispatchRequest,
-  type TopologyHDispatchResult,
-  type TopologyHRefusalCode,
-  type TopologyHRequirements,
-  type TopologyHSaasHostOptions,
-} from './capability-extension';
