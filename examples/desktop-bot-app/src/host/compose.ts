@@ -3,8 +3,9 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
   createDaemonWithAdapters, DaemonConfigInvalidError, DaemonHaltError, EmbeddedPairingError, McpRemoteOAuth, McpToolsetValidationError,
-  resolveSdkHosting, SdkHostingAssetsMissingError,
-  type Daemon, type DaemonConfig, type DeviceCredentialBackend, type RuntimeAdapter, type RuntimeEnvironmentPolicy,
+  resolveSdkHosting, SdkHostingAssetsMissingError, validateHostCompositionExtensions,
+  type Daemon, type DaemonConfig, type DeviceCredentialBackend, type HostCompositionExtensions as SdkHostCompositionExtensions,
+  type HostMcpToolAuthorizer, type RuntimeAdapter, type RuntimeEnvironmentPolicy,
   type SdkHosting, type SdkHostingOptions,
 } from '@byok-sdk/client';
 import { createRuntimeAdapters, delegateAdmissionDetection } from '@byok-sdk/client/adapters';
@@ -19,7 +20,6 @@ import type { UsageOptions } from './usage/types.ts';
 import { permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
 import { productToolsetPolicy } from './permissions/product-toolsets.ts';
 import { productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
-import type { ProductReservedToolsetSpec } from './permissions/types.ts';
 import type { ConnectOptions } from './connect/domain.ts';
 import { guardRemoteHandlers } from './connect/mobile-remote.ts';
 import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
@@ -69,19 +69,15 @@ import {
 } from './widgets/protocol.ts';
 import { filePortStore } from './loopback-port.ts';
 import { lateWidgetRoute } from './widgets/service.ts';
-import type { SnapshotSource } from './widgets/snapshot.ts';
 import { localTool, ToolConnections } from './tools/connections.ts';
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
 import { lateTaskFileSink, observeAdapterFiles } from './groups/touched-files.ts';
 
-export interface HostCompositionOptions {
+export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   readonly productId: string;
   readonly productName: string;
   readonly connect?: ConnectOptions;
   readonly usage?: UsageOptions;
-  /** Only these data producers can back verified finance cards. */
-  readonly snapshotSources?: readonly SnapshotSource[];
-  readonly productToolsets?: readonly ProductReservedToolsetSpec[];
   /** The app's release version, reported as the daemon's Local Agent release. */
   readonly releaseVersion: string;
   /** `resolveHostLayout` output: the SDK's `storeDir` and the Host's `hostStorageRoot`. */
@@ -110,8 +106,6 @@ export interface HostCompositionOptions {
    * How to start the Outlook MCP server (ADR-0087). Omitted, the Host has no Outlook toolset and its routes do not exist.
    */
   readonly outlookServer?: OutlookServerCommand;
-  /** Rules for MCP tools supplied by an embedding Host, alongside the app's built-in tool rules. */
-  readonly mcpToolRules?: OfferMcpToolRules;
   /** How to start the external-operations runner (ADR-058 D5): this Host's executable under `byok-effects-runner`. */
   readonly effectsRunner: RunnerCommand;
   /**
@@ -257,7 +251,10 @@ type OfferMcpToolRules = NonNullable<NonNullable<ReturnType<OfferOptionsResolver
  * Single `DaemonConfig.resolveOfferOptions` hook merging K8's reader resource folders with the Host's
  * widget and effects `mcpToolRules` (ADR-057 D2, ADR-058 D1).
  */
-export function lateOfferOptions(mcpToolRules: () => OfferMcpToolRules): {
+export function lateOfferOptions(
+  mcpToolRules: () => OfferMcpToolRules,
+  authorizeMcpToolCall?: (offer: Parameters<OfferOptionsResolver>[0]) => HostMcpToolAuthorizer | undefined,
+): {
   readonly resolve: OfferOptionsResolver;
   bind(resolver: OfferOptionsResolver): void;
 } {
@@ -268,7 +265,23 @@ export function lateOfferOptions(mcpToolRules: () => OfferMcpToolRules): {
       const k8 = k8Resolver(offer);
       // Read per offer so the owner's per-tool decisions apply to the next Turn without a restart.
       const rules = mcpToolRules();
-      return k8 === undefined ? { mcpToolRules: rules } : { ...k8, mcpToolRules: rules };
+      const hostAuthorizer = authorizeMcpToolCall?.(offer);
+      const k8Authorizer = k8?.authorizeMcpToolCall;
+      const combinedAuthorizer: HostMcpToolAuthorizer | undefined =
+        hostAuthorizer === undefined ? k8Authorizer
+        : k8Authorizer === undefined ? hostAuthorizer
+        : async call => {
+            const hostVerdict = await hostAuthorizer(call);
+            if (hostVerdict !== undefined && (typeof hostVerdict !== 'object' || hostVerdict === null || hostVerdict.decision !== 'allow')) {
+              return hostVerdict;
+            }
+            return await k8Authorizer(call);
+          };
+      return {
+        ...(k8 ?? {}),
+        mcpToolRules: rules,
+        ...(combinedAuthorizer === undefined ? {} : { authorizeMcpToolCall: combinedAuthorizer }),
+      };
     },
     bind: resolver => {
       if (k8Resolver !== undefined) throw new Error('Offer options resolver is already bound');
@@ -467,7 +480,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     options.onChanged();
     remote?.changed();
   };
-  // Fail closed before opening stores or listeners if any custom confirmable action collides or duplicates.
+  // Fail closed before opening stores or listeners if any SDK extension declarations or custom confirmable actions are invalid.
+  validateHostCompositionExtensions(options);
   validateConfirmableExtensions(options.confirmableExtensions);
   const hosting = hostingOf(options.sdkHosting);
   const macosKeychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
@@ -719,6 +733,9 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(pages ? { pages } : {}),
       ...(outlookTools ? { outlookTools } : {}),
       reportExtensions: options.reportExtensions ?? defaultReportExtensions,
+      ...(options.readOperations === undefined ? {} : { readOperations: options.readOperations }),
+      ...(options.reportDeclarations === undefined ? {} : { reportDeclarations: options.reportDeclarations }),
+      ...(options.confirmableActions === undefined ? {} : { confirmableActions: options.confirmableActions }),
       ...(options.confirmableExtensions === undefined ? {} : { confirmableExtensions: options.confirmableExtensions }),
       ...(options.now === undefined ? {} : { now: options.now }),
       mcpToolsets, skills, toolConnections,

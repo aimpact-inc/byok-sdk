@@ -28,7 +28,33 @@ export function createHostMcpPermissions(
     tools.set(rule.tool, Object.freeze({ ...rule }));
   }
   const lookup = (server: string, tool: string) => byServer.get(server)?.get(tool);
-  const deny = (reason: string) => ({ decision: 'deny', code: 'tool_authorization_denied', reason }) as const;
+  const deny = (reason: string, code: 'tool_authorization_denied' | 'tool_authorization_unavailable' = 'tool_authorization_denied') =>
+    ({ decision: 'deny', code, reason }) as const;
+  const runLiveCheck = async (
+    liveCheck: (() => Promise<ToolAuthorizationVerdict | undefined>) | undefined,
+    signal: AbortSignal,
+  ): Promise<Extract<ToolAuthorizationVerdict, { decision: 'deny' }> | undefined> => {
+    if (liveCheck === undefined) return undefined;
+    if (signal.aborted) return deny('Tool call was cancelled', 'tool_authorization_unavailable');
+    let verdict: ToolAuthorizationVerdict | undefined;
+    try {
+      verdict = await liveCheck();
+    } catch {
+      return deny('Host live MCP tool authorization failed', 'tool_authorization_unavailable');
+    }
+    if (signal.aborted) return deny('Tool call was cancelled', 'tool_authorization_unavailable');
+    if (verdict === undefined) return undefined;
+    if (typeof verdict !== 'object' || verdict === null || Array.isArray(verdict)) {
+      return deny('Host live MCP tool authorization returned an invalid verdict', 'tool_authorization_unavailable');
+    }
+    if (verdict.decision === 'allow') return undefined;
+    if (verdict.decision === 'deny'
+      && (verdict.code === 'tool_authorization_denied' || verdict.code === 'tool_authorization_unavailable')
+      && typeof verdict.reason === 'string' && verdict.reason.trim().length > 0) {
+      return { decision: 'deny', code: verdict.code, reason: verdict.reason };
+    }
+    return deny('Host live MCP tool authorization returned an invalid verdict', 'tool_authorization_unavailable');
+  };
   return {
     expose(server: string, tool: string): boolean {
       const rule = lookup(server, tool);
@@ -36,8 +62,11 @@ export function createHostMcpPermissions(
     },
     async authorize(
       server: string, tool: string, args: Record<string, unknown>, cwd: string, signal: AbortSignal,
+      liveCheck?: () => Promise<ToolAuthorizationVerdict | undefined>,
     ): Promise<ToolAuthorizationVerdict> {
       if (signal.aborted) return deny('Tool call was cancelled');
+      const liveDenial = await runLiveCheck(liveCheck, signal);
+      if (liveDenial !== undefined) return liveDenial;
       const rule = lookup(server, tool);
       if (rule?.decision === 'deny') return deny(`Host policy denied ${server}/${tool}`);
       // A controlled reader-default server validates and authorizes its own arguments. An explicit allow admits
@@ -59,7 +88,10 @@ export function createHostMcpPermissions(
         ? describeHighRiskToolCall(call, risk.reasons, risk.authorization)
         : mcpToolApprovalSummary(server, tool);
       const result = await request(summary, signal);
-      return result.approved && !signal.aborted ? { decision: 'allow' } : deny(result.reason ?? 'Tool authorization was declined');
+      if (!result.approved || signal.aborted) return deny(result.reason ?? 'Tool authorization was declined');
+      // Re-verify live Host policy after interactive approval so revocation during the wait fails closed.
+      const postApprovalDenial = await runLiveCheck(liveCheck, signal);
+      return postApprovalDenial ?? { decision: 'allow' };
     },
   };
 }

@@ -108,11 +108,35 @@ export interface DaemonBranding {
   accent?: string;
 }
 
+/** Context passed to {@link DaemonOfferOptions.authorizeMcpToolCall} before each loopback MCP `tools/call`. */
+export interface HostMcpToolCallContext {
+  readonly taskId: string;
+  readonly agentRef: AgentRef;
+  readonly server: string;
+  readonly tool: string;
+  readonly arguments: Readonly<Record<string, unknown>>;
+  readonly signal: AbortSignal;
+}
+
+/**
+ * Live per-call Host authorization hook invoked before every loopback MCP `tools/call`.
+ * Returning `{ decision: 'deny', ... }` or throwing fails closed immediately.
+ * Returning `{ decision: 'allow' }` or `undefined` continues into static `mcpToolRules` / Host MCP permission checks
+ * so a live authorizer can narrow or revoke access mid-Turn without elevating global `deny`/`ask`/`readOnly` policy.
+ */
+export type HostMcpToolAuthorizer = (
+  call: HostMcpToolCallContext,
+) => import('../tool-authorization.js').ToolAuthorizationVerdict
+  | undefined
+  | Promise<import('../tool-authorization.js').ToolAuthorizationVerdict | undefined>;
+
 /** Local offer settings frozen before the runtime starts. No field is accepted from the wire. */
 export interface DaemonOfferOptions {
   /** Absolute paths outside the Agent home with the Host's per-folder access grant. */
   readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[];
   readonly mcpToolRules?: readonly import('../tool-authorization.js').HostMcpToolRule[];
+  /** Live per-call Host authorization check invoked by the loopback MCP gateway before every MCP `tools/call`. */
+  readonly authorizeMcpToolCall?: HostMcpToolAuthorizer;
   /** Host-installed cf binary and usage skill directories for ordinary local reader offers. */
   readonly cloudflareCli?: { readonly binDir: string; readonly skillId: string; readonly skillDir: string };
 }

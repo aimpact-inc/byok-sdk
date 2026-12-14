@@ -8,7 +8,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import {
-  bundledSdkHelperHost, resolveSdkHosting, runSdkReservedHelperCommand, sdkPackagingAssetLayout,
+  bundledSdkHelperHost, resolveSdkHosting, runSdkReservedHelperCommand, SDK_HOST_COMPOSITION_EXTENSION_KEYS, sdkPackagingAssetLayout,
+  validateDesktopHostExtensions, validateHostCompositionExtensions,
   type DesktopHostExtensions as SdkDesktopHostExtensions,
   type HostArgvRoleContext,
   type HostCompositionExtensions as SdkHostCompositionExtensions,
@@ -181,32 +182,36 @@ export type { ConfirmableExtension, ConfirmableExtensionContext, HostArgvRoleCon
 
 export type DesktopHostExtensions = SdkDesktopHostExtensions<HostCompositionExtensions>;
 
-const COMPOSITION_EXTENSION_KEYS = ['connect', 'usage', 'productToolsets', 'snapshotSources', 'reportExtensions', 'confirmableExtensions', 'mcpToolRules'] as const;
+const DESKTOP_ONLY_EXTENSION_KEYS = ['connect', 'usage', 'reportExtensions', 'confirmableExtensions'] as const;
+const COMPOSITION_EXTENSION_KEYS = [
+  ...SDK_HOST_COMPOSITION_EXTENSION_KEYS,
+  ...DESKTOP_ONLY_EXTENSION_KEYS,
+] as const satisfies readonly (keyof HostCompositionExtensions)[];
+
+// Compile-time guard: every key of HostCompositionExtensions must be forwarded by pickCompositionExtensions.
+type MissingCompositionExtensionKey = Exclude<keyof HostCompositionExtensions, (typeof COMPOSITION_EXTENSION_KEYS)[number]>;
+const _allCompositionExtensionKeysListed: MissingCompositionExtensionKey extends never ? true : never = true;
+void _allCompositionExtensionKeysListed;
 
 function pickCompositionExtensions(source: HostCompositionExtensions): HostCompositionExtensions {
-  return {
-    ...(source.connect === undefined ? {} : { connect: source.connect }),
-    ...(source.usage === undefined ? {} : { usage: source.usage }),
-    ...(source.snapshotSources === undefined ? {} : { snapshotSources: source.snapshotSources }),
-    ...(source.productToolsets === undefined ? {} : { productToolsets: source.productToolsets }),
-    ...(source.reportExtensions === undefined ? {} : { reportExtensions: source.reportExtensions }),
-    ...(source.confirmableExtensions === undefined ? {} : { confirmableExtensions: source.confirmableExtensions }),
-    ...(source.mcpToolRules === undefined ? {} : { mcpToolRules: source.mcpToolRules }),
-  };
+  const picked: Record<string, unknown> = {};
+  for (const key of COMPOSITION_EXTENSION_KEYS) {
+    if (source[key] !== undefined) picked[key] = source[key];
+  }
+  return picked as HostCompositionExtensions;
 }
 
 async function resolveCompositionExtensions(
   extensions: DesktopHostExtensions,
   context: HostExtensionContext,
 ): Promise<HostCompositionExtensions> {
-  const hasStatic = COMPOSITION_EXTENSION_KEYS.some(key => extensions[key] !== undefined);
-  if (extensions.createExtensions !== undefined) {
-    if (hasStatic) {
-      throw new Error('DesktopHostExtensions cannot set both createExtensions and static composition fields');
-    }
-    return pickCompositionExtensions(await extensions.createExtensions(context));
-  }
-  return pickCompositionExtensions(extensions);
+  validateDesktopHostExtensions(extensions, DESKTOP_ONLY_EXTENSION_KEYS);
+  const resolved = extensions.createExtensions !== undefined
+    ? await extensions.createExtensions(context)
+    : extensions;
+  const picked = pickCompositionExtensions(resolved);
+  validateHostCompositionExtensions(picked);
+  return picked;
 }
 
 /** Runs this process as the SDK helper, built-in MCP server, effects runner, keys/recovery command or fork argv role its argv names; otherwise as the Host, exiting 0 once it closed. */

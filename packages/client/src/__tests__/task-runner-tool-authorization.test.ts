@@ -381,6 +381,150 @@ describe('daemon tool authorization', () => {
     }
   });
 
+  it('re-checks DaemonOfferOptions.authorizeMcpToolCall before every loopback MCP call and fails closed on mid-Turn revocation, non-escalation, post-approval revocation, or error', async () => {
+    const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
+    Object.defineProperty(adapter, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+      ...adapter.descriptor, mcpLoopbackGateway: true,
+    }) });
+    const recordDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-live-mcp-auth-'));
+    const recordFile = path.join(recordDir, 'calls.jsonl');
+    const spec = {
+      command: process.execPath,
+      args: [path.join(import.meta.dirname, 'fixtures', 'mcp-fixture-server.mjs'), JSON.stringify({ recordTo: recordFile })],
+    };
+    const registry = new McpToolsetRegistry(undefined, {
+      docs: { mcpServers: { docs: { ...spec, approveTools: ['find_leads', 'echo'] } } },
+    });
+    const sent: Envelope[] = [];
+    let mode: 'allow' | 'revoked' | 'throw' | 'malformed' = 'allow';
+    const seenCalls: Array<{ server: string; tool: string; query?: unknown }> = [];
+    const { runner, approvalRegistry } = makeRunner(adapter, sent, {
+      getMcpToolsetSnapshot: () => registry.snapshot(),
+      resolveOfferOptions: () => ({
+        mcpToolRules: [
+          { server: 'docs', tool: 'find_leads', access: 'read', decision: 'allow' },
+          { server: 'docs', tool: 'echo', access: 'read', decision: 'ask' },
+        ],
+        authorizeMcpToolCall: call => {
+          seenCalls.push({ server: call.server, tool: call.tool, query: call.arguments.query });
+          if (mode === 'revoked') {
+            return { decision: 'deny', code: 'tool_authorization_denied', reason: 'routine grant revoked mid-turn' };
+          }
+          if (mode === 'throw') throw new Error('live grant store unavailable');
+          if (mode === 'malformed') return { decision: 'allow_everything' } as never;
+          // Returning allow must still enforce static `ask`/`deny` rules (never elevates).
+          return { decision: 'allow' };
+        },
+      }),
+    });
+    const taskId = 'live-mcp-auth';
+    try {
+      await runner.handleEnvelope(createEnvelope('task.offer', {
+        target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
+        agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'read docs', requiredToolsets: ['docs'],
+      }, { taskId, seq: 1 }));
+      expect(plainDecline(sent)).toBeFalsy();
+      const servers = adapter.inputs[0]!.mcpServers!;
+      expect(servers.docs).toEqual({ type: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:/) });
+      const client = new McpStdioClient(servers.docs!, { env: {} });
+      try {
+        await client.connect();
+        // 1. Call 1 succeeds while live grant is active.
+        await expect(client.callTool('find_leads', { query: 'first' })).resolves.toMatchObject({
+          content: [{ type: 'text', text: expect.stringContaining('first') }],
+        });
+
+        // 2. Mid-Turn revocation denies Call 2 immediately without prompting or calling upstream.
+        mode = 'revoked';
+        await expect(client.callTool('find_leads', { query: 'second' })).resolves.toMatchObject({
+          isError: true,
+          structuredContent: { code: 'tool_authorization_denied', reason: 'routine grant revoked mid-turn' },
+        });
+        expect(approvalRegistry.list()).toEqual([]);
+
+        // 3. Throwing or returning a malformed verdict fails closed as tool_authorization_unavailable.
+        mode = 'throw';
+        await expect(client.callTool('find_leads', { query: 'third' })).resolves.toMatchObject({
+          isError: true,
+          structuredContent: { code: 'tool_authorization_unavailable' },
+        });
+        mode = 'malformed';
+        await expect(client.callTool('find_leads', { query: 'fourth' })).resolves.toMatchObject({
+          isError: true,
+          structuredContent: { code: 'tool_authorization_unavailable' },
+        });
+
+        // 4. Non-escalation + post-approval revocation: static `ask` still prompts even when live hook returns `allow`;
+        //    revoking while the approval is pending denies after approval resolves without reaching upstream.
+        mode = 'allow';
+        const askCall = client.callTool('echo', { text: 'needs-ask' });
+        await vi.waitFor(() => expect(approvalRegistry.list()).toHaveLength(1));
+        mode = 'revoked';
+        approvalRegistry.resolve(approvalRegistry.list()[0]!.approvalId, 'approve', undefined, 'in-process');
+        await expect(askCall).resolves.toMatchObject({
+          isError: true,
+          structuredContent: { code: 'tool_authorization_denied', reason: 'routine grant revoked mid-turn' },
+        });
+
+        const upstreamCalls = (await fs.readFile(recordFile, 'utf8'))
+          .trim().split('\n').map(line => JSON.parse(line) as { method?: string })
+          .filter(entry => entry.method === 'tools/call');
+        expect(upstreamCalls).toHaveLength(1);
+        expect(seenCalls.map(entry => `${entry.tool}:${String(entry.query ?? '')}`)).toEqual([
+          'find_leads:first',
+          'find_leads:second',
+          'find_leads:third',
+          'find_leads:fourth',
+          'echo:',
+          'echo:',
+        ]);
+      } finally {
+        await client.close();
+      }
+    } finally {
+      await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId, seq: 2 }));
+      await fs.rm(recordDir, { recursive: true, force: true });
+    }
+  });
+
+  it('requires loopback mediation when authorizeMcpToolCall is set without mcpToolRules and declines invalid authorizers at admission', async () => {
+    const spec = { command: process.execPath, args: [path.join(import.meta.dirname, 'fixtures', 'mcp-fixture-server.mjs')] };
+    const registry = new McpToolsetRegistry(undefined, {
+      docs: { mcpServers: { docs: { ...spec, approveTools: ['find_leads'] } } },
+    });
+
+    // Runtime without mcpLoopbackGateway must decline non-retryably when authorizeMcpToolCall is present.
+    const noGateway = new GateCapturingAdapter(AUTO_CAPABLE);
+    Object.defineProperty(noGateway, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+      ...noGateway.descriptor, mcpLoopbackGateway: false,
+    }) });
+    const sentNoGw: Envelope[] = [];
+    const { runner: noGwRunner } = makeRunner(noGateway, sentNoGw, {
+      getMcpToolsetSnapshot: () => registry.snapshot(),
+      resolveOfferOptions: () => ({ authorizeMcpToolCall: () => undefined }),
+    });
+    await noGwRunner.handleEnvelope(createEnvelope('task.offer', {
+      target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
+      agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'read docs', requiredToolsets: ['docs'],
+    }, { taskId: 'live-auth-no-gw', seq: 1 }));
+    expect(plainDecline(sentNoGw)).toMatchObject({ code: 'tool_authorization_unsupported', retryable: false });
+    expect(noGateway.inputs).toEqual([]);
+
+    // Non-function authorizeMcpToolCall declines at admission with invalid_request.
+    const badAdapter = new GateCapturingAdapter(AUTO_CAPABLE);
+    const sentBad: Envelope[] = [];
+    const { runner: badRunner } = makeRunner(badAdapter, sentBad, {
+      getMcpToolsetSnapshot: () => registry.snapshot(),
+      resolveOfferOptions: () => ({ authorizeMcpToolCall: 'not-a-fn' as never }),
+    });
+    await badRunner.handleEnvelope(createEnvelope('task.offer', {
+      target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
+      agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'read docs', requiredToolsets: ['docs'],
+    }, { taskId: 'live-auth-invalid', seq: 2 }));
+    expect(plainDecline(sentBad)).toMatchObject({ code: 'invalid_request', retryable: false });
+    expect(badAdapter.inputs).toEqual([]);
+  });
+
   it.each([true, false])('projects a Host connection only through the authorized gateway (supported=%s)', async supported => {
     const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
     Object.defineProperty(adapter, 'descriptor', { value: freezeRuntimeAdapterDescriptor({

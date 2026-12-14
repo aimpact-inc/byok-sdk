@@ -228,6 +228,8 @@ export type {
   EmbeddedPairingServer,
   DaemonConfig,
   DaemonOfferOptions,
+  HostMcpToolAuthorizer,
+  HostMcpToolCallContext,
   DaemonStatus,
   DaemonOverrides,
   DaemonBranding,
@@ -725,11 +727,20 @@ export {
   type McpRemoteConnectionState,
   type McpRemoteOAuthOptions,
 } from './daemon/remote-mcp-oauth.js';
+export {
+  SDK_HOST_COMPOSITION_EXTENSION_KEYS,
+  validateDesktopHostExtensions,
+  validateHostCompositionExtensions,
+} from './host-extensions.js';
 export type {
   DesktopHostExtensions,
   HostArgvRoleContext,
   HostCompositionExtensions,
+  HostConfirmableActionDeclaration,
+  HostConfirmableRisk,
   HostExtensionContext,
+  HostReadOperationDeclaration,
+  HostReportDeclaration,
   ProductReservedToolsetSpec,
   SnapshotSource,
 } from './host-extensions.js';
