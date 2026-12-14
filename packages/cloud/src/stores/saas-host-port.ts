@@ -54,6 +54,13 @@ export interface SaasHostStore {
   deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
   checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
   claimTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnershipClaim>;
+  /**
+   * Releases an uncommitted `taskId` ownership claim held by `tenant` when a
+   * deterministic pre-commit offer refusal proves zero offer was appended.
+   * Implementations must never release another tenant's ownership or an
+   * already-dispatched task that holds a receipt.
+   */
+  releaseTaskOwnership?(tenant: TenantId, taskId: string): Promise<void>;
   putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
   getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
   listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;

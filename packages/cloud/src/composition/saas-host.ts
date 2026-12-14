@@ -11,9 +11,13 @@
  * {@link SaasHostStore} (defaulting to {@link InMemorySaasHostStore}), and account
  * credentials stay strictly inside the Host behind {@link SaasHostAccountPort}.
  */
-import { isTenantId, type Clock, type PresenceHint, type TenantId } from '@byok-sdk/core';
+import { isCoreError, isTenantId, type Clock, type PresenceHint, type TenantId } from '@byok-sdk/core';
 import { sha256 as coreSha256 } from '@byok-sdk/core/crypto';
-import type { AgentRef } from '@byok-sdk/protocol';
+import {
+  TerminalProjectionSelectionSchema,
+  requiredReceiverCapabilities,
+  type AgentRef,
+} from '@byok-sdk/protocol';
 import {
   inspectOperation,
   logicalId,
@@ -438,6 +442,32 @@ function assertTenant(tenant: TenantId): void {
   }
 }
 
+/**
+ * Identifies `ByokCloud.submitAgentExecution` failures that deterministically
+ * prove zero offer was appended to the device mailbox.
+ *
+ * Unknown/transport errors (including `TaskOfferAppendRefusedError` with a
+ * non-admission cause), `DeviceRetiredError` (settled cancelled in cloud), and
+ * post-append or conflict errors return false so freshly claimed task ownership
+ * stays fail-closed.
+ */
+function isDeterministicPreCommitOfferRefusal(error: unknown): boolean {
+  if (!(error instanceof ByokCloudError)) return false;
+  if (error.code === 'task_offer_append_refused') {
+    return (
+      isCoreError(error.cause, 'storage_entitlement_missing') ||
+      isCoreError(error.cause, 'storage_quota_exceeded') ||
+      isCoreError(error.cause, 'storage_write_suspended')
+    );
+  }
+  return (
+    error.code === 'agent_capability_missing' ||
+    error.code === 'invalid_request' ||
+    error.code === 'agent_message_consumer_missing' ||
+    error.code === 'agent_message_sealed_consumer_missing'
+  );
+}
+
 function refuse(
   tenant: TenantId,
   declarationId: string,
@@ -696,6 +726,17 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
     ) {
       return refuse(request.tenant, request.declarationId, 'invalid_request', 'extraRequiredToolsets must contain valid logical identifiers.');
     }
+    if (request.terminalProjection !== undefined) {
+      const parsedProjection = TerminalProjectionSelectionSchema.safeParse(request.terminalProjection);
+      if (!parsedProjection.success) {
+        return refuse(
+          request.tenant,
+          request.declarationId,
+          'invalid_request',
+          `Invalid terminalProjection: ${parsedProjection.error.issues[0]?.message ?? 'schema validation failed'}.`,
+        );
+      }
+    }
 
     const declaration = getDeclaration(request.declarationId);
     if (declaration === undefined) {
@@ -847,7 +888,25 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       );
     }
 
+    const requiredToolsets = uniqueStrings([
+      ...operationToolsets(declaration.operation),
+      ...(request.extraRequiredToolsets ?? []),
+    ]);
+    const target: ExecutionTarget =
+      request.harnessId !== undefined
+        ? { lane: 'harness', harnessId: request.harnessId, selection: { mode: 'device-default' } }
+        : { lane: 'auto' };
+    // Derive baseline device capabilities from the exact protocol gate authority
+    // used by ByokCloud.submitAgentExecution so dry-run and dispatch never drift.
+    const baselineCapabilities = requiredReceiverCapabilities('task.offer', {
+      session: { mode: 'fresh' },
+      target,
+      ...(requiredToolsets.length > 0 ? { requiredToolsets } : {}),
+      egressPolicy,
+      terminalProjection: request.terminalProjection ?? { mode: 'none' },
+    });
     const requiredCaps = uniqueStrings([
+      ...baselineCapabilities,
       ...declaration.requirements.deviceCapabilities,
       ...(request.extraRequiredDeviceCapabilities ?? []),
     ]);
@@ -915,10 +974,6 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       );
     }
 
-    const requiredToolsets = uniqueStrings([
-      ...operationToolsets(declaration.operation),
-      ...(request.extraRequiredToolsets ?? []),
-    ]);
     const presence = (await cloud.listPresence(request.tenant)).find((hint) => hint.deviceId === request.deviceId);
     if (requiredToolsets.length > 0) {
       const configured = presence?.configuredToolsets;
@@ -961,8 +1016,8 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       }
     }
 
-    // 5. Account-bound projection check if terminalProjection was explicitly provided.
-    if (account !== undefined && request.terminalProjection !== undefined && request.terminalProjection.mode !== 'result-document') {
+    // 5. Account-bound operations require a result-document projection so syncTenantOutcome can verify result.document.accountLabel.
+    if (account !== undefined && request.terminalProjection?.mode !== 'result-document') {
       return refuse(
         request.tenant,
         declaration.id,
@@ -971,10 +1026,6 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       );
     }
 
-    const target: ExecutionTarget =
-      request.harnessId !== undefined
-        ? { lane: 'harness', harnessId: request.harnessId, selection: { mode: 'device-default' } }
-        : { lane: 'auto' };
     const digest = await operationDigest(declaration.operation);
 
     return Object.freeze({
@@ -1012,18 +1063,6 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
     const admission = await dryRunOperation(request);
     if (!admission.admitted) {
       return Object.freeze({ dispatched: false as const, refusal: admission });
-    }
-
-    if (admission.account !== undefined && request.terminalProjection?.mode !== 'result-document') {
-      return Object.freeze({
-        dispatched: false as const,
-        refusal: refuse(
-          admission.tenant,
-          admission.declaration.id,
-          'tenant_account_unverified',
-          `Account-bound operation ${admission.declaration.id} requires a result-document terminalProjection to verify account ${admission.account.accountLabel}.`,
-        ),
-      });
     }
 
     const taskId = request.taskId ?? nextTaskId();
@@ -1110,7 +1149,15 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       });
     }
 
-    const offer = await cloud.submitAgentExecution(admission.tenant, parsedInput.data);
+    let offer: EnqueuedOffer;
+    try {
+      offer = await cloud.submitAgentExecution(admission.tenant, parsedInput.data);
+    } catch (error) {
+      if (isDeterministicPreCommitOfferRefusal(error)) {
+        await store.releaseTaskOwnership?.(admission.tenant, taskId);
+      }
+      throw error;
+    }
     await store.putReceipt(admission.tenant, {
       tenantId: admission.tenant,
       taskId: offer.taskId,

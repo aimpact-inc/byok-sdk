@@ -86,6 +86,14 @@ export class InMemorySaasHostStore implements SaasHostStore {
     return 'claimed';
   }
 
+  async releaseTaskOwnership(tenant: TenantId, taskId: string): Promise<void> {
+    assertTenant(tenant);
+    assertNonEmptyId(taskId, 'taskId');
+    if (this.#taskOwners.get(taskId) === tenant && !this.#receipts.has(tenantKey(tenant, taskId))) {
+      this.#taskOwners.delete(taskId);
+    }
+  }
+
   async putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void> {
     assertTenant(tenant);
     assertNonEmptyId(receipt.taskId, 'taskId');

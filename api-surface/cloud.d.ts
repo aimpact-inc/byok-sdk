@@ -1826,7 +1826,7 @@ export interface InMemoryByokCloud {
 export declare function createInMemoryByokCloud(options?: InMemoryByokCloudOptions): InMemoryByokCloud;
 // ==== @byok-sdk/cloud dist/composition/saas-host.d.ts ====
 import { type Clock, type PresenceHint, type TenantId } from '@byok-sdk/core';
-import type { AgentRef } from '@byok-sdk/protocol';
+import { type AgentRef } from '@byok-sdk/protocol';
 import { type Operation, type OperationDependency } from '@byok-sdk/protocol/extension-preview';
 import type { ActivityTail } from '../activity.js';
 import { type AgentExecutionInput } from '../agent-execution.js';
@@ -2806,6 +2806,7 @@ export declare class InMemorySaasHostStore implements SaasHostStore {
     deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
     checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
     claimTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnershipClaim>;
+    releaseTaskOwnership(tenant: TenantId, taskId: string): Promise<void>;
     putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
     getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
     listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
@@ -3315,6 +3316,7 @@ export interface SaasHostStore {
     deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
     checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
     claimTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnershipClaim>;
+    releaseTaskOwnership?(tenant: TenantId, taskId: string): Promise<void>;
     putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
     getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
     listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;

@@ -12,6 +12,8 @@ import {
 } from '@byok-sdk/protocol/extension-preview';
 import {
   ByokCloudError,
+  DeviceRetiredError,
+  TaskOfferAppendRefusedError,
   createInMemoryByokCloud,
   tenantId,
   type ByokCloud,
@@ -21,6 +23,7 @@ import {
   type TenantId,
   type TerminalResult,
 } from '../index.js';
+import { isCoreError } from '@byok-sdk/core';
 import {
   InMemorySaasHostStore,
   SaasHostRefusalError,
@@ -239,6 +242,14 @@ function createSimulatedCloud(): { readonly cloud: ByokCloud; readonly state: Si
   return { cloud, state };
 }
 
+const BASELINE_MCP_DEVICE_CAPABILITIES = [
+  'agent-home-contract',
+  'toolset-selection',
+  'agent-egress-policy',
+  'agent-egress-reliable-ack',
+  'agent-egress-fresh-session',
+] as const;
+
 function makeDevice(
   tenant: TenantId,
   deviceId: string,
@@ -253,7 +264,7 @@ function makeDevice(
     proofKeyId: 'proof-1',
     proofKeyEpoch: 1,
     revoked: false,
-    capabilities: ['agent-home-contract', 'toolset-selection'],
+    capabilities: [...BASELINE_MCP_DEVICE_CAPABILITIES],
     harnesses: [
       {
         id: 'pi',
@@ -711,5 +722,438 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
       code: 'task_outcome_missing',
     });
     expect(state.submitted).toHaveLength(2);
+  });
+
+  it('keeps dryRunOperation and dispatchOperation aligned on account-bound terminalProjection and baseline submitAgentExecution capabilities', async () => {
+    const TENANT_A = tenantId('tenant-parity');
+    const { cloud, core, stores } = createInMemoryByokCloud({ longPollHoldMs: 50 });
+    const store = createInMemorySaasHostStore();
+    const registry = new SimulatedHostAccountRegistry();
+
+    const registerRealDevice = async (deviceId: string, capabilities: readonly string[]) => {
+      await stores.devices.register(TENANT_A, {
+        productId: 'saas-test',
+        deviceId,
+        deviceName: `device-${deviceId}`,
+        devicePublicKey: `pub-${deviceId}`,
+        proofKeyId: 'proof-1',
+        proofKeyEpoch: 1,
+        expectedDeviceDigest: null,
+      });
+      await stores.devices.recordCapabilities(TENANT_A, {
+        deviceId,
+        capabilities: [...capabilities],
+        harnesses: [
+          {
+            id: 'pi',
+            capabilities: {
+              selectionModes: ['device-default'],
+              steer: false,
+              resume: true,
+              effort: false,
+              mcpToolsets: true,
+              approvalInteractive: true,
+            },
+          },
+        ],
+      });
+      await core.presence.publish(TENANT_A, {
+        deviceId,
+        level: 'online',
+        ttlMs: 60_000,
+        minimumIntervalMs: 0,
+        configuredToolsets: ['example-renewals'],
+      });
+    };
+
+    // Intentionally omit `requirements.deviceCapabilities`: baseline offer capabilities must still be auto-enforced.
+    const host = createExperimentalSaasHost({
+      cloud,
+      store,
+      accounts: registry.asPort(),
+      declarations: [{ operation: RENEWALS_OP, requirements: { account: true } }],
+    });
+    await host.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+    registry.bind({
+      accountId: 'acct-parity',
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      status: 'active',
+      secretToken: 'secret-parity',
+    });
+
+    // 1. Device missing egress/fresh-session baseline capabilities must fail in BOTH dryRunOperation and dispatchOperation.
+    await registerRealDevice('dev-partial', ['agent-home-contract', 'toolset-selection']);
+    const partialDryRun = await host.dryRunOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-partial',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    const partialDispatch = await host.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-partial',
+      instruction: 'List renewals on partial device',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(partialDryRun).toMatchObject({
+      admitted: false,
+      code: 'device_capability_missing',
+      missingCapabilities: [
+        'agent-egress-policy',
+        'agent-egress-reliable-ack',
+        'agent-egress-fresh-session',
+      ],
+    });
+    expect(partialDispatch).toEqual({ dispatched: false, refusal: partialDryRun });
+
+    // 2. Device missing toolset-selection for an MCP declaration must fail in BOTH even without manual deviceCapabilities.
+    await registerRealDevice('dev-no-toolset-cap', [
+      'agent-home-contract',
+      'agent-egress-policy',
+      'agent-egress-reliable-ack',
+      'agent-egress-fresh-session',
+    ]);
+    const noToolsetCapDryRun = await host.dryRunOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-no-toolset-cap',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(noToolsetCapDryRun).toMatchObject({
+      admitted: false,
+      code: 'device_capability_missing',
+      missingCapabilities: ['toolset-selection'],
+    });
+
+    // 3. Full baseline device: omitted or non-result-document terminalProjection under requirements.account: true
+    //    must refuse identically in BOTH dryRunOperation and dispatchOperation.
+    await registerRealDevice('dev-full', BASELINE_MCP_DEVICE_CAPABILITIES);
+    const omittedProjectionDryRun = await host.dryRunOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-full',
+    });
+    const omittedProjectionDispatch = await host.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-full',
+      instruction: 'Omitted projection',
+    });
+    expect(omittedProjectionDryRun).toMatchObject({
+      admitted: false,
+      code: 'tenant_account_unverified',
+    });
+    expect(omittedProjectionDispatch).toEqual({ dispatched: false, refusal: omittedProjectionDryRun });
+
+    const malformedProjectionDryRun = await host.dryRunOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-full',
+      terminalProjection: { mode: 'result-document' } as never,
+    });
+    const malformedProjectionDispatch = await host.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-full',
+      instruction: 'Malformed projection',
+      terminalProjection: { mode: 'result-document' } as never,
+    });
+    expect(malformedProjectionDryRun).toMatchObject({
+      admitted: false,
+      code: 'invalid_request',
+    });
+    expect(malformedProjectionDispatch).toEqual({ dispatched: false, refusal: malformedProjectionDryRun });
+
+    // 4. With valid result-document projection + baseline capabilities + quota entitlement, BOTH dryRun and real dispatch succeed.
+    await core.quota.writeEntitlement(TENANT_A, {
+      version: 1n,
+      hardLimitBytes: 1_000_000_000n,
+      maxObjectBytes: 100_000_000n,
+      maxInlineBytes: 1_000_000n,
+      mailboxLimitBytes: 100_000_000n,
+      retentionPolicyId: 'test',
+    });
+    const admittedDryRun = await host.dryRunOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-full',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(admittedDryRun.admitted).toBe(true);
+    const dispatched = await host.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-full',
+      taskId: 'parity-real-dispatch',
+      instruction: 'List renewals',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(dispatched).toMatchObject({ dispatched: true, taskId: 'parity-real-dispatch' });
+  });
+
+  it('releases freshly claimed ownership on deterministic pre-commit submitAgentExecution refusals and retains it fail-closed on unknown or retired errors', async () => {
+    const TENANT_A = tenantId('tenant-retry');
+    const TENANT_B = tenantId('tenant-other');
+    const { cloud: realCloud, core, stores } = createInMemoryByokCloud({ longPollHoldMs: 50 });
+    const store = createInMemorySaasHostStore();
+    const registry = new SimulatedHostAccountRegistry();
+
+    await stores.devices.register(TENANT_A, {
+      productId: 'saas-test',
+      deviceId: 'dev-retry',
+      deviceName: 'device-retry',
+      devicePublicKey: 'pub-retry',
+      proofKeyId: 'proof-1',
+      proofKeyEpoch: 1,
+      expectedDeviceDigest: null,
+    });
+    await stores.devices.recordCapabilities(TENANT_A, {
+      deviceId: 'dev-retry',
+      capabilities: [...BASELINE_MCP_DEVICE_CAPABILITIES],
+      harnesses: [
+        {
+          id: 'pi',
+          capabilities: {
+            selectionModes: ['device-default'],
+            steer: false,
+            resume: true,
+            effort: false,
+            mcpToolsets: true,
+            approvalInteractive: true,
+          },
+        },
+      ],
+    });
+    await core.presence.publish(TENANT_A, {
+      deviceId: 'dev-retry',
+      level: 'online',
+      ttlMs: 60_000,
+      minimumIntervalMs: 0,
+      configuredToolsets: ['example-renewals'],
+    });
+    registry.bind({
+      accountId: 'acct-retry',
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      status: 'active',
+      secretToken: 'secret-retry',
+    });
+
+    const realHost = createExperimentalSaasHost({
+      cloud: realCloud,
+      store,
+      accounts: registry.asPort(),
+      declarations: [{ operation: RENEWALS_OP, requirements: { account: true } }],
+    });
+    await realHost.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+
+    // 1. Missing storage entitlement on real createInMemoryByokCloud() throws TaskOfferAppendRefusedError
+    //    (cause: storage_entitlement_missing), releases freshly claimed ownership, and retries cleanly on the same taskId.
+    const entitlementErr = await realHost
+      .dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-retry',
+        taskId: 'task-retry-entitlement',
+        instruction: 'List renewals before entitlement',
+        terminalProjection: RESULT_PROJECTION,
+      })
+      .then(() => undefined, (err: unknown) => err);
+    expect(entitlementErr).toBeInstanceOf(TaskOfferAppendRefusedError);
+    expect(isCoreError((entitlementErr as TaskOfferAppendRefusedError).cause, 'storage_entitlement_missing')).toBe(true);
+    expect(await store.checkTaskOwnership(TENANT_A, 'task-retry-entitlement')).toBe('missing');
+
+    await core.quota.writeEntitlement(TENANT_A, {
+      version: 1n,
+      hardLimitBytes: 1_000_000_000n,
+      maxObjectBytes: 100_000_000n,
+      maxInlineBytes: 1_000_000n,
+      mailboxLimitBytes: 0n,
+      retentionPolicyId: 'test',
+    });
+
+    // 2. Full mailbox (storage_quota_exceeded) also releases freshly claimed ownership so retry converges on one offer.
+    const quotaErr = await realHost
+      .dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-retry',
+        taskId: 'task-retry-entitlement',
+        instruction: 'List renewals before entitlement',
+        terminalProjection: RESULT_PROJECTION,
+      })
+      .then(() => undefined, (err: unknown) => err);
+    expect(quotaErr).toBeInstanceOf(TaskOfferAppendRefusedError);
+    expect(isCoreError((quotaErr as TaskOfferAppendRefusedError).cause, 'storage_quota_exceeded')).toBe(true);
+    expect(await store.checkTaskOwnership(TENANT_A, 'task-retry-entitlement')).toBe('missing');
+
+    await core.quota.writeEntitlement(TENANT_A, {
+      version: 2n,
+      hardLimitBytes: 1_000_000_000n,
+      maxObjectBytes: 100_000_000n,
+      maxInlineBytes: 1_000_000n,
+      mailboxLimitBytes: 100_000_000n,
+      retentionPolicyId: 'test',
+    });
+    const retried = await realHost.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-retry',
+      taskId: 'task-retry-entitlement',
+      instruction: 'List renewals before entitlement',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(retried).toMatchObject({ dispatched: true, taskId: 'task-retry-entitlement' });
+    if (!retried.dispatched) throw new Error('expected retried dispatch to succeed');
+    expect(retried.offer.seq).toBe(1);
+    expect(await store.checkTaskOwnership(TENANT_A, 'task-retry-entitlement')).toBe('owned');
+    expect((await core.mailbox.readAfter(TENANT_A, { deviceId: 'dev-retry', afterSeq: 0 })).messages).toHaveLength(1);
+
+    // Direct store safety invariants: releaseTaskOwnership refuses cross-tenant release and refuses releasing tasks with receipts.
+    await store.releaseTaskOwnership(TENANT_B, 'task-retry-entitlement');
+    expect(await store.checkTaskOwnership(TENANT_A, 'task-retry-entitlement')).toBe('owned');
+    await store.releaseTaskOwnership(TENANT_A, 'task-retry-entitlement');
+    expect(await store.checkTaskOwnership(TENANT_A, 'task-retry-entitlement')).toBe('owned');
+
+    // 3. Simulated errors: pre-commit agent_capability_missing releases, whereas unknown/transport errors and DeviceRetiredError retain fail-closed.
+    const { cloud: simCloud, state } = createSimulatedCloud();
+    const simStore = createInMemorySaasHostStore();
+    state.devices.set('dev-sim', makeDevice(TENANT_A, 'dev-sim'));
+    state.presence.set('dev-sim', { tenant: TENANT_A, deviceId: 'dev-sim', configuredToolsets: ['example-renewals'] });
+    const simHost = createExperimentalSaasHost({
+      cloud: simCloud,
+      store: simStore,
+      accounts: registry.asPort(),
+      declarations: [{ operation: RENEWALS_OP, requirements: { account: true } }],
+    });
+    await simHost.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+
+    const submitSpy = vi.spyOn(simCloud, 'submitAgentExecution');
+
+    // Pre-commit agent_capability_missing race -> released, retry succeeds.
+    submitSpy.mockRejectedValueOnce(new ByokCloudError('agent_capability_missing', 'capability disappeared mid-flight'));
+    await expect(
+      simHost.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-sim',
+        taskId: 'task-cap-race',
+        instruction: 'Race test',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).rejects.toMatchObject({ code: 'agent_capability_missing' });
+    expect(await simStore.checkTaskOwnership(TENANT_A, 'task-cap-race')).toBe('missing');
+    expect(
+      await simHost.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-sim',
+        taskId: 'task-cap-race',
+        instruction: 'Race test',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: true, taskId: 'task-cap-race' });
+
+    // Unknown transport error -> ownership RETAINED fail-closed, retry hits task_outcome_conflict without calling submitAgentExecution again.
+    submitSpy.mockClear();
+    submitSpy.mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(
+      simHost.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-sim',
+        taskId: 'task-unknown-err',
+        instruction: 'Transport timeout',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).rejects.toThrow('ECONNRESET');
+    expect(await simStore.checkTaskOwnership(TENANT_A, 'task-unknown-err')).toBe('owned');
+    expect(
+      await simHost.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-sim',
+        taskId: 'task-unknown-err',
+        instruction: 'Transport timeout',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'task_outcome_conflict' } });
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    // TaskOfferAppendRefusedError wrapping a non-core/ambiguous transport error -> RETAINED fail-closed.
+    submitSpy.mockClear();
+    submitSpy.mockRejectedValueOnce(new TaskOfferAppendRefusedError('task-ambiguous-append', new Error('socket hang up')));
+    await expect(
+      simHost.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-sim',
+        taskId: 'task-ambiguous-append',
+        instruction: 'Ambiguous mailbox error',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).rejects.toBeInstanceOf(TaskOfferAppendRefusedError);
+    expect(await simStore.checkTaskOwnership(TENANT_A, 'task-ambiguous-append')).toBe('owned');
+    expect(
+      await simHost.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-sim',
+        taskId: 'task-ambiguous-append',
+        instruction: 'Ambiguous mailbox error',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'task_outcome_conflict' } });
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    // DeviceRetiredError (already settled cancelled in cloud) -> RETAINED fail-closed.
+    submitSpy.mockClear();
+    submitSpy.mockRejectedValueOnce(new DeviceRetiredError('dev-sim', 'device_revoked', { taskId: 'task-retired-err' }));
+    await expect(
+      simHost.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-sim',
+        taskId: 'task-retired-err',
+        instruction: 'Retired device',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).rejects.toBeInstanceOf(DeviceRetiredError);
+    expect(await simStore.checkTaskOwnership(TENANT_A, 'task-retired-err')).toBe('owned');
+    expect(
+      await simHost.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-sim',
+        taskId: 'task-retired-err',
+        instruction: 'Retired device',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'task_outcome_conflict' } });
+    expect(submitSpy).toHaveBeenCalledTimes(1);
   });
 });
