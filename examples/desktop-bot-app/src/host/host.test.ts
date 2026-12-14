@@ -680,6 +680,10 @@ describe('desktop Host composition', () => {
     expect(daemonConfig.deviceAssertion).toEqual({
       audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE],
     });
+    expect(daemonConfig.toolAuthorization?.rules?.allowWithoutAsking).toContainEqual({
+      id: 'pi-todo',
+      match: { toolName: 'todo' },
+    });
     const capabilitiesRes = await fetch(`${daemonConfig.serverUrl}/byok/capabilities`);
     expect(capabilitiesRes.status).toBe(200);
     expect((await capabilitiesRes.json() as { capabilities: string[] }).capabilities).toContain('host-mcp-task-context');

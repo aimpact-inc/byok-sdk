@@ -1,0 +1,1 @@
+- **Fixed (desktop-bot-app).** Added Pi's built-in `todo` progress tool to the desktop Host's `toolAuthorization.rules.allowWithoutAsking` list so file-scoped Bot turns do not stall waiting for approval on task-list updates.
