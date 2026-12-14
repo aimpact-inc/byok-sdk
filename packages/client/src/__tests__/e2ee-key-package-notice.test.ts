@@ -9,12 +9,17 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createEnvelope } from '@byok-sdk/protocol';
+import {
+  HOST_MCP_TASK_CONTEXT_CAPABILITY,
+  SEALED_PAYLOAD_CAPABILITY,
+  createEnvelope,
+  type Envelope,
+} from '@byok-sdk/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { E2EE_MEMBER_CAPABILITY, E2EE_MEMBER_KEM_EPOCH_CAPABILITY } from '../daemon/capabilities-client';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { CursorStore } from '../daemon/cursor-store';
 import { MEMBER_CHAIN_MAX_ENTRIES } from '../daemon/e2ee-member-client';
-import { testDeviceMemberCustody } from './fixtures/credential-backend';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
@@ -30,10 +35,17 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+const E2EE_DECLARATION = {
+  schema: 'byok-capabilities-v1',
+  version: 1,
+  capabilities: [HOST_MCP_TASK_CONTEXT_CAPABILITY, E2EE_MEMBER_CAPABILITY, E2EE_MEMBER_KEM_EPOCH_CAPABILITY],
+};
+
 async function setup() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-key-notice-'));
   dirs.push(root);
   server = await TestServer.start();
+  server.setCapabilityDeclaration(E2EE_DECLARATION);
   const productId = `key-notice-${randomUUID()}`;
   const storeDir = path.join(root, 'store');
   const daemon = createDaemonWithAdapters({
@@ -43,18 +55,25 @@ async function setup() {
   }, [new StubRuntimeAdapter('pi')]);
   daemons.push(daemon);
   const web = await E2eeWebClient.create(server.e2ee);
-  const custody = testDeviceMemberCustody(productId);
   const cursor = (deviceId: string) => new CursorStore(storeDir).load(server!.url, deviceId);
-  return { server, daemon, web, custody, cursor };
+  return { server, daemon, web, cursor };
 }
 
 function notice(server: TestServer, scopeId: string, epoch = 1) {
   return createEnvelope('e2ee.key_package.available', { scopeId, epoch }, { seq: server.nextSeq() });
 }
 
-function anchored(custody: { entries: Map<string, string> }): boolean {
-  const text = custody.entries.get('member-state');
-  return text !== undefined && (JSON.parse(text) as { anchor?: unknown }).anchor !== undefined;
+/**
+ * Wait until the daemon advertises `sealed-payload-v1`: `applyCapabilityDeclaration`
+ * only enables it after `startDeviceMember` clears `memberResuming` and installs
+ * the live `DeviceMemberKeyring`. Persisted custody `member-state` anchors earlier
+ * (before `deletePending` and `entryHashes` finish), so awaiting custody leaves a
+ * window where a one-shot scripted redelivery still sees `'resuming'`.
+ */
+function memberReady(server: TestServer): Promise<Envelope> {
+  return server.waitFor(
+    (envelope) => envelope.type === 'conn.hello' && envelope.payload.capabilities.includes(SEALED_PAYLOAD_CAPABILITY),
+  );
 }
 
 function logged(spy: { mock: { calls: unknown[][] } }, text: string): boolean {
@@ -64,11 +83,11 @@ function logged(spy: { mock: { calls: unknown[][] } }, text: string): boolean {
 describe('e2ee.key_package.available (E2d-2)', () => {
   it('fetches and opens the package for a ready member, then acknowledges the notice', async () => {
     const warn = vi.spyOn(console, 'warn');
-    const { server, daemon, web, custody, cursor } = await setup();
+    const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
     const device = await web.approve(deviceId);
     await daemon.start();
-    await vi.waitFor(() => expect(anchored(custody)).toBe(true), { timeout: 5_000 });
+    await memberReady(server);
     await web.putScope('scope-a', [device]);
     const envelope = notice(server, 'scope-a');
     server.pushLongPollEvent(envelope);
@@ -79,7 +98,7 @@ describe('e2ee.key_package.available (E2d-2)', () => {
 
   it('keeps the notice while the member resumes, and acknowledges its redelivery once the member is ready', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { server, daemon, web, custody, cursor } = await setup();
+    const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
     await daemon.start();
     const envelope = notice(server, 'scope-a');
@@ -90,7 +109,7 @@ describe('e2ee.key_package.available (E2d-2)', () => {
 
     const device = await web.approve(deviceId);
     await web.putScope('scope-a', [device]);
-    await vi.waitFor(() => expect(anchored(custody)).toBe(true), { timeout: 10_000 });
+    await memberReady(server);
     // The mailbox kept the row; TestServer scripts the redelivery.
     server.pushLongPollEvent(envelope);
     await vi.waitFor(async () => expect(await cursor(deviceId)).toBe(envelope.seq), { timeout: 5_000 });
@@ -111,11 +130,11 @@ describe('e2ee.key_package.available (E2d-2)', () => {
 
   it('acknowledges a package that does not open, with a log line', async () => {
     const warn = vi.spyOn(console, 'warn');
-    const { server, daemon, web, custody, cursor } = await setup();
+    const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
     const device = await web.approve(deviceId);
     await daemon.start();
-    await vi.waitFor(() => expect(anchored(custody)).toBe(true), { timeout: 5_000 });
+    await memberReady(server);
     await web.append('scope-policy', { scopeId: 'scope-a', categories: ['task-input'], members: [web.member.memberId, device.memberId].sort() });
     const pkg = await web.sealPackage('scope-a', device, new Uint8Array(32).fill(5));
     server.e2ee.clientPutPackages({ ...pkg, sig: (await web.sealPackage('scope-a', device, new Uint8Array(32).fill(6))).sig });
@@ -127,11 +146,11 @@ describe('e2ee.key_package.available (E2d-2)', () => {
 
   it('keeps the notice when the Host package read fails', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { server, daemon, web, custody, cursor } = await setup();
+    const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
     const device = await web.approve(deviceId);
     await daemon.start();
-    await vi.waitFor(() => expect(anchored(custody)).toBe(true), { timeout: 5_000 });
+    await memberReady(server);
     await web.putScope('scope-a', [device]);
     server.e2ee.failPackageReads = 1;
     const envelope = notice(server, 'scope-a');
@@ -145,11 +164,11 @@ describe('e2ee.key_package.available (E2d-2)', () => {
 
   it('acknowledges a notice whose package read the Host refuses for good (#863 M2)', async () => {
     const warn = vi.spyOn(console, 'warn');
-    const { server, daemon, web, custody, cursor } = await setup();
+    const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
     const device = await web.approve(deviceId);
     await daemon.start();
-    await vi.waitFor(() => expect(anchored(custody)).toBe(true), { timeout: 5_000 });
+    await memberReady(server);
     await web.putScope('scope-a', [device]);
     server.e2ee.rejectPackageReads = 403;
     const envelope = notice(server, 'scope-a');
@@ -163,11 +182,11 @@ describe('e2ee.key_package.available (E2d-2)', () => {
 
   it('acknowledges a notice whose catch-up meets a chain over the cap (#863 M2)', async () => {
     const warn = vi.spyOn(console, 'warn');
-    const { server, daemon, web, custody, cursor } = await setup();
+    const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
     const device = await web.approve(deviceId);
     await daemon.start();
-    await vi.waitFor(() => expect(anchored(custody)).toBe(true), { timeout: 5_000 });
+    await memberReady(server);
     await web.putScope('scope-a', [device]);
     server.e2ee.chainResponse = Array.from({ length: 256 }, () => ({}));
     const envelope = notice(server, 'scope-a');
