@@ -8,6 +8,8 @@ import { managedCli } from './cli.ts';
 import { createCliConnectorDomain, createCliConnectors } from './domain.ts';
 import pins from './pins.json' with { type: 'json' };
 import { CliAutoSaveSkipped, CliConnectorService, type StoredCliArtifact } from './service.ts';
+import { feishuIdempotencyKey } from '../im-adapter/feishu-port.ts';
+import { ImPushOutbox } from '../im-adapter/outbox.ts';
 
 const fake = String.raw`const fs = require('node:fs');
 const path = require('node:path');
@@ -76,16 +78,13 @@ if (area === 'auth' && verb === 'status') {
   if (args.includes(lark ? '--file-token' : '--node') && id !== 'file1') fail();
   if (lark) json({ok:true,data:{file_token:'file1',url:'https://example.com/file1'}});
   else json({success:true,nodeId:'file1',file:{docUrl:'https://example.com/file1'}});
-} else if (area === 'im' || area === 'chat') {
+} else if (area === 'im') {
   if (lark) {
-    if (option('--as') !== 'bot' || option('--user-id') !== 'ou_owner') fail();
+    if (option('--as') !== 'bot' || option('--user-id') !== 'ou_owner' || !option('--idempotency-key')) fail();
     fs.writeFileSync(flag('message-body'), fs.readFileSync(0));
+    fs.writeFileSync(flag('idempotency-key'), option('--idempotency-key'));
     json({ok:true,data:{message_id:'om_1'}});
-  } else {
-    if (option('--as') !== 'user' || option('--user') !== '008' || option('--profile') !== 'corp1:008') fail();
-    fs.writeFileSync(flag('message-body'), args.find(x => x.startsWith('--text=')).slice(7));
-    json({ok:true,sendReceipt:{openTaskId:'task1'}});
-  }
+  } else fail();
 } else fail();
 `;
 
@@ -107,14 +106,19 @@ async function fixture(id: CliConnectorId) {
   const artifactKey = (connector: string, account: string, artifact: Pick<CliSaveParams, 'artifactId' | 'format'>) =>
     JSON.stringify([connector, account, artifact.artifactId, artifact.format]);
   const mapping = new Map<string, StoredCliArtifact>();
+  const imPush = new ImPushOutbox({ file: path.join(root, 'host', 'im-push-outbox.json') });
+  await imPush.open();
+  cleanups.push(() => imPush.close());
   const cliConnectors = createCliConnectors(root, {
     cliArtifactSave: (connector, account, artifact) => mapping.get(artifactKey(connector, account, artifact)),
     putCliArtifactSave: (connector, account, artifact, remote) => { mapping.set(artifactKey(connector, account, artifact), remote); },
-  }, event => events.push(event));
-  const domain = await createCliConnectorDomain({ cliConnectors });
+  }, event => events.push(event), undefined, undefined, async disconnected => {
+    if (disconnected === 'feishu') await imPush.revokeChannelRoutes('feishu');
+  });
+  const domain = await createCliConnectorDomain({ cliConnectors, imPush });
   cleanups.push(() => domain.close!());
   return {
-    root, events, domain, cliConnectors,
+    root, events, domain, cliConnectors, imPush,
     mark: (name: string) => writeFile(path.join(prefix, name), ''),
     read: (name: string) => readFile(path.join(prefix, name), 'utf8'),
     calls: async () => (await readFile(path.join(prefix, 'calls'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[]),
@@ -201,8 +205,21 @@ describe.skipIf(process.platform === 'win32')('official CLI connectors', () => {
     expect(await readdir(path.join(f.root, 'host', 'connector-staging'))).toEqual([]);
 
     const text = '@literal ![local](./file.png)';
-    expect(await h[`${id}.sendToSelf`]({ text })).toBeNull();
-    expect(await f.read('message-body')).toBe(text);
+    if (id === 'feishu') {
+      // Push is off by default (R1) until owner enables the Feishu push route.
+      expect(await h['feishu.sendToSelf']({ deliveryId: 'notif-1', text })).toEqual({
+        deliveryId: 'notif-1', state: 'rejected', attempts: 0, code: 'no_push_route',
+      });
+      await f.imPush.enablePushRoute('feishu');
+      expect(await h['feishu.sendToSelf']({ deliveryId: 'notif-2', text })).toEqual({
+        deliveryId: 'notif-2', state: 'accepted', attempts: 1, platformMessageId: 'om_1',
+      });
+      expect(await f.read('message-body')).toBe(text);
+      expect(await f.read('idempotency-key')).toBe(feishuIdempotencyKey('notif-2'));
+    } else {
+      // DingTalk `dws` self-message push path is completely removed (#3223); enterprise robot push lives under `dingtalkRobot.*`.
+      expect('dingtalk.sendToSelf' in h).toBe(false);
+    }
     const calls = await f.calls();
     expect(calls.filter(args => args[1] === '+create')).toHaveLength(1);
     expect(calls.find(args => args[1] === '+update')).toContain('doc1');
@@ -262,7 +279,6 @@ describe.skipIf(process.platform === 'win32')('official CLI connectors', () => {
           return { id: 'doc-1', url: 'https://example.com/doc-1' };
         },
         upload: async () => ({ id: 'file-1', url: 'https://example.com/file-1' }),
-        send: async () => {},
       },
       { get: () => undefined, put },
       path.join(root, 'host', 'connector-staging'),

@@ -438,14 +438,20 @@ const away = (prefs: NotifyPrefs) => prefs.enabled && !inQuietHours(prefs, new D
 const phoneLine = (notice: { readonly title: string; readonly body: string }) => t("notify.phoneLine", { title: notice.title, body: notice.body });
 
 /**
- * Sends lines to the owner's own chat in 飞书, 钉钉 or WeChat (#3062) when phone push is on and its service can send. The
- * caller has checked `away`. A failed send is only logged: the system notification and the inbox still carry it.
+ * Sends final notification lines to the owner's phone channel (#3062, #3223 Stage A) when phone push is on and its
+ * service can send. Feishu and DingTalk enterprise robot carry stable logical `deliveryId`s through the Host outbox
+ * (`accepted` / `rejected` / `unknown`, never blindly retried on timeout).
  */
-function pushToPhone(prefs: NotifyPrefs, lines: readonly string[]): void {
+function pushToPhone(prefs: NotifyPrefs, items: readonly { readonly deliveryId: string; readonly text: string }[]): void {
   const { on, channel } = prefs.phone;
   if (!on || channel === null || !phoneChannelConnected(channel)) return;
-  for (const text of lines) {
-    void bridge.call(`${channel}.sendToSelf`, { text }).catch((error: unknown) => console.error(`Phone push to ${channel} failed:`, error));
+  for (const { deliveryId, text } of items) {
+    const call = channel === "wechat"
+      ? bridge.call("wechat.sendToSelf", { text })
+      : channel === "dingtalk"
+        ? bridge.call("dingtalkRobot.sendToSelf", { deliveryId, text })
+        : bridge.call("feishu.sendToSelf", { deliveryId, text });
+    void call.catch((error: unknown) => console.error(`Phone push to ${channel} failed:`, error));
   }
 }
 
@@ -467,11 +473,13 @@ function sendDigest(): void {
   scheduleDigest();
   const count = digestKeys.size;
   const prefs = notifyPrefs();
-  if (count === 0 || !prefs.enabled || inQuietHours(prefs, new Date())) return;
+  const now = new Date();
+  if (count === 0 || !prefs.enabled || inQuietHours(prefs, now)) return;
   digestKeys.clear();
   if (focusedWindow() !== null) return;
   const digest = { key: DIGEST_ID, title: brand.productName, body: tCount("notify.digest", count) };
-  pushToPhone(prefs, [phoneLine(digest)]);
+  const digestDeliveryId = `${DIGEST_ID}:${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}-${now.getHours()}`;
+  pushToPhone(prefs, [{ deliveryId: digestDeliveryId, text: phoneLine(digest) }]);
   permission ??= Notifications.requestPermission().then((state) => state === "granted", () => false);
   void permission.then((granted) => {
     if (granted) void Notifications.show(noticeOptions(digest, prefs)).catch(() => undefined);
@@ -502,7 +510,7 @@ export function syncAskNotifications(notices: readonly AskNotice[] | null): void
   const urgent = fresh.filter((notice) => notice.urgent);
   const prefs = notifyPrefs();
   if (urgent.length === 0 || !away(prefs)) return;
-  pushToPhone(prefs, urgent.map(phoneLine));
+  pushToPhone(prefs, urgent.map((notice) => ({ deliveryId: `ask:${notice.key}`, text: phoneLine(notice) })));
   // Keeps asking (the Dock icon bounces, the taskbar button flashes) until the owner brings the app forward.
   if (prefs.insist) requestMainWindowAttention();
   permission ??= Notifications.requestPermission().then((state) => state === "granted", () => false);
@@ -530,7 +538,10 @@ export function syncDoneNotices(marks: readonly ThreadMark[] | null): void {
   const done = marks.filter((mark) => mark.finished && seen.get(mark.id) === false);
   const prefs = notifyPrefs();
   if (done.length === 0 || !prefs.phone.done || !away(prefs)) return;
-  pushToPhone(prefs, done.map((mark) => phoneLine({ title: mark.title, body: t("notify.body.done") })));
+  pushToPhone(prefs, done.map((mark) => ({
+    deliveryId: `done:${mark.id}`,
+    text: phoneLine({ title: mark.title, body: t("notify.body.done") }),
+  })));
 }
 
 /** Synchronizes the desktop system tray, application menu and app-icon badge from reactive store state. */

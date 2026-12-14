@@ -1,0 +1,391 @@
+import { readFileSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ChannelPort } from '@byok-sdk/bot-collaboration/host-kit';
+import { InMemorySecretStore } from '@byok-sdk/keys';
+import type { DingtalkRobotAuth } from '../../bridge/domains/dingtalk-robot.ts';
+import { BridgeError } from '../../bridge/protocol.ts';
+import { imRobotPushCapabilities } from './capability.ts';
+import { assertValidDingtalkRegistrationSource, DINGTALK_TOPIC_ROBOT_MESSAGE, type StreamWebSocketLike } from './dingtalk-client.ts';
+import { DINGTALK_ROBOT_SECRET_NAME, DingtalkRobotService } from './dingtalk-service.ts';
+import { createDingtalkRobotDomain, createImPushDomain } from './domain.ts';
+import { ImPushOutbox } from './outbox.ts';
+
+class FakeStreamWebSocket implements StreamWebSocketLike {
+  readonly sent: unknown[] = [];
+  closed = false;
+  readonly #listeners = new Map<string, Set<(event: unknown) => void>>();
+
+  constructor(readonly url: string) {}
+
+  addEventListener(type: 'open' | 'close' | 'error' | 'message', listener: (event: unknown) => void): void {
+    const set = this.#listeners.get(type) ?? new Set();
+    set.add(listener);
+    this.#listeners.set(type, set);
+  }
+
+  removeEventListener(type: 'open' | 'close' | 'error' | 'message', listener: (event: unknown) => void): void {
+    this.#listeners.get(type)?.delete(listener);
+  }
+
+  emit(type: 'open' | 'close' | 'error' | 'message', event: unknown = {}): void {
+    for (const listener of [...(this.#listeners.get(type) ?? [])]) listener(event);
+  }
+
+  send(data: string): void {
+    this.sent.push(JSON.parse(data));
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.emit('close', {});
+  }
+}
+
+const cleanups: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  while (cleanups.length > 0) await cleanups.pop()!();
+});
+
+async function makeTempDir(): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'byok-im-adapter-'));
+  cleanups.push(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+describe('ADR-0088 D6 Stage A IM robot push capability declarations', () => {
+  it('exposes pure-data declarations for Personal Host notification channels without toolset exposure', () => {
+    const all = imRobotPushCapabilities({ dingtalkConfigured: true });
+    expect(all.map(cap => cap.channel)).toEqual(['feishu', 'dingtalk_robot']);
+    for (const cap of all) {
+      expect(cap.kind).toBe('notification_channel');
+      expect(cap.stage).toBe('stage_a_push');
+      expect(cap.hostScope).toBe('personal_host_only');
+      expect(cap.deliveryMode).toBe('final_only');
+      expect(cap.botToolsetExposure).toBe('forbidden');
+      expect(cap.inboundCommandsEnabled).toBe(false);
+    }
+    expect(all[0]).toMatchObject({ credentialCustody: 'vendor_cli', idempotency: 'delivery_id_uuid' });
+    expect(all[1]).toMatchObject({ credentialCustody: 'os_credential_store', idempotency: 'none', requiresBrandRegistrationSource: true });
+    expect(imRobotPushCapabilities({ dingtalkConfigured: false }).map(cap => cap.channel)).toEqual(['feishu']);
+  });
+});
+
+describe('DingTalk enterprise robot Stage A service (#3223)', () => {
+  it('hides and disables the channel when brand registration source is absent, and refuses borrowed sources fail-closed', async () => {
+    const dir = await makeTempDir();
+    const secrets = new InMemorySecretStore<string>();
+    const unconfigured = new DingtalkRobotService({
+      stateFile: path.join(dir, 'dingtalk-robot.json'),
+      secrets,
+      onAuth: () => {},
+      changed: () => {},
+    });
+    await unconfigured.open();
+    cleanups.push(() => unconfigured.close());
+    expect(unconfigured.view()).toEqual({ state: 'unavailable' });
+    expect(() => unconfigured.connect()).toThrow(BridgeError);
+
+    for (const forbidden of ['', '   ', 'openClaw', 'OPENCLAW', 'DING_DWS_CLAW', 'ding_dws_claw']) {
+      expect(() => assertValidDingtalkRegistrationSource(forbidden)).toThrow();
+      expect(() => new DingtalkRobotService({
+        registrationSource: forbidden,
+        stateFile: path.join(dir, 'bad.json'),
+        secrets,
+        onAuth: () => {},
+        changed: () => {},
+      })).toThrow();
+    }
+  });
+
+  it('registers via brand source, keeps secrets in OS keychain only, enforces R7 unverified -> probed -> waiting_hello -> connected (persist-before-ACK), and revokes on disconnect', async () => {
+    const dir = await makeTempDir();
+    const stateFile = path.join(dir, 'dingtalk-robot.json');
+    const outboxFile = path.join(dir, 'im-push-outbox.json');
+    const secrets = new InMemorySecretStore<string>();
+    const outbox = new ImPushOutbox({ file: outboxFile, sleep: async () => {} });
+    await outbox.open();
+    cleanups.push(() => outbox.close());
+
+    const authEvents: DingtalkRobotAuth[] = [];
+    const sockets: FakeStreamWebSocket[] = [];
+    let pollCount = 0;
+    let probeFails = true;
+    const sentMessages: Array<{ robotCode: string; userIds: string[]; msgParam: string }> = [];
+
+    const fakeFetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {};
+      if (url.pathname === '/app/registration/init') {
+        expect(body.source).toBe('BRAND_CUSTOM_SOURCE');
+        return new Response(JSON.stringify({ errcode: 0, nonce: 'nonce-1', expires_in: 300 }), { status: 200 });
+      }
+      if (url.pathname === '/app/registration/begin') {
+        expect(body.nonce).toBe('nonce-1');
+        return new Response(JSON.stringify({
+          errcode: 0,
+          device_code: 'dev-code-1',
+          user_code: 'DT-9876',
+          verification_uri_complete: 'https://login.dingtalk.com/app-reg?code=DT-9876',
+          expires_in: 300,
+          interval: 1,
+        }), { status: 200 });
+      }
+      if (url.pathname === '/app/registration/poll') {
+        pollCount += 1;
+        if (pollCount === 1) return new Response(JSON.stringify({ errcode: 0, status: 'WAITING' }), { status: 200 });
+        return new Response(JSON.stringify({
+          errcode: 0,
+          status: 'SUCCESS',
+          client_id: 'ding-client-secret-id',
+          client_secret: 'super-secret-value',
+        }), { status: 200 });
+      }
+      if (url.pathname === '/v1.0/oauth2/accessToken') {
+        if (probeFails) return new Response(JSON.stringify({ code: 'temporary_unavailable' }), { status: 503 });
+        return new Response(JSON.stringify({ accessToken: 'dt-access-tok', expireIn: 7_200 }), { status: 200 });
+      }
+      if (url.pathname === '/v1.0/gateway/connections/open') {
+        return new Response(JSON.stringify({ endpoint: 'wss://wss-open.dingtalk.com/connect', ticket: 'tkt-1' }), { status: 200 });
+      }
+      if (url.pathname === '/v1.0/robot/oToMessages/batchSend') {
+        sentMessages.push(body as { robotCode: string; userIds: string[]; msgParam: string });
+        return new Response(JSON.stringify({ processQueryKey: `pqk-${sentMessages.length}` }), { status: 200 });
+      }
+      throw new Error(`Unexpected URL ${url.toString()}`);
+    };
+
+    let persistObservedBeforeAck = false;
+    const robot = new DingtalkRobotService({
+      registrationSource: 'BRAND_CUSTOM_SOURCE',
+      stateFile,
+      secrets,
+      outbox,
+      fetch: fakeFetch,
+      createWebSocket: url => {
+        const ws = new FakeStreamWebSocket(url);
+        const origSend = ws.send.bind(ws);
+        ws.send = data => {
+          const parsed = JSON.parse(data) as { headers?: { messageId?: string } };
+          if (parsed.headers?.messageId === 'hdr-owner-1') {
+            // Confirm ownerStaffId was already written to disk before ACK leaves the process (#3223).
+            const persisted = JSON.parse(readFileSync(stateFile, 'utf8')) as { ownerStaffId?: string; seenMsgIds?: string[] };
+            persistObservedBeforeAck = persisted.ownerStaffId === 'staff-owner-42' && persisted.seenMsgIds?.includes('msg-owner-1') === true;
+          }
+          origSend(data);
+        };
+        sockets.push(ws);
+        queueMicrotask(() => ws.emit('open'));
+        return ws;
+      },
+      onAuth: auth => authEvents.push(auth),
+      changed: () => {},
+      sleep: async () => {},
+      backoffInitialMs: 5,
+      backoffMaxMs: 20,
+    });
+    await robot.open();
+    cleanups.push(() => robot.close());
+
+    const domain = createDingtalkRobotDomain(robot);
+    expect(domain.handlers['dingtalkRobot.view'](undefined)).toEqual({ state: 'none' });
+
+    // 1. Connect runs device registration; initial probe fails -> remains `unverified` (R7).
+    expect(domain.handlers['dingtalkRobot.connect'](undefined)).toMatchObject({ state: 'signing_in' });
+    await expect.poll(() => domain.handlers['dingtalkRobot.view'](undefined)).toEqual({ state: 'unverified' });
+    expect(authEvents.some(e => e.state === 'challenge' && e.verificationUrl === 'https://login.dingtalk.com/app-reg?code=DT-9876')).toBe(true);
+    expect(authEvents.at(-1)).toEqual({ state: 'failed', code: 'probe_failed' });
+
+    // Secrets MUST exist only in OS credential store, NEVER on disk or in bridge views.
+    expect(await secrets.get(DINGTALK_ROBOT_SECRET_NAME)).toBe(JSON.stringify({
+      clientId: 'ding-client-secret-id',
+      clientSecret: 'super-secret-value',
+    }));
+    const rawDisk = await readFile(stateFile, 'utf8');
+    expect(rawDisk).not.toContain('ding-client-secret-id');
+    expect(rawDisk).not.toContain('super-secret-value');
+    expect(rawDisk).not.toContain('dt-access-tok');
+
+    // Sending while `unverified` fails closed.
+    await expect(domain.handlers['dingtalkRobot.sendToSelf']({ deliveryId: 'd0', text: 'hi' }))
+      .rejects.toMatchObject({ code: 'dingtalk_robot_not_connected' });
+
+    // 2. Real probe succeeds -> moves to `waiting_hello` and starts Stage A hello stream.
+    probeFails = false;
+    expect(await domain.handlers['dingtalkRobot.probe'](undefined)).toEqual({ state: 'waiting_hello' });
+    await expect.poll(() => sockets.length).toBe(1);
+    const ws = sockets[0]!;
+
+    // SYSTEM ping frame gets echoed cleanly.
+    ws.emit('message', { data: JSON.stringify({ type: 'SYSTEM', headers: { topic: 'ping', messageId: 'p1' }, data: '{}' }) });
+    await expect.poll(() => ws.sent.length).toBe(1);
+
+    // Group message (`conversationType: '2'`) is audited as `group_unsupported` and does NOT bind.
+    ws.emit('message', {
+      data: JSON.stringify({
+        type: 'CALLBACK',
+        headers: { topic: DINGTALK_TOPIC_ROBOT_MESSAGE, messageId: 'hdr-grp-1' },
+        data: JSON.stringify({ msgId: 'msg-grp-1', conversationType: '2', senderStaffId: 'staff-someone' }),
+      }),
+    });
+    await expect.poll(() => ws.sent.length).toBe(2);
+    expect(robot.view()).toEqual({ state: 'waiting_hello' });
+
+    // Bot message is audited as `bot_audit` and does NOT bind.
+    ws.emit('message', {
+      data: JSON.stringify({
+        type: 'CALLBACK',
+        headers: { topic: DINGTALK_TOPIC_ROBOT_MESSAGE, messageId: 'hdr-bot-1' },
+        data: JSON.stringify({ msgId: 'msg-bot-1', conversationType: '1', senderId: 'bot-1', chatbotUserId: 'bot-1', isBot: true }),
+      }),
+    });
+    await expect.poll(() => ws.sent.length).toBe(3);
+    expect(robot.view()).toEqual({ state: 'waiting_hello' });
+
+    // Redelivery of the same `data.msgId` with a NEW `headers.messageId` is deduplicated (no duplicate audit).
+    ws.emit('message', {
+      data: JSON.stringify({
+        type: 'CALLBACK',
+        headers: { topic: DINGTALK_TOPIC_ROBOT_MESSAGE, messageId: 'hdr-grp-redelivered' },
+        data: JSON.stringify({ msgId: 'msg-grp-1', conversationType: '2', senderStaffId: 'staff-someone' }),
+      }),
+    });
+    await expect.poll(() => ws.sent.length).toBe(4);
+    expect(robot.auditEntries().map(a => a.code)).toEqual(['group_unsupported', 'bot_audit']);
+
+    // Verified 1:1 human message binds Owner `senderStaffId`, persists BEFORE ACK, transitions to `connected`, and closes hello stream.
+    ws.emit('message', {
+      data: JSON.stringify({
+        type: 'CALLBACK',
+        headers: { topic: DINGTALK_TOPIC_ROBOT_MESSAGE, messageId: 'hdr-owner-1' },
+        data: JSON.stringify({
+          msgId: 'msg-owner-1',
+          conversationType: '1',
+          senderStaffId: 'staff-owner-42',
+          chatbotUserId: 'bot-1',
+        }),
+      }),
+    });
+    await expect.poll(() => robot.view()).toEqual({ state: 'connected' });
+    await expect.poll(() => ws.closed).toBe(true);
+    expect(persistObservedBeforeAck).toBe(true);
+    expect(JSON.parse(await readFile(stateFile, 'utf8'))).toMatchObject({ ownerStaffId: 'staff-owner-42', verified: true });
+
+    // 3. Push route is OFF by default until Owner explicitly enables it (R1).
+    expect(await domain.handlers['dingtalkRobot.sendToSelf']({ deliveryId: 'del-no-route', text: 'Wait' }))
+      .toEqual({ deliveryId: 'del-no-route', state: 'rejected', attempts: 0, code: 'no_push_route' });
+    expect(sentMessages).toHaveLength(0);
+
+    // Enable push route -> delivers via `oToMessages/batchSend` to `staff-owner-42`.
+    await outbox.enablePushRoute('dingtalk_robot');
+    expect(await domain.handlers['dingtalkRobot.sendToSelf']({ deliveryId: 'del-1', text: 'Bot · Task: Done' })).toEqual({
+      deliveryId: 'del-1',
+      state: 'accepted',
+      attempts: 1,
+      platformMessageId: 'pqk-1',
+    });
+    expect(sentMessages).toEqual([{
+      robotCode: 'ding-client-secret-id',
+      userIds: ['staff-owner-42'],
+      msgKey: 'sampleText',
+      msgParam: JSON.stringify({ content: 'Bot · Task: Done' }),
+    }]);
+
+    // 4. Disconnect clears OS keychain, resets state, and revokes DingTalk push route.
+    expect(await domain.handlers['dingtalkRobot.disconnect'](undefined)).toEqual({ state: 'none' });
+    expect(await secrets.get(DINGTALK_ROBOT_SECRET_NAME)).toBeUndefined();
+    expect(outbox.view().activeRoute).toBeNull();
+  });
+});
+
+describe('ImPushOutbox durable R1/R3/R4 delivery semantics', () => {
+  it('recovers crash-interrupted sending rows to unknown on startup, never auto-retries unknown, and supports manual owner resend', async () => {
+    const dir = await makeTempDir();
+    const file = path.join(dir, 'im-push-outbox.json');
+    let now = 10_000;
+    const outbox1 = new ImPushOutbox({ file, now: () => now, sendTimeoutMs: 50, sleep: async () => {} });
+    await outbox1.open();
+    await outbox1.enablePushRoute('feishu');
+
+    // Simulate a crash mid-send: persist `sending`, then never resolve before reopening from disk.
+    let startedResolve!: () => void;
+    const started = new Promise<void>(resolve => { startedResolve = resolve; });
+    let sendCalls = 0;
+    const hangingPort: ChannelPort = {
+      send: async () => {
+        sendCalls += 1;
+        startedResolve();
+        return new Promise<never>(() => {});
+      },
+    };
+    const pendingPromise = outbox1.deliver({
+      channel: 'feishu',
+      deliveryId: 'crash-1',
+      text: 'Important ask',
+      resolveTarget: async () => 'ou_owner',
+      port: hangingPort,
+    });
+    await started;
+    // Disk already persisted `sending` before I/O!
+    const midFlight = JSON.parse(await readFile(file, 'utf8')) as { deliveries: Record<string, { state: string; attempts: number }> };
+    expect(midFlight.deliveries['crash-1']).toMatchObject({ state: 'sending', attempts: 1 });
+
+    // Reopen a fresh Host outbox from disk -> `sending` becomes `unknown` (`interrupted`).
+    const outbox2 = new ImPushOutbox({ file, now: () => ++now, sendTimeoutMs: 50, sleep: async () => {} });
+    await outbox2.open();
+    cleanups.push(() => outbox2.close());
+    expect(outbox2.view().unknownDeliveries).toEqual([expect.objectContaining({
+      deliveryId: 'crash-1',
+      state: 'unknown',
+      code: 'interrupted',
+      attempts: 1,
+    })]);
+
+    // Calling deliver with the same deliveryId NEVER auto-retries `unknown`.
+    let retryCalls = 0;
+    const okPort: ChannelPort = {
+      send: async () => {
+        retryCalls += 1;
+        return { result: 'accepted', platformMessageId: 'om_resent' };
+      },
+    };
+    expect(await outbox2.deliver({
+      channel: 'feishu',
+      deliveryId: 'crash-1',
+      text: 'Important ask',
+      resolveTarget: async () => 'ou_owner',
+      port: okPort,
+    })).toMatchObject({ deliveryId: 'crash-1', state: 'unknown', code: 'interrupted', attempts: 1 });
+    expect(retryCalls).toBe(0);
+
+    // Owner manual resend via `imPush.resend` creates a NEW delivery id with `resendOf`, excluding old row from unknownDeliveries.
+    const domain = createImPushDomain(outbox2, () => ({ resolveTarget: async () => 'ou_owner', port: okPort }));
+    const resent = await domain.handlers['imPush.resend']({ deliveryId: 'crash-1' });
+    expect(resent).toMatchObject({ state: 'accepted', attempts: 1, platformMessageId: 'om_resent' });
+    expect(resent.deliveryId).not.toBe('crash-1');
+    expect(outbox2.view().unknownDeliveries).toEqual([]);
+    // Predecessor cannot be resent twice (R3).
+    expect(await domain.handlers['imPush.resend']({ deliveryId: 'crash-1' })).toMatchObject({
+      state: 'rejected',
+      code: 'delivery_already_resent',
+    });
+
+    // R4: Non-final draft / activity frames are rejected with zero platform I/O.
+    expect(await outbox2.deliver({
+      channel: 'feishu',
+      deliveryId: 'draft-frame-1',
+      text: 'streaming partial',
+      contentKind: 'draft',
+      resolveTarget: async () => 'ou_owner',
+      port: okPort,
+    })).toEqual({ deliveryId: 'draft-frame-1', state: 'rejected', attempts: 0, code: 'non_final_content' });
+    expect(retryCalls).toBe(1);
+
+    await outbox1.close();
+    await pendingPromise.catch(() => {});
+    expect(sendCalls).toBe(1);
+  });
+});

@@ -1,10 +1,11 @@
 import { Text, View } from "nsh";
-import { asksWithDock } from "../../desktop.ts";
+import { bridge } from "../../bridge.ts";
 import { formattingLocale, t } from "../../i18n.ts";
 import { DEFAULT_QUIET, notifyPrefs, PHONE_CHANNELS, saveNotifyPrefs, type PhoneChannel, type PhonePush } from "../../notifyPrefs.ts";
-import { openSettings, phoneChannelConnected } from "../../store.ts";
+import { dingtalkRobotAvailable, openSettings, phoneChannelConnected, reloadImPushView } from "../../store.ts";
 import { Button, RadioGroup, RadioGroupItem, Select, Switch } from "../../ui/index.ts";
 import { ConnectorMark } from "./ConnectorMark.tsx";
+import { DingtalkRobotAction, DingtalkRobotBadges, DingtalkRobotSignIn } from "./DingtalkRobotPush.tsx";
 import { Row } from "./SettingsLayout.tsx";
 import { WechatAction, WechatBadges, WechatSignIn } from "./WechatPush.tsx";
 
@@ -26,12 +27,26 @@ export function NotificationSetting() {
   const prefs = () => notifyPrefs();
   const quiet = () => prefs().quiet;
   const phone = () => prefs().phone;
-  const savePhone = (next: Partial<PhonePush>) => saveNotifyPrefs({ ...prefs(), phone: { ...phone(), ...next } });
-  const connected = () => PHONE_CHANNELS.filter((id) => phoneChannelConnected(id));
+  const syncImPushRoute = (next: PhonePush) => {
+    const channel = next.on ? next.channel : null;
+    if (channel === "feishu" || channel === "dingtalk") {
+      const target = channel === "dingtalk" ? "dingtalk_robot" : "feishu";
+      void bridge.call("imPush.enable", { channel: target }).then(() => reloadImPushView(), () => undefined);
+    } else {
+      void bridge.call("imPush.revoke", undefined).then(() => reloadImPushView(), () => undefined);
+    }
+  };
+  const savePhone = (next: Partial<PhonePush>) => {
+    const merged: PhonePush = { ...phone(), ...next };
+    saveNotifyPrefs({ ...prefs(), phone: merged });
+    if ("on" in next || "channel" in next) syncImPushRoute(merged);
+  };
+  const visibleChannels = () => PHONE_CHANNELS.filter((id) => id !== "dingtalk" || dingtalkRobotAvailable());
+  const connected = () => visibleChannels().filter((id) => phoneChannelConnected(id));
   /** The service that phone push uses: the one picked while connected, else the first connected one. */
   const channel = () => {
     const picked = phone().channel;
-    return picked !== null && phoneChannelConnected(picked) ? picked : connected()[0] ?? null;
+    return picked !== null && visibleChannels().includes(picked) && phoneChannelConnected(picked) ? picked : connected()[0] ?? null;
   };
   return (
     <View>
@@ -110,7 +125,7 @@ export function NotificationSetting() {
           onValueChange={(id) => savePhone({ on: true, channel: id as PhoneChannel })}
           class="pb-2 pl-2"
         >
-          <Each of={[...PHONE_CHANNELS]} key={(id) => id}>
+          <Each of={visibleChannels()} key={(id) => id}>
             {(id) => (
               <View>
                 <View class="flex-row items-center gap-2">
@@ -123,27 +138,30 @@ export function NotificationSetting() {
                       leading={<ConnectorMark connector={id()} size="sm" />}
                     />
                   </View>
-                  <If
-                    when={id() === "wechat"}
-                    else={
-                      <If when={!phoneChannelConnected(id())}>
-                        <Button
-                          testID={`settings-notify-phone-${id()}-connect`}
-                          variant="outline"
-                          size="sm"
-                          onPress={() => openSettings("connectors")}
-                        >
-                          {t("notify.phoneConnect")}
-                        </Button>
-                      </If>
-                    }
-                  >
+                  <If when={id() === "wechat"}>
                     <WechatBadges />
                     <WechatAction />
+                  </If>
+                  <If when={id() === "dingtalk"}>
+                    <DingtalkRobotBadges />
+                    <DingtalkRobotAction />
+                  </If>
+                  <If when={id() === "feishu" && !phoneChannelConnected("feishu")}>
+                    <Button
+                      testID="settings-notify-phone-feishu-connect"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => openSettings("connectors")}
+                    >
+                      {t("notify.phoneConnect")}
+                    </Button>
                   </If>
                 </View>
                 <If when={id() === "wechat"}>
                   <WechatSignIn />
+                </If>
+                <If when={id() === "dingtalk"}>
+                  <DingtalkRobotSignIn />
                 </If>
               </View>
             )}

@@ -1,4 +1,5 @@
 import type { BridgeDomain } from '../domain.ts';
+import type { ImPushDeliveryResult } from './im-push.ts';
 
 export const CLI_CONNECTORS = ['feishu', 'dingtalk'] as const;
 export type CliConnectorId = (typeof CLI_CONNECTORS)[number];
@@ -42,25 +43,36 @@ export interface CliSavedArtifact {
   readonly rev: number;
 }
 
-interface CliConnectorCalls {
+interface CliConnectorBaseCalls {
   view: { params: undefined; result: CliConnectorView };
   connect: { params: { mode?: CliLoginMode } | undefined; result: CliConnectorView };
   cancel: { params: undefined; result: CliConnectorView };
   disconnect: { params: undefined; result: CliConnectorView };
   save: { params: CliSaveParams; result: CliSavedArtifact };
   saved: { params: Pick<CliSaveParams, 'artifactId' | 'format'>; result: CliSavedArtifact | null };
-  sendToSelf: { params: { text: string }; result: null };
 }
 
-export type CliConnectorMethods<Id extends CliConnectorId = CliConnectorId> = {
-  [Verb in keyof CliConnectorCalls as `${Id}.${Verb}`]: CliConnectorCalls[Verb];
+type PrefixedCliCalls<Id extends CliConnectorId> = {
+  [Verb in keyof CliConnectorBaseCalls as `${Id}.${Verb}`]: CliConnectorBaseCalls[Verb];
 };
 
-const domain = <Id extends CliConnectorId>(id: Id) => ({
-  renderer: [`${id}.view`, `${id}.connect`, `${id}.cancel`, `${id}.disconnect`, `${id}.save`, `${id}.saved`, `${id}.sendToSelf`],
+export type FeishuConnectorMethods = PrefixedCliCalls<'feishu'> & {
+  'feishu.sendToSelf': { params: { readonly deliveryId: string; readonly text: string }; result: ImPushDeliveryResult };
+};
+
+/** DingTalk CLI handles Docs/Drive only; phone push uses the enterprise robot (`dingtalkRobot.*`, #3223). */
+export type DingtalkConnectorMethods = PrefixedCliCalls<'dingtalk'>;
+
+export type CliConnectorMethods = FeishuConnectorMethods & DingtalkConnectorMethods;
+
+export const FEISHU_DOMAIN = {
+  renderer: ['feishu.view', 'feishu.connect', 'feishu.cancel', 'feishu.disconnect', 'feishu.save', 'feishu.saved', 'feishu.sendToSelf'],
   main: [],
   shellToHost: [],
-} as const);
+} as const satisfies BridgeDomain<FeishuConnectorMethods>;
 
-export const FEISHU_DOMAIN = domain('feishu') satisfies BridgeDomain<CliConnectorMethods<'feishu'>>;
-export const DINGTALK_DOMAIN = domain('dingtalk') satisfies BridgeDomain<CliConnectorMethods<'dingtalk'>>;
+export const DINGTALK_DOMAIN = {
+  renderer: ['dingtalk.view', 'dingtalk.connect', 'dingtalk.cancel', 'dingtalk.disconnect', 'dingtalk.save', 'dingtalk.saved'],
+  main: [],
+  shellToHost: [],
+} as const satisfies BridgeDomain<DingtalkConnectorMethods>;

@@ -4,6 +4,8 @@ import { CLI_ARTIFACT_FORMATS, type CliConnectorId, type CliConnectorMethods, ty
 import { BridgeError, type HostBridgeEvent } from '../../bridge/protocol.ts';
 import type { HostDomain, HostContext } from '../domains.ts';
 import type { HostStore } from '../store/store.ts';
+import { createFeishuPushPort } from '../im-adapter/feishu-port.ts';
+import type { ImPushDeliveryChannel, ImPushOutbox } from '../im-adapter/outbox.ts';
 import { managedCli } from './cli.ts';
 import { CliConnectorService, type StoredCliArtifact } from './service.ts';
 import { dingtalkCli, feishuCli } from './vendors.ts';
@@ -18,7 +20,10 @@ const save = artifact.extend({
   content: z.string().min(1).max(32 * 1024 * 1024),
   rev: z.number().int().min(1),
 });
-const message = z.strictObject({ text: z.string().min(1).max(4096).refine(text => text.trim() !== '' && !text.includes('\0')) });
+const message = z.strictObject({
+  deliveryId: z.string().trim().min(1).max(256),
+  text: z.string().min(1).max(4096).refine(text => text.trim() !== '' && !text.includes('\0')),
+});
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
@@ -43,7 +48,7 @@ export async function connectorCall<T>(operation: () => Promise<T>): Promise<T> 
 
 export function createCliConnectors(
   root: string, store: Pick<HostStore, 'cliArtifactSave' | 'putCliArtifactSave'>, onEvent: ((event: HostBridgeEvent) => void) | undefined,
-  shutdown?: AbortSignal, onConnected?: (id: CliConnectorId) => void,
+  shutdown?: AbortSignal, onConnected?: (id: CliConnectorId) => void, onDisconnected?: (id: CliConnectorId) => void | Promise<void>,
 ) {
   const connector = (id: CliConnectorId, vendor: typeof feishuCli) => new CliConnectorService(
     managedCli(root, id), vendor, {
@@ -54,13 +59,23 @@ export function createCliConnectors(
     auth => onEvent?.({ event: `${id}.auth`, auth }),
     shutdown,
     () => onConnected?.(id),
+    () => onDisconnected?.(id),
   );
   return { feishu: connector('feishu', feishuCli), dingtalk: connector('dingtalk', dingtalkCli) };
 }
 
 export type CliConnectors = ReturnType<typeof createCliConnectors>;
 
-export async function createCliConnectorDomain(context: Pick<HostContext, 'cliConnectors'>): Promise<HostDomain<CliConnectorMethods>> {
+export function createFeishuPushChannel(feishu: CliConnectorService): ImPushDeliveryChannel {
+  return {
+    resolveTarget: signal => feishu.connectedRecipient(signal),
+    port: createFeishuPushPort((input, signal) => feishu.sendBotMessage(input, signal)),
+  };
+}
+
+export async function createCliConnectorDomain(
+  context: Pick<HostContext, 'cliConnectors'> & { readonly imPush?: ImPushOutbox },
+): Promise<HostDomain<CliConnectorMethods>> {
   const handlers = (service: CliConnectorService, browser: boolean) => ({
     view(params: unknown) { noParams(params); return connectorCall(() => service.view()); },
     connect(params: unknown) {
@@ -81,19 +96,31 @@ export async function createCliConnectorDomain(context: Pick<HostContext, 'cliCo
         return remote ? artifactView(remote) : null;
       });
     },
-    sendToSelf(params: unknown) {
-      const { text } = parse(message, params);
-      return connectorCall(() => service.sendToSelf(text));
-    },
   });
   const feishu = handlers(context.cliConnectors.feishu, false);
   const dingtalk = handlers(context.cliConnectors.dingtalk, true);
+  const feishuPush = createFeishuPushChannel(context.cliConnectors.feishu);
   return {
     handlers: {
       'feishu.view': feishu.view, 'feishu.connect': feishu.connect, 'feishu.cancel': feishu.cancel,
-      'feishu.disconnect': feishu.disconnect, 'feishu.save': feishu.save, 'feishu.saved': feishu.saved, 'feishu.sendToSelf': feishu.sendToSelf,
+      'feishu.disconnect': feishu.disconnect, 'feishu.save': feishu.save, 'feishu.saved': feishu.saved,
+      'feishu.sendToSelf': params => {
+        const { deliveryId, text } = parse(message, params);
+        const outbox = context.imPush;
+        if (outbox === undefined) {
+          throw new BridgeError('method_failed', 'IM push outbox is not attached.');
+        }
+        return connectorCall(() => outbox.deliver({
+          channel: 'feishu',
+          deliveryId,
+          text,
+          contentKind: 'final',
+          resolveTarget: feishuPush.resolveTarget,
+          port: feishuPush.port,
+        }));
+      },
       'dingtalk.view': dingtalk.view, 'dingtalk.connect': dingtalk.connect, 'dingtalk.cancel': dingtalk.cancel,
-      'dingtalk.disconnect': dingtalk.disconnect, 'dingtalk.save': dingtalk.save, 'dingtalk.saved': dingtalk.saved, 'dingtalk.sendToSelf': dingtalk.sendToSelf,
+      'dingtalk.disconnect': dingtalk.disconnect, 'dingtalk.save': dingtalk.save, 'dingtalk.saved': dingtalk.saved,
     },
     close: async () => { await Promise.all([context.cliConnectors.feishu.close(), context.cliConnectors.dingtalk.close()]); },
   };

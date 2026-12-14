@@ -141,6 +141,23 @@ describe('desktop bridge', () => {
     expect(() => decodeHostMessage(JSON.stringify({ event: 'wechat.auth', auth: { state: 'failed', code: 'other' } }))).toThrow(BridgeError);
   });
 
+  it('decodes DingTalk enterprise robot auth progress and refuses malformed payloads (#3223)', () => {
+    const events: HostBridgeEvent[] = [
+      { event: 'dingtalkRobot.auth', auth: { state: 'starting' } },
+      { event: 'dingtalkRobot.auth', auth: { state: 'challenge', verificationUrl: 'https://login.dingtalk.com/app-reg?code=1', userCode: 'DT-1' } },
+      { event: 'dingtalkRobot.auth', auth: { state: 'verifying' } },
+      { event: 'dingtalkRobot.auth', auth: { state: 'waiting_hello' } },
+      { event: 'dingtalkRobot.auth', auth: { state: 'succeeded' } },
+      { event: 'dingtalkRobot.auth', auth: { state: 'cancelled' } },
+      { event: 'dingtalkRobot.auth', auth: { state: 'failed', code: 'probe_failed' } },
+    ];
+    for (const event of events) {
+      expect(decodeHostMessage(encodeMessage(event).trim())).toEqual(event);
+    }
+    expect(() => decodeHostMessage(JSON.stringify({ event: 'dingtalkRobot.auth', auth: { state: 'challenge' } }))).toThrow(BridgeError);
+    expect(() => decodeHostMessage(JSON.stringify({ event: 'dingtalkRobot.auth', auth: { state: 'failed', code: 'other' } }))).toThrow(BridgeError);
+  });
+
   it('answers a domain method through the Host bridge; a refused param or a failing handler answers only that call', async () => {
     const input = new PassThrough();
     const output = new PassThrough();
@@ -282,10 +299,19 @@ describe('desktop bridge', () => {
       expect(contract.mainMethods).not.toContain(method);
       expect(contract.shellToHostMethods).not.toContain(method);
     }
-    for (const bypass of ['routine.create', 'routine.runNow']) {
+    for (const bypass of ['routine.create', 'routine.runNow', 'dingtalk.sendToSelf']) {
       expect(contract.rendererMethods).not.toContain(bypass);
       expect(contract.hostMethods).not.toContain(bypass);
       expect(contract.shellToHostMethods).not.toContain(bypass);
+    }
+    for (const method of [
+      'feishu.sendToSelf',
+      'dingtalkRobot.view', 'dingtalkRobot.connect', 'dingtalkRobot.probe', 'dingtalkRobot.cancel', 'dingtalkRobot.disconnect', 'dingtalkRobot.sendToSelf',
+      'imPush.view', 'imPush.enable', 'imPush.revoke', 'imPush.resend',
+    ]) {
+      expect(contract.rendererMethods).toContain(method);
+      expect(contract.hostMethods).toContain(method);
+      expect(contract.mainMethods).not.toContain(method);
     }
   });
 });

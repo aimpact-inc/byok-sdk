@@ -60,6 +60,8 @@ const ERROR_LABELS: Readonly<Record<BridgeErrorCode, string>> = {
   onedrive_failed: 'OneDrive request failed',
   wechat_not_connected: 'WeChat is not connected',
   wechat_waiting_hello: 'Send one message to the WeChat bot first',
+  dingtalk_robot_not_connected: 'DingTalk robot is not connected',
+  dingtalk_robot_waiting_hello: 'Send one message to the DingTalk robot first',
 };
 
 const DRAFT_STATES: ReadonlySet<Draft['state']> = new Set(['open', 'overflow', 'gap', 'failed']);

@@ -1,16 +1,15 @@
 import { signal, Storage } from "nsh";
-import { CLI_CONNECTORS } from "../../src/bridge/domains/cli-connectors.ts";
 
-/** Where phone push can go (#3062): the owner's own chat in 飞书 or 钉钉, or WeChat (trial, ADR-0069 D7). */
-export const PHONE_CHANNELS = [...CLI_CONNECTORS, "wechat"] as const;
+/** Where phone push can go (#3062, #3223): Feishu robot (`lark-cli`), DingTalk enterprise robot (when brand-configured), or WeChat (trial, ADR-0069 D7). */
+export const PHONE_CHANNELS = ["feishu", "dingtalk", "wechat"] as const;
 export type PhoneChannel = (typeof PHONE_CHANNELS)[number];
 
 /**
  * When and how the app may show a system notification (DESIGN.md §32, ADR-0069): on by default, with the system's sound
  * unless `sound` is off; `insist` also keeps the Dock icon (Windows: the taskbar button) asking until the owner comes
  * back. Quiet hours, when set, hold every notification from `quietFrom` to `quietTo` (local hours, 0–23; the span may
- * cross midnight). `phone` also sends each one, as one line, to the owner's own chat in 飞书, 钉钉 or WeChat (`channel`,
- * through `<id>.sendToSelf`); `phone.done` adds a line when a thread finishes. Kept on the device.
+ * cross midnight). `phone` also sends each one, as one line, to Feishu (`feishu.sendToSelf`), DingTalk enterprise robot
+ * (`dingtalkRobot.sendToSelf`), or WeChat (`wechat.sendToSelf`); `phone.done` adds a line when a thread finishes. Kept on the device.
  */
 export interface NotifyPrefs {
   readonly enabled: boolean;

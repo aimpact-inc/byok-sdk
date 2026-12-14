@@ -341,6 +341,7 @@ export async function runDesktopHost(
     ...watchesOf(executable, entry),
     ...(brand.googleOAuth && { google: { clients: brand.googleOAuth, externalOrigins: brand.externalOrigins } }),
     ...(brand.microsoftOAuth && { microsoft: { ...brand.microsoftOAuth, externalOrigins: brand.externalOrigins } }),
+    ...(brand.dingtalkRobot && { dingtalkRobot: brand.dingtalkRobot }),
     installCloudflareCli: ensureCloudflareCli,
   });
   exit(0);

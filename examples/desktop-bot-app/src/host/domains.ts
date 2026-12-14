@@ -44,9 +44,12 @@ import { createOneDriveDomain } from './onedrive/domain.ts';
 import type { OneDriveArtifacts } from './onedrive/service.ts';
 import { createDriveDomain } from './drive/domain.ts';
 import type { DriveArtifacts } from './drive/service.ts';
-import { createCliConnectorDomain, createCliConnectors, type CliConnectors } from './cli-connectors/domain.ts';
+import { createCliConnectorDomain, createCliConnectors, createFeishuPushChannel, type CliConnectors } from './cli-connectors/domain.ts';
 import { createReportAutoSave, type ReportAutoSave } from './connectors/auto-save.ts';
 import type { Outlook } from './microsoft/outlook.ts';
+import { createDingtalkRobotDomain, createImPushDomain } from './im-adapter/domain.ts';
+import { DingtalkRobotService } from './im-adapter/dingtalk-service.ts';
+import { ImPushOutbox } from './im-adapter/outbox.ts';
 import { createNotionDomain } from './notion/domain.ts';
 import { NotionService } from './notion/service.ts';
 import { createWechatDomain } from './wechat/domain.ts';
@@ -181,6 +184,8 @@ export interface HostContext {
   readonly outlook?: Outlook;
   readonly notion: NotionService;
   readonly wechat: WechatService;
+  readonly dingtalkRobot: DingtalkRobotService;
+  readonly imPush: ImPushOutbox;
   readonly autoSave?: ReportAutoSave;
   /** The k8 domain binds each task's Bot and Turn, the activity domain the tasks' pending approvals. */
   readonly tasks: TaskLinks;
@@ -227,10 +232,11 @@ async function closeAll(domains: readonly { close?(): Promise<void> }[]): Promis
 type OAuthConnectors = Pick<HostContext, 'google' | 'drive' | 'microsoft' | 'onedrive' | 'outlook'>;
 
 export async function composeDomains(
-  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | keyof OAuthConnectors>
+  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'imPush' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | keyof OAuthConnectors>
     & { readonly reportExtensions: ReportExtensionsFactory },
   notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected' | 'renderBlockMarkdown'>,
   wechatOptions: Omit<ConstructorParameters<typeof WechatService>[0], 'store' | 'changed' | 'shutdownSignal'>,
+  dingtalkRobotOptions: Omit<ConstructorParameters<typeof DingtalkRobotService>[0], 'stateFile' | 'outbox' | 'changed' | 'shutdownSignal' | 'now'>,
   createConnectors: (store: HostStore) => OAuthConnectors,
 ): Promise<ComposedDomains> {
   const storeFile = path.join(host.hostStorageRoot, 'host', 'store.sqlite');
@@ -246,9 +252,30 @@ export async function composeDomains(
   let autoSave: ReportAutoSave | undefined;
   try {
     const reportExtensions = host.reportExtensions(store);
+    const imPush = new ImPushOutbox({
+      file: path.join(host.hostStorageRoot, 'host', 'im-push-outbox.json'),
+      changed: host.changed,
+      ...(host.now === undefined ? {} : { now: host.now }),
+      ...(host.shutdownSignal === undefined ? {} : { shutdownSignal: host.shutdownSignal }),
+    });
+    await imPush.open();
+    opened.push({ close: () => imPush.close() });
     const cliConnectors = createCliConnectors(
       host.hostStorageRoot, store, host.onEvent, host.shutdownSignal, id => autoSave?.trigger(id),
+      async id => {
+        if (id === 'feishu') await imPush.revokeChannelRoutes('feishu');
+      },
     );
+    const dingtalkRobot = new DingtalkRobotService({
+      ...dingtalkRobotOptions,
+      stateFile: path.join(host.hostStorageRoot, 'host', 'dingtalk-robot.json'),
+      outbox: imPush,
+      changed: host.changed,
+      ...(host.now === undefined ? {} : { now: host.now }),
+      ...(host.shutdownSignal === undefined ? {} : { shutdownSignal: host.shutdownSignal }),
+    });
+    await dingtalkRobot.open();
+    opened.push({ close: () => dingtalkRobot.close() });
     const notion = new NotionService({
       ...notionOptions, store, changed: host.changed,
       ...(reportExtensions.renderBlockMarkdown === undefined ? {} : { renderBlockMarkdown: reportExtensions.renderBlockMarkdown }),
@@ -275,6 +302,8 @@ export async function composeDomains(
       cliConnectors,
       notion,
       wechat,
+      dingtalkRobot,
+      imPush,
       autoSave,
       profiles: new ProviderProfiles(keysDbPath(host.hostStorageRoot)),
       tasks: new TaskLinks(),
@@ -314,6 +343,17 @@ export async function composeDomains(
       await open(createBrowserDomain),
       await open(async ({ notion }) => createNotionDomain(notion)),
       await open(async ({ wechat }) => createWechatDomain(wechat)),
+      await open(async ({ dingtalkRobot }) => createDingtalkRobotDomain(dingtalkRobot)),
+      await open(async ({ imPush, cliConnectors, dingtalkRobot }) => createImPushDomain(imPush, channel => {
+        if (channel === 'feishu') return createFeishuPushChannel(cliConnectors.feishu);
+        if (channel === 'dingtalk_robot') {
+          return {
+            resolveTarget: async () => dingtalkRobot.ownerStaffId(),
+            port: dingtalkRobot.pushPort(),
+          };
+        }
+        return undefined;
+      })),
     );
     const misplaced = MAIN_METHODS.find(name => Object.hasOwn(handlers, name));
     if (misplaced) throw new Error(`Bridge method ${misplaced} is answered by main, not the Host`);

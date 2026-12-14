@@ -124,6 +124,8 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   readonly watches?: { readonly template: WatchTemplate; readonly custody: CustodyCommand };
   readonly google?: { readonly clients: GoogleOAuthClients; readonly externalOrigins: readonly string[] };
   readonly microsoft?: { readonly clientId: string; readonly externalOrigins: readonly string[] };
+  /** Brand-owned DingTalk enterprise robot device registration source (`#3223`). Omitted hides DingTalk robot push. */
+  readonly dingtalkRobot?: { readonly source: string };
   /** Readiness of the Host-installed Cloudflare CLI and its usage skill (ADR-058 D1, D5). */
   readonly cloudflareCli?: CloudflareCliProvisioning;
   /**
@@ -779,6 +781,11 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       secrets,
       credentialName: `wechat-ilink-${productHash}`,
       onAuth: auth => options.onEvent?.({ event: 'wechat.auth', auth }),
+    }, {
+      secrets,
+      credentialName: `dingtalk-robot-${productHash}`,
+      ...(options.dingtalkRobot === undefined ? {} : { registrationSource: options.dingtalkRobot.source }),
+      onAuth: auth => options.onEvent?.({ event: 'dingtalkRobot.auth', auth }),
     }, store => {
       if (!googleConfig && !microsoftConfig) return {};
       const renderPdf = (html: string) => renderDrivePdf(effectsTools, html);
