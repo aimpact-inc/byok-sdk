@@ -3,7 +3,7 @@ import path from 'node:path';
 import type {
   CliAuthProgress, CliConnectionState, CliConnectorView, CliLoginMode, CliSaveParams,
 } from '../../bridge/domains/cli-connectors.ts';
-import type { managedCli } from './cli.ts';
+import type { CliResult, managedCli } from './cli.ts';
 import { SignInExpiredError, type Account, type CliStatus, type ConnectorCli, type SavedRemote } from './vendors.ts';
 
 export interface StoredCliArtifact extends SavedRemote {
@@ -48,6 +48,7 @@ export class CliConnectorService {
     private readonly emit: (event: CliAuthProgress) => void,
     private readonly shutdown?: AbortSignal,
     private readonly onConnected?: () => void,
+    private readonly onDisconnected?: () => void | Promise<void>,
   ) {}
 
   #signal(timeout: number): AbortSignal {
@@ -154,6 +155,7 @@ export class CliConnectorService {
       const signal = this.#signal(STATUS_TIMEOUT);
       if ((await this.#status(signal)).state !== 'none') await this.vendor.logout(this.cli.run, signal);
       this.#state = 'none';
+      await this.onDisconnected?.();
       return this.#view();
     });
   }
@@ -230,11 +232,27 @@ export class CliConnectorService {
     });
   }
 
-  sendToSelf(text: string): Promise<null> {
+  /** Resolves the connected owner recipient id (e.g. Feishu `openId`), or undefined while disconnected or signing in. */
+  connectedRecipient(signal?: AbortSignal): Promise<string | undefined> {
     return this.#queue(async () => {
-      const signal = this.#signal(STATUS_TIMEOUT);
-      await this.vendor.send(this.cli.run, await this.#account(signal), text, signal);
-      return null;
+      if (this.#login) return undefined;
+      const effective = signal ? AbortSignal.any([signal, this.#signal(STATUS_TIMEOUT)]) : this.#signal(STATUS_TIMEOUT);
+      const status = await this.#status(effective);
+      this.#observe(status, false);
+      return status.state === 'connected' ? status.account.recipient : undefined;
+    });
+  }
+
+  /** Sends one bot message through a vendor CLI that supports Stage A bot push (Feishu only; DingTalk uses enterprise robot API). */
+  sendBotMessage(input: { readonly userId: string; readonly idempotencyKey: string; readonly text: string }, signal: AbortSignal): Promise<CliResult> {
+    return this.#queue(async () => {
+      if (!this.vendor.send) throw new Error('This CLI connector does not support phone push.');
+      const effective = AbortSignal.any([signal, this.#closing.signal, ...(this.shutdown ? [this.shutdown] : [])]);
+      const account = await this.#account(effective);
+      return this.vendor.send(this.cli.run, { ...account, recipient: input.userId }, {
+        idempotencyKey: input.idempotencyKey,
+        text: input.text,
+      }, effective);
     });
   }
 

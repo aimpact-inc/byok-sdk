@@ -7,6 +7,8 @@ import type { NotionAuthEvent, NotionView } from "../../../src/bridge/domains/no
 import type { OAuthLoginEvent } from "../../../src/bridge/domains/oauth.ts";
 import type { OneDriveSaved, OneDriveSaveTarget, OneDriveView } from "../../../src/bridge/domains/onedrive.ts";
 import { CLI_CONNECTORS, type CliAuthProgress, type CliConnectorId, type CliConnectorView } from "../../../src/bridge/domains/cli-connectors.ts";
+import type { DingtalkRobotAuth, DingtalkRobotView } from "../../../src/bridge/domains/dingtalk-robot.ts";
+import type { ImPushView } from "../../../src/bridge/domains/im-push.ts";
 import type { CloudflareLoginEvent, WatchView } from "../../../src/bridge/domains/watch.ts";
 import type { WechatAuth, WechatView } from "../../../src/bridge/domains/wechat.ts";
 import { bridge } from "../bridge.ts";
@@ -34,6 +36,10 @@ const cliReloadSignal = signal(0);
 const wechatReloadSignal = signal(0);
 /** The latest `wechat.auth` push of the WeChat sign-in; null before one arrived. */
 const wechatAuthSignal = signal<WechatAuth | null>(null);
+const dingtalkRobotReloadSignal = signal(0);
+/** The latest `dingtalkRobot.auth` push of the DingTalk enterprise robot sign-in; null before one arrived. */
+const dingtalkRobotAuthSignal = signal<DingtalkRobotAuth | null>(null);
+const imPushReloadSignal = signal(0);
 /** The latest `feishu.auth` / `dingtalk.auth` push of each CLI sign-in (ADR-0077); null before one arrived. */
 const cliAuthSignals: Readonly<Record<CliConnectorId, ReturnType<typeof signal<CliAuthProgress | null>>>> = {
   feishu: signal<CliAuthProgress | null>(null),
@@ -54,6 +60,14 @@ onHostEvent((event) => {
     batch(() => {
       wechatAuthSignal.set(push.auth as WechatAuth);
       wechatReloadSignal.update((n) => n + 1);
+    });
+    return;
+  }
+  if (push.event === "dingtalkRobot.auth") {
+    batch(() => {
+      dingtalkRobotAuthSignal.set(push.auth as DingtalkRobotAuth);
+      dingtalkRobotReloadSignal.update((n) => n + 1);
+      imPushReloadSignal.update((n) => n + 1);
     });
     return;
   }
@@ -308,9 +322,69 @@ export function clearWechatAuth(): void {
   wechatAuthSignal.set(null);
 }
 
-/** Whether a phone push channel can send now. */
+/**
+ * DingTalk enterprise robot phone push (#3223 Stage A): device-registration sign-in, real probe verification (R7),
+ * and owner `waiting_hello` binding. Returns `unavailable` when this build configures no brand registration `source`.
+ */
+export const dingtalkRobotView = resource(
+  () => (hostReady() ? { tick: dingtalkRobotReloadSignal() + (route().mode === "settings" ? stateHintCount() : 0) } : false),
+  async (): Promise<DingtalkRobotView> => await bridge.call("dingtalkRobot.view", undefined),
+);
+
+export function reloadDingtalkRobotView(): void {
+  dingtalkRobotReloadSignal.update((n) => n + 1);
+}
+
+export const dingtalkRobotAuth = () => dingtalkRobotAuthSignal();
+
+export function clearDingtalkRobotAuth(): void {
+  dingtalkRobotAuthSignal.set(null);
+}
+
+/** Whether this build configures DingTalk enterprise robot push (hidden when `unavailable`). */
+export const dingtalkRobotAvailable = () => {
+  const view = dingtalkRobotView();
+  return view !== undefined && view !== null && view.state !== "unavailable";
+};
+
+/** Authoritative Host-side Stage A IM push route and active `unknown` delivery state. */
+const imPushLatestSignal = signal<ImPushView | null>(null);
+const imPushResource = resource(
+  () => (hostReady() ? { tick: imPushReloadSignal() + (route().mode === "settings" ? stateHintCount() : 0) } : false),
+  async (): Promise<ImPushView> => {
+    const view = await bridge.call("imPush.view", undefined);
+    imPushLatestSignal.set(view);
+    return view;
+  },
+);
+
+export const imPushView = (): ImPushView | undefined => {
+  if (!hostReady()) return undefined;
+  const fetched = imPushResource();
+  return imPushLatestSignal() ?? fetched;
+};
+
+export function setImPushView(view: ImPushView): void {
+  imPushLatestSignal.set(view);
+}
+
+export function reloadImPushView(): void {
+  imPushReloadSignal.update((n) => n + 1);
+}
+
+/** Authoritative active Stage A IM push channel from the Host outbox, or null when no IM push route is enabled. */
+export const activeImPushChannel = (): "feishu" | "dingtalk" | null => {
+  const ch = imPushView()?.activeRoute?.channel;
+  return ch === "feishu" ? "feishu" : ch === "dingtalk_robot" ? "dingtalk" : null;
+};
+
+/** Whether a phone push channel can send now. DingTalk uses enterprise robot only (`dws` self-message push removed). */
 export const phoneChannelConnected = (channel: PhoneChannel) =>
-  channel === "wechat" ? wechatView()?.state === "connected" : cliConnectorConnected(channel);
+  channel === "wechat"
+    ? wechatView()?.state === "connected"
+    : channel === "dingtalk"
+      ? dingtalkRobotView()?.state === "connected"
+      : cliConnectorConnected(channel);
 
 /** Whether 存到 Notion is offered now. */
 export const notionConnected = () => notionView()?.state === "connected";

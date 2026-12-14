@@ -2,7 +2,7 @@ import { signal, Text, View } from "nsh";
 import { t } from "../../i18n.ts";
 import { bridge, toBridgeCallError } from "../../bridge.ts";
 import { openAllowedExternalUrl } from "../../links.ts";
-import { clearCliConnectorAuth, cliConnectorAuth, hostReady, reloadCliConnectorViews } from "../../store.ts";
+import { clearCliConnectorAuth, cliConnectorAuth, hostReady, reloadCliConnectorViews, reloadImPushView } from "../../store.ts";
 import { CLI_LINK_ORIGINS, type CliConnectorId, type CliConnectorView } from "../../../../src/bridge/domains/cli-connectors.ts";
 import { Badge, Button, DropdownMenu, DropdownMenuItem, Icon, Spinner } from "../../ui/index.ts";
 import { ConnectorMark } from "./ConnectorMark.tsx";
@@ -23,6 +23,7 @@ async function run(id: CliConnectorId, work: () => Promise<unknown>): Promise<vo
   } finally {
     busy.set(null);
     reloadCliConnectorViews();
+    if (id === "feishu") reloadImPushView();
   }
 }
 

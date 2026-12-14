@@ -3,6 +3,7 @@ import type { ThreadSummary } from "../../../../src/host/threads/project.ts";
 import { batchableAskEntries, INBOX_LIMIT, inboxEntries, STALL_MS, visibleAskEntries } from "./Inbox.tsx";
 import { starterPage } from "../conversation/Starters.tsx";
 import { inQuietHours, nextDigestAt, noticeOptions, type NotifyPrefs } from "../../notifyPrefs.ts";
+import { askDeliveryId, doneDeliveryId } from "../../desktop.ts";
 import { askNotices, threadMarks } from "./notices.ts";
 
 const working = (id: string, at: number, extra: Partial<ThreadSummary> = {}): ThreadSummary => ({
@@ -104,4 +105,33 @@ test("a thread counts as finished for phone push when it is ready for review or 
     ({ id, botId: "w", origin: "owner", title: id, state: "open", status, approvals: [], at: 1 }) as unknown as ThreadSummary;
   expect(threadMarks([thread("a", "working"), thread("b", "ready_for_review"), thread("c", "resolved"), thread("d", "needs_you")])
     .map((mark) => [mark.id, mark.finished])).toEqual([["a", false], ["b", true], ["c", true], ["d", false]]);
+});
+
+test("repeat completions and repeat other asks on the same thread produce distinct deliveryIds (#3223)", () => {
+  const completion1 = {
+    id: "t1", botId: "w", origin: "owner", title: "Weekly", state: "open", status: "ready_for_review",
+    approvals: [], reviewSeq: 10, at: 1000,
+  } as unknown as ThreadSummary;
+  const completion2 = { ...completion1, reviewSeq: 20, at: 2000 } as unknown as ThreadSummary;
+  const resolved = {
+    id: "t1", botId: "w", origin: "owner", title: "Weekly", state: "closed", status: "resolved",
+    approvals: [], at: 5000,
+  } as unknown as ThreadSummary;
+
+  const [m1] = threadMarks([completion1]);
+  const [m2] = threadMarks([completion2]);
+  const [m3] = threadMarks([resolved]);
+  expect([doneDeliveryId(m1!), doneDeliveryId(m2!), doneDeliveryId(m3!)]).toEqual([
+    "done:t1:10",
+    "done:t1:20",
+    "done:t1:5000",
+  ]);
+
+  const other1: ThreadSummary = {
+    id: "t1", botId: "w", origin: "owner", title: "Weekly", state: "open", status: "needs_you", approvals: [], at: 100,
+  };
+  const other2: ThreadSummary = { ...other1, at: 200 };
+  const [a1] = askNotices([other1], 101);
+  const [a2] = askNotices([other2], 201);
+  expect([askDeliveryId(a1!), askDeliveryId(a2!)]).toEqual(["ask:tt1:100", "ask:tt1:200"]);
 });

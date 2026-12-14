@@ -22,7 +22,8 @@ export interface ConnectorCli {
   logout(run: RunCli, signal: AbortSignal): Promise<void>;
   document(run: RunCli, account: Account, input: CliSaveParams, existing: SavedRemote | undefined, cwd: string, signal: AbortSignal): Promise<SavedRemote>;
   upload(run: RunCli, account: Account, file: string, name: string, existing: SavedRemote | undefined, cwd: string, signal: AbortSignal): Promise<SavedRemote>;
-  send(run: RunCli, account: Account, text: string, signal: AbortSignal): Promise<void>;
+  /** Feishu Stage A bot push (`lark-cli im +messages-send --as bot --idempotency-key`). Absent on DingTalk (`dws` self-message push removed per #3223). */
+  send?(run: RunCli, account: Account, input: { readonly idempotencyKey: string; readonly text: string }, signal: AbortSignal): Promise<CliResult>;
 }
 
 type Json = { [key: string]: unknown };
@@ -147,11 +148,11 @@ export const feishuCli: ConnectorCli = {
     return saved(data.file_token, data.url ?? existing?.url);
   },
 
-  async send(run, account, text, signal) {
-    const data = larkData(await run(['im', '+messages-send', '--as', 'bot', '--user-id', account.recipient, '--text', '-'], {
-      signal, input: text,
-    }));
-    required(data.message_id);
+  send(run, account, input, signal) {
+    return run([
+      'im', '+messages-send', '--as', 'bot', '--user-id', account.recipient,
+      '--idempotency-key', input.idempotencyKey, '--text', '-',
+    ], { signal, input: input.text });
   },
 };
 
@@ -234,14 +235,5 @@ export const dingtalkCli: ConnectorCli = {
     }));
     if (payload.success !== true) throw new Error('DingTalk upload failed');
     return saved(payload.nodeId, record(payload.file).docUrl ?? existing?.url);
-  },
-
-  async send(run, account, text, signal) {
-    const payload = output(await run([
-      'chat', '+messages-send', '--as', 'user', '--user', account.recipient, `--text=${text}`, '--yes', ...dwsProfile(account), ...dwsJson,
-    ], { signal }));
-    if (payload.ok !== true) throw new Error('DingTalk message was not accepted');
-    const receipt = record(payload.sendReceipt);
-    required(receipt.openTaskId || record(receipt.messageRef).openMessageId);
   },
 };

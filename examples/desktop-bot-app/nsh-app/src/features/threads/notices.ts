@@ -35,5 +35,6 @@ export function threadMarks(threads: readonly ThreadSummary[]): ThreadMark[] {
     id: thread.id,
     title: `${threadBotName(thread.botId)} · ${threadName(thread)}`,
     finished: thread.status === "ready_for_review" || thread.status === "resolved",
+    seq: thread.reviewSeq ?? thread.at,
   }));
 }

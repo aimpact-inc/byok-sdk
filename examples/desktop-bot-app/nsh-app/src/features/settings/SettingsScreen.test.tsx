@@ -74,8 +74,16 @@ function settingsShell(
     cli?: readonly string[];
     /** Answers `wechat.*`; without it WeChat is not signed in. */
     wechat?: (method: string) => unknown;
+    /** Answers `dingtalkRobot.*`; without it the build configures no DingTalk brand source (`unavailable`). */
+    dingtalkRobot?: (method: string) => unknown;
+    /** Answers `imPush.*`; without it push routing starts off. */
+    imPush?: (method: string, params: any) => unknown;
   } = {},
 ) {
+  let defaultImPush: {
+    activeRoute: { id: string; channel: string; optedInAt: number } | null;
+    unknownDeliveries: unknown[];
+  } = { activeRoute: null, unknownDeliveries: [] };
   return {
     "byok-nsh-adapter": {
       "ByokShell.start": {
@@ -96,6 +104,19 @@ function settingsShell(
         if (method === "settings.skills") return { revision: "skills-1", skills: [] };
         if (method.startsWith("agents.")) return options.agents?.(method, params) ?? null;
         if (method.startsWith("wechat.")) return options.wechat?.(method) ?? { state: "none" };
+        if (method.startsWith("dingtalkRobot.")) return options.dingtalkRobot?.(method) ?? { state: "unavailable" };
+        if (method.startsWith("imPush.")) {
+          if (options.imPush) return options.imPush(method, params);
+          if (method === "imPush.enable") {
+            defaultImPush = {
+              ...defaultImPush,
+              activeRoute: { id: `push_${params.channel}`, channel: params.channel, optedInAt: 1 },
+            };
+          } else if (method === "imPush.revoke") {
+            defaultImPush = { ...defaultImPush, activeRoute: null };
+          }
+          return defaultImPush;
+        }
         if (method === "feishu.view" || method === "dingtalk.view") {
           return { state: options.cli?.includes(method.split(".")[0]!) ? "connected" : "none" };
         }
@@ -225,30 +246,157 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     expect(app.accessibility("id:settings-notify-insist")?.disabled).toBe(true);
   });
 
-  test("phone push: a connected 飞书 can be picked, 钉钉 offers Connect, and the choice is kept (#3062)", async () => {
+  test("phone push: a connected 飞书 can be picked, unconfigured 钉钉 robot is hidden even when dws CLI is connected, and Host imPush route toggles (#3062, #3223)", async () => {
     const calls: Call[] = [];
     const app = await open("../../../App.tsx", {
       platform: "macos",
       width: 1280,
       height: 1400,
-      modules: settingsShell(calls, { cli: ["feishu"] }),
+      modules: settingsShell(calls, { cli: ["feishu", "dingtalk"] }),
     });
     await app.keyboard.press("mod+,");
-    await app.waitFor("id:settings-notify-phone-dingtalk-connect");
+    await app.waitFor("id:settings-notify-phone-feishu");
     expect(app.accessibility("id:settings-notify-phone")?.checked).toBe("false");
     expect(app.accessibility("id:settings-notify-phone-done")?.disabled).toBe(true);
-    expect(app.accessibility("id:settings-notify-phone-dingtalk")?.disabled).toBe(true);
     expect(app.shows("id:settings-notify-phone-feishu-connect")).toBe(false);
+    // DingTalk row stays hidden when brand registration source is absent (`unavailable`), even though `dws` CLI is connected.
+    expect(app.shows("id:settings-notify-phone-dingtalk")).toBe(false);
+    expect(app.shows("id:dingtalk-robot-connect")).toBe(false);
 
     await app.press("id:settings-notify-phone");
     await app.waitUntil(() => JSON.parse(app.storage()["notify-prefs"] ?? "{}").phone?.on === true);
     expect(app.accessibility("id:settings-notify-phone-feishu")?.checked).toBe("true");
+    expect(calls.some((call) => call.method === "imPush.enable" && call.params?.channel === "feishu")).toBe(true);
     await app.press("id:settings-notify-phone-done");
     await app.waitUntil(() => JSON.parse(app.storage()["notify-prefs"]!).phone.done === true);
     expect(JSON.parse(app.storage()["notify-prefs"]!).phone).toEqual({ on: true, channel: "feishu", done: true });
 
-    await app.press("id:settings-notify-phone-dingtalk-connect");
-    await app.waitFor("id:settings-page-connectors");
+    await app.press("id:settings-notify-phone");
+    await app.waitUntil(() => JSON.parse(app.storage()["notify-prefs"] ?? "{}").phone?.on === false);
+    expect(calls.some((call) => call.method === "imPush.revoke")).toBe(true);
+  });
+
+  test("phone push: brand-configured DingTalk robot registers via inline QR, shows unverified/waiting_hello, and enables dingtalk_robot route when connected (#3223)", async () => {
+    const calls: Call[] = [];
+    let view: any = { state: "none" };
+    const app = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      modules: settingsShell(calls, {
+        dingtalkRobot: (method) => {
+          if (method === "dingtalkRobot.connect") {
+            view = { state: "signing_in", auth: { state: "challenge", verificationUrl: "https://login.dingtalk.com/app-reg?code=DT-1", userCode: "DT-1" } };
+          }
+          if (method === "dingtalkRobot.cancel") view = { state: "none" };
+          return view;
+        },
+      }),
+    });
+    await app.keyboard.press("mod+,");
+    await app.waitFor("id:dingtalk-robot-connect");
+    expect(app.accessibility("id:settings-notify-phone-dingtalk")?.disabled).toBe(true);
+    await app.press("id:dingtalk-robot-connect");
+    await app.waitFor("id:dingtalk-robot-signin-qr");
+    expect(app.shows("id:dingtalk-robot-signin-code")).toBe(true);
+    await app.press("id:dingtalk-robot-signin-cancel");
+    await app.waitFor("id:dingtalk-robot-connect");
+
+    const unverified = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      modules: settingsShell([], { dingtalkRobot: () => ({ state: "unverified" }) }),
+    });
+    await unverified.keyboard.press("mod+,");
+    await unverified.waitFor("id:dingtalk-robot-unverified");
+    expect(unverified.shows("id:dingtalk-robot-retry")).toBe(true);
+    expect(unverified.accessibility("id:settings-notify-phone")?.disabled).toBe(true);
+
+    const waiting = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      modules: settingsShell([], { dingtalkRobot: () => ({ state: "waiting_hello" }) }),
+    });
+    await waiting.keyboard.press("mod+,");
+    await waiting.waitFor("id:dingtalk-robot-waiting-hello");
+    expect(waiting.accessibility("id:settings-notify-phone")?.disabled).toBe(true);
+
+    const readyCalls: Call[] = [];
+    const ready = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      modules: settingsShell(readyCalls, { dingtalkRobot: () => ({ state: "connected" }) }),
+    });
+    await ready.keyboard.press("mod+,");
+    await ready.waitFor("id:dingtalk-robot-more");
+    expect(ready.shows("id:dingtalk-robot-waiting-hello")).toBe(false);
+    await ready.press("id:settings-notify-phone");
+    await ready.waitUntil(() => JSON.parse(ready.storage()["notify-prefs"] ?? "{}").phone?.channel === "dingtalk");
+    expect(readyCalls.some((call) => call.method === "imPush.enable" && call.params?.channel === "dingtalk_robot")).toBe(true);
+  });
+
+  test("phone push: stale notify-prefs cannot show ON without an active Host route, and unknown deliveries offer Resend (#3223 R1/R3)", async () => {
+    const calls: Call[] = [];
+    let state: any = {
+      activeRoute: null,
+      unknownDeliveries: [
+        {
+          deliveryId: "done:t1:10",
+          channel: "feishu",
+          routeId: "push_old",
+          state: "unknown",
+          attempts: 1,
+          code: "send_timeout",
+          createdAt: Date.UTC(2026, 11, 15, 10, 0),
+          updatedAt: Date.UTC(2026, 11, 15, 10, 0),
+        },
+      ],
+    };
+    const app = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      locale: "en-US",
+      storage: {
+        "notify-prefs": JSON.stringify({
+          enabled: true,
+          sound: true,
+          insist: false,
+          quiet: null,
+          phone: { on: true, channel: "feishu", done: true },
+        }),
+      },
+      modules: settingsShell(calls, {
+        cli: ["feishu"],
+        imPush: (method, params) => {
+          if (method === "imPush.enable") {
+            state = { ...state, activeRoute: { id: "push_new", channel: params.channel, optedInAt: 2 } };
+            return state;
+          }
+          if (method === "imPush.resend") {
+            state = { ...state, unknownDeliveries: [] };
+            return { deliveryId: `${params.deliveryId}:resend:1`, state: "accepted", attempts: 1, platformMessageId: "om_1" };
+          }
+          return state;
+        },
+      }),
+    });
+    await app.keyboard.press("mod+,");
+    await app.waitFor("id:settings-notify-phone-unknown");
+    // Host `activeRoute` is null -> switch truthfully shows OFF despite stale `notify-prefs.phone.on === true` (R1).
+    expect(app.accessibility("id:settings-notify-phone")?.checked).toBe("false");
+    expect(app.accessibility("id:settings-notify-phone-done")?.disabled).toBe(true);
+    expect(app.shows("id:settings-notify-phone-unknown >> text:Possibly not delivered")).toBe(true);
+
+    // Owner explicitly re-enables push route, then triggers manual resend for the `unknown` delivery (R3).
+    await app.press("id:settings-notify-phone");
+    await app.waitUntil(() => app.accessibility("id:settings-notify-phone")?.checked === "true");
+    await app.press("id:settings-notify-phone-resend-done:t1:10");
+    await app.waitFor("id:settings-notify-phone-unknown", { state: "gone" });
+    expect(calls.some((call) => call.method === "imPush.resend" && call.params?.deliveryId === "done:t1:10")).toBe(true);
   });
 
   test("phone push: WeChat signs in with a QR code, waits for the owner's first message, then can be picked (#3062)", async () => {

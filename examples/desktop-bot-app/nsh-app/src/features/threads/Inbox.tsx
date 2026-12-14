@@ -22,7 +22,7 @@ export const INBOX_LIMIT = 8;
 /**
  * One thing the owner is asked to decide (DESIGN.md §30): a thread's question, its confirmation card, one pending tool
  * approval of its running work, or another reason it needs the owner (blocked, failed, out of quota), which only opens.
- * The key is the decision's own (`q<question>`, `c<card>`, `a<task>:<approval>`, `t<thread>`), so a snooze follows it.
+ * The key is the decision's own (`q<question>`, `c<card>`, `a<task>:<approval>`, `t<thread>:<at>`), so a snooze follows it.
  */
 export type InboxEntry =
   | { readonly kind: "question"; readonly key: string; readonly thread: ThreadSummary; readonly questionId: string; readonly question: string;
@@ -63,7 +63,7 @@ export function inboxEntries(threads: readonly ThreadSummary[], now: number = Da
       } else if (reason?.kind === "card") {
         add({ kind: "card", key: `c${reason.cardId}`, thread, cardId: reason.cardId, summary: reason.summary, undoability: reason.undoability });
       } else if (thread.approvals.length === 0) {
-        add({ kind: "other", key: `t${thread.id}`, thread });
+        add({ kind: "other", key: `t${thread.id}:${thread.at}`, thread });
       }
     }
     for (const approval of thread.approvals) add({ kind: "approval", key: `a${approval.taskId}:${approval.approvalId}`, thread, approval });
