@@ -109,4 +109,38 @@ A Topology H Host on Cloudflare Workers follows the
 state to a Host action. It also gives the rescan, wake, message consume, idle
 cost and retention rules.
 
+## Experimental Topology H SaaS Host (`@byok-sdk/cloud/experimental/saas-host`)
+
+> **Experimental — integration tests only.** Explicitly import
+> `@byok-sdk/cloud/experimental/saas-host` (`@experimental`). The root
+> `@byok-sdk/cloud` entry exports no experimental SaaS Host symbols and keeps
+> its runtime behavior unchanged.
+
+`@byok-sdk/cloud/experimental/saas-host` extracts the platform-neutral Topology H
+read-only capability inspection and multi-tenant orchestration layer over
+`ByokCloud` and `@byok-sdk/protocol/extension-preview`:
+
+- **State port (`SaasHostStore`):** async, tenant-first port covering only
+  tenant capability grants, task ownership, and execution receipts. The default
+  `InMemorySaasHostStore` (`createInMemorySaasHostStore()`) is single-process,
+  per-instance isolated, and non-durable; resetting memory fails closed
+  (`task_not_found`) rather than claiming recovery.
+- **Host-owned credentials (`SaasHostAccountPort`):** account credentials stay
+  strictly in the Host. The experimental entry queries only desensitized
+  `DesensitizedTenantAccount` availability and exposes no credential-resolution
+  API.
+- **Read-only enforcement & dry-run:** `evaluateSaasHostEnvironment` and
+  `dryRunOperation` refuse write operations (`effect !== 'read'`), desktop-only
+  dependencies (`renderer`, `cli`, `filesystem`), and `device` credential
+  custody with zero dispatches, zero tasks, and zero writes. `dispatchOperation`
+  requires explicit Host-authenticated `tenant` and `actor`, re-checks grants,
+  account availability, device/harness capabilities, and presence toolset
+  inventory freshly, and verifies executed `accountLabel` during
+  `syncTenantOutcome` without blind re-dispatch on missing or conflicting state.
+- **Out of scope / productionization gaps:** this entry provides **no** report
+  UI, **no** desktop file saving, **no** durable database store, **no**
+  cross-instance recovery, **no** production OAuth/account custody, **no**
+  write-operation execution, and **no** cross-minor-version API stability
+  guarantee.
+
 Runtime dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).

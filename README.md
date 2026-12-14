@@ -216,7 +216,8 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/cloud-dataplane` | Postgres stores and Node operations | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 928274 B |
 | `@byok-sdk/cloud-dataplane/package.json` | Package metadata | — | forbidden | 1985 B |
 | `@byok-sdk/cloud-dataplane/runtime` | Worker online stores; pg requires nodejs_compat | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 894119 B |
-| `@byok-sdk/cloud/package.json` | Package metadata | — | forbidden | 1408 B |
+| `@byok-sdk/cloud/experimental/saas-host` | Experimental single-process Topology H SaaS Host test harness (read-only) | `@cfworker/json-schema`, `zod` | allowed | 355256 B |
+| `@byok-sdk/cloud/package.json` | Package metadata | — | forbidden | 1568 B |
 | `@byok-sdk/core` | Shared contracts and validation | `zod` | allowed | 111707 B |
 | `@byok-sdk/core/crypto` | Single portable WebCrypto entry: one-shot HPKE, Ed25519, P-256 ECDSA/ECDH, HMAC | — | forbidden | 19452 B |
 | `@byok-sdk/core/direct-channel` | Direct-channel E2EE pairing, handshake, activation, framed transport, and qr-pinned trust anchor | — | forbidden | 106662 B |

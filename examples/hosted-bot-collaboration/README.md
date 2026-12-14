@@ -900,23 +900,28 @@ message consumer tests (`messages.test.ts`, `retention.test.ts`) build `hostedMe
   handlers. Every store that a reconciler uses must have the same Host intent handlers; a missing one keeps the row open
   as `handler_failed`. The command entry takes `failStuckIntent: (scope, key) => passes.failStuckIntent(scope, key)`, which syncs the scope afterwards.
 
-## Shared extension operations (#3167)
+## Shared extension operations (#3167, #3218)
 
-`TopologyHSaasHost` (`src/capability-extension.ts`) registers the same operation that a Personal Host loads. The shared
-`@byok-sdk/protocol/extension-preview` entry owns the declaration and its validator, and
-this Host adds only its own requirements: a tenant connection, device capabilities and harness capabilities. The operation
-key is `<extensionId>/<id>`. An MCP operation runs in the device toolset that carries its extension id.
+The Topology H SaaS Host test harness lives at `@byok-sdk/cloud/experimental/saas-host` (`@experimental`, single-process,
+default in-memory, read-only operations only, test-only). It registers the same `@byok-sdk/protocol/extension-preview`
+operation that a Personal Host loads (verified by identical `operationDigest(operation)`) and adds only Host-specific
+requirements: an active tenant account binding, device capabilities, and harness capabilities. The operation key is
+`<extensionId>/<id>`. An MCP operation runs in the device toolset that carries its extension id.
 
-Each tenant has its own grants, connections, tasks and receipts. The Host refuses an operation before dispatch when it
-needs a renderer, a local CLI login, device files or device-held credentials.
+Each tenant has its own grants, task ownership, and receipts in `SaasHostStore` (default `InMemorySaasHostStore`). Account
+bindings and credentials stay inside the Host: the SaaS Host reads only desensitized availability through
+`SaasHostAccountPort` and exposes no credential-resolution API. Operations requiring a desktop renderer, local CLI login,
+Personal Host filesystem, device credential custody, or write effects (`effect !== 'read'`) are refused deterministically
+before dispatch.
 
-Each tenant connection binds a canonical non-secret `accountLabel`. The offer carries no credential and no connection id,
-and the paired device uses the connection of its own toolset. Connection-bound dispatches require a `result-document`
-projection and snapshot `connectionId` and `accountLabel` onto the receipt; `syncTenantOutcome` fails closed
-(`tenant_connection_account_unverified` / `tenant_connection_account_mismatch`) without accepting the outcome if a
-completed document omits or disagrees with that account. Because the wire carries logical toolset ids only, this checks
-account consistency on outcome reconciliation rather than pre-execution device-account attestation. Grants, connections
-and receipts are in memory.
+Each desensitized tenant account carries a canonical non-secret `accountLabel`. The offer carries no credential and no
+account id, and the paired device uses the credential of its own toolset. Account-bound dispatches require a
+`result-document` projection and snapshot `accountId` and `accountLabel` onto the receipt; `syncTenantOutcome` fails
+closed (`tenant_account_unverified` / `tenant_account_mismatch`) without accepting the outcome if a completed document
+omits or disagrees with that account. Because the wire carries logical toolset ids only, this checks account consistency
+on outcome reconciliation rather than pre-execution device-account attestation. This experimental entry provides no report
+UI, no desktop file saving, no durable persistence, and no cross-instance recovery; resetting its in-memory store fails
+closed (`task_not_found`) instead of claiming recovery.
 
 ## Tests
 
@@ -931,10 +936,13 @@ Without `BYOK_TEST_POSTGRES_URL`, the Postgres suites skip. The submitter suite 
 object store. With `BYOK_REQUIRE_DATAPLANE=1`, a missing value is a failure. The CI `dataplane` job sets all
 three and runs these suites.
 
-- The SaaS Host isolation tests (`w10-saas-host-isolation.test.ts`, #3167) run the desktop starter's `renewals` operation for
-  two tenants on two paired daemons with a scripted runtime and simulated contracts, covering tenant isolation, account
-  consistency reconciliation, grant/connection/device revocation, active task cancellation, and lost-notification
-  `syncTenantOutcome` reconciliation.
+- The real paired-device SaaS Host isolation tests (`w10-saas-host-isolation.test.ts`, #3167, #3218) import
+  `@byok-sdk/cloud/experimental/saas-host` directly and run the desktop starter's `renewals` operation for two tenants on
+  two paired daemons with a scripted runtime and simulated contracts, covering identical declaration digests, write-op and
+  environment refusals, dry-run zero-dispatch, tenant isolation, account consistency reconciliation, grant/account/device
+  revocation, active task cancellation, lost-notification `syncTenantOutcome` reconciliation, and post-memory-reset
+  fail-closed behavior. Simulated-port unit tests live separately in
+  `packages/cloud/src/__tests__/experimental-saas-host.test.ts`.
 - The D1 commit vectors run on the store and on a reference subject (the pure rules in memory).
 - The D2b sync vectors run on the store.
 - The message consumer tests port the K4 Host-side message vectors (`host-execution-core/src/message.test.ts`).

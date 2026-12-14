@@ -25,6 +25,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./experimental/saas-host": {
+      "types": "./dist/experimental/saas-host.d.ts",
+      "import": "./dist/experimental/saas-host.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

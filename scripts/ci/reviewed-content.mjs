@@ -700,6 +700,18 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       }
       if (admitted) qualify.push('packages/protocol');
     }
+    // #3218: admit exactly cloud's experimental Topology H SaaS Host test entry
+    // until the release containing it becomes the comparison base.
+    const cloudExperimentalSaasHost = {
+      types: './dist/experimental/saas-host.d.ts',
+      import: './dist/experimental/saas-host.js',
+    };
+    if (path === 'packages/cloud/package.json'
+      && !Object.hasOwn(before.exports ?? {}, './experimental/saas-host')
+      && isDeepStrictEqual(after.exports?.['./experimental/saas-host'], cloudExperimentalSaasHost)) {
+      delete after.exports['./experimental/saas-host'];
+      qualify.push('packages/cloud');
+    }
   }
   // #3166: hosted-bot-collaboration imports the shared @byok-sdk/protocol/extension-preview entry directly.
   if (path === `${HOSTED.dir}/package.json`

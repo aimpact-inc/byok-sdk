@@ -2242,11 +2242,74 @@
       ]
     }
   },
+  "@byok-sdk/cloud/experimental/saas-host": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Experimental single-process Topology H SaaS Host test harness (read-only)",
+      "budgetBytes": 355256,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/cloud/dist/experimental/saas-host.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/cloud/dist/experimental/saas-host.d.ts"
+      ],
+      "bareImports": [
+        "#byok-core-errors",
+        "@byok-sdk/core",
+        "@byok-sdk/core/crypto",
+        "@byok-sdk/protocol",
+        "@byok-sdk/protocol/extension-preview",
+        "@cfworker/json-schema",
+        "zod"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
   "@byok-sdk/cloud/package.json": {
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 1408,
+      "budgetBytes": 1568,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
