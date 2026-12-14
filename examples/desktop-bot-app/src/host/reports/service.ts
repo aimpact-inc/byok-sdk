@@ -15,6 +15,7 @@ import {
 import { BridgeError } from '../../bridge/protocol.ts';
 import { DATA_CATALOG_ID, DATA_TABLE_COMPONENT, validateDataTableSnapshot } from '../../widgets/data-table.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
+import { isPlainObject } from '../../widgets/spec.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { ReportSurfaceRead } from '../genui/wire.ts';
 import { createGenUiRuntime, DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE, type GenUiRuntime } from '../genui/config.ts';
@@ -392,6 +393,67 @@ function restore(
   return restored.item;
 }
 
+/**
+ * Extracts uninstalled catalog ids when `HostSurfaceItem.restore` failed solely with `catalog_not_installed`.
+ * Validates structural consistency across components, bindings, and block statuses (which WASM skips after early-exiting
+ * on an uninstalled catalog) so genuinely corrupt records still fail closed.
+ */
+function uninstalledCatalogIds(
+  stored: ReportRecord,
+  installedCatalogs: ReadonlyMap<string, unknown>,
+  errors: readonly { readonly code: string }[],
+): readonly string[] | null {
+  if (errors.length === 0 || !errors.every(error => error.code === 'catalog_not_installed')) return null;
+  const { components, bindings, hostBoundByComponentId, statusByComponentId, defaultCatalogId } = stored.record;
+  const byId = new Map<string, { readonly component: string; readonly catalogId: string }>();
+  const missing = new Set<string>();
+  for (const raw of components) {
+    if (!isPlainObject(raw)) return null;
+    const id = raw.id;
+    const component = raw.component;
+    const rawCatalogId = raw['@catalogId'];
+    if (typeof id !== 'string' || id === '' || byId.has(id)) return null;
+    if (typeof component !== 'string' || component === '') return null;
+    if (rawCatalogId !== undefined && (typeof rawCatalogId !== 'string' || rawCatalogId === '')) return null;
+    const catalogId = rawCatalogId ?? defaultCatalogId;
+    byId.set(id, { component, catalogId });
+    if (!installedCatalogs.has(catalogId)) missing.add(catalogId);
+  }
+  if (missing.size === 0) return null;
+  const boundEntries = Object.entries(hostBoundByComponentId);
+  if (boundEntries.length !== Object.keys(statusByComponentId).length) return null;
+  const referencedBindings = new Set<string>();
+  for (const [componentId, identity] of boundEntries) {
+    const drawn = byId.get(componentId);
+    if (drawn === undefined || drawn.component !== identity.component || drawn.catalogId !== identity.catalogId) return null;
+    if (!Object.hasOwn(statusByComponentId, componentId)) return null;
+    const binding = Object.hasOwn(bindings, identity.bindingName) ? bindings[identity.bindingName] : undefined;
+    if (binding === undefined || binding.catalogId !== identity.catalogId || binding.componentType !== identity.component) return null;
+    referencedBindings.add(identity.bindingName);
+  }
+  if (referencedBindings.size !== Object.keys(bindings).length) return null;
+  return [...missing].sort();
+}
+
+type ReadRestore =
+  | { readonly ok: true; readonly item: HostSurfaceItem }
+  | { readonly ok: false; readonly missingCatalogIds: readonly string[]; readonly blockCount: number };
+
+/**
+ * Restores a stored report for read paths (`thread.report`, `read_report` listing). Degrades to `upgrade_required`
+ * when a custom catalog has been uninstalled, while failing closed on any corrupt or malformed record.
+ */
+function restoreForRead(stored: ReportRecord, runtime: GenUiRuntime): ReadRestore {
+  const config = reportConfig(stored.id, new Map(), runtime, stored.spec.sources.length > 0);
+  const restored = HostSurfaceItem.restore(config, stored.record);
+  if (restored.ok) return { ok: true, item: restored.item };
+  const missingCatalogIds = uninstalledCatalogIds(stored, config.catalogs, restored.errors);
+  if (missingCatalogIds === null) {
+    throw new Error(`Stored report ${stored.id} no longer restores: ${restored.errors[0]?.code}`);
+  }
+  return { ok: false, missingCatalogIds, blockCount: Object.keys(stored.record.hostBoundByComponentId).length };
+}
+
 /** What `read_report` tells the model of a source: its state, never its snapshot. `upgrade_required` has no binding. */
 type ReportToolSourceStatus = BlockStatus | 'upgrade_required';
 
@@ -401,7 +463,10 @@ interface ReportToolDetail extends ReportWriteResult {
 }
 
 function reportToolSummary(stored: ReportRecord, runtime: GenUiRuntime) {
-  const { blockCount, readyBlockCount, degradedBlockCount } = restore(stored, new Map(), runtime).summaryEnvelope();
+  const restored = restoreForRead(stored, runtime);
+  const { blockCount, readyBlockCount, degradedBlockCount } = restored.ok
+    ? restored.item.summaryEnvelope()
+    : { blockCount: restored.blockCount, readyBlockCount: 0, degradedBlockCount: restored.blockCount };
   return { id: stored.id, rev: stored.record.rev, ...reportHeader(stored, runtime), blockCount, readyBlockCount, degradedBlockCount };
 }
 
@@ -497,7 +562,25 @@ export class ReportService {
     const value = record(params, 'thread.report');
     const stored = this.#store.report(text(value.botId, 'botId'), text(value.itemKey, 'itemKey'));
     if (!stored) throw unknownReport();
-    return reportRead(stored, restore(stored, new Map(), this.#runtime), this.#runtime);
+    const restored = restoreForRead(stored, this.#runtime);
+    if (restored.ok) return reportRead(stored, restored.item, this.#runtime);
+    return {
+      rev: stored.record.rev,
+      surface: {
+        kind: 'upgrade_required',
+        scope: 'envelope',
+        reason: 'unknown_item_catalog',
+        missingCatalogIds: restored.missingCatalogIds,
+      },
+      spec: stored.spec,
+      summary: {
+        blockCount: restored.blockCount,
+        readyBlockCount: 0,
+        degradedBlockCount: restored.blockCount,
+        asOf: null,
+      },
+      items: [],
+    };
   }
 
   retryBlock(params: unknown): Promise<{ rev: number }> {

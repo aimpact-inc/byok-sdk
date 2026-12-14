@@ -1,4 +1,4 @@
-import { HostSurfaceItem, type RerunResult } from '@aimpact-inc/gen-ui-host';
+import { HostSurfaceItem, type HostItemRecord, type RerunResult } from '@aimpact-inc/gen-ui-host';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import {
   applyReportSpecPatch, REPORT_LIMITS, REPORT_SPEC_RULES, translateReportSpec,
@@ -1336,6 +1336,123 @@ describe('non-finance custom report catalog and Markdown export', () => {
     expect(fromRecord).not.toContain('CTR-9999');
     expect(fromSurface).toBe(fromRecord);
     expect(fromSurface).not.toContain('CTR-9999');
+  });
+
+  it('degrades thread.report and read_report listing to upgrade_required after a custom catalog is uninstalled while keeping mutations fail-closed', async () => {
+    const { store, file, close } = await openStore();
+    const spec: ReportLayoutSpec = {
+      schemaVersion: 'dynamic_report.v2',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'Weekly CRM Renewals', layout: 'report' }, children: ['sec'] },
+        { id: 'sec', type: 'section', props: { heading: 'Expiring Contracts' }, children: ['tbl', 'note'] },
+        { id: 'tbl', type: 'data_block', props: { sourceId: 's_crm', emphasis: 'primary' } },
+        { id: 'note', type: 'narrative', props: { markdown: 'CTR-1001 ($120,000, 7 days).', citations: ['s_crm'] } },
+      ],
+      sources: [{ sourceId: 's_crm', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
+    };
+    expect(composeReport(spec, turn('t1'), crmExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+
+    // Reopen the persistent store after removing the custom CRM catalog.
+    close();
+    const reopened = HostStore.open(file);
+    cleanups.push(() => reopened.close());
+    const coreExtensions = defaultReportExtensions(reopened);
+    const stored = reopened.report(WRITER.id, 'r1')!;
+
+    const onRefused = vi.fn();
+    expect(reportView(stored, onRefused, DEFAULT_GENUI_RUNTIME)).toMatchObject({
+      kind: 'report', key: 'r1', rev: 1, title: 'Weekly CRM Renewals', envelope: null,
+    });
+    expect(onRefused).toHaveBeenCalledWith('catalog_not_installed');
+
+    const service = new ReportService({ store: reopened, extensions: coreExtensions, changed: () => {} });
+    expect(service.read({ botId: WRITER.id, itemKey: 'r1' })).toEqual({
+      rev: 1,
+      surface: {
+        kind: 'upgrade_required',
+        scope: 'envelope',
+        reason: 'unknown_item_catalog',
+        missingCatalogIds: [CRM_CATALOG_ID],
+      },
+      spec: stored.spec,
+      summary: { blockCount: 1, readyBlockCount: 0, degradedBlockCount: 1, asOf: null },
+      items: [],
+    });
+
+    const listed = readReport({}, turn('t2'), reopened, coreExtensions);
+    expect(listed).toEqual({
+      ok: true,
+      value: {
+        reports: [{
+          id: 'r1', rev: 1, title: 'Weekly CRM Renewals', layout: 'report', subjects: [],
+          blockCount: 1, readyBlockCount: 0, degradedBlockCount: 1,
+        }],
+        truncated: false,
+      },
+    });
+
+    // Mutations and retries still fail closed when the catalog is uninstalled.
+    expect(() => patchReport({
+      reportId: 'r1',
+      baseRev: 1,
+      ops: [{ op: 'update_element', elementId: 'note', props: { markdown: 'Updated note.' } }],
+    }, turn('t2'), coreExtensions)).toThrow(/no longer restores: catalog_not_installed/);
+    await expect(service.retryBlock({ botId: WRITER.id, itemKey: 'r1', componentId: 'tbl' }))
+      .rejects.toThrow(/no longer restores: catalog_not_installed/);
+  });
+
+  it('still fails closed in thread.report and read_report listing for genuinely corrupt stored records', async () => {
+    const { store, file } = await openStore();
+    const spec: ReportLayoutSpec = {
+      schemaVersion: 'dynamic_report.v2',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'Weekly CRM Renewals', layout: 'report' }, children: ['tbl', 'note'] },
+        { id: 'tbl', type: 'data_block', props: { sourceId: 's_crm', emphasis: 'primary' } },
+        { id: 'note', type: 'narrative', props: { markdown: 'CTR-1001 ($120,000, 7 days).', citations: ['s_crm'] } },
+      ],
+      sources: [{ sourceId: 's_crm', kind: 'crm_renewals', binding: { batch: 'wk-50' } }],
+    };
+    expect(composeReport(spec, turn('t1'), crmExtensions(store))).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+
+    const coreExtensions = defaultReportExtensions(store);
+    const service = new ReportService({ store, extensions: coreExtensions, changed: () => {} });
+    const db = new DatabaseSync(file);
+    cleanups.push(() => { db.close(); });
+    const original = (db.prepare('SELECT record FROM reports WHERE id = 1').get() as { record: string }).record;
+    const base = JSON.parse(original) as HostItemRecord;
+
+    const corruptVariants: readonly [string, Record<string, unknown>, RegExp][] = [
+      ['invalid status value', { ...base, statusByComponentId: { tbl: 'bogus' } }, /no longer restores: schema_invalid/],
+      ['missing binding for host-bound block', { ...base, bindings: {} }, /no longer restores: catalog_not_installed/],
+      ['orphan binding without hostBoundByComponentId', { ...base, hostBoundByComponentId: {}, statusByComponentId: {} }, /no longer restores: catalog_not_installed/],
+      ['component missing id', { ...base, components: base.components.map(c => (c.id === 'tbl' ? { component: c.component, '@catalogId': c['@catalogId'] } : c)) }, /no longer restores: catalog_not_installed/],
+    ];
+    for (const [label, mutated, pattern] of corruptVariants) {
+      db.prepare('UPDATE reports SET record = ? WHERE id = 1').run(JSON.stringify(mutated));
+      expect(() => service.read({ botId: WRITER.id, itemKey: 'r1' }), label).toThrow(pattern);
+      expect(() => readReport({}, turn('t2'), store, coreExtensions), label).toThrow(pattern);
+    }
+    db.prepare('UPDATE reports SET record = ? WHERE id = 1').run(original);
+
+    // Tampered installed-catalog record (unsupported number) also fails closed rather than degrading.
+    const pureSpec: ReportLayoutSpec = {
+      schemaVersion: 'dynamic_report.v2',
+      root: 'root',
+      elements: [
+        { id: 'root', type: 'report_root', props: { title: 'Pure Note', layout: 'report' }, children: ['note'] },
+        { id: 'note', type: 'narrative', props: { markdown: 'Plain summary without numbers.' } },
+      ],
+      sources: [],
+    };
+    expect(composeReport(pureSpec, turn('t2'), coreExtensions)).toEqual({ ok: true, value: { id: 'r2', rev: 1 } });
+    const pureRow = JSON.parse((db.prepare('SELECT record FROM reports WHERE id = 2').get() as { record: string }).record) as HostItemRecord;
+    db.prepare('UPDATE reports SET record = ? WHERE id = 2').run(JSON.stringify({
+      ...pureRow,
+      components: pureRow.components.map(c => (c.component === 'Narrative' ? { ...c, text: 'Unbacked 999999.' } : c)),
+    }));
+    expect(() => service.read({ botId: WRITER.id, itemKey: 'r2' })).toThrow(/no longer restores: evidence_unsupported/);
   });
 });
 
