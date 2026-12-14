@@ -193,3 +193,28 @@ Emulator `sdk_gphone64_arm64`, Android 16 (API 36), arm64; NSH 0.9.0 `24aaed6`; 
 | K-line pinch, background resume, tunnel rows | none | not run |
 
 The first legend line of `KLine`, cut at 390 pt with fin-ui 0.3.0 (§6), wraps with fin-ui 0.5.0.
+
+## 10. Addendum 2026-12-15: iOS simulator (not a device)
+
+The owner accepted simulator evidence in place of physical phones for this spike on 2026-12-15. The device rows in §6 stay `unverified`; this section does not change them.
+
+iPhone 17 Pro, iOS 26.4, unless a row names another simulator; NSH 0.9.0 `24aaed6`; byok-sdk `63689ed1a`. The probe app is the one in §9. Pinch, crosshair and background rows ran in its packaged build (`nsh package --target ios-simulator`).
+
+| Check | Observed | Simulator verdict |
+| --- | --- | --- |
+| Crypto: the 10 groups of §9 | 10 of 10 groups pass | pass |
+| K-line pan, vertical page scroll from the chart (light, dark) | the time axis moves; the page scrolls | pass |
+| K-line pinch with two touches (light) | spreading shows fewer, wider sessions; closing shows more; the page does not scroll | pass |
+| K-line long press, then slide (light) | the crosshair runs through the three panes and follows the finger; the legends read the held session; it clears on release | pass |
+| Background 10 s and 5 min with an open WebSocket to an echo server on the same Mac | states go `inactive`, `background`, `inactive`, `active`. The app sends nothing while in the background. On return the same socket carries the next message (gaps 9.8 s and 299.6 s), and neither side saw a close | pass |
+| Thread message box with the software keyboard open (iPhone 16 Pro, iOS 18.6) | the box sits directly above the keyboard; one tap on Send sends | pass |
+| Pairing across a simulator restart (iPhone 16 Pro, iOS 18.6) | the paired Host and its key fingerprint are unchanged | pass |
+| Pairing link in the packaged app, cold start (iPhone 16 Pro, iOS 18.6) | after the system's "Open in" prompt, the pair screen opens with the code filled in and pairing starts by itself | pass; the system camera was not tested |
+| Phone app flow (`device/phone-shell.test.tsx --target ios`) | four runs on two simulators: three passed 2 of 2. The first run, just after the simulator booted, failed in light mode; its error text was not kept, and two runs on another freshly booted simulator passed | pass, with one unexplained failure |
+
+Limits:
+
+- A simulator does not show when iOS on a phone closes the socket of a suspended app. The app must keep reconnecting and reading the Host state on resume (ADR-0079 D7), whatever this table says.
+- Not run: the system camera, the tunnel rows (§6 items 4 and 5), and K-line pinch and background resume on Android.
+
+One behavior to know: an unpaired phone starts pairing as soon as it opens a `byok-remote://v1/pair` link, with no confirmation in the app that names the Host. A link from a web page or a message can therefore ask an unpaired phone to pair with someone else's Host. iOS shows its own "Open in" prompt first, and a paired phone does not show the pair screen.
