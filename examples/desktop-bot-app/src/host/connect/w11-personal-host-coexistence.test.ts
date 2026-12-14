@@ -20,7 +20,7 @@ import { composeHost, type ComposedHost, type HostCompositionOptions } from '../
 import { ConversationService } from '../conversation/service.ts';
 import { offlineFetch } from '../effects/fake-tools.ts';
 import { TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
-import { defaultReportExtensions } from '../reports/defaults.ts';
+import { FINANCE_CATALOG_ID, financeReportExtensions } from '../genui/finance-assembly.ts';
 import type { ReportExtensions } from '../reports/extensions.ts';
 import { HostStore } from '../store/store.ts';
 import type { ProductMeterView, TurnUsageReport } from '../usage/types.ts';
@@ -57,17 +57,17 @@ function progressReports(store: HostStore): ReportExtensions {
     return typeof widgetId === 'string' ? widgetId : undefined;
   };
   return {
-    ...defaultReportExtensions(store),
+    ...financeReportExtensions(store),
     registry: {
       kindClass: kind => (kind === 'progress' ? 'host_bound' : undefined),
-      sourceOf: block => widgetIdOf(block.binding),
-      resolve: (block, scope) => {
-        const widgetId = widgetIdOf(block.binding);
+      sourceOf: source => widgetIdOf(source.binding),
+      resolve: (source, scope) => {
+        const widgetId = widgetIdOf(source.binding);
         const snapshot = holdersOf(scope.botId, widgetId);
-        if (snapshot === undefined) return { ok: false, rule: 'block_ref_not_found' };
+        if (snapshot === undefined) return { ok: false, rule: 'source_ref_not_found' };
         return {
           ok: true,
-          value: { source: widgetId!, component: 'Shareholding', props: {}, snapshot, request: { widgetId: widgetId! } },
+          value: { source: widgetId!, catalogId: FINANCE_CATALOG_ID, component: 'Shareholding', props: {}, snapshot, request: { widgetId: widgetId! } },
         };
       },
       rerun: async (_block, _attemptId, scope) => {
@@ -233,14 +233,14 @@ async function createReportInTurn(start: RuntimeOperationStartInput, title = 'Re
   const rRes = await launch.request<{ result?: { structuredContent?: { id: string; rev: number } } }>('tools/call', {
     name: 'compose_report',
     arguments: {
-      schemaVersion: 'dynamic_report.v1',
+      schemaVersion: 'dynamic_report.v2',
       root: 'root',
       elements: [
         { id: 'root', type: 'report_root', props: { title, layout: 'report' }, children: ['done', 'reading'] },
-        { id: 'done', type: 'data_block', props: { blockId: 'b_done', emphasis: 'primary' } },
-        { id: 'reading', type: 'narrative', props: { markdown: 'The first backfill is at 80%.', citations: ['b_done'] } },
+        { id: 'done', type: 'data_block', props: { sourceId: 's_done', emphasis: 'primary' } },
+        { id: 'reading', type: 'narrative', props: { markdown: 'The first backfill is at 80%.', citations: ['s_done'] } },
       ],
-      blocks: [{ blockId: 'b_done', kind: 'progress', binding: { widgetId } }],
+      sources: [{ sourceId: 's_done', kind: 'progress', binding: { widgetId } }],
     },
   });
   return { widgetId, reportId: rRes.result!.structuredContent!.id, rev: rRes.result!.structuredContent!.rev };

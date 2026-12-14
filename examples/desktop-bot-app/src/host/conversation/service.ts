@@ -728,7 +728,11 @@ export class ConversationService {
    */
   /** A widget as a thread lists it; one whose stored record gen-ui refuses is a Host defect, logged and shown without a surface. */
   #widgetView(botId: string, widget: WidgetRecord) {
-    return widgetView(widget, code => console.error(`Widget ${widget.id} of Bot ${botId} is stored with a record gen-ui refuses (${code}); it is shown without a surface.`));
+    return widgetView(
+      widget,
+      code => console.error(`Widget ${widget.id} of Bot ${botId} is stored with a record gen-ui refuses (${code}); it is shown without a surface.`),
+      this.#genui,
+    );
   }
 
   #placeReports(botId: string, reports: readonly ReportRecord[]): { readonly threadId: string; readonly placement: ReportPlacement }[] {

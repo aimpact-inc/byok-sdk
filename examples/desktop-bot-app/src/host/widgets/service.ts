@@ -1,29 +1,39 @@
 import { HostSurfaceItem, type HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import type { Daemon } from '@byok-sdk/client';
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
-import type { ModelArgs, WidgetItemId } from '../../widgets/spec.ts';
+import {
+  buildWidgetCatalog, CORE_WIDGET_CATALOG,
+  type Catalog, type ModelArgs, type WidgetDomainAssembly, type WidgetItemId,
+} from '../../widgets/spec.ts';
 import { translateWidget } from '../../widgets/translate.ts';
 import type { RenderWidgetResult, ReportToolOutcome, ToolOutcome, WidgetOutcome } from '../../widgets/types.ts';
 import { validateSnapshot, validateWidgetArgs } from '../../widgets/validate.ts';
-import { itemConfig, TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
+import { DEFAULT_GENUI_RUNTIME, TASK_OBSERVATION_SOURCE, type GenUiRuntime } from '../genui/config.ts';
 import { widgetRefusal } from '../genui/errors.ts';
 import type { Conversation } from '../k8/conversation.ts';
 import type { ReportToolRead } from '../reports/service.ts';
 import { refuseCall, widgetTaskInactive, type HostStore } from '../store/store.ts';
 import type { AdmittedWidget, ReportWriteResult, WidgetCaller } from '../store/types.ts';
-import { WIDGET_CATALOG, WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, type WidgetToolRoute } from './protocol.ts';
+import { WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, type WidgetToolRoute } from './protocol.ts';
 import { type SnapshotSource, resolveSnapshot, snapshotRefUnavailable, snapshotRefUnresolved } from './snapshot.ts';
 
 const SNAPSHOT_WAIT_MS = 5_000;
 
+export interface WidgetRuntimeOptions {
+  readonly runtime?: GenUiRuntime;
+  readonly widgetAssemblies?: readonly WidgetDomainAssembly[];
+}
+
 /**
- * gen-ui's create, or its edit of `current` for a `replaces`, of one validated `render_widget` call. A finance widget's
- * binding resolves to `snapshot`, the data tool result that the service already resolved.
+ * gen-ui's create, or its edit of `current` for a `replaces`, of one validated `render_widget` call. A snapshot-bound
+ * widget's binding resolves to `snapshot`, the data tool result that the service already resolved.
  */
-export function admitWidget(args: ModelArgs, snapshot: unknown) {
+export function admitWidget(args: ModelArgs, snapshot: unknown, options?: WidgetRuntimeOptions) {
+  const runtime = options?.runtime ?? DEFAULT_GENUI_RUNTIME;
+  const assemblies = options?.widgetAssemblies ?? [];
   return (id: WidgetItemId, current: HostItemRecord | undefined): WidgetOutcome<AdmittedWidget> => {
-    const submission = translateWidget(args, current === undefined ? 1 : current.rev + 1);
-    const config = itemConfig(id, 'card', () => (
+    const submission = translateWidget(args, current === undefined ? 1 : current.rev + 1, assemblies, snapshot);
+    const config = runtime.itemConfig(id, 'card', () => (
       snapshot === undefined ? { ok: false, reason: 'unresolved' } : { ok: true, snapshotRoot: snapshot, sourceId: TASK_OBSERVATION_SOURCE }
     ));
     const model = { components: submission.components, ...(submission.bindings === undefined ? {} : { bindings: submission.bindings }) };
@@ -42,15 +52,20 @@ export function admitWidget(args: ModelArgs, snapshot: unknown) {
 }
 
 /**
- * Writes one validated `render_widget` call. A finance call binds the snapshot that its pointer selects in `result`,
- * the data tool result that the service resolved for it; any other call has no result.
+ * Writes one validated `render_widget` call. A snapshot-bound call binds the snapshot that its pointer selects in
+ * `result`, the data tool result that the service resolved for it; any base call has no result.
  */
-export function writeRenderedWidget(store: Pick<HostStore, 'writeWidget'>, caller: WidgetCaller, args: ModelArgs, result?: unknown):
-  WidgetOutcome<RenderWidgetResult> {
+export function writeRenderedWidget(
+  store: Pick<HostStore, 'writeWidget'>,
+  caller: WidgetCaller,
+  args: ModelArgs,
+  result?: unknown,
+  options?: WidgetRuntimeOptions,
+): WidgetOutcome<RenderWidgetResult> {
   const target = { component: args.component, replaces: args.replaces };
-  if (!('snapshotRef' in args)) return store.writeWidget(caller, target, admitWidget(args, undefined));
-  const selected = validateSnapshot(args, result);
-  return selected.ok ? store.writeWidget(caller, target, admitWidget(args, selected.value)) : selected;
+  if (!('snapshotRef' in args)) return store.writeWidget(caller, target, admitWidget(args, undefined, options));
+  const selected = validateSnapshot(args, result, options?.widgetAssemblies);
+  return selected.ok ? store.writeWidget(caller, target, admitWidget(args, selected.value, options)) : selected;
 }
 
 export type WidgetHandler = (request: Request) => Promise<Response>;
@@ -89,6 +104,8 @@ async function envelopeOf(request: Request): Promise<Envelope | undefined> {
 
 export interface WidgetServiceOptions {
   readonly snapshotSources?: readonly SnapshotSource[] | undefined;
+  readonly genui?: GenUiRuntime | undefined;
+  readonly widgetAssemblies?: readonly WidgetDomainAssembly[] | undefined;
   readonly server: ByokServer;
   readonly daemon: Pick<Daemon, 'readTaskMcpObservations' | 'waitForTaskMcpObservations'>;
   /** The listener's URL. Its origin is the issuer of every accepted assertion. */
@@ -104,20 +121,29 @@ export interface WidgetServiceOptions {
 }
 
 /**
- * Authorizes and dispatches the calls of the widget toolset. It never
- * logs, and an error never echoes an assertion, a nonce, a context path, a raw body or an argument value. A schema
- * refusal returns the structured issues of `validateWidgetArgs`, whose JSON Pointers can contain keys from the
- * arguments; a report's unsupported number returns the model's own token in gen-ui's message (ADR-056 D3).
+ * Authorizes and dispatches the calls of the widget toolset. It never logs, and an error never echoes an assertion, a
+ * nonce, a context path, a raw body, or an argument value.
  */
 export class WidgetService {
   readonly #options: WidgetServiceOptions;
   readonly #sources: readonly SnapshotSource[];
+  readonly #assemblies: readonly WidgetDomainAssembly[];
+  readonly #catalog: Catalog<ModelArgs>;
+  readonly #runtimeOptions: WidgetRuntimeOptions;
   readonly #calls = new Set<Promise<Response>>();
   #closing = false;
 
   constructor(options: WidgetServiceOptions) {
     this.#options = options;
     this.#sources = structuredClone(options.snapshotSources ?? []);
+    this.#assemblies = options.widgetAssemblies ?? [];
+    this.#catalog = this.#assemblies.length === 0
+      ? CORE_WIDGET_CATALOG as Catalog<ModelArgs>
+      : buildWidgetCatalog(this.#assemblies);
+    this.#runtimeOptions = {
+      ...(options.genui === undefined ? {} : { runtime: options.genui }),
+      widgetAssemblies: this.#assemblies,
+    };
   }
 
   /** `render_widget`. */
@@ -187,7 +213,7 @@ export class WidgetService {
   async #renderChecked(envelope: Envelope): Promise<WidgetOutcome<RenderWidgetResult>> {
     const { server, conversation, store, daemon, shutdownSignal } = this.#options;
     const { taskId, agentRef } = await this.#verify(envelope);
-    const args = validateWidgetArgs(envelope.arguments, WIDGET_CATALOG);
+    const args = validateWidgetArgs(envelope.arguments, this.#catalog);
     if (!args.ok) return args;
     const caller = conversation.widgetCaller(taskId, agentRef);
     let waitSignal: AbortSignal | undefined;
@@ -196,7 +222,7 @@ export class WidgetService {
       for (;;) {
         const attempt = await server.tasks.attempt(taskId);
         if (!attempt || attempt.cancellation !== undefined || (attempt.status !== 'claimed' && attempt.status !== 'running')) return widgetTaskInactive();
-        if (!('snapshotRef' in args.value)) return writeRenderedWidget(store, caller, args.value);
+        if (!('snapshotRef' in args.value)) return writeRenderedWidget(store, caller, args.value, undefined, this.#runtimeOptions);
         if (!caller.activeTurn()) return widgetTaskInactive();
         if (shutdownSignal?.aborted) return snapshotRefUnavailable();
         if (waitSignal?.aborted) return snapshotRefUnresolved();
@@ -207,7 +233,7 @@ export class WidgetService {
           if (!snapshot.ok) return snapshot;
           // Never persist a task-local selector in a widget, its gen-ui binding or a later rerun request.
           const { snapshotId: _selector, ...request } = args.value.snapshotRef;
-          return writeRenderedWidget(store, caller, { ...args.value, snapshotRef: request }, snapshot.value);
+          return writeRenderedWidget(store, caller, { ...args.value, snapshotRef: request }, snapshot.value, this.#runtimeOptions);
         }
 
         if (waitSignal === undefined) {
@@ -222,7 +248,7 @@ export class WidgetService {
         }
       }
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
 }

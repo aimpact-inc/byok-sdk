@@ -1,6 +1,7 @@
-import { FIN_UI_LIMITS } from '@aimpact-inc/fin-ui-spec';
-import type { FinanceModelArgs, FinanceSnapshotMap, ModelArgs, SnapshotRef, WidgetItemId } from './spec.ts';
-import type { FinanceItem, HostItem, WidgetErrorCode } from './types.ts';
+import { FIN_UI_LIMITS, type FinanceSnapshotMap } from '@aimpact-inc/fin-ui-spec';
+import type { FinanceItem, FinanceModelArgs } from '../host/genui/finance-assembly.ts';
+import type { ModelArgs, SnapshotRef, WidgetItemId } from './spec.ts';
+import type { HostItem, WidgetErrorCode } from './types.ts';
 
 /**
  * The golden fixtures of widget spec v1 (ADR-053 D7.8), converted from the Owner's mock. Every company and figure is

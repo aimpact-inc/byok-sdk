@@ -1,23 +1,23 @@
-import { FIN_UI_LIMITS, type FinanceComponent, type FinanceSnapshotMap } from '@aimpact-inc/fin-ui-spec';
 import { z } from 'zod';
 import { WIDGET_LIMITS as L } from './limits.ts';
+import type { WidgetOutcome } from './types.ts';
 
 /**
- * Widget spec v1 (ADR-053 D7). These schemas and fin-ui's snapshot contract are its only definition: the types, the
- * Host validator (`validate.ts`) and the advertised tool schema all derive from them. Only the Host runs them; a renderer uses
- * `import type` (D3). Every object with fixed members is closed, and no member carries a style, image, script, free
- * input or secret (D8).
+ * Core widget spec v1 (ADR-053 D7, #3216): base model-filled widgets + the built-in Host-bound `data_table` widget
+ * (`aimpact-inc/byok/data/v1#DataTable`). Zero `fin-ui` / `@aimpact-inc/fin-ui-spec` imports — optional domain widget
+ * assemblies (such as finance widgets in `src/host/genui/finance-assembly.ts`) compose cleanly via
+ * `buildWidgetCatalog(assemblies)`.
  */
 
 type Ctx = z.RefinementCtx;
 type Path = (string | number)[];
 
 /** Adds one cross-member rule issue. `keyword` becomes the issue keyword the model sees. */
-function rule(ctx: Ctx, path: Path, keyword: string, message: string): void {
+export function rule(ctx: Ctx, path: Path, keyword: string, message: string): void {
   ctx.addIssue({ code: 'custom', path, message, params: { keyword } });
 }
 
-function unique(ctx: Ctx, values: readonly string[], at: (index: number) => Path): void {
+export function unique(ctx: Ctx, values: readonly string[], at: (index: number) => Path): void {
   const seen = new Set<string>();
   values.forEach((value, index) => {
     if (seen.has(value)) rule(ctx, at(index), 'duplicate', 'Must be unique');
@@ -26,7 +26,7 @@ function unique(ctx: Ctx, values: readonly string[], at: (index: number) => Path
 }
 
 /** `format: date` states the same rule as zod's long leap-year pattern, which would repeat for every date. */
-const jsonSchemaOf = (schema: z.ZodType) => z.toJSONSchema(schema, {
+export const jsonSchemaOf = (schema: z.ZodType) => z.toJSONSchema(schema, {
   override: ({ jsonSchema }) => {
     if (jsonSchema.format === 'date') delete jsonSchema.pattern;
   },
@@ -42,11 +42,9 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
 /**
  * An object with data-defined keys, and the only record schema in this module. `z.record` skips an own `__proto__`
  * key: it neither checks that member nor returns it. This checks every own member and returns the input object itself,
- * so the cross-member rules see every key too; `validate.ts` copies what it returns. `value` must not transform. It
- * stops at one issue more than a failure reports: zod merges issues with a spread, which overflows the call stack on
- * very many. `key` describes finance keys in JSON Schema; the cross-member rules check those keys against declarations.
+ * so the cross-member rules see every key too; `validate.ts` copies what it returns. `value` must not transform.
  */
-function record<V extends z.ZodType>(value: V, key?: z.ZodType): z.ZodType<Record<string, z.output<V>>> {
+export function record<V extends z.ZodType>(value: V, key?: z.ZodType): z.ZodType<Record<string, z.output<V>>> {
   const { $schema: _, ...additionalProperties } = jsonSchemaOf(value);
   const { $schema: __, ...propertyNames } = key ? jsonSchemaOf(key) : {};
   return z.unknown().superRefine((input, ctx) => {
@@ -66,18 +64,20 @@ function record<V extends z.ZodType>(value: V, key?: z.ZodType): z.ZodType<Recor
   }).meta({ type: 'object', ...(key ? { propertyNames } : {}), additionalProperties }) as z.ZodType<Record<string, z.output<V>>>;
 }
 
-const label = z.string().max(L.labelChars);
+export const widgetLabel = z.string().max(L.labelChars);
+const label = widgetLabel;
 const cell = z.string().max(L.cellChars);
 const actionLabel = z.string().max(L.actionLabelChars);
 /** ADR-053 limits an identifier's length and sets no character set. */
-const identifier = z.string().min(1).max(L.identifierChars);
+export const widgetIdentifier = z.string().min(1).max(L.identifierChars);
+const identifier = widgetIdentifier;
 const isoDate = z.iso.date();
 
 const variant = z.enum(['default', 'muted', 'positive', 'negative', 'warning']);
 /** Host-rendered text only: `links.ts` alone decides whether the URL opens (D8), so no scheme or origin rule here. */
 const linkValue = z.strictObject({ label, url: z.string().max(L.urlChars) });
 
-const common = {
+export const snapshotWidgetCommon = {
   title: label.optional(),
   size: z.enum(['sm', 'md', 'lg']).optional(),
   layout: z.enum(['compact', 'full']).optional(),
@@ -211,52 +211,18 @@ export const BASE_PROPS = {
   tabs,
 };
 
-// Finance catalog (D7.4)
+/** Built-in Host-bound generic data table widget (`aimpact-inc/byok/data/v1#DataTable`), zero `fin-ui`. */
+export const DATA_TABLE_WIDGET_COMPONENT = 'data_table' as const;
 
-/**
- * A finance widget's snapshot is fin-ui's wire contract: `@aimpact-inc/fin-ui-spec` holds its types, its validator and
- * its bounds (`FIN_UI_LIMITS`), generated from the Rust spec the components render. The Host copies a valid snapshot as
- * it is (D5, O4). The props below are this app's model-facing tool schema, so they stay here.
- */
-const F = FIN_UI_LIMITS;
+const columnKey = z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/);
 
-/**
- * No number, no `asOf`, no `metrics` and no code: a finance widget's figures, their date and the security they are about
- * (`subject`) come only from its snapshot (ADR-068 D3.5).
- */
-const financeCommon = z.strictObject(common).describe(
-  'Display options only (optional title, size, layout); no asOf, no code, no metrics, and no figures.',
-);
-
-export const FINANCE_PROPS = {
-  metric_compare: z.strictObject({
-    ...common,
-    metrics: z.array(identifier).min(F.COMPARE_METRICS_MIN).max(F.COMPARE_METRICS_MAX).describe(
-      `Required for metric_compare only: ${F.COMPARE_METRICS_MIN} to ${F.COMPARE_METRICS_MAX} unique metric id strings from the snapshot's metrics list.`,
-    ),
-  }).superRefine((props, ctx) => unique(ctx, props.metrics, index => ['metrics', index])),
-  statement_chart: financeCommon,
-  price_chart: financeCommon,
-  // The indicators that the chart computes from the bars (ADR-061 D5).
-  price_trend: z.strictObject({
-    ...common,
-    overlay: z.enum(['ma', 'ema', 'boll', 'none']).optional().describe(
-      'price_trend only: the line drawn over the candles: ma (5, 10, 20, 60; the default), ema (6, 12, 20), boll (20, 2) or none.',
-    ),
-    indicator: z.enum(['none', 'macd', 'rsi', 'kdj']).optional().describe(
-      'price_trend only: the indicator pane under the volume: none (the default), macd (12, 26, 9), rsi (6, 12, 24) or kdj (9, 3, 3).',
-    ),
-  }),
-  relative_trend: financeCommon,
-  financial_trend: financeCommon,
-  shareholding: financeCommon,
-  peer_comparison: financeCommon,
-  metric_table: financeCommon,
-  event_timeline: financeCommon,
-  change_list: financeCommon,
-  kpi_strip: financeCommon,
-  valuation_sensitivity: financeCommon,
-} satisfies Record<FinanceComponent, z.ZodType>;
+export const DATA_TABLE_WIDGET_PROPS = z.strictObject({
+  title: label.optional(),
+  columns: z.array(columnKey).min(1).max(16).optional(),
+  layout: z.enum(['compact', 'full']).optional(),
+}).superRefine((props, ctx) => {
+  if (props.columns !== undefined) unique(ctx, props.columns, index => ['columns', index]);
+}).describe('Display options only (optional title, ordered column keys, layout); rows, types, units, and provenance come from the bound DataTable snapshot.');
 
 // render_widget arguments (D7.1)
 
@@ -264,7 +230,7 @@ export const FINANCE_PROPS = {
 export type WidgetItemId = `w${number}`;
 const widgetItemId = z.string().regex(/^w(?:0|[1-9][0-9]*)$/) as unknown as z.ZodType<WidgetItemId, WidgetItemId>;
 
-const snapshotRef = z.strictObject({
+export const snapshotRef = z.strictObject({
   snapshotId: z.string().regex(/^s_[a-f0-9]{24}$/).optional().describe('Only to select a matching call after SNAPSHOT_REF_AMBIGUOUS. Copy its exact id from the refusal.'),
   server: z.string(),
   tool: z.string(),
@@ -274,62 +240,103 @@ const snapshotRef = z.strictObject({
 
 const envelope = { specVersion: z.literal(1).optional(), replaces: widgetItemId.optional() };
 
-interface Component { readonly name: string; readonly props: z.ZodType; readonly finance: boolean }
+/** One snapshot-bound component provided by an optional domain widget assembly (e.g. `fin-ui`). */
+export interface WidgetDomainComponentSpec {
+  readonly name: string;
+  readonly props: z.ZodType;
+  readonly snapshotBound: true;
+  readonly catalogId: string;
+  readonly catalogComponent: string;
+}
 
-/** The one component table. Every catalog derives from it. */
-const COMPONENTS: readonly Component[] = [
-  ...Object.entries(BASE_PROPS).map(([name, props]) => ({ name, props, finance: false })),
-  ...Object.entries(FINANCE_PROPS).map(([name, props]) => ({ name, props, finance: true })),
-];
+/** Optional domain widget assembly (such as `FINANCE_WIDGET_ASSEMBLY` in `src/host/genui/finance-assembly.ts`). */
+export interface WidgetDomainAssembly {
+  readonly id: string;
+  readonly components: readonly WidgetDomainComponentSpec[];
+  /** Extra guidance appended to `render_widget` tool description when enabled. */
+  readonly toolGuidance?: string;
+  /** Extra description appended to `render_widget` `props` schema when enabled. */
+  readonly propsDescription?: string;
+  /** Validates and returns a private copy of a snapshot selected from a data tool result. */
+  validateSnapshot(component: string, props: Readonly<Record<string, unknown>>, selected: unknown, basePointer: string): WidgetOutcome<unknown>;
+}
+
+interface ComponentEntry {
+  readonly name: string;
+  readonly props: z.ZodType;
+  readonly snapshotBound: boolean;
+}
 
 /** The components that a Host accepts. `Args` is the arguments type that they validate to. */
 export interface Catalog<Args extends ModelArgs> {
   /** The closed arguments schema of each component. */
   readonly argsSchemas: ReadonlyMap<string, z.ZodType<Args>>;
   /**
-   * The `inputSchema` of `render_widget`. It accepts everything that `argsSchemas` accepts, and more: its root is one
-   * object, because OpenAI refuses a root union in strict mode, so it cannot pair a `component` with its `props` and
-   * `snapshotRef`. `argsSchemas` enforces that pairing.
+   * The `inputSchema` of `render_widget`. Its root is one object because strict JSON Schema providers refuse a root
+   * union; `argsSchemas` enforces the exact pairing of `component`, `props`, and `snapshotRef`.
    */
   readonly inputSchema: ReturnType<typeof jsonSchemaOf>;
 }
 
-/** Derives the validator's schemas and the advertised one from the same components. */
-function catalogOf<Args extends ModelArgs>(components: readonly Component[]): Catalog<Args> {
-  const finance = components.filter(component => component.finance).map(({ name }) => name);
-  // One branch for each distinct props schema, titled with every component that uses it.
+/** Derives the validator's schemas and the advertised JSON Schema from the same component list. */
+function catalogOf<Args extends ModelArgs>(components: readonly ComponentEntry[], propsExtra?: string): Catalog<Args> {
+  const snapshotBound = components.filter(component => component.snapshotBound).map(({ name }) => name);
   const propsBranches = [...new Set(components.map(({ props }) => props))].map(props =>
     props.meta({ title: components.filter(component => component.props === props).map(({ name }) => name).join(', ') }));
+  const extra = propsExtra ? ` ${propsExtra}` : '';
   return {
-    // SAFETY: `Args` must name exactly the components that the caller passes. A test pins the names of both catalogs.
     argsSchemas: new Map(components.map(component => [component.name, z.strictObject({
-      ...envelope, component: z.literal(component.name), props: component.props, ...(component.finance ? { snapshotRef } : {}),
+      ...envelope, component: z.literal(component.name), props: component.props, ...(component.snapshotBound ? { snapshotRef } : {}),
     }) as unknown as z.ZodType<Args>])),
     inputSchema: jsonSchemaOf(z.strictObject({
       ...envelope,
       replaces: envelope.replaces.describe('The id of an existing widget of the same component to update in place.'),
       component: z.enum(components.map(({ name }) => name)),
-      props: z.union(propsBranches).describe(`The props of the chosen component; each schema is titled with its components.${finance.length === 0 ? '' : ` Snapshot-bound components (those taking snapshotRef) have no asOf and no figures: their date and figures come from the snapshot. Only metric_compare takes props.metrics (${F.COMPARE_METRICS_MIN} to ${F.COMPARE_METRICS_MAX} unique metric id strings from the snapshot); price_trend also takes optional overlay and indicator; all other snapshotRef components take only optional title, size, layout (never code, metrics or asOf).`}`),
-      ...(finance.length === 0 ? {} : {
+      props: z.union(propsBranches).describe(`The props of the chosen component; each schema is titled with its components.${snapshotBound.length === 0 ? '' : ` Snapshot-bound components (those taking snapshotRef) have no asOf and no figures: their date and figures come from the snapshot.${extra}`}`),
+      ...(snapshotBound.length === 0 ? {} : {
         snapshotRef: snapshotRef.optional().describe(
-          `Where the figures come from: the exact server, tool and input of a data tool call made earlier in this task, and an optional JSON Pointer into its result. Required for ${finance.join(', ')}; not allowed for any other component.`,
+          `Where the figures come from: the exact server, tool and input of a data tool call made earlier in this task, and an optional JSON Pointer into its result. Required for ${snapshotBound.join(', ')}; not allowed for any other component.`,
         ),
       }),
     })),
   };
 }
 
-export const BASE_CATALOG = catalogOf<BaseModelArgs>(COMPONENTS.filter(({ finance }) => !finance));
-export const FULL_CATALOG = catalogOf<ModelArgs>(COMPONENTS);
+const BASE_ENTRIES: readonly ComponentEntry[] = Object.entries(BASE_PROPS).map(([name, props]) => ({ name, props, snapshotBound: false }));
+const DATA_TABLE_ENTRY: ComponentEntry = { name: DATA_TABLE_WIDGET_COMPONENT, props: DATA_TABLE_WIDGET_PROPS, snapshotBound: true };
+
+/** Base model-filled widgets only (no snapshot-bound components). */
+export const BASE_CATALOG = catalogOf<BaseModelArgs>(BASE_ENTRIES);
+
+/** Core desktop widget catalog (no `fin-ui`): base widgets + Host-bound `data_table`. */
+export const CORE_WIDGET_CATALOG = catalogOf<CoreModelArgs>([...BASE_ENTRIES, DATA_TABLE_ENTRY]);
+
+/** Composes the core widget catalog with optional domain assemblies (e.g. `FINANCE_WIDGET_ASSEMBLY`). */
+export function buildWidgetCatalog(assemblies: readonly WidgetDomainAssembly[] = []): Catalog<ModelArgs> {
+  if (assemblies.length === 0) return CORE_WIDGET_CATALOG as Catalog<ModelArgs>;
+  const seen = new Set<string>([...BASE_ENTRIES.map(c => c.name), DATA_TABLE_ENTRY.name]);
+  const extraEntries: ComponentEntry[] = [];
+  const descriptions: string[] = [];
+  for (const assembly of assemblies) {
+    if (assembly.propsDescription) descriptions.push(assembly.propsDescription);
+    for (const component of assembly.components) {
+      if (seen.has(component.name)) {
+        throw new Error(`Widget domain assembly ${JSON.stringify(assembly.id)} collides on component ${JSON.stringify(component.name)}`);
+      }
+      seen.add(component.name);
+      extraEntries.push({ name: component.name, props: component.props, snapshotBound: component.snapshotBound });
+    }
+  }
+  return catalogOf<ModelArgs>([...BASE_ENTRIES, DATA_TABLE_ENTRY, ...extraEntries], descriptions.join(' '));
+}
 
 // Types
 
 type Output<T extends Record<string, z.ZodType>> = { [K in keyof T]: z.output<T[K]> };
 
 export type BasePropsMap = Output<typeof BASE_PROPS>;
-export type FinancePropsMap = Output<typeof FINANCE_PROPS>;
 export type BaseComponent = keyof BasePropsMap;
-export type { FinanceComponent, FinanceSnapshotMap };
+export type DataTableWidgetProps = z.output<typeof DATA_TABLE_WIDGET_PROPS>;
 export type BlockComponent = keyof typeof BLOCK_PROPS;
 export type Block = { [K in BlockComponent]: { component: K; props: BasePropsMap[K] } }[BlockComponent];
 export type Variant = z.output<typeof variant>;
@@ -341,7 +348,8 @@ export type ISODate = z.output<typeof isoDate>;
 
 interface Envelope { specVersion?: 1; replaces?: WidgetItemId }
 export type BaseModelArgs = { [K in BaseComponent]: Envelope & { component: K; props: BasePropsMap[K] } }[BaseComponent];
-export type FinanceModelArgs = {
-  [K in FinanceComponent]: Envelope & { component: K; props: FinancePropsMap[K]; snapshotRef: SnapshotRef }
-}[FinanceComponent];
-export type ModelArgs = BaseModelArgs | FinanceModelArgs;
+export type DataTableModelArgs = Envelope & { component: typeof DATA_TABLE_WIDGET_COMPONENT; props: DataTableWidgetProps; snapshotRef: SnapshotRef };
+export type DomainModelArgs = Envelope & { component: string; props: Record<string, unknown>; snapshotRef: SnapshotRef };
+export type CoreModelArgs = BaseModelArgs | DataTableModelArgs;
+export type SnapshotModelArgs = DataTableModelArgs | DomainModelArgs;
+export type ModelArgs = BaseModelArgs | SnapshotModelArgs;

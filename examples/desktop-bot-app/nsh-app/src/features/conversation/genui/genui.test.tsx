@@ -1,9 +1,12 @@
 import { describe, expect, open, test, type App } from "nsh/test";
-import type { FinanceItem } from "fin-ui";
+import type { SelectComponent } from "nsh-gen-ui/select";
 import { escapeHtml, markdownHtml, PRINT_SCRIPT, PRINT_SCRIPT_HASH, reportCsv, reportHeader, reportPrintHtml } from "./export.ts";
 import { dataBlocks } from "./data.ts";
+import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
 import { READY, REVISED, TEXT, readOf } from "./fixtures.ts";
-import { contentOf } from "./surface.ts";
+import { contentOf, type SurfaceContent } from "./surface.ts";
+
+registerFinanceUiPlugin();
 
 type Call = { readonly method: string; readonly params: Readonly<Record<string, unknown>> };
 
@@ -35,7 +38,10 @@ async function launch(options: { width?: number; calls?: Call[]; report?: typeof
 }
 
 const content = contentOf(READY.read.surface)!;
-const html = (selection: Readonly<Record<string, string>>, chartSvg?: (item: FinanceItem) => string) =>
+const html = (
+  selection: Readonly<Record<string, string>>,
+  chartSvg?: (component: SelectComponent, surface: SurfaceContent, label: string) => string | undefined,
+) =>
   reportPrintHtml(reportHeader(content), content, selection, { locale: "en", ...(chartSvg === undefined ? {} : { chartSvg }) });
 
 describe("the report summary card (ADR-056 D8)", () => {

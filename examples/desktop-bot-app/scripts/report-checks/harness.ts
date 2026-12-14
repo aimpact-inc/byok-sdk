@@ -66,12 +66,22 @@ export const isEngine = (value: string): value is EngineId => Object.hasOwn(ENGI
 
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
-/** The widget MCP server as the Host tests start it: plain Node on the sources, so it proves it needs no Host code. */
-export function widgetServerCommand(): WidgetServerCommand {
+/** The widget MCP server as the Host tests start it: plain Node on the sources, with optional finance assembly. */
+export function widgetServerCommand(options?: { readonly finance?: boolean }): WidgetServerCommand {
   const entry = pathToFileURL(here('../../src/host/widgets/mcp-server.ts')).href;
+  if (options?.finance === false) {
+    return {
+      command: process.execPath,
+      args: ['--input-type=module', '-e', `import { runWidgetMcpServer } from ${JSON.stringify(entry)}; process.exit(await runWidgetMcpServer(process.argv.slice(1)));`],
+    };
+  }
+  const financeEntry = pathToFileURL(here('../../src/host/genui/finance-assembly.ts')).href;
   return {
     command: process.execPath,
-    args: ['--input-type=module', '-e', `import { runWidgetMcpServer } from ${JSON.stringify(entry)}; process.exit(await runWidgetMcpServer(process.argv.slice(1)));`],
+    args: [
+      '--input-type=module', '-e',
+      `import { runWidgetMcpServer } from ${JSON.stringify(entry)}; import { FINANCE_WIDGET_ASSEMBLY } from ${JSON.stringify(financeEntry)}; process.exit(await runWidgetMcpServer(process.argv.slice(1), [FINANCE_WIDGET_ASSEMBLY]));`,
+    ],
   };
 }
 
@@ -366,7 +376,7 @@ export interface FigureRefusal {
 }
 
 /** Keys that would carry raw snapshot data; a `read_report` answer must hold none (#2974). */
-export const RAW_VALUE_KEYS: ReadonlySet<string> = new Set(['snapshot', 'snapshotRoot', 'evidence', 'digest', 'bindings', 'dataModel', 'sourceId']);
+export const RAW_VALUE_KEYS: ReadonlySet<string> = new Set(['snapshot', 'snapshotRoot', 'evidence', 'digest', 'bindings', 'dataModel']);
 
 /** Every key of `RAW_VALUE_KEYS` found anywhere in `value`, with its JSON Pointer. */
 export function rawValueKeys(value: unknown, at = ''): string[] {

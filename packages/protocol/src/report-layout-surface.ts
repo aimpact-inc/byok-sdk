@@ -1,22 +1,24 @@
-import type { ReportBlockSpec, ReportLayoutElement, ReportLayoutSpec, ReportVisibleWhen } from "./report-layout.js";
+import type { ReportLayoutElement, ReportLayoutSpec, ReportSourceSpec, ReportVisibleWhen } from "./report-layout.js";
 
 /**
- * The one translation of a valid report layout spec into an A2UI v1.0 report surface submission (ADR-068 D2, #2975 O1
- * (b)): `compose_report` and `patch_report` keep their argument shape, and the host admits what this returns. The
- * spec has passed `validateReportLayout`, so every reference resolves and each element sits where its type may.
+ * The one translation of a valid `dynamic_report.v2` layout spec into an A2UI v1.0 report surface submission (ADR-068
+ * D2, #3214, #3216): the spec has passed `validateReportLayout`, so every reference resolves and each element sits
+ * where its type may.
  *
  * - The report root is the surface `root`: a `Card` titled with the report title. Every other element keeps its id.
  *   A component the translation adds has an id with an upper-case letter, which no element id has.
  * - A section is a titled `Card`; a grid a `Row`; tabs a `Tabs` whose default tab comes first; a tab panel a `Column`.
- * - Narrative and callout text become `Narrative` and `Callout`; a citation names the `data_block` that mounts the block.
- *   A subtitle or a section description is an uncited `Narrative`.
- * - A data block is the component the host draws its block with, bound to `/bindings/<blockId>`, with the display props
- *   the host gives it; `binding` is the binding entry.
+ * - Narrative and callout text become `Narrative` and `Callout`; optional `citations` map each cited `sourceId` to the
+ *   `data_block` or `table` element that mounts it. A subtitle or a section description is an uncited `Narrative`.
+ * - A `data_block` or `table` is the Host-bound component the host draws its source with, bound to `/bindings/<sourceId>`,
+ *   with the host's display props; a `table` also forwards its ordered `columns` keys and optional `title`.
  * - Each filter of the filter bar is one `FilterBar`, in order, where the bar was.
  */
 
-/** How the host draws one block: its catalog component and display props, or the host's own refusal rule. */
-export type ReportBlockComponent =
+export type ReportSourceElement = Extract<ReportLayoutElement, { type: "data_block" | "table" }>;
+
+/** How the host draws one source: its catalog component and display props, or the host's own refusal rule. */
+export type ReportSourceComponent =
   | {
     readonly ok: true;
     readonly catalogId: string;
@@ -40,7 +42,7 @@ export interface ReportSurfaceSubmission {
 
 export type ReportSurfaceResult =
   | { ok: true; value: ReportSurfaceSubmission }
-  /** The host refused `blocks[index]` with its own `rule`. */
+  /** The host refused `sources[index]` with its own `rule`. */
   | { ok: false; index: number; rule: string };
 
 const TONE = { info: "neutral", caution: "warning", neutral: "neutral" } as const;
@@ -50,22 +52,26 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 
 export function translateReportSpec(
   spec: ReportLayoutSpec,
-  blockComponent: (block: ReportBlockSpec) => ReportBlockComponent,
+  sourceComponent: (source: ReportSourceSpec, element: ReportSourceElement) => ReportSourceComponent,
 ): ReportSurfaceResult {
-  const bindings: Record<string, Readonly<Record<string, unknown>>> = {};
-  const drawn = new Map<string, Extract<ReportBlockComponent, { ok: true }>>();
-  for (const [index, block] of spec.blocks.entries()) {
-    const component = blockComponent(block);
-    if (!component.ok) return { ok: false, index, rule: component.rule };
-    drawn.set(block.blockId, component);
-    // A host that draws the block has read its binding; anything else is not a binding entry.
-    bindings[block.blockId] = isRecord(block.binding) ? block.binding : {};
+  const byId = new Map(spec.elements.map((element) => [element.id, element]));
+  // The element (`data_block` or `table`) that mounts each source: a citation names it.
+  const mountElementOf = new Map<string, ReportSourceElement>();
+  for (const element of spec.elements) {
+    if (element.type === "data_block" || element.type === "table") {
+      mountElementOf.set(element.props.sourceId, element);
+    }
   }
 
-  const byId = new Map(spec.elements.map((element) => [element.id, element]));
-  // The element that mounts each block: a citation names it.
-  const mountOf = new Map<string, string>();
-  for (const element of spec.elements) if (element.type === "data_block") mountOf.set(element.props.blockId, element.id);
+  const bindings: Record<string, Readonly<Record<string, unknown>>> = {};
+  const drawn = new Map<string, Extract<ReportSourceComponent, { ok: true }>>();
+  for (const [index, source] of spec.sources.entries()) {
+    const component = sourceComponent(source, mountElementOf.get(source.sourceId)!);
+    if (!component.ok) return { ok: false, index, rule: component.rule };
+    drawn.set(source.sourceId, component);
+    // A host that draws the source has read its binding; anything else is not a binding entry.
+    bindings[source.sourceId] = isRecord(source.binding) ? source.binding : {};
+  }
 
   const components: Record<string, unknown>[] = [];
   const sources: Record<string, string> = {};
@@ -131,24 +137,55 @@ export function translateReportSpec(
         break;
       case "narrative":
         components.push({
-          id, component: "Narrative", text: element.props.markdown,
-          citations: element.props.citations.map((blockId) => idOf(mountOf.get(blockId)!)), ...shown(element),
+          id,
+          component: "Narrative",
+          text: element.props.markdown,
+          ...(element.props.citations === undefined ? {} : { citations: element.props.citations.map((sourceId) => idOf(mountElementOf.get(sourceId)!.id)) }),
+          ...shown(element),
         });
         fields[id] = { text: `${at}/props/markdown` };
         break;
       case "callout":
         components.push({
-          id, component: "Callout", title: element.props.title, text: element.props.body, tone: TONE[element.props.tone],
-          citations: element.props.citations.map((blockId) => idOf(mountOf.get(blockId)!)), ...shown(element),
+          id,
+          component: "Callout",
+          title: element.props.title,
+          text: element.props.body,
+          tone: TONE[element.props.tone],
+          ...(element.props.citations === undefined ? {} : { citations: element.props.citations.map((sourceId) => idOf(mountElementOf.get(sourceId)!.id)) }),
+          ...shown(element),
         });
         fields[id] = { title: `${at}/props/title`, text: `${at}/props/body` };
         break;
       case "data_block": {
-        const { catalogId, component, props } = drawn.get(element.props.blockId)!;
+        const { catalogId, component, props } = drawn.get(element.props.sourceId)!;
         components.push({
-          ...props, id, component, "@catalogId": catalogId, snapshot: { "@path": `/bindings/${element.props.blockId}` },
-          layout: element.props.emphasis === "primary" ? "full" : "compact", ...shown(element),
+          ...props,
+          id,
+          component,
+          "@catalogId": catalogId,
+          snapshot: { "@path": `/bindings/${element.props.sourceId}` },
+          layout: element.props.emphasis === "primary" ? "full" : "compact",
+          ...shown(element),
         });
+        break;
+      }
+      case "table": {
+        const { catalogId, component, props } = drawn.get(element.props.sourceId)!;
+        components.push({
+          ...props,
+          id,
+          component,
+          "@catalogId": catalogId,
+          snapshot: { "@path": `/bindings/${element.props.sourceId}` },
+          columns: [...element.props.columns],
+          ...(element.props.title === undefined ? {} : { title: element.props.title }),
+          layout: (element.props.emphasis ?? "primary") === "primary" ? "full" : "compact",
+          ...shown(element),
+        });
+        if (element.props.title !== undefined) {
+          fields[id] = { title: `${at}/props/title` };
+        }
         break;
       }
       case "filter_bar":

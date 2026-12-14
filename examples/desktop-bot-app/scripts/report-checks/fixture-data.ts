@@ -6,7 +6,7 @@
  *
  * Plain Node loads this file in the data MCP child, so it uses only erasable TypeScript and imports types only.
  */
-import type { FinanceSnapshotMap } from '../../src/widgets/spec.ts';
+import type { FinanceSnapshotMap } from '../../src/host/genui/finance-assembly.ts';
 
 /** The toolset id and its one server name. */
 export const FIXTURE_TOOLSET_ID = 'report-fixture-data';

@@ -48,6 +48,12 @@ export function DataView(props: { tables: () => readonly DataTableModel[] }) {
           <View class="gap-1">
             <Text role="header" accessibilityLevel={3} class="text-xs font-semibold text-foreground">{table().title}</Text>
             <DataTable table={table()} />
+            <If when={table().rows.length === 0 && Boolean(table().emptyMessage)}>
+              <Text class="text-xs text-muted-foreground">{table().emptyMessage ?? ""}</Text>
+            </If>
+            <If when={Boolean(table().provenance)}>
+              <Text class="text-xs text-muted-foreground">{table().provenance ?? ""}</Text>
+            </If>
           </View>
         )}
       </Each>

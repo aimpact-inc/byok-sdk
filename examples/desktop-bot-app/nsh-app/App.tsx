@@ -86,6 +86,10 @@ import { toBridgeCallError } from "./src/bridge.ts";
 import { cn, overlayOpen, setUiStrings, Spinner, Toaster, uiFont, type ToastData, type ToastNotify } from "./src/ui/index.ts";
 import { WindowTitleBar } from "./src/components/index.ts";
 import { autoSaveReports, DRIVE_AUTO_SAVE, ONEDRIVE_AUTO_SAVE } from "./src/features/conversation/genui/reports.ts";
+import { registerFinanceUiPlugin } from "./src/features/conversation/genui/finance-assembly.tsx";
+
+// Optional product UI plugin matching `extensions/host.ts`. A non-finance fork omits this line to load zero `fin-ui`.
+registerFinanceUiPlugin();
 
 function routeTitle(current: Route): string {
   if (current.mode === "settings") return t(`settings.page.${current.page}`);

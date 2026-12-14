@@ -2,7 +2,7 @@ import { FINANCE_CATALOG_ID, FINANCE_NUMBER_UNITS } from '@aimpact-inc/fin-ui-sp
 import { createNumberComparator, createReportNumberCheckHook, type NumberCheckScope, type PinnedEvidenceBlock } from '@aimpact-inc/gen-ui-host';
 import { describe, expect, it } from 'vitest';
 import { callFixtureTool } from '../../../scripts/report-checks/fixture-data.ts';
-import { seriesPeriodExemption } from './series-period-exemption.ts';
+import { seriesPeriodExemption } from './finance-assembly.ts';
 
 const COMPARATOR = createNumberComparator({ extraUnits: FINANCE_NUMBER_UNITS });
 const CHECK = createReportNumberCheckHook({

@@ -3,10 +3,13 @@ import { dropWidgetDetail, noteWindowWidth, openWidgetDetail, submitAction, widg
 import { Button } from "../../../ui/index.ts";
 import { GenUiItem } from "nsh-gen-ui";
 import { ReportDetails, WidgetDetailPane, WidgetDetailSheet } from "./Details.tsx";
+import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
 import { itemAppearance, itemRenderer, registryOf } from "./renderer.tsx";
 import { CHOICE, CONNECTION, FAILED, READY, REVISED, STATEMENT, progress, surfaceOf, tabbed, type WidgetFixture } from "./fixtures.ts";
 import { ReportCard } from "./ReportCard.tsx";
 import { WidgetCard, widgetProjection, widgetSource } from "./WidgetCard.tsx";
+
+registerFinanceUiPlugin();
 
 /** Test entry for gen-ui items: one case at a time, chosen by its `show-<name>` button. */
 const BOT = "fixture";

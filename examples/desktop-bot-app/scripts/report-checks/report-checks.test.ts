@@ -7,12 +7,13 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import type { RuntimeOperationStartInput } from '@byok-sdk/client';
 import { composeHost } from '../../src/host/compose.ts';
 import { Conversation } from '../../src/host/k8/conversation.ts';
-import { defaultReportExtensions } from '../../src/host/reports/defaults.ts';
+import {
+  FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
+} from '../../src/host/genui/finance-assembly.ts';
 import type { HostStore } from '../../src/host/store/store.ts';
 import { connectTestMcp } from '../../src/test/mcp-gateway.test-support.ts';
 import { DesktopResultRuntime } from '../../src/test/result-runtime.test-support.ts';
 import { COMPOSE_REPORT_TOOL, PATCH_REPORT_TOOL, READ_REPORT_TOOL, RENDER_WIDGET_TOOL, WIDGET_TOOLSET_ID } from '../../src/host/widgets/protocol.ts';
-import { FULL_CATALOG } from '../../src/widgets/spec.ts';
 import { validateSnapshot, validateWidgetArgs } from '../../src/widgets/validate.ts';
 import { admitWidget } from '../../src/host/widgets/service.ts';
 import { callFixtureTool, fixtureSnapshotSources, FIXTURE_CODES, FIXTURE_DATASET, FIXTURE_TOOLS, FIXTURE_TOOLSET_ID, SNAPSHOT_POINTER } from './fixture-data.ts';
@@ -139,10 +140,11 @@ describe('the fixture data', () => {
     const result = callFixtureTool(tool, input);
     const snapshotRef = { server: FIXTURE_TOOLSET_ID, tool, input, pointer: SNAPSHOT_POINTER };
     const args = { component: 'price_chart', props: {}, snapshotRef } as const;
-    const snapshot = validateSnapshot(args, result?.structuredContent);
+    const snapshot = validateSnapshot(args, result?.structuredContent, [FINANCE_WIDGET_ASSEMBLY]);
     if (!snapshot.ok) throw new Error(JSON.stringify(snapshot.failure));
     expect(snapshot.value).toMatchObject({ points: { length: 60 } });
-    const show = (title: string) => admitWidget({ ...args, props: { title } }, snapshot.value)('w1', undefined);
+    const financeOpts = { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] };
+    const show = (title: string) => admitWidget({ ...args, props: { title } }, snapshot.value, financeOpts)('w1', undefined);
     for (const title of [
       'Share Price — Last 60 Sessions',
       '近 60 個交易日收盤價',
@@ -162,9 +164,9 @@ describe('the fixture data', () => {
       component: 'relative_trend', props: { title: '60-Session Relative Share-Price Performance' },
       snapshotRef: { server: FIXTURE_TOOLSET_ID, tool: 'get_relative_performance', input: relativeInput, pointer: SNAPSHOT_POINTER },
     } as const;
-    const relativeSnapshot = validateSnapshot(relativeArgs, relativeResult?.structuredContent);
+    const relativeSnapshot = validateSnapshot(relativeArgs, relativeResult?.structuredContent, [FINANCE_WIDGET_ASSEMBLY]);
     if (!relativeSnapshot.ok) throw new Error(JSON.stringify(relativeSnapshot.failure));
-    expect(admitWidget(relativeArgs, relativeSnapshot.value)('w2', undefined).ok).toBe(true);
+    expect(admitWidget(relativeArgs, relativeSnapshot.value, financeOpts)('w2', undefined).ok).toBe(true);
 
     // Mounting the 60-session card in compose_report passes own_binding; citing "60 sessions" in narrative stays refused (§13.2).
     const admitted = show('PRLR.FIX daily close, last 60 sessions (HKD)');
@@ -173,13 +175,13 @@ describe('the fixture data', () => {
     const { actions: _, ...source } = admitted.value;
     bot.widgets.set('w1', { ...source, turnId: bot.turn, folded: false, component: 'price_chart' });
     const specWith = (markdown: string) => ({
-      schemaVersion: 'dynamic_report.v1',
+      schemaVersion: 'dynamic_report.v2',
       root: 'root',
-      blocks: [{ blockId: 'b_price', kind: 'price_chart', binding: { widgetId: 'w1' } }],
+      sources: [{ sourceId: 's_price', kind: 'price_chart', binding: { widgetId: 'w1' } }],
       elements: [
         { id: 'root', type: 'report_root', props: { title: 'PRLR.FIX', layout: 'report' }, children: ['chart', 'note'] },
-        { id: 'chart', type: 'data_block', props: { blockId: 'b_price', emphasis: 'primary' } },
-        { id: 'note', type: 'narrative', props: { markdown, citations: ['b_price'] } },
+        { id: 'chart', type: 'data_block', props: { sourceId: 's_price', emphasis: 'primary' } },
+        { id: 'note', type: 'narrative', props: { markdown, citations: ['s_price'] } },
       ],
     });
     expect(bot.compose(specWith('PRLR.FIX closed steadily over the window.')).ok).toBe(true);
@@ -196,11 +198,11 @@ describe('the fixture data', () => {
         const result = callFixtureTool(tool.name, input) as { structuredContent: { dataset: string } };
         expect(result.structuredContent.dataset).toBe(FIXTURE_DATASET);
         const props = tool.component === 'metric_compare' ? { metrics: ['revenue', 'parent_net_income', 'gross_margin'] } : {};
-        const args = validateWidgetArgs({ component: tool.component, props, snapshotRef: { server: FIXTURE_TOOLSET_ID, tool: tool.name, input, pointer: SNAPSHOT_POINTER } }, FULL_CATALOG);
+        const args = validateWidgetArgs({ component: tool.component, props, snapshotRef: { server: FIXTURE_TOOLSET_ID, tool: tool.name, input, pointer: SNAPSHOT_POINTER } }, FULL_WIDGET_CATALOG);
         if (!args.ok) throw new Error(`${tool.name}: ${JSON.stringify(args.failure)}`);
         if (!('snapshotRef' in args.value)) throw new Error(`${tool.name} renders no finance widget`);
-        const snapshot = validateSnapshot(args.value, result.structuredContent);
-        const admitted = snapshot.ok ? admitWidget(args.value, snapshot.value)('w1', undefined) : snapshot;
+        const snapshot = validateSnapshot(args.value, result.structuredContent, [FINANCE_WIDGET_ASSEMBLY]);
+        const admitted = snapshot.ok ? admitWidget(args.value, snapshot.value, { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] })('w1', undefined) : snapshot;
         expect(admitted.ok, `${tool.name} ${JSON.stringify(input)}: ${admitted.ok ? '' : JSON.stringify(admitted.failure)}`).toBe(true);
       }
     }
@@ -253,21 +255,21 @@ class ScriptedTurn {
     return this.render(tool, input, component, props);
   }
 
-  compose(title: string, layout: 'report' | 'dashboard', blocks: readonly [string, string, string][], markdown: string) {
-    const ids = blocks.map(([blockId]) => blockId);
+  compose(title: string, layout: 'report' | 'dashboard', sources: readonly [string, string, string][], markdown: string) {
+    const ids = sources.map(([sourceId]) => sourceId);
     // A grid holds 2 or 3 blocks.
     const split = ids.length === 4 ? 2 : 3;
     const rows = [ids.slice(0, split), ids.slice(split)].filter(row => row.length > 0);
-    const grids = rows.map((row, index) => ({ id: `grid${index}`, type: 'grid', props: { columns: row.length === 3 ? 3 : 2 }, children: row.map(blockId => `el_${blockId}`) }));
+    const grids = rows.map((row, index) => ({ id: `grid${index}`, type: 'grid', props: { columns: row.length === 3 ? 3 : 2 }, children: row.map(sourceId => `el_${sourceId}`) }));
     return this.call(WIDGET_TOOLSET_ID, COMPOSE_REPORT_TOOL, {
-      schemaVersion: 'dynamic_report.v1', root: 'root',
+      schemaVersion: 'dynamic_report.v2', root: 'root',
       elements: [
         { id: 'root', type: 'report_root', props: { title, layout }, children: [...grids.map(({ id }) => id), 'reading'] },
         ...grids,
-        ...ids.map(blockId => ({ id: `el_${blockId}`, type: 'data_block', props: { blockId, emphasis: 'compact' } })),
+        ...ids.map(sourceId => ({ id: `el_${sourceId}`, type: 'data_block', props: { sourceId, emphasis: 'compact' } })),
         { id: 'reading', type: 'narrative', props: { markdown, citations: ids } },
       ],
-      blocks: blocks.map(([blockId, kind, widgetId]) => ({ blockId, kind, binding: { widgetId } })),
+      sources: sources.map(([sourceId, kind, widgetId]) => ({ sourceId, kind, binding: { widgetId } })),
     });
   }
   readReport(reportId?: string) {
@@ -285,10 +287,10 @@ const SCRIPTS: ((turn: ScriptedTurn) => Promise<string>)[] = [
     // The report's subjects come from the snapshots' `subject`.
     const summary = await turn.show('get_financial_summary', code, 'metric_compare', { metrics: ['revenue', 'revenue_growth_yoy', 'parent_net_income'] });
     const trend = await turn.show('get_financial_trend', code, 'financial_trend');
-    const blocks: [string, string, string][] = [['b_summary', 'metric_compare', summary], ['b_trend', 'financial_trend', trend]];
-    // A number that no cited block shows, then the same report with the block's own figures.
-    await turn.compose('PRLR.FIX research (fixture)', 'report', blocks, 'Revenue grew 9.9% to HK$17,480 million.');
-    await turn.compose('PRLR.FIX research (fixture)', 'report', blocks, 'Revenue grew 7.83% to HK$17,480 million.');
+    const sources: [string, string, string][] = [['s_summary', 'metric_compare', summary], ['s_trend', 'financial_trend', trend]];
+    // A number that no cited source shows, then the same report with the source's own figures.
+    await turn.compose('PRLR.FIX research (fixture)', 'report', sources, 'Revenue grew 9.9% to HK$17,480 million.');
+    await turn.compose('PRLR.FIX research (fixture)', 'report', sources, 'Revenue grew 7.83% to HK$17,480 million.');
     return 'The report is above.';
   },
   async turn => {
@@ -304,26 +306,23 @@ const SCRIPTS: ((turn: ScriptedTurn) => Promise<string>)[] = [
     const price = await turn.render('get_price_history', code, 'price_chart');
     const holders = await turn.show('get_shareholders', code, 'shareholding');
     const actions = await turn.show('get_corporate_actions', code, 'event_timeline');
-    // Forbidden path, stale rev, then a new block referencing Turn 1's widget w1.
-    await turn.patchReport(reportId, baseRev, [{ op: 'add', path: '/elements/2/visibleWhen/in/-', value: 'all' }]);
-    await turn.patchReport(reportId, baseRev + 98, [{ op: 'replace', path: '/elements/0/props/layout', value: 'dashboard' }]);
+    // Forbidden root removal, stale rev, then a new source referencing Turn 1's widget w1.
+    await turn.patchReport(reportId, baseRev, [{ op: 'remove_element', elementId: 'root' }]);
+    await turn.patchReport(reportId, baseRev + 98, [{ op: 'update_element', elementId: 'root', props: { layout: 'dashboard' } }]);
     await turn.patchReport(reportId, baseRev, [
-      { op: 'add', path: '/blocks/-', value: { blockId: 'b_old', kind: 'metric_compare', binding: { widgetId: 'w1' } } },
-      { op: 'add', path: '/elements/-', value: { id: 'el_b_old', type: 'data_block', props: { blockId: 'b_old', emphasis: 'compact' } } },
-      { op: 'add', path: '/elements/1/children/-', value: 'el_b_old' },
+      { op: 'add_source', source: { sourceId: 's_old', kind: 'metric_compare', binding: { widgetId: 'w1' } } },
+      { op: 'add_element', parentId: 'grid0', element: { id: 'el_s_old', type: 'data_block', props: { sourceId: 's_old', emphasis: 'compact' } } },
     ]);
     await turn.patchReport(reportId, baseRev, [
-      { op: 'replace', path: '/elements/0/props/title', value: 'PRLR.FIX dashboard (fixture)' },
-      { op: 'replace', path: '/elements/0/props/layout', value: 'dashboard' },
-      { op: 'add', path: '/blocks/-', value: { blockId: 'b_price', kind: 'price_chart', binding: { widgetId: price } } },
-      { op: 'add', path: '/blocks/-', value: { blockId: 'b_holders', kind: 'shareholding', binding: { widgetId: holders } } },
-      { op: 'add', path: '/blocks/-', value: { blockId: 'b_actions', kind: 'event_timeline', binding: { widgetId: actions } } },
-      { op: 'add', path: '/elements/-', value: { id: 'el_b_price', type: 'data_block', props: { blockId: 'b_price', emphasis: 'compact' } } },
-      { op: 'add', path: '/elements/-', value: { id: 'el_b_holders', type: 'data_block', props: { blockId: 'b_holders', emphasis: 'compact' } } },
-      { op: 'add', path: '/elements/-', value: { id: 'el_b_actions', type: 'data_block', props: { blockId: 'b_actions', emphasis: 'compact' } } },
-      { op: 'add', path: '/elements/-', value: { id: 'grid1', type: 'grid', props: { columns: 3 }, children: ['el_b_price', 'el_b_holders', 'el_b_actions'] } },
-      { op: 'replace', path: '/elements/0/children', value: ['grid0', 'grid1', 'reading'] },
-      { op: 'replace', path: '/elements/4/props', value: { markdown: 'Revenue grew 7.83% and its largest holder owns 28.4% of the shares.', citations: ['b_summary', 'b_trend', 'b_price', 'b_holders', 'b_actions'] } },
+      { op: 'update_element', elementId: 'root', props: { title: 'PRLR.FIX dashboard (fixture)', layout: 'dashboard' } },
+      { op: 'add_source', source: { sourceId: 's_price', kind: 'price_chart', binding: { widgetId: price } } },
+      { op: 'add_source', source: { sourceId: 's_holders', kind: 'shareholding', binding: { widgetId: holders } } },
+      { op: 'add_source', source: { sourceId: 's_actions', kind: 'event_timeline', binding: { widgetId: actions } } },
+      { op: 'add_element', parentId: 'root', index: 1, element: { id: 'grid1', type: 'grid', props: { columns: 3 }, children: ['el_s_price', 'el_s_holders', 'el_s_actions'] } },
+      { op: 'add_element', parentId: 'grid1', element: { id: 'el_s_price', type: 'data_block', props: { sourceId: 's_price', emphasis: 'compact' } } },
+      { op: 'add_element', parentId: 'grid1', element: { id: 'el_s_holders', type: 'data_block', props: { sourceId: 's_holders', emphasis: 'compact' } } },
+      { op: 'add_element', parentId: 'grid1', element: { id: 'el_s_actions', type: 'data_block', props: { sourceId: 's_actions', emphasis: 'compact' } } },
+      { op: 'update_element', elementId: 'reading', props: { markdown: 'Revenue grew 7.83% and its largest holder owns 28.4% of the shares.', citations: ['s_summary', 's_trend', 's_price', 's_holders', 's_actions'] } },
     ]);
     return 'The dashboard is above.';
   },
@@ -336,7 +335,7 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
     vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([adapter]);
     let reportStore: HostStore | undefined;
     const host = await composeHost({
-      reportExtensions: store => { reportStore = store; return defaultReportExtensions(store); },
+      reportExtensions: store => { reportStore = store; return financeReportExtensions(store); },
       productId: 'byok-report-check-test', productName: 'BYOK Report Check Test', releaseVersion: '0.0.1',
       storeDir: path.join(root.dir, 'store'), hostStorageRoot: path.join(root.dir, 'home'), deviceCredentials: new InMemoryDeviceCredentialBackend(),
       widgetServer: widgetServerCommand(),
@@ -405,9 +404,9 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
       widgets: [{ key: 'w1', component: 'metric_compare', rev: 1 }, { key: 'w2', component: 'financial_trend', rev: 1 }],
       reports: [{
         key: 'r1', rev: 1, title: 'PRLR.FIX research (fixture)', blockCount: 2, readyBlockCount: 2, degradedBlockCount: 0,
-        blocks: [{ blockId: 'b_summary', kind: 'MetricCompare', status: 'ready' }, { blockId: 'b_trend', kind: 'FinancialTrend', status: 'ready' }],
+        blocks: [{ blockId: 's_summary', kind: 'MetricCompare', status: 'ready' }, { blockId: 's_trend', kind: 'FinancialTrend', status: 'ready' }],
         bridgeBytes: expect.any(Number),
-        citedTexts: [{ component: 'Narrative', citations: [{ bindingName: 'b_summary', status: 'ready' }, { bindingName: 'b_trend', status: 'ready' }] }],
+        citedTexts: [{ component: 'Narrative', citations: [{ bindingName: 's_summary', status: 'ready' }, { bindingName: 's_trend', status: 'ready' }] }],
       }],
     });
     expect(first!.mcpCalls.map(({ server, tool, outcome }) => `${server === FIXTURE_TOOLSET_ID ? 'data' : tool}:${outcome}`)).toEqual([
@@ -419,14 +418,14 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
       turnId: expect.any(String), taskIds: [expect.any(String)], elapsedMs: expect.any(Number),
       counts: {
         dataCalls: 3, renderWidget: { calls: 4, accepted: 3, refused: 1 }, composeReport: { calls: 0, accepted: 0, refused: 0 },
-        patchReport: { calls: 4, ok: 1, patchInvalid: { path_forbidden: 1 }, revConflict: 1, other: { REPORT_SPEC_INVALID: 1 } },
+        patchReport: { calls: 4, ok: 1, patchInvalid: { root_remove_forbidden: 1 }, revConflict: 1, other: { REPORT_SPEC_INVALID: 1 } },
         readReport: { calls: 2, ok: 2, other: {} },
       },
       refusals: [
         { tool: RENDER_WIDGET_TOOL, code: 'SNAPSHOT_INVALID' },
-        { tool: PATCH_REPORT_TOOL, code: 'REPORT_PATCH_INVALID', rule: 'path_forbidden', pointer: '/ops/0/path' },
+        { tool: PATCH_REPORT_TOOL, code: 'REPORT_PATCH_INVALID', rule: 'root_remove_forbidden', pointer: '/ops/0' },
         { tool: PATCH_REPORT_TOOL, code: 'REPORT_REV_CONFLICT', rule: 'rev-conflict', pointer: '/baseRev', currentRev: 1 },
-        { tool: PATCH_REPORT_TOOL, code: 'REPORT_SPEC_INVALID', rule: 'block_ref_other_turn', pointer: '/blocks/2/binding' },
+        { tool: PATCH_REPORT_TOOL, code: 'REPORT_SPEC_INVALID', rule: 'source_ref_other_turn', pointer: '/sources/2/binding' },
       ],
       reports: [{ key: 'r1', rev: 2, title: 'PRLR.FIX dashboard (fixture)', blockCount: 5, readyBlockCount: 5 }],
     });
@@ -436,7 +435,7 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
     expect(second!.readReportRawKeys).toEqual([]);
     expect(run.checks).toMatchObject({
       idFreeDiscovery: [{ turn: 2, pass: true, route: 'listed', firstWidgetCall: 'read_report {}', listed: true, composeCalls: 0, reportKey: 'r1', revBefore: 1, revAfter: 2, newReports: 0 }],
-      bindingAdded: [{ turn: 2, pass: true, added: ['b_price', 'b_holders', 'b_actions'], ready: 3 }],
+      bindingAdded: [{ turn: 2, pass: true, added: ['s_price', 's_holders', 's_actions'], ready: 3 }],
       readReportRawValues: { pass: true, keys: [] },
       citedTexts: { texts: 1, resolved: 1 },
       // Every block is ready, so each retry answers the current rev and changes nothing.
@@ -455,14 +454,14 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
         citedTexts: { texts: 1, resolved: 1 }, retry: { runs: 1, pass: 1, attempts: 5 },
       },
       renderWidget: { calls: 6, refused: 1 }, composeReport: { calls: 2, refused: 1 },
-      patchReport: { calls: 4, ok: 1, patchInvalid: { path_forbidden: 1 }, revConflict: 1, other: { REPORT_SPEC_INVALID: 1 } },
+      patchReport: { calls: 4, ok: 1, patchInvalid: { root_remove_forbidden: 1 }, revConflict: 1, other: { REPORT_SPEC_INVALID: 1 } },
       readReport: { calls: 2, ok: 2, other: {} },
       refusals: [
         { tool: COMPOSE_REPORT_TOOL, code: 'REPORT_NARRATIVE_UNSUPPORTED_NUMBER', count: 1, rate: 0.5, rules: { unsupported_number: 1 } },
         { tool: RENDER_WIDGET_TOOL, code: 'SNAPSHOT_INVALID', count: 1, rate: 0.17 },
-        { tool: PATCH_REPORT_TOOL, code: 'REPORT_PATCH_INVALID', count: 1, rate: 0.25, rules: { path_forbidden: 1 } },
+        { tool: PATCH_REPORT_TOOL, code: 'REPORT_PATCH_INVALID', count: 1, rate: 0.25, rules: { root_remove_forbidden: 1 } },
         { tool: PATCH_REPORT_TOOL, code: 'REPORT_REV_CONFLICT', count: 1, rate: 0.25, rules: { 'rev-conflict': 1 } },
-        { tool: PATCH_REPORT_TOOL, code: 'REPORT_SPEC_INVALID', count: 1, rate: 0.25, rules: { block_ref_other_turn: 1 } },
+        { tool: PATCH_REPORT_TOOL, code: 'REPORT_SPEC_INVALID', count: 1, rate: 0.25, rules: { source_ref_other_turn: 1 } },
       ],
       toolsList: {
         responseBytes: measured.responseBytes,

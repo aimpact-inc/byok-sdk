@@ -19,7 +19,7 @@ import manifest from '../../package.json' with { type: 'json' };
 import { composeHost, type ComposedHost } from '../../src/host/compose.ts';
 import { fixtureSnapshotSources } from './fixture-data.ts';
 import { EFFECTS_RUNNER_COMMAND } from '../../src/effects/protocol.ts';
-import { defaultReportExtensions } from '../../src/host/reports/defaults.ts';
+import { financeReportExtensions } from '../../src/host/genui/finance-assembly.ts';
 import type { HostStore } from '../../src/host/store/store.ts';
 import {
   attachFixtureToolset, ENGINES, fixtureMcpToolRules, isEngine, LOCALES, preflight, runScenario, SCENARIOS, summarizeRuns, widgetServerCommand,
@@ -151,7 +151,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       effectsRunner: { command: process.execPath, args: ['--import', new URL('./ts-hooks.mjs', import.meta.url).href, fileURLToPath(new URL('../../src/host/supervise.ts', import.meta.url)), EFFECTS_RUNNER_COMMAND] },
       onChanged: () => {},
       // The app's own extension points, unchanged; the runner keeps the store to read each report's gen-ui record.
-      reportExtensions: store => { reportStore = store; return defaultReportExtensions(store); },
+      reportExtensions: store => { reportStore = store; return financeReportExtensions(store); },
     });
     await host.daemon.whenOpen({ signal: AbortSignal.timeout(60_000) });
     const { handlers } = host.domains;

@@ -3187,8 +3187,8 @@
     "kind": "exports",
     "policy": {
       "portableQuickJS": true,
-      "purpose": "Report layout layer (dynamic_report.v1): spec, limits, validator, patches, retry, envelope",
-      "budgetBytes": 22293,
+      "purpose": "Report layout layer (dynamic_report.v2): spec, limits, validator, element-id patches, retry, envelope",
+      "budgetBytes": 25776,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3242,8 +3242,8 @@
   "@byok-sdk/protocol/report-layout/testing": {
     "kind": "exports",
     "policy": {
-      "purpose": "Test-only golden fixtures for dynamic_report.v1 (report-layout); never imported by runtime code",
-      "budgetBytes": 14787,
+      "purpose": "Test-only golden fixtures for dynamic_report.v2 (report-layout); never imported by runtime code",
+      "budgetBytes": 17746,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {

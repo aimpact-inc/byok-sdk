@@ -4,13 +4,23 @@ import type { WidgetItemId } from '../../widgets/spec.ts';
 import type { WidgetActionTable } from '../../widgets/translate.ts';
 
 /**
- * What the bridge carries of a gen-ui item (ADR-068 D2, D4). Types only, so the NSH renderer imports them with
- * `import type`. The renderer reads a surface only through `RendererReadEnvelope`: an envelope that its catalogs cannot
- * draw is `upgrade_required`, and an unknown domain block arrives already replaced by `UpgradeRequired`.
+ * What the bridge carries of a gen-ui item (ADR-068 D2, D4; #3214, #3216). Types only, so the NSH renderer imports
+ * them with `import type`. The renderer reads a surface only through `RendererReadEnvelope`: an envelope that its
+ * catalogs cannot draw is `upgrade_required`, and an unknown domain block arrives already replaced by
+ * `UpgradeRequired`.
  */
 
-/** The catalogs the desktop renderer draws, part of the bridge contract: the Host projects every read against them. */
-export const RENDERER_CATALOG_IDS = ['aimpact-inc/gen-ui/standard/v1', 'aimpact-inc/fin-ui/finance/v1'] as const;
+/**
+ * Core catalogs every desktop build (including no-finance builds) draws: gen-ui standard layout plus the built-in
+ * Host-bound generic data table catalog (`aimpact-inc/byok/data/v1`). Optional domain assemblies (such as `fin-ui`)
+ * extend the active renderer catalog set at assembly time without coupling core to `fin-ui`.
+ */
+export const CORE_RENDERER_CATALOG_IDS = [
+  'aimpact-inc/gen-ui/standard/v1',
+  'aimpact-inc/byok/data/v1',
+] as const;
+
+export const RENDERER_CATALOG_IDS = CORE_RENDERER_CATALOG_IDS;
 
 /** One widget in a thread view. The key is its id; it stays when a `replaces` writes a new rev. */
 export interface WidgetViewItem {
@@ -48,7 +58,7 @@ export interface ReportHeader {
 /**
  * What `thread.report` answers: the current committed rev projected for the renderer's catalogs, the stored spec it
  * was translated from (Markdown exports read it), its block counts, and one `<bindingName>@<digest>` reference per
- * Host-bound block whose latest attempt is ready, by binding name.
+ * Host-bound source whose latest attempt is ready, by binding name.
  */
 export interface ReportSurfaceRead {
   readonly rev: number;

@@ -1,18 +1,18 @@
 /**
- * What the Host and its widget MCP child share (ADR-053 D5). Plain Node loads the child in the tests, so neither this
- * file nor `mcp-server.ts` imports Host composition code.
+ * What the Host and its widget MCP child share (ADR-053 D5, #3216). Plain Node loads the child in tests, so neither
+ * this file nor `mcp-server.ts` statically imports Host composition code or `fin-ui` / `@aimpact-inc/fin-ui-spec`.
  */
 import type { HostReservedToolsetConfig } from '@byok-sdk/client';
 import { reportLayoutSpec, reportPatchInput } from '@byok-sdk/protocol/report-layout';
 import { z } from 'zod';
-import { FULL_CATALOG } from '../../widgets/spec.ts';
+import { CORE_WIDGET_CATALOG } from '../../widgets/spec.ts';
 
 /** The single task-assertion audience that the desktop Host mints and verifies for its widget toolset. */
 export const WIDGET_TOOLSET_AUDIENCE = 'byok-desktop-widgets' as const;
 /** The reserved toolset id, and the name of its one server. No user toolset may use either. */
 export const WIDGET_TOOLSET_ID = 'byok-desktop-widgets';
 export const RENDER_WIDGET_TOOL = 'render_widget';
-/** ADR-056 D3: lays out a report over widgets that `render_widget` returned in this Turn. */
+/** ADR-056 D3 / #3216: lays out a `dynamic_report.v2` report over Host-bound sources or pure narrative. */
 export const COMPOSE_REPORT_TOOL = 'compose_report';
 export const PATCH_REPORT_TOOL = 'patch_report';
 export const READ_REPORT_TOOL = 'read_report';
@@ -33,27 +33,26 @@ export type WidgetToolRoute = (typeof WIDGET_TOOL_ROUTES)[keyof typeof WIDGET_TO
 
 /**
  * How every Bot Turn on every runtime presents figures (#2922): the Host adds it to the base instruction of each template
- * that requires the widget toolset, so main and every thread see it whatever runtime runs them. The readers are everyday
- * people, so figures go in widgets. Base widgets take any source; finance widgets only a data tool result (ADR-053 D5).
+ * that requires the widget toolset, so main and every thread see it whatever runtime runs them.
  */
 export const WIDGET_GUIDANCE = [
   `Widgets: this app shows widgets in the conversation through the ${RENDER_WIDGET_TOOL} tool (server ${WIDGET_TOOLSET_ID}).`,
   'The readers are everyday people, not analysts. Whenever an answer or report carries figures (prices, index levels, changes, rankings, comparisons, dates and amounts), show them in widgets, not in prose or bullet lists:',
   'the headline figures with their change as metric_tiles (2 to 4 tiles, value as text, delta with direction and sentiment, vs the earlier figure);',
-  'items with figures, such as top gainers and losers, holdings or a comparison, as a table with number and percent columns;',
+  'items with figures, such as top gainers and losers, holdings, renewals or a comparison, as a table or Host-bound data_table;',
   'labelled facts such as the high, low, market status or as-of time as key_value.',
-  'Set asOf on each base widget and name the source in its title or in a link widget. Finance components with snapshotRef take only a data tool result of this turn; figures from web pages or search go in these base widgets.',
+  'Set asOf on each base widget and name the source in its title or in a link widget. Snapshot-bound components (data_table and optional domain components taking snapshotRef) take only a data tool result of this turn; figures from web pages or search go in base widgets.',
   'Then write a short plain-language summary of what the figures mean, without repeating every number.',
   `If ${RENDER_WIDGET_TOOL} is not in your tool list, look it up with your tool search first. If it refuses the props, fix them and call it again. Never draw a chart in text.`,
 ].join(' ');
 
-/** The one catalog that the child advertises and the route validates against. */
-export const WIDGET_CATALOG = FULL_CATALOG;
+/** Default no-finance widget catalog (zero `fin-ui`). */
+export const WIDGET_CATALOG = CORE_WIDGET_CATALOG;
 
-/** The `inputSchema` of `compose_report`: L1's layout spec with desktop authoring guidance (ADR-056 D3). */
+/** The `inputSchema` of `compose_report`: L1's `dynamic_report.v2` layout spec with desktop authoring guidance. */
 export const REPORT_INPUT_SCHEMA = {
   ...z.toJSONSchema(reportLayoutSpec, { io: 'input' }),
-  description: 'In cited text, use only numbers a cited block shows. Show changes, ratios and growth rates in widgets. Do not compute them in prose.',
+  description: 'In cited text, use only numbers and Host-typed identifiers a cited source shows. Pure narrative reports use sources: [] with zero tables, data_blocks, or unsupported numbers. Do not inject table rows or compute derived figures in prose.',
 };
 export const PATCH_REPORT_INPUT_SCHEMA = z.toJSONSchema(reportPatchInput, { io: 'input' });
 export const READ_REPORT_INPUT = reportPatchInput.pick({ reportId: true }).partial();

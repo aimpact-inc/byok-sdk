@@ -20,14 +20,17 @@ import { DesktopResultRuntime } from '../../test/result-runtime.test-support.ts'
 import { widgetTestLaunch, widgetTestServer } from '../../test/widget-server.test-support.ts';
 import { CHANGE_LIST_BYTE_ARGS, changeListSnapshotOfSize, GOLDEN, HOST_REFUSED, LIVE_UPDATES, type HostSituation } from '../../widgets/fixtures.ts';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
-import type { BaseModelArgs, FinanceModelArgs, ModelArgs, SnapshotRef, WidgetItemId } from '../../widgets/spec.ts';
+import type { BaseModelArgs, ModelArgs, SnapshotRef, WidgetItemId } from '../../widgets/spec.ts';
 import type { WidgetErrorCode } from '../../widgets/types.ts';
 import { composeHost, type ComposedHost, type HostCompositionOptions } from '../compose.ts';
 import { Conversation } from '../k8/conversation.ts';
 import { waitForTurnEnd } from '../../test/host-turn.test-support.ts';
 import { TASK_OBSERVATION_SOURCE } from '../genui/config.ts';
+import {
+  FINANCE_CATALOG_ID, FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY, financeReportExtensions, FULL_WIDGET_CATALOG,
+  type FinanceModelArgs,
+} from '../genui/finance-assembly.ts';
 import { widgetView } from '../genui/project.ts';
-import { defaultReportExtensions } from '../reports/defaults.ts';
 import type { ReportExtensions } from '../reports/extensions.ts';
 import { HostStore } from '../store/store.ts';
 import type { WidgetCaller, WidgetRecord } from '../store/types.ts';
@@ -42,7 +45,7 @@ const WRITER = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: '
 const progress = (value: number, replaces?: WidgetItemId): BaseModelArgs =>
   ({ component: 'progress', props: { label: 'Backfill', value }, ...(replaces === undefined ? {} : { replaces }) });
 
-const widgetServer = widgetTestServer();
+const widgetServer = widgetTestServer(WIDGET_TOOLSET_ID, { finance: true });
 const snapshotSources = ['get_daily_bars', 'get_ttm_metrics', 'get_watchlist_changes'].map(tool => ({
   toolsetId: 'findata', server: 'findata', tool,
 }));
@@ -113,6 +116,7 @@ async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'
   const host: ComposedHost = await composeHost({
     productId: 'byok-widget-test', productName: 'BYOK Widget Test', releaseVersion: '0.0.1', storeDir: path.join(root, 'store'),
     hostStorageRoot: path.join(root, 'home'), deviceCredentials: new InMemoryDeviceCredentialBackend(), widgetServer, snapshotSources,
+    reportExtensions: financeReportExtensions,
     effectsRunner: { command: process.execPath, args: ['-e', '0'] }, effectsToolsFetch: offlineFetch, onChanged: changed,
     ...options,
   });
@@ -153,7 +157,7 @@ async function openHost(options: Pick<HostCompositionOptions, 'reportExtensions'
       }
       return { start, taskId };
     }, { timeout: 15_000 });
-    const server = (name: string) => widgetTestLaunch(start, name);
+    const server = (name: string) => widgetTestLaunch(start, name, { finance: true });
     const launch = await server(WIDGET_TOOLSET_ID);
     const mint = async (from = launch, audience: string = WIDGET_TOOLSET_AUDIENCE) => {
       const issued = await requestTaskAssertion({ contextFile: from.args!.at(-1)!, audience });
@@ -183,16 +187,19 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     for (const client of [probe, task]) {
       const tools = (await client.list()).result?.tools;
       expect(tools).toMatchObject([
-        { name: 'render_widget', inputSchema: WIDGET_CATALOG.inputSchema }, { name: 'compose_report', inputSchema: REPORT_INPUT_SCHEMA },
+        { name: 'render_widget', inputSchema: FULL_WIDGET_CATALOG.inputSchema }, { name: 'compose_report', inputSchema: REPORT_INPUT_SCHEMA },
         { name: 'patch_report', inputSchema: PATCH_REPORT_INPUT_SCHEMA }, { name: 'read_report', inputSchema: READ_REPORT_INPUT_SCHEMA },
       ]);
       expect(tools?.[0]?.description).toMatch(/no asOf/i);
       expect(tools?.[0]?.description).toContain('Omit period counts in titles');
       expect(tools?.[0]?.description).toContain('snapshotId');
-      expect(tools?.[0]?.description).toMatch(/only metric_compare takes props\.metrics/i);
-      expect(tools?.[0]?.description).toContain(`${FIN_UI_LIMITS.COMPARE_METRICS_MIN} to ${FIN_UI_LIMITS.COMPARE_METRICS_MAX}`);
+      expect(tools?.[0]?.description).toMatch(/metric_compare/);
+      expect((tools?.[0]?.inputSchema as { properties?: { props?: { description?: string } } })?.properties?.props?.description)
+        .toContain(`${FIN_UI_LIMITS.COMPARE_METRICS_MIN} to ${FIN_UI_LIMITS.COMPARE_METRICS_MAX}`);
       expect(tools?.[1]?.description).toMatch(/report_root/);
       expect(tools?.[1]?.description).toContain(REPORT_INPUT_SCHEMA.description);
+      expect(WIDGET_CATALOG.argsSchemas.has('data_table')).toBe(true);
+      expect(WIDGET_CATALOG.argsSchemas.has('metric_compare')).toBe(false);
     }
 
     changed.mockClear();
@@ -459,15 +466,15 @@ function progressReports(store: HostStore): ReportExtensions {
     return typeof widgetId === 'string' ? widgetId : undefined;
   };
   return {
-    ...defaultReportExtensions(store),
+    ...financeReportExtensions(store),
     registry: {
       kindClass: kind => kind === 'progress' ? 'host_bound' : undefined,
-      sourceOf: block => widgetIdOf(block.binding),
-      resolve: (block, scope) => {
-        const widgetId = widgetIdOf(block.binding);
+      sourceOf: source => widgetIdOf(source.binding),
+      resolve: (source, scope) => {
+        const widgetId = widgetIdOf(source.binding);
         const snapshot = holdersOf(scope.botId, widgetId);
-        if (snapshot === undefined) return { ok: false, rule: 'block_ref_not_found' };
-        return { ok: true, value: { source: widgetId!, component: 'Shareholding', props: {}, snapshot, request: { widgetId: widgetId! } } };
+        if (snapshot === undefined) return { ok: false, rule: 'source_ref_not_found' };
+        return { ok: true, value: { source: widgetId!, catalogId: FINANCE_CATALOG_ID, component: 'Shareholding', props: {}, snapshot, request: { widgetId: widgetId! } } };
       },
       rerun: async (_block, _attemptId, scope) => {
         const snapshot = holdersOf(scope.botId, widgetIdOf(scope.request));
@@ -478,15 +485,15 @@ function progressReports(store: HostStore): ReportExtensions {
 }
 
 const progressReport = (done: string, waiting: string, markdown = 'The first backfill is at 80%.') => JSON.stringify({
-  schemaVersion: 'dynamic_report.v1', root: 'root',
+  schemaVersion: 'dynamic_report.v2', root: 'root',
   elements: [
     { id: 'root', type: 'report_root', props: { title: 'Backfill', layout: 'report' }, children: ['grid', 'reading'] },
     { id: 'grid', type: 'grid', props: { columns: 2 }, children: ['done', 'waiting'] },
-    { id: 'done', type: 'data_block', props: { blockId: 'b_done', emphasis: 'primary' } },
-    { id: 'waiting', type: 'data_block', props: { blockId: 'b_waiting', emphasis: 'compact' } },
-    { id: 'reading', type: 'narrative', props: { markdown, citations: ['b_done'] } },
+    { id: 'done', type: 'data_block', props: { sourceId: 's_done', emphasis: 'primary' } },
+    { id: 'waiting', type: 'data_block', props: { sourceId: 's_waiting', emphasis: 'compact' } },
+    { id: 'reading', type: 'narrative', props: { markdown, citations: ['s_done'] } },
   ],
-  blocks: [{ blockId: 'b_done', kind: 'progress', binding: { widgetId: done } }, { blockId: 'b_waiting', kind: 'progress', binding: { widgetId: waiting } }],
+  sources: [{ sourceId: 's_done', kind: 'progress', binding: { widgetId: done } }, { sourceId: 's_waiting', kind: 'progress', binding: { widgetId: waiting } }],
 });
 
 describe('compose_report through the real Host and child', { timeout: 60_000 }, () => {
@@ -527,7 +534,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     expect(read.rev).toBe(1);
     // A block whose latest attempt is not ready gives no reference; the summary counts it as degraded.
     expect(read.summary).toMatchObject({ blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 });
-    expect(read.items).toEqual([{ ref: expect.stringMatching(/^b_done@fnv1a64:[0-9a-f]+$/) }]);
+    expect(read.items).toEqual([{ ref: expect.stringMatching(/^s_done@fnv1a64:[0-9a-f]+$/) }]);
     expect(surfaceOf(read).dataModel.status).toEqual({ done: 'ready', waiting: 'empty' });
     const summary = { id: 'r1', rev: 1, title: 'Backfill', layout: 'report', subjects: ['BKFL'], blockCount: 2, readyBlockCount: 1, degradedBlockCount: 1 };
     expect((await task.call('{}', 'read_report')).result?.structuredContent).toEqual({ reports: [summary], truncated: false });
@@ -543,9 +550,9 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     // A retry changes the block's binding state only: the layout stays the one the spec translated to.
     expect(surfaceOf(after).components).toEqual(surfaceOf(read).components);
     expect(surfaceOf(after).dataModel.status).toEqual({ done: 'ready', waiting: 'ready' });
-    expect(after.items).toEqual([read.items[0], { ref: expect.stringMatching(/^b_waiting@fnv1a64:[0-9a-f]+$/) }]);
+    expect(after.items).toEqual([read.items[0], { ref: expect.stringMatching(/^s_waiting@fnv1a64:[0-9a-f]+$/) }]);
     const patch = (baseRev: number) => JSON.stringify({ reportId: 'r1', baseRev, ops: [
-      { op: 'replace', path: '/elements/4/props', value: { markdown: 'The second backfill is at 60%.', citations: ['b_waiting'] } },
+      { op: 'update_element', elementId: 'reading', props: { markdown: 'The second backfill is at 60%.', citations: ['s_waiting'] } },
     ] });
     expect(failureOf(await task.call(patch(1), 'patch_report'))).toMatchObject({ error: 'REPORT_REV_CONFLICT', currentRev: 2 });
     changed.mockClear();
@@ -555,7 +562,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     expect((await task.call('null', 'read_report')).error?.code).toBe(-32602);
     expect((await task.call('{"reportId":"r1"}', 'read_report')).result?.structuredContent).toEqual({
       id: 'r1', rev: 2, spec: store.report(WRITER.id, 'r1')!.spec,
-      blocks: [{ blockId: 'b_done', status: 'ready', attempts: 1 }, { blockId: 'b_waiting', status: 'ready', attempts: 2 }],
+      sources: [{ sourceId: 's_done', status: 'ready', attempts: 1 }, { sourceId: 's_waiting', status: 'ready', attempts: 2 }],
     });
     expect(changed).not.toHaveBeenCalled();
     expect((await task.call(patch(2), 'patch_report')).result?.structuredContent).toEqual({ id: 'r1', rev: 3 });
@@ -564,8 +571,8 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     const patched = await settle(() => handlers['thread.report']({ botId: WRITER.id, itemKey: 'r1' }));
     expect(surfaceOf(patched).dataModel.bindings).toEqual(surfaceOf(after).dataModel.bindings);
     expect(surfaceOf(patched).dataModel.status).toEqual(surfaceOf(after).dataModel.status);
-    // A retry and a patch keep the requests each held block pinned at compose.
-    expect(store.report(WRITER.id, 'r1')!.requests).toEqual({ b_done: { widgetId: 'w1' }, b_waiting: { widgetId: 'w2' } });
+    // A retry and a patch keep the requests each held source pinned at compose.
+    expect(store.report(WRITER.id, 'r1')!.requests).toEqual({ s_done: { widgetId: 'w1' }, s_waiting: { widgetId: 'w2' } });
     await expect(settle(() => handlers['thread.report']({ botId: WRITER.id, itemKey: 'r2' }))).rejects.toMatchObject({ code: 'invalid_params' });
     await expect(handlers['thread.retryReportBlock']({ botId: WRITER.id, itemKey: 'r1', componentId: 'ghost' })).rejects.toMatchObject({ code: 'invalid_params' });
   });
@@ -601,7 +608,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     const task = mcpClient(first.launch);
     expect((await task.call(JSON.stringify(progress(80)))).result).toMatchObject({ structuredContent: { id: 'w1' } });
     expect(failureOf(await task.call(progressReport('w1', 'w2'), 'compose_report')))
-      .toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'block_ref_model_filled', issues: [{ pointer: '/blocks/0/kind' }] });
+      .toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'source_ref_model_filled', issues: [{ pointer: '/sources/0/kind' }] });
     expect(failureOf(await task.call('{"schemaVersion":"dynamic_report.v1"}', 'compose_report'))).toMatchObject({ error: 'REPORT_SPEC_INVALID', reason: 'schema' });
 
     const late = await first.mint();
@@ -620,8 +627,8 @@ type ResultObservation = Extract<Observation, { type: 'tool_result' }>;
 type WaitForObservations = sdkClient.Daemon['waitForTaskMcpObservations'];
 
 function financeArgs(args: ModelArgs): FinanceModelArgs {
-  if (!('snapshotRef' in args)) throw new Error('Expected a finance fixture');
-  return args;
+  if (!('snapshotRef' in args) || args.component === 'data_table') throw new Error('Expected a finance fixture');
+  return args as FinanceModelArgs;
 }
 
 function hostFixture(situation: HostSituation) {
@@ -739,7 +746,10 @@ function openSnapshotService(index = observations([priceUse, priceResult])) {
   const activeTurn = vi.fn<WidgetCaller['activeTurn']>(() => ({ id: 'current-turn', botId: WRITER.id, source: 'answer', threadId: mainThreadId(WRITER.id) }));
   const shutdown = new AbortController();
   const service = new WidgetService({
-    snapshotSources, server: { tasks: { attempt } } as unknown as sdkServer.ByokServer,
+    snapshotSources,
+    genui: FINANCE_GENUI_RUNTIME,
+    widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY],
+    server: { tasks: { attempt } } as unknown as sdkServer.ByokServer,
     serverUrl: 'http://127.0.0.1:1', daemon: { readTaskMcpObservations: read, waitForTaskMcpObservations: wait },
     conversation: { widgetCaller: () => ({ activeTurn, inputRoot: () => undefined }) }, store, changed: vi.fn(), shutdownSignal: shutdown.signal,
     composeReport: () => { throw new Error('render_widget never composes a report'); },
@@ -756,13 +766,17 @@ function openSnapshotService(index = observations([priceUse, priceResult])) {
 describe('render_widget with task observations', () => {
   afterEach(() => { vi.useRealTimers(); });
 
-  it('admits an exact bound-series period count alongside a hyphenated ID and refuses mismatches (#3148)', async () => {
+  it('admits an exact bound-series period count and refuses unbound hyphenated IDs and mismatches (#3148, #3216)', async () => {
     const { render } = openSnapshotService();
-    // w05 (`price`) binds 180 daily bars.
-    expect(await render({ ...price.args, props: { title: 'HBLH daily close, last 180 sessions (CTR-1001)' } }))
+    // w05 (`price`) binds 180 daily bars and has no bound identifier column.
+    expect(await render({ ...price.args, props: { title: 'HBLH daily close, last 180 sessions' } }))
       .toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
-    for (const title of ['HBLH daily close, last 60 sessions', 'HBLH close 180']) {
-      expect(await render({ ...price.args, props: { title } }))
+    for (const title of [
+      'HBLH daily close, last 180 sessions (CTR-1001)',
+      'HBLH daily close, last 60 sessions',
+      'HBLH close 180',
+    ]) {
+      expect(await render({ ...price.args, props: { title } }), title)
         .toMatchObject({ ok: false, failure: { error: 'WIDGET_INVALID', reason: 'unsupported_number' } });
     }
   });
@@ -1009,12 +1023,13 @@ describe('the widget store', () => {
     const t1 = turn('t1');
     const compare = GOLDEN.find(({ name }) => name === 'w01')!;
     const replace = (title: string) => ({ ...compare.args, props: { ...compare.args.props, title }, replaces: 'w1' }) as ModelArgs;
-    expect(writeRenderedWidget(store, t1, compare.args, compare.payload)).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
+    const financeOptions = { runtime: FINANCE_GENUI_RUNTIME, widgetAssemblies: [FINANCE_WIDGET_ASSEMBLY] };
+    expect(writeRenderedWidget(store, t1, compare.args, compare.payload, financeOptions)).toEqual({ ok: true, value: { id: 'w1', rev: 1 } });
     const before = store.widgets(WRITER.id);
     // w01 shows no 99,999.
-    expect(error(writeRenderedWidget(store, t1, replace('Revenue 99,999'), compare.payload))).toBe('WIDGET_INVALID');
+    expect(error(writeRenderedWidget(store, t1, replace('Revenue 99,999'), compare.payload, financeOptions))).toBe('WIDGET_INVALID');
     expect(store.widgets(WRITER.id)).toEqual(before);
-    expect(writeRenderedWidget(store, t1, replace('Revenue 48,210'), compare.payload)).toEqual({ ok: true, value: { id: 'w1', rev: 2 } });
+    expect(writeRenderedWidget(store, t1, replace('Revenue 48,210'), compare.payload, financeOptions)).toEqual({ ok: true, value: { id: 'w1', rev: 2 } });
   });
 
   it('refuses a malformed stored record or action table on a read and on a replace, and keeps its row', () => {
