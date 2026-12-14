@@ -422,10 +422,24 @@ export function homeFinalizations(this: TaskRunner, canonicalHome: string, homeA
     // old finalizationStarted window. Both already own the home lease and
     // must be waited on rather than reported busy (#476).
     const phase = hostFor(this).current(active.taskId)?.phase;
-      if (phase !== 'terminalizing' && phase !== 'retiring') continue;
+    if (phase !== 'terminalizing' && phase !== 'retiring') continue;
     const binding = active.agentBinding;
     if (binding === undefined || binding.resolution.canonicalHome !== canonicalHome
       || binding.lease.homeAccess !== homeAccess) continue;
+    const attempt = this['finalizationAttempts'].get(active.taskId);
+    if (attempt !== undefined) attempts.push(attempt);
+  }
+  return attempts;
+}
+
+export function sessionFinalizations(this: TaskRunner, canonicalHome: string, sessionRef: string): Promise<boolean>[] {
+  const attempts: Promise<boolean>[] = [];
+  for (const active of this['tasks'].values()) {
+    const phase = hostFor(this).current(active.taskId)?.phase;
+    if (phase !== 'terminalizing' && phase !== 'retiring') continue;
+    const binding = active.agentBinding;
+    if (binding === undefined || binding.resolution.canonicalHome !== canonicalHome
+      || active.agentHandoff.sessionRef !== sessionRef) continue;
     const attempt = this['finalizationAttempts'].get(active.taskId);
     if (attempt !== undefined) attempts.push(attempt);
   }

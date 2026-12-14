@@ -14,6 +14,7 @@ import type { DaemonOfferOptions } from '../create-daemon.js';
 import type { AcceptedOfferPayload } from './deps.js';
 import type { OfferAdmissionTiming } from './offer-admission-timing.js';
 import { hostFor } from './host.js';
+import { sessionFinalizations } from './finish.js';
 import { createOfferFacts, offerSettled } from './state.js';
 import { MCP_HUB_SERVER_NAME } from '../../mcp/hub/protocol.js';
 
@@ -123,10 +124,22 @@ export async function reserveOfferHome(
   // A daemon that is stopping never parks an offer: `stopAcceptingOffers`
   // aborts only the admission signals that existed when it ran, so an offer
   // that arrived after it would otherwise wait on a finishing Attempt.
-  if (active >= limit && !this['stoppingOffers']) {
-    const finishing = this['homeFinalizations'](canonicalHome, homeAccess);
-    if (finishing.length > 0 && active - finishing.length < limit) {
-      await phase.admission.time('agentHomeWaitMs', () => settledOrWithdrawn(finishing, admissionSignal));
+  if (!this['stoppingOffers']) {
+    const waitFor = new Set<Promise<boolean>>();
+    if (active >= limit) {
+      const finishing = this['homeFinalizations'](canonicalHome, homeAccess);
+      if (finishing.length > 0 && active - finishing.length < limit) {
+        for (const attempt of finishing) waitFor.add(attempt);
+      }
+    }
+    // Resumed readers below the concurrency cap still share one execution
+    // lease key per sessionRef, so wait on a finishing holder of that session
+    // unless home capacity alone would still reject this offer.
+    if (sessionRef !== undefined && (active < limit || waitFor.size > 0)) {
+      for (const attempt of sessionFinalizations.call(this, canonicalHome, sessionRef)) waitFor.add(attempt);
+    }
+    if (waitFor.size > 0) {
+      await phase.admission.time('agentHomeWaitMs', () => settledOrWithdrawn([...waitFor], admissionSignal));
       if (admissionWithdrawn()) return undefined;
       active = countHome();
     }
