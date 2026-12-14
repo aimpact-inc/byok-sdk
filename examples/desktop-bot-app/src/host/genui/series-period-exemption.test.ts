@@ -193,9 +193,26 @@ describe('seriesPeriodExemption (#3148)', () => {
       ],
     });
 
+    const skippedMonth = blockOf('PriceChart', {
+      asOf: '2026-05-31',
+      subject: { code: 'PRLR.FIX', name: 'Pearl River Logistics' },
+      currency: 'HKD',
+      points: [['2026-01-31', 14], ['2026-02-28', 14.1], ['2026-04-30', 14.2], ['2026-05-31', 14.38]],
+    });
+    const skippedWeek = blockOf('PriceTrend', {
+      asOf: '2026-01-30',
+      subject: { code: 'PRLR.FIX', name: 'Pearl River Logistics' },
+      currency: 'HKD',
+      bars: ['2026-01-02', '2026-01-09', '2026-01-23', '2026-01-30'].map(date => ({
+        date, open: 14, high: 15, low: 13.5, close: 14.38, volume: 1000,
+      })),
+    });
+
     expect(checkText('1-Session Bar', singleBar)).toMatchObject({ ok: false });
     expect(checkText('2-Year Trend', duplicateDates)).toMatchObject({ ok: false });
     expect(checkText('4-Session Close', irregularGap)).toMatchObject({ ok: false });
+    expect(checkText('Last 4 months', skippedMonth)).toMatchObject({ ok: false });
+    expect(checkText('Last 4 weeks', skippedWeek)).toMatchObject({ ok: false });
     expect(checkText('2-Year Income Statement', yoySameQuarter)).toMatchObject({ ok: false });
     expect(checkText('2-Quarter Income Statement', yoySameQuarter)).toMatchObject({ ok: false });
     expect(checkText('2-Period Income Statement', mixedStatement)).toMatchObject({ ok: false });

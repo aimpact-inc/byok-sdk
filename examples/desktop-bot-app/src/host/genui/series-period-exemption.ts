@@ -21,6 +21,12 @@ interface BoundSeries {
   readonly cadence: SeriesCadence;
 }
 
+interface ParsedIsoDate {
+  readonly day: number;
+  readonly year: number;
+  readonly month: number;
+}
+
 const DAY_MS = 86_400_000;
 const QUARTER_TYPES = new Set(['Q1', 'Q2', 'Q3', 'Q4']);
 const FINANCIAL_TREND_CADENCES = new Set<SeriesCadence>(['monthly', 'quarterly', 'annual']);
@@ -56,8 +62,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Strict `YYYY-MM-DD` calendar date as an exact UTC day index, or `undefined` if malformed/impossible. */
-function parseIsoDay(value: unknown): number | undefined {
+/** Strict `YYYY-MM-DD` calendar date as exact UTC day index + year/month, or `undefined` if malformed/impossible. */
+function parseIsoDate(value: unknown): ParsedIsoDate | undefined {
   if (typeof value !== 'string') return undefined;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (match === null) return undefined;
@@ -68,27 +74,37 @@ function parseIsoDay(value: unknown): number | undefined {
   const utc = Date.UTC(year, month - 1, day);
   const check = new Date(utc);
   if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined;
-  return utc / DAY_MS;
+  return { day: utc / DAY_MS, year, month };
 }
 
-function parseIsoDays(values: readonly unknown[]): number[] | undefined {
-  const days: number[] = [];
+function parseIsoDates(values: readonly unknown[]): ParsedIsoDate[] | undefined {
+  const dates: ParsedIsoDate[] = [];
   for (const value of values) {
-    const day = parseIsoDay(value);
-    if (day === undefined) return undefined;
-    days.push(day);
+    const parsed = parseIsoDate(value);
+    if (parsed === undefined) return undefined;
+    dates.push(parsed);
   }
-  return days;
+  return dates;
 }
 
-/** Infers cadence from strictly ascending UTC day indices; fails closed (`undefined`) on ambiguous or irregular gaps. */
-function cadenceFromAscendingDays(days: readonly number[]): SeriesCadence | undefined {
-  if (days.length < 2) return undefined;
+/** ISO Monday-anchored calendar week index (1970-01-01 was Thursday, so `(day + 3)` aligns Monday to 0 mod 7). */
+const isoWeekIndex = (day: number): number => Math.floor((day + 3) / 7);
+const monthIndex = (date: ParsedIsoDate): number => date.year * 12 + date.month;
+
+/** Infers cadence from strictly ascending dates; fails closed (`undefined`) on missing periods, ambiguous, or irregular gaps. */
+function cadenceFromAscendingDates(dates: readonly ParsedIsoDate[]): SeriesCadence | undefined {
+  if (dates.length < 2) return undefined;
   const gaps: number[] = [];
-  for (let i = 1; i < days.length; i += 1) {
-    const gap = days[i]! - days[i - 1]!;
+  let consecutiveWeeks = true;
+  let consecutiveMonths = true;
+  for (let i = 1; i < dates.length; i += 1) {
+    const prev = dates[i - 1]!;
+    const curr = dates[i]!;
+    const gap = curr.day - prev.day;
     if (gap <= 0) return undefined;
     gaps.push(gap);
+    if (isoWeekIndex(curr.day) - isoWeekIndex(prev.day) !== 1) consecutiveWeeks = false;
+    if (monthIndex(curr) - monthIndex(prev) !== 1) consecutiveMonths = false;
   }
   gaps.sort((a, b) => a - b);
   const minGap = gaps[0]!;
@@ -97,16 +113,16 @@ function cadenceFromAscendingDays(days: readonly number[]): SeriesCadence | unde
   const median = gaps.length % 2 === 1 ? gaps[mid]! : (gaps[mid - 1]! + gaps[mid]!) / 2;
 
   if (median >= 1 && median <= 4 && maxGap <= 21) return 'daily';
-  if (median >= 5 && median <= 10 && minGap >= 4 && maxGap <= 28) return 'weekly';
-  if (median >= 24 && median <= 36 && minGap >= 20 && maxGap <= 65) return 'monthly';
-  if (median >= 80 && median <= 105 && minGap >= 75 && maxGap <= 120) return 'quarterly';
+  if (consecutiveWeeks && minGap >= 4 && maxGap <= 11) return 'weekly';
+  if (consecutiveMonths && minGap >= 20 && maxGap <= 40) return 'monthly';
+  if (median >= 80 && median <= 105 && minGap >= 75 && maxGap <= 110) return 'quarterly';
   if (median >= 340 && median <= 390 && minGap >= 330 && maxGap <= 400) return 'annual';
   return undefined;
 }
 
 function cadenceFromDates(rawDates: readonly unknown[]): SeriesCadence | undefined {
-  const days = parseIsoDays(rawDates);
-  return days === undefined ? undefined : cadenceFromAscendingDays(days);
+  const dates = parseIsoDates(rawDates);
+  return dates === undefined ? undefined : cadenceFromAscendingDates(dates);
 }
 
 function boundSeriesOf(componentType: string, snapshotRoot: unknown): BoundSeries | undefined {
@@ -144,9 +160,9 @@ function boundSeriesOf(componentType: string, snapshotRoot: unknown): BoundSerie
       const allQuarter = types.every(type => typeof type === 'string' && QUARTER_TYPES.has(type));
       if (!allFy && !allQuarter) return undefined;
       // StatementChart periods have no schema ordering constraint (fixtures list latest first).
-      const days = parseIsoDays(periods.map(period => (isRecord(period) ? period.periodEnd : undefined)));
-      if (days === undefined) return undefined;
-      const cadence = cadenceFromAscendingDays([...days].sort((a, b) => a - b));
+      const dates = parseIsoDates(periods.map(period => (isRecord(period) ? period.periodEnd : undefined)));
+      if (dates === undefined) return undefined;
+      const cadence = cadenceFromAscendingDates([...dates].sort((a, b) => a.day - b.day));
       if (allFy && cadence === 'annual') return { length: periods.length, cadence: 'annual' };
       if (allQuarter && cadence === 'quarterly') return { length: periods.length, cadence: 'quarterly' };
       return undefined;
