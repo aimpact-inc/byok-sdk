@@ -65,6 +65,8 @@ test('installed npm against a loopback registry preserves first-publication/tag 
     assert.match((await run(`npmView({ ...options, selector: options.name, fields: ['dist-tags'] })`)).error, /E404/);
     assert.deepEqual(await run('npmPackageExists(options)'), { value: true });
     assert.deepEqual(await run('npmDistTags(options)'), { value: { rc: version } });
+    assert.deepEqual(await run(`npmView({ ...options, selector: options.name + '@${version}', fields: ['version'] })`),
+      { value: { found: true, value: version } });
     assert.deepEqual(await run(`npmView({ ...options, selector: options.name + '@${version}', fields: ['dist-tags'] })`),
       { value: { found: true, value: { rc: version } } });
     mode = 'stable';
