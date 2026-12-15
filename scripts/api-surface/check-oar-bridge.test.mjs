@@ -1,7 +1,7 @@
 // Keep this check at root, outside package source and declaration build roots.
 // It compares the private JS/declaration bridge with vendor and SDK source types.
 // The SDK projection imports built protocol types, so run after `bun run build`.
-// On re-vendor, update the 9893b62 pins together in these files:
+// On re-vendor, update the 6a14c78 pins together in these files:
 // packages/client/src/runtime/codex-session-runtime.js,
 // packages/client/src/runtime/oar-process-tree.js,
 // packages/client/src/runtime/acp-session-runtime.js,
@@ -36,14 +36,14 @@ test('OAR JS bridge re-exports the checked vendored codexSession and SessionNotF
     ];
   });
   assert.deepEqual(reexports, [
-    ['../../vendor/oar/9893b62/runtimes/codex/app-server-client.js', [['startAppServerClient', 'startAppServerClient']]],
-    ['../../vendor/oar/9893b62/runtimes/codex/session.js', [['codexSession', 'codexSession']]],
-    ['../../vendor/oar/9893b62/contracts/session-not-found-error.js', [['SessionNotFoundError', 'SessionNotFoundError']]],
-    ['../../vendor/oar/9893b62/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
-    ['../../vendor/oar/9893b62/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
-    ['../../vendor/oar/9893b62/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
-    ['../../vendor/oar/9893b62/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
-    ['../../vendor/oar/9893b62/runtimes/codex/session.js', [['codexSessionCapabilities', 'codexSessionCapabilities']]],
+    ['../../vendor/oar/6a14c78/runtimes/codex/app-server-client.js', [['startAppServerClient', 'startAppServerClient']]],
+    ['../../vendor/oar/6a14c78/runtimes/codex/session.js', [['codexSession', 'codexSession']]],
+    ['../../vendor/oar/6a14c78/contracts/session-not-found-error.js', [['SessionNotFoundError', 'SessionNotFoundError']]],
+    ['../../vendor/oar/6a14c78/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
+    ['../../vendor/oar/6a14c78/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
+    ['../../vendor/oar/6a14c78/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
+    ['../../vendor/oar/6a14c78/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
+    ['../../vendor/oar/6a14c78/runtimes/codex/session.js', [['codexSessionCapabilities', 'codexSessionCapabilities']]],
   ]);
 });
 
@@ -63,7 +63,7 @@ test('OAR suggested-versions bridge re-exports the checked vendored API', () => 
     assert.equal(statement.type, 'ExportNamedDeclaration');
     return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
   }), [
-    ['../../vendor/oar/9893b62/suggested-versions.js', [
+    ['../../vendor/oar/6a14c78/suggested-versions.js', [
       ['SUGGESTED_VERSIONS_URL', 'SUGGESTED_RUNTIME_VERSIONS_URL'],
       ['suggestedVersions', 'suggestedRuntimeVersions'],
       ['parseSuggestedVersions', 'parseSuggestedRuntimeVersions'],
@@ -79,12 +79,12 @@ test('OAR process-tree JS bridge re-exports the checked vendored functions', () 
     assert.equal(statement.type, 'ExportNamedDeclaration');
     return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
   }), [
-    ['../../vendor/oar/9893b62/shared/executable/process-tree.js', [
+    ['../../vendor/oar/6a14c78/shared/executable/process-tree.js', [
       ['descendantsOf', 'descendantsOf'], ['killEntries', 'killEntries'], ['observeProcessTable', 'observeProcessTable'],
       ['parseProcessPs', 'parseProcessPs'], ['readProcessTable', 'readProcessTable'],
     ]],
-    ['../../vendor/oar/9893b62/shared/executable/pipe-close.js', [['PIPE_CLOSE_MS', 'PIPE_CLOSE_MS'], ['closePipesAfterExit', 'closePipesAfterExit']]],
-    ['../../vendor/oar/9893b62/shared/executable/query.js', [['withQueryDeadline', 'withQueryDeadline']]],
+    ['../../vendor/oar/6a14c78/shared/executable/pipe-close.js', [['PIPE_CLOSE_MS', 'PIPE_CLOSE_MS'], ['closePipesAfterExit', 'closePipesAfterExit']]],
+    ['../../vendor/oar/6a14c78/shared/executable/query.js', [['withQueryDeadline', 'withQueryDeadline']]],
   ]);
 });
 
@@ -99,23 +99,23 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
     ];
   });
   assert.deepEqual(reexports, [
-    ['../../vendor/oar/9893b62/shared/acp/errors.js', [['AcpError', 'AcpError']]],
-    ['../../vendor/oar/9893b62/contracts/session-not-found-error.js', [['SessionNotFoundError', 'SessionNotFoundError']]],
-    ['../../vendor/oar/9893b62/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
-    ['../../vendor/oar/9893b62/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
-    ['../../vendor/oar/9893b62/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
-    ['../../vendor/oar/9893b62/runtimes/grok/session.js', [['grokSession', 'grokSession']]],
-    ['../../vendor/oar/9893b62/runtimes/antigravity/session.js', [['antigravitySession', 'antigravitySession']]],
-    ['../../vendor/oar/9893b62/runtimes/opencode/session.js', [['opencodeSession', 'opencodeSession']]],
+    ['../../vendor/oar/6a14c78/shared/acp/errors.js', [['AcpError', 'AcpError']]],
+    ['../../vendor/oar/6a14c78/contracts/session-not-found-error.js', [['SessionNotFoundError', 'SessionNotFoundError']]],
+    ['../../vendor/oar/6a14c78/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
+    ['../../vendor/oar/6a14c78/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
+    ['../../vendor/oar/6a14c78/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
+    ['../../vendor/oar/6a14c78/runtimes/grok/session.js', [['grokSession', 'grokSession']]],
+    ['../../vendor/oar/6a14c78/runtimes/antigravity/session.js', [['antigravitySession', 'antigravitySession']]],
+    ['../../vendor/oar/6a14c78/runtimes/opencode/session.js', [['opencodeSession', 'opencodeSession']]],
     ['./cursor-acp-profile.js', [['cursorSession', 'cursorSession']]],
     ['./cursor-list-models.js', [['cursorListModels', 'cursorListModels']]],
-    ['../../vendor/oar/9893b62/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
-    ['../../vendor/oar/9893b62/runtimes/grok/list-models.js', [['grokListModels', 'grokListModels']]],
-    ['../../vendor/oar/9893b62/runtimes/grok/account-usage.js', [['grokAccountUsage', 'grokAccountUsage']]],
-    ['../../vendor/oar/9893b62/runtimes/antigravity/list-models.js', [['antigravityListModels', 'antigravityListModels']]],
-    ['../../vendor/oar/9893b62/runtimes/antigravity/session.js', [['antigravitySessionCapabilities', 'antigravitySessionCapabilities']]],
-    ['../../vendor/oar/9893b62/runtimes/grok/session.js', [['grokSessionCapabilities', 'grokSessionCapabilities']]],
-    ['../../vendor/oar/9893b62/runtimes/opencode/version.js', [['opencodeSessionCapabilities', 'opencodeSessionCapabilities']]],
+    ['../../vendor/oar/6a14c78/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
+    ['../../vendor/oar/6a14c78/runtimes/grok/list-models.js', [['grokListModels', 'grokListModels']]],
+    ['../../vendor/oar/6a14c78/runtimes/grok/account-usage.js', [['grokAccountUsage', 'grokAccountUsage']]],
+    ['../../vendor/oar/6a14c78/runtimes/antigravity/list-models.js', [['antigravityListModels', 'antigravityListModels']]],
+    ['../../vendor/oar/6a14c78/runtimes/antigravity/session.js', [['antigravitySessionCapabilities', 'antigravitySessionCapabilities']]],
+    ['../../vendor/oar/6a14c78/runtimes/grok/session.js', [['grokSessionCapabilities', 'grokSessionCapabilities']]],
+    ['../../vendor/oar/6a14c78/runtimes/opencode/version.js', [['opencodeSessionCapabilities', 'opencodeSessionCapabilities']]],
   ]);
 });
 
@@ -130,14 +130,14 @@ test('OAR dsh JS bridge re-exports the checked vendored values', () => {
     ];
   });
   assert.deepEqual(reexports, [
-    ['../../vendor/oar/9893b62/runtimes/dsh/mcp.js', [['dshMcpConfigs', 'dshMcpConfigs']]],
-    ['../../vendor/oar/9893b62/runtimes/dsh/session.js', [['dshSession', 'dshSession']]],
-    ['../../vendor/oar/9893b62/contracts/session-not-found-error.js', [['SessionNotFoundError', 'SessionNotFoundError']]],
-    ['../../vendor/oar/9893b62/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
-    ['../../vendor/oar/9893b62/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
-    ['../../vendor/oar/9893b62/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
-    ['../../vendor/oar/9893b62/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
-    ['../../vendor/oar/9893b62/runtimes/dsh/session.js', [['dshSessionCapabilities', 'dshSessionCapabilities']]],
+    ['../../vendor/oar/6a14c78/runtimes/dsh/mcp.js', [['dshMcpConfigs', 'dshMcpConfigs']]],
+    ['../../vendor/oar/6a14c78/runtimes/dsh/session.js', [['dshSession', 'dshSession']]],
+    ['../../vendor/oar/6a14c78/contracts/session-not-found-error.js', [['SessionNotFoundError', 'SessionNotFoundError']]],
+    ['../../vendor/oar/6a14c78/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
+    ['../../vendor/oar/6a14c78/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
+    ['../../vendor/oar/6a14c78/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
+    ['../../vendor/oar/6a14c78/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
+    ['../../vendor/oar/6a14c78/runtimes/dsh/session.js', [['dshSessionCapabilities', 'dshSessionCapabilities']]],
   ]);
 });
 
@@ -152,7 +152,7 @@ test('OAR failure JS bridge re-exports the checked vendored failure tables', () 
     ];
   });
   assert.deepEqual(reexports, [
-    ['../../vendor/oar/9893b62/shared/failure-class.js', [['failureFromStatus', 'failureFromStatus']]],
+    ['../../vendor/oar/6a14c78/shared/failure-class.js', [['failureFromStatus', 'failureFromStatus']]],
   ]);
 });
 
@@ -164,13 +164,13 @@ test('OAR Claude JS bridge re-exports the checked stream-json session and Claude
     return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
   });
   assert.deepEqual(reexports, [
-    ['../../vendor/oar/9893b62/shared/stream-json/session.js', [['streamJsonSession', 'streamJsonSession']]],
-    ['../../vendor/oar/9893b62/runtimes/claude/projection.js', [
+    ['../../vendor/oar/6a14c78/shared/stream-json/session.js', [['streamJsonSession', 'streamJsonSession']]],
+    ['../../vendor/oar/6a14c78/runtimes/claude/projection.js', [
       ['claudeProjectionProfile', 'claudeProjectionProfile'], ['initialClaudeProjection', 'initialClaudeProjection'], ['resumedClaudeProjection', 'resumedClaudeProjection'],
     ]],
-    ['../../vendor/oar/9893b62/shared/credential-redactor.js', [['sessionCredentialRedactor', 'sessionCredentialRedactor']]],
-    ['../../vendor/oar/9893b62/shared/stream-json/session.js', [['claudeSessionCapabilities', 'claudeSessionCapabilities']]],
-    ['../../vendor/oar/9893b62/runtimes/claude/service-tier.js', [
+    ['../../vendor/oar/6a14c78/shared/credential-redactor.js', [['sessionCredentialRedactor', 'sessionCredentialRedactor']]],
+    ['../../vendor/oar/6a14c78/shared/stream-json/session.js', [['claudeSessionCapabilities', 'claudeSessionCapabilities']]],
+    ['../../vendor/oar/6a14c78/runtimes/claude/service-tier.js', [
       ['claudeServiceTierSettings', 'claudeServiceTierSettings'],
       ['claudeServiceTierRefusal', 'claudeServiceTierRefusal'],
       ['claudeServiceTierEvents', 'claudeServiceTierEvents'],

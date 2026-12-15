@@ -6,9 +6,9 @@ import { AgentEgressController } from '../daemon/agent-egress-controller';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import type { MessageDraftDelta } from '../types';
 import { CodexProjection } from '../adapters/codex/projection';
-import { createSessionKernel } from '../../vendor/oar/9893b62/shared/session-kernel';
-import { sessionCredentialRedactor } from '../../vendor/oar/9893b62/shared/credential-redactor';
-import { redactCodexRecord } from '../../vendor/oar/9893b62/runtimes/codex/session';
+import { createSessionKernel } from '../../vendor/oar/6a14c78/shared/session-kernel';
+import { sessionCredentialRedactor } from '../../vendor/oar/6a14c78/shared/credential-redactor';
+import { redactCodexRecord } from '../../vendor/oar/6a14c78/runtimes/codex/session';
 import { RuntimeExecutionFailure } from '../runtime-failure';
 function setup() {
   const kernel = createSessionKernel('root');

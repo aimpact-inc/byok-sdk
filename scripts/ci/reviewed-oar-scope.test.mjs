@@ -4,21 +4,21 @@ import { selectImpact } from './select-impact.mjs';
 
 test('reviewed OAR trim paths retain client and native qualification, unknown vendor scope refuses', () => {
   for (const file of ['runtimes/codex/app-server-client.ts', 'runtimes/codex/rpc-control.ts', 'runtimes/codex/session.ts', 'shared/acp/session.ts', 'shared/session-kernel.ts']) {
-    const path = `packages/client/vendor/oar/9893b62/${file}`;
+    const path = `packages/client/vendor/oar/6a14c78/${file}`;
     const plan = selectImpact([path]);
     assert.ok(plan.dirs.includes('packages/client'));
     assert.ok(plan.dirs.includes('examples/basic'));
     for (const family of ['adapter-lifecycle-smoke', 'execution-recovery-native', 'credential-isolation-audit']) assert.ok(plan.families.includes(family));
-    assert.throws(() => selectImpact([path.replace('9893b62', 'aaaaaaa')]));
+    assert.throws(() => selectImpact([path.replace('6a14c78', 'aaaaaaa')]));
   }
-  assert.throws(() => selectImpact(['packages/client/vendor/oar/9893b62/shared/unreviewed.ts']));
+  assert.throws(() => selectImpact(['packages/client/vendor/oar/6a14c78/shared/unreviewed.ts']));
 });
 
 test('an OAR snapshot path is reviewed only when its source manifest lists it', () => {
   for (const file of ['.github/runtime-versions.json', 'contracts/login.ts', 'observe/graph.ts', 'LICENSE', 'shared/acp/profile.ts']) {
-    assert.ok(selectImpact([`packages/client/vendor/oar/9893b62/${file}`]).dirs.includes('packages/client'));
+    assert.ok(selectImpact([`packages/client/vendor/oar/6a14c78/${file}`]).dirs.includes('packages/client'));
   }
-  assert.throws(() => selectImpact(['packages/client/vendor/oar/9893b62/contracts/unreviewed.ts']));
+  assert.throws(() => selectImpact(['packages/client/vendor/oar/6a14c78/contracts/unreviewed.ts']));
   assert.throws(() => selectImpact(['packages/client/vendor/oar/aaaaaaa/contracts/login.ts']));
 });
 

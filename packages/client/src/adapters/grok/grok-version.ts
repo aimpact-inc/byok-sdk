@@ -2,7 +2,7 @@ import type { RuntimeVersionPolicy } from '../../types.js';
 
 /**
  * Minimum Grok CLI version accepted by default (#2772). 1.0.112 matches OAR
- * 0.152.0's native ACP floor and is the floor PR CI tests. Any version >= this
+ * 0.154.0's native ACP floor and is the floor PR CI tests. Any version >= this
  * is accepted without a notice; a known-bad release block is Host-only.
  */
 export const MINIMUM_GROK_VERSION = '1.0.112';

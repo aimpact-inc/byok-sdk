@@ -10,12 +10,12 @@ import type { RuntimeFailurePhase } from '../runtime-failure';
 import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { oarStartClassifier, runtimeStartFailure } from '../adapters/runtime-start-failure';
-import { SessionNotFoundError } from '../../vendor/oar/9893b62/contracts/session-not-found-error';
-import { SessionUnavailableError } from '../../vendor/oar/9893b62/contracts/session-unavailable-error';
-import { UnsupportedOptionError } from '../../vendor/oar/9893b62/contracts/errors';
-import { ModelConfirmationError } from '../../vendor/oar/9893b62/contracts/model-confirmation-error';
-import { RuntimeFailureError } from '../../vendor/oar/9893b62/contracts/runtime-failure-error';
-import { configureAntigravityModel } from '../../vendor/oar/9893b62/runtimes/antigravity/model-selection';
+import { SessionNotFoundError } from '../../vendor/oar/6a14c78/contracts/session-not-found-error';
+import { SessionUnavailableError } from '../../vendor/oar/6a14c78/contracts/session-unavailable-error';
+import { UnsupportedOptionError } from '../../vendor/oar/6a14c78/contracts/errors';
+import { ModelConfirmationError } from '../../vendor/oar/6a14c78/contracts/model-confirmation-error';
+import { RuntimeFailureError } from '../../vendor/oar/6a14c78/contracts/runtime-failure-error';
+import { configureAntigravityModel } from '../../vendor/oar/6a14c78/runtimes/antigravity/model-selection';
 
 const teardownIsNotExecutionPhase = (): RuntimeFailurePhase => {
   // @ts-expect-error teardown evidence belongs to Sprint Row 3, not the execution failure union.
@@ -132,6 +132,7 @@ describe('runtime start failures', () => {
     [new UnsupportedOptionError('serviceTierFallback', 'fallback refused'), 'non-retryable', 'invalid_request', 'fallback refused'],
     [new ModelConfirmationError('kept', { requested: 'a', reported: 'b' }), 'non-retryable', 'model_unavailable', 'model_rejected'],
     [new RuntimeFailureError('auth', 'login'), 'non-retryable', 'auth', 'login'],
+    [new RuntimeFailureError('runtime_exited', 'worker exited'), 'retryable', 'runtime_exited', 'worker exited'],
     [new Error('exit'), 'retryable', 'runtime_exited', 'exit'],
   ])('classifies %s', (error, retry, failureClass, message) => {
     const result = runtimeStartFailure(error, { classify, exitedOnItsOwn: true, runtime: 'codex' });

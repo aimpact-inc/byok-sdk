@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { codexThreadOpen } from '../../vendor/oar/9893b62/runtimes/codex/open';
-import { createSessionKernel } from '../../vendor/oar/9893b62/shared/session-kernel';
+import { codexThreadOpen } from '../../vendor/oar/6a14c78/runtimes/codex/open';
+import { createSessionKernel } from '../../vendor/oar/6a14c78/shared/session-kernel';
 
 describe('OAR 0.80 upstream behavior at SDK seams', () => {
   it('keeps every observer in sequence when an observer emits another record', () => {

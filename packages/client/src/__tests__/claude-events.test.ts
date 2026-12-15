@@ -15,8 +15,8 @@ import { RuntimeExecutionFailure } from '../runtime-failure';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/claude-session-runtime';
 import { memoryClaude } from './fixtures/memory-claude';
-import { foldStreamJsonStdout } from '../../vendor/oar/9893b62/shared/stream-json/projection';
-import { claudeProjectionProfile, initialClaudeProjection } from '../../vendor/oar/9893b62/runtimes/claude/projection';
+import { foldStreamJsonStdout } from '../../vendor/oar/6a14c78/shared/stream-json/projection';
+import { claudeProjectionProfile, initialClaudeProjection } from '../../vendor/oar/6a14c78/runtimes/claude/projection';
 
 async function tmpWorkspace(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-events-test-'));
@@ -629,9 +629,9 @@ describe('Claude context window reserved for S4', () => {
     expect(fold(toolUse('nested', 'root-7'))).toEqual(['root-7']);
     expect([...state.agents]).toEqual([['nested', ['root-7']]]);
     expect(fold({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-x', role: 'assistant', content: [{ type: 'text', text: 'deep' }] } })).toEqual(['root-7', 'nested']);
-    // A root tool use that reuses the id drops the old ancestors.
+    // A root tool use that reuses the id resets its entry to the root path; the persistent map has no delete.
     fold(toolUse('nested', null));
-    expect(state.agents.size).toBe(0);
+    expect([...state.agents]).toEqual([['nested', []]]);
     expect(fold({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-y', role: 'assistant', content: [{ type: 'text', text: 'again' }] } })).toEqual(['nested']);
   });
   it('traverses values and leaves inconsistent or invalid windows unknown', () => {
