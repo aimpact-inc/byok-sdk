@@ -85,6 +85,16 @@ export default {
 - Import the listed file from the extension and pass the embedded bytes to the module's synchronous initializer. Keep the SDK's `import.meta` checks. Place `crates.json` (an array of `{ name, version, license }` entries) and `THIRD_PARTY_NOTICES.txt` beside each binary. Include a `Rust crate <name> <version>` line followed by `License: <SPDX expression>` and the complete license texts for every crate. Packaging checks the crate licenses and includes the notices for each bundled module.
 - Run the role using `node dist/host/host.cjs <role>` after `bun run build:host`, then test the packaged Host with the same role and inspect the distributed notices. For a self-hosted macOS CI runner, pass its isolated test keychain as an absolute path in `BYOK_CI_MACOS_KEYCHAIN_PATH` with `CI=true`. Keep that override out of shipped builds.
 
+### Test builds beside the installed app
+
+A development or test build uses the same local identity as the installed app on the same OS user: the same Host data, SDK store, device enrollment and OS credential entries. Running it as the installed app's user can change that app's data. "Start fresh" in a test build, for example, clears the installed app's device enrollment, and that cannot be undone.
+
+Give the test build its own local data profile: `BYOK_PROFILE=<name> bun run dev`. A profile is 1–32 lowercase letters, digits or hyphens. It gives the build its own Host data folder and SDK store (`<productName>-<name>`, `~/.byok/<productId>-<name>`), its own device enrollment, and its own OS credential prefix (`com.byok.keys.profile.<name>`). The product's display name stays `brand.productName`. Without `BYOK_PROFILE`, every path and credential entry stays as before.
+
+- Product code that opens the OS credential store passes the profile's prefix: `platformSecretStore({ secretServicePrefix: hostIdentity(brand).secretServicePrefix, ... })`, with `hostIdentity` from `src/host/identity.ts`.
+- A profile does not choose which backend a build talks to. Keep that in its own product setting.
+- Limits: the native shell's own folder (logs, updater state, the macOS host clone) is shared, so run profiles as development builds, not as a second packaged install. The widget MCP server is started by the agent runtime, which does not pass `BYOK_PROFILE` on; an extension's `createExtensions` must not read local storage in that role. The inbound MCP stdio command that the app lists for external clients does not include the profile either.
+
 ## 3. Your SaaS as the roster and history authority
 
 K8 runs in `team: 'external'` mode with an external history. In this app, the authority for both is the local Host store (`src/host/store/store.ts`, SQLite under `<hostStorageRoot>/host/`). `src/host/k8/conversation.ts` is the only code that talks to both sides.

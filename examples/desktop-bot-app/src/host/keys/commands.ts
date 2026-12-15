@@ -19,19 +19,19 @@ export function isKeysCommand(command: string | undefined): boolean {
 export async function runKeysCommand(
   args: readonly string[],
   hostStorageRoot: string,
-  options?: { readonly nativeAssetRoot?: string },
+  options: { readonly secretServicePrefix: string | undefined; readonly nativeAssetRoot?: string | undefined },
 ): Promise<number | undefined> {
-  const nativeAssetRoot = options?.nativeAssetRoot;
+  const { secretServicePrefix, nativeAssetRoot } = options;
   if (args[0] === CUSTODY_COMMAND) {
     // The request travels on stdin only; any argument after the command is refused.
     if (args.length !== 1) throw new Error(`${CUSTODY_COMMAND} takes no arguments`);
     return runCustodyCommand(
       keysDbPath(hostStorageRoot),
-      () => platformSecretStore(nativeAssetRoot === undefined ? {} : { nativeAssetRoot }),
+      () => platformSecretStore({ secretServicePrefix, nativeAssetRoot }),
     );
   }
   if (args[0] === TOOL_LAUNCHER_COMMAND) {
-    return runToolLauncher(args.slice(1), () => platformSecretStore<string>({ nativeAssetRoot }));
+    return runToolLauncher(args.slice(1), () => platformSecretStore<string>({ secretServicePrefix, nativeAssetRoot }));
   }
   if (args[0] !== PI_LAUNCHER_COMMAND) return undefined;
   return runPiLauncher(args.slice(1), nativeAssetRoot === undefined ? undefined : { nativeAssetRoot });

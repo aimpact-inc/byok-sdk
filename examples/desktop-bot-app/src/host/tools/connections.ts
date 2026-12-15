@@ -21,13 +21,13 @@ interface LocalTool {
 }
 
 /** Only the custody launcher sees the reviewed program and the OS key store. */
-export function localTool(helper?: SdkHelperHostConfig, nativeAssetRoot?: string): LocalTool | undefined {
+export function localTool(secretServicePrefix: string | undefined, helper?: SdkHelperHostConfig, nativeAssetRoot?: string): LocalTool | undefined {
   if (!helper?.executable) return undefined;
   const command = helper.executable;
   return {
     binding: braveBinding,
     present: revision => toolKeyPresent(revision, helper),
-    remove: revision => deleteToolKey(revision, nativeAssetRoot),
+    remove: revision => deleteToolKey(revision, secretServicePrefix, nativeAssetRoot),
     open: (revision, signal) => connectMcpStdio({
       command, args: [...(helper.entry ? [helper.entry] : []), ...toolLauncherArgs(revision)],
       env: toolCustodyEnvironment(),

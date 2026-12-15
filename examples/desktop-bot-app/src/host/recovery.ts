@@ -39,7 +39,10 @@ async function pathExists(file: string): Promise<boolean> {
 
 export interface StartFreshOptions {
   readonly layout: StoreLayout;
+  /** `HostIdentity.storageProductId`, whose device enrollment Start fresh clears. */
   readonly productId: string;
+  /** `HostIdentity.secretServicePrefix`; omitted, the SDK default prefix of the default profile. */
+  readonly secretServicePrefix?: string;
   readonly stamp: string;
   /** `DaemonConfig.nativeAssetRoot` of a packaged Windows Host. */
   readonly nativeAssetRoot?: string;
@@ -145,6 +148,7 @@ export async function startFresh(options: StartFreshOptions): Promise<readonly M
     }
     if (hadRemoteBeforeMove) {
       const remoteSecrets = options.remoteSecrets ?? platformSecretStore<string>({
+        secretServicePrefix: options.secretServicePrefix,
         ...(options.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: options.nativeAssetRoot }),
         ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
       });

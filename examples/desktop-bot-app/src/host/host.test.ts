@@ -2291,8 +2291,8 @@ describe('desktop Host composition', () => {
       expect(isKeysCommand(undefined)).toBe(false);
 
       const missingRoot = path.join(tmpRoot, 'missing-native-assets');
-      expect(() => platformSecretStore({ nativeAssetRoot: missingRoot })).toThrow();
-      expect(await runKeysCommand([CUSTODY_COMMAND], tmpRoot, { nativeAssetRoot: missingRoot })).toBe(1);
+      expect(() => platformSecretStore({ secretServicePrefix: undefined, nativeAssetRoot: missingRoot })).toThrow();
+      expect(await runKeysCommand([CUSTODY_COMMAND], tmpRoot, { secretServicePrefix: undefined, nativeAssetRoot: missingRoot })).toBe(1);
 
       const assetRoot = path.join(tmpRoot, 'host-assets-without-pi');
       await mkdir(path.join(assetRoot, 'native'), { recursive: true });
@@ -2330,9 +2330,9 @@ describe('desktop Host composition', () => {
       const { platformSecretStore: mockedPlatformSecretStore } = await import('./keys/secret-store.ts');
       const { runKeysCommand: mockedRunKeysCommand } = await import('./keys/commands.ts');
 
-      mockedPlatformSecretStore({ nativeAssetRoot: explicitRoot });
+      mockedPlatformSecretStore({ secretServicePrefix: undefined, nativeAssetRoot: explicitRoot });
       expect(loadSdkKoffiAsset).toHaveBeenCalledWith(explicitRoot);
-      expect(await mockedRunKeysCommand([CUSTODY_COMMAND], tmpRoot, { nativeAssetRoot: explicitRoot })).toBe(0);
+      expect(await mockedRunKeysCommand([CUSTODY_COMMAND], tmpRoot, { secretServicePrefix: undefined, nativeAssetRoot: explicitRoot })).toBe(0);
       expect(loadSdkKoffiAsset).toHaveBeenCalledTimes(2);
       expect(loadSdkKoffiAsset).toHaveBeenLastCalledWith(explicitRoot);
       expect(capturedKoffi).toEqual([fakeKoffi, fakeKoffi]);
@@ -2399,13 +2399,16 @@ describe('desktop Host composition', () => {
       const { stoppedDaemonConfig: mockedStoppedConfig } = await import('./compose.ts');
       const { startFresh: mockedStartFresh } = await import('./recovery.ts');
 
-      mockedSecretStore();
-      mockedSecretStore({ macosKeychainPath: '/private/tmp/explicit.keychain-db' });
+      mockedSecretStore({ secretServicePrefix: undefined });
+      mockedSecretStore({ secretServicePrefix: undefined, macosKeychainPath: '/private/tmp/explicit.keychain-db' });
       expect(capturedKeychains).toEqual([ciKeychain, '/private/tmp/explicit.keychain-db']);
 
       const helperHost = { mode: 'self-executable', executable: process.execPath, entry: '/tmp/host.cjs' } as const;
-      expect(mockedLauncher(helperHost, root).macosKeychainPath).toBe(ciKeychain);
-      expect(mockedLauncher(helperHost, root, { macosKeychainPath: '/private/tmp/explicit.keychain-db' }).macosKeychainPath)
+      expect(mockedLauncher(helperHost, root, { secretServicePrefix: undefined }).macosKeychainPath).toBe(ciKeychain);
+      expect(mockedLauncher(helperHost, root, { secretServicePrefix: undefined }).secretServicePrefix).toBeUndefined();
+      expect(mockedLauncher(helperHost, root, { secretServicePrefix: 'com.byok.keys.profile.staging' }).secretServicePrefix)
+        .toBe('com.byok.keys.profile.staging');
+      expect(mockedLauncher(helperHost, root, { secretServicePrefix: undefined, macosKeychainPath: '/private/tmp/explicit.keychain-db' }).macosKeychainPath)
         .toBe('/private/tmp/explicit.keychain-db');
 
       const hostStorageRoot = path.join(root, 'home');

@@ -27,7 +27,8 @@ export function ciMacosKeychainPath(
 }
 
 export interface PlatformSecretStoreOptions {
-  readonly secretServicePrefix?: string;
+  /** `HostIdentity.secretServicePrefix`; required so no call site falls back to another profile's entries. */
+  readonly secretServicePrefix: string | undefined;
   readonly macosKeychainPath?: string;
   readonly nativeAssetRoot?: string;
 }
@@ -38,7 +39,7 @@ export interface PlatformSecretStoreOptions {
  * fallback: Linux without `secret-tool` fails at the first operation with the
  * store's own message.
  */
-export function platformSecretStore<TName extends string = ModelProviderSecretName>(options: PlatformSecretStoreOptions = {}): SecretStore<TName> {
+export function platformSecretStore<TName extends string = ModelProviderSecretName>(options: PlatformSecretStoreOptions): SecretStore<TName> {
   const servicePrefix = options.secretServicePrefix;
   switch (process.platform) {
     case 'darwin': {
