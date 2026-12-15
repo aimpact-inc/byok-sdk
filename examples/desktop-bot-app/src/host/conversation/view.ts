@@ -9,8 +9,10 @@ import { ARTIFACT_SLOT, newestFirst, type ArtifactKey } from '../threads/artifac
 import type { ThreadReportPart } from '../threads/report.ts';
 import type { BotActivity, ThreadCardRef, ThreadSummary } from '../threads/project.ts';
 import type { CardItem } from './card-types.ts';
+import { present, type BriefKey, type WidgetShown } from './presentation.ts';
 
 export type { InlineApproval };
+export type { BriefKey, WidgetShown } from './presentation.ts';
 export type {
   BotSubject, CardItem, CardLabelledId, CardPhase, CardSubject, ExtensionCardField, ExtensionCardReportRef,
   ExtensionCardRisk, ExtensionCardSubject, RemoteSetupSubject, RuleProposalSubject, UnknownCardSubject, WatchSubject,
@@ -129,7 +131,8 @@ export type ConversationItem =
   | { readonly kind: 'reply'; readonly key: string; readonly text: string; readonly at: number; readonly folded: boolean; readonly forwardable: boolean }
   | PromptItem
   | { readonly kind: 'clear'; readonly key: string; readonly at: number }
-  | ({ readonly kind: 'working'; readonly key: string; readonly turnId: string; readonly draft?: Draft; readonly blocked?: string }
+  /** `gathered`: the data blocks the Turn has drawn so far, which show once it ended (ADR-0090); absent while none. */
+  | ({ readonly kind: 'working'; readonly key: string; readonly turnId: string; readonly draft?: Draft; readonly blocked?: string; readonly gathered?: number }
     /** Present once K8 holds an execution for the Turn; see {@link WorkingTask}. */
     & Partial<WorkingTask>)
   | { readonly kind: 'ended'; readonly key: string; readonly folded: boolean; readonly end: TurnEnd }
@@ -148,17 +151,35 @@ export type ConversationItem =
     readonly answeredAt?: number;
     readonly closed?: true;
   }
-  /** The key is the widget's id. It stays the same when a `replaces` writes a new rev. */
-  | WidgetViewItem
+  /**
+   * The key is the widget's id. It stays the same when a `replaces` writes a new rev. `shown` says where it shows
+   * (ADR-0090): only an action card or an inline block is a row of its own.
+   */
+  | (WidgetViewItem & { readonly shown: WidgetShown })
   /**
    * The threads one Turn started (threads the Bot opened from it, key `n<id>`), as one dispatch
    * receipt under that Turn's reply; a thread whose starting Turn is unknown is a receipt of its own after the last row.
    */
   | { readonly kind: 'threads'; readonly key: string; readonly folded: boolean; readonly threads: readonly ThreadSummary[] }
-  | ReportViewItem
+  /** `gathering`: its Turn still runs, so it shows once the Turn ended (ADR-0090); the progress line stands for it. */
+  | (ReportViewItem & { readonly gathering?: true })
+  | BriefItem
   | PageItem
   /** A confirmation card the thread proposed (ADR-058, DESIGN.md §26): after the reply of its Turn. */
   | CardItem;
+
+/**
+ * A Turn's brief (ADR-0090): the data blocks of an ended Turn whose model composed no report, two or more, as one page
+ * that one chip in the conversation opens. Nothing is stored: the Host derives it from the Turn's widgets each time.
+ */
+export interface BriefItem {
+  readonly kind: 'brief';
+  readonly key: BriefKey;
+  readonly turnId: string;
+  /** Its blocks' keys in numeric order; each is a widget row of this view, `absorbed` into this brief. */
+  readonly widgets: readonly WidgetItemId[];
+  readonly folded: boolean;
+}
 
 /**
  * One web page artifact (ADR-0070 D4): metadata only (`g<pageId>` key; `p` is taken by `PromptItem`).
@@ -190,15 +211,21 @@ export interface BotLibrary {
   readonly threads: readonly LibraryThread[];
 }
 
-/** A stored widget as the view places it: its anchor base and the item without its fold state. */
+/** A stored widget as the view places it: its anchor base, its Turn, and the item without its fold state. */
 export interface WidgetPlacement {
   readonly anchor: number;
+  readonly turnId: string;
   readonly item: Omit<WidgetViewItem, 'folded'>;
 }
 
-/** A stored report as the view places it: its anchor base and the item without its fold state. */
+/**
+ * A stored report as the view places it: its anchor base, its Turn, the widget ids its sources cite, and the item
+ * without its fold state.
+ */
 export interface ReportPlacement {
   readonly anchor: number;
+  readonly turnId: string;
+  readonly cites: readonly string[];
   readonly item: Omit<ReportViewItem, 'folded'>;
 }
 
@@ -232,6 +259,9 @@ export interface ThreadView {
 }
 
 const PI_BACKGROUND_UNAVAILABLE = 'pi_background_unavailable';
+
+/** Past a reply: after the tasks its Turn handed out (0.2), before its confirmation cards (0.3). */
+const ANSWER_SLOT = 0.25;
 
 type Bots = CollaborationState['team']['bots'];
 
@@ -386,13 +416,20 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
     const seq = inputSeq.get(record.turnId) ?? record.seq;
     placed.push({ at: after(seq), item: { kind: 'ended', key: `t${record.turnId}`, folded: seq < epoch, end: turnEnd(record, sources.taskReasons.get(record.turnId)) } });
   }
+  const presentation = present(
+    sources.widgets.map(({ turnId, item }) => ({ key: item.key, turnId, asksOwner: Object.keys(item.actions).length > 0 })),
+    sources.reports.map(({ turnId, cites, item }) => ({ key: item.key, turnId, cites })),
+    new Set(sources.open.map(turn => turn.id)),
+  );
   const visibleOpen = hiddenTurns ? sources.open.filter(turn => !hiddenTurns.has(turn.id)) : sources.open;
   for (const turn of visibleOpen) {
     const draft = sources.drafts.get(turn.id);
     const blocked = turn.profileFailure?.reason ?? turn.blockedReason ?? turn.held;
     const task = sources.tasks.get(turn.id);
+    const gathered = presentation.gathered.get(turn.id);
     placed.push({ at: after(inputSeq.get(turn.id) ?? Number.MAX_SAFE_INTEGER), item: {
-      kind: 'working', key: `t${turn.id}`, turnId: turn.id, ...(draft ? { draft } : {}), ...(blocked === undefined ? {} : { blocked }), ...task,
+      kind: 'working', key: `t${turn.id}`, turnId: turn.id, ...(draft ? { draft } : {}), ...(blocked === undefined ? {} : { blocked }),
+      ...(gathered === undefined ? {} : { gathered }), ...task,
     } });
   }
   const turnSeq = new Map(sources.ended.map(record => [record.turnId, inputSeq.get(record.turnId) ?? record.seq]));
@@ -412,12 +449,20 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
       ...(question.closed && question.answer === undefined ? { closed: true as const } : {}),
     } });
   }
-  // The sort is stable, so widgets at one anchor keep their numeric order.
-  for (const { anchor, item } of sources.widgets) {
-    placed.push({ at: after(anchor) + ARTIFACT_SLOT.widget, item: { ...item, folded: anchor < epoch } });
-  }
   const replySeq = new Map<string, number>();
   for (const entry of sources.entries) if (entry.kind === 'reply') replySeq.set(entry.turnId, entry.seq);
+  // An ended Turn's one object (an inline block, its report, its brief) follows its reply, after the tasks it handed out
+  // and before its confirmation cards (ADR-0090); without a reply it stays at its anchor.
+  const answer = (turnId: string, anchor: number, slot: number) => {
+    const reply = replySeq.get(turnId);
+    return reply === undefined ? after(anchor) + slot : after(reply) + ANSWER_SLOT;
+  };
+  // The sort is stable, so widgets at one anchor keep their numeric order.
+  for (const { anchor, turnId, item } of sources.widgets) {
+    const shown = presentation.widgets.get(item.key)!;
+    const at = shown.as === 'inline' ? answer(turnId, anchor, ARTIFACT_SLOT.widget) : after(anchor) + ARTIFACT_SLOT.widget;
+    placed.push({ at, item: { ...item, shown, folded: anchor < epoch } });
+  }
   // The tasks a Turn handed out hang under its reply (owner 2026-12-12), else under the Turn's other rows.
   const receipts = new Map<string, { seq: number | undefined; threads: ThreadSummary[] }>();
   for (const card of sources.cards) {
@@ -437,9 +482,21 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
     const seq = replySeq.get(turnId) ?? turnSeq.get(turnId) ?? inputSeq.get(turnId);
     placed.push({ at: after(seq ?? Number.MAX_SAFE_INTEGER) + 0.3, item: { ...item, folded: seq !== undefined && seq < epoch } });
   }
-  // A report follows every widget of its Turn and precedes its question and reply (ADR-056 D5).
-  for (const { anchor, item } of sources.reports) {
-    placed.push({ at: after(anchor) + ARTIFACT_SLOT.report, item: { ...item, folded: anchor < epoch } });
+  // A report follows every widget of its Turn (ADR-056 D5); once its Turn ended, it follows the Turn's reply (ADR-0090).
+  for (const { anchor, turnId, item } of sources.reports) {
+    const gathering = presentation.gatheringReports.has(item.key);
+    placed.push({
+      at: gathering ? after(anchor) + ARTIFACT_SLOT.report : answer(turnId, anchor, ARTIFACT_SLOT.report),
+      item: { ...item, ...(gathering ? { gathering: true as const } : {}), folded: anchor < epoch },
+    });
+  }
+  const anchorOf = new Map(sources.widgets.map(({ anchor, item }) => [item.key, anchor]));
+  for (const brief of presentation.briefs) {
+    const anchor = anchorOf.get(brief.widgets[0]!)!;
+    placed.push({
+      at: answer(brief.turnId, anchor, ARTIFACT_SLOT.report),
+      item: { kind: 'brief', key: brief.key, turnId: brief.turnId, widgets: brief.widgets, folded: anchor < epoch },
+    });
   }
   const pages = sources.pages ?? [];
   // A web page artifact follows widgets and reports of its Turn and precedes thread cards, question and reply (ADR-0070 D4).

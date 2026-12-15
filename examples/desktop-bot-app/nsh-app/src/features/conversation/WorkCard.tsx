@@ -1,4 +1,4 @@
-import { formatElapsed, formatNumber, t } from "../../i18n.ts";
+import { formatElapsed, formatNumber, t, tCount } from "../../i18n.ts";
 import { failureText } from "../../statusCopy.ts";
 import { cleanup, Text, View } from "nsh";
 import type { ConversationItem } from "../../../../src/host/conversation/view.ts";
@@ -61,6 +61,13 @@ export function WorkingRow(props: { item: () => WorkingItem }) {
               )}
             </If>
           </View>
+          <If when={props.item().gathered}>
+            {(count) => (
+              <Text testID={`${testID()}-gathered`} accessibilityLiveRegion="polite" class="text-xs text-muted-foreground">
+                {tCount("conversation.gathered", count())}
+              </Text>
+            )}
+          </If>
           <View role="list" accessibilityLabel={t("conversation.steps")} class="gap-1.5">
             <Each of={steps()} key={(line) => line.key}>
               {(line) => (

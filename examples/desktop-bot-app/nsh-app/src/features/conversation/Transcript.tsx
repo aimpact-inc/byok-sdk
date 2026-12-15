@@ -6,13 +6,17 @@ import {
   actOnItem, forwardItem, hostReady, historyUnfolded, itemActionDraft, selectedBotId, setHistoryUnfolded, setItemActionValues, setWidgetConfirmation,
   submitAction, widgetConfirmation,
 } from "../../store.ts";
-import { detailsShown, docTabs, openThread, openWidgetDetail, pruneDocTabs, setDetailsShown, widgetDetail, type DetailItem } from "../../store.ts";
+import {
+  detailsShown, docTabs, INSPECTOR_MIN_WINDOW_WIDTH, isDetailItem, openThread, openWidgetDetail, pruneDocTabs, setDetailsShown, widgetDetail,
+  windowWidth, type DetailItem,
+} from "../../store.ts";
 import type { ThreadReportPart } from "../../../../src/host/threads/report.ts";
 import { needsConfirmation, WidgetConfirmation, type ActionSubmission } from "./genui/actions.tsx";
 import { WidgetDetailSheet } from "./genui/Details.tsx";
-import { ReportCard } from "./genui/ReportCard.tsx";
+import { BriefChip } from "./genui/Brief.tsx";
+import { ReportChip } from "./genui/ReportChip.tsx";
 import type { PanelTab } from "./genui/surface.ts";
-import { WidgetCard, type RestoreFocus } from "./genui/WidgetCard.tsx";
+import { AcceptedLine, WidgetCard, type RestoreFocus } from "./genui/WidgetCard.tsx";
 import { PageCard } from "./pages/PageCard.tsx";
 import { WorkingRow } from "./WorkCard.tsx";
 import { ThreadRefs } from "../threads/ThreadCard.tsx";
@@ -33,6 +37,16 @@ type Item<K extends ConversationItem["kind"]> = Extract<ConversationItem, { kind
 
 /** A row the latest clear folds away; `clear`, `working` and `question` rows never fold. */
 const isFolded = (item: ConversationItem) => "folded" in item && item.folded;
+
+/**
+ * Whether an item is a row of its own (ADR-0090): a widget that a report or a brief holds, or that its running Turn is
+ * still gathering, shows only there; a report of a running Turn shows once the Turn ended.
+ */
+const isRow = (item: ConversationItem) =>
+  item.kind === "widget" ? item.shown.as === "action" || item.shown.as === "inline" : !(item.kind === "report" && item.gathering === true);
+
+/** An answer's one object that opens in the right panel: a report of an ended Turn or a Turn's brief. */
+const isAnswer = (item: ConversationItem) => (item.kind === "report" && item.gathering !== true) || item.kind === "brief";
 
 function endLabel(end: TurnEnd): string {
   if (end.backgroundUnavailable) {
@@ -520,6 +534,7 @@ function QuestionRow(props: { item: () => Item<"question"> }) {
 /** What the transcript keeps for its widget and report rows, by item key (a widget's key is its id). */
 interface WidgetOwner {
   botId: string;
+  threadId: string;
   expand: (itemKey: string, restoreFocus: RestoreFocus, tab: PanelTab) => void;
   /** A submission from a widget's surface: a destructive one, or one with a confirmation, asks first. */
   act: (submission: ActionSubmission) => void;
@@ -527,13 +542,21 @@ interface WidgetOwner {
 
 function WidgetRow(props: { item: () => Item<"widget">; owner: WidgetOwner }) {
   const key = () => props.item().key;
+  // An action card the Host accepted folds to one line (ADR-0090).
+  const accepted = () => props.item().shown.as === "action" && (props.item().acceptedActions ?? []).length > 0;
   return (
-    <WidgetCard
-      botId={props.owner.botId}
-      item={props.item()}
-      onAct={(action, values) => props.owner.act({ botId: props.owner.botId, itemKey: key(), rev: props.item().rev, action, values })}
-      onExpand={(restoreFocus, tab) => props.owner.expand(key(), restoreFocus, tab)}
-    />
+    <If
+      when={!accepted()}
+      else={<AcceptedLine item={props.item()} onExpand={(restoreFocus, tab) => props.owner.expand(key(), restoreFocus, tab)} />}
+    >
+      <WidgetCard
+        botId={props.owner.botId}
+        item={props.item()}
+        mode={props.item().shown.as === "inline" ? "inline" : "action"}
+        onAct={(action, values) => props.owner.act({ botId: props.owner.botId, itemKey: key(), rev: props.item().rev, action, values })}
+        onExpand={(restoreFocus, tab) => props.owner.expand(key(), restoreFocus, tab)}
+      />
+    </If>
   );
 }
 
@@ -576,7 +599,18 @@ function RowFor(props: {
       return <ThreadRefs testID={`conv-row-${props.item().key}`} threads={(props.item() as Item<"threads">).threads} />;
     case "report": {
       const item = props.item as () => Item<"report">;
-      return <ReportCard item={item()} onOpen={(restoreFocus) => props.owner.expand(item().key, restoreFocus, "report")} />;
+      return <ReportChip item={item()} onOpen={(restoreFocus) => props.owner.expand(item().key, restoreFocus, "report")} />;
+    }
+    case "brief": {
+      const item = props.item as () => Item<"brief">;
+      return (
+        <BriefChip
+          botId={props.botId}
+          threadId={props.owner.threadId}
+          item={item()}
+          onOpen={(restoreFocus) => props.owner.expand(item().key, restoreFocus, "report")}
+        />
+      );
     }
     case "page":
       return <PageCard botId={props.botId} item={(props.item as () => Item<"page">)()} />;
@@ -591,6 +625,11 @@ export interface TranscriptProps {
   items: readonly ConversationItem[];
   /** Where an input or a reply of this thread can be forwarded (ADR-057 D4b). */
   forwardTargets: readonly ForwardTarget[];
+  /**
+   * The centre's conversation (ADR-0090): an answer's report or brief that lands while it shows opens in the right
+   * panel, on a window wide enough for it. A thread in the right panel opens none: the panel is where it shows.
+   */
+  opensAnswers?: boolean;
 }
 
 /**
@@ -657,14 +696,14 @@ export function Transcript(props: TranscriptProps) {
   const handedOut = (replyKey: string) => handedOutBy().get(replyKey);
   const rows = () => {
     const hung = new Set([...handedOutBy().values()].map((item) => item.key));
-    return visible().filter((item) => !hung.has(item.key));
+    return visible().filter((item) => isRow(item) && !hung.has(item.key));
   };
   const unfolded = () => historyUnfolded(props.botId);
   const visible = () => (unfolded() ? shown() : shown().filter((item) => !isFolded(item)));
   const widget = (key: string) =>
     visible().find((item): item is Item<"widget"> => item.kind === "widget" && item.key === key) ?? null;
   const detailItem = (itemKey: string) =>
-    visible().find((item): item is DetailItem => (item.kind === "widget" || item.kind === "report") && item.key === itemKey) ?? null;
+    visible().find((item): item is DetailItem => isDetailItem(item) && item.key === itemKey) ?? null;
 
   // One confirmation at a time, kept in the store; this transcript draws it only when one of its widgets asked (the
   // centre and the right panel each hold a transcript). Its item is derived from the request, so the two never disagree.
@@ -700,9 +739,31 @@ export function Transcript(props: TranscriptProps) {
     if (untracked(asked)) setWidgetConfirmation(null);
   });
 
+  // An answer that lands while this conversation shows opens beside it (ADR-0090), on a window wide enough for the
+  // right panel and unless the panel shows another thread's document. Answers already there when it mounts do not.
+  let answersSeen: Set<string> | null = null;
+  effect(() => {
+    const answers = shown().filter((item) => isAnswer(item) && !isFolded(item)).map((item) => item.key);
+    if (answersSeen === null) {
+      answersSeen = new Set(answers);
+      return;
+    }
+    const seen = answersSeen;
+    const landed = answers.filter((key) => !seen.has(key));
+    for (const key of landed) seen.add(key);
+    if (!props.opensAnswers || landed.length === 0) return;
+    untracked(() => {
+      const open = widgetDetail();
+      const elsewhere = open?.open === true && (open.botId !== props.botId || open.threadId !== props.threadId);
+      if (windowWidth() < INSPECTOR_MIN_WINDOW_WIDTH || elsewhere) return;
+      openWidgetDetail(props.botId, props.threadId, landed.at(-1)!, "report", () => {});
+    });
+  });
+
   const submit = (submission: ActionSubmission) => void submitAction(submission);
   const owner: WidgetOwner = {
     botId: props.botId,
+    get threadId() { return props.threadId; },
     expand: (itemKey, restoreFocus, tab) => openWidgetDetail(props.botId, props.threadId, itemKey, tab, restoreFocus),
     act: (submission) => {
       const item = untracked(() => widget(submission.itemKey));

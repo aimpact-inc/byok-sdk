@@ -30,7 +30,7 @@ import { Button, Icon, Input, Spinner } from "../../ui/index.ts";
  * composer, with Reopen: a message to a closed thread reopens it and then sends (ADR-057 D7). Showing a thread that is
  * ready for review marks it viewed (ADR-057 D6).
  */
-export function ThreadChat(props: { bot: BotView; current: ThreadView; testID: string; class: string }) {
+export function ThreadChat(props: { bot: BotView; current: ThreadView; testID: string; class: string; opensAnswers?: boolean }) {
   markViewedWhileShown(() => props.current);
   const current = () => props.current;
   return (
@@ -43,6 +43,7 @@ export function ThreadChat(props: { bot: BotView; current: ThreadView; testID: s
         threadId={current().threadId}
         items={current().items}
         forwardTargets={current().forwardTargets}
+        opensAnswers={props.opensAnswers === true}
       />
       <View class="shrink-0 gap-3">
         <If when={current().thread.state === "closed"}>

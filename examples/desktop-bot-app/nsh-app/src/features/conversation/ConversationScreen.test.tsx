@@ -332,6 +332,73 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     expect(app.layout("id:conv-row-e2")?.y).toBe(next!.y);
   });
 
+  describe("one answer, one object (ADR-0090)", () => {
+    const input = (key: string, text: string): ConversationItem => ({ kind: "input", key, text, at: 1, folded: false, forwardable: true, reactions: [] });
+    const reply = (key: string, text: string): ConversationItem => ({ kind: "reply", key, text, at: 2, folded: false, forwardable: true });
+    const brief: ConversationItem = { kind: "brief", key: "bt1", turnId: "t1", widgets: ["w22", "w17"], folded: false };
+    const answered: readonly ConversationItem[] = [
+      input("e1", "How is the backfill going?"),
+      fixtureRow(progress(1), false, { as: "absorbed", in: "bt1" }),
+      fixtureRow(CONNECTION, false, { as: "absorbed", in: "bt1" }),
+      reply("e2", "Backfill is a third done and the source is connected."),
+      brief,
+    ];
+
+    test("blocks a brief holds show only in it: the conversation has the reply and one chip, which opens them as one page", async () => {
+      const app = await openConversation(conversationShell([], (params) =>
+        params.botId === null ? snapshot([bot("a")]) : snapshot([bot("a")], { botId: "a", items: answered })));
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:brief-bt1");
+      expect(app.count("id:widget-w22")).toBe(0);
+      expect(app.count("id:widget-w17")).toBe(0);
+      expect(app.shows("id:brief-bt1-title >> text:Backfill, Data connection")).toBe(true);
+      expect(app.shows("id:brief-bt1-facts >> text:This answer’s data · 2 blocks")).toBe(true);
+      // Already there when the conversation mounted: it does not open by itself.
+      expect(app.count("id:widget-inspector-panel")).toBe(0);
+      await app.press("id:brief-bt1-open");
+      await app.waitFor("id:widget-inspector-panel");
+      await app.waitFor("text:35% done");
+      expect(app.texts()).toContain("findata");
+    });
+
+    test("a running Turn's blocks wait behind its progress line, and its answer opens beside the conversation once it lands", async () => {
+      const calls: Call[] = [];
+      const app = await openConversation(conversationShell(calls, (params) => {
+        if (params.botId === null) return snapshot([bot("a")], undefined, true);
+        const first = views(calls).filter((call) => call.params.botId === "a").length === 1;
+        return first
+          ? snapshot([bot("a")], { botId: "a", items: [
+            input("e1", "How is the backfill going?"),
+            { kind: "working", key: "tt1", turnId: "t1", gathered: 2 },
+            fixtureRow(progress(1), false, { as: "gathering" }),
+            fixtureRow(CONNECTION, false, { as: "gathering" }),
+          ] }, true)
+          : snapshot([bot("a")], { botId: "a", items: answered });
+      }));
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:conv-work-t1-gathered");
+      expect(app.shows("text:2 data blocks so far — they show together when the answer is ready")).toBe(true);
+      expect(app.count("id:widget-w22")).toBe(0);
+      await app.waitFor("id:brief-bt1", { timeout: 4000 });
+      await app.waitFor("id:widget-inspector-panel");
+      expect(app.count("id:widget-w22")).toBe(0);
+    });
+
+    test("the one block of an answer shows inline, with no frame of fixed height", async () => {
+      const app = await openConversation(conversationShell([], (params) =>
+        params.botId === null ? snapshot([bot("a")]) : snapshot([bot("a")], { botId: "a", items: [
+          input("e1", "Is the source connected?"),
+          reply("e2", "Yes."),
+          fixtureRow(CONNECTION, false, { as: "inline" }),
+        ] })));
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:widget-w17");
+      expect(app.texts()).toContain("Connected");
+      expect(app.count("id:widget-w17-notice")).toBe(0);
+      expect(app.shows("id:widget-w17-expand")).toBe(true);
+    });
+  });
+
   describe("widget actions (ADR-053 D7.5)", () => {
     const MONTHLY = "id:a2ui-w20-c1-option-monthly";
     const SUBMIT = "id:a2ui-w20-c2-submit";

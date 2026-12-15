@@ -4,6 +4,11 @@ import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts
 /** The words of widgets and gen-ui block states, the same keys in every app locale. */
 export const translations: Readonly<Record<RoleLocale, Readonly<Record<string, string>>>> = {
   "en": {
+    "widget.submittedNamed": "✓ Submitted · %{title}",
+    "brief.kind": "This answer’s data",
+    "brief.openNamed": "Open %{title}",
+    "brief.panel": "Answer data",
+    "brief.closePanel": "Close answer data",
     "genui.blockDegraded": "Some values are missing.",
     "genui.status.degraded": "Missing values",
     "genui.status.empty": "No entries",
@@ -34,6 +39,11 @@ export const translations: Readonly<Record<RoleLocale, Readonly<Record<string, s
     "widget.upgrade.check": "Check for updates…",
   },
   "zh-Hans": {
+    "widget.submittedNamed": "✓ 已提交 · %{title}",
+    "brief.kind": "本轮数据",
+    "brief.openNamed": "打开 %{title}",
+    "brief.panel": "本轮数据",
+    "brief.closePanel": "关闭本轮数据",
     "genui.blockDegraded": "部分数值缺失。",
     "genui.status.degraded": "数值缺失",
     "genui.status.empty": "暂无条目",
@@ -64,6 +74,11 @@ export const translations: Readonly<Record<RoleLocale, Readonly<Record<string, s
     "widget.upgrade.check": "检查更新…",
   },
   "zh-Hant": {
+    "widget.submittedNamed": "✓ 已提交 · %{title}",
+    "brief.kind": "本輪資料",
+    "brief.openNamed": "開啟 %{title}",
+    "brief.panel": "本輪資料",
+    "brief.closePanel": "關閉本輪資料",
     "genui.blockDegraded": "部分數值缺失。",
     "genui.status.degraded": "數值缺失",
     "genui.status.empty": "暫無條目",

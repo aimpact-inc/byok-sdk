@@ -53,8 +53,11 @@ export interface BotSheet {
 /** What a New Bot entry asks the Bot sheet for: an existing Bot's settings are a right-panel tab (`openBotSettings`). */
 export type BotSheetRequest = { readonly mode: "new" };
 
-/** A transcript item that opens the detail panel: a widget (`w<n>`) or a report (`r<n>`). */
-export type DetailItem = Extract<ConversationItem, { kind: "widget" | "report" }>;
+/** A transcript item that opens the detail panel: a widget (`w<n>`), a report (`r<n>`) or a Turn's brief (`b<turnId>`). */
+export type DetailItem = Extract<ConversationItem, { kind: "widget" | "report" | "brief" }>;
+
+export const isDetailItem = (item: ConversationItem): item is DetailItem =>
+  item.kind === "widget" || item.kind === "report" || item.kind === "brief";
 
 /**
  * The detail panel of a widget or a report (#2702 D11, ADR-056 D8): which item (its transcript key, `w<n>` or `r<n>`)

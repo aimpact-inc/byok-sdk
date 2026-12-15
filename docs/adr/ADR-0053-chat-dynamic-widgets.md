@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-053：对话动态 widget
 
+> **被 [ADR-0090](./ADR-0090-one-answer-one-object.md) 修订 D2**（2026-12-15，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：固定高度只保留给动作卡；回答的数据块在 Turn 结束时一次落定，行内按内容高度显示，被研报引用的卡片收进研报。
+
 > **[#3147](https://github.com/aimpact-inc/byok-sdk/issues/3147) 修订 D5、O2**（2026-12-12）同一任务重复取数时，Host 返回临时选择符，允许模型在一次重试中明确指定原调用。来源政策见 [ADR-068 D3.3](./ADR-0068-gen-ui-a2ui.md)。
 
 > **被 [ADR-068](./ADR-0068-gen-ui-a2ui.md) 部分取代**：D3 与 D7.1 的规格格式被取代；D7.2–D7.5 的状态、快照与交互规则，以及 D2、D5、D6、D8 的规则保留为 Host 规则、应用规则或移入目录；D4 由 A2UI `action` 映射。逐条处置见 ADR-068 §3。

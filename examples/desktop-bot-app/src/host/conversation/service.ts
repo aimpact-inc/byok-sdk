@@ -7,6 +7,7 @@ import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
 import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
 import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';
+import { widgetIdOf } from '../reports/defaults.ts';
 import { todoProgress, type ByokServer, type TodoProgress } from '@byok-sdk/server';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
@@ -303,7 +304,7 @@ export class ConversationService {
       }
       view = conversationItems(thread, {
         entries, ended, open,
-        widgets: this.#store.widgets(selected.id).filter(widget => widget.threadId === thread.id).map(widget => ({ anchor: widget.anchor, item: this.#widgetView(selected.id, widget) })),
+        widgets: this.#store.widgets(selected.id).filter(widget => widget.threadId === thread.id).map(widget => ({ anchor: widget.anchor, turnId: widget.turnId, item: this.#widgetView(selected.id, widget) })),
         reports: this.#placeReports(selected.id, this.#store.reports(selected.id).filter(report => report.threadId === thread.id)).map(({ placement }) => placement),
         pages: this.#store.pages(selected.id).filter(page => page.threadId === thread.id).map(page => ({
           anchor: page.anchor,
@@ -740,6 +741,8 @@ export class ConversationService {
       threadId: report.threadId,
       placement: {
         anchor: report.anchor,
+        turnId: report.turnId,
+        cites: report.spec.sources.flatMap(source => widgetIdOf(source.binding) ?? []),
         item: reportView(
           report,
           code => console.error(`Report ${report.id} of Bot ${botId} is stored with a record gen-ui refuses (${code}); it is shown without an envelope.`),

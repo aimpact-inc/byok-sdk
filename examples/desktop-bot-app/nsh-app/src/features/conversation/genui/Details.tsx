@@ -40,6 +40,7 @@ import {
   type WidgetShape,
 } from "./surface.ts";
 import { WidgetSurface, widgetTitle } from "./WidgetCard.tsx";
+import { BriefDetails } from "./Brief.tsx";
 
 const TAB_LABELS: Readonly<Record<PanelTab, string>> = { chart: "widget.chart", data: "widget.data", report: "report.tab.report" };
 
@@ -313,16 +314,27 @@ function Loading(props: { read: { error(): unknown; loading(): boolean; refetch(
 const isReport = (item: DetailItem): item is Extract<DetailItem, { kind: "report" }> => item.kind === "report";
 
 /** The panel's heading and its Close button's label. */
-const panelTitle = (item: DetailItem) => t(isReport(item) ? "report.panel" : "widget.panel");
-const closeLabel = (item: DetailItem) => t(isReport(item) ? "report.closePanel" : "widget.closePanel");
+const panelTitle = (item: DetailItem) => t(isReport(item) ? "report.panel" : item.kind === "brief" ? "brief.panel" : "widget.panel");
+const closeLabel = (item: DetailItem) => t(isReport(item) ? "report.closePanel" : item.kind === "brief" ? "brief.closePanel" : "widget.closePanel");
 
-/** The detail panel bound to the store's one `widgetDetail()` (#2702 D11), for a widget or a report. */
+/** The detail panel bound to the store's one `widgetDetail()` (#2702 D11), for a widget, a report or a Turn's brief. */
 function StoredDetails(props: { testID: string; item: DetailItem; trailing?: JSX.Element }) {
   return (
-    // A widget and a report have their own view: switching between them mounts the other.
+    // A widget, a report and a brief have their own view: switching between them mounts the other.
     <Each of={[props.item]} key={(item) => `${item.kind}:${item.key}`}>
       {(item) => {
         const current = item();
+        if (current.kind === "brief") {
+          return (
+            <BriefDetails
+              testID={props.testID}
+              botId={widgetDetail()?.botId ?? ""}
+              threadId={widgetDetail()?.threadId ?? ""}
+              item={current}
+              trailing={props.trailing}
+            />
+          );
+        }
         return isReport(current) ? (
           <ReportDetails
             testID={props.testID}

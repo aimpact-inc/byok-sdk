@@ -144,6 +144,7 @@ export function ConversationScreen() {
                 bot={shown().bot}
                 current={shown().current}
                 testID="conversation-thread"
+                opensAnswers
                 class="flex-1 min-h-0 px-6 pt-4 pb-4 gap-3 max-w-4xl w-full self-center"
               />
             )}

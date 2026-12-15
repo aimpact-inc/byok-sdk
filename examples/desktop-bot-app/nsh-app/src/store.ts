@@ -100,6 +100,7 @@ export {
   type BotSettingsSection,
   type BotSheet,
   type BotSheetRequest,
+  isDetailItem,
   type DetailItem,
   type DocTab,
   type InspectorPane,

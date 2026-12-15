@@ -809,10 +809,10 @@ it('places drafts, questions, outcome-less and cancelled Turns, folds above the 
 
   // Widgets keep their anchor and key: after the status row and before the question, in numeric order, and folded by the anchor alone.
   // A report of the same anchor follows them (ADR-056 D5) and folds the same way.
-  const widget = (key: `w${number}`, anchor: number, rev = 1) => ({ anchor, item: {
+  const widget = (key: `w${number}`, anchor: number, rev = 1) => ({ anchor, turnId: `t${anchor}`, item: {
     kind: 'widget' as const, key, rev, component: 'progress', surface: {} as never, actions: {},
   } });
-  const report = (key: `r${number}`, anchor: number, rev = 1) => ({ anchor, item: {
+  const report = (key: `r${number}`, anchor: number, rev = 1) => ({ anchor, turnId: `t${anchor}`, cites: [], item: {
     kind: 'report' as const, key, rev, title: key, layout: 'report' as const, subjects: [], envelope: null,
   } });
   const placedWithWidgets = (rev: number) => conversationItems(mainB, {

@@ -85,6 +85,8 @@
   "conversation.end.superseded": "已被新的請求替代",
   "conversation.forward": "轉寄",
   "conversation.forwardTo": "轉寄到 %{thread}",
+  "conversation.gathered.one": "已整理 %{count} 個資料塊，回答完成後一起呈現",
+  "conversation.gathered.other": "已整理 %{count} 個資料塊，回答完成後一起呈現",
   "conversation.reaction.fromBot": "Bot 回應了 %{reactions}",
   "conversation.hideEarlier": "隱藏較早訊息（%{count} 則）",
   "conversation.hideEarlierHint": "隱藏上次「重新開始」之前的訊息",

@@ -12,7 +12,6 @@ import {
   overviewLibraries,
   showInspectorTab,
   type ArtifactPlace,
-  type DetailItem,
 } from "../../store.ts";
 import { reportCard } from "../conversation/genui/reports.ts";
 import { panelTabs, type PanelTab } from "../conversation/genui/surface.ts";
@@ -114,7 +113,7 @@ function SectionHeader(props: { text: string }) {
 export function ArtifactCarousel(props: { thread: ThreadView }) {
   const items = () =>
     props.thread.artifacts.flatMap((key) => {
-      const item = props.thread.items.find((candidate): candidate is DetailItem | Extract<typeof candidate, { kind: "page" }> =>
+      const item = props.thread.items.find((candidate): candidate is Extract<typeof candidate, { kind: "widget" | "report" | "page" }> =>
         (candidate.kind === "widget" || candidate.kind === "report" || candidate.kind === "page") && candidate.key === key);
       return item === undefined ? [] : [item];
     });

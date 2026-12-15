@@ -2,6 +2,7 @@ import { formatNumber, t, tCount } from "../../i18n.ts";
 import { QuietEmpty } from "./EmptyStates.tsx";
 import { cleanup, effect, type JSX, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { shortcutLabel } from "../../desktop.ts";
+import { briefBlocks, briefTitle } from "../conversation/genui/Brief.tsx";
 import {
   allBotsPanel,
   boardView,
@@ -280,7 +281,8 @@ function closableTitle(tab: ClosableTabEntry): string {
   if (tab.value === "memory") return memoryTabTitle(memoryTab());
   if (tab.doc === null) return t("shell.tab.preview");
   const item = docItem(tab.doc);
-  return item === null ? "" : artifactTitle(item);
+  if (item === null) return "";
+  return item.kind === "brief" ? briefTitle(briefBlocks(tab.doc.botId, tab.doc.threadId, item)) : artifactTitle(item);
 }
 
 function ClosableStripTab(props: { tab: ClosableTabEntry; compact: boolean }) {

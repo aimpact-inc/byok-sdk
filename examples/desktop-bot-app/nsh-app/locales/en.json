@@ -85,6 +85,8 @@
   "conversation.end.superseded": "Replaced by a newer request",
   "conversation.forward": "Forward",
   "conversation.forwardTo": "Forward to %{thread}",
+  "conversation.gathered.one": "%{count} data block so far — they show together when the answer is ready",
+  "conversation.gathered.other": "%{count} data blocks so far — they show together when the answer is ready",
   "conversation.reaction.fromBot": "The Bot reacted %{reactions}",
   "conversation.hideEarlier": "Hide earlier messages (%{count})",
   "conversation.hideEarlierHint": "Hides the messages above the last “Start fresh”",

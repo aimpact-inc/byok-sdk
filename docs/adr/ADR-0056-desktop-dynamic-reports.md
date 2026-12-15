@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-056：桌面多块动态研报
 
+> **被 [ADR-0090](./ADR-0090-one-answer-one-object.md) 修订 O5 与 D8 的摘要卡**（2026-12-15，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：被引用的 widget 不再留在对话里，收进研报；研报在对话里是回复之后的一枚芯片，按下在右侧面板打开。研报的存储、引用与准入规则不变。
+
 > **被 [ADR-068](./ADR-0068-gen-ui-a2ui.md) 部分取代**：D2、D14 被取代，D8 的渲染器换成 gen-ui（视觉不变量移入标准目录）；D3 随 ADR-068 O1 重定；D4、D5、D6、D11 保留为 Host 规则，单块重试仍走 `thread.retryReportBlock`；D15、D16 移入目录（D16 的穷举检查留作 Host 规则）；D12 已按 [#2975](https://github.com/Ancienttwo/byok-sdk/issues/2975) 修订为块注册表与存储出口两个扩展点，证据与文字检查移入 gen-ui 的 item 配置。逐条处置见 ADR-068 §3。
 
 > **来源与追踪**：[#2704](https://github.com/Ancienttwo/byok-sdk/issues/2704) 的 D13（多块研报，RFC v3），总 issue [#2694](https://github.com/Ancienttwo/byok-sdk/issues/2694)。AiphaBee 答复的摘要见 [#2704 评论](https://github.com/Ancienttwo/byok-sdk/issues/2704#issuecomment-7399539745)；AiphaBee 的执行版是 Ancienttwo/aiphabee#2448（`docs/plans/dynamic-report-genui.md`，`main @ 2075fd1`）。证据整理在 [研报调研记录](../researches/2026-12-04-d13-dynamic-reports-aiphabee.md)（下称「调研」）。
