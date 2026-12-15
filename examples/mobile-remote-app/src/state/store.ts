@@ -10,7 +10,12 @@ import type {
   PhoneReportRead,
   PhoneThreadView,
 } from "@byok-sdk/example-desktop-bot-app/phone-contract";
-import { isTransportError, type MobileTransport, type TransportEvent } from "../transport/client.ts";
+import {
+  isTransportError,
+  pairingLinkHostAddress,
+  type MobileTransport,
+  type TransportEvent,
+} from "../transport/client.ts";
 
 export type ActivityCardItem = PhoneMethodResult<"activity.cards">[number];
 export type ApprovalEntry = NonNullable<ActivityCardItem["approvals"]>["items"][number];
@@ -123,6 +128,11 @@ export interface MobileAppStore {
   clearToasts(): void;
   start(): Promise<void>;
   pair(qrText: string, phoneLabel: string): Promise<boolean>;
+  /**
+   * Host address named by a pairing link, or `null` with `pairError` set when the link is invalid.
+   * Also `null`, with nothing written, once a newer preview or a pairing attempt has started.
+   */
+  previewPairingLink(uri: string): Promise<string | null>;
   reconnect(): Promise<void>;
   refresh(): Promise<void>;
   onBackground(): void;
@@ -164,6 +174,7 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
   const statusNotice = signal<string | null>(null);
   const pairError = signal<string | null>(null);
   const pairingBusy = signal(false);
+  let pairingLinkSequence = 0;
   const toasts = signal<ToastData[]>([]);
   const inFlightKeys = signal<ReadonlySet<string>>(new Set());
   const unconfirmedNotes = signal<Readonly<Record<string, string>>>({});
@@ -688,8 +699,23 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
       }
     },
 
+    async previewPairingLink(uri: string): Promise<string | null> {
+      const sequence = ++pairingLinkSequence;
+      const current = () => !disposed && sequence === pairingLinkSequence;
+      try {
+        const hostAddress = await pairingLinkHostAddress(uri);
+        if (!current()) return null;
+        pairError.set(null);
+        return hostAddress;
+      } catch (error) {
+        if (current()) pairError.set(error instanceof Error ? error.message : "Invalid pairing link");
+        return null;
+      }
+    },
+
     async pair(qrText: string, phoneLabel: string): Promise<boolean> {
       if (pairingBusy()) return false;
+      pairingLinkSequence++;
       batch(() => {
         pairingBusy.set(true);
         pairError.set(null);

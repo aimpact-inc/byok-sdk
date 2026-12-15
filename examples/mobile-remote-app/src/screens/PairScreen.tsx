@@ -1,5 +1,19 @@
 import { cleanup, Scroll, signal, View } from "nsh";
-import { Alert, AlertTitle, Badge, Button, Card, CardContent, Icon, Input, Spinner } from "nsh-design";
+import {
+  Alert,
+  AlertTitle,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  Icon,
+  Input,
+  Spinner,
+} from "nsh-design";
 import { Text } from "nsh-design/typography";
 import { defaultPhoneDeviceLabel } from "../platform/lifecycle.ts";
 import type { MobileQrScanner } from "../platform/qr.ts";
@@ -11,20 +25,50 @@ export interface PairScreenProps {
   qrScanner: MobileQrScanner;
 }
 
+interface PendingPairingLink {
+  readonly uri: string;
+  readonly hostAddress: string;
+}
+
 /**
  * Pairing screen: one clear primary step (Scan QR or paste pairing code).
  * Minimal copy; visual status badges for revocation or error feedback.
+ *
+ * Any app or web page can open a `byok-remote://` link, so a link handed over by the system
+ * only names its Host here; pairing starts after the user confirms that address.
  */
 export function PairScreen(props: PairScreenProps) {
   const codeText = signal("");
   const deviceName = signal(defaultPhoneDeviceLabel());
   const manualOpen = signal(!props.qrScanner.interactiveAvailable);
 
+  const pendingLink = signal<PendingPairingLink | null>(null);
+  let linkSequence = 0;
+
   const stopUri = props.qrScanner.onPairingUri((uri) => {
-    codeText.set(uri);
-    void props.store.pair(uri, deviceName());
+    const sequence = ++linkSequence;
+    pendingLink.set(null);
+    void props.store.previewPairingLink(uri).then((hostAddress) => {
+      if (sequence === linkSequence && hostAddress !== null) {
+        pendingLink.set({ uri, hostAddress });
+      }
+    });
   });
   cleanup(() => stopUri());
+
+  const confirmLink = async () => {
+    const link = pendingLink();
+    if (link === null || props.store.pairingBusy()) return;
+    linkSequence++;
+    pendingLink.set(null);
+    codeText.set(link.uri);
+    await props.store.pair(link.uri, deviceName());
+  };
+
+  const cancelLink = () => {
+    linkSequence++;
+    pendingLink.set(null);
+  };
 
   const handleScan = async () => {
     const scanned = await props.qrScanner.scan();
@@ -65,6 +109,34 @@ export function PairScreen(props: PairScreenProps) {
         <Alert testID="pair-error" variant="destructive">
           <AlertTitle>{props.store.pairError()!}</AlertTitle>
         </Alert>
+      </If>
+
+      <If when={pendingLink() !== null}>
+        <Card testID="pair-link-confirm">
+          <CardHeader>
+            <CardTitle>Pair with this Host?</CardTitle>
+            <CardDescription>Continue only if you started pairing on your desktop.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Text testID="pair-link-host" class="font-mono text-sm text-foreground">
+              {pendingLink()?.hostAddress ?? ""}
+            </Text>
+          </CardContent>
+          <CardFooter class="flex-row gap-3 pt-2">
+            <Button
+              testID="pair-link-confirm-btn"
+              class="flex-1"
+              disabled={props.store.pairingBusy()}
+              onPress={() => void confirmLink()}
+            >
+              <Icon name="link-2" />
+              Pair
+            </Button>
+            <Button testID="pair-link-cancel-btn" variant="outline" onPress={cancelLink}>
+              Cancel
+            </Button>
+          </CardFooter>
+        </Card>
       </If>
 
       <Card>

@@ -12,6 +12,10 @@ export interface MobileQrScanner {
   onPairingUri(listener: (uri: string) => void): () => void;
 }
 
+// `UrlScheme.url()` keeps returning the last link after it was delivered, so each mount of the pair
+// screen would hand it over again; a link the user already saw (and maybe cancelled) is not re-sent.
+let lastDeliveredUri: string | null = null;
+
 function isPairingUri(value: unknown): value is string {
   return typeof value === "string" && value.startsWith(PAIRING_URI_PREFIX);
 }
@@ -27,12 +31,14 @@ export const defaultMobileQrScanner: MobileQrScanner = {
   },
   onPairingUri(listener: (uri: string) => void): () => void {
     const initial = UrlScheme.url();
-    if (isPairingUri(initial)) {
+    if (isPairingUri(initial) && initial !== lastDeliveredUri) {
+      lastDeliveredUri = initial;
       queueMicrotask(() => listener(initial));
     }
     return UrlScheme.on("open", (event: unknown) => {
       const url = typeof event === "string" ? event : (event as { url?: unknown } | null)?.url;
       if (isPairingUri(url)) {
+        lastDeliveredUri = url;
         listener(url);
       }
     });

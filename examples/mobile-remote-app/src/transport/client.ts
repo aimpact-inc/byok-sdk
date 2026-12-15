@@ -81,6 +81,17 @@ export interface MobileTransport {
   gatedOpenSocket(url: string): DirectSocket;
 }
 
+/**
+ * Validates a pairing link with the same decoder and origin gate as `pairWithQr` and returns the
+ * Host address it names, so a link handed over by another app is shown before any request is sent.
+ */
+export async function pairingLinkHostAddress(qrText: string): Promise<string> {
+  const qr = await decodeQrPairingPayload(qrText.trim());
+  qr.pairingSecret.fill(0);
+  const parsedHost = parseSecureHostUrl(qr.hostUrl);
+  return `${new URL(parsedHost.origin).host}${parsedHost.basePath}`;
+}
+
 async function normalizeBinaryMessage(data: unknown): Promise<Uint8Array | null> {
   if (data instanceof Uint8Array) return data;
   if (data instanceof ArrayBuffer) return new Uint8Array(data);
