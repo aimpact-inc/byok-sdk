@@ -921,6 +921,7 @@
   "shell.appMenu": "菜单",
   "shell.approvals.one": "%{count} 项审批待处理",
   "shell.approvals.other": "%{count} 项审批待处理",
+  "shell.back": "返回",
   "shell.backToBots": "返回 Bot",
   "shell.botLabelWithApprovals": "%{label}，%{approvals}",
   "shell.bots": "Bot",

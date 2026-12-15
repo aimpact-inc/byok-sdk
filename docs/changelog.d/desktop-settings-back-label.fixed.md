@@ -1,0 +1,1 @@
+- **Fixed (desktop template).** The Settings sidebar's back button now reads "Back" ("返回" in Chinese) instead of "Back to Bots". Its accessibility label still names the destination.
