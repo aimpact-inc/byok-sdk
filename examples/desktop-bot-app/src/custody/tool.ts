@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { SdkHelperHostConfig } from '@byok-sdk/client';
 import type { SecretStore } from '@byok-sdk/keys';
 import brand from '../../brand.config.ts';
+import { PROFILE_ENV } from '../host/identity.ts';
 import { platformSecretStore } from '../host/keys/secret-store.ts';
 import { CustodyError, type ToolCredentialStored } from './protocol.ts';
 import { braveBinding } from './tool-program.ts';
@@ -41,19 +42,19 @@ export async function storeToolKey(store: SecretStore, revision: string, secret:
 }
 
 /** A changed or removed program must never prevent removal of its old key. */
-export async function deleteToolKey(revision: string, nativeAssetRoot?: string): Promise<boolean> {
+export async function deleteToolKey(revision: string, secretServicePrefix: string | undefined, nativeAssetRoot?: string): Promise<boolean> {
   const entry = checkedRevision(revision);
   try {
-    return await platformSecretStore<string>({ nativeAssetRoot }).scope(SCOPE).delete(entry);
+    return await platformSecretStore<string>({ secretServicePrefix, nativeAssetRoot }).scope(SCOPE).delete(entry);
   } catch {
     throw unavailable();
   }
 }
 
-/** The custody helper needs the OS session, but no API keys or Node runtime options from the Host. */
+/** The custody helper needs the OS session and the Host's profile, but no API keys or Node runtime options from the Host. */
 export function toolCustodyEnvironment(): Record<string, string> {
   const pass = ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG',
-    'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'CI', 'BYOK_CI_MACOS_KEYCHAIN_PATH'];
+    'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'CI', 'BYOK_CI_MACOS_KEYCHAIN_PATH', PROFILE_ENV];
   return Object.fromEntries(pass.flatMap(name => process.env[name] === undefined ? [] : [[name, process.env[name]!]]));
 }
 

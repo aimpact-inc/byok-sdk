@@ -58,13 +58,13 @@ describe('tool custody', () => {
     expect(await keys.has(revision as ModelProviderSecretName)).toBe(false);
     const argv = toolLauncherArgs(revision);
     expect(JSON.stringify({ answer, argv, binding })).not.toContain(secret);
-    expect(await runKeysCommand(argv, root)).toBe(0);
+    expect(await runKeysCommand(argv, root, { secretServicePrefix: undefined })).toBe(0);
     expect(process.env.BRAVE_API_KEY).not.toBe(secret);
     vi.mocked(programs.braveBinding).mockResolvedValueOnce({ ...binding, revision: 'a'.repeat(64) });
-    expect(await runKeysCommand(argv, root)).toBe(1);
-    expect(await deleteToolKey(revision)).toBe(true);
-    expect(await runKeysCommand(argv, root)).toBe(1);
-    expect(await deleteToolKey(revision)).toBe(false);
+    expect(await runKeysCommand(argv, root, { secretServicePrefix: undefined })).toBe(1);
+    expect(await deleteToolKey(revision, undefined)).toBe(true);
+    expect(await runKeysCommand(argv, root, { secretServicePrefix: undefined })).toBe(1);
+    expect(await deleteToolKey(revision, undefined)).toBe(false);
   });
 
   it('rejects a namesake program and malformed changes before writing anything', async () => {
@@ -74,7 +74,7 @@ describe('tool custody', () => {
     for (const change of [{ ...request, secret: 'two\nlines' }, { ...request, revision: 'bad' }, { ...request, command: 'other' }]) {
       await expect(submit(change)).rejects.toMatchObject({ code: 'custody_request_invalid' });
     }
-    expect(await deleteToolKey(revision)).toBe(false);
+    expect(await deleteToolKey(revision, undefined)).toBe(false);
     const open = vi.fn();
     expect(await runToolLauncher(['launch', revision, 'other'], open)).toBe(1);
     expect(open).not.toHaveBeenCalled();
@@ -82,7 +82,9 @@ describe('tool custody', () => {
 
   it('reports presence through a helper without passing unrelated parent values or swallowing errors', async () => {
     vi.stubEnv('UNRELATED_TEST_KEY', 'parent-only');
+    vi.stubEnv('BYOK_PROFILE', 'staging');
     expect(toolCustodyEnvironment()).not.toHaveProperty('UNRELATED_TEST_KEY');
+    expect(toolCustodyEnvironment()).toHaveProperty('BYOK_PROFILE', 'staging');
     const helper = { mode: 'self-executable', executable: process.execPath, entry: path.join(root, 'check.mjs') } as const;
     await writeFile(helper.entry, `
       if (process.env.UNRELATED_TEST_KEY || process.argv[3] !== 'present') process.exit(1);
@@ -99,6 +101,6 @@ describe('tool custody', () => {
     const refusal = await submit().catch(refusalReceipt);
     expect(refusal).toMatchObject({ ok: false, code: 'tool_store_unavailable' });
     expect(JSON.stringify(refusal)).not.toContain(secret);
-    expect(await runKeysCommand(toolLauncherArgs(revision), root)).toBe(1);
+    expect(await runKeysCommand(toolLauncherArgs(revision), root, { secretServicePrefix: undefined })).toBe(1);
   });
 });

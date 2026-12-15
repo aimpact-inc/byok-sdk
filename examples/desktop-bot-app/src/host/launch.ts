@@ -25,6 +25,7 @@ import { serveBridge, type BridgeHandlers } from '../bridge/server.ts';
 import { composeHost, HostEnrollmentRefusedError, HostStoppedError, runningHostState, stoppedDaemonConfig, type ComposedHost, type HostCompositionOptions } from './compose.ts';
 import type { ConfirmableExtension, ConfirmableExtensionContext } from './k8/conversation.ts';
 import { exportDiagnostics } from './settings/device.ts';
+import { hostIdentity } from './identity.ts';
 import { isKeysCommand, runKeysCommand } from './keys/commands.ts';
 import { runRestoreCommand, runSnapshotCommand, runSnapshotStatusCommand, runStartFreshCommand } from './recovery.ts';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND } from '../recovery/protocol.ts';
@@ -221,14 +222,16 @@ export async function runDesktopHost(
 ): Promise<void> {
   if (await runSdkReservedHelperCommand()) return;
   const args = process.argv.slice(2);
+  const identity = hostIdentity(brand);
+  const storageLayout = () => resolveHostLayout({ productId: identity.storageProductId, productName: identity.storageName });
   // The built-in MCP servers and the effects runner need no Host layout: the runner's paths arrive in its `open` message.
   if (args[0] === WIDGET_MCP_COMMAND) {
     let reportFactory = 'reportExtensions' in extensions ? extensions.reportExtensions : undefined;
     if ('createExtensions' in extensions && extensions.createExtensions !== undefined) {
-      const layout = resolveHostLayout({ productId: brand.productId, productName: brand.productName });
+      const layout = storageLayout();
       const sdkHosting = hostedBesideExecutable();
       const resolved = await resolveCompositionExtensions(extensions, {
-        productId: brand.productId,
+        productId: identity.storageProductId,
         productName: brand.productName,
         releaseVersion: manifest.version,
         layout,
@@ -254,13 +257,13 @@ export async function runDesktopHost(
     exit(await runEffectsRunner(args.slice(1)));
     return;
   }
-  const layout = resolveHostLayout({ productId: brand.productId, productName: brand.productName });
+  const layout = storageLayout();
   let cachedHosting: ReturnType<typeof hostedBesideExecutable> | undefined;
   const sdkHostingOf = () => (cachedHosting ??= hostedBesideExecutable());
   const extensionContext = (): HostExtensionContext => {
     const sdkHosting = sdkHostingOf();
     return {
-      productId: brand.productId,
+      productId: identity.storageProductId,
       productName: brand.productName,
       releaseVersion: manifest.version,
       layout,
@@ -274,7 +277,7 @@ export async function runDesktopHost(
     if (args.length !== 1) throw new Error(`${CLOUDFLARE_CUSTODY_COMMAND} takes no arguments`);
     const nativeAssetRoot = keysNativeAssetRoot();
     exit(await runCloudflareCustodyCommand(process.stdin, process.stdout, () => ({
-      secrets: platformSecretStore<string>(nativeAssetRoot === undefined ? {} : { nativeAssetRoot }).scope(WATCH_CREDENTIAL_NAMESPACE),
+      secrets: platformSecretStore<string>({ secretServicePrefix: identity.secretServicePrefix, nativeAssetRoot }).scope(WATCH_CREDENTIAL_NAMESPACE),
       template: embeddedWatchTemplate(), sourceSecrets: WATCH_SOURCE_SECRETS,
       cf: createCloudflareCliRunner(cfCommandOf(cfInstallLayout(layout.hostStorageRoot).binDir)),
     })));
@@ -286,11 +289,7 @@ export async function runDesktopHost(
   }
   if (isKeysCommand(args[0])) {
     const nativeAssetRoot = keysNativeAssetRoot();
-    const keysExit = await runKeysCommand(
-      args,
-      layout.hostStorageRoot,
-      nativeAssetRoot === undefined ? undefined : { nativeAssetRoot },
-    );
+    const keysExit = await runKeysCommand(args, layout.hostStorageRoot, { secretServicePrefix: identity.secretServicePrefix, nativeAssetRoot });
     if (keysExit !== undefined) {
       exit(keysExit);
       return;
@@ -299,7 +298,7 @@ export async function runDesktopHost(
   if (args[0] === START_FRESH_COMMAND) {
     const compositionExtensions = await resolveCompositionExtensions(extensions, extensionContext());
     const nativeAssetRoot = resolveSdkHosting(sdkHostingOf()).daemon.nativeAssetRoot;
-    exit(await runStartFreshCommand(args, { layout, productId: brand.productId, productAccount: compositionExtensions.connect?.productAccount,
+    exit(await runStartFreshCommand(args, { layout, productId: identity.storageProductId, secretServicePrefix: identity.secretServicePrefix, productAccount: compositionExtensions.connect?.productAccount,
       ...(nativeAssetRoot === undefined ? {} : { nativeAssetRoot }) }));
     return;
   }
@@ -326,8 +325,9 @@ export async function runDesktopHost(
   const { executable, entry } = sdkHosting.helperHost;
   await superviseHost({
     ...compositionExtensions,
-    productId: brand.productId,
+    productId: identity.storageProductId,
     productName: brand.productName,
+    secretServicePrefix: identity.secretServicePrefix,
     releaseVersion: manifest.version,
     storeDir: layout.storeDir,
     hostStorageRoot: layout.hostStorageRoot,

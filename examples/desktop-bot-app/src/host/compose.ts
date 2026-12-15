@@ -76,8 +76,12 @@ import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts
 import { lateTaskFileSink, observeAdapterFiles } from './groups/touched-files.ts';
 
 export interface HostCompositionOptions extends SdkHostCompositionExtensions {
+  /** `HostIdentity.storageProductId`: the device enrollment and local stores. */
   readonly productId: string;
+  /** The product's display name. */
   readonly productName: string;
+  /** `HostIdentity.secretServicePrefix`; omitted, the SDK default prefix of the default profile. */
+  readonly secretServicePrefix?: string;
   readonly connect?: ConnectOptions;
   readonly usage?: UsageOptions;
   /** The app's release version, reported as the daemon's Local Agent release. */
@@ -410,14 +414,14 @@ function hostingOf(options: SdkHostingOptions | undefined): SdkHosting | undefin
   }
 }
 
-const launcherOf = (hosting: SdkHosting | undefined, hostStorageRoot: string, macosKeychainPath?: string) =>
+const launcherOf = (hosting: SdkHosting | undefined, hostStorageRoot: string, secretServicePrefix: string | undefined, macosKeychainPath?: string) =>
   (hosting
-    ? { piByokLauncher: piByokLauncher(hosting.daemon.sdkHelperHost, hostStorageRoot, macosKeychainPath === undefined ? undefined : { macosKeychainPath }) }
+    ? { piByokLauncher: piByokLauncher(hosting.daemon.sdkHelperHost, hostStorageRoot, { secretServicePrefix, ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }) }) }
     : {});
 
 /** The DaemonConfig the Host runs its daemon with; `serverUrl` is the embedded server's loopback URL. */
 function hostDaemonConfig(
-  options: Pick<HostCompositionOptions, 'productId' | 'productName' | 'storeDir' | 'hostStorageRoot' | 'releaseVersion' | 'macosKeychainPath' | 'deviceCredentials'>,
+  options: Pick<HostCompositionOptions, 'productId' | 'productName' | 'secretServicePrefix' | 'storeDir' | 'hostStorageRoot' | 'releaseVersion' | 'macosKeychainPath' | 'deviceCredentials'>,
   hosting: SdkHosting | undefined, serverUrl: string,
   registries?: Pick<DaemonConfig, 'mcpToolsets' | 'hostReservedToolsets' | 'readerToolsetDefaults' | 'resolveOfferOptions' | 'skills'>): DaemonConfig {
   const macosKeychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
@@ -459,7 +463,7 @@ function hostDaemonConfig(
     localAgentRelease: { version: options.releaseVersion },
     ...hosting?.daemon,
     ...deviceCredentials,
-    ...launcherOf(hosting, options.hostStorageRoot, macosKeychainPath),
+    ...launcherOf(hosting, options.hostStorageRoot, options.secretServicePrefix, macosKeychainPath),
     ...registries,
   };
 }
@@ -604,7 +608,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     }
   };
   try {
-    const launcher = launcherOf(hosting, options.hostStorageRoot, macosKeychainPath);
+    const launcher = launcherOf(hosting, options.hostStorageRoot, options.secretServicePrefix, macosKeychainPath);
     const toolsRoot = catalogToolsRoot(options.hostStorageRoot);
     const touchedFiles = lateTaskFileSink();
     const rawAdapters = options.adapters ?? createRuntimeAdapters({
@@ -694,7 +698,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     });
     const toolConnections = new ToolConnections({
       productId: options.productId, oauth, shutdown: shutdown.signal,
-      local: localTool(baseConfig.sdkHelperHost, baseConfig.nativeAssetRoot),
+      local: localTool(options.secretServicePrefix, baseConfig.sdkHelperHost, baseConfig.nativeAssetRoot),
     }, toolsets);
     const daemonConfig = { ...baseConfig, resolveMcpConnection: toolConnections.resolve };
     try {
@@ -731,6 +735,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     const { google: googleConfig, microsoft: microsoftConfig } = options;
     const productHash = createHash('sha256').update(options.productId).digest('hex');
     const secrets = platformSecretStore<string>({
+      secretServicePrefix: options.secretServicePrefix,
       nativeAssetRoot: hosting?.daemon.nativeAssetRoot,
       ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
     });

@@ -16,15 +16,16 @@ export function keysDbPath(hostStorageRoot: string): string {
 export function piByokLauncher(
   helperHost: SdkHelperHostConfig,
   hostStorageRoot: string,
-  options?: { readonly macosKeychainPath?: string },
+  options: { readonly secretServicePrefix: string | undefined; readonly macosKeychainPath?: string },
 ): PiByokLauncherConfig {
   if (helperHost.executable === undefined) throw new Error('The Pi launcher re-entry needs the Host executable named explicitly');
-  const macosKeychainPath = options?.macosKeychainPath ?? ciMacosKeychainPath();
+  const macosKeychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
   return {
     command: helperHost.executable,
     args: [...(helperHost.entry === undefined ? [] : [helperHost.entry]), PI_LAUNCHER_COMMAND],
     profileDbPath: keysDbPath(hostStorageRoot),
     sessionDir: path.join(hostStorageRoot, 'host', 'pi-sessions'),
+    ...(options.secretServicePrefix === undefined ? {} : { secretServicePrefix: options.secretServicePrefix }),
     ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
   };
 }
@@ -37,7 +38,7 @@ export async function runPiLauncher(
   const launcherOptions = parsePiProviderLauncherOptions(args);
   return runPiProviderLauncher(launcherOptions, {
     createSecretStore: () => platformSecretStore({
-      ...(launcherOptions.secretServicePrefix === undefined ? {} : { secretServicePrefix: launcherOptions.secretServicePrefix }),
+      secretServicePrefix: launcherOptions.secretServicePrefix,
       ...(launcherOptions.macosKeychainPath === undefined ? {} : { macosKeychainPath: launcherOptions.macosKeychainPath }),
       ...(options?.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: options.nativeAssetRoot }),
     }),
