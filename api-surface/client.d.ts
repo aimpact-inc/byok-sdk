@@ -331,6 +331,7 @@
 //   McpLoopbackGateway -> dist/mcp/loopback-gateway.d.ts
 //   McpLoopbackGatewayOptions -> dist/mcp/loopback-gateway.d.ts
 //   McpLoopbackGatewayUpstream -> dist/mcp/loopback-gateway.d.ts
+//   McpRemoteAuthRequirement -> dist/daemon/remote-mcp-oauth.d.ts
 //   McpRemoteClient -> dist/types.d.ts
 //   McpRemoteConnectionState -> dist/daemon/remote-mcp-oauth.d.ts
 //   McpRemoteOAuth -> dist/daemon/remote-mcp-oauth.d.ts
@@ -606,6 +607,7 @@
 //   classifyToolCall -> dist/tool-authorization.d.ts
 //   claudeKeychainService -> dist/accounts/runtime-accounts.d.ts
 //   clearDeviceEnrollment -> dist/daemon/enrollment-clear.d.ts
+//   connectMcpHttp -> dist/daemon/remote-mcp-oauth.d.ts
 //   connectMcpStdio -> dist/daemon/remote-mcp-oauth.d.ts
 //   copyAgentMemoryHelperAssets -> dist/util/agent-memory-helper-release.d.ts
 //   copyPiRuntimeAssets -> dist/adapters/pi/runtime-assets.d.ts
@@ -3867,9 +3869,10 @@ export declare class ProviderProvisioningNoticeError extends Error {
     get requestId(): string;
 }
 // ==== @byok-sdk/client dist/daemon/remote-mcp-oauth.d.ts ====
-import type { McpRemoteClient, McpStdioServerConfig } from '../types.js';
+import type { McpHttpServerConfig, McpRemoteClient, McpStdioServerConfig } from '../types.js';
 import { type DeviceCredentialConfig } from './device-credential-store.js';
 export type McpRemoteConnectionState = 'none' | 'connected' | 'expired';
+export type McpRemoteAuthRequirement = 'none' | 'oauth' | 'registration_required' | 'token' | 'transport_unsupported';
 export type McpAuthorizationResult = {
     readonly state: 'succeeded';
 } | {
@@ -3897,11 +3900,16 @@ export interface McpRemoteOAuthOptions extends DeviceCredentialConfig {
     readonly nativeAssetRoot?: string;
 }
 export declare function connectMcpStdio(config: McpStdioServerConfig, signal?: AbortSignal): Promise<McpRemoteClient>;
+export declare function connectMcpHttp(config: McpHttpServerConfig, signal?: AbortSignal): Promise<McpRemoteClient>;
 export declare class McpRemoteOAuth {
     #private;
     private readonly options;
     constructor(options: McpRemoteOAuthOptions);
     status(serverUrl: string): Promise<McpRemoteConnectionState>;
+    probe(serverUrl: string, options?: {
+        readonly headers?: Readonly<Record<string, string>>;
+        readonly signal?: AbortSignal;
+    }): Promise<McpRemoteAuthRequirement>;
     authorize(options: McpAuthorizeOptions): Promise<McpAuthorizationResult>;
     connect(serverUrl: string, signal?: AbortSignal): Promise<McpRemoteClient>;
     disconnect(serverUrl: string): Promise<void>;
@@ -4859,7 +4867,7 @@ export { CursorAdapter, type CursorAdapterOptions } from './adapters/cursor/curs
 export { RuntimeAccounts, claudeKeychainService, type RuntimeAccountsOptions, type RuntimeAccountsView, type SignInTarget, } from './accounts/runtime-accounts.js';
 export { RuntimeAccountStoreError, ACCOUNT_LABEL_MAX, type RuntimeAccount, type RuntimeAccountIdentity } from './accounts/account-store.js';
 export { SIGN_IN_ARGS, SIGN_IN_ORIGINS, SIGN_IN_TIMEOUT_MS, signInUrl, type SignInChange, type SignInError, type SignInPhase, type SignInProcess, type SignInSpawn, type SignInView, } from './accounts/account-sign-in.js';
-export { connectMcpStdio, McpRemoteOAuth, type McpAuthorizationEvent, type McpAuthorizationResult, type McpAuthorizeOptions, type McpRemoteConnectionState, type McpRemoteOAuthOptions, } from './daemon/remote-mcp-oauth.js';
+export { connectMcpHttp, connectMcpStdio, McpRemoteOAuth, type McpAuthorizationEvent, type McpAuthorizationResult, type McpAuthorizeOptions, type McpRemoteAuthRequirement, type McpRemoteConnectionState, type McpRemoteOAuthOptions, } from './daemon/remote-mcp-oauth.js';
 export { SDK_HOST_COMPOSITION_EXTENSION_KEYS, validateDesktopHostExtensions, validateHostCompositionExtensions, } from './host-extensions.js';
 export type { DesktopHostExtensions, HostArgvRoleContext, HostCompositionExtensions, HostConfirmableActionDeclaration, HostConfirmableRisk, HostExtensionContext, HostReadOperationDeclaration, HostReportDeclaration, ProductReservedToolsetSpec, SnapshotSource, } from './host-extensions.js';
 // ==== @byok-sdk/client dist/input-preparation.d.ts ====

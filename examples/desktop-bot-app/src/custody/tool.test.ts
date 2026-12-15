@@ -10,6 +10,7 @@ import { refusalReceipt, runCustody } from './child.ts';
 import { runKeysCommand } from '../host/keys/commands.ts';
 import * as stores from '../host/keys/secret-store.ts';
 import * as programs from './tool-program.ts';
+import { remoteSecrets } from '../host/tools/connections.ts';
 import { deleteToolKey, runToolLauncher, toolCustodyEnvironment, toolKeyPresent, toolLauncherArgs } from './tool.ts';
 
 const secret = 'synthetic-fixture-value';
@@ -102,5 +103,12 @@ describe('tool custody', () => {
     expect(refusal).toMatchObject({ ok: false, code: 'tool_store_unavailable' });
     expect(JSON.stringify(refusal)).not.toContain(secret);
     expect(await runKeysCommand(toolLauncherArgs(revision), root, { secretServicePrefix: undefined })).toBe(1);
+  });
+
+  it('stores an access token for a server added by address where the Host reads it, and answers without it', async () => {
+    const answer = await submit({ ...request, op: 'tool_token', secret: ` ${secret} ` });
+    expect(answer).toEqual({ status: { revision, stored: true } });
+    expect(await remoteSecrets(keys as unknown as InMemorySecretStore<string>).token(revision)).toBe(secret);
+    await expect(submit({ ...request, op: 'tool_token', secret: 'two\nlines' })).rejects.toMatchObject({ code: 'custody_request_invalid' });
   });
 });

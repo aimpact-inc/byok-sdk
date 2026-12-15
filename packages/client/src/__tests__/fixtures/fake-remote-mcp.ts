@@ -8,8 +8,11 @@ export interface FakeMcpRequest {
 }
 
 export async function startFakeRemoteMcp(options: {
+  /** A static token the server accepts instead of OAuth; it then publishes no OAuth metadata. */
+  readonly bearer?: string;
   readonly callTool?: (request: FakeMcpRequest) => unknown;
   readonly revocation?: boolean;
+  readonly registration?: false;
   readonly resourceMetadataPath?: string;
   readonly tools?: readonly string[];
   readonly upload?: (body: string, headers: IncomingHttpHeaders) => unknown;
@@ -37,13 +40,17 @@ export async function startFakeRemoteMcp(options: {
     const form = new URLSearchParams(body);
     switch (url.pathname) {
       case resourceMetadataPath:
+        if (options.bearer !== undefined) {
+          response.writeHead(404).end();
+          return;
+        }
         json(response, { resource: `${origin}/mcp`, authorization_servers: [origin], scopes_supported: ['default'] });
         return;
       case '/.well-known/oauth-authorization-server':
         json(response, {
           issuer: origin,
           authorization_endpoint: `${origin}/authorize`,
-          registration_endpoint: `${origin}/register`,
+          ...(options.registration === false ? {} : { registration_endpoint: `${origin}/register` }),
           token_endpoint: `${origin}/token`,
           response_types_supported: ['code'],
           grant_types_supported: ['authorization_code', 'refresh_token'],
@@ -102,8 +109,9 @@ export async function startFakeRemoteMcp(options: {
         json(response, options.upload?.(body, request.headers) ?? { error: 'unsupported' });
         return;
       case '/mcp': {
-        if (request.headers.authorization !== `Bearer ${accessToken}`) {
-          response.writeHead(401, { 'www-authenticate': `Bearer resource_metadata="${origin}${resourceMetadataPath}"` }).end();
+        if (request.headers.authorization !== `Bearer ${options.bearer ?? accessToken}`) {
+          response.writeHead(401, options.bearer === undefined
+            ? { 'www-authenticate': `Bearer resource_metadata="${origin}${resourceMetadataPath}"` } : {}).end();
           return;
         }
         if (request.method === 'GET' || request.method === 'DELETE') {

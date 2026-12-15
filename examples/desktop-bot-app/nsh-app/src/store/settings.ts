@@ -3,7 +3,6 @@ import type {
   LoginItemView,
   RemoveSkillParams,
   RemoveToolsetParams,
-  SaveToolsetParams,
   SkillFolderParams,
   SkillsLibraryView,
   SkillsMutationResult,
@@ -18,6 +17,8 @@ import type {
   ToolsConnectParams,
   ToolsConnectResult,
   ToolsImportResult,
+  ToolsPrepareAddressParams,
+  ToolsPrepareAddressResult,
   ToolsScanView,
 } from "../../../src/bridge/domains/tools.ts";
 import type {
@@ -136,10 +137,6 @@ export function reloadToolsets(): Promise<ToolsetRegistryView> {
   return bridge.call("settings.reloadToolsets", undefined);
 }
 
-export function saveToolset(params: SaveToolsetParams): Promise<ToolsetMutationResult> {
-  return bridge.call("settings.saveToolset", params);
-}
-
 export function removeToolset(params: RemoveToolsetParams): Promise<ToolsetMutationResult> {
   return bridge.call("settings.removeToolset", params);
 }
@@ -160,6 +157,11 @@ export function importAgentTools(keys: readonly string[]): Promise<ToolsImportRe
 /** Credentials travel only to custody. The Host receives the reviewed connection reference. */
 export function connectTool({ key, revision }: ToolsConnectParams): Promise<ToolsConnectResult> {
   return bridge.call("tools.connect", { key, revision });
+}
+
+/** Settings › Custom tools: the Host checks the address and asks the server how it signs in. Nothing is saved yet. */
+export function prepareToolAddress(params: ToolsPrepareAddressParams): Promise<ToolsPrepareAddressResult> {
+  return bridge.call("tools.prepareAddress", params);
 }
 
 export function cancelToolConnection({ key, revision }: ToolsConnectParams): Promise<{ cancelled: boolean }> {

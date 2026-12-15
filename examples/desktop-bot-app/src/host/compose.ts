@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  createDaemonWithAdapters, DaemonConfigInvalidError, DaemonHaltError, EmbeddedPairingError, McpRemoteOAuth, McpToolsetValidationError,
+  connectMcpHttp, createDaemonWithAdapters, DaemonConfigInvalidError, DaemonHaltError, EmbeddedPairingError, McpRemoteOAuth, McpToolsetValidationError,
   resolveSdkHosting, SdkHostingAssetsMissingError, validateHostCompositionExtensions,
   type Daemon, type DaemonConfig, type DeviceCredentialBackend, type HostCompositionExtensions as SdkHostCompositionExtensions,
   type HostMcpToolAuthorizer, type HostReadOperationDeclaration, type RuntimeAdapter, type RuntimeEnvironmentPolicy,
@@ -71,7 +71,7 @@ import {
 } from './widgets/protocol.ts';
 import { filePortStore } from './loopback-port.ts';
 import { lateWidgetRoute } from './widgets/service.ts';
-import { localTool, ToolConnections } from './tools/connections.ts';
+import { localTool, remoteSecrets, ToolConnections } from './tools/connections.ts';
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
 import { lateTaskFileSink, observeAdapterFiles } from './groups/touched-files.ts';
 
@@ -165,6 +165,11 @@ export interface ComposedHost {
   readonly daemon: Daemon;
   readonly domains: ComposedDomains;
   readonly remoteBridge: RemoteBridgeHost;
+  /**
+   * In-process writes to the user toolset registry, for the Host owner's own code. No bridge writes a command toolset:
+   * people add tools by address in Settings, or import them from their own Claude or Codex.
+   */
+  readonly toolsets: Pick<McpToolsetsController, 'saveToolset'>;
   /** Closes the domains, then stops the daemon, the loopback listener and the server. */
   close(): Promise<void>;
 }
@@ -697,7 +702,12 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(baseConfig.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: baseConfig.nativeAssetRoot }),
     });
     const toolConnections = new ToolConnections({
-      productId: options.productId, oauth, shutdown: shutdown.signal,
+      productId: options.productId, oauth, connectHttp: connectMcpHttp, shutdown: shutdown.signal,
+      remote: remoteSecrets(platformSecretStore<string>({
+        secretServicePrefix: options.secretServicePrefix,
+        ...(baseConfig.nativeAssetRoot === undefined ? {} : { nativeAssetRoot: baseConfig.nativeAssetRoot }),
+        ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
+      })),
       local: localTool(options.secretServicePrefix, baseConfig.sdkHelperHost, baseConfig.nativeAssetRoot),
     }, toolsets);
     const daemonConfig = { ...baseConfig, resolveMcpConnection: toolConnections.resolve };
@@ -851,7 +861,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       if (composedHost !== undefined) unregisterHeadlessRoutineHost(composedHost);
       await close();
     };
-    composedHost = { daemon: started, domains, remoteBridge: bridge.host, close: hostClose };
+    composedHost = { daemon: started, domains, remoteBridge: bridge.host, toolsets: mcpToolsets, close: hostClose };
     if (headlessRoutineHost !== undefined) registerHeadlessRoutineHost(composedHost, headlessRoutineHost);
     return composedHost;
   } catch (error) {

@@ -16,6 +16,7 @@ import type { CatalogEntryView, CatalogInstallProgress, FoundTool, ImportOutcome
 const connectParams = z.strictObject({ key: z.string().min(1).max(300), revision: z.string().regex(/^[a-f0-9]{64}$/) });
 const importParams = z.strictObject({ keys: z.array(z.string().min(1).max(300)).min(1).max(128) });
 const addParams = z.strictObject({ id: z.string().min(1).max(128) });
+const prepareAddressParams = z.strictObject({ name: z.string().max(200), address: z.string().max(2048) });
 const uninstallParams = z.strictObject({ kind: z.enum(catalogInstallKinds) });
 
 type ToolsContext = Pick<HostContext, 'mcpToolsets' | 'skills' | 'changed' | 'daemon' | 'toolConnections'>;
@@ -96,7 +97,7 @@ export function toolsDomain(
     ?? (async () => ({ home: homedir(), env: (await buildRuntimeEnvironment({ base: 'login-shell' })).env }));
   const connections = context.toolConnections;
   const scan = async () => scanAgentTools(await places(), {
-    ...await savedTools(context), connections: await connections?.catalog(),
+    ...await savedTools(context), connections: await connections?.catalog(), addresses: await connections?.addresses(),
   });
   const needs: NeedsCheck = overrides.needs ?? (async (programs, modules) => {
     const { env, home } = await places();
@@ -257,12 +258,19 @@ export function toolsDomain(
         if (!parsed.success) throw new BridgeError('invalid_params', 'Invalid connection parameters');
         return { cancelled: connections?.cancel(parsed.data) ?? false };
       },
+      'tools.prepareAddress': async raw => {
+        const parsed = prepareAddressParams.safeParse(raw);
+        if (!parsed.success) throw new BridgeError('invalid_params', 'Invalid tool address parameters');
+        if (closing || !connections) return { ok: false, code: 'unreachable' };
+        return connections.prepareAddress(parsed.data, context.mcpToolsets);
+      },
       'tools.connect': async raw => {
         const parsed = connectParams.safeParse(raw);
         if (!parsed.success) throw new BridgeError('invalid_params', 'Invalid connection parameters');
         if (closing || !connections) return { ok: false, code: 'unavailable' };
         const { key } = parsed.data;
         return connections.connect(parsed.data, async () => {
+          if (key.startsWith('address:')) return connections.preparedConnection(key);
           const rows = key.startsWith('catalog:') ? await connections.catalog() : await scan();
           return rows.find(row => row.connection?.key === key)?.connection;
         }, context.mcpToolsets);

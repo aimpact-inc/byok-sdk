@@ -101,6 +101,7 @@ enum SubmitOp {
     List,
     Sources,
     ToolCredential,
+    ToolToken,
     #[serde(other)]
     Other,
 }
@@ -119,7 +120,7 @@ fn submit_tool_revision(bytes: &[u8]) -> Result<Option<String>, CustodyError> {
             "invalid_params",
             "keys.submit takes a change; keys.list and keys.sources read",
         )),
-        SubmitOp::ToolCredential => {
+        SubmitOp::ToolCredential | SubmitOp::ToolToken => {
             let revision = probe.revision.filter(|v| {
                 v.len() == 64 && v.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
             }).ok_or_else(invalid)?;
@@ -129,7 +130,7 @@ fn submit_tool_revision(bytes: &[u8]) -> Result<Option<String>, CustodyError> {
     }
 }
 
-// Tool custody has no provider profile to refresh. Only a matching receipt
+// Tool custody (a program's key or a server's access token) has no provider profile to refresh. Only a matching receipt
 // may go back to Settings, never arbitrary helper output or OS error text.
 fn tool_receipt(receipt: Value, revision: String) -> Result<Value, CustodyError> {
     let expected = serde_json::json!({ "revision": revision, "stored": true });

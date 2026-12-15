@@ -3,6 +3,7 @@ import type { ToolConnection } from "../../../../src/bridge/domains/tools.ts";
 import type { SkillsMutationResult } from "../../../../src/host/settings/types.ts";
 import { bridgeErrorText } from "../../statusCopy.ts";
 import { addSkillFolder, boardView, locateSkill, pickFolder, readSkills, reloadSkills, removeSkill } from "../../store.ts";
+import { AddToolDialog, type AddToolAddress } from "./AddToolDialog.tsx";
 import { ImportFromAgents } from "./ImportFromAgents.tsx";
 import { SkillsPanel, type Skill } from "./SkillsPanel.tsx";
 import { ToolConnectionDialog, type ReviewTool } from "./ToolConnectionDialog.tsx";
@@ -17,6 +18,8 @@ type Refusal = Exclude<SkillsMutationResult, { readonly ok: true }>;
 export function SkillsSettings() {
   const review = signal<{ name: string; connection: ToolConnection } | null>(null);
   const onReview: ReviewTool = (name, connection) => review.set({ name, connection });
+  const adding = signal<{ name: string; address: string } | null>(null);
+  const onAddAddress: AddToolAddress = (name, address) => adding.set({ name, address });
   // A toolset changes both discovery views without changing the skill library revision.
   const toolRevision = signal(0);
   const library = resource(() => readSkills());
@@ -115,8 +118,23 @@ export function SkillsSettings() {
     <SkillsPanel
       discover={
         <View class="gap-6">
-          <ImportFromAgents onImported={() => library.refetch()} onReview={onReview} toolRevision={toolRevision()} />
-          <ToolsCatalog libraryRevision={library()?.revision} onAdded={() => library.refetch()} onReview={onReview} toolRevision={toolRevision()} />
+          <ImportFromAgents onImported={() => library.refetch()} onReview={onReview} onAddAddress={onAddAddress} toolRevision={toolRevision()} />
+          <ToolsCatalog
+            libraryRevision={library()?.revision} onAdded={() => library.refetch()} onReview={onReview} onAddAddress={onAddAddress}
+            toolRevision={toolRevision()}
+          />
+          <If when={adding()}>
+            {(selected) => (
+              <AddToolDialog
+                name={selected().name}
+                address={selected().address}
+                onClose={(refresh) => {
+                  adding.set(null);
+                  if (refresh) toolRevision.update((value) => value + 1);
+                }}
+              />
+            )}
+          </If>
           <If when={review()}>
             {(selected) => (
               <ToolConnectionDialog

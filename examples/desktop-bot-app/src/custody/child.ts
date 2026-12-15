@@ -12,7 +12,7 @@ import {
   ByokKeysError, inspectProviderProfileStore, ProviderProfileRefSchema, ProviderRegistry, SqliteProviderProfileStore,
   type ModelProviderSecretName, type ProviderConfiguration, type SecretStore,
 } from '@byok-sdk/keys';
-import { storeToolKey } from './tool.ts';
+import { storeToolKey, storeToolToken } from './tool.ts';
 import { ccSwitchDbPath, ccSwitchKey, readCcSwitch } from './cc-switch.ts';
 import { CustodyError, type CustodyReceipt, type CustodyRequest, type CustodyResult } from './protocol.ts';
 import { credentialEntry, WATCH_CREDENTIAL_NAMESPACE, type WatchCredential } from '../watch/custody/protocol.ts';
@@ -73,12 +73,12 @@ function parseRequest(value: unknown): CustodyRequest {
     if (!profileRef.success) throw invalid('profileRef is not a provider profile ref');
     return { op: 'remove', profileRef: profileRef.data };
   }
-  if (request.op === 'tool_credential') {
+  if (request.op === 'tool_credential' || request.op === 'tool_token') {
     if (Object.keys(request).length !== 3 || typeof request.revision !== 'string' || !/^[0-9a-f]{64}$/u.test(request.revision)
       || typeof request.secret !== 'string' || request.secret.trim() === '' || /[\0\r\n]/u.test(request.secret)) {
-      throw invalid('tool_credential requires a revision and a single-line key');
+      throw invalid(`${request.op} requires a revision and a single-line secret`);
     }
-    return { op: 'tool_credential', revision: request.revision, secret: request.secret.trim() };
+    return { op: request.op, revision: request.revision, secret: request.secret.trim() };
   }
   if (request.op === 'watch_credential') {
     if (typeof request.secret !== 'string' || request.secret.trim() === '') throw invalid('watch_credential requires a secret');
@@ -90,7 +90,7 @@ function parseRequest(value: unknown): CustodyRequest {
     }
     return { op: 'watch_credential', credential: request.credential as WatchCredential, secret: request.secret.trim() };
   }
-  throw invalid('op must be configure, import, replace_secret, remove, tool_credential, watch_credential, list or sources');
+  throw invalid('op must be configure, import, replace_secret, remove, tool_credential, tool_token, watch_credential, list or sources');
 }
 
 /**
@@ -104,6 +104,9 @@ export async function runCustody(
   const request = await readRequest(input);
   if (request.op === 'tool_credential') {
     return { status: await storeToolKey(secretStore as unknown as SecretStore, request.revision, request.secret) };
+  }
+  if (request.op === 'tool_token') {
+    return { status: await storeToolToken(secretStore as unknown as SecretStore, request.revision, request.secret) };
   }
   // ADR-0071: the owner's other setups are read here, the one process besides main that may hold a key.
   if (request.op === 'sources') return { sources: { ccSwitch: readCcSwitch(ccSwitchDb) } };

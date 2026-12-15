@@ -523,17 +523,16 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     expect(count(calls, "settings.get")).toBe(2);
   });
 
-  test("edits MCP toolsets with a picked executable and reloads after a structured revision conflict", async () => {
+  test("adds a custom tool by address and name, asks once for an access token, and has no command form (#3265)", async () => {
     const calls: Call[] = [];
     const base = settingsShell(calls)["byok-nsh-adapter"];
-    const toolsets: ToolsetRegistryView["toolsets"] = [{
-      id: "docs", exposure: "direct", lifecycle: "ready",
-      servers: [{ name: "docs-server", command: "/opt/mcp/docs", args: ["a b"], approveTools: ["read"] }],
+    const docs = {
+      id: "docs", exposure: "direct", lifecycle: "ready", servers: [], connection: true,
       definitionRevision: "definition-1", observedTools: null, usedByBots: [],
-    }];
-    let revision = "revision-1";
-    let saves = 0;
-    let picks = 0;
+    } as unknown as ToolsetRegistryView["toolsets"][number];
+    let toolsets: ToolsetRegistryView["toolsets"] = [docs];
+    let prepares = 0;
+    const connection = { kind: "token", key: "address:team-notes", revision: "c".repeat(64), target: "https://notes.example", connected: false };
     const app = await open("../../../App.tsx", {
       platform: "macos", width: 1280, height: 1200, locale: "en-US",
       modules: {
@@ -541,16 +540,17 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
           ...base,
           "ByokShell.call": (method: string, params: any) => {
             switch (method) {
-              case "settings.toolsets": return { revision, toolsets };
-              case "shell.pickFile": return ++picks === 1 ? null : { path: "/opt/mcp/new docs" };
-              case "settings.saveToolset":
+              case "settings.toolsets": return { revision: "revision-1", toolsets };
+              case "tools.prepareAddress":
                 calls.push({ method, params });
-                if (++saves === 1) return { ok: false, code: "mcp_toolset_revision_conflict", message: "SDK detail" };
-                return { ok: true, registry: { revision: "revision-3", toolsets: [] } };
-              case "settings.reloadToolsets":
+                return ++prepares === 1 ? { ok: false, code: "transport_unsupported" } : { ok: true, connection };
+              case "keys.submit":
                 calls.push({ method, params });
-                revision = "revision-2";
-                return { revision, toolsets };
+                return { stored: true, revision: params.revision };
+              case "tools.connect":
+                calls.push({ method, params });
+                toolsets = [docs, { ...docs, id: "team-notes" }];
+                return { ok: true, id: "team-notes" };
               default: return base["ByokShell.call"](method, params);
             }
           },
@@ -560,43 +560,31 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.keyboard.press("mod+,");
     await app.press("id:settings-nav-mcp");
     await app.waitFor("id:mcp-toolset-docs");
-    expect(app.shows("id:mcp-toolset-docs-status >> text:●")).toBe(true);
     expect(app.accessibility("id:mcp-toolset-docs-status")?.label).toBe("Ready");
-    expect(app.accessibility("id:mcp-toolset-docs")?.selected).toBe(true);
-    expect(app.shows("id:mcp-detail-exposure >> text:Show all tools")).toBe(true);
-    expect(app.shows("id:mcp-detail-approved >> text:read")).toBe(true);
-    // No servers, commands or revisions on the page (owner 2026-12-11).
-    expect(app.shows("text:/^\\/opt\\/mcp\\/docs$/")).toBe(false);
-    expect(app.shows("text:revision-1")).toBe(false);
+    for (const removed of ["id:mcp-edit", "id:mcp-detail-exposure", "id:mcp-detail-approved"]) expect(app.shows(removed)).toBe(false);
 
-    await app.press("id:mcp-edit");
-    expect(app.shows("id:mcp-detail")).toBe(false);
-    expect(app.shows("id:mcp-editor")).toBe(true);
-    expect(app.value("id:mcp-server-command-0")).toBe("/opt/mcp/docs");
-    await app.press("id:mcp-pick-executable-0");
-    expect(app.value("id:mcp-server-command-0")).toBe("/opt/mcp/docs");
-    await app.press("id:mcp-pick-executable-0");
-    await app.waitUntil(() => app.value("id:mcp-server-command-0") === "/opt/mcp/new docs");
-    await app.press("id:mcp-save");
-    await app.waitFor("id:mcp-error");
-    expect(app.texts().join(" ")).toContain("The registry changed.");
-    expect(app.texts().join(" ")).not.toContain("SDK detail");
-    expect(calls.find((call) => call.method === "settings.saveToolset")?.params).toEqual({
-      id: "docs", expectedRevision: "revision-1",
-      config: { exposure: "direct", mcpServers: { "docs-server": { command: "/opt/mcp/new docs", args: ["a b"], approveTools: ["read"] } } },
-    });
+    await app.press("id:mcp-add");
+    await app.waitFor("id:tool-add-address");
+    expect(app.shows("id:mcp-server-command-0")).toBe(false);
+    await app.type("id:tool-add-address", "https://notes.example/mcp");
+    await app.type("id:tool-add-name", "Team Notes");
+    await app.press("id:tool-add-submit");
+    await app.waitFor("id:tool-add-error");
+    expect(app.shows("text:This tool uses a kind of connection the app doesn’t support yet.")).toBe(true);
+    expect(count(calls, "keys.submit")).toBe(0);
 
-    await app.press("id:mcp-reload");
-    await app.waitFor("id:mcp-detail");
-    await app.waitUntil(() => count(calls, "settings.reloadToolsets") === 1);
-    await app.wait(100);
-    expect(app.shows("id:mcp-error")).toBe(false);
-    await app.press("id:mcp-edit");
-    await app.press("id:mcp-save");
-    await app.waitFor("id:mcp-empty");
-    const savedParams = calls.filter((call) => call.method === "settings.saveToolset").at(-1)?.params;
-    expect(savedParams?.expectedRevision).toBe("revision-2");
-    expect(Object.hasOwn(savedParams, "botAdmitted")).toBe(false);
+    await app.press("id:tool-add-submit");
+    await app.waitFor("id:tool-connect-key");
+    await app.type("id:tool-connect-key", "fixture-only");
+    await app.press("id:tool-connect-submit");
+    await app.waitFor("id:mcp-toolset-team-notes");
+    expect(calls.filter((call) => call.method === "tools.prepareAddress").map((call) => call.params)).toEqual([
+      { name: "Team Notes", address: "https://notes.example/mcp" }, { name: "Team Notes", address: "https://notes.example/mcp" },
+    ]);
+    expect(calls.filter((call) => call.method === "keys.submit").map((call) => call.params)).toEqual([
+      { op: "tool_token", revision: connection.revision, secret: "fixture-only" },
+    ]);
+    expect(calls.filter((call) => call.method === "tools.connect").map((call) => call.params)).toEqual([{ key: connection.key, revision: connection.revision }]);
   });
 
   test("says once that custom tools need to be added again after the Host retired an old registry (#2856 M3)", async () => {
@@ -663,7 +651,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
   });
 
   const SKILL_METHODS = new Set([
-    "settings.skills", "settings.addSkillFolder", "settings.removeSkill", "settings.reloadSkills", "shell.pickFolder", "tools.scan", "tools.import", "tools.connect", "tools.cancelConnect", "keys.submit",
+    "settings.skills", "settings.addSkillFolder", "settings.removeSkill", "settings.reloadSkills", "shell.pickFolder", "tools.scan", "tools.import", "tools.connect", "tools.cancelConnect", "tools.prepareAddress", "keys.submit",
     "tools.catalog", "tools.add", "tools.install", "tools.installCancel", "tools.installed", "tools.uninstall",
   ]);
 
@@ -813,15 +801,17 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     id, kind: "skill", category, publisher: "app", verified: true, featured: false, addedOn: today, status: "addable", missing: [], ...extra,
   });
 
-  test("Review a scanned sign-in separately, cancel with Escape, then add and refresh both views (#2978)", async () => {
+  test("Linear opens the Add dialog with its address filled in, Escape cancels, then sign-in adds it to both views (#3265)", async () => {
     const calls: Call[] = [];
-    const connection = { kind: "oauth", key: "scan:linear", revision: "r1", target: "https://mcp.linear.app/mcp" };
+    const address = "https://mcp.linear.app/mcp";
+    const connection = { kind: "oauth", key: "address:linear-mcp", revision: "r1", target: "https://mcp.linear.app", connected: false };
     let added = false;
     const app = await openSkills(calls, (method) => {
       if (method === "settings.skills") return { revision: "r1", skills: [] };
       const status = added ? "added" : "remote";
-      if (method === "tools.scan") return { found: [{ key: "claude:mcp:linear", kind: "mcp", source: "claude", name: "Linear", status, connection }] };
-      if (method === "tools.catalog") return { entries: [catalogEntry("linear-mcp", "code", { kind: "mcp", status, connection })] };
+      if (method === "tools.scan") return { found: [{ key: "claude:mcp:linear", kind: "mcp", source: "claude", name: "Linear", status, address }] };
+      if (method === "tools.catalog") return { entries: [catalogEntry("linear-mcp", "code", { kind: "mcp", status, address })] };
+      if (method === "tools.prepareAddress") return { ok: true, connection };
       if (method !== "tools.connect") return null;
       added = true;
       return { ok: true, id: "linear-mcp" };
@@ -831,16 +821,20 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:settings-tools-import-view");
     const button = "id:settings-tools-found-claude:mcp:linear-connect";
     await app.press(button);
-    await app.waitFor("id:tool-connect-target");
-    expect(app.shows("text:https://mcp.linear.app/mcp")).toBe(true);
-    expect(app.shows("id:tool-connect-key")).toBe(false);
+    await app.waitFor("id:tool-add-address");
+    expect(app.value("id:tool-add-address")).toBe(address);
+    expect(app.value("id:tool-add-name")).toBe("Linear");
     await app.keyboard.press("Escape");
-    await app.waitUntil(() => !app.shows("id:tool-connect"));
-    expect(count(calls, "tools.connect")).toBe(0);
+    await app.waitUntil(() => !app.shows("id:tool-add"));
+    expect(count(calls, "tools.prepareAddress")).toBe(0);
     await app.press(button);
+    await app.press("id:tool-add-submit");
+    await app.waitFor("id:tool-connect-target");
+    expect(app.shows("id:tool-connect-key")).toBe(false);
     await app.press("id:tool-connect-submit");
     await app.waitFor("id:tools-catalog-linear-mcp-added");
     await app.waitUntil(() => !app.shows("id:settings-tools-import-view"));
+    expect(skillParams(calls, "tools.prepareAddress")).toEqual([{ name: "Linear", address }]);
     expect(skillParams(calls, "tools.connect")).toEqual([{ key: connection.key, revision: "r1" }]);
     expect(count(calls, "keys.submit")).toBe(0);
     expect(count(calls, "bot.save")).toBe(0);

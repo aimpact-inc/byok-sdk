@@ -159,7 +159,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     const measured = await measureToolsList(widgetServerCommand());
     for (const tool of measured.tools) log(`tools/list ${tool.name}: ${tool.toolBytes} bytes (inputSchema ${tool.inputSchemaBytes}, description ${tool.descriptionBytes})`);
 
-    const toolsetsRevision = await attachFixtureToolset(handlers);
+    const toolsetsRevision = await attachFixtureToolset(handlers, host.toolsets);
     const checked = await preflight(handlers, options.engine, {
       ...(options.provider === undefined ? {} : { provider: options.provider }),
       ...(options.effort === undefined ? {} : { effort: options.effort }),

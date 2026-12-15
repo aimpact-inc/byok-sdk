@@ -138,7 +138,7 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
 
     // Reserved toolset id cannot be claimed by a user toolset.
     const beforeToolsets = await handlers['settings.toolsets'](undefined);
-    await expect(handlers['settings.saveToolset']({
+    await expect(host.toolsets.saveToolset({
       id: OUTLOOK_TOOLSET_ID,
       config: { mcpServers: { free: { command: process.execPath, args: ['-e', '0'] } } },
       expectedRevision: beforeToolsets.revision,

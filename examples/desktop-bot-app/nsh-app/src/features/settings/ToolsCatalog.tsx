@@ -2,6 +2,7 @@ import { cleanup, computed, effect, type JSX, resource, signal, Text, untracked,
 import type {
   CatalogCategory, CatalogEntryView, CatalogInstallPlan, CatalogInstallProgress, CatalogMissing, ToolsCatalogView,
 } from "../../../../src/bridge/domains/tools.ts";
+import type { AddToolAddress } from "./AddToolDialog.tsx";
 import type { ReviewTool } from "./ToolConnectionDialog.tsx";
 import { formatNumber, t } from "../../i18n.ts";
 import { bridgeErrorText } from "../../statusCopy.ts";
@@ -159,6 +160,7 @@ function EntryCard(props: {
   justAdded: boolean;
   onAdd: () => void;
   onReview: ReviewTool;
+  onAddAddress: AddToolAddress;
   onInstall: () => void;
   onCancel: () => void;
 }) {
@@ -197,7 +199,7 @@ function EntryCard(props: {
             <If
               when={props.entry.status === "added"}
               else={props.entry.kind === "mcp" ? (
-                <If
+                <If when={props.entry.address} else={<If
                   when={props.entry.connection}
                   else={
                     <Text class="text-xs text-muted-foreground">
@@ -213,6 +215,19 @@ function EntryCard(props: {
                       disabled={props.busy}
                       accessibilityLabel={t("tools.connect.title", { name: title(props.entry) })}
                       onPress={() => props.onReview(title(props.entry), connection())}
+                    >
+                      {t("tools.connect.button")}
+                    </Button>
+                  )}
+                </If>}>
+                  {(address) => (
+                    <Button
+                      testID={`tools-catalog-${id()}-connect`}
+                      variant="outline"
+                      size="sm"
+                      disabled={props.busy}
+                      accessibilityLabel={t("tools.connect.title", { name: title(props.entry) })}
+                      onPress={() => props.onAddAddress(title(props.entry), address())}
                     >
                       {t("tools.connect.button")}
                     </Button>
@@ -344,7 +359,9 @@ function refusalText(code: string, message: string): string {
  * checks it against the catalog and adds it to the skill library; a Bot then turns it on in its own settings. The owner
  * passes the library's revision, so a change made in the library below reads the catalog again.
  */
-export function ToolsCatalog(props: { libraryRevision?: string; onAdded?: () => void; now?: () => number; onReview: ReviewTool; toolRevision: number }) {
+export function ToolsCatalog(props: {
+  libraryRevision?: string; onAdded?: () => void; now?: () => number; onReview: ReviewTool; onAddAddress: AddToolAddress; toolRevision: number;
+}) {
   // Read once the skill library is read, and again whenever it changes (a remove or a locate on this page), so Added
   // follows the library.
   // While the Host installs for a card, the catalog is read again every second so its progress moves.
@@ -449,6 +466,7 @@ export function ToolsCatalog(props: { libraryRevision?: string; onAdded?: () => 
       justAdded={justAdded().has(entry().id)}
       onAdd={() => void add(entry())}
       onReview={props.onReview}
+      onAddAddress={props.onAddAddress}
       onInstall={() => void install(entry())}
       onCancel={() => void cancel(entry())}
     />
