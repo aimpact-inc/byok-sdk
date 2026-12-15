@@ -132,6 +132,7 @@ describe('runtime start failures', () => {
     [new UnsupportedOptionError('serviceTierFallback', 'fallback refused'), 'non-retryable', 'invalid_request', 'fallback refused'],
     [new ModelConfirmationError('kept', { requested: 'a', reported: 'b' }), 'non-retryable', 'model_unavailable', 'model_rejected'],
     [new RuntimeFailureError('auth', 'login'), 'non-retryable', 'auth', 'login'],
+    [new RuntimeFailureError('runtime_exited', 'worker exited'), 'retryable', 'runtime_exited', 'worker exited'],
     [new Error('exit'), 'retryable', 'runtime_exited', 'exit'],
   ])('classifies %s', (error, retry, failureClass, message) => {
     const result = runtimeStartFailure(error, { classify, exitedOnItsOwn: true, runtime: 'codex' });

@@ -224,7 +224,7 @@ it('accounts for every vendored file and the maintained source deltas', () => {
   });
   expect(manifest.packageVersion).toBe(manifest.release.version);
   expect(manifest.commit).toBe(manifest.release.gitCommit);
-  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.154.0', commit: 'abd5c21afe4258c26d1e9e59e5aecd690c07fd60' });
+  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.154.0', commit: '1ddcc8cc40669f5b8dd0f0bfd0830e679455dfb9' });
   expect(manifest.files.filter(row => row.delta).map(row => row.path).sort()).toEqual([
     'contracts/failure.ts',
     'contracts/list-models.ts',

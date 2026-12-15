@@ -37,7 +37,11 @@ export function oarStartClassifier(classes: OarStartErrorClasses): RuntimeStartC
       const retryable = error instanceof classes.SessionUnavailableError && error.reason === 'in_use';
       return { retry: retryable ? 'retryable' : 'non-retryable' };
     }
-    if (error instanceof classes.RuntimeFailureError) return { retry: 'non-retryable', failure: { class: runtimeFailureClassOf(error.failure) } };
+    if (error instanceof classes.RuntimeFailureError) {
+      const failureClass = runtimeFailureClassOf(error.failure);
+      // A runtime exit at open is transient whether OAR types it or the owned process reports it.
+      return { retry: failureClass === 'runtime_exited' ? 'retryable' : 'non-retryable', failure: { class: failureClass } };
+    }
     return undefined;
   };
 }

@@ -14,7 +14,7 @@ The SDK typechecks this source with the ES2024 library (`packages/client/tsconfi
 
 ## Authoring path and bump procedure
 
-The BYOK deltas are authored on the fork https://github.com/Ancienttwo/oar as a commit series, one branch per upstream version: `byok/<upstream version>`, cut from the upstream release commit. The commit subjects state the invariants, and the manifest records the selected files that differ from upstream. Current pin: branch `byok/0.154.0`, commit `abd5c21afe4258c26d1e9e59e5aecd690c07fd60` (the manifest's `fork`).
+The BYOK deltas are authored on the fork https://github.com/Ancienttwo/oar as a commit series, one branch per upstream version: `byok/<upstream version>`, cut from the upstream release commit. The commit subjects state the invariants, and the manifest records the selected files that differ from upstream. Current pin: branch `byok/0.154.0`, commit `1ddcc8cc40669f5b8dd0f0bfd0830e679455dfb9` (the manifest's `fork`).
 
 For #2380, `765b54cc` shares the pre-open `Runtime.sessionCapabilities` declarations and redacts echoed image data before recording native ACP and stream-json output. Native outbound requests still carry the bytes as required by those transports. Upstream: draft D1/D2.
 
@@ -105,14 +105,14 @@ Not vendored: `shared/session-credentials.ts`, `shared/seal-session.ts`, `shared
 
 ### 0.154.0 re-vendor
 
-`byok/0.152.0` was copied to `byok/0.154.0` and rebased onto `v0.154.0` (`6a14c78`), 17 upstream commits. `git range-diff` shows 66 identical patches, 7 with context changes and one reworded commit. One commit was dropped: `47f5f0fd` (Stream-json attribution remembers only tool uses inside an agent), because upstream #1494 now stores no entry for a root tool use. The selection grows from 228 to 232 files: `shared/acp/open-steps.ts`, `contracts/open-step.ts`, `runtimes/antigravity/open-failure.ts` and `shared/persistent-map.ts` enter because selected files import them; all four keep upstream bytes.
+`byok/0.152.0` was copied to `byok/0.154.0` and rebased onto `v0.154.0` (`6a14c78`), 17 upstream commits. `git range-diff` shows 66 identical patches, 7 with context changes and one reworded commit, followed by one new commit (`1ddcc8cc`). One commit was dropped: `47f5f0fd` (Stream-json attribution remembers only tool uses inside an agent), because upstream #1494 now stores no entry for a root tool use. The selection grows from 228 to 232 files: `shared/acp/open-steps.ts`, `contracts/open-step.ts`, `runtimes/antigravity/open-failure.ts` and `shared/persistent-map.ts` enter because selected files import them; all four keep upstream bytes.
 
 Conflicts, each resolved inside the invariant its commit names:
 
 - `eb4d06e0` → `c5237f25` (`shared/acp/client-app.ts`; no ACP permission request gets a permissive fallback). Upstream #1499 adds `answerPermission`, which picks `reject_once` for `nativePermissions: "inherit"` and otherwise the broadest allow on offer. The BYOK side stays: `hooks.permission ?? cancelPermission`, and `answerPermission` is removed. The `nativePermissions` hook field stays and is unread.
-- `20b82588` → `94e6ab9a` (`shared/acp/session.ts`; the caller owns ACP processes and environment). Upstream #1503 wraps the opener in `observeAcpOpen` and passes `openSteps(context)` to `openAcpSession`. The BYOK raw factory has no open context, so ACP open-step telemetry (`SessionOptions.telemetry.onOpenStep`) is not wired: `observers.steps` stays undefined and the opening RPCs behave as before.
-- `ae255ad4` → `b38e3b29` (`shared/stream-json/projection.ts`). Upstream #1494 returns early for a root tool use and moves `state.agents` to a persistent map without delete. The reused-id reset now overwrites the entry with `[]` instead of deleting it; the commit is reworded to say so.
-- `7b287855` → `b8a9f957` (`contracts/session-options.ts`): header comment only, beside upstream's new `OpenStep` import.
+- `20b82588` → `94e6ab9a` (`shared/acp/session.ts`; the caller owns ACP processes and environment). Upstream #1503 wraps the opener in `observeAcpOpen` and passes `openSteps(context)` to `openAcpSession`. The BYOK raw factory has no open context, so ACP open-step telemetry (`SessionOptions.telemetry.onOpenStep`) is not wired: `observers.steps` stays undefined and the opening RPCs behave as before. New commit `1ddcc8cc` omits `telemetry` from `AcpSessionOptions`, so a caller that passes it gets a type error rather than a silent no-op.
+- `ae255ad4` → `461e3728` (`shared/stream-json/projection.ts`). Upstream #1494 returns early for a root tool use and moves `state.agents` to a persistent map without delete. The reused-id reset now overwrites the entry with `[]` instead of deleting it; the commit is reworded to say so.
+- `7b287855` → `a9b669fa` (`contracts/session-options.ts`): header comment only, beside upstream's new `OpenStep` import.
 
 Deltas checked against the new upstream: only the root-entry half of the stream-json attribution delta could go.
 
@@ -144,57 +144,57 @@ Upstream changes in the selection: OAR #1499 honors inherited permissions per AC
 | `9e34c55e` | `c71e2eaf` | An abort after the prompt answer is decoded sends no session-wide cancel |
 | `18a4d40e` | `62dde67f` | A cancel write that does not complete is bounded, and dispose does not wait for it |
 | `6f20be52` | `2f9dabcc` | One retained-record limit elides request and reply payloads too, and every session takes it |
-| `ae255ad4` | `b38e3b29` | A root tool use that reuses a remembered id resets its attribution entry |
-| `85c55745` | `da181146` | Record retention elides requests and replies after the newest frame too |
-| `51a7a1dc` | `89f48455` | A refused or unwritten Claude interrupt leaves the turn as it was |
-| `07a8aac7` | `67bda891` | A Claude interrupt is written with a bounded acknowledgement, and a root result waits for every pending interrupt to settle |
-| `b583fe4b` | `aef8e317` | An unacknowledged Claude interrupt write counts as written, and the kill fallback dispatches nothing more |
-| `7b287855` | `b8a9f957` | Text and reasoning have their own retained limit, so a task with much text never elides the native frames a failure scan reads |
-| `a4c85faa` | `96d84f61` | A child's own update read after the prompt answer projects nothing |
-| `4e8d435c` | `c89f2bc2` | On-demand readers use caller-owned processes and explicit environments |
-| `163761d9` | `3b53c08c` | Reader refusals keep a known floor and omit untrusted native diagnostics |
-| `64e2b67a` | `774ae345` | Codex usage waits for process adoption before sending requests |
-| `2a59b4ba` | `e8a1a466` | Type native reasoning effort refusals |
-| `fd9951b1` | `ba1da4cb` | Share pre-open capabilities and redact echoed image inputs |
-| `1304a2cd` | `f1090dc5` | Restore isolated Codex turn process cleanup |
-| `dca5748c` | `b425565a` | Keep Claude root context across child results |
-| `3865ba6b` | `962e99b7` | Project linked Grok child turn ledgers independently |
-| `a8729c41` | `283ee821` | Keep OAR startup and stream settlement within caller ownership |
-| `3b598256` | `f695386a` | Keep caller-resolved credentials inside the session redaction boundary |
-| `91363bdf` | `b1d34b3d` | Use the shared OAR disposal lifecycle for caller-owned sessions |
-| `767e05d6` | `865c7169` | Use the OAR query deadline with caller-owned native readers |
-| `cbab51f3` | `0aea99b4` | Keep native Codex session fork outside the SDK projection |
-| `625aeff5` | `eaedd92d` | Keep synchronous Codex turn cleanup on the shared disposal path |
-| `90cfc89e` | `1b5ba6cb` | Keep held-pipe holders in the caller’s process-tree authority |
-| `f8dd63e3` | `f0c0b529` | Keep native executable launching outside process-table diagnostics |
-| `fdf8b9a5` | `121df719` | Preserve protocol structure when redacting resolved credentials |
-| `567b1e8f` | `040bcc6c` | Redact native result text and keep typed model routes |
-| `092d7e1c` | `cf7bf8b8` | Redact opaque runtime payloads independently of protocol metadata |
-| `2e52f9a2` | `1ef79bd4` | Redact ACP extension metadata and preserve dsh JSON literals |
-| `d65b9a8d` | `5c6f5ec1` | Redact provider credentials as decoded protocol values |
-| `6632d8c9` | `f1d66403` | Complete protocol-aware credential redaction for SDK runtimes |
-| `00ca03c9` | `26d719de` | Merge all overlapping credential matches across chunks |
-| `b6f26cf4` | `4db8a21b` | Verify the OAR 0.124.0 BYOK projection and redaction invariants |
-| `ef706080` | `e42366de` | OpenCode prompt options refuse a preset inline configuration |
-| `ec5d6afa` | `a371be11` | The DSH bridge leaves native session files out of open and dispose |
-| `ba2d0788` | `b7639889` | A DSH cold-profile wait ends with the caller's cancellation |
-| `9e76c0b4` | `a3ae1a71` | DSH profile startup loads node:sqlite through process.getBuiltinModule |
-| `8c96c9a9` | `ffc51bc1` | Every MCP env and header value is a session credential, with its JSON escaping |
-| `5f881c52` | `928b2e29` | An MCP value under no credential rule is registered only when it is credential-shaped |
-| `29d347aa` | `ad0c5131` | A caller's reply to a stream-json app request is recorded as answered, as upstream records it |
-| `db156cb2` | `6af06d20` | OpenCode v2 lists its loopback catalog through the caller-owned reader spawn, bounded by the reader's deadline and signal |
-| `8d694e8f` | `9a132a3a` | Derive Antigravity launch arguments from the caller environment |
-| `929cbb4a` | `02f200be` | Scrub Codex secret answer echoes before retention and projection |
-| `81ea6d3c` | `e3bfe590` | Keep answer scrubbing in the synchronized Codex session source |
-| `68498f0e` | `5e9e0ccc` | Keep Codex secret question classifications across reused item IDs |
-| `97ae7a40` | `ef20bf79` | Type the sanitized Codex tool output |
-| `3bc1383c` | `b3173b84` | Redact ACP terminal/create env values before recording and allow opting out of terminal capability |
-| `451b171b` | `409dff12` | The bare token of an authorization header is a credential whatever its path shape |
-| `3bf1f275` | `e965a89d` | The raw Codex adapter carries upstream's realtime handle |
-| `bdae28e7` | `7d3090a0` | The SDK Codex session opens no ephemeral thread |
-| `258705c3` | `4132c896` | Carry upstream 0.147-0.148 changes into files the fork rewrote |
-| `d9bc0f5b` | `abd5c21a` | Antigravity model-listing cleanup runs through the caller-owned reader |
-
+| `ae255ad4` | `461e3728` | A root tool use that reuses a remembered id resets its attribution entry |
+| `85c55745` | `7dd090ef` | Record retention elides requests and replies after the newest frame too |
+| `51a7a1dc` | `748369a3` | A refused or unwritten Claude interrupt leaves the turn as it was |
+| `07a8aac7` | `9c8d08d1` | A Claude interrupt is written with a bounded acknowledgement, and a root result waits for every pending interrupt to settle |
+| `b583fe4b` | `b87e0bf1` | An unacknowledged Claude interrupt write counts as written, and the kill fallback dispatches nothing more |
+| `7b287855` | `a9b669fa` | Text and reasoning have their own retained limit, so a task with much text never elides the native frames a failure scan reads |
+| `a4c85faa` | `fb441a80` | A child's own update read after the prompt answer projects nothing |
+| `4e8d435c` | `7d4f83e0` | On-demand readers use caller-owned processes and explicit environments |
+| `163761d9` | `c18e4b2e` | Reader refusals keep a known floor and omit untrusted native diagnostics |
+| `64e2b67a` | `121617fc` | Codex usage waits for process adoption before sending requests |
+| `2a59b4ba` | `664d8c72` | Type native reasoning effort refusals |
+| `fd9951b1` | `5c321a78` | Share pre-open capabilities and redact echoed image inputs |
+| `1304a2cd` | `573e6e95` | Restore isolated Codex turn process cleanup |
+| `dca5748c` | `b3579b8c` | Keep Claude root context across child results |
+| `3865ba6b` | `4bf11bc6` | Project linked Grok child turn ledgers independently |
+| `a8729c41` | `3cc0fa85` | Keep OAR startup and stream settlement within caller ownership |
+| `3b598256` | `5c41f9d1` | Keep caller-resolved credentials inside the session redaction boundary |
+| `91363bdf` | `d7712aa4` | Use the shared OAR disposal lifecycle for caller-owned sessions |
+| `767e05d6` | `c0db25e0` | Use the OAR query deadline with caller-owned native readers |
+| `cbab51f3` | `dfdc42af` | Keep native Codex session fork outside the SDK projection |
+| `625aeff5` | `64362069` | Keep synchronous Codex turn cleanup on the shared disposal path |
+| `90cfc89e` | `0dd31711` | Keep held-pipe holders in the caller’s process-tree authority |
+| `f8dd63e3` | `b1563f1b` | Keep native executable launching outside process-table diagnostics |
+| `fdf8b9a5` | `21b43818` | Preserve protocol structure when redacting resolved credentials |
+| `567b1e8f` | `171234a0` | Redact native result text and keep typed model routes |
+| `092d7e1c` | `4ae50e60` | Redact opaque runtime payloads independently of protocol metadata |
+| `2e52f9a2` | `58bf0638` | Redact ACP extension metadata and preserve dsh JSON literals |
+| `d65b9a8d` | `b4b88a68` | Redact provider credentials as decoded protocol values |
+| `6632d8c9` | `8af2cc21` | Complete protocol-aware credential redaction for SDK runtimes |
+| `00ca03c9` | `c7b71d1e` | Merge all overlapping credential matches across chunks |
+| `b6f26cf4` | `7c376980` | Verify the OAR 0.124.0 BYOK projection and redaction invariants |
+| `ef706080` | `5ddb2750` | OpenCode prompt options refuse a preset inline configuration |
+| `ec5d6afa` | `f5e04124` | The DSH bridge leaves native session files out of open and dispose |
+| `ba2d0788` | `7172130b` | A DSH cold-profile wait ends with the caller's cancellation |
+| `9e76c0b4` | `21392ee0` | DSH profile startup loads node:sqlite through process.getBuiltinModule |
+| `8c96c9a9` | `242b571c` | Every MCP env and header value is a session credential, with its JSON escaping |
+| `5f881c52` | `e728034b` | An MCP value under no credential rule is registered only when it is credential-shaped |
+| `29d347aa` | `2b2b9c5c` | A caller's reply to a stream-json app request is recorded as answered, as upstream records it |
+| `db156cb2` | `ff7b403a` | OpenCode v2 lists its loopback catalog through the caller-owned reader spawn, bounded by the reader's deadline and signal |
+| `8d694e8f` | `fc61fcca` | Derive Antigravity launch arguments from the caller environment |
+| `929cbb4a` | `9238e19b` | Scrub Codex secret answer echoes before retention and projection |
+| `81ea6d3c` | `5d4b196a` | Keep answer scrubbing in the synchronized Codex session source |
+| `68498f0e` | `ae20efec` | Keep Codex secret question classifications across reused item IDs |
+| `97ae7a40` | `bf5422a1` | Type the sanitized Codex tool output |
+| `3bc1383c` | `7bc9c89f` | Redact ACP terminal/create env values before recording and allow opting out of terminal capability |
+| `451b171b` | `196de1d8` | The bare token of an authorization header is a credential whatever its path shape |
+| `3bf1f275` | `5c03e86b` | The raw Codex adapter carries upstream's realtime handle |
+| `bdae28e7` | `f5d6ab9e` | The SDK Codex session opens no ephemeral thread |
+| `258705c3` | `94895b34` | Carry upstream 0.147-0.148 changes into files the fork rewrote |
+| `d9bc0f5b` | `d7357275` | Antigravity model-listing cleanup runs through the caller-owned reader |
+| — | `1ddcc8cc` | ACP open-step telemetry is not an option of the raw ACP session |
 
 ### 0.152.0 re-vendor
 
