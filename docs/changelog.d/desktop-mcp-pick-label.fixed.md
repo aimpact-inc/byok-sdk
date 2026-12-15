@@ -1,0 +1,1 @@
+- **Fixed (desktop template).** The Custom tools button that chooses a server executable showed "Unavailable" in packaged builds, because it read a translation key that no locale defines. It now shows "Choose executable…".
