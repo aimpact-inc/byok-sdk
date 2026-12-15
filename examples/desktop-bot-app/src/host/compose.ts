@@ -165,6 +165,11 @@ export interface ComposedHost {
   readonly daemon: Daemon;
   readonly domains: ComposedDomains;
   readonly remoteBridge: RemoteBridgeHost;
+  /**
+   * In-process writes to the user toolset registry, for the Host owner's own code. No bridge writes a command toolset:
+   * people add tools by address in Settings, or import them from their own Claude or Codex.
+   */
+  readonly toolsets: Pick<McpToolsetsController, 'saveToolset'>;
   /** Closes the domains, then stops the daemon, the loopback listener and the server. */
   close(): Promise<void>;
 }
@@ -856,7 +861,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       if (composedHost !== undefined) unregisterHeadlessRoutineHost(composedHost);
       await close();
     };
-    composedHost = { daemon: started, domains, remoteBridge: bridge.host, close: hostClose };
+    composedHost = { daemon: started, domains, remoteBridge: bridge.host, toolsets: mcpToolsets, close: hostClose };
     if (headlessRoutineHost !== undefined) registerHeadlessRoutineHost(composedHost, headlessRoutineHost);
     return composedHost;
   } catch (error) {

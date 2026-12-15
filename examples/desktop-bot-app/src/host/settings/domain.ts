@@ -14,14 +14,14 @@ import { BridgeError } from '../../bridge/protocol.ts';
 import type { BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import {
   type ClearProviderExhaustionParams, type DeviceParams, type ProviderConfiguration, type BotProviderSettings, type ThreadModelPick,
-  type RemoveSkillParams, type RemoveToolsetParams, type SaveToolsetParams, type SetProvidersParams,
+  type RemoveSkillParams, type RemoveToolsetParams, type SetProvidersParams,
   type SettingsMethods, type SkillFolderParams, type ToolsetMutationResult, type ToolsetRegistryView,
 } from '../../bridge/domains/settings.ts';
 import type { HostDomain, HostContext } from '../domains.ts';
 import { deviceSettings, exportDiagnostics, type ReportHostState } from './device.ts';
 import { changedToolsets, externalEffectRefusal, McpToolsetExternalEffectError } from './mcp-identify.ts';
 import { daemonToolsets, isRecord, MCP_TOOLSETS_SCHEMA_VERSION, McpToolsetsDamagedError, mcpToolsetsStore } from './mcp-store.ts';
-import type { McpToolsetsFile, ToolsetBot, ToolsetReferenceRefusal } from './types.ts';
+import type { McpToolsetsFile, SaveToolsetParams, ToolsetBot, ToolsetReferenceRefusal } from './types.ts';
 import { DAMAGED_SKILLS_MESSAGE } from './skills-controller.ts';
 import { SkillsDamagedError } from './skills-store.ts';
 import { settingsFile, settingsStore, type DreamingSetting } from './store.ts';
@@ -56,20 +56,6 @@ function removeToolsetParams(params: unknown): RemoveToolsetParams {
     throw new BridgeError('invalid_params', 'Toolset mutations need { id: string, expectedRevision: string }');
   }
   return { id: params.id, expectedRevision: params.expectedRevision };
-}
-
-function saveToolsetParams(params: unknown): SaveToolsetParams {
-  const envelope = removeToolsetParams(params);
-  const value = params as Record<string, unknown>;
-  checkKeys(value, ['id', 'expectedRevision', 'config'], 'settings.saveToolset');
-  if (!isRecord(value.config)) {
-    throw new BridgeError('invalid_params', 'settings.saveToolset needs an object config');
-  }
-  if (hasConnection(value.config)) {
-    throw new BridgeError('invalid_params', 'Connect this tool from Settings › Tools');
-  }
-  // SAFETY: The bridge owns the envelope. The daemon validates the config before it can be persisted or used.
-  return { ...envelope, config: value.config as unknown as SaveToolsetParams['config'] };
 }
 
 function noParams(params: unknown, method: string): void {
@@ -510,7 +496,6 @@ export async function createSettingsDomain(context: HostContext): Promise<HostDo
         return exportDiagnostics(context.hostStorageRoot, context.daemonConfig, { reportsDir: context.reportsDir, host });
       },
       'settings.toolsets': () => context.mcpToolsets.toolsets(),
-      'settings.saveToolset': async params => context.mcpToolsets.saveToolset(saveToolsetParams(params)),
       'settings.removeToolset': async params => context.mcpToolsets.removeToolset(removeToolsetParams(params)),
       'settings.reloadToolsets': () => context.mcpToolsets.reloadToolsets(),
       'settings.skills': async params => {

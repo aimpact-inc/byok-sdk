@@ -71,7 +71,7 @@ const LOCAL_SETUP_HINTS = {
   'rules.list': 'settings.permissions', 'rules.add': 'settings.permissions', 'rules.remove': 'settings.permissions',
   'settings.device': 'settings.device', 'settings.get': 'settings', 'settings.setDreaming': 'settings',
   'settings.exportDiagnostics': 'settings.device', 'settings.loginItem': 'settings', 'settings.setLoginItem': 'settings',
-  'settings.toolsets': 'settings.tools', 'settings.saveToolset': 'settings.tools', 'settings.removeToolset': 'settings.tools',
+  'settings.toolsets': 'settings.tools', 'settings.removeToolset': 'settings.tools',
   'settings.reloadToolsets': 'settings.tools', 'settings.skills': 'settings.tools', 'settings.addSkillFolder': 'settings.tools',
   'settings.locateSkill': 'settings.tools', 'settings.removeSkill': 'settings.tools', 'settings.reloadSkills': 'settings.tools',
   'settings.providers': 'settings.accounts', 'settings.setProviders': 'settings.accounts', 'settings.clearProviderExhaustion': 'settings.accounts',

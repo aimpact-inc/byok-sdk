@@ -378,7 +378,7 @@ describe('the report checks on a real Host with a scripted engine', { timeout: 1
     }, 25);
     cleanups.push(() => clearInterval(engine));
 
-    const toolsetsRevision = await attachFixtureToolset(handlers);
+    const toolsetsRevision = await attachFixtureToolset(handlers, host.toolsets);
     const checked = await preflight(handlers, 'pi');
     expect(checked).toMatchObject({ ok: true, runtime: { id: 'pi', present: true } });
     const scenario = SCENARIOS.find(({ id }) => id === 'dashboard-extension')!;

@@ -585,7 +585,6 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       { op: "tool_token", revision: connection.revision, secret: "fixture-only" },
     ]);
     expect(calls.filter((call) => call.method === "tools.connect").map((call) => call.params)).toEqual([{ key: connection.key, revision: connection.revision }]);
-    expect(count(calls, "settings.saveToolset")).toBe(0);
   });
 
   test("says once that custom tools need to be added again after the Host retired an old registry (#2856 M3)", async () => {

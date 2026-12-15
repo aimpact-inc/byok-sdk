@@ -228,7 +228,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
 
     const empty = await handlers['settings.toolsets'](undefined);
     expect(empty.toolsets).toEqual([]);
-    const saved = await handlers['settings.saveToolset']({
+    const saved = await host.toolsets.saveToolset({
       id: 'docs', config: { mcpServers: { docs: { command: process.execPath } } }, expectedRevision: empty.revision,
     });
     if (!saved.ok) throw new Error(saved.message);
@@ -281,7 +281,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
   });
 
   it('refuses every other assertion, task and toolset with its own error and writes nothing', async ({ signal }) => {
-    const { handlers, store, conversation, first, render, post, send } = await openHost();
+    const { host, handlers, store, conversation, first, render, post, send } = await openHost();
     const writeWidget = vi.spyOn(store, 'writeWidget');
     const status = async (assertion: unknown) => (await post(JSON.stringify({ assertion, arguments: progress(1) }))).status;
     expect(await status(await first.mint(first.launch, OTHER_AUDIENCE))).toBe(401);
@@ -298,7 +298,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     const { revision } = await handlers['settings.toolsets'](undefined);
     const ownServer = widgetTestServer('own');
     const own = { mcpServers: { own: { ...ownServer, args: [...ownServer.args, 'http://127.0.0.1:9'], taskContext: true as const } } };
-    const saved = await handlers['settings.saveToolset']({ id: 'own', config: own, expectedRevision: revision });
+    const saved = await host.toolsets.saveToolset({ id: 'own', config: own, expectedRevision: revision });
     if (!saved.ok) throw new Error(saved.message);
     const late = await first.mint();
     await first.session.finish({}, true, 'Done');
@@ -943,7 +943,7 @@ describe('render_widget with task observations', () => {
     const { snapshotRef } = args;
     const { host, handlers, store, conversation, first, send, render } = await openHost();
     const { revision } = await handlers['settings.toolsets'](undefined);
-    const saved = await handlers['settings.saveToolset']({
+    const saved = await host.toolsets.saveToolset({
       id: 'findata', expectedRevision: revision,
       config: { exposure: 'direct', mcpServers: { [snapshotRef.server]: { command: process.execPath } } },
     });

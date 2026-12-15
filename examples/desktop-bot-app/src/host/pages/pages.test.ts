@@ -126,7 +126,7 @@ async function openHost() {
 
 describe('pages Host toolset, storage, transcript, library, and bot.pageFile', { timeout: 60_000 }, () => {
   it('registers byok-desktop-pages with read/write rules, serves CRUD + edits + baseVersion conflict + turn cap, and exposes page items & bot.pageFile', async () => {
-    const { handlers, hostStorageRoot, threadId, changed, daemonConfig, sendTurn } = await openHost();
+    const { host, handlers, hostStorageRoot, threadId, changed, daemonConfig, sendTurn } = await openHost();
     expect(daemonConfig.deviceAssertion?.audiences).toContain(PAGE_TOOLSET_AUDIENCE);
     expect(daemonConfig.hostReservedToolsets?.[PAGE_TOOLSET_ID]).toBeDefined();
 
@@ -140,7 +140,7 @@ describe('pages Host toolset, storage, transcript, library, and bot.pageFile', {
 
     // Toolset id cannot be claimed by a user toolset.
     const beforeToolsets = await handlers['settings.toolsets'](undefined);
-    await expect(handlers['settings.saveToolset']({
+    await expect(host.toolsets.saveToolset({
       id: PAGE_TOOLSET_ID,
       config: { mcpServers: { free: { command: process.execPath, args: ['-e', '0'] } } },
       expectedRevision: beforeToolsets.revision,
