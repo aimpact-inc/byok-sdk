@@ -128,6 +128,39 @@ describe("BYOK Mobile Remote end-to-end acceptance (hardened QuickJS + mock Host
     expect(mockHost.rpcCount("activity.approve")).toBe(1);
   });
 
+  test("pairing link from the system names its Host and pairs only after the user confirms", async () => {
+    const pairRequests = (app: App) => app.requests().filter((r) => r.url.endsWith("/remote/v1/pair")).length;
+    const openWithLink = async (mockHost: Awaited<ReturnType<typeof createMockHost>>) => {
+      const app = await open("./testing/MockHostApp.tsx", {
+        platform: "ios",
+        width: 390,
+        height: 844,
+        network: mockHost.networkRoutes(),
+        urlScheme: await mockHost.qrPayload(),
+      });
+      currentApp = app;
+      await app.fake("byok-keychain", "useMemory");
+      await app.waitFor("id:pair-link-confirm");
+      expect(app.shows("text:mock-host.invalid")).toBe(true);
+      expect(pairRequests(app)).toBe(0);
+      return app;
+    };
+
+    const declined = await openWithLink(await createMockHost());
+    await declined.press("id:pair-link-cancel-btn");
+    await declined.waitUntil(() => !declined.shows("id:pair-link-confirm"));
+    expect(declined.shows("id:pair-screen")).toBe(true);
+    expect(pairRequests(declined)).toBe(0);
+    await declined.fake("byok-keychain", "reset");
+
+    const mockHost = await createMockHost();
+    const app = await openWithLink(mockHost);
+    await app.press("id:pair-link-confirm-btn");
+    await app.waitFor("id:asks-pending-list");
+    expect(pairRequests(app)).toBe(1);
+    expect(mockHost.registeredPhoneIds().length).toBe(1);
+  });
+
   test("revocation forget rule in UI: edge 401/403 keeps pairing and prompts tunnel check; Host-signed revocation and Unpair clear it", async () => {
     const mockHost = await createMockHost();
     const app = await openPairedMockApp(mockHost);
