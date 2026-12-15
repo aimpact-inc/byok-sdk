@@ -231,7 +231,7 @@ describe('desktop bridge', () => {
       'settings.providers', 'settings.setProviders', 'settings.clearProviderExhaustion',
       'thread.rename', 'watch.login', 'watch.cancelLogin', 'watch.logout', 'watch.deleteSecret',
       'agents.view', 'agents.signInStart', 'agents.signInCancel', 'agents.signInSubmitCode', 'agents.rename', 'agents.setPaused', 'agents.remove',
-      'tools.scan', 'tools.import', 'tools.connect', 'tools.cancelConnect', 'tools.catalog', 'tools.add', 'tools.install', 'tools.installCancel', 'tools.installed', 'tools.uninstall',
+      'tools.scan', 'tools.import', 'tools.prepareAddress', 'tools.connect', 'tools.cancelConnect', 'tools.catalog', 'tools.add', 'tools.install', 'tools.installCancel', 'tools.installed', 'tools.uninstall',
     ]));
     expect(contract.hostMethods).toEqual(expect.arrayContaining([
       'settings.providers', 'settings.setProviders', 'settings.clearProviderExhaustion',

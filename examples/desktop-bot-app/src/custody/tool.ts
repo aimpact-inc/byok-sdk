@@ -16,6 +16,8 @@ export { braveBinding, type ToolBinding } from './tool-program.ts';
 export const TOOL_LAUNCHER_COMMAND = 'byok-tool-custody';
 const KEY_ABSENT = 3;
 const SCOPE = 'tool-mcp-' + createHash('sha256').update(brand.productId).digest('hex');
+/** Access tokens for MCP servers added by address, keyed by connection id. The Host reads them to send them as `Bearer`. */
+export const TOOL_TOKEN_SCOPE = 'tool-token-' + createHash('sha256').update(brand.productId).digest('hex');
 const unavailable = () => new CustodyError('tool_store_unavailable', 'Could not access the tool key in the OS store.');
 
 function checkedRevision(revision: unknown): string {
@@ -36,6 +38,19 @@ export async function storeToolKey(store: SecretStore, revision: string, secret:
     await keys.set(revision, secret);
     if (!(await keys.has(revision))) throw unavailable();
     return { revision, stored: true };
+  } catch {
+    throw unavailable();
+  }
+}
+
+/** The Host checks the token against the server before it saves the tool, and removes it on a failed add. */
+export async function storeToolToken(store: SecretStore, revision: string, secret: string): Promise<ToolCredentialStored> {
+  const entry = checkedRevision(revision);
+  try {
+    const tokens = store.scope(TOOL_TOKEN_SCOPE);
+    await tokens.set(entry, secret);
+    if (!(await tokens.has(entry))) throw unavailable();
+    return { revision: entry, stored: true };
   } catch {
     throw unavailable();
   }

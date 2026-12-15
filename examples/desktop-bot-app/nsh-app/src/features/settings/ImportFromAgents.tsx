@@ -4,6 +4,7 @@ import { formatNumber, t } from "../../i18n.ts";
 import { bridgeErrorText } from "../../statusCopy.ts";
 import { importAgentTools, scanAgentTools } from "../../store.ts";
 import { Button, Icon, Spinner } from "../../ui/index.ts";
+import type { AddToolAddress } from "./AddToolDialog.tsx";
 import type { ReviewTool } from "./ToolConnectionDialog.tsx";
 import { Row, SettingsGroup } from "./SettingsLayout.tsx";
 
@@ -18,7 +19,7 @@ const SOURCE_NAME: Readonly<Record<FoundTool["source"], string>> = { claude: "Cl
 /** The plain line under a found tool: where it is from, and why it cannot come in when it cannot. */
 function foundLine(tool: FoundTool): string {
   const from = t("tools.import.from", { agent: SOURCE_NAME[tool.source] });
-  if (tool.connection) return from;
+  if (tool.connection || (tool.address && tool.status === "remote")) return from;
   if (tool.status === "importable" || tool.status === "added") return tool.description ? `${from} · ${tool.description}` : from;
   return `${from} · ${t(`tools.import.reason.${tool.status}`)}`;
 }
@@ -34,7 +35,7 @@ function agentsLabel(tools: readonly FoundTool[]): string {
  * It reads once when the page opens; View lists each one with the reason it can or cannot come in, Import all brings in
  * every one that can. A tool that needs a key or an online sign-in is listed, never imported half-way.
  */
-export function ImportFromAgents(props: { onImported?: () => void; onReview: ReviewTool; toolRevision: number }) {
+export function ImportFromAgents(props: { onImported?: () => void; onReview: ReviewTool; onAddAddress: AddToolAddress; toolRevision: number }) {
   const scan = resource(() => ({ revision: props.toolRevision }), () => scanAgentTools());
   const open = signal(false);
   const busy = signal<string | null>(null);
@@ -129,6 +130,20 @@ export function ImportFromAgents(props: { onImported?: () => void; onReview: Rev
                       disabled={busy() !== null}
                       accessibilityLabel={t("tools.connect.title", { name: tool().name })}
                       onPress={() => props.onReview(tool().name, connection())}
+                    >
+                      {t("tools.connect.button")}
+                    </Button>
+                  )}
+                </If>
+                <If when={tool().status === "remote" ? tool().address : undefined}>
+                  {(address) => (
+                    <Button
+                      testID={`settings-tools-found-${tool().key}-connect`}
+                      variant="outline"
+                      size="sm"
+                      disabled={busy() !== null}
+                      accessibilityLabel={t("tools.connect.title", { name: tool().name })}
+                      onPress={() => props.onAddAddress(tool().name, address())}
                     >
                       {t("tools.connect.button")}
                     </Button>

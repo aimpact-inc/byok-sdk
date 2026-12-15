@@ -4,13 +4,39 @@ export interface ToolsConnectParams {
   readonly revision: string;
 }
 
+/**
+ * - `key`: the reviewed local program, whose key custody stores.
+ * - `oauth`, `token`, `none`: a server added by address, which signs in through the browser, takes an access token
+ *   that custody stores, or needs nothing.
+ */
 export interface ToolConnection extends ToolsConnectParams {
-  readonly kind: 'oauth' | 'key';
-  /** The approved endpoint or local program shown for review. */
+  readonly kind: 'key' | 'oauth' | 'token' | 'none';
+  /** The reviewed local program, or the origin of a server added by address. */
   readonly target: string;
   readonly connected?: boolean;
 }
 
+/** Settings › Custom tools: a server's address and a name the person gives it. */
+export interface ToolsPrepareAddressParams {
+  readonly name: string;
+  readonly address: string;
+}
+
+/**
+ * - `address_invalid`: not https (or http on this computer), or has spaces, a user name, a password or a fragment.
+ * - `name_invalid`: not 1–40 letters A to Z, numbers, spaces, dots and hyphens.
+ * - `tool_already_added`: this address is already a tool here.
+ * - `oauth_unsupported`: the server's OAuth needs a pre-registered client.
+ * - `transport_unsupported`: not a Streamable HTTP MCP server (for example SSE only).
+ */
+export type ToolsPrepareAddressRefusal = 'busy' | 'address_invalid' | 'name_invalid' | 'tool_id_taken' | 'tool_already_added'
+  | 'oauth_unsupported' | 'transport_unsupported' | 'unreachable';
+
+export type ToolsPrepareAddressResult =
+  | { readonly ok: true; readonly connection: ToolConnection }
+  | { readonly ok: false; readonly code: ToolsPrepareAddressRefusal };
+
+/** `token_rejected` and `sign_in_failed` come from a server added by address. */
 export type ToolsConnectResult =
   | { readonly ok: true; readonly id: string }
   | { readonly ok: false; readonly code: string };
@@ -23,12 +49,14 @@ export type FoundToolSource = 'claude' | 'codex';
  * - `importable`: one button adds it to this app.
  * - `added`: this app already has it (same folder, or same id with the same program).
  * - `needs_key`: a local program needing a key. Only a reviewed connection can be added.
- * - `remote`: an HTTP server. Only a reviewed connection can be added.
+ * - `remote`: an HTTP server. One with a plain `address` can be added by that address in Settings › Custom tools.
  * - `needs_program`: a local server whose program (`npx`, `uvx`, …) is not on this computer's `PATH`.
  * - `unsupported`: anything else (no usable name, switched off, unreadable entry).
  */
 export interface FoundTool {
   readonly connection?: ToolConnection;
+  /** A `remote` server's address, when its entry has no headers or other settings to carry over. */
+  readonly address?: string;
   readonly key: string;
   readonly kind: 'skill' | 'mcp';
   readonly source: FoundToolSource;
@@ -109,6 +137,8 @@ export interface CatalogEntryView {
   /** The previously approved program changed or disappeared. Remove its toolset before installing a replacement. */
   readonly connectionChanged?: boolean;
   readonly connection?: ToolConnection;
+  /** A `remote` shortcut's address, which Settings › Custom tools adds like a typed one. */
+  readonly address?: string;
   readonly id: string;
   readonly kind: 'skill' | 'mcp';
   readonly category: CatalogCategory;

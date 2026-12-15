@@ -82,7 +82,7 @@ const LOCAL_SETUP_HINTS = {
   'browser.setControl': 'desktop', 'browser.importSources': 'desktop', 'browser.importSites': 'desktop', 'browser.import': 'desktop',
   'browser.dismissImport': 'desktop', 'browser.clearData': 'desktop',
   'shell.openVoiceSettings': 'desktop',
-  'tools.scan': 'settings.tools', 'tools.import': 'settings.tools', 'tools.connect': 'settings.tools', 'tools.cancelConnect': 'settings.tools', 'tools.catalog': 'settings.tools', 'tools.add': 'settings.tools',
+  'tools.scan': 'settings.tools', 'tools.import': 'settings.tools', 'tools.prepareAddress': 'settings.tools', 'tools.connect': 'settings.tools', 'tools.cancelConnect': 'settings.tools', 'tools.catalog': 'settings.tools', 'tools.add': 'settings.tools',
   'tools.install': 'settings.tools', 'tools.installCancel': 'settings.tools', 'tools.installed': 'settings.tools', 'tools.uninstall': 'settings.tools',
   'google.view': 'settings.connectors', 'google.connect': 'settings.connectors', 'google.cancel': 'settings.connectors',
   'google.disconnect': 'settings.connectors',

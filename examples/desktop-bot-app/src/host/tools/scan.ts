@@ -4,6 +4,7 @@ import path from 'node:path';
 import { SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/protocol';
 import { parse as parseToml } from 'smol-toml';
 import { isRecord } from '../settings/mcp-store.ts';
+import { toolAddress } from './address.ts';
 import type { CatalogEntryView, FoundTool, FoundToolSource } from './types.ts';
 
 /**
@@ -145,19 +146,18 @@ function serverEntries(source: FoundToolSource, servers: unknown, saved: SavedTo
     const id = logicalId(name);
     const base = { key: `${source}:mcp:${name}`, kind: 'mcp' as const, source, name, ...(id === undefined ? {} : { id }) };
     if (!isRecord(server) || server.enabled === false || server.disabled === true) return { ...base, status: 'unsupported' };
-    const reviewed = (kind: 'oauth' | 'key', target: unknown): FoundTool | undefined => {
-      const row = saved.connections?.find(entry => entry.connection?.kind === kind && entry.connection.target === target);
+    const reviewed = (target: string): FoundTool | undefined => {
+      const row = saved.connections?.find(entry => entry.connection?.kind === 'key' && entry.connection.target === target);
       if (!row?.connection) return undefined;
-      return { ...base, status: row.status === 'added' ? 'added' : kind === 'oauth' ? 'remote' : 'needs_key',
-        connection: { ...row.connection, key: base.key } };
+      return { ...base, status: row.status === 'added' ? 'added' : 'needs_key', connection: { ...row.connection, key: base.key } };
     };
     if (typeof server.url === 'string' || server.type === 'http' || server.type === 'sse') {
-      if ((server.type === undefined || server.type === 'http' || server.type === 'streamable-http')
-        && Object.keys(server).every(key => ['url', 'type', 'enabled', 'disabled'].includes(key))) {
-        const entry = reviewed('oauth', server.url);
-        if (entry) return entry;
-      }
-      return { ...base, status: 'remote' };
+      // Only a plain entry is offered by address: headers or other settings would be credentials or choices left behind.
+      const address = typeof server.url === 'string' && (server.type === undefined || server.type === 'http' || server.type === 'streamable-http')
+        && Object.keys(server).every(key => ['url', 'type', 'enabled', 'disabled'].includes(key)) ? toolAddress(server.url) : undefined;
+      if (!address) return { ...base, status: 'remote' };
+      const added = saved.connections?.some(entry => entry.status === 'added' && entry.address === address.href);
+      return { ...base, status: added ? 'added' : 'remote', address: address.href };
     }
     const command = server.command;
     const args = server.args ?? [];
@@ -172,7 +172,7 @@ function serverEntries(source: FoundToolSource, servers: unknown, saved: SavedTo
         const program = resolve(command);
         if (program) {
           try {
-            const entry = reviewed('key', realpathSync(program));
+            const entry = reviewed(realpathSync(program));
             if (entry) return entry;
           } catch { /* A removed program cannot be reviewed. */ }
         }
