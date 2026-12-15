@@ -96,7 +96,8 @@ interface ConnectionPorts {
 }
 
 type Binding = { revision: string; lifetime: AbortController };
-type Prepared = { key: string; id: string; revision: string; definition: RemoteDefinition; connected: boolean };
+/** `reauthorize`: a bound OAuth server whose grant is gone signs in again on its existing binding. */
+type Prepared = { key: string; id: string; revision: string; definition: RemoteDefinition; connected: boolean; reauthorize?: boolean };
 
 /**
  * Brave Search is a reviewed local program: no argv is accepted from the bridge. Any other connection is a server the
@@ -193,6 +194,22 @@ export class ToolConnections {
     }
   };
 
+  /**
+   * Each bound remote address: `added`, or `remote` when it signs in with OAuth and the grant expired or was revoked,
+   * so the catalog and a scan offer Connect again and `prepareAddress` signs in on the existing binding.
+   */
+  async addresses(): Promise<Map<string, 'added' | 'remote'>> {
+    const found = new Map<string, 'added' | 'remote'>();
+    for (const [id, binding] of this.bindings) {
+      if (id === BRAVE) continue;
+      const remote = await this.definition(id, binding.revision).catch(() => undefined);
+      if (!remote) continue;
+      const signedOut = remote.auth === 'oauth' && await this.ports.oauth.status(remote.url).catch(() => 'connected') !== 'connected';
+      found.set(remote.url, signedOut ? 'remote' : 'added');
+    }
+    return found;
+  }
+
   async catalog(): Promise<CatalogEntryView[]> {
     const { local } = this.ports;
     const binding = await local?.binding().catch(() => undefined);
@@ -205,7 +222,7 @@ export class ToolConnections {
       ? { key: 'catalog:' + BRAVE, kind: 'key', target: binding.command, revision, connected } : undefined;
     const base = { kind: 'mcp', publisher: 'app', verified: false, featured: false, addedOn: '2026-12-12', missing: [] } as const;
     return [
-      { ...base, id: LINEAR, category: 'code', status: this.bindings.has(LINEAR) ? 'added' : 'remote', address: LINEAR_URL },
+      { ...base, id: LINEAR, category: 'code', status: (await this.addresses()).get(LINEAR_URL) ?? 'remote', address: LINEAR_URL },
       {
         ...base, id: BRAVE, category: 'web',
         status: active && connected && connection ? 'added' : 'needs_key',
@@ -236,7 +253,14 @@ export class ToolConnections {
     // One toolset per address: a grant is held per address, so removing one toolset would sign the other out.
     for (const [other, binding] of this.bindings) {
       if (other === BRAVE) continue;
-      if ((await this.definition(other, binding.revision).catch(() => undefined))?.url === url.href) return { ok: false, code: 'tool_already_added' };
+      const bound = await this.definition(other, binding.revision).catch(() => undefined);
+      if (bound?.url !== url.href) continue;
+      if (bound.auth !== 'oauth' || await this.ports.oauth.status(url.href).catch(() => 'connected') === 'connected') {
+        return { ok: false, code: 'tool_already_added' };
+      }
+      const key = ADDRESS_KEY + other;
+      this.prepared = { key, id: other, revision: binding.revision, definition: bound, connected: false, reauthorize: true };
+      return { ok: true, connection: this.preparedConnection(key)! };
     }
     if (id === BRAVE || (await controller.toolsets()).toolsets.some(row => row.id === id)) return { ok: false, code: 'tool_id_taken' };
     const signal = AbortSignal.any([this.ports.shutdown, AbortSignal.timeout(30_000)]);
@@ -286,10 +310,10 @@ export class ToolConnections {
       const id = remote?.id ?? BRAVE;
       const registry = await controller.toolsets();
       const previous = this.bindings.get(id);
-      if (remote && previous) return { ok: false, code: 'tool_already_added' };
+      if (remote && previous && !remote.reauthorize) return { ok: false, code: 'tool_already_added' };
       if (!previous && registry.toolsets.some(row => row.id === id)) return { ok: false, code: 'tool_id_taken' };
       if (previous && previous.revision !== revision) return { ok: false, code: 'tool_changed' };
-      owned = remote !== undefined;
+      owned = remote !== undefined && !remote.reauthorize;
       let authorized = false;
       try {
         const url = remote?.definition.url;
@@ -317,6 +341,10 @@ export class ToolConnections {
         }
         signal.throwIfAborted();
         if (previous && this.bindings.get(id) !== previous) return { ok: false, code: 'tool_changed' };
+        if (remote?.reauthorize) {
+          committed = true; // Signed in again on the same binding: the registry does not change.
+          return { ok: true, id };
+        }
         this.pending.saving = true; // Registry commits cannot be cancelled half-way.
         if (remote) await this.ports.remote.saveDefinition(revision, remote.definition);
         this.bindings.set(id, previous ?? { revision, lifetime: new AbortController() });

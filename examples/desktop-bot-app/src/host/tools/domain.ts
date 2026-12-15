@@ -97,7 +97,7 @@ export function toolsDomain(
     ?? (async () => ({ home: homedir(), env: (await buildRuntimeEnvironment({ base: 'login-shell' })).env }));
   const connections = context.toolConnections;
   const scan = async () => scanAgentTools(await places(), {
-    ...await savedTools(context), connections: await connections?.catalog(),
+    ...await savedTools(context), connections: await connections?.catalog(), addresses: await connections?.addresses(),
   });
   const needs: NeedsCheck = overrides.needs ?? (async (programs, modules) => {
     const { env, home } = await places();

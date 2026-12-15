@@ -130,6 +130,26 @@ it('adds an OAuth server by address, keeps the address out of the registry, reso
   expect(await remoteSecrets(f.secrets).definition(connection.revision)).toBeUndefined();
 });
 
+it('marks a scanned address added, and signs in again on the same binding after the grant is revoked', async () => {
+  const f = await setup();
+  const plain = async () => (await f.scan()).find(row => row.name === 'plain')!;
+  expect(await f.add()).toEqual({ ok: true, id: 'example-tools' });
+  const before = await f.store.read();
+  expect(await plain()).toMatchObject({ status: 'added', address: SERVER });
+  f.state.grant = false;
+  expect(await plain()).toMatchObject({ status: 'remote', address: SERVER });
+  const prepared = await f.prepare(SERVER, 'Another Name');
+  expect(prepared).toMatchObject({ ok: true, connection: { key: 'address:example-tools', kind: 'oauth', connected: false } });
+  const { connection } = prepared as Extract<typeof prepared, { ok: true }>;
+  expect(before.toolsets['example-tools']).toEqual({ config: { mcpServers: { 'example-tools': { connectionId: connection.revision } } } });
+  expect(await f.connect(connection)).toEqual({ ok: true, id: 'example-tools' });
+  expect(f.state.grant).toBe(true);
+  expect(f.ports.oauth.authorize).toHaveBeenCalledTimes(2);
+  expect(await f.store.read()).toEqual(before);
+  expect(await remoteSecrets(f.secrets).definition(connection.revision)).toEqual({ url: SERVER, auth: 'oauth' });
+  expect(await plain()).toMatchObject({ status: 'added' });
+});
+
 it('asks for an access token, refuses a wrong one and sends the right one as Bearer only to that server', async () => {
   const f = await setup();
   f.state.server = 'token';
@@ -178,6 +198,8 @@ it('keeps a Linear connection made before addresses were stored, and gives the L
   const live = f.connections.resolve({ toolsetId: LINEAR, serverName: LINEAR, connectionId })!;
   expect(await live.connect(new AbortController().signal)).toBe(f.client);
   expect(f.ports.oauth.connect).toHaveBeenCalledWith(LINEAR_URL, expect.any(AbortSignal));
+  expect(await f.card(LINEAR)).toMatchObject({ status: 'remote', address: LINEAR_URL });
+  f.state.grant = true;
   expect(await f.card(LINEAR)).toMatchObject({ status: 'added', address: LINEAR_URL });
   expect(await f.prepare(LINEAR_URL, 'My Linear')).toEqual({ ok: false, code: 'tool_already_added' });
   await f.registry.removeToolset({ id: LINEAR, expectedRevision: (await f.registry.toolsets()).revision });

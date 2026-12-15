@@ -30,6 +30,8 @@ export interface ScanPlaces {
 /** Skill folders and MCP servers already saved in this app, to mark what a scan found as added. */
 export interface SavedTools {
   readonly connections?: readonly CatalogEntryView[];
+  /** Each address a remote tool is bound to: `added`, or `remote` while its sign-in is gone. */
+  readonly addresses?: ReadonlyMap<string, 'added' | 'remote'>;
   readonly skillPaths: ReadonlySet<string>;
   readonly toolsets: ReadonlyMap<string, { readonly command: string; readonly args: readonly string[] }>;
 }
@@ -156,8 +158,7 @@ function serverEntries(source: FoundToolSource, servers: unknown, saved: SavedTo
       const address = typeof server.url === 'string' && (server.type === undefined || server.type === 'http' || server.type === 'streamable-http')
         && Object.keys(server).every(key => ['url', 'type', 'enabled', 'disabled'].includes(key)) ? toolAddress(server.url) : undefined;
       if (!address) return { ...base, status: 'remote' };
-      const added = saved.connections?.some(entry => entry.status === 'added' && entry.address === address.href);
-      return { ...base, status: added ? 'added' : 'remote', address: address.href };
+      return { ...base, status: saved.addresses?.get(address.href) ?? 'remote', address: address.href };
     }
     const command = server.command;
     const args = server.args ?? [];
