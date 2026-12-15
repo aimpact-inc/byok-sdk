@@ -217,6 +217,7 @@ export function createDefaultMockHostState(): MockHostState {
     ],
     roles: [],
     models: [],
+    providerLabels: [],
     groups: [
       {
         status: "needs_you",

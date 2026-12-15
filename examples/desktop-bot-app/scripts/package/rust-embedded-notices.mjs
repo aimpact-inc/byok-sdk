@@ -7,6 +7,11 @@ import { inflateSync } from 'node:zlib';
 const COMPONENTS = new Map([
   ['cfg_aliases', [['tectonic_cfg_support', ['NOTICES.md']]]],
   ['nsh-base', [['KaTeX fonts', ['fonts/katex.LICENSE.txt']]]],
+  ['nsh-design', [
+    ['Lucide icons', ['src/generated/LICENSE-Lucide.txt']],
+    ['Inter font', ['src/generated/LICENSE-Inter.txt']],
+    ['JetBrains Mono font', ['src/generated/LICENSE-JetBrainsMono.txt']],
+  ]],
   ['onig_sys', [['Oniguruma', ['oniguruma/COPYING']]]],
   ['quickjs-jit-sys', [['QuickJS', ['quickjs/LICENSE']]]],
   ['regex-syntax', [['Unicode regex tables', ['src/unicode_tables/LICENSE-UNICODE']]]],
