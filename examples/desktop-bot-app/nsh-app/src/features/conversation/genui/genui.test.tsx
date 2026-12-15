@@ -46,17 +46,13 @@ const html = (
 ) =>
   reportPrintHtml(reportHeader(content), content, selection, { locale: "en", ...(chartSvg === undefined ? {} : { chartSvg }) });
 
-describe("the report summary card (ADR-056 D8)", () => {
-  test("it shows the title, kind and subjects, counts in symbols and words, and the report's Data as of, and no narrative", async () => {
+describe("the report chip (ADR-0090, ADR-056 D8)", () => {
+  test("it shows the title, then the kind, subjects, block count and the report's Data as of on one line, and no narrative", async () => {
     const app = await launch();
     await app.press("id:show-report");
     await app.waitFor("id:report-r1");
-    expect(app.shows(`id:report-r1 >> text:${TEXT.title}`)).toBe(true);
-    expect(app.shows("id:report-r1 >> text:Report · HBLH")).toBe(true);
-    expect(app.shows("id:report-r1-body >> text:▤ 3 blocks · ✓ 3 ready")).toBe(true);
-    expect(app.accessibility("id:report-r1-counts")?.label).toBe("3 blocks, 3 ready");
-    expect(app.accessibility("id:report-r1-as-of")?.name).toBe(`Data as of ${READY.item.envelope!.asOf}`);
-    expect(app.accessibility("id:report-r1-notice")?.name ?? "").toBe("");
+    expect(app.shows(`id:report-r1-title >> text:${TEXT.title}`)).toBe(true);
+    expect(app.shows(`id:report-r1-facts >> text:Report · HBLH · 3 blocks · Data as of ${READY.item.envelope!.asOf}`)).toBe(true);
     expect(app.shows(`text:${TEXT.reading}`)).toBe(false);
     expect(app.count("id:report-r1 >> role:image")).toBe(0);
     expect(app.shows("role:button[Open report Harbourline results review]")).toBe(true);
