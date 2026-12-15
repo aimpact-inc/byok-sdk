@@ -77,7 +77,7 @@ function ServerEditor(props: {
         <Input testID={`mcp-server-command-${props.server.key}`} value={props.server.command} readonly accessibilityLabel={t("mcp.executable")} />
         <View class="flex-row items-center gap-2">
           <Button testID={`mcp-pick-executable-${props.server.key}`} size="sm" variant="outline" loading={props.picking} disabled={props.disabled} onPress={props.onPick}>
-            {t("mcp.pickFile")}
+            {t("mcp.pickExecutable")}
           </Button>
           <If when={props.removable}>
             <Button size="sm" variant="ghost" disabled={props.disabled} onPress={props.onRemove}>
