@@ -921,6 +921,7 @@
   "shell.appMenu": "Menu",
   "shell.approvals.one": "%{count} approval pending",
   "shell.approvals.other": "%{count} approvals pending",
+  "shell.back": "Back",
   "shell.backToBots": "Back to Bots",
   "shell.botLabelWithApprovals": "%{label}, %{approvals}",
   "shell.bots": "Bots",

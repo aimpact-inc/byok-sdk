@@ -410,7 +410,7 @@ function SettingsNav() {
         >
           <ItemMedia><Icon name="chevron-left" class="text-link" /></ItemMedia>
           <ItemContent class="gap-0.5">
-            <ItemTitle>{t("shell.backToBots")}</ItemTitle>
+            <ItemTitle>{t("shell.back")}</ItemTitle>
           </ItemContent>
         </Item>
       </ColumnHeader>
