@@ -44,6 +44,15 @@
 | `NousResearch/hermes-official-plugins` | `a42a3b2`（`a42a3b2208a9`，catalog 钉 `a2cd37a`） | `feishu/` 官方插件（MIT） |
 | `NousResearch/hermes-labs-plugins` | `99a5050`（`99a50507c449`，catalog 钉 `49f0c0f`） | `wecom/` 与 `dingtalk/` Labs 插件，标为 "not supported / likely not maintained"（MIT） |
 
+### 企业微信官方开源包（2026-12-14 补查）
+
+| 包 / 仓库 | 核对版本 / Commit | 关注范围 |
+| --- | --- | --- |
+| `@wecom/cli`（`WecomTeam/wecom-cli`） | npm `1.3.6` / git `53445ac` | 腾讯企业微信官方 Rust CLI（MIT）：默认扫码授权 `auth init`、`fetch_auth` 校验、`WECOM_CLI_CONFIG_DIR` 隔离、系统 keyring + AES-256-GCM 凭据加密、消息/文档/微盘等业务能力 |
+| `@wecom/aibot-node-sdk`（`WecomTeam/aibot-node-sdk`） | npm `1.0.7` | 企业微信智能机器人官方 Node.js WebSocket 长连接 SDK（MIT） |
+| `@wecom/wecom-openclaw-plugin`（`WecomTeam/wecom-openclaw-plugin`） | npm `2026.12.14` | 官方 OpenClaw 企微插件（MIT）：依赖 `@wecom/aibot-node-sdk` 与 `@wecom/cli`，支持 `button_interaction` 模板卡片回调与防踢保护 |
+| `@wecom/wecom-openclaw-cli` | npm `1.1.1` | 官方安装脚手架（ISC）：`dist/utils/qrcode.js` 扫码绑定流程对照 |
+
 ## 2. 飞书发现
 
 - **鉴权与应用注册**
@@ -166,6 +175,9 @@
 4. **出站消息幂等键实测**：两家分别使用相同 `--idempotency-key` 发送两次相同消息，确认目标会话只收到一条。
 5. **钉钉自发消息手机端提醒**：实测 `dws chat +messages-send --as user --user <user_id>` 发给自己时，钉钉手机端是否弹出推送通知。
 6. **配置目录隔离与 Keychain 边界**：在两个独立的 `LARKSUITE_CLI_CONFIG_DIR` 下分别登录不同飞书账号，确认 macOS Keychain 条目不跨目录串号，并核对 `lark-cli whoami` 返回的 `onBehalfOf.openId`。
+7. **企业微信官方扫码、`source` 与按钮卡片实测**：实测 `wecom-cli auth init --noninteractive --no-browser` 及 `work.weixin.qq.com/ai/qc/generate`（核对 `source` 参数是否校验白名单），验证「个人组建团队」与「免费未认证企业」扫码创建智能机器人的差异，以及 `@wecom/aibot-node-sdk` 的 `button_interaction` 审批回调。
+8. **个人免费组织零审批路径与跨组织手机推送**：验证三家个人免费未认证组织下长连接机器人与推送是否零审批跑通，以及手机端处于其他组织时跨组织推送提醒是否正常弹出。
+9. **组织策略受阻错误码与双引导**：核对飞书 `code 21001`、钉钉 `needs_admin`、企微成员无长连接权限的错误特征，确认触发「个人组织 / 联系管理员」双引导。
 
 ## 7. 未核实项清单
 
@@ -181,7 +193,8 @@
 - 钉钉 AI 卡片 `outTrackId` 的服务端去重语义，以及工作通知 `asyncsend_v2` 的每日限额与去重规则。
 - 钉钉设备流应用注册接口的管理员审批条件与第三方使用限制，以及 `dws event consume user_im_message_receive_o2o` 手机端给自己发消息是否触发事件。
 - 飞书 macOS Keychain 条目在不同 `LARKSUITE_CLI_CONFIG_DIR` 之间是否共享。
-- 企业微信智能机器人的官方创建或授权路径。
+- 企业微信 `work.weixin.qq.com/ai/qc/generate` 的 `source` 参数是否校验白名单（能否自定义品牌名，或须直接调用 `@wecom/cli`）。
+- 企业微信「个人组建团队」与「免费未认证企业」在扫码建智能机器人上是否存在差异，以及三家手机端跨组织推送提醒行为。
 - 钉钉 `oToMessages/batchSend` 的幂等语义与 `staffId` 映射（`dws` 返回的 `user_id` 是否即 `staffId`）。
 
 ## 8. Hermes Agent 参照
@@ -239,3 +252,11 @@
 - 连续 5 次同类错误触发熔断（300s 冷却）叠加 SDK 日志限流，避免数百 MB 日志风暴（`42e3066` / `43f7a40`，`dingtalk/adapter.py:95-131,300-341`）。
 - 飞书 `uuid` 必须按单次逻辑发送固定（避免 `36329fc` 每次重试换新 `uuid` 导致重复，也避免 `afd6af7` 按正文哈希误吞相同合法回复）。
 - 飞书磁盘持久化 `message_id` 去重（24h）与 `cards/authz.py` 点击人二次校验、会话一致性校验及点击 token 去重。
+
+### 2026-12-14 补正：腾讯企业微信官方开源栈与个人免费组织路径
+
+上述 Hermes 章节中“企业微信扫码接口未公开”“企业微信无审批按钮”两条限制仅源于 `hermes-labs-plugins` 停更，经补查腾讯企业微信团队官方开源包（2026-12-14 发版）确认如下：
+
+- **官方扫码授权与凭据探测**：`@wecom/cli@1.3.6`（`WecomTeam/wecom-cli@53445ac`，MIT）的 `wecom-cli auth init --noninteractive --no-browser`（可选 `--output-qrcode <PATH>`）官方默认即扫码绑定智能机器人，调用 `work.weixin.qq.com/ai/qc/generate?source=wecom_cli_external` → `query_result` 获取 `{botid, secret}`，随后通过 `fetch_auth` 完成真实凭证校验再以系统 keyring + AES-256-GCM 写入 `WECOM_CLI_CONFIG_DIR`（`crates/wecom-cli/src/auth/qrcode.rs:13-16`、`src/cmd/auth.rs:33-52,115-227`）。另提供非 TTY 隐藏参数 `--bot-id`/`--secret`，便于 Host 统一存 `@byok-sdk/keys` 后按需复用 `wecom-cli` 业务能力（消息、在线文档、微盘等）。
+- **官方长连接 SDK 与按钮审批卡片**：`@wecom/aibot-node-sdk@1.0.7`（MIT）与 `@wecom/wecom-openclaw-plugin@2026.12.14`（MIT）基于 `wss://openws.work.weixin.qq.com` 原生支持 `button_interaction` 模板卡片及 `aibot_event_callback`（`template_card_event`，含 `event_key`/`task_id`），并内置收到 `event.disconnected_event` 后抑制自动重连的防踢逻辑（`dist/src/const.js:140-144`、`dist/src/monitor.js:748-750,851-862`）。
+- **免公网 IP 白名单与个人免费组织双引导**：三家均采用出站长连接，均无需公网 IP 白名单，真正门槛在于组织管理员权限（飞书租户审核/`code 21001`、钉钉 CLI/应用审批、企微「智能机器人 → 权限管理」长连接成员白名单）。三家均支持个人免营业执照免费创建组织并自动成为超级管理员，可用于纯个人手机推送与远程指挥；仅当用户需要写入公司文档库时才须联系所在组织管理员开通。因此授权受阻统一呈现「创建个人免费组织自用 / 联系当前组织管理员开通」双引导（Owner 2026-12-14 批准）。
