@@ -6888,6 +6888,15 @@ renderer draws the A2UI surfaces gen-ui projects for its catalogs.
   renderer's catalogs: an unknown item catalog answers `upgrade_required`,
   and an unknown single domain block draws as `UpgradeRequired` in place. The
   phone projection drops every surface and action table.
+- **Sharing (ADR-0090 D7).** A report's ↗ menu opens its read-only page (the
+  print page without the print dialog) in the default browser on the device;
+  nothing is uploaded. A fork may supply `ReportExtensions.share`
+  (`destination`, `targets` of `link` and `phone`, and `share`), which receives
+  only `{ title, rev, html }` and answers an `https:` address. The desktop-only
+  `thread.shareOffer` answers `{ destination, targets }` (none by default), and
+  `thread.share` takes `{ botId, itemKey, rev, target, title, html }` after the
+  owner confirmed a dialog naming the destination and the page's size; a
+  changed rev, a target not offered or a page over 4 MiB is `invalid_params`.
 
 ## Desktop web page artifacts (#3039, ADR-0070)
 

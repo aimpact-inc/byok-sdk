@@ -70,11 +70,26 @@ export interface ThreadMethods {
    * changed during the retry.
    */
   'thread.retryReportBlock': { params: { botId: string; itemKey: string; componentId: string }; result: { rev: number } };
+  /**
+   * Where this app can share a report (ADR-0090 D7): the fork's destination and the menu items it offers. The public
+   * desktop answers `{ destination: null, targets: [] }`. Desktop only.
+   */
+  'thread.shareOffer': { params: undefined; result: { destination: string | null; targets: readonly ('link' | 'phone')[] } };
+  /**
+   * Sends one report's read-only page (`html`, the page Print opens without the print dialog) to the fork's share
+   * extension once the owner confirmed it, and answers the `https:` address where it opens (ADR-0090 D7). `rev` is the
+   * rev the owner saw. `invalid_params`: no such target, an unknown report, a changed rev or a page over 4 MiB;
+   * `method_failed`: the extension failed. Desktop only.
+   */
+  'thread.share': {
+    params: { botId: string; itemKey: string; rev: number; target: 'link' | 'phone'; title: string; html: string };
+    result: { url: string };
+  };
 }
 
 export const THREAD_DOMAIN = {
   renderer: ['thread.send', 'thread.clear', 'thread.open', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.review', 'thread.markViewed', 'thread.forward',
-    'thread.cancel', 'thread.decideCard', 'thread.cancelCard', 'thread.act', 'thread.report', 'thread.retryReportBlock'],
+    'thread.cancel', 'thread.decideCard', 'thread.cancelCard', 'thread.act', 'thread.report', 'thread.retryReportBlock', 'thread.shareOffer', 'thread.share'],
   main: [],
   shellToHost: [],
 } as const satisfies BridgeDomain<ThreadMethods>;

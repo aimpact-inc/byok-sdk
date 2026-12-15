@@ -1,18 +1,21 @@
 import { describe, expect, open, test, type App } from "nsh/test";
 import { filterSelection, selectVisibleIds, type SelectComponent } from "nsh-gen-ui/select";
-import { escapeHtml, markdownHtml, PRINT_SCRIPT, PRINT_SCRIPT_HASH, reportCsv, reportHeader, reportPrintHtml } from "./export.ts";
+import { escapeHtml, markdownHtml, PRINT_SCRIPT, PRINT_SCRIPT_HASH, reportCsv, reportHeader, reportPrintHtml, VIEW_SCRIPT, VIEW_SCRIPT_HASH } from "./export.ts";
 import { dataBlocks } from "./data.ts";
 import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
 import { READY, REPORT_COMPONENTS, REVISED, TEXT, readOf, surfaceOf } from "./fixtures.ts";
 import { readerState } from "./renderer.tsx";
 import { readerReportDocument, reportPdfTarget } from "./reports.ts";
+import { utf8Length } from "../../../store/share.ts";
 import { contentOf, type SurfaceContent } from "./surface.ts";
 
 registerFinanceUiPlugin();
 
 type Call = { readonly method: string; readonly params: Readonly<Record<string, unknown>> };
 
-function shell(calls: Call[], report: (itemKey: string) => unknown = readOf) {
+type Offer = { destination: string | null; targets: readonly ("link" | "phone")[] };
+
+function shell(calls: Call[], report: (itemKey: string) => unknown = readOf, offer: Offer = { destination: null, targets: [] }) {
   return {
     "byok-nsh-adapter": {
       "ByokShell.call": (method: string, params: Readonly<Record<string, unknown>>) => {
@@ -22,19 +25,21 @@ function shell(calls: Call[], report: (itemKey: string) => unknown = readOf) {
         if (method === "shell.saveFile") return { path: `/Users/reader/Downloads/${String(params.name)}` };
         if (method === "shell.print") return { path: `/Users/reader/print/${String(params.name)}` };
         if (method === "thread.act") return { turnId: "t1" };
+        if (method === "thread.shareOffer") return offer;
+        if (method === "thread.share") return { url: "https://share.example/r/abc123" };
         return null;
       },
     },
   };
 }
 
-async function launch(options: { width?: number; calls?: Call[]; report?: (itemKey: string) => unknown; locale?: string; clock?: {} } = {}): Promise<App> {
+async function launch(options: { width?: number; calls?: Call[]; report?: (itemKey: string) => unknown; locale?: string; clock?: {}; offer?: Offer } = {}): Promise<App> {
   return open("./genui.fixture.tsx", {
     platform: "macos",
     width: options.width ?? 1200,
     height: 900,
     locale: options.locale ?? "en-US",
-    modules: shell(options.calls ?? [], options.report),
+    modules: shell(options.calls ?? [], options.report, options.offer),
     ...(options.clock === undefined ? {} : { clock: options.clock }),
   });
 }
@@ -107,6 +112,8 @@ describe("Print (ADR-056 D18)", () => {
     expect(page.match(/<script>/g)!.length).toBe(1);
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PRINT_SCRIPT));
     expect(PRINT_SCRIPT_HASH).toBe(`sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}`);
+    const view = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VIEW_SCRIPT));
+    expect(VIEW_SCRIPT_HASH).toBe(`sha256-${btoa(String.fromCharCode(...new Uint8Array(view)))}`);
   });
 
   test("a failed refresh hides the previous report data and export until retry succeeds", async () => {
@@ -142,6 +149,63 @@ describe("Print (ADR-056 D18)", () => {
     expect(printed.params.name).toBe(`${TEXT.title}.html`);
     expect(String(printed.params.html)).toContain("<strong>Report filters</strong> Period: Interim");
     expect(String(printed.params.html)).toContain(TEXT.interim);
+  });
+
+  test("the ↗ menu opens the read-only page in the browser, with no print dialog and no upload, and offers no share by default", async () => {
+    const calls: Call[] = [];
+    const app = await launch({ calls });
+    await app.press("id:show-report");
+    await app.press("id:report-r1-open");
+    await app.waitFor("id:inspector >> id:widget-inspector-details");
+    await app.press("id:a2ui-r1-T1-option-interim");
+    await app.press("id:report-share");
+    await app.waitFor("id:report-share-browser");
+    expect(app.count("id:report-share-link")).toBe(0);
+    expect(app.count("id:report-share-phone")).toBe(0);
+    await app.press("id:report-share-browser");
+    await app.waitFor("text:Opened in your browser. Nothing was uploaded.");
+    const opened = calls.find((call) => call.method === "shell.print")!;
+    expect(opened.params.name).toBe(`${TEXT.title}.html`);
+    const page = String(opened.params.html);
+    expect(page).toContain(`<script>${VIEW_SCRIPT}</script>`);
+    expect(page).toContain(`script-src '${VIEW_SCRIPT_HASH}'`);
+    expect(page).not.toContain(PRINT_SCRIPT);
+    expect(page).toContain(TEXT.interim);
+    expect(calls.some((call) => call.method === "thread.share")).toBe(false);
+  });
+
+  test("a fork's share says what goes where and how big before Upload, and sends only after it", async () => {
+    const calls: Call[] = [];
+    const app = await launch({ calls, offer: { destination: "share.example", targets: ["link", "phone"] } });
+    await app.press("id:show-report");
+    await app.press("id:report-r1-open");
+    await app.waitFor("id:inspector >> id:widget-inspector-details");
+    await app.press("id:report-share");
+    await app.waitFor("id:report-share-link");
+    await app.press("id:report-share-link");
+    await app.waitFor("id:report-share-dialog");
+    expect(app.shows("text:Share a read-only link?")).toBe(true);
+    expect(calls.some((call) => call.method === "thread.share")).toBe(false);
+    await app.press("id:report-share-cancel");
+    expect(calls.some((call) => call.method === "thread.share")).toBe(false);
+    await app.press("id:report-share");
+    await app.press("id:report-share-link");
+    await app.press("id:report-share-send");
+    await app.waitFor("id:report-share-url");
+    expect(app.shows("text:https://share.example/r/abc123")).toBe(true);
+    const sent = calls.find((call) => call.method === "thread.share")!;
+    expect(Object.keys(sent.params).sort()).toEqual(["botId", "html", "itemKey", "rev", "target", "title"]);
+    expect(sent.params).toMatchObject({ itemKey: "r1", target: "link", title: TEXT.title, rev: READY.read.rev });
+    expect(String(sent.params.html)).toContain(`<script>${VIEW_SCRIPT}</script>`);
+    await app.press("id:report-share-done");
+    await app.press("id:report-share");
+    await app.press("id:report-share-phone");
+    await app.waitFor("id:report-share-dialog");
+    const kilobytes = Math.max(1, Math.round(utf8Length(String(sent.params.html)) / 1024));
+    expect(app.shows(`text:This report, about ${kilobytes} KB, goes to share.example. The conversation, keys and other reports are not uploaded.`)).toBe(true);
+    await app.press("id:report-share-send");
+    await app.waitFor("id:report-share-qr");
+    expect(app.shows("text:Scan with your phone’s camera to open this report.")).toBe(true);
   });
 
   test("auto-save PDF uses default filters via Rust visibleWhen even while ReaderStateStore holds an active reader filter", () => {

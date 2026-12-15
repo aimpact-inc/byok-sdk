@@ -24,7 +24,9 @@ import { reportRefusal } from '../genui/errors.ts';
 import { refuseCall, reportNotFound, widgetTaskInactive, type HostStore } from '../store/store.ts';
 import type { AdmittedReport, ReportRecord, ReportWriteResult, WidgetCaller } from '../store/types.ts';
 import { READ_REPORT_INPUT } from '../widgets/protocol.ts';
-import type { ReportExtensions, ReportScope, ResolvedReportSource, SourceRefRule } from './extensions.ts';
+import {
+  REPORT_SHARE_TARGETS, type ReportExtensions, type ReportScope, type ReportShareTarget, type ResolvedReportSource, type SourceRefRule,
+} from './extensions.ts';
 import { keptUpgradeMounts, upgradeMountsOf, withUpgradeMounts, type StoredUpgradeMount } from './upgrade.ts';
 
 /** L1's `field` (`elements[5].props.markdown`) as a JSON Pointer into the arguments (`/elements/5/props/markdown`). */
@@ -516,6 +518,14 @@ const record = (params: unknown, method: string): Record<string, unknown> => {
   return params as Record<string, unknown>;
 };
 
+const isHttps = (url: string): boolean => {
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 const unknownReport = () => new BridgeError('invalid_params', 'Unknown report for this Bot');
 
 /** The bridge answer to each refused retry (ADR-056 D7). `block_ready` is no refusal; the caller answers the current rev. */
@@ -535,6 +545,15 @@ function retryRefusal(code: string): Error {
   // A re-admission code: the Host's own rerun made a revision that gen-ui refuses.
   if (refusal === undefined || refusal === null) return new Error(`A block retry was refused: ${code}`);
   return new BridgeError(refusal[0], refusal[1]);
+}
+
+/** The largest read-only page a share sends (ADR-0090 D7): a report's page is tens of kilobytes. */
+export const SHARE_HTML_MAX_BYTES = 4 * 1024 * 1024;
+
+/** What `thread.shareOffer` answers: where a share goes and which menu items it offers; none in the public desktop. */
+export interface ReportShareOffer {
+  readonly destination: string | null;
+  readonly targets: readonly ReportShareTarget[];
 }
 
 /**
@@ -581,6 +600,42 @@ export class ReportService {
       },
       items: [],
     };
+  }
+
+  /** `thread.shareOffer`: the fork's share destination and targets (ADR-0090 D7), or none. */
+  shareOffer(): ReportShareOffer {
+    const share = this.#extensions.share;
+    if (share === undefined || share.targets.length === 0) return { destination: null, targets: [] };
+    return { destination: share.destination, targets: REPORT_SHARE_TARGETS.filter(target => share.targets.includes(target)) };
+  }
+
+  /**
+   * `thread.share` (ADR-0090 D7): sends the report's read-only page to the fork's extension once the owner confirmed
+   * it. `invalid_params`: no extension or no such target, an unknown report, a rev that is no longer the report's, or a
+   * page over {@link SHARE_HTML_MAX_BYTES}. The extension's failure, or an address that is not `https:`, is
+   * `method_failed`.
+   */
+  async share(params: unknown): Promise<{ url: string }> {
+    const value = record(params, 'thread.share');
+    const [botId, itemKey, title, html] = [text(value.botId, 'botId'), text(value.itemKey, 'itemKey'), text(value.title, 'title'), text(value.html, 'html')];
+    const target = value.target;
+    const share = this.#extensions.share;
+    if (share === undefined || !share.targets.includes(target as ReportShareTarget)) {
+      throw new BridgeError('invalid_params', 'This app does not share reports there');
+    }
+    if (!Number.isSafeInteger(value.rev)) throw new BridgeError('invalid_params', 'rev must be an integer');
+    const stored = this.#store.report(botId, itemKey);
+    if (!stored) throw unknownReport();
+    if (stored.record.rev !== value.rev) throw new BridgeError('invalid_params', 'The report changed; open it again to share it');
+    if (Buffer.byteLength(html, 'utf8') > SHARE_HTML_MAX_BYTES) throw new BridgeError('invalid_params', 'The report page is too large to share');
+    let url: unknown;
+    try {
+      ({ url } = await share.share({ target: target as ReportShareTarget, snapshot: { title, rev: stored.record.rev, html } }));
+    } catch (error) {
+      throw new BridgeError('method_failed', `The report was not shared: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (typeof url !== 'string' || !isHttps(url)) throw new BridgeError('method_failed', 'The share did not answer an https address');
+    return { url };
   }
 
   retryBlock(params: unknown): Promise<{ rev: number }> {

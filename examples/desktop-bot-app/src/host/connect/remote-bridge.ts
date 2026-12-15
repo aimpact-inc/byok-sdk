@@ -97,6 +97,7 @@ const LOCAL_SETUP_HINTS = {
   'watch.logout': 'settings.connectors', 'watch.connect': 'settings.connectors', 'watch.putSecret': 'settings.connectors',
   'watch.deleteSecret': 'settings.connectors', 'watch.rotateInboxKey': 'settings.connectors', 'watch.upgradeTemplate': 'settings.connectors',
   'watch.restoreWatches': 'settings.connectors', 'watch.disconnect': 'settings.connectors',
+  'thread.shareOffer': 'desktop', 'thread.share': 'desktop',
 } as const satisfies Record<DeniedMethod, string>;
 
 type PhoneDeniedMethod = Exclude<RemoteBridgeMethod, PhoneRemoteMethod>;

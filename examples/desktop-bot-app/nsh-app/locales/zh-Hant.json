@@ -773,6 +773,7 @@
   "report.printOpened": "已在瀏覽器中開啟，可列印或存為 PDF。",
   "report.printFailed": "無法開啟列印視圖：%{reason}",
   "report.printedFrom": "列印自 %{app}。AI 解讀由模型撰寫，資料區塊來自資料工具。",
+  "report.viewedFrom": "來自 %{app}。AI 解讀由模型撰寫，資料區塊來自資料工具。",
   "report.tone.caution": "注意",
   "report.tone.info": "提示",
   "report.unavailable.body": "此研報無法顯示。",

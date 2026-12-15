@@ -773,6 +773,7 @@
   "report.printOpened": "Opened in your browser to print or save as PDF.",
   "report.printFailed": "Could not open the print view: %{reason}",
   "report.printedFrom": "Printed from %{app}. AI interpretation is model-written; the data blocks come from the data tools.",
+  "report.viewedFrom": "From %{app}. AI interpretation is model-written; the data blocks come from the data tools.",
   "report.tone.caution": "Caution",
   "report.tone.info": "Note",
   "report.unavailable.body": "This report can’t be shown.",

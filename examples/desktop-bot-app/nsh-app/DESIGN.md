@@ -1619,6 +1619,14 @@ decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws w
   pinned, then labelled **Unpin from board**). A pinned report is a tab first in the right panel's strip, before
   settings and documents, titled "Board · {title}" with the `square-kanban` glyph and no ✕; at most three per Bot, and
   a fourth says "The board holds 3 reports. Unpin one first." under the button. Pins stay on this device, per Bot.
+- **↗ menu** (ADR-0090 D7). Last in the report panel's header on the Report tab: an `arrow-up-right` ghost icon button,
+  labelled "Open or share", opening a menu. **Open in browser** (`globe`) writes the report's read-only page (the print
+  page at the reader's filters, without the print dialog) and opens it in the default browser; the line under the
+  header says "Opened in your browser. Nothing was uploaded." **Share read-only link** (`link`) and **Continue on
+  phone** (`scan`) appear only when the fork's Host offers a share destination. Either opens an alert dialog that says
+  what goes where before anything is sent: "This report, about {N} KB, goes to {destination}. The conversation, keys
+  and other reports are not uploaded.", with Cancel and **Upload**. Once shared, the dialog shows the link (selectable)
+  with Copy link, and for the phone a QR code above it; a failure stays in the dialog as an alert.
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
@@ -1627,5 +1635,6 @@ decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws w
 | The answer opens beside the conversation | As §12: instant mount in its document tab; no slide | Identical |
 | An action card is accepted | Instant: the card unmounts and its one line mounts in the same row | Identical |
 | A report is pinned or unpinned | Instant: its board tab mounts first in the strip, or leaves for its document tab | Identical |
+| A share is confirmed | Upload shows its spinner; then the dialog's body swaps in place for the link (and QR code) | Identical |
 | Chip hover, press and focus | `hover:bg-accent`, `motion.color`, `active:opacity-80`, `focusRing` | `motion-reduce:transition-none` |
 | Drag / swipe / throw | None | N/A |

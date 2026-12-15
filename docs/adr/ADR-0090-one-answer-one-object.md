@@ -64,9 +64,21 @@ Turn 结束且没写研报时，剩下的数据块若只有一两块（`FIGURES_
 
 **置顶**是用户在研报面板头部按"加入看板"（#3275 待定问题 3：由用户决定，例行任务不自动置顶）。置顶的研报成为右侧面板标签条最前面的标签，没有 ✕，标题"看板 · 研报标题"；从面板里"移出看板"取消。每个 Bot 最多 3 份（`BOARD_MAX`），满了就在按钮处说明。置顶按 Bot 保存在本机（NSH `Storage`），不进 Host：它是用户怎么看，不是 Bot 的数据；所以不改 HostStore 的 schema（0.54.0 刚发布 schema 19，改 schema 要用户 Start fresh）。代价是换一台电脑不带置顶，手机端也看不到；需要时再进 Host 存储，届时与下一次 schema 变更合并。
 
+### D7. 研报 ↗ 菜单：本机看，分享交给扩展点
+
+研报面板头部（报告页）在"存到…"之后有一个 ↗ 菜单：
+
+- **在浏览器里看**：渲染层生成这份研报的只读网页（与打印用同一份网页，在读者当前的筛选下，但加载时不弹打印框；`VIEW_SCRIPT` 与它的 CSP 哈希），经 `shell.print` 写进本机目录并用默认浏览器打开。不联网，不上传。
+- **分享只读链接**、**在手机上继续**：只在 fork 提供 `ReportExtensions.share` 时出现。公版不提供，所以公版菜单只有第一项。
+
+扩展点只拿到**研报的快照**：标题、rev、那份只读网页（`ReportShareSnapshot`）；没有 Bot、线程、对话、密钥或别的研报。fork（如 AiphaBee）把网页存到自己的 Worker，回一个 `https:` 地址。交网页而不是数据，是因为网页自带渲染，fork 的 Worker 只要存和发，不用再实现一遍 gen-ui。
+
+上传前一定先问：选了分享项后，对话框写明"这份研报，约 N KB，会上传到 {destination}。对话、密钥和其他研报不会上传。"，按"上传"才发。大小是那份网页的 UTF-8 字节数；destination 由扩展点给出。分享成功后，链接给复制按钮；手机给二维码（`QrCode`）加链接。
+
+Host 侧是 `thread.shareOffer`（扩展点的 destination 与 targets；公版答 `{ destination: null, targets: [] }`）和 `thread.share`（`botId`、`itemKey`、读者看到的 `rev`、target、标题、网页）。研报已不在、rev 变了、target 没提供或网页超过 4 MiB 时答 `invalid_params`，什么都不发；扩展点失败或回的不是 `https:` 地址答 `method_failed`。两个方法只在桌面端，不开给远程和手机。
+
 ## 3. 不在本 ADR
 
-- 研报 ↗ 菜单与上传扩展点：后续 PR。
 - 版本历史（看板的"它怎么变过来的"）：需要按 rev 记录时间与 Turn，即新表与 schema 变更；随下一次 schema 变更做。
 - 数字芯片嵌进句子、迷你线：见 D5。
 - 判定逻辑移入 `gen-ui-host`：等 gen-ui 发版。移入时，本 ADR 的规则是其行为规格，公版删除 `presentation.ts`，不留两份；`headline` 随 fin-ui 的数字芯片组件移入 fin-ui。
@@ -77,3 +89,4 @@ Turn 结束且没写研报时，剩下的数据块若只有一两块（`FIGURES_
 - 研报引用的卡片不再在对话里重复。
 - 例行任务刷新研报时，对话只多一行"已更新"，不再堆新卡。
 - 下游 fork（如 AiphaBee）不需要改动即可获得新呈现；自定义的 report source registry 若不用 `{ widgetId }` 绑定，其引用的卡片不会被收编，仍以行内或本轮数据出现。
+- 研报的分享只有一个口子：fork 实现 `ReportExtensions.share`（AiphaBee 接自己的 Worker 和 aiphabee.com），公版不上传任何东西。

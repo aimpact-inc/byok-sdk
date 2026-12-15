@@ -773,6 +773,7 @@
   "report.printOpened": "已在浏览器中打开，可打印或存为 PDF。",
   "report.printFailed": "无法打开打印视图：%{reason}",
   "report.printedFrom": "打印自 %{app}。AI 解读由模型撰写，数据块来自数据工具。",
+  "report.viewedFrom": "来自 %{app}。AI 解读由模型撰写，数据块来自数据工具。",
   "report.tone.caution": "注意",
   "report.tone.info": "提示",
   "report.unavailable.body": "此研报无法显示。",

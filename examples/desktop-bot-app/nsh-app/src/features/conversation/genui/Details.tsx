@@ -14,6 +14,7 @@ import {
   retryReportBlock,
   saveFile,
   setWidgetDetailTab,
+  shareReport,
   widgetDetail,
   widgetDetailInInspector,
   type DetailItem,
@@ -33,6 +34,7 @@ import {
 } from "./renderer.tsx";
 import { readerReportDocument, readReport, reportCard } from "./reports.ts";
 import { SaveMenu, type SaveService } from "./SaveMenu.tsx";
+import { ShareMenu } from "./ShareMenu.tsx";
 import {
   contentOf,
   panelTabs,
@@ -131,6 +133,9 @@ const exportText = (result: ExportResult) =>
 const printText = (result: ExportResult) =>
   "path" in result ? t("report.printOpened") : t("report.printFailed", { reason: result.error });
 
+const browserText = (result: ExportResult) =>
+  "path" in result ? t("share.browserOpened") : t("share.browserFailed", { reason: result.error });
+
 /** Runs one export at a time and keeps its result: `run` gives the written file, or null when the reader cancelled. */
 function exporter(run: () => Promise<{ path: string } | null>) {
   const result = signal<ExportResult | null>(null);
@@ -151,12 +156,19 @@ function exporter(run: () => Promise<{ path: string } | null>) {
 /**
  * The header's actions for the shown tab, as icons: Print (the Report tab, ADR-056 D18: the print document in the
  * default browser at the filters the reader set now) or Export CSV (the Data tab: every block), then 存到… (Google Drive,
- * OneDrive, Notion, 飞书, 钉钉; #3062). What an action did, or why it failed, shows under the header row's end.
+ * OneDrive, Notion, 飞书, 钉钉; #3062), then on the Report tab the ↗ menu (ADR-0090 D7: 在浏览器里看, and a fork's share). What an action did, or why it failed, shows under the header row's end.
  */
 function ReportActions(props: { botId: string; itemKey: string; read: ReportSurfaceRead; content: SurfaceContent; tab: PanelTab }) {
   const document = () => readerReportDocument(props.botId, props.itemKey, props.content);
   const csv = () => reportCsv(document().title, dataBlocks(props.content, appLocale()));
   const printing = exporter(() => printReport(reportFileName(document().title, "html"), document().html));
+  const page = () => readerReportDocument(props.botId, props.itemKey, props.content, "view");
+  const opening = exporter(() => {
+    const shown = page();
+    return printReport(reportFileName(shown.title, "html"), shown.html);
+  });
+  /** Which of Print and 在浏览器里看 ran last, so the line under the header says what that one did. */
+  const lastOpen = signal<"print" | "browser">("print");
   const exporting = exporter(() => saveFile(reportFileName(document().title, "csv"), csv()));
   const saveFailed = signal<{ service: SaveService; reason: string } | null>(null);
   const status = (): { testID: string; text: string } | null => {
@@ -164,7 +176,9 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
     if (failed !== null) {
       return { testID: "report-save-error", text: t("save.failed", { service: t(`connectors.${failed.service}Title`), reason: failed.reason }) };
     }
-    const printed = props.tab === "report" ? printing.result() : null;
+    const opened = props.tab === "report" && lastOpen() === "browser" ? opening.result() : null;
+    if (opened !== null) return { testID: "report-share-status", text: browserText(opened) };
+    const printed = props.tab === "report" && lastOpen() === "print" ? printing.result() : null;
     if (printed !== null) return { testID: "report-print-status", text: printText(printed) };
     const exported = props.tab === "data" ? exporting.result() : null;
     return exported === null ? null : { testID: "report-export-status", text: exportText(exported) };
@@ -183,7 +197,7 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
           }
         >
           <Tooltip content={t("report.print")}>
-            <Button testID="report-print" variant="ghost" size="icon-sm" accessibilityLabel={t("report.print")} loading={printing.running()} onPress={() => void printing.start()}>
+            <Button testID="report-print" variant="ghost" size="icon-sm" accessibilityLabel={t("report.print")} loading={printing.running()} onPress={() => { lastOpen.set("print"); void printing.start(); }}>
               <Icon name="printer" />
             </Button>
           </Tooltip>
@@ -201,6 +215,19 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
           }
           onFailed={(failure) => saveFailed.set(failure)}
         />
+        <If when={props.tab === "report"}>
+          <ShareMenu
+            testID="report-share"
+            rev={props.read.rev}
+            page={page}
+            opening={opening.running()}
+            onOpenInBrowser={() => {
+              lastOpen.set("browser");
+              void opening.start();
+            }}
+            share={(request) => shareReport({ botId: props.botId, itemKey: props.itemKey, ...request })}
+          />
+        </If>
       </View>
       <If when={status()}>
         {(shown) => <Text testID={shown().testID} class="max-w-60 text-right text-xs text-muted-foreground">{shown().text}</Text>}
