@@ -55,6 +55,8 @@ export type DreamSkip = 'superseded' | 'dreaming_off' | 'bot_archived' | 'bot_su
 export interface DreamRecord {
   occurrenceKey: string; at: number; outcome: 'skipped' | 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
   reason?: DreamSkip | 'intent_compacted' | 'user_input'; template?: string; fallback?: boolean;
+  /** Completed Turns after the ones this dream was given, left for the next dream because the pack had no room for them whole. */
+  deferredTurns?: number;
 }
 /**
  * `since` starts the next window. `throughTurn` is the last Turn of the settled run of Turns that the last successful dream covered.
@@ -62,7 +64,7 @@ export interface DreamRecord {
  */
 export interface DreamBot { since: number; throughTurn?: string; last?: DreamRecord; userInputCancels?: number }
 /** An occurrence that K8 has not closed. `template` is set when it joined the FIFO. */
-export interface OpenDream { botId: string; windowEnd: number; template?: string; fallback?: boolean; throughTurn?: string }
+export interface OpenDream { botId: string; windowEnd: number; template?: string; fallback?: boolean; throughTurn?: string; deferredTurns?: number }
 /** The dream table. It owns each dream intent, as `hostIntents` owns a Host intent, and the Host intent API never reads it. */
 export interface DreamState { bots: Record<string, DreamBot>; open: Record<string, OpenDream> }
 
@@ -164,17 +166,29 @@ function dreamExecution(base: ExecutionTemplate, bot: ExecutionTemplate, instruc
   return { deviceId: bot.deviceId, payload: { ...payload, instruction, session: { mode: 'fresh' }, agentRef: bot.payload.agentRef, agentMemory: 'none',
     limits: { maxDurationMs }, terminalProjection: { mode: 'none' }, ...(nativeSessions && targetsPi(payload.target) ? { nativeSessions: { ...window, ifAdvertised: true } } : {}) } };
 }
-/** The pack fills what `instructionMaxBytes` leaves after the fixed text of the instruction. */
-function dreamInstruction(rows: readonly (Turn | ContextTurn)[], window: { fromMs: number; toMs: number }, maxDurationMs: number, instructionMaxBytes: number): string {
+/**
+ * The pack fills what `instructionMaxBytes` leaves after the fixed text of the instruction. A dream checks memory against
+ * what it reads, so it takes whole Turns, oldest first, as many as fit, and `taken` says how many. The Turns it leaves are
+ * the next dream's, instead of excerpts that no later dream would read again. Only an oldest Turn that is over the room
+ * by itself is cut, so every dream moves the mark.
+ */
+function dreamInstruction(rows: readonly (Turn | ContextTurn)[], window: { fromMs: number; toMs: number }, maxDurationMs: number, instructionMaxBytes: number): { instruction: string; taken: number } {
   const budget = { maxDurationMs }, frame = { omittedTurns: 0, earlier: [], recent: [] };
   const fixed = Buffer.byteLength(buildDreamInstruction({ history: frame, window, budget }), 'utf8') - Buffer.byteLength(JSON.stringify(frame), 'utf8');
   const totalBytes = Math.max(instructionMaxBytes - fixed, handoffFrameBytes(rows.length));
-  const history = buildHandoffPack(rows.map(row => handoffTurn(row)), { recentBytes: Math.floor(totalBytes / 4 * 3), earlyBytes: totalBytes, totalBytes });
-  return buildDreamInstruction({ history, window, budget });
+  const turns = rows.map(row => handoffTurn(row));
+  let taken = 0;
+  for (let used = 0; taken < turns.length; taken += 1) {
+    used += Buffer.byteLength(JSON.stringify(turns[taken]), 'utf8') + (taken === 0 ? 0 : 1);
+    if (used > totalBytes - handoffFrameBytes(turns.length)) break;
+  }
+  taken = Math.max(taken, Math.min(turns.length, 1));
+  const history = buildHandoffPack(turns.slice(0, taken), { recentBytes: totalBytes, earlyBytes: 0, totalBytes });
+  return { instruction: buildDreamInstruction({ history, window, budget }), taken };
 }
 /** Refuses an `instructionMaxBytes` that leaves a dream no room for history. */
 export function checkDreamInstruction(instructionMaxBytes: number): void {
-  const room = instructionMaxBytes - Buffer.byteLength(dreamInstruction([], { fromMs: 0, toMs: 0 }, 1, 0), 'utf8');
+  const room = instructionMaxBytes - Buffer.byteLength(dreamInstruction([], { fromMs: 0, toMs: 0 }, 1, 0).instruction, 'utf8');
   if (room < MIN_PACK_BYTES) throw new Error(`instructionMaxBytes leaves a dream ${room} bytes of history, under ${MIN_PACK_BYTES}`);
 }
 
@@ -194,11 +208,13 @@ export function syncDreams(s: LedgerState, sync: DreamSync): boolean {
   const close = (key: string, run: OpenDream, outcome: DreamRecord['outcome'], reason?: DreamRecord['reason']) => {
     const bot = dreams.bots[run.botId] ??= { since: run.windowEnd };
     bot.last = { occurrenceKey: key, at: run.windowEnd, outcome, ...(reason === undefined ? {} : { reason }),
-      ...(run.template === undefined ? {} : { template: run.template, fallback: run.fallback! }) };
+      ...(run.template === undefined ? {} : { template: run.template, fallback: run.fallback! }),
+      ...(run.deferredTurns === undefined ? {} : { deferredTurns: run.deferredTurns }) };
     if (reason === 'user_input') bot.userInputCancels = (bot.userInputCancels ?? 0) + 1;
     else delete bot.userInputCancels;
     if (outcome === 'succeeded') {
-      bot.since = run.windowEnd;
+      // Deferred Turns ended inside this window, so the next window starts where this one did.
+      if (run.deferredTurns === undefined) bot.since = run.windowEnd;
       if (run.throughTurn !== undefined) bot.throughTurn = run.throughTurn;
     }
     delete dreams.open[key];
@@ -241,8 +257,9 @@ export function syncDreams(s: LedgerState, sync: DreamSync): boolean {
       throughTurn = readSettled.at(-1)!.id;
     }
     const window = { fromMs: Math.min(record.since, run.windowEnd), toMs: run.windowEnd };
-    const instruction = dreamInstruction(rows, window, sync.policy.maxDurationMs, sync.instructionMaxBytes);
-    Object.assign(run, { template: model.template, fallback: model.fallback, throughTurn });
+    const { instruction, taken } = dreamInstruction(rows, window, sync.policy.maxDurationMs, sync.instructionMaxBytes);
+    if (taken < rows.length) throughTurn = rows[taken - 1]!.id;
+    Object.assign(run, { template: model.template, fallback: model.fallback, throughTurn, ...(taken < rows.length ? { deferredTurns: rows.length - taken } : {}) });
     promoteOccurrence(s, sync.tenant, key, dreamExecution(model.base ?? bot.execution, bot.execution, instruction, sync.policy.maxDurationMs, window, sync.policy.nativeSessions));
     changed = true;
   }

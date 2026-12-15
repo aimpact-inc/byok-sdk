@@ -11,9 +11,13 @@ const window = { fromMs: 0, toMs: 1 };
 describe('buildDreamInstruction (#1475)', () => {
   it.each(vectors)('$name', ({ input, instruction }) => {
     const actual = buildDreamInstruction(input);
-    expect(actual).toContain('Rewrite wrong or outdated facts in place as the current statement.');
-    expect(actual).toContain('Only when a later task might repeat the old mistake, keep one line: "changed on <day>, was <old>".');
+    expect(actual).toContain('Memory holds what those tasks will need and cannot see for themselves');
+    expect(actual).toContain('Rewrite a wrong or outdated fact as the current statement. Keep the old value as one line "until <day>: <old>" under a `Changed` heading');
+    expect(actual).toContain('End each fact you add or rewrite with the day the history shows it');
+    expect(actual).toContain('Older evidence never overrides a fact dated later.');
+    expect(actual).toContain('check that every relative link and every notes/index.md entry opens a page that exists');
     expect(actual).toContain('Delete duplicate, one-off and no-longer-useful content.');
+    expect(actual).not.toContain('changed on <day>, was <old>');
     expect(actual).toContain('Keep one topic per page in notes/. Link related pages to each other with relative links.');
     expect(actual).toContain('notes/index.md lists every page with a one-line summary.');
     expect(actual).not.toContain('Mark a stale fact with the date it changed');

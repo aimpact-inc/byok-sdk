@@ -749,7 +749,10 @@ new BotCollaboration(server, ledger, { ...options,
   the settled rows that history returned. A failed read skips that day; no completed
   row read after the mark skips it with `no_new_turns`, leaving the mark unchanged,
   just as in K8-state mode. A Bot whose history authority never returns completed
-  rows never dreams. The pack fills what `instructionMaxBytes` leaves after the fixed text.
+  rows never dreams. The pack fills what `instructionMaxBytes` leaves after the fixed text
+  with whole Turns, oldest first, as many as fit. The mark advances only through those
+  Turns, and the rest wait for the next dream, which keeps the same window start. Only an
+  oldest Turn that is over the room by itself is cut, so every dream moves the mark.
   The first dream window starts when dreaming was set up for the Bot; older Turns
   of an upgraded ledger still go into its pack.
 - **Native sessions.** `dreaming.nativeSessions` defaults to `true` and requests
@@ -763,7 +766,10 @@ new BotCollaboration(server, ledger, { ...options,
   interrupted, so user input waits for it, at most `maxDurationMs` (default 15
   minutes). A queued dream waits at most an hour, and a newer slot supersedes it.
 - **Record.** `snapshot().dreams.bots[botId]` holds `since`, `throughTurn` and `last`:
-  the occurrence's outcome, its reason, the template and whether it was a fallback.
+  the occurrence's outcome, its reason, the template and whether it was a fallback,
+  and `deferredTurns`, the completed Turns that did not fit and wait for the next dream.
+  A Bot whose `deferredTurns` stays above 0 makes more history each day than one dream
+  reads: raise `instructionMaxBytes` or use a model with a larger context.
   A dream that does not succeed leaves `since` and `throughTurn`, so the next one
   covers the same Turns. A skip concludes its occurrence `cancelled`, with one of
   `no_new_turns`, `model_unavailable`, `history_unavailable`, `bot_not_ready`,

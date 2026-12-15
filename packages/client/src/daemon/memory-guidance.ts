@@ -12,7 +12,7 @@ const AGENT_MEMORY_EMPTY_LINE = 'If it is empty, start it from durable, non-secr
 
 const AGENT_MEMORY_NOTES_LINE = 'Read files under `notes/` only as needed, following its pointers.';
 
-const AGENT_MEMORY_UPDATE_LINE = 'When task permissions allow and a durable value is learned, update the relevant `notes/` entry, and `notes/index.md` or `MEMORY.md` when their pointers change.';
+const AGENT_MEMORY_UPDATE_LINE = 'When task permissions allow and you learn a durable value that a later task will need and cannot see for itself, update the relevant `notes/` entry, and `notes/index.md` or `MEMORY.md` when their pointers change.';
 
 const AGENT_MEMORY_LAYOUT_LINE = `Keep only resident facts and top-level pointers in \`MEMORY.md\`, within ${RESIDENT_MEMORY_MAX_BYTES} bytes. Keep the index of notes in \`notes/index.md\` and details in \`notes/\`.`;
 
