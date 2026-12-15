@@ -6541,7 +6541,14 @@ usable template a daily routine, at 03:00 in `dreaming.timeZone`, or in the
 process's local zone when the routine is created. `dreaming: false` turns dreaming
 off for the whole Host. A routine runs only when the Bot completed a Turn since
 its last successful dream. The first dream window starts when dreaming was set
-up for the Bot; older Turns of an upgraded ledger still go into its pack.
+up for the Bot; older Turns of an upgraded ledger still go into its pack. The pack
+holds whole Turns, oldest first, as many as fit; the dream's mark advances only
+through them, and the rest wait for the next dream. Only an oldest Turn over the
+room by itself is cut. Each Turn carries the time it ended, taken from `endedAt`; a
+history row without one stays undated, and the dream may not infer its day. The
+instruction asks the dream to date the facts it writes,
+keep a replaced value under a `Changed` heading while a later task might meet it,
+never let older evidence override a fact dated later, and fix broken links last.
 
 A dream runs on the Bot's own device, because its memory home is there. Its
 template is the first name in `dreaming.models` that exists and is on that device,

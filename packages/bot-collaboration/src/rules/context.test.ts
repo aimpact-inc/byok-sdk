@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { HandoffPack } from '@byok-sdk/protocol';
 import { hash, canonical } from '@byok-sdk/server/execution-core/canonical';
-import { botTurnInstruction, contextPack, contextTurns, historyRowFromTurn, turnContext, turnInstruction, type BotHistoryState, type ContextHistory } from './context';
+import { botTurnInstruction, contextPack, contextTurns, handoffTurn, historyRowFromTurn, turnContext, turnInstruction, type BotHistoryState, type ContextHistory } from './context';
 import { forwardRequest } from './thread-actions';
 import type { CrossBotResourcePolicy } from './context-scope';
 import { reactionMessageKey } from './threads';
@@ -146,7 +146,17 @@ it('takes injected rows in the ContextPack row shape, and refuses any other shap
   expect(context.history.recent).toEqual([{ lines: [{ speaker: 'user', text: 'Cloud' }, { speaker: 'bot', text: 'Seen' }],
     meta: { id: 'c1', root: 'c1', status: 'succeeded', outcomeSummary: ['ask_user'] } }]);
   for (const bad of [null, {}, [null], [{ ...injected[0], source: 'other' }], [{ ...injected[0], outcomeSummary: [1] }],
-    [{ ...injected[0], conclusion: 3 }], [{ ...injected[0], reply: 3 }], [{ ...injected[0], threadId: 'other' }]]) expect(() => contextTurns(bad, 'thread')).toThrow('Invalid injected history');
+    [{ ...injected[0], conclusion: 3 }], [{ ...injected[0], reply: 3 }], [{ ...injected[0], threadId: 'other' }],
+    [{ ...injected[0], endedAt: '2026-12-01' }], [{ ...injected[0], endedAt: -1 }], [{ ...injected[0], endedAt: 1.5 }]]) expect(() => contextTurns(bad, 'thread')).toThrow('Invalid injected history');
+});
+
+it('keeps a row\'s endedAt, and only a dated handoff turn shows it', () => {
+  const [row] = contextTurns([{ id: 'c1', root: 'c1', threadId: 'thread', source: 'user', request: 'Cloud', status: 'succeeded', outcomeSummary: [], endedAt: Date.UTC(2026, 11, 1, 9) }], 'thread');
+  expect(row!.endedAt).toBe(Date.UTC(2026, 11, 1, 9));
+  expect(handoffTurn(row!).meta).not.toHaveProperty('endedAt');
+  expect(handoffTurn(row!, undefined, true).meta).toMatchObject({ endedAt: '2026-12-01T09:00:00.000Z' });
+  expect(handoffTurn({ ...row!, endedAt: undefined }, undefined, true).meta).not.toHaveProperty('endedAt');
+  expect(historyRowFromTurn({ ...turn('t1', 'Done'), owner: 'main', endedAt: 5 })).toMatchObject({ endedAt: 5 });
 });
 
 it('#1318: builds a history row from a bot-turn projection and its reply, which contextTurns takes as it is', () => {

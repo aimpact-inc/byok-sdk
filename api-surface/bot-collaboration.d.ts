@@ -821,6 +821,7 @@ export interface DreamRecord {
     reason?: DreamSkip | 'intent_compacted' | 'user_input';
     template?: string;
     fallback?: boolean;
+    deferredTurns?: number;
 }
 export interface DreamBot {
     since: number;
@@ -834,6 +835,7 @@ export interface OpenDream {
     template?: string;
     fallback?: boolean;
     throughTurn?: string;
+    deferredTurns?: number;
 }
 export interface DreamState {
     bots: Record<string, DreamBot>;
@@ -2296,6 +2298,7 @@ export interface ContextTurn {
     outcomeSummary: string[];
     reply?: string;
     forwardedFrom?: MessageRef;
+    endedAt?: number;
 }
 export declare function contextTurns(value: unknown, threadId: string | null): ContextTurn[];
 export declare function historyRowFromTurn(projection: Turn & {

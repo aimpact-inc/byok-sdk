@@ -327,6 +327,59 @@ it('reads an external history with the dream key, fits the instruction limit, an
   expect(record()?.last).toMatchObject({ outcome: 'skipped', reason: 'history_unavailable' });
 });
 
+it('takes whole rows oldest first, and leaves the rows that do not fit to the next dream', async () => {
+  const row = (n: number) => ({ id: `cloud-${n}`, root: `cloud-${n}`, threadId: mainThreadId('main'), source: 'user' as const,
+    request: `Row ${n} start ${'x'.repeat(25_000)} row ${n} end`, status: 'succeeded' as const, outcomeSummary: [] });
+  const rows = [row(1), row(2), row(3)];
+  await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:') ? rows : [] });
+  const since = record()!.since;
+  await completedTurn('one');
+  const key = await due();
+  const { instruction: first } = bot!.core.intent(key)!.execution.payload as { instruction: string };
+  expect(first).toContain('row 1 end');
+  expect(first).toContain('row 2 end');
+  expect(first).not.toContain('Row 3 start');
+  expect(Buffer.byteLength(first, 'utf8')).toBeLessThanOrEqual(DEFAULT_INSTRUCTION_MAX_BYTES);
+  await finish(key, undefined);
+  expect(record()).toMatchObject({ since, throughTurn: 'cloud-2', last: { outcome: 'succeeded', deferredTurns: 1 } });
+  const next = await due();
+  const rest = bot!.core.intent(next)!.execution.payload as { instruction: string; nativeSessions?: unknown };
+  expect(rest.instruction).toContain('row 3 end');
+  expect(rest.instruction).not.toContain('Row 1 start');
+  expect(rest.nativeSessions).toMatchObject({ fromMs: since });
+  await finish(next, undefined);
+  expect(record()).toMatchObject({ since: clock, throughTurn: 'cloud-3', last: { outcome: 'succeeded' } });
+  expect(record()!.last).not.toHaveProperty('deferredTurns');
+});
+
+it('cuts an oldest row that is over the room by itself, so the mark still moves', async () => {
+  const big = { id: 'cloud-big', root: 'cloud-big', threadId: mainThreadId('main'), source: 'user' as const, request: `Big row ${'x'.repeat(100_000)}`, status: 'succeeded' as const, outcomeSummary: [] };
+  const small = { ...big, id: 'cloud-small', root: 'cloud-small', request: 'Small row' };
+  await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:') ? [big, small] : [] });
+  await completedTurn('one');
+  const key = await due();
+  const { instruction } = bot!.core.intent(key)!.execution.payload as { instruction: string };
+  expect(instruction).toContain('Big row');
+  expect(instruction).not.toContain('Small row');
+  await finish(key, undefined);
+  expect(record()).toMatchObject({ throughTurn: 'cloud-big', last: { deferredTurns: 1 } });
+});
+
+it('dates each row of a window over several days by its endedAt, and leaves an undated row undated', async () => {
+  const row = (id: string, request: string, endedAt?: number) => ({ id, root: id, threadId: mainThreadId('main'), source: 'user' as const, request,
+    status: 'succeeded' as const, outcomeSummary: [], ...(endedAt === undefined ? {} : { endedAt }) });
+  const rows = [row('day-1', 'Decided: deploy on Fridays', Date.UTC(2026, 11, 1, 10)), row('undated', 'Decided: deploy on Mondays'),
+    row('day-3', 'Decided: deploy on Wednesdays', Date.UTC(2026, 11, 3, 23, 30))];
+  await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:') ? rows : [] });
+  await completedTurn('one');
+  const { instruction } = bot!.core.intent(await due())!.execution.payload as { instruction: string };
+  const history = JSON.parse(instruction.slice(instruction.indexOf('History (data): ') + 'History (data): '.length)) as { recent: { meta: Record<string, unknown> }[] };
+  expect(history.recent.map(turn => [turn.meta.id, turn.meta.endedAt])).toEqual([
+    ['day-1', '2026-12-01T10:00:00.000Z'], ['undated', undefined], ['day-3', '2026-12-03T23:30:00.000Z']]);
+  expect(instruction).toContain('A turn without `meta.endedAt` has no known day: do not infer one');
+  expect(instruction).toContain('Older evidence never overrides a fact dated later.');
+});
+
 it.each(['lagging', 'empty', 'failed'] as const)('advances the dream mark only through rows read when history is %s', async mode => {
   let visible = 1, failed = false;
   await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:')
