@@ -108,7 +108,7 @@ describe("OnboardingScreen (#2547)", () => {
           bots: savedBots,
           roles: ROLES,
           models: CATALOG_MODELS,
-          groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+          groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
           ...(params.botId !== null && savedBots.some((bot) => bot.id === params.botId)
             ? { ...mainThread(params.botId) }
             : {}),
@@ -190,7 +190,7 @@ describe("OnboardingScreen (#2547)", () => {
       width: 1200,
       height: 860,
       modules: onboardingShell(calls, {
-        view: () => ({ bots: savedBots, roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" }),
+        view: () => ({ bots: savedBots, roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" }),
         device: (params) => {
           if (params?.checkAuth === true) {
             signedIn = true;
@@ -256,7 +256,7 @@ describe("OnboardingScreen (#2547)", () => {
       width: 1200,
       height: 860,
       modules: onboardingShell(calls, {
-        view: () => ({ bots: [], roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" }),
+        view: () => ({ bots: [], roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" }),
         device: () =>
           makeDevice([
             { id: "pi", present: true, outcome: "available", version: "1.3.0", verdict: "allow" },
@@ -292,7 +292,7 @@ describe("OnboardingScreen (#2547)", () => {
       width: 1200,
       height: 860,
       modules: onboardingShell(calls, {
-        view: () => ({ bots: [], roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" }),
+        view: () => ({ bots: [], roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" }),
         device: () =>
           makeDevice([
             { id: "codex", present: false, outcome: "not-found" },
@@ -332,7 +332,7 @@ describe("OnboardingScreen (#2547)", () => {
       width: 1200,
       height: 860,
       modules: onboardingShell(calls, {
-        view: () => ({ bots: savedBots, roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" }),
+        view: () => ({ bots: savedBots, roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" }),
         device: () =>
           makeDevice([
             { id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: true },
@@ -415,7 +415,7 @@ describe("OnboardingScreen (#2547)", () => {
           bots: savedBots(),
           roles: ROLES,
           models: CATALOG_MODELS,
-          groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+          groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
           ...(params.botId !== null && savedById.has(params.botId) ? { ...mainThread(params.botId) } : {}),
         }),
         device: () =>
@@ -519,7 +519,7 @@ describe("OnboardingScreen (#2547)", () => {
           bots: savedBots(),
           roles: ROLES,
           models: CATALOG_MODELS,
-          groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+          groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
           ...(params.botId !== null && savedById.has(params.botId) ? { ...mainThread(params.botId) } : {}),
         }),
         device: () =>
@@ -595,7 +595,7 @@ describe("OnboardingScreen (#2547)", () => {
       width: 1200,
       height: 860,
       modules: onboardingShell(calls, {
-        view: () => ({ bots: [], roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" }),
+        view: () => ({ bots: [], roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" }),
         device: () => makeDevice([{ id: "claude", present: true, outcome: "available", version: "2.1.0", verdict: "allow", authPresent: true }]),
       }),
     });
@@ -629,7 +629,7 @@ describe("OnboardingScreen (#2547)", () => {
       width: 1200,
       height: 860,
       modules: onboardingShell(archivedCalls, {
-        view: () => ({ bots: [archivedBot], roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" }),
+        view: () => ({ bots: [archivedBot], roles: ROLES, models: CATALOG_MODELS, groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" }),
         device: () => makeDevice([]),
       }),
     });
@@ -652,7 +652,7 @@ describe("OnboardingScreen (#2547)", () => {
             ...CATALOG_MODELS,
             { id: "pi:work", label: "Work key", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: true, resources: true },
           ],
-          groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+          groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
         }),
         device: () => makeDevice([]),
       }),
@@ -693,7 +693,7 @@ describe("OnboardingScreen (#2547)", () => {
           bots: savedBots(),
           roles,
           models: CATALOG_MODELS,
-          groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+          groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
           ...(params.botId !== null && savedById.has(params.botId) ? { ...mainThread(params.botId) } : {}),
         }),
         device: () =>
@@ -781,7 +781,7 @@ describe("OnboardingScreen (#2547)", () => {
           bots: noAccountBots,
           roles: ROLES,
           models: CATALOG_MODELS,
-          groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+          groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
           ...(params.botId !== null && noAccountBots.some((bot) => bot.id === params.botId) ? { ...mainThread(params.botId) } : {}),
         }),
         device: () =>
@@ -816,7 +816,7 @@ describe("OnboardingScreen (#2547)", () => {
           bots: accountBots,
           roles: ROLES,
           models: CATALOG_MODELS,
-          groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+          groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
           ...(params.botId !== null && accountBots.some((bot) => bot.id === params.botId) ? { ...mainThread(params.botId) } : {}),
         }),
         device: () =>
@@ -880,7 +880,7 @@ describe("OnboardingScreen (#2547)", () => {
           bots: savedBots,
           roles: ROLES,
           models: CATALOG_MODELS,
-          groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+          groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
           ...(params.botId !== null && savedBots.some((bot) => bot.id === params.botId) ? { ...mainThread(params.botId) } : {}),
         }),
         device: () =>
@@ -950,7 +950,7 @@ describe("OnboardingScreen (#2547)", () => {
             models: CATALOG_MODELS,
             groups: [],
             needsYou: 0,
-            topicNeedsYou: [],
+            topicNeedsYou: [], providerLabels: [],
             busy: boardReads < 3,
             deviceName: "Studio Mac",
             ...(params.botId !== null && savedById.has(params.botId) ? { ...mainThread(params.botId) } : {}),

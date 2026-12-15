@@ -6418,6 +6418,13 @@ provider selection without hardcoding any provider in the SDK or Host.
   (`routine`, `watch`, and `owner` when `provider` is omitted)
   select the first entry of the Bot's effective available enum by user priority
   order and can be changed later with `retarget_thread`.
+  `BotCollaboration.threadProviders(botId)` reads, without the 16-entry cut,
+  the same list `open_thread` checks an owner's pin against, in binding order.
+  The desktop Host's `board.view` carries it for the selected Bot as
+  `bot.threadProviders: { key, label }[]`, plus `providerLabels` for every
+  model key it lists. Remote and phone clients pin from it through
+  `thread.open` and label `ThreadSummary.provider` and
+  `provider_exhausted.provider` without raw keys (#3270).
 - **Native CLI defaults.** For a confirmed non-subscription default sign-in,
   the desktop Host offers the runtime-named `device-default` template it uses
   for main. It carries no built-in model classification or subscription quota

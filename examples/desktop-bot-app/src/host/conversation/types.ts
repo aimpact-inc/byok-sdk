@@ -12,6 +12,12 @@ export interface InboxReview {
   readonly parked: boolean;
 }
 
+/** One model key with its display label (`board.view`'s `providerLabels` and `bot.threadProviders`). */
+export interface ProviderLabel {
+  readonly key: string;
+  readonly label: string;
+}
+
 /** The workspace snapshot (`board.view`, DESIGN.md §23), shared between the Host service and the bridge contract. */
 export interface BoardView {
   /** Desktop owner inbox, including parked threads even when idle. */
@@ -21,6 +27,12 @@ export interface BoardView {
   readonly bots: readonly BotView[];
   readonly roles: readonly RolePreset[];
   readonly models: readonly ModelChoice[];
+  /**
+   * Every model key this Host lists with the label desktop Settings shows (ADR-064 D2, #3270): the Bot picker's `models`
+   * and the classified `<runtime>:<logical id>` thread providers. Clients label `ThreadSummary.provider`,
+   * `provider_exhausted.provider` and `bot.threadProviders` from it; a key it lacks is one the Host no longer lists.
+   */
+  readonly providerLabels: readonly ProviderLabel[];
   /** All: every listed Bot's threads that are not idle, in status groups. */
   readonly groups: readonly ThreadGroup[];
   /** How many threads and topics need the owner (All's badge). */
@@ -28,7 +40,17 @@ export interface BoardView {
   /** Unarchived topics needing owner action (e.g. spend reached 80 % of budget), newest first. */
   readonly topicNeedsYou: readonly TopicNeedsYou[];
   /** The selected Bot's threads in status groups (the Threads tab); absent when no Bot is selected or it is unknown. */
-  readonly bot?: { readonly botId: string; readonly groups: readonly ThreadGroup[] };
+  readonly bot?: {
+    readonly botId: string;
+    readonly groups: readonly ThreadGroup[];
+    /**
+     * The provider keys `thread.open` accepts for this Bot now (ADR-064 D4, #3270), in binding order: an unpinned thread
+     * takes the first. The same list K8's `open_thread` checks a pin against, so a pin from it fails with
+     * `provider_unavailable` only if quota, exhaustion or sign-in changed in between. Exhausted, disabled, unclassified
+     * and non-executor providers are absent; empty when the Bot cannot open an executor thread now.
+     */
+    readonly threadProviders: readonly ProviderLabel[];
+  };
   /** The selected thread's conversation; absent without a Bot, or when the Bot has no such thread. */
   readonly thread?: ThreadView;
   /** Some Bot has open work or a profile catching up: the renderer reads again while this holds. */

@@ -26,7 +26,7 @@ import {
   REPORT_ID_PATTERN, sanitizeCardDisplayText,
 } from '../conversation/card-sanitize.ts';
 import type { ModelChoice, RolePreset } from '../conversation/catalog.ts';
-import type { BoardView } from '../conversation/types.ts';
+import type { BoardView, ProviderLabel } from '../conversation/types.ts';
 import type {
   BotPreview,
   BotView,
@@ -1239,6 +1239,18 @@ function projectThreadView(raw: unknown): PhoneThreadView | undefined {
   };
 }
 
+/** A closed `{ key, label }` pair (`providerLabels`, `bot.threadProviders`, #3270); anything else is dropped. */
+function projectProviderLabels(raw: unknown): ProviderLabel[] {
+  if (!Array.isArray(raw)) return [];
+  const labels: ProviderLabel[] = [];
+  for (const entry of raw) {
+    if (isPlainRecord(entry) && typeof entry.key === 'string' && typeof entry.label === 'string') {
+      labels.push({ key: entry.key, label: entry.label });
+    }
+  }
+  return labels;
+}
+
 function projectBoardView(raw: BoardView): PhoneBoardView | typeof BLOCKED {
   if (!isPlainRecord(raw) || !Array.isArray(raw.bots) || !Array.isArray(raw.roles)
     || !Array.isArray(raw.models) || !Array.isArray(raw.groups)
@@ -1273,7 +1285,7 @@ function projectBoardView(raw: BoardView): PhoneBoardView | typeof BLOCKED {
       const projected = projectThreadGroup(group);
       if (projected !== undefined) botGroups.push(projected);
     }
-    bot = { botId: raw.bot.botId, groups: botGroups };
+    bot = { botId: raw.bot.botId, groups: botGroups, threadProviders: projectProviderLabels(raw.bot.threadProviders) };
   }
   let thread: PhoneThreadView | undefined;
   if (raw.thread !== undefined) {
@@ -1284,6 +1296,7 @@ function projectBoardView(raw: BoardView): PhoneBoardView | typeof BLOCKED {
     bots,
     roles,
     models,
+    providerLabels: projectProviderLabels(raw.providerLabels),
     groups,
     needsYou: raw.needsYou,
     topicNeedsYou: [],

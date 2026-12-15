@@ -71,14 +71,14 @@ function view(params: { botId: string | null; threadId: string | null }): BoardV
   const base = {
     bots: [WRITER, RESEARCHER], roles: [], models: MODELS,
     groups: groups([...THREADS.w!, ...THREADS.r!].filter((thread) => thread.status !== "idle")),
-    needsYou: 1, topicNeedsYou: [], busy: false, deviceName: "Studio Mac",
+    needsYou: 1, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac",
   };
   if (params.botId === null) return base;
   const threads = THREADS[params.botId] ?? [];
   const thread = threads.find((candidate) => candidate.id === (params.threadId ?? mainId(params.botId!)));
   return {
     ...base,
-    bot: { botId: params.botId, groups: groups(threads) },
+    bot: { botId: params.botId, groups: groups(threads), threadProviders: [] },
     ...(thread === undefined
       ? {}
       : { thread: { botId: params.botId, threadId: thread.id, thread, items: items(thread.id), artifacts: artifactsOf(items(thread.id)), cancellable: [], forwardTargets: [] } }),
@@ -558,13 +558,13 @@ function threadHost(
     const all = [...threads.values()];
     const base = {
       bots: [bot("w", "Writer", seed.skills === undefined ? {} : { skills: seed.skills.own })], roles: [], models: MODELS, groups: groups(all.filter((thread) => thread.status !== "idle")),
-      needsYou: 0, topicNeedsYou: [], busy: true, deviceName: "Studio Mac",
+      needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: true, deviceName: "Studio Mac",
     };
     if (params.botId === null) return base;
     const thread = threads.get(params.threadId ?? mainId("w"));
     return {
       ...base,
-      bot: { botId: "w", groups: groups(all) },
+      bot: { botId: "w", groups: groups(all), threadProviders: [] },
       ...(thread === undefined ? {} : {
         thread: {
           botId: "w", threadId: thread.id, thread, items: seed.items?.[thread.id] ?? [], artifacts: artifactsOf(seed.items?.[thread.id] ?? []), cancellable: [],
@@ -1281,11 +1281,11 @@ describe("A thread's AI, fresh start and rename (#2856, ADR-057 D4, D9, ADR-064)
             return null;
           }
           if (method === "board.view") {
-            const base = { bots: [WRITER], roles: [], models: MODELS, groups: groups([summary()]), needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" };
+            const base = { bots: [WRITER], roles: [], models: MODELS, groups: groups([summary()]), needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" };
             if (params.botId === null) return base;
             const thread = params.threadId === SHOP.id ? summary() : WRITER_MAIN;
             return {
-              ...base, bot: { botId: "w", groups: groups([WRITER_MAIN, summary()]) },
+              ...base, bot: { botId: "w", groups: groups([WRITER_MAIN, summary()]), threadProviders: [] },
               thread: { botId: "w", threadId: thread.id, thread, items: [], artifacts: [], cancellable: [], forwardTargets: [] },
             };
           }

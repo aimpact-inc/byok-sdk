@@ -1,0 +1,11 @@
+[
+  {
+    "id": "bot-collaboration-thread-providers-read",
+    "impact": "additive",
+    "summary": "Adds BotCollaboration.threadProviders(botId): the provider keys openThread(botId, { provider }) accepts now, in binding order, read from the same list open_thread checks a pin against. Nothing to change; a Host that lets a remote client pin a thread's model can offer exactly these keys.",
+    "migration": "packages/bot-collaboration/README.md#threads-2712",
+    "items": [
+      "export:@byok-sdk/bot-collaboration#BotCollaboration"
+    ]
+  }
+]

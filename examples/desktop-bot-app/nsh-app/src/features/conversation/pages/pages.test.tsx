@@ -41,7 +41,7 @@ function shell(calls: Call[], failOpen: () => boolean) {
         calls.push({ method, params });
         if (method === "keys.list") return [];
         if (method === "board.view") {
-          const base: BoardView = { bots: [BOT], roles: [], models: MODELS, groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" };
+          const base: BoardView = { bots: [BOT], roles: [], models: MODELS, groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" };
           return params.botId === null ? base : { ...base, ...mainThread("a", ITEMS) };
         }
         if (method === "bot.library") return LIBRARY;

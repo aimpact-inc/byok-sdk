@@ -223,7 +223,7 @@ describe("app components on the kit", () => {
               models: MODELS,
               groups: [{ status: "working", threads: [THREAD_W, THREAD_C], total: 2 }],
               needsYou: 0,
-              topicNeedsYou: [],
+              topicNeedsYou: [], providerLabels: [],
               busy: false,
               deviceName: "Studio Mac",
             };
@@ -231,7 +231,7 @@ describe("app components on the kit", () => {
             const thread = mainSummary(params.botId);
             return {
               ...base,
-              bot: { botId: params.botId, groups: [{ status: "idle", threads: [thread], total: 1 }] },
+              bot: { botId: params.botId, groups: [{ status: "idle", threads: [thread], total: 1 }], threadProviders: [] },
               thread: { botId: params.botId, threadId: thread.id, thread, items: [], artifacts: [], cancellable: [], forwardTargets: [] },
             };
           }
