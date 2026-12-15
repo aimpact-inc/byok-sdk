@@ -148,6 +148,13 @@ it('marks a scanned address added, and signs in again on the same binding after 
   expect(await f.store.read()).toEqual(before);
   expect(await remoteSecrets(f.secrets).definition(connection.revision)).toEqual({ url: SERVER, auth: 'oauth' });
   expect(await plain()).toMatchObject({ status: 'added' });
+  f.state.grant = false;
+  const again = await f.prepare(SERVER);
+  const registry = await f.registry.toolsets();
+  await f.registry.removeToolset({ id: 'example-tools', expectedRevision: registry.revision });
+  expect(await f.connect((again as Extract<typeof again, { ok: true }>).connection)).toEqual({ ok: false, code: 'tool_changed' });
+  expect(f.ports.oauth.authorize).toHaveBeenCalledTimes(2);
+  expect(f.state.grant).toBe(false);
 });
 
 it('asks for an access token, refuses a wrong one and sends the right one as Bearer only to that server', async () => {

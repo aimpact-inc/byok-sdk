@@ -310,6 +310,7 @@ export class ToolConnections {
       const id = remote?.id ?? BRAVE;
       const registry = await controller.toolsets();
       const previous = this.bindings.get(id);
+      if (remote?.reauthorize && !previous) return { ok: false, code: 'tool_changed' };
       if (remote && previous && !remote.reauthorize) return { ok: false, code: 'tool_already_added' };
       if (!previous && registry.toolsets.some(row => row.id === id)) return { ok: false, code: 'tool_id_taken' };
       if (previous && previous.revision !== revision) return { ok: false, code: 'tool_changed' };
