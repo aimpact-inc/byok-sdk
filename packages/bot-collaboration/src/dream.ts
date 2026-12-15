@@ -176,7 +176,7 @@ function dreamInstruction(rows: readonly (Turn | ContextTurn)[], window: { fromM
   const budget = { maxDurationMs }, frame = { omittedTurns: 0, earlier: [], recent: [] };
   const fixed = Buffer.byteLength(buildDreamInstruction({ history: frame, window, budget }), 'utf8') - Buffer.byteLength(JSON.stringify(frame), 'utf8');
   const totalBytes = Math.max(instructionMaxBytes - fixed, handoffFrameBytes(rows.length));
-  const turns = rows.map(row => handoffTurn(row));
+  const turns = rows.map(row => handoffTurn(row, undefined, true));
   let taken = 0;
   for (let used = 0; taken < turns.length; taken += 1) {
     used += Buffer.byteLength(JSON.stringify(turns[taken]), 'utf8') + (taken === 0 ? 0 : 1);

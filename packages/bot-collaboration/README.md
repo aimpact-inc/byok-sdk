@@ -753,6 +753,9 @@ new BotCollaboration(server, ledger, { ...options,
   with whole Turns, oldest first, as many as fit. The mark advances only through those
   Turns, and the rest wait for the next dream, which keeps the same window start. Only an
   oldest Turn that is over the room by itself is cut, so every dream moves the mark.
+  Each Turn of the pack carries `meta.endedAt`, an ISO time from the Turn's `endedAt`,
+  so the dream can date facts across a window of several days. A row without
+  `endedAt` stays undated, and the instruction tells the dream not to infer its day.
   The first dream window starts when dreaming was set up for the Bot; older Turns
   of an upgraded ledger still go into its pack.
 - **Native sessions.** `dreaming.nativeSessions` defaults to `true` and requests
@@ -1034,9 +1037,11 @@ transaction freezes only a Turn that still has no offer.
 
 - The authority returns rows in the ContextPack row shape: `id`, `threadId`, `root`,
   `source`, `request`, `status`, optional `conclusion`,
-  `outcomeSummary`, and optional `reply`, the reply text that the user saw for
-  that Turn (#1318). Rows in another shape are refused, as is a `reply` that
-  is not a string, and so is the whole history when one row names another
+  `outcomeSummary`, optional `reply`, the reply text that the user saw for
+  that Turn (#1318), and optional `endedAt`, the epoch milliseconds when the Turn
+  concluded, by which a dream dates the Turn. Rows in another shape are refused,
+  as is a `reply` that is not a string or an `endedAt` that is not epoch
+  milliseconds, and so is the whole history when one row names another
   thread (#2712). A dream reads with `threadId: null` and gets every thread.
 - `historyRowFromTurn` builds one row from a `bot-turn:<id>` projection value
   and the caller's `reply`, so the authority does not derive `outcomeSummary`

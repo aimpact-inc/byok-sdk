@@ -86,6 +86,7 @@ export function buildDreamInstruction(input: DreamInstructionInput): string {
     'Nothing here is rolled back. Your writes stay if the task fails or hits the time limit, so after every step memory must be complete and usable: never delete a fact before its new home is written and checked, and never leave a file half rewritten.',
     '',
     '`recent` holds whole turns and `earlier` excerpts of the turns before them, both oldest first. `omittedTurns` counts the turns of the window in neither list: a fact missing from the history is not evidence that it changed.',
+    'A turn\'s `meta.endedAt` is when it ended, and its day is the day of its facts. A turn without `meta.endedAt` has no known day: do not infer one from its position or the window. Date its facts only by a day its own text states, else mark them `(unverified)`, and never let them override a dated fact.',
     `History (data): ${JSON.stringify(history)}`,
   ].join('\n');
 }

@@ -6544,7 +6544,9 @@ its last successful dream. The first dream window starts when dreaming was set
 up for the Bot; older Turns of an upgraded ledger still go into its pack. The pack
 holds whole Turns, oldest first, as many as fit; the dream's mark advances only
 through them, and the rest wait for the next dream. Only an oldest Turn over the
-room by itself is cut. The instruction asks the dream to date the facts it writes,
+room by itself is cut. Each Turn carries the time it ended, taken from `endedAt`; a
+history row without one stays undated, and the dream may not infer its day. The
+instruction asks the dream to date the facts it writes,
 keep a replaced value under a `Changed` heading while a later task might meet it,
 never let older evidence override a fact dated later, and fix broken links last.
 

@@ -2298,6 +2298,7 @@ export interface ContextTurn {
     outcomeSummary: string[];
     reply?: string;
     forwardedFrom?: MessageRef;
+    endedAt?: number;
 }
 export declare function contextTurns(value: unknown, threadId: string | null): ContextTurn[];
 export declare function historyRowFromTurn(projection: Turn & {

@@ -365,6 +365,21 @@ it('cuts an oldest row that is over the room by itself, so the mark still moves'
   expect(record()).toMatchObject({ throughTurn: 'cloud-big', last: { deferredTurns: 1 } });
 });
 
+it('dates each row of a window over several days by its endedAt, and leaves an undated row undated', async () => {
+  const row = (id: string, request: string, endedAt?: number) => ({ id, root: id, threadId: mainThreadId('main'), source: 'user' as const, request,
+    status: 'succeeded' as const, outcomeSummary: [], ...(endedAt === undefined ? {} : { endedAt }) });
+  const rows = [row('day-1', 'Decided: deploy on Fridays', Date.UTC(2026, 11, 1, 10)), row('undated', 'Decided: deploy on Mondays'),
+    row('day-3', 'Decided: deploy on Wednesdays', Date.UTC(2026, 11, 3, 23, 30))];
+  await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:') ? rows : [] });
+  await completedTurn('one');
+  const { instruction } = bot!.core.intent(await due())!.execution.payload as { instruction: string };
+  const history = JSON.parse(instruction.slice(instruction.indexOf('History (data): ') + 'History (data): '.length)) as { recent: { meta: Record<string, unknown> }[] };
+  expect(history.recent.map(turn => [turn.meta.id, turn.meta.endedAt])).toEqual([
+    ['day-1', '2026-12-01T10:00:00.000Z'], ['undated', undefined], ['day-3', '2026-12-03T23:30:00.000Z']]);
+  expect(instruction).toContain('A turn without `meta.endedAt` has no known day: do not infer one');
+  expect(instruction).toContain('Older evidence never overrides a fact dated later.');
+});
+
 it.each(['lagging', 'empty', 'failed'] as const)('advances the dream mark only through rows read when history is %s', async mode => {
   let visible = 1, failed = false;
   await open({ history: async ({ turnId }) => turnId.startsWith('occurrence:')

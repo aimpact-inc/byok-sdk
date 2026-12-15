@@ -63,9 +63,12 @@ export interface ContextTurn {
   source: Turn['source']; request: string; status: Turn['status'];
   conclusion?: string; outcomeSummary: string[]; reply?: string;
   forwardedFrom?: MessageRef;
+  /** Host clock epoch milliseconds when the Turn concluded, as `Turn.endedAt`. A dream dates the Turn's facts by it. */
+  endedAt?: number;
 }
 const SOURCES = new Set<string>(TURN_SOURCES);
 const STATUSES = new Set<string>(['queued', 'processing', 'succeeded', 'failed', 'blocked', 'delivered']);
+const MAX_DATE_MS = 8.64e15;
 /**
  * Checks rows from an external authority. A row in another shape, or of another thread than `threadId`, refuses the whole
  * history. `threadId: null` admits any thread: a dream reads every thread of its Bot.
@@ -78,7 +81,8 @@ export function contextTurns(value: unknown, threadId: string | null): ContextTu
     const text = (key: string) => typeof r[key] === 'string' ? r[key] as string : fail();
     if (!SOURCES.has(text('source')) || !STATUSES.has(text('status'))
       || r.conclusion !== undefined && typeof r.conclusion !== 'string' || r.reply !== undefined && typeof r.reply !== 'string'
-      || !Array.isArray(r.outcomeSummary) || r.outcomeSummary.some(key => typeof key !== 'string')) fail();
+      || !Array.isArray(r.outcomeSummary) || r.outcomeSummary.some(key => typeof key !== 'string')
+      || r.endedAt !== undefined && !(Number.isSafeInteger(r.endedAt) && (r.endedAt as number) >= 0 && (r.endedAt as number) <= MAX_DATE_MS)) fail();
     let forwardedFrom: MessageRef | undefined;
     if (r.forwardedFrom !== undefined) {
       if (r.forwardedFrom === null || typeof r.forwardedFrom !== 'object' || Array.isArray(r.forwardedFrom)) fail();
@@ -90,7 +94,7 @@ export function contextTurns(value: unknown, threadId: string | null): ContextTu
     return { id: text('id'), root: text('root'), threadId: text('threadId'), source: r.source as Turn['source'], request: text('request'),
       status: r.status as Turn['status'], ...(r.conclusion === undefined ? {} : { conclusion: r.conclusion as string }),
       outcomeSummary: [...r.outcomeSummary as string[]], ...(r.reply === undefined ? {} : { reply: r.reply as string }),
-      ...(forwardedFrom === undefined ? {} : { forwardedFrom }) };
+      ...(forwardedFrom === undefined ? {} : { forwardedFrom }), ...(r.endedAt === undefined ? {} : { endedAt: r.endedAt as number }) };
   });
 }
 /**
@@ -108,7 +112,8 @@ function contextTurn(turn: Turn | ContextTurn): ContextTurn & { conclusion: stri
     ...('reply' in turn && turn.reply !== undefined ? { reply: turn.reply } : {}),
     ...(turn.forwardedFrom === undefined ? {} : {
       forwardedFrom: { turnId: turn.forwardedFrom.turnId, ...(turn.forwardedFrom.inputId === undefined ? {} : { inputId: turn.forwardedFrom.inputId }) },
-    }) };
+    }),
+    ...(turn.endedAt === undefined ? {} : { endedAt: turn.endedAt }) };
 }
 /** Brief inline suffix of the Bot's own past reactions on a human input Turn, or undefined when none exist (#2751). */
 export function turnReactionNote(
@@ -128,12 +133,16 @@ export function turnReactionNote(
   const emoji = Object.hasOwn(reactions, key) ? reactions[key] : undefined;
   return emoji?.length ? `[reacted: ${emoji.join(' ')}]` : undefined;
 }
-/** One history row as a turn of the handoff pack. Its text goes in `lines`, and the rest stays whole in `meta`. */
-export function handoffTurn(turn: Turn | ContextTurn, reactions?: string): HandoffTurn {
-  const { id, root, threadId: _thread, source, request, status, conclusion, outcomeSummary, reply } = contextTurn(turn);
+/**
+ * One history row as a turn of the handoff pack. Its text goes in `lines`, and the rest stays whole in `meta`. `dated` adds
+ * `endedAt` as an ISO time when the row has one: a dream dates facts by it, and a row without it stays undated.
+ */
+export function handoffTurn(turn: Turn | ContextTurn, reactions?: string, dated = false): HandoffTurn {
+  const { id, root, threadId: _thread, source, request, status, conclusion, outcomeSummary, reply, endedAt } = contextTurn(turn);
   const text = reactions ? `${request} ${reactions}` : request;
   return { lines: [{ speaker: source, text }, ...(reply === undefined ? [] : [{ speaker: 'bot', text: reply }])],
-    meta: { id, root, status, ...(conclusion === undefined ? {} : { conclusion }), outcomeSummary } };
+    meta: { id, root, status, ...(conclusion === undefined ? {} : { conclusion }), outcomeSummary,
+      ...(dated && endedAt !== undefined ? { endedAt: new Date(endedAt).toISOString() } : {}) } };
 }
 /** The bytes of a pack of `turns` turns with nothing in it. */
 export function handoffFrameBytes(turns: number): number {
