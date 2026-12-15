@@ -36,10 +36,13 @@ Not checked here. The owner confirms these before L1:
    migration tag in `apps/worker/wrangler.jsonc`), for example with `wrangler deployments list --env staging`.
 2. Both staging relay secrets are set: `AIPHABEE_LOCAL_TOKEN_SECRET` and
    `AIPHABEE_REMOTE_BRIDGE_GRANT_SIGNING_KEY` (`wrangler secret list --env staging`).
-3. Data isolation. Nothing in `desktop/brand.config.ts` or `desktop/src/host` separates a staging build's Host
-   data directory or its `aiphabee-account` credential namespace from a production install. If AiphaBee
-   production is installed on the same macOS user, back up its data directory first or run the check under a
-   separate macOS user.
+3. Data isolation. A staging build uses the same Host data (`~/Library/Application Support/AiphaBee/{host,agents}`),
+   SDK store (`~/.byok/aiphabee-desktop`), device enrollment and `aiphabee-account` credential namespace as a
+   production install, and `desktop/src/host` has no environment override for them. If AiphaBee production is
+   installed on the same macOS user, run the check under a separate macOS user. Do not choose "Start fresh" in a
+   staging build on a production user: `startFresh` (`desktop/src/host/recovery.ts`) moves those stores aside,
+   unpairs the account and clears the device enrollment, and the clear cannot be undone (seen on 2026-12-15,
+   stamp `2026-12-15T04-38-50.375Z`).
 
 ## Roles
 
@@ -49,11 +52,14 @@ Not checked here. The owner confirms these before L1:
   and IndexedDB, and records evidence. The agent does not start the Host, a daemon or a real adapter on this Mac:
   that stays under the local credential rule (no Host or daemon outside CI).
 
-Launch, from an AiphaBee checkout at or after `a458adadb`:
+Launch, from an AiphaBee checkout at or after `a458adadb`. The Host bundle also needs the shared `@aiphabee/*`
+workspaces from the repository root, as `desktop.yml` installs them:
 
 ```bash
-cd desktop && bun ci && AIPHABEE_ENVIRONMENT=staging bun run dev
+(cd desktop && bun ci) && npm ci --ignore-scripts --no-audit --no-fund --workspace @aiphabee/local-finance-tools --workspace @aiphabee/local-device-runtime --workspace @aiphabee/stock-research-runtime --workspace @aiphabee/excelrs-wasm && cd desktop && AIPHABEE_ENVIRONMENT=staging bun run dev
 ```
+
+An older checkout installs `@byok-sdk/*@0.52.0` and fails to bundle.
 
 ## Cases
 
