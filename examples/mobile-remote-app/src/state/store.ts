@@ -128,7 +128,10 @@ export interface MobileAppStore {
   clearToasts(): void;
   start(): Promise<void>;
   pair(qrText: string, phoneLabel: string): Promise<boolean>;
-  /** Host address named by a pairing link, or `null` with `pairError` set when the link is invalid. */
+  /**
+   * Host address named by a pairing link, or `null` with `pairError` set when the link is invalid.
+   * Also `null`, with nothing written, once a newer preview or a pairing attempt has started.
+   */
   previewPairingLink(uri: string): Promise<string | null>;
   reconnect(): Promise<void>;
   refresh(): Promise<void>;
@@ -171,6 +174,7 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
   const statusNotice = signal<string | null>(null);
   const pairError = signal<string | null>(null);
   const pairingBusy = signal(false);
+  let pairingLinkSequence = 0;
   const toasts = signal<ToastData[]>([]);
   const inFlightKeys = signal<ReadonlySet<string>>(new Set());
   const unconfirmedNotes = signal<Readonly<Record<string, string>>>({});
@@ -696,18 +700,22 @@ export function createMobileAppStore(transport: MobileTransport): MobileAppStore
     },
 
     async previewPairingLink(uri: string): Promise<string | null> {
+      const sequence = ++pairingLinkSequence;
+      const current = () => !disposed && sequence === pairingLinkSequence;
       try {
         const hostAddress = await pairingLinkHostAddress(uri);
-        if (!disposed) pairError.set(null);
+        if (!current()) return null;
+        pairError.set(null);
         return hostAddress;
       } catch (error) {
-        if (!disposed) pairError.set(error instanceof Error ? error.message : "Invalid pairing link");
+        if (current()) pairError.set(error instanceof Error ? error.message : "Invalid pairing link");
         return null;
       }
     },
 
     async pair(qrText: string, phoneLabel: string): Promise<boolean> {
       if (pairingBusy()) return false;
+      pairingLinkSequence++;
       batch(() => {
         pairingBusy.set(true);
         pairError.set(null);

@@ -130,13 +130,14 @@ describe("BYOK Mobile Remote end-to-end acceptance (hardened QuickJS + mock Host
 
   test("pairing link from the system names its Host and pairs only after the user confirms", async () => {
     const pairRequests = (app: App) => app.requests().filter((r) => r.url.endsWith("/remote/v1/pair")).length;
-    const openWithLink = async (mockHost: Awaited<ReturnType<typeof createMockHost>>) => {
+    const openWithLink = async (mockHost: Awaited<ReturnType<typeof createMockHost>>, tab?: "host") => {
       const app = await open("./testing/MockHostApp.tsx", {
         platform: "ios",
         width: 390,
         height: 844,
         network: mockHost.networkRoutes(),
         urlScheme: await mockHost.qrPayload(),
+        ...(tab ? { storage: { "mobile.selectedTab": tab } } : {}),
       });
       currentApp = app;
       await app.fake("byok-keychain", "useMemory");
@@ -146,11 +147,23 @@ describe("BYOK Mobile Remote end-to-end acceptance (hardened QuickJS + mock Host
       return app;
     };
 
-    const declined = await openWithLink(await createMockHost());
+    const declinedHost = await createMockHost();
+    const declined = await openWithLink(declinedHost, "host");
     await declined.press("id:pair-link-cancel-btn");
     await declined.waitUntil(() => !declined.shows("id:pair-link-confirm"));
     expect(declined.shows("id:pair-screen")).toBe(true);
     expect(pairRequests(declined)).toBe(0);
+
+    // A cancelled link stays discarded when the pair screen comes back after a later Unpair.
+    await declined.type("id:pair-code-input", await declinedHost.qrPayload());
+    await declined.press("id:pair-submit-btn");
+    await declined.waitFor("id:paired-host-card");
+    await declined.press("id:host-unpair-btn");
+    await declined.waitFor("id:unpair-dialog");
+    await declined.press("id:unpair-confirm-btn");
+    await declined.waitFor("id:pair-screen");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(declined.shows("id:pair-link-confirm")).toBe(false);
     await declined.fake("byok-keychain", "reset");
 
     const mockHost = await createMockHost();

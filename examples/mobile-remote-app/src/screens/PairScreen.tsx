@@ -58,7 +58,7 @@ export function PairScreen(props: PairScreenProps) {
 
   const confirmLink = async () => {
     const link = pendingLink();
-    if (link === null) return;
+    if (link === null || props.store.pairingBusy()) return;
     linkSequence++;
     pendingLink.set(null);
     codeText.set(link.uri);
@@ -123,7 +123,12 @@ export function PairScreen(props: PairScreenProps) {
             </Text>
           </CardContent>
           <CardFooter class="flex-row gap-3 pt-2">
-            <Button testID="pair-link-confirm-btn" class="flex-1" onPress={() => void confirmLink()}>
+            <Button
+              testID="pair-link-confirm-btn"
+              class="flex-1"
+              disabled={props.store.pairingBusy()}
+              onPress={() => void confirmLink()}
+            >
               <Icon name="link-2" />
               Pair
             </Button>
