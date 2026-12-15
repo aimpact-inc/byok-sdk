@@ -3877,7 +3877,7 @@ if (process.argv[2] === 'byok-desktop-custody') {
   for await (const chunk of process.stdin) raw += chunk;
   const { op, revision, secret } = JSON.parse(raw);
   const fixture = 'synthetic-tool-key';
-  if (secret !== fixture || op !== 'tool_credential' ||
+  if (secret !== fixture || !['tool_credential', 'tool_token'].includes(op) ||
       JSON.stringify([process.argv, process.env]).includes(fixture)) process.exit(2);
   if (revision.startsWith('a')) send({ ok: true, status: { revision, stored: true } });
   if (revision.startsWith('b')) send({ ok: true, status: { revision: 'a'.repeat(64), stored: true } });
@@ -3912,12 +3912,16 @@ if (process.argv[2] === 'byok-desktop-custody') {
         matches!(supervisor.last_state(), Some(SupervisedHostState::Running { .. }))
     }));
     let router = ShellRouter::new(Arc::clone(&supervisor), MaintenanceLock::new(), "0.0.1");
-    let submit = |revision: &str| {
-        let payload = json!({"op":"tool_credential","revision":revision,"secret":"synthetic-tool-key"});
+    let submit_op = |op: &str, revision: &str| {
+        let payload = json!({"op":op,"revision":revision,"secret":"synthetic-tool-key"});
         router.dispatch_keys_submit(SecretBytes::new(serde_json::to_vec(&payload).unwrap()))
     };
+    let submit = |revision: &str| submit_op("tool_credential", revision);
     let revision = "a".repeat(64);
     assert_eq!(submit(&revision).unwrap(), json!({"revision":revision,"stored":true}));
+    // A server's access token takes the same receipt check and no provider refresh.
+    assert_eq!(submit_op("tool_token", &revision).unwrap(), json!({"revision":revision,"stored":true}));
+    assert_eq!(submit_op("tool_token", &"c".repeat(64)).unwrap_err().code, "custody_failed");
     for (revision, code) in [
         ("b".repeat(64), "custody_failed"),
         ("c".repeat(64), "custody_failed"),
