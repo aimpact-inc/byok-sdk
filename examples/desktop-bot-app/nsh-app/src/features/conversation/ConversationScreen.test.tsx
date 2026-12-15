@@ -351,8 +351,8 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       await app.waitFor("id:brief-bt1");
       expect(app.count("id:widget-w22")).toBe(0);
       expect(app.count("id:widget-w17")).toBe(0);
-      expect(app.shows("id:brief-bt1-title >> text:Backfill, Data connection")).toBe(true);
-      expect(app.shows("id:brief-bt1-facts >> text:This answer’s data · 2 blocks")).toBe(true);
+      expect(app.shows("id:brief-bt1-open >> text:Backfill, Data connection")).toBe(true);
+      expect(app.shows("id:brief-bt1-open >> text:This answer’s data · 2 blocks")).toBe(true);
       // Already there when the conversation mounted: it does not open by itself.
       expect(app.count("id:widget-inspector-panel")).toBe(0);
       await app.press("id:brief-bt1-open");
@@ -552,7 +552,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       expect(acts(calls)).toEqual([]);
     });
 
-    test("an accepted view locks the card's submit and says it was submitted, also after a failed call", async () => {
+    test("an accepted view folds the card to one Submitted line with no submit left, also after a failed call (ADR-0090)", async () => {
       let accepted = false;
       const app = await openConversation(
         conversationShell(
@@ -575,8 +575,8 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       expect(app.enabled(SUBMIT)).toBe(true);
 
       accepted = true;
-      await app.waitUntil(() => !app.enabled(SUBMIT), { timeout: 4000 });
-      expect(app.texts().some((text) => text.startsWith("✓ "))).toBe(true);
+      await app.waitUntil(() => app.count(SUBMIT) === 0, { timeout: 4000 });
+      expect(app.shows("text:✓ Submitted · Report frequency")).toBe(true);
       expect(app.texts().some((text) => text.startsWith("✕ "))).toBe(false);
     });
 

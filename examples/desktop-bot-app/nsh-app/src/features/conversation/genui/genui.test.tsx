@@ -51,8 +51,8 @@ describe("the report chip (ADR-0090, ADR-056 D8)", () => {
     const app = await launch();
     await app.press("id:show-report");
     await app.waitFor("id:report-r1");
-    expect(app.shows(`id:report-r1-title >> text:${TEXT.title}`)).toBe(true);
-    expect(app.shows(`id:report-r1-facts >> text:Report · HBLH · 3 blocks · Data as of ${READY.item.envelope!.asOf}`)).toBe(true);
+    expect(app.shows(`id:report-r1-open >> text:${TEXT.title}`)).toBe(true);
+    expect(app.shows(`id:report-r1-open >> text:Report · HBLH · 3 blocks · Data as of ${READY.item.envelope!.asOf}`)).toBe(true);
     expect(app.shows(`text:${TEXT.reading}`)).toBe(false);
     expect(app.count("id:report-r1 >> role:image")).toBe(0);
     expect(app.shows("role:button[Open report Harbourline results review]")).toBe(true);
