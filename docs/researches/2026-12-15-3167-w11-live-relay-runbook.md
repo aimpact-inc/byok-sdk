@@ -68,7 +68,7 @@ Each case records: what the owner does, what is observed on Web and on Desktop, 
 | # | Owner action | Expected on Web | Expected on Desktop | Evidence |
 | --- | --- | --- | --- | --- |
 | L1 Pair and connect | Sign in on Desktop with the device code; approve it on staging Web | Device selector lists the Mac online; `board.view` shows the same Bots as Desktop; safety code matches the Desktop fingerprint | Account state `connected` | Screenshots of both sides, device id, safety code |
-| L2 Network loss | Turn the Mac's network off for about 2 minutes while a local task runs, then back on | From a second device: offline banner with the cached read-only view and its `cachedAt`; input disabled. After reconnect: live again without reload | Local task and local tools keep working; no error from the remote gate | Desktop task timeline, Web banner screenshot, reconnect time |
+| L2 Network loss | Cut Desktop's path to the relay for about 2 minutes, then restore it. Turning the Mac's whole network off also cuts the model provider, so a local task is checked only when the cut is limited to the relay | From a second device: offline banner with `cachedAt` (or the no-cache notice when that browser holds no snapshot); input disabled. After reconnect: live again without reload | No error from the remote gate; the relay reconnects by itself; with a relay-only cut, a local task completes | Web banner screenshot, offline-detection time, reconnect time |
 | L3 Revoke | Revoke the device on staging `/account/agent` (`DELETE /local/devices/:deviceId`) | Socket closes with `4003`; the `(accountId, deviceId)` IndexedDB bucket is deleted; device leaves the list | Revoked capabilities stop at once; Bots, threads and reports stay on disk; remote calls fail closed | Close code, IndexedDB before/after, Desktop artifact list before/after |
 | L4 Unpair from Desktop | Re-pair, then sign out of AiphaBee in Desktop (ADR-0065 D2a) | Device goes offline; no remote call succeeds | `reauth_required` or signed out; `state`/`changed`/`draft` pushes stop; local work stays | Desktop account state, Web state, artifact list |
 | L5 One approval, both sides | Re-pair; send one Bot message that produces an approval card (paid turn) | Approve on Web | Card shows decided; a second decide from Desktop is refused or a no-op; one execution only | Card id, both decision results, thread history |
@@ -118,3 +118,18 @@ Executed on **2026-12-15 (`04:49Z`–`05:04Z`)** against live staging services. 
 ### Cleanup verification
 
 - `05:04:20Z`–`05:04:34Z`: Unpaired the test device from Desktop (`state: "disconnected"`, confirmed revoked on Web), exited the isolated Host cleanly (`code: 0`), and removed the temporary AiphaBee worktree, isolated `HOME`, and throwaway keychain.
+
+## Manual run on the packaged build
+
+Executed by the owner on **2026-12-15 (`08:50Z`–`10:25Z`)** against the same staging services. It used a packaged Desktop from `Ancienttwo/aiphabee@30326b910` with the local data profile of aimpact-inc/byok-sdk#3262 (`BYOK_PROFILE=w11`), so production data stayed untouched. Web was checked from Chrome on the Mac and from a phone on cellular data. The Mac's Wi-Fi was turned off for the network cut.
+
+| # | Status | Observed | Gap |
+| --- | --- | --- | --- |
+| L1 Pair and connect | PASS with gap | Paired; Web listed the Mac Live, E2E, with the same five Bots and a readable thread. Desktop checked the approved key fingerprint at pairing (`desktop/aiphabee/account.ts`). | Desktop shows no safety code anywhere, so a person cannot compare it with Web's; Web's base64url code mixes `O` and `0` (Ancienttwo/aiphabee#2664). |
+| L2 Network loss | PASS with gap | The phone left Live at once with input disabled, later showed the offline state, and returned to Live without reload when Wi-Fi came back. | With an abrupt drop, the phone stayed in `reconnecting` for several minutes before `offline`: the relay keeps the dead device socket until the runtime reaps it (Ancienttwo/aiphabee#2665). The phone held no cache snapshot, so no `cachedAt` line appeared. |
+| L3 Revoke | PASS | Device `revoked`; the browser's `(accountId, deviceId)` IndexedDB bucket went from 1 to 0; the mounted `/bots` tab showed the revocation gate without reload; Desktop asked to sign in again; Host kept 5 Bots, 3 turns, 1 report, 3 widgets. | The `4003` close code was not captured; the outcome is shown by both sides' states. |
+| L4 Unpair from Desktop | PASS | Re-pairing reused the same device id and set it back to `active`; Desktop sign-out set it to `revoked` and removed it from the paired list; Host data unchanged. | A tab left on the revocation gate does not recover after re-pairing until reloaded. |
+| L5 One approval, both sides | PASS (choice card) | The Bot asked a single-choice question; the owner answered `執行` on Web; Host recorded one `answer` turn. | `sleep`/`echo` was auto-allowed, so no Host permission card appeared; the permission-card path is covered by the scripted run above. |
+| L6 One scheduler | PASS | One `thread_open` turn ran the command once (`w11-l5-ok`, exit 0, 11.9 s), followed by one `thread_report`; no re-dispatch from Web. | Tab close and reopen during the turn was not repeated; covered by the scripted run above. |
+
+The scripted run cut only the Host process's traffic to the relay, so its socket closed cleanly and offline detection was immediate; the abrupt Wi-Fi drop in this run is what exposed Ancienttwo/aiphabee#2665.
