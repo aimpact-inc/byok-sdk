@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { codexSession } from '../../vendor/oar/9893b62/runtimes/codex/session';
-import { codexThreadOpen } from '../../vendor/oar/9893b62/runtimes/codex/open';
-import type { LineProcess, SpawnLineProcess } from '../../vendor/oar/9893b62/runtimes/codex/app-server-client';
+import { codexSession } from '../../vendor/oar/6a14c78/runtimes/codex/session';
+import { codexThreadOpen } from '../../vendor/oar/6a14c78/runtimes/codex/open';
+import type { LineProcess, SpawnLineProcess } from '../../vendor/oar/6a14c78/runtimes/codex/app-server-client';
 
 /**
  * A scripted app-server: answers every request, `thread/start` and

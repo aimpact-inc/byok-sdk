@@ -17,9 +17,9 @@ import { testExecutionScratch } from './fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { acquireDshProfile } from '../../vendor/oar/9893b62/runtimes/dsh/profile-startup.js';
-import { dshListModels } from '../../vendor/oar/9893b62/runtimes/dsh/list-models.js';
-import { dshBridgeSource } from '../../vendor/oar/9893b62/runtimes/dsh/bridge.js';
+import { acquireDshProfile } from '../../vendor/oar/6a14c78/runtimes/dsh/profile-startup.js';
+import { dshListModels } from '../../vendor/oar/6a14c78/runtimes/dsh/list-models.js';
+import { dshBridgeSource } from '../../vendor/oar/6a14c78/runtimes/dsh/bridge.js';
 
 const DSH_TARGET = { lane: 'harness', harnessId: 'dsh', selection: { mode: 'byok', providerId: 'openai', modelId: 'byok-custom/loop-model' } } as const;
 

@@ -10,7 +10,7 @@
   },
   "include": [
     "vendor/rpiv-todo/2.15.0/**/*.ts",
-    "vendor/oar/9893b62/**/*.ts",
+    "vendor/oar/6a14c78/**/*.ts",
     "src/bin/pi-todo-runtime.js",
     "src/runtime/dsh-session-runtime.js",
     "src/runtime/claude-session-runtime.js",
