@@ -335,7 +335,7 @@ it('takes whole rows oldest first, and leaves the rows that do not fit to the ne
   const since = record()!.since;
   await completedTurn('one');
   const key = await due();
-  const first = bot!.core.intent(key)!.execution.payload.instruction;
+  const { instruction: first } = bot!.core.intent(key)!.execution.payload as { instruction: string };
   expect(first).toContain('row 1 end');
   expect(first).toContain('row 2 end');
   expect(first).not.toContain('Row 3 start');
@@ -343,7 +343,7 @@ it('takes whole rows oldest first, and leaves the rows that do not fit to the ne
   await finish(key, undefined);
   expect(record()).toMatchObject({ since, throughTurn: 'cloud-2', last: { outcome: 'succeeded', deferredTurns: 1 } });
   const next = await due();
-  const rest = bot!.core.intent(next)!.execution.payload;
+  const rest = bot!.core.intent(next)!.execution.payload as { instruction: string; nativeSessions?: unknown };
   expect(rest.instruction).toContain('row 3 end');
   expect(rest.instruction).not.toContain('Row 1 start');
   expect(rest.nativeSessions).toMatchObject({ fromMs: since });

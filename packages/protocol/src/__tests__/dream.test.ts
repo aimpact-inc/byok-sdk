@@ -19,7 +19,7 @@ describe('buildDreamInstruction (#1475)', () => {
     expect(actual).toContain('Delete duplicate, one-off and no-longer-useful content.');
     expect(actual).not.toContain('changed on <day>, was <old>');
     expect(actual).toContain('Keep one topic per page in notes/. Link related pages to each other with relative links.');
-    expect(actual).toContain('notes/index.md lists every page with a one-line summary.');
+    expect(actual).toContain('notes/index.md lists every page with a one-line summary and a `read when:` line');
     expect(actual).not.toContain('Mark a stale fact with the date it changed');
     expect(buildDreamInstruction(input)).toBe(instruction);
   });
