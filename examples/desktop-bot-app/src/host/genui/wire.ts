@@ -22,6 +22,25 @@ export const CORE_RENDERER_CATALOG_IDS = [
 
 export const RENDERER_CATALOG_IDS = CORE_RENDERER_CATALOG_IDS;
 
+/**
+ * A widget's one verified figure (ADR-0090 D5): its domain adapter's headline of the bound snapshot, so every number
+ * in it comes from a data tool's result, never from model text. `kind` is the domain's number kind (for finance:
+ * `per_share`, `amount`, `count`, `percent` or `ratio`).
+ */
+export interface Figure {
+  /** What the figure is of: the subject's name, else the item's label. */
+  readonly label: string;
+  /** The subject's code, such as a ticker. */
+  readonly code?: string;
+  readonly value: number;
+  readonly kind: string;
+  readonly currency?: string;
+  /** The change it carries: in percent, or in the value's own unit (`abs`). */
+  readonly change?: { readonly value: number; readonly unit: 'percent' | 'abs' };
+  /** The snapshot's as-of date or time, as the data tool gave it. */
+  readonly asOf: string;
+}
+
 /** One widget in a thread view. The key is its id; it stays when a `replaces` writes a new rev. */
 export interface WidgetViewItem {
   readonly kind: 'widget';
@@ -35,6 +54,8 @@ export interface WidgetViewItem {
   readonly actions: WidgetActionTable;
   /** The action ids whose first submission the Host committed, at this rev. */
   readonly acceptedActions?: readonly string[];
+  /** Its one verified figure, for a widget without actions whose snapshot has a headline (ADR-0090 D5). */
+  readonly figure?: Figure;
   readonly folded: boolean;
 }
 

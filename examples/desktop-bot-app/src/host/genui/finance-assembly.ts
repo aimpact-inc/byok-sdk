@@ -20,6 +20,7 @@ import type { ReportDomainAdapter, ReportExtensions, ReportGenUiConfig, ReportSo
 import type { HostStore } from '../store/store.ts';
 import { createGenUiRuntime, type GenUiRuntime } from './config.ts';
 import { createSeriesPeriodExemption } from './series-period-exemption.ts';
+import type { Figure } from './wire.ts';
 
 /**
  * Single optional Host finance assembly (#3216): the ONLY Host module that imports `@aimpact-inc/fin-ui-spec`.
@@ -162,9 +163,39 @@ const FINANCE_DOMAIN_ADAPTERS: Readonly<Record<string, ReportDomainAdapter>> = O
       deriveStatus: snapshot => adapter.deriveStatus(snapshot),
       extractEvidence: snapshot => adapter.extractEvidence(snapshot),
       subjectCodes: snapshot => adapter.subjectCodes(snapshot),
+      ...(component === 'KpiStrip' ? { headline: kpiHeadline } : {}),
     }];
   }),
 );
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
+
+/**
+ * A KPI strip's one headline figure (ADR-0090 D5): the item that carries the change (a quote's last price), else the
+ * only item. A strip of several items without a change has none: it is a table of numbers, not one figure.
+ */
+export function kpiHeadline(snapshot: unknown): Figure | undefined {
+  if (!isRecord(snapshot) || !Array.isArray(snapshot.items) || !isText(snapshot.asOf)) return undefined;
+  const items = snapshot.items.filter(isRecord);
+  const item = items.find(each => each.change !== undefined) ?? (items.length === 1 ? items[0] : undefined);
+  if (item === undefined || typeof item.value !== 'number' || !Number.isFinite(item.value) || !isText(item.kind)) return undefined;
+  const subject = isRecord(snapshot.subject) ? snapshot.subject : undefined;
+  const label = isText(subject?.name) ? subject.name : isText(item.label) ? item.label : undefined;
+  if (label === undefined) return undefined;
+  const raw = isRecord(item.change) ? item.change : undefined;
+  const unit: 'percent' | 'abs' | undefined = raw?.unit === 'percent' ? 'percent' : raw?.unit === 'abs' ? 'abs' : undefined;
+  const change = raw !== undefined && unit !== undefined && typeof raw.value === 'number' && Number.isFinite(raw.value)
+    ? { value: raw.value, unit }
+    : undefined;
+  return {
+    label, value: item.value, kind: item.kind, asOf: snapshot.asOf,
+    ...(isText(subject?.code) ? { code: subject.code } : {}),
+    ...(isText(snapshot.currency) && item.kind !== 'percent' && item.kind !== 'ratio' && item.kind !== 'count' ? { currency: snapshot.currency } : {}),
+    ...(change === undefined ? {} : { change }),
+  };
+}
 
 /** The subject codes of a finance snapshot, from the bound snapshot only (ADR-068 D3.5). */
 export function snapshotSubjectCodes(component: string, snapshot: unknown): readonly string[] {

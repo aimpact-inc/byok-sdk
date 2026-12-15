@@ -1605,6 +1605,20 @@ decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws w
   already there when the conversation mounts does not; a narrower window leaves it to the chip (the `Sheet`).
 - **An accepted action card** folds to one line, "✓ Submitted · {title}", with **Expand**; its action key and its
   idempotency are unchanged.
+- **Figure chips** (ADR-0090 D5). A Turn without a report whose remaining blocks are one or two single verified figures
+  (a quote's last price: the domain adapter's `headline` of the bound snapshot) answers with one chip per figure under
+  the reply, not a card: `h-9` `rounded-lg` `border-border` `bg-card`, then the subject's name (`muted-foreground`), the
+  value and currency (`font-semibold`, tabular), the change with its arrow (▲/▼, `text-xs`, the price colors through
+  `priceClass` and the owner's convention), the as-of (`text-xs muted-foreground`) and a chevron. Screen readers hear
+  "{name} {value}, up {change}, as of {asOf}. Open its source". A press opens the block in the right panel. The chip
+  sits under the reply; it does not sit inside the sentence.
+- **Update line** (ADR-0090 D6). A Turn that refreshed reports of earlier Turns (its blocks are now their sources) adds
+  one `muted-foreground` line per report after its reply, `refresh-cw` glyph and "Updated · {title}", a button that
+  opens the report. The report itself changes where it stands.
+- **Board** (ADR-0090 D6). The report panel's header has **Pin to board** (`square-kanban`, ghost; `secondary` while
+  pinned, then labelled **Unpin from board**). A pinned report is a tab first in the right panel's strip, before
+  settings and documents, titled "Board · {title}" with the `square-kanban` glyph and no ✕; at most three per Bot, and
+  a fourth says "The board holds 3 reports. Unpin one first." under the button. Pins stay on this device, per Bot.
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
@@ -1612,5 +1626,6 @@ decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws w
 | A Turn ends | Instant: the working row leaves; the reply and the answer's one object mount once, in place | Identical |
 | The answer opens beside the conversation | As §12: instant mount in its document tab; no slide | Identical |
 | An action card is accepted | Instant: the card unmounts and its one line mounts in the same row | Identical |
+| A report is pinned or unpinned | Instant: its board tab mounts first in the strip, or leaves for its document tab | Identical |
 | Chip hover, press and focus | `hover:bg-accent`, `motion.color`, `active:opacity-80`, `focusRing` | `motion-reduce:transition-none` |
 | Drag / swipe / throw | None | N/A |

@@ -1,7 +1,7 @@
 import { HostSurfaceItem } from '@aimpact-inc/gen-ui-host';
 import type { ReportRecord, WidgetRecord } from '../store/types.ts';
 import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from './config.ts';
-import { type ReportHeader, type ReportSurfaceRead, type ReportViewItem, type WidgetViewItem } from './wire.ts';
+import { type Figure, type ReportHeader, type ReportSurfaceRead, type ReportViewItem, type WidgetViewItem } from './wire.ts';
 
 /** A read needs no binding: every bound source of a stored record keeps its pinned snapshot. */
 const reader = (
@@ -22,11 +22,25 @@ export function widgetView(
 ): Omit<WidgetViewItem, 'folded'> {
   const restored = HostSurfaceItem.restore(reader(widget.id, 'card', runtime), widget.record);
   if (!restored.ok) onRefused(restored.errors[0]?.code ?? 'rejected');
+  const figure = restored.ok ? widgetFigure(widget, runtime) : undefined;
   return {
     kind: 'widget', key: widget.id, rev: widget.record.rev, component: widget.component,
     surface: restored.ok ? restored.item.readForRenderer(runtime.rendererCatalogIds) : null, actions: widget.actions,
     ...(widget.acceptedActions.length === 0 ? {} : { acceptedActions: widget.acceptedActions }),
+    ...(figure === undefined ? {} : { figure }),
   };
+}
+
+/**
+ * A widget's one verified figure (ADR-0090 D5): the headline of its single bound snapshot, for a widget that sends no
+ * action. Its numbers come only from that snapshot.
+ */
+function widgetFigure(widget: WidgetRecord, runtime: GenUiRuntime): Figure | undefined {
+  if (Object.keys(widget.actions).length > 0) return undefined;
+  const bindings = Object.values(widget.record.bindings);
+  if (bindings.length !== 1) return undefined;
+  const [binding] = bindings;
+  return runtime.headline(binding!.catalogId, binding!.componentType, binding!.snapshotRoot);
 }
 
 /** The one derivation of a report's header, for the thread view and the model's `read_report` list. */

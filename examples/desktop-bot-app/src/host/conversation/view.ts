@@ -9,10 +9,10 @@ import { ARTIFACT_SLOT, newestFirst, type ArtifactKey } from '../threads/artifac
 import type { ThreadReportPart } from '../threads/report.ts';
 import type { BotActivity, ThreadCardRef, ThreadSummary } from '../threads/project.ts';
 import type { CardItem } from './card-types.ts';
-import { present, type BriefKey, type WidgetShown } from './presentation.ts';
+import { present, type BriefKey, type UpdateKey, type WidgetShown } from './presentation.ts';
 
 export type { InlineApproval };
-export type { BriefKey, WidgetShown } from './presentation.ts';
+export type { BriefKey, UpdateKey, WidgetShown } from './presentation.ts';
 export type {
   BotSubject, CardItem, CardLabelledId, CardPhase, CardSubject, ExtensionCardField, ExtensionCardReportRef,
   ExtensionCardRisk, ExtensionCardSubject, RemoteSetupSubject, RuleProposalSubject, UnknownCardSubject, WatchSubject,
@@ -164,6 +164,7 @@ export type ConversationItem =
   /** `gathering`: its Turn still runs, so it shows once the Turn ended (ADR-0090); the progress line stands for it. */
   | (ReportViewItem & { readonly gathering?: true })
   | BriefItem
+  | UpdateItem
   | PageItem
   /** A confirmation card the thread proposed (ADR-058, DESIGN.md §26): after the reply of its Turn. */
   | CardItem;
@@ -178,6 +179,20 @@ export interface BriefItem {
   readonly turnId: string;
   /** Its blocks' keys in numeric order; each is a widget row of this view, `absorbed` into this brief. */
   readonly widgets: readonly WidgetItemId[];
+  readonly folded: boolean;
+}
+
+/**
+ * A Turn that updated reports of earlier Turns (ADR-0090 D6): a board's refresh. The reports change where they stand;
+ * the Turn shows only this line, which names each and opens it. Nothing is stored: the Host derives it from the reports'
+ * sources each time.
+ */
+export interface UpdateItem {
+  readonly kind: 'update';
+  readonly key: UpdateKey;
+  readonly turnId: string;
+  /** The reports it updated, in numeric order, with their current titles. */
+  readonly reports: readonly { readonly key: ReportItemId; readonly title: string }[];
   readonly folded: boolean;
 }
 
@@ -417,7 +432,9 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
     placed.push({ at: after(seq), item: { kind: 'ended', key: `t${record.turnId}`, folded: seq < epoch, end: turnEnd(record, sources.taskReasons.get(record.turnId)) } });
   }
   const presentation = present(
-    sources.widgets.map(({ turnId, item }) => ({ key: item.key, turnId, asksOwner: Object.keys(item.actions).length > 0 })),
+    sources.widgets.map(({ turnId, item }) => ({
+      key: item.key, turnId, asksOwner: Object.keys(item.actions).length > 0, figure: item.figure !== undefined,
+    })),
     sources.reports.map(({ turnId, cites, item }) => ({ key: item.key, turnId, cites })),
     new Set(sources.open.map(turn => turn.id)),
   );
@@ -460,7 +477,9 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
   // The sort is stable, so widgets at one anchor keep their numeric order.
   for (const { anchor, turnId, item } of sources.widgets) {
     const shown = presentation.widgets.get(item.key)!;
-    const at = shown.as === 'inline' ? answer(turnId, anchor, ARTIFACT_SLOT.widget) : after(anchor) + ARTIFACT_SLOT.widget;
+    const at = shown.as === 'inline' || shown.as === 'figure'
+      ? answer(turnId, anchor, ARTIFACT_SLOT.widget)
+      : after(anchor) + ARTIFACT_SLOT.widget;
     placed.push({ at, item: { ...item, shown, folded: anchor < epoch } });
   }
   // The tasks a Turn handed out hang under its reply (owner 2026-12-12), else under the Turn's other rows.
@@ -496,6 +515,19 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
     placed.push({
       at: answer(brief.turnId, anchor, ARTIFACT_SLOT.report),
       item: { kind: 'brief', key: brief.key, turnId: brief.turnId, widgets: brief.widgets, folded: anchor < epoch },
+    });
+  }
+  const titleOf = new Map(sources.reports.map(({ item }) => [item.key, item.title]));
+  const firstAnchor = new Map<string, number>();
+  for (const { anchor, turnId } of sources.widgets) if (!firstAnchor.has(turnId)) firstAnchor.set(turnId, anchor);
+  for (const update of presentation.updates) {
+    const anchor = firstAnchor.get(update.turnId)!;
+    placed.push({
+      at: answer(update.turnId, anchor, ARTIFACT_SLOT.report),
+      item: {
+        kind: 'update', key: update.key, turnId: update.turnId, folded: anchor < epoch,
+        reports: update.reports.map(key => ({ key, title: titleOf.get(key)! })),
+      },
     });
   }
   const pages = sources.pages ?? [];

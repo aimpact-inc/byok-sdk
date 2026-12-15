@@ -12,6 +12,7 @@ import type { ReportSourceSpec } from '@byok-sdk/protocol/report-layout';
 import type { ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { WidgetDomainAssembly } from '../../widgets/spec.ts';
+import type { Figure } from '../genui/wire.ts';
 import type { HostStore } from '../store/store.ts';
 import type { AdmittedReport, ReportItemId, ReportRecord, ReportWriteResult, WidgetCaller } from '../store/types.ts';
 
@@ -113,6 +114,11 @@ export interface ReportDomainAdapter extends DomainComponentAdapter {
   readonly subjectCodes?: (snapshot: unknown) => readonly string[];
   /** Optional exact bound record identifiers (e.g. `CTR-1001`) extracted strictly from Host-typed identifier fields. */
   readonly boundIdentifiers?: (snapshot: unknown) => readonly string[];
+  /**
+   * Optional: the snapshot's one headline figure, when the whole block answers with one number (a quote's last price),
+   * so a Turn can show it as a figure chip (ADR-0090 D5). Undefined for a block that is not one figure.
+   */
+  readonly headline?: (snapshot: unknown) => Figure | undefined;
 }
 
 /** A domain-owned A2UI catalog and its Host-bound component adapters registered alongside the core desktop catalogs. */

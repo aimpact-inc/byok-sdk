@@ -2,10 +2,14 @@ import { cleanup, resource, Scroll, signal, Text, View, type JSX } from "nsh";
 import { GenUiSurface } from "nsh-gen-ui";
 import brand from "../../../../../brand.config.ts";
 import type { ReportSurfaceRead } from "../../../../../src/host/genui/wire.ts";
-import { appLocale, priceConventionOverride, t } from "../../../i18n.ts";
+import { appLocale, formatNumber, priceConventionOverride, t } from "../../../i18n.ts";
 import {
+  BOARD_MAX,
   closeWidgetDetail,
+  isPinned,
   noteWidgetDetailFocus,
+  pinReport,
+  unpinReport,
   printReport,
   retryReportBlock,
   saveFile,
@@ -211,7 +215,51 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
  * the committed rev; a surface of a catalog this app lacks is the upgrade notice. A failed block's Retry asks the Host to
  * run that block again (`thread.retryReportBlock`); its refusal stays a renderer diagnostic.
  */
-export function ReportDetails(props: { testID: string; botId: string; item: ReportShape; tab: PanelTab; onTabChange: (tab: PanelTab) => void; trailing?: JSX.Element }) {
+/**
+ * Pin to board (ADR-0090 D6, DESIGN.md §43): a pinned report stays a tab of the right panel, first in the strip, and a
+ * Turn that updates it leaves only an update line in the conversation. A full board says so where the button is.
+ */
+function PinButton(props: { botId: string; threadId: string; itemKey: string }) {
+  const full = signal(false);
+  const pinned = () => isPinned(props.botId, props.itemKey);
+  const label = () => t(pinned() ? "board.unpin" : "board.pin");
+  return (
+    <View class="items-end gap-1">
+      <Tooltip content={label()}>
+        <Button
+          testID="report-pin"
+          variant={pinned() ? "secondary" : "ghost"}
+          size="icon-sm"
+          accessibilityLabel={label()}
+          onPress={() => {
+            if (pinned()) {
+              unpinReport(props.botId, props.itemKey);
+              full.set(false);
+            } else {
+              full.set(!pinReport(props.botId, props.threadId, props.itemKey));
+            }
+          }}
+        >
+          <Icon name="square-kanban" />
+        </Button>
+      </Tooltip>
+      <If when={full()}>
+        <Text testID="report-pin-full" role="alert" class="text-xs text-muted-foreground">{t("board.full", { count: formatNumber(BOARD_MAX) })}</Text>
+      </If>
+    </View>
+  );
+}
+
+export function ReportDetails(props: {
+  testID: string;
+  botId: string;
+  /** The thread whose transcript holds the report; with it, the report can be pinned to the board. */
+  threadId?: string;
+  item: ReportShape;
+  tab: PanelTab;
+  onTabChange: (tab: PanelTab) => void;
+  trailing?: JSX.Element;
+}) {
   const requestKey = () => JSON.stringify([props.botId, props.item.key, props.item.rev]);
   const read = resource(requestKey, async (key) => {
     const requestedRev = props.item.rev;
@@ -249,6 +297,9 @@ export function ReportDetails(props: { testID: string; botId: string; item: Repo
         </View>
         <If when={loaded()}>
           {(current) => <ReportActions botId={props.botId} itemKey={props.item.key} read={current().read} content={current().content} tab={tab()} />}
+        </If>
+        <If when={props.threadId}>
+          {(threadId) => <PinButton botId={props.botId} threadId={threadId()} itemKey={props.item.key} />}
         </If>
         {props.trailing}
       </View>
@@ -339,6 +390,7 @@ function StoredDetails(props: { testID: string; item: DetailItem; trailing?: JSX
           <ReportDetails
             testID={props.testID}
             botId={widgetDetail()?.botId ?? ""}
+            threadId={widgetDetail()?.threadId}
             item={item() as ReportShape}
             tab={widgetDetail()?.tab ?? REPORT_TABS[0]!}
             onTabChange={setWidgetDetailTab}

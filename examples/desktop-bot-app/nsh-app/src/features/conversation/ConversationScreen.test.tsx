@@ -4,7 +4,7 @@ import type { SkillsLibraryView, ToolsetView } from "../../../../src/bridge/doma
 import type { BoardView, BotMemory } from "../../../../src/host/conversation/types.ts";
 import type { BotView, ConversationItem } from "../../../../src/host/conversation/view.ts";
 import type { DeviceView, RuntimeView } from "../../../../src/host/settings/types.ts";
-import { CHOICE, CLEAR_ALERTS, CONNECTION, MUTE_ALERTS, progress, REMOVE, widgetRow as fixtureRow } from "./genui/fixtures.ts";
+import { CHOICE, CLEAR_ALERTS, CONNECTION, MUTE_ALERTS, progress, READY, REMOVE, TEXT, widgetRow as fixtureRow } from "./genui/fixtures.ts";
 import { bridge, createBridge } from "../../bridge.ts";
 import { actOnItem } from "../../store.ts";
 import { TEXT_SAVE_DELAY_MS } from "./BotSettingsPane.tsx";
@@ -396,6 +396,65 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       expect(app.texts()).toContain("Connected");
       expect(app.count("id:widget-w17-notice")).toBe(0);
       expect(app.shows("id:widget-w17-expand")).toBe(true);
+    });
+
+    test("a verified figure answers as a chip under the reply: its value, its move in arrow and words, its time; it opens its source", async () => {
+      const figured = {
+        ...fixtureRow(CONNECTION, false, { as: "figure" }),
+        figure: { label: "Tencent", code: "0700.HK", value: 128.4, kind: "per_share", currency: "HKD", asOf: "2026-12-05", change: { value: 2.35, unit: "percent" } },
+      } as ConversationItem;
+      const app = await openConversation(conversationShell([], (params) =>
+        params.botId === null ? snapshot([bot("a")]) : snapshot([bot("a")], { botId: "a", items: [
+          input("e1", "What is Tencent at?"),
+          reply("e2", "Tencent closed higher."),
+          figured,
+        ] })));
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:figure-w17");
+      expect(app.count("id:widget-w17")).toBe(0);
+      expect(app.shows("id:figure-w17-open >> text:Tencent")).toBe(true);
+      expect(app.shows("id:figure-w17-open >> text:128.4 HKD")).toBe(true);
+      expect(app.shows("id:figure-w17-open >> text:▲2.35%")).toBe(true);
+      expect(app.shows("id:figure-w17-open >> text:2026-12-05")).toBe(true);
+      expect(app.shows("role:button[Tencent 128.4 HKD, up 2.35%, as of 2026-12-05. Open its source]")).toBe(true);
+      await app.press("id:figure-w17-open");
+      await app.waitFor("id:widget-inspector-panel");
+      expect(app.texts()).toContain("Connected");
+    });
+
+    test("a board's refresh leaves one update line; a pinned report stays first in the right panel, without ✕, until unpinned", async () => {
+      const refreshed: readonly ConversationItem[] = [
+        input("e1", "Review Harbourline's results."),
+        reply("e2", "Here is the review."),
+        { ...READY.item, folded: false } as ConversationItem,
+        input("e3", "Refresh it."),
+        reply("e4", "Refreshed to the latest close."),
+        { kind: "update", key: "ut2", turnId: "t2", reports: [{ key: "r1", title: TEXT.title }], folded: false },
+      ];
+      const app = await openConversation(conversationShell(
+        [],
+        (params) => params.botId === null ? snapshot([bot("a")]) : snapshot([bot("a")], { botId: "a", items: refreshed }),
+        (method) => (method === "thread.report" ? READY.read : null),
+      ));
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:update-ut2-r1");
+      expect(app.shows(`id:update-ut2-r1 >> text:Updated · ${TEXT.title}`)).toBe(true);
+      await app.press("id:update-ut2-r1");
+      await app.waitFor("id:report-pin");
+      expect(app.shows("id:inspector-doc-r1")).toBe(true);
+      expect(app.count("id:inspector-board-r1")).toBe(0);
+
+      await app.press("id:report-pin");
+      await app.waitFor("id:inspector-board-r1");
+      expect(app.count("id:inspector-doc-r1")).toBe(0);
+      expect(app.count("id:inspector-board-r1-close")).toBe(0);
+      expect(app.shows(`role:tab[Board · ${TEXT.title}]`)).toBe(true);
+      expect(app.shows("role:button[Unpin from board]")).toBe(true);
+
+      await app.press("id:report-pin");
+      await app.waitUntil(() => app.count("id:inspector-board-r1") === 0);
+      expect(app.shows("id:inspector-doc-r1")).toBe(true);
+      expect(app.shows("role:button[Pin to board]")).toBe(true);
     });
   });
 

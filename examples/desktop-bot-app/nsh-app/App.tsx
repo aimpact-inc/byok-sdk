@@ -24,6 +24,7 @@ import { HostStateScreen } from "./src/features/shell/HostStateScreen.tsx";
 import { LIVE_RECOVERY } from "./src/features/shell/RecoveryPanel.tsx";
 import { loadPaneWidths, PANE_LIMITS, paneWidths, setPaneWidths } from "./src/features/shell/paneWidths.ts";
 import { loadSnoozes } from "./src/features/threads/snooze.ts";
+import { loadBoardPins } from "./src/store/pins.ts";
 import { askNotices, threadMarks } from "./src/features/threads/notices.ts";
 import { loadNotifyPrefs } from "./src/notifyPrefs.ts";
 import { ColumnHeader } from "./src/features/shell/ColumnHeader.tsx";
@@ -119,6 +120,7 @@ export function App() {
   const prices = resource(() => true, loadPriceConventionPreference);
   void loadPaneWidths();
   void loadSnoozes();
+  void loadBoardPins();
   void loadNotifyPrefs();
   autoSaveReports(DRIVE_AUTO_SAVE);
   autoSaveReports(ONEDRIVE_AUTO_SAVE);

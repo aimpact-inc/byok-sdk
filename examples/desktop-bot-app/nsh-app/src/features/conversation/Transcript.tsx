@@ -14,8 +14,9 @@ import type { ThreadReportPart } from "../../../../src/host/threads/report.ts";
 import { needsConfirmation, WidgetConfirmation, type ActionSubmission } from "./genui/actions.tsx";
 import { WidgetDetailSheet } from "./genui/Details.tsx";
 import { BriefChip } from "./genui/Brief.tsx";
+import { FigureChip, UpdateLine } from "./genui/FigureChip.tsx";
 import { ReportChip } from "./genui/ReportChip.tsx";
-import type { PanelTab } from "./genui/surface.ts";
+import { panelTabs, type PanelTab } from "./genui/surface.ts";
 import { AcceptedLine, WidgetCard, type RestoreFocus } from "./genui/WidgetCard.tsx";
 import { PageCard } from "./pages/PageCard.tsx";
 import { WorkingRow } from "./WorkCard.tsx";
@@ -43,7 +44,9 @@ const isFolded = (item: ConversationItem) => "folded" in item && item.folded;
  * still gathering, shows only there; a report of a running Turn shows once the Turn ended.
  */
 const isRow = (item: ConversationItem) =>
-  item.kind === "widget" ? item.shown.as === "action" || item.shown.as === "inline" : !(item.kind === "report" && item.gathering === true);
+  item.kind === "widget"
+    ? item.shown.as === "action" || item.shown.as === "inline" || item.shown.as === "figure"
+    : !(item.kind === "report" && item.gathering === true);
 
 /** An answer's one object that opens in the right panel: a report of an ended Turn or a Turn's brief. */
 const isAnswer = (item: ConversationItem) => (item.kind === "report" && item.gathering !== true) || item.kind === "brief";
@@ -544,6 +547,10 @@ function WidgetRow(props: { item: () => Item<"widget">; owner: WidgetOwner }) {
   const key = () => props.item().key;
   // An action card the Host accepted folds to one line (ADR-0090).
   const accepted = () => props.item().shown.as === "action" && (props.item().acceptedActions ?? []).length > 0;
+  // A verified figure answers as a chip under the reply (ADR-0090 D5).
+  if (props.item().shown.as === "figure" && props.item().figure !== undefined) {
+    return <FigureChip item={props.item()} onOpen={(restoreFocus) => props.owner.expand(key(), restoreFocus, panelTabs(props.item())[0]!)} />;
+  }
   return (
     <If
       when={!accepted()}
@@ -611,6 +618,10 @@ function RowFor(props: {
           onOpen={(restoreFocus) => props.owner.expand(item().key, restoreFocus, "report")}
         />
       );
+    }
+    case "update": {
+      const item = props.item as () => Item<"update">;
+      return <UpdateLine item={item()} onOpen={(reportKey, restoreFocus) => props.owner.expand(reportKey, restoreFocus, "report")} />;
     }
     case "page":
       return <PageCard botId={props.botId} item={(props.item as () => Item<"page">)()} />;

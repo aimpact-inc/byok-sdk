@@ -110,6 +110,7 @@ export {
   type SettingsPage,
   type WidgetDetail,
 } from "./store/navigation.ts";
+export { BOARD_MAX, boardPins, isPinned, loadBoardPins, pinReport, unpinReport, type BoardPin } from "./store/pins.ts";
 
 export {
   boardView,
