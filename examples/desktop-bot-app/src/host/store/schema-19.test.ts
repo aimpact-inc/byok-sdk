@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import { InMemorySecretStore } from '@byok-sdk/keys';
 import { restoreSnapshot, snapshotStores, type StoreLayout } from '../../recovery/stores.ts';
-import { permissionsFile, readPermissions } from '../permissions/domain.ts';
+import { PermissionsDamagedError, permissionsFile, readPermissions } from '../permissions/domain.ts';
 import { startFresh } from '../recovery.ts';
 import {
   HOST_STORE_SCHEMA_VERSION,
@@ -246,7 +246,7 @@ describe('HostStore Schema 19 (#3215)', () => {
     expect(await dirFingerprint(corruptSub)).toEqual(corruptBefore);
   });
 
-  it('supports snapshot/restore and explicit Start fresh from schema 18 while keeping permissions.json v2->v3 intact', async () => {
+  it('supports snapshot/restore and explicit Start fresh from schema 18 while refusing retired v2 permissions.json', async () => {
     const dir = await makeRoot();
     const layout: StoreLayout = {
       storeDir: path.join(dir, 'store'),
@@ -257,7 +257,7 @@ describe('HostStore Schema 19 (#3215)', () => {
     await mkdir(hostDir, { recursive: true });
     await mkdir(layout.storeDir, { recursive: true });
 
-    // Seed a schema-18 store + v2 permissions.json.
+    // Seed a schema-18 store + retired v2 permissions.json.
     const storePath = path.join(hostDir, 'store.sqlite');
     HostStore.open(storePath).close();
     const v18 = new DatabaseSync(storePath);
@@ -265,19 +265,16 @@ describe('HostStore Schema 19 (#3215)', () => {
     v18.close();
     const oldStoreBytes = await readFile(storePath);
 
-    // Permissions v2->v3 migration must remain intact for AiphaBee 0.52->0.54 cutover (#3135 deferred).
+    // Retired v2 permissions.json is refused untouched; Start fresh still moves the old directory aside cleanly.
     const permPath = permissionsFile(layout.hostStorageRoot);
-    await writeFile(permPath, JSON.stringify({
+    const v2Raw = JSON.stringify({
       schemaVersion: 2,
       revision: 2,
       tools: { 'agent-browser/agent_browser_open': 'ask', 'cua-driver/kill_app': 'deny' },
-    }));
-    const migratedPermissions = await readPermissions(permPath);
-    expect(migratedPermissions).toEqual({
-      schemaVersion: 3,
-      revision: 2,
-      tools: { 'byok-desktop-browser/agent_browser_open': 'ask', 'byok-desktop-computer/kill_app': 'deny' },
     });
+    await writeFile(permPath, v2Raw);
+    await expect(readPermissions(permPath)).rejects.toBeInstanceOf(PermissionsDamagedError);
+    expect(await readFile(permPath, 'utf8')).toBe(v2Raw);
 
     // Old store is refused; Start fresh moves original aside untouched and creates a fresh Schema 19 store.
     expect(inspectHostStore(storePath)).toMatchObject({ verdict: 'new-path-repair', code: 'host_store_schema_unsupported' });

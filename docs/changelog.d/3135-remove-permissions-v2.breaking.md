@@ -1,0 +1,1 @@
+- **Breaking (desktop-bot-app, #3135).** Removed the one-shot `host/permissions.json` `schemaVersion: 2` migration reader; a v2 file is now refused untouched with `PermissionsDamagedError` (Host stopped). See [Host upgrade steps](docs/releases/next/3135-remove-permissions-v2.md#remove-desktop-permissionsjson-v2-reader).

@@ -14,7 +14,8 @@ appliesTo:
 > **承接**：[ADR-052](./ADR-0052-desktop-native-ui-nsh-mixed.md)（禁止 WebView；Host 与 custody 是独立 OS 进程；凭据方案 A）、[ADR-057](./ADR-0057-bot-threads.md)（线程、`threadStatus`）。[ADR-053](./ADR-0053-chat-dynamic-widgets.md) D8 和 [ADR-056](./ADR-0056-desktop-dynamic-reports.md) 的 `images: false` 不变。
 > **修订 2026-12-07（[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)）**：依据 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)（R1、R2c 及 Owner 2026-12-07 决定）更新外部工具接入方式、单层按工具权限模型、Cua Driver 唯一桌面后端、原生 CLI 登录与 device-code 优先原则，以及 Cloudflare `cf` CLI 登录流程。
 > **被 [ADR-0073](./ADR-0073-desktop-in-app-browser.md) 修订（2026-12-11）**：D4 的「浏览器按 Bot 隔离」改为所有 Bot 共用一份浏览器资料，可以从用户的常用浏览器导入登录（ADR-0073 D1、D6）。D6「不启用浏览器实时推流」与「不采用的方案」中的「实时推流」不再成立：Bot 正在用的页面以实时画面显示在右侧面板的网页页签里（ADR-0073 D2）。D6 的规范 PNG 与保护的不变量不变。
-> **修订 2026-12-12（[#3134](https://github.com/aimpact-inc/byok-sdk/issues/3134)）**：D1 中 Host 注入的两个任务 MCP server 改用 Host 自有名 `byok-desktop-browser`、`byok-desktop-computer`，不再沿用厂商名 `agent-browser`、`cua-driver`；`Settings › MCP` 的拒绝名单加上这两个新名；`host/permissions.json` 升到 `schemaVersion: 3`，Host 启动时把 v2 文件里旧名下的逐工具决定一次性改写到新名，v2 读取路径的移除条件见 [#3135](https://github.com/aimpact-inc/byok-sdk/issues/3135)。后端身份（`serverInfo.name`、`backend`、最低版本、安装文件名）仍是厂商名。
+> **修订 2026-12-12（[#3134](https://github.com/aimpact-inc/byok-sdk/issues/3134)）**：D1 中 Host 注入的两个任务 MCP server 改用 Host 自有名 `byok-desktop-browser`、`byok-desktop-computer`，不再沿用厂商名 `agent-browser`、`cua-driver`；`Settings › MCP` 的拒绝名单加上这两个新名；`host/permissions.json` 升到 `schemaVersion: 3`，Host 启动时把 v2 文件里旧名下的逐工具决定一次性改写到新名。后端身份（`serverInfo.name`、`backend`、最低版本、安装文件名）仍是厂商名。
+> **修订 2026-12-15（[#3135](https://github.com/aimpact-inc/byok-sdk/issues/3135)）**：`v0.54.0` 已发布且下游桌面 Host 已切到 `schemaVersion: 3`，移除 `host/permissions.json` 的一次性 v2 读取与改写路径；v2 文件现按不支持格式原样拒绝（`PermissionsDamagedError` → Host 停止）。
 > **补充说明**：D6 对 ADR-052 D2 的截图解码修订保持生效（已记入 ADR-052 修订一节）。
 
 ## 1. 背景
