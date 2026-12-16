@@ -467,7 +467,7 @@ Rust shell move together to Bridge 33 (Stage A Feishu/DingTalk enterprise robot
 Owner push routing, address-based custom MCP tool setup, and read-only remote
 thread provider discovery), remove the one-shot `permissions.json` v2 reader
 (`#3135`), add `BYOK_PROFILE` local profiles (`#3262`), and upgrade the Rust UI
-stack (`nsh-design` `0.4.1`, `fin-ui` `0.6.0`, `nsh-gen-ui` `0.5.1`,
+stack (`nsh-design` `0.4.1`, `fin-ui` `0.7.0`, `nsh-gen-ui` `0.5.1`,
 `@aimpact-inc/gen-ui-host` `0.5.0`).
 [0.55.0 release notes](releases/v0.55.0.md) ·
 [Host upgrade checklist](releases/host-upgrade-0.55.0.md)
