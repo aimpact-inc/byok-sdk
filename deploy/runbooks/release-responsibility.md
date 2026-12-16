@@ -79,8 +79,7 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 0.55.0 is the candidate MINOR for all ten public packages. Confirm the
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.55.0.md) and known
-issues (including `#3267` `dsh@latest` `0.3.0-rc.2` unverified session-log
-suppression, experimental test-only `@byok-sdk/cloud/experimental/saas-host`,
+issues (including experimental test-only `@byok-sdk/cloud/experimental/saas-host`,
 and remaining IM robot Stage B/C and mobile real-device scope). Wire v9, core
 SDK store formats, and desktop `HostStore` Schema 19 stay unchanged from
 0.54.0; desktop moves to Bridge 33, retires the one-shot `permissions.json` v2
