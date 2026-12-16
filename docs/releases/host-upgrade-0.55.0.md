@@ -16,9 +16,7 @@ version 10, switch export version 6, Postgres migrations, and desktop
 **Desktop forks including AiphaBee.** Rebuild and ship the JavaScript Host and
 native Rust shell (`byok-shell`) together at **Bridge 33**, verify
 `permissions.json` is already v3, and pass
-`hostIdentity(brand).secretServicePrefix` into `platformSecretStore`. Note that
-`dsh@latest` (`0.3.0-rc.2`) session-log suppression is currently unverified
-(`#3267`; see [0.55.0 release notes](v0.55.0.md#known-issues-and-scope-boundaries)).
+`hostIdentity(brand).secretServicePrefix` into `platformSecretStore`.
 
 ## Remove desktop permissions.json v2 reader
 
