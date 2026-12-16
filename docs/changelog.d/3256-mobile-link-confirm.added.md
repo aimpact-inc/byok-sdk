@@ -1,0 +1,1 @@
+- **Added (mobile-remote, #3256).** System `byok-remote://` pairing links now preview the target Host address and require explicit confirmation before pairing starts.
