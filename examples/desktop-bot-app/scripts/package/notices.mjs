@@ -54,6 +54,12 @@ const WORKSPACE_NOTICES = new Map([
   ['https://github.com/erweixin/RaTeX', ['ratex.txt', ['9085bdd60c67d5fa1efeb1f46e9b3dcebebf7e54']]],
   // LICENSE-APACHE at the v0.10.0 tag (138a434) is byte-identical to the published crates' source.
   ['https://github.com/longbridge/nsh', ['longbridge-nsh.txt', ['292a3489fbffc1002c8f6b70df44212d704f5316']]],
+  // Transitive wgpu 30.0.2 workspace crates that omit their repository LICENSE files on crates.io.
+  ['https://github.com/aclysma/profiling', ['profiling.txt', ['8271551172eb6fa4cba47369aedd93790c623df9']]],
+  ['https://github.com/gfx-rs/rspirv', ['apache-2.0.txt', ['8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4']]],
+  ['https://github.com/brendanzab/gl-rs/', ['apache-2.0.txt', [
+    'ea503e8d5fb6d73c6030e6191ce738cd3bf3433e', 'f150967b1c44ae888e6676f93f639ebc82771bdc',
+  ]]],
 ]);
 
 function reviewedWorkspaceNotice(crate) {
