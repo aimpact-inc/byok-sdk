@@ -47,6 +47,7 @@ The app adds only what shadcn/ui has no token for:
 | `bubble-user` / `-foreground` | `#f8ece6` / `var(--foreground)` | `#2c1f19` / `var(--foreground)` | the user's own message bubble, clay-tinted so it never reads as the Bot's `muted` bubble (owner 2026-12-12) |
 | `ai-narrative` / `-foreground` / `-rule` | `#f6eee6` / `foreground` / `var(--primary)` | `#2b221c` / `foreground` / `var(--primary)` | model-written report text (ADR-056 D9, `AiNarrative` only) |
 | `price-up` / `price-down` | `#008932` / `#d70015` | `#30db5b` / `#ff6961` | price colors (convention-aware) |
+| `heat-low` / `heat-high` | `#2257d6` / `#f2b705` | `#6d9eff` / `#f0b90b` | fin-ui heatmap fills (`Heatmap`, funding heatmaps; fin-ui 0.8 and later), fin-ui's `starlight` palette values. No catalog card draws a heatmap yet |
 
 ### Fonts
 

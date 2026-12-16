@@ -65,6 +65,8 @@
         "chart-3": "#3e63dd",
         "chart-4": "#ab6400",
         "chart-5": "#8e4ec6",
+        "heat-low": "#2257d6",
+        "heat-high": "#f2b705",
         "sidebar": "#f7f7f6",
         "sidebar-foreground": "var(--foreground)",
         "sidebar-primary": "var(--primary)",
@@ -114,6 +116,8 @@
         "chart-3": "#849dff",
         "chart-4": "#ffca16",
         "chart-5": "#d19dff",
+        "heat-low": "#6d9eff",
+        "heat-high": "#f0b90b",
         "sidebar": "#141413",
         "sidebar-foreground": "var(--foreground)",
         "sidebar-primary": "var(--primary)",
@@ -143,7 +147,7 @@
     "byok-nsh-adapter": {
       "path": "ext/byok-nsh-adapter"
     },
-    "fin-ui": { "version": "^0.7.0", "features": ["nsh-design"] },
+    "fin-ui": { "version": "^0.8.0", "features": ["nsh-design"] },
     "nsh-design": { "version": "^0.4.1" },
     "nsh-extra": { "version": "^0.9", "features": ["speech"] },
     "nsh-gen-ui": { "version": "^0.5.1" }
