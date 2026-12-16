@@ -56,7 +56,7 @@
     {
       "id": "desktop-bridge-v33",
       "impact": "breaking",
-      "summary": "The desktop example Host and Rust shell require BRIDGE_VERSION 33 (EXPECTED_BRIDGE_VERSION 33) vs v0.54.0's Bridge 32: removes settings.saveToolset and dingtalk.sendToSelf, routes feishu.sendToSelf through ImPushOutbox ({ deliveryId, text } -> ImPushDeliveryResult), and adds tools.prepareAddress, dingtalkRobot.{view,connect,probe,cancel,disconnect,sendToSelf}, imPush.{view,enable,revoke,resend}, and the dingtalkRobot.auth push event. Rebuild and ship byok-shell and the Host together so bridge-contract.json matches.",
+      "summary": "The desktop example Host and Rust shell require BRIDGE_VERSION 33 (EXPECTED_BRIDGE_VERSION 33) vs v0.54.0's Bridge 32: removes settings.saveToolset and dingtalk.sendToSelf, routes feishu.sendToSelf through ImPushOutbox ({ deliveryId, text } -> ImPushDeliveryResult), and adds tools.prepareAddress, dingtalkRobot.{view,connect,probe,cancel,disconnect,sendToSelf}, wecomRobot.{view,connect,probe,cancel,disconnect,sendToSelf}, imPush.{view,enable,revoke,resend} (including wecom_robot in imPush.enable), desktop-only thread.{shareOffer,share}, and the dingtalkRobot.auth and wecomRobot.auth push events. Rebuild and ship byok-shell and the Host together so bridge-contract.json matches.",
       "migration": "docs/releases/host-upgrade-0.55.0.md#desktop-bridge-33",
       "items": [
         "behavior:desktop-bridge-v33"

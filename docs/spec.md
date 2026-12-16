@@ -453,22 +453,26 @@ change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
 
 0.55.0 is the candidate MINOR after 0.54.0. All ten public packages move
-together and keep wire v9, core SDK store formats (K8 ledger format 11, hosted
-collaboration store version 10, switch export version 6, server SQLite, daemon
-journal, keys profile store), and desktop `HostStore` Schema 19 unchanged from
-0.54.0. `@byok-sdk/client` adds `McpRemoteOAuth.probe` and `connectMcpHttp`
+together and keep wire v9, local core SDK store formats (K8 ledger format 11,
+hosted collaboration store version 10, switch export version 6, server SQLite,
+daemon journal, keys profile store), and desktop `HostStore` Schema 19
+unchanged from 0.54.0 (hosted Postgres adds forward-only migration
+`0044_saas_host_store.sql` for `PostgresSaasHostStore` with no schema reset,
+`#3273`). `@byok-sdk/client` adds `McpRemoteOAuth.probe` and `connectMcpHttp`
 (`#3265`) and vendors OAR `0.154.0` (runtime minimums unchanged),
 `@byok-sdk/bot-collaboration` adds `BotCollaboration.threadProviders(botId)`
 (`#3270`), whole-turn dream packing (`DreamRecord.deferredTurns`,
-`OpenDream.deferredTurns`), and optional `ContextTurn.endedAt` (`#3261`), and
-`@byok-sdk/cloud/experimental/saas-host` aligns admission and adds optional
-`SaasHostStore.releaseTaskOwnership` (`#3242`). The desktop reference Host and
-Rust shell move together to Bridge 33 (Stage A Feishu/DingTalk enterprise robot
-Owner push routing, address-based custom MCP tool setup, and read-only remote
-thread provider discovery), remove the one-shot `permissions.json` v2 reader
-(`#3135`), add `BYOK_PROFILE` local profiles (`#3262`), and upgrade the Rust UI
-stack (`nsh-design` `0.4.1`, `fin-ui` `0.7.0`, `nsh-gen-ui` `0.5.1`,
-`@aimpact-inc/gen-ui-host` `0.5.0`).
+`OpenDream.deferredTurns`), and optional `ContextTurn.endedAt` (`#3261`),
+`@byok-sdk/cloud/experimental/saas-host` aligns admission, adds optional
+`SaasHostStore.releaseTaskOwnership` (`#3242`), and adds multi-instance durable
+coordination and revocation (`#3273`), and `@byok-sdk/cloud-dataplane` (`.` and
+`./runtime`) adds `PostgresSaasHostStore` (`#3273`). The desktop reference Host
+and Rust shell move together to Bridge 33 (Stage A Feishu/DingTalk/WeCom
+enterprise robot Owner push routing, address-based custom MCP tool setup,
+read-only remote thread provider discovery, and desktop-only report sharing),
+remove the one-shot `permissions.json` v2 reader (`#3135`), add `BYOK_PROFILE`
+local profiles (`#3262`), and upgrade the Rust UI stack (`nsh-design` `0.4.1`,
+`fin-ui` `0.8.0`, `nsh-gen-ui` `0.5.1`, `@aimpact-inc/gen-ui-host` `0.5.0`).
 [0.55.0 release notes](releases/v0.55.0.md) ·
 [Host upgrade checklist](releases/host-upgrade-0.55.0.md)
 

@@ -79,13 +79,15 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 0.55.0 is the candidate MINOR for all ten public packages. Confirm the
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.55.0.md) and known
-issues (including experimental test-only `@byok-sdk/cloud/experimental/saas-host`,
-and remaining IM robot Stage B/C and mobile real-device scope). Wire v9, core
-SDK store formats, and desktop `HostStore` Schema 19 stay unchanged from
-0.54.0; desktop moves to Bridge 33, retires the one-shot `permissions.json` v2
-reader (`#3135`), adds `BYOK_PROFILE` (`#3262`), and upgrades the Rust UI stack
-(`nsh-design` `0.4.1`, `fin-ui` `0.7.0`, `nsh-gen-ui` `0.5.1`,
-`@aimpact-inc/gen-ui-host` `0.5.0`).
+issues (including `@experimental` `@byok-sdk/cloud/experimental/saas-host` /
+`PostgresSaasHostStore`, remaining IM robot Stage B and Stage A physical-device
+evidence, and mobile real-device scope). Wire v9, local core SDK store formats,
+and desktop `HostStore` Schema 19 stay unchanged from 0.54.0 (hosted Postgres
+adds forward-only migration `0044_saas_host_store.sql` with no schema reset,
+`#3273`); desktop moves to Bridge 33 (Feishu/DingTalk/WeCom Stage A robot push),
+retires the one-shot `permissions.json` v2 reader (`#3135`), adds
+`BYOK_PROFILE` (`#3262`), and upgrades the Rust UI stack (`nsh-design` `0.4.1`,
+`fin-ui` `0.8.0`, `nsh-gen-ui` `0.5.1`, `@aimpact-inc/gen-ui-host` `0.5.0`).
 [Release notes](../../docs/releases/v0.55.0.md) ·
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.55.0.md)
 

@@ -143,7 +143,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 发布状态
 
-**0.55.0 是候选版本。** 通信协议保持 wire v9，核心 SDK 存储格式与桌面 `HostStore` Schema 19 保持不变。桌面参考 Host 与原生外壳需一同升级至 Bridge 33（新增飞书/钉钉 Stage A 企业机器人 Owner 推送、按地址添加自定义 MCP 工具与只读远程线程服务商查询），退役一次性 `permissions.json` v2 读取器（`#3135`），新增 `BYOK_PROFILE` 本地数据配置隔离（`#3262`），并升级 Rust UI 栈（`nsh-design` `0.4.1`、`fin-ui` `0.7.0`、`nsh-gen-ui` `0.5.1`、`@aimpact-inc/gen-ui-host` `0.5.0`）。客户端新增 `McpRemoteOAuth.probe` / `connectMcpHttp` 并同步 OAR `0.154.0`；K8 新增 `BotCollaboration.threadProviders(botId)` 与按完整 Turn 打包的带日期记忆归档。
+**0.55.0 是候选版本。** 通信协议保持 wire v9，本地核心 SDK 存储格式与桌面 `HostStore` Schema 19 保持不变（托管 Postgres 新增向前兼容迁移 `0044_saas_host_store.sql` 以支持 `PostgresSaasHostStore`，无需重置库结构，`#3273`）。桌面参考 Host 与原生外壳需一同升级至 Bridge 33（新增飞书/钉钉/企业微信 Stage A 企业机器人 Owner 推送、按地址添加自定义 MCP 工具、只读远程线程服务商查询与仅桌面报告分享），退役一次性 `permissions.json` v2 读取器（`#3135`），新增 `BYOK_PROFILE` 本地数据配置隔离（`#3262`），并升级 Rust UI 栈（`nsh-design` `0.4.1`、`fin-ui` `0.8.0`、`nsh-gen-ui` `0.5.1`、`@aimpact-inc/gen-ui-host` `0.5.0`）。客户端新增 `McpRemoteOAuth.probe` / `connectMcpHttp` 并同步 OAR `0.154.0`；K8 新增 `BotCollaboration.threadProviders(botId)` 与按完整 Turn 打包的带日期记忆归档。
 
 [发布说明](docs/releases/v0.55.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.55.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
 
