@@ -389,7 +389,11 @@ function descendants(rows: readonly ProcRow[], root: number): ProcRow[] {
   return found;
 }
 
-const isAgyAcp = (row: ProcRow) => row.argv.includes('acp') && path.basename(row.argv[0] ?? '').startsWith('agy');
+/**
+ * The `agy acp` process the adapter launched. agy 1.5.32 runs as `antigravity acp --process-per-session ...` and starts
+ * each session's worker below it as `antigravity acp --worker ...`, so the executable name is not `agy`.
+ */
+const isAgyAcp = (row: ProcRow) => row.argv[1] === 'acp' && !row.argv.includes('--worker');
 
 /**
  * Start a real agy session and SIGKILL every process `agy acp` starts below itself until start settles: the session
