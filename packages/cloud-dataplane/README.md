@@ -386,6 +386,71 @@ records the counts. A late progress or approval report can add a row after the
 call; call it again to delete that row. Backups, replicas and logs are not
 reached.
 
+## Durable Topology H SaaS Host store (`PostgresSaasHostStore`, `@experimental`)
+
+`PostgresSaasHostStore` (`createPostgresSaasHostStore`) is the durable
+PostgreSQL + canonical R2/S3 implementation of `@byok-sdk/cloud/experimental/saas-host`'s
+`SaasHostStore` (#3273). It ships from `./runtime` (and `.`), so both Node/VPS
+services and Cloudflare Workers over Hyperdrive can run stateless multi-instance
+SaaS Host workers against one shared database and bucket without installing
+`@byok-sdk/client`.
+
+```ts
+import { createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, createWebCrypto, fullCapabilityDeclaration } from '@byok-sdk/cloud';
+import { createExperimentalSaasHost } from '@byok-sdk/cloud/experimental/saas-host';
+import {
+  createByokPool,
+  createPostgresCloudStores,
+  createPostgresCoreStores,
+  createPostgresSaasHostStore,
+  PostgresProofReceiptRetentionAuthority,
+} from '@byok-sdk/cloud-dataplane/runtime';
+
+const pool = createByokPool({ connectionString: env.DATABASE_URL });
+const clock = { now: () => new Date() };
+const core = createPostgresCoreStores({ pool, clock, objectStorage });
+const stores = await createPostgresCloudStores({ pool, clock, crypto: createWebCrypto(), objectStorage, rateLimit });
+const cloud = createByokCloud({
+  core,
+  cloud: stores,
+  clock,
+  crypto: createWebCrypto(),
+  tokenSigner: createHmacTokenSigner(secret, clock),
+  mailboxWake: createInProcessMailboxWake({ fallbackMs: 1_000 }),
+  proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(pool) },
+  capabilities: fullCapabilityDeclaration(),
+});
+const host = createExperimentalSaasHost({
+  cloud,
+  store: createPostgresSaasHostStore({ pool, clock, objectStorage }),
+  accounts: hostDesensitizedAccountPort,
+  declarations,
+  clock,
+});
+```
+
+Migration `0044_saas_host_store.sql` adds three tenant-first tables (no SQL
+timestamp defaults; all three are included in `TENANT_ERASURE_TABLES`):
+
+- `saas_host_capability_grant` (`PRIMARY KEY (tenant_id, declaration_id)`):
+  per-tenant capability enablement and allowed actors.
+- `saas_host_task_ownership` (`PRIMARY KEY (tenant_id, task_id)`): atomic
+  ownership fence, immutable pre-submit dispatch intent (for crash recovery
+  between `submitAgentExecution` and `putReceipt`), and durable cross-instance
+  revocation cancellation fence (`cancel_requested_at`, `cancel_reason`). Lock
+  order is always `['saas-host-grant', tenant, declarationId]` before
+  `['saas-host-task-ownership', taskId]`.
+- `saas_host_execution_receipt` (`PRIMARY KEY (tenant_id, task_id)`): durable
+  first-terminal-wins tenant execution receipts. Payloads up to
+  `inlineResultLimitBytes` (default `64 KiB`) live inline in `result_json`;
+  larger payloads offload through the single canonical object layout
+  (`[keyPrefix/]tenants/<tenantId>/objects/sha256/<hex>`) via
+  `PostgresQuotaStore` + `PostgresObjectStore` + `R2CloudBlobStore` and pin
+  `object_reference` (`ref_kind = 'saas_host_receipt'`). Committed device
+  artifacts in `result.artifactRefs` are pinned under
+  `ref_kind = 'saas_host_artifact'`. Every object readback verifies byte size
+  and SHA-256 fail-closed.
+
 ## Migrations
 
 Schema is authored in the repository's `deploy/sql/` directory as plain SQL

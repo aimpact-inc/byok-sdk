@@ -48,6 +48,9 @@ export {
   PostgresAgentMemoryProjectionStore,
   PostgresTaskRedactionStore,
   PostgresE2eeMemberStore,
+  DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES,
+  PostgresSaasHostStore,
+  createPostgresSaasHostStore,
   createPostgresCloudStores,
   POSTGRES_STORE_EPOCH_UNSUPPORTED,
   PostgresStoreEpochUnsupportedError,
@@ -59,6 +62,7 @@ export type {
   PostgresRateLimitOptions,
   PostgresAgentMemoryProjectionStoreOptions,
   PostgresTaskRedactionStoreOptions,
+  PostgresSaasHostStoreOptions,
 } from './stores/index.js';
 
 // The object-storage half of blobs. Grants only: this composition supplies no

@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.55.0",
-    "snapshotSha256": "b373ffea168c314463164296d09f377dc64a6b42383f751074503e9f48795016"
+    "snapshotSha256": "985aa331e8ef574819810bd5b25b38db20852741857bdc897122ae16686894e4"
   },
   "configFields": {
     "status": "tracked",
@@ -90,6 +90,41 @@
         "export:@byok-sdk/cloud/experimental/saas-host#InMemorySaasHostStore",
         "export:@byok-sdk/cloud/experimental/saas-host#SaasHostStore"
       ]
+    },
+    {
+      "id": "cloud-dataplane-saas-host-store",
+      "impact": "breaking",
+      "acceptance": "migrate",
+      "summary": "@byok-sdk/cloud-dataplane adds PostgresSaasHostStore (createPostgresSaasHostStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStoreOptions) on both root and Worker-safe ./runtime entries, backed by forward-only migration deploy/sql/0044_saas_host_store.sql and canonical R2/S3 object offload, and adds the three tenant-first SaaS Host tables to TENANT_ERASURE_TABLES. Apply 0044_saas_host_store.sql via migrate(pool, migrationsDir()) before running PostgresTenantErasure or PostgresSaasHostStore.",
+      "migration": "docs/releases/host-upgrade-0.55.0.md#durable-topology-h-saas-host-store-and-multi-instance-revocation",
+      "items": [
+        "export:@byok-sdk/cloud-dataplane#DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES",
+        "export:@byok-sdk/cloud-dataplane#PostgresSaasHostStore",
+        "export:@byok-sdk/cloud-dataplane#PostgresSaasHostStoreOptions",
+        "export:@byok-sdk/cloud-dataplane#TENANT_ERASURE_TABLES",
+        "export:@byok-sdk/cloud-dataplane#createPostgresSaasHostStore",
+        "export:@byok-sdk/cloud-dataplane/runtime#DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES",
+        "export:@byok-sdk/cloud-dataplane/runtime#PostgresSaasHostStore",
+        "export:@byok-sdk/cloud-dataplane/runtime#PostgresSaasHostStoreOptions",
+        "export:@byok-sdk/cloud-dataplane/runtime#createPostgresSaasHostStore",
+        "store:cloud-dataplane-postgres"
+      ]
+    },
+    {
+      "id": "cloud-experimental-saas-host-durable-coordination",
+      "impact": "additive",
+      "summary": "Extends @byok-sdk/cloud/experimental/saas-host for durable multi-instance Topology H workers: atomic grant-checked ownership claims with pre-submit task intent recovery (SaasHostTaskIntent, SaasHostTaskOwnershipClaimInput, SaasHostTaskOwnershipClaim), atomic first-terminal-wins receipt settlement (SaasHostReceiptSettleResult), and cross-instance revokeTenantCapability options/results (RevokeTenantCapabilityOptions, RevokeTenantCapabilityResult, SaasHostGrantRevocation) defaulting to cancelInFlight: false with opt-in atomic in-flight cancellation.",
+      "migration": "docs/releases/host-upgrade-0.55.0.md#durable-topology-h-saas-host-store-and-multi-instance-revocation",
+      "items": [
+        "export:@byok-sdk/cloud/experimental/saas-host#ExperimentalSaasHost",
+        "export:@byok-sdk/cloud/experimental/saas-host#RevokeTenantCapabilityOptions",
+        "export:@byok-sdk/cloud/experimental/saas-host#RevokeTenantCapabilityResult",
+        "export:@byok-sdk/cloud/experimental/saas-host#SaasHostGrantRevocation",
+        "export:@byok-sdk/cloud/experimental/saas-host#SaasHostReceiptSettleResult",
+        "export:@byok-sdk/cloud/experimental/saas-host#SaasHostTaskIntent",
+        "export:@byok-sdk/cloud/experimental/saas-host#SaasHostTaskOwnershipClaim",
+        "export:@byok-sdk/cloud/experimental/saas-host#SaasHostTaskOwnershipClaimInput"
+      ]
     }
   ],
   "changes": [
@@ -129,14 +164,106 @@
       "entry": "client-mcp-http-probe"
     },
     {
+      "item": "export:@byok-sdk/cloud-dataplane#DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES",
+      "change": "added",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud-dataplane#PostgresSaasHostStore",
+      "change": "added",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud-dataplane#PostgresSaasHostStoreOptions",
+      "change": "added",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud-dataplane#TENANT_ERASURE_TABLES",
+      "change": "changed",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud-dataplane#createPostgresSaasHostStore",
+      "change": "added",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud-dataplane/runtime#DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES",
+      "change": "added",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud-dataplane/runtime#PostgresSaasHostStore",
+      "change": "added",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud-dataplane/runtime#PostgresSaasHostStoreOptions",
+      "change": "added",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud-dataplane/runtime#createPostgresSaasHostStore",
+      "change": "added",
+      "entry": "cloud-dataplane-saas-host-store"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#ExperimentalSaasHost",
+      "change": "changed",
+      "entry": "cloud-experimental-saas-host-durable-coordination"
+    },
+    {
       "item": "export:@byok-sdk/cloud/experimental/saas-host#InMemorySaasHostStore",
       "change": "changed",
       "entry": "cloud-experimental-saas-host-release-task-ownership"
     },
     {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#RevokeTenantCapabilityOptions",
+      "change": "added",
+      "entry": "cloud-experimental-saas-host-durable-coordination"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#RevokeTenantCapabilityResult",
+      "change": "added",
+      "entry": "cloud-experimental-saas-host-durable-coordination"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#SaasHostGrantRevocation",
+      "change": "added",
+      "entry": "cloud-experimental-saas-host-durable-coordination"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#SaasHostReceiptSettleResult",
+      "change": "added",
+      "entry": "cloud-experimental-saas-host-durable-coordination"
+    },
+    {
       "item": "export:@byok-sdk/cloud/experimental/saas-host#SaasHostStore",
       "change": "changed",
       "entry": "cloud-experimental-saas-host-release-task-ownership"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#SaasHostTaskIntent",
+      "change": "added",
+      "entry": "cloud-experimental-saas-host-durable-coordination"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#SaasHostTaskOwnershipClaim",
+      "change": "changed",
+      "entry": "cloud-experimental-saas-host-durable-coordination"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#SaasHostTaskOwnershipClaimInput",
+      "change": "added",
+      "entry": "cloud-experimental-saas-host-durable-coordination"
+    },
+    {
+      "item": "store:cloud-dataplane-postgres",
+      "change": "changed",
+      "before": "migrations=43 last=0043_device_presence_runtime_unavailable.sql sha256=28c5b946ac672a89",
+      "after": "migrations=44 last=0044_saas_host_store.sql sha256=0e454f55bfc87d06",
+      "entry": "cloud-dataplane-saas-host-store"
     }
   ]
 }

@@ -121,10 +121,16 @@ read-only capability inspection and multi-tenant orchestration layer over
 `ByokCloud` and `@byok-sdk/protocol/extension-preview`:
 
 - **State port (`SaasHostStore`):** async, tenant-first port covering only
-  tenant capability grants, task ownership, and execution receipts. The default
-  `InMemorySaasHostStore` (`createInMemorySaasHostStore()`) is single-process,
-  per-instance isolated, and non-durable; resetting memory fails closed
-  (`task_not_found`) rather than claiming recovery.
+  tenant capability grants, task ownership + pre-submit intent, and execution
+  receipts. The default `InMemorySaasHostStore` (`createInMemorySaasHostStore()`)
+  is single-process, per-instance isolated, and non-durable; resetting memory
+  fails closed (`task_not_found`) rather than claiming recovery. For durable
+  multi-instance Topology H deployments, pair with `PostgresSaasHostStore`
+  (`createPostgresSaasHostStore` from `@byok-sdk/cloud-dataplane` or
+  `@byok-sdk/cloud-dataplane/runtime`, backed by `0044_saas_host_store.sql` and
+  the canonical `[keyPrefix/]tenants/<tenantId>/objects/sha256/<hex>` object
+  layout) so grants, ownership, pre-submit intent, and receipts survive restarts
+  and serialize across stateless workers.
 - **Host-owned credentials (`SaasHostAccountPort`):** account credentials stay
   strictly in the Host. The experimental entry queries only desensitized
   `DesensitizedTenantAccount` availability and exposes no credential-resolution
@@ -136,7 +142,9 @@ read-only capability inspection and multi-tenant orchestration layer over
   runs the same shared pre-dispatch admission check freshly with explicit
   Host-authenticated `tenant` and `actor`, verifying grants, account
   availability, baseline + declared device capabilities, harness requirements,
-  presence toolset inventory, and account-bound `terminalProjection`.
+  presence toolset inventory, and account-bound `terminalProjection`, then
+  atomically re-verifies the tenant grant under the store's grant fence when
+  claiming task ownership.
 - **In-memory cloud quota entitlement setup (`createInMemoryByokCloud`):**
   `createInMemoryByokCloud()` starts with no tenant storage entitlements, so
   `dispatchOperation` (`ByokCloud.submitAgentExecution`) refuses mailbox appends
@@ -165,6 +173,10 @@ read-only capability inspection and multi-tenant orchestration layer over
   the same `taskId` after fixing the precondition converges on one offer.
   Unknown or transport errors keep ownership claimed fail-closed
   (`task_outcome_conflict` on retry) so duplicate dispatch stays impossible.
+  Because `claimTaskOwnership` persists pre-submit intent metadata before
+  `submitAgentExecution`, another stateless worker calling `syncTenantOutcome`
+  after a crash between `submitAgentExecution` and `putReceipt` recovers and
+  settles the real cloud outcome without `task_not_found`.
 - **Baseline device capabilities required by `submitAgentExecution`:** both
   `dryRunOperation` and `dispatchOperation` automatically enforce the exact
   device capabilities required by `ByokCloud.submitAgentExecution` (derived from
@@ -187,16 +199,25 @@ read-only capability inspection and multi-tenant orchestration layer over
   malformed `result.document.accountLabel` throws
   `SaasHostRefusalError('tenant_account_unverified')`, and a different label
   throws `SaasHostRefusalError('tenant_account_mismatch')`.
-- **Mid-execution grant revocation scope:** `revokeTenantCapability(tenant, declarationId)`
-  immediately blocks subsequent `dryRunOperation` and `dispatchOperation` calls
-  (`tenant_capability_not_granted`), but it does **not** automatically cancel
-  already in-flight tasks. Hosts must explicitly call
-  `cancelTask(tenant, taskId, reason)` and/or re-check live tenant grants at
-  their own tool/data boundary before honoring in-flight execution.
-- **Out of scope / productionization gaps:** this entry provides **no** report
-  UI, **no** desktop file saving, **no** durable database store, **no**
-  cross-instance recovery, **no** production OAuth/account custody, **no**
-  write-operation execution, and **no** cross-minor-version API stability
-  guarantee.
+- **Mid-execution grant revocation semantics (`revokeTenantCapability`):**
+  per ADR-0088 D5 (revoking future authorization and cancelling active tasks are
+  distinct operations), `revokeTenantCapability(tenant, declarationId)` defaults
+  to `cancelInFlight: false`: it atomically removes the grant under the store's
+  grant fence so all subsequent `dryRunOperation` / `dispatchOperation` calls
+  across every stateless worker immediately refuse (`tenant_capability_not_granted`),
+  while already-admitted in-flight tasks continue unless explicitly cancelled.
+  Pass `{ cancelInFlight: true, reason? }` when immediate kill-switch
+  revocation is desired: the store atomically fences every unsettled task of
+  `(tenant, declarationId)` across all workers and requests cancellation in
+  `ByokCloud` (returning `cancelledTaskIds`, `alreadyTerminalTaskIds`, and
+  `pendingCancelTaskIds`), preserving already-settled receipts untouched.
+- **Cloud-only tests without `@byok-sdk/client`:** cloud-only SaaS Host
+  integration tests require only `@byok-sdk/core`, `@byok-sdk/protocol`,
+  `@byok-sdk/cloud`, and (for Postgres/R2 durability) `@byok-sdk/cloud-dataplane`
+  plus `pg` — they do not need to install `@byok-sdk/client`.
+- **Out of scope / remaining productionization gaps:** this entry provides
+  **no** report UI, **no** desktop file saving, **no** production OAuth/account
+  custody, **no** write-operation execution, and **no** cross-minor-version API
+  stability guarantee.
 
 Runtime dependencies and size budgets: [entry dependency contract](../../README.md#entry-dependencies).

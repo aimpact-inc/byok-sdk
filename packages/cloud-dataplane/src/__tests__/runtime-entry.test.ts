@@ -54,6 +54,9 @@ const ONLINE_EXPORTS = [
   'PostgresAgentMemoryProjectionStore',
   'PostgresTaskRedactionStore',
   'PostgresE2eeMemberStore',
+  'DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES',
+  'PostgresSaasHostStore',
+  'createPostgresSaasHostStore',
   'createPostgresCloudStores',
   // the composition's store wire-epoch fence
   'POSTGRES_STORE_EPOCH_UNSUPPORTED',

@@ -1,17 +1,19 @@
 # Host upgrade to 0.55.0
 
-This checklist covers the upgrade from 0.54.0 to 0.55.0 (three breaking entries
-and five additive entries in `packages/client/upgrade-manifest.json`). Hosts on
+This checklist covers the upgrade from 0.54.0 to 0.55.0 (four breaking entries
+and six additive entries in `packages/client/upgrade-manifest.json`). Hosts on
 an earlier release first follow the [0.54.0 checklist](host-upgrade-0.54.0.md)
 and its predecessors; in particular, Hosts still on `permissions.json`
 `schemaVersion: 2` must migrate through 0.53.0 or 0.54.0 (or rewrite to v3)
 before opening 0.55.0.
 
-**Core SDK stores and desktop HostStore Schema 19 carry forward unchanged from
-0.54.0.** Wire v9 (562 envelope and 46 HTTP vectors), server SQLite, daemon
-journal, keys profile store, K8 ledger format 11, hosted collaboration store
-version 10, switch export version 6, Postgres migrations, and desktop
-`HostStore` Schema 19 require no schema reset.
+**Core SDK stores and desktop HostStore Schema 19 carry forward without a schema
+reset from 0.54.0.** Wire v9 (562 envelope and 46 HTTP vectors), server SQLite,
+daemon journal, keys profile store, K8 ledger format 11, hosted collaboration
+store version 10, switch export version 6, and desktop `HostStore` Schema 19
+require no schema reset. Hosted Postgres deployments apply forward-only
+migration `0044_saas_host_store.sql` (adding three tenant-first tables for
+`PostgresSaasHostStore` and updating `TENANT_ERASURE_TABLES`).
 
 **Desktop forks including AiphaBee.** Rebuild and ship the JavaScript Host and
 native Rust shell (`byok-shell`) together at **Bridge 33**, verify
@@ -48,3 +50,11 @@ The one-shot `host/permissions.json` `schemaVersion: 2 -> 3` migration reader in
 - **Pre-commit ownership release (`SaasHostStore.releaseTaskOwnership?` / `InMemorySaasHostStore.releaseTaskOwnership`):** `dispatchOperation` releases freshly claimed `taskId` ownership only when `ByokCloud.submitAgentExecution` throws a deterministic pre-commit refusal proving zero offer was appended (`TaskOfferAppendRefusedError` caused by `storage_entitlement_missing`, `storage_quota_exceeded`, or `storage_write_suspended`, or pre-enqueue `agent_capability_missing`, `invalid_request`, `agent_message_consumer_missing`, or `agent_message_sealed_consumer_missing`), so retrying the same `taskId` after fixing the precondition converges on one offer. Unknown/transport errors and `DeviceRetiredError` retain ownership fail-closed.
 - **`dryRunOperation` / `dispatchOperation` admission parity:** Both methods now share the exact same pre-dispatch check for account-bound `terminalProjection: { mode: 'result-document', ... }` (`tenant_account_unverified`) and automatically enforce baseline `submitAgentExecution` device capabilities derived from `@byok-sdk/protocol`'s `requiredReceiverCapabilities('task.offer', ...)`.
 - **Documentation (`packages/cloud/README.md`):** Documents `createInMemoryByokCloud()` tenant quota entitlement setup (`core.quota.writeEntitlement`), required baseline device capabilities, `result.document.accountLabel` verification (`tenant_account_unverified` / `tenant_account_mismatch`), and mid-execution `revokeTenantCapability` scope.
+
+## Durable Topology H SaaS Host store and multi-instance revocation
+
+`@byok-sdk/cloud-dataplane` (both `.` and Worker-safe `./runtime`) adds `PostgresSaasHostStore` (`createPostgresSaasHostStore`, `DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES`, `PostgresSaasHostStoreOptions`) backed by forward-only migration `deploy/sql/0044_saas_host_store.sql` and canonical R2/S3 object storage (`[keyPrefix/]tenants/<tenantId>/objects/sha256/<hex>`) (#3273):
+
+- **Host steps (Postgres):** Apply `deploy/sql/0044_saas_host_store.sql` via `migrate(pool, migrationsDir())` before running `PostgresTenantErasure` or `PostgresSaasHostStore`. Existing tables and rows are untouched; `TENANT_ERASURE_TABLES` now includes `saas_host_execution_receipt`, `saas_host_task_ownership`, and `saas_host_capability_grant`.
+- **Multi-instance concurrency & crash recovery (`@byok-sdk/cloud/experimental/saas-host`):** `SaasHostStore` gains atomic grant-checked ownership claims (`SaasHostTaskOwnershipClaimInput` + `'grant_missing' | 'grant_disabled'`), pre-submit durable task intent (`getTaskIntent?`), atomic grant revocation fencing (`revokeGrant?`), and first-terminal-wins settlement (`settleReceipt?`). Both `InMemorySaasHostStore` and `PostgresSaasHostStore` implement the full contract.
+- **Mid-run revocation semantics (`revokeTenantCapability`):** Defaults to `cancelInFlight: false` (ADR-0088 D5: stops future admission across all workers without cancelling in-flight tasks). Passing `{ cancelInFlight: true, reason? }` atomically fences and cancels unsettled tasks across all instances while preserving already-settled receipts, returning `RevokeTenantCapabilityResult`.

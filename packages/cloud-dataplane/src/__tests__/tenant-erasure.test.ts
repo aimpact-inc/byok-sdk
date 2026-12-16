@@ -342,6 +342,27 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
      VALUES ($1, 'agent-memory-erased', 2, $2)`,
     [tenant, now],
   );
+  await pool.query(
+    `INSERT INTO saas_host_capability_grant (tenant_id, declaration_id, enabled, allowed_actors, granted_at)
+     VALUES ($1, 'example-renewals/renewals_due', true, '["person"]'::jsonb, $2)`,
+    [tenant, now],
+  );
+  await pool.query(
+    `INSERT INTO saas_host_task_ownership (
+       tenant_id, task_id, declaration_id, device_id, account_id, account_label, claimed_at
+     ) VALUES ($1, $2, 'example-renewals/renewals_due', $3, 'acct-erasure', 'acme-crm', $4)`,
+    [tenant, `saas-task-${suffix}`, device, now],
+  );
+  await pool.query(
+    `INSERT INTO saas_host_execution_receipt (
+       tenant_id, task_id, declaration_id, device_id, account_id, account_label,
+       status, result_body_kind, result_json, result_object_hash, result_byte_size, recorded_at, updated_at
+     ) VALUES (
+       $1, $2, 'example-renewals/renewals_due', $3, 'acct-erasure', 'acme-crm',
+       'offered', 'none', NULL, NULL, NULL, $4, $4
+     )`,
+    [tenant, `saas-task-${suffix}`, device, now],
+  );
 }
 
 async function eraseToCompletion(

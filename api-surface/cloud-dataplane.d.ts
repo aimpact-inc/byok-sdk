@@ -12,6 +12,7 @@
 //   DEFAULT_MAX_ATTEMPTS -> dist/stores/r2-blobs.d.ts
 //   DEFAULT_PRESIGN_TTL_SECONDS -> dist/stores/r2-blobs.d.ts
 //   DEFAULT_RETRY_DELAY_MS -> dist/stores/r2-blobs.d.ts
+//   DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES -> dist/stores/saas-host.d.ts
 //   DeadLetterPage -> dist/cleanup.d.ts
 //   DeadLetterQuery -> dist/cleanup.d.ts
 //   DeadLetterRef -> dist/cleanup.d.ts
@@ -56,6 +57,8 @@
 //   PostgresQuotaStore -> dist/stores/core/quota.d.ts
 //   PostgresRateLimitOptions -> dist/stores/rate-limiter.d.ts
 //   PostgresRequestReceiptStore -> dist/stores/receipts.d.ts
+//   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
+//   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
 //   PostgresSkillPackStore -> dist/stores/core/skill-pack.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
 //   PostgresTaskAttemptStore -> dist/stores/task-attempts.d.ts
@@ -90,6 +93,7 @@
 //   createByokPool -> dist/pool.d.ts
 //   createPostgresCloudStores -> dist/stores/index.d.ts
 //   createPostgresCoreStores -> dist/stores/core/index.d.ts
+//   createPostgresSaasHostStore -> dist/stores/saas-host.d.ts
 //   migrate -> dist/migrate.d.ts
 //   migrationsDir -> dist/migrations-dir.d.ts
 //   readMigrationFiles -> dist/migrate.d.ts
@@ -103,6 +107,7 @@
 //   DEFAULT_MAX_ATTEMPTS -> dist/stores/r2-blobs.d.ts
 //   DEFAULT_PRESIGN_TTL_SECONDS -> dist/stores/r2-blobs.d.ts
 //   DEFAULT_RETRY_DELAY_MS -> dist/stores/r2-blobs.d.ts
+//   DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES -> dist/stores/saas-host.d.ts
 //   MAX_PRESIGN_TTL_SECONDS -> dist/stores/r2-blobs.d.ts
 //   MIN_PRESIGN_TTL_SECONDS -> dist/stores/r2-blobs.d.ts
 //   ObjectStoreFetch -> dist/stores/r2-blobs.d.ts
@@ -132,6 +137,8 @@
 //   PostgresQuotaStore -> dist/stores/core/quota.d.ts
 //   PostgresRateLimitOptions -> dist/stores/rate-limiter.d.ts
 //   PostgresRequestReceiptStore -> dist/stores/receipts.d.ts
+//   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
+//   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
 //   PostgresSkillPackStore -> dist/stores/core/skill-pack.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
 //   PostgresTaskAttemptStore -> dist/stores/task-attempts.d.ts
@@ -156,6 +163,7 @@
 //   createByokPool -> dist/pool.d.ts
 //   createPostgresCloudStores -> dist/stores/index.d.ts
 //   createPostgresCoreStores -> dist/stores/core/index.d.ts
+//   createPostgresSaasHostStore -> dist/stores/saas-host.d.ts
 // ==== @byok-sdk/cloud-dataplane dist/cleanup.d.ts ====
 import { type Clock, type MailboxMessage, type TenantId } from '@byok-sdk/core';
 import type { ByokPool } from './pool.js';
@@ -296,8 +304,8 @@ export declare function createByokPool(options: ByokPoolOptions): ByokPool;
 // ==== @byok-sdk/cloud-dataplane dist/runtime.d.ts ====
 export { createByokPool } from './pool.js';
 export type { ByokPool, ByokPoolOptions } from './pool.js';
-export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresActivityStore, PostgresAgentMessageDraftStore, PostgresApprovalTimelineStore, PostgresDeviceAssertionReplayAuthority, PostgresAgentMemoryProjectionStore, PostgresTaskRedactionStore, PostgresE2eeMemberStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
-export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresAgentMemoryProjectionStoreOptions, PostgresTaskRedactionStoreOptions, } from './stores/index.js';
+export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresActivityStore, PostgresAgentMessageDraftStore, PostgresApprovalTimelineStore, PostgresDeviceAssertionReplayAuthority, PostgresAgentMemoryProjectionStore, PostgresTaskRedactionStore, PostgresE2eeMemberStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
+export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresAgentMemoryProjectionStoreOptions, PostgresTaskRedactionStoreOptions, PostgresSaasHostStoreOptions, } from './stores/index.js';
 export { DEFAULT_MAX_ATTEMPTS, DEFAULT_PRESIGN_TTL_SECONDS, DEFAULT_RETRY_DELAY_MS, MAX_PRESIGN_TTL_SECONDS, MIN_PRESIGN_TTL_SECONDS, ObjectStoreRequestError, R2_BLOB_ERROR_CODES, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './stores/index.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './stores/index.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './stores/index.js';
@@ -609,6 +617,8 @@ export { PostgresTaskRedactionStore } from './task-redaction.js';
 export { PostgresE2eeMemberStore } from './e2ee-member.js';
 export type { PostgresTaskRedactionStoreOptions } from './task-redaction.js';
 export { PostgresDeviceAssertionReplayAuthority } from './device-assertion-replay.js';
+export { DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, } from './saas-host.js';
+export type { PostgresSaasHostStoreOptions } from './saas-host.js';
 export { DEFAULT_MAX_ATTEMPTS, DEFAULT_PRESIGN_TTL_SECONDS, DEFAULT_RETRY_DELAY_MS, MAX_PRESIGN_TTL_SECONDS, MIN_PRESIGN_TTL_SECONDS, ObjectStoreRequestError, R2_BLOB_ERROR_CODES, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './r2-blobs.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './r2-blobs.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './r2-blobs.js';
@@ -766,6 +776,39 @@ export declare class PostgresRequestReceiptStore implements RequestReceiptStore 
     }>;
     get(tenant: TenantId, key: string): Promise<RequestReceipt | undefined>;
 }
+// ==== @byok-sdk/cloud-dataplane dist/stores/saas-host.d.ts ====
+import { type Clock, type TenantId } from '@byok-sdk/core';
+import type { SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantCapabilityGrant, TenantExecutionReceipt } from '@byok-sdk/cloud/experimental/saas-host';
+import type { ByokPool } from '../pool.js';
+import type { PostgresObjectStorageOptions } from './index.js';
+export declare const DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES: number;
+export interface PostgresSaasHostStoreOptions {
+    readonly pool: ByokPool;
+    readonly clock: Clock;
+    readonly objectStorage?: PostgresObjectStorageOptions;
+    readonly inlineResultLimitBytes?: number;
+}
+export declare class PostgresSaasHostStore implements SaasHostStore {
+    #private;
+    constructor(options: PostgresSaasHostStoreOptions);
+    getGrant(tenant: TenantId, declarationId: string): Promise<TenantCapabilityGrant | undefined>;
+    putGrant(tenant: TenantId, grant: TenantCapabilityGrant): Promise<void>;
+    deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
+    revokeGrant(tenant: TenantId, declarationId: string, options?: {
+        readonly cancelInFlight?: boolean;
+        readonly reason?: string;
+        readonly revokedAt?: string;
+    }): Promise<SaasHostGrantRevocation>;
+    checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
+    claimTaskOwnership(tenant: TenantId, taskId: string, input?: SaasHostTaskOwnershipClaimInput): Promise<SaasHostTaskOwnershipClaim>;
+    getTaskIntent(tenant: TenantId, taskId: string): Promise<SaasHostTaskIntent | undefined>;
+    releaseTaskOwnership(tenant: TenantId, taskId: string): Promise<void>;
+    putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
+    settleReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<SaasHostReceiptSettleResult>;
+    getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
+    listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
+}
+export declare function createPostgresSaasHostStore(options: PostgresSaasHostStoreOptions): PostgresSaasHostStore;
 // ==== @byok-sdk/cloud-dataplane dist/stores/steer-refusals.d.ts ====
 import type { SteerRefusalRecord, TaskSteerRefusalStore } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
@@ -886,7 +929,7 @@ export declare class PostgresTaskRedactionStore implements TaskRedactionStore {
 import { type Clock, type TenantId } from '@byok-sdk/core';
 import type { ByokPool } from './pool.js';
 import type { R2ObjectMaintenance } from './stores/r2-blobs.js';
-export declare const TENANT_ERASURE_TABLES: readonly ['object_reference', 'object_manifest', 'storage_reservation', 'storage_usage', 'storage_entitlement', 'gc_cursor', 'cleanup_job', 'tenant_retention_policy', 'skill_pack_file', 'skill_pack', 'approval_timeline_tail', 'activity_log_entry', 'activity_log_head', 'attested_record', 'board_item', 'tenant_stream', 'outbox', 'agent_memory_projection_metering_receipt', 'agent_memory_projection_head', 'agent_memory_projection_erase_fence', 'agent_egress_event', 'device_request_receipts', 'proof_request_receipt', 'agent_message_draft', 'e2ee_scope_key_package', 'e2ee_scope_epoch', 'e2ee_scope_shred', 'e2ee_member_kem_floor', 'e2ee_member_chain_entry', 'e2ee_pairing_mac', 'e2ee_member_key', 'agent_message_admission', 'task_steer_refusal', 'task', 'task_agentless_retired', 'device_presence', 'device_assertion_replay', 'device_stream', 'inbound_dedup', 'auth_nonce', 'pairing_code', 'device'];
+export declare const TENANT_ERASURE_TABLES: readonly ['object_reference', 'object_manifest', 'storage_reservation', 'storage_usage', 'storage_entitlement', 'gc_cursor', 'cleanup_job', 'tenant_retention_policy', 'skill_pack_file', 'skill_pack', 'approval_timeline_tail', 'activity_log_entry', 'activity_log_head', 'attested_record', 'board_item', 'tenant_stream', 'outbox', 'agent_memory_projection_metering_receipt', 'agent_memory_projection_head', 'agent_memory_projection_erase_fence', 'agent_egress_event', 'device_request_receipts', 'proof_request_receipt', 'agent_message_draft', 'e2ee_scope_key_package', 'e2ee_scope_epoch', 'e2ee_scope_shred', 'e2ee_member_kem_floor', 'e2ee_member_chain_entry', 'e2ee_pairing_mac', 'e2ee_member_key', 'agent_message_admission', 'saas_host_execution_receipt', 'saas_host_task_ownership', 'saas_host_capability_grant', 'task_steer_refusal', 'task', 'task_agentless_retired', 'device_presence', 'device_assertion_replay', 'device_stream', 'inbound_dedup', 'auth_nonce', 'pairing_code', 'device'];
 export declare const TENANT_ERASURE_ERROR_CODES: {
     readonly tenant_erasure_invalid_input: 'tenant_erasure_invalid_input';
     readonly tenant_erasure_schema_drift: 'tenant_erasure_schema_drift';

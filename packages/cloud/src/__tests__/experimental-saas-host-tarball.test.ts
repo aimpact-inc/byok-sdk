@@ -156,15 +156,17 @@ const writeEval = saasHost.evaluateSaasHostEnvironment({
 assert.equal(writeEval.supported, false);
 assert.equal(writeEval.blockers[0]?.code, 'write_operation_unsupported');
 
-const { cloud } = rootCloud.createInMemoryByokCloud();
+const { cloud, core, stores } = rootCloud.createInMemoryByokCloud({ longPollHoldMs: 50 });
+const store = saasHost.createInMemorySaasHostStore();
 const host = saasHost.createExperimentalSaasHost({
   cloud,
-  store: saasHost.createInMemorySaasHostStore(),
-  declarations: [{ operation: renewals, requirements: { account: true } }],
+  store,
+  declarations: [{ operation: renewals, requirements: { account: false } }],
 });
 
 const tenantA = rootCloud.tenantId('tenant-a');
-const inspection = await host.inspectDeclaration(saasHost.operationKey(renewals), tenantA);
+const declId = saasHost.operationKey(renewals);
+const inspection = await host.inspectDeclaration(declId, tenantA);
 assert.equal(inspection.dryRun, true);
 assert.equal(inspection.digest, digest);
 assert.equal(inspection.tenant?.granted, false);
@@ -172,11 +174,57 @@ assert.equal(inspection.tenant?.granted, false);
 const dryRun = await host.dryRunOperation({
   tenant: tenantA,
   actor: 'person',
-  declarationId: saasHost.operationKey(renewals),
+  declarationId: declId,
   deviceId: 'dev-1',
 });
 assert.equal(dryRun.admitted, false);
 assert.equal(dryRun.code, 'tenant_capability_not_granted');
+
+// Pin cross-bundle ByokCloudError detection across non-split dist/index.js and dist/experimental/saas-host.js:
+// missing quota entitlement throws TaskOfferAppendRefusedError and releases taskId ownership cleanly.
+await stores.devices.register(tenantA, {
+  productId: 'tarball-test',
+  deviceId: 'dev-1',
+  deviceName: 'tarball-dev',
+  devicePublicKey: 'pub-1',
+  proofKeyId: 'proof-1',
+  proofKeyEpoch: 1,
+  expectedDeviceDigest: null,
+});
+await stores.devices.recordCapabilities(tenantA, {
+  deviceId: 'dev-1',
+  capabilities: [
+    'agent-home-contract',
+    'toolset-selection',
+    'agent-egress-policy',
+    'agent-egress-reliable-ack',
+    'agent-egress-fresh-session',
+  ],
+  harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], steer: false, resume: true, effort: false, mcpToolsets: true, approvalInteractive: true } }],
+});
+await core.presence.publish(tenantA, {
+  deviceId: 'dev-1',
+  level: 'online',
+  ttlMs: 60_000,
+  minimumIntervalMs: 0,
+  configuredToolsets: ['example-renewals'],
+});
+await host.grantTenantCapability(tenantA, declId, { allowedActors: ['person'] });
+let caught;
+try {
+  await host.dispatchOperation({
+    tenant: tenantA,
+    actor: 'person',
+    declarationId: declId,
+    deviceId: 'dev-1',
+    taskId: 'tarball-cross-bundle-retry',
+    instruction: 'Missing entitlement cross-bundle check',
+  });
+} catch (error) {
+  caught = error;
+}
+assert.equal(caught instanceof rootCloud.TaskOfferAppendRefusedError, true);
+assert.equal(await store.checkTaskOwnership(tenantA, 'tarball-cross-bundle-retry'), 'missing');
 console.log('clean-room-esm-ok');
 `,
       );
