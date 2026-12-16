@@ -613,6 +613,8 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       'thread.act': params => service.act(params),
       'thread.report': params => reports.read(params),
       'thread.retryReportBlock': params => reports.retryBlock(params),
+      'thread.shareOffer': () => reports.shareOffer(),
+      'thread.share': params => reports.share(params),
       'routine.list': params => {
         const botId = typeof params === 'object' && params !== null ? (params as { botId?: unknown }).botId : undefined;
         if (typeof botId !== 'string' || botId === '') throw new BridgeError('invalid_params', 'routine.list needs { botId }');

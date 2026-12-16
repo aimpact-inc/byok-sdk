@@ -6,8 +6,8 @@ import { Button } from "../../../ui/index.ts";
 import { ReportDetails, WidgetDetailPane, WidgetDetailSheet } from "./Details.tsx";
 import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
 import { logSurfaceDiagnostic, openSurfaceLink, readerState, registryOf, renderSurfaceFallback, standardStrings, UpgradeRequired } from "./renderer.tsx";
-import { CHOICE, CONNECTION, FAILED, READY, REVISED, STATEMENT, progress, surfaceOf, tabbed, type WidgetFixture } from "./fixtures.ts";
-import { ReportCard } from "./ReportCard.tsx";
+import { CHOICE, CONNECTION, FAILED, READY, REVISED, STATEMENT, progress, surfaceOf, tabbed, widgetRow, type WidgetFixture } from "./fixtures.ts";
+import { ReportChip } from "./ReportChip.tsx";
 import { contentOf, surfaceMessageOf } from "./surface.ts";
 import { WidgetCard, widgetProjection } from "./WidgetCard.tsx";
 
@@ -112,7 +112,7 @@ const act = (item: WidgetFixture) => (action: string, values: Readonly<Record<st
   void submitAction({ botId: BOT, itemKey: item.key, action, values });
 
 function WidgetStage(props: { item: WidgetFixture }) {
-  const item = { ...props.item, folded: false };
+  const item = widgetRow(props.item);
   return (
     <Stage
       item={item}
@@ -220,7 +220,7 @@ function ReportStage(props: { item: typeof READY.item }) {
   return (
     <Stage
       item={{ ...props.item, folded: false }}
-      card={<ReportCard item={props.item} onOpen={(restoreFocus) => openWidgetDetail(BOT, "fixture-thread", props.item.key, "report", restoreFocus)} />}
+      card={<ReportChip item={props.item} onOpen={(restoreFocus) => openWidgetDetail(BOT, "fixture-thread", props.item.key, "report", restoreFocus)} />}
     />
   );
 }

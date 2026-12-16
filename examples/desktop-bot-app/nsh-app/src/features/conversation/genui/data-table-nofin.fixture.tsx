@@ -11,7 +11,7 @@ import { DATA_CATALOG_ID, DATA_TABLE_COMPONENT, type DataTableSnapshot } from ".
 import { dropWidgetDetail, noteWindowWidth, openWidgetDetail, widgetDetailInInspector, type DetailItem } from "../../../store.ts";
 import { Button } from "../../../ui/index.ts";
 import { ReportDetails, WidgetDetailPane, WidgetDetailSheet } from "./Details.tsx";
-import { ReportCard } from "./ReportCard.tsx";
+import { ReportChip } from "./ReportChip.tsx";
 
 const BOT = "nofin-bot";
 const STANDARD_CATALOG_ID = "aimpact-inc/gen-ui/standard/v1";
@@ -222,7 +222,7 @@ function ReportStage(props: { item: NonFinanceReportFixture["item"] }) {
     <Stage
       item={{ ...props.item, folded: false }}
       card={
-        <ReportCard
+        <ReportChip
           item={props.item}
           onOpen={(restoreFocus) => openWidgetDetail(BOT, "nofin-thread", props.item.key, "report", restoreFocus)}
         />

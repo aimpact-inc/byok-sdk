@@ -32,7 +32,7 @@ import type { WidgetCaller } from '../store/types.ts';
 import { admitWidget, writeRenderedWidget } from '../widgets/service.ts';
 import { defaultReportExtensions, hostStoreOutlet } from './defaults.ts';
 import { SOURCE_REF_RULES, type ReportExtensions, type ResolvedReportSource, type SourceRefRule } from './extensions.ts';
-import { composeReport, fieldPointer, genUiRuntimeOf, patchReport, readReport, ReportService } from './service.ts';
+import { composeReport, fieldPointer, genUiRuntimeOf, patchReport, readReport, ReportService, SHARE_HTML_MAX_BYTES } from './service.ts';
 import { boundSourceOf, withUpgradeMounts } from './upgrade.ts';
 
 const WRITER = { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi' };
@@ -568,6 +568,49 @@ const summaryOf = (store: HostStore, caller: WidgetCaller, id: string, extension
   if (!read.ok || !('reports' in read.value)) throw new Error('Expected the report list');
   return read.value.reports.find(report => report.id === id);
 };
+
+describe('sharing a report (ADR-0090 D7)', () => {
+  async function shared(share?: ReportExtensions['share']) {
+    const { store } = await openStore();
+    const extensions = goldenExtensions(store, { sources: { 'host binding for margin': shareholding(0) } });
+    expect(composeReport(READING_REVENUE, turn('t1'), extensions)).toEqual({ ok: true, value: { id: 'r1', rev: 1 } });
+    const service = new ReportService({ store, extensions: share === undefined ? extensions : { ...extensions, share }, changed: vi.fn() });
+    return { service, request: { botId: WRITER.id, itemKey: 'r1', rev: 1, target: 'link', title: 'Tencent', html: '<!DOCTYPE html><p>页</p>' } };
+  }
+
+  it('offers nothing and refuses every share without a fork extension', async () => {
+    const { service, request } = await shared();
+    expect(service.shareOffer()).toEqual({ destination: null, targets: [] });
+    await expect(service.share(request)).rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params' });
+  });
+
+  it('hands the extension only the title, the rev and the page, and answers its https address', async () => {
+    const share = vi.fn(async () => ({ url: 'https://share.example/r/abc' }));
+    const { service, request } = await shared({ destination: 'share.example', targets: ['phone', 'link'], share });
+    expect(service.shareOffer()).toEqual({ destination: 'share.example', targets: ['link', 'phone'] });
+    expect(await service.share(request)).toEqual({ url: 'https://share.example/r/abc' });
+    expect(share).toHaveBeenCalledWith({ target: 'link', snapshot: { title: 'Tencent', rev: 1, html: request.html } });
+  });
+
+  it('refuses a target not offered, a changed rev, an unknown report and an oversized page before sending anything', async () => {
+    const share = vi.fn(async () => ({ url: 'https://share.example/r/abc' }));
+    const { service, request } = await shared({ destination: 'share.example', targets: ['link'], share });
+    for (const params of [
+      { ...request, target: 'phone' }, { ...request, rev: 2 }, { ...request, itemKey: 'r2' }, { ...request, botId: CRITIC.id },
+      { ...request, html: 'x'.repeat(SHARE_HTML_MAX_BYTES + 1) }, { ...request, html: '' }, null,
+    ]) {
+      await expect(service.share(params)).rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params' });
+    }
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it('answers the extension\'s failure and an address that is not https as method_failed', async () => {
+    const failing = await shared({ destination: 'share.example', targets: ['link'], share: async () => { throw new Error('offline'); } });
+    await expect(failing.service.share(failing.request)).rejects.toMatchObject({ code: 'method_failed', message: 'The report was not shared: offline' });
+    const plain = await shared({ destination: 'share.example', targets: ['link'], share: async () => ({ url: 'http://share.example/r/abc' }) });
+    await expect(plain.service.share(plain.request)).rejects.toMatchObject({ code: 'method_failed' });
+  });
+});
 
 describe('the finance widget source registry', () => {
   it('pins each cited finance widget\'s snapshot and draws its props, and lists its subjects', async () => {

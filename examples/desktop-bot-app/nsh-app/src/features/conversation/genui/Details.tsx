@@ -2,14 +2,19 @@ import { cleanup, resource, Scroll, signal, Text, View, type JSX } from "nsh";
 import { GenUiSurface } from "nsh-gen-ui";
 import brand from "../../../../../brand.config.ts";
 import type { ReportSurfaceRead } from "../../../../../src/host/genui/wire.ts";
-import { appLocale, priceConventionOverride, t } from "../../../i18n.ts";
+import { appLocale, formatNumber, priceConventionOverride, t } from "../../../i18n.ts";
 import {
+  BOARD_MAX,
   closeWidgetDetail,
+  isPinned,
   noteWidgetDetailFocus,
+  pinReport,
+  unpinReport,
   printReport,
   retryReportBlock,
   saveFile,
   setWidgetDetailTab,
+  shareReport,
   widgetDetail,
   widgetDetailInInspector,
   type DetailItem,
@@ -29,6 +34,7 @@ import {
 } from "./renderer.tsx";
 import { readerReportDocument, readReport, reportCard } from "./reports.ts";
 import { SaveMenu, type SaveService } from "./SaveMenu.tsx";
+import { ShareMenu } from "./ShareMenu.tsx";
 import {
   contentOf,
   panelTabs,
@@ -40,6 +46,7 @@ import {
   type WidgetShape,
 } from "./surface.ts";
 import { WidgetSurface, widgetTitle } from "./WidgetCard.tsx";
+import { BriefDetails } from "./Brief.tsx";
 
 const TAB_LABELS: Readonly<Record<PanelTab, string>> = { chart: "widget.chart", data: "widget.data", report: "report.tab.report" };
 
@@ -126,6 +133,9 @@ const exportText = (result: ExportResult) =>
 const printText = (result: ExportResult) =>
   "path" in result ? t("report.printOpened") : t("report.printFailed", { reason: result.error });
 
+const browserText = (result: ExportResult) =>
+  "path" in result ? t("share.browserOpened") : t("share.browserFailed", { reason: result.error });
+
 /** Runs one export at a time and keeps its result: `run` gives the written file, or null when the reader cancelled. */
 function exporter(run: () => Promise<{ path: string } | null>) {
   const result = signal<ExportResult | null>(null);
@@ -146,12 +156,19 @@ function exporter(run: () => Promise<{ path: string } | null>) {
 /**
  * The header's actions for the shown tab, as icons: Print (the Report tab, ADR-056 D18: the print document in the
  * default browser at the filters the reader set now) or Export CSV (the Data tab: every block), then 存到… (Google Drive,
- * OneDrive, Notion, 飞书, 钉钉; #3062). What an action did, or why it failed, shows under the header row's end.
+ * OneDrive, Notion, 飞书, 钉钉; #3062), then on the Report tab the ↗ menu (ADR-0090 D7: 在浏览器里看, and a fork's share). What an action did, or why it failed, shows under the header row's end.
  */
 function ReportActions(props: { botId: string; itemKey: string; read: ReportSurfaceRead; content: SurfaceContent; tab: PanelTab }) {
   const document = () => readerReportDocument(props.botId, props.itemKey, props.content);
   const csv = () => reportCsv(document().title, dataBlocks(props.content, appLocale()));
   const printing = exporter(() => printReport(reportFileName(document().title, "html"), document().html));
+  const page = () => readerReportDocument(props.botId, props.itemKey, props.content, "view");
+  const opening = exporter(() => {
+    const shown = page();
+    return printReport(reportFileName(shown.title, "html"), shown.html);
+  });
+  /** Which of Print and 在浏览器里看 ran last, so the line under the header says what that one did. */
+  const lastOpen = signal<"print" | "browser">("print");
   const exporting = exporter(() => saveFile(reportFileName(document().title, "csv"), csv()));
   const saveFailed = signal<{ service: SaveService; reason: string } | null>(null);
   const status = (): { testID: string; text: string } | null => {
@@ -159,7 +176,9 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
     if (failed !== null) {
       return { testID: "report-save-error", text: t("save.failed", { service: t(`connectors.${failed.service}Title`), reason: failed.reason }) };
     }
-    const printed = props.tab === "report" ? printing.result() : null;
+    const opened = props.tab === "report" && lastOpen() === "browser" ? opening.result() : null;
+    if (opened !== null) return { testID: "report-share-status", text: browserText(opened) };
+    const printed = props.tab === "report" && lastOpen() === "print" ? printing.result() : null;
     if (printed !== null) return { testID: "report-print-status", text: printText(printed) };
     const exported = props.tab === "data" ? exporting.result() : null;
     return exported === null ? null : { testID: "report-export-status", text: exportText(exported) };
@@ -178,7 +197,7 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
           }
         >
           <Tooltip content={t("report.print")}>
-            <Button testID="report-print" variant="ghost" size="icon-sm" accessibilityLabel={t("report.print")} loading={printing.running()} onPress={() => void printing.start()}>
+            <Button testID="report-print" variant="ghost" size="icon-sm" accessibilityLabel={t("report.print")} loading={printing.running()} onPress={() => { lastOpen.set("print"); void printing.start(); }}>
               <Icon name="printer" />
             </Button>
           </Tooltip>
@@ -196,6 +215,19 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
           }
           onFailed={(failure) => saveFailed.set(failure)}
         />
+        <If when={props.tab === "report"}>
+          <ShareMenu
+            testID="report-share"
+            rev={props.read.rev}
+            page={page}
+            opening={opening.running()}
+            onOpenInBrowser={() => {
+              lastOpen.set("browser");
+              void opening.start();
+            }}
+            share={(request) => shareReport({ botId: props.botId, itemKey: props.itemKey, ...request })}
+          />
+        </If>
       </View>
       <If when={status()}>
         {(shown) => <Text testID={shown().testID} class="max-w-60 text-right text-xs text-muted-foreground">{shown().text}</Text>}
@@ -210,7 +242,51 @@ function ReportActions(props: { botId: string; itemKey: string; read: ReportSurf
  * the committed rev; a surface of a catalog this app lacks is the upgrade notice. A failed block's Retry asks the Host to
  * run that block again (`thread.retryReportBlock`); its refusal stays a renderer diagnostic.
  */
-export function ReportDetails(props: { testID: string; botId: string; item: ReportShape; tab: PanelTab; onTabChange: (tab: PanelTab) => void; trailing?: JSX.Element }) {
+/**
+ * Pin to board (ADR-0090 D6, DESIGN.md §43): a pinned report stays a tab of the right panel, first in the strip, and a
+ * Turn that updates it leaves only an update line in the conversation. A full board says so where the button is.
+ */
+function PinButton(props: { botId: string; threadId: string; itemKey: string }) {
+  const full = signal(false);
+  const pinned = () => isPinned(props.botId, props.itemKey);
+  const label = () => t(pinned() ? "board.unpin" : "board.pin");
+  return (
+    <View class="items-end gap-1">
+      <Tooltip content={label()}>
+        <Button
+          testID="report-pin"
+          variant={pinned() ? "secondary" : "ghost"}
+          size="icon-sm"
+          accessibilityLabel={label()}
+          onPress={() => {
+            if (pinned()) {
+              unpinReport(props.botId, props.itemKey);
+              full.set(false);
+            } else {
+              full.set(!pinReport(props.botId, props.threadId, props.itemKey));
+            }
+          }}
+        >
+          <Icon name="square-kanban" />
+        </Button>
+      </Tooltip>
+      <If when={full()}>
+        <Text testID="report-pin-full" role="alert" class="text-xs text-muted-foreground">{t("board.full", { count: formatNumber(BOARD_MAX) })}</Text>
+      </If>
+    </View>
+  );
+}
+
+export function ReportDetails(props: {
+  testID: string;
+  botId: string;
+  /** The thread whose transcript holds the report; with it, the report can be pinned to the board. */
+  threadId?: string;
+  item: ReportShape;
+  tab: PanelTab;
+  onTabChange: (tab: PanelTab) => void;
+  trailing?: JSX.Element;
+}) {
   const requestKey = () => JSON.stringify([props.botId, props.item.key, props.item.rev]);
   const read = resource(requestKey, async (key) => {
     const requestedRev = props.item.rev;
@@ -248,6 +324,9 @@ export function ReportDetails(props: { testID: string; botId: string; item: Repo
         </View>
         <If when={loaded()}>
           {(current) => <ReportActions botId={props.botId} itemKey={props.item.key} read={current().read} content={current().content} tab={tab()} />}
+        </If>
+        <If when={props.threadId}>
+          {(threadId) => <PinButton botId={props.botId} threadId={threadId()} itemKey={props.item.key} />}
         </If>
         {props.trailing}
       </View>
@@ -313,20 +392,32 @@ function Loading(props: { read: { error(): unknown; loading(): boolean; refetch(
 const isReport = (item: DetailItem): item is Extract<DetailItem, { kind: "report" }> => item.kind === "report";
 
 /** The panel's heading and its Close button's label. */
-const panelTitle = (item: DetailItem) => t(isReport(item) ? "report.panel" : "widget.panel");
-const closeLabel = (item: DetailItem) => t(isReport(item) ? "report.closePanel" : "widget.closePanel");
+const panelTitle = (item: DetailItem) => t(isReport(item) ? "report.panel" : item.kind === "brief" ? "brief.panel" : "widget.panel");
+const closeLabel = (item: DetailItem) => t(isReport(item) ? "report.closePanel" : item.kind === "brief" ? "brief.closePanel" : "widget.closePanel");
 
-/** The detail panel bound to the store's one `widgetDetail()` (#2702 D11), for a widget or a report. */
+/** The detail panel bound to the store's one `widgetDetail()` (#2702 D11), for a widget, a report or a Turn's brief. */
 function StoredDetails(props: { testID: string; item: DetailItem; trailing?: JSX.Element }) {
   return (
-    // A widget and a report have their own view: switching between them mounts the other.
+    // A widget, a report and a brief have their own view: switching between them mounts the other.
     <Each of={[props.item]} key={(item) => `${item.kind}:${item.key}`}>
       {(item) => {
         const current = item();
+        if (current.kind === "brief") {
+          return (
+            <BriefDetails
+              testID={props.testID}
+              botId={widgetDetail()?.botId ?? ""}
+              threadId={widgetDetail()?.threadId ?? ""}
+              item={current}
+              trailing={props.trailing}
+            />
+          );
+        }
         return isReport(current) ? (
           <ReportDetails
             testID={props.testID}
             botId={widgetDetail()?.botId ?? ""}
+            threadId={widgetDetail()?.threadId}
             item={item() as ReportShape}
             tab={widgetDetail()?.tab ?? REPORT_TABS[0]!}
             onTabChange={setWidgetDetailTab}

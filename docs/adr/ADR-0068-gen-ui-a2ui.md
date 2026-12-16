@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-068：生成式 UI 改用 A2UI v1.0
 
+> **[ADR-0090](./ADR-0090-one-answer-one-object.md) 补充 D2**（2026-12-15，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：`card` / `report` 两种准入呈现不变；准入之后对话里怎么摆（动作卡、行内、收进研报、本轮数据）由 Host 按 Turn 判定。
+
 > **来源与追踪**：[#2968](https://github.com/aimpact-inc/byok-sdk/issues/2968)。评估与探针见 [A2UI 评估记录](../researches/2026-12-09-2968-a2ui-genui-evaluation.md)（[#2969](https://github.com/aimpact-inc/byok-sdk/pull/2969)，下称「评估」）。
 > **承接与修订**：[ADR-052](./ADR-0052-desktop-native-ui-nsh-mixed.md) §4 的归属规则、[ADR-053](./ADR-0053-chat-dynamic-widgets.md)、[ADR-056](./ADR-0056-desktop-dynamic-reports.md)、[ADR-061](./ADR-0061-nsh-kline-chart.md) D5、[ADR-062](./ADR-0062-report-patches.md)。逐条处置见 §3。本 ADR 的 O2（校验与渲染层核心实现语言）与 §5 Rust 排除条目已由 [ADR-0089](./ADR-0089-gen-ui-rust-core-and-native-renderer.md) 修订。
 > **签核记录**：Owner 于 2026-12-09 批准 §6 全部建议（O1–O4 均按「建议」列裁定），按 D9 分片实施。council 意见已并入本稿：

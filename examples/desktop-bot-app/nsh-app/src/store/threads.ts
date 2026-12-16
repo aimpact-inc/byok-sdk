@@ -26,6 +26,7 @@ import {
   setOverviewPanelBot,
   setPanelThread,
   widgetDetail,
+  isDetailItem,
   type DetailItem,
   type DocTab,
 } from "./navigation.ts";
@@ -291,9 +292,7 @@ export function docItem(doc: Pick<DocTab, "botId" | "threadId" | "itemKey">): De
   const conversation = conversationOf(doc.threadId);
   if (conversation === undefined || conversation.botId !== doc.botId) return null;
   return (
-    conversation.items.find(
-      (item): item is DetailItem => (item.kind === "widget" || item.kind === "report") && item.key === doc.itemKey,
-    ) ?? null
+    conversation.items.find((item): item is DetailItem => isDetailItem(item) && item.key === doc.itemKey) ?? null
   );
 }
 
@@ -341,7 +340,7 @@ const holdsArtifact = (view: ThreadView, key: string) =>
   view.items.some((item) => (item.kind === "widget" || item.kind === "report") && item.key === key);
 
 function showArtifact(view: ThreadView, target: ArtifactTarget, place: ArtifactPlace): void {
-  const item = view.items.find((candidate): candidate is DetailItem => (candidate.kind === "widget" || candidate.kind === "report") && candidate.key === target.key);
+  const item = view.items.find((candidate): candidate is DetailItem => isDetailItem(candidate) && candidate.key === target.key);
   if (item === undefined) return;
   batch(() => {
     if (item.folded) setHistoryUnfolded(view.botId, true);

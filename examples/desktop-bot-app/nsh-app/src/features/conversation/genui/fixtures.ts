@@ -6,7 +6,11 @@
 import { CATALOG_COMPONENTS, FINANCE_CATALOG_ID, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
 import type { SurfaceReadEnvelope } from "@aimpact-inc/gen-ui-host";
 import type { ReportLayoutSpec } from "@byok-sdk/protocol/report-layout";
+import type { ConversationItem, WidgetShown } from "../../../../../src/host/conversation/view.ts";
 import type { ReportSurfaceRead, ReportViewItem, WidgetViewItem } from "../../../../../src/host/genui/wire.ts";
+
+/** A widget as the Host's thread view carries it. */
+export type WidgetRow = Extract<ConversationItem, { kind: "widget" }>;
 
 const STANDARD_CATALOG_ID = "aimpact-inc/gen-ui/standard/v1";
 
@@ -56,8 +60,11 @@ const widget = (
   ...(extra.acceptedActions === undefined ? {} : { acceptedActions: extra.acceptedActions }),
 });
 
-/** A transcript row of a widget fixture. */
-export const widgetRow = (item: WidgetFixture, folded = false): WidgetViewItem => ({ ...item, folded });
+/**
+ * A transcript row of a widget fixture, shown as the Host says (ADR-0090): a card unless the case gives another
+ * placement.
+ */
+export const widgetRow = (item: WidgetFixture, folded = false, shown: WidgetShown = { as: "action" }): WidgetRow => ({ ...item, shown, folded });
 
 /** w22: a progress card; rev 2 moves it on. */
 export const progress = (rev: 1 | 2): WidgetFixture =>

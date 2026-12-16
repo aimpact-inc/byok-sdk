@@ -78,6 +78,7 @@ export function reportDocument(
   content: SurfaceContent,
   selection: FilterSelection,
   visible?: ReadonlySet<string>,
+  mode: "print" | "view" = "print",
 ): { title: string; html: string } {
   const header = reportHeader(content);
   const convention = priceConventionOverride();
@@ -85,17 +86,26 @@ export function reportDocument(
     title: header.title,
     html: reportPrintHtml(header, content, selection, {
       locale: appLocale(),
+      mode,
       ...(convention === undefined ? {} : { convention }),
       ...(visible === undefined ? {} : { visible }),
     }),
   };
 }
 
-/** Manual print document at the reader's current `ReaderStateStore` filter, using Rust `filterSelection` + `selectVisibleIds`. */
-export function readerReportDocument(botId: string, itemKey: string, content: SurfaceContent): { title: string; html: string } {
+/**
+ * The report at the reader's current `ReaderStateStore` filter, using Rust `filterSelection` + `selectVisibleIds`: the
+ * print document, or (`view`) the read-only page that 在浏览器里看 opens and a share sends (ADR-0090 D7).
+ */
+export function readerReportDocument(
+  botId: string,
+  itemKey: string,
+  content: SurfaceContent,
+  mode: "print" | "view" = "print",
+): { title: string; html: string } {
   const selection = filterSelection(readerState, botId, itemKey, content.components);
   const visible = new Set(selectVisibleIds(readerState, botId, itemKey, content.components));
-  return reportDocument(content, selection, visible);
+  return reportDocument(content, selection, visible, mode);
 }
 
 /** A report as its print document at its default filters: what a Bot's switch saves to Drive/OneDrive by itself. */

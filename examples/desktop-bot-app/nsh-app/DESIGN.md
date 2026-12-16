@@ -726,31 +726,25 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
 
 ---
 
-## 22. Motion Inventory — Dynamic report summary card and full view (#2704, ADR-056 D8)
+## 22. Motion Inventory — Dynamic report chip and full view (#2704, ADR-056 D8, ADR-0090)
 
 Written before the report renderer (now gen-ui NSH in `src/features/conversation/genui/`) and `src/components/ai-narrative.tsx`. A report is one transcript row
 (`kind: 'report'`, key `r<n>`) that carries only its summary envelope; the full view reads the surface with `thread.report`. The
-widget cards that the report cites stay in the transcript above it (ADR-056 O5). Every state change accounts for tool,
-tokens, and reduced motion.
+widget cards that the report cites fold into it and show only there and in the Library (ADR-0090, §43; this replaced
+ADR-056 O5). Every state change accounts for tool, tokens, and reduced motion.
 
-- **Summary card anatomy** (`ReportCard`): a `Card` (`rounded-xl`, `border`, `max-w-xl`) of one total
-  height in every state (ADR-053 D2), drawn from the envelope alone: a title line (`h-5`, truncated) and a subtitle line
-  (`h-4`, truncated: the kind, Report or Dashboard, and the subject codes; the envelope carries no subtitle); a body of
-  fixed height (`h-11`) with the counts line (`▤ N blocks`, `✓ N ready`, and `○ N not loaded` while a block is not
-  ready: symbol and text, never color alone) and the report-level `Data as of` line (the earliest date of the ready
-  blocks, blank when there is none); a hint line (`h-4`, polite live region) that is blank when every block is ready and
-  keeps its height when blank; and a footer under `Separator tone="subtle"` with the **Open report** button. No
-  narrative and no chart on the card. Its id and rev show nowhere.
-- **`upgrade_required` on the card** (ADR-056 D10): an envelope whose `schemaVersion` this renderer does not draw keeps
-  the same frame; the body says "This report needs a newer version of {app}." with **Check for updates…**
-  (`openSettings("updates")`), the hint says "Update the app to see this report.", and the title falls back to
-  "Report" when the envelope's own cannot be read. The card reads only the envelope, which names no nodes, so an
-  unknown node type shows `upgrade_required` in the full view (below), never a guessed drawing.
-- **No envelope on the card** (ADR-056 D5): a report that the Host placed with `envelope: null` keeps the same frame and
-  height; the title falls back to "Report", the body is one line "This report can’t be shown." in `muted-foreground`,
-  the hint is blank, and **Open report** is disabled, so its payload is never read.
+- **Report chip** (`ReportChip`, `AnswerChip`; ADR-0090 replaced the summary card): one row of fixed height (`h-14`,
+  `max-w-xl`, `rounded-lg`, `border`, `bg-card`) after the Bot's reply, drawn from the envelope alone: a `file-text`
+  glyph on `bg-muted`, the title (the report's conclusion, semibold, truncated), one facts line in `muted-foreground`
+  (the kind, Report or Dashboard; the subject codes; `N blocks`; `N not loaded` while a block is not ready; the
+  report-level `Data as of`; "In Google Drive" once saved there, §39), and a `chevron-right`. The whole row is the button
+  ("Open report {title}"); it opens the full view. No narrative, no chart, no counts in symbols. Its id and rev show
+  nowhere. A report of a Turn that still runs shows no chip yet: the Turn's working row counts its blocks (§43).
+- **No envelope on the chip** (ADR-056 D5): a report that the Host placed with `envelope: null` keeps the same row and
+  height; the title falls back to "Report", the facts line says "This report can’t be shown.", the row is dimmed and
+  does not open, so its payload is never read.
 - **Full view**: the widget detail route (§12, #2702 D11) with `store.ts` `WidgetDetail.itemKey` = `r<n>`: the inspector
-  column at a window at least `1100` pt wide, a right `Sheet` when narrower, and the focus back on **Open report**
+  column at a window at least `1100` pt wide, a right `Sheet` when narrower, and the focus back on the chip
   (`RestoreFocus`) after Close, Escape, a backdrop press, or closing the inspector (`mod+alt+i`, Hide Inspector) while
   the focus was inside; an inspector tab switch (`mod+alt+1..3`) while the focus was inside gives it to the newly
   selected tab (§12). Content (owner 2026-12-11: the header must not waste space): one header row with the title, its subtitle and
@@ -789,9 +783,10 @@ tokens, and reduced motion.
 
 | State Change | Tool & Tokens | Reduced Motion Behavior |
 | --- | --- | --- |
-| Summary card state changes (all ready, some not loaded, `upgrade_required`, no envelope) | Instant swap inside the fixed-height body and hint line; the frame, the header lines and **Open report** stay mounted, so the card keeps its height and the next row its Y | Identical |
-| A newer rev replaces the card (a block retry) | Instant: the envelope's lines draw again in place; the List replaces the row under the same `r<n>` key | Identical |
-| **Open report**, **Check for updates…** and **Retry**: hover, press and focus | `Button` `motion.press` (`duration-150`, scale `0.97`), `FOCUS_RING_CLASS` | Press scale and transitions are off |
+| Chip state changes (all ready, some not loaded, no envelope) | Instant swap of the facts line; the row keeps its height and the next row its Y | Identical |
+| A newer rev replaces the chip (a block retry, a patch) | Instant: the title and facts draw again in place; the List replaces the row under the same `r<n>` key | Identical |
+| The chip: hover, press and focus | `hover:bg-accent`, `motion.color`, `active:opacity-80`, `focusRing` | `motion-reduce:transition-none` |
+| **Check for updates…** and **Retry**: hover, press and focus | `Button` `motion.press` (`duration-150`, scale `0.97`), `FOCUS_RING_CLASS` | Press scale and transitions are off |
 | Full view opening or closing, window at least `1100` pt wide | As §12: instant conditional mount in its document tab (§23); no slide | Identical |
 | Full view opening or closing, window narrower than `1100` pt | `Sheet` from the right, with Escape and backdrop dismissal | `dialogAnimation()` resolves to `"none"`: the `Sheet` appears and leaves at once |
 | The window crosses `1100` pt while the full view is open | Instant: the view moves between the inspector column and the `Sheet`, keeping its Report / Data tab and its selected report tabs | Identical; the `Sheet` settles at once |
@@ -819,11 +814,14 @@ tokens, and reduced motion.
   follows as `muted-foreground` `text-xs` under the header row's end. The document is the Report tab on paper: always light
   (the light token values), the filters at the values the view shows and named at the top, every `tabs` panel under
   its label, grids in one column, `AiNarrative` as a tinted block with its left rule and "AI interpretation" label,
-  and each data block as its chart, its Data tables and its Data as of. A chart block (#2819) prints its chart
-  above its tables as inline SVG (`reports/print-charts.ts`), drawn by fin-ui's `renderChartSvg` from the snapshot in
-  the shape it has on screen, `price_trend` with the overlay and lower pane its props pick. The SVG takes the light
-  tokens as literal colors (`paperColor`, since its presentation attributes cannot read `var(--…)`), the reader's
-  locale and price convention, and inherits the page font. Model text is escaped, Markdown keeps no HTML, images or
+  and each data block as its drawing, its Data tables and its Data as of. A chart block (#2819) prints its chart
+  above its tables as inline SVG, drawn by fin-ui's `renderChartSvg` from the snapshot in the shape it has on screen,
+  `price_trend` with the overlay and lower pane its props pick. A card block (`MetricCompare`, `Shareholding`,
+  `ChangeList`, `EventTimeline`, `KpiStrip`, `ValuationSensitivity`; fin-ui#94) prints fin-ui's projection of the card
+  in place of its tables, which would repeat its figures; a `MetricTable` prints its tables. A drawing that fails
+  leaves the block's tables. The finance plugin's `printFigure` makes that choice for the print and read-only pages
+  alike. The SVG takes the light tokens as literal colors (`paperColor`, since its presentation attributes cannot read
+  `var(--…)`), the reader's locale and price convention, and inherits the page font. Model text is escaped, Markdown keeps no HTML, images or
   links, and the page loads nothing and runs only its print script.
 
 ## 23. Workspace IA & Motion Inventory — All, threads, right panel tabs, thread cards (#2711, ADR-057 phase 1)
@@ -1583,4 +1581,63 @@ hands out work and reports on it; each task is one light reference the owner pre
 | A reference or report label hovered / pressed | `hover:bg-accent`, `motion.color`, `active:opacity-80` | `motion-reduce:transition-none` |
 | A task's status changes | Glyph and words swap in place; the line keeps its height | Identical; the spinner holds still (§27) |
 | A report label opens / closes | Body mounts or unmounts below it, no animation | Identical |
+| Drag / swipe / throw | None | N/A |
+
+## 43. One answer, one object (ADR-0090, #3275)
+
+Design canvas: the "一问一物" boards linked from #3275. An answer leaves one object in the conversation: the reply
+carries the conclusion, the evidence opens beside it, and only what asks the owner to decide stays a card. The Host
+decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws what it says (`isRow` in
+`Transcript.tsx`). Nothing about the model's tools or the stored widgets and reports changes.
+
+- **While a Turn runs.** Its data blocks and its report do not show. The working row (§19) adds one polite
+  `muted-foreground` line, "N data blocks so far — they show together when the answer is ready", that counts them in
+  place. An action card (`choice`, `form`, `confirm_action`) shows at once: it waits for the owner.
+- **Once it ended**, after the reply, the tasks it handed out (§30) and before its confirmation cards:
+  - a report the model composed is its chip (§22); the blocks it cites show only in the report;
+  - blocks the model left out of its report, or the one block of a Turn without a report, are **inline**: the surface
+    at its natural height (a domain chart or a data table keeps the height its drawing needs; other components take the
+    height of their content), nothing scrolling inside, no frame, and **Expand** at its end;
+  - two or more blocks of a Turn without a report are its **brief**: one chip (`layout-dashboard` glyph, the blocks'
+    titles joined as its title, "This answer’s data · N blocks" as its facts) that opens them as one page.
+- **The brief's page** (the detail route, `itemKey` `b<turnId>`): the header (title and facts, Close in the inspector),
+  then each block under its title (`role="header"`, level 4) with **Expand** to that block's own Chart / Data view, at
+  its natural height; the page scrolls, no block does. It has no Print, CSV or Drive: those belong to a report.
+- **Opens beside the conversation.** A report or brief that lands while the centre's conversation shows opens in the
+  right panel's document tab, on a window at least `1100` pt wide, unless the panel shows another thread's document. One
+  already there when the conversation mounts does not; a narrower window leaves it to the chip (the `Sheet`).
+- **An accepted action card** folds to one line, "✓ Submitted · {title}", with **Expand**; its action key and its
+  idempotency are unchanged.
+- **Figure chips** (ADR-0090 D5). A Turn without a report whose remaining blocks are one or two single verified figures
+  (a quote's last price: the domain adapter's `headline` of the bound snapshot) answers with one chip per figure under
+  the reply, not a card: `h-9` `rounded-lg` `border-border` `bg-card`, then the subject's name (`muted-foreground`), the
+  value and currency (`font-semibold`, tabular), the change with its arrow (▲/▼, `text-xs`, the price colors through
+  `priceClass` and the owner's convention), the as-of (`text-xs muted-foreground`) and a chevron. Screen readers hear
+  "{name} {value}, up {change}, as of {asOf}. Open its source". A press opens the block in the right panel. The chip
+  sits under the reply; it does not sit inside the sentence.
+- **Update line** (ADR-0090 D6). A Turn that refreshed reports of earlier Turns (its blocks are now their sources) adds
+  one `muted-foreground` line per report after its reply, `refresh-cw` glyph and "Updated · {title}", a button that
+  opens the report. The report itself changes where it stands.
+- **Board** (ADR-0090 D6). The report panel's header has **Pin to board** (`square-kanban`, ghost; `secondary` while
+  pinned, then labelled **Unpin from board**). A pinned report is a tab first in the right panel's strip, before
+  settings and documents, titled "Board · {title}" with the `square-kanban` glyph and no ✕; at most three per Bot, and
+  a fourth says "The board holds 3 reports. Unpin one first." under the button. Pins stay on this device, per Bot.
+- **↗ menu** (ADR-0090 D7). Last in the report panel's header on the Report tab: an `arrow-up-right` ghost icon button,
+  labelled "Open or share", opening a menu. **Open in browser** (`globe`) writes the report's read-only page (the print
+  page at the reader's filters, without the print dialog) and opens it in the default browser; the line under the
+  header says "Opened in your browser. Nothing was uploaded." **Share read-only link** (`link`) and **Continue on
+  phone** (`scan`) appear only when the fork's Host offers a share destination. Either opens an alert dialog that says
+  what goes where before anything is sent: "This report, about {N} KB, goes to {destination}. The conversation, keys
+  and other reports are not uploaded.", with Cancel and **Upload**. Once shared, the dialog shows the link (selectable)
+  with Copy link, and for the phone a QR code above it; a failure stays in the dialog as an alert.
+
+| State Change | Tool & Tokens | Reduced Motion Behavior |
+| --- | --- | --- |
+| A Turn gathers another block | The working row's count line changes in place, announced politely | Identical |
+| A Turn ends | Instant: the working row leaves; the reply and the answer's one object mount once, in place | Identical |
+| The answer opens beside the conversation | As §12: instant mount in its document tab; no slide | Identical |
+| An action card is accepted | Instant: the card unmounts and its one line mounts in the same row | Identical |
+| A report is pinned or unpinned | Instant: its board tab mounts first in the strip, or leaves for its document tab | Identical |
+| A share is confirmed | Upload shows its spinner; then the dialog's body swaps in place for the link (and QR code) | Identical |
+| Chip hover, press and focus | `hover:bg-accent`, `motion.color`, `active:opacity-80`, `focusRing` | `motion-reduce:transition-none` |
 | Drag / swipe / throw | None | N/A |

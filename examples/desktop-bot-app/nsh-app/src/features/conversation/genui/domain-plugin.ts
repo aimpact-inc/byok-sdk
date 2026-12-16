@@ -6,10 +6,21 @@ import type { PriceConvention } from "../../../components/price.ts";
 import type { DataTableModel } from "./data.ts";
 import type { SurfaceContent } from "./surface.ts";
 
-export interface GenUiDomainChartRenderOptions {
+export interface GenUiDomainPrintOptions {
   readonly locale: RoleLocale;
   readonly convention?: PriceConvention;
   readonly label: string;
+}
+
+/** A domain block on paper: its static drawing, and whether its Data tables print under it. */
+export interface GenUiDomainPrintFigure {
+  /** Self-contained inline SVG: literal colors, nothing to load. */
+  readonly svg: string;
+  /**
+   * `true` for a chart, whose tables give the numbers behind its shape; `false` when the drawing already prints every
+   * figure the block shows on screen (a card), so its tables would repeat it.
+   */
+  readonly tables: boolean;
 }
 
 /**
@@ -41,8 +52,11 @@ export interface GenUiDomainUiPlugin {
   tablesOf(component: SelectComponent, content: SurfaceContent, locale: RoleLocale): readonly DataTableModel[] | null;
   /** Extracts the block's `asOf` date string from its bound snapshot, if ready. */
   asOfDate(component: SelectComponent, content: SurfaceContent): string | undefined;
-  /** Optional static inline SVG chart renderer for Print HTML export. */
-  renderChartSvg?(component: SelectComponent, content: SurfaceContent, options: GenUiDomainChartRenderOptions): string | undefined;
+  /**
+   * The block's static drawing for the print and read-only pages, or `undefined` when it prints as its tables alone.
+   * Throws when it fails to draw; the page then prints the block's tables.
+   */
+  printFigure?(component: SelectComponent, content: SurfaceContent, options: GenUiDomainPrintOptions): GenUiDomainPrintFigure | undefined;
 }
 
 const plugins: GenUiDomainUiPlugin[] = [];

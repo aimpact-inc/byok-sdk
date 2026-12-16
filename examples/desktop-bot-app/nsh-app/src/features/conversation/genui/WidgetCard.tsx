@@ -77,6 +77,18 @@ export function bodyHeight(item: WidgetShape): string {
   return pluginHeight ?? STANDARD_HEIGHTS[body.component] ?? "h-40";
 }
 
+/**
+ * A block's own height where it shows at its natural height (ADR-0090): a domain chart or a data table keeps the
+ * height its drawing needs, and any other block takes the height of its content.
+ */
+export function naturalHeight(item: WidgetShape): string {
+  const content = contentOf(item.surface);
+  const body = content === null ? undefined : bodyOf(content);
+  if (body === undefined) return "";
+  if (isDataTableComponent(body)) return "h-56";
+  return findGenUiDomainPlugin(body)?.bodyHeight?.(body) ?? "";
+}
+
 /** A widget's name, as its Expand button, its detail panel and its Library tile say it. */
 export function widgetTitle(item: WidgetShape): string {
   const content = contentOf(item.surface);
@@ -140,16 +152,90 @@ export function WidgetSurface(props: {
 export interface WidgetCardProps {
   botId: string;
   item: WidgetShape;
+  /**
+   * `action` (the default): a card that asks the owner to decide, of one height in every state and rev (ADR-053 D2).
+   * `inline`: an answer's one data block under its reply, at its
+   * natural height, nothing scrolling inside (ADR-0090).
+   */
+  mode?: "action" | "inline";
   /** A submission from the surface: the owner confirms a destructive one first, then sends it (`thread.act`). */
   onAct: (action: string, values: Readonly<Record<string, unknown>>) => void;
   onExpand: ExpandPanel;
 }
 
 /**
- * One widget in the transcript (ADR-053 D2): its surface in a body of fixed height, the submission notice and Expand.
- * Each line keeps its height when it is blank, so no rev changes the card's height.
+ * One widget in the transcript. An action card (ADR-053 D2): its surface in a body of fixed height, the submission
+ * notice and Expand; each line keeps its height when it is blank, so no rev changes the card's height. An inline block
+ * (ADR-0090): its surface at its natural height, then Expand.
  */
 export function WidgetCard(props: WidgetCardProps) {
+  return (
+    <If when={props.mode === "inline"} else={<ActionCard {...props} />}>
+      <InlineBlock {...props} />
+    </If>
+  );
+}
+
+/**
+ * An action card in the conversation once the Host committed its submission (ADR-0090): one line that says so, with
+ * Expand; the action's key and its idempotency are unchanged.
+ */
+export function AcceptedLine(props: { item: WidgetShape; onExpand: ExpandPanel }) {
+  const key = () => props.item.key;
+  return (
+    <View testID={`widget-${key()}`} class="h-8 w-full max-w-xl flex-row items-center gap-2 px-1">
+      <Text testID={`widget-${key()}-notice`} class="min-w-0 flex-1 text-sm text-muted-foreground truncate">
+        {t("widget.submittedNamed", { title: widgetTitle(props.item) })}
+      </Text>
+      <Button
+        testID={`widget-${key()}-expand`}
+        variant="ghost"
+        size="sm"
+        accessibilityLabel={t("widget.expandCard", { title: widgetTitle(props.item) })}
+        onPress={() => props.onExpand(() => {}, panelTabs(props.item)[0]!)}
+      >
+        {t("widget.expand")}
+      </Button>
+    </View>
+  );
+}
+
+function InlineBlock(props: WidgetCardProps) {
+  const key = () => props.item.key;
+  let opener: ViewRef | undefined;
+  cleanup(() => {
+    opener = undefined;
+  });
+  const restoreFocus: RestoreFocus = () => opener?.focus();
+  return (
+    <View testID={`widget-${key()}`} class="w-full max-w-xl gap-1">
+      <View testID={`widget-${key()}-body`} class={cn("gap-2", naturalHeight(props.item))}>
+        <If
+          when={props.item.surface !== null}
+          else={<Text testID={`widget-${key()}-unavailable`} class="text-xs text-muted-foreground">{t("widget.unavailable")}</Text>}
+        >
+          <WidgetSurface botId={props.botId} item={() => props.item} testID={`widget-${key()}`} />
+        </If>
+      </View>
+      <View class="h-6 flex-row items-center justify-end">
+        <Button
+          testID={`widget-${key()}-expand`}
+          variant="ghost"
+          size="sm"
+          accessibilityLabel={t("widget.expandCard", { title: widgetTitle(props.item) })}
+          ref={(node) => {
+            opener = node;
+          }}
+          onPress={() => props.onExpand(restoreFocus, panelTabs(props.item)[0]!)}
+        >
+          {t("widget.expand")}
+        </Button>
+      </View>
+    </View>
+  );
+}
+
+function ActionCard(props: WidgetCardProps) {
   const key = () => props.item.key;
   let opener: ViewRef | undefined;
   cleanup(() => {

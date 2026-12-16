@@ -12,6 +12,7 @@ import type { ReportSourceSpec } from '@byok-sdk/protocol/report-layout';
 import type { ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
 import type { WidgetDomainAssembly } from '../../widgets/spec.ts';
+import type { Figure } from '../genui/wire.ts';
 import type { HostStore } from '../store/store.ts';
 import type { AdmittedReport, ReportItemId, ReportRecord, ReportWriteResult, WidgetCaller } from '../store/types.ts';
 
@@ -113,6 +114,11 @@ export interface ReportDomainAdapter extends DomainComponentAdapter {
   readonly subjectCodes?: (snapshot: unknown) => readonly string[];
   /** Optional exact bound record identifiers (e.g. `CTR-1001`) extracted strictly from Host-typed identifier fields. */
   readonly boundIdentifiers?: (snapshot: unknown) => readonly string[];
+  /**
+   * Optional: the snapshot's one headline figure, when the whole block answers with one number (a quote's last price),
+   * so a Turn can show it as a figure chip (ADR-0090 D5). Undefined for a block that is not one figure.
+   */
+  readonly headline?: (snapshot: unknown) => Figure | undefined;
 }
 
 /** A domain-owned A2UI catalog and its Host-bound component adapters registered alongside the core desktop catalogs. */
@@ -147,6 +153,35 @@ export interface ReportExtensions {
   readonly widgetAssembly?: WidgetDomainAssembly;
   /** Optional custom Markdown renderer for Host-bound report sources (Notion, Feishu, DingTalk exports). */
   readonly renderBlockMarkdown?: ReportBlockMarkdownRenderer;
+  /** Optional place a report's read-only snapshot can go (ADR-0090 D7); the public desktop has none. */
+  readonly share?: ReportShareExtension;
+}
+
+/** What a shared report is for: a read-only link to send, or the same page to open on the owner's phone. */
+export type ReportShareTarget = 'link' | 'phone';
+export const REPORT_SHARE_TARGETS = ['link', 'phone'] as const satisfies readonly ReportShareTarget[];
+
+/**
+ * One report as it leaves the device (ADR-0090 D7): its title, its rev, and its self-contained read-only HTML page (the
+ * page Print opens, without the print dialog). Nothing else goes: no Bot, thread, conversation, key or other report.
+ */
+export interface ReportShareSnapshot {
+  readonly title: string;
+  readonly rev: number;
+  readonly html: string;
+}
+
+/**
+ * Where a fork sends a report's snapshot to get a page others can open (ADR-0090 D7), such as its own Worker. The
+ * renderer names `destination` before anything is sent, with the snapshot's size, and the owner confirms each send.
+ */
+export interface ReportShareExtension {
+  /** Where the snapshot goes, as the owner reads it before confirming (e.g. `aiphabee.com`). */
+  readonly destination: string;
+  /** The menu items to show; an empty list shows none. */
+  readonly targets: readonly ReportShareTarget[];
+  /** Stores the snapshot and answers the `https:` address where it opens read-only. */
+  share(request: { readonly target: ReportShareTarget; readonly snapshot: ReportShareSnapshot }): Promise<{ readonly url: string }>;
 }
 
 /** How `compose.ts` makes the extension points once the Host store is open, with optional widget MCP assembly metadata. */

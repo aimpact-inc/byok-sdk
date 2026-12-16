@@ -14,6 +14,7 @@ import { HostStore, USER_BOT_TOOLSETS_MAX } from '../store/store.ts';
 import { FINANCE_GENUI_RUNTIME, FINANCE_WIDGET_ASSEMBLY } from '../genui/finance-assembly.ts';
 import { WidgetService } from '../widgets/service.ts';
 import { resolveSnapshot } from '../widgets/snapshot.ts';
+import { widgetView } from '../genui/project.ts';
 import { MARKET_DATA_TOOLSET_ID } from './identity.ts';
 import { handleMarketDataCall, marketDataToolset, marketSnapshotSources } from './mcp-server.ts';
 
@@ -91,6 +92,10 @@ test('commits each validated market snapshot through render_widget using its ori
       { component: 'price_chart', bindings: [{ snapshotRoot: { asOf: '2025-10-13' } }] },
       { component: 'relative_trend', bindings: [{ snapshotRoot: { asOf: '2025-10-13' } }] },
     ]);
+    // A quote's strip is one verified figure (ADR-0090 D5): its last price and change, read from the snapshot only.
+    const figures = store.widgets(bot.id).map(widget => widgetView(widget, code => { throw new Error(code); }, FINANCE_GENUI_RUNTIME).figure);
+    expect(figures.map(figure => figure !== undefined)).toEqual([false, true, false, false]);
+    expect(figures[1]).toMatchObject({ code: '600519.SH', kind: 'per_share', asOf: '2026-12-11', change: { unit: 'percent' } });
   } finally {
     await service.close();
     store.close();

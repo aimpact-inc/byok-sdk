@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-056：桌面多块动态研报
 
+> **被 [ADR-0090](./ADR-0090-one-answer-one-object.md) 修订 O5 与 D8 的摘要卡**（2026-12-15，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：被引用的 widget 不再留在对话里，收进研报；研报在对话里是回复之后的一枚芯片，按下在右侧面板打开。研报的存储、引用与准入规则不变。
+
 > **被 [ADR-068](./ADR-0068-gen-ui-a2ui.md) 部分取代**：D2、D14 被取代，D8 的渲染器换成 gen-ui（视觉不变量移入标准目录）；D3 随 ADR-068 O1 重定；D4、D5、D6、D11 保留为 Host 规则，单块重试仍走 `thread.retryReportBlock`；D15、D16 移入目录（D16 的穷举检查留作 Host 规则）；D12 已按 [#2975](https://github.com/Ancienttwo/byok-sdk/issues/2975) 修订为块注册表与存储出口两个扩展点，证据与文字检查移入 gen-ui 的 item 配置。逐条处置见 ADR-068 §3。
 
 > **来源与追踪**：[#2704](https://github.com/Ancienttwo/byok-sdk/issues/2704) 的 D13（多块研报，RFC v3），总 issue [#2694](https://github.com/Ancienttwo/byok-sdk/issues/2694)。AiphaBee 答复的摘要见 [#2704 评论](https://github.com/Ancienttwo/byok-sdk/issues/2704#issuecomment-7399539745)；AiphaBee 的执行版是 Ancienttwo/aiphabee#2448（`docs/plans/dynamic-report-genui.md`，`main @ 2075fd1`）。证据整理在 [研报调研记录](../researches/2026-12-04-d13-dynamic-reports-aiphabee.md)（下称「调研」）。
@@ -307,8 +309,9 @@ AiphaBee D8（L1 由 byok-sdk 发布）已按 D2 落地；`REPORT_LIMITS` 已随
 
 - **为什么交给浏览器**：NSH 0.8.1 没有打印 API，也不能把视图截成图片，所以公版把研报写成一份自带样式的 HTML 打印文档，由默认浏览器打开并弹出打印对话框；用户在那里选打印机或「存为 PDF」。
 - **内容就是 Report 标签页**：标题、副标题与研报级 Data as of；节点映射与屏幕相同，只有两处因纸张而变：`tabs` 的每个面板都按顺序印出，各自以标签为小标题（纸上不能切换）；`grid` 印成一栏（与检查器相同）。筛选按读者当前的取值印出（`visibleReportElements`，与屏幕同一条规则），文档开头写明各筛选的取值。`narrative` 与 `callout` 保持「AI 解读」标签、左侧细线与所引块的标题（D8 不变量 1）；页脚说明 AI 解读由模型撰写、数据块来自数据工具。
-- **数据块印图表与 Data 表**：每块是标题、图表、`blockTables` 生成的表（与 Data 标签页、CSV 同源，不另建导出模型）与来源及该块自己的 Data as of；失败、不可用、需要升级的块印出与 Data 标签页相同的说明。
-- **图表**（[#2819](https://github.com/Ancienttwo/byok-sdk/issues/2819)，2026-12-07）：六种图表块（`price_chart`、`price_trend`、`relative_trend`、`financial_trend`、`statement_chart`、`peer_comparison`）在表格上方印一张内联静态 SVG（`reports/print-charts.ts`）。NSH 不能截取视图，所以由 fin-ui 的 `renderChartSvg` 按快照再绘制一次，形状与屏幕相同，`price_trend` 也印出 props 选的均线与指标（fin-ui 0.2.0 起，[#2968](https://github.com/aimpact-inc/byok-sdk/issues/2968)；此前由 TS 另画，不含指标）。颜色取纸张浅色 token 的字面值，因为 SVG 的表现属性读不到 `var(--…)`；语言与涨跌色按读者设置。
+- **数据块印图与 Data 表**：每块是标题、图（图表或卡片）、`blockTables` 生成的表（与 Data 标签页、CSV 同源，不另建导出模型；卡片画出时不印）与来源及该块自己的 Data as of；失败、不可用、需要升级的块印出与 Data 标签页相同的说明。
+- **图表**（[#2819](https://github.com/Ancienttwo/byok-sdk/issues/2819)，2026-12-07）：六种图表块（`price_chart`、`price_trend`、`relative_trend`、`financial_trend`、`statement_chart`、`peer_comparison`）在表格上方印一张内联静态 SVG。NSH 不能截取视图，所以由 fin-ui 的 `renderChartSvg` 按快照再绘制一次，形状与屏幕相同，`price_trend` 也印出 props 选的均线与指标（fin-ui 0.2.0 起，[#2968](https://github.com/aimpact-inc/byok-sdk/issues/2968)；此前由 TS 另画，不含指标）。颜色取纸张浅色 token 的字面值，因为 SVG 的表现属性读不到 `var(--…)`；语言与涨跌色按读者设置。
+- **卡片**（[aimpact-inc/fin-ui#94](https://github.com/aimpact-inc/fin-ui/issues/94)，2026-12-16）：六种卡片块（`MetricCompare`、`Shareholding`、`ChangeList`、`EventTimeline`、`KpiStrip`、`ValuationSensitivity`）同样由 `renderChartSvg` 印成 fin-ui 的静态投影，取代主机画的表格：卡片已印出屏幕上的每个数字，再印表只是重复（表仍在 Data 标签页与 CSV 里）。`MetricTable` 本身就是表，只印表。投影画不出时（例如空列表），该块退回印表。这条规则由领域插件的 `printFigure` 给出（`{ svg, tables }`），打印页与只读分享页（ADR-0090 D7）共用。
 - **安全**：模型与数据工具写的文字全部转义；Markdown 与屏幕上的 `MarkdownView` 同样不带 HTML、图片与链接（ADR-053 D8）。文档的 Content-Security-Policy 为 `default-src 'none'`，只允许内联样式与按哈希放行的唯一一段脚本（加载后调用 `print()`，屏幕上的 Print 按钮再次调用）；页面不加载任何外部资源。纸张总是浅色：打印样式取 `nsh.json` 浅色 token 的值。
 - **壳层**：bridge 增加 `shell.print({ name, html })`（bridge 22）：壳层把文档写进应用数据目录下的 `print/`（先删去上一次打印留下的 `.html`，文件夹里只有最近一份），用 NSH 的 `open_path` 以默认应用打开，返回 `{ path }`。`name` 与 `shell.saveFile` 同一套校验，只是以 `.html` 结尾；文档至多 8 MiB。渲染层不能指定目录；`openUrl` 能力仍只允许 https。
 

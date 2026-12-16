@@ -2,8 +2,10 @@ import { formatNumber, t, tCount } from "../../i18n.ts";
 import { QuietEmpty } from "./EmptyStates.tsx";
 import { cleanup, effect, type JSX, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { shortcutLabel } from "../../desktop.ts";
+import { briefBlocks, briefTitle } from "../conversation/genui/Brief.tsx";
 import {
   allBotsPanel,
+  boardPins,
   boardView,
   botSettingsTabOpen,
   claimInspectorTabFocus,
@@ -17,6 +19,7 @@ import {
   focusThread,
   inspector,
   memoryTab,
+  openArtifact,
   overviewBotFilter,
   overviewBots,
   panelThreadId,
@@ -219,11 +222,16 @@ export function Inspector() {
 
 /** The strip's width, as laid out: how many closable tabs fit beside the pinned ones, and how. */
 const stripWidth = signal(0);
-/** A closable tab of the strip: the Bot's settings or memory, an opened document, or Preview. */
+/**
+ * A tab of the strip after Threads and Library: a report pinned to the board (it does not close), the Bot's settings or
+ * memory, an opened document, or Preview.
+ */
 interface ClosableTabEntry {
   readonly value: string;
   readonly testID: string;
   readonly doc: DocTab | null;
+  /** A report pinned to the board (ADR-0090 D6): first in the strip, without ✕; unpinned from its panel. */
+  readonly pinned?: true;
   /** A web page of the in-app browser (ADR-0073 D5). */
   readonly page: BrowserTabView | null;
 }
@@ -240,14 +248,24 @@ const settingsBot = (): BotView | undefined => {
  * Preview, then the web pages, oldest first (ADR-0073 D5).
  */
 function closables(): ClosableTabEntry[] {
-  const docs = docTabs().map((doc) => ({ value: docValue(doc), testID: `inspector-doc-${doc.itemKey}`, doc, page: null }));
+  const bot = allBotsPanel() ? undefined : selectedBot();
+  const pins = bot === undefined ? [] : boardPins(bot.id);
+  const pinnedKeys = new Set(pins.map((pin) => pin.itemKey));
+  const board = pins.map((pin): ClosableTabEntry => ({
+    value: docValue(pin), testID: `inspector-board-${pin.itemKey}`, page: null, pinned: true,
+    doc: docTabs().find((doc) => doc.botId === bot!.id && doc.itemKey === pin.itemKey)
+      ?? { botId: bot!.id, threadId: pin.threadId, itemKey: pin.itemKey, tab: "report", restoreFocus: () => {} },
+  }));
+  const docs = docTabs()
+    .filter((doc) => !(doc.botId === bot?.id && pinnedKeys.has(doc.itemKey)))
+    .map((doc) => ({ value: docValue(doc), testID: `inspector-doc-${doc.itemKey}`, doc, page: null }));
   const settings = botSettingsTabOpen() && settingsBot() !== undefined
     ? [{ value: "settings", testID: "inspector-tab-settings", doc: null, page: null }] : [];
   const memory = memoryTab() !== null && settingsBot() !== undefined
     ? [{ value: "memory", testID: "inspector-tab-memory", doc: null, page: null }] : [];
   const preview = previewTabOpen() ? [{ value: "preview", testID: "inspector-tab-preview", doc: null, page: null }] : [];
   const pages = pageTabs().map((page) => ({ value: pageValue(page.id), testID: `inspector-page-${page.id}`, doc: null, page }));
-  return [...settings, ...memory, ...docs, ...preview, ...pages];
+  return [...board, ...settings, ...memory, ...docs, ...preview, ...pages];
 }
 
 /** A web page's value in the strip. */
@@ -280,7 +298,10 @@ function closableTitle(tab: ClosableTabEntry): string {
   if (tab.value === "memory") return memoryTabTitle(memoryTab());
   if (tab.doc === null) return t("shell.tab.preview");
   const item = docItem(tab.doc);
-  return item === null ? "" : artifactTitle(item);
+  // A pinned report whose thread is not read yet is named by the board alone until it is.
+  if (tab.pinned) return item?.kind === "report" ? t("board.tab", { title: artifactTitle(item) }) : t("board.name");
+  if (item === null) return "";
+  return item.kind === "brief" ? briefTitle(briefBlocks(tab.doc.botId, tab.doc.threadId, item)) : artifactTitle(item);
 }
 
 function ClosableStripTab(props: { tab: ClosableTabEntry; compact: boolean }) {
@@ -290,6 +311,7 @@ function ClosableStripTab(props: { tab: ClosableTabEntry; compact: boolean }) {
     if (page() !== null) return "globe";
     if (props.tab.value === "settings" || props.tab.value === "memory") return PINNED_ICONS[props.tab.value];
     if (doc() === null) return PINNED_ICONS.preview;
+    if (props.tab.pinned) return "square-kanban";
     return docItem(doc()!)?.kind === "report" ? "file-text" : "layout-dashboard";
   };
   return (
@@ -300,6 +322,7 @@ function ClosableStripTab(props: { tab: ClosableTabEntry; compact: boolean }) {
       lead={page() === null ? undefined : <PageLead page={page()!} />}
       title={closableTitle(props.tab)}
       compact={props.compact}
+      closable={props.tab.pinned !== true}
       accessibilityLabel={props.tab.value === "preview" ? `${t("shell.tab.preview")} (${shortcutLabel("mod+alt+3")})` : closableTitle(props.tab)}
       onClose={() => {
         const current = doc();
@@ -340,6 +363,12 @@ function stripValue(): string | undefined {
 }
 
 function chooseStripTab(value: string): void {
+  const pinned = closables().find((tab) => tab.pinned && tab.value === value)?.doc;
+  if (pinned != null && !docTabs().some((each) => docValue(each) === value && each.botId === pinned.botId)) {
+    // A pinned report opens like a Library tile: its thread is read first when it is not at hand.
+    openArtifact({ botId: pinned.botId, threadId: pinned.threadId, key: pinned.itemKey, tab: "report" }, "library");
+    return;
+  }
   const doc = docTabs().find((each) => docValue(each) === value);
   if (value.startsWith("page:")) showPagePane(value.slice("page:".length));
   else if (doc !== undefined) showDocTab(doc.botId, doc.itemKey);
@@ -360,12 +389,14 @@ function ClosableTab(props: {
   title: string;
   /** The others show only their icon (a crowded strip); the selected one keeps its title. */
   compact: boolean;
+  /** False for a report pinned to the board: it has no ✕. */
+  closable?: boolean;
   accessibilityLabel: string;
   onClose: () => void;
 }) {
   const hovered = signal(false);
   const selected = () => stripValue() === props.value;
-  const closable = () => selected() || (hovered() && !props.compact);
+  const closable = () => props.closable !== false && (selected() || (hovered() && !props.compact));
   const titled = () => !props.compact || selected();
   const size = () => {
     if (selected()) return "relative min-w-28 max-w-40 flex-1";

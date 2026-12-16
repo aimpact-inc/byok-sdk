@@ -7,7 +7,7 @@ import type { PriceConvention } from "../../../components/price.ts";
 import { paperTokensCss } from "../../../ui/index.ts";
 import { blockTitle, dataBlocks, type DataBlock, type DataCell, type DataTableModel } from "./data.ts";
 import { dataTableAsOfDate, isDataTableComponent } from "./data-catalog.tsx";
-import { findGenUiDomainPlugin } from "./domain-plugin.ts";
+import { findGenUiDomainPlugin, type GenUiDomainPrintFigure } from "./domain-plugin.ts";
 import { childIds, type SurfaceContent } from "./surface.ts";
 
 /** A file name from the report title, for its CSV or its print document: the characters a file system refuses become `-`, at most 80 of them. */
@@ -89,13 +89,24 @@ export const PRINT_SCRIPT =
 /** `sha256-` of `PRINT_SCRIPT` in base64; `genui.test.tsx` computes it again, so the two cannot drift. */
 export const PRINT_SCRIPT_HASH = "sha256-xP95DFigFMw2VNxhwGhNsbPCBegBd1jig1xe76yZ8tY=";
 
+/**
+ * The one script of the read-only page (ADR-0090 D7: 在浏览器里看, a shared link): the same page without the print dialog
+ * on load; its Print button still opens it.
+ */
+export const VIEW_SCRIPT = 'addEventListener("load",()=>{document.getElementById("print").addEventListener("click",()=>print())});';
+
+/** `sha256-` of `VIEW_SCRIPT` in base64; `genui.test.tsx` computes it again. */
+export const VIEW_SCRIPT_HASH = "sha256-n4mtf4lWKFs1TM3H/IZD1kGLiaIctXwuOq0bE4+lgME=";
+
 export interface PrintOptions {
   readonly locale: RoleLocale;
+  /** `print` (default) opens the print dialog on load; `view` is the read-only page to read or share (ADR-0090 D7). */
+  readonly mode?: "print" | "view";
   readonly convention?: PriceConvention;
   /** Precomputed visible component IDs from Rust `selectVisibleIds`; defaults to Rust `visibleIds(components, selection)`. */
   readonly visible?: ReadonlySet<string>;
-  /** Optional override drawing a domain chart block as inline SVG; throws when a chart fails to draw. */
-  readonly chartSvg?: (component: SelectComponent, content: SurfaceContent, label: string) => string | undefined;
+  /** Optional override of a domain block's drawing (`GenUiDomainUiPlugin.printFigure`); throws when it fails to draw. */
+  readonly figure?: (component: SelectComponent, content: SurfaceContent, label: string) => GenUiDomainPrintFigure | undefined;
 }
 
 /** A Host-bound block's data date, from `DataTable` or a registered optional domain plugin. */
@@ -121,9 +132,9 @@ export function reportHeader(content: SurfaceContent): PrintHeader {
 /**
  * A report as one self-contained HTML document to print (ADR-056 D18, #3216): what the Report tab shows at the
  * reader's current filters, which the document names; every tab of a `Tabs` is printed under its title, since paper
- * cannot switch tabs. Works identically for non-finance `DataTable` reports (zero `fin-ui`) and optional domain chart
- * plugins. Model text is escaped, Markdown keeps no HTML, images or links (ADR-053 D8), and the policy lets the page
- * load nothing and run only `PRINT_SCRIPT`.
+ * cannot switch tabs. Works identically for non-finance `DataTable` reports (zero `fin-ui`) and optional domain
+ * plugins, whose blocks print as their static drawing (`printFigure`). Model text is escaped, Markdown keeps no HTML, images or links (ADR-053 D8), and the policy lets the page
+ * load nothing and run only `PRINT_SCRIPT` (or `VIEW_SCRIPT` for the read-only page).
  */
 export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, selection: FilterSelection, options: PrintOptions): string {
   const byId = new Map(content.components.map((component) => [component.id, component]));
@@ -202,27 +213,30 @@ export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, se
     if (block === undefined || !("tables" in block)) {
       return `<div class="block">${heading}<p class="muted">✕ ${escapeHtml(block?.reason ?? t("report.block.unavailable"))}</p></div>`;
     }
-    let svg = "";
+    let figure: GenUiDomainPrintFigure | undefined;
     try {
-      const rendered = options.chartSvg !== undefined
-        ? options.chartSvg(component, content, label)
-        : plugin.renderChartSvg?.(component, content, {
+      figure = options.figure !== undefined
+        ? options.figure(component, content, label)
+        : plugin.printFigure?.(component, content, {
             locale: options.locale,
             ...(options.convention === undefined ? {} : { convention: options.convention }),
             label,
           });
-      svg = rendered ? `<div class="chart">${rendered}</div>` : "";
     } catch {
-      svg = "";
+      figure = undefined;
     }
+    const drawn = figure !== undefined && figure.svg !== "";
+    const svg = drawn ? `<div class="chart">${figure!.svg}</div>` : "";
+    const tables = drawn && !figure!.tables ? "" : block.tables.map(table).join("");
     const asOf = blockAsOf(component, content);
-    return `<div class="block">${heading}${svg}${block.tables.map(table).join("")}${asOf ? `<p class="muted small">${escapeHtml(asOf)}</p>` : ""}</div>`;
+    return `<div class="block">${heading}${svg}${tables}${asOf ? `<p class="muted small">${escapeHtml(asOf)}</p>` : ""}</div>`;
   };
   const root = byId.get("root");
+  const view = options.mode === "view";
   return [
     "<!DOCTYPE html>",
     `<html lang="${escapeHtml(options.locale)}"><head><meta charset="utf-8">`,
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src '${PRINT_SCRIPT_HASH}'">`,
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src '${view ? VIEW_SCRIPT_HASH : PRINT_SCRIPT_HASH}'">`,
     `<meta name="viewport" content="width=device-width, initial-scale=1">`,
     `<title>${escapeHtml(header.title)}</title><style>${PRINT_CSS}</style></head><body>`,
     `<div class="toolbar"><button id="print" type="button">${escapeHtml(t("report.print"))}</button></div>`,
@@ -230,8 +244,8 @@ export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, se
     header.asOf !== "" ? `<p class="muted">${escapeHtml(header.asOf)}</p>` : "",
     "</header><main>",
     root === undefined || !visible.has("root") ? "" : print(root),
-    `</main><footer>${escapeHtml(t("report.printedFrom", { app: brand.productName }))}</footer>`,
-    `<script>${PRINT_SCRIPT}</script></body></html>`,
+    `</main><footer>${escapeHtml(t(view ? "report.viewedFrom" : "report.printedFrom", { app: brand.productName }))}</footer>`,
+    `<script>${view ? VIEW_SCRIPT : PRINT_SCRIPT}</script></body></html>`,
   ].join("");
 }
 

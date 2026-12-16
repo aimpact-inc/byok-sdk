@@ -1,0 +1,62 @@
+import { signal, Storage } from "nsh";
+
+/**
+ * The board (ADR-0090 D6, DESIGN.md §43): reports the owner pinned to follow, as tabs of the right panel that stay first
+ * and do not close. A Turn that updates one (a routine's `patch_report`) changes it in place and leaves one update line
+ * in the conversation. Pins are kept on this device (`Storage`), by Bot; a pin is the owner's way to look, not the Bot's
+ * data, so it never reaches the Host.
+ */
+const STORAGE_KEY = "board-pins";
+/** At most this many reports per Bot: the strip keeps room for the documents opened beside them. */
+export const BOARD_MAX = 3;
+
+/** A pinned report: its key and the thread whose transcript holds it. */
+export interface BoardPin {
+  readonly itemKey: string;
+  readonly threadId: string;
+}
+
+const pinsSignal = signal<Readonly<Record<string, readonly BoardPin[]>>>({});
+
+function persist(next: Readonly<Record<string, readonly BoardPin[]>>): void {
+  pinsSignal.set(next);
+  void Storage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => undefined);
+}
+
+const isPin = (value: unknown): value is BoardPin =>
+  typeof value === "object" && value !== null
+  && typeof (value as BoardPin).itemKey === "string" && /^r\d+$/.test((value as BoardPin).itemKey)
+  && typeof (value as BoardPin).threadId === "string" && (value as BoardPin).threadId !== "";
+
+/** Reads the kept pins once at start; an unreadable entry keeps none. */
+export async function loadBoardPins(): Promise<void> {
+  const saved = await Storage.getItem(STORAGE_KEY);
+  if (saved === null) return;
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return;
+    pinsSignal.set(Object.fromEntries(Object.entries(parsed).map(([botId, pins]) => [
+      botId, Array.isArray(pins) ? pins.filter(isPin).slice(0, BOARD_MAX) : [],
+    ])));
+  } catch {
+    // An unreadable entry: nothing is pinned.
+  }
+}
+
+/** The Bot's pinned reports, in the order they were pinned. */
+export const boardPins = (botId: string): readonly BoardPin[] => pinsSignal()[botId] ?? [];
+
+export const isPinned = (botId: string, itemKey: string): boolean => boardPins(botId).some((pin) => pin.itemKey === itemKey);
+
+/** Pins the report, unless the board is full; false then. */
+export function pinReport(botId: string, threadId: string, itemKey: string): boolean {
+  const pins = boardPins(botId);
+  if (pins.some((pin) => pin.itemKey === itemKey)) return true;
+  if (pins.length >= BOARD_MAX) return false;
+  persist({ ...pinsSignal(), [botId]: [...pins, { itemKey, threadId }] });
+  return true;
+}
+
+export function unpinReport(botId: string, itemKey: string): void {
+  persist({ ...pinsSignal(), [botId]: boardPins(botId).filter((pin) => pin.itemKey !== itemKey) });
+}
