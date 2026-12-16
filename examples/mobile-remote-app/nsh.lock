@@ -9,10 +9,11 @@
     },
     {
       "name": "nsh-design",
-      "version": "0.3.2",
-      "source": "git+https://github.com/aimpact-inc/nsh-design?rev=d764f8d2da8cbe19d0d55c240b17502075b8c0c2",
-      "commit": "d764f8d2da8cbe19d0d55c240b17502075b8c0c2",
-      "dir": "github.com/aimpact-inc/nsh-design/d764f8d2da8c",
+      "version": "0.4.1",
+      "source": "git+https://github.com/aimpact-inc/nsh-design?rev=4a4a4b8b758b47420ce4d2e410b77312f27688ee",
+      "commit": "4a4a4b8b758b47420ce4d2e410b77312f27688ee",
+      "dir": "github.com/aimpact-inc/nsh-design/4a4a4b8b758b",
+      "module": "nsh-design/native",
       "exports": {
         "nsh-design": "./src/index.ts",
         "nsh-design/icons": "./src/icon.tsx",

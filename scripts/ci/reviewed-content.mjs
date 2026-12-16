@@ -274,7 +274,7 @@ const REGISTERED_PRIVATE_ADDITIONS = Object.freeze({
       // #2968: fin-ui's zero-dependency, Apache-2.0 finance snapshot contract; the Host validates finance snapshots with it.
       '@aimpact-inc/fin-ui-spec': '0.3.0',
       // #3226 (ADR-0089): gen-ui's zero-dependency, Apache-2.0 Rust/WASM Host admission and item store for generative UI.
-      '@aimpact-inc/gen-ui-host': '0.4.0',
+      '@aimpact-inc/gen-ui-host': '0.5.0',
       // #2714 (ADR-058 D8): the pure-JS, BSD-3-Clause JPEG decoder the effects runner normalises screenshots with.
       'jpeg-js': '0.4.4',
       // #2896: the pure-JS, BSD-3-Clause TOML parser Settings › Tools reads Codex's config.toml with.

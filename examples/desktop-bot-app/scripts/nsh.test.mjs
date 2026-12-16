@@ -180,12 +180,20 @@ test('verifyCargoMetadataNshProvenance exempts only locked third-party nsh-* nsh
   try {
     const nshmsRoot = join(dir, 'nshms');
     const genUiDir = join(nshmsRoot, 'github.com/aimpact-inc/gen-ui/0.4.0');
+    const designDir = join(nshmsRoot, 'nsh-design/0.4.1');
+    const cratesGenUiDir = join(nshmsRoot, 'nsh-gen-ui/0.5.1');
     const evilDir = join(dir, 'evil/nsh-gen-ui');
     mkdirSync(genUiDir, { recursive: true });
+    mkdirSync(designDir, { recursive: true });
+    mkdirSync(cratesGenUiDir, { recursive: true });
     mkdirSync(evilDir, { recursive: true });
     const genUiManifest = join(genUiDir, 'Cargo.toml');
+    const designManifest = join(designDir, 'Cargo.toml');
+    const cratesGenUiManifest = join(cratesGenUiDir, 'Cargo.toml');
     const evilManifest = join(evilDir, 'Cargo.toml');
     writeFileSync(genUiManifest, '[package]\nname = "nsh-gen-ui"\nversion = "0.4.0"\n');
+    writeFileSync(designManifest, '[package]\nname = "nsh-design"\nversion = "0.4.1"\n');
+    writeFileSync(cratesGenUiManifest, '[package]\nname = "nsh-gen-ui"\nversion = "0.5.1"\n');
     writeFileSync(evilManifest, '[package]\nname = "nsh-gen-ui"\nversion = "0.4.0"\n');
     const lockPath = join(dir, 'nsh.lock');
     writeFileSync(lockPath, JSON.stringify({
@@ -207,6 +215,33 @@ test('verifyCargoMetadataNshProvenance exempts only locked third-party nsh-* nsh
         },
       ],
     }));
+    const cratesLockPath = join(dir, 'nsh-crates.lock');
+    writeFileSync(cratesLockPath, JSON.stringify({
+      version: 2,
+      packages: [
+        {
+          name: 'nsh-design',
+          version: '0.4.1',
+          source: 'crates.io',
+          dir: 'nsh-design/0.4.1',
+          module: 'nsh-design/native',
+        },
+        {
+          name: 'nsh-gen-ui',
+          version: '0.5.1',
+          source: 'crates.io',
+          dir: 'nsh-gen-ui/0.5.1',
+          module: 'nsh-gen-ui/native',
+        },
+        {
+          name: 'nsh-extra',
+          version: pin.version,
+          source: 'crates.io',
+          dir: `nsh-extra/${pin.version}`,
+          module: 'nsh-extra',
+        },
+      ],
+    }));
     const stablePin = { ...pin, channel: 'stable' };
     const registry = 'registry+https://github.com/rust-lang/crates.io-index';
     const nshCore = { name: 'nsh-core', version: stablePin.version, source: registry, repository: stablePin.sourceRepo };
@@ -217,11 +252,47 @@ test('verifyCargoMetadataNshProvenance exempts only locked third-party nsh-* nsh
       manifest_path: genUiManifest,
       repository: 'https://github.com/aimpact-inc/gen-ui',
     };
+    const validDesign = {
+      name: 'nsh-design',
+      version: '0.4.1',
+      source: null,
+      manifest_path: designManifest,
+      repository: 'https://github.com/aimpact-inc/nsh-design',
+    };
+    const validCratesGenUi = {
+      name: 'nsh-gen-ui',
+      version: '0.5.1',
+      source: null,
+      manifest_path: cratesGenUiManifest,
+      repository: 'https://github.com/aimpact-inc/gen-ui',
+    };
     const opts = { lockPath, nshmsRoot };
+    const cratesOpts = { lockPath: cratesLockPath, nshmsRoot };
 
     assert.deepStrictEqual(
       verifyCargoMetadataNshProvenance({ packages: [nshCore, validGenUi] }, stablePin, opts),
       { count: 1, source: registry },
+    );
+    assert.deepStrictEqual(
+      verifyCargoMetadataNshProvenance({ packages: [nshCore, validDesign, validCratesGenUi] }, stablePin, cratesOpts),
+      { count: 1, source: registry },
+    );
+    // A stray registry+crates.io copy of nsh-design outside nshmsRoot (e.g. unpatched dual dependency) must fail closed.
+    assert.throws(
+      () => verifyCargoMetadataNshProvenance({
+        packages: [
+          nshCore,
+          validDesign,
+          {
+            name: 'nsh-design',
+            version: '0.4.1',
+            source: registry,
+            manifest_path: join(dir, 'cargo-registry/nsh-design-0.4.1/Cargo.toml'),
+            repository: 'https://github.com/aimpact-inc/nsh-design',
+          },
+        ],
+      }, stablePin, cratesOpts),
+      /nsh-design.*version 0\.4\.1 !== pinned/i,
     );
 
     // Version mismatch against nsh.lock must fail closed.
