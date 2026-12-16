@@ -40,7 +40,7 @@ The one-shot `host/permissions.json` `schemaVersion: 2 -> 3` migration reader in
 `examples/desktop-bot-app` moves `BRIDGE_VERSION` / `EXPECTED_BRIDGE_VERSION` from **32** to **33** (`bridge-contract.json`, `byok-shell` `contract.rs`, `bridge.rs`, and `custody.rs`; `#3223`, `#3265`). Rebuild and ship the JavaScript Host and native Rust shell (`byok-shell`) together so the bridge contract matches.
 
 - **Removed methods:** `dingtalk.sendToSelf` (`#3223`, replaced by enterprise internal app robot push + durable `ImPushOutbox`) and `settings.saveToolset` (`#3265`; neither the renderer nor a paired phone can save a command toolset — Host code saves one in process via `ComposedHost.toolsets.saveToolset`).
-- **Added methods & push events:** `tools.prepareAddress` (`#3265`), `dingtalkRobot.{view,connect,probe,cancel,disconnect,sendToSelf}`, `imPush.{view,enable,revoke,resend}`, and the `dingtalkRobot.auth` push event (`#3223`, desktop-owner-only on remote bridges).
+- **Added methods & push events:** `tools.prepareAddress` (`#3265`), `dingtalkRobot.{view,connect,probe,cancel,disconnect,sendToSelf}`, `imPush.{view,enable,revoke,resend}`, and the `dingtalkRobot.auth` push event (`#3223`, desktop-owner-only on remote bridges); `thread.shareOffer` and `thread.share` (`#3275`, desktop only and denied to remote and phone callers; the public desktop offers no share target until a fork supplies `ReportExtensions.share`).
 - **Changed method routing:** `feishu.sendToSelf` now takes `{ deliveryId, text }` and routes through `ImPushOutbox` with a deterministic `--idempotency-key`, returning `ImPushDeliveryResult`.
 
 ## Experimental SaaS Host admission parity and pre-commit ownership release

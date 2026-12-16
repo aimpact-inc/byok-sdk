@@ -85,7 +85,7 @@ and remaining IM robot Stage B/C and mobile real-device scope). Wire v9, core
 SDK store formats, and desktop `HostStore` Schema 19 stay unchanged from
 0.54.0; desktop moves to Bridge 33, retires the one-shot `permissions.json` v2
 reader (`#3135`), adds `BYOK_PROFILE` (`#3262`), and upgrades the Rust UI stack
-(`nsh-design` `0.4.1`, `fin-ui` `0.6.0`, `nsh-gen-ui` `0.5.1`,
+(`nsh-design` `0.4.1`, `fin-ui` `0.7.0`, `nsh-gen-ui` `0.5.1`,
 `@aimpact-inc/gen-ui-host` `0.5.0`).
 [Release notes](../../docs/releases/v0.55.0.md) ·
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.55.0.md)
