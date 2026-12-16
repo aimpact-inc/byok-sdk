@@ -1285,4 +1285,52 @@ describe('AgyAdapter', () => {
     await turn(s);
     await expect(s.steer('late')).rejects.toMatchObject({ message: 'runtime exited' });
   });
+
+  it.each([
+    { method: 'session/new', resume: undefined, message: 'Failed to start a Antigravity process for the session: initialize: worker exited (code -32603)' },
+    { method: 'session/list', resume: 'fake-grok-session', message: 'Failed to start a Antigravity process: initialize: worker exited (code -32603)' },
+    { method: 'session/resume', resume: 'fake-grok-session', message: 'Failed to start a Antigravity process for the session: initialize: worker exited (code -32603)' },
+    { method: 'session/new', resume: undefined, message: 'The Antigravity process serving this session exited unexpectedly' },
+    { method: 'session/list', resume: 'fake-grok-session', message: 'The Antigravity process serving this session exited unexpectedly' },
+    { method: 'session/resume', resume: 'fake-grok-session', message: 'The Antigravity process serving this session exited unexpectedly' },
+  ])('projects agy worker-exit -32603 on $method as a retryable runtime_exited start failure and closes the proxy (#3252)', async ({ method, resume, message }) => {
+    const home = await agyVersion('1.5.32');
+    const secret = 'agy-task-resolver-key-fixture';
+    const resources = await agyCtx({
+      FAKE_ACP_OPEN_ERROR_METHOD: method,
+      FAKE_ACP_OPEN_ERROR_CODE: '-32603',
+      FAKE_ACP_OPEN_ERROR_MESSAGE: `${message}; leaked=${secret}`,
+    });
+    if (method === 'session/resume') resources.env.FAKE_ACP_LISTED_CWD = resources.workspaceDir;
+    const failure = await open(agy(home, { resolveKey: async () => secret }), { target: AGY_TARGET, instruction: 'hello', ...(resume === undefined ? {} : { sessionRef: resume }) }, resources)
+      .catch(error => error);
+    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toMatchObject({
+      phase: 'start',
+      retry: 'retryable',
+      failure: { class: 'runtime_exited' },
+      message: `${message}; leaked=[redacted]`,
+    });
+    expect(String((failure as Error).message)).not.toContain(secret);
+    const start = facts(resources.log).find(fact => fact.kind === 'start')!;
+    expectProcessNotLive(start.pid);
+    await expect(fetch(start.env.GOOGLE_GEMINI_BASE_URL)).rejects.toThrow();
+  });
+
+  it('keeps a non-worker -32603 on session/new as an untyped retryable unknown start failure (#3252)', async () => {
+    const home = await agyVersion('1.5.32');
+    const resources = await agyCtx({
+      FAKE_ACP_OPEN_ERROR_METHOD: 'session/new',
+      FAKE_ACP_OPEN_ERROR_CODE: '-32603',
+      FAKE_ACP_OPEN_ERROR_MESSAGE: 'Failed to read session saved-session; retry, or load it with session/load',
+    });
+    const failure = await open(agy(home), { target: AGY_TARGET, instruction: 'hello' }, resources).catch(error => error);
+    expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
+    expect(failure).toMatchObject({
+      phase: 'start',
+      retry: 'retryable',
+      failure: { class: 'unknown' },
+      message: 'Failed to read session saved-session; retry, or load it with session/load',
+    });
+  });
 });

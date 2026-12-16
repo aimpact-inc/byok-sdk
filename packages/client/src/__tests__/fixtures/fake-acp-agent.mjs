@@ -24,6 +24,8 @@
 // FAKE_ACP_PROBE_LOG=<path>: each `--version` / `--help` / `models` probe appends its argv line.
 // FAKE_ACP_HELP_HANG_PID_FILE=<path>: a `--help` probe writes its pid to <path> and never answers.
 // FAKE_ACP_AGY_AUTH: controls `models` auth check (`logged_in` default, `logged_out`, `unknown`, `hang`).
+// FAKE_ACP_OPEN_ERROR_METHOD / FAKE_ACP_OPEN_ERROR_CODE / FAKE_ACP_OPEN_ERROR_MESSAGE:
+// answer the named ACP method (`session/new`, `session/resume`, `session/list`) with a JSON-RPC error.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -455,6 +457,10 @@ async function request(message) {
       result(message.id);
       return;
     case 'session/new':
+      if (process.env.FAKE_ACP_OPEN_ERROR_METHOD === 'session/new') {
+        error(message.id, Number(process.env.FAKE_ACP_OPEN_ERROR_CODE ?? -32603), process.env.FAKE_ACP_OPEN_ERROR_MESSAGE ?? 'Internal error');
+        return;
+      }
       if (sessionStore) {
         SESSION = `ses_opencode_${process.pid}_${++sessionSerial}`;
         writeFileSync(sessionStore, JSON.stringify({ id: SESSION, cwd: message.params.cwd }));
@@ -467,6 +473,10 @@ async function request(message) {
       result(message.id, { sessionId: SESSION, configOptions: [...agyModels(), ...effortMenu()] });
       return;
     case 'session/resume':
+      if (process.env.FAKE_ACP_OPEN_ERROR_METHOD === 'session/resume') {
+        error(message.id, Number(process.env.FAKE_ACP_OPEN_ERROR_CODE ?? -32603), process.env.FAKE_ACP_OPEN_ERROR_MESSAGE ?? 'Internal error');
+        return;
+      }
       if (sessionStore && savedSession()?.id === message.params?.sessionId) SESSION = savedSession().id;
       log({ kind: 'open', method: message.method, params: message.params });
       if (process.env.FAKE_ACP_REFUSE_RESUME === '1') { error(message.id, -32601, 'session/resume unavailable'); return; }
@@ -475,6 +485,10 @@ async function request(message) {
       result(message.id, { configOptions: [...agyModels(), ...effortMenu()] });
       return;
     case 'session/list':
+      if (process.env.FAKE_ACP_OPEN_ERROR_METHOD === 'session/list') {
+        error(message.id, Number(process.env.FAKE_ACP_OPEN_ERROR_CODE ?? -32603), process.env.FAKE_ACP_OPEN_ERROR_MESSAGE ?? 'Internal error');
+        return;
+      }
       if (sessionStore) {
         const saved = savedSession();
         result(message.id, { sessions: saved ? [{ sessionId: saved.id, cwd: saved.cwd }] : [] }); return;

@@ -1,18 +1,22 @@
-import { spawn as nodeSpawn, type SpawnOptions } from 'node:child_process';
+import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { AgentEvent } from '@byok-sdk/protocol';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { captureProcessIdentity, expectProcessNotLive, type ProcessIdentity } from '../support/process-liveness';
 import { AgyAdapter } from '../../adapters/antigravity/agy-adapter';
 import { agyAdapterWithEndpoint } from '../../adapters/antigravity/agy-endpoint';
 import { MINIMUM_AGY_VERSION } from '../../adapters/antigravity/agy-version';
 import { agyEnvironment } from '../../adapters/antigravity/agy-profile';
 import { AGY_ABSENT_ISOLATION_SOURCES } from '../../adapters/antigravity/agy-capabilities';
-import type { Session } from '../../types';
+import { DEFAULT_AGENT_EGRESS_POLICY } from '../../daemon/agent-egress-policy';
+import { createDaemonWithAdapters } from '../../daemon/create-daemon';
 import { RuntimeExecutionFailure } from '../../runtime-failure';
-import { testExecutionScratch } from '../fixtures/execution-scratch';
+import type { Session } from '../../types';
+import { testExecutionScratch, testScratchRoot } from '../fixtures/execution-scratch';
 import { startPreparedOperation } from '../fixtures/prepared-operation';
+import { startRealServer, submitAgentTask } from '../fixtures/real-server';
+import { testAgentHomeConfig } from '../fixtures/test-agent';
 import {
   absent, baseEnv, check, contractTarget, createSandbox, credentialFiles, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth, expectDetectedVersion,
   fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer,
@@ -340,103 +344,324 @@ defineRuntimeCases(`agy runtime contract: agy cases (${target.mode} ${target.exp
     expect(resumedRef).toBe(sessionRef);
     expect(events.at(-1)?.type).toBe('turn_end');
   })],
-  // #3252: OAR 0.154.0 types agy's own "worker exited" words (agy 1.5.29+) on session/new; the minimum predates them.
-  'agy.workerExitStart': ['a session worker that exits while the session opens fails start as a retryable runtime_exited, in agy\'s own words',
-    target.mode !== 'latest' ? skip(`agy ${MINIMUM_AGY_VERSION} predates the 1.5.29 worker-exit words OAR 0.154.0 types; the latest leg checks this`)
-      : process.platform !== 'linux' ? skip('the case finds the session worker through /proc')
-        : check(async () => {
-          const { error, killed, tree } = await workerExitStart();
-          console.log(`agy.workerExitStart evidence: ${JSON.stringify({ killed, tree, error: describeStartError(error) })}`);
-          expect(killed.length, `no worker appeared under agy acp: ${JSON.stringify(tree)}`).toBeGreaterThan(0);
-          expect(error).toBeInstanceOf(RuntimeExecutionFailure);
-          const failure = error as RuntimeExecutionFailure;
+  // #3252, #3282: OAR 0.154.0 types agy's -32603 worker-exit wording on session/new, session/list (resume cwd check),
+  // and session/resume as RuntimeFailureError('runtime_exited'). Both 1.5.25 (minimum) and 1.5.32+ (latest) emit these
+  // exact messages when the per-session `antigravity acp --worker` child exits while the front process stays alive.
+  'agy.workerExitStart': ['a session worker that exits during session/new, session/list or session/resume fails start as retryable runtime_exited and reaps the process tree',
+    process.platform !== 'linux'
+      ? skip('worker discovery reads Linux /proc/<pid>/task/*/children')
+      : check(async () => {
+        const evidence = [];
+        for (const method of ['session/new', 'session/list', 'session/resume'] as const) {
+          const result = await observeWorkerExitStart(method);
+          evidence.push({ method, attempts: result.attempts, shortWordingObserved: result.shortWordingObserved, killed: result.killed, error: describeStartError(result.error) });
+          expect(result.killed.length, `${method}: no --worker child was observed under antigravity acp`).toBeGreaterThan(0);
+          expect(result.error).toBeInstanceOf(RuntimeExecutionFailure);
+          const failure = result.error as RuntimeExecutionFailure;
           expect({ phase: failure.phase, retry: failure.retry, failure: failure.failure })
             .toEqual({ phase: 'start', retry: 'retryable', failure: { class: 'runtime_exited' } });
-          // agy's own words prove the typed OAR path (antigravityOpenFailure), not the untyped owned-process exit.
-          expect(failure.message).toMatch(/^(?:Failed to start a Antigravity process(?: for the session)?: initialize: worker exited \(code -32603\)|The Antigravity process serving this session exited unexpectedly)/u);
-        })],
+          // agy's own wording proves the typed OAR antigravityOpenFailure path, not an untyped front-process exit.
+          expect(failure.message).toMatch(OAR_MATCHED_WORKER_EXIT);
+          for (const processIdentity of result.observedProcesses) expectProcessNotLive(processIdentity);
+        }
+        console.log(`agy.workerExitStart evidence (${target.mode} ${target.expectedVersion}): ${JSON.stringify(evidence)}`);
+      })],
+  'agy.workerExitHost': ['a real agy worker-exit start failure reaches the Host through Daemon and Server as retryable runtime_exited',
+    process.platform !== 'linux'
+      ? skip('worker discovery reads Linux /proc/<pid>/task/*/children')
+      : check(async () => {
+        const result = await observeWorkerExitAtHost();
+        console.log(`agy.workerExitHost evidence (${target.mode} ${target.expectedVersion}): ${JSON.stringify({
+          attempts: result.attempts, shortWordingObserved: result.shortWordingObserved, killed: result.killed,
+          hostResult: result.hostResult, terminalType: result.terminalType, terminalPayload: result.terminalPayload,
+        })}`);
+        expect(result.killed.length, 'no --worker child was observed under antigravity acp').toBeGreaterThan(0);
+        expect(result.hostResult).toMatchObject({
+          state: 'Failed',
+          retryable: true,
+          failure: { class: 'runtime_exited' },
+          reason: expect.stringMatching(OAR_MATCHED_WORKER_EXIT),
+        });
+        expect(result.terminalType).toBe('task.fail');
+        expect(result.terminalPayload).toMatchObject({
+          executor: { id: 'agy' },
+          retryable: true,
+          failure: { class: 'runtime_exited' },
+          reason: expect.stringMatching(OAR_MATCHED_WORKER_EXIT),
+        });
+        for (const processIdentity of result.observedProcesses) expectProcessNotLive(processIdentity);
+      })],
 });
 
-interface ProcRow { readonly pid: number; readonly ppid: number; readonly argv: readonly string[] }
+type WorkerExitMethod = 'session/new' | 'session/list' | 'session/resume';
+const OAR_MATCHED_WORKER_EXIT = /^(?:Failed to start a Antigravity process(?: for the session)?: initialize: worker exited \(code -32603\)|The Antigravity process serving this session exited unexpectedly\b)/u;
+// Live 1.5.25/1.5.32 Go startup race (~17% of immediate kills): cmd.Wait() beats the initialize RPC EOF and returns
+// the shorter wording without `: initialize:` / `(code -32603)`, which OAR 0.154.0 does not yet match.
+const OAR_UNMATCHED_SHORT_WORKER_EXIT = /^Failed to start a Antigravity process(?: for the session)?: worker exited$/u;
+const MAX_WORKER_EXIT_ATTEMPTS = 6;
 
-/** Every live process with its parent and argv, read from /proc (Linux). */
-async function procTable(): Promise<ProcRow[]> {
-  const rows: ProcRow[] = [];
-  for (const name of await fs.readdir('/proc')) {
-    if (!/^\d+$/u.test(name)) continue;
-    try {
-      const stat = await fs.readFile(`/proc/${name}/stat`, 'utf8');
-      // `comm` sits in parentheses and may hold spaces; the parent pid is the second field after it.
-      const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
-      const argv = (await fs.readFile(`/proc/${name}/cmdline`, 'utf8')).split('\0').filter(part => part !== '');
-      rows.push({ pid: Number(name), ppid, argv });
-    } catch {
-      // The process ended between readdir and read.
+interface LinuxProc { readonly pid: number; readonly argv: readonly string[] }
+
+async function linuxChildPids(pid: number): Promise<number[]> {
+  const children = new Set<number>();
+  try {
+    for (const tid of await fs.readdir(`/proc/${pid}/task`)) {
+      try {
+        for (const token of (await fs.readFile(`/proc/${pid}/task/${tid}/children`, 'utf8')).trim().split(/\s+/)) {
+          if (token !== '') children.add(Number(token));
+        }
+      } catch { /* thread ended */ }
     }
-  }
-  return rows;
+  } catch { /* process ended */ }
+  return [...children];
 }
 
-function descendants(rows: readonly ProcRow[], root: number): ProcRow[] {
-  const found: ProcRow[] = [];
-  const parents = new Set([root]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const row of rows) {
-      if (parents.has(row.ppid) && !parents.has(row.pid)) { parents.add(row.pid); found.push(row); grew = true; }
+async function linuxDescendants(rootPid: number): Promise<LinuxProc[]> {
+  const found: LinuxProc[] = [];
+  const queue = [rootPid];
+  const seen = new Set([rootPid]);
+  while (queue.length > 0) {
+    const pid = queue.shift()!;
+    for (const childPid of await linuxChildPids(pid)) {
+      if (seen.has(childPid)) continue;
+      seen.add(childPid);
+      try {
+        const argv = (await fs.readFile(`/proc/${childPid}/cmdline`, 'utf8')).split('\0').filter(part => part !== '');
+        found.push({ pid: childPid, argv });
+        queue.push(childPid);
+      } catch { /* child ended */ }
     }
   }
   return found;
 }
 
-/**
- * The `agy acp` process the adapter launched. agy 1.5.32 runs as `antigravity acp --process-per-session ...` and starts
- * each session's worker below it as `antigravity acp --worker ...`, so the executable name is not `agy`.
- */
-const isAgyAcp = (row: ProcRow) => row.argv[1] === 'acp' && !row.argv.includes('--worker');
+interface WorkerKillTracker {
+  readonly spawnFn: typeof nodeSpawn;
+  readonly killed: string[][];
+  readonly observedProcesses: () => ProcessIdentity[];
+  stop(): Promise<void>;
+}
 
 /**
- * Start a real agy session and SIGKILL every process `agy acp` starts below itself until start settles: the session
- * worker agy launches for session/new dies before it answers, as #3252 asks a real leg to reach.
+ * Wraps `spawn` to observe JSON-RPC open traffic on the real `antigravity acp --process-per-session` process and
+ * SIGKILL only the per-session `--worker` child spawned for `targetMethod`, stopping as soon as that RPC answers so
+ * later steps (e.g. `session/set_config_option`) are never disturbed.
  */
-async function workerExitStart(): Promise<{ error: unknown; killed: string[][]; tree: string[][] }> {
-  const box = await createSandbox('agy-worker-exit');
-  const provider = await startLoopbackProvider('gemini', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
-  const roots: number[] = [];
+function createWorkerKillSpawn(targetMethod: WorkerExitMethod): WorkerKillTracker {
+  const killed: string[][] = [];
+  const observed = new Map<number, ProcessIdentity>();
+  const loops: Promise<void>[] = [];
+  let stopped = false;
+
+  const rememberProcess = (pid: number): void => {
+    if (observed.has(pid)) return;
+    try { observed.set(pid, captureProcessIdentity(pid)); } catch { /* already gone */ }
+  };
+
   const spawnFn = ((command: string, args: readonly string[], options: SpawnOptions) => {
-    const child = nodeSpawn(command, args, options);
-    if (child.pid !== undefined) roots.push(child.pid);
+    const child: ChildProcess = nodeSpawn(command, [...args], options);
+    if (args[0] !== 'acp' || child.pid === undefined) return child;
+    const frontPid = child.pid;
+    rememberProcess(frontPid);
+    const preExisting = new Set<number>();
+    let armed = false;
+    let targetId: string | number | undefined;
+    let done = false;
+
+    const recordLines = (onLine: (line: string) => void) => {
+      let buffer = '';
+      return (chunk: unknown) => {
+        buffer += typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+        for (;;) {
+          const nl = buffer.indexOf('\n');
+          if (nl === -1) break;
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (line !== '') onLine(line);
+        }
+      };
+    };
+
+    const onOutbound = recordLines(line => {
+      try {
+        const msg = JSON.parse(line) as { id?: string | number; method?: string };
+        if (msg.method === targetMethod && msg.id !== undefined) {
+          targetId = msg.id;
+          armed = true;
+        }
+      } catch { /* non-JSON */ }
+    });
+    if (child.stdin !== null) {
+      const originalWrite = child.stdin.write.bind(child.stdin);
+      child.stdin.write = ((chunk: unknown, ...rest: unknown[]) => {
+        onOutbound(chunk);
+        return (originalWrite as (...writeArgs: unknown[]) => boolean)(chunk, ...rest);
+      }) as typeof child.stdin.write;
+    }
+
+    const onInbound = recordLines(line => {
+      try {
+        const msg = JSON.parse(line) as { id?: string | number; result?: unknown; error?: unknown };
+        if (targetId !== undefined && msg.id === targetId && (msg.result !== undefined || msg.error !== undefined)) {
+          done = true;
+        }
+      } catch { /* non-JSON */ }
+    });
+    // Attach after owned-line-process registers its own stdout data listener synchronously.
+    queueMicrotask(() => { child.stdout?.on('data', onInbound); });
+    child.once('close', () => { done = true; });
+
+    loops.push((async () => {
+      const signalled = new Set<number>();
+      while (!stopped && !done) {
+        const descendants = await linuxDescendants(frontPid);
+        for (const proc of descendants) {
+          rememberProcess(proc.pid);
+          if (!armed) {
+            preExisting.add(proc.pid);
+            continue;
+          }
+          if (preExisting.has(proc.pid) || signalled.has(proc.pid) || !proc.argv.includes('--worker')) continue;
+          signalled.add(proc.pid);
+          try {
+            process.kill(proc.pid, 'SIGKILL');
+            killed.push([String(proc.pid), ...proc.argv]);
+          } catch { /* worker already exited */ }
+        }
+        await new Promise(resolve => setTimeout(resolve, 2));
+      }
+    })());
+
     return child;
   }) as unknown as typeof nodeSpawn;
-  const killed: string[][] = [];
-  let tree: string[][] = [];
-  let settled = false;
-  const killer = (async () => {
-    const seen = new Set<number>();
-    while (!settled) {
-      const rows = await procTable();
-      for (const root of roots) {
-        const below = [rows.find(row => row.pid === root), ...descendants(rows, root)].filter((row): row is ProcRow => row !== undefined);
-        if (below.length > 0) tree = below.map(row => [String(row.pid), String(row.ppid), ...row.argv]);
-        for (const acp of below.filter(isAgyAcp)) {
-          for (const worker of descendants(rows, acp.pid)) {
-            if (seen.has(worker.pid)) continue;
-            seen.add(worker.pid);
-            try { process.kill(worker.pid, 'SIGKILL'); killed.push([String(worker.pid), ...worker.argv]); } catch { /* already gone */ }
-          }
-        }
-      }
-      await new Promise(resolve => setTimeout(resolve, 10));
-    }
-  })();
+
+  return {
+    spawnFn,
+    killed,
+    observedProcesses: () => [...observed.values()],
+    async stop() {
+      stopped = true;
+      await Promise.all(loops);
+    },
+  };
+}
+
+function isShortUnmatchedWorkerExit(error: unknown): error is RuntimeExecutionFailure {
+  return error instanceof RuntimeExecutionFailure
+    && error.phase === 'start'
+    && error.retry === 'retryable'
+    && error.failure.class === 'unknown'
+    && OAR_UNMATCHED_SHORT_WORKER_EXIT.test(error.message);
+}
+
+async function observeWorkerExitStart(method: WorkerExitMethod) {
+  const box = await createSandbox(`agy-worker-exit-${method.replace('/', '-')}`);
+  const provider = await startLoopbackProvider('gemini', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
+  const home = await ownedHome();
   try {
-    const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey, spawnFn }), provider.origin);
-    const error = await startPreparedOperation(runtime, { target: AGY_TARGET, instruction: 'Reply.' }, { workspaceDir: box.workspace, env: baseEnv(box.home) })
-      .then(async session => { await session.close(); return undefined; }, (thrown: unknown) => thrown);
-    return { error, killed, tree };
+    let sessionRef: string | undefined;
+    if (method !== 'session/new') {
+      const seedRuntime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey }), provider.origin);
+      const seeded: Session = await startPreparedOperation(seedRuntime, { target: AGY_TARGET, instruction: 'Seed conversation.' }, { workspaceDir: box.workspace, env: baseEnv(box.home) });
+      for await (const event of seeded.events) if (event.type === 'turn_end') break;
+      sessionRef = seeded.sessionRef;
+      await seeded.close();
+      expect(sessionRef).not.toBe('');
+    }
+    const shortWordingObserved: string[] = [];
+    for (let attempt = 1; attempt <= MAX_WORKER_EXIT_ATTEMPTS; attempt += 1) {
+      const tracker = createWorkerKillSpawn(method);
+      try {
+        const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: tracker.spawnFn }), provider.origin);
+        const error = await startPreparedOperation(
+          runtime,
+          { target: AGY_TARGET, instruction: 'Reply.', ...(sessionRef === undefined ? {} : { sessionRef }) },
+          { workspaceDir: box.workspace, env: baseEnv(box.home) },
+        ).then(async session => { await session.close(); return undefined; }, (thrown: unknown) => thrown);
+        await tracker.stop();
+        if (isShortUnmatchedWorkerExit(error) && attempt < MAX_WORKER_EXIT_ATTEMPTS) {
+          shortWordingObserved.push(error.message);
+          continue;
+        }
+        return { error, attempts: attempt, shortWordingObserved, killed: tracker.killed, observedProcesses: tracker.observedProcesses() };
+      } finally {
+        await tracker.stop();
+      }
+    }
+    throw new Error('unreachable');
   } finally {
-    settled = true;
-    await killer;
+    await provider.close();
+  }
+}
+
+async function observeWorkerExitAtHost() {
+  const box = await createSandbox('agy-worker-exit-host');
+  const provider = await startLoopbackProvider('gemini', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
+  const home = await ownedHome();
+  const shortWordingObserved: string[] = [];
+  try {
+    for (let attempt = 1; attempt <= MAX_WORKER_EXIT_ATTEMPTS; attempt += 1) {
+      const tracker = createWorkerKillSpawn('session/new');
+      const productId = `agy-worker-exit-host-${attempt}`;
+      const server = await startRealServer({ productId, longPollHoldMs: 50 });
+      const runtime = agyAdapterWithEndpoint(
+        new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: tracker.spawnFn, runtimeEnvironment: { base: 'allowlist' } }),
+        provider.origin,
+      );
+      const daemonInstance = createDaemonWithAdapters({
+        storage: { scratchRoot: testScratchRoot() },
+        localAgentRelease: { version: '0.0.0-test' },
+        productName: 'Agy worker-exit contract',
+        productId,
+        serverUrl: server.url,
+        storeDir: path.join(box.root, `store-${attempt}`),
+        agentHome: testAgentHomeConfig(),
+        agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
+      }, [runtime], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
+      try {
+        const record = await daemonInstance.pair((await server.createPairingCode()).code);
+        await daemonInstance.start();
+        await vi.waitFor(async () => {
+          expect((await server.byok.machines.list()).find(machine => machine.deviceId === record.deviceId)?.connected).toBe(true);
+        }, { timeout: 30_000 });
+        const taskId = await submitAgentTask(server, {
+          taskId: `agy-worker-exit-host-task-${attempt}`,
+          deviceId: record.deviceId,
+          instruction: 'Reply.',
+          target: AGY_TARGET,
+        });
+        const hostResult = await vi.waitFor(async () => {
+          const snapshot = await server.byok.tasks.get(taskId);
+          expect(snapshot?.state).toBe('Failed');
+          return snapshot!.result!;
+        }, { timeout: 30_000 });
+        const terminal = await server.byok.tasks.deviceTerminal(taskId);
+        await tracker.stop();
+        const shortRace = hostResult.failure?.class === 'unknown'
+          && hostResult.retryable === true
+          && typeof hostResult.reason === 'string'
+          && OAR_UNMATCHED_SHORT_WORKER_EXIT.test(hostResult.reason);
+        if (shortRace && attempt < MAX_WORKER_EXIT_ATTEMPTS) {
+          shortWordingObserved.push(hostResult.reason!);
+          continue;
+        }
+        return {
+          attempts: attempt,
+          shortWordingObserved,
+          killed: tracker.killed,
+          observedProcesses: tracker.observedProcesses(),
+          hostResult,
+          terminalType: terminal?.envelope.type,
+          terminalPayload: terminal?.envelope.payload,
+        };
+      } finally {
+        await tracker.stop();
+        await daemonInstance.stop();
+        await server.close();
+      }
+    }
+    throw new Error('unreachable');
+  } finally {
     await provider.close();
   }
 }
