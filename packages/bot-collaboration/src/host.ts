@@ -491,6 +491,15 @@ export class BotCollaboration {
   threads(botId?: string): Thread[] {
     return Object.values(this.snapshot().threads).filter(thread => botId === undefined || thread.botId === botId);
   }
+  /**
+   * ADR-064 D4: the provider keys `openThread(botId, { provider })` accepts now, in the order an unpinned thread binds
+   * them (its first entry). The same list `open_thread` checks a pin against, so a key read here is refused only when
+   * state changes before the call (a quota read, an exhaustion mark, a sign-out). Empty for an unknown Bot.
+   */
+  threadProviders(botId: string): string[] {
+    const ledger = this.ledger.snapshot();
+    return this.providersFor(ledger, stateOf(ledger.application), botId, this.now(), Infinity).map(provider => provider.key);
+  }
   /** ADR-057 D7: opens an `owner` thread of `botId` and returns its id. */
   openThread(botId: string, input: { requestId: string; title: string; provider?: string }, ...by: PrincipalArg): Promise<string> {
     return this.exclusive(() => { this.ownerOnly(by, 'openThread', botId); return openHostThread(hostContexts.get(this)!.cmd, botId, input); });

@@ -57,7 +57,7 @@ import { cfInstallLayout, CLOUDFLARE_CLI_SKILL_ID, type CloudflareCliInstallatio
 import { inboundMcpPost } from './connect/endpoint.ts';
 import { runInboundMcpStdio } from './connect/stdio.ts';
 import { INBOUND_MCP_KEY_ENV, type InboundMcpProvider, type ProductAccountAdapter } from './connect/types.ts';
-import type { RemoteBridgeEvent, RemoteBridgeHost } from './connect/remote-bridge.ts';
+import { createPhoneRemoteBridge, type RemoteBridgeEvent, type RemoteBridgeHost } from './connect/remote-bridge.ts';
 import type { ProductMeterView } from './usage/types.ts';
 import { offlineFetch } from './effects/fake-tools.ts';
 
@@ -1202,6 +1202,63 @@ describe('desktop Host composition', () => {
       daemons.mockRestore();
       adapters.mockRestore();
       input.mockRestore();
+    }
+  });
+
+  it('gives remote and phone clients the thread providers open_thread accepts, labelled, and K8 accepts a pin from it (#3270)', { timeout: 60_000 }, async () => {
+    await makeRoot();
+    const config = options();
+    await mkdir(path.join(config.hostStorageRoot, 'host'), { recursive: true });
+    seedStore(path.join(config.hostStorageRoot, 'host', 'store.sqlite'));
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([new DesktopResultRuntime()]);
+    const threadProviders = vi.spyOn(BotCollaboration.prototype, 'threadProviders');
+    try {
+      const host = await composeHost(config);
+      try {
+        await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+        const remote = host.remoteBridge;
+        const read = async () => {
+          const reply = await remote.call('board.view', { botId: 'writer', threadId: null });
+          if (!reply.ok) throw new Error(`board.view failed: ${reply.message}`);
+          return reply.result;
+        };
+        // The Bot's `pi` model is unclassified, so no executor thread can open on it yet.
+        expect((await read()).bot?.threadProviders).toEqual([]);
+        await host.domains.handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
+        const board = await read();
+        const k8 = threadProviders.mock.contexts.at(-1);
+        if (!(k8 instanceof BotCollaboration)) throw new Error('board.view did not read K8');
+        expect(board.bot?.threadProviders.map(entry => entry.key)).toEqual(k8.threadProviders('writer'));
+        expect(board.bot?.threadProviders).toEqual([{ key: 'pi', label: board.models.find(model => model.id === 'pi')!.label }]);
+        // Every model key the Host lists has a label, and every offered key is one of them.
+        const providers = await host.domains.handlers['settings.providers'](undefined);
+        expect(board.providerLabels).toEqual(providers.models.map(model => ({ key: model.id, label: model.label })));
+        expect(board.providerLabels).toEqual(expect.arrayContaining([...board.bot!.threadProviders]));
+        expect(board.bot?.botId).toBe('writer');
+        const rail = await remote.call('board.view', { botId: null, threadId: null });
+        expect(rail.ok && rail.result.bot).toBe(undefined);
+
+        const pinned = await remote.call('thread.open', { requestId: 'remote-pin', botId: 'writer', title: 'Pinned', provider: board.bot!.threadProviders[0]!.key });
+        expect(pinned).toMatchObject({ ok: true, result: { threadId: expect.any(String) } });
+        const opened = pinned.ok ? pinned.result.threadId : '';
+        const afterOpen = await remote.call('board.view', { botId: 'writer', threadId: opened });
+        expect(afterOpen.ok && afterOpen.result.thread?.thread).toMatchObject({ id: opened, provider: 'pi' });
+        const refused = await remote.call('thread.open', { requestId: 'remote-off-list', botId: 'writer', title: 'Off list', provider: 'not-a-provider' });
+        expect(refused).toMatchObject({ ok: false, code: 'invalid_params', message: expect.stringContaining('provider_unavailable') });
+
+        const phone = createPhoneRemoteBridge(remote);
+        const phoneBoard = await phone.call('board.view', { botId: 'writer', threadId: null });
+        expect(phoneBoard.ok && phoneBoard.result.bot?.threadProviders).toEqual(board.bot!.threadProviders);
+        expect(phoneBoard.ok && phoneBoard.result.providerLabels).toEqual(board.providerLabels);
+        await expect(phone.call('thread.open', { requestId: 'phone-pin', botId: 'writer', title: 'Phone', provider: 'pi' }))
+          .resolves.toMatchObject({ ok: true, result: { threadId: expect.any(String) } });
+        await expect(phone.call('settings.providers', undefined)).resolves.toMatchObject({ ok: false, code: 'remote_method_forbidden', setupHint: 'settings.accounts' });
+      } finally {
+        await host.close();
+      }
+    } finally {
+      threadProviders.mockRestore();
+      adapters.mockRestore();
     }
   });
 

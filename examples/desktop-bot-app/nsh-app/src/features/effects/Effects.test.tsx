@@ -32,11 +32,11 @@ interface Host {
 }
 
 function board(host: Host, params: { botId: string | null; threadId: string | null }): BoardView {
-  const base = { bots: [BOT], roles: [], models: [], groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: "Studio Mac" };
+  const base = { bots: [BOT], roles: [], models: [], groups: [], needsYou: 0, topicNeedsYou: [], providerLabels: [], busy: false, deviceName: "Studio Mac" };
   if (params.botId === null) return base;
   return {
     ...base,
-    bot: { botId: BOT.id, groups: [{ status: host.summary.status, threads: [host.summary], total: 1 }] },
+    bot: { botId: BOT.id, groups: [{ status: host.summary.status, threads: [host.summary], total: 1 }], threadProviders: [] },
     thread: { botId: BOT.id, threadId: host.summary.id, thread: host.summary, items: host.items, artifacts: artifactsOf(host.items), cancellable: [], forwardTargets: [] },
   };
 }
