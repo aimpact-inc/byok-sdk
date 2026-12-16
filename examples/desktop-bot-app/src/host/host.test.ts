@@ -57,7 +57,7 @@ import { cfInstallLayout, CLOUDFLARE_CLI_SKILL_ID, type CloudflareCliInstallatio
 import { inboundMcpPost } from './connect/endpoint.ts';
 import { runInboundMcpStdio } from './connect/stdio.ts';
 import { INBOUND_MCP_KEY_ENV, type InboundMcpProvider, type ProductAccountAdapter } from './connect/types.ts';
-import type { RemoteBridgeEvent, RemoteBridgeHost } from './connect/remote-bridge.ts';
+import { createPhoneRemoteBridge, type RemoteBridgeEvent, type RemoteBridgeHost } from './connect/remote-bridge.ts';
 import type { ProductMeterView } from './usage/types.ts';
 import { offlineFetch } from './effects/fake-tools.ts';
 
@@ -744,11 +744,7 @@ describe('desktop Host composition', () => {
       onChanged.mockClear();
       const empty = await handlers['settings.toolsets'](undefined);
       expect(empty.toolsets).toEqual([]);
-      await expect(handlers['settings.saveToolset']({ id: 'first', config: toolset } as never))
-        .rejects.toMatchObject({ code: 'invalid_params' });
-      await expect(handlers['settings.saveToolset']({ id: 'first', config: toolset, expectedRevision: empty.revision, botAdmitted: true } as never))
-        .rejects.toMatchObject({ code: 'invalid_params' });
-      const saved = await handlers['settings.saveToolset']({ id: 'first', config: toolset, expectedRevision: empty.revision });
+      const saved = await host.toolsets.saveToolset({ id: 'first', config: toolset, expectedRevision: empty.revision });
       if (!saved.ok) throw new Error(saved.message);
       const { revision, toolsets: [row] } = saved.registry;
       const sdkRevision = host.daemon.status().toolsets.revision;
@@ -764,7 +760,7 @@ describe('desktop Host composition', () => {
         expect((await stat(file)).mode & 0o777).toBe(0o600);
         expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700);
       }
-      await expect(handlers['settings.saveToolset']({ id: 'bad', config: { mcpServers: { local: { command: 'server' } } }, expectedRevision: revision }))
+      await expect(host.toolsets.saveToolset({ id: 'bad', config: { mcpServers: { local: { command: 'server' } } }, expectedRevision: revision }))
         .resolves.toMatchObject({ ok: false, code: 'mcp_toolset_command_not_absolute' });
       expect(await readFile(file, 'utf8')).toBe(bytes);
       expect(host.daemon.status().toolsets.revision).toBe(sdkRevision);
@@ -791,7 +787,7 @@ describe('desktop Host composition', () => {
       expect(onChanged).toHaveBeenCalledTimes(1);
 
       const [edited, stale] = await Promise.all([
-        handlers['settings.saveToolset']({ id: 'first', config: { ...toolset, exposure: 'direct' }, expectedRevision: revision }),
+        host.toolsets.saveToolset({ id: 'first', config: { ...toolset, exposure: 'direct' }, expectedRevision: revision }),
         handlers['settings.removeToolset']({ id: 'first', expectedRevision: revision }),
       ]);
       if (!edited.ok) throw new Error(edited.message);
@@ -843,7 +839,7 @@ describe('desktop Host composition', () => {
       await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
       const empty = await handlers['settings.toolsets'](undefined);
       expect(empty).toMatchObject({ notice: 'custom_tools_readd', toolsets: [] });
-      const saved = await handlers['settings.saveToolset']({
+      const saved = await host.toolsets.saveToolset({
         id: 'docs', config: { mcpServers: { docs: { command: path.join(root, 'docs-server') } } }, expectedRevision: empty.revision,
       });
       if (!saved.ok) throw new Error(saved.message);
@@ -862,12 +858,12 @@ describe('desktop Host composition', () => {
       const { handlers } = host.domains;
       const config = { mcpServers: { docs: { command: path.join(root, 'docs-server') } } };
       const empty = await handlers['settings.toolsets'](undefined);
-      const saved = await handlers['settings.saveToolset']({ id: 'docs', config, expectedRevision: empty.revision });
+      const saved = await host.toolsets.saveToolset({ id: 'docs', config, expectedRevision: empty.revision });
       if (!saved.ok) throw new Error(saved.message);
       const expectedRevision = saved.registry.revision;
       const [removed, stale] = await Promise.all([
         handlers['settings.removeToolset']({ id: 'docs', expectedRevision }),
-        handlers['settings.saveToolset']({
+        host.toolsets.saveToolset({
           id: 'docs', config: { mcpServers: { docs: { command: path.join(root, 'other-server') } } },
           expectedRevision,
         }),
@@ -923,7 +919,7 @@ describe('desktop Host composition', () => {
       const server = (name: string) => ({ mcpServers: { [name]: exitingServer } });
       const refused = { ok: false, code: 'mcp_toolset_reserved_server' };
       for (const [id, name] of [[WIDGET_TOOLSET_ID, 'free'], ['free', WIDGET_TOOLSET_ID]] as const) {
-        await expect(handlers['settings.saveToolset']({ id, config: server(name), expectedRevision: before.revision })).resolves.toMatchObject(refused);
+        await expect(host.toolsets.saveToolset({ id, config: server(name), expectedRevision: before.revision })).resolves.toMatchObject(refused);
         await writeFile(file, toolsetsFile({ [id]: name }));
         await expect(handlers['settings.reloadToolsets'](undefined)).rejects.toMatchObject({
           code: 'method_failed', message: `MCP toolset ${JSON.stringify(id)} uses an id or a server name that this app reserves`,
@@ -1002,7 +998,7 @@ describe('desktop Host composition', () => {
         const { toolsets, revision } = await handlers['settings.toolsets'](undefined);
         expect(toolsets).toHaveLength(64);
         const startRevision = host.daemon.status().toolsets.revision;
-        const refused = await handlers['settings.saveToolset']({ id: 't65', config: server('t65'), expectedRevision: revision });
+        const refused = await host.toolsets.saveToolset({ id: 't65', config: server('t65'), expectedRevision: revision });
         if (refused.ok) throw new Error('The 65th toolset was saved');
         expect(refused.code).toBe('mcp_toolset_limit_exceeded');
         expect(host.daemon.status().toolsets.revision).toBe(startRevision);
@@ -1206,6 +1202,63 @@ describe('desktop Host composition', () => {
       daemons.mockRestore();
       adapters.mockRestore();
       input.mockRestore();
+    }
+  });
+
+  it('gives remote and phone clients the thread providers open_thread accepts, labelled, and K8 accepts a pin from it (#3270)', { timeout: 60_000 }, async () => {
+    await makeRoot();
+    const config = options();
+    await mkdir(path.join(config.hostStorageRoot, 'host'), { recursive: true });
+    seedStore(path.join(config.hostStorageRoot, 'host', 'store.sqlite'));
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([new DesktopResultRuntime()]);
+    const threadProviders = vi.spyOn(BotCollaboration.prototype, 'threadProviders');
+    try {
+      const host = await composeHost(config);
+      try {
+        await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+        const remote = host.remoteBridge;
+        const read = async () => {
+          const reply = await remote.call('board.view', { botId: 'writer', threadId: null });
+          if (!reply.ok) throw new Error(`board.view failed: ${reply.message}`);
+          return reply.result;
+        };
+        // The Bot's `pi` model is unclassified, so no executor thread can open on it yet.
+        expect((await read()).bot?.threadProviders).toEqual([]);
+        await host.domains.handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
+        const board = await read();
+        const k8 = threadProviders.mock.contexts.at(-1);
+        if (!(k8 instanceof BotCollaboration)) throw new Error('board.view did not read K8');
+        expect(board.bot?.threadProviders.map(entry => entry.key)).toEqual(k8.threadProviders('writer'));
+        expect(board.bot?.threadProviders).toEqual([{ key: 'pi', label: board.models.find(model => model.id === 'pi')!.label }]);
+        // Every model key the Host lists has a label, and every offered key is one of them.
+        const providers = await host.domains.handlers['settings.providers'](undefined);
+        expect(board.providerLabels).toEqual(providers.models.map(model => ({ key: model.id, label: model.label })));
+        expect(board.providerLabels).toEqual(expect.arrayContaining([...board.bot!.threadProviders]));
+        expect(board.bot?.botId).toBe('writer');
+        const rail = await remote.call('board.view', { botId: null, threadId: null });
+        expect(rail.ok && rail.result.bot).toBe(undefined);
+
+        const pinned = await remote.call('thread.open', { requestId: 'remote-pin', botId: 'writer', title: 'Pinned', provider: board.bot!.threadProviders[0]!.key });
+        expect(pinned).toMatchObject({ ok: true, result: { threadId: expect.any(String) } });
+        const opened = pinned.ok ? pinned.result.threadId : '';
+        const afterOpen = await remote.call('board.view', { botId: 'writer', threadId: opened });
+        expect(afterOpen.ok && afterOpen.result.thread?.thread).toMatchObject({ id: opened, provider: 'pi' });
+        const refused = await remote.call('thread.open', { requestId: 'remote-off-list', botId: 'writer', title: 'Off list', provider: 'not-a-provider' });
+        expect(refused).toMatchObject({ ok: false, code: 'invalid_params', message: expect.stringContaining('provider_unavailable') });
+
+        const phone = createPhoneRemoteBridge(remote);
+        const phoneBoard = await phone.call('board.view', { botId: 'writer', threadId: null });
+        expect(phoneBoard.ok && phoneBoard.result.bot?.threadProviders).toEqual(board.bot!.threadProviders);
+        expect(phoneBoard.ok && phoneBoard.result.providerLabels).toEqual(board.providerLabels);
+        await expect(phone.call('thread.open', { requestId: 'phone-pin', botId: 'writer', title: 'Phone', provider: 'pi' }))
+          .resolves.toMatchObject({ ok: true, result: { threadId: expect.any(String) } });
+        await expect(phone.call('settings.providers', undefined)).resolves.toMatchObject({ ok: false, code: 'remote_method_forbidden', setupHint: 'settings.accounts' });
+      } finally {
+        await host.close();
+      }
+    } finally {
+      threadProviders.mockRestore();
+      adapters.mockRestore();
     }
   });
 
@@ -1443,16 +1496,16 @@ describe('desktop Host composition', () => {
 
       const toolset = { mcpServers: { docs: exitingServer } };
       const empty = await first['settings.toolsets'](undefined);
-      const saved = await first['settings.saveToolset']({ id: 'docs', config: toolset, expectedRevision: empty.revision });
+      const saved = await host.toolsets.saveToolset({ id: 'docs', config: toolset, expectedRevision: empty.revision });
       if (!saved.ok) throw new Error(saved.message);
-      const duplicate = await first['settings.saveToolset']({ id: 'copy', config: toolset, expectedRevision: saved.registry.revision });
+      const duplicate = await host.toolsets.saveToolset({ id: 'copy', config: toolset, expectedRevision: saved.registry.revision });
       if (!duplicate.ok) throw new Error(duplicate.message);
       await expect(first['bot.save']({ ...writer, toolsets: ['docs'], toolsetsRevision: saved.registry.revision }))
         .resolves.toMatchObject({ ok: false, code: 'mcp_toolset_revision_conflict' });
       await expect(first['bot.save']({ ...writer, toolsets: ['copy', 'docs'], toolsetsRevision: duplicate.registry.revision }))
         .resolves.toMatchObject({ ok: false, code: 'mcp_toolset_server_name_collision' });
       const copy = { mcpServers: { backup: exitingServer } };
-      const separated = await first['settings.saveToolset']({ id: 'copy', config: copy, expectedRevision: duplicate.registry.revision });
+      const separated = await host.toolsets.saveToolset({ id: 'copy', config: copy, expectedRevision: duplicate.registry.revision });
       if (!separated.ok) throw new Error(separated.message);
       const toolsetsRevision = separated.registry.revision;
       await expect(first['bot.save']({ ...writer, toolsets: ['absent'], toolsetsRevision })).rejects.toThrow('is not available for Bots');
@@ -1464,7 +1517,7 @@ describe('desktop Host composition', () => {
       const use = { id: 'writer', name: 'Writer' };
       const fileBefore = await readFile(mcpToolsetsFile(config.hostStorageRoot));
       const sdkBefore = host.daemon.status().toolsets;
-      await expect(first['settings.saveToolset']({ id: 'copy', config: toolset, expectedRevision: toolsetsRevision }))
+      await expect(host.toolsets.saveToolset({ id: 'copy', config: toolset, expectedRevision: toolsetsRevision }))
         .resolves.toMatchObject({ ok: false, code: 'mcp_toolset_server_name_collision', bots: [use] });
       expect(await readFile(mcpToolsetsFile(config.hostStorageRoot))).toEqual(fileBefore);
       expect(host.daemon.status().toolsets).toEqual(sdkBefore);
@@ -2617,7 +2670,7 @@ describe('ADR-065 Host bridge', () => {
       expect(resolve(offer)?.mcpToolRules).toEqual([
         ...effectsMcpToolRules(), productRead, { server: 'local-data', tool: 'read_local', access: 'read', decision: 'ask' },
       ]);
-      await expect(handlers['settings.saveToolset']({
+      await expect(host.toolsets.saveToolset({
         id, config: { mcpServers: { 'user-tool': exitingServer } }, expectedRevision: registry.revision,
       })).resolves.toMatchObject({ ok: false, code: 'mcp_toolset_reserved_server' });
       await expect(handlers['settings.removeToolset']({ id, expectedRevision: registry.revision }))

@@ -712,6 +712,38 @@ describe('outbound phone sanitizer', () => {
     }
   });
 
+  it('projects providerLabels and bot.threadProviders on board.view as closed key/label pairs (#3270)', () => {
+    const malformed = [
+      { key: 'claude:opus', label: 'opus · Claude Code', note: 'secret-note', email: 'owner@example.com' },
+      { key: 'codex' },
+      { key: 7, label: 'Seven' },
+      'pi',
+      null,
+    ];
+    const reply = sanitizePhoneCallResult('board.view', {
+      ok: true,
+      result: {
+        bots: [], roles: [], models: [], groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: 'Mac',
+        providerLabels: [...malformed, { key: 'pi', label: 'Pi' }] as unknown as BoardView['providerLabels'],
+        bot: { botId: 'b1', groups: [], threadProviders: malformed as unknown as BoardView['providerLabels'] },
+      },
+    });
+    expect(reply.ok).toBe(true);
+    if (reply.ok) {
+      expect(reply.result.providerLabels).toEqual([{ key: 'claude:opus', label: 'opus · Claude Code' }, { key: 'pi', label: 'Pi' }]);
+      expect(reply.result.bot?.threadProviders).toEqual([{ key: 'claude:opus', label: 'opus · Claude Code' }]);
+    }
+    expect(JSON.stringify(reply)).not.toContain('secret-note');
+    expect(JSON.stringify(reply)).not.toContain('owner@example.com');
+    const missing = sanitizePhoneCallResult('board.view', {
+      ok: true,
+      result: { bots: [], roles: [], models: [], groups: [], needsYou: 0, topicNeedsYou: [], busy: false, deviceName: 'Mac',
+        bot: { botId: 'b1', groups: [] } } as unknown as BoardView,
+    });
+    expect(missing.ok && missing.result.providerLabels).toEqual([]);
+    expect(missing.ok && missing.result.bot?.threadProviders).toEqual([]);
+  });
+
   it('preserves shared acyclic ThreadSummary references across groups, bot.groups, and thread.thread on board.view', () => {
     const sharedThread: ThreadSummary = {
       id: 't-shared',
@@ -729,12 +761,14 @@ describe('outbound phone sanitizer', () => {
         bots: [],
         roles: [],
         models: [],
+        providerLabels: [],
         groups: [{ status: 'working', threads: [sharedThread], total: 1 }],
         needsYou: 0,
         topicNeedsYou: [],
         bot: {
           botId: 'b1',
           groups: [{ status: 'working', threads: [sharedThread], total: 1 }],
+          threadProviders: [],
         },
         thread: {
           botId: 'b1',
@@ -825,6 +859,7 @@ describe('outbound phone sanitizer', () => {
         bots: [],
         roles: [],
         models: [],
+        providerLabels: [],
         groups: [
           { status: 'needs_you', threads: [askingThread], total: 1 },
           { status: 'resolved', threads: [resolvedThread], total: 1 },
@@ -837,6 +872,7 @@ describe('outbound phone sanitizer', () => {
             { status: 'needs_you', threads: [askingThread], total: 1 },
             { status: 'resolved', threads: [resolvedThread], total: 1 },
           ],
+          threadProviders: [],
         },
         thread: {
           botId: 'b1',

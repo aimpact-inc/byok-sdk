@@ -73,7 +73,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@aimpact-inc/fin-ui-spec": "0.3.0",
-        "@aimpact-inc/gen-ui-host": "0.4.0",
+        "@aimpact-inc/gen-ui-host": "0.5.0",
         "@byok-sdk/bot-collaboration": "workspace:*",
         "@byok-sdk/client": "workspace:*",
         "@byok-sdk/core": "workspace:*",
@@ -209,7 +209,7 @@
     },
     "packages/bot-collaboration": {
       "name": "@byok-sdk/bot-collaboration",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "dependencies": {
         "@byok-sdk/client": "workspace:*",
         "@byok-sdk/core": "workspace:*",
@@ -233,7 +233,7 @@
     },
     "packages/client": {
       "name": "@byok-sdk/client",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "bin": {
         "byok-agent": "./dist/bin/byok-agent.js",
         "byok-agent-message-mcp": "./dist/bin/byok-agent-message-mcp.js",
@@ -274,7 +274,7 @@
     },
     "packages/cloud": {
       "name": "@byok-sdk/cloud",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "dependencies": {
         "@byok-sdk/core": "workspace:*",
         "@byok-sdk/protocol": "workspace:*",
@@ -284,7 +284,7 @@
     },
     "packages/cloud-dataplane": {
       "name": "@byok-sdk/cloud-dataplane",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "dependencies": {
         "@byok-sdk/cloud": "workspace:*",
         "@byok-sdk/core": "workspace:*",
@@ -314,7 +314,7 @@
     },
     "packages/core": {
       "name": "@byok-sdk/core",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "dependencies": {
         "zod": "^4.6.6",
       },
@@ -324,7 +324,7 @@
     },
     "packages/keys": {
       "name": "@byok-sdk/keys",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "bin": {
         "byok-pi-provider-launcher": "./dist/bin/pi-provider-launcher.js",
       },
@@ -338,7 +338,7 @@
     },
     "packages/market-data": {
       "name": "@byok-sdk/market-data",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "dependencies": {
         "@aimpact-inc/fin-ui-spec": "0.3.0",
         "stock-sdk": "2.5.0",
@@ -347,7 +347,7 @@
     },
     "packages/protocol": {
       "name": "@byok-sdk/protocol",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "dependencies": {
         "@cfworker/json-schema": "4.1.1",
         "zod": "^4.6.6",
@@ -358,7 +358,7 @@
     },
     "packages/server": {
       "name": "@byok-sdk/server",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "dependencies": {
         "@byok-sdk/cloud": "workspace:*",
         "@byok-sdk/core": "workspace:*",
@@ -381,7 +381,7 @@
     },
     "packages/watch-worker": {
       "name": "@byok-sdk/watch-worker",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "dependencies": {
         "@byok-sdk/core": "workspace:*",
         "@byok-sdk/protocol": "workspace:*",
@@ -417,7 +417,7 @@
 
     "@aimpact-inc/fin-ui-spec": ["@aimpact-inc/fin-ui-spec@0.3.0", "", {}, "sha512-WKsa4XXGqMu5zrGJiVjcg8TE4/Sr4XM0xn/y/PM5UiB8D5QwNnAJZTMV4c1vUV4a+KWpEsrYuC8Jk9reRbFGZQ=="],
 
-    "@aimpact-inc/gen-ui-host": ["@aimpact-inc/gen-ui-host@0.4.0", "", {}, "sha512-2aoQ/9t2GErEyQRdHAI7Z4b9e1IUGpU/DwqO6DUYkUnvxp+mZZakdFKzr1P3xldtpm2ZFEdEGPS6r5Mrke0XFA=="],
+    "@aimpact-inc/gen-ui-host": ["@aimpact-inc/gen-ui-host@0.5.0", "", {}, "sha512-QRu5mgYOudg+da/lcxT+6Cv3ZyoAf44GTA/yPrlSKGahg3M3wQ00ZYWPWxWGQs10HDIKgE+ugnCWhzuuRWeN5Q=="],
 
     "@anthropic-ai/sdk": ["@anthropic-ai/sdk@0.129.0", "", { "dependencies": { "json-schema-to-ts": "^3.1.1", "standardwebhooks": "^1.0.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw=="],
 

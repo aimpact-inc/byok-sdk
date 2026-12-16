@@ -13,7 +13,7 @@ appliesTo:
 > **来源与追踪**：[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)（Bot 线程重构方案 v2.1 R3，Owner 2026-12-07 决定）。
 > **承接与关联**：[ADR-046](./ADR-0046-bot-shape-agent-unit.md)（同一 Bot 的执行者线程可按线程选 runtime 与模型）、[ADR-057](./ADR-0057-bot-threads.md)（协调者 `main`、并行执行者线程、`open_thread`、`retarget_thread`、会话降级与不设账号级并发上限）。
 > **推进范围**：本 ADR 随 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) 的 P0 文档 PR（#2858）合入，在同一 train 的 P1 实现与发布，并同步更新 `docs/spec.md`。
-> **后续修订**：[ADR-066](./ADR-0066-multiple-accounts-per-runtime.md) 修订 D4（provider 可用性按账号池判定，Host 在池中按剩余额度选账号）与 D5（额度按账号读、按 `accountId` 精确耗尽，耗尽时自动换同 runtime 的另一个账号）。
+> **后续修订**：[ADR-066](./ADR-0066-multiple-accounts-per-runtime.md) 修订 D4（provider 可用性按账号池判定，Host 在池中按剩余额度选账号）与 D5（额度按账号读、按 `accountId` 精确耗尽，耗尽时自动换同 runtime 的另一个账号）。[#3270](https://github.com/aimpact-inc/byok-sdk/issues/3270) 补充 D4 的「owner 指定 provider 的只读枚举」一项（远程与手机客户端可读到 `open_thread` 此刻接受的 provider 与标签）。
 
 ## 1. 背景
 
@@ -107,6 +107,7 @@ appliesTo:
   - 系统提示给出按任务复杂度匹配 `fast`/`deep` 与能力标签的准则，并说明用户排序只是参考；`main` 结合任务需求、额度余量与当前在跑数自行平衡，不设账号级并发上限（[ADR-057](./ADR-0057-bot-threads.md) D3）。
   - 界面在线程卡上展示该线程选用的 `provider` 与 `reason`。
 - **Host 应用时复核**：`applyOutcome` 应用 `open_thread` 或 `retarget_thread` 时，Host 重新核查所选 `provider` 此刻是否仍满足全部可用条件；不符即以 `provider_unavailable` 拒绝该动作，记入被拒动作反馈给 `main`，**不静默替换成其他 provider**。
+- **owner 指定 provider 的只读枚举**（[#3270](https://github.com/aimpact-inc/byok-sdk/issues/3270)）：K8 以 `BotCollaboration.threadProviders(botId)` 公开 `open_thread` 复核所用的同一份列表（不截断到 `PROVIDER_ENUM_MAX`，按绑定顺序，首项即未指定时绑定的 provider）。桌面 Host 在 `board.view` 的 `bot` 段给出 `threadProviders: { key, label }[]`，并在顶层给出 `providerLabels: { key, label }[]` 覆盖 Host 模板表的全部键（Bot 选择器 runtime 与 `<runtime>:<逻辑 id>` 已分类 provider），供远程与手机客户端在 `thread.open` 中指定 provider，并为 `ThreadSummary.provider` 与 `provider_exhausted.provider` 显示标签。读取与复核之间额度、耗尽或登录状态变化时，复核仍以 `provider_unavailable` 拒绝，不静默替换。provider 设置的写入（`settings.setProviders`、`settings.clearProviderExhaustion`）及完整设置视图（`settings.providers`）仍只在桌面端。
 - **非 `open_thread` 创建的线程**：`owner` 线程允许 owner 在 `openThread` 中显式指定 `provider`；未指定时，以及 `routine`、`watch` 线程创建时，由 Host 按该 Bot 有效可用枚举的用户优先顺序选定首项（仍不写死任何 provider），后续可由 `main` 通过 `retarget_thread` 调整。
 
 **D5. 额度追踪：每小时读一次 `accountUsage`，遇额度失败立即标为 `exhausted`。**

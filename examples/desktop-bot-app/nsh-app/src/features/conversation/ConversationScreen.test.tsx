@@ -64,7 +64,7 @@ function snapshot(
     models: MODELS,
     groups: [],
     needsYou: 0,
-    topicNeedsYou: [],
+    topicNeedsYou: [], providerLabels: [],
     busy,
     deviceName: "Studio Mac",
     ...(conversation === undefined ? {} : mainThread(conversation.botId, conversation.items, conversation.cancellable)),

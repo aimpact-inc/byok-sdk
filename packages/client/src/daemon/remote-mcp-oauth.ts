@@ -1,4 +1,4 @@
-import type { McpRemoteClient, McpStdioServerConfig } from '../types.js';
+import type { McpHttpServerConfig, McpRemoteClient, McpStdioServerConfig } from '../types.js';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   OAuthError,
@@ -8,6 +8,7 @@ import {
   discoverOAuthProtectedResourceMetadata,
   exchangeAuthorization,
   extractWWWAuthenticateParams,
+  LATEST_PROTOCOL_VERSION,
   refreshAuthorization,
   registerClient,
   startAuthorization,
@@ -32,6 +33,8 @@ type Credential = z.infer<typeof credentialSchema>;
 type AccessToken = { value: string; expiresAt: number };
 
 export type McpRemoteConnectionState = 'none' | 'connected' | 'expired';
+/** `registration_required`: OAuth without dynamic client registration, which a public client cannot use. */
+export type McpRemoteAuthRequirement = 'none' | 'oauth' | 'registration_required' | 'token' | 'transport_unsupported';
 export type McpAuthorizationResult =
   | { readonly state: 'succeeded' }
   | { readonly state: 'failed'; readonly code: string; readonly message: string }
@@ -56,6 +59,13 @@ export interface McpRemoteOAuthOptions extends DeviceCredentialConfig {
 /** Open a Host-approved stdio server with only its explicit child environment. */
 export async function connectMcpStdio(config: McpStdioServerConfig, signal?: AbortSignal): Promise<McpRemoteClient> {
   const client = new McpStdioClient({ command: config.command, args: config.args, env: config.env }, { env: {} });
+  await client.connect(signal);
+  return client;
+}
+
+/** Open a Host-approved Streamable HTTP server. Headers go to its origin only: redirects stay same-origin. */
+export async function connectMcpHttp(config: McpHttpServerConfig, signal?: AbortSignal): Promise<McpRemoteClient> {
+  const client = new McpStdioClient({ url: endpoint(config.url).href, ...(config.headers ? { headers: config.headers } : {}) }, { env: {} });
   await client.connect(signal);
   return client;
 }
@@ -119,6 +129,35 @@ export class McpRemoteOAuth {
     const url = endpoint(serverUrl).href;
     const credential = await this.#read(url);
     return credential === undefined ? 'none' : credential.refreshToken === null ? 'expired' : 'connected';
+  }
+
+  /**
+   * What a Streamable HTTP server asks for, read from one `initialize` request and the server's own RFC 9728 metadata.
+   * With `headers`, a refusal means the server rejected that credential. Throws when the server cannot be reached.
+   */
+  async probe(serverUrl: string, options: { readonly headers?: Readonly<Record<string, string>>; readonly signal?: AbortSignal } = {}):
+    Promise<McpRemoteAuthRequirement> {
+    const url = endpoint(serverUrl);
+    const fetchFn = oauthFetch(options.signal);
+    const response = await fetchFn(url, {
+      method: 'POST',
+      headers: { ...options.headers, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {
+        protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: this.options.productId, version: '0' },
+      } }),
+    });
+    await response.body?.cancel();
+    if (response.ok) return 'none';
+    if (response.status === 404 || response.status === 405 || response.status === 406 || response.status === 415) return 'transport_unsupported';
+    if (response.status !== 401 && response.status !== 403) throw new Error(`MCP server answered HTTP ${response.status}`);
+    if (options.headers !== undefined) return 'token';
+    let registration: unknown;
+    try {
+      ({ metadata: { registration_endpoint: registration } } = await discover(url, fetchFn));
+    } catch {
+      return 'token';
+    }
+    return registration === undefined ? 'registration_required' : 'oauth';
   }
 
   async authorize(options: McpAuthorizeOptions): Promise<McpAuthorizationResult> {

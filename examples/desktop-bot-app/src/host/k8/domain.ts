@@ -220,7 +220,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   const reportExtensions = context.reportExtensions;
   const genui = genUiRuntimeOf(reportExtensions);
   const service = new ConversationService({
-    conversation, store, server: context.server, brand, models: () => catalog.choices, changed: context.changed,
+    conversation, store, server: context.server, brand, models: () => catalog.choices, providers: () => catalog.providers, changed: context.changed,
     onDraft: context.onDraft,
     defaultToolsets: toolsets.defaultToolsetIds,
     agentHomes: agentHomesDir(context), checkToolsets: (ids, revision) => toolsets.checkBotToolsets(ids, revision),

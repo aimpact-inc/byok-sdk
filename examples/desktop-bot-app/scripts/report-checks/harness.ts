@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Daemon, DaemonTaskMcpObservation, HostMcpToolRule, McpToolsetConfig } from '@byok-sdk/client';
 import type { RendererReadEnvelope } from '@aimpact-inc/gen-ui-host';
+import type { ComposedHost } from '../../src/host/compose.ts';
 import type { ComposedDomains } from '../../src/host/domains.ts';
 import type { HostStore } from '../../src/host/store/store.ts';
 import type { ConversationItem } from '../../src/host/conversation/view.ts';
@@ -145,9 +146,9 @@ export async function preflight(
 // Setup
 
 /** Saves the fixture toolset, admitted for Bots; answers the registry revision that a Bot selection names. */
-export async function attachFixtureToolset(handlers: Handlers): Promise<string> {
+export async function attachFixtureToolset(handlers: Handlers, toolsets: ComposedHost['toolsets']): Promise<string> {
   const { revision } = await handlers['settings.toolsets'](undefined);
-  const saved = await handlers['settings.saveToolset']({ id: FIXTURE_TOOLSET_ID, config: fixtureToolset(), expectedRevision: revision });
+  const saved = await toolsets.saveToolset({ id: FIXTURE_TOOLSET_ID, config: fixtureToolset(), expectedRevision: revision });
   if (!saved.ok) throw new Error(`The fixture toolset was refused: ${saved.code}`);
   return saved.registry.revision;
 }

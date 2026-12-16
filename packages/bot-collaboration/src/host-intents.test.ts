@@ -1095,8 +1095,15 @@ it('freezes at most sixteen classified and available providers in Bot order and 
   expect(instruction).not.toMatch(/private-account|Private Name|private-plan|private-window/);
   expect(JSON.stringify(bot.snapshot().providers)).not.toMatch(/private-account|Private Name|private-plan|private-window/);
   expect(read.mock.calls.filter(([, runtime]) => runtime === 'pi')).toHaveLength(1);
+  // #3270: the read lists every accepted key (no PROVIDER_ENUM_MAX cut) in binding order, and the excluded ones are absent.
+  const accepted = bot.threadProviders('main');
+  expect(accepted).toEqual(['model-19', 'model-18', ...Array.from({ length: 18 }, (_, index) => `model-${index}`)]);
+  for (const excluded of ['default', 'disabled', 'marked', 'unclassified', 'unqualified', 'no-login', 'durable']) expect(accepted).not.toContain(excluded);
+  expect(bot.threadProviders('no-such-bot')).toEqual([]);
   const chosen = await bot.openThread('main', { requestId: 'by-order', title: 'By order' });
-  expect(bot.snapshot().threads[chosen]?.provider).toBe('model-19');
+  expect(bot.snapshot().threads[chosen]?.provider).toBe(accepted[0]);
+  const pinned = await bot.openThread('main', { requestId: 'pinned', title: 'Pinned', provider: accepted.at(-1)! });
+  expect(bot.snapshot().threads[pinned]?.provider).toBe(accepted.at(-1));
   await expect(bot.openThread('main', { requestId: 'explicit', title: 'Explicit', provider: 'unqualified' })).rejects.toMatchObject({ code: 'provider_unavailable' });
 });
 

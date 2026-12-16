@@ -5,14 +5,14 @@
 import type { BridgeDomain } from '../domain.ts';
 import type {
   ClearProviderExhaustionParams, DeviceParams, DeviceView, DreamingSetting, HostSettings, ProvidersView,
-  RemoveSkillParams, RemoveToolsetParams, SaveToolsetParams, SetProvidersParams, SkillFolderParams,
+  RemoveSkillParams, RemoveToolsetParams, SetProvidersParams, SkillFolderParams,
   SkillsLibraryView, SkillsMutationResult, ToolsetMutationResult, ToolsetRegistryView,
 } from '../../host/settings/types.ts';
 
 export type {
   BotProviderSettings, ClearProviderExhaustionParams, DesktopMcpToolsetRefusalCode, DeviceParams, EffectiveModelProfile,
   ModelClassification, ModelProfileOverlay, ProviderConfiguration, ProviderExhaustionView, ProviderModelView,
-  ProviderQuotaSummary, ProviderSettings, ProvidersView, RemoveSkillParams, RemoveToolsetParams, SaveToolsetParams,
+  ProviderQuotaSummary, ProviderSettings, ProvidersView, RemoveSkillParams, RemoveToolsetParams,
   SetProvidersParams, SkillFolderParams, SkillsLibraryView, SkillsMutationResult,
   ThreadModelPick, ToolsetMutationRefusal, ToolsetMutationResult, ToolsetRegistryView, ToolsetView,
 } from '../../host/settings/types.ts';
@@ -35,7 +35,6 @@ export interface SettingsMethods {
    */
   'settings.exportDiagnostics': { params: undefined; result: { path: string; inReports: boolean } };
   'settings.toolsets': { params: undefined; result: ToolsetRegistryView };
-  'settings.saveToolset': { params: SaveToolsetParams; result: ToolsetMutationResult };
   'settings.removeToolset': { params: RemoveToolsetParams; result: ToolsetMutationResult };
   'settings.reloadToolsets': { params: undefined; result: ToolsetRegistryView };
   'settings.skills': { params: undefined; result: SkillsLibraryView };
@@ -62,7 +61,7 @@ export interface SettingsMethods {
 export const SETTINGS_DOMAIN = {
   renderer: [
     'settings.device', 'settings.get', 'settings.setDreaming', 'settings.exportDiagnostics',
-    'settings.toolsets', 'settings.saveToolset', 'settings.removeToolset', 'settings.reloadToolsets',
+    'settings.toolsets', 'settings.removeToolset', 'settings.reloadToolsets',
     'settings.skills', 'settings.addSkillFolder', 'settings.locateSkill', 'settings.removeSkill', 'settings.reloadSkills',
     'settings.providers', 'settings.setProviders', 'settings.clearProviderExhaustion',
   ],

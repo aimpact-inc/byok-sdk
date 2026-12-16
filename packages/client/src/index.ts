@@ -719,11 +719,13 @@ export {
   type SignInView,
 } from './accounts/account-sign-in.js';
 export {
+  connectMcpHttp,
   connectMcpStdio,
   McpRemoteOAuth,
   type McpAuthorizationEvent,
   type McpAuthorizationResult,
   type McpAuthorizeOptions,
+  type McpRemoteAuthRequirement,
   type McpRemoteConnectionState,
   type McpRemoteOAuthOptions,
 } from './daemon/remote-mcp-oauth.js';

@@ -20,9 +20,9 @@ export function mainThread(
   botId: string,
   items: readonly ConversationItem[] = [],
   cancellable: readonly string[] = [],
-): { bot: { botId: string; groups: [] }; thread: ThreadView } {
+): { bot: { botId: string; groups: []; threadProviders: [] }; thread: ThreadView } {
   return {
-    bot: { botId, groups: [] },
+    bot: { botId, groups: [], threadProviders: [] },
     thread: { botId, threadId: mainId(botId), thread: mainSummary(botId), items, artifacts: artifactsOf(items), cancellable, forwardTargets: [] },
   };
 }

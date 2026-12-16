@@ -33,7 +33,7 @@ import {
 } from './cards.ts';
 import { groupThreads, progressTurn, ThreadIndex, type ThreadApproval } from '../threads/project.ts';
 import type { TopicNeedsYou } from '../groups/budget.ts';
-import type { BoardView, BotMemory } from './types.ts';
+import type { BoardView, BotMemory, ProviderLabel } from './types.ts';
 import {
   botPreview, botViews, conversationItems, showsEnd, turnEnd, type ArtifactItem, type BotLibrary, type BotPreview, type ForwardTarget, type PromptItem,
   type DraftUpdate, type ReportPlacement, type ThreadView, type WorkingTask,
@@ -84,6 +84,7 @@ export class ConversationService {
   readonly #server: Pick<ByokServer, 'tasks'>;
   readonly #roles: readonly RolePreset[];
   readonly #models: () => readonly ModelChoice[];
+  readonly #providers: () => readonly ModelChoice[];
   readonly #drafts: DraftFollowers;
   /** The server's terminal of each ended Turn's task, by Turn id, read once: a terminal never changes. */
   readonly #terminals = new Map<string, { readonly reason?: string; readonly at: number }>();
@@ -110,6 +111,11 @@ export class ConversationService {
     conversation: Conversation; store: HostStore; server: Pick<ByokServer, 'tasks'>; brand: Pick<ConversationBrand, 'roles'>;
     /** The catalog's current choices: it changes when the keys profiles do. */
     models: () => readonly ModelChoice[]; changed: () => void;
+    /**
+     * The catalog's classified thread providers (`<runtime>:<logical id>`, ADR-064 D2). Not Bot choices: `board.view`
+     * labels them in `providerLabels` beside `models`. Defaults to none.
+     */
+    providers?: () => readonly ModelChoice[];
     onDraft?: (draft: DraftUpdate) => void;
     /** The directory of the Agent homes, one per Bot id. */
     agentHomes: string;
@@ -168,6 +174,7 @@ export class ConversationService {
     this.#checkToolsets = options.checkToolsets;
     this.#defaultToolsets = options.defaultToolsets ?? [];
     this.#models = options.models;
+    this.#providers = options.providers ?? (() => []);
     this.#drafts = new DraftFollowers(options.server, () => this.changed(), options.onDraft);
   }
 
@@ -330,13 +337,19 @@ export class ConversationService {
       });
     }
     const topicNeedsYou = this.#topicNeedsYou?.() ?? [];
+    // ADR-064 D4 (#3270): every model key this Host lists, labelled, so a remote client labels `provider` keys; and for
+    // the selected Bot, the keys `open_thread` accepts now, read from the same list K8 checks a pin against.
+    const providerLabels: ProviderLabel[] = [...this.#models(), ...this.#providers()].map(choice => ({ key: choice.id, label: choice.label }));
+    const labelOf = new Map(providerLabels.map(entry => [entry.key, entry.label]));
+    const threadProviders = (id: string): ProviderLabel[] =>
+      this.#conversation.bot.threadProviders(id).map(key => ({ key, label: labelOf.get(key) ?? key }));
     return {
-      bots, roles: this.#roles, models: this.#models(), groups,
+      bots, roles: this.#roles, models: this.#models(), providerLabels, groups,
       ...(reviews.length ? { reviews } : {}),
       ...(nextReviewAt === undefined ? {} : { nextReviewAt }),
       needsYou: (groups.find(group => group.status === 'needs_you')?.total ?? 0) + topicNeedsYou.length,
       topicNeedsYou,
-      ...(selected ? { bot: { botId: selected.id, groups: groupThreads(index.threads(selected.id)) } } : {}),
+      ...(selected ? { bot: { botId: selected.id, groups: groupThreads(index.threads(selected.id)), threadProviders: threadProviders(selected.id) } } : {}),
       ...(view ? { thread: view } : {}),
       busy: bots.some(bot => bot.state === 'working' || bot.state === 'profile_updating' || bot.state === 'runtime_unavailable'),
       deviceName: this.#deviceName,

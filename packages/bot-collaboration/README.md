@@ -252,6 +252,11 @@ await bot.closeThread(trip);
 - `openThread` creates the thread only and returns its id; the same
   `requestId` returns the same thread. The first message is an ordinary
   `input`.
+- `threadProviders(botId)` lists the provider keys `openThread(botId, { provider })`
+  accepts now, in binding order: an unpinned thread takes the first. It reads
+  the same list `open_thread` checks a pin against, so a key from it is refused
+  (`provider_unavailable`) only if quota, exhaustion or sign-in changed between
+  the read and the call. An unknown Bot has none.
 - Each thread is a mailbox. Inputs coalesce per thread. A Turn's ContextPack,
   refused actions, questions and cards come from its own thread. An `answer`
   stays in its question's thread.

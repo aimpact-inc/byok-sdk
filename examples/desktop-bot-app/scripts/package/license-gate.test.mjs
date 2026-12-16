@@ -279,6 +279,11 @@ describe('license gate', () => {
     const sources = {
       cfg_aliases: ['NOTICES.md'],
       'nsh-base': ['fonts/katex.LICENSE.txt'],
+      'nsh-design': [
+        'src/generated/LICENSE-Lucide.txt',
+        'src/generated/LICENSE-Inter.txt',
+        'src/generated/LICENSE-JetBrainsMono.txt',
+      ],
       onig_sys: ['oniguruma/COPYING'],
       'quickjs-jit-sys': ['quickjs/LICENSE'],
       'regex-syntax': ['src/unicode_tables/LICENSE-UNICODE'],
@@ -376,65 +381,77 @@ describe('license gate', () => {
     }), /no source license text for NSH package nsh-gen-ui@0\.2\.0/);
   });
 
-  it('routes hybrid Rust nsh-gen-ui and crates.io fin-ui through rustLicenseInventory and excludes them from nshTsxPackageInventory', () => {
+  it('routes hybrid Rust nsh-design, nsh-gen-ui and crates.io fin-ui through rustLicenseInventory and excludes them from nshTsxPackageInventory', () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-hybrid-genui-license-')));
     roots.push(root);
     const nshmsRoot = path.join(root, 'nshms');
     const runnerManifest = write(root, 'rust/macos-app/Cargo.toml', '');
-    const designDir = path.join(nshmsRoot, 'github.com/aimpact-inc/nsh-design/0.3.2');
+    const designDir = path.join(nshmsRoot, 'nsh-design/0.4.0');
+    const designManifest = write(designDir, 'Cargo.toml', '[package]\nname = "nsh-design"\nversion = "0.4.0"\n');
     write(designDir, 'LICENSE', 'NSH Design Apache text');
+    write(designDir, 'LICENSE-MIT-repo-harness', 'MIT repo-harness license text');
+    write(designDir, 'NOTICE', 'NSH Design notice text');
+    write(designDir, 'src/generated/LICENSE-Lucide.txt', 'ISC Lucide icon license text');
+    write(designDir, 'src/generated/LICENSE-Inter.txt', 'OFL Inter font license text');
+    write(designDir, 'src/generated/LICENSE-JetBrainsMono.txt', 'OFL JetBrains Mono license text');
     const finUiDir = path.join(nshmsRoot, 'fin-ui/0.5.0');
     const finUiManifest = write(finUiDir, 'Cargo.toml', '[package]\nname = "fin-ui"\nversion = "0.5.0"\n');
     write(finUiDir, 'LICENSE', 'Fin UI Apache 2.0 text');
     write(finUiDir, 'NOTICE', 'Fin UI notice text');
-    const genUiRoot = path.join(nshmsRoot, 'github.com/aimpact-inc/gen-ui/0.4.0');
-    const nshGenUiManifest = write(genUiRoot, 'Cargo.toml', '[package]\nname = "nsh-gen-ui"\nversion = "0.4.0"\n');
+    const genUiRoot = path.join(nshmsRoot, 'nsh-gen-ui/0.5.1');
+    const nshGenUiManifest = write(genUiRoot, 'Cargo.toml', '[package]\nname = "nsh-gen-ui"\nversion = "0.5.1"\n');
     write(genUiRoot, 'LICENSE', 'Gen UI root Apache 2.0 text');
     write(genUiRoot, 'NOTICE', 'Gen UI root notice text');
-    const genUiNshManifest = write(genUiRoot, 'crates/gen-ui-nsh/Cargo.toml', '[package]\nname = "gen-ui-nsh"\nversion = "0.4.0"\n');
-    write(genUiRoot, 'crates/gen-ui-nsh/LICENSE', 'Gen UI NSH Apache 2.0 text');
-    write(genUiRoot, 'crates/gen-ui-nsh/NOTICE', 'Gen UI NSH notice text');
-    const genUiCoreManifest = write(genUiRoot, 'crates/gen-ui-core/Cargo.toml', '[package]\nname = "gen-ui-core"\nversion = "0.4.0"\n');
-    write(genUiRoot, 'crates/gen-ui-core/LICENSE', 'Gen UI Core Apache 2.0 text');
-    write(genUiRoot, 'crates/gen-ui-core/NOTICE', 'Gen UI Core notice text');
+    const genUiNshManifest = write(root, 'cargo/gen-ui-nsh-0.5.1/Cargo.toml', '[package]\nname = "gen-ui-nsh"\nversion = "0.5.1"\n');
+    write(root, 'cargo/gen-ui-nsh-0.5.1/LICENSE', 'Gen UI NSH Apache 2.0 text');
+    write(root, 'cargo/gen-ui-nsh-0.5.1/NOTICE', 'Gen UI NSH notice text');
+    const genUiCoreManifest = write(root, 'cargo/gen-ui-core-0.5.1/Cargo.toml', '[package]\nname = "gen-ui-core"\nversion = "0.5.1"\n');
+    write(root, 'cargo/gen-ui-core-0.5.1/LICENSE', 'Gen UI Core Apache 2.0 text');
+    write(root, 'cargo/gen-ui-core-0.5.1/NOTICE', 'Gen UI Core notice text');
 
     const lockPath = write(root, 'nsh.lock', {
       version: 2,
       packages: [
         { name: 'byok-nsh-adapter', version: '0.1.0', path: 'ext/byok-nsh-adapter', module: 'byok-nsh-adapter' },
         { name: 'fin-ui', version: '0.5.0', source: 'crates.io', dir: 'fin-ui/0.5.0', module: 'fin-ui' },
-        { name: 'nsh-design', version: '0.3.2', source: 'git+https://github.com/aimpact-inc/nsh-design?tag=v0.3.2', commit: 'def', dir: 'github.com/aimpact-inc/nsh-design/0.3.2' },
-        { name: 'nsh-gen-ui', version: '0.4.0', source: 'git+https://github.com/aimpact-inc/gen-ui?tag=v0.4.0', commit: 'abc', dir: 'github.com/aimpact-inc/gen-ui/0.4.0', module: 'nsh-gen-ui/native' },
+        { name: 'nsh-design', version: '0.4.0', source: 'crates.io', dir: 'nsh-design/0.4.0', module: 'nsh-design/native' },
+        { name: 'nsh-gen-ui', version: '0.5.1', source: 'crates.io', dir: 'nsh-gen-ui/0.5.1', module: 'nsh-gen-ui/native' },
       ],
     });
     const tsxPackages = nshTsxPackageInventory({ lockPath, nshmsRoot });
-    assert.deepEqual(tsxPackages.map(pkg => `${pkg.name}@${pkg.version}`), ['nsh-design@0.3.2']);
+    assert.deepEqual(tsxPackages, []);
 
     const metadata = {
       packages: [
         { id: 'runner', name: 'runner', version: '0.0.0', source: null, manifest_path: runnerManifest, authors: [] },
         { id: 'fin-ui', name: 'fin-ui', version: '0.5.0', source: null, license: 'Apache-2.0', manifest_path: finUiManifest, authors: [] },
-        { id: 'nsh-gen-ui', name: 'nsh-gen-ui', version: '0.4.0', source: null, license: 'Apache-2.0', manifest_path: nshGenUiManifest, authors: [] },
-        { id: 'gen-ui-nsh', name: 'gen-ui-nsh', version: '0.4.0', source: null, license: 'Apache-2.0', manifest_path: genUiNshManifest, authors: [] },
-        { id: 'gen-ui-core', name: 'gen-ui-core', version: '0.4.0', source: null, license: 'Apache-2.0', manifest_path: genUiCoreManifest, authors: [] },
+        { id: 'nsh-design', name: 'nsh-design', version: '0.4.0', source: null, license: 'Apache-2.0', manifest_path: designManifest, authors: [] },
+        { id: 'nsh-gen-ui', name: 'nsh-gen-ui', version: '0.5.1', source: null, license: 'Apache-2.0', manifest_path: nshGenUiManifest, authors: [] },
+        { id: 'gen-ui-nsh', name: 'gen-ui-nsh', version: '0.5.1', source: null, license: 'Apache-2.0', manifest_path: genUiNshManifest, authors: [] },
+        { id: 'gen-ui-core', name: 'gen-ui-core', version: '0.5.1', source: null, license: 'Apache-2.0', manifest_path: genUiCoreManifest, authors: [] },
       ],
     };
     const crates = rustLicenseInventory({
       metadata,
-      artifactIds: ['runner', 'fin-ui', 'nsh-gen-ui', 'gen-ui-nsh', 'gen-ui-core'],
+      artifactIds: ['runner', 'fin-ui', 'nsh-design', 'nsh-gen-ui', 'gen-ui-nsh', 'gen-ui-core'],
       runnerManifest,
     });
     checkRustLicenses(crates);
+    const embedded = embeddedRustNotices(crates);
     const text = noticesText({
       root,
       packages: [],
       node: { version: 'v24.22.3', licenseFile: write(root, 'NODE', 'Node license') },
       firstParty: [],
-      nsh: { crates, packages: tsxPackages, systemLibraries: [], embedded: [] },
+      nsh: { crates, packages: tsxPackages, systemLibraries: [], embedded },
     });
     assert.match(text, /Rust crate fin-ui@0\.5\.0\nLicense: Apache-2\.0[\s\S]*Fin UI Apache 2\.0 text[\s\S]*Fin UI notice text/);
-    assert.match(text, /Rust crate gen-ui-core@0\.4\.0\nLicense: Apache-2\.0[\s\S]*Gen UI Core Apache 2\.0 text[\s\S]*Gen UI Core notice text/);
-    assert.match(text, /Rust crate gen-ui-nsh@0\.4\.0\nLicense: Apache-2\.0[\s\S]*Gen UI NSH Apache 2\.0 text[\s\S]*Gen UI NSH notice text/);
-    assert.match(text, /Rust crate nsh-gen-ui@0\.4\.0\nLicense: Apache-2\.0[\s\S]*Gen UI root Apache 2\.0 text[\s\S]*Gen UI root notice text/);
+    assert.match(text, /Rust crate nsh-design@0\.4\.0\nLicense: Apache-2\.0[\s\S]*NSH Design Apache text[\s\S]*--- LICENSE-MIT-repo-harness ---\nMIT repo-harness license text[\s\S]*NSH Design notice text/);
+    assert.match(text, /Embedded Lucide icons \(nsh-design@0\.4\.0\)[\s\S]*--- src\/generated\/LICENSE-Lucide\.txt ---\nISC Lucide icon license text/);
+    assert.match(text, /Embedded Inter font \(nsh-design@0\.4\.0\)[\s\S]*--- src\/generated\/LICENSE-Inter\.txt ---\nOFL Inter font license text/);
+    assert.match(text, /Embedded JetBrains Mono font \(nsh-design@0\.4\.0\)[\s\S]*--- src\/generated\/LICENSE-JetBrainsMono\.txt ---\nOFL JetBrains Mono license text/);
+    assert.match(text, /Rust crate gen-ui-core@0\.5\.1\nLicense: Apache-2\.0[\s\S]*Gen UI Core Apache 2\.0 text[\s\S]*Gen UI Core notice text/);
+    assert.match(text, /Rust crate gen-ui-nsh@0\.5\.1\nLicense: Apache-2\.0[\s\S]*Gen UI NSH Apache 2\.0 text[\s\S]*Gen UI NSH notice text/);
+    assert.match(text, /Rust crate nsh-gen-ui@0\.5\.1\nLicense: Apache-2\.0[\s\S]*Gen UI root Apache 2\.0 text[\s\S]*Gen UI root notice text/);
   });
 });

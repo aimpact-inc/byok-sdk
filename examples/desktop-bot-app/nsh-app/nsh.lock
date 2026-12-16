@@ -17,10 +17,11 @@
     },
     {
       "name": "nsh-design",
-      "version": "0.3.2",
-      "source": "git+https://github.com/aimpact-inc/nsh-design?tag=v0.3.2",
-      "commit": "d764f8d2da8cbe19d0d55c240b17502075b8c0c2",
-      "dir": "github.com/aimpact-inc/nsh-design/0.3.2",
+      "version": "0.4.1",
+      "source": "crates.io",
+      "checksum": "sha256-f48e8f32400516e992ab8e972ed97cec0e3cc335774ea62db275cf3757910400",
+      "dir": "nsh-design/0.4.1",
+      "module": "nsh-design/native",
       "exports": {
         "nsh-design": "./src/index.ts",
         "nsh-design/icons": "./src/icon.tsx",
@@ -40,10 +41,10 @@
     },
     {
       "name": "nsh-gen-ui",
-      "version": "0.4.0",
-      "source": "git+https://github.com/aimpact-inc/gen-ui?tag=v0.4.0",
-      "commit": "518db4f7dcf78338f1737adac879738d0c854862578381bc8f9387ecae49258a",
-      "dir": "github.com/aimpact-inc/gen-ui/0.4.0",
+      "version": "0.5.1",
+      "source": "crates.io",
+      "checksum": "sha256-0ee7bf731d3ace1d0735c2d81e5b0c33d9f8b403f39963cc7c00c248a3db4d92",
+      "dir": "nsh-gen-ui/0.5.1",
       "module": "nsh-gen-ui/native",
       "exports": {
         "nsh-gen-ui": "./packages/nsh/src/index.ts",

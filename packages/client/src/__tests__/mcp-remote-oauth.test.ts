@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OsCredentialEntry } from '../daemon/device-credential-store.js';
 import { MCP_MAX_FRAME_BYTES } from '../mcp/frame-limit.js';
-import { McpRemoteOAuth, type McpAuthorizationEvent } from '../daemon/remote-mcp-oauth.js';
+import { connectMcpHttp, McpRemoteOAuth, type McpAuthorizationEvent } from '../daemon/remote-mcp-oauth.js';
 import { McpStdioClient } from '../mcp/client.js';
 import { startMcpLoopbackGateway } from '../mcp/loopback-gateway.js';
 import { startFakeRemoteMcp } from './fixtures/fake-remote-mcp.js';
@@ -51,6 +51,27 @@ describe('remote MCP OAuth', () => {
       expect(await client.callTool('echo', { value: 'Hello' }, { toolDefinition: echo! })).toMatchObject({
         content: [{ type: 'text', text: '{"value":"Hello"}' }],
       });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('probes what a server asks for and connects with a static bearer token', async () => {
+    const oauth = remote();
+    expect(await oauth.probe(server.url)).toBe('oauth');
+    expect(await oauth.probe(`${new URL(server.url).origin}/missing`)).toBe('transport_unsupported');
+    server.close();
+    server = await startFakeRemoteMcp({ registration: false });
+    expect(await oauth.probe(server.url)).toBe('registration_required');
+    server.close();
+    server = await startFakeRemoteMcp({ bearer: 'static-token' });
+    expect(await oauth.probe(server.url)).toBe('token');
+    expect(await oauth.probe(server.url, { headers: { authorization: 'Bearer wrong' } })).toBe('token');
+    const headers = { authorization: 'Bearer static-token' };
+    expect(await oauth.probe(server.url, { headers })).toBe('none');
+    const client = await connectMcpHttp({ url: server.url, headers });
+    try {
+      expect((await client.listTools()).map(tool => tool.name)).toEqual(['echo']);
     } finally {
       await client.close();
     }

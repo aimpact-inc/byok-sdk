@@ -1076,6 +1076,7 @@ export declare class BotCollaboration {
     }, ...by: PrincipalArg): Promise<string>;
     mainThreadId(botId?: string): string;
     threads(botId?: string): Thread[];
+    threadProviders(botId: string): string[];
     openThread(botId: string, input: {
         requestId: string;
         title: string;

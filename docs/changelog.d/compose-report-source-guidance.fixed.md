@@ -1,1 +1,0 @@
-- Clarified `compose_report` and `patch_report` `sources[]` authoring guidance (exact Host-bound component `kind` names derived from active assemblies, `{ widgetId: "w<n>" }` binding shape, and `table` vs `data_block` mount rules) and surfaced active valid kinds in `source_ref_unknown_kind` validation errors.

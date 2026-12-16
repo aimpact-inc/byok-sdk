@@ -440,8 +440,8 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.54.0`, published on 2026-12-14. All ten public
-packages continue from 0.53.0. The packed
+The current aligned release is `0.55.0`, in preparation. All ten public
+packages continue from 0.54.0. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
 
 The owner's 2026-10-22 decision puts keys on the release train version from
@@ -451,6 +451,26 @@ version alignment, not a breaking change. The keys changes in this train are
 in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
+
+0.55.0 is the candidate MINOR after 0.54.0. All ten public packages move
+together and keep wire v9, core SDK store formats (K8 ledger format 11, hosted
+collaboration store version 10, switch export version 6, server SQLite, daemon
+journal, keys profile store), and desktop `HostStore` Schema 19 unchanged from
+0.54.0. `@byok-sdk/client` adds `McpRemoteOAuth.probe` and `connectMcpHttp`
+(`#3265`) and vendors OAR `0.154.0` (runtime minimums unchanged),
+`@byok-sdk/bot-collaboration` adds `BotCollaboration.threadProviders(botId)`
+(`#3270`), whole-turn dream packing (`DreamRecord.deferredTurns`,
+`OpenDream.deferredTurns`), and optional `ContextTurn.endedAt` (`#3261`), and
+`@byok-sdk/cloud/experimental/saas-host` aligns admission and adds optional
+`SaasHostStore.releaseTaskOwnership` (`#3242`). The desktop reference Host and
+Rust shell move together to Bridge 33 (Stage A Feishu/DingTalk enterprise robot
+Owner push routing, address-based custom MCP tool setup, and read-only remote
+thread provider discovery), remove the one-shot `permissions.json` v2 reader
+(`#3135`), add `BYOK_PROFILE` local profiles (`#3262`), and upgrade the Rust UI
+stack (`nsh-design` `0.4.1`, `fin-ui` `0.6.0`, `nsh-gen-ui` `0.5.1`,
+`@aimpact-inc/gen-ui-host` `0.5.0`).
+[0.55.0 release notes](releases/v0.55.0.md) ·
+[Host upgrade checklist](releases/host-upgrade-0.55.0.md)
 
 0.54.0 is the published MINOR after 0.53.0 (Dual-Host + Extension SDK
 Developer Preview). All ten public packages move together and keep wire v9
@@ -726,9 +746,9 @@ included additive public APIs and new public behavior. See the
 its additive APIs and persistence changes. See the
 [0.28.1 release notes](releases/v0.28.1.md).
 
-The registry read of 2026-12-14 (UTC) reports `latest` 0.53.0 for all ten
-packages in the 0.53.0 release, and cloud-do remains archived at 0.42.0. The
-earlier published versions include 0.52.0, 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
+The registry read of 2026-12-14 (UTC) reports `latest` 0.54.0 for all ten
+packages in the 0.54.0 release, and cloud-do remains archived at 0.42.0. The
+earlier published versions include 0.53.0, 0.52.0, 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
 0.30.0, 0.29.0, 0.28.3, 0.28.2, 0.28.1 / keys 0.13.1 and 0.28.0 / keys 0.13.0. The registry publication times are 2026-10-20 (UTC) for
 0.28.0 / keys 0.13.0, 2026-10-21 (UTC) for 0.28.1 / keys 0.13.1, 2026-10-22
 (UTC) for 0.28.2 and 0.28.3, 2026-10-23 (UTC) for 0.29.0, 2026-10-24 (UTC)
@@ -6418,6 +6438,13 @@ provider selection without hardcoding any provider in the SDK or Host.
   (`routine`, `watch`, and `owner` when `provider` is omitted)
   select the first entry of the Bot's effective available enum by user priority
   order and can be changed later with `retarget_thread`.
+  `BotCollaboration.threadProviders(botId)` reads, without the 16-entry cut,
+  the same list `open_thread` checks an owner's pin against, in binding order.
+  The desktop Host's `board.view` carries it for the selected Bot as
+  `bot.threadProviders: { key, label }[]`, plus `providerLabels` for every
+  model key it lists. Remote and phone clients pin from it through
+  `thread.open` and label `ThreadSummary.provider` and
+  `provider_exhausted.provider` without raw keys (#3270).
 - **Native CLI defaults.** For a confirmed non-subscription default sign-in,
   the desktop Host offers the runtime-named `device-default` template it uses
   for main. It carries no built-in model classification or subscription quota

@@ -39,10 +39,18 @@ for (const pkg of nshLock.packages.filter(entry => !entry.module)) {
   assert.ok(packagedNotices.includes(`NSH package ${pkg.name}@${pkg.version}\n`),
     `Expected ${NOTICES_FILE} to include locked NSH TSX package ${pkg.name}@${pkg.version}`);
 }
+for (const pkg of nshLock.packages.filter(entry => entry.module && !entry.path)) {
+  assert.ok(packagedNotices.includes(`Rust crate ${pkg.name}@${pkg.version}\n`),
+    `Expected ${NOTICES_FILE} to include locked NSH Rust crate ${pkg.name}@${pkg.version}`);
+}
 assert.ok(packagedNotices.includes('--- LICENSE-MIT-repo-harness ---'),
   `Expected ${NOTICES_FILE} to include nsh-design MIT attribution`);
 assert.ok(packagedNotices.includes('--- src/generated/LICENSE-Lucide.txt ---'),
   `Expected ${NOTICES_FILE} to include nsh-design Lucide icon license`);
+assert.ok(packagedNotices.includes('--- src/generated/LICENSE-Inter.txt ---'),
+  `Expected ${NOTICES_FILE} to include nsh-design Inter font license`);
+assert.ok(packagedNotices.includes('--- src/generated/LICENSE-JetBrainsMono.txt ---'),
+  `Expected ${NOTICES_FILE} to include nsh-design JetBrains Mono font license`);
 
 function attachedDmgEntities() {
   const plist = run('hdiutil', ['info', '-plist'], { stdio: ['ignore', 'pipe', 'inherit'] });

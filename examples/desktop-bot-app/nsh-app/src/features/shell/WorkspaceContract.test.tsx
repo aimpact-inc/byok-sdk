@@ -99,7 +99,7 @@ function boardView(params: { botId: string | null; threadId: string | null }): B
     models: [{ id: "zai-chat", label: "ZAI Chat", runtime: "pi", mcpToolsets: true, skills: true, keyProfile: false, resources: true }],
     groups: [],
     needsYou: 0,
-    topicNeedsYou: [],
+    topicNeedsYou: [], providerLabels: [],
     busy: false,
     deviceName: "Studio Mac",
   };
@@ -108,7 +108,7 @@ function boardView(params: { botId: string | null; threadId: string | null }): B
   const current = threads.find((t) => t.id === (params.threadId ?? MAIN_THREAD.id)) ?? MAIN_THREAD;
   return {
     ...base,
-    bot: { botId: params.botId, groups: params.botId === "bot-a" ? GROUPS : [] },
+    bot: { botId: params.botId, groups: params.botId === "bot-a" ? GROUPS : [], threadProviders: [] },
     thread: {
       botId: params.botId,
       threadId: current.id,

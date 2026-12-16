@@ -340,7 +340,7 @@ describe('Mobile remote listener & Host integration (#3091)', () => {
           configuration: { coordinator: 'pi', overlays: { pi: { classification: { tier: 'fast', capabilities: ['coding'] } } } },
         });
         const tsBefore = await handlers['settings.toolsets'](undefined);
-        const tsSaved = await handlers['settings.saveToolset']({
+        const tsSaved = await host.toolsets.saveToolset({
           id: 'docs',
           config: { mcpServers: { docs: { command: process.execPath, args: ['-e', '0'] } } },
           expectedRevision: tsBefore.revision,
