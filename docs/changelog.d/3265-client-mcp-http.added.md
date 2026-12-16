@@ -1,1 +1,0 @@
-- **Added (client, #3265).** `McpRemoteOAuth.probe(url, { headers? })` tells what a Streamable HTTP MCP server asks for (`none`, `oauth`, `registration_required`, `token` or `transport_unsupported`), and `connectMcpHttp(config)` opens one with Host-supplied headers. Both keep `McpRemoteOAuth`'s address rules: https, or http on loopback.
