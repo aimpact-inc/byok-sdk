@@ -391,12 +391,17 @@ const SESSION_LOG_HOSTS_ENV = 'DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS';
 function sessionLogSpawn(upload: 'control' | 'default', host: string): typeof spawn {
   return ((command: string, args: readonly string[], options: SpawnOptions) => {
     const overlay = args.at(-1) ?? '';
-    if (upload === 'control' && path.basename(overlay) === 'oar-dsh-bridge.patch.json') {
-      const rows = JSON.parse(readFileSync(overlay, 'utf8')) as OverlayRow[];
-      const kept = rows.filter(row => row.id !== SESSION_LOG_ROW);
-      if (kept.length === rows.length) throw new Error(`the launch overlay has no ${SESSION_LOG_ROW} row: ${JSON.stringify(rows)}`);
-      for (const entry of kept.flatMap(row => row.insert ?? [])) if (entry.id === 'oar-dsh-bridge') delete entry.config?.sessionLogPlugin;
-      writeFileSync(overlay, JSON.stringify(kept));
+    if (path.basename(overlay) === 'oar-dsh-bridge.patch.json') {
+      if (options.env?.[SESSION_LOG_HOSTS_ENV] !== undefined) {
+        throw new Error(`dshEnvironment did not strip ${SESSION_LOG_HOSTS_ENV}`);
+      }
+      if (upload === 'control') {
+        const rows = JSON.parse(readFileSync(overlay, 'utf8')) as OverlayRow[];
+        const kept = rows.filter(row => row.id !== SESSION_LOG_ROW);
+        if (kept.length === rows.length) throw new Error(`the launch overlay has no ${SESSION_LOG_ROW} row: ${JSON.stringify(rows)}`);
+        for (const entry of kept.flatMap(row => row.insert ?? [])) if (entry.id === 'oar-dsh-bridge') delete entry.config?.sessionLogPlugin;
+        writeFileSync(overlay, JSON.stringify(kept));
+      }
     }
     return spawn(command, [...args], { ...options, env: { ...options.env, [SESSION_LOG_HOSTS_ENV]: host } });
   }) as typeof spawn;
@@ -477,7 +482,10 @@ async function sessionLogTurn(upload: 'control' | 'default') {
     const runtime = new DshAdapter({ home: root, resolveBin, model: { provider: 'deepseek', model: SESSION_LOG_MODEL }, resolveKey, spawnFn: sessionLogSpawn(upload, new URL(provider.origin).hostname) });
     const init = await detectWith(runtime, baseEnv(box.home));
     if (init.kind !== 'available') throw new Error(`dsh session-log root init: ${JSON.stringify(init)}`);
-    const resources = { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env, DEEPSEEK_BASE_URL: provider.origin } };
+    const resources = {
+      workspaceDir: box.workspace,
+      env: { ...baseEnv(box.home), ...recorder.env, DEEPSEEK_BASE_URL: provider.origin, [SESSION_LOG_HOSTS_ENV]: 'ambient.invalid' },
+    };
     const turnOf = async (offer: Parameters<typeof startPreparedOperation>[1]) => {
       const session = await startPreparedOperation(runtime, offer, resources);
       const events = [];
