@@ -1,3 +1,4 @@
+import { spawn as nodeSpawn, type SpawnOptions } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { AgentEvent } from '@byok-sdk/protocol';
@@ -9,6 +10,7 @@ import { MINIMUM_AGY_VERSION } from '../../adapters/antigravity/agy-version';
 import { agyEnvironment } from '../../adapters/antigravity/agy-profile';
 import { AGY_ABSENT_ISOLATION_SOURCES } from '../../adapters/antigravity/agy-capabilities';
 import type { Session } from '../../types';
+import { RuntimeExecutionFailure } from '../../runtime-failure';
 import { testExecutionScratch } from '../fixtures/execution-scratch';
 import { startPreparedOperation } from '../fixtures/prepared-operation';
 import {
@@ -338,4 +340,109 @@ defineRuntimeCases(`agy runtime contract: agy cases (${target.mode} ${target.exp
     expect(resumedRef).toBe(sessionRef);
     expect(events.at(-1)?.type).toBe('turn_end');
   })],
+  // #3252: OAR 0.154.0 types agy's own "worker exited" words (agy 1.5.29+) on session/new; the minimum predates them.
+  'agy.workerExitStart': ['a session worker that exits while the session opens fails start as a retryable runtime_exited, in agy\'s own words',
+    target.mode !== 'latest' ? skip(`agy ${MINIMUM_AGY_VERSION} predates the 1.5.29 worker-exit words OAR 0.154.0 types; the latest leg checks this`)
+      : process.platform !== 'linux' ? skip('the case finds the session worker through /proc')
+        : check(async () => {
+          const { error, killed, tree } = await workerExitStart();
+          console.log(`agy.workerExitStart evidence: ${JSON.stringify({ killed, tree, error: describeStartError(error) })}`);
+          expect(killed.length, `no worker appeared under agy acp: ${JSON.stringify(tree)}`).toBeGreaterThan(0);
+          expect(error).toBeInstanceOf(RuntimeExecutionFailure);
+          const failure = error as RuntimeExecutionFailure;
+          expect({ phase: failure.phase, retry: failure.retry, failure: failure.failure })
+            .toEqual({ phase: 'start', retry: 'retryable', failure: { class: 'runtime_exited' } });
+          // agy's own words prove the typed OAR path (antigravityOpenFailure), not the untyped owned-process exit.
+          expect(failure.message).toMatch(/^(?:Failed to start a Antigravity process(?: for the session)?: initialize: worker exited \(code -32603\)|The Antigravity process serving this session exited unexpectedly)/u);
+        })],
 });
+
+interface ProcRow { readonly pid: number; readonly ppid: number; readonly argv: readonly string[] }
+
+/** Every live process with its parent and argv, read from /proc (Linux). */
+async function procTable(): Promise<ProcRow[]> {
+  const rows: ProcRow[] = [];
+  for (const name of await fs.readdir('/proc')) {
+    if (!/^\d+$/u.test(name)) continue;
+    try {
+      const stat = await fs.readFile(`/proc/${name}/stat`, 'utf8');
+      // `comm` sits in parentheses and may hold spaces; the parent pid is the second field after it.
+      const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+      const argv = (await fs.readFile(`/proc/${name}/cmdline`, 'utf8')).split('\0').filter(part => part !== '');
+      rows.push({ pid: Number(name), ppid, argv });
+    } catch {
+      // The process ended between readdir and read.
+    }
+  }
+  return rows;
+}
+
+function descendants(rows: readonly ProcRow[], root: number): ProcRow[] {
+  const found: ProcRow[] = [];
+  const parents = new Set([root]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const row of rows) {
+      if (parents.has(row.ppid) && !parents.has(row.pid)) { parents.add(row.pid); found.push(row); grew = true; }
+    }
+  }
+  return found;
+}
+
+/**
+ * The `agy acp` process the adapter launched. agy 1.5.32 runs as `antigravity acp --process-per-session ...` and starts
+ * each session's worker below it as `antigravity acp --worker ...`, so the executable name is not `agy`.
+ */
+const isAgyAcp = (row: ProcRow) => row.argv[1] === 'acp' && !row.argv.includes('--worker');
+
+/**
+ * Start a real agy session and SIGKILL every process `agy acp` starts below itself until start settles: the session
+ * worker agy launches for session/new dies before it answers, as #3252 asks a real leg to reach.
+ */
+async function workerExitStart(): Promise<{ error: unknown; killed: string[][]; tree: string[][] }> {
+  const box = await createSandbox('agy-worker-exit');
+  const provider = await startLoopbackProvider('gemini', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
+  const roots: number[] = [];
+  const spawnFn = ((command: string, args: readonly string[], options: SpawnOptions) => {
+    const child = nodeSpawn(command, args, options);
+    if (child.pid !== undefined) roots.push(child.pid);
+    return child;
+  }) as unknown as typeof nodeSpawn;
+  const killed: string[][] = [];
+  let tree: string[][] = [];
+  let settled = false;
+  const killer = (async () => {
+    const seen = new Set<number>();
+    while (!settled) {
+      const rows = await procTable();
+      for (const root of roots) {
+        const below = [rows.find(row => row.pid === root), ...descendants(rows, root)].filter((row): row is ProcRow => row !== undefined);
+        if (below.length > 0) tree = below.map(row => [String(row.pid), String(row.ppid), ...row.argv]);
+        for (const acp of below.filter(isAgyAcp)) {
+          for (const worker of descendants(rows, acp.pid)) {
+            if (seen.has(worker.pid)) continue;
+            seen.add(worker.pid);
+            try { process.kill(worker.pid, 'SIGKILL'); killed.push([String(worker.pid), ...worker.argv]); } catch { /* already gone */ }
+          }
+        }
+      }
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  })();
+  try {
+    const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home: await ownedHome(), resolveBin, resolveKey, spawnFn }), provider.origin);
+    const error = await startPreparedOperation(runtime, { target: AGY_TARGET, instruction: 'Reply.' }, { workspaceDir: box.workspace, env: baseEnv(box.home) })
+      .then(async session => { await session.close(); return undefined; }, (thrown: unknown) => thrown);
+    return { error, killed, tree };
+  } finally {
+    settled = true;
+    await killer;
+    await provider.close();
+  }
+}
+
+function describeStartError(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const failure = error as Partial<RuntimeExecutionFailure>;
+  return { name: error.name, message: error.message, phase: failure.phase, retry: failure.retry, failure: failure.failure };
+}
