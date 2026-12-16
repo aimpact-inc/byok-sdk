@@ -12,16 +12,20 @@ const NONE: ShareOffer = { destination: null, targets: [] };
 const offerSignal = signal<ShareOffer>(NONE);
 const epochSignal = signal(0);
 let state: "idle" | "loading" | "loaded" | "failed" = "idle";
+let generation = 0;
 
 function fetchOffer(): void {
   if (state !== "idle") return;
+  const gen = ++generation;
   state = "loading";
   void bridge.call("thread.shareOffer", undefined).then(
     (offer) => {
+      if (gen !== generation) return;
       state = "loaded";
       offerSignal.set(offer?.destination ? { destination: offer.destination, targets: offer.targets } : NONE);
     },
     () => {
+      if (gen !== generation) return;
       state = "failed";
       offerSignal.set(NONE);
     },
@@ -47,6 +51,7 @@ export function retryShareOffer(): void {
 
 /** Clears cached share offer state when the Host starts or reconnects so mounted menus re-query `thread.shareOffer`. */
 export function resetShareOffer(): void {
+  generation += 1;
   state = "idle";
   epochSignal.update((n) => n + 1);
 }

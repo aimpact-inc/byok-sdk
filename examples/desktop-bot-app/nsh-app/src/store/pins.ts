@@ -1,4 +1,4 @@
-import { signal, Storage } from "nsh";
+import { signal, Storage, untracked } from "nsh";
 
 /**
  * The board (ADR-0090 D6, DESIGN.md §43): reports the owner pinned to follow, as tabs of the right panel that stay first
@@ -14,6 +14,12 @@ export const BOARD_MAX = 3;
 export interface BoardPin {
   readonly itemKey: string;
   readonly threadId: string;
+}
+
+/** Snapshot of board pins before a speculative clear (e.g., `shell.startFresh`), restorable if the call rejects. */
+export interface BoardPinsSnapshot {
+  readonly memory: Readonly<Record<string, readonly BoardPin[]>>;
+  readonly stored: string | null;
 }
 
 const pinsSignal = signal<Readonly<Record<string, readonly BoardPin[]>>>({});
@@ -64,10 +70,26 @@ export function unpinReport(botId: string, itemKey: string): void {
   persist({ ...pinsSignal(), [botId]: next });
 }
 
-/** Clears every kept board pin (Start fresh moves the Host store aside, so old report keys no longer match). */
-export async function clearBoardPins(): Promise<void> {
+/**
+ * Clears every kept board pin before `shell.startFresh` restarts the process, returning a snapshot so the caller can
+ * restore it if `shell.startFresh` rejects before restart.
+ */
+export async function clearBoardPins(): Promise<BoardPinsSnapshot> {
+  const snapshot: BoardPinsSnapshot = {
+    memory: untracked(pinsSignal),
+    stored: await Storage.getItem(STORAGE_KEY).catch(() => null),
+  };
   pinsSignal.set({});
   await Storage.setItem(STORAGE_KEY, "{}").catch(() => undefined);
+  return snapshot;
+}
+
+/** Restores a board-pins snapshot returned by {@link clearBoardPins} when `shell.startFresh` rejects. */
+export async function restoreBoardPins(snapshot: BoardPinsSnapshot): Promise<void> {
+  pinsSignal.set(snapshot.memory);
+  if (snapshot.stored !== null) {
+    await Storage.setItem(STORAGE_KEY, snapshot.stored).catch(() => undefined);
+  }
 }
 
 /** Drops pins whose Bot no longer exists in the Host store. */

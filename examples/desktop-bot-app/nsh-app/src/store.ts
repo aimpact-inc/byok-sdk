@@ -110,7 +110,7 @@ export {
   type SettingsPage,
   type WidgetDetail,
 } from "./store/navigation.ts";
-export { BOARD_MAX, boardPins, clearBoardPins, isPinned, loadBoardPins, pinReport, unpinReport, type BoardPin } from "./store/pins.ts";
+export { BOARD_MAX, boardPins, clearBoardPins, isPinned, loadBoardPins, pinReport, restoreBoardPins, unpinReport, type BoardPin, type BoardPinsSnapshot } from "./store/pins.ts";
 export { resetShareOffer, retryShareOffer, shareOffer, shareReport, utf8Length, type ShareOffer, type ShareTarget } from "./store/share.ts";
 
 export {

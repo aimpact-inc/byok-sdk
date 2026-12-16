@@ -7,7 +7,8 @@ import { FINANCE_CATALOG_ID, registerFinanceUiPlugin } from "./finance-assembly.
 import { READY, REPORT_COMPONENTS, REVISED, TEXT, readOf, surfaceOf } from "./fixtures.ts";
 import { readerState } from "./renderer.tsx";
 import { readerReportDocument, reportPdfTarget } from "./reports.ts";
-import { utf8Length } from "../../../store/share.ts";
+import { bridge, createBridge } from "../../../bridge.ts";
+import { resetShareOffer, shareOffer, utf8Length } from "../../../store/share.ts";
 import { DATA_CATALOG_ID, DATA_TABLE_COMPONENT } from "./data-catalog.tsx";
 import type { GenUiDomainPrintFigure } from "./domain-plugin.ts";
 import { contentOf, type SurfaceContent } from "./surface.ts";
@@ -309,6 +310,51 @@ describe("Print (ADR-056 D18)", () => {
     await app.waitFor("id:report-share-error");
     expect(app.shows("text:Not shared: upload rejected")).toBe(true);
     expect(app.shows("id:report-share-dialog")).toBe(true);
+  });
+
+  test("a stale in-flight thread.shareOffer promise cannot clobber a newer reconnect offer", async () => {
+    const originalCall = bridge.call;
+    let rejectFirst!: (error: Error) => void;
+    let resolveSecond!: (offer: Offer) => void;
+    let calls = 0;
+    bridge.call = createBridge((method) => {
+      if (method !== "thread.shareOffer") return Promise.resolve(null);
+      calls += 1;
+      if (calls === 1) {
+        return new Promise((_, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return new Promise((resolve) => {
+        resolveSecond = resolve;
+      });
+    }).call;
+
+    try {
+      resetShareOffer();
+      expect(shareOffer()).toEqual({ destination: null, targets: [] });
+      expect(calls).toBe(1);
+
+      // Host reconnects while Request 1 is still pending, starting Request 2.
+      resetShareOffer();
+      expect(shareOffer()).toEqual({ destination: null, targets: [] });
+      expect(calls).toBe(2);
+
+      resolveSecond({ destination: "share.example", targets: ["link", "phone"] });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shareOffer()).toEqual({ destination: "share.example", targets: ["link", "phone"] });
+
+      // Request 1 rejects late: the generation guard drops it without wiping Request 2's offer or state.
+      rejectFirst(new Error("Host exited"));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shareOffer()).toEqual({ destination: "share.example", targets: ["link", "phone"] });
+      expect(calls).toBe(2);
+    } finally {
+      bridge.call = originalCall;
+      resetShareOffer();
+    }
   });
 
   test("auto-save PDF uses default filters via Rust visibleWhen even while ReaderStateStore holds an active reader filter", () => {

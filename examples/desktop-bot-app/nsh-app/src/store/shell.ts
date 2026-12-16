@@ -16,7 +16,7 @@ import {
   setShellStart,
 } from "./host.ts";
 import { inspector, route } from "./navigation.ts";
-import { clearBoardPins } from "./pins.ts";
+import { clearBoardPins, restoreBoardPins } from "./pins.ts";
 import { resetShareOffer } from "./share.ts";
 
 bindBridge(createBridge((method, params) => ByokShell.call(method, params)));
@@ -208,9 +208,13 @@ export async function runShellRestore(): Promise<{ asidePath: string }> {
 /** Triggers S1 start-fresh move-aside and app restart (`shell.startFresh`). */
 export async function runShellStartFresh(): Promise<{ moved: readonly unknown[] }> {
   return await withRecoveryLock(async () => {
-    const result = await bridge.call("shell.startFresh", undefined);
-    await clearBoardPins();
-    return result;
+    const pins = await clearBoardPins();
+    try {
+      return await bridge.call("shell.startFresh", undefined);
+    } catch (error) {
+      await restoreBoardPins(pins);
+      throw error;
+    }
   });
 }
 
