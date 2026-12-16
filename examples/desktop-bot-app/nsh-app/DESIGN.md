@@ -1596,8 +1596,9 @@ decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws w
 - **Once it ended**, after the reply, the tasks it handed out (§30) and before its confirmation cards:
   - a report the model composed is its chip (§22); the blocks it cites show only in the report;
   - blocks the model left out of its report, or the one block of a Turn without a report, are **inline**: the surface
-    at its natural height (a domain chart or a data table keeps the height its drawing needs; other components take the
-    height of their content), nothing scrolling inside, no frame, and **Expand** at its end;
+    at its natural height (a domain chart canvas keeps the height its drawing needs via `inlineHeight`; cards, data
+    tables and all other components take the height of their content), nothing scrolling inside, no frame, and
+    **Expand** at its end;
   - two or more blocks of a Turn without a report are its **brief**: one chip (`layout-dashboard` glyph, the blocks'
     titles joined as its title, "This answer’s data · N blocks" as its facts) that opens them as one page.
 - **The brief's page** (the detail route, `itemKey` `b<turnId>`): the header (title and facts, Close in the inspector),
@@ -1621,7 +1622,8 @@ decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws w
 - **Board** (ADR-0090 D6). The report panel's header has **Pin to board** (`square-kanban`, ghost; `secondary` while
   pinned, then labelled **Unpin from board**). A pinned report is a tab first in the right panel's strip, before
   settings and documents, titled "Board · {title}" with the `square-kanban` glyph and no ✕; at most three per Bot, and
-  a fourth says "The board holds 3 reports. Unpin one first." under the button. Pins stay on this device, per Bot.
+  a fourth says "The board holds 3 reports. Unpin one first." under the button. Pins stay on this device, per Bot; Start
+  fresh clears them, and pins whose Bot, thread or report no longer exists are pruned automatically.
 - **↗ menu** (ADR-0090 D7). Last in the report panel's header on the Report tab: an `arrow-up-right` ghost icon button,
   labelled "Open or share", opening a menu. **Open in browser** (`globe`) writes the report's read-only page (the print
   page at the reader's filters, without the print dialog) and opens it in the default browser; the line under the

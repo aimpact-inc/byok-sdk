@@ -268,6 +268,11 @@ export const FINANCE_UI_PLUGIN: GenUiDomainUiPlugin = {
   renderFallback: (payload, locale) => financeFallback(payload, locale),
   matches: (component) => financeName(component) !== null,
   bodyHeight: (component) => FINANCE_HEIGHTS[component.component],
+  inlineHeight(component) {
+    const name = financeName(component);
+    if (name === null || name === "MetricTable" || FINANCE_CARDS.has(name)) return undefined;
+    return FINANCE_HEIGHTS[name];
+  },
   componentLabel(component, locale) {
     const name = financeName(component);
     return name === null ? undefined : financeLabels(locale).components[CATALOG_COMPONENTS[name]];

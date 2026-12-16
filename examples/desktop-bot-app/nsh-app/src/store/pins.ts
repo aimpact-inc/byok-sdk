@@ -58,5 +58,30 @@ export function pinReport(botId: string, threadId: string, itemKey: string): boo
 }
 
 export function unpinReport(botId: string, itemKey: string): void {
-  persist({ ...pinsSignal(), [botId]: boardPins(botId).filter((pin) => pin.itemKey !== itemKey) });
+  const current = boardPins(botId);
+  const next = current.filter((pin) => pin.itemKey !== itemKey);
+  if (next.length === current.length) return;
+  persist({ ...pinsSignal(), [botId]: next });
+}
+
+/** Clears every kept board pin (Start fresh moves the Host store aside, so old report keys no longer match). */
+export async function clearBoardPins(): Promise<void> {
+  pinsSignal.set({});
+  await Storage.setItem(STORAGE_KEY, "{}").catch(() => undefined);
+}
+
+/** Drops pins whose Bot no longer exists in the Host store. */
+export function pruneBoardBots(liveBotIds: ReadonlySet<string>): void {
+  const current = pinsSignal();
+  const stale = Object.keys(current).some((botId) => !liveBotIds.has(botId));
+  if (!stale) return;
+  persist(Object.fromEntries(Object.entries(current).filter(([botId]) => liveBotIds.has(botId))));
+}
+
+/** Drops pins for `botId` in `threadId` whose report is no longer held by that thread (or when the thread is gone). */
+export function pruneThreadPins(botId: string, threadId: string, existingReportKeys: ReadonlySet<string>): void {
+  const current = boardPins(botId);
+  const next = current.filter((pin) => pin.threadId !== threadId || existingReportKeys.has(pin.itemKey));
+  if (next.length === current.length) return;
+  persist({ ...pinsSignal(), [botId]: next });
 }

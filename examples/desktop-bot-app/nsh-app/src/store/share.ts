@@ -10,21 +10,45 @@ export type ShareTarget = "link" | "phone";
 
 const NONE: ShareOffer = { destination: null, targets: [] };
 const offerSignal = signal<ShareOffer>(NONE);
-let asked = false;
+const epochSignal = signal(0);
+let state: "idle" | "loading" | "loaded" | "failed" = "idle";
+
+function fetchOffer(): void {
+  if (state !== "idle") return;
+  state = "loading";
+  void bridge.call("thread.shareOffer", undefined).then(
+    (offer) => {
+      state = "loaded";
+      offerSignal.set(offer?.destination ? { destination: offer.destination, targets: offer.targets } : NONE);
+    },
+    () => {
+      state = "failed";
+      offerSignal.set(NONE);
+    },
+  );
+}
 
 /**
- * The fork's share offer, read once per run on the first report menu that needs it: the public desktop offers none, so
- * its ↗ menu holds 在浏览器里看 alone. A failed read offers none too.
+ * The fork's share offer, read once per successful Host connection on the first report menu that needs it: the public
+ * desktop offers none, so its ↗ menu holds 在浏览器里看 alone. A transient failure resets on reconnect or the next menu.
  */
 export function shareOffer(): ShareOffer {
-  if (!asked) {
-    asked = true;
-    void bridge.call("thread.shareOffer", undefined).then(
-      (offer) => offerSignal.set(offer?.destination ? { destination: offer.destination, targets: offer.targets } : NONE),
-      () => offerSignal.set(NONE),
-    );
-  }
+  epochSignal();
+  if (state === "idle") fetchOffer();
   return offerSignal();
+}
+
+/** Retries a previously failed `thread.shareOffer` read without repeating a successful or in-flight read. */
+export function retryShareOffer(): void {
+  if (state !== "failed") return;
+  state = "idle";
+  fetchOffer();
+}
+
+/** Clears cached share offer state when the Host starts or reconnects so mounted menus re-query `thread.shareOffer`. */
+export function resetShareOffer(): void {
+  state = "idle";
+  epochSignal.update((n) => n + 1);
 }
 
 /** Sends one report's read-only page to the fork's share extension, after the owner confirmed it: where it opens. */

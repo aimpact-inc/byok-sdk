@@ -6,8 +6,6 @@ import { appLocale, formatNumber, priceConventionOverride, t } from "../../../i1
 import { cn, focusRing, Icon, motion } from "../../../ui/index.ts";
 import type { RestoreFocus } from "./WidgetCard.tsx";
 
-type WidgetItem = Extract<ConversationItem, { kind: "widget" }>;
-
 /** The value as the figure's kind writes it: a percent with its sign, large counts and amounts compact. */
 export function figureValue(figure: Figure): string {
   if (figure.kind === "percent") return `${formatNumber(figure.value, { maximumFractionDigits: 2 })}%`;
@@ -40,13 +38,13 @@ function figureLabel(figure: Figure): string {
  * with what it is of, its value, its move (an arrow and the user's price colors) and its time. The numbers are a data
  * tool's, so the chip is set apart from the reply's words; a press opens the block it comes from in the right panel.
  */
-export function FigureChip(props: { item: WidgetItem; onOpen: (restoreFocus: RestoreFocus) => void }) {
+export function FigureChip(props: { itemKey: string; figure: Figure; onOpen: (restoreFocus: RestoreFocus) => void }) {
   let opener: ViewRef | undefined;
   cleanup(() => {
     opener = undefined;
   });
-  const figure = () => props.item.figure!;
-  const id = () => `figure-${props.item.key}`;
+  const figure = () => props.figure;
+  const id = () => `figure-${props.itemKey}`;
   return (
     <View testID={id()} class="w-full flex-row">
       <View

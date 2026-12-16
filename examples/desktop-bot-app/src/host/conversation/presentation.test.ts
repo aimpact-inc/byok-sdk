@@ -78,6 +78,18 @@ describe('one answer, one object (ADR-0090)', () => {
     const running = present([block('w1', 't1'), block('w2', 't1'), block('w3', 't2'), block('w4', 't2')], reports, new Set(['t2']));
     expect(running.updates).toEqual([]);
     expect(running.gathered.get('t2')).toBe(2);
+
+    // One new block cited by two earlier reports still marks both reports as updated.
+    const sharedBlock = present(
+      [block('w1', 't1'), block('w2', 't1'), block('w3', 't2')],
+      [
+        { key: 'r1' as const, turnId: 't1', cites: ['w1', 'w3'] },
+        { key: 'r2' as const, turnId: 't1', cites: ['w2', 'w3'] },
+      ],
+      new Set(),
+    );
+    expect(sharedBlock.updates).toEqual([{ key: 'ut2', turnId: 't2', reports: ['r1', 'r2'] }]);
+    expect(sharedBlock.widgets.get('w3')).toEqual({ as: 'absorbed', in: 'r1' });
   });
 
   it('reads a quote strip\'s headline from its snapshot only: the item with the change, else a lone item', () => {

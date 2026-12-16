@@ -15,7 +15,13 @@ export const MOBILE_REMOTE_WS_PATH = '/remote/v1/ws' as const;
 export type PhoneReportRead = Pick<ReportSurfaceRead, 'rev' | 'summary' | 'items'>;
 
 type PhoneWidget = Pick<WidgetViewItem, 'kind' | 'key' | 'rev' | 'component' | 'folded' | 'acceptedActions'>;
-export type PhoneConversationItem = Exclude<ConversationItem, { kind: 'page' | 'widget' }> | PhoneWidget;
+type PhoneWorking = Omit<Extract<ConversationItem, { kind: 'working' }>, 'gathered'>;
+type PhoneReport = Omit<Extract<ConversationItem, { kind: 'report' }>, 'gathering'>;
+export type PhoneConversationItem =
+  | Exclude<ConversationItem, { kind: 'page' | 'widget' | 'brief' | 'update' | 'working' | 'report' }>
+  | PhoneWidget
+  | PhoneWorking
+  | PhoneReport;
 export type PhoneThreadView = Omit<ThreadView, 'items' | 'artifacts'> & {
   readonly items: readonly PhoneConversationItem[];
   readonly artifacts: readonly Extract<PhoneConversationItem, { kind: 'widget' | 'report' }>['key'][];

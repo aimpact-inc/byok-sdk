@@ -456,6 +456,102 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       expect(app.shows("id:inspector-doc-r1")).toBe(true);
       expect(app.shows("role:button[Pin to board]")).toBe(true);
     });
+
+    test("replaces transitions on the same widget key switch reactively between figure chip and inline block without crashing", async () => {
+      const calls: Call[] = [];
+      const figure = { label: "Tencent", code: "0700.HK", value: 128.4, kind: "per_share", currency: "HKD", asOf: "2026-12-05", change: { value: 2.35, unit: "percent" as const } };
+      const figured = (rev: number) => ({ ...fixtureRow({ ...CONNECTION, rev }, false, { as: "figure" }), figure }) as ConversationItem;
+      const inlined = (rev: number) => fixtureRow({ ...CONNECTION, rev }, false, { as: "inline" });
+      const app = await openConversation(conversationShell(calls, (params) => {
+        if (params.botId === null) return snapshot([bot("a")], undefined, true);
+        const step = views(calls).filter((call) => call.params.botId === "a").length;
+        if (step === 1) return snapshot([bot("a")], { botId: "a", items: [input("e1", "q"), reply("e2", "a"), figured(1)] }, true);
+        if (step === 2) return snapshot([bot("a")], { botId: "a", items: [input("e1", "q"), reply("e2", "a"), inlined(2)] }, true);
+        return snapshot([bot("a")], { botId: "a", items: [input("e1", "q"), reply("e2", "a"), figured(3)] }, false);
+      }));
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:figure-w17");
+      expect(app.count("id:widget-w17")).toBe(0);
+      await app.waitFor("id:widget-w17", { timeout: 4000 });
+      expect(app.count("id:figure-w17")).toBe(0);
+      await app.waitFor("id:figure-w17", { timeout: 4000 });
+      expect(app.count("id:widget-w17")).toBe(0);
+    });
+
+    test("below 1100 pt, a newly landed brief does not auto-open and its chip opens the right Sheet", async () => {
+      const calls: Call[] = [];
+      const app = await open("../../../App.tsx", {
+        platform: "macos",
+        width: 900,
+        height: 900,
+        modules: conversationShell(calls, (params) => {
+          if (params.botId === null) return snapshot([bot("a")], undefined, true);
+          const first = views(calls).filter((call) => call.params.botId === "a").length === 1;
+          return first
+            ? snapshot([bot("a")], { botId: "a", items: [
+              input("e1", "How is the backfill going?"),
+              { kind: "working", key: "tt1", turnId: "t1", gathered: 2 },
+              fixtureRow(progress(1), false, { as: "gathering" }),
+              fixtureRow(CONNECTION, false, { as: "gathering" }),
+            ] }, true)
+            : snapshot([bot("a")], { botId: "a", items: answered });
+        }),
+      });
+      await app.waitUntil(() => app.shows("id:board-section") || app.shows("id:onboarding-screen"));
+      if (app.shows("id:onboarding-screen")) await app.keyboard.press("mod+f");
+      await app.waitFor("id:board-section");
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:brief-bt1", { timeout: 4000 });
+      expect(app.count("id:widget-inspector-panel")).toBe(0);
+      expect(app.count("id:widget-sheet-details")).toBe(0);
+      await app.press("id:brief-bt1-open");
+      await app.waitFor("id:widget-sheet-details");
+    });
+
+    test("the board caps pins at 3 reports and automatically prunes pins whose report disappears from the thread", async () => {
+      const report = (key: `r${number}`, title: string): ConversationItem => ({
+        ...READY.item,
+        key,
+        title,
+        folded: false,
+      }) as ConversationItem;
+      const allFour = [report("r1", "First"), report("r2", "Second"), report("r3", "Third"), report("r4", "Fourth")];
+      let dropSecond = false;
+      const app = await openConversation(conversationShell(
+        [],
+        (params) => params.botId === null
+          ? snapshot([bot("a"), bot("b")])
+          : params.botId === "b"
+            ? snapshot([bot("a"), bot("b")], { botId: "b", items: [] })
+            : snapshot([bot("a"), bot("b")], { botId: "a", items: dropSecond ? allFour.filter((item) => item.key !== "r2") : allFour }),
+        (method) => (method === "thread.report" ? READY.read : null),
+      ));
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:report-r1-open");
+      for (const key of ["r1", "r2", "r3"] as const) {
+        await app.press(`id:report-${key}-open`);
+        await app.waitFor("id:report-pin");
+        await app.press("id:report-pin");
+        await app.waitFor(`id:inspector-board-${key}`);
+      }
+      await app.press("id:report-r4-open");
+      await app.waitFor("id:report-pin");
+      await app.press("id:report-pin");
+      await app.waitFor("id:report-pin-full");
+      expect(app.shows("text:The board holds 3 reports. Unpin one first.")).toBe(true);
+      expect(app.count("id:inspector-board-r4")).toBe(0);
+
+      // Once r2 disappears from the Bot's thread, its stale pin is pruned and r4 can take the freed slot.
+      dropSecond = true;
+      await app.press("id:conv-bot-b");
+      await app.press("id:conv-bot-a");
+      await app.waitFor("id:report-r4-open");
+      expect(app.count("id:inspector-board-r2")).toBe(0);
+      await app.press("id:report-r4-open");
+      await app.waitFor("id:report-pin");
+      await app.press("id:report-pin");
+      await app.waitFor("id:inspector-board-r4");
+    });
   });
 
   describe("widget actions (ADR-053 D7.5)", () => {

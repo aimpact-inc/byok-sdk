@@ -610,6 +610,18 @@ describe('sharing a report (ADR-0090 D7)', () => {
     const plain = await shared({ destination: 'share.example', targets: ['link'], share: async () => ({ url: 'http://share.example/r/abc' }) });
     await expect(plain.service.share(plain.request)).rejects.toMatchObject({ code: 'method_failed' });
   });
+
+  it('offers nothing and refuses shares when destination is blank or targets contain no valid share target', async () => {
+    const share = vi.fn(async () => ({ url: 'https://share.example/r/abc' }));
+    const blankDest = await shared({ destination: '   ', targets: ['link'], share });
+    expect(blankDest.service.shareOffer()).toEqual({ destination: null, targets: [] });
+    await expect(blankDest.service.share(blankDest.request)).rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params' });
+
+    const invalidTarget = await shared({ destination: 'share.example', targets: ['bogus' as never], share });
+    expect(invalidTarget.service.shareOffer()).toEqual({ destination: null, targets: [] });
+    await expect(invalidTarget.service.share({ ...invalidTarget.request, target: 'bogus' })).rejects.toMatchObject({ name: 'BridgeError', code: 'invalid_params' });
+    expect(share).not.toHaveBeenCalled();
+  });
 });
 
 describe('the finance widget source registry', () => {

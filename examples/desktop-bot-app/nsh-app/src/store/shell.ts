@@ -16,6 +16,8 @@ import {
   setShellStart,
 } from "./host.ts";
 import { inspector, route } from "./navigation.ts";
+import { clearBoardPins } from "./pins.ts";
+import { resetShareOffer } from "./share.ts";
 
 bindBridge(createBridge((method, params) => ByokShell.call(method, params)));
 
@@ -95,8 +97,11 @@ function readPowerMessage(raw: unknown): string | null {
  */
 function mirrorHost(write: () => void): void {
   batch(() => {
+    const wasReady = untracked(hostReady);
     write();
-    if (!untracked(hostReady)) return;
+    const ready = untracked(hostReady);
+    if (!wasReady && ready) resetShareOffer();
+    if (!ready) return;
     const view = untracked(updateViewSignal);
     if (view.failure === null || view.failure.recoveryCode === null || isCorruptedInstall(view.failure)) return;
     updateViewSignal.set({ ...view, failure: null });
@@ -202,7 +207,11 @@ export async function runShellRestore(): Promise<{ asidePath: string }> {
 
 /** Triggers S1 start-fresh move-aside and app restart (`shell.startFresh`). */
 export async function runShellStartFresh(): Promise<{ moved: readonly unknown[] }> {
-  return await withRecoveryLock(() => bridge.call("shell.startFresh", undefined));
+  return await withRecoveryLock(async () => {
+    const result = await bridge.call("shell.startFresh", undefined);
+    await clearBoardPins();
+    return result;
+  });
 }
 
 /**

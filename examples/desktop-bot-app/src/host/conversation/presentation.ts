@@ -86,8 +86,14 @@ export function present(
   reports: readonly PresentedReport[],
   running: ReadonlySet<string>,
 ): Presentation {
-  const citedBy = new Map<string, PresentedReport>();
-  for (const report of reports) for (const widgetId of report.cites) if (!citedBy.has(widgetId)) citedBy.set(widgetId, report);
+  const citedBy = new Map<string, PresentedReport[]>();
+  for (const report of reports) {
+    for (const widgetId of report.cites) {
+      const list = citedBy.get(widgetId);
+      if (list === undefined) citedBy.set(widgetId, [report]);
+      else if (!list.includes(report)) list.push(report);
+    }
+  }
   const composed = new Set(reports.map(report => report.turnId));
   const shown = new Map<WidgetItemId, WidgetShown>();
   const gathered = new Map<string, number>();
@@ -100,11 +106,15 @@ export function present(
       continue;
     }
     if (running.has(widget.turnId)) gather(widget.turnId);
-    const report = citedBy.get(widget.key);
-    if (report !== undefined) {
-      shown.set(widget.key, { as: 'absorbed', in: report.key });
-      if (report.turnId !== widget.turnId && !running.has(widget.turnId)) {
-        updated.set(widget.turnId, (updated.get(widget.turnId) ?? new Set()).add(report.key));
+    const citing = citedBy.get(widget.key);
+    if (citing !== undefined) {
+      shown.set(widget.key, { as: 'absorbed', in: citing[0]!.key });
+      if (!running.has(widget.turnId)) {
+        for (const report of citing) {
+          if (report.turnId !== widget.turnId) {
+            updated.set(widget.turnId, (updated.get(widget.turnId) ?? new Set()).add(report.key));
+          }
+        }
       }
     } else if (running.has(widget.turnId)) {
       shown.set(widget.key, { as: 'gathering' });
