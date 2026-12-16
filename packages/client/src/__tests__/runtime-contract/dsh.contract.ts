@@ -380,17 +380,27 @@ const SESSION_LOG_ROW = 'session-log-deepseek';
 const DELIVERY_ACCEPTED = 'session-log-deepseek/delivery-accepted';
 type OverlayRow = { id?: string; insert?: { id?: string; config?: Record<string, unknown> }[] };
 
-/** The adapter's own launch with OAR's session-log switch taken out of its overlay: the positive control. */
-const uploadingSpawn = ((command: string, args: readonly string[], options: SpawnOptions) => {
-  const overlay = args.at(-1) ?? '';
-  if (path.basename(overlay) !== 'oar-dsh-bridge.patch.json') return spawn(command, [...args], options);
-  const rows = JSON.parse(readFileSync(overlay, 'utf8')) as OverlayRow[];
-  const kept = rows.filter(row => row.id !== SESSION_LOG_ROW);
-  if (kept.length === rows.length) throw new Error(`the launch overlay has no ${SESSION_LOG_ROW} row: ${JSON.stringify(rows)}`);
-  for (const entry of kept.flatMap(row => row.insert ?? [])) if (entry.id === 'oar-dsh-bridge') delete entry.config?.sessionLogPlugin;
-  writeFileSync(overlay, JSON.stringify(kept));
-  return spawn(command, [...args], options);
-}) as typeof spawn;
+/**
+ * dsh 0.3 uploads session logs only to `deepseek.com` hosts and to the hosts this
+ * launch variable names, so both legs name the loopback and only the switch
+ * differs. The adapter drops every inherited `DSH_*` name, so it is set at spawn.
+ */
+const SESSION_LOG_HOSTS_ENV = 'DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS';
+
+/** The adapter's own launch with the loopback host allowed; the positive control also takes OAR's session-log switch out of its overlay. */
+function sessionLogSpawn(upload: 'control' | 'default', host: string): typeof spawn {
+  return ((command: string, args: readonly string[], options: SpawnOptions) => {
+    const overlay = args.at(-1) ?? '';
+    if (upload === 'control' && path.basename(overlay) === 'oar-dsh-bridge.patch.json') {
+      const rows = JSON.parse(readFileSync(overlay, 'utf8')) as OverlayRow[];
+      const kept = rows.filter(row => row.id !== SESSION_LOG_ROW);
+      if (kept.length === rows.length) throw new Error(`the launch overlay has no ${SESSION_LOG_ROW} row: ${JSON.stringify(rows)}`);
+      for (const entry of kept.flatMap(row => row.insert ?? [])) if (entry.id === 'oar-dsh-bridge') delete entry.config?.sessionLogPlugin;
+      writeFileSync(overlay, JSON.stringify(kept));
+    }
+    return spawn(command, [...args], { ...options, env: { ...options.env, [SESSION_LOG_HOSTS_ENV]: host } });
+  }) as typeof spawn;
+}
 
 /** Which turn a DeepSeek Messages request belongs to, read from its conversation alone, never from the session-log field. */
 function sessionLogRole(request: ProviderRequest): 'root' | 'child' | 'resume' | 'other' {
@@ -464,7 +474,7 @@ async function sessionLogTurn(upload: 'control' | 'default') {
   const provider = await startLoopbackProvider('anthropic-messages', script, SESSION_LOG_MODEL);
   try {
     const root = path.join(box.root, 'dsh');
-    const runtime = new DshAdapter({ home: root, resolveBin, model: { provider: 'deepseek', model: SESSION_LOG_MODEL }, resolveKey, ...(upload === 'control' ? { spawnFn: uploadingSpawn } : {}) });
+    const runtime = new DshAdapter({ home: root, resolveBin, model: { provider: 'deepseek', model: SESSION_LOG_MODEL }, resolveKey, spawnFn: sessionLogSpawn(upload, new URL(provider.origin).hostname) });
     const init = await detectWith(runtime, baseEnv(box.home));
     if (init.kind !== 'available') throw new Error(`dsh session-log root init: ${JSON.stringify(init)}`);
     const resources = { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env, DEEPSEEK_BASE_URL: provider.origin } };
