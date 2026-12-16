@@ -33,6 +33,7 @@ import type { OAuthLoginEvent } from './domains/oauth.ts';
 import { NOTION_DOMAIN, type NotionAuthEvent, type NotionMethods } from './domains/notion.ts';
 import { DINGTALK_ROBOT_DOMAIN, type DingtalkRobotAuthEvent, type DingtalkRobotMethods } from './domains/dingtalk-robot.ts';
 import { IM_PUSH_DOMAIN, type ImPushMethods } from './domains/im-push.ts';
+import { WECOM_ROBOT_DOMAIN, type WecomRobotAuthEvent, type WecomRobotMethods } from './domains/wecom-robot.ts';
 import { WECHAT_DOMAIN, type WechatAuthEvent, type WechatMethods } from './domains/wechat.ts';
 import { WATCH_DOMAIN, type CloudflareLoginEvent, type WatchMethods } from './domains/watch.ts';
 import { KEYS_DOMAIN, type KeysMethods } from './domains/keys.ts';
@@ -76,7 +77,7 @@ export interface GoogleAuthEvent { readonly event: 'google.auth'; readonly auth:
 export interface MicrosoftAuthEvent { readonly event: 'microsoft.auth'; readonly auth: OAuthLoginEvent }
 
 /** Every push event sent by the Host without a request id. */
-export type HostBridgeEvent = HostStateEvent | CloudflareAuthEvent | GoogleAuthEvent | MicrosoftAuthEvent | NotionAuthEvent | WechatAuthEvent | DingtalkRobotAuthEvent
+export type HostBridgeEvent = HostStateEvent | CloudflareAuthEvent | GoogleAuthEvent | MicrosoftAuthEvent | NotionAuthEvent | WechatAuthEvent | DingtalkRobotAuthEvent | WecomRobotAuthEvent
   | { readonly event: 'feishu.auth' | 'dingtalk.auth'; readonly auth: CliAuthProgress };
 
 /** The bridge's own methods. `hello` and `shutdown` belong to the shell alone. */
@@ -98,10 +99,10 @@ export interface BridgeMethods extends CoreMethods, CliConnectorMethods, Prefixe
   Prefixed<SettingsMethods, 'settings'>, Prefixed<KeysMethods, 'keys'>, Prefixed<ShellMethods, 'shell'>,
   Prefixed<EffectsMethods, 'effects'>, Prefixed<ExtensionMethods, 'extension'>,
   Prefixed<WatchMethods, 'watch'>, Prefixed<GoogleMethods, 'google'>, Prefixed<DriveMethods, 'drive'>, Prefixed<ConnectMethods, 'connect'>, Prefixed<UsageMethods, 'usage'>, Prefixed<PermissionsMethods, 'permissions'>, Prefixed<RulesMethods, 'rules'>, Prefixed<AgentsMethods, 'agents'>, Prefixed<ToolsMethods, 'tools'>,
-  Prefixed<BrowserMethods, 'browser'>, Prefixed<MicrosoftMethods, 'microsoft'>, Prefixed<OneDriveMethods, 'onedrive'>, Prefixed<NotionMethods, 'notion'>, Prefixed<WechatMethods, 'wechat'>, Prefixed<DingtalkRobotMethods, 'dingtalkRobot'>, Prefixed<ImPushMethods, 'imPush'> {}
+  Prefixed<BrowserMethods, 'browser'>, Prefixed<MicrosoftMethods, 'microsoft'>, Prefixed<OneDriveMethods, 'onedrive'>, Prefixed<NotionMethods, 'notion'>, Prefixed<WechatMethods, 'wechat'>, Prefixed<DingtalkRobotMethods, 'dingtalkRobot'>, Prefixed<WecomRobotMethods, 'wecomRobot'>, Prefixed<ImPushMethods, 'imPush'> {}
 export type BridgeMethod = keyof BridgeMethods;
 
-const DOMAINS = [BOARD_DOMAIN, BOT_DOMAIN, THREAD_DOMAIN, ROUTINE_DOMAIN, GROUP_DOMAIN, TOPIC_DOMAIN, ACTIVITY_DOMAIN, SETTINGS_DOMAIN, KEYS_DOMAIN, SHELL_DOMAIN, EFFECTS_DOMAIN, EXTENSION_DOMAIN, WATCH_DOMAIN, GOOGLE_DOMAIN, DRIVE_DOMAIN, CONNECT_DOMAIN, USAGE_DOMAIN, PERMISSIONS_DOMAIN, RULES_DOMAIN, AGENTS_DOMAIN, TOOLS_DOMAIN, BROWSER_DOMAIN, MICROSOFT_DOMAIN, ONEDRIVE_DOMAIN, FEISHU_DOMAIN, DINGTALK_DOMAIN, NOTION_DOMAIN, WECHAT_DOMAIN, DINGTALK_ROBOT_DOMAIN, IM_PUSH_DOMAIN] as const;
+const DOMAINS = [BOARD_DOMAIN, BOT_DOMAIN, THREAD_DOMAIN, ROUTINE_DOMAIN, GROUP_DOMAIN, TOPIC_DOMAIN, ACTIVITY_DOMAIN, SETTINGS_DOMAIN, KEYS_DOMAIN, SHELL_DOMAIN, EFFECTS_DOMAIN, EXTENSION_DOMAIN, WATCH_DOMAIN, GOOGLE_DOMAIN, DRIVE_DOMAIN, CONNECT_DOMAIN, USAGE_DOMAIN, PERMISSIONS_DOMAIN, RULES_DOMAIN, AGENTS_DOMAIN, TOOLS_DOMAIN, BROWSER_DOMAIN, MICROSOFT_DOMAIN, ONEDRIVE_DOMAIN, FEISHU_DOMAIN, DINGTALK_DOMAIN, NOTION_DOMAIN, WECHAT_DOMAIN, DINGTALK_ROBOT_DOMAIN, WECOM_ROBOT_DOMAIN, IM_PUSH_DOMAIN] as const;
 
 /** The methods the UI (renderer) may call. The shell answers {@link MAIN_METHODS} itself and forwards the rest to the Host. */
 export const RENDERER_METHODS = ['status', ...DOMAINS.flatMap(domain => domain.renderer), ...DOMAINS.flatMap(domain => domain.main)] as const satisfies readonly BridgeMethod[];
@@ -176,7 +177,8 @@ export type BridgeErrorCode = 'bridge_version_mismatch' | 'hello_required' | 'un
   | 'invalid_params' | 'method_failed' | 'google_expired' | 'drive_not_connected' | 'drive_failed'
   | 'microsoft_expired' | 'onedrive_not_connected' | 'onedrive_failed'
   | 'wechat_not_connected' | 'wechat_waiting_hello'
-  | 'dingtalk_robot_not_connected' | 'dingtalk_robot_waiting_hello';
+  | 'dingtalk_robot_not_connected' | 'dingtalk_robot_waiting_hello'
+  | 'wecom_robot_not_connected' | 'wecom_robot_waiting_hello' | 'wecom_robot_used_elsewhere';
 
 export class BridgeError extends Error {
   readonly code: BridgeErrorCode;
@@ -192,7 +194,8 @@ export const bridgeCallFailure = (error: unknown): BridgeError => error instance
   && (error.code === 'invalid_params' || error.code === 'google_expired' || error.code === 'drive_not_connected' || error.code === 'drive_failed'
     || error.code === 'microsoft_expired' || error.code === 'onedrive_not_connected' || error.code === 'onedrive_failed'
     || error.code === 'wechat_not_connected' || error.code === 'wechat_waiting_hello'
-    || error.code === 'dingtalk_robot_not_connected' || error.code === 'dingtalk_robot_waiting_hello')
+    || error.code === 'dingtalk_robot_not_connected' || error.code === 'dingtalk_robot_waiting_hello'
+    || error.code === 'wecom_robot_not_connected' || error.code === 'wecom_robot_waiting_hello' || error.code === 'wecom_robot_used_elsewhere')
   ? error
   : new BridgeError('method_failed', error instanceof Error ? error.message : String(error));
 
@@ -255,10 +258,18 @@ export function decodeHostMessage(line: string): HostBridgeEvent | (Record<strin
   }
   if (value.event === 'dingtalkRobot.auth' && isRecord(value.auth)) {
     const { state, verificationUrl, userCode, code } = value.auth;
-    if (state === 'starting' || state === 'verifying' || state === 'waiting_hello' || state === 'succeeded' || state === 'cancelled'
+    if (state === 'starting' || state === 'verifying' || state === 'waiting_hello' || state === 'needs_admin' || state === 'succeeded' || state === 'cancelled'
       || (state === 'challenge' && typeof verificationUrl === 'string' && (userCode === undefined || typeof userCode === 'string'))
       || (state === 'failed' && (code === 'sign_in_expired' || code === 'sign_in_failed' || code === 'probe_failed'))) {
       return value as unknown as DingtalkRobotAuthEvent;
+    }
+  }
+  if (value.event === 'wecomRobot.auth' && isRecord(value.auth)) {
+    const { state, qrUrl, pageUrl, code } = value.auth;
+    if (state === 'starting' || state === 'verifying' || state === 'waiting_hello' || state === 'needs_admin' || state === 'used_elsewhere' || state === 'succeeded' || state === 'cancelled'
+      || (state === 'challenge' && typeof qrUrl === 'string' && typeof pageUrl === 'string')
+      || (state === 'failed' && (code === 'sign_in_expired' || code === 'sign_in_failed' || code === 'probe_failed'))) {
+      return value as unknown as WecomRobotAuthEvent;
     }
   }
   throw new BridgeError('invalid_message', 'Bridge event is not a valid Host event');

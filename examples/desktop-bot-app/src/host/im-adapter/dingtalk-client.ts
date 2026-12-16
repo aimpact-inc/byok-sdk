@@ -32,12 +32,21 @@ export class DingtalkAuthError extends Error {
   }
 }
 
+export class DingtalkNeedsAdminError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DingtalkNeedsAdminError';
+  }
+}
+
 export class DingtalkRegistrationError extends Error {
   readonly expired: boolean;
-  constructor(message: string, options?: { readonly expired?: boolean }) {
+  readonly needsAdmin: boolean;
+  constructor(message: string, options?: { readonly expired?: boolean; readonly needsAdmin?: boolean }) {
     super(message);
     this.name = 'DingtalkRegistrationError';
     this.expired = options?.expired === true;
+    this.needsAdmin = options?.needsAdmin === true;
   }
 }
 
@@ -64,6 +73,7 @@ export interface DingtalkRegistrationBegin {
 export type DingtalkRegistrationPollResult =
   | { readonly status: 'WAITING' }
   | { readonly status: 'EXPIRED' }
+  | { readonly status: 'NEEDS_ADMIN'; readonly reason: string }
   | { readonly status: 'FAIL'; readonly reason: string }
   | { readonly status: 'SUCCESS'; readonly credentials: DingtalkRobotCredentials };
 
@@ -140,6 +150,24 @@ const INVALID_AUTH_CODES = new Set([
   'appSecret.invalid',
 ]);
 
+const DINGTALK_NEEDS_ADMIN_CODES = new Set([
+  'needs_admin',
+  'no_permission',
+  'access_denied',
+  'admin_approval_required',
+  'org_admin_required',
+  'forbidden.accessdenied.accesspolicy',
+]);
+const DINGTALK_NEEDS_ADMIN_PATTERNS = /needs_admin|no permission|permission denied|admin.*(?:approv|enable|permission)|not.*admin|cli.*access|无权限|没有权限|管理员|未开通|未开启|未获得.*授权|审批/i;
+
+export function isDingtalkNeedsAdminError(code: unknown, message: unknown): boolean {
+  const codeStr = code === undefined || code === null ? '' : String(code).trim();
+  if (INVALID_AUTH_CODES.has(codeStr)) return false;
+  const lower = codeStr.toLowerCase();
+  const msg = asTrimmedString(message);
+  return (lower !== '' && DINGTALK_NEEDS_ADMIN_CODES.has(lower)) || DINGTALK_NEEDS_ADMIN_PATTERNS.test(msg);
+}
+
 async function readJsonBody(response: Response): Promise<JsonRecord> {
   try {
     return asRecord(await response.json());
@@ -209,9 +237,13 @@ export class DingtalkRobotClient {
       }
       return { status: 'SUCCESS', credentials: { clientId, clientSecret } };
     }
+    const reason = asTrimmedString(data.fail_reason) || asTrimmedString(data.errmsg) || status || 'UNKNOWN';
+    if (status === 'NEEDS_ADMIN' || status === 'NO_PERMISSION' || isDingtalkNeedsAdminError(data.fail_code ?? data.errcode ?? status, reason)) {
+      return { status: 'NEEDS_ADMIN', reason };
+    }
     return {
       status: 'FAIL',
-      reason: asTrimmedString(data.fail_reason) || status || 'UNKNOWN',
+      reason,
     };
   }
 
@@ -233,6 +265,10 @@ export class DingtalkRobotClient {
     const data = await readJsonBody(response);
     if (!response.ok) {
       const code = asTrimmedString(data.code);
+      const message = asTrimmedString(data.message);
+      if (isDingtalkNeedsAdminError(code, message)) {
+        throw new DingtalkNeedsAdminError(message || `DingTalk organization policy blocked robot access (${code || `HTTP ${response.status}`})`);
+      }
       if (response.status === 401 || response.status === 403 || INVALID_AUTH_CODES.has(code)) {
         this.#tokenCache.delete(creds.clientId);
         throw new DingtalkAuthError(`DingTalk rejected robot credentials (HTTP ${response.status}${code ? ` ${code}` : ''})`);
@@ -264,6 +300,10 @@ export class DingtalkRobotClient {
     const data = await readJsonBody(response);
     if (!response.ok) {
       const code = asTrimmedString(data.code);
+      const message = asTrimmedString(data.message);
+      if (isDingtalkNeedsAdminError(code, message)) {
+        throw new DingtalkNeedsAdminError(message || `DingTalk Stream gateway requires organization admin permission (${code || `HTTP ${response.status}`})`);
+      }
       if (response.status === 401 || response.status === 403 || INVALID_AUTH_CODES.has(code)) {
         this.#tokenCache.delete(creds.clientId);
         throw new DingtalkAuthError(`DingTalk Stream gateway rejected credentials (HTTP ${response.status})`);
@@ -380,12 +420,21 @@ export class DingtalkRobotClient {
     });
     const data = await readJsonBody(response);
     if (!response.ok) {
-      throw new DingtalkRegistrationError(`DingTalk registration ${pathname} failed with HTTP ${response.status}`);
+      const errmsg = asTrimmedString(data.errmsg ?? data.message);
+      const needsAdmin = response.status === 403 || isDingtalkNeedsAdminError(data.errcode ?? data.code, errmsg);
+      throw new DingtalkRegistrationError(
+        `DingTalk registration ${pathname} failed with HTTP ${response.status}`,
+        ...(needsAdmin ? [{ needsAdmin: true }] : []),
+      );
     }
     const errcode = data.errcode;
     if (errcode !== undefined && errcode !== 0) {
       const errmsg = asTrimmedString(data.errmsg) || 'unknown error';
-      throw new DingtalkRegistrationError(`DingTalk registration ${pathname} failed: ${errmsg} (errcode=${String(errcode)})`);
+      const needsAdmin = isDingtalkNeedsAdminError(errcode, errmsg);
+      throw new DingtalkRegistrationError(
+        `DingTalk registration ${pathname} failed: ${errmsg} (errcode=${String(errcode)})`,
+        ...(needsAdmin ? [{ needsAdmin: true }] : []),
+      );
     }
     return data;
   }

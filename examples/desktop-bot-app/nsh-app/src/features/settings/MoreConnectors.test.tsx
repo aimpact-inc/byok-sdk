@@ -171,11 +171,22 @@ describe("Settings › Connections › Microsoft 365, Notion, 飞书, 钉钉", (
     expect(sent(calls, "feishu.")).toEqual([{ method: "feishu.connect", params: { mode: "device-code" } }]);
   });
 
-  test("钉钉: a company that has not turned on CLI access waits for its admin, with Retry", async () => {
+  test("钉钉 and 飞书: a company that has not turned on CLI access waits for its admin with dual guidance and Retry (#3223)", async () => {
     const calls: Call[] = [];
-    const app = await openConnections(connectorShell(calls, { dingtalk: () => ({ state: "needs_admin" }) }), "dingtalk-section");
+    const app = await openConnections(
+      connectorShell(calls, {
+        feishu: () => ({ state: "needs_admin" }),
+        dingtalk: () => ({ state: "needs_admin" }),
+      }),
+      "dingtalk-section",
+    );
     await app.waitFor("id:dingtalk-state");
     expect(app.shows("id:dingtalk-state >> text:Waiting for your admin")).toBe(true);
+    expect(app.shows("id:dingtalk-needs-admin-guidance")).toBe(true);
+    expect(app.shows("id:dingtalk-needs-admin-personal >> text:Create your own free personal organization (no business license needed — you are super-admin automatically) and scan with that org to use it right away.")).toBe(true);
+    expect(app.shows("id:dingtalk-needs-admin-company >> text:Ask your organization admin to enable access in open-dev.dingtalk.com → CLI Access Management, then retry.")).toBe(true);
+    expect(app.shows("id:feishu-needs-admin-guidance")).toBe(true);
+    expect(app.shows("id:feishu-needs-admin-company >> text:Ask your organization admin to approve access in Feishu Admin Console → App Permission Review, then retry.")).toBe(true);
     await app.press("id:dingtalk-retry");
     await app.waitUntil(() => calls.some((call) => call.method === "dingtalk.connect"));
     expect(sent(calls, "dingtalk.")).toEqual([{ method: "dingtalk.connect", params: { mode: "device-code" } }]);

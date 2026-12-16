@@ -4,6 +4,7 @@ import { formattingLocale, t } from "../../i18n.ts";
 import { DEFAULT_QUIET, notifyPrefs, PHONE_CHANNELS, saveNotifyPrefs, type PhoneChannel, type PhonePush } from "../../notifyPrefs.ts";
 import {
   activeImPushChannel,
+  cliConnectorViews,
   dingtalkRobotAvailable,
   imPushView,
   openSettings,
@@ -11,11 +12,13 @@ import {
   reloadImPushView,
   setImPushView,
 } from "../../store.ts";
-import { Button, RadioGroup, RadioGroupItem, Select, Switch } from "../../ui/index.ts";
+import { Badge, Button, RadioGroup, RadioGroupItem, Select, Switch } from "../../ui/index.ts";
 import { ConnectorMark } from "./ConnectorMark.tsx";
 import { DingtalkRobotAction, DingtalkRobotBadges, DingtalkRobotSignIn } from "./DingtalkRobotPush.tsx";
+import { ImNeedsAdminGuidance } from "./ImNeedsAdminGuidance.tsx";
 import { ErrorText, Row } from "./SettingsLayout.tsx";
 import { WechatAction, WechatBadges, WechatSignIn } from "./WechatPush.tsx";
+import { WecomRobotAction, WecomRobotBadges, WecomRobotSignIn } from "./WecomRobotPush.tsx";
 
 /** Each hour of the day as a clock time ("22:00", "10 PM") in the app's locale. */
 const hours = () => Array.from({ length: 24 }, (_, hour) => ({
@@ -27,9 +30,9 @@ const hours = () => Array.from({ length: 24 }, (_, hour) => ({
  * Settings › General › Notifications (DESIGN.md §32, §36): one switch for system notifications when something needs the
  * owner, its sound, one that keeps the Dock icon (taskbar button) asking until the owner comes back, and quiet hours
  * that hold them all. A notification names the Bot, the thread and what kind of thing it needs,
- * never what the Bot wrote (ADR-0069). Phone push (#3062, §41, ADR-0069 D7) sends the same line to the owner's own chat in
- * 飞书, 钉钉 or WeChat: a switch, one row per service (its mark and name; `Connect` while it cannot send; WeChat signs in
- * right there with a QR code), and "also when a task is done".
+ * never what the Bot wrote (ADR-0069). Phone push (#3062, #3223, §41, ADR-0069 D7) sends the same line to the owner's
+ * own chat in 飞书, 钉钉, 企业微信 or WeChat: a switch, one row per service (its mark and name; `Connect` while it cannot
+ * send; DingTalk/WeCom/WeChat sign in right there with a QR code), and "also when a task is done".
  */
 export function NotificationSetting() {
   const resendingId = signal<string | null>(null);
@@ -41,8 +44,8 @@ export function NotificationSetting() {
   const connected = () => visibleChannels().filter((id) => phoneChannelConnected(id));
   /**
    * Authoritative active phone push channel (#3223 R1):
-   * - Feishu and DingTalk enterprise robot follow Host `imPushView().activeRoute` exclusively, so upgrade or
-   *   disconnect+reconnect never renders ON while the Host has no active route.
+   * - Feishu, DingTalk enterprise robot, and WeCom intelligent robot follow Host `imPushView().activeRoute` exclusively,
+   *   so upgrade or disconnect+reconnect never renders ON while the Host has no active route.
    * - WeChat trial push has no Host IM outbox route and stays on `notifyPrefs().phone`.
    */
   const activeChannel = (): PhoneChannel | null => {
@@ -59,11 +62,16 @@ export function NotificationSetting() {
   };
   const phoneOn = () => activeChannel() !== null;
   const unknownDeliveries = () => imPushView()?.unknownDeliveries ?? [];
+  const feishuNeedsAdmin = () => cliConnectorViews.feishu()?.state === "needs_admin";
 
   const setPhoneRoute = async (on: boolean, target: PhoneChannel | null) => {
     pushError.set(null);
-    if (on && (target === "feishu" || target === "dingtalk")) {
-      const channel = target === "dingtalk" ? "dingtalk_robot" : "feishu";
+    if (on && (target === "feishu" || target === "dingtalk" || target === "wecom")) {
+      const channel = target === "dingtalk"
+        ? "dingtalk_robot"
+        : target === "wecom"
+          ? "wecom_robot"
+          : "feishu";
       try {
         const view = await bridge.call("imPush.enable", { channel });
         if (view && typeof view === "object" && "activeRoute" in view) setImPushView(view);
@@ -202,6 +210,13 @@ export function NotificationSetting() {
                     <DingtalkRobotBadges />
                     <DingtalkRobotAction />
                   </If>
+                  <If when={id() === "wecom"}>
+                    <WecomRobotBadges />
+                    <WecomRobotAction />
+                  </If>
+                  <If when={id() === "feishu" && feishuNeedsAdmin()}>
+                    <Badge testID="feishu-push-needs-admin" variant="warning">{t("cli.needsAdmin")}</Badge>
+                  </If>
                   <If when={id() === "feishu" && !phoneChannelConnected("feishu")}>
                     <Button
                       testID="settings-notify-phone-feishu-connect"
@@ -213,11 +228,17 @@ export function NotificationSetting() {
                     </Button>
                   </If>
                 </View>
+                <If when={id() === "feishu" && feishuNeedsAdmin()}>
+                  <ImNeedsAdminGuidance vendor="feishu" testIDPrefix="feishu-push" />
+                </If>
                 <If when={id() === "wechat"}>
                   <WechatSignIn />
                 </If>
                 <If when={id() === "dingtalk"}>
                   <DingtalkRobotSignIn />
+                </If>
+                <If when={id() === "wecom"}>
+                  <WecomRobotSignIn />
                 </If>
               </View>
             )}
@@ -239,7 +260,11 @@ export function NotificationSetting() {
           <Each of={unknownDeliveries()} key={(item) => item.deliveryId}>
             {(item) => {
               const channelName = () =>
-                item().channel === "dingtalk_robot" ? t("connectors.dingtalkTitle") : t("connectors.feishuTitle");
+                item().channel === "dingtalk_robot"
+                  ? t("connectors.dingtalkTitle")
+                  : item().channel === "wecom_robot"
+                    ? t("connectors.wecomTitle")
+                    : t("connectors.feishuTitle");
               const time = () =>
                 new Date(item().updatedAt).toLocaleTimeString(formattingLocale(), { hour: "numeric", minute: "2-digit" });
               return (

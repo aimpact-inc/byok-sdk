@@ -52,13 +52,30 @@ export const DINGTALK_ROBOT_PUSH_CAPABILITY: ImRobotPushCapabilityDeclaration = 
   inboundCommandsEnabled: false,
 });
 
+export const WECOM_ROBOT_PUSH_CAPABILITY: ImRobotPushCapabilityDeclaration = Object.freeze({
+  extensionId: 'im-robot.wecom',
+  channel: 'wecom_robot',
+  kind: 'notification_channel',
+  stage: 'stage_a_push',
+  executionLocation: 'device_local_long_connection',
+  hostScope: 'personal_host_only',
+  deliveryMode: 'final_only',
+  credentialCustody: 'os_credential_store',
+  idempotency: 'none',
+  readback: 'unsupported',
+  botToolsetExposure: 'forbidden',
+  requiresBrandRegistrationSource: false,
+  inboundCommandsEnabled: false,
+});
+
 export const IM_ROBOT_PUSH_CAPABILITIES: readonly ImRobotPushCapabilityDeclaration[] = Object.freeze([
   FEISHU_ROBOT_PUSH_CAPABILITY,
   DINGTALK_ROBOT_PUSH_CAPABILITY,
+  WECOM_ROBOT_PUSH_CAPABILITY,
 ]);
 
 export function imRobotPushCapabilities(options?: { readonly dingtalkConfigured?: boolean }): readonly ImRobotPushCapabilityDeclaration[] {
   return options?.dingtalkConfigured === false
-    ? [FEISHU_ROBOT_PUSH_CAPABILITY]
+    ? [FEISHU_ROBOT_PUSH_CAPABILITY, WECOM_ROBOT_PUSH_CAPABILITY]
     : IM_ROBOT_PUSH_CAPABILITIES;
 }

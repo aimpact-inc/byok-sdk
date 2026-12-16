@@ -1,6 +1,6 @@
 import type { BridgeDomain } from '../domain.ts';
 
-export const IM_ROBOT_PUSH_CHANNELS = ['feishu', 'dingtalk_robot'] as const;
+export const IM_ROBOT_PUSH_CHANNELS = ['feishu', 'dingtalk_robot', 'wecom_robot'] as const;
 export type ImRobotPushChannel = (typeof IM_ROBOT_PUSH_CHANNELS)[number];
 
 export type ImPushDeliveryState = 'pending' | 'sending' | 'accepted' | 'rejected' | 'unknown';

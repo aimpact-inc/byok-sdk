@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import type { DingtalkRobotMethods } from '../../bridge/domains/dingtalk-robot.ts';
 import { IM_ROBOT_PUSH_CHANNELS, type ImPushMethods, type ImRobotPushChannel } from '../../bridge/domains/im-push.ts';
+import type { WecomRobotMethods } from '../../bridge/domains/wecom-robot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import type { HostDomain } from '../domains.ts';
 import type { DingtalkRobotService } from './dingtalk-service.ts';
 import type { ImPushDeliveryChannel, ImPushOutbox } from './outbox.ts';
+import type { WecomRobotService } from './wecom-service.ts';
 
 const empty = z.never().nullish();
 const sendParams = z.strictObject({
@@ -41,15 +43,34 @@ export function createDingtalkRobotDomain(robot: DingtalkRobotService): HostDoma
   };
 }
 
+export function createWecomRobotDomain(robot: WecomRobotService): HostDomain<WecomRobotMethods> {
+  return {
+    close: () => robot.close(),
+    handlers: {
+      'wecomRobot.view': params => { parse(empty, params, 'wecomRobot.view'); return robot.view(); },
+      'wecomRobot.connect': params => { parse(empty, params, 'wecomRobot.connect'); return robot.connect(); },
+      'wecomRobot.probe': params => { parse(empty, params, 'wecomRobot.probe'); return robot.probe(); },
+      'wecomRobot.cancel': params => { parse(empty, params, 'wecomRobot.cancel'); return robot.cancel(); },
+      'wecomRobot.disconnect': params => { parse(empty, params, 'wecomRobot.disconnect'); return robot.disconnect(); },
+      'wecomRobot.sendToSelf': params => robot.sendToSelf(parse(sendParams, params, 'wecomRobot.sendToSelf')),
+    },
+  };
+}
+
 export function createImPushDomain(
   outbox: ImPushOutbox,
   resolveChannel: (channel: ImRobotPushChannel) => ImPushDeliveryChannel | undefined,
+  beforeEnable?: (channel: ImRobotPushChannel) => Promise<void> | void,
 ): HostDomain<ImPushMethods> {
   return {
     close: () => outbox.close(),
     handlers: {
       'imPush.view': params => { parse(empty, params, 'imPush.view'); return outbox.view(); },
-      'imPush.enable': params => outbox.enablePushRoute(parse(enableParams, params, 'imPush.enable').channel),
+      'imPush.enable': async params => {
+        const { channel } = parse(enableParams, params, 'imPush.enable');
+        await beforeEnable?.(channel);
+        return outbox.enablePushRoute(channel);
+      },
       'imPush.revoke': params => outbox.revokePushRoute(parse(revokeParams, params ?? undefined, 'imPush.revoke')?.routeId),
       'imPush.resend': params => outbox.resendUnknown(parse(resendParams, params, 'imPush.resend').deliveryId, resolveChannel),
     },

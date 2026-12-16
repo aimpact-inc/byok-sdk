@@ -11,6 +11,7 @@ import {
   reloadImPushView,
 } from "../../store.ts";
 import { Badge, Button, DropdownMenu, DropdownMenuItem, Icon, QrCode, Spinner } from "../../ui/index.ts";
+import { ImNeedsAdminGuidance } from "./ImNeedsAdminGuidance.tsx";
 import { ErrorText } from "./SettingsLayout.tsx";
 
 const busy = signal(false);
@@ -44,10 +45,13 @@ const disconnect = () => void run(() => bridge.call("dingtalkRobot.disconnect", 
 
 const state = () => dingtalkRobotView()?.state ?? "unavailable";
 
-/** Status badges on the DingTalk enterprise robot row: unverified until probed (R7), then waiting for first hello. */
+/** Status badges on the DingTalk enterprise robot row: unverified until probed (R7), needs_admin, then waiting for first hello. */
 export function DingtalkRobotBadges() {
   return (
     <View class="flex-row items-center gap-2">
+      <If when={state() === "needs_admin"}>
+        <Badge testID="dingtalk-robot-needs-admin" variant="warning">{t("cli.needsAdmin")}</Badge>
+      </If>
       <If when={state() === "unverified"}>
         <Badge testID="dingtalk-robot-unverified" variant="warning">{t("dingtalkRobot.unverified")}</Badge>
       </If>
@@ -65,6 +69,11 @@ export function DingtalkRobotAction() {
       <If when={state() === "none" || state() === "expired"}>
         <Button testID="dingtalk-robot-connect" variant="outline" size="sm" loading={busy()} onPress={connect}>
           {t(state() === "expired" ? "wechat.reconnect" : "notify.phoneConnect")}
+        </Button>
+      </If>
+      <If when={state() === "needs_admin"}>
+        <Button testID="dingtalk-robot-retry" variant="outline" size="sm" loading={busy()} onPress={connect}>
+          {t("common.retry")}
         </Button>
       </If>
       <If when={state() === "unverified"}>
@@ -91,7 +100,7 @@ export function DingtalkRobotAction() {
   );
 }
 
-/** Inline device-registration QR panel and error line under the DingTalk enterprise robot row. */
+/** Inline device-registration QR panel, `needs_admin` dual guidance, and error line under the DingTalk enterprise robot row. */
 export function DingtalkRobotSignIn() {
   const auth = () => dingtalkRobotView()?.auth;
   const challenge = () => {
@@ -101,7 +110,9 @@ export function DingtalkRobotSignIn() {
   const failed = () => {
     const last = dingtalkRobotAuth();
     if (failure() !== null) return failure();
-    return state() !== "signing_in" && last?.state === "failed" ? t(`dingtalkRobot.failed.${last.code}`) : null;
+    return state() !== "signing_in" && state() !== "needs_admin" && last?.state === "failed"
+      ? t(`dingtalkRobot.failed.${last.code}`)
+      : null;
   };
   return (
     <View>
@@ -151,6 +162,9 @@ export function DingtalkRobotSignIn() {
             </View>
           </View>
         </View>
+      </If>
+      <If when={state() === "needs_admin"}>
+        <ImNeedsAdminGuidance vendor="dingtalk" testIDPrefix="dingtalk-robot" />
       </If>
       <If when={failed()}>
         {(message) => <ErrorText testID="dingtalk-robot-error" class="pl-14 pt-1" message={message()} />}

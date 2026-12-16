@@ -91,7 +91,7 @@ function larkChallenge(url: string, step: 'create_app' | 'authorize'): CliAuthPr
   return challenge(url, step, 'device-code', parsed.searchParams.get('user_code') ?? undefined);
 }
 
-const feishuPolicyNotice = /restricted by your organization(?:'|’)s security policy|blocked by data security policy/i;
+const feishuPolicyNotice = /restricted by your organization(?:'|’)s security policy|blocked by data security policy|tenant.*admin.*(?:review|approv)|permission.*review|管理员审核|需要管理员|无权限创建应用|组织安全策略/i;
 const feishuExpiredNotice = /expired_token|device code expired|authorization timed out|registration (?:has )?expired|registration timed out|授权码已过期|授权已过期|授权超时/i;
 
 function feishuError(result: CliResult) {

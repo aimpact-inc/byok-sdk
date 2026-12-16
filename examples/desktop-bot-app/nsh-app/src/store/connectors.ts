@@ -9,6 +9,7 @@ import type { OneDriveSaved, OneDriveSaveTarget, OneDriveView } from "../../../s
 import { CLI_CONNECTORS, type CliAuthProgress, type CliConnectorId, type CliConnectorView } from "../../../src/bridge/domains/cli-connectors.ts";
 import type { DingtalkRobotAuth, DingtalkRobotView } from "../../../src/bridge/domains/dingtalk-robot.ts";
 import type { ImPushView } from "../../../src/bridge/domains/im-push.ts";
+import type { WecomRobotAuth, WecomRobotView } from "../../../src/bridge/domains/wecom-robot.ts";
 import type { CloudflareLoginEvent, WatchView } from "../../../src/bridge/domains/watch.ts";
 import type { WechatAuth, WechatView } from "../../../src/bridge/domains/wechat.ts";
 import { bridge } from "../bridge.ts";
@@ -39,6 +40,9 @@ const wechatAuthSignal = signal<WechatAuth | null>(null);
 const dingtalkRobotReloadSignal = signal(0);
 /** The latest `dingtalkRobot.auth` push of the DingTalk enterprise robot sign-in; null before one arrived. */
 const dingtalkRobotAuthSignal = signal<DingtalkRobotAuth | null>(null);
+const wecomRobotReloadSignal = signal(0);
+/** The latest `wecomRobot.auth` push of the WeCom intelligent robot sign-in; null before one arrived. */
+const wecomRobotAuthSignal = signal<WecomRobotAuth | null>(null);
 const imPushReloadSignal = signal(0);
 /** The latest `feishu.auth` / `dingtalk.auth` push of each CLI sign-in (ADR-0077); null before one arrived. */
 const cliAuthSignals: Readonly<Record<CliConnectorId, ReturnType<typeof signal<CliAuthProgress | null>>>> = {
@@ -67,6 +71,14 @@ onHostEvent((event) => {
     batch(() => {
       dingtalkRobotAuthSignal.set(push.auth as DingtalkRobotAuth);
       dingtalkRobotReloadSignal.update((n) => n + 1);
+      imPushReloadSignal.update((n) => n + 1);
+    });
+    return;
+  }
+  if (push.event === "wecomRobot.auth") {
+    batch(() => {
+      wecomRobotAuthSignal.set(push.auth as WecomRobotAuth);
+      wecomRobotReloadSignal.update((n) => n + 1);
       imPushReloadSignal.update((n) => n + 1);
     });
     return;
@@ -347,6 +359,25 @@ export const dingtalkRobotAvailable = () => {
   return view !== undefined && view !== null && view.state !== "unavailable";
 };
 
+/**
+ * WeCom intelligent robot phone push (#3223 Stage A): QR sign-in, real probe verification (R7),
+ * owner prior-DM `waiting_hello` binding, single-connection `used_elsewhere` fail-closed, and `needs_admin` guidance.
+ */
+export const wecomRobotView = resource(
+  () => (hostReady() ? { tick: wecomRobotReloadSignal() + (route().mode === "settings" ? stateHintCount() : 0) } : false),
+  async (): Promise<WecomRobotView> => await bridge.call("wecomRobot.view", undefined),
+);
+
+export function reloadWecomRobotView(): void {
+  wecomRobotReloadSignal.update((n) => n + 1);
+}
+
+export const wecomRobotAuth = () => wecomRobotAuthSignal();
+
+export function clearWecomRobotAuth(): void {
+  wecomRobotAuthSignal.set(null);
+}
+
 /** Authoritative Host-side Stage A IM push route and active `unknown` delivery state. */
 const imPushLatestSignal = signal<ImPushView | null>(null);
 const imPushResource = resource(
@@ -373,9 +404,15 @@ export function reloadImPushView(): void {
 }
 
 /** Authoritative active Stage A IM push channel from the Host outbox, or null when no IM push route is enabled. */
-export const activeImPushChannel = (): "feishu" | "dingtalk" | null => {
+export const activeImPushChannel = (): "feishu" | "dingtalk" | "wecom" | null => {
   const ch = imPushView()?.activeRoute?.channel;
-  return ch === "feishu" ? "feishu" : ch === "dingtalk_robot" ? "dingtalk" : null;
+  return ch === "feishu"
+    ? "feishu"
+    : ch === "dingtalk_robot"
+      ? "dingtalk"
+      : ch === "wecom_robot"
+        ? "wecom"
+        : null;
 };
 
 /** Whether a phone push channel can send now. DingTalk uses enterprise robot only (`dws` self-message push removed). */
@@ -384,7 +421,9 @@ export const phoneChannelConnected = (channel: PhoneChannel) =>
     ? wechatView()?.state === "connected"
     : channel === "dingtalk"
       ? dingtalkRobotView()?.state === "connected"
-      : cliConnectorConnected(channel);
+      : channel === "wecom"
+        ? wecomRobotView()?.state === "connected"
+        : cliConnectorConnected(channel);
 
 /** Whether 存到 Notion is offered now. */
 export const notionConnected = () => notionView()?.state === "connected";

@@ -51,6 +51,8 @@ const LOCAL_SETUP_HINTS = {
   'wechat.disconnect': 'settings.connectors', 'wechat.sendToSelf': 'settings.connectors',
   'dingtalkRobot.view': 'settings.connectors', 'dingtalkRobot.connect': 'settings.connectors', 'dingtalkRobot.probe': 'settings.connectors',
   'dingtalkRobot.cancel': 'settings.connectors', 'dingtalkRobot.disconnect': 'settings.connectors', 'dingtalkRobot.sendToSelf': 'settings.connectors',
+  'wecomRobot.view': 'settings.connectors', 'wecomRobot.connect': 'settings.connectors', 'wecomRobot.probe': 'settings.connectors',
+  'wecomRobot.cancel': 'settings.connectors', 'wecomRobot.disconnect': 'settings.connectors', 'wecomRobot.sendToSelf': 'settings.connectors',
   'imPush.view': 'settings.connectors', 'imPush.enable': 'settings.connectors', 'imPush.revoke': 'settings.connectors', 'imPush.resend': 'settings.connectors',
   'connect.view': 'settings.connectors', 'connect.accountStart': 'settings.connectors', 'connect.accountCancel': 'settings.connectors',
   'connect.accountRefresh': 'settings.connectors', 'connect.accountUnpair': 'settings.connectors',

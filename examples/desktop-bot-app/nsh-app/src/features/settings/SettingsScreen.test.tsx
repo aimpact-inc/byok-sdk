@@ -76,6 +76,10 @@ function settingsShell(
     wechat?: (method: string) => unknown;
     /** Answers `dingtalkRobot.*`; without it the build configures no DingTalk brand source (`unavailable`). */
     dingtalkRobot?: (method: string) => unknown;
+    /** Answers `wecomRobot.*`; without it WeCom is not signed in. */
+    wecomRobot?: (method: string) => unknown;
+    /** Answers `feishu.view` / `dingtalk.view` overrides (e.g. `needs_admin`). */
+    cliViews?: Readonly<Record<string, unknown>>;
     /** Answers `imPush.*`; without it push routing starts off. */
     imPush?: (method: string, params: any) => unknown;
   } = {},
@@ -105,6 +109,7 @@ function settingsShell(
         if (method.startsWith("agents.")) return options.agents?.(method, params) ?? null;
         if (method.startsWith("wechat.")) return options.wechat?.(method) ?? { state: "none" };
         if (method.startsWith("dingtalkRobot.")) return options.dingtalkRobot?.(method) ?? { state: "unavailable" };
+        if (method.startsWith("wecomRobot.")) return options.wecomRobot?.(method) ?? { state: "none" };
         if (method.startsWith("imPush.")) {
           if (options.imPush) return options.imPush(method, params);
           if (method === "imPush.enable") {
@@ -118,7 +123,9 @@ function settingsShell(
           return defaultImPush;
         }
         if (method === "feishu.view" || method === "dingtalk.view") {
-          return { state: options.cli?.includes(method.split(".")[0]!) ? "connected" : "none" };
+          const id = method.split(".")[0]!;
+          if (options.cliViews && Object.hasOwn(options.cliViews, id)) return options.cliViews[id];
+          return { state: options.cli?.includes(id) ? "connected" : "none" };
         }
         return null;
       },
@@ -336,6 +343,155 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await ready.press("id:settings-notify-phone");
     await ready.waitUntil(() => JSON.parse(ready.storage()["notify-prefs"] ?? "{}").phone?.channel === "dingtalk");
     expect(readyCalls.some((call) => call.method === "imPush.enable" && call.params?.channel === "dingtalk_robot")).toBe(true);
+  });
+
+  test("phone push: WeCom intelligent robot signs in via inline QR, shows unverified/waiting_hello/used_elsewhere, and enables wecom_robot route when connected (#3223)", async () => {
+    const calls: Call[] = [];
+    let view: any = { state: "none" };
+    const app = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      modules: settingsShell(calls, {
+        wecomRobot: (method) => {
+          if (method === "wecomRobot.connect") {
+            view = {
+              state: "signing_in",
+              auth: {
+                state: "challenge",
+                qrUrl: "https://work.weixin.qq.com/ai/qc/scan?scode=s1",
+                pageUrl: "https://work.weixin.qq.com/ai/qc/gen?source=wecom_cli_external&scode=s1",
+              },
+            };
+          }
+          if (method === "wecomRobot.cancel") view = { state: "none" };
+          return view;
+        },
+      }),
+    });
+    await app.keyboard.press("mod+,");
+    await app.waitFor("id:wecom-robot-connect");
+    expect(app.accessibility("id:settings-notify-phone-wecom")?.disabled).toBe(true);
+    await app.press("id:wecom-robot-connect");
+    await app.waitFor("id:wecom-robot-signin-qr");
+    expect(app.shows("id:wecom-robot-signin-open")).toBe(true);
+    await app.press("id:wecom-robot-signin-cancel");
+    await app.waitFor("id:wecom-robot-connect");
+
+    const unverified = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      modules: settingsShell([], { wecomRobot: () => ({ state: "unverified" }) }),
+    });
+    await unverified.keyboard.press("mod+,");
+    await unverified.waitFor("id:wecom-robot-unverified");
+    expect(unverified.shows("id:wecom-robot-retry")).toBe(true);
+    expect(unverified.accessibility("id:settings-notify-phone")?.disabled).toBe(true);
+
+    const waiting = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      modules: settingsShell([], { wecomRobot: () => ({ state: "waiting_hello" }) }),
+    });
+    await waiting.keyboard.press("mod+,");
+    await waiting.waitFor("id:wecom-robot-waiting-hello");
+    expect(waiting.accessibility("id:settings-notify-phone")?.disabled).toBe(true);
+
+    const usedElsewhereCalls: Call[] = [];
+    const usedElsewhere = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      locale: "en-US",
+      modules: settingsShell(usedElsewhereCalls, { wecomRobot: () => ({ state: "used_elsewhere" }) }),
+    });
+    await usedElsewhere.keyboard.press("mod+,");
+    await usedElsewhere.waitFor("id:wecom-robot-used-elsewhere");
+    expect(usedElsewhere.shows("id:wecom-robot-used-elsewhere-notice")).toBe(true);
+    expect(usedElsewhere.shows("id:wecom-robot-reconnect")).toBe(true);
+    expect(usedElsewhere.accessibility("id:settings-notify-phone")?.disabled).toBe(true);
+    await usedElsewhere.press("id:wecom-robot-reconnect");
+    await usedElsewhere.waitUntil(() => usedElsewhereCalls.some((call) => call.method === "wecomRobot.probe"));
+
+    const readyCalls: Call[] = [];
+    const ready = await open("../../../App.tsx", {
+      platform: "macos",
+      width: 1280,
+      height: 1600,
+      modules: settingsShell(readyCalls, { wecomRobot: () => ({ state: "connected" }) }),
+    });
+    await ready.keyboard.press("mod+,");
+    await ready.waitFor("id:wecom-robot-more");
+    expect(ready.shows("id:wecom-robot-waiting-hello")).toBe(false);
+    await ready.press("id:settings-notify-phone");
+    await ready.waitUntil(() => JSON.parse(ready.storage()["notify-prefs"] ?? "{}").phone?.channel === "wecom");
+    expect(readyCalls.some((call) => call.method === "imPush.enable" && call.params?.channel === "wecom_robot")).toBe(true);
+  });
+
+  test("unified 3-vendor needs_admin dual guidance renders personal-org and exact admin-portal hints in en, zh-Hans, and zh-Hant (#3223)", async () => {
+    const cases = [
+      {
+        locale: "en-US",
+        storageLang: "en" as const,
+        personalKeyPhrase: "free personal organization",
+        feishuKeyPhrase: "Feishu Admin Console → App Permission Review",
+        dingtalkKeyPhrase: "open-dev.dingtalk.com → CLI Access Management",
+        wecomKeyPhrase: "WeCom Admin Console → Smart Robot → Permission Management",
+      },
+      {
+        locale: "zh-CN",
+        storageLang: "zh-Hans" as const,
+        personalKeyPhrase: "免营业执照认证",
+        feishuKeyPhrase: "飞书管理后台「应用权限审核」",
+        dingtalkKeyPhrase: "open-dev.dingtalk.com「CLI 访问管理」",
+        wecomKeyPhrase: "企业微信管理后台「智能机器人 → 权限管理」",
+      },
+      {
+        locale: "zh-TW",
+        storageLang: "zh-Hant" as const,
+        personalKeyPhrase: "免營業執照認證",
+        feishuKeyPhrase: "飛書管理後台「應用程式權限審核」",
+        dingtalkKeyPhrase: "open-dev.dingtalk.com「CLI 存取管理」",
+        wecomKeyPhrase: "企業微信管理後台「智能機器人 → 權限管理」",
+      },
+    ] as const;
+
+    for (const c of cases) {
+      const personal = lookup("im.needsAdmin.personalBody", { locale: c.storageLang });
+      const feishuPortal = lookup("im.needsAdmin.companyHint.feishu", { locale: c.storageLang });
+      const dingtalkPortal = lookup("im.needsAdmin.companyHint.dingtalk", { locale: c.storageLang });
+      const wecomPortal = lookup("im.needsAdmin.companyHint.wecom", { locale: c.storageLang });
+      expect(personal.includes(c.personalKeyPhrase)).toBe(true);
+      expect(feishuPortal.includes(c.feishuKeyPhrase)).toBe(true);
+      expect(dingtalkPortal.includes(c.dingtalkKeyPhrase)).toBe(true);
+      expect(wecomPortal.includes(c.wecomKeyPhrase)).toBe(true);
+
+      const app = await open("../../../App.tsx", {
+        platform: "macos",
+        width: 1280,
+        height: 2200,
+        locale: c.locale,
+        storage: { language: c.storageLang },
+        modules: settingsShell([], {
+          cliViews: { feishu: { state: "needs_admin" } },
+          dingtalkRobot: () => ({ state: "needs_admin" }),
+          wecomRobot: () => ({ state: "needs_admin" }),
+        }),
+      });
+      await app.keyboard.press("mod+,");
+      await app.waitFor("id:feishu-push-needs-admin-guidance");
+      await app.waitFor("id:dingtalk-robot-needs-admin-guidance");
+      await app.waitFor("id:wecom-robot-needs-admin-guidance");
+
+      expect(app.shows(`id:feishu-push-needs-admin-personal >> text:${personal}`)).toBe(true);
+      expect(app.shows(`id:feishu-push-needs-admin-company >> text:${feishuPortal}`)).toBe(true);
+      expect(app.shows(`id:dingtalk-robot-needs-admin-personal >> text:${personal}`)).toBe(true);
+      expect(app.shows(`id:dingtalk-robot-needs-admin-company >> text:${dingtalkPortal}`)).toBe(true);
+      expect(app.shows(`id:wecom-robot-needs-admin-personal >> text:${personal}`)).toBe(true);
+      expect(app.shows(`id:wecom-robot-needs-admin-company >> text:${wecomPortal}`)).toBe(true);
+    }
   });
 
   test("phone push: stale notify-prefs cannot show ON without an active Host route, and unknown deliveries offer Resend (#3223 R1/R3)", async () => {

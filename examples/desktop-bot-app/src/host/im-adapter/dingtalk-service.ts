@@ -14,6 +14,7 @@ import {
   createDingtalkRobotPushPort,
   DINGTALK_TOPIC_ROBOT_MESSAGE,
   DingtalkAuthError,
+  DingtalkNeedsAdminError,
   DingtalkRegistrationError,
   DingtalkRobotClient,
   type DingtalkRobotCredentials,
@@ -45,6 +46,7 @@ interface PersistedDingtalkRobotState {
   registered: boolean;
   verified: boolean;
   expired: boolean;
+  needsAdmin: boolean;
   ownerStaffId: string | null;
   chatbotUserId: string | null;
   boundAt: number | null;
@@ -81,6 +83,7 @@ function emptyState(): PersistedDingtalkRobotState {
     registered: false,
     verified: false,
     expired: false,
+    needsAdmin: false,
     ownerStaffId: null,
     chatbotUserId: null,
     boundAt: null,
@@ -105,6 +108,7 @@ function parsePersistedState(raw: string, file: string): PersistedDingtalkRobotS
     || typeof obj.registered !== 'boolean'
     || typeof obj.verified !== 'boolean'
     || typeof obj.expired !== 'boolean'
+    || (obj.needsAdmin !== undefined && typeof obj.needsAdmin !== 'boolean')
     || (obj.ownerStaffId !== null && typeof obj.ownerStaffId !== 'string')
     || (obj.chatbotUserId !== null && typeof obj.chatbotUserId !== 'string')
     || (obj.boundAt !== null && typeof obj.boundAt !== 'number')
@@ -118,6 +122,7 @@ function parsePersistedState(raw: string, file: string): PersistedDingtalkRobotS
     registered: obj.registered,
     verified: obj.verified,
     expired: obj.expired,
+    needsAdmin: obj.needsAdmin === true,
     ownerStaffId: obj.ownerStaffId,
     chatbotUserId: obj.chatbotUserId,
     boundAt: obj.boundAt,
@@ -266,7 +271,7 @@ export class DingtalkRobotService {
   }
 
   #needsHelloStream(): boolean {
-    return this.#state.registered && this.#state.verified && !this.#state.expired && this.#state.ownerStaffId === null;
+    return this.#state.registered && this.#state.verified && !this.#state.expired && !this.#state.needsAdmin && this.#state.ownerStaffId === null;
   }
 
   view(): DingtalkRobotView {
@@ -275,6 +280,7 @@ export class DingtalkRobotService {
     if (this.#login !== undefined) {
       return { state: 'signing_in', ...(this.#auth === undefined ? {} : { auth: this.#auth }) };
     }
+    if (this.#state.needsAdmin) return { state: 'needs_admin' };
     if (!this.#state.registered) return { state: 'none' };
     if (this.#state.expired) return { state: 'expired' };
     if (!this.#state.verified) return { state: 'unverified' };
@@ -289,7 +295,7 @@ export class DingtalkRobotService {
 
   ownerStaffId(): string | undefined {
     this.#assertOpen();
-    if (this.#source === undefined || !this.#state.registered || !this.#state.verified || this.#state.expired) {
+    if (this.#source === undefined || !this.#state.registered || !this.#state.verified || this.#state.expired || this.#state.needsAdmin) {
       return undefined;
     }
     return this.#state.ownerStaffId ?? undefined;
@@ -308,7 +314,7 @@ export class DingtalkRobotService {
     const source = this.#assertConfigured();
     if (this.#closing) throw new BridgeError('invalid_params', 'dingtalk_robot_closing');
     if (this.#login !== undefined) return this.view();
-    if (this.#state.registered && !this.#state.expired) return this.view();
+    if (this.#state.registered && !this.#state.expired && !this.#state.needsAdmin) return this.view();
 
     const controller = new AbortController();
     const signal = this.#signal(controller.signal);
@@ -340,6 +346,7 @@ export class DingtalkRobotService {
         if (!this.#state.registered) return;
         this.#state.verified = true;
         this.#state.expired = false;
+        this.#state.needsAdmin = false;
         await this.#persistState();
       });
       if (this.#state.ownerStaffId === null) {
@@ -351,9 +358,15 @@ export class DingtalkRobotService {
       this.#changed();
       return this.view();
     } catch (error) {
+      if (!this.#state.registered) return this.view();
+      if (error instanceof DingtalkNeedsAdminError) {
+        await this.#markNeedsAdmin();
+        return this.view();
+      }
       if (error instanceof DingtalkAuthError) {
         await this.#markExpired();
       }
+      if (!this.#state.registered) return this.view();
       this.#onAuth({ state: 'failed', code: 'probe_failed' });
       this.#changed();
       return this.view();
@@ -393,7 +406,7 @@ export class DingtalkRobotService {
     if (this.#outbox === undefined) {
       throw new BridgeError('method_failed', 'IM push outbox is not attached.');
     }
-    if (!this.#state.registered || this.#state.expired || !this.#state.verified) {
+    if (!this.#state.registered || this.#state.expired || !this.#state.verified || this.#state.needsAdmin) {
       throw new BridgeError('dingtalk_robot_not_connected', 'DingTalk robot is not connected.');
     }
     if (this.#state.ownerStaffId === null) {
@@ -464,6 +477,20 @@ export class DingtalkRobotService {
     }
   }
 
+  async #markNeedsAdmin(): Promise<void> {
+    let changed = false;
+    await this.#exclusive(async () => {
+      if (!this.#state.registered) return;
+      this.#state.needsAdmin = true;
+      await this.#persistState();
+      changed = true;
+    });
+    if (!changed) return;
+    this.#stopHelloStream();
+    if (!this.#closing) this.#onAuth({ state: 'needs_admin' });
+    this.#changed();
+  }
+
   #setAuth(controller: AbortController, auth: DingtalkRobotAuth): void {
     if (this.#login?.controller !== controller) return;
     this.#auth = auth;
@@ -497,6 +524,7 @@ export class DingtalkRobotService {
           transientErrorSince = undefined;
         } catch (error) {
           if (signal.aborted) throw error;
+          if (error instanceof DingtalkRegistrationError && error.needsAdmin) throw error;
           transientErrorSince ??= this.#now();
           if (this.#now() - transientErrorSince < this.#registrationTransientWindowMs) continue;
           throw error;
@@ -504,6 +532,9 @@ export class DingtalkRobotService {
         if (polled.status === 'WAITING') continue;
         if (polled.status === 'EXPIRED') {
           throw new DingtalkRegistrationError('DingTalk registration expired', { expired: true });
+        }
+        if (polled.status === 'NEEDS_ADMIN') {
+          throw new DingtalkRegistrationError(polled.reason, { needsAdmin: true });
         }
         if (polled.status === 'FAIL') {
           throw new DingtalkRegistrationError(polled.reason);
@@ -526,6 +557,7 @@ export class DingtalkRobotService {
           registered: true,
           verified: false,
           expired: false,
+          needsAdmin: false,
         };
         await this.#persistState();
         return true;
@@ -537,6 +569,15 @@ export class DingtalkRobotService {
         await this.#client.probe(credentials, signal);
       } catch (error) {
         if (signal.aborted) return;
+        if (error instanceof DingtalkNeedsAdminError) {
+          await this.#exclusive(async () => {
+            if (signal.aborted || !this.#state.registered) return;
+            this.#state.needsAdmin = true;
+            await this.#persistState();
+          });
+          terminal = { state: 'needs_admin' };
+          return;
+        }
         terminal = { state: 'failed', code: 'probe_failed' };
         return;
       }
@@ -544,6 +585,7 @@ export class DingtalkRobotService {
       const verified = await this.#exclusive(async () => {
         if (signal.aborted || !this.#state.registered) return false;
         this.#state.verified = true;
+        this.#state.needsAdmin = false;
         await this.#persistState();
         return true;
       });
@@ -554,6 +596,12 @@ export class DingtalkRobotService {
     } catch (error) {
       if (signal.aborted) {
         terminal = { state: 'cancelled' };
+      } else if ((error instanceof DingtalkRegistrationError && error.needsAdmin) || error instanceof DingtalkNeedsAdminError) {
+        await this.#exclusive(async () => {
+          this.#state.needsAdmin = true;
+          await this.#persistState();
+        });
+        terminal = { state: 'needs_admin' };
       } else {
         const expired = error instanceof DingtalkRegistrationError && error.expired;
         terminal = { state: 'failed', code: expired ? 'sign_in_expired' : 'sign_in_failed' };
@@ -613,6 +661,10 @@ export class DingtalkRobotService {
           if (!this.#needsHelloStream() || signal.aborted) return;
         } catch (error) {
           if (signal.aborted || !this.#needsHelloStream()) return;
+          if (error instanceof DingtalkNeedsAdminError) {
+            await this.#markNeedsAdmin();
+            return;
+          }
           if (error instanceof DingtalkAuthError) {
             await this.#markExpired();
             return;
