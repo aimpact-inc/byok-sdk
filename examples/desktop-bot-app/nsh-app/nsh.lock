@@ -9,17 +9,11 @@
     },
     {
       "name": "fin-ui",
-      "version": "0.6.0",
-      "source": "git+https://github.com/aimpact-inc/fin-ui?rev=42c6e894bdb43aaa7921342d77ab2e160decdcd2",
-      "commit": "42c6e894bdb43aaa7921342d77ab2e160decdcd2",
-      "dir": "github.com/aimpact-inc/fin-ui/42c6e894bdb4",
-      "module": "fin-ui",
-      "exports": {
-        "fin-ui/catalog": "catalog/nsh/catalog.tsx"
-      },
-      "dependencies": [
-        "nsh-gen-ui"
-      ]
+      "version": "0.7.0",
+      "source": "crates.io",
+      "checksum": "sha256-d2d131a3932979997677631baf515b80eeeb066a351c48a30088622008273aab",
+      "dir": "fin-ui/0.7.0",
+      "module": "fin-ui"
     },
     {
       "name": "nsh-design",
@@ -46,10 +40,10 @@
     },
     {
       "name": "nsh-gen-ui",
-      "version": "0.5.1",
-      "source": "crates.io",
-      "checksum": "sha256-0ee7bf731d3ace1d0735c2d81e5b0c33d9f8b403f39963cc7c00c248a3db4d92",
-      "dir": "nsh-gen-ui/0.5.1",
+      "version": "0.4.0",
+      "source": "git+https://github.com/aimpact-inc/gen-ui?tag=v0.4.0",
+      "commit": "518db4f7dcf78338f1737adac879738d0c854862578381bc8f9387ecae49258a",
+      "dir": "github.com/aimpact-inc/gen-ui/0.4.0",
       "module": "nsh-gen-ui/native",
       "exports": {
         "nsh-gen-ui": "./packages/nsh/src/index.ts",
