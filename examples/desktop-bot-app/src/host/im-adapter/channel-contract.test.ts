@@ -11,8 +11,15 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import { HostLedger } from '@byok-sdk/server/execution-core';
 import { channelContract, type ChannelContractHarness } from '../../../../../packages/bot-collaboration/src/channel-contract.ts';
 import type { CliResult } from '../cli-connectors/cli.ts';
-import { createDingtalkRobotPushPort, DingtalkRobotClient } from './dingtalk-client.ts';
+import { createDingtalkRobotPushPort, DingtalkRobotClient, type StreamWebSocketLike } from './dingtalk-client.ts';
 import { createFeishuPushPort, feishuIdempotencyKey } from './feishu-port.ts';
+import {
+  createWecomRobotPushPort,
+  WECOM_WS_CMD,
+  WecomConversationRateLimiter,
+  WecomLiveSocket,
+  WecomRobotClient,
+} from './wecom-client.ts';
 
 class DraftCapableStubAdapter extends ResultStubAdapter {
   override readonly descriptor = freezeRuntimeAdapterDescriptor({
@@ -68,7 +75,7 @@ interface RealPushFixture extends ChannelContractHarness {
 }
 
 async function openRealBotFixture(
-  channel: 'feishu' | 'dingtalk_robot',
+  channel: 'feishu' | 'dingtalk_robot' | 'wecom_robot',
   ownerTarget: string,
   port: ChannelPort,
   options?: { readonly enablePushOnStart?: boolean; readonly sendTimeoutMs?: number },
@@ -305,7 +312,125 @@ function dingtalkAdapterOverTransport(
   );
 }
 
-// 1. Standard reusable `channelContract` suite for BOTH Feishu and DingTalk Stage A adapters.
+/** Minimal scripted WebSocket matching `StreamWebSocketLike` for the real `WecomLiveSocket` adapter. */
+class ScriptedWecomSocket implements StreamWebSocketLike {
+  readonly #listeners = new Map<string, Set<(event: unknown) => void>>();
+  closed = false;
+  constructor(private readonly onSend: (frame: Record<string, unknown>, socket: ScriptedWecomSocket) => void) {}
+  addEventListener(type: 'open' | 'close' | 'error' | 'message', listener: (event: unknown) => void): void {
+    const set = this.#listeners.get(type) ?? new Set();
+    set.add(listener);
+    this.#listeners.set(type, set);
+  }
+  removeEventListener(type: 'open' | 'close' | 'error' | 'message', listener: (event: unknown) => void): void {
+    this.#listeners.get(type)?.delete(listener);
+  }
+  emit(type: 'open' | 'close' | 'error' | 'message', event: unknown = {}): void {
+    for (const listener of [...(this.#listeners.get(type) ?? [])]) listener(event);
+  }
+  send(data: string): void {
+    this.onSend(JSON.parse(data) as Record<string, unknown>, this);
+  }
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.emit('close', {});
+  }
+}
+
+/** Wraps a `channelContract` scripted transport behind the real WeCom Stage A `aibot_send_msg` WebSocket adapter. */
+function wecomAdapterOverTransport(
+  transport: ChannelPort,
+  recordedPayloads: Array<{ readonly chatid: string; readonly chat_type: number; readonly msgtype: string; readonly markdown: { readonly content: string } }>,
+  options?: { readonly now?: () => number; readonly maxPerMin?: number },
+): ChannelPort {
+  const client = new WecomRobotClient();
+  const rateLimiter = new WecomConversationRateLimiter({
+    ...(options?.now === undefined ? {} : { now: options.now }),
+    ...(options?.maxPerMin === undefined ? {} : { maxPerWindow: options.maxPerMin }),
+  });
+
+  return createWecomRobotPushPort(
+    {
+      isUsedElsewhere: () => false,
+      sendFrameAndWaitAck: async (chatId, content, signal) => {
+        const ws = new ScriptedWecomSocket((frame, socket) => {
+          const reqId = (frame.headers as { req_id?: string } | undefined)?.req_id ?? '';
+          if (frame.cmd === WECOM_WS_CMD.SUBSCRIBE) {
+            queueMicrotask(() => socket.emit('message', { data: JSON.stringify({ headers: { req_id: reqId }, errcode: 0, errmsg: 'ok' }) }));
+            return;
+          }
+          if (frame.cmd === WECOM_WS_CMD.SEND_MSG) {
+            const body = frame.body as {
+              chatid: string;
+              chat_type: number;
+              msgtype: string;
+              markdown: { content: string };
+            };
+            recordedPayloads.push(body);
+            void transport.send({
+              deliveryId: reqId,
+              route: {
+                kind: 'push',
+                id: 'wecom-push',
+                conversation: DIRECT,
+                channel: 'wecom_robot',
+                target: body.chatid,
+                optedInBy: 'owner',
+                optedInAt: 0,
+              },
+              body: body.markdown.content,
+            }, signal).then(
+              outcome => {
+                if (outcome.result === 'accepted') {
+                  socket.emit('message', {
+                    data: JSON.stringify({
+                      headers: { req_id: reqId },
+                      errcode: 0,
+                      errmsg: 'ok',
+                      body: { msgid: outcome.platformMessageId },
+                    }),
+                  });
+                } else {
+                  socket.emit('message', {
+                    data: JSON.stringify({
+                      headers: { req_id: reqId },
+                      errcode: outcome.retryable ? (Number(outcome.code) || 429) : outcome.code,
+                      errmsg: outcome.code,
+                      ...(outcome.retryAfterMs === undefined ? {} : { retry_after_ms: outcome.retryAfterMs }),
+                    }),
+                  });
+                }
+              },
+              () => {
+                socket.close();
+              },
+            );
+          }
+        });
+        const live = new WecomLiveSocket({
+          socket: ws,
+          client,
+          creds: { botId: 'aib-1', secret: 'wecom-secret-1' },
+          heartbeatIntervalMs: 0,
+        });
+        queueMicrotask(() => ws.emit('open'));
+        try {
+          await live.waitUntilReady(signal);
+          return await live.sendMessage(chatId, content, signal);
+        } finally {
+          live.close();
+        }
+      },
+    },
+    rateLimiter,
+    transport.readback === undefined ? undefined : {
+      readback: deliveryId => transport.readback!(deliveryId),
+    },
+  );
+}
+
+// 1. Standard reusable `channelContract` suite for ALL THREE Stage A adapters (Feishu, DingTalk, WeCom).
 channelContract('Feishu Stage A push adapter (lark-cli --idempotency-key)', async port => {
   const keys: string[] = [];
   const wrappedPort: ChannelPort = {
@@ -342,7 +467,27 @@ channelContract('DingTalk Stage A enterprise robot push adapter (oToMessages/bat
   return openRealBotFixture('dingtalk_robot', 'staff-owner-1', wrappedPort);
 });
 
-// 2. Platform-specific R1–R7 contract suites for Feishu and DingTalk.
+channelContract('WeCom Stage A intelligent robot push adapter (aibot_send_msg)', async port => {
+  const payloads: Array<{ readonly chatid: string; readonly chat_type: number; readonly msgtype: string; readonly markdown: { readonly content: string } }> = [];
+  const wrappedPort: ChannelPort = {
+    send: async (input, signal) => {
+      const result = await wecomAdapterOverTransport({
+        send: async (_translated, innerSignal) => port.send(input, innerSignal),
+        ...(port.readback === undefined ? {} : { readback: port.readback }),
+      }, payloads).send(input, signal);
+      expect(payloads.at(-1)).toMatchObject({
+        chatid: 'wecom-owner-1',
+        chat_type: 1,
+        msgtype: 'markdown',
+      });
+      return result;
+    },
+    ...(port.readback === undefined ? {} : { readback: port.readback }),
+  };
+  return openRealBotFixture('wecom_robot', 'wecom-owner-1', wrappedPort);
+});
+
+// 2. Platform-specific R1–R7 contract suites for Feishu, DingTalk, and WeCom.
 describe('Stage A IM robot platform contract verification (R1–R7, #3223)', () => {
   let fixture: RealPushFixture | undefined;
   afterEach(async () => {
@@ -430,9 +575,60 @@ describe('Stage A IM robot platform contract verification (R1–R7, #3223)', () 
     expect(call).toBe(4);
   });
 
+  it('WeCom: enforces 30 msg/min per-conversation rate limit, bodyless ping, and timeout/5xx -> unknown without auto-resend', async () => {
+    let now = 1_700_000_000_000;
+    const rateLimiter = new WecomConversationRateLimiter({ now: () => now });
+    // 30 sends inside 1 minute succeed; the 31st returns retryable rate_limited with exact retryAfterMs.
+    for (let i = 0; i < 30; i += 1) {
+      expect(rateLimiter.tryConsume('wecom-owner-1')).toEqual({ allowed: true });
+    }
+    const capped = rateLimiter.tryConsume('wecom-owner-1');
+    expect(capped).toEqual({ allowed: false, retryAfterMs: 60_000 });
+    // A separate conversation has its own independent 30/min bucket.
+    expect(rateLimiter.tryConsume('wecom-other')).toEqual({ allowed: true });
+    // After 60s window expires, original conversation opens again.
+    now += 60_001;
+    expect(rateLimiter.tryConsume('wecom-owner-1')).toEqual({ allowed: true });
+
+    // Verify bodyless ping frame has strictly NO `body` key.
+    const ping = new WecomRobotClient().buildPingFrame().frame;
+    expect(ping).toMatchObject({ cmd: 'ping', headers: { req_id: expect.stringMatching(/^ping_/) } });
+    expect('body' in ping).toBe(false);
+
+    // End-to-end BotCollaboration check: rate-limited send retries after Retry-After; server 500 settles `unknown` and never auto-resends.
+    let wireCalls = 0;
+    const payloads: Array<{ readonly chatid: string; readonly chat_type: number; readonly msgtype: string; readonly markdown: { readonly content: string } }> = [];
+    const basePort = wecomAdapterOverTransport({
+      send: async () => {
+        wireCalls += 1;
+        if (wireCalls === 1) return { result: 'rejected', code: '45009', retryable: true, retryAfterMs: 5_000 };
+        if (wireCalls === 2) return { result: 'accepted', platformMessageId: 'wc-msg-1' };
+        throw new Error('WeCom gateway 500');
+      },
+    }, payloads);
+    fixture = await openRealBotFixture('wecom_robot', 'wecom-owner-1', basePort);
+
+    await fixture.receiveAndFinish({ channel: 'wecom_robot', platformMessageId: 'w1', conversation: DIRECT, sender: OWNER, text: '1' }, 'First WeCom');
+    expect(fixture.deliveries()[0]).toMatchObject({ state: 'pending', attempts: 1, code: '45009' });
+    await fixture.advance(5_000);
+    expect(fixture.deliveries()[0]).toMatchObject({ state: 'accepted', attempts: 2, platformMessageId: 'wc-msg-1' });
+    expect(payloads[0]).toEqual({
+      chatid: 'wecom-owner-1',
+      chat_type: 1,
+      msgtype: 'markdown',
+      markdown: { content: 'First WeCom' },
+    });
+
+    await fixture.receiveAndFinish({ channel: 'wecom_robot', platformMessageId: 'w2', conversation: DIRECT, sender: OWNER, text: '2' }, 'Second WeCom');
+    expect(fixture.deliveries()[1]).toMatchObject({ state: 'unknown', attempts: 1, code: 'send_failed' });
+    await fixture.advance(120_000);
+    expect(wireCalls).toBe(3);
+  });
+
   it.each([
     { channel: 'feishu' as const, target: 'ou_owner' },
     { channel: 'dingtalk_robot' as const, target: 'staff-owner-1' },
+    { channel: 'wecom_robot' as const, target: 'wecom-owner-1' },
   ])('$channel: enforces R1–R6 (push opt-in/revoke, final-only, owner checks, echo reconciliation, group & bot audit-only)', async ({ channel, target }) => {
     const sentBodies: string[] = [];
     let failNext = false;
@@ -448,7 +644,9 @@ describe('Stage A IM robot platform contract verification (R1–R7, #3223)', () 
     };
     const port = channel === 'feishu'
       ? feishuAdapterOverTransport(baseTransport, [])
-      : dingtalkAdapterOverTransport(baseTransport, []);
+      : channel === 'dingtalk_robot'
+        ? dingtalkAdapterOverTransport(baseTransport, [])
+        : wecomAdapterOverTransport(baseTransport, []);
     fixture = await openRealBotFixture(channel, target, port, { enablePushOnStart: false });
 
     // R1: Push is OFF by default — final output produces `no_push_route` audit and ZERO platform sends.

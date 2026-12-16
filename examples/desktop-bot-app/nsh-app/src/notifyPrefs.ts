@@ -1,7 +1,7 @@
 import { signal, Storage } from "nsh";
 
-/** Where phone push can go (#3062, #3223): Feishu robot (`lark-cli`), DingTalk enterprise robot (when brand-configured), or WeChat (trial, ADR-0069 D7). */
-export const PHONE_CHANNELS = ["feishu", "dingtalk", "wechat"] as const;
+/** Where phone push can go (#3062, #3223): Feishu robot (`lark-cli`), DingTalk enterprise robot (when brand-configured), WeCom intelligent robot, or WeChat (trial, ADR-0069 D7). */
+export const PHONE_CHANNELS = ["feishu", "dingtalk", "wecom", "wechat"] as const;
 export type PhoneChannel = (typeof PHONE_CHANNELS)[number];
 
 /**
@@ -9,7 +9,7 @@ export type PhoneChannel = (typeof PHONE_CHANNELS)[number];
  * unless `sound` is off; `insist` also keeps the Dock icon (Windows: the taskbar button) asking until the owner comes
  * back. Quiet hours, when set, hold every notification from `quietFrom` to `quietTo` (local hours, 0–23; the span may
  * cross midnight). `phone` also sends each one, as one line, to Feishu (`feishu.sendToSelf`), DingTalk enterprise robot
- * (`dingtalkRobot.sendToSelf`), or WeChat (`wechat.sendToSelf`); `phone.done` adds a line when a thread finishes. Kept on the device.
+ * (`dingtalkRobot.sendToSelf`), WeCom intelligent robot (`wecomRobot.sendToSelf`), or WeChat (`wechat.sendToSelf`); `phone.done` adds a line when a thread finishes. Kept on the device.
  */
 export interface NotifyPrefs {
   readonly enabled: boolean;

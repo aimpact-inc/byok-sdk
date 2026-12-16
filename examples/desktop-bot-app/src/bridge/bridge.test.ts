@@ -147,6 +147,7 @@ describe('desktop bridge', () => {
       { event: 'dingtalkRobot.auth', auth: { state: 'challenge', verificationUrl: 'https://login.dingtalk.com/app-reg?code=1', userCode: 'DT-1' } },
       { event: 'dingtalkRobot.auth', auth: { state: 'verifying' } },
       { event: 'dingtalkRobot.auth', auth: { state: 'waiting_hello' } },
+      { event: 'dingtalkRobot.auth', auth: { state: 'needs_admin' } },
       { event: 'dingtalkRobot.auth', auth: { state: 'succeeded' } },
       { event: 'dingtalkRobot.auth', auth: { state: 'cancelled' } },
       { event: 'dingtalkRobot.auth', auth: { state: 'failed', code: 'probe_failed' } },
@@ -156,6 +157,25 @@ describe('desktop bridge', () => {
     }
     expect(() => decodeHostMessage(JSON.stringify({ event: 'dingtalkRobot.auth', auth: { state: 'challenge' } }))).toThrow(BridgeError);
     expect(() => decodeHostMessage(JSON.stringify({ event: 'dingtalkRobot.auth', auth: { state: 'failed', code: 'other' } }))).toThrow(BridgeError);
+  });
+
+  it('decodes WeCom intelligent robot auth progress and refuses malformed payloads (#3223)', () => {
+    const events: HostBridgeEvent[] = [
+      { event: 'wecomRobot.auth', auth: { state: 'starting' } },
+      { event: 'wecomRobot.auth', auth: { state: 'challenge', qrUrl: 'https://work.weixin.qq.com/ai/qc/a', pageUrl: 'https://work.weixin.qq.com/ai/qc/gen?scode=1' } },
+      { event: 'wecomRobot.auth', auth: { state: 'verifying' } },
+      { event: 'wecomRobot.auth', auth: { state: 'waiting_hello' } },
+      { event: 'wecomRobot.auth', auth: { state: 'needs_admin' } },
+      { event: 'wecomRobot.auth', auth: { state: 'used_elsewhere' } },
+      { event: 'wecomRobot.auth', auth: { state: 'succeeded' } },
+      { event: 'wecomRobot.auth', auth: { state: 'cancelled' } },
+      { event: 'wecomRobot.auth', auth: { state: 'failed', code: 'probe_failed' } },
+    ];
+    for (const event of events) {
+      expect(decodeHostMessage(encodeMessage(event).trim())).toEqual(event);
+    }
+    expect(() => decodeHostMessage(JSON.stringify({ event: 'wecomRobot.auth', auth: { state: 'challenge', qrUrl: 'https://work.weixin.qq.com/a' } }))).toThrow(BridgeError);
+    expect(() => decodeHostMessage(JSON.stringify({ event: 'wecomRobot.auth', auth: { state: 'failed', code: 'other' } }))).toThrow(BridgeError);
   });
 
   it('answers a domain method through the Host bridge; a refused param or a failing handler answers only that call', async () => {
@@ -307,6 +327,7 @@ describe('desktop bridge', () => {
     for (const method of [
       'feishu.sendToSelf',
       'dingtalkRobot.view', 'dingtalkRobot.connect', 'dingtalkRobot.probe', 'dingtalkRobot.cancel', 'dingtalkRobot.disconnect', 'dingtalkRobot.sendToSelf',
+      'wecomRobot.view', 'wecomRobot.connect', 'wecomRobot.probe', 'wecomRobot.cancel', 'wecomRobot.disconnect', 'wecomRobot.sendToSelf',
       'imPush.view', 'imPush.enable', 'imPush.revoke', 'imPush.resend',
     ]) {
       expect(contract.rendererMethods).toContain(method);

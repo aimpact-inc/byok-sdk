@@ -469,7 +469,9 @@ function pushToPhone(prefs: NotifyPrefs, items: readonly { readonly deliveryId: 
     }
     const call = channel === "dingtalk"
       ? bridge.call("dingtalkRobot.sendToSelf", { deliveryId, text })
-      : bridge.call("feishu.sendToSelf", { deliveryId, text });
+      : channel === "wecom"
+        ? bridge.call("wecomRobot.sendToSelf", { deliveryId, text })
+        : bridge.call("feishu.sendToSelf", { deliveryId, text });
     void call.then(
       (result) => {
         if (result.state !== "accepted") {

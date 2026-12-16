@@ -14,6 +14,7 @@ export type DingtalkRobotConnectionState =
   | 'unavailable'
   | 'none'
   | 'signing_in'
+  | 'needs_admin'
   | 'unverified'
   | 'waiting_hello'
   | 'connected'
@@ -24,6 +25,7 @@ export type DingtalkRobotAuth =
   | { readonly state: 'challenge'; readonly verificationUrl: string; readonly userCode?: string }
   | { readonly state: 'verifying' }
   | { readonly state: 'waiting_hello' }
+  | { readonly state: 'needs_admin' }
   | { readonly state: 'succeeded' }
   | { readonly state: 'cancelled' }
   | { readonly state: 'failed'; readonly code: 'sign_in_expired' | 'sign_in_failed' | 'probe_failed' };

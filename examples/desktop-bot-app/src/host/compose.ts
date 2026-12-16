@@ -130,6 +130,8 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   readonly microsoft?: { readonly clientId: string; readonly externalOrigins: readonly string[] };
   /** Brand-owned DingTalk enterprise robot device registration source (`#3223`). Omitted hides DingTalk robot push. */
   readonly dingtalkRobot?: { readonly source: string };
+  /** Optional WeCom intelligent robot QR source override (`#3223`; defaults to `@wecom/cli` `wecom_cli_external`). */
+  readonly wecomRobot?: { readonly source?: string };
   /** Readiness of the Host-installed Cloudflare CLI and its usage skill (ADR-058 D1, D5). */
   readonly cloudflareCli?: CloudflareCliProvisioning;
   /**
@@ -803,6 +805,11 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       credentialName: `dingtalk-robot-${productHash}`,
       ...(options.dingtalkRobot === undefined ? {} : { registrationSource: options.dingtalkRobot.source }),
       onAuth: auth => options.onEvent?.({ event: 'dingtalkRobot.auth', auth }),
+    }, {
+      secrets,
+      credentialName: `wecom-robot-${productHash}`,
+      ...(options.wecomRobot?.source === undefined ? {} : { qrSource: options.wecomRobot.source }),
+      onAuth: auth => options.onEvent?.({ event: 'wecomRobot.auth', auth }),
     }, store => {
       if (!googleConfig && !microsoftConfig) return {};
       const renderPdf = (html: string) => renderDrivePdf(effectsTools, html);

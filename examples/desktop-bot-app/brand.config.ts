@@ -1,4 +1,5 @@
 import { DINGTALK_ROBOT_LINK_ORIGINS } from './src/bridge/domains/dingtalk-robot.ts';
+import { WECOM_ROBOT_LINK_ORIGINS } from './src/bridge/domains/wecom-robot.ts';
 import { MICROSOFT_LINK_ORIGINS } from './src/bridge/domains/microsoft.ts';
 import { DRIVE_LINK_ORIGINS } from './src/bridge/domains/drive.ts';
 import type { ConversationBrand, RoleLocale, RolePreset, RolePresetCopy } from './src/host/conversation/catalog.ts';
@@ -37,6 +38,11 @@ export interface BrandConfig extends ConversationBrand {
    * Borrowed third-party sources (`openClaw`, `DING_DWS_CLAW`) are refused fail-closed.
    */
   readonly dingtalkRobot?: { readonly source: string };
+  /**
+   * Optional override for WeCom intelligent robot QR authorization `source` (`#3223`).
+   * Defaults to the official `@wecom/cli` MIT source (`wecom_cli_external`).
+   */
+  readonly wecomRobot?: { readonly source?: string };
 }
 
 const rolePresets: Readonly<Record<string, Record<RoleLocale, RolePresetCopy>>> = {
@@ -115,5 +121,6 @@ if (brand.googleOAuth) Object.assign(brand, { externalOrigins: [...new Set([...b
 
 if (brand.microsoftOAuth) Object.assign(brand, { externalOrigins: [...new Set([...brand.externalOrigins, ...MICROSOFT_LINK_ORIGINS])] });
 if (brand.dingtalkRobot) Object.assign(brand, { externalOrigins: [...new Set([...brand.externalOrigins, ...DINGTALK_ROBOT_LINK_ORIGINS])] });
+Object.assign(brand, { externalOrigins: [...new Set([...brand.externalOrigins, ...WECOM_ROBOT_LINK_ORIGINS])] });
 
 export default brand;

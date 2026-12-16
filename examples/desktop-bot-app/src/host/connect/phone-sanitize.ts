@@ -62,6 +62,9 @@ const ERROR_LABELS: Readonly<Record<BridgeErrorCode, string>> = {
   wechat_waiting_hello: 'Send one message to the WeChat bot first',
   dingtalk_robot_not_connected: 'DingTalk robot is not connected',
   dingtalk_robot_waiting_hello: 'Send one message to the DingTalk robot first',
+  wecom_robot_not_connected: 'WeCom robot is not connected',
+  wecom_robot_waiting_hello: 'Send one message to the WeCom robot first',
+  wecom_robot_used_elsewhere: 'WeCom robot is connected on another device',
 };
 
 const DRAFT_STATES: ReadonlySet<Draft['state']> = new Set(['open', 'overflow', 'gap', 'failed']);

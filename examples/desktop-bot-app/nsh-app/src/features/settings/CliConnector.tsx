@@ -6,6 +6,7 @@ import { clearCliConnectorAuth, cliConnectorAuth, hostReady, reloadCliConnectorV
 import { CLI_LINK_ORIGINS, type CliConnectorId, type CliConnectorView } from "../../../../src/bridge/domains/cli-connectors.ts";
 import { Badge, Button, DropdownMenu, DropdownMenuItem, Icon, Spinner } from "../../ui/index.ts";
 import { ConnectorMark } from "./ConnectorMark.tsx";
+import { ImNeedsAdminGuidance } from "./ImNeedsAdminGuidance.tsx";
 import { DeviceSignIn } from "./OAuthConnector.tsx";
 import { ErrorText } from "./SettingsLayout.tsx";
 
@@ -36,7 +37,8 @@ const connect = (id: CliConnectorId) => {
  * Settings › Connections › 飞书 / 钉钉 (ADR-0077): each signs in through the vendor's own CLI, which the app installs by
  * itself. Connect shows the vendor's page as a QR code with its one-time code (飞书 takes two: create the app, then
  * allow it) and opens it in the browser; the row fills itself in once done. A company that must turn on CLI access
- * first shows as waiting for its admin, with Try again. Connected, Disconnect is in the ⋯ menu.
+ * first shows as waiting for its admin with personal-org / company-admin dual guidance (#3223) and Retry. Connected,
+ * Disconnect is in the ⋯ menu.
  */
 export function CliConnector(props: { id: CliConnectorId; view: CliConnectorView }) {
   const id = () => props.id;
@@ -47,7 +49,7 @@ export function CliConnector(props: { id: CliConnectorId; view: CliConnectorView
     const own = failure();
     if (own?.id === props.id) return own.message;
     const push = cliConnectorAuth(props.id);
-    return push?.state === "failed" ? t(`cli.failed.${push.code}`) : null;
+    return state() !== "needs_admin" && push?.state === "failed" ? t(`cli.failed.${push.code}`) : null;
   };
   const stepTitle = () => {
     const current = auth();
@@ -100,6 +102,9 @@ export function CliConnector(props: { id: CliConnectorId; view: CliConnectorView
           </View>
         </If>
       </View>
+      <If when={state() === "needs_admin"}>
+        <ImNeedsAdminGuidance vendor={id()} testIDPrefix={id()} />
+      </If>
       <If when={state() === "signing_in"}>
         <If
           when={auth()?.state === "challenge" ? (auth() as Extract<CliConnectorView["auth"] & object, { state: "challenge" }>) : null}
