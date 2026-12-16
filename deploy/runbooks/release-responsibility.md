@@ -77,6 +77,19 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
+0.55.0 is the candidate MINOR for all ten public packages. Confirm the
+[Host upgrade checklist](../../docs/releases/host-upgrade-0.55.0.md) and known
+issues (including `#3267` `dsh@latest` `0.3.0-rc.2` unverified session-log
+suppression, experimental test-only `@byok-sdk/cloud/experimental/saas-host`,
+and remaining IM robot Stage B/C and mobile real-device scope). Wire v9, core
+SDK store formats, and desktop `HostStore` Schema 19 stay unchanged from
+0.54.0; desktop moves to Bridge 33, retires the one-shot `permissions.json` v2
+reader (`#3135`), adds `BYOK_PROFILE` (`#3262`), and upgrades the Rust UI stack
+(`nsh-design` `0.4.1`, `fin-ui` `0.6.0`, `nsh-gen-ui` `0.5.1`,
+`@aimpact-inc/gen-ui-host` `0.5.0`).
+[Release notes](../../docs/releases/v0.55.0.md) ·
+[Host upgrade checklist](../../docs/releases/host-upgrade-0.55.0.md)
+
 0.54.0 is the published MINOR for all ten public packages (Dual-Host +
 Extension SDK Developer Preview). It was published on npm `latest` on
 2026-12-14 (UTC) from annotated tag `v0.54.0`
@@ -224,8 +237,8 @@ of them carry one version; `check:release-graph` fails when keys
 differs from the train. `@byok-sdk/implementation-identity` remains retired. Every public package targets
 the dist-tag `latest`. The
 [reviewed registry baseline](../../scripts/release/registry-expectations.json)
-for 0.54.0 records all ten returning packages with `priorPublication: "existing"`
-and `previousLatest: "0.53.0"`. On 2026-12-14 (UTC), all ten packages shipped
+for 0.55.0 records all ten returning packages with `priorPublication: "existing"`
+and `previousLatest: "0.54.0"`. On 2026-12-14 (UTC), all ten packages shipped
 to npm `latest` `0.54.0` (`14:31:05Z`–`14:40:23Z`) and passed full registry
 readback against frozen CI artifact `16754037745`.
 Recheck registry state before the next publication.

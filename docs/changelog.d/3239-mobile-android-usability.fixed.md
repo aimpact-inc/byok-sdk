@@ -1,1 +1,0 @@
-- **Fixed (mobile-remote, #3092, #3239).** Made the phone remote-control app usable on Android: Pair Host, ask, and thread buttons respond on the first tap while an input has focus, the thread composer stays above the software keyboard, and the tab bar renders Lucide icons on Android where SF Symbols are unavailable.
