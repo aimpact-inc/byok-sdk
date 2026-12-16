@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgyAdapter } from '../adapters/antigravity/agy-adapter';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
@@ -23,12 +24,23 @@ import { startRealServer, submitAgentTask, type RealServerHandle } from './fixtu
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const RESETS_AT_SECONDS = 1_792_832_400;
+const AGY_WORKER_EXIT_MESSAGE = 'Failed to start a Antigravity process for the session: initialize: worker exited (code -32603)';
 
 /** Spawns the fixture with extra environment the daemon's filtered runtime env would drop. */
 const withEnv = (env: Record<string, string>, unwrapPiLauncher = false) => ((command: string, args: readonly string[], options?: SpawnOptions) =>
   spawn(command, unwrapPiLauncher ? args.slice(args.indexOf('--') + 1) : args, { ...options, env: { ...options?.env, ...env } })) as typeof spawn;
 
 const ADAPTERS = {
+  agy: () => new AgyAdapter({
+    resolveBin: () => ({ command: fixture('fake-acp-agent.mjs'), source: 'path' }),
+    runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] },
+    spawnFn: withEnv({
+      FAKE_ACP_VERSION: '1.5.32',
+      FAKE_ACP_OPEN_ERROR_METHOD: 'session/new',
+      FAKE_ACP_OPEN_ERROR_CODE: '-32603',
+      FAKE_ACP_OPEN_ERROR_MESSAGE: AGY_WORKER_EXIT_MESSAGE,
+    }),
+  }),
   claude: () => new ClaudeAdapter({
     resolveBin: () => ({ command: fixture('fake-claude.mjs'), source: 'path' }),
     spawnFn: withEnv({ FAKE_CLAUDE_FAILURES: JSON.stringify([
@@ -55,9 +67,11 @@ afterEach(async () => {
   await real?.close();
   daemon = undefined;
   real = undefined;
+  vi.unstubAllEnvs();
 });
 
 async function failedTask(runtime: keyof typeof ADAPTERS, providerError?: string) {
+  if (runtime === 'agy') vi.stubEnv('FAKE_ACP_VERSION', '1.5.32');
   const productId = `failure-class-${runtime}`;
   real = await startRealServer({ productId, longPollHoldMs: 50 });
   const server = real;
@@ -89,6 +103,26 @@ async function failedTask(runtime: keyof typeof ADAPTERS, providerError?: string
 }
 
 describe('the runtime failure class through the real embedded server (#869)', () => {
+  it('reads an agy worker-exit start failure as retryable runtime_exited (#3252)', async () => {
+    const result = await failedTask('agy');
+    expect(result).toMatchObject({
+      state: 'Failed',
+      retryable: true,
+      failure: { class: 'runtime_exited' },
+      reason: AGY_WORKER_EXIT_MESSAGE,
+    });
+    const terminal = await real!.byok.tasks.deviceTerminal('task-failure-class-agy');
+    expect(terminal?.envelope).toMatchObject({
+      type: 'task.fail',
+      payload: {
+        executor: { id: 'agy' },
+        retryable: true,
+        failure: { class: 'runtime_exited' },
+        reason: AGY_WORKER_EXIT_MESSAGE,
+      },
+    });
+  }, 30_000);
+
   it('reads a Claude quota failure with the time the runtime said it resets and its scope', async () => {
     const result = await failedTask('claude');
     expect(result.failure).toEqual({ class: 'quota', resetsAt: new Date(RESETS_AT_SECONDS * 1000).toISOString(), scope: 'account' });
