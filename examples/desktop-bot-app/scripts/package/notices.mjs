@@ -50,10 +50,10 @@ const WORKSPACE_NOTICES = new Map([
   ['https://github.com/madsmtm/objc2', ['objc2.md', ['b4167b582b2f75f9a1be75495c41b765344fd03c',
     '8852b424193ca41602281b3d7540d7c8ed51e49a', 'd7d2fa23ceaa5e6096c923b081040e5d81b3b9df',
     '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b', '8d214f5477365ffcbcbb7de058c86ed9a518efb7']]],
-  ['https://github.com/longbridge/rquickjs.git', ['quickjs-jit.txt', ['c4d75b659ee2ef3e510e222203607b988fba494a']]],
+  ['https://github.com/longbridge/quickjs-jit', ['quickjs-jit.txt', ['74bbb879a116dc101e5d64bb81cf6c4b44aec13a']]],
   ['https://github.com/erweixin/RaTeX', ['ratex.txt', ['9085bdd60c67d5fa1efeb1f46e9b3dcebebf7e54']]],
-  // LICENSE-APACHE at the v0.9.0 tag (24aaed6) is byte-identical to the published crates' source.
-  ['https://github.com/longbridge/nsh', ['longbridge-nsh.txt', ['82eb033376f57ece6285371e779718a2fc0be2a5']]],
+  // LICENSE-APACHE at the v0.10.0 tag (138a434) is byte-identical to the published crates' source.
+  ['https://github.com/longbridge/nsh', ['longbridge-nsh.txt', ['292a3489fbffc1002c8f6b70df44212d704f5316']]],
 ]);
 
 function reviewedWorkspaceNotice(crate) {

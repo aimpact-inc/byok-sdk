@@ -51,6 +51,40 @@ fn config() -> Config {
 }
 
 #[test]
+fn config_validation_rejects_foreign_app_id_and_package_or_extension_roots() {
+    validate_config(&config()).unwrap();
+
+    for invalid in [
+        json!({
+            "id": "other.app",
+            "version": "1.0.0",
+            "url": "https://example.test/latest.json",
+            "publicKey": TEST_PUBLIC,
+        }),
+        json!({
+            "id": APP_ID,
+            "version": "1.0.0",
+            "url": "https://example.test/latest.json",
+            "publicKey": TEST_PUBLIC,
+            "packages": { "roots": [TEST_PUBLIC] },
+        }),
+        json!({
+            "id": APP_ID,
+            "version": "1.0.0",
+            "url": "https://example.test/latest.json",
+            "publicKey": TEST_PUBLIC,
+            "extensions": { "api": "1.0", "roots": [TEST_PUBLIC] },
+        }),
+    ] {
+        let parsed = Config::parse(&serde_json::to_vec(&invalid).unwrap()).unwrap();
+        assert_eq!(
+            validate_config(&parsed).unwrap_err().code,
+            "update_verify_failed"
+        );
+    }
+}
+
+#[test]
 fn manifest_requires_signature_id_and_no_package_field() {
     let config = config();
     let manifest = json!({

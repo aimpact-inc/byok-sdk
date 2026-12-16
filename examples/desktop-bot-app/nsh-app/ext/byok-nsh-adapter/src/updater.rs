@@ -154,6 +154,18 @@ fn get_small(host: &dyn UpdaterHost, url: &str, limit: usize) -> Result<Vec<u8>,
     Ok(body)
 }
 
+fn validate_config(config: &Config) -> Result<(), UpdateFailure> {
+    if config.id != APP_ID
+        || !config.package_roots().is_empty()
+        || !config.extension_roots().is_empty()
+    {
+        return Err(verify_failed(
+            "Invalid app id or package/extension OTA roots in update configuration".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn verify_manifest(
     config: &Config,
     manifest: &[u8],
@@ -210,11 +222,7 @@ fn check_sync(
         (_, None) => None,
     };
     let config = Config::parse(&bytes).map_err(|err| verify_failed(err.to_string()))?;
-    if config.id != APP_ID || !config.package_roots().is_empty() {
-        return Err(verify_failed(
-            "Invalid app id or package OTA roots in update configuration".into(),
-        ));
-    }
+    validate_config(&config)?;
     let signature_url = config
         .signature_url()
         .ok_or_else(|| verify_failed("Update public key is required".into()))?;
