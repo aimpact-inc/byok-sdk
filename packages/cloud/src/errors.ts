@@ -182,6 +182,8 @@ export const CLOUD_ERROR_CODES = {
 
 export type CloudErrorCode = (typeof CLOUD_ERROR_CODES)[keyof typeof CLOUD_ERROR_CODES];
 
+const BYOK_CLOUD_ERROR_BRAND = Symbol.for('@byok-sdk/cloud/ByokCloudError');
+
 export class ByokCloudError extends Error {
   public readonly code: CloudErrorCode;
 
@@ -189,6 +191,7 @@ export class ByokCloudError extends Error {
     super(message, options);
     this.name = 'ByokCloudError';
     this.code = code;
+    Object.defineProperty(this, BYOK_CLOUD_ERROR_BRAND, { value: true });
   }
 }
 
@@ -237,6 +240,11 @@ export class DeviceRetiredError extends ByokCloudError {
 }
 
 export function isCloudError(value: unknown, code?: CloudErrorCode): value is ByokCloudError {
-  if (!(value instanceof ByokCloudError)) return false;
-  return code === undefined || value.code === code;
+  const branded =
+    value instanceof ByokCloudError ||
+    (value instanceof Error &&
+      Reflect.get(value, BYOK_CLOUD_ERROR_BRAND) === true &&
+      typeof (value as { code?: unknown }).code === 'string');
+  if (!branded) return false;
+  return code === undefined || (value as ByokCloudError).code === code;
 }

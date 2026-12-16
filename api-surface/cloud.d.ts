@@ -423,6 +423,8 @@
 //   HarnessCapabilityRequirements -> dist/composition/saas-host.d.ts
 //   InMemorySaasHostStore -> dist/stores/in-memory/saas-host.d.ts
 //   RegisteredSaasCapability -> dist/composition/saas-host.d.ts
+//   RevokeTenantCapabilityOptions -> dist/composition/saas-host.d.ts
+//   RevokeTenantCapabilityResult -> dist/composition/saas-host.d.ts
 //   SaasHostAccountLookup -> dist/stores/saas-host-port.d.ts
 //   SaasHostAccountPort -> dist/stores/saas-host-port.d.ts
 //   SaasHostAdmissionAccepted -> dist/composition/saas-host.d.ts
@@ -434,12 +436,16 @@
 //   SaasHostDispatchRequest -> dist/composition/saas-host.d.ts
 //   SaasHostDispatchResult -> dist/composition/saas-host.d.ts
 //   SaasHostEnvironmentEvaluation -> dist/composition/saas-host.d.ts
+//   SaasHostGrantRevocation -> dist/stores/saas-host-port.d.ts
+//   SaasHostReceiptSettleResult -> dist/stores/saas-host-port.d.ts
 //   SaasHostRefusalCode -> dist/composition/saas-host.d.ts
 //   SaasHostRefusalError -> dist/composition/saas-host.d.ts
 //   SaasHostRequirements -> dist/composition/saas-host.d.ts
 //   SaasHostStore -> dist/stores/saas-host-port.d.ts
+//   SaasHostTaskIntent -> dist/stores/saas-host-port.d.ts
 //   SaasHostTaskOwnership -> dist/stores/saas-host-port.d.ts
 //   SaasHostTaskOwnershipClaim -> dist/stores/saas-host-port.d.ts
+//   SaasHostTaskOwnershipClaimInput -> dist/stores/saas-host-port.d.ts
 //   SaasHostTaskState -> dist/composition/saas-host.d.ts
 //   TenantAccountStatus -> dist/stores/saas-host-port.d.ts
 //   TenantCapabilityGrant -> dist/stores/saas-host-port.d.ts
@@ -1835,9 +1841,9 @@ import type { ApproveTaskOptions, ByokCloud, EnqueuedAgentControl, EnqueuedOffer
 import { InMemorySaasHostStore, createInMemorySaasHostStore } from '../stores/in-memory/saas-host.js';
 import type { DeviceRecord, TaskAttempt } from '../stores/ports.js';
 import type { TerminalResult } from '../terminal-result.js';
-import type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostStore, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt } from '../stores/saas-host-port.js';
+import type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt } from '../stores/saas-host-port.js';
 export { InMemorySaasHostStore, createInMemorySaasHostStore };
-export type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostStore, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, };
+export type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, };
 // support
 type ExecutionTarget = AgentExecutionInput['payload']['target'];
 // support
@@ -1968,6 +1974,19 @@ export interface ExperimentalSaasHostOptions {
     readonly clock?: Clock;
     readonly nextTaskId?: () => string;
 }
+export interface RevokeTenantCapabilityOptions {
+    readonly cancelInFlight?: boolean;
+    readonly reason?: string;
+}
+export interface RevokeTenantCapabilityResult {
+    readonly tenantId: TenantId;
+    readonly declarationId: string;
+    readonly revoked: boolean;
+    readonly cancelInFlight: boolean;
+    readonly cancelledTaskIds: readonly string[];
+    readonly alreadyTerminalTaskIds: readonly string[];
+    readonly pendingCancelTaskIds: readonly string[];
+}
 export interface ExperimentalSaasHost {
     registerDeclaration(capability: SaasHostCapability): RegisteredSaasCapability;
     getDeclaration(declarationId: string): RegisteredSaasCapability | undefined;
@@ -1975,7 +1994,7 @@ export interface ExperimentalSaasHost {
         readonly enabled?: boolean;
         readonly allowedActors?: readonly CapabilityActor[];
     }): Promise<TenantCapabilityGrant>;
-    revokeTenantCapability(tenant: TenantId, declarationId: string): Promise<void>;
+    revokeTenantCapability(tenant: TenantId, declarationId: string, options?: RevokeTenantCapabilityOptions): Promise<RevokeTenantCapabilityResult>;
     inspectDeclaration(declarationId: string, tenant?: TenantId): Promise<DesensitizedDeclarationInspection>;
     dryRunOperation(request: SaasHostAdmissionRequest): Promise<SaasHostAdmissionResult>;
     dispatchOperation(request: SaasHostDispatchRequest): Promise<SaasHostDispatchResult>;
@@ -2280,7 +2299,7 @@ export declare class DeviceRetiredError extends ByokCloudError {
 export declare function isCloudError(value: unknown, code?: CloudErrorCode): value is ByokCloudError;
 // ==== @byok-sdk/cloud dist/experimental/saas-host.d.ts ====
 export { InMemorySaasHostStore, SaasHostRefusalError, createExperimentalSaasHost, createInMemorySaasHostStore, evaluateSaasHostEnvironment, operationDigest, operationKey, } from '../composition/saas-host.js';
-export type { CapabilityActor, DesensitizedDeclarationInspection, DesensitizedTenantAccount, EnvironmentDependency, ExperimentalSaasHost, ExperimentalSaasHostOptions, HarnessCapabilityRequirements, RegisteredSaasCapability, SaasHostAccountLookup, SaasHostAccountPort, SaasHostAdmissionAccepted, SaasHostAdmissionRefusal, SaasHostAdmissionRequest, SaasHostAdmissionResult, SaasHostBlocker, SaasHostCapability, SaasHostDispatchRequest, SaasHostDispatchResult, SaasHostEnvironmentEvaluation, SaasHostRefusalCode, SaasHostRequirements, SaasHostStore, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskState, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, } from '../composition/saas-host.js';
+export type { CapabilityActor, DesensitizedDeclarationInspection, DesensitizedTenantAccount, EnvironmentDependency, ExperimentalSaasHost, ExperimentalSaasHostOptions, HarnessCapabilityRequirements, RegisteredSaasCapability, RevokeTenantCapabilityOptions, RevokeTenantCapabilityResult, SaasHostAccountLookup, SaasHostAccountPort, SaasHostAdmissionAccepted, SaasHostAdmissionRefusal, SaasHostAdmissionRequest, SaasHostAdmissionResult, SaasHostBlocker, SaasHostCapability, SaasHostDispatchRequest, SaasHostDispatchResult, SaasHostEnvironmentEvaluation, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostRefusalCode, SaasHostRequirements, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, SaasHostTaskState, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, } from '../composition/saas-host.js';
 // ==== @byok-sdk/cloud dist/handlers/board.d.ts ====
 export declare const DEFAULT_BOARD_PAGE_LIMIT = 50;
 export declare const DEFAULT_BOARD_STREAM_QUERY_INTERVAL_MS = 5000;
@@ -2798,16 +2817,23 @@ export declare class InMemoryRequestReceiptStore implements RequestReceiptStore 
 }
 // ==== @byok-sdk/cloud dist/stores/in-memory/saas-host.d.ts ====
 import { type TenantId } from '@byok-sdk/core';
-import type { SaasHostStore, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, TenantCapabilityGrant, TenantExecutionReceipt } from '../saas-host-port.js';
+import type { SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantCapabilityGrant, TenantExecutionReceipt } from '../saas-host-port.js';
 export declare class InMemorySaasHostStore implements SaasHostStore {
     #private;
     getGrant(tenant: TenantId, declarationId: string): Promise<TenantCapabilityGrant | undefined>;
     putGrant(tenant: TenantId, grant: TenantCapabilityGrant): Promise<void>;
     deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
+    revokeGrant(tenant: TenantId, declarationId: string, options?: {
+        readonly cancelInFlight?: boolean;
+        readonly reason?: string;
+        readonly revokedAt?: string;
+    }): Promise<SaasHostGrantRevocation>;
     checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
-    claimTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnershipClaim>;
+    claimTaskOwnership(tenant: TenantId, taskId: string, input?: SaasHostTaskOwnershipClaimInput): Promise<SaasHostTaskOwnershipClaim>;
+    getTaskIntent(tenant: TenantId, taskId: string): Promise<SaasHostTaskIntent | undefined>;
     releaseTaskOwnership(tenant: TenantId, taskId: string): Promise<void>;
     putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
+    settleReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<SaasHostReceiptSettleResult>;
     getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
     listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
 }
@@ -3309,15 +3335,52 @@ export interface TenantExecutionReceipt {
     readonly recordedAt: string;
 }
 export type SaasHostTaskOwnership = 'owned' | 'missing' | 'conflict';
-export type SaasHostTaskOwnershipClaim = 'claimed' | 'owned' | 'conflict';
+export interface SaasHostTaskIntent {
+    readonly tenantId: TenantId;
+    readonly taskId: string;
+    readonly declarationId: string;
+    readonly deviceId: string;
+    readonly accountId?: string;
+    readonly accountLabel?: string;
+    readonly claimedAt: string;
+    readonly cancelRequestedAt?: string;
+    readonly cancelReason?: string;
+}
+export interface SaasHostTaskOwnershipClaimInput {
+    readonly declarationId: string;
+    readonly actor: CapabilityActor;
+    readonly deviceId: string;
+    readonly accountId?: string;
+    readonly accountLabel?: string;
+    readonly claimedAt: string;
+}
+export type SaasHostTaskOwnershipClaim = 'claimed' | 'owned' | 'conflict' | 'grant_missing' | 'grant_disabled';
+export interface SaasHostGrantRevocation {
+    readonly revoked: boolean;
+    readonly inFlightTaskIds: readonly string[];
+}
+export type SaasHostReceiptSettleResult = {
+    readonly settled: true;
+    readonly receipt: TenantExecutionReceipt;
+} | {
+    readonly settled: false;
+    readonly existing: TenantExecutionReceipt;
+};
 export interface SaasHostStore {
     getGrant(tenant: TenantId, declarationId: string): Promise<TenantCapabilityGrant | undefined>;
     putGrant(tenant: TenantId, grant: TenantCapabilityGrant): Promise<void>;
     deleteGrant(tenant: TenantId, declarationId: string): Promise<void>;
+    revokeGrant?(tenant: TenantId, declarationId: string, options?: {
+        readonly cancelInFlight?: boolean;
+        readonly reason?: string;
+        readonly revokedAt?: string;
+    }): Promise<SaasHostGrantRevocation>;
     checkTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnership>;
-    claimTaskOwnership(tenant: TenantId, taskId: string): Promise<SaasHostTaskOwnershipClaim>;
+    claimTaskOwnership(tenant: TenantId, taskId: string, input?: SaasHostTaskOwnershipClaimInput): Promise<SaasHostTaskOwnershipClaim>;
+    getTaskIntent?(tenant: TenantId, taskId: string): Promise<SaasHostTaskIntent | undefined>;
     releaseTaskOwnership?(tenant: TenantId, taskId: string): Promise<void>;
     putReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<void>;
+    settleReceipt?(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<SaasHostReceiptSettleResult>;
     getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined>;
     listReceipts(tenant: TenantId): Promise<readonly TenantExecutionReceipt[]>;
 }

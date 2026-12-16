@@ -36,7 +36,7 @@ import type {
   RejectTaskOptions,
   TaskOfferReadback,
 } from '../cloud.js';
-import { ByokCloudError } from '../errors.js';
+import { ByokCloudError, isCloudError } from '../errors.js';
 import { InMemorySaasHostStore, createInMemorySaasHostStore } from '../stores/in-memory/saas-host.js';
 import type { DeviceRecord, TaskAttempt } from '../stores/ports.js';
 import type { TerminalResult } from '../terminal-result.js';
@@ -45,9 +45,13 @@ import type {
   DesensitizedTenantAccount,
   SaasHostAccountLookup,
   SaasHostAccountPort,
+  SaasHostGrantRevocation,
+  SaasHostReceiptSettleResult,
   SaasHostStore,
+  SaasHostTaskIntent,
   SaasHostTaskOwnership,
   SaasHostTaskOwnershipClaim,
+  SaasHostTaskOwnershipClaimInput,
   TenantAccountStatus,
   TenantCapabilityGrant,
   TenantExecutionReceipt,
@@ -59,9 +63,13 @@ export type {
   DesensitizedTenantAccount,
   SaasHostAccountLookup,
   SaasHostAccountPort,
+  SaasHostGrantRevocation,
+  SaasHostReceiptSettleResult,
   SaasHostStore,
+  SaasHostTaskIntent,
   SaasHostTaskOwnership,
   SaasHostTaskOwnershipClaim,
+  SaasHostTaskOwnershipClaimInput,
   TenantAccountStatus,
   TenantCapabilityGrant,
   TenantExecutionReceipt,
@@ -353,9 +361,35 @@ export interface ExperimentalSaasHostOptions {
   readonly nextTaskId?: () => string;
 }
 
+/** Options for {@link ExperimentalSaasHost.revokeTenantCapability}. */
+export interface RevokeTenantCapabilityOptions {
+  /**
+   * When `true`, atomically fences and requests cancellation in `@byok-sdk/cloud`
+   * for every unsettled task of `(tenant, declarationId)` across all stateless
+   * workers sharing `SaasHostStore`. Already-settled receipts are preserved.
+   *
+   * Defaults to `false`: revoking a grant stops future admission immediately
+   * without silently cancelling already-admitted executions (ADR-0088 D5).
+   */
+  readonly cancelInFlight?: boolean;
+  /** Optional cancellation reason recorded when `cancelInFlight` is `true`. */
+  readonly reason?: string;
+}
+
+/** Outcome of {@link ExperimentalSaasHost.revokeTenantCapability}. */
+export interface RevokeTenantCapabilityResult {
+  readonly tenantId: TenantId;
+  readonly declarationId: string;
+  readonly revoked: boolean;
+  readonly cancelInFlight: boolean;
+  readonly cancelledTaskIds: readonly string[];
+  readonly alreadyTerminalTaskIds: readonly string[];
+  readonly pendingCancelTaskIds: readonly string[];
+}
+
 /**
  * @experimental
- * Single-process, read-only Topology H SaaS Host orchestrator over `@byok-sdk/cloud`.
+ * Stateless read-only Topology H SaaS Host orchestrator over `@byok-sdk/cloud`.
  */
 export interface ExperimentalSaasHost {
   registerDeclaration(capability: SaasHostCapability): RegisteredSaasCapability;
@@ -365,7 +399,11 @@ export interface ExperimentalSaasHost {
     declarationId: string,
     options?: { readonly enabled?: boolean; readonly allowedActors?: readonly CapabilityActor[] },
   ): Promise<TenantCapabilityGrant>;
-  revokeTenantCapability(tenant: TenantId, declarationId: string): Promise<void>;
+  revokeTenantCapability(
+    tenant: TenantId,
+    declarationId: string,
+    options?: RevokeTenantCapabilityOptions,
+  ): Promise<RevokeTenantCapabilityResult>;
   inspectDeclaration(declarationId: string, tenant?: TenantId): Promise<DesensitizedDeclarationInspection>;
   dryRunOperation(request: SaasHostAdmissionRequest): Promise<SaasHostAdmissionResult>;
   dispatchOperation(request: SaasHostDispatchRequest): Promise<SaasHostDispatchResult>;
@@ -452,7 +490,7 @@ function assertTenant(tenant: TenantId): void {
  * stays fail-closed.
  */
 function isDeterministicPreCommitOfferRefusal(error: unknown): boolean {
-  if (!(error instanceof ByokCloudError)) return false;
+  if (!isCloudError(error)) return false;
   if (error.code === 'task_offer_append_refused') {
     return (
       isCoreError(error.cause, 'storage_entitlement_missing') ||
@@ -641,12 +679,79 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
     return grant;
   }
 
-  async function revokeTenantCapability(tenant: TenantId, declarationId: string): Promise<void> {
+  async function revokeTenantCapability(
+    tenant: TenantId,
+    declarationId: string,
+    revokeOptions?: RevokeTenantCapabilityOptions,
+  ): Promise<RevokeTenantCapabilityResult> {
     assertTenant(tenant);
     if (!isNonEmptyTrimmed(declarationId)) {
       throw new SaasHostRefusalError('invalid_request', 'Declaration id must be a non-empty trimmed string.');
     }
-    await store.deleteGrant(tenant, declarationId);
+    const cancelInFlight = revokeOptions?.cancelInFlight === true;
+    const reason = revokeOptions?.reason;
+    if (reason !== undefined && !isNonEmptyTrimmed(reason)) {
+      throw new SaasHostRefusalError('invalid_request', 'Revocation cancellation reason must be a non-empty trimmed string.');
+    }
+
+    let revoked: boolean;
+    let inFlightTaskIds: readonly string[];
+    if (store.revokeGrant !== undefined) {
+      const outcome = await store.revokeGrant(tenant, declarationId, {
+        cancelInFlight,
+        ...(reason === undefined ? {} : { reason }),
+        revokedAt: clock.now().toISOString(),
+      });
+      revoked = outcome.revoked;
+      inFlightTaskIds = outcome.inFlightTaskIds;
+    } else {
+      revoked = (await store.getGrant(tenant, declarationId)) !== undefined;
+      await store.deleteGrant(tenant, declarationId);
+      if (cancelInFlight) {
+        const receipts = await store.listReceipts(tenant);
+        inFlightTaskIds = uniqueStrings(
+          receipts
+            .filter((receipt) => receipt.declarationId === declarationId && receipt.status === 'offered')
+            .map((receipt) => receipt.taskId)
+            .sort(),
+        );
+      } else {
+        inFlightTaskIds = Object.freeze([]);
+      }
+    }
+
+    const cancelledTaskIds: string[] = [];
+    const alreadyTerminalTaskIds: string[] = [];
+    const pendingCancelTaskIds: string[] = [];
+
+    if (cancelInFlight) {
+      for (const taskId of inFlightTaskIds) {
+        try {
+          const attempt = await cloud.cancelTask(tenant, taskId, reason);
+          if (attempt.cancellation !== undefined) {
+            cancelledTaskIds.push(taskId);
+          } else {
+            alreadyTerminalTaskIds.push(taskId);
+          }
+        } catch (error) {
+          if (isCloudError(error, 'task_not_found')) {
+            pendingCancelTaskIds.push(taskId);
+            continue;
+          }
+          throw error;
+        }
+      }
+    }
+
+    return Object.freeze({
+      tenantId: tenant,
+      declarationId,
+      revoked,
+      cancelInFlight,
+      cancelledTaskIds: Object.freeze(cancelledTaskIds),
+      alreadyTerminalTaskIds: Object.freeze(alreadyTerminalTaskIds),
+      pendingCancelTaskIds: Object.freeze(pendingCancelTaskIds),
+    });
   }
 
   async function inspectDeclaration(
@@ -1125,7 +1230,41 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       });
     }
 
-    const claim = await store.claimTaskOwnership(admission.tenant, taskId);
+    const claimedAt = clock.now().toISOString();
+    const claim = await store.claimTaskOwnership(admission.tenant, taskId, {
+      declarationId: admission.declaration.id,
+      actor: admission.actor,
+      deviceId: admission.device.deviceId,
+      ...(admission.account === undefined
+        ? {}
+        : {
+            accountId: admission.account.accountId,
+            accountLabel: admission.account.accountLabel,
+          }),
+      claimedAt,
+    });
+    if (claim === 'grant_missing') {
+      return Object.freeze({
+        dispatched: false as const,
+        refusal: refuse(
+          admission.tenant,
+          admission.declaration.id,
+          'tenant_capability_not_granted',
+          `Tenant ${admission.tenant} no longer has an active grant for capability ${admission.declaration.id}.`,
+        ),
+      });
+    }
+    if (claim === 'grant_disabled') {
+      return Object.freeze({
+        dispatched: false as const,
+        refusal: refuse(
+          admission.tenant,
+          admission.declaration.id,
+          'tenant_capability_disabled',
+          `Capability ${admission.declaration.id} is disabled for tenant ${admission.tenant}.`,
+        ),
+      });
+    }
     if (claim === 'conflict') {
       return Object.freeze({
         dispatched: false as const,
@@ -1145,6 +1284,23 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
           admission.declaration.id,
           'task_outcome_conflict',
           `Task id ${taskId} was already dispatched in tenant ${admission.tenant}; refusing duplicate dispatch.`,
+        ),
+      });
+    }
+
+    // If a concurrent revokeTenantCapability({ cancelInFlight: true }) fenced
+    // this ownership claim before submitAgentExecution started, abort cleanly
+    // with zero offer appended.
+    const preIntent = await store.getTaskIntent?.(admission.tenant, taskId);
+    if (preIntent?.cancelRequestedAt !== undefined) {
+      await store.releaseTaskOwnership?.(admission.tenant, taskId);
+      return Object.freeze({
+        dispatched: false as const,
+        refusal: refuse(
+          admission.tenant,
+          admission.declaration.id,
+          'tenant_capability_not_granted',
+          `Capability ${admission.declaration.id} was revoked before task ${taskId} could be submitted.`,
         ),
       });
     }
@@ -1172,6 +1328,13 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       status: 'offered',
       recordedAt: clock.now().toISOString(),
     });
+
+    // Converge any concurrent revokeTenantCapability({ cancelInFlight: true })
+    // that fenced this task while submitAgentExecution was in flight.
+    const postIntent = await store.getTaskIntent?.(admission.tenant, offer.taskId);
+    if (postIntent?.cancelRequestedAt !== undefined) {
+      await cloud.cancelTask(admission.tenant, offer.taskId, postIntent.cancelReason);
+    }
 
     return Object.freeze({
       dispatched: true as const,
@@ -1212,15 +1375,60 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
 
   async function syncTenantOutcome(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt> {
     await assertTaskOwner(tenant, taskId);
-    const existing = await store.getReceipt(tenant, taskId);
-    if (existing === undefined) {
+    const [existingReceipt, intent] = await Promise.all([
+      store.getReceipt(tenant, taskId),
+      store.getTaskIntent !== undefined ? store.getTaskIntent(tenant, taskId) : Promise.resolve(undefined),
+    ]);
+    if (existingReceipt === undefined && intent === undefined) {
       throw new SaasHostRefusalError('task_not_found', `Task ${taskId} has no receipt in tenant ${tenant}.`);
     }
 
-    const [attempt, result] = await Promise.all([
+    let [attempt, result] = await Promise.all([
       cloud.readTaskAttempt(tenant, taskId),
       cloud.readTaskResult(tenant, taskId),
     ]);
+
+    // Recover a task whose submitting worker crashed after submitAgentExecution
+    // committed in @byok-sdk/cloud and before putReceipt ran.
+    let existing: TenantExecutionReceipt;
+    let recoveredFromIntent = false;
+    if (existingReceipt !== undefined) {
+      existing = existingReceipt;
+    } else {
+      if (attempt === undefined && result === undefined) {
+        throw new SaasHostRefusalError(
+          'task_outcome_missing',
+          `Task ${taskId} has no attempt or terminal result in @byok-sdk/cloud; refusing to assume recovery or re-dispatch.`,
+          Object.freeze({ taskId }),
+        );
+      }
+      existing = Object.freeze({
+        tenantId: tenant,
+        taskId,
+        declarationId: intent!.declarationId,
+        deviceId: intent!.deviceId,
+        ...(intent!.accountId === undefined ? {} : { accountId: intent!.accountId }),
+        ...(intent!.accountLabel === undefined ? {} : { accountLabel: intent!.accountLabel }),
+        status: 'offered' as const,
+        recordedAt: attempt?.offeredAt ?? intent!.claimedAt,
+      });
+      recoveredFromIntent = true;
+    }
+
+    // Converge any durable revocation cancel fence left by a mid-dispatch race
+    // or crashed worker before reconciling the terminal result.
+    if (
+      intent?.cancelRequestedAt !== undefined &&
+      attempt !== undefined &&
+      attempt.cancellation === undefined &&
+      !TERMINAL_ATTEMPT_STATUSES.includes(attempt.status)
+    ) {
+      await cloud.cancelTask(tenant, taskId, intent.cancelReason);
+      [attempt, result] = await Promise.all([
+        cloud.readTaskAttempt(tenant, taskId),
+        cloud.readTaskResult(tenant, taskId),
+      ]);
+    }
 
     if (attempt !== undefined) {
       if (attempt.tenantId !== tenant || attempt.taskId !== taskId || attempt.deviceId !== existing.deviceId) {
@@ -1257,6 +1465,10 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
           `Task ${taskId} reached terminal attempt status ${attempt.status} without a terminal result receipt.`,
           Object.freeze({ taskId, attemptStatus: attempt.status }),
         );
+      }
+      if (recoveredFromIntent) {
+        await store.putReceipt(tenant, existing);
+        return (await store.getReceipt(tenant, taskId)) ?? existing;
       }
       return existing;
     }
@@ -1325,6 +1537,17 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       result,
       recordedAt: result.recordedAt,
     });
+    if (store.settleReceipt !== undefined) {
+      const settled = await store.settleReceipt(tenant, updated);
+      if (!settled.settled) {
+        throw new SaasHostRefusalError(
+          'task_outcome_conflict',
+          `Task ${taskId} already settled as ${settled.existing.status} and conflicts with cloud terminal result ${result.state}.`,
+          Object.freeze({ taskId, recordedStatus: settled.existing.status, resultState: result.state }),
+        );
+      }
+      return settled.receipt;
+    }
     await store.putReceipt(tenant, updated);
     return updated;
   }

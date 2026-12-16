@@ -1156,4 +1156,310 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
     ).toMatchObject({ dispatched: false, refusal: { code: 'task_outcome_conflict' } });
     expect(submitSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('enforces revokeTenantCapability default (cancelInFlight: false) vs opt-in (cancelInFlight: true), TOCTOU grant fencing, and mid-dispatch crash recovery', async () => {
+    const TENANT_A = tenantId('tenant-revoke-contract');
+    const { cloud, state } = createSimulatedCloud();
+    const sharedStore = createInMemorySaasHostStore();
+    const registry = new SimulatedHostAccountRegistry();
+
+    state.devices.set('dev-a', makeDevice(TENANT_A, 'dev-a'));
+    state.presence.set('dev-a', { tenant: TENANT_A, deviceId: 'dev-a', configuredToolsets: ['example-renewals'] });
+    registry.bind({
+      accountId: 'acct-a',
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      status: 'active',
+      secretToken: 'secret-a',
+    });
+
+    // Two independent stateless host instances sharing one store + cloud.
+    const worker1 = createExperimentalSaasHost({
+      cloud,
+      store: sharedStore,
+      accounts: registry.asPort(),
+      declarations: [RENEWALS_CAPABILITY],
+      clock: { now: () => new Date('2026-12-16T01:00:00.000Z') },
+    });
+    const worker2 = createExperimentalSaasHost({
+      cloud,
+      store: sharedStore,
+      accounts: registry.asPort(),
+      declarations: [RENEWALS_CAPABILITY],
+      clock: { now: () => new Date('2026-12-16T01:00:05.000Z') },
+    });
+
+    await worker1.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+
+    // 1. Default revokeTenantCapability (cancelInFlight: false) blocks future dispatches
+    //    on Worker 2 without cancelling an already in-flight task dispatched on Worker 1.
+    const d1 = await worker1.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      taskId: 'task-default-revoke',
+      instruction: 'In-flight across default revoke',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(d1.dispatched).toBe(true);
+
+    const defaultRevoke = await worker2.revokeTenantCapability(TENANT_A, RENEWALS_ID);
+    expect(defaultRevoke).toEqual({
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      revoked: true,
+      cancelInFlight: false,
+      cancelledTaskIds: [],
+      alreadyTerminalTaskIds: [],
+      pendingCancelTaskIds: [],
+    });
+    expect(state.attempts.get(`${TENANT_A}:task-default-revoke`)?.status).toBe('offered');
+    expect(
+      await worker1.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        taskId: 'task-blocked-after-default-revoke',
+        instruction: 'Should refuse',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).toMatchObject({ dispatched: false, refusal: { code: 'tenant_capability_not_granted' } });
+
+    // Complete task-default-revoke so it is already settled before opt-in cancelInFlight test.
+    const key1 = `${TENANT_A}:task-default-revoke`;
+    state.attempts.set(key1, { ...state.attempts.get(key1)!, status: 'complete' });
+    state.results.set(key1, {
+      taskId: 'task-default-revoke',
+      state: 'complete',
+      document: { accountLabel: 'acme-crm' },
+      recordedAt: '2026-12-16T01:00:02.000Z',
+    });
+    const settled1 = await worker2.syncTenantOutcome(TENANT_A, 'task-default-revoke');
+    expect(settled1.status).toBe('complete');
+
+    // 2. Opt-in revokeTenantCapability({ cancelInFlight: true, reason }) cancels active
+    //    tasks across instances while preserving already-settled receipts untouched.
+    await worker1.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+    const d2 = await worker1.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      taskId: 'task-inflight-cancel',
+      instruction: 'Active task to cancel on revoke',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    expect(d2.dispatched).toBe(true);
+
+    const optInRevoke = await worker2.revokeTenantCapability(TENANT_A, RENEWALS_ID, {
+      cancelInFlight: true,
+      reason: 'tenant_offboarding',
+    });
+    expect(optInRevoke).toEqual({
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      revoked: true,
+      cancelInFlight: true,
+      cancelledTaskIds: ['task-inflight-cancel'],
+      alreadyTerminalTaskIds: [],
+      pendingCancelTaskIds: [],
+    });
+    const syncedCancelled = await worker1.syncTenantOutcome(TENANT_A, 'task-inflight-cancel');
+    expect(syncedCancelled).toMatchObject({
+      taskId: 'task-inflight-cancel',
+      status: 'cancelled',
+      result: { state: 'cancelled', reason: 'tenant_offboarding' },
+    });
+    // Already-settled receipt remained complete.
+    expect((await worker1.listTenantReceipts(TENANT_A)).find((r) => r.taskId === 'task-default-revoke')?.status).toBe(
+      'complete',
+    );
+
+    // 3. Mid-dispatch crash recovery: simulate Worker 1 crashing after submitAgentExecution
+    //    commits and BEFORE putReceipt writes the offered receipt. Worker 2 reconciles
+    //    the completed outcome cleanly from durable task intent without task_not_found.
+    await worker1.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+    const putReceiptSpy = vi.spyOn(sharedStore, 'putReceipt').mockRejectedValueOnce(new Error('SIGKILL before putReceipt'));
+    await expect(
+      worker1.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        taskId: 'task-crash-pre-receipt',
+        instruction: 'Crash before putReceipt',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).rejects.toThrow('SIGKILL before putReceipt');
+    putReceiptSpy.mockRestore();
+
+    expect(await sharedStore.getReceipt(TENANT_A, 'task-crash-pre-receipt')).toBeUndefined();
+    expect(await sharedStore.getTaskIntent(TENANT_A, 'task-crash-pre-receipt')).toMatchObject({
+      taskId: 'task-crash-pre-receipt',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      accountLabel: 'acme-crm',
+    });
+
+    // While still running in cloud, Worker 2 recovers the offered receipt cleanly.
+    const recoveredOffered = await worker2.syncTenantOutcome(TENANT_A, 'task-crash-pre-receipt');
+    expect(recoveredOffered).toMatchObject({
+      taskId: 'task-crash-pre-receipt',
+      status: 'offered',
+      accountLabel: 'acme-crm',
+    });
+
+    // Once completed in cloud, concurrent syncTenantOutcome from both workers converges idempotently.
+    const crashKey = `${TENANT_A}:task-crash-pre-receipt`;
+    state.attempts.set(crashKey, { ...state.attempts.get(crashKey)!, status: 'complete' });
+    state.results.set(crashKey, {
+      taskId: 'task-crash-pre-receipt',
+      state: 'complete',
+      document: { accountLabel: 'acme-crm' },
+      recordedAt: '2026-12-16T01:00:10.000Z',
+    });
+    const [rA, rB] = await Promise.all([
+      worker1.syncTenantOutcome(TENANT_A, 'task-crash-pre-receipt'),
+      worker2.syncTenantOutcome(TENANT_A, 'task-crash-pre-receipt'),
+    ]);
+    expect(rA).toEqual(rB);
+    expect(rA.status).toBe('complete');
+
+    // 4. Mid-submit revocation race: Worker 2 revokes with cancelInFlight: true while
+    //    Worker 1 is paused inside submitAgentExecution -> Worker 1 converges to cancelled.
+    const originalSubmit = cloud.submitAgentExecution.bind(cloud);
+    const midRaceSubmit = vi.spyOn(cloud, 'submitAgentExecution').mockImplementationOnce(async (tenant, input) => {
+      const midRevoke = await worker2.revokeTenantCapability(TENANT_A, RENEWALS_ID, {
+        cancelInFlight: true,
+        reason: 'mid_submit_revoke',
+      });
+      expect(midRevoke.pendingCancelTaskIds).toEqual(['task-mid-submit-revoke']);
+      return originalSubmit(tenant, input);
+    });
+    const racedDispatch = await worker1.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      taskId: 'task-mid-submit-revoke',
+      instruction: 'Revoked while submitAgentExecution in flight',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    midRaceSubmit.mockRestore();
+    expect(racedDispatch.dispatched).toBe(true);
+    const settledRace = await worker2.syncTenantOutcome(TENANT_A, 'task-mid-submit-revoke');
+    expect(settledRace).toMatchObject({
+      taskId: 'task-mid-submit-revoke',
+      status: 'cancelled',
+      result: { state: 'cancelled', reason: 'mid_submit_revoke' },
+    });
+
+    // 5. Monotonic late putReceipt('offered') race: Worker 1 pauses after submitAgentExecution
+    //    commits while device finishes fast and Worker 2 settles 'complete' via syncTenantOutcome.
+    //    Worker 1's late putReceipt('offered') must succeed monotonically without downgrading or throwing.
+    await worker1.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+    const origPutReceipt = sharedStore.putReceipt.bind(sharedStore);
+    const lateOfferSpy = vi.spyOn(sharedStore, 'putReceipt').mockImplementationOnce(async (tenant, receipt) => {
+      const fastKey = `${tenant}:${receipt.taskId}`;
+      state.attempts.set(fastKey, { ...state.attempts.get(fastKey)!, status: 'complete' });
+      state.results.set(fastKey, {
+        taskId: receipt.taskId,
+        state: 'complete',
+        document: { accountLabel: 'acme-crm' },
+        recordedAt: '2026-12-16T01:00:20.000Z',
+      });
+      const settledByWorker2 = await worker2.syncTenantOutcome(tenant, receipt.taskId);
+      expect(settledByWorker2.status).toBe('complete');
+      // Now Worker 1 resumes and executes its late putReceipt('offered').
+      await origPutReceipt(tenant, receipt);
+    });
+    const fastDispatched = await worker1.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      taskId: 'task-late-offered-race',
+      instruction: 'Fast completion before putReceipt',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    lateOfferSpy.mockRestore();
+    expect(fastDispatched).toMatchObject({ dispatched: true, taskId: 'task-late-offered-race' });
+    expect(await sharedStore.getReceipt(TENANT_A, 'task-late-offered-race')).toMatchObject({
+      taskId: 'task-late-offered-race',
+      status: 'complete',
+      accountLabel: 'acme-crm',
+    });
+
+    // Negative controls on InMemorySaasHostStore.putReceipt:
+    // (a) Mismatched identity on late 'offered' receipt fails closed.
+    await expect(
+      sharedStore.putReceipt(TENANT_A, {
+        tenantId: TENANT_A,
+        taskId: 'task-late-offered-race',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-other',
+        accountId: 'acct-a',
+        accountLabel: 'acme-crm',
+        status: 'offered',
+        recordedAt: '2026-12-16T01:00:21.000Z',
+      }),
+    ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'coordination_input_invalid' });
+    // (b) 'offered' receipt carrying a terminal result fails closed (parity with PostgresSaasHostStore).
+    await expect(
+      sharedStore.putReceipt(TENANT_A, {
+        tenantId: TENANT_A,
+        taskId: 'task-bad-offered-result',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        status: 'offered',
+        result: {
+          taskId: 'task-bad-offered-result',
+          state: 'complete',
+          recordedAt: '2026-12-16T01:00:21.000Z',
+        },
+        recordedAt: '2026-12-16T01:00:21.000Z',
+      }),
+    ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'coordination_input_invalid' });
+
+    // 6. Concurrent syncTenantOutcome intent-backfill vs terminal settle: Worker 1 reads
+    //    result === undefined and enters recoveredFromIntent backfill; before Worker 1's
+    //    putReceipt('offered') runs, Worker 2 settles 'complete'. Worker 1 must return the
+    //    settled 'complete' receipt rather than a stale 'offered' snapshot or crashing.
+    const crashBeforePut = vi.spyOn(sharedStore, 'putReceipt').mockRejectedValueOnce(new Error('crash pre-receipt'));
+    await expect(
+      worker1.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        taskId: 'task-backfill-race',
+        instruction: 'Backfill vs settle race',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).rejects.toThrow('crash pre-receipt');
+    crashBeforePut.mockRestore();
+
+    const backfillRaceSpy = vi.spyOn(sharedStore, 'putReceipt').mockImplementationOnce(async (tenant, receipt) => {
+      const bfKey = `${tenant}:${receipt.taskId}`;
+      state.attempts.set(bfKey, { ...state.attempts.get(bfKey)!, status: 'complete' });
+      state.results.set(bfKey, {
+        taskId: receipt.taskId,
+        state: 'complete',
+        document: { accountLabel: 'acme-crm' },
+        recordedAt: '2026-12-16T01:00:25.000Z',
+      });
+      await worker2.syncTenantOutcome(tenant, receipt.taskId);
+      await origPutReceipt(tenant, receipt);
+    });
+    const backfilled = await worker1.syncTenantOutcome(TENANT_A, 'task-backfill-race');
+    backfillRaceSpy.mockRestore();
+    expect(backfilled).toMatchObject({
+      taskId: 'task-backfill-race',
+      status: 'complete',
+      accountLabel: 'acme-crm',
+    });
+  });
 });

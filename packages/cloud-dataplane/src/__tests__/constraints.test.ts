@@ -304,16 +304,28 @@ describe('dependency boundaries', () => {
     const allowed = new Set([
       '@byok-sdk/core',
       '@byok-sdk/cloud',
+      '@byok-sdk/cloud/experimental/saas-host',
       '@byok-sdk/protocol',
       'pg',
       'aws4fetch',
       'fast-xml-parser',
     ]);
     for (const file of SHIPPED) {
-      for (const [, specifier] of code(file.text).matchAll(/from\s+'([^']+)'/g)) {
+      const stripped = code(file.text);
+      for (const [, specifier] of stripped.matchAll(/from\s+'([^']+)'/g)) {
         if (specifier === undefined) continue;
         if (specifier.startsWith('.') || specifier.startsWith('node:')) continue;
         expect(allowed, `${file.path} imports ${specifier}`).toContain(specifier);
+        if (specifier === '@byok-sdk/cloud/experimental/saas-host') {
+          expect(
+            file.path === 'stores/saas-host.ts',
+            `@byok-sdk/cloud/experimental/saas-host is scoped to stores/saas-host.ts only, found in ${file.path}`,
+          ).toBe(true);
+          expect(
+            stripped,
+            `${file.path} must import @byok-sdk/cloud/experimental/saas-host as type-only so runtime closure stays minimal`,
+          ).not.toMatch(/import\s+(?!type\b)[^;]*from\s+'@byok-sdk\/cloud\/experimental\/saas-host'/);
+        }
       }
     }
   });

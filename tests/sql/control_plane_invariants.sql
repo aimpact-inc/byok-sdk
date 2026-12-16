@@ -45,6 +45,7 @@
 --   deploy/sql/0041_wire_v8.sql (single claimed executor column and harness presence inventory)
 --   deploy/sql/0042_wire_v9.sql (wire epoch 9 on an empty store; no new table or key)
 --   deploy/sql/0043_device_presence_runtime_unavailable.sql (nullable runtime_unavailable array on device_presence; no new table or key)
+--   deploy/sql/0044_saas_host_store.sql (tenant-first saas_host_capability_grant, saas_host_task_ownership, and saas_host_execution_receipt)
 --
 -- Every migration must be claimed here. `check-deploy-sql-order` enforces that
 -- the moment this file exists, and the friction is the point: a new table has
@@ -1322,5 +1323,104 @@ BEGIN
     OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'device_stream'::regclass
       AND conname = 'device_stream_closed_pair' AND contype = 'c') THEN
     RAISE EXCEPTION 'control-plane invariants ran without complete 0033_device_stream_closed.sql: device_stream.closed_at/closed_cause or device_stream_closed_pair missing';
+  END IF;
+END $$;
+
+-- 0044 keeps durable Topology H SaaS Host grants, task ownership/intent/cancel
+-- fences, and execution receipts under tenant-first primary keys with no SQL
+-- column defaults (every instant comes from the injected Clock).
+DO $$
+DECLARE
+  spec record;
+  missing_columns text;
+  defaulted_columns text;
+  key_columns text[];
+  task_id_index_unique boolean;
+BEGIN
+  FOR spec IN
+    SELECT * FROM (VALUES
+      ('saas_host_capability_grant',
+        ARRAY['tenant_id', 'declaration_id', 'enabled', 'allowed_actors', 'granted_at'],
+        ARRAY['tenant_id', 'declaration_id']),
+      ('saas_host_task_ownership',
+        ARRAY['tenant_id', 'task_id', 'claimed_at'],
+        ARRAY['tenant_id', 'task_id']),
+      ('saas_host_execution_receipt',
+        ARRAY['tenant_id', 'task_id', 'declaration_id', 'device_id', 'status', 'result_body_kind', 'recorded_at', 'updated_at'],
+        ARRAY['tenant_id', 'task_id'])
+    ) AS t(table_name, required_columns, primary_key)
+  LOOP
+    SELECT string_agg(required.column_name, ', ' ORDER BY required.column_name)
+      INTO missing_columns
+      FROM unnest(spec.required_columns) AS required(column_name)
+     WHERE NOT EXISTS (
+        SELECT 1
+          FROM pg_class t
+          JOIN pg_namespace n ON n.oid = t.relnamespace
+          JOIN pg_attribute a ON a.attrelid = t.oid
+         WHERE n.nspname = current_schema()
+           AND t.relname = spec.table_name
+           AND a.attname = required.column_name
+           AND a.attnotnull
+           AND a.attnum > 0
+           AND NOT a.attisdropped
+      );
+    IF missing_columns IS NOT NULL THEN
+      RAISE EXCEPTION
+        'control-plane invariants ran without complete 0044_saas_host_store.sql: %.% missing or nullable',
+        spec.table_name, missing_columns;
+    END IF;
+
+    SELECT array_agg(a.attname::text ORDER BY k.ordinality)
+      INTO key_columns
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ordinality)
+      JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+     WHERE n.nspname = current_schema()
+       AND t.relname = spec.table_name
+       AND c.contype = 'p';
+    IF key_columns IS DISTINCT FROM spec.primary_key THEN
+      RAISE EXCEPTION '% primary key must be %, found %', spec.table_name, spec.primary_key, key_columns;
+    END IF;
+  END LOOP;
+
+  SELECT string_agg(t.relname || '.' || a.attname, ', ' ORDER BY t.relname, a.attname)
+    INTO defaulted_columns
+    FROM pg_attrdef d
+    JOIN pg_class t ON t.oid = d.adrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.adnum
+   WHERE n.nspname = current_schema()
+     AND t.relname IN ('saas_host_capability_grant', 'saas_host_task_ownership', 'saas_host_execution_receipt');
+  IF defaulted_columns IS NOT NULL THEN
+    RAISE EXCEPTION '0044 saas_host columns must have no default, found %', defaulted_columns;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_capability_grant'::regclass
+      AND conname = 'saas_host_capability_grant_actors_shape' AND contype = 'c')
+    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_task_ownership'::regclass
+      AND conname = 'saas_host_task_ownership_intent_pair' AND contype = 'c')
+    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_task_ownership'::regclass
+      AND conname = 'saas_host_task_ownership_cancel_pair' AND contype = 'c')
+    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_execution_receipt'::regclass
+      AND conname = 'saas_host_execution_receipt_status_check' AND contype = 'c')
+    OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'saas_host_execution_receipt'::regclass
+      AND conname = 'saas_host_execution_receipt_result_form' AND contype = 'c') THEN
+    RAISE EXCEPTION 'control-plane invariants ran without complete 0044_saas_host_store.sql check constraints';
+  END IF;
+
+  SELECT x.indisunique
+    INTO task_id_index_unique
+    FROM pg_index x
+    JOIN pg_class i ON i.oid = x.indexrelid
+    JOIN pg_class t ON t.oid = x.indrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+   WHERE n.nspname = current_schema()
+     AND t.relname = 'saas_host_task_ownership'
+     AND i.relname = 'saas_host_task_ownership_task_id_idx';
+  IF task_id_index_unique IS NULL OR task_id_index_unique THEN
+    RAISE EXCEPTION 'saas_host_task_ownership_task_id_idx must exist as a non-unique index';
   END IF;
 END $$;

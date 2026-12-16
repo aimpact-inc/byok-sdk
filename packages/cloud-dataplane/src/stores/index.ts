@@ -69,6 +69,12 @@ import { PostgresE2eeMemberStore } from './e2ee-member.js';
 export type { PostgresTaskRedactionStoreOptions } from './task-redaction.js';
 export { PostgresDeviceAssertionReplayAuthority } from './device-assertion-replay.js';
 export {
+  DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES,
+  PostgresSaasHostStore,
+  createPostgresSaasHostStore,
+} from './saas-host.js';
+export type { PostgresSaasHostStoreOptions } from './saas-host.js';
+export {
   DEFAULT_MAX_ATTEMPTS,
   DEFAULT_PRESIGN_TTL_SECONDS,
   DEFAULT_RETRY_DELAY_MS,

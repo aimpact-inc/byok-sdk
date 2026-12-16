@@ -146,7 +146,11 @@ describe.skipIf(SKIP_DATAPLANE)(`store wire-epoch fence [postgres] — ${SKIP_RE
       await expect(migrate(scope.pool, DEPLOY_SQL)).rejects.toThrow('0042_wire_v9: table host_partitioned holds rows');
       await scope.pool.query(`DELETE FROM "${other}".leaf`);
       await expect(migrate(scope.pool, DEPLOY_SQL)).resolves.toMatchObject({
-        applied: ['0042_wire_v9.sql', '0043_device_presence_runtime_unavailable.sql'],
+        applied: [
+          '0042_wire_v9.sql',
+          '0043_device_presence_runtime_unavailable.sql',
+          '0044_saas_host_store.sql',
+        ],
       });
     } finally {
       await rm(directory, { recursive: true, force: true });
