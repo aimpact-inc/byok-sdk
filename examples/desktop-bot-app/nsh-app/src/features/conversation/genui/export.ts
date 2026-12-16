@@ -7,7 +7,7 @@ import type { PriceConvention } from "../../../components/price.ts";
 import { paperTokensCss } from "../../../ui/index.ts";
 import { blockTitle, dataBlocks, type DataBlock, type DataCell, type DataTableModel } from "./data.ts";
 import { dataTableAsOfDate, isDataTableComponent } from "./data-catalog.tsx";
-import { findGenUiDomainPlugin } from "./domain-plugin.ts";
+import { findGenUiDomainPlugin, type GenUiDomainPrintFigure } from "./domain-plugin.ts";
 import { childIds, type SurfaceContent } from "./surface.ts";
 
 /** A file name from the report title, for its CSV or its print document: the characters a file system refuses become `-`, at most 80 of them. */
@@ -105,8 +105,8 @@ export interface PrintOptions {
   readonly convention?: PriceConvention;
   /** Precomputed visible component IDs from Rust `selectVisibleIds`; defaults to Rust `visibleIds(components, selection)`. */
   readonly visible?: ReadonlySet<string>;
-  /** Optional override drawing a domain chart block as inline SVG; throws when a chart fails to draw. */
-  readonly chartSvg?: (component: SelectComponent, content: SurfaceContent, label: string) => string | undefined;
+  /** Optional override of a domain block's drawing (`GenUiDomainUiPlugin.printFigure`); throws when it fails to draw. */
+  readonly figure?: (component: SelectComponent, content: SurfaceContent, label: string) => GenUiDomainPrintFigure | undefined;
 }
 
 /** A Host-bound block's data date, from `DataTable` or a registered optional domain plugin. */
@@ -132,8 +132,8 @@ export function reportHeader(content: SurfaceContent): PrintHeader {
 /**
  * A report as one self-contained HTML document to print (ADR-056 D18, #3216): what the Report tab shows at the
  * reader's current filters, which the document names; every tab of a `Tabs` is printed under its title, since paper
- * cannot switch tabs. Works identically for non-finance `DataTable` reports (zero `fin-ui`) and optional domain chart
- * plugins. Model text is escaped, Markdown keeps no HTML, images or links (ADR-053 D8), and the policy lets the page
+ * cannot switch tabs. Works identically for non-finance `DataTable` reports (zero `fin-ui`) and optional domain
+ * plugins, whose blocks print as their static drawing (`printFigure`). Model text is escaped, Markdown keeps no HTML, images or links (ADR-053 D8), and the policy lets the page
  * load nothing and run only `PRINT_SCRIPT` (or `VIEW_SCRIPT` for the read-only page).
  */
 export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, selection: FilterSelection, options: PrintOptions): string {
@@ -213,21 +213,23 @@ export function reportPrintHtml(header: PrintHeader, content: SurfaceContent, se
     if (block === undefined || !("tables" in block)) {
       return `<div class="block">${heading}<p class="muted">✕ ${escapeHtml(block?.reason ?? t("report.block.unavailable"))}</p></div>`;
     }
-    let svg = "";
+    let figure: GenUiDomainPrintFigure | undefined;
     try {
-      const rendered = options.chartSvg !== undefined
-        ? options.chartSvg(component, content, label)
-        : plugin.renderChartSvg?.(component, content, {
+      figure = options.figure !== undefined
+        ? options.figure(component, content, label)
+        : plugin.printFigure?.(component, content, {
             locale: options.locale,
             ...(options.convention === undefined ? {} : { convention: options.convention }),
             label,
           });
-      svg = rendered ? `<div class="chart">${rendered}</div>` : "";
     } catch {
-      svg = "";
+      figure = undefined;
     }
+    const drawn = figure !== undefined && figure.svg !== "";
+    const svg = drawn ? `<div class="chart">${figure!.svg}</div>` : "";
+    const tables = drawn && !figure!.tables ? "" : block.tables.map(table).join("");
     const asOf = blockAsOf(component, content);
-    return `<div class="block">${heading}${svg}${block.tables.map(table).join("")}${asOf ? `<p class="muted small">${escapeHtml(asOf)}</p>` : ""}</div>`;
+    return `<div class="block">${heading}${svg}${tables}${asOf ? `<p class="muted small">${escapeHtml(asOf)}</p>` : ""}</div>`;
   };
   const root = byId.get("root");
   const view = options.mode === "view";

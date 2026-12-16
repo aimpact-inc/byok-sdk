@@ -1,12 +1,14 @@
 import { describe, expect, open, test, type App } from "nsh/test";
 import { filterSelection, selectVisibleIds, type SelectComponent } from "nsh-gen-ui/select";
 import { escapeHtml, markdownHtml, PRINT_SCRIPT, PRINT_SCRIPT_HASH, reportCsv, reportHeader, reportPrintHtml, VIEW_SCRIPT, VIEW_SCRIPT_HASH } from "./export.ts";
-import { dataBlocks } from "./data.ts";
+import { paperColor } from "../../../ui/index.ts";
+import { blockTitle, dataBlocks } from "./data.ts";
 import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
 import { READY, REPORT_COMPONENTS, REVISED, TEXT, readOf, surfaceOf } from "./fixtures.ts";
 import { readerState } from "./renderer.tsx";
 import { readerReportDocument, reportPdfTarget } from "./reports.ts";
 import { utf8Length } from "../../../store/share.ts";
+import type { GenUiDomainPrintFigure } from "./domain-plugin.ts";
 import { contentOf, type SurfaceContent } from "./surface.ts";
 
 registerFinanceUiPlugin();
@@ -47,9 +49,15 @@ async function launch(options: { width?: number; calls?: Call[]; report?: (itemK
 const content = contentOf(READY.read.surface)!;
 const html = (
   selection: Readonly<Record<string, string>>,
-  chartSvg?: (component: SelectComponent, surface: SurfaceContent, label: string) => string | undefined,
+  figure?: (component: SelectComponent, surface: SurfaceContent, label: string) => GenUiDomainPrintFigure | undefined,
 ) =>
-  reportPrintHtml(reportHeader(content), content, selection, { locale: "en", ...(chartSvg === undefined ? {} : { chartSvg }) });
+  reportPrintHtml(reportHeader(content), content, selection, { locale: "en", ...(figure === undefined ? {} : { figure }) });
+/** Block `id` of a print page: from its `<div class="block">` up to the next block. */
+const blockOf = (page: string, id: string) => {
+  const heading = `<div class="block"><h4>${escapeHtml(blockTitle(content.components.find((component) => component.id === id)!, "en"))}</h4>`;
+  expect(page.includes(heading)).toBe(true);
+  return page.slice(page.indexOf(heading)).split('<div class="block">')[1]!;
+};
 
 describe("the report chip (ADR-0090, ADR-056 D8)", () => {
   test("it shows the title, then the kind, subjects, block count and the report's Data as of on one line, and no narrative", async () => {
@@ -97,13 +105,37 @@ describe("Print (ADR-056 D18)", () => {
   });
 
   test("a chart that fails to draw leaves its Data tables on paper", () => {
-    const drawn = html({ period: "fy" }, () => "<svg role=\"img\"></svg>");
+    const drawn = html({ period: "fy" }, () => ({ svg: "<svg role=\"img\"></svg>", tables: true }));
     const failed = html({ period: "fy" }, () => {
       throw new Error("chart failed");
     });
     expect(drawn).toContain('<div class="chart"><svg role="img"></svg></div>');
     expect(failed).not.toContain('<div class="chart">');
     expect(failed.match(/<table>/g)!.length).toBe(drawn.match(/<table>/g)!.length);
+  });
+
+  test("a card prints as its drawing alone, and as its tables when it fails to draw", () => {
+    const cards = html({ period: "fy" }, () => ({ svg: "<svg role=\"img\"></svg>", tables: false }));
+    const failed = html({ period: "fy" }, () => {
+      throw new Error("card failed");
+    });
+    // Every finance block on the page is drawn, and none prints a table.
+    expect(cards.match(/<div class="chart">/g)!.length).toBe(cards.match(/<div class="block"><h4>/g)!.length);
+    expect(cards).not.toContain("<table>");
+    expect(failed.match(/<table>/g)!.length > 0).toBe(true);
+  });
+
+  test("fin-ui draws the card and the chart: the card without its tables, the chart above them, in paper colors", () => {
+    const page = html({ period: "fy" });
+    const compare = blockOf(page, "compare");
+    const statement = blockOf(page, "statement");
+    expect(compare).toContain('<div class="chart"><svg');
+    expect(compare).not.toContain("<table>");
+    expect(statement).toContain('<div class="chart"><svg');
+    expect(statement).toContain("<table>");
+    // Literal light tokens: the SVG cannot read `var(--…)`.
+    expect(compare).not.toContain("var(--");
+    expect(compare).toContain(`fill="${paperColor("muted")}"`);
   });
 
   test("the page loads nothing and runs only its print script, whose policy hash is the script's", async () => {

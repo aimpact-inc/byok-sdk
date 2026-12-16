@@ -74,6 +74,19 @@ const FINANCE_HEIGHTS: Readonly<Record<string, string>> = {
   ValuationSensitivity: "h-80",
 };
 
+/**
+ * The finance cards: fin-ui's projection prints every figure the card shows on screen, so their Data tables stay off
+ * paper (and in the Data tab and the CSV). The charts print their tables under the drawing.
+ */
+const FINANCE_CARDS: ReadonlySet<CatalogComponent> = new Set<CatalogComponent>([
+  "MetricCompare",
+  "Shareholding",
+  "ChangeList",
+  "EventTimeline",
+  "KpiStrip",
+  "ValuationSensitivity",
+]);
+
 const financeName = (component: SelectComponent): CatalogComponent | null =>
   component["@catalogId"] === FINANCE_CATALOG_ID && Object.hasOwn(CATALOG_COMPONENTS, component.component)
     ? (component.component as CatalogComponent)
@@ -230,9 +243,11 @@ function financeFallback(payload: ComponentFallbackProps, locale: RoleLocale): J
 
 /** The paper's light tokens as literal colors: fin-ui writes them into SVG attributes, which cannot read `var(--…)`. */
 const palette = (): ChartPaletteInput => ({
+  background: paperColor("background"),
   foreground: paperColor("foreground"),
   mutedForeground: paperColor("muted-foreground"),
   border: paperColor("border"),
+  muted: paperColor("muted"),
   chart: ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"].map(paperColor),
   priceUp: paperColor("price-up"),
   priceDown: paperColor("price-down"),
@@ -267,16 +282,20 @@ export const FINANCE_UI_PLUGIN: GenUiDomainUiPlugin = {
     const at = valueAt(boundSnapshot(component, content), FINANCE_CATALOG.components[name]!.metadata.extensions.com_aimpact_genui.asOf);
     return typeof at === "string" && at !== "" ? at : undefined;
   },
-  renderChartSvg(component, content, options) {
+  printFigure(component, content, options) {
+    const name = financeName(component);
+    // A `MetricTable` is a table: fin-ui projects it as its `financeTables` alone.
+    if (name === null || name === "MetricTable") return undefined;
     const item = financeItemOf(component, content);
     if (item === null) return undefined;
-    return renderChartSvg(item, {
+    const svg = renderChartSvg(item, {
       locale: options.locale,
       palette: palette(),
       fontFamily: "inherit",
       label: options.label,
       ...(options.convention === undefined ? {} : { convention: options.convention as PriceConvention }),
     });
+    return { svg, tables: !FINANCE_CARDS.has(name) };
   },
 };
 

@@ -814,11 +814,14 @@ ADR-056 O5). Every state change accounts for tool, tokens, and reduced motion.
   follows as `muted-foreground` `text-xs` under the header row's end. The document is the Report tab on paper: always light
   (the light token values), the filters at the values the view shows and named at the top, every `tabs` panel under
   its label, grids in one column, `AiNarrative` as a tinted block with its left rule and "AI interpretation" label,
-  and each data block as its chart, its Data tables and its Data as of. A chart block (#2819) prints its chart
-  above its tables as inline SVG (`reports/print-charts.ts`), drawn by fin-ui's `renderChartSvg` from the snapshot in
-  the shape it has on screen, `price_trend` with the overlay and lower pane its props pick. The SVG takes the light
-  tokens as literal colors (`paperColor`, since its presentation attributes cannot read `var(--…)`), the reader's
-  locale and price convention, and inherits the page font. Model text is escaped, Markdown keeps no HTML, images or
+  and each data block as its drawing, its Data tables and its Data as of. A chart block (#2819) prints its chart
+  above its tables as inline SVG, drawn by fin-ui's `renderChartSvg` from the snapshot in the shape it has on screen,
+  `price_trend` with the overlay and lower pane its props pick. A card block (`MetricCompare`, `Shareholding`,
+  `ChangeList`, `EventTimeline`, `KpiStrip`, `ValuationSensitivity`; fin-ui#94) prints fin-ui's projection of the card
+  in place of its tables, which would repeat its figures; a `MetricTable` prints its tables. A drawing that fails
+  leaves the block's tables. The finance plugin's `printFigure` makes that choice for the print and read-only pages
+  alike. The SVG takes the light tokens as literal colors (`paperColor`, since its presentation attributes cannot read
+  `var(--…)`), the reader's locale and price convention, and inherits the page font. Model text is escaped, Markdown keeps no HTML, images or
   links, and the page loads nothing and runs only its print script.
 
 ## 23. Workspace IA & Motion Inventory — All, threads, right panel tabs, thread cards (#2711, ADR-057 phase 1)
