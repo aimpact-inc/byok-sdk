@@ -3,13 +3,16 @@ import { filterSelection, selectVisibleIds, type SelectComponent } from "nsh-gen
 import { escapeHtml, markdownHtml, PRINT_SCRIPT, PRINT_SCRIPT_HASH, reportCsv, reportHeader, reportPrintHtml, VIEW_SCRIPT, VIEW_SCRIPT_HASH } from "./export.ts";
 import { paperColor } from "../../../ui/index.ts";
 import { blockTitle, dataBlocks } from "./data.ts";
-import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
+import { FINANCE_CATALOG_ID, registerFinanceUiPlugin } from "./finance-assembly.tsx";
 import { READY, REPORT_COMPONENTS, REVISED, TEXT, readOf, surfaceOf } from "./fixtures.ts";
 import { readerState } from "./renderer.tsx";
 import { readerReportDocument, reportPdfTarget } from "./reports.ts";
-import { utf8Length } from "../../../store/share.ts";
+import { bridge, createBridge } from "../../../bridge.ts";
+import { resetShareOffer, shareOffer, utf8Length } from "../../../store/share.ts";
+import { DATA_CATALOG_ID, DATA_TABLE_COMPONENT } from "./data-catalog.tsx";
 import type { GenUiDomainPrintFigure } from "./domain-plugin.ts";
 import { contentOf, type SurfaceContent } from "./surface.ts";
+import { naturalHeight } from "./WidgetCard.tsx";
 
 registerFinanceUiPlugin();
 
@@ -17,7 +20,12 @@ type Call = { readonly method: string; readonly params: Readonly<Record<string, 
 
 type Offer = { destination: string | null; targets: readonly ("link" | "phone")[] };
 
-function shell(calls: Call[], report: (itemKey: string) => unknown = readOf, offer: Offer = { destination: null, targets: [] }) {
+function shell(
+  calls: Call[],
+  report: (itemKey: string) => unknown = readOf,
+  offer: Offer | (() => Offer) = { destination: null, targets: [] },
+  share: (params: Readonly<Record<string, unknown>>) => unknown = () => ({ url: "https://share.example/r/abc123" }),
+) {
   return {
     "byok-nsh-adapter": {
       "ByokShell.call": (method: string, params: Readonly<Record<string, unknown>>) => {
@@ -27,21 +35,29 @@ function shell(calls: Call[], report: (itemKey: string) => unknown = readOf, off
         if (method === "shell.saveFile") return { path: `/Users/reader/Downloads/${String(params.name)}` };
         if (method === "shell.print") return { path: `/Users/reader/print/${String(params.name)}` };
         if (method === "thread.act") return { turnId: "t1" };
-        if (method === "thread.shareOffer") return offer;
-        if (method === "thread.share") return { url: "https://share.example/r/abc123" };
+        if (method === "thread.shareOffer") return typeof offer === "function" ? offer() : offer;
+        if (method === "thread.share") return share(params);
         return null;
       },
     },
   };
 }
 
-async function launch(options: { width?: number; calls?: Call[]; report?: (itemKey: string) => unknown; locale?: string; clock?: {}; offer?: Offer } = {}): Promise<App> {
+async function launch(options: {
+  width?: number;
+  calls?: Call[];
+  report?: (itemKey: string) => unknown;
+  locale?: string;
+  clock?: {};
+  offer?: Offer | (() => Offer);
+  share?: (params: Readonly<Record<string, unknown>>) => unknown;
+} = {}): Promise<App> {
   return open("./genui.fixture.tsx", {
     platform: "macos",
     width: options.width ?? 1200,
     height: 900,
     locale: options.locale ?? "en-US",
-    modules: shell(options.calls ?? [], options.report, options.offer),
+    modules: shell(options.calls ?? [], options.report, options.offer, options.share),
     ...(options.clock === undefined ? {} : { clock: options.clock }),
   });
 }
@@ -238,6 +254,107 @@ describe("Print (ADR-056 D18)", () => {
     await app.press("id:report-share-send");
     await app.waitFor("id:report-share-qr");
     expect(app.shows("text:Scan with your phone’s camera to open this report.")).toBe(true);
+  });
+
+  test("naturalHeight sizes DataTable and finance cards/tables to content while keeping explicit chart heights (ADR-0090 D4)", () => {
+    const widgetOf = (catalogId: string, component: string) => ({
+      kind: "widget" as const,
+      key: "w1" as const,
+      rev: 1,
+      component,
+      surface: surfaceOf("w1", 1, [
+        { id: "root", component: "Card", child: "body" },
+        { id: "body", component, "@catalogId": catalogId },
+      ]),
+      actions: {},
+      folded: false,
+    });
+    expect(naturalHeight(widgetOf(DATA_CATALOG_ID, DATA_TABLE_COMPONENT))).toBe("");
+    for (const card of ["MetricCompare", "Shareholding", "MetricTable", "EventTimeline", "ChangeList", "KpiStrip", "ValuationSensitivity"]) {
+      expect(naturalHeight(widgetOf(FINANCE_CATALOG_ID, card))).toBe("");
+    }
+    for (const chart of ["StatementChart", "PriceChart", "PriceTrend", "RelativeTrend", "FinancialTrend", "PeerComparison"]) {
+      expect(naturalHeight(widgetOf(FINANCE_CATALOG_ID, chart))).toMatch(/^h-\d+$/);
+    }
+  });
+
+  test("a transient shareOffer failure does not latch permanently, and a failed share stays in the dialog as an alert", async () => {
+    const calls: Call[] = [];
+    let offerCalls = 0;
+    const app = await launch({
+      calls,
+      offer: () => {
+        offerCalls += 1;
+        if (offerCalls === 1) throw Object.assign(new Error("Host exited"), { code: "host_exited" });
+        return { destination: "share.example", targets: ["link"] };
+      },
+      share: () => {
+        throw new Error("upload rejected");
+      },
+    });
+    await app.press("id:show-report");
+    await app.press("id:report-r1-open");
+    await app.waitFor("id:inspector >> id:widget-inspector-details");
+    await app.press("id:report-share");
+    await app.waitFor("id:report-share-browser");
+    expect(app.count("id:report-share-link")).toBe(0);
+    // Close and reopen the report: ShareMenu retries the failed offer read instead of staying stuck at NONE.
+    await app.press("id:widget-inspector-close");
+    await app.press("id:report-r1-open");
+    await app.waitFor("id:inspector >> id:widget-inspector-details");
+    await app.press("id:report-share");
+    await app.waitFor("id:report-share-link");
+    await app.press("id:report-share-link");
+    await app.waitFor("id:report-share-dialog");
+    await app.press("id:report-share-send");
+    await app.waitFor("id:report-share-error");
+    expect(app.shows("text:Not shared: upload rejected")).toBe(true);
+    expect(app.shows("id:report-share-dialog")).toBe(true);
+  });
+
+  test("a stale in-flight thread.shareOffer promise cannot clobber a newer reconnect offer", async () => {
+    const originalCall = bridge.call;
+    let rejectFirst!: (error: Error) => void;
+    let resolveSecond!: (offer: Offer) => void;
+    let calls = 0;
+    bridge.call = createBridge((method) => {
+      if (method !== "thread.shareOffer") return Promise.resolve(null);
+      calls += 1;
+      if (calls === 1) {
+        return new Promise((_, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return new Promise((resolve) => {
+        resolveSecond = resolve;
+      });
+    }).call;
+
+    try {
+      resetShareOffer();
+      expect(shareOffer()).toEqual({ destination: null, targets: [] });
+      expect(calls).toBe(1);
+
+      // Host reconnects while Request 1 is still pending, starting Request 2.
+      resetShareOffer();
+      expect(shareOffer()).toEqual({ destination: null, targets: [] });
+      expect(calls).toBe(2);
+
+      resolveSecond({ destination: "share.example", targets: ["link", "phone"] });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shareOffer()).toEqual({ destination: "share.example", targets: ["link", "phone"] });
+
+      // Request 1 rejects late: the generation guard drops it without wiping Request 2's offer or state.
+      rejectFirst(new Error("Host exited"));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shareOffer()).toEqual({ destination: "share.example", targets: ["link", "phone"] });
+      expect(calls).toBe(2);
+    } finally {
+      bridge.call = originalCall;
+      resetShareOffer();
+    }
   });
 
   test("auto-save PDF uses default filters via Rust visibleWhen even while ReaderStateStore holds an active reader filter", () => {

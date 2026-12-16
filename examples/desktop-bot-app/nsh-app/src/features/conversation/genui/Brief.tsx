@@ -1,4 +1,4 @@
-import { Scroll, Text, View, type JSX } from "nsh";
+import { cleanup, Scroll, Text, View, type JSX, type ViewRef } from "nsh";
 import type { BriefItem } from "../../../../../src/host/conversation/view.ts";
 import { t, tCount } from "../../../i18n.ts";
 import { docItem, openWidgetDetail } from "../../../store.ts";
@@ -62,32 +62,41 @@ export function BriefDetails(props: { testID: string; botId: string; threadId: s
       </View>
       <Scroll class="flex-1" contentClass="gap-6">
         <Each of={blocks()} key={(block) => block.key}>
-          {(block) => (
-            <View testID={`${props.testID}-${block().key}`} class="gap-2">
-              <View class="flex-row items-center gap-1">
-                <Text role="header" accessibilityLevel={4} class="min-w-0 flex-1 text-sm font-semibold text-foreground truncate">
-                  {widgetTitle(block())}
-                </Text>
-                <Button
-                  testID={`${props.testID}-${block().key}-expand`}
-                  variant="ghost"
-                  size="sm"
-                  accessibilityLabel={t("widget.expandCard", { title: widgetTitle(block()) })}
-                  onPress={() => openWidgetDetail(props.botId, props.threadId, block().key, panelTabs(block())[0]!, () => {})}
-                >
-                  {t("widget.expand")}
-                </Button>
-              </View>
-              <If
-                when={block().surface !== null}
-                else={<Text class="text-xs text-muted-foreground">{t("widget.unavailable")}</Text>}
-              >
-                <View class={naturalHeight(block())}>
-                  <WidgetSurface botId={props.botId} item={block} testID={`${props.testID}-${block().key}-surface`} />
+          {(block) => {
+            let opener: ViewRef | undefined;
+            cleanup(() => {
+              opener = undefined;
+            });
+            return (
+              <View testID={`${props.testID}-${block().key}`} class="gap-2">
+                <View class="flex-row items-center gap-1">
+                  <Text role="header" accessibilityLevel={4} class="min-w-0 flex-1 text-sm font-semibold text-foreground truncate">
+                    {widgetTitle(block())}
+                  </Text>
+                  <Button
+                    testID={`${props.testID}-${block().key}-expand`}
+                    variant="ghost"
+                    size="sm"
+                    accessibilityLabel={t("widget.expandCard", { title: widgetTitle(block()) })}
+                    ref={(node) => {
+                      opener = node;
+                    }}
+                    onPress={() => openWidgetDetail(props.botId, props.threadId, block().key, panelTabs(block())[0]!, () => opener?.focus())}
+                  >
+                    {t("widget.expand")}
+                  </Button>
                 </View>
-              </If>
-            </View>
-          )}
+                <If
+                  when={block().surface !== null}
+                  else={<Text class="text-xs text-muted-foreground">{t("widget.unavailable")}</Text>}
+                >
+                  <View class={naturalHeight(block())}>
+                    <WidgetSurface botId={props.botId} item={block} testID={`${props.testID}-${block().key}-surface`} />
+                  </View>
+                </If>
+              </View>
+            );
+          }}
         </Each>
       </Scroll>
     </View>

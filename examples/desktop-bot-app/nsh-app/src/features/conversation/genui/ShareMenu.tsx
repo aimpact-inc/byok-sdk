@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { CopyButton } from "../../../components/copy-button.tsx";
 import { formatNumber, t } from "../../../i18n.ts";
-import { shareOffer, utf8Length, type ShareTarget } from "../../../store.ts";
+import { retryShareOffer, shareOffer, utf8Length, type ShareTarget } from "../../../store.ts";
 import {
   Button,
   Dialog,
@@ -50,6 +50,7 @@ export function ShareMenu(props: {
   const sending = signal(false);
   const failed = signal<string | null>(null);
   const shared = signal<{ target: ShareTarget; url: string } | null>(null);
+  retryShareOffer();
   const offer = () => shareOffer();
   const close = () => {
     pending.set(null);
@@ -64,7 +65,7 @@ export function ShareMenu(props: {
   };
   const send = async () => {
     const chosen = pending();
-    if (chosen === null) return;
+    if (chosen === null || sending()) return;
     sending.set(true);
     failed.set(null);
     try {

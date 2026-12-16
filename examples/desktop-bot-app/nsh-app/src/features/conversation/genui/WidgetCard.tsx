@@ -78,15 +78,15 @@ export function bodyHeight(item: WidgetShape): string {
 }
 
 /**
- * A block's own height where it shows at its natural height (ADR-0090): a domain chart or a data table keeps the
- * height its drawing needs, and any other block takes the height of its content.
+ * A block's own height where it shows at its natural height (ADR-0090): a domain chart canvas keeps the height its
+ * drawing needs (`inlineHeight`), and cards, data tables, and all other blocks take the height of their content.
  */
 export function naturalHeight(item: WidgetShape): string {
   const content = contentOf(item.surface);
   const body = content === null ? undefined : bodyOf(content);
   if (body === undefined) return "";
-  if (isDataTableComponent(body)) return "h-56";
-  return findGenUiDomainPlugin(body)?.bodyHeight?.(body) ?? "";
+  if (isDataTableComponent(body)) return "";
+  return findGenUiDomainPlugin(body)?.inlineHeight?.(body) ?? "";
 }
 
 /** A widget's name, as its Expand button, its detail panel and its Library tile say it. */
@@ -182,6 +182,11 @@ export function WidgetCard(props: WidgetCardProps) {
  */
 export function AcceptedLine(props: { item: WidgetShape; onExpand: ExpandPanel }) {
   const key = () => props.item.key;
+  let opener: ViewRef | undefined;
+  cleanup(() => {
+    opener = undefined;
+  });
+  const restoreFocus: RestoreFocus = () => opener?.focus();
   return (
     <View testID={`widget-${key()}`} class="h-8 w-full max-w-xl flex-row items-center gap-2 px-1">
       <Text testID={`widget-${key()}-notice`} class="min-w-0 flex-1 text-sm text-muted-foreground truncate">
@@ -192,7 +197,10 @@ export function AcceptedLine(props: { item: WidgetShape; onExpand: ExpandPanel }
         variant="ghost"
         size="sm"
         accessibilityLabel={t("widget.expandCard", { title: widgetTitle(props.item) })}
-        onPress={() => props.onExpand(() => {}, panelTabs(props.item)[0]!)}
+        ref={(node) => {
+          opener = node;
+        }}
+        onPress={() => props.onExpand(restoreFocus, panelTabs(props.item)[0]!)}
       >
         {t("widget.expand")}
       </Button>

@@ -39,6 +39,7 @@ import {
   type BotSheet,
   type BotSheetRequest,
 } from "./navigation.ts";
+import { pruneBoardBots, pruneThreadPins } from "./pins.ts";
 
 /** Thread groups the owner opened or closed, by `listKey|status`; the rest show their default (all open but Resolved). */
 const groupOpenSignal = signal<ReadonlyMap<string, boolean>>(new Map());
@@ -49,6 +50,9 @@ const unfoldedBotsSignal = signal<ReadonlySet<string>>(new Set());
 
 let busyRereadTimer: ReturnType<typeof setTimeout> | undefined;
 let reviewTimer: ReturnType<typeof setTimeout> | undefined;
+
+const reportKeysOf = (thread: ThreadView): ReadonlySet<string> =>
+  new Set(thread.items.filter((item) => item.kind === "report").map((item) => item.key));
 
 /**
  * The app's one `board.view` load for the selected Bot and its `main` (the centre): it starts once the Host runs and
@@ -78,6 +82,10 @@ export const boardView = resource(
       unfoldedBotsSignal.update((current) =>
         [...current].every((id) => live.has(id)) ? current : new Set([...current].filter((id) => live.has(id))),
       );
+      pruneBoardBots(live);
+      if (snapshot.thread !== undefined) {
+        pruneThreadPins(snapshot.thread.botId, snapshot.thread.threadId, reportKeysOf(snapshot.thread));
+      }
     }
     return snapshot;
   },
@@ -113,7 +121,10 @@ export const panelThreadRead = resource(
   async (source, info) => {
     const snapshot = await bridge.call("board.view", { botId: source.botId, threadId: source.threadId });
     const thread = snapshot.thread !== undefined && snapshot.thread.threadId === source.threadId ? snapshot.thread : null;
-    if (!info.signal.aborted && untracked(panelThreadId) === source.threadId) setPanelThreadView(thread);
+    if (!info.signal.aborted) {
+      pruneThreadPins(source.botId, source.threadId, thread === null ? new Set() : reportKeysOf(thread));
+      if (untracked(panelThreadId) === source.threadId) setPanelThreadView(thread);
+    }
     return thread;
   },
 );

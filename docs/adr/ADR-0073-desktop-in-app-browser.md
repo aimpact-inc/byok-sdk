@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-073：右侧面板内置浏览器
 
+> **[ADR-0090](./ADR-0090-one-answer-one-object.md) 补充 D5**（2026-12-16，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：右侧面板顶栏在可关闭页签之前加入用户置顶的看板研报页签（「看板 · 标题」，无 ✕，每个 Bot 至多 3 份）；其余页签顺序与压缩规则不变。
+
 > **来源与追踪**：[#3054](https://github.com/aimpact-inc/byok-sdk/issues/3054)。Owner 2026-12-11 要求在右侧面板直接看网页、不切窗口，人和 Bot 用同一个浏览器，可以从 Chrome 导入登录。
 > **签核记录（Owner 2026-12-11）**：
 > - 在 NSH WebView、实时画面推流、内嵌 CEF 之间，选「Chrome 画面 + WebView 显示」的结合方案（D1、D2）。

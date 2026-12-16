@@ -547,22 +547,33 @@ function WidgetRow(props: { item: () => Item<"widget">; owner: WidgetOwner }) {
   const key = () => props.item().key;
   // An action card the Host accepted folds to one line (ADR-0090).
   const accepted = () => props.item().shown.as === "action" && (props.item().acceptedActions ?? []).length > 0;
-  // A verified figure answers as a chip under the reply (ADR-0090 D5).
-  if (props.item().shown.as === "figure" && props.item().figure !== undefined) {
-    return <FigureChip item={props.item()} onOpen={(restoreFocus) => props.owner.expand(key(), restoreFocus, panelTabs(props.item())[0]!)} />;
-  }
+  // A verified figure answers as a chip under the reply (ADR-0090 D5); reactive so `replaces` can switch modes.
+  const figure = () => (props.item().shown.as === "figure" ? props.item().figure ?? null : null);
   return (
     <If
-      when={!accepted()}
-      else={<AcceptedLine item={props.item()} onExpand={(restoreFocus, tab) => props.owner.expand(key(), restoreFocus, tab)} />}
+      when={figure()}
+      else={
+        <If
+          when={!accepted()}
+          else={<AcceptedLine item={props.item()} onExpand={(restoreFocus, tab) => props.owner.expand(key(), restoreFocus, tab)} />}
+        >
+          <WidgetCard
+            botId={props.owner.botId}
+            item={props.item()}
+            mode={props.item().shown.as === "inline" ? "inline" : "action"}
+            onAct={(action, values) => props.owner.act({ botId: props.owner.botId, itemKey: key(), rev: props.item().rev, action, values })}
+            onExpand={(restoreFocus, tab) => props.owner.expand(key(), restoreFocus, tab)}
+          />
+        </If>
+      }
     >
-      <WidgetCard
-        botId={props.owner.botId}
-        item={props.item()}
-        mode={props.item().shown.as === "inline" ? "inline" : "action"}
-        onAct={(action, values) => props.owner.act({ botId: props.owner.botId, itemKey: key(), rev: props.item().rev, action, values })}
-        onExpand={(restoreFocus, tab) => props.owner.expand(key(), restoreFocus, tab)}
-      />
+      {(shown) => (
+        <FigureChip
+          itemKey={key()}
+          figure={shown()}
+          onOpen={(restoreFocus) => props.owner.expand(key(), restoreFocus, panelTabs(props.item())[0]!)}
+        />
+      )}
     </If>
   );
 }

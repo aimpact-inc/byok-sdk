@@ -605,8 +605,11 @@ export class ReportService {
   /** `thread.shareOffer`: the fork's share destination and targets (ADR-0090 D7), or none. */
   shareOffer(): ReportShareOffer {
     const share = this.#extensions.share;
-    if (share === undefined || share.targets.length === 0) return { destination: null, targets: [] };
-    return { destination: share.destination, targets: REPORT_SHARE_TARGETS.filter(target => share.targets.includes(target)) };
+    const destination = share?.destination.trim() ?? '';
+    if (share === undefined || destination === '') return { destination: null, targets: [] };
+    const targets = REPORT_SHARE_TARGETS.filter(target => share.targets.includes(target));
+    if (targets.length === 0) return { destination: null, targets: [] };
+    return { destination, targets };
   }
 
   /**
@@ -620,7 +623,8 @@ export class ReportService {
     const [botId, itemKey, title, html] = [text(value.botId, 'botId'), text(value.itemKey, 'itemKey'), text(value.title, 'title'), text(value.html, 'html')];
     const target = value.target;
     const share = this.#extensions.share;
-    if (share === undefined || !share.targets.includes(target as ReportShareTarget)) {
+    const offer = this.shareOffer();
+    if (share === undefined || offer.destination === null || !offer.targets.includes(target as ReportShareTarget)) {
       throw new BridgeError('invalid_params', 'This app does not share reports there');
     }
     if (!Number.isSafeInteger(value.rev)) throw new BridgeError('invalid_params', 'rev must be an integer');

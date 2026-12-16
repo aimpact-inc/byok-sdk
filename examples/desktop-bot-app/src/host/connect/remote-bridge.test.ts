@@ -675,7 +675,15 @@ describe('outbound phone sanitizer', () => {
             },
             actions: { go: { label: 'secret-action-label', destructive: false } },
             acceptedActions: ['go'],
+            shown: { as: 'figure' },
+            figure: { label: 'Tencent', code: '0700.HK', value: 128.4, kind: 'per_share', currency: 'HKD', asOf: '2026-12-12' },
             folded: false,
+          }, {
+            kind: 'working', key: 'tt1', turnId: 't1', gathered: 2,
+          }, {
+            kind: 'brief', key: 'bt1', turnId: 't1', widgets: ['w1'], folded: false,
+          }, {
+            kind: 'update', key: 'ut2', turnId: 't2', reports: [{ key: 'r1', title: 'Quarterly view' }], folded: false,
           }, {
             kind: 'page', key: 'g1', pageId: 1, title: 'Desktop page', version: 1, versions: [], folded: false,
           }, {
@@ -686,6 +694,7 @@ describe('outbound phone sanitizer', () => {
             layout: 'dashboard',
             subjects: ['00700'],
             envelope: { ...envelope, leaked: 'secret-envelope-data' },
+            gathering: true,
             folded: true,
           }],
           artifacts: ['r1', 'g1', 'w1', 'w99'],
@@ -703,13 +712,36 @@ describe('outbound phone sanitizer', () => {
     expect(serialized).not.toContain('secret-action-label');
     expect(serialized).not.toContain('secret-envelope-data');
     expect(serialized).not.toContain('/Users/alice/.env');
+    expect(serialized).not.toContain('0700.HK');
     if (reply.ok) {
       expect(reply.result.thread!.items).toEqual([
         { kind: 'widget', key: 'w1', rev: 2, component: 'table', folded: false, acceptedActions: ['go'] },
+        { kind: 'working', key: 'tt1', turnId: 't1' },
         { kind: 'report', key: 'r1', rev: 4, title: 'Quarterly view', layout: 'dashboard', subjects: ['00700'], envelope, folded: true },
       ]);
       expect(reply.result.thread!.artifacts).toEqual(['r1', 'w1']);
     }
+  });
+
+  it('denies desktop-only thread.shareOffer and thread.share on both web-remote and phone bridges (ADR-0090 D7)', async () => {
+    const handler = vi.fn(async () => null);
+    const handlers = new Proxy({}, { get: () => handler }) as Parameters<typeof createRemoteBridge>[0];
+    const { host } = createRemoteBridge(handlers, runningStatus, new AbortController().signal);
+    const phone = createPhoneRemoteBridge(host);
+
+    for (const method of ['thread.shareOffer', 'thread.share'] as const) {
+      await expect(host.call(method, undefined)).resolves.toMatchObject({
+        ok: false,
+        code: 'remote_method_forbidden',
+        setupHint: 'desktop',
+      });
+      await expect(phone.call(method, undefined)).resolves.toMatchObject({
+        ok: false,
+        code: 'remote_method_forbidden',
+        setupHint: 'desktop',
+      });
+    }
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it('projects providerLabels and bot.threadProviders on board.view as closed key/label pairs (#3270)', () => {

@@ -44,8 +44,10 @@ export interface GenUiDomainUiPlugin {
   matches(component: SelectComponent): boolean;
   /** True when a widget drawing this component exposes a Chart tab in `WidgetDetails`. */
   readonly hasChartTab?: boolean;
-  /** Fixed transcript card body height class (e.g. `"h-64"`) for `component`. */
+  /** Fixed transcript card body height class (e.g. `"h-64"`) for `component` inside a scrollable action card. */
   bodyHeight?(component: SelectComponent): string | undefined;
+  /** Explicit drawing height class when shown at natural height (ADR-0090), e.g. for chart canvases; omitted for cards and tables. */
+  inlineHeight?(component: SelectComponent): string | undefined;
   /** Localized display label when `component.title` is omitted. */
   componentLabel(component: SelectComponent, locale: RoleLocale): string | undefined;
   /** Extracts `DataTableModel[]` for the Data tab, CSV export, and print fallback. */
