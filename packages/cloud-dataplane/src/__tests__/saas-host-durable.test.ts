@@ -1174,4 +1174,150 @@ describe.skipIf(SKIP_DATAPLANE)(`PostgresSaasHostStore durable Topology H [postg
       await scope.dispose();
     }
   });
+
+  it('handles late putReceipt(offered) and intent backfill monotonically when another worker concurrently settles a terminal S3-offloaded receipt', async () => {
+    const { scope, objectStorage, clock, accounts } = await openSubstrate();
+    const TENANT_A = tenantId('saas-monotonic-a');
+    accounts.bind({
+      accountId: 'acct-mono-a',
+      tenantId: TENANT_A,
+      declarationId: RENEWALS_ID,
+      accountLabel: 'acme-crm',
+      status: 'active',
+    });
+
+    let worker2: WorkerInstance | undefined;
+    try {
+      const worker1 = await createStatelessWorker({
+        pool: scope.pool,
+        ownsPool: false,
+        objectStorage,
+        accounts: accounts.asPort(),
+        clock,
+        inlineResultLimitBytes: 128,
+      });
+      worker2 = await createStatelessWorker({
+        pool: scope.openRestartPool(8),
+        ownsPool: true,
+        objectStorage,
+        accounts: accounts.asPort(),
+        clock,
+        inlineResultLimitBytes: 128,
+      });
+      const devA = await pairSimulatedDevice(worker1, TENANT_A);
+      await worker1.host.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+      const agentRef = defaultAgentRef();
+
+      // 1. Worker 1 pauses right before putReceipt('offered') while device completes fast and
+      //    Worker 2 settles a large S3-offloaded terminal receipt via syncTenantOutcome.
+      const origPutReceipt = worker1.store.putReceipt.bind(worker1.store);
+      const lateOfferedSpy = vi.spyOn(worker1.store, 'putReceipt').mockImplementationOnce(async (tenant, receipt) => {
+        await devA.poll(worker2!);
+        await devA.send(
+          worker2!,
+          createEnvelope('task.claim', { deviceId: devA.deviceId, agentRef, executor: { id: 'pi' } }, { taskId: receipt.taskId }),
+          createEnvelope('task.started', {}, { taskId: receipt.taskId }),
+          createEnvelope(
+            'task.complete',
+            {
+              agentRef,
+              executor: { id: 'pi' },
+              sessionRef: 'session-fast-complete',
+              summary: 'Completed before putReceipt',
+              document: { accountLabel: 'acme-crm', note: 'M'.repeat(256) },
+            },
+            { taskId: receipt.taskId },
+          ),
+        );
+        const settled = await worker2!.host.syncTenantOutcome(tenant, receipt.taskId);
+        expect(settled.status).toBe('complete');
+        await origPutReceipt(tenant, receipt);
+      });
+
+      const dispatched = await worker1.host.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: devA.deviceId,
+        taskId: 'task-pg-late-offered',
+        instruction: 'Fast completion before putReceipt',
+        terminalProjection: RESULT_PROJECTION,
+      });
+      lateOfferedSpy.mockRestore();
+      expect(dispatched).toMatchObject({ dispatched: true, taskId: 'task-pg-late-offered' });
+
+      // Terminal S3-offloaded row stays intact without downgrade.
+      const dbRow = await scope.pool.query<{ status: string; result_body_kind: string }>(
+        'SELECT status, result_body_kind FROM saas_host_execution_receipt WHERE tenant_id = $1 AND task_id = $2',
+        [TENANT_A, 'task-pg-late-offered'],
+      );
+      expect(dbRow.rows[0]).toEqual({ status: 'complete', result_body_kind: 'object' });
+      expect(await worker2.store.getReceipt(TENANT_A, 'task-pg-late-offered')).toMatchObject({
+        taskId: 'task-pg-late-offered',
+        status: 'complete',
+        accountLabel: 'acme-crm',
+      });
+
+      // Mismatched identity on late 'offered' receipt still fails closed.
+      await expect(
+        worker1.store.putReceipt(TENANT_A, {
+          tenantId: TENANT_A,
+          taskId: 'task-pg-late-offered',
+          declarationId: RENEWALS_ID,
+          deviceId: 'dev-wrong',
+          accountId: 'acct-mono-a',
+          accountLabel: 'acme-crm',
+          status: 'offered',
+          recordedAt: '2026-12-16T00:01:00.000Z',
+        }),
+      ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'coordination_input_invalid' });
+
+      // 2. Concurrent syncTenantOutcome intent-backfill vs terminal settle on Postgres.
+      const crashSpy = vi.spyOn(worker1.store, 'putReceipt').mockRejectedValueOnce(new Error('crash before putReceipt'));
+      await expect(
+        worker1.host.dispatchOperation({
+          tenant: TENANT_A,
+          actor: 'person',
+          declarationId: RENEWALS_ID,
+          deviceId: devA.deviceId,
+          taskId: 'task-pg-backfill-race',
+          instruction: 'Backfill vs settle race on Postgres',
+          terminalProjection: RESULT_PROJECTION,
+        }),
+      ).rejects.toThrow('crash before putReceipt');
+      crashSpy.mockRestore();
+
+      const backfillSpy = vi.spyOn(worker1.store, 'putReceipt').mockImplementationOnce(async (tenant, receipt) => {
+        await devA.poll(worker2!);
+        await devA.send(
+          worker2!,
+          createEnvelope('task.claim', { deviceId: devA.deviceId, agentRef, executor: { id: 'pi' } }, { taskId: receipt.taskId }),
+          createEnvelope('task.started', {}, { taskId: receipt.taskId }),
+          createEnvelope(
+            'task.complete',
+            {
+              agentRef,
+              executor: { id: 'pi' },
+              sessionRef: 'session-backfill-race',
+              summary: 'Settled during backfill',
+              document: { accountLabel: 'acme-crm', note: 'N'.repeat(256) },
+            },
+            { taskId: receipt.taskId },
+          ),
+        );
+        await worker2!.host.syncTenantOutcome(tenant, receipt.taskId);
+        await origPutReceipt(tenant, receipt);
+      });
+      const synced = await worker1.host.syncTenantOutcome(TENANT_A, 'task-pg-backfill-race');
+      backfillSpy.mockRestore();
+      expect(synced).toMatchObject({
+        taskId: 'task-pg-backfill-race',
+        status: 'complete',
+        accountLabel: 'acme-crm',
+      });
+    } finally {
+      await worker2?.dispose();
+      await scope.dispose();
+    }
+  });
 });

@@ -237,10 +237,29 @@ export class InMemorySaasHostStore implements SaasHostStore {
     if (receipt.tenantId !== tenant) {
       throw new ByokCloudError('coordination_input_invalid', 'Receipt tenantId must match the scoped TenantId.');
     }
+    if (receipt.status === 'offered' && receipt.result !== undefined) {
+      throw new ByokCloudError('coordination_input_invalid', 'An offered receipt cannot carry a terminal result.');
+    }
     const frozen = freezeReceipt(receipt);
     const scopedKey = tenantKey(tenant, receipt.taskId);
     const existing = this.#receipts.get(scopedKey);
     if (existing !== undefined && existing.status !== 'offered') {
+      if (frozen.status === 'offered') {
+        if (
+          existing.tenantId === frozen.tenantId &&
+          existing.taskId === frozen.taskId &&
+          existing.declarationId === frozen.declarationId &&
+          existing.deviceId === frozen.deviceId &&
+          existing.accountId === frozen.accountId &&
+          existing.accountLabel === frozen.accountLabel
+        ) {
+          return;
+        }
+        throw new ByokCloudError(
+          'coordination_input_invalid',
+          `Offered receipt for task ${receipt.taskId} conflicts with settled ${existing.status} receipt identity.`,
+        );
+      }
       if (receiptsEqual(existing, frozen)) return;
       throw new ByokCloudError(
         'coordination_input_invalid',

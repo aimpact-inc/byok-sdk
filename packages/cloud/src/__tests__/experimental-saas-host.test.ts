@@ -1356,5 +1356,110 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
       status: 'cancelled',
       result: { state: 'cancelled', reason: 'mid_submit_revoke' },
     });
+
+    // 5. Monotonic late putReceipt('offered') race: Worker 1 pauses after submitAgentExecution
+    //    commits while device finishes fast and Worker 2 settles 'complete' via syncTenantOutcome.
+    //    Worker 1's late putReceipt('offered') must succeed monotonically without downgrading or throwing.
+    await worker1.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
+    const origPutReceipt = sharedStore.putReceipt.bind(sharedStore);
+    const lateOfferSpy = vi.spyOn(sharedStore, 'putReceipt').mockImplementationOnce(async (tenant, receipt) => {
+      const fastKey = `${tenant}:${receipt.taskId}`;
+      state.attempts.set(fastKey, { ...state.attempts.get(fastKey)!, status: 'complete' });
+      state.results.set(fastKey, {
+        taskId: receipt.taskId,
+        state: 'complete',
+        document: { accountLabel: 'acme-crm' },
+        recordedAt: '2026-12-16T01:00:20.000Z',
+      });
+      const settledByWorker2 = await worker2.syncTenantOutcome(tenant, receipt.taskId);
+      expect(settledByWorker2.status).toBe('complete');
+      // Now Worker 1 resumes and executes its late putReceipt('offered').
+      await origPutReceipt(tenant, receipt);
+    });
+    const fastDispatched = await worker1.dispatchOperation({
+      tenant: TENANT_A,
+      actor: 'person',
+      declarationId: RENEWALS_ID,
+      deviceId: 'dev-a',
+      taskId: 'task-late-offered-race',
+      instruction: 'Fast completion before putReceipt',
+      terminalProjection: RESULT_PROJECTION,
+    });
+    lateOfferSpy.mockRestore();
+    expect(fastDispatched).toMatchObject({ dispatched: true, taskId: 'task-late-offered-race' });
+    expect(await sharedStore.getReceipt(TENANT_A, 'task-late-offered-race')).toMatchObject({
+      taskId: 'task-late-offered-race',
+      status: 'complete',
+      accountLabel: 'acme-crm',
+    });
+
+    // Negative controls on InMemorySaasHostStore.putReceipt:
+    // (a) Mismatched identity on late 'offered' receipt fails closed.
+    await expect(
+      sharedStore.putReceipt(TENANT_A, {
+        tenantId: TENANT_A,
+        taskId: 'task-late-offered-race',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-other',
+        accountId: 'acct-a',
+        accountLabel: 'acme-crm',
+        status: 'offered',
+        recordedAt: '2026-12-16T01:00:21.000Z',
+      }),
+    ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'coordination_input_invalid' });
+    // (b) 'offered' receipt carrying a terminal result fails closed (parity with PostgresSaasHostStore).
+    await expect(
+      sharedStore.putReceipt(TENANT_A, {
+        tenantId: TENANT_A,
+        taskId: 'task-bad-offered-result',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        status: 'offered',
+        result: {
+          taskId: 'task-bad-offered-result',
+          state: 'complete',
+          recordedAt: '2026-12-16T01:00:21.000Z',
+        },
+        recordedAt: '2026-12-16T01:00:21.000Z',
+      }),
+    ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'coordination_input_invalid' });
+
+    // 6. Concurrent syncTenantOutcome intent-backfill vs terminal settle: Worker 1 reads
+    //    result === undefined and enters recoveredFromIntent backfill; before Worker 1's
+    //    putReceipt('offered') runs, Worker 2 settles 'complete'. Worker 1 must return the
+    //    settled 'complete' receipt rather than a stale 'offered' snapshot or crashing.
+    const crashBeforePut = vi.spyOn(sharedStore, 'putReceipt').mockRejectedValueOnce(new Error('crash pre-receipt'));
+    await expect(
+      worker1.dispatchOperation({
+        tenant: TENANT_A,
+        actor: 'person',
+        declarationId: RENEWALS_ID,
+        deviceId: 'dev-a',
+        taskId: 'task-backfill-race',
+        instruction: 'Backfill vs settle race',
+        terminalProjection: RESULT_PROJECTION,
+      }),
+    ).rejects.toThrow('crash pre-receipt');
+    crashBeforePut.mockRestore();
+
+    const backfillRaceSpy = vi.spyOn(sharedStore, 'putReceipt').mockImplementationOnce(async (tenant, receipt) => {
+      const bfKey = `${tenant}:${receipt.taskId}`;
+      state.attempts.set(bfKey, { ...state.attempts.get(bfKey)!, status: 'complete' });
+      state.results.set(bfKey, {
+        taskId: receipt.taskId,
+        state: 'complete',
+        document: { accountLabel: 'acme-crm' },
+        recordedAt: '2026-12-16T01:00:25.000Z',
+      });
+      await worker2.syncTenantOutcome(tenant, receipt.taskId);
+      await origPutReceipt(tenant, receipt);
+    });
+    const backfilled = await worker1.syncTenantOutcome(TENANT_A, 'task-backfill-race');
+    backfillRaceSpy.mockRestore();
+    expect(backfilled).toMatchObject({
+      taskId: 'task-backfill-race',
+      status: 'complete',
+      accountLabel: 'acme-crm',
+    });
   });
 });

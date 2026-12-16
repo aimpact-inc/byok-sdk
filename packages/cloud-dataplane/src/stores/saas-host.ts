@@ -824,6 +824,20 @@ export class PostgresSaasHostStore implements SaasHostStore {
         `Receipt for task ${receipt.taskId} vanished during settlement.`,
       );
     }
+    if (receipt.status === 'offered') {
+      const identityMatches =
+        existingRow.tenant_id === receipt.tenantId &&
+        existingRow.task_id === receipt.taskId &&
+        existingRow.declaration_id === receipt.declarationId &&
+        existingRow.device_id === receipt.deviceId &&
+        (existingRow.account_id ?? undefined) === receipt.accountId &&
+        (existingRow.account_label ?? undefined) === receipt.accountLabel;
+      if (identityMatches) {
+        return Object.freeze({ settled: true as const, receipt });
+      }
+      const existing = await this.#hydrateReceipt(tenant, existingRow);
+      return Object.freeze({ settled: false as const, existing });
+    }
     if (encoded.objectHash !== null && existingRow.result_object_hash !== encoded.objectHash) {
       await this.#objectPlane?.objects
         .removeReference(tenant, { hash: encoded.objectHash, refKind: RECEIPT_REF_KIND, refId: receipt.taskId })

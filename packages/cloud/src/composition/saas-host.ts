@@ -1468,6 +1468,7 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       }
       if (recoveredFromIntent) {
         await store.putReceipt(tenant, existing);
+        return (await store.getReceipt(tenant, taskId)) ?? existing;
       }
       return existing;
     }
