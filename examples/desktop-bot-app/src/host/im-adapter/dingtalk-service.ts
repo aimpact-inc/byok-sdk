@@ -358,6 +358,7 @@ export class DingtalkRobotService {
       this.#changed();
       return this.view();
     } catch (error) {
+      if (!this.#state.registered) return this.view();
       if (error instanceof DingtalkNeedsAdminError) {
         await this.#markNeedsAdmin();
         return this.view();
@@ -365,6 +366,7 @@ export class DingtalkRobotService {
       if (error instanceof DingtalkAuthError) {
         await this.#markExpired();
       }
+      if (!this.#state.registered) return this.view();
       this.#onAuth({ state: 'failed', code: 'probe_failed' });
       this.#changed();
       return this.view();
@@ -476,10 +478,14 @@ export class DingtalkRobotService {
   }
 
   async #markNeedsAdmin(): Promise<void> {
+    let changed = false;
     await this.#exclusive(async () => {
+      if (!this.#state.registered) return;
       this.#state.needsAdmin = true;
       await this.#persistState();
+      changed = true;
     });
+    if (!changed) return;
     this.#stopHelloStream();
     if (!this.#closing) this.#onAuth({ state: 'needs_admin' });
     this.#changed();
@@ -565,6 +571,7 @@ export class DingtalkRobotService {
         if (signal.aborted) return;
         if (error instanceof DingtalkNeedsAdminError) {
           await this.#exclusive(async () => {
+            if (signal.aborted || !this.#state.registered) return;
             this.#state.needsAdmin = true;
             await this.#persistState();
           });

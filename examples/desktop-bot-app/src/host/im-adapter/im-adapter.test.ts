@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -758,5 +758,203 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
     robot.connect();
     await expect.poll(() => robot.view()).toEqual({ state: 'needs_admin' });
     expect(authEvents.at(-1)).toEqual({ state: 'needs_admin' });
+  });
+
+  it('preserves used_elsewhere without auto-reconnect when disconnected_event arrives right after aibot_subscribe during connect() or probe()', async () => {
+    const dir = await makeTempDir();
+    const stateFile = path.join(dir, 'wecom-early-kick.json');
+    const secrets = new InMemorySecretStore<string>();
+    const authEvents: WecomRobotAuth[] = [];
+    const sockets: FakeStreamWebSocket[] = [];
+
+    const fakeFetch: typeof globalThis.fetch = async input => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname === '/ai/qc/generate') {
+        return new Response(JSON.stringify({
+          errcode: 0,
+          data: { scode: 's-kick', auth_url: 'https://work.weixin.qq.com/ai/qc/scan?scode=s-kick' },
+        }), { status: 200 });
+      }
+      if (url.pathname === '/ai/qc/query_result') {
+        return new Response(JSON.stringify({
+          errcode: 0,
+          data: { status: 'success', bot_info: { botid: 'aib-kick', secret: 'sec-kick' } },
+        }), { status: 200 });
+      }
+      if (url.pathname === '/cgi-bin/aibot/cli/get_cli_config') {
+        return new Response(JSON.stringify({ errcode: 0, errmsg: 'ok', token: 'tok-kick' }), { status: 200 });
+      }
+      throw new Error(`Unexpected URL ${url.toString()}`);
+    };
+
+    const makeEarlyKickSocket = (url: string): StreamWebSocketLike => {
+      const ws = new FakeStreamWebSocket(url);
+      const origSend = ws.send.bind(ws);
+      ws.send = data => {
+        origSend(data);
+        const frame = JSON.parse(data) as { cmd?: string; headers?: { req_id?: string } };
+        if (frame.cmd === WECOM_WS_CMD.SUBSCRIBE) {
+          const reqId = frame.headers?.req_id ?? '';
+          // Emit subscribe ack AND disconnected_event back-to-back in the same turn,
+          // racing between `#probeAndOpenSocket` resolution and `#exclusive` commit.
+          queueMicrotask(() => {
+            ws.emit('message', { data: JSON.stringify({ headers: { req_id: reqId }, errcode: 0, errmsg: 'ok' }) });
+            ws.emit('message', {
+              data: JSON.stringify({
+                cmd: WECOM_WS_CMD.EVENT_CALLBACK,
+                headers: { req_id: 'ev-early' },
+                body: { msgid: 'ev-early-1', aibotid: 'aib-kick', msgtype: 'event', event: { eventtype: WECOM_EVENT_DISCONNECTED } },
+              }),
+            });
+          });
+        }
+      };
+      sockets.push(ws);
+      queueMicrotask(() => ws.emit('open'));
+      return ws;
+    };
+
+    const robot = new WecomRobotService({
+      stateFile,
+      secrets,
+      fetch: fakeFetch,
+      createWebSocket: makeEarlyKickSocket,
+      onAuth: auth => authEvents.push(auth),
+      changed: () => {},
+      sleep: async () => {},
+      heartbeatIntervalMs: 0,
+      backoffInitialMs: 5,
+      backoffMaxMs: 20,
+    });
+    await robot.open();
+    cleanups.push(() => robot.close());
+
+    // 1. Race during connect()
+    robot.connect();
+    await expect.poll(() => robot.view()).toEqual({ state: 'used_elsewhere' });
+    expect(authEvents.at(-1)).toEqual({ state: 'used_elsewhere' });
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(sockets).toHaveLength(1);
+    expect(JSON.parse(await readFile(stateFile, 'utf8'))).toMatchObject({ verified: true, usedElsewhere: true });
+
+    // 2. Race during explicit probe() reconnect
+    expect(await robot.probe()).toEqual({ state: 'used_elsewhere' });
+    expect(authEvents.at(-1)).toEqual({ state: 'used_elsewhere' });
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(sockets).toHaveLength(2);
+    expect(JSON.parse(await readFile(stateFile, 'utf8'))).toMatchObject({ verified: true, usedElsewhere: true });
+
+    // 3. Persisted across reopen with zero auto-reconnects
+    await robot.close();
+    const reopened = new WecomRobotService({
+      stateFile,
+      secrets,
+      fetch: fakeFetch,
+      createWebSocket: makeEarlyKickSocket,
+      onAuth: () => {},
+      changed: () => {},
+      sleep: async () => {},
+      heartbeatIntervalMs: 0,
+    });
+    await reopened.open();
+    cleanups.push(() => reopened.close());
+    expect(reopened.view()).toEqual({ state: 'used_elsewhere' });
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(sockets).toHaveLength(2);
+  });
+
+  it('does not flip a disconnected WeCom or DingTalk robot to needs_admin when an in-flight probe rejects after disconnect()', async () => {
+    const dir = await makeTempDir();
+
+    // WeCom: start probe(), disconnect() while fetch_auth is in flight, then reject fetch_auth with needs_admin.
+    const wecomSecrets = new InMemorySecretStore<string>();
+    await wecomSecrets.set(WECOM_ROBOT_SECRET_NAME, JSON.stringify({ botId: 'aib-race', secret: 'sec-race' }));
+    const wecomStateFile = path.join(dir, 'wecom-race.json');
+    await writeFile(wecomStateFile, JSON.stringify({
+      schemaVersion: 1,
+      registered: true,
+      verified: false,
+      expired: false,
+      needsAdmin: false,
+      usedElsewhere: false,
+      ownerUserId: null,
+      boundAt: null,
+      seenMsgIds: [],
+      audit: [],
+    }), 'utf8');
+
+    let releaseWecomProbe!: () => void;
+    const wecomFetchStarted = new Promise<void>(resolve => {
+      releaseWecomProbe = resolve;
+    });
+    let resolveWecomGate!: () => void;
+    const wecomGate = new Promise<void>(resolve => { resolveWecomGate = resolve; });
+
+    const wecom = new WecomRobotService({
+      stateFile: wecomStateFile,
+      secrets: wecomSecrets,
+      fetch: async () => {
+        releaseWecomProbe();
+        await wecomGate;
+        return new Response(JSON.stringify({ errcode: 60011, errmsg: '无权限，请联系管理员' }), { status: 200 });
+      },
+      onAuth: () => {},
+      changed: () => {},
+      sleep: async () => {},
+    });
+    await wecom.open();
+    cleanups.push(() => wecom.close());
+
+    const wecomProbePromise = wecom.probe();
+    await wecomFetchStarted;
+    expect(await wecom.disconnect()).toEqual({ state: 'none' });
+    resolveWecomGate();
+    expect(await wecomProbePromise).toEqual({ state: 'none' });
+    expect(wecom.view()).toEqual({ state: 'none' });
+
+    // DingTalk: same concurrent probe() vs disconnect() race.
+    const dtSecrets = new InMemorySecretStore<string>();
+    await dtSecrets.set(DINGTALK_ROBOT_SECRET_NAME, JSON.stringify({ clientId: 'dt-race', clientSecret: 'dt-sec' }));
+    const dtStateFile = path.join(dir, 'dt-race.json');
+    await writeFile(dtStateFile, JSON.stringify({
+      schemaVersion: 1,
+      registered: true,
+      verified: false,
+      expired: false,
+      needsAdmin: false,
+      ownerStaffId: null,
+      chatbotUserId: null,
+      boundAt: null,
+      seenMsgIds: [],
+      audit: [],
+    }), 'utf8');
+
+    let releaseDtProbe!: () => void;
+    const dtFetchStarted = new Promise<void>(resolve => { releaseDtProbe = resolve; });
+    let resolveDtGate!: () => void;
+    const dtGate = new Promise<void>(resolve => { resolveDtGate = resolve; });
+
+    const dt = new DingtalkRobotService({
+      registrationSource: 'BRAND_RACE_SOURCE',
+      stateFile: dtStateFile,
+      secrets: dtSecrets,
+      fetch: async () => {
+        releaseDtProbe();
+        await dtGate;
+        return new Response(JSON.stringify({ code: 'NO_PERMISSION', message: '需要管理员开通权限' }), { status: 403 });
+      },
+      onAuth: () => {},
+      changed: () => {},
+      sleep: async () => {},
+    });
+    await dt.open();
+    cleanups.push(() => dt.close());
+
+    const dtProbePromise = dt.probe();
+    await dtFetchStarted;
+    expect(await dt.disconnect()).toEqual({ state: 'none' });
+    resolveDtGate();
+    expect(await dtProbePromise).toEqual({ state: 'none' });
+    expect(dt.view()).toEqual({ state: 'none' });
   });
 });

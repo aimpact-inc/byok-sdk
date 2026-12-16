@@ -16,6 +16,7 @@ import {
   WECOM_MAX_MISSED_PONGS,
   WecomAuthError,
   WecomConversationRateLimiter,
+  WecomDisconnectedElsewhereError,
   WecomLiveSocket,
   WecomNeedsAdminError,
   WecomQrError,
@@ -400,26 +401,41 @@ export class WecomRobotService {
     const signal = this.#signal(AbortSignal.timeout(30_000));
     try {
       const liveSocket = await this.#probeAndOpenSocket(creds, signal, 1);
+      let kicked = false;
       await this.#exclusive(async () => {
         if (!this.#state.registered) {
           liveSocket.close(1000, 'unregistered');
           return;
         }
+        kicked = liveSocket.usedElsewhere;
         const next: PersistedWecomRobotState = {
           ...structuredClone(this.#state),
           verified: true,
           expired: false,
           needsAdmin: false,
-          usedElsewhere: false,
+          usedElsewhere: kicked,
         };
         await this.#commitState(next);
       });
       if (!this.#state.registered) return this.view();
+      if (kicked) {
+        liveSocket.close(1000, 'disconnected_event');
+        if (!this.#closing) this.#onAuth({ state: 'used_elsewhere' });
+        this.#changed();
+        return this.view();
+      }
       this.#startSupervisor(liveSocket);
-      this.#onAuth({ state: this.#state.ownerUserId === null ? 'waiting_hello' : 'succeeded' });
-      this.#changed();
+      if (!this.#state.usedElsewhere) {
+        this.#onAuth({ state: this.#state.ownerUserId === null ? 'waiting_hello' : 'succeeded' });
+        this.#changed();
+      }
       return this.view();
     } catch (error) {
+      if (!this.#state.registered) return this.view();
+      if (error instanceof WecomDisconnectedElsewhereError) {
+        await this.#markUsedElsewhere();
+        return this.view();
+      }
       if (error instanceof WecomNeedsAdminError) {
         await this.#markNeedsAdmin();
         return this.view();
@@ -427,6 +443,7 @@ export class WecomRobotService {
       if (error instanceof WecomAuthError) {
         await this.#markExpired();
       }
+      if (!this.#state.registered) return this.view();
       this.#onAuth({ state: 'failed', code: 'probe_failed' });
       this.#changed();
       return this.view();
@@ -532,6 +549,7 @@ export class WecomRobotService {
 
   async #markNeedsAdmin(): Promise<void> {
     await this.#exclusive(async () => {
+      if (!this.#state.registered) return;
       await this.#commitState({ ...structuredClone(this.#state), needsAdmin: true });
       this.#abortSupervisor();
       if (!this.#closing) this.#onAuth({ state: 'needs_admin' });
@@ -669,8 +687,17 @@ export class WecomRobotService {
         initialSocket = await this.#probeAndOpenSocket(credentials, signal, 2);
       } catch (error) {
         if (signal.aborted) return;
+        if (error instanceof WecomDisconnectedElsewhereError) {
+          await this.#exclusive(async () => {
+            if (signal.aborted || !this.#state.registered) return;
+            await this.#commitState({ ...structuredClone(this.#state), verified: true, usedElsewhere: true });
+          });
+          terminal = { state: 'used_elsewhere' };
+          return;
+        }
         if (error instanceof WecomNeedsAdminError) {
           await this.#exclusive(async () => {
+            if (signal.aborted || !this.#state.registered) return;
             await this.#commitState({ ...structuredClone(this.#state), needsAdmin: true });
           });
           terminal = { state: 'needs_admin' };
@@ -687,19 +714,27 @@ export class WecomRobotService {
         return;
       }
 
+      let kicked = false;
       const verified = await this.#exclusive(async () => {
         if (signal.aborted || !this.#state.registered) return false;
+        kicked = initialSocket!.usedElsewhere;
         await this.#commitState({
           ...structuredClone(this.#state),
           verified: true,
           needsAdmin: false,
-          usedElsewhere: false,
+          usedElsewhere: kicked,
         });
         return true;
       });
       if (!verified) {
         initialSocket.close(1000, 'cancelled');
         initialSocket = undefined;
+        return;
+      }
+      if (kicked) {
+        initialSocket.close(1000, 'disconnected_event');
+        initialSocket = undefined;
+        terminal = { state: 'used_elsewhere' };
         return;
       }
 
@@ -709,6 +744,7 @@ export class WecomRobotService {
         terminal = { state: 'cancelled' };
       } else if ((error instanceof WecomQrError && error.needsAdmin) || error instanceof WecomNeedsAdminError) {
         await this.#exclusive(async () => {
+          if (signal.aborted) return;
           await this.#commitState({ ...structuredClone(this.#state), needsAdmin: true });
         });
         terminal = { state: 'needs_admin' };
@@ -722,7 +758,11 @@ export class WecomRobotService {
         this.#auth = undefined;
       }
       if (initialSocket !== undefined) {
-        if (!this.#closing && this.#shouldRunSupervisor()) {
+        if (initialSocket.usedElsewhere) {
+          initialSocket.close(1000, 'disconnected_event');
+          terminal = { state: 'used_elsewhere' };
+          void this.#markUsedElsewhere();
+        } else if (!this.#closing && this.#shouldRunSupervisor()) {
           this.#startSupervisor(initialSocket);
         } else {
           initialSocket.close(1000, 'closing');
@@ -748,9 +788,17 @@ export class WecomRobotService {
   }
 
   #startSupervisor(initialSocket?: WecomLiveSocket): void {
+    if (initialSocket?.usedElsewhere) {
+      initialSocket.close(1000, 'disconnected_event');
+      void this.#markUsedElsewhere();
+      return;
+    }
     if (this.#closing || this.#supervisor !== undefined || !this.#shouldRunSupervisor()) {
       initialSocket?.close(1000, 'not_needed');
       return;
+    }
+    if (initialSocket !== undefined) {
+      this.#liveSocket = initialSocket;
     }
     const controller = new AbortController();
     const signal = this.#signal(controller.signal);
