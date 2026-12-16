@@ -55,7 +55,7 @@ async function setup(options: Partial<DshAdapterOptions> = {}, env: NodeJS.Proce
     home: root, model: MODEL, resolveKey: async () => 'sdk-test-dsh-resolver-key', resolveBin: () => ({ command: fixture, source: 'path' }),
     runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_DSH_*', 'TEST_DSH_*'] }, ...options,
   });
-  const resources = { workspaceDir, env: { PATH: process.env.PATH, HOME: os.homedir(), FAKE_DSH_LOG: log, byok_dsh_provider_api_key: 'ambient-key', DSH_STRAY: 'ambient', ...env } };
+  const resources = { workspaceDir, env: { PATH: process.env.PATH, HOME: os.homedir(), FAKE_DSH_LOG: log, byok_dsh_provider_api_key: 'ambient-key', DSH_STRAY: 'ambient', DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS: '127.0.0.1', ...env } };
   const open = async (offer: RuntimeTaskInput = { target: DSH_TARGET, instruction: 'hello' }, extra: Record<string, unknown> = {}) => {
     const session = await startPreparedOperation(adapter, offer, { ...resources, ...extra });
     sessions.push(session);
@@ -333,6 +333,7 @@ describe('DshAdapter sessions', () => {
     expect(start.env).not.toHaveProperty('byok_dsh_provider_api_key');
     expect(process.env[DSH_PROVIDER_KEY_ENV]).toBeUndefined();
     expect(start.env).not.toHaveProperty('DSH_STRAY');
+    expect(start.env).not.toHaveProperty('DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS');
     expect(start.patch).toEqual(JSON.parse(dshPatch(MODEL)));
   });
 
