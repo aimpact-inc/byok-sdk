@@ -5,42 +5,6 @@ import { verifyReviewedContent, changedApiOwners, publicManifests } from './revi
 import { documentationChecks } from './documentation-checks.mjs';
 import { resolveScriptChecks, scriptTestInputs } from './script-test-inputs.mjs';
 
-// The golden description moved to README.md (#2284), so api-surface/ holds only
-// generated files. Only the deletion of this one path is reviewed.
-const RETIRED_API_SURFACE_README = 'api-surface/README.md';
-
-// #3071: retired ui-runtime and live-activity-host paths; a PR that deletes them still lists them.
-const RETIRED_UI_RUNTIME_FILES = new Set([
-  'api-surface/ui-runtime.d.ts',
-  'examples/live-activity-host/README.md',
-  'examples/live-activity-host/package.json',
-  'examples/live-activity-host/src/__tests__/fix-timeline-redaction.test.ts',
-  'examples/live-activity-host/src/__tests__/host.test.ts',
-  'examples/live-activity-host/src/index.ts',
-  'examples/live-activity-host/tsconfig.build.json',
-  'examples/live-activity-host/tsconfig.json',
-  'examples/live-activity-host/tsup.config.ts',
-  'packages/ui-runtime/LICENSE',
-  'packages/ui-runtime/README.md',
-  'packages/ui-runtime/package.json',
-  'packages/ui-runtime/src/__tests__/approval-timeline.test.ts',
-  'packages/ui-runtime/src/__tests__/constraints.test.ts',
-  'packages/ui-runtime/src/__tests__/fix-timeline-redaction.test.ts',
-  'packages/ui-runtime/src/__tests__/timeline.test.ts',
-  'packages/ui-runtime/src/__tests__/todo-progress.test.ts',
-  'packages/ui-runtime/src/approval-timeline.ts',
-  'packages/ui-runtime/src/approval-types.ts',
-  'packages/ui-runtime/src/index.ts',
-  'packages/ui-runtime/src/timeline-rules.ts',
-  'packages/ui-runtime/src/timeline.ts',
-  'packages/ui-runtime/src/todo-progress.ts',
-  'packages/ui-runtime/src/types.ts',
-  'packages/ui-runtime/tsconfig.build.json',
-  'packages/ui-runtime/tsconfig.json',
-  'packages/ui-runtime/tsup.config.ts',
-  'tests/unit/registry-readback-ui-runtime.test.ts',
-]);
-
 // #1316: the archived upgrade manifests, one exact path each.
 const UPGRADE_HISTORY_FILES = new Set(['0.31.0-0.32.0', '0.32.0-0.33.0', '0.33.0-0.34.0', '0.34.0-0.35.0', '0.35.0-0.36.0', '0.36.0-0.37.0', '0.37.0-0.38.0', '0.38.0-0.39.0', '0.39.0-0.40.0', '0.40.0-0.41.0', '0.41.0-0.42.0', '0.42.0-0.43.0', '0.43.0-0.44.0', '0.44.0-0.44.1', '0.44.1-0.45.0', '0.45.0-0.45.1', '0.45.1-0.46.0', '0.46.0-0.46.1', '0.46.1-0.47.0', '0.47.0-0.47.1', '0.47.1-0.48.0', '0.48.0-0.49.0', '0.49.0-0.50.0', '0.50.0-0.51.0', '0.51.0-0.52.0', '0.52.0-0.53.0', '0.53.0-0.54.0', '0.54.0-0.55.0'].map(name => `packages/client/upgrade-history/${name}.json`));
 
@@ -563,7 +527,6 @@ export const vitestTmpRootConsumers = Object.freeze([
 // Reviewed M build inputs: exact paths retain workspace consumers and packed-artifact checks.
 const reviewedBuildConfigOwners = Object.freeze({
   'packages/bot-collaboration/tsup.config.ts': 'packages/bot-collaboration',
-  'packages/client/tsup.sealed.config.ts': 'packages/client', // retired by #1589; a deleting PR still lists it
   'packages/cloud-dataplane/tsup.config.ts': 'packages/cloud-dataplane',
   'packages/cloud/tsup.config.ts': 'packages/cloud',
   'packages/market-data/tsup.config.ts': 'packages/market-data',
@@ -591,8 +554,7 @@ const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENT
 // #1105: client-retention-soak.yml is a schedule/workflow_dispatch artifact
 // producer, not a PR gate; it selects only the CI script checks too.
 // #2595: host-toolset-qualification.yml triggers manually or on its own paths, is never a PR gate, and selects only CI script checks.
-// release.yml is deleted; its entry remains because deleted paths are selector inputs.
-const rootCi = new Set(['.github/workflows/ci.yml', '.github/workflows/release.yml', '.github/workflows/w5-runner-probe.yml', '.github/workflows/security-advisories.yml',
+const rootCi = new Set(['.github/workflows/ci.yml', '.github/workflows/w5-runner-probe.yml', '.github/workflows/security-advisories.yml',
   '.github/workflows/runtime-contract-nightly.yml', '.github/workflows/client-retention-soak.yml', '.github/workflows/host-toolset-qualification.yml']);
 const sorted = values => [...values].sort();
 const helperPackFamilies = ['packageability-smoke', 'packaging-consistency', 'npm-release-pack', 'dataplane', 'release-pack-migrate', 'desktop'];
@@ -636,11 +598,6 @@ export function selectImpact(paths, context = {}) {
       verifyReviewedContent(path, context);
       for (const id of knownFamilies) if (id !== 'build-test' && id !== 'macos-client') families.add(id);
       continue;
-    }
-    if (RETIRED_UI_RUNTIME_FILES.has(path)) { scripts = true; continue; }
-    if (path === RETIRED_API_SURFACE_README) {
-      if (existsSync(resolve(context.cwd ?? process.cwd(), path))) requireMapping(path);
-      scripts = true; continue;
     }
     if (path === 'packages/protocol/src/__tests__/golden/v3.releases.json') { leafDirs.add('packages/protocol'); continue; }
     if (path === 'package.json' || path === 'bun.lock' || /^(?:packages|examples)\/[^/]+\/package\.json$/.test(path)) {
@@ -729,8 +686,6 @@ export function selectImpact(paths, context = {}) {
     }
     if (path === 'api-surface/entries.json') {
       for (const dir of changedApiOwners(context)) {
-        // #3071: the package is deleted; its deleted paths select API and release checks.
-        if (dir === 'packages/ui-runtime') continue;
         if (!workspaceGraph[dir]) requireMapping(path);
         dirs.add(dir);
       }
@@ -739,13 +694,10 @@ export function selectImpact(paths, context = {}) {
     if (Object.hasOwn(reviewedBuildConfigOwners, path)) {
       dirs.add(reviewedBuildConfigOwners[path]); families.add('npm-release-pack'); continue;
     }
-    // Client build inputs: the adapters entry check, the main build config, the
-    // todo build config (check-adapters-entry.mjs --build-todo runs it) and the
-    // retired vendored-subagents build plugin, sealed host build check and
-    // Hermes session entry check (a PR that deletes a path still lists it).
-    if (path === 'packages/client/scripts/check-hermes-session-entry.mjs' || path === 'packages/client/scripts/check-adapters-entry.mjs'
-      || path === 'packages/client/tsup.config.ts' || path === 'packages/client/tsup.todo.config.ts' || path === 'packages/client/scripts/build-sealed-host.mjs'
-      || path === 'packages/client/scripts/subagents-build.ts') {
+    // Client build inputs: the adapters entry check, the main build config and the
+    // todo build config (check-adapters-entry.mjs --build-todo runs it).
+    if (path === 'packages/client/scripts/check-adapters-entry.mjs'
+      || path === 'packages/client/tsup.config.ts' || path === 'packages/client/tsup.todo.config.ts') {
       dirs.add('packages/client'); families.add('npm-release-pack'); continue;
     }
     // #636: the keys pi-catalog subpath entry, and the generator that keys
@@ -808,8 +760,6 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/client/daemon-config.schema.json') {
       dirs.add('packages/client'); scripts = true; families.add('npm-release-pack'); continue;
     }
-    // Deleted paths remain CI inputs; packed NodeNext consumers cover this codemod's former output.
-    if (path === 'scripts/codemod/relative-js-specifiers.mjs') { scripts = true; families.add('npm-release-pack'); continue; }
     if (Object.hasOwn(reviewedScripts, path) || Object.hasOwn(scriptTestInputs, path)) {
       scripts = true;
       for (const id of reviewedScripts[path]?.families ?? []) families.add(id);
@@ -846,13 +796,8 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/client/scripts/codex-app-server-real.mjs'
       || path === 'packages/client/scripts/codex-reserved-mcp-loopback.mjs'
       || path === 'packages/client/scripts/codex-mcp-hub-comparison.mjs') { dirs.add('packages/client'); continue; }
-    // #701: the retired vendored pi-subagents 0.60.0 snapshot. The client now
-    // depends on the installed package; only this snapshot's deletion remains.
-    if (/^packages\/client\/vendor\/pi-subagents\/0\.60\.0\/(?:index\.ts|LICENSE|package\.json|PROVENANCE\.md|source-manifest\.json|src\/.+\.ts)$/.test(path)) {
-      dirs.add('packages/client'); continue;
-    }
     if (path === 'examples/host-execution-core/VALIDATION.md'
-      || path === 'packages/bot-collaboration/VALIDATION.md' || path === 'packages/bot-collaboration/SECOND-DEVICE.md'
+      || path === 'packages/bot-collaboration/VALIDATION.md'
       || path === 'examples/host-execution-core/PLAN-612.md'
       || path === 'templates/service/README.md'
       || /^examples\/byok-mcp-server\/docs\/[a-z0-9-]+\.md$/.test(path)) continue;
@@ -926,8 +871,6 @@ export function selectImpact(paths, context = {}) {
     }
     if (path === 'scripts/vitest/tmp-root.test.mjs') { scripts = true; continue; }
     if (path === 'scripts/ci/security-advisories-fixtures/vulnerable-bun.lock') { scripts = true; continue; }
-    // The archived Hermes installer copies (#1854): a PR that deletes them still lists them.
-    if (/^scripts\/ci\/vendor\/hermes\/(?:\.gitattributes|manifest\.json|[a-f0-9]{40}\/install\.(?:sh|ps1))$/.test(path)) { scripts = true; continue; }
     if (/^scripts\/ci\/vendor\/npm-runtimes\/(?:dsh|claude|codex|grok|opencode1|opencode2)\/package(?:-lock)?\.json$/.test(path)) { scripts = true; continue; }
     if (rootCi.has(path) || /^scripts\/ci\/[a-z0-9-]+(?:\.test)?\.mjs$/.test(path)) { scripts = true; continue; }
     const golden = /^api-surface\/([a-z-]+)\.d\.ts$/.exec(path);
@@ -962,14 +905,7 @@ export function selectImpact(paths, context = {}) {
     if (/^(?:tsconfig(?:\.[a-z-]+)?\.json|vitest\.config\.[cm]?ts)$/.test(relative)) { dirs.add(dir); continue; }
     if (dir === 'packages/client' && /^native\/agent-memory-fs\//.test(relative)) {
       const rustSource = /^native\/agent-memory-fs\/(?:Cargo\.(?:toml|lock)|rust-toolchain\.toml|(?:src|tests)\/.+\.rs)$/;
-      if (!rustSource.test(relative)) {
-        // The selector receives deleted paths on the cutover diff.
-        const cwd = context.cwd ?? process.cwd();
-        const retired = /^native\/agent-memory-fs\/(?:[a-z0-9_]+\.go|go\.mod)$/.test(relative);
-        const base = context.base;
-        if (!retired || !/^[a-f0-9]{40}$/.test(base ?? '') || existsSync(resolve(cwd, path))
-          || !execFileSync('git', ['ls-tree', '--name-only', base, '--', path], { cwd, encoding: 'utf8' }).trim()) requireMapping(path);
-      }
+      if (!rustSource.test(relative)) requireMapping(path);
       dirs.add(dir);
       for (const family of helperPackFamilies) families.add(family);
       continue;
@@ -982,14 +918,8 @@ export function selectImpact(paths, context = {}) {
       && /^native\/byok-shell\/(?:Cargo\.(?:toml|lock)|rust-toolchain\.toml|build\.rs|(?:src|tests)\/.+\.rs)$/.test(relative)) {
       dirs.add(dir); continue;
     }
-    // #2788: the nsh-kline nshm, moved to fin-ui in #2927; its deleted paths still select the desktop example.
     if (dir === 'examples/desktop-bot-app'
-      && /^native\/nsh-kline\/(?:Cargo\.(?:toml|lock)|rust-toolchain\.toml|README\.md|LICENSE|(?:src|tests)\/.+\.rs|tests\/fixtures\/[a-z0-9-]+\.(?:json|mjs))$/.test(relative)) {
-      dirs.add(dir); continue;
-    }
-    // #2988: nsh-app/assets/fonts/ moved to nsh-app/brand/assets/fonts/; its deleted paths still select the desktop example.
-    if (dir === 'examples/desktop-bot-app'
-      && /^nsh-app\/(?:nsh\.(?:json|lock)|tsconfig\.json|capabilities\.expected\.json|App(?:\.test)?\.tsx|src\/.+\.tsx?|locales\/(?:en|zh-Hans|zh-Hant)\.json|brand\/(?:ui\.ts|locales\/(?:en|zh-Hans|zh-Hant)\.json|assets\/(?:[A-Za-z0-9@-]+\.(?:svg|png)|fonts\/(?:[A-Za-z0-9]+-[0-9]{3}\.woff2|OFL-[A-Za-z0-9]+\.txt)))|src\/features\/gallery\/translations\.json|assets\/tray\/(?:[A-Za-z0-9@-]+\.png|trayTemplate\.svg)|assets\/brand\/app-icon\.png|assets\/icons\/(?:[a-z0-9-]+\.svg|LICENSE)|assets\/connectors\/[a-z0-9-]+\.svg|assets\/fonts\/(?:[A-Za-z0-9]+-[0-9]{3}\.woff2|OFL-[A-Za-z0-9]+\.txt))$/.test(relative)) {
+      && /^nsh-app\/(?:nsh\.(?:json|lock)|tsconfig\.json|capabilities\.expected\.json|App(?:\.test)?\.tsx|src\/.+\.tsx?|locales\/(?:en|zh-Hans|zh-Hant)\.json|brand\/(?:ui\.ts|locales\/(?:en|zh-Hans|zh-Hant)\.json|assets\/(?:[A-Za-z0-9@-]+\.(?:svg|png)|fonts\/(?:[A-Za-z0-9]+-[0-9]{3}\.woff2|OFL-[A-Za-z0-9]+\.txt)))|src\/features\/gallery\/translations\.json|assets\/tray\/(?:[A-Za-z0-9@-]+\.png|trayTemplate\.svg)|assets\/brand\/app-icon\.png|assets\/icons\/(?:[a-z0-9-]+\.svg|LICENSE)|assets\/connectors\/[a-z0-9-]+\.svg)$/.test(relative)) {
       dirs.add(dir); continue;
     }
     if (dir === 'examples/desktop-bot-app'
