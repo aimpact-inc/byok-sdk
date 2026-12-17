@@ -31,20 +31,21 @@ manifest from these files and deletes them
 
 ## Upgrade manifest
 
-The [0.56.0 candidate](v0.56.0.md) carries the 0.55.0 → 0.56.0 manifest
+The [0.56.0 release](v0.56.0.md) carries the 0.55.0 → 0.56.0 manifest
 with two breaking entries and one additive entry. Read the
 [Host upgrade checklist](host-upgrade-0.56.0.md) before upgrading desktop
 Bridge 34 / NSH `v0.10.0` or applying hosted Postgres migration
-`0044_saas_host_store.sql`. Keep the 0.55.0 baseline until publication.
+`0044_saas_host_store.sql`. The
+[archived manifest](../../packages/client/upgrade-history/0.55.0-0.56.0.json)
+matches the manifest at the `v0.56.0` tag. The baseline is now 0.56.0. Put
+subsequent changes in the [next release files](#next-release-files).
 
 The [0.55.0 release](v0.55.0.md) carries the 0.54.0 → 0.55.0 manifest
 with three breaking entries and five additive entries. Read the
 [Host upgrade checklist](host-upgrade-0.55.0.md) before upgrading desktop
 Bridge 33, removing `permissions.json` v2 files, or updating `platformSecretStore`
-fork call sites. The
-[archived manifest](../../packages/client/upgrade-history/0.54.0-0.55.0.json)
-matches the published client. The baseline is now 0.55.0. Put subsequent
-changes in the [next release files](#next-release-files).
+fork call sites. The cut manifest is archived at
+`packages/client/upgrade-history/0.54.0-0.55.0.json`.
 
 The [0.54.0 release](v0.54.0.md) carries the 0.53.0 → 0.54.0 manifest
 with five breaking entries and seven additive entries. Read the
@@ -170,7 +171,7 @@ v9 evidence. The initial `golden/v9.envelopes.ndjson` and
 `golden/v9.http.ndjson` derive from the frozen v8 corpus through
 `packages/protocol/src/__tests__/generate-v9-corpus.mjs`. `golden/v9.releases.json`
 registers 0.49.0 (538 envelope and 44 HTTP lines), 0.50.0 (559 and 45),
-0.51.0, 0.52.0, 0.53.0, 0.54.0, 0.55.0, and the 0.56.0 candidate (562 and 46 each). Each registration pins line counts and
+0.51.0, 0.52.0, 0.53.0, 0.54.0, 0.55.0 and 0.56.0 (562 and 46 each). Each registration pins line counts and
 SHA-256 prefixes for both corpora. Covered prefixes are immutable, and
 further lines are append-only.
 
