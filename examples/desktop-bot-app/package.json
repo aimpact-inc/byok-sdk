@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@aimpact-inc/fin-ui-spec": "0.3.0",
-    "@aimpact-inc/gen-ui-host": "0.5.0",
+    "@aimpact-inc/gen-ui-host": "0.6.0",
     "@byok-sdk/bot-collaboration": "workspace:*",
     "@byok-sdk/client": "workspace:*",
     "@byok-sdk/core": "workspace:*",
