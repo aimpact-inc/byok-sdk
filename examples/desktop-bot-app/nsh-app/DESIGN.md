@@ -1643,3 +1643,9 @@ decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws w
 | A share is confirmed | Upload shows its spinner; then the dialog's body swaps in place for the link (and QR code) | Identical |
 | Chip hover, press and focus | `hover:bg-accent`, `motion.color`, `active:opacity-80`, `focusRing` | `motion-reduce:transition-none` |
 | Drag / swipe / throw | None | N/A |
+
+## 44. Fork pages and prepared messages (ADR-0091, #3290, #3291)
+
+- **Fork pages.** A fork's `brand/ui.ts` `pages` are rows under All, above the Bots header, in the same row style as All (Lucide icon + name). A page fills the centre column like a settings page: the title in the serif face, content at most `max-w-3xl`, left edge beside the sidebar. The right panel is hidden on a page; All, a Bot row or a group row is not selected while a page shows. The default brand has no pages.
+- **Prepared message.** `thread.prepared` brings the window forward and opens the thread: `main` in the centre, any other thread in the right panel. The text goes below the owner's unsent draft after one blank line; it never replaces it. The caret waits at the end, and nothing is sent until the owner presses Send. A message already sent (`send: true`) only opens the thread.
+- **Behind other windows.** When the system keeps the window behind others half a second later, the Dock icon bounces (the taskbar button flashes) and one notification shows the Bot's name and the message; pressing it opens the thread.

@@ -419,6 +419,31 @@ export class ConversationService {
     }
   }
 
+  /**
+   * `thread.prepare` (#3291, ADR-0091 D1): resolves the thread `text` is for (an existing thread of the Bot, a new one
+   * opened under `requestId`, or `main`) and sends it only with `send: true`. The caller pushes `thread.prepared`.
+   */
+  async prepare(params: unknown): Promise<{ botId: string; threadId: string; text: string; turnId: string | null }> {
+    const value = record(params, 'thread.prepare');
+    const [requestId, botId, body] = [text(value.requestId, 'requestId'), text(value.botId, 'botId'), text(value.text, 'text')];
+    if (value.send !== undefined && typeof value.send !== 'boolean') throw new BridgeError('invalid_params', 'send must be a boolean');
+    if (value.threadId !== undefined && value.newThreadTitle !== undefined) {
+      throw new BridgeError('invalid_params', 'thread.prepare takes threadId or newThreadTitle, not both');
+    }
+    let threadId: string;
+    if (value.newThreadTitle !== undefined) {
+      ({ threadId } = await this.openThread({ requestId, botId, title: value.newThreadTitle }));
+    } else {
+      threadId = value.threadId === undefined ? mainThreadId(botId) : text(value.threadId, 'threadId');
+      if (this.#conversation.bot.snapshot().threads[threadId]?.botId !== botId) {
+        throw new BridgeError('invalid_params', 'thread.prepare: the thread is not one of this Bot');
+      }
+    }
+    if (value.send !== true) return { botId, threadId, text: body, turnId: null };
+    const { turnId } = await this.send({ actionId: requestId, botId, threadId, text: body });
+    return { botId, threadId, text: body, turnId };
+  }
+
   /** Advances one thread's context epoch: later Turns of that thread no longer see its rows above. */
   clear(params: unknown): null {
     const value = record(params, 'thread.clear');

@@ -2321,4 +2321,32 @@ describe("Conversation pane (#2697)", () => {
     expect(app.viewStyle("id:conv-row-e2")?.backgroundColor).not.toBe(undefined);
     expect(app.viewStyle("id:conv-row-e3")?.backgroundColor).toBe(undefined);
   });
+
+  test("a fork page from brand/ui.ts opens in the centre, and a prepared message lands below the owner's draft unsent (ADR-0091)", async () => {
+    const calls: Call[] = [];
+    const modules = conversationShell(calls, (params) => snapshot(
+      [bot("a")],
+      params.botId === null ? undefined : { botId: params.botId, items: [] },
+    ));
+    const app = await open("../shell/brandPages.fixture.tsx", { platform: "macos", width: 1280, height: 900, modules });
+    await app.waitUntil(() => app.shows("id:board-section") || app.shows("id:onboarding-screen"));
+    if (app.shows("id:onboarding-screen")) await app.keyboard.press("mod+f");
+    await app.waitFor("id:board-section");
+
+    await app.press("id:shell-page-skills");
+    await app.waitFor("id:fixture-skills");
+    expect(app.shows("id:page-title")).toBe(true);
+    expect(app.texts().filter((text) => text === "Skills")).toHaveLength(2);
+    expect(app.shows("id:board-section")).toBe(false);
+
+    await app.press("id:fixture-run-momentum");
+    await app.waitFor("id:conv-composer-input");
+    expect(app.value("id:conv-composer-input")).toBe("Run Momentum leaders");
+    expect(app.shows("id:fixture-skills")).toBe(false);
+    // A second prepared message while the composer holds text goes below it.
+    await app.press("id:shell-page-skills");
+    await app.press("id:fixture-run-again");
+    await app.waitUntil(() => app.value("id:conv-composer-input") === "Run Deep value\n\nRun Momentum leaders");
+    expect(calls.filter((call) => call.method === "thread.send")).toEqual([]);
+  });
 });

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "bridgeVersion": 34,
+  "bridgeVersion": 35,
   "coreMethods": [
     "hello",
     "status",
@@ -23,6 +23,7 @@
     "bot.connectors",
     "bot.setConnector",
     "thread.send",
+    "thread.prepare",
     "thread.clear",
     "thread.open",
     "thread.rename",
@@ -207,6 +208,7 @@
     "imPush.enable",
     "imPush.revoke",
     "imPush.resend",
+    "product.call",
     "settings.loginItem",
     "settings.setLoginItem",
     "keys.submit",
@@ -262,6 +264,7 @@
     "bot.connectors",
     "bot.setConnector",
     "thread.send",
+    "thread.prepare",
     "thread.clear",
     "thread.open",
     "thread.rename",
@@ -446,6 +449,7 @@
     "imPush.enable",
     "imPush.revoke",
     "imPush.resend",
+    "product.call",
     "bot.memoryFile",
     "bot.pageFile",
     "keys.profilesChanged"

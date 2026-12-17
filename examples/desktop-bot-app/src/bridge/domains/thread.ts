@@ -21,6 +21,16 @@ export interface ThreadMethods {
   'thread.send': { params: { actionId: string; botId: string; threadId: string; text: string }; result: { turnId: string } };
   /** Advances one thread's context epoch. */
   'thread.clear': { params: { actionId: string; botId: string; threadId: string }; result: null };
+  /**
+   * Gets a message ready for the owner (#3291, ADR-0091 D1): on Bot `botId`'s thread `threadId`, on a new thread titled
+   * `newThreadTitle` (opened under `requestId`, reused on retry), or else on `main`. The Host pushes `thread.prepared` and
+   * the window comes forward on that thread. Without `send: true` nothing is sent and `text` waits in its composer; with
+   * `send: true` it is one `thread.send` keyed by `requestId`. Desktop and product methods only.
+   */
+  'thread.prepare': {
+    params: { requestId: string; botId: string; threadId?: string; newThreadTitle?: string; text: string; send?: boolean };
+    result: { threadId: string; turnId: string | null };
+  };
   /** Opens an owner thread (1 to 80 code points of title) under the renderer's request id, reused on retry. Optionally pins a provider (ADR-064 D4). It starts no Turn. */
   'thread.open': { params: { requestId: string; botId: string; title: string; provider?: string }; result: { threadId: string } };
   /** Renames any non-`main` thread (1 to 80 code points of title, ADR-057 D9). */
@@ -87,8 +97,18 @@ export interface ThreadMethods {
   };
 }
 
+/** Host push after `thread.prepare`: the window comes forward on the thread, with `text` in its composer unless `sent`. */
+export interface ThreadPreparedEvent {
+  readonly event: 'thread.prepared';
+  readonly botId: string;
+  readonly threadId: string;
+  readonly text: string;
+  /** `send: true` already sent `text`. */
+  readonly sent: boolean;
+}
+
 export const THREAD_DOMAIN = {
-  renderer: ['thread.send', 'thread.clear', 'thread.open', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.review', 'thread.markViewed', 'thread.forward',
+  renderer: ['thread.send', 'thread.prepare', 'thread.clear', 'thread.open', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.review', 'thread.markViewed', 'thread.forward',
     'thread.cancel', 'thread.decideCard', 'thread.cancelCard', 'thread.act', 'thread.report', 'thread.retryReportBlock', 'thread.shareOffer', 'thread.share'],
   main: [],
   shellToHost: [],

@@ -38,7 +38,7 @@ pub enum HostState {
 
 /// Bridge push events other than `state` that the Host may send (`src/bridge/protocol.ts` `HostBridgeEvent`). Each
 /// arrives whole, as the Host's NDJSON object, at the `on_event` observer; any other event name is a framing failure.
-pub const HOST_PUSH_EVENTS: &[&str] = &["watch.auth", "google.auth", "microsoft.auth", "feishu.auth", "dingtalk.auth", "notion.auth", "wechat.auth", "dingtalkRobot.auth", "wecomRobot.auth"];
+pub const HOST_PUSH_EVENTS: &[&str] = &["watch.auth", "google.auth", "microsoft.auth", "feishu.auth", "dingtalk.auth", "notion.auth", "wechat.auth", "dingtalkRobot.auth", "wecomRobot.auth", "thread.prepared"];
 
 /// One Host push decoded by the reader thread, delivered in order off the reader thread.
 enum HostPush {
@@ -643,6 +643,10 @@ fn handle_host_line(
                         Some("failed") => auth.get("code").is_some_and(Value::is_string),
                         _ => false,
                     }),
+                "thread.prepared" => ["botId", "threadId", "text"]
+                    .iter()
+                    .all(|key| obj.get(*key).is_some_and(Value::is_string))
+                    && obj.get("sent").is_some_and(Value::is_boolean),
                 _ => false,
             };
             if !payload_ok {

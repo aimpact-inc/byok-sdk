@@ -41,6 +41,7 @@ import { OneDriveArtifacts } from './onedrive/service.ts';
 import { ciMacosKeychainPath, platformSecretStore } from './keys/secret-store.ts';
 import { EffectsTools } from './effects/tools.ts';
 import { k8LedgerTenant, validateConfirmableExtensions, type ConfirmableExtension } from './k8/conversation.ts';
+import { validateProductMethods, type ProductMethodsExtension } from './product/types.ts';
 import { keysDbPath, piByokLauncher } from './keys/launcher.ts';
 import { precheckHostStores } from './precheck.ts';
 import { registerHeadlessRoutineHost, unregisterHeadlessRoutineHost, type HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
@@ -141,6 +142,8 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   readonly reportExtensions?: ReportExtensionsFactory;
   /** Optional product-supplied K8 `confirmable_action` branches, guidance, draft choices, and card connectors. */
   readonly confirmableExtensions?: readonly ConfirmableExtension[];
+  /** Optional fork methods `product.call` serves to the fork's own sidebar pages (#3290, ADR-0091 D2). */
+  readonly productMethods?: readonly ProductMethodsExtension[];
   /**
    * Optional runtime adapters injected directly instead of calling `createRuntimeAdapters` (e.g. headless tests in
    * standalone ESM forks without `vi.spyOn`). Still wrapped with catalog tools and task file observation.
@@ -502,6 +505,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
   // Fail closed before opening stores or listeners if any SDK extension declarations or custom confirmable actions are invalid.
   validateHostCompositionExtensions(options);
   validateConfirmableExtensions(options.confirmableExtensions);
+  validateProductMethods(options.productMethods);
   const hosting = hostingOf(options.sdkHosting);
   const macosKeychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
   const hostDir = path.join(options.hostStorageRoot, 'host');
@@ -782,6 +786,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(options.reportDeclarations === undefined ? {} : { reportDeclarations: options.reportDeclarations }),
       ...(options.confirmableActions === undefined ? {} : { confirmableActions: options.confirmableActions }),
       ...(options.confirmableExtensions === undefined ? {} : { confirmableExtensions: options.confirmableExtensions }),
+      ...(options.productMethods === undefined ? {} : { productMethods: options.productMethods }),
       ...(options.now === undefined ? {} : { now: options.now }),
       mcpToolsets, skills, toolConnections,
       effects,

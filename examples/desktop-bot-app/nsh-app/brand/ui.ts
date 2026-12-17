@@ -1,4 +1,5 @@
-import type { ImageAsset } from "nsh";
+import type { ImageAsset, JSX } from "nsh";
+import type { IconName } from "nsh-design";
 import geist400 from "./assets/fonts/Geist-400.woff2";
 import geist500 from "./assets/fonts/Geist-500.woff2";
 import geist600 from "./assets/fonts/Geist-600.woff2";
@@ -24,6 +25,22 @@ export interface BrandMark {
 /** Brand-owned Bot avatar images keyed by role preset id from `brand.config.ts`. */
 export type BrandAvatars = Readonly<Record<string, ImageAsset>>;
 
+/**
+ * A fork's own page (ADR-0091 D2): a sidebar row under All that shows the page in the centre column, under its title.
+ * The page reads and changes the product's data with `callProduct`, and gets a message ready for a Bot with
+ * `prepareConversation` (`src/store/product.ts`).
+ */
+export interface BrandPage {
+  /** Stable id: lowercase letters, digits and `-`, unique among the pages. */
+  readonly id: string;
+  /** Translation key (in `brand/locales`) of the row and the page title. */
+  readonly label: string;
+  /** The row's Lucide icon. */
+  readonly icon: IconName;
+  /** The page's content. */
+  readonly render: () => JSX.Element;
+}
+
 /** UI-only brand configuration (fork-owned, mirroring `brand.config.ts`). */
 export interface BrandUi {
   /**
@@ -36,6 +53,8 @@ export interface BrandUi {
   readonly mark?: BrandMark;
   /** Optional Bot avatars keyed by role preset id from `brand.config.ts` (omitted in the default brand). Every key must name a role preset. */
   readonly avatars?: BrandAvatars;
+  /** Optional fork pages listed under All in the sidebar, in this order (omitted in the default brand). */
+  readonly pages?: readonly BrandPage[];
 }
 
 const brandUi: BrandUi = {

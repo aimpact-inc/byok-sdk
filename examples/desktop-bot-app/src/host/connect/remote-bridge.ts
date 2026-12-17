@@ -18,6 +18,7 @@ export const REMOTE_BRIDGE_METHODS = Object.freeze([
   'topic.setBudget',
   'activity.cards', 'activity.card', 'activity.approve', 'activity.reject',
   'watch.view', 'watch.setState', 'usage.view',
+  'product.call',
 ] as const satisfies readonly (keyof HostMethods & RendererMethod)[]);
 export type RemoteBridgeMethod = (typeof REMOTE_BRIDGE_METHODS)[number];
 
@@ -99,7 +100,7 @@ const LOCAL_SETUP_HINTS = {
   'watch.logout': 'settings.connectors', 'watch.connect': 'settings.connectors', 'watch.putSecret': 'settings.connectors',
   'watch.deleteSecret': 'settings.connectors', 'watch.rotateInboxKey': 'settings.connectors', 'watch.upgradeTemplate': 'settings.connectors',
   'watch.restoreWatches': 'settings.connectors', 'watch.disconnect': 'settings.connectors',
-  'thread.shareOffer': 'desktop', 'thread.share': 'desktop',
+  'thread.shareOffer': 'desktop', 'thread.share': 'desktop', 'thread.prepare': 'desktop',
 } as const satisfies Record<DeniedMethod, string>;
 
 type PhoneDeniedMethod = Exclude<RemoteBridgeMethod, PhoneRemoteMethod>;
@@ -134,6 +135,7 @@ const PHONE_EXCLUDED_SETUP_HINTS = {
   'watch.view': 'settings.connectors',
   'watch.setState': 'settings.connectors',
   'usage.view': 'settings.usage',
+  'product.call': 'desktop',
 } as const satisfies Record<PhoneDeniedMethod, string>;
 
 export type RemoteSetupHint = (typeof LOCAL_SETUP_HINTS)[DeniedMethod] | (typeof PHONE_EXCLUDED_SETUP_HINTS)[PhoneDeniedMethod];

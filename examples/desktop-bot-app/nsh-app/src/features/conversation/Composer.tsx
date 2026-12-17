@@ -104,13 +104,14 @@ export function Composer(props: ComposerProps) {
   effect(() => {
     if (replyRequests() > 0 && reply() !== null) untracked(() => field?.focus());
   });
-  // A starter task (DESIGN.md §31) replaces the draft and puts the caret here; the owner still sends it.
+  // A starter task (DESIGN.md §31) replaces the draft, a prepared message (#3291) goes below it; the owner still sends it.
   effect(() => {
     const fill = composerFill(props.botId, props.threadId);
     if (fill === null) return;
     untracked(() => {
       draftRevision += 1;
-      text.set(fill.text);
+      const draft = text();
+      text.set(fill.keep === true && draft.trim() !== "" ? `${draft.trimEnd()}\n\n${fill.text}` : fill.text);
       clearComposerFill(fill);
       field?.focus();
     });

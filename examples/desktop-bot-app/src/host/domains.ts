@@ -73,6 +73,8 @@ import type { PageToolsetHandlers } from './pages/service.ts';
 import type { ReportExtensions, ReportExtensionsFactory } from './reports/extensions.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
 import type { SnapshotSource } from './widgets/snapshot.ts';
+import { createProductDomain } from './product/domain.ts';
+import type { PrepareConversationInput, PrepareConversationResult, ProductMethodsExtension } from './product/types.ts';
 
 /** The embedded server's wake and Agent message consumers. */
 export interface ServerConsumers {
@@ -100,6 +102,19 @@ export class LateProviders implements ProvidersPort {
   view(): ProvidersView { return this.#bound().view(); }
   setConfiguration(configuration: ProviderConfiguration): Promise<ProvidersView> { return this.#bound().setConfiguration(configuration); }
   clearExhaustion(deviceId: string, provider: string): Promise<ProvidersView> { return this.#bound().clearExhaustion(deviceId, provider); }
+}
+
+/** `thread.prepare` (#3291), bound once the k8 domain opens, so product methods opened after it can call it. */
+export class LateConversationPrepare {
+  #prepare: ((input: PrepareConversationInput) => Promise<PrepareConversationResult>) | undefined;
+  bind(prepare: (input: PrepareConversationInput) => Promise<PrepareConversationResult>): void {
+    if (this.#prepare !== undefined) throw new Error('Conversation prepare is already bound');
+    this.#prepare = prepare;
+  }
+  call(input: PrepareConversationInput): Promise<PrepareConversationResult> {
+    if (this.#prepare === undefined) throw new Error('Conversation prepare is not bound yet');
+    return this.#prepare(input);
+  }
 }
 
 /** What a domain composes from: the running Host and the layout and daemon configuration it runs with. */
@@ -162,6 +177,10 @@ export interface HostContext {
   readonly confirmableActions?: readonly HostConfirmableActionDeclaration[];
   /** Optional product-supplied K8 `confirmable_action` branches and connectors. */
   readonly confirmableExtensions?: readonly ConfirmableExtension[];
+  /** Optional fork methods `product.call` serves to the fork's own sidebar pages (#3290, ADR-0091 D2). */
+  readonly productMethods?: readonly ProductMethodsExtension[];
+  /** `thread.prepare`, bound by the k8 domain (#3291, ADR-0091 D1). */
+  readonly conversationPrepare: LateConversationPrepare;
   /** Optional clock override for deterministic headless testing (defaults to `Date.now`). */
   readonly now?: () => number;
   /** A domain's views changed: the Host pushes its state again, so main hints the renderer to pull. */
@@ -234,7 +253,7 @@ async function closeAll(domains: readonly { close?(): Promise<void> }[]): Promis
 type OAuthConnectors = Pick<HostContext, 'google' | 'drive' | 'microsoft' | 'onedrive' | 'outlook'>;
 
 export async function composeDomains(
-  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | keyof OAuthConnectors>
+  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | 'conversationPrepare' | keyof OAuthConnectors>
     & { readonly reportExtensions: ReportExtensionsFactory },
   notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected' | 'renderBlockMarkdown'>,
   wechatOptions: Omit<ConstructorParameters<typeof WechatService>[0], 'store' | 'changed' | 'shutdownSignal'>,
@@ -322,6 +341,7 @@ export async function composeDomains(
       profiles: new ProviderProfiles(keysDbPath(host.hostStorageRoot)),
       tasks: new TaskLinks(),
       providers: new LateProviders(),
+      conversationPrepare: new LateConversationPrepare(),
       permissionsController: createPermissionsController({
         permissions: host.permissions,
         toolDecisions: host.toolDecisions,
@@ -355,6 +375,7 @@ export async function composeDomains(
       await open(createAgentsDomain),
       await open(createToolsDomain),
       await open(createBrowserDomain),
+      await open(createProductDomain),
       await open(async ({ notion }) => createNotionDomain(notion)),
       await open(async ({ wechat }) => createWechatDomain(wechat)),
       await open(async ({ dingtalkRobot }) => createDingtalkRobotDomain(dingtalkRobot)),

@@ -43,9 +43,10 @@ import { ROUTINE_DOMAIN, type RoutineMethods } from './domains/routine.ts';
 import { SETTINGS_DOMAIN, type SettingsMethods } from './domains/settings.ts';
 import { SHELL_DOMAIN, type ShellMethods } from './domains/shell.ts';
 import { DINGTALK_DOMAIN, FEISHU_DOMAIN, type CliAuthProgress, type CliConnectorMethods } from './domains/cli-connectors.ts';
-import { THREAD_DOMAIN, type ThreadMethods } from './domains/thread.ts';
+import { PRODUCT_DOMAIN, type ProductMethods } from './domains/product.ts';
+import { THREAD_DOMAIN, type ThreadMethods, type ThreadPreparedEvent } from './domains/thread.ts';
 
-export const BRIDGE_VERSION = 34;
+export const BRIDGE_VERSION = 35;
 
 /**
  * What the Host is doing. `stopped` is final for this Host process: a store
@@ -77,7 +78,7 @@ export interface GoogleAuthEvent { readonly event: 'google.auth'; readonly auth:
 export interface MicrosoftAuthEvent { readonly event: 'microsoft.auth'; readonly auth: OAuthLoginEvent }
 
 /** Every push event sent by the Host without a request id. */
-export type HostBridgeEvent = HostStateEvent | CloudflareAuthEvent | GoogleAuthEvent | MicrosoftAuthEvent | NotionAuthEvent | WechatAuthEvent | DingtalkRobotAuthEvent | WecomRobotAuthEvent
+export type HostBridgeEvent = HostStateEvent | ThreadPreparedEvent | CloudflareAuthEvent | GoogleAuthEvent | MicrosoftAuthEvent | NotionAuthEvent | WechatAuthEvent | DingtalkRobotAuthEvent | WecomRobotAuthEvent
   | { readonly event: 'feishu.auth' | 'dingtalk.auth'; readonly auth: CliAuthProgress };
 
 /** The bridge's own methods. `hello` and `shutdown` belong to the shell alone. */
@@ -99,10 +100,10 @@ export interface BridgeMethods extends CoreMethods, CliConnectorMethods, Prefixe
   Prefixed<SettingsMethods, 'settings'>, Prefixed<KeysMethods, 'keys'>, Prefixed<ShellMethods, 'shell'>,
   Prefixed<EffectsMethods, 'effects'>, Prefixed<ExtensionMethods, 'extension'>,
   Prefixed<WatchMethods, 'watch'>, Prefixed<GoogleMethods, 'google'>, Prefixed<DriveMethods, 'drive'>, Prefixed<ConnectMethods, 'connect'>, Prefixed<UsageMethods, 'usage'>, Prefixed<PermissionsMethods, 'permissions'>, Prefixed<RulesMethods, 'rules'>, Prefixed<AgentsMethods, 'agents'>, Prefixed<ToolsMethods, 'tools'>,
-  Prefixed<BrowserMethods, 'browser'>, Prefixed<MicrosoftMethods, 'microsoft'>, Prefixed<OneDriveMethods, 'onedrive'>, Prefixed<NotionMethods, 'notion'>, Prefixed<WechatMethods, 'wechat'>, Prefixed<DingtalkRobotMethods, 'dingtalkRobot'>, Prefixed<WecomRobotMethods, 'wecomRobot'>, Prefixed<ImPushMethods, 'imPush'> {}
+  Prefixed<BrowserMethods, 'browser'>, Prefixed<MicrosoftMethods, 'microsoft'>, Prefixed<OneDriveMethods, 'onedrive'>, Prefixed<NotionMethods, 'notion'>, Prefixed<WechatMethods, 'wechat'>, Prefixed<DingtalkRobotMethods, 'dingtalkRobot'>, Prefixed<WecomRobotMethods, 'wecomRobot'>, Prefixed<ImPushMethods, 'imPush'>, Prefixed<ProductMethods, 'product'> {}
 export type BridgeMethod = keyof BridgeMethods;
 
-const DOMAINS = [BOARD_DOMAIN, BOT_DOMAIN, THREAD_DOMAIN, ROUTINE_DOMAIN, GROUP_DOMAIN, TOPIC_DOMAIN, ACTIVITY_DOMAIN, SETTINGS_DOMAIN, KEYS_DOMAIN, SHELL_DOMAIN, EFFECTS_DOMAIN, EXTENSION_DOMAIN, WATCH_DOMAIN, GOOGLE_DOMAIN, DRIVE_DOMAIN, CONNECT_DOMAIN, USAGE_DOMAIN, PERMISSIONS_DOMAIN, RULES_DOMAIN, AGENTS_DOMAIN, TOOLS_DOMAIN, BROWSER_DOMAIN, MICROSOFT_DOMAIN, ONEDRIVE_DOMAIN, FEISHU_DOMAIN, DINGTALK_DOMAIN, NOTION_DOMAIN, WECHAT_DOMAIN, DINGTALK_ROBOT_DOMAIN, WECOM_ROBOT_DOMAIN, IM_PUSH_DOMAIN] as const;
+const DOMAINS = [BOARD_DOMAIN, BOT_DOMAIN, THREAD_DOMAIN, ROUTINE_DOMAIN, GROUP_DOMAIN, TOPIC_DOMAIN, ACTIVITY_DOMAIN, SETTINGS_DOMAIN, KEYS_DOMAIN, SHELL_DOMAIN, EFFECTS_DOMAIN, EXTENSION_DOMAIN, WATCH_DOMAIN, GOOGLE_DOMAIN, DRIVE_DOMAIN, CONNECT_DOMAIN, USAGE_DOMAIN, PERMISSIONS_DOMAIN, RULES_DOMAIN, AGENTS_DOMAIN, TOOLS_DOMAIN, BROWSER_DOMAIN, MICROSOFT_DOMAIN, ONEDRIVE_DOMAIN, FEISHU_DOMAIN, DINGTALK_DOMAIN, NOTION_DOMAIN, WECHAT_DOMAIN, DINGTALK_ROBOT_DOMAIN, WECOM_ROBOT_DOMAIN, IM_PUSH_DOMAIN, PRODUCT_DOMAIN] as const;
 
 /** The methods the UI (renderer) may call. The shell answers {@link MAIN_METHODS} itself and forwards the rest to the Host. */
 export const RENDERER_METHODS = ['status', ...DOMAINS.flatMap(domain => domain.renderer), ...DOMAINS.flatMap(domain => domain.main)] as const satisfies readonly BridgeMethod[];
@@ -228,11 +229,14 @@ const withId = (value: Record<string, unknown>): Record<string, unknown> & { id:
 /** Parses one line from the peer. A malformed line is a broken pipe, never skipped. */
 export const decodeMessage = (line: string): Record<string, unknown> & { id: number } => withId(parseLine(line));
 
-/** Main's read of a Host line: a push event (`state` or connector auth), or a reply carrying its request id. */
+/** Main's read of a Host line: a push event (`state`, `thread.prepared` or connector auth), or a reply carrying its request id. */
 export function decodeHostMessage(line: string): HostBridgeEvent | (Record<string, unknown> & { id: number }) {
   const value = parseLine(line);
   if (!('event' in value)) return withId(value);
   if (value.event === 'state' && isRecord(value.state)) return value as unknown as HostStateEvent;
+  if (value.event === 'thread.prepared' && typeof value.botId === 'string' && typeof value.threadId === 'string' && typeof value.text === 'string' && typeof value.sent === 'boolean') {
+    return value as unknown as ThreadPreparedEvent;
+  }
   if ((value.event === 'watch.auth' || value.event === 'google.auth' || value.event === 'microsoft.auth') && isRecord(value.auth) && typeof value.auth.state === 'string') {
     return value as unknown as CloudflareAuthEvent | GoogleAuthEvent | MicrosoftAuthEvent;
   }

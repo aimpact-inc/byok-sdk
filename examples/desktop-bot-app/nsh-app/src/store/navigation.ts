@@ -17,10 +17,14 @@ export type InspectorPane = InspectorTab | "document" | "page";
 export type SettingsPage =
   | "general" | "agents" | "agents/pi" | "skills" | "connectors" | "abilities" | "updates"
   | "device" | "mcp" | "apps";
-/** The window's one route (DESIGN.md §16). `gallery` exists in development builds only. */
+/**
+ * The window's one route (DESIGN.md §16). `page` is a fork's own sidebar page from `brand/ui.ts` `pages` (ADR-0091 D2).
+ * `gallery` exists in development builds only.
+ */
 export type Route =
   | { readonly mode: "bots" }
   | { readonly mode: "settings"; readonly page: SettingsPage }
+  | { readonly mode: "page"; readonly page: string }
   | { readonly mode: "gallery" };
 
 /**
@@ -180,6 +184,11 @@ export function navigate(next: Route): void {
 /** Shows Bots mode (Back to Bots). */
 export function openBots(): void {
   navigate({ mode: "bots" });
+}
+
+/** Shows the fork page `page` from `brand/ui.ts` `pages` in the centre (ADR-0091 D2). */
+export function openBrandPage(page: string): void {
+  navigate({ mode: "page", page });
 }
 
 /** Shows Settings in the same window, on `page`. */

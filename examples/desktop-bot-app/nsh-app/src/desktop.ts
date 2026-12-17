@@ -20,9 +20,11 @@ import { bridge } from "./bridge.ts";
 import {
   activeImPushChannel,
   bindMainWindow,
+  boardView,
   phoneChannelConnected,
   reloadImPushView,
   hideMainWindow,
+  onThreadPrepared,
   openThread,
   requestMainWindowAttention,
   INSPECTOR_TABS,
@@ -524,6 +526,8 @@ let asksSeen: ReadonlySet<string> | null = null;
 /** Where each shown notification leads when pressed. */
 const noticeTargets = new Map<string, { readonly botId: string; readonly threadId: string }>();
 let permission: Promise<boolean> | null = null;
+/** How long the window may take to come forward after `thread.prepared` before a notification leads to it instead. */
+const PREPARED_FOCUS_WAIT_MS = 500;
 
 /**
  * Shows a system notification for each new ask (ADR-0069, DESIGN.md §32) while the app's windows are behind others, the
@@ -663,6 +667,22 @@ export function installDesktopShell(win: WindowRef | null): () => void {
   const stopSecondInstance = Application.on("secondInstance", () => {
     showMainWindow();
   });
+  // A message a product got ready (ADR-0091 D1) whose window the system kept behind others: one notification leads to it.
+  const stopPrepared = onThreadPrepared((prepared) => {
+    showMainWindow();
+    setTimeout(() => {
+      if (focusedWindow() !== null) return;
+      const key = `prepared:${prepared.botId}:${prepared.threadId}`;
+      requestMainWindowAttention();
+      permission ??= Notifications.requestPermission().then((state) => state === "granted", () => false);
+      void permission.then((granted) => {
+        if (!granted) return;
+        noticeTargets.set(key, { botId: prepared.botId, threadId: prepared.threadId });
+        const bot = boardView()?.bots.find((candidate) => candidate.id === prepared.botId)?.name ?? brand.productName;
+        void Notifications.show({ id: key, title: bot, body: prepared.text, silent: !notifyPrefs().sound }).catch(() => undefined);
+      });
+    }, PREPARED_FOCUS_WAIT_MS);
+  });
   // A pressed notification brings the window forward on its thread (ADR-0069 D3).
   const stopPress = Notifications.on("press", ({ id }) => {
     showMainWindow();
@@ -674,6 +694,7 @@ export function installDesktopShell(win: WindowRef | null): () => void {
     if (target !== undefined) openThread(target.botId, target.threadId);
   });
   return () => {
+    stopPrepared();
     stopPress();
     stopSecondInstance();
     stopReopen();

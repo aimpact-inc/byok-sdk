@@ -537,6 +537,12 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     },
     turnConcluded: turnId => conversation.bot.snapshot().turns[turnId]?.conclusion !== undefined,
   });
+  const prepare = async (params: unknown): Promise<{ threadId: string; turnId: string | null }> => {
+    const prepared = await service.prepare(params);
+    context.onEvent?.({ event: 'thread.prepared', botId: prepared.botId, threadId: prepared.threadId, text: prepared.text, sent: prepared.turnId !== null });
+    return { threadId: prepared.threadId, turnId: prepared.turnId };
+  };
+  context.conversationPrepare.bind(input => prepare(input));
   return {
     handlers: {
       'board.view': params => service.view(params),
@@ -599,6 +605,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         return null;
       },
       'thread.send': params => service.send(params),
+      'thread.prepare': params => prepare(params),
       'thread.clear': params => service.clear(params),
       'thread.open': params => service.openThread(params),
       'thread.rename': params => service.renameThread(params),
