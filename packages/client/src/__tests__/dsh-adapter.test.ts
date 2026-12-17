@@ -17,9 +17,10 @@ import { testExecutionScratch } from './fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { acquireDshProfile } from '../../vendor/oar/6a14c78/runtimes/dsh/profile-startup.js';
-import { dshListModels } from '../../vendor/oar/6a14c78/runtimes/dsh/list-models.js';
-import { dshBridgeSource } from '../../vendor/oar/6a14c78/runtimes/dsh/bridge.js';
+import { acquireDshProfile } from '../../vendor/oar/runtimes/dsh/profile-startup.js';
+import { dshListModels } from '../../vendor/oar/runtimes/dsh/list-models.js';
+import { dshBridgeSource } from '../../vendor/oar/runtimes/dsh/bridge.js';
+import { runWithByokOarHost } from '../runtime/oar-host';
 
 const DSH_TARGET = { lane: 'harness', harnessId: 'dsh', selection: { mode: 'byok', providerId: 'openai', modelId: 'byok-custom/loop-model' } } as const;
 
@@ -399,11 +400,15 @@ describe('DshAdapter sessions', () => {
     const release = await acquireDshProfile({ DSH_HOME: root }, root);
     const spawnProcess = vi.fn(() => { throw new Error('no spawn expected'); });
     const controller = new AbortController();
-    const listing = dshListModels(
+    const listing = runWithByokOarHost({
+      spawnLineProcess: spawnProcess,
+      runExecutable: vi.fn(),
+      signal: controller.signal,
+      dshLaunch: { directory, patches: [] },
+    }, () => dshListModels(
       { kind: 'available', via: 'executable', command: 'dsh', version: MINIMUM_DSH_VERSION },
-      { env: { DSH_HOME: root }, timeoutMs: 60_000, signal: controller.signal, spawn: spawnProcess, run: vi.fn(), redact: (text: string) => text },
-      { directory, patches: [], env: { DSH_HOME: root } },
-    ).then(() => 'listed', (error: unknown) => error);
+      { env: { DSH_HOME: root }, timeoutMs: 60_000 },
+    )).then(() => 'listed', (error: unknown) => error);
     await vi.waitFor(() => fs.stat(path.join(directory, 'oar-dsh-bridge.patch.json')));
     controller.abort();
     expect(await listing).toBeInstanceOf(Error);

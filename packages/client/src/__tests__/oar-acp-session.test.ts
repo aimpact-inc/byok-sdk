@@ -4,19 +4,22 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectProcessNotLive } from './support/process-liveness';
-import { acpSession, type AcpSessionHooks } from '../../vendor/oar/6a14c78/shared/acp/session';
-import type { AcpSessionProfile } from '../../vendor/oar/6a14c78/shared/acp/profile';
-import type { AdapterSession, RawEvent, RequestRecord } from '../../vendor/oar/6a14c78/contracts/session';
-import { grokFailureOutcome } from '../../vendor/oar/6a14c78/runtimes/grok/failure';
+import { acpSession } from '../../vendor/oar/shared/acp/session';
+import type { AcpSessionProfile } from '../../vendor/oar/shared/acp/profile';
+import type { AdapterSession, RawEvent, RequestRecord } from '../../vendor/oar/contracts/session';
+import { grokFailureOutcome } from '../../vendor/oar/runtimes/grok/failure';
+import { runWithByokOarHost, type ByokOarHost } from '../../vendor/oar/shared/byok-host';
 import { spawnOwnedLineProcess } from '../runtime/owned-line-process';
 import { createOwnedTerminalSpawn, spawnOwnedTerminalProcess } from '../runtime/owned-terminal-process';
 import { __hostExitBackstopForTests } from '../adapters/process-tree';
-import { createAcpTurns } from '../../vendor/oar/6a14c78/shared/acp/turns';
-import { createUsageUpdateGate } from '../../vendor/oar/6a14c78/shared/acp/profile';
-import type { AcpProcess } from '../../vendor/oar/6a14c78/shared/acp/process';
-import { createSessionKernel } from '../../vendor/oar/6a14c78/shared/session-kernel';
-import { recordRetention } from '../../vendor/oar/6a14c78/shared/record-retention';
-import { antigravityAcpProfile } from '../../vendor/oar/6a14c78/runtimes/antigravity/session';
+import { createAcpTurns } from '../../vendor/oar/shared/acp/turns';
+import { createUsageUpdateGate } from '../../vendor/oar/shared/acp/profile';
+import type { AcpProcess } from '../../vendor/oar/shared/acp/process';
+import { createSessionKernel } from '../../vendor/oar/shared/session-kernel';
+import { recordRetention } from '../../vendor/oar/shared/record-retention';
+import { antigravityAcpProfile } from '../../vendor/oar/runtimes/antigravity/session';
+
+type AcpSessionHooks = Pick<ByokOarHost, 'onRecord' | 'onReady' | 'onAcpPermission' | 'startupSignal' | 'explicitCredentials'>;
 
 const FAKE = path.join(import.meta.dirname, 'fixtures/fake-acp-agent.mjs');
 // A runtime-neutral profile: the shared stack under test, not a vendor's.
@@ -44,7 +47,9 @@ function facts(log: string): Array<Record<string, any>> {
   return readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
 }
 async function open(env: Record<string, string>, cwd: string, hooks: AcpSessionHooks = {}, spawnTerminal = spawnOwnedTerminalProcess) {
-  const session = await start(spawnOwnedLineProcess, spawnTerminal, { kind: 'available', via: 'executable', command: FAKE }, { cwd, env }, hooks);
+  const session = await runWithByokOarHost({ spawnLineProcess: spawnOwnedLineProcess, spawnTerminal, ...hooks }, () => start(
+    { kind: 'available', via: 'executable', command: FAKE }, { cwd, env },
+  ));
   live.push(session);
   return session;
 }
@@ -337,7 +342,9 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
       child.writeAcknowledged = text => text.includes('"session/cancel"') ? new Promise<void>(() => {}) : write(text);
       return child;
     };
-    const session = await start(stalling, spawnOwnedTerminalProcess, { kind: 'available', via: 'executable', command: FAKE }, { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log } }, {});
+    const session = await runWithByokOarHost({ spawnLineProcess: stalling, spawnTerminal: spawnOwnedTerminalProcess }, () => start(
+      { kind: 'available', via: 'executable', command: FAKE }, { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log } },
+    ));
     live.push(session);
     expect((await session.prompt('hold')).response.body.kind).toBe('accepted');
     await vi.waitFor(() => expect(facts(log).some(fact => fact.kind === 'prompt')).toBe(true));
@@ -347,8 +354,10 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
   it('elides the native payload of an old runtime request and its reply past the retention limit (#1932)', async () => {
     const { dir, log } = workspace();
     const records: RawEvent[] = [];
-    const session = await start(spawnOwnedLineProcess, spawnOwnedTerminalProcess, { kind: 'available', via: 'executable', command: FAKE },
-      { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log }, retainedBytes: 1 }, { onRecord: record => records.push(record) });
+    const session = await runWithByokOarHost({
+      spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess, onRecord: record => records.push(record),
+    }, () => start({ kind: 'available', via: 'executable', command: FAKE },
+      { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log }, retainedBytes: 1 }));
     live.push(session);
     await turn(session, records, 'permission');
     const live_ = records.find((record): record is RequestRecord => record.kind === 'request' && record.body.kind === 'native' && record.body.type === 'session/request_permission')!;
@@ -442,9 +451,11 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
     const startWithReader = acpSession({ ...profile, extensionNotifications: ['_x.ai/session_notification'], failureOutcome: grokFailureOutcome });
     const { dir } = workspace();
     const records: RawEvent[] = [];
-    const session = await startWithReader(spawnOwnedLineProcess, spawnOwnedTerminalProcess, { kind: 'available', via: 'executable', command: FAKE }, {
+    const session = await runWithByokOarHost({
+      spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess, onRecord: record => records.push(record),
+    }, () => startWithReader({ kind: 'available', via: 'executable', command: FAKE }, {
       cwd: dir, env: { PATH: process.env.PATH ?? '' },
-    }, { onRecord: record => records.push(record) });
+    }));
     live.push(session);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const since = records.length;
@@ -461,15 +472,16 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
     const { dir, log } = workspace();
     const records: RawEvent[] = [];
     const session = await open({ PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log, FAKE_ACP_REPLY_GATE: dir }, dir, { onRecord: record => records.push(record) });
+    const queuedId = '00000000-0000-4000-8000-000000000011';
     expect((await session.prompt('first')).response.body.kind).toBe('accepted');
-    expect((await session.queue('second', { inputId: 'queued-1' })).response.body).toMatchObject({ kind: 'accepted', queued: 'adapter' });
+    expect((await session.queue('second', { inputId: queuedId })).response.body).toMatchObject({ kind: 'accepted', queued: 'adapter' });
     expect((await session.prompt('third')).response.body).toMatchObject({ kind: 'rejected', code: 'busy' });
     const drained = new Promise<RequestRecord>(resolve => session.rawEvents(record => {
       if (record.kind === 'request' && record.body.kind === 'prompt' && record.body.input === 'second') resolve(record);
     }));
     writeFileSync(path.join(dir, 'release'), '');
     const request = await drained;
-    expect(request.body).toMatchObject({ kind: 'prompt', carries: ['queued-1'] });
+    expect(request.body).toMatchObject({ kind: 'prompt', carries: [queuedId] });
     await vi.waitFor(() => expect(records.some(record => record.kind === 'frame' && record.seq > request.seq && record.body.events.some(event => event.kind === 'turn_ended'))).toBe(true));
     expect(records.some(record => record.kind === 'response' && record.requestId === request.id && record.body.kind === 'accepted')).toBe(true);
   });
@@ -477,7 +489,9 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
   it('confirms a config option update from the session notification before the open settles', async () => {
     const { dir, log } = workspace();
     const startConfirming = acpSession({ ...profile, modelViaConfigOption: true, confirmConfigOptionUpdates: true });
-    const session = await startConfirming(spawnOwnedLineProcess, spawnOwnedTerminalProcess, { kind: 'available', via: 'executable', command: FAKE }, { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log }, model: 'fake-model' });
+    const session = await runWithByokOarHost({ spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess }, () => startConfirming(
+      { kind: 'available', via: 'executable', command: FAKE }, { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log }, model: 'fake-model' },
+    ));
     live.push(session);
     expect(facts(log).find(fact => fact.kind === 'config')?.params).toMatchObject({ configId: 'model', value: 'fake-model' });
   });
@@ -485,12 +499,12 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
   it('uses a confirming effort notification after a stale RPC answer and preserves their wire order', async () => {
     const { dir, log } = workspace();
     const startConfirming = acpSession({ ...profile, confirmConfigOptionUpdates: true });
-    const session = await startConfirming(spawnOwnedLineProcess, spawnOwnedTerminalProcess,
+    const session = await runWithByokOarHost({ spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess }, () => startConfirming(
       { kind: 'available', via: 'executable', command: FAKE }, {
         cwd: dir, effort: 'high', env: {
           PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log, FAKE_ACP_EFFORT_MENU: '1', FAKE_ACP_STALE_EFFORT_REPLY: '1',
         },
-      });
+      }));
     live.push(session);
     const config = session.records().filter(record => record.kind === 'frame'
       && ['session/set_config_option', 'config_option_update'].includes(record.body.type));
@@ -508,8 +522,10 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
     const { dir, log } = workspace();
     const records: RawEvent[] = [];
     const startSteering = acpSession({ ...profile, steerParams: () => ({}), steerSupersedesPrompt: true, steerOutcomeIsLatest: true });
-    const session = await startSteering(spawnOwnedLineProcess, spawnOwnedTerminalProcess, { kind: 'available', via: 'executable', command: FAKE },
-      { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log, FAKE_ACP_REPLY_GATE: dir } }, { onRecord: record => records.push(record) });
+    const session = await runWithByokOarHost({
+      spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess, onRecord: record => records.push(record),
+    }, () => startSteering({ kind: 'available', via: 'executable', command: FAKE },
+      { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log, FAKE_ACP_REPLY_GATE: dir } }));
     live.push(session);
     const turnsEnded = () => records.flatMap(record => record.kind === 'frame' ? record.body.events.filter(event => event.kind === 'turn_ended') : []);
     expect((await session.prompt('steer-first')).response.body.kind).toBe('accepted');
@@ -525,17 +541,20 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
     const { dir, log } = workspace();
     const records: RawEvent[] = [];
     const startSteering = acpSession({ ...profile, steerParams: () => ({}), steerSupersedesPrompt: true, ...(latest ? { steerOutcomeIsLatest: true } : {}) });
-    const session = await startSteering(spawnOwnedLineProcess, spawnOwnedTerminalProcess, { kind: 'available', via: 'executable', command: FAKE },
-      { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log, FAKE_ACP_REPLY_GATE: dir } }, { onRecord: record => records.push(record) });
+    const session = await runWithByokOarHost({
+      spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess, onRecord: record => records.push(record),
+    }, () => startSteering({ kind: 'available', via: 'executable', command: FAKE },
+      { cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log, FAKE_ACP_REPLY_GATE: dir } }));
     live.push(session);
+    const steerId = '00000000-0000-4000-8000-000000000012';
     expect((await session.prompt('steer-first')).response.body.kind).toBe('accepted');
-    expect((await session.steer!('steer-fail', { inputId: 'steer-1' })).response.body.kind).toBe('accepted');
+    expect((await session.steer!('steer-fail', { inputId: steerId })).response.body.kind).toBe('accepted');
     await vi.waitFor(() => expect(records.some(record => record.kind === 'frame' && record.body.type === 'session/prompt')).toBe(true));
     writeFileSync(path.join(dir, 'release'), '');
     await vi.waitFor(() => expect(records.some(record => record.kind === 'frame' && record.body.type === 'session/prompt/error')).toBe(true));
     const events = records.flatMap(record => record.kind === 'frame' ? record.body.events : []);
     expect(events.filter(event => event.kind === 'turn_ended')).toEqual([{ kind: 'turn_ended', outcome: latest ? { kind: 'failed', reason: 'Internal error', failure: 'provider', fromText: true } : { kind: 'completed' } }]);
-    expect(events.filter(event => event.kind === 'input_dropped')).toEqual(latest ? [] : [{ kind: 'input_dropped', inputId: 'steer-1', reason: 'runtime_refused' }]);
+    expect(events.filter(event => event.kind === 'input_dropped')).toEqual(latest ? [] : [{ kind: 'input_dropped', inputId: steerId, reason: 'runtime_refused' }]);
   });
 
   it('delivers every record from seq 0 to the record consumer and swallows its errors', async () => {
@@ -551,9 +570,11 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
 
   it('releases the agent when onReady refuses the opened session', async () => {
     const { dir, log } = workspace();
-    await expect(start(spawnOwnedLineProcess, spawnOwnedTerminalProcess, { kind: 'available', via: 'executable', command: FAKE }, {
+    await expect(runWithByokOarHost({
+      spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess, onReady: () => { throw new Error('unexpected session id'); },
+    }, () => start({ kind: 'available', via: 'executable', command: FAKE }, {
       cwd: dir, env: { PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log },
-    }, { onReady: () => { throw new Error('unexpected session id'); } })).rejects.toThrow('unexpected session id');
+    }))).rejects.toThrow('unexpected session id');
     const [started] = facts(log).filter(fact => fact.kind === 'start');
     if (process.platform !== 'win32') expectProcessNotLive(started!.pid);
   });

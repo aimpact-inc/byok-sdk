@@ -3,6 +3,7 @@ import { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHo
 import type { RuntimeAdapter } from '../types.js';
 import { isRuntimeExecutionFailure } from '../runtime-failure.js';
 import { sessionCredentialRedactor } from './claude-session-runtime.js';
+import { runWithByokOarHost } from './oar-host.js';
 import { withQueryDeadline, type OwnQueryProcess } from './oar-process-tree.js';
 import { createOwnedLineProcessSpawn } from './owned-line-process.js';
 import type { ModelReader, OwnedReaderOptions, ReaderCommandOptions, ReaderCommandResult, UsageReader, VersionRefusal } from './oar-reader-contract.js';
@@ -154,7 +155,13 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
       const installation = { kind: 'available', via: 'executable', command: executable, ...(version === undefined ? {} : { version }) } as const;
       const key = version === undefined ? undefined : `${adapter.descriptor.id}\0${executable}\0${version}`;
       // Cancellation must also unwind the resource scope if the reader has not settled.
-      return await Promise.race([stopped, query(installation, reader, key, redactor.redactValue, authenticate)]);
+      return await Promise.race([
+        stopped,
+        runWithByokOarHost(
+          { spawnLineProcess: ownedSpawn, runExecutable: run, signal, redact: redactor.redact },
+          () => query(installation, reader, key, redactor.redactValue, authenticate),
+        ),
+      ]);
     } catch (error) {
       if (signal.aborted || isRuntimeExecutionFailure(error)) throw error;
       // Native exception text/causes can also contain credentials from a runtime's own store.
@@ -179,12 +186,15 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
     },
     accountUsage(options: RuntimeAccountUsageOptions, reader: UsageReader): Promise<RuntimeAccountUsage> {
       return read(options, async (installation, owned, _key, redactValue, authenticate) => {
+        if (config.authenticate === undefined) {
+          return redactValue(await reader(installation, owned));
+        }
         const run: OwnedReaderOptions['run'] = (command, args, commandOptions) => {
           const signal = commandOptions.signal === undefined || commandOptions.signal === owned.signal
             ? owned.signal : AbortSignal.any([owned.signal, commandOptions.signal]);
           return authenticate(commandOptions.env, signal, env => owned.run(command, args, { ...commandOptions, env, signal }));
         };
-        return redactValue(await reader(installation, config.authenticate === undefined ? owned : { ...owned, run }));
+        return redactValue(await runWithByokOarHost({ runExecutable: run }, () => reader(installation, { env: owned.env, timeoutMs: owned.timeoutMs })));
       }, refusal => refusal === undefined
         ? { kind: 'unsupported', reason: 'unsupported_installation' }
         : { kind: 'unsupported', reason: 'version_unsupported', requiredVersion: refusal.requiredVersion,

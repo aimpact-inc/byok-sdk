@@ -28,6 +28,7 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEn
 import { dshMcpConfigs, dshSession, type DshRecord, type RawDshSession } from '../../runtime/dsh-session-runtime.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 import { comparablePath } from '../../util/comparable-path.js';
@@ -169,7 +170,10 @@ export class DshAdapter implements RuntimeAdapter {
         const patch = path.join(directory, PATCH_FILE);
         await fs.writeFile(patch, dshPatch(this.options.model), { mode: 0o600 });
         const { dshListModels } = await import('#byok-oar-readers');
-        return await withAuthentication(reader => dshListModels(installation, reader, { directory, patches: [patch], env: reader.env }));
+        return await withAuthentication(reader => runWithByokOarHost(
+          { dshLaunch: { directory, patches: [patch] } },
+          () => dshListModels(installation, { env: reader.env, timeoutMs: reader.timeoutMs }),
+        ));
       } finally {
         await fs.rm(directory, { recursive: true, force: true });
       }
@@ -364,13 +368,14 @@ export class DshAdapter implements RuntimeAdapter {
       const redactor = sessionCredentialRedactor({ env, mcpServers });
       redactor.addExplicit(key);
       const spawnAgent = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'dsh acp', stderrRedactor: redactor });
-      const raw = await dshSession(
-        (bin, args, options) => {
+      const raw = await runWithByokOarHost({
+        spawnLineProcess: (bin, args, options) => {
           const child = spawnAgent(bin, args, options);
           session.own(child);
           void child.exited.then(() => session.exited(), (error) => session.fail(redactor.redactValue(error)));
           return haltGate(child, () => session.halted !== undefined);
         },
+      }, () => dshSession(
         // The version admits OAR's session-log switch, which it refuses on a DSH that predates the plugin.
         { kind: 'available', via: 'executable', ...installation },
         {
@@ -395,7 +400,7 @@ export class DshAdapter implements RuntimeAdapter {
           onRecord: (record) => session.record(record),
           ...(input.signal === undefined ? {} : { signal: input.signal }),
         },
-      );
+      ));
       session.bind(raw);
       if (input.signal?.aborted) throw infrastructure('dsh start was aborted');
       requireImageInput(input.images, raw.capabilities.images === true);

@@ -21,6 +21,7 @@ import { createRuntimeAdapters } from '../adapters/runtime-adapters';
 import * as runtimeInvocation from '../adapters/runtime-invocation';
 import * as jobObject from '../adapters/win32-job-object';
 import { CURSOR_ASK_QUESTION_SKIP_OPTION_ID, CURSOR_SESSIONLESS_REPLIES, cursorSession } from '../runtime/cursor-acp-profile';
+import { requireByokHost, runWithByokOarHost } from '../runtime/oar-host';
 import { buildAllowlistedEnv } from '../runtime/environment';
 import { observeAdmissionDetection } from '../runtime-detection';
 import { RuntimeExecutionFailure } from '../runtime-failure';
@@ -642,13 +643,17 @@ describe.skipIf(process.platform === 'win32')('Cursor fake CLI', () => {
   it('reuses shared ACP queue and withdraw without sending a withdrawn prompt', async () => {
     const box = setup();
     const scratch = await testExecutionScratch();
-    const raw = await cursorSession(spawnOwnedLineProcess, { kind: 'available', via: 'executable', command: box.bin },
-      { cwd: box.cwd, env: { ...box.env, ...scratch.env }, retainedBytes: 1_000_000 });
+    const raw = await runWithByokOarHost({ spawnLineProcess: spawnOwnedLineProcess }, () => cursorSession(
+      { kind: 'available', via: 'executable', command: box.bin },
+      { cwd: box.cwd, env: { ...box.env, ...scratch.env }, retainedBytes: 1_000_000 },
+    ));
+    const withdrawId = '00000000-0000-4000-8000-000000000001';
+    const keepId = '00000000-0000-4000-8000-000000000002';
     try {
       await raw.prompt('wait');
-      await expect(raw.queue('withdrawn', { inputId: 'withdraw-me' })).resolves.toMatchObject({ response: { body: { kind: 'accepted' } } });
-      await expect(raw.withdraw?.('withdraw-me')).resolves.toMatchObject({ response: { body: { kind: 'accepted' } } });
-      await expect(raw.queue('queued', { inputId: 'keep-me' })).resolves.toMatchObject({ response: { body: { kind: 'accepted' } } });
+      await expect(raw.queue('withdrawn', { inputId: withdrawId })).resolves.toMatchObject({ response: { body: { kind: 'accepted' } } });
+      await expect(raw.withdraw?.(withdrawId)).resolves.toMatchObject({ response: { body: { kind: 'accepted' } } });
+      await expect(raw.queue('queued', { inputId: keepId })).resolves.toMatchObject({ response: { body: { kind: 'accepted' } } });
       await raw.abort();
       await vi.waitFor(() => expect(box.facts().filter(({ method }) => method === 'session/prompt').map(({ params }) => params)).toMatchObject([
         { prompt: [{ type: 'text', text: 'wait' }] }, { prompt: [{ type: 'text', text: 'queued' }] },
@@ -666,8 +671,10 @@ describe.skipIf(process.platform === 'win32')('Cursor fake CLI', () => {
   it('intercepts and records cursor/create_plan and cursor/ask_question through cursorSession', async () => {
     const box = setup();
     const scratch = await testExecutionScratch();
-    const raw = await cursorSession(spawnOwnedLineProcess, { kind: 'available', via: 'executable', command: box.bin },
-      { cwd: box.cwd, env: { ...box.env, ...scratch.env }, retainedBytes: 1_000_000 });
+    const raw = await runWithByokOarHost({ spawnLineProcess: spawnOwnedLineProcess }, () => cursorSession(
+      { kind: 'available', via: 'executable', command: box.bin },
+      { cwd: box.cwd, env: { ...box.env, ...scratch.env }, retainedBytes: 1_000_000 },
+    ));
     try {
       const promptDoneCount = () => raw.records().filter(record => record.kind === 'frame'
         && (record.body as { type?: string }).type === 'session/prompt').length;
@@ -814,14 +821,16 @@ describe('Cursor on Windows', () => {
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
     Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
     try {
-      await session.open(async (start, installation, options, hooks) => {
-        const transport = start(installation.command, ['--force', 'acp'], options);
+      await session.open(async (installation, options) => {
+        const host = requireByokHost('cursor test');
+        const cleanEnv = Object.fromEntries(Object.entries(options.env ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+        const transport = host.spawnLineProcess!(installation.command, ['--force', 'acp'], { cwd: options.cwd, env: cleanEnv });
         await transport.spawned;
         const accepted = async () => ({ response: { body: { kind: 'accepted' } } });
-        hooks?.onReady?.(SESSION);
+        host.onReady?.(SESSION);
         return { id: SESSION, capabilities: { images: false }, prompt: accepted, queue: accepted, records: () => [],
           dispose: async () => {}, abort: async () => {
-            hooks?.onRecord?.({ seq: 1, sessionId: SESSION, agentPath: [], kind: 'frame',
+            host.onRecord?.({ seq: 1, sessionId: SESSION, agentPath: [], kind: 'frame',
               body: { events: [{ kind: 'turn_ended', outcome: { kind: 'aborted' } }] } });
             return accepted();
           } };

@@ -2,13 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import {
-  startAppServerClient,
-  type LineProcess, type SpawnLineProcess,
-} from '../../vendor/oar/6a14c78/runtimes/codex/app-server-client.js';
-import { rpcControl } from '../../vendor/oar/6a14c78/runtimes/codex/rpc-control.js';
-import { createSessionKernel } from '../../vendor/oar/6a14c78/shared/session-kernel.js';
-import { sessionCredentialRedactor } from '../../vendor/oar/6a14c78/shared/credential-redactor.js';
+import { startAppServerClient } from '../../vendor/oar/runtimes/codex/app-server-client.js';
+import type { ByokLineProcess as LineProcess, ByokOarHost } from '../../vendor/oar/shared/byok-host.js';
+import { runWithByokOarHost } from '../runtime/oar-host.js';
+import { rpcControl } from '../../vendor/oar/runtimes/codex/rpc-control.js';
+import { createSessionKernel } from '../../vendor/oar/shared/session-kernel.js';
+import { sessionCredentialRedactor } from '../../vendor/oar/shared/credential-redactor.js';
+import { sessionEnvironment } from '../../vendor/oar/shared/environment.js';
+import { spawnLineProcess } from '../../vendor/oar/shared/executable/process.js';
+import { runExecutable } from '../../vendor/oar/shared/executable/run.js';
+import { runIsolated } from '../../vendor/oar/shared/executable/isolated.js';
+import { resolveExecutable, resolveExecutableAll } from '../../vendor/oar/shared/executable/resolve.js';
+import { spawnLoginProcess } from '../../vendor/oar/shared/login.js';
+import { createAcpTerminalHost } from '../../vendor/oar/shared/acp/terminal.js';
+type SpawnLineProcess = NonNullable<ByokOarHost['spawnLineProcess']>;
 
 function fakeProcess() {
   const lines: Array<(line: string) => void> = [];
@@ -33,7 +40,7 @@ function fakeProcess() {
 }
 function setup() {
   const fake = fakeProcess();
-  const client = startAppServerClient(fake.spawn, 'fake-codex', {}, {}, undefined);
+  const client = runWithByokOarHost({ spawnLineProcess: fake.spawn }, () => startAppServerClient('fake-codex', {}, {}, undefined));
   return { ...fake, client };
 }
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
@@ -43,10 +50,10 @@ describe('OAR injected app-server client', () => {
     vi.stubEnv('BYOK_S1_UNRELATED_SECRET', 'must-not-leak');
     const fake = fakeProcess();
     const env = Object.freeze({ HOME: '/fake/home', PATH: '/fake/bin' });
-    const client = startAppServerClient(fake.spawn, 'fake-codex', env, { sandbox_mode: 'danger-full-access' }, '/workspace');
+    const client = runWithByokOarHost({ spawnLineProcess: fake.spawn }, () => startAppServerClient('fake-codex', env, { sandbox_mode: 'danger-full-access' }, '/workspace'));
     await client.spawned;
     expect(fake.spawn).toHaveBeenCalledWith('fake-codex', ['app-server', '-c', 'sandbox_mode=danger-full-access', '--listen', 'stdio://'], { cwd: '/workspace', env });
-    expect(fake.spawn.mock.calls[0]![2].env).toBe(env);
+    expect(fake.spawn.mock.calls[0]![2].env).toStrictEqual({ ...env });
     expect(fake.spawn.mock.calls[0]![2].env).not.toHaveProperty('BYOK_S1_UNRELATED_SECRET');
     expect(fake.spawn.mock.calls[0]![2].env).not.toHaveProperty('USER');
     client.kill();
@@ -126,7 +133,7 @@ describe('OAR injected app-server client', () => {
 
   it('passes the redacted native error object with an error reply', async () => {
     const fake = fakeProcess();
-    const client = startAppServerClient(fake.spawn, 'fake-codex', {}, {}, undefined, { redact: text => text.replaceAll('TOKEN', '[redacted]') });
+    const client = runWithByokOarHost({ spawnLineProcess: fake.spawn }, () => startAppServerClient('fake-codex', {}, {}, undefined, { redact: text => text.replaceAll('TOKEN', '[redacted]') }));
     const settled = vi.fn();
     const reply = client.request('refused', {}, settled).catch(error => error);
     fake.line({ id: 1, error: { code: -32000, message: 'bad TOKEN', data: { header: 'Bearer TOKEN', attempts: 2 } } });
@@ -199,58 +206,66 @@ describe('OAR session kernel record redaction', () => {
   });
 });
 
+describe('OAR BYOK host seam fail-closed invariants', () => {
+  it('refuses OAR process, terminal, login and PATH resolution primitives outside runWithByokOarHost', async () => {
+    expect(() => spawnLineProcess('fake', [], { env: {} })).toThrow(/BYOK OAR host scope required/);
+    await expect(runExecutable('fake', [], { env: {}, timeoutMs: 1_000 })).rejects.toThrow(/BYOK OAR host scope required/);
+    await expect(runIsolated('fake', [], { env: {}, timeoutMs: 1_000 })).rejects.toThrow(/BYOK OAR host scope required/);
+    expect(() => createAcpTerminalHost('/workspace', {})).toThrow(/BYOK OAR host scope required/);
+    expect(() => resolveExecutable('fake')).toThrow(/BYOK resolves executables/);
+    expect(() => resolveExecutableAll('fake')).toThrow(/BYOK resolves executables/);
+    expect(() => spawnLoginProcess('fake', [], {}, { onLine: () => {} })).toThrow(/BYOK does not spawn OAR login/);
+  });
+
+  it('never inherits ambient process.env through sessionEnvironment', () => {
+    vi.stubEnv('BYOK_AMBIENT_SECRET', 'must-not-leak');
+    expect(sessionEnvironment(undefined)).toEqual({});
+    expect(sessionEnvironment({ EXPLICIT: '1' })).toEqual({ EXPLICIT: '1' });
+  });
+});
+
 it('accounts for every vendored file and the maintained source deltas', () => {
-  const root = path.resolve(import.meta.dirname, '../../vendor/oar/6a14c78');
+  const root = path.resolve(import.meta.dirname, '../../vendor/oar');
   const manifest = JSON.parse(readFileSync(path.join(root, 'source-manifest.json'), 'utf8')) as {
     packageVersion: string;
     commit: string;
     fork: { repository: string; branch: string; commit: string };
     release: { ecosystem: string; name: string; version: string; integrity: string; gitCommit: string; provenance: string };
-    files: Array<{ path: string; sourcePath: string; upstreamSha256: string; vendoredSha256: string; delta?: string }>;
+    files: Array<{ path: string; sourcePath: string; upstreamSha256?: string; vendoredSha256: string; added?: true; delta?: string }>;
   };
   const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
     .map(entry => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')).sort();
   expect(files).toEqual([...manifest.files.map(row => row.path), 'source-manifest.json', 'PROVENANCE.md'].sort());
   for (const row of manifest.files) {
     expect(createHash('sha256').update(readFileSync(path.join(root, row.path))).digest('hex'), row.path).toBe(row.vendoredSha256);
-    if (!row.delta) expect(row.vendoredSha256).toBe(row.upstreamSha256);
+    if (row.added) expect(row.upstreamSha256).toBeUndefined();
+    else if (!row.delta) expect(row.vendoredSha256).toBe(row.upstreamSha256);
     if (row.path.endsWith('.ts')) expect(row.sourcePath).toBe(`packages/oar/src/${row.path}`);
   }
   expect(manifest.release).toEqual({
-    ecosystem: 'npm', name: '@botiverse/oar', version: '0.154.0',
-    integrity: 'sha512-ZU1NNTnrHWtAGEQoPuDHitdfm6q/n9ThEX0PDjuBvlOut106SeAwG1b5wD0XfiaYQYFffgsTD8G/7LFiG10kUQ==',
-    gitCommit: '6a14c78a2fe9f0468f6cb844e563a02868abf251',
-    provenance: 'https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.154.0',
+    ecosystem: 'npm', name: '@botiverse/oar', version: '0.155.2',
+    integrity: 'sha512-3pC1IGzbqOC+RGeBR6Rqgcpb5Pbg126IvDw0bUIUXCiPp0r3399j3X/IZWhzNUi35ZJodp4DPvW2X96UTabBKA==',
+    gitCommit: '5322142ab4e51a7ea11bbd2514370d81f2e600da',
+    provenance: 'https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.155.2',
   });
   expect(manifest.packageVersion).toBe(manifest.release.version);
   expect(manifest.commit).toBe(manifest.release.gitCommit);
-  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.154.0', commit: '1ddcc8cc40669f5b8dd0f0bfd0830e679455dfb9' });
+  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.155.2', commit: 'e36818d43cbfd720734f71d8c4092843adf5b3ca' });
   expect(manifest.files.filter(row => row.delta).map(row => row.path).sort()).toEqual([
     'contracts/failure.ts',
-    'contracts/list-models.ts',
     'contracts/records.ts',
     'contracts/session-options.ts',
     'observe/events.ts',
     'runtimes/antigravity/account-usage.ts',
-    'runtimes/antigravity/auth.ts',
-    'runtimes/antigravity/conversation-cleanup.ts',
-    'runtimes/antigravity/list-models.ts',
-    'runtimes/antigravity/session.ts',
+    'runtimes/antigravity/auth-status.ts',
+    'runtimes/antigravity/environment.ts',
     'runtimes/antigravity/version.ts',
-    'runtimes/claude/account-usage.ts',
-    'runtimes/claude/auth-status.ts',
-    'runtimes/claude/environment.ts',
     'runtimes/claude/global-config.ts',
-    'runtimes/claude/list-models.ts',
     'runtimes/claude/projection.ts',
-    'runtimes/codex/account-request.ts',
-    'runtimes/codex/account-usage.ts',
     'runtimes/codex/app-server-client.ts',
     'runtimes/codex/failure.ts',
-    'runtimes/codex/list-models.ts',
-    'runtimes/codex/login.ts',
     'runtimes/codex/open.ts',
-    'runtimes/codex/refusal.ts',
+    'runtimes/codex/options.ts',
     'runtimes/codex/rpc-control.ts',
     'runtimes/codex/session.ts',
     'runtimes/codex/turn-processes.ts',
@@ -263,19 +278,10 @@ it('accounts for every vendored file and the maintained source deltas', () => {
     'runtimes/dsh/projection.ts',
     'runtimes/dsh/session.ts',
     'runtimes/dsh/version.ts',
-    'runtimes/grok/account-info.ts',
-    'runtimes/grok/account-usage.ts',
-    'runtimes/grok/auth.ts',
-    'runtimes/grok/list-models.ts',
     'runtimes/grok/session.ts',
-    'runtimes/opencode/discovery-server.ts',
-    'runtimes/opencode/list-models-v2.ts',
-    'runtimes/opencode/list-models.ts',
-    'runtimes/opencode/prompt-config-v2.ts',
-    'runtimes/opencode/prompt-config.ts',
+    'runtimes/opencode/inline-prompt-config.ts',
     'runtimes/opencode/session.ts',
     'runtimes/opencode/startup-gate.ts',
-    'runtimes/opencode/version.ts',
     'shared/acp/client-app.ts',
     'shared/acp/config-updates.ts',
     'shared/acp/effort.ts',
@@ -292,18 +298,26 @@ it('accounts for every vendored file and the maintained source deltas', () => {
     'shared/acp/terminal.ts',
     'shared/acp/token-usage.ts',
     'shared/acp/turns.ts',
+    'shared/byok-host.ts',
     'shared/credential-redactor.ts',
-    'shared/executable/diagnostics.ts',
+    'shared/environment.ts',
+    'shared/executable/isolated.ts',
     'shared/executable/pipe-close.ts',
     'shared/executable/process-tree.ts',
+    'shared/executable/process.ts',
+    'shared/executable/query.ts',
+    'shared/executable/resolve.ts',
+    'shared/executable/run.ts',
+    'shared/executable/version.ts',
+    'shared/executable/windows-shim.ts',
     'shared/failure-class.ts',
+    'shared/login.ts',
     'shared/record-retention.ts',
     'shared/redact-text.ts',
-    'shared/stream-json/compaction.ts',
+    'shared/session-credentials.ts',
+    'shared/stream-json/permission.ts',
     'shared/stream-json/projection.ts',
     'shared/stream-json/session.ts',
-    'shared/stream-json/state.ts',
-    'shared/stream-json/task-control.ts',
   ]);
   expect(readFileSync(path.join(root, 'LICENSE'), 'utf8')).toContain('Apache License');
 });

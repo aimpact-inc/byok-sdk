@@ -43,6 +43,7 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEn
 import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
 import { bindVerifiedDetection, registerAdmissionDetect, takeVerifiedDetection } from '../../runtime-detection.js';
 import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { readProcessTable } from '../../runtime/oar-process-tree.js';
@@ -435,10 +436,12 @@ export class CodexAdapter implements RuntimeAdapter {
     const spawn = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'codex account read', stderrRedactor: redactor });
     let child: ReturnType<typeof spawn> | undefined;
     try {
-      const client = codexRuntime.startAppServerClient((bin, args, options) => {
-        child = spawn(bin, [...invocation.args, ...args], options);
-        return child;
-      }, invocation.command, env, {}, cwd, { launchArgs, redact: redactor.redact });
+      const client = runWithByokOarHost({
+        spawnLineProcess: (bin, args, options) => {
+          child = spawn(bin, [...invocation.args, ...args], options);
+          return child;
+        },
+      }, () => codexRuntime.startAppServerClient(invocation.command, env, {}, cwd, { launchArgs, redact: redactor.redact }));
       client.handle({ onNotification() {}, onServerRequest() {} });
       const stop = () => client.kill();
       deadline.addEventListener('abort', stop, { once: true });
@@ -529,8 +532,8 @@ export class CodexAdapter implements RuntimeAdapter {
         nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, stderrRedactor: redactor,
       });
       // The open deadline covers spawn, initialize, the thread open and its read-back.
-      const raw = await session.within('open', retryable, codexRuntime.codexSession(
-        (bin, args, options) => {
+      const raw = await session.within('open', retryable, runWithByokOarHost({
+        spawnLineProcess: (bin, args, options) => {
           const child = spawned(bin, [...invocation.args, ...args], options);
           rootPid = child.pid;
           session.own(child);
@@ -540,6 +543,7 @@ export class CodexAdapter implements RuntimeAdapter {
           );
           return haltGate(child, () => session.halted !== undefined);
         },
+      }, () => codexRuntime.codexSession(
         { kind: 'available', via: 'executable', command: invocation.command },
         {
           cwd: launch.cwd,
@@ -594,7 +598,7 @@ export class CodexAdapter implements RuntimeAdapter {
           // A kernel observer: the kernel swallows its errors, so record() fails the session itself.
           onRecord: (record) => session.record(record),
         },
-      ));
+      )));
       session.bind(raw);
       if (
         input.manifest.sessionRef !== undefined &&

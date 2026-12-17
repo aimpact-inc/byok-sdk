@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { codexSession } from '../../vendor/oar/6a14c78/runtimes/codex/session';
-import { codexThreadOpen } from '../../vendor/oar/6a14c78/runtimes/codex/open';
-import type { LineProcess, SpawnLineProcess } from '../../vendor/oar/6a14c78/runtimes/codex/app-server-client';
+import { codexSession } from '../../vendor/oar/runtimes/codex/session';
+import { codexThreadOpen } from '../../vendor/oar/runtimes/codex/open';
+import type { ByokLineProcess as LineProcess, ByokOarHost } from '../../vendor/oar/shared/byok-host';
+import { runWithByokOarHost } from '../runtime/oar-host';
+type SpawnLineProcess = NonNullable<ByokOarHost['spawnLineProcess']>;
+const runCodex = (spawn: SpawnLineProcess, ...args: Parameters<typeof codexSession>) =>
+  runWithByokOarHost({ spawnLineProcess: spawn }, () => codexSession(...args));
 
 /**
  * A scripted app-server: answers every request, `thread/start` and
@@ -42,7 +46,7 @@ describe('vendored Codex caller-owned open steps (BYOK change)', () => {
   it.each([undefined, 'thread-root'])('sends the unmodified open request without steps (resume=%s)', async (resume) => {
     const options = { cwd: '/workspace', env: { HOME: '/home' }, mcpServers: servers, ...(resume === undefined ? {} : { resume }) };
     const fake = fakeServer();
-    const session = await codexSession(fake.spawn, installation, options);
+    const session = await runCodex(fake.spawn, installation, options);
     const { method, params } = codexThreadOpen(options);
     expect(fake.methods()).toEqual(['initialize', method]);
     expect(fake.writes.find(frame => frame.method === method)?.params).toEqual(params);
@@ -52,7 +56,7 @@ describe('vendored Codex caller-owned open steps (BYOK change)', () => {
   it('opens with the params beforeOpen returns and runs afterOpen on the same client before onReady', async () => {
     const fake = fakeServer({ 'config/read': { config: { model: 'm' } }, 'mcpServerStatus/list': { data: [], nextCursor: null } });
     const order: string[] = [];
-    const session = await codexSession(fake.spawn, installation, { cwd: '/workspace', env: { HOME: '/home' }, mcpServers: servers }, 1000, {
+    const session = await runCodex(fake.spawn, installation, { cwd: '/workspace', env: { HOME: '/home' }, mcpServers: servers }, 1000, {
       beforeOpen: async (request, params) => {
         order.push('beforeOpen');
         expect(await request('config/read', { cwd: '/workspace' })).toEqual({ config: { model: 'm' } });
@@ -76,7 +80,7 @@ describe('vendored Codex caller-owned open steps (BYOK change)', () => {
   it('kills the app-server and rethrows after it exits when beforeOpen throws, before any open request', async () => {
     const fake = fakeServer();
     const refusal = new Error('before refused');
-    await expect(codexSession(fake.spawn, installation, { cwd: '/workspace', env: { HOME: '/home' } }, 1000, {
+    await expect(runCodex(fake.spawn, installation, { cwd: '/workspace', env: { HOME: '/home' } }, 1000, {
       beforeOpen: async () => { throw refusal; },
     })).rejects.toBe(refusal);
     expect(fake.child.kill).toHaveBeenCalledTimes(1);
@@ -88,7 +92,7 @@ describe('vendored Codex caller-owned open steps (BYOK change)', () => {
     const fake = fakeServer();
     const refusal = new Error('after refused');
     const onReady = vi.fn();
-    await expect(codexSession(fake.spawn, installation, { cwd: '/workspace', env: { HOME: '/home' } }, 1000, {
+    await expect(runCodex(fake.spawn, installation, { cwd: '/workspace', env: { HOME: '/home' } }, 1000, {
       afterOpen: async () => { throw refusal; }, onReady,
     })).rejects.toBe(refusal);
     expect(fake.child.kill).toHaveBeenCalledTimes(1);

@@ -1,6 +1,4 @@
 import type { RuntimeInputOptions } from '../types';
-import type { spawnOwnedLineProcess } from './owned-line-process';
-import type { spawnOwnedTerminalProcess } from './owned-terminal-process';
 import type { ModelReader, UsageReader } from './oar-reader-contract.js';
 export declare const grokListModels: ModelReader;
 export declare const grokAccountUsage: UsageReader;
@@ -38,7 +36,7 @@ export declare class ModelConfirmationError extends Error {
   readonly catalogSelectorIds?: readonly string[];
 }
 export interface AcpControl {
-  // ControlResult also permits an exit response with a numeric or null code.
+  // ControlResult/ControlOutcome also permits an exit response with a numeric or null code.
   response: { body: { kind: string; code?: string | number | null; reason?: string; failure?: string } };
 }
 /** Structural SPI: one complete kernel record of an ACP session. */
@@ -49,9 +47,9 @@ export interface AcpRecord {
   readonly kind: string;
   readonly body: unknown;
 }
-/** The vendored ACP AdapterSession, narrowed to what the SDK calls. */
-export declare function antigravitySessionCapabilities(): { readonly steer: true };
-export declare function grokSessionCapabilities(): { readonly steer: true; readonly images: true };
+/** The vendored ACP Session, narrowed to what the SDK calls. */
+export declare function antigravitySessionCapabilities(): { readonly steer: boolean };
+export declare function grokSessionCapabilities(): { readonly steer?: boolean; readonly images?: boolean };
 export declare function opencodeSessionCapabilities(installation: { kind: 'available'; via: 'executable'; command: string; version?: string }): { readonly steer?: boolean; readonly images?: boolean };
 
 export interface RawAcpSession {
@@ -79,12 +77,10 @@ export interface AcpPermissionRequest {
   readonly options: readonly { readonly optionId: string; readonly kind: string }[];
 }
 export interface AcpPermissionResponse {
-  readonly outcome: { readonly outcome: 'selected'; readonly optionId: string };
+  readonly outcome: { readonly outcome: 'selected'; readonly optionId: string } | { readonly outcome: 'cancelled' };
 }
-/** Every vendored ACP runtime start: the SDK owns the agent process, each hosted terminal process and the environment. */
+/** Every vendored ACP runtime start: runs inside `runWithByokOarHost` so the SDK owns processes, terminals, permissions, and env. */
 export type StartAcpSession = (
-  spawn: typeof spawnOwnedLineProcess,
-  spawnTerminal: typeof spawnOwnedTerminalProcess,
   installation: { kind: 'available'; via: 'executable'; command: string; version?: string },
   options: {
     cwd: string;
@@ -101,33 +97,18 @@ export type StartAcpSession = (
     /** OAR SessionOptions.mcpServers: the ACP `mcpServers` of session/new and session/resume. */
     mcpServers?: readonly (
       | { readonly name: string; readonly command: string; readonly args?: readonly string[]; readonly env?: Readonly<Record<string, string>> }
-      | { readonly name: string; readonly type: "http"; readonly url: string; readonly headers?: Readonly<Record<string, string>>; readonly origin?: "serveMcpTools" }
+      | { readonly name: string; readonly type: 'http'; readonly url: string; readonly headers?: Readonly<Record<string, string>>; readonly origin?: 'serveMcpTools' }
     )[];
-  },
-  hooks?: {
-    credentialsForRedaction?: readonly string[];
-    startupSignal?: AbortSignal;
-    onReady?: (sessionId: string) => void;
-    onRecord?: (record: AcpRecord) => void;
-    /** Answers each `session/request_permission`. Absent, every request is cancelled. */
-    onPermission?: (request: AcpPermissionRequest) => AcpPermissionResponse;
   },
 ) => Promise<RawAcpSession>;
 /** OAR's Grok Build profile: `grok agent --always-approve --no-leader stdio`. */
 export declare const grokSession: StartAcpSession;
 /** OAR's Antigravity profile: `agy acp --dangerously-skip-permissions --process-per-session`. */
 export declare const antigravitySession: StartAcpSession;
-
 /** Native OpenCode 1 and 2 ACP; requires the installation's probed version. */
 export declare const opencodeSession: StartAcpSession;
 /** BYOK's Cursor profile uses existing CLI login and refuses hosted terminals. */
-export type StartCursorAcpSession = (
-  spawn: Parameters<StartAcpSession>[0],
-  installation: Parameters<StartAcpSession>[2],
-  options: Parameters<StartAcpSession>[3],
-  hooks?: Parameters<StartAcpSession>[4],
-) => ReturnType<StartAcpSession>;
-export declare const cursorSession: StartCursorAcpSession;
+export declare const cursorSession: StartAcpSession;
 
 export declare class SessionUnavailableError extends Error {
   readonly name: 'SessionUnavailableError';

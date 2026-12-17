@@ -61,4 +61,5 @@ export declare function withQueryDeadline<T>(
   query: (signal: AbortSignal, own: OwnQueryProcess) => Promise<T>,
   timeoutResult?: T,
   signal?: AbortSignal,
+  cleanup?: "joined" | "background",
 ): Promise<T>;

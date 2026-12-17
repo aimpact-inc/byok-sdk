@@ -1,0 +1,236 @@
+// BYOK change: Route ACP child processes through the fail-closed BYOK host seam with acknowledged writes (Apache-2.0).
+import {
+  ndJsonStream,
+  RequestError,
+  type ClientApp,
+  type ClientConnection,
+  type SendRequestOptions,
+  type AnyMessage,
+} from "@agentclientprotocol/sdk";
+import { currentByokHost } from "../byok-host.js";
+import { spawnLineProcess } from "../executable/index.js";
+import type { CancellationObservation } from "../executable/process-cancellation.js";
+import type { ProcessDiagnostics } from "../executable/diagnostics.js";
+import type { SessionResources } from "../../contracts/session.js";
+import { AcpError, acpProcessExitedError, acpRequestTimeoutError } from "./errors.js";
+import { nativeErrorCause } from "../native-error.js";
+import { observeAcpOpening, type AcpOpening } from "./opening.js";
+import { acpEofInput, drainingAcpInput } from "./input.js";
+
+export { client as createAcpClient, methods } from "@agentclientprotocol/sdk";
+export type { ClientApp, SessionNotification } from "@agentclientprotocol/sdk";
+
+interface Deadline {
+  readonly promise: Promise<never>;
+  readonly timer: NodeJS.Timeout;
+}
+
+function deadline(method: string, timeoutMs: number, controller: AbortController, startedAt?: number): Deadline {
+  const { promise, reject } = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    controller.abort();
+    reject(acpRequestTimeoutError(method, timeoutMs));
+  }, startedAt === undefined ? timeoutMs : Math.max(0, timeoutMs - (performance.now() - startedAt)));
+  timer.unref();
+  return { promise, timer };
+}
+
+function processClosed(process: AcpProcess): boolean {
+  return process.closed;
+}
+
+export interface AcpProcessOptions {
+  /** Apply credential-operation policy before the SDK can log a malformed native message. */
+  readonly incoming?: (message: AnyMessage) => AnyMessage | undefined;
+  /** Observe request ids when an incoming filter must discard unsolicited responses. */
+  readonly outgoing?: (message: AnyMessage) => void;
+  readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  /** Retained for upstream signature compatibility; BYOK owns child diagnostics outside OAR. */
+  readonly sessionExit?: "isolated" | ((diagnostics: ProcessDiagnostics) => void);
+  /** Authentication queries keep all native diagnostics private. */
+  readonly inheritStderr?: boolean;
+  /** Session MCP credentials must not appear in protocol error messages, data or causes. */
+  readonly redact?: (text: string) => string;
+  /** Track notification arrival relative to the native session-open answer. */
+  readonly opening?: AcpOpening;
+}
+
+/** A child process connected directly to an official SDK client app. */
+export interface AcpProcess {
+  readonly pid?: number;
+  readonly connection: ClientConnection;
+  readonly spawned: Promise<void>;
+  readonly exited: Promise<number | null>;
+  readonly closed: boolean;
+  readonly exitCode: number | null;
+  readonly exitError?: () => AcpError | undefined;
+  readonly redact?: (text: string) => string;
+  kill(): void;
+  /** BYOK change: synchronous descendant capture on the owned process before native cancel. */
+  observeDescendants(): void;
+  prepareShutdown(): Promise<void>;
+  markNativeStop(): void;
+  observeCancellation(): Promise<CancellationObservation>;
+  diagnostics(): ProcessDiagnostics;
+  readonly resources: () => Promise<SessionResources | null>;
+}
+
+/**
+ * Add OAR's deadline and process-exit semantics around one direct SDK request.
+ * A null timeout is for prompts, whose lifetime is controlled by cancel.
+ */
+export async function withAcpDeadline<Response>(
+  process: AcpProcess,
+  method: string,
+  timeoutMs: number | null,
+  send: (options?: SendRequestOptions) => Promise<Response>,
+  startedAt?: number,
+): Promise<Response> {
+  // A startup gate supplies the original clock so queue and spawn use this same budget.
+  if (startedAt === undefined) {
+    await process.spawned;
+    if (processClosed(process)) { throw process.exitError?.() ?? acpProcessExitedError(process.exitCode); }
+  }
+  const controller = timeoutMs === null ? undefined : new AbortController();
+  const limit = timeoutMs === null || controller === undefined
+    ? undefined
+    : deadline(method, timeoutMs, controller, startedAt);
+  try {
+    if (startedAt !== undefined) {
+      await (limit === undefined ? process.spawned : Promise.race([process.spawned, limit.promise]));
+      if (timeoutMs !== null && performance.now() - startedAt >= timeoutMs) { throw acpRequestTimeoutError(method, timeoutMs); }
+      if (processClosed(process)) { throw process.exitError?.() ?? acpProcessExitedError(process.exitCode); }
+    }
+    const request = send(controller === undefined
+      ? undefined
+      : { cancellationSignal: controller.signal });
+    return await (limit === undefined ? request : Promise.race([request, limit.promise]));
+  } catch (error) {
+    if (error instanceof AcpError && error.kind === "timeout") {
+      throw error;
+    }
+    if (processClosed(process)) {
+      await process.exited;
+      throw process.exitError?.() ?? acpProcessExitedError(process.exitCode);
+    }
+    if (error instanceof RequestError) {
+      const redact = process.redact ?? ((text: string): string => text);
+      const cause = nativeErrorCause(method, error.toErrorResponse(), redact);
+      // Keep the SDK class/code for ACP's auth/model classification, but no
+      // unredacted `data` or original error may remain down the cause chain.
+      const failure = new RequestError(error.code, redact(error.message), cause.native.data);
+      // Match ErrorOptions.cause: diagnostic context is not an enumerable
+      // native error field, so existing error-frame projections stay intact.
+      Object.defineProperty(failure, "cause", { value: cause, configurable: true, writable: true });
+      throw failure;
+    }
+    throw error;
+  } finally {
+    if (limit !== undefined) {
+      clearTimeout(limit.timer);
+    }
+  }
+}
+
+/** Spawn a stdio ACP agent through the BYOK host seam and let the official SDK own the wire protocol. */
+export function startAcpProcess(
+  command: string,
+  args: readonly string[],
+  app: ClientApp,
+  options: AcpProcessOptions = {},
+): AcpProcess {
+  const redact = options.redact ?? currentByokHost()?.redact;
+  const child = spawnLineProcess(command, args, {
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.env === undefined ? {} : { env: options.env }),
+    killTree: true,
+  });
+  // The owned process splits stdout into bounded lines; re-emit each line to ndJsonStream
+  // and write encoded messages through writeAcknowledged when the host provides it.
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  let reading = true;
+  const input = new ReadableStream<Uint8Array>({
+    start(controller) {
+      child.onLine((line) => {
+        if (reading) {
+          controller.enqueue(encoder.encode(`${line}\n`));
+        }
+      });
+      child.onExit(() => {
+        if (reading) {
+          reading = false;
+          controller.close();
+        }
+      });
+    },
+    cancel() {
+      reading = false;
+    },
+  });
+  const output = new WritableStream<Uint8Array>({
+    write(chunk) {
+      const text = decoder.decode(chunk);
+      if (child.writeAcknowledged !== undefined) {
+        return child.writeAcknowledged(text);
+      }
+      child.write(text);
+      return Promise.resolve();
+    },
+  });
+  const nativeStream = ndJsonStream(output, drainingAcpInput(input));
+  const incoming = options.incoming;
+  const writer = options.outgoing === undefined ? undefined : nativeStream.writable.getWriter();
+  const stream = incoming === undefined && writer === undefined ? nativeStream : {
+    writable: writer === undefined ? nativeStream.writable : new WritableStream<AnyMessage>({
+      async write(message): Promise<void> { options.outgoing?.(message); await writer.write(message); },
+      async close(): Promise<void> { await writer.close(); },
+      async abort(reason: unknown): Promise<void> { await writer.abort(reason); },
+    }),
+    readable: incoming === undefined ? nativeStream.readable : nativeStream.readable.pipeThrough(new TransformStream<AnyMessage, AnyMessage>({
+      transform(message, controller): void {
+        const projected = incoming(message);
+        if (projected !== undefined) { controller.enqueue(projected); }
+      },
+    })),
+  };
+  const observed = options.opening === undefined ? stream : observeAcpOpening(stream, options.opening);
+  const { readable, eof } = acpEofInput(observed.readable);
+  const connection = app.connect({ writable: observed.writable, readable });
+  const disconnected = (): void => { if (connection.signal.reason !== eof) { child.kill(); } };
+  connection.signal.addEventListener("abort", disconnected, { once: true });
+  if (connection.signal.aborted) { disconnected(); }
+  let ended = false;
+  let exitCode: number | null = null;
+  child.onExit((code) => {
+    ended = true;
+    exitCode = code;
+    connection.close(acpProcessExitedError(code));
+  });
+  return {
+    ...(child.pid === undefined ? {} : { pid: child.pid }),
+    connection,
+    ...(redact === undefined ? {} : { redact }),
+    spawned: child.spawned,
+    exited: child.exited,
+    get closed() {
+      return ended || connection.signal.aborted;
+    },
+    get exitCode() {
+      return exitCode;
+    },
+    observeDescendants: () => { child.observeDescendants?.(); },
+    kill() {
+      if (!ended) {
+        connection.close(acpProcessExitedError(null));
+        child.kill();
+      }
+    },
+    prepareShutdown: async () => { await child.prepareShutdown(); },
+    markNativeStop: () => { child.markNativeStop(); },
+    observeCancellation: async () => { const observation = await child.observeCancellation(); return observation; },
+    resources: child.resources,
+    diagnostics: () => child.diagnostics(),
+  };
+}

@@ -1,14 +1,13 @@
 import type { RuntimeInputOptions } from '../types';
 import type { OarFailureClass } from './oar-failure-runtime';
 import type { CodexRecord } from '../adapters/codex/projection';
-import type { spawnOwnedLineProcess } from './owned-line-process';
 import type { ProcessTable } from './oar-process-tree';
 export interface CodexControl {
   // ControlResult also permits an exit response with a numeric or null code.
   response: { body: { kind: string; code?: string | number | null; reason?: string } };
 }
 export declare function startAppServerClient(
-  spawn: typeof spawnOwnedLineProcess, command: string, env: Readonly<Record<string, string>>,
+  command: string, env?: Readonly<Record<string, string | null>>,
   configOverrides?: Readonly<Record<string, string>>, cwd?: string, options?: { readonly launchArgs?: readonly string[]; readonly redact?: (text: string) => string },
 ): {
   readonly spawned: Promise<void>;
@@ -38,7 +37,6 @@ export declare class SessionNotFoundError extends Error {
   constructor(sessionId: string, message: string, cause: { readonly method: string; readonly native: Readonly<Record<string, unknown>> });
 }
 export declare function codexSession(
-  spawn: typeof spawnOwnedLineProcess,
   installation: { kind: 'available'; via: 'executable'; command: string },
   options: {
     cwd: string;

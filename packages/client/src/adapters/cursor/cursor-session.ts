@@ -1,7 +1,8 @@
 import type { AgentEvent } from '@byok-sdk/protocol';
 import { mcpEventIdentities } from '../../mcp/event-identity.js';
-import type { AcpRecord, StartCursorAcpSession } from '../../runtime/acp-session-runtime.js';
+import type { AcpRecord, StartAcpSession } from '../../runtime/acp-session-runtime.js';
 import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { RuntimeExecutionFailure, runtimeFailureClassOf } from '../../runtime-failure.js';
 import { offerSelection, PolicyUnsupportedError, SteerUnsupportedError, type MessageDraftDelta, type RuntimeInputImage,
@@ -34,7 +35,7 @@ export class CursorSession extends AcpBaseSession<AgentEvent | MessageDraftDelta
     this.identities = mcpEventIdentities(input.mcpToolsetTools, input.mcpServers, 'cursor');
   }
 
-  async open(start: StartCursorAcpSession, command: string, options: CursorAdapterOptions, retainedBytes: number): Promise<void> {
+  async open(start: StartAcpSession, command: string, options: CursorAdapterOptions, retainedBytes: number): Promise<void> {
     const { manifest, mcpServers, signal } = this.input;
     signal?.throwIfAborted();
     const env = await prepareCursorExecutionEnvironment({
@@ -47,18 +48,17 @@ export class CursorSession extends AcpBaseSession<AgentEvent | MessageDraftDelta
     const servers = toOarMcpServers(mcpServers);
     const redactor = sessionCredentialRedactor({ env, mcpServers: servers });
     const spawn = createOwnedLineProcessSpawn({ nativeAssetRoot: options.nativeAssetRoot, spawnFn: options.spawnFn, label: 'cursor acp', stderrRedactor: redactor });
-    const raw = await start((bin, args, opts) => {
-      signal?.throwIfAborted();
-      const invocation = resolveRuntimeInvocation(bin, runtimeInvocationHost(opts.env));
-      const child = spawn(invocation.command, [...invocation.args, ...args], opts);
-      this.own(child);
-      void child.exited.then(() => this.fail(this.runError('cursor acp exited', { class: 'runtime_exited' })), error => this.fail(error));
-      const exited = new Promise<number | null>(resolve => child.onExit(resolve));
-      return { ...haltGate(child, () => this.failure !== undefined), exited };
-    }, { kind: 'available', via: 'executable', command }, {
-      cwd: this.cwd, env, retainedBytes, model: this.model, effort: this.effort, resume: manifest.sessionRef, mcpServers: servers,
-    }, {
-      startupSignal: signal,
+    const raw = await runWithByokOarHost({
+      spawnLineProcess: (bin, args, opts) => {
+        signal?.throwIfAborted();
+        const invocation = resolveRuntimeInvocation(bin, runtimeInvocationHost(opts.env));
+        const child = spawn(invocation.command, [...invocation.args, ...args], opts);
+        this.own(child);
+        void child.exited.then(() => this.fail(this.runError('cursor acp exited', { class: 'runtime_exited' })), error => this.fail(error));
+        const exited = new Promise<number | null>(resolve => child.onExit(resolve));
+        return { ...haltGate(child, () => this.failure !== undefined), exited };
+      },
+      ...(signal === undefined ? {} : { startupSignal: signal }),
       onReady: id => {
         if (manifest.sessionRef !== undefined && manifest.sessionRef !== id) {
           throw new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable', reason: 'Cursor resume returned a different session ID' });
@@ -66,7 +66,9 @@ export class CursorSession extends AcpBaseSession<AgentEvent | MessageDraftDelta
         this.sessionRef = id;
       },
       onRecord: record => this.record(record),
-    });
+    }, () => start({ kind: 'available', via: 'executable', command }, {
+      cwd: this.cwd, env, retainedBytes, model: this.model, effort: this.effort, resume: manifest.sessionRef, mcpServers: servers,
+    }));
     this.bind(raw);
     signal?.throwIfAborted();
     if (this.failure) throw this.failure;

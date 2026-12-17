@@ -31,6 +31,7 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEn
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
 import { bindVerifiedDetection } from '../../runtime-detection.js';
 import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
 import type { AcpRecord, RawAcpSession } from '../../runtime/acp-session-runtime.js';
@@ -296,14 +297,17 @@ export class GrokAdapter implements RuntimeAdapter {
     const acp = await import('#byok-acp-runtime');
     const session = new GrokSession(input.scratch, model, effort, this.interruptTimeoutMs, input.manifest.sessionRef, input.mcpToolsetTools, input.mcpServers);
     return startSessionWithCleanup(session, async () => {
-      const raw = await acp.grokSession(
-        (bin, args, options) => {
+      const raw = await runWithByokOarHost({
+        spawnLineProcess: (bin, args, options) => {
           const child = spawnAgent(bin, args, { ...options, env: { ...options.env, ...agentEnv } });
           session.own(child);
           void child.exited.then(() => session.exited('grok agent exited'), (error) => session.fail(error));
           return haltGate(child, () => session.halted !== undefined);
         },
         spawnTerminal,
+        onReady: (id) => session.ready(id),
+        onRecord: (record) => session.record(record),
+      }, () => acp.grokSession(
         { kind: 'available', via: 'executable', command },
         {
           cwd, env, retainedBytes: this.maxRetainedBytes,
@@ -313,8 +317,7 @@ export class GrokAdapter implements RuntimeAdapter {
           ...(mcpServers.length === 0 ? {} : { mcpServers }),
           ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
         },
-        { onReady: (id) => session.ready(id), onRecord: (record) => session.record(record) },
-      );
+      ));
       session.bind(raw);
       if (input.signal?.aborted) throw infrastructure('grok start was aborted');
       await session.prompt(input.instruction, input.images);

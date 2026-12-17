@@ -15,7 +15,10 @@ const { join } = await import('node:path');
 const { execFile } = await import('node:child_process');
 const { promisify } = await import('node:util');
 const { codexSession } = await import(
-  '../vendor/oar/6a14c78/runtimes/codex/session.ts'
+  '../vendor/oar/runtimes/codex/session.ts'
+);
+const { runWithByokOarHost } = await import(
+  '../vendor/oar/shared/byok-host.ts'
 );
 const { spawnOwnedLineProcess } = await import(
   '../src/runtime/owned-line-process.ts'
@@ -85,8 +88,8 @@ let current = [];
 let native = [];
 const records = [];
 try {
-  raw = await codexSession(
-    (command, args, opts) => {
+  raw = await runWithByokOarHost({
+    spawnLineProcess: (command, args, opts) => {
       const extra = Object.entries(overrides).flatMap(([key, value]) => [
         '-c',
         `${key}=${value}`,
@@ -94,6 +97,7 @@ try {
       child = spawnOwnedLineProcess(command, [...args, ...extra], opts);
       return child;
     },
+  }, () => codexSession(
     { kind: 'available', via: 'executable', command: 'codex' },
     { cwd: workspace, env },
     1000,
