@@ -247,7 +247,7 @@ describeSqlite('offline provider credential recovery', () => {
     await expectRecoveryRefused(file, stale);
   });
 
-  it.each(['0.41.0', '0.44.1'])('leaves credentials unchanged for the released %s shared layout', async (release) => {
+  it.each(['0.43.0', '0.44.1'])('leaves credentials unchanged for the released %s shared layout', async (release) => {
     const file = fixtureCopy(release);
     editFixture(file, insertProfile('openai'));
     const before = directoryState(dirname(file));

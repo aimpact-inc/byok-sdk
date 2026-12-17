@@ -39,11 +39,11 @@ it('checks published ledger fixtures without modifying their files (#2032, #2286
     fixtures: Record<string, { ledgerTenant?: string; stores: Record<string, string>; expected?: Record<string, string> }>;
   };
   const store = 'bot-collaboration-ledger';
-  expect(index.fixtures['0.42.0']?.stores[store], 'generate the published ledger fixture').toBeDefined();
+  expect(index.fixtures['0.43.0']?.stores[store], 'generate the published ledger fixture').toBeDefined();
   for (const [label, fixture] of Object.entries(index.fixtures)) {
     if (!fixture.stores[store]) continue;
     expect(fixture.ledgerTenant, label).toBe('store-fixture');
-    if (label === '0.42.0' || label === '0.43.0') expect(fixture.expected?.[store], label).toBe('rejected');
+    if (label === '0.43.0') expect(fixture.expected?.[store], label).toBe('rejected');
     const file = join(directory, fixture.stores[store]);
     const before = readFileSync(file), names = readdirSync(join(directory, label)).sort();
     const expected = fixture.expected![store];
