@@ -30,6 +30,7 @@ import type { RuntimeInputImage, RuntimeInputOptions } from '../../types.js';
 import type { AcpControl, AcpPermissionRequest, AcpPermissionResponse, AcpRecord } from '../../runtime/acp-session-runtime.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
@@ -275,25 +276,21 @@ export class AgyAdapter implements RuntimeAdapter {
     const cached = this.#signedInAt;
     if (cached?.key === key && Date.now() - cached.at < AGY_SIGNED_IN_TTL_MS) return true;
     const { readAntigravityAuthStatus } = await import('#byok-oar-readers');
-    const status = await readAntigravityAuthStatus(
-      { kind: 'available', via: 'executable', command, version },
-      {
-        env,
-        timeoutMs,
-        ...(signal === undefined ? {} : { signal }),
-        redact: text => text,
-        spawn: () => { throw new Error('agy auth probe does not spawn a line process'); },
-        run: async (cmd, args, opts) => {
-          const outcome = await runDetectCommand(cmd, args, {
-            timeoutMs: Math.max(1, Math.ceil(opts.timeoutMs)), env: opts.env, cwd: opts.cwd, signal: opts.signal,
-          });
-          if (outcome.kind === 'aborted') throw outcome.reason;
-          if (outcome.kind === 'ok') return { ok: true, exitCode: 0, stdout: outcome.stdout, stderr: outcome.stderr };
-          if (outcome.kind === 'timeout' || outcome.kind === 'failed') return { ok: false, exitCode: null, stdout: '', stderr: '' };
-          return { ok: false, exitCode: outcome.exitCode, stdout: outcome.stdout, stderr: outcome.stderr };
-        },
+    const status = await runWithByokOarHost({
+      redact: text => text,
+      runExecutable: async (cmd, args, opts) => {
+        const outcome = await runDetectCommand(cmd, args, {
+          timeoutMs: Math.max(1, Math.ceil(opts.timeoutMs)), env: opts.env, cwd: opts.cwd, signal: opts.signal,
+        });
+        if (outcome.kind === 'aborted') throw outcome.reason;
+        if (outcome.kind === 'ok') return { ok: true, exitCode: 0, stdout: outcome.stdout, stderr: outcome.stderr };
+        if (outcome.kind === 'timeout' || outcome.kind === 'failed') return { ok: false, exitCode: null, stdout: '', stderr: '' };
+        return { ok: false, exitCode: outcome.exitCode, stdout: outcome.stdout, stderr: outcome.stderr };
       },
-    );
+    }, () => readAntigravityAuthStatus(
+      { kind: 'available', via: 'executable', command, version },
+      { env, timeoutMs, ...(signal === undefined ? {} : { signal }) },
+    ));
     signal?.throwIfAborted();
     if (status.kind === 'logged_in') {
       this.#signedInAt = { key, at: Date.now() };
@@ -400,14 +397,19 @@ export class AgyAdapter implements RuntimeAdapter {
       const redactor = sessionCredentialRedactor({ env, mcpServers });
       for (const value of credentials) redactor.addExplicit(value);
       const spawnAgent = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'agy acp', stderrRedactor: redactor });
-      const raw = await acp.antigravitySession(
-        (bin, args, options) => {
+      const raw = await runWithByokOarHost({
+        spawnLineProcess: (bin, args, options) => {
           const child = spawnAgent(bin, args, options);
           session.own(child);
           void child.exited.then(() => session.exited(), (error) => session.fail(redactor.redactValue(error)));
           return haltGate(child, () => session.halted !== undefined);
         },
-        createOwnedTerminalSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn }),
+        spawnTerminal: createOwnedTerminalSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn }),
+        explicitCredentials: credentials,
+        onReady: id => session.ready(id),
+        onRecord: record => session.record(record),
+        onAcpPermission: request => session.permission(request),
+      }, () => acp.antigravitySession(
         { kind: 'available', via: 'executable', command },
         {
           cwd, env, retainedBytes: this.maxRetainedBytes, launchArgs: ['--disable-telemetry'],
@@ -417,8 +419,7 @@ export class AgyAdapter implements RuntimeAdapter {
           ...(mcpServers.length === 0 ? {} : { mcpServers }),
           ...(resume === undefined ? {} : { resume }),
         },
-        { credentialsForRedaction: credentials, onReady: id => session.ready(id), onRecord: record => session.record(record), onPermission: request => session.permission(request) },
-      );
+      ));
       session.bind(raw);
       if (input.signal?.aborted) throw infrastructure('agy start was aborted');
       await session.prompt(input.instruction, input.images);

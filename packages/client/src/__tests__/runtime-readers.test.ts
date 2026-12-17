@@ -11,6 +11,7 @@ import { unmeasuredRetentionSnapshot } from '../daemon/retention/sweeper.js';
 import { formatLiveStatusLines } from '../diagnostics/format.js';
 import { parseRuntimeObservations } from '../runtime-detection.js';
 import { createRuntimeReaders } from '../runtime/runtime-readers.js';
+import { requireByokHost, runWithByokOarHost } from '../runtime/oar-host.js';
 import { opencodeListModels } from '../runtime/oar-readers.js';
 import { createOwnedLineProcessSpawn } from '../runtime/owned-line-process.js';
 import * as processTree from '../adapters/process-tree.js';
@@ -202,8 +203,10 @@ it('waits for spawned reader children to exit before closing reader environment 
     expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
     events.push('env-closed');
   });
+  const cleanEnv = (env: Readonly<Record<string, string | null>> | undefined): Record<string, string> =>
+    Object.fromEntries(Object.entries(env ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   await expect(okReaders.listModels({}, async (_inst, owned) => {
-    const child = owned.spawn(process.execPath, ['catalog'], { env: owned.env });
+    const child = requireByokHost('test reader').spawnLineProcess!(process.execPath, ['catalog'], { env: cleanEnv(owned?.env) });
     await child.spawned;
     return { kind: 'ok', models: [{ id: 'm1' }] };
   })).resolves.toEqual({ kind: 'ok', models: [{ id: 'm1' }] });
@@ -217,7 +220,7 @@ it('waits for spawned reader children to exit before closing reader environment 
     events.push('env-closed');
   });
   const reading = cancelReaders.listModels({ signal: controller.signal }, async (_inst, owned) => {
-    const child = owned.spawn(process.execPath, ['catalog'], { env: owned.env });
+    const child = requireByokHost('test reader').spawnLineProcess!(process.execPath, ['catalog'], { env: cleanEnv(owned?.env) });
     await child.spawned;
     return await new Promise<never>(() => {});
   });
@@ -246,7 +249,7 @@ it('waits for spawned reader children to exit before closing reader environment 
     }) as typeof spawn,
   });
   await expect(failReaders.listModels({}, async (_inst, owned) => {
-    const child = owned.spawn(process.execPath, ['catalog'], { env: owned.env });
+    const child = requireByokHost('test reader').spawnLineProcess!(process.execPath, ['catalog'], { env: cleanEnv(owned?.env) });
     await child.spawned;
     return { kind: 'ok', models: [{ id: 'm1' }] };
   })).rejects.toThrow('descendant exit unconfirmed');
@@ -431,21 +434,22 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
 
   const { antigravityListModels } = await import('#byok-acp-runtime');
   const runArgs: string[][] = [];
-  await expect(antigravityListModels({ kind: 'available', via: 'executable', command: process.execPath }, {
-    env: { HOME: '/native/home', USERPROFILE: '/native/home', GEMINI_HOME: '/divergent/gemini' },
-    timeoutMs: 5_000,
+  await expect(runWithByokOarHost({
     redact: text => text,
-    spawn: createOwnedLineProcessSpawn({
+    spawnLineProcess: createOwnedLineProcessSpawn({
       label: 'agy reader',
       spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) =>
         spawn(process.execPath, ['-e', script, '--', '1.5.25', ...args], options)) as typeof spawn,
     }),
-    run: async (_command, args) => {
+    runExecutable: async (_command, args) => {
       runArgs.push([...args]);
       if (args[0] === '--version') return { ok: true, exitCode: 0, stdout: '1.5.25\n', stderr: '' };
       return { ok: true, exitCode: 0, stdout: '', stderr: '' };
     },
-  })).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
+  }, () => antigravityListModels({ kind: 'available', via: 'executable', command: process.execPath }, {
+    env: { HOME: '/native/home', USERPROFILE: '/native/home', GEMINI_HOME: '/divergent/gemini' },
+    timeoutMs: 5_000,
+  }))).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
   expect(runArgs).toEqual([['--version']]);
 });
 
@@ -574,11 +578,13 @@ it('stops the OpenCode v2 server when the caller cancels the listing', async () 
 
 it('stops the OpenCode v2 server when the listing reaches its deadline', async () => {
   const servers: Array<ReturnType<typeof spawn>> = [];
-  const listing = opencodeListModels({ kind: 'available', via: 'executable', command: process.execPath, version: '2.4.0' }, {
-    env: {}, timeoutMs: 500, redact: text => text,
-    spawn: createOwnedLineProcessSpawn({ spawnFn: opencodeSpawn('2.4.0', 'hang', servers), label: 'opencode reader' }),
-    run: () => Promise.reject(new Error('v2 listing runs no command')),
-  });
+  const listing = runWithByokOarHost({
+    redact: text => text,
+    spawnLineProcess: createOwnedLineProcessSpawn({ spawnFn: opencodeSpawn('2.4.0', 'hang', servers), label: 'opencode reader' }),
+    runExecutable: () => Promise.reject(new Error('v2 listing runs no command')),
+  }, () => opencodeListModels({ kind: 'available', via: 'executable', command: process.execPath, version: '2.4.0' }, {
+    env: {}, timeoutMs: 500,
+  }));
   await expect(listing).rejects.toThrow('OpenCode model listing timed out');
   await exited(servers[0]!);
 });

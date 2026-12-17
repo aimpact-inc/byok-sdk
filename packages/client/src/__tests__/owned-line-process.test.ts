@@ -7,7 +7,8 @@ import { createOwnedTerminalSpawn } from '../runtime/owned-terminal-process';
 import { PiRpcClient } from '../adapters/pi/rpc-client';
 import { McpStdioClient } from '../mcp/client';
 import { spawnStartError } from '@byok-sdk/core/system-tool';
-import type { LineProcess, SpawnLineProcess } from '../../vendor/oar/6a14c78/runtimes/codex/app-server-client';
+import type { ByokLineProcess as LineProcess, ByokOarHost } from '../../vendor/oar/shared/byok-host';
+type SpawnLineProcess = NonNullable<ByokOarHost['spawnLineProcess']>;
 
 // Pass-through spy: every spawn below, including MCP's direct one, is observable.
 vi.mock('node:child_process', async importOriginal => {

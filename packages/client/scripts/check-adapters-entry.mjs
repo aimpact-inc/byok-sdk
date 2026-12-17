@@ -152,7 +152,7 @@ assert.doesNotMatch(bundledEntry, /@agentclientprotocol\/sdk/);
 
 // Inspect the emitted graph as well as the import spelling. A reader re-export
 // can be accidentally inlined even if a different reader still loads lazily.
-const readerSource = /\/vendor\/oar\/[^/]+\/runtimes\/[^/]+\/(?:list-models|account-usage|account-request|model-menus|auth-status)\.ts$/;
+const readerSource = /\/vendor\/oar\/runtimes\/[^/]+\/(?:list-models|account-usage|account-request|model-menus|auth-status)\.ts$/;
 for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js']) {
   const url = new URL(`../dist/${target}`, import.meta.url);
   assert.match(readFileSync(url, 'utf8'), /import\(["']#byok-oar-readers["']\)/, `${target} must load the native readers on demand`);

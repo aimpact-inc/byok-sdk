@@ -1,5 +1,4 @@
 import type { RuntimeInputOptions } from '../types';
-import type { spawnOwnedLineProcess } from './owned-line-process';
 export declare function dshMcpConfigs(
   servers: readonly (
     | { readonly name: string; readonly command: string; readonly args?: readonly string[]; readonly env?: Readonly<Record<string, string>> }
@@ -57,7 +56,6 @@ export declare class ModelConfirmationError extends Error {
   readonly catalogSelectorIds?: readonly string[];
 }
 export declare function dshSession(
-  spawn: typeof spawnOwnedLineProcess,
   installation: { kind: 'available'; via: 'executable'; command: string; version: string },
   options: {
     cwd: string;

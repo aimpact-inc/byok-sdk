@@ -21,6 +21,12 @@ export interface OwnedReaderOptions extends ReaderCommandOptions {
   readonly redact: (text: string) => string;
 }
 
+export interface ReaderQueryOptions {
+  readonly env?: Readonly<Record<string, string | null>>;
+  readonly cwd?: string;
+  readonly timeoutMs?: number;
+}
+
 export interface ReaderInstallation {
   readonly kind: 'available';
   readonly via: 'executable';
@@ -34,6 +40,6 @@ export interface DshReaderLaunch {
   readonly env: Readonly<Record<string, string>>;
 }
 
-export type ModelReader = (installation: ReaderInstallation, options: OwnedReaderOptions) => Promise<RuntimeModelCatalog>;
-export type UsageReader = (installation: ReaderInstallation, options: OwnedReaderOptions) => Promise<RuntimeAccountUsage>;
+export type ModelReader = (installation: ReaderInstallation, options?: ReaderQueryOptions) => Promise<RuntimeModelCatalog>;
+export type UsageReader = (installation: ReaderInstallation, options?: ReaderQueryOptions) => Promise<RuntimeAccountUsage>;
 export type VersionRefusal = RuntimeUnsupportedVersion & { readonly kind: 'unsupported'; readonly code: 'version_unsupported'; readonly reason: string };

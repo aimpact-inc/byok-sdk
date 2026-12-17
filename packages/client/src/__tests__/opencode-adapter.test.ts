@@ -20,7 +20,8 @@ import { createRuntimeAdapters } from '../adapters/runtime-adapters';
 import { resolveRuntimeInvocation } from '../adapters/runtime-invocation';
 import { npmNodeShim } from './fixtures/npm-node-shim';
 import { check, defineRuntimeCases } from './runtime-contract/contract';
-import { opencodeSession, opencodeV2RefusedSessionOptions } from '../../vendor/oar/6a14c78/runtimes/opencode/session';
+import { opencodeSession, opencodeV2RefusedSessionOptions } from '../../vendor/oar/runtimes/opencode/session';
+import { runWithByokOarHost } from '../runtime/oar-host';
 import { spawnOwnedLineProcess } from '../runtime/owned-line-process';
 import { createOwnedTerminalSpawn, spawnOwnedTerminalProcess } from '../runtime/owned-terminal-process';
 import { startPreparedOperation } from './fixtures/prepared-operation';
@@ -298,8 +299,10 @@ it('delivers the same background child events on both OpenCode child channels an
 it.each(['appendSystemPrompt', 'systemPrompt'] as const)('refuses v2 %s before launch', async option => {
   const box = setup('opencode v2.0.26');
   const spawn = vi.fn(spawnOwnedLineProcess);
-  await expect(opencodeSession(spawn, spawnOwnedTerminalProcess, { kind: 'available', via: 'executable', command: fake, version: '2.0.26' },
-    { cwd: box.cwd, env: box.env, [option]: 'required persona' })).rejects.toThrow(opencodeV2RefusedSessionOptions[option]);
+  await expect(runWithByokOarHost({ spawnLineProcess: spawn, spawnTerminal: spawnOwnedTerminalProcess }, () => opencodeSession(
+    { kind: 'available', via: 'executable', command: fake, version: '2.0.26' },
+    { cwd: box.cwd, env: box.env, [option]: 'required persona' },
+  ))).rejects.toThrow(opencodeV2RefusedSessionOptions[option]);
   expect(spawn).not.toHaveBeenCalled();
 });
 
@@ -430,9 +433,10 @@ it('uses the exact npm command-shim entry and node through the owned-process inv
 
 it('retains the v1 appended-persona overlay and removes its private instruction file on disposal', async () => {
   const box = setup();
-  const raw = await opencodeSession(spawnOwnedLineProcess, spawnOwnedTerminalProcess,
+  const raw = await runWithByokOarHost({ spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess }, () => opencodeSession(
     { kind: 'available', via: 'executable', command: fake, version: '1.18.35' },
-    { cwd: box.cwd, env: box.env, appendSystemPrompt: 'required persona {env:UNCHANGED}' });
+    { cwd: box.cwd, env: box.env, appendSystemPrompt: 'required persona {env:UNCHANGED}' },
+  ));
   try {
     const env = box.facts().find(fact => fact.kind === 'start')!.env;
     const file = JSON.parse(env.OPENCODE_CONFIG_CONTENT).instructions[0];
@@ -714,16 +718,21 @@ it('retries failed v1 prompt cleanup and shares concurrent and successful dispos
   const gate = Promise.withResolvers<void>();
   let terminal: ReturnType<typeof spawnOwnedTerminalProcess> | undefined;
   let reclaims = 0;
-  const raw = await opencodeSession(spawnOwnedLineProcess, (command, args, options) => {
-    terminal = owned(command, args, options);
-    const current = terminal;
-    return { ...current, dispose: async () => {
-      reclaims += 1;
-      if (reclaims === 1) await gate.promise;
-      await current.dispose();
-    } };
-  }, { kind: 'available', via: 'executable', command: fake, version: '1.18.35' },
-  { cwd: box.cwd, env: box.env, appendSystemPrompt: 'required reader persona' });
+  const raw = await runWithByokOarHost({
+    spawnLineProcess: spawnOwnedLineProcess,
+    spawnTerminal: (command, args, options) => {
+      terminal = owned(command, args, options);
+      const current = terminal;
+      return { ...current, dispose: async () => {
+        reclaims += 1;
+        if (reclaims === 1) await gate.promise;
+        await current.dispose();
+      } };
+    },
+  }, () => opencodeSession(
+    { kind: 'available', via: 'executable', command: fake, version: '1.18.35' },
+    { cwd: box.cwd, env: box.env, appendSystemPrompt: 'required reader persona' },
+  ));
   try {
     await raw.prompt('opencode-terminal-hang');
     await vi.waitFor(() => expect(box.facts().some(fact => fact.kind === 'terminal')).toBe(true));

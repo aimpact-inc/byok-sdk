@@ -17,18 +17,22 @@ function modelEntry(model: Readonly<Record<string, unknown>>): RuntimeModelEntry
     ...(effortLevels.length === 0 ? {} : { effortLevels }), ...(defaultEffort === undefined ? {} : { defaultEffort }) }];
 }
 
-export const cursorListModels: ModelReader = async (installation, reader) => {
-  // The reader owns and awaits process-tree disposal on success, failure and cancellation.
-  const runtime = startAcpProcess(reader.spawn, installation.command, CURSOR_ACP_ARGS, client({ name: 'byok' }), {
-    env: reader.env, redact: reader.redact,
+export const cursorListModels: ModelReader = async (installation, reader = {}) => {
+  // The host owns and awaits process-tree disposal on success, failure, and cancellation.
+  const timeoutMs = reader.timeoutMs ?? 30_000;
+  const env = reader.env === undefined ? undefined : Object.fromEntries(
+    Object.entries(reader.env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  );
+  const runtime = startAcpProcess(installation.command, CURSOR_ACP_ARGS, client({ name: 'byok' }), {
+    ...(env === undefined ? {} : { env }),
   });
   try {
     const initialize = methods.agent.initialize;
-    await withAcpDeadline(runtime, initialize, reader.timeoutMs, options => runtime.connection.agent.request(initialize, {
+    await withAcpDeadline(runtime, initialize, timeoutMs, options => runtime.connection.agent.request(initialize, {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, _meta: CURSOR_ACP_CLIENT_META },
     }, options));
-    const result = await withAcpDeadline(runtime, LIST_MODELS, reader.timeoutMs,
+    const result = await withAcpDeadline(runtime, LIST_MODELS, timeoutMs,
       options => runtime.connection.agent.request(LIST_MODELS, {}, options));
     return { kind: 'ok', models: asRecordList(asRecord(result)?.models).flatMap(modelEntry) };
   } catch (error) {

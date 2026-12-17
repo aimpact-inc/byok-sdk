@@ -1,13 +1,17 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { codexSession } from '../../vendor/oar/6a14c78/runtimes/codex/session';
-import * as projection from '../../vendor/oar/6a14c78/runtimes/codex/projection';
-import * as rpc from '../../vendor/oar/6a14c78/runtimes/codex/rpc-control';
-import type { LineProcess, SpawnLineProcess } from '../../vendor/oar/6a14c78/runtimes/codex/app-server-client';
-import { SessionNotFoundError } from '../../vendor/oar/6a14c78/contracts/session-not-found-error';
-import { SessionUnavailableError } from '../../vendor/oar/6a14c78/contracts/session-unavailable-error';
-import { UnsupportedOptionError } from '../../vendor/oar/6a14c78/contracts/errors';
-import { inputImagesRefusal } from '../../vendor/oar/6a14c78/shared/input-images';
+import { codexSession } from '../../vendor/oar/runtimes/codex/session';
+import * as projection from '../../vendor/oar/runtimes/codex/projection';
+import * as rpc from '../../vendor/oar/runtimes/codex/rpc-control';
+import type { ByokLineProcess as LineProcess, ByokOarHost } from '../../vendor/oar/shared/byok-host';
+import { runWithByokOarHost } from '../runtime/oar-host';
+import { SessionNotFoundError } from '../../vendor/oar/contracts/session-not-found-error';
+import { SessionUnavailableError } from '../../vendor/oar/contracts/session-unavailable-error';
+import { UnsupportedOptionError } from '../../vendor/oar/contracts/errors';
+import { inputImagesRefusal } from '../../vendor/oar/shared/input-images';
+type SpawnLineProcess = NonNullable<ByokOarHost['spawnLineProcess']>;
+const runCodex = (spawn: SpawnLineProcess, ...args: Parameters<typeof codexSession>) =>
+  runWithByokOarHost({ spawnLineProcess: spawn }, () => codexSession(...args));
 
 function fakeServer(openReply: Record<string, unknown> = {}) {
   let receive!: (line: string) => void;
@@ -33,7 +37,7 @@ function fakeServer(openReply: Record<string, unknown> = {}) {
     }),
   };
   const spawn = vi.fn<SpawnLineProcess>(() => child);
-  const open = () => codexSession(spawn, { kind: 'available', via: 'executable', command: 'fake' }, { cwd: '/workspace', env: { HOME: '/home' } });
+  const open = () => runCodex(spawn, { kind: 'available', via: 'executable', command: 'fake' }, { cwd: '/workspace', env: { HOME: '/home' } });
   // An exit nothing asked for: the app-server ends on its own.
   const exit = (code: number | null): void => {
     if (ended) return; ended = true;
@@ -56,7 +60,7 @@ describe('unconnected OAR Codex adapter', () => {
   it('sends the caller sandbox on thread/resume, which restores the saved rollout permissions otherwise, and ignores OAR_CODEX_SANDBOX', async () => {
     vi.stubEnv('OAR_CODEX_SANDBOX', 'read-only');
     const fake = fakeServer();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, { cwd: '/workspace', env: { HOME: '/home' }, resume: 'thread-root', sandboxMode: 'workspace-write' });
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, { cwd: '/workspace', env: { HOME: '/home' }, resume: 'thread-root', sandboxMode: 'workspace-write' });
     expect(fake.spawn.mock.calls[0]![1]).toContain('sandbox_mode="workspace-write"');
     expect(fake.writes.find(frame => frame.method === 'thread/resume')?.params).toMatchObject({ sandbox: 'workspace-write', approvalPolicy: 'never' });
     await session.dispose();
@@ -66,7 +70,7 @@ describe('unconnected OAR Codex adapter', () => {
     const key = 'fixture-"quoted"';
     const fake = fakeServer();
     const native = vi.fn();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' },
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' },
       { cwd: '/workspace', env: { OPENAI_API_KEY: key } }, 1000, { onNativeIdentity: native });
     fake.frame({ method: 'turn/started', params: { threadId: 'thread-root', turn: { id: key } } });
     fake.frame({ method: 'item/agentMessage/delta', params: { threadId: 'thread-root', turnId: '[redacted]', itemId: 'm', delta: 'stale' } });
@@ -83,7 +87,7 @@ describe('unconnected OAR Codex adapter', () => {
   it.each(['notification first', 'reply first'])('retains stale Codex completion without settling the active turn (%s)', async ordering => {
     const fake = fakeServer();
     const identity = vi.fn();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' },
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' },
       { cwd: '/workspace', env: {} }, 1000, { onNativeIdentity: identity });
     const activeId = ordering === 'reply first' ? 'turn-root' : 'turn-B';
     if (ordering === 'reply first') expect((await session.prompt('accepted input')).response.body.kind).toBe('accepted');
@@ -101,7 +105,7 @@ describe('unconnected OAR Codex adapter', () => {
   it.each(['item/agentMessage/delta', 'item/commandExecution/outputDelta'])('redacts or withholds Codex streamed content for %s', async method => {
     const key = 'synthetic-secret-for-codex';
     const fake = fakeServer();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' },
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' },
       { cwd: '/workspace', env: { OPENAI_API_KEY: key } });
     for (const delta of [key.slice(0, 12), key.slice(12)]) {
       fake.frame({ method, params: { threadId: method === 'item/agentMessage/delta' ? 'child' : 'thread-root', itemId: 'm', delta } });
@@ -116,7 +120,7 @@ describe('unconnected OAR Codex adapter', () => {
 
   it('keeps the completed Codex draft suffix in its derived text exactly once', async () => {
     const fake = fakeServer();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { API_KEY: 'synthetic-secret-for-codex' },
     });
     fake.frame({ method: 'item/agentMessage/delta', params: { threadId: 'thread-root', itemId: 'm', delta: 'A synthetic' } });
@@ -130,7 +134,7 @@ describe('unconnected OAR Codex adapter', () => {
   it('rejects an invalid MCP server name without encoding the protected value into the error', async () => {
     const key = 'fixture-"quoted"';
     const fake = fakeServer();
-    await expect(codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    await expect(runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { API_KEY: key }, mcpServers: [{ name: key, command: 'fake' }],
     })).rejects.toThrow('codex MCP server names must match');
     expect(fake.spawn).not.toHaveBeenCalled();
@@ -139,7 +143,7 @@ describe('unconnected OAR Codex adapter', () => {
   it('passes launch arguments to the owned spawn without adding them to records', async () => {
     const fake = fakeServer();
     const launchArgs = ['-c', 'service_tier="fast"'];
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, launchArgs,
     });
     expect(fake.spawn.mock.calls[0]![1]).toEqual([
@@ -157,7 +161,7 @@ describe('unconnected OAR Codex adapter', () => {
     { resume: 'thread-root', serviceTier: 'default', nativeTier: null },
   ])('verifies service tier $serviceTier on open with resume=$resume and folds native updates', async ({ resume, serviceTier, nativeTier }) => {
     const fake = fakeServer({ serviceTier: nativeTier });
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, serviceTier, ...(resume === undefined ? {} : { resume }),
     });
     const method = resume === undefined ? 'thread/start' : 'thread/resume';
@@ -172,7 +176,7 @@ describe('unconnected OAR Codex adapter', () => {
 
   it.each([{ serviceTier: 'flex' }, {}])('kills the owned process if the requested tier is substituted or unreported: %j', async openReply => {
     const fake = fakeServer(openReply);
-    await expect(codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    await expect(runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, serviceTier: 'priority',
     })).rejects.toThrow('although priority was requested');
     expect(fake.child.kill).toHaveBeenCalledTimes(1);
@@ -190,7 +194,7 @@ describe('unconnected OAR Codex adapter', () => {
         write(line);
       }
     });
-    await expect(codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    await expect(runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, serviceTier: 'priority',
     })).rejects.toThrow('serviceTier priority could not be confirmed (actual unreported): unsupported tier');
     expect(fake.child.kill).toHaveBeenCalledTimes(1);
@@ -200,7 +204,7 @@ describe('unconnected OAR Codex adapter', () => {
   it.each([{ resume: undefined }, { resume: 'thread-root' }])('sends additionalDirectories as cwd-first runtimeWorkspaceRoots with resume=$resume', async ({ resume }) => {
     const roots = [path.resolve('/workspace'), path.resolve('/workspace', 'lib'), path.resolve('/shared')];
     const fake = fakeServer({ runtimeWorkspaceRoots: roots });
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, additionalDirectories: ['lib', '/shared', 'lib'], ...(resume === undefined ? {} : { resume }),
     });
     const method = resume === undefined ? 'thread/start' : 'thread/resume';
@@ -210,7 +214,7 @@ describe('unconnected OAR Codex adapter', () => {
 
   it('refuses the open and releases the process when codex does not confirm additionalDirectories', async () => {
     const fake = fakeServer({ runtimeWorkspaceRoots: [path.resolve('/workspace')] });
-    await expect(codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    await expect(runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, additionalDirectories: ['lib'],
     })).rejects.toThrow('codex thread/start did not confirm the requested additionalDirectories in runtimeWorkspaceRoots');
     expect(fake.child.kill).toHaveBeenCalledTimes(1);
@@ -220,7 +224,7 @@ describe('unconnected OAR Codex adapter', () => {
   it('sends outputSchema on each turn/start and refuses queue while a schema is set', async () => {
     const outputSchema = { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] };
     const fake = fakeServer();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, outputSchema,
     });
     expect((await session.prompt('hello')).response.body.kind).toBe('accepted');
@@ -326,7 +330,7 @@ describe('unconnected OAR Codex adapter', () => {
         write(line);
       }
     });
-    const error = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const error = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, resume: 'gone-thread',
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(SessionNotFoundError);
@@ -351,7 +355,7 @@ describe('unconnected OAR Codex adapter', () => {
       if (frame.method === 'thread/resume') fake.frame({ id: frame.id, error: native });
       else write(line);
     });
-    const error = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const error = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, resume: 'gone-thread',
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
@@ -371,7 +375,7 @@ describe('unconnected OAR Codex adapter', () => {
       if (frame.method === 'thread/resume') fake.frame({ id: frame.id, error: { code: -32600, message } });
       else write(line);
     });
-    const error = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const error = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, resume: 'gone-thread',
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(SessionUnavailableError);
@@ -411,13 +415,13 @@ describe('unconnected OAR Codex adapter', () => {
     expect(unnamed.writes.map(frame => frame.method)).not.toContain('thread/name/set');
     await plain.dispose();
     const named = fakeServer();
-    const session = await codexSession(named.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const session = await runCodex(named.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, name: 'host chat',
     });
     expect(named.writes.find(frame => frame.method === 'thread/name/set')?.params).toEqual({ threadId: 'thread-root', name: 'host chat' });
     await session.dispose();
     const kept = fakeServer({ thread: { id: 'thread-root', name: 'user title' } });
-    const resumed = await codexSession(kept.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const resumed = await runCodex(kept.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, resume: 'thread-root', name: 'host chat',
     });
     expect(kept.writes.map(frame => frame.method)).not.toContain('thread/name/set');
@@ -426,7 +430,7 @@ describe('unconnected OAR Codex adapter', () => {
 
   it.each(['  ', 'a\0b'])('refuses a blank or NUL name before spawning: %j', async name => {
     const fake = fakeServer();
-    await expect(codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    await expect(runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, name,
     })).rejects.toBeInstanceOf(UnsupportedOptionError);
     expect(fake.spawn).not.toHaveBeenCalled();
@@ -434,7 +438,7 @@ describe('unconnected OAR Codex adapter', () => {
 
   it.each(['__proto__', '__lookupSetter__'])('refuses a reserved MCP server name before spawning: %j', async name => {
     const fake = fakeServer();
-    await expect(codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    await expect(runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home' }, mcpServers: [{ name, command: 'mcp-fake' }],
     })).rejects.toMatchObject({ name: 'UnsupportedOptionError', option: 'mcpServers' });
     expect(fake.spawn).not.toHaveBeenCalled();
@@ -444,7 +448,7 @@ describe('unconnected OAR Codex adapter', () => {
     const secret = 'sk-test-credential-0123456789';
     const fake = fakeServer();
     const onRecord = vi.fn();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home', OPENAI_API_KEY: secret, NODE_ENV: 'production' },
     }, undefined, { onRecord });
     expect(fake.spawn.mock.calls[0]![2].env).toMatchObject({ OPENAI_API_KEY: secret });
@@ -470,7 +474,7 @@ describe('unconnected OAR Codex adapter', () => {
       if (frame.method === 'thread/start') fake.frame({ id: frame.id, error: { code: -32602, message: `bad key ${secret}` } });
       else write(line);
     });
-    const error = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const error = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home', OPENAI_API_KEY: secret },
     }).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ message: 'codex thread/start failed: bad key [redacted]', cause: { native: { message: 'bad key [redacted]' } } });
@@ -482,7 +486,7 @@ describe('unconnected OAR Codex adapter', () => {
     const secret = 'sk-test-credential-0123456789';
     class SpawnFailure extends Error {}
     const spawnFailure = vi.fn<SpawnLineProcess>(() => { throw new SpawnFailure(`spawn saw ${secret}`); });
-    const opened = await codexSession(spawnFailure, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const opened = await runCodex(spawnFailure, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home', OPENAI_API_KEY: secret },
     }).catch((caught: unknown) => caught);
     expect(opened).toBeInstanceOf(SpawnFailure);
@@ -490,7 +494,7 @@ describe('unconnected OAR Codex adapter', () => {
     expect(String((opened as Error).stack)).not.toContain(secret);
 
     const fake = fakeServer();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, {
       cwd: '/workspace', env: { HOME: '/home', OPENAI_API_KEY: secret },
     });
     vi.spyOn(rpc, 'rpcControl').mockRejectedValueOnce(new Error(`control saw ${secret}`));
@@ -588,7 +592,7 @@ describe('unconnected OAR Codex adapter', () => {
   it('records an unwritten server reply as rejected at the dispatch deadline and kills the app-server', async () => {
     vi.useFakeTimers();
     const fake = fakeServer();
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, { cwd: '/workspace', env: { HOME: '/home' } }, 1_000);
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, { cwd: '/workspace', env: { HOME: '/home' } }, 1_000);
     vi.mocked(fake.child.write).mockImplementationOnce(() => {});
     const pending = session.prompt('in flight');
     fake.child.writeAcknowledged = () => new Promise(() => {});
@@ -603,7 +607,7 @@ describe('unconnected OAR Codex adapter', () => {
   it('keeps every record when the record consumer throws: the kernel swallows observer errors', async () => {
     const fake = fakeServer();
     const onRecord = vi.fn((record: unknown): never => { throw new Error(`consumer failed at ${String((record as { seq?: number }).seq)}`); });
-    const session = await codexSession(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, { cwd: '/workspace', env: { HOME: '/home' } }, undefined, { onRecord });
+    const session = await runCodex(fake.spawn, { kind: 'available', via: 'executable', command: 'fake' }, { cwd: '/workspace', env: { HOME: '/home' } }, undefined, { onRecord });
     expect((await session.prompt('hello')).response.body.kind).toBe('accepted');
     expect(onRecord.mock.calls.map(([record]) => record)).toEqual(session.records());
     expect(session.records()[0]!.seq).toBe(0);
