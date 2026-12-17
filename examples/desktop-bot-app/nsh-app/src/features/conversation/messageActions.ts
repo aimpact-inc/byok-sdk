@@ -37,11 +37,16 @@ export function clearReply(draft: ReplyDraft): void {
   if (replyDraftSignal() === draft) replyDraftSignal.set(null);
 }
 
-/** A starter task the owner picked (DESIGN.md §31): its thread's composer takes the text once and the focus. */
+/**
+ * Text for one thread's composer, taken once with the focus: a starter task the owner picked (DESIGN.md §31) replaces
+ * the draft; a message a product got ready (`thread.prepared`, #3291) goes below what the owner had typed.
+ */
 export interface ComposerFill {
   readonly botId: string;
   readonly threadId: string;
   readonly text: string;
+  /** Keep the owner's draft and add `text` below it. */
+  readonly keep?: boolean;
 }
 
 const composerFillSignal = signal<ComposerFill | null>(null);
@@ -52,7 +57,7 @@ export function composerFill(botId: string, threadId: string): ComposerFill | nu
   return fill !== null && fill.botId === botId && fill.threadId === threadId ? fill : null;
 }
 
-/** Puts `text` in the composer of `botId`'s `threadId`, replacing what it held; nothing is sent. */
+/** Puts `text` in the composer of `botId`'s `threadId`, replacing what it held unless `keep`; nothing is sent. */
 export function fillComposer(fill: ComposerFill): void {
   composerFillSignal.set(fill);
 }

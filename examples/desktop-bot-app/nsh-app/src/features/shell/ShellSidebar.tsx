@@ -31,6 +31,7 @@ import {
   type SettingsPage,
 } from "../../store.ts";
 import { GroupList } from "../groups/GroupList.tsx";
+import { BrandPageRows } from "./BrandPages.tsx";
 import { ColumnHeader } from "./ColumnHeader.tsx";
 import { Badge, Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSub, Icon, InputGroup, InputGroupAddon, InputGroupInput, Item, Kbd, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle, Separator, type IconName } from "../../ui/index.ts";
 import { BotAvatar, HostStatus } from "../../components/index.ts";
@@ -191,7 +192,7 @@ function BotList(props: { appMenu: () => readonly DesktopMenuItem[] }) {
         <Item
           size="sm"
           testID="shell-all"
-          selected={boardShown()}
+          selected={route().mode === "bots" && boardShown()}
           accessibilityLabel={needsYou() > 0 ? `${t("shell.all")}, ${tCount("shell.needYou", needsYou())}` : t("shell.all")}
           onPress={openBoard}
           class="px-3 py-1.5"
@@ -213,6 +214,7 @@ function BotList(props: { appMenu: () => readonly DesktopMenuItem[] }) {
             </If>
           </ItemActions>
         </Item>
+        <BrandPageRows />
       </View>
       <Text role="header" accessibilityLevel={2} class="text-xs px-4 pt-2 pb-1 font-medium text-muted-foreground">
         {t("shell.bots")}
@@ -232,7 +234,7 @@ function BotList(props: { appMenu: () => readonly DesktopMenuItem[] }) {
           <Item
             size="sm"
             testID={`conv-bot-${bot().id}`}
-            selected={bot().id === centreBotId()}
+            selected={route().mode === "bots" && bot().id === centreBotId()}
             accessibilityLabel={rowLabel(bot())}
             onPress={() => chooseBot(bot().id)}
             class="px-3 py-2"

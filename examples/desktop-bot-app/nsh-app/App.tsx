@@ -28,6 +28,7 @@ import { askNotices, threadMarks } from "./src/features/threads/notices.ts";
 import { loadNotifyPrefs } from "./src/notifyPrefs.ts";
 import { ColumnHeader } from "./src/features/shell/ColumnHeader.tsx";
 import { ShellSidebar } from "./src/features/shell/ShellSidebar.tsx";
+import { BrandPageScreen, shownBrandPage } from "./src/features/shell/BrandPages.tsx";
 import { BoardScreen } from "./src/features/threads/BoardScreen.tsx";
 import { GroupScreen } from "./src/features/groups/GroupScreen.tsx";
 import { errorText } from "./src/statusCopy.ts";
@@ -94,6 +95,10 @@ registerFinanceUiPlugin();
 function routeTitle(current: Route): string {
   if (current.mode === "settings") return t(`settings.page.${current.page}`);
   if (current.mode === "gallery") return process.env.NODE_ENV !== "production" ? t("gallery.title") : "";
+  if (current.mode === "page") {
+    const page = shownBrandPage();
+    return page === null ? "" : t(page.label);
+  }
   if (boardShown()) return t("shell.all");
   const groupId = selectedGroupId();
   if (groupId !== null) return groupList()?.find((group) => group.id === groupId)?.name ?? t("groups.title");
@@ -398,6 +403,15 @@ export function App() {
             </If>
             <If when={route().mode === "bots" && !boardShown() && selectedGroupId() !== null}>
               <GroupScreen />
+            </If>
+
+            <If when={shownBrandPage()}>
+              {(page) => (
+                // Keyed by page: each page mounts fresh and its scroll starts at the top.
+                <Each of={[page()]} key={(current) => current.id}>
+                  {(current) => <BrandPageScreen page={current()} />}
+                </Each>
+              )}
             </If>
 
             <If when={settingsPage()}>

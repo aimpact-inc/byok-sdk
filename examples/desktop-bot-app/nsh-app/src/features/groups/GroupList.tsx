@@ -1,6 +1,6 @@
 import { formatListTime, t, tCount } from "../../i18n.ts";
 import { Text, View } from "nsh";
-import { groupList, hostReady, openGroup, openGroupSheet, selectedGroupId } from "../../store.ts";
+import { groupList, hostReady, openGroup, openGroupSheet, route, selectedGroupId } from "../../store.ts";
 import { GroupDialog } from "./GroupDialog.tsx";
 import { Button, Icon, Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "../../ui/index.ts";
 
@@ -34,7 +34,7 @@ export function GroupList() {
               <Item
                 size="sm"
                 testID={`group-row-${group().id}`}
-                selected={selectedGroupId() === group().id}
+                selected={route().mode === "bots" && selectedGroupId() === group().id}
                 accessibilityLabel={t("groups.rowLabel", {
                   name: group().name,
                   topics: tCount("groups.topics", group().topics),

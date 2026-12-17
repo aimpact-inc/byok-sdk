@@ -178,6 +178,13 @@ describe('desktop bridge', () => {
     expect(() => decodeHostMessage(JSON.stringify({ event: 'wecomRobot.auth', auth: { state: 'failed', code: 'other' } }))).toThrow(BridgeError);
   });
 
+  it('decodes thread.prepared and refuses a payload without its strings (#3291)', () => {
+    const event: HostBridgeEvent = { event: 'thread.prepared', botId: 'bot-1', threadId: 'thread-1', text: 'Draft', sent: false };
+    expect(decodeHostMessage(encodeMessage(event).trim())).toEqual(event);
+    expect(() => decodeHostMessage(JSON.stringify({ event: 'thread.prepared', botId: 'bot-1', threadId: 'thread-1', text: 'Draft' }))).toThrow(BridgeError);
+    expect(() => decodeHostMessage(JSON.stringify({ event: 'thread.prepared', botId: 'bot-1', threadId: 'thread-1', sent: false }))).toThrow(BridgeError);
+  });
+
   it('answers a domain method through the Host bridge; a refused param or a failing handler answers only that call', async () => {
     const input = new PassThrough();
     const output = new PassThrough();

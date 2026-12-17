@@ -65,6 +65,7 @@ export {
   openBots,
   openGallery,
   openMcpSettings,
+  openBrandPage,
   openMemoryTab,
   openSettings,
   openWidgetDetail,
@@ -110,6 +111,7 @@ export {
   type SettingsPage,
   type WidgetDetail,
 } from "./store/navigation.ts";
+export { callProduct, onThreadPrepared, prepareConversation, showPrepared } from "./store/product.ts";
 export { BOARD_MAX, boardPins, clearBoardPins, isPinned, loadBoardPins, pinReport, restoreBoardPins, unpinReport, type BoardPin, type BoardPinsSnapshot } from "./store/pins.ts";
 export { resetShareOffer, retryShareOffer, shareOffer, shareReport, utf8Length, type ShareOffer, type ShareTarget } from "./store/share.ts";
 

@@ -1672,6 +1672,7 @@ rl.on('line', line => {
     process.stdout.write(JSON.stringify({ event: 'wechat.auth', auth: { state: 'challenge', qrUrl: 'https://liteapp.weixin.qq.com/q/1' } }) + '\n');
     process.stdout.write(JSON.stringify({ event: 'dingtalkRobot.auth', auth: { state: 'challenge', verificationUrl: 'https://login.dingtalk.com/app-reg?code=1' } }) + '\n');
     process.stdout.write(JSON.stringify({ event: 'wecomRobot.auth', auth: { state: 'challenge', qrUrl: 'https://work.weixin.qq.com/ai/qc/a', pageUrl: 'https://work.weixin.qq.com/ai/qc/gen?scode=1' } }) + '\n');
+    process.stdout.write(JSON.stringify({ event: 'thread.prepared', botId: 'writer', threadId: 't1', text: 'Run it', sent: false }) + '\n');
     process.stdout.write(JSON.stringify({ id: msg.id, result: { state: 'signing_in' } }) + '\n');
   } else if (msg.method === 'microsoft.cancel') {
     process.stdout.write(JSON.stringify({ event: 'microsoft.auth', auth: 'cancelled' }) + '\n');
@@ -1703,7 +1704,7 @@ rl.on('line', line => {
     supervisor
         .call_renderer_forwarded("notion.connect", Value::Null)
         .expect("notion.connect answers");
-    assert!(wait_until(Duration::from_secs(3), || events.lock().unwrap().len() == 10));
+    assert!(wait_until(Duration::from_secs(3), || events.lock().unwrap().len() == 11));
     let seen = events.lock().unwrap().clone();
     assert_eq!(seen[0], json!({ "event": "watch.auth", "auth": { "state": "starting", "mode": "device-code" } }));
     assert_eq!(seen[1]["auth"]["userCode"], json!("ABCD-1234"));
@@ -1728,6 +1729,7 @@ rl.on('line', line => {
     assert_eq!(seen[9], json!({ "event": "wecomRobot.auth", "auth": {
         "state": "challenge", "qrUrl": "https://work.weixin.qq.com/ai/qc/a", "pageUrl": "https://work.weixin.qq.com/ai/qc/gen?scode=1"
     } }));
+    assert_eq!(seen[10], json!({ "event": "thread.prepared", "botId": "writer", "threadId": "t1", "text": "Run it", "sent": false }));
 
     // An event whose `auth` is not an object with a string `state` is a framing failure, like any unknown event.
     let _ = supervisor.call_renderer_forwarded("microsoft.cancel", Value::Null);
@@ -1735,7 +1737,7 @@ rl.on('line', line => {
         supervisor.last_state(),
         Some(SupervisedHostState::Running { .. })
     )));
-    assert_eq!(events.lock().unwrap().len(), 10);
+    assert_eq!(events.lock().unwrap().len(), 11);
     let _ = supervisor.stop();
 }
 

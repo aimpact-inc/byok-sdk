@@ -176,14 +176,14 @@ function watchesOf(executable: string | undefined, entry: string | undefined): P
 /** Host composition options a fork may supply through `extensions/host.ts`. */
 export type HostCompositionExtensions = SdkHostCompositionExtensions & Pick<
   HostCompositionOptions,
-  'connect' | 'usage' | 'reportExtensions' | 'confirmableExtensions'
+  'connect' | 'usage' | 'reportExtensions' | 'confirmableExtensions' | 'productMethods'
 >;
 
 export type { ConfirmableExtension, ConfirmableExtensionContext, HostArgvRoleContext, HostExtensionContext };
 
 export type DesktopHostExtensions = SdkDesktopHostExtensions<HostCompositionExtensions>;
 
-const DESKTOP_ONLY_EXTENSION_KEYS = ['connect', 'usage', 'reportExtensions', 'confirmableExtensions'] as const;
+const DESKTOP_ONLY_EXTENSION_KEYS = ['connect', 'usage', 'reportExtensions', 'confirmableExtensions', 'productMethods'] as const;
 const COMPOSITION_EXTENSION_KEYS = [
   ...SDK_HOST_COMPOSITION_EXTENSION_KEYS,
   ...DESKTOP_ONLY_EXTENSION_KEYS,
