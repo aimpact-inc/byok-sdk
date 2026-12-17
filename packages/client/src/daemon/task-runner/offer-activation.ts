@@ -58,7 +58,7 @@ export async function activateOffer(this: TaskRunner, phase: OfferPhaseContext, 
   } catch (error) {
     const reason = `Agent session execution lease could not bind the runtime session: ${outboundErrorMessage(error)}`;
     // C8: bind/handoff/message failures are always a non-retryable failed
-    // terminal, recorded before the legacy evidence/close/commit IO runs.
+    // terminal, recorded before evidence persistence and `task.fail` IO runs.
     await failActivation(reason);
     return;
   }

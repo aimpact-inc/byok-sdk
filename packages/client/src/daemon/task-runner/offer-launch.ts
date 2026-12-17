@@ -449,10 +449,10 @@ export async function claimOffer(this: TaskRunner, phase: OfferPhaseContext, inp
 }
 
 /**
- * Fails a claimed task before its runtime starts (#1760). The reducer records
- * the failed terminal and the finished id first, so a redelivered offer is
- * declined as already handled; the legacy adapter then sends the same
- * `task.fail` it always did.
+ * Fails a claimed task before its runtime starts. The reducer records the
+ * failed terminal and finished id first so a redelivered offer is declined as
+ * already handled; `failClaimedAgent` then persists evidence and sends
+ * `task.fail`.
  */
 function failBeforeStart(
   this: TaskRunner,
@@ -861,8 +861,8 @@ async function startAndActivateRuntime(
       // adapter's error can carry runtime output (issue #395).
       console.error(`[byok/client] runtime adapter ${pick.descriptor.id} start() returned an untyped failure for task ${taskId}`);
     }
-    // C7 (failed branch): the reducer records the failed terminal before the
-    // legacy failClaimedAgent performs the evidence/close/commit IO.
+    // C7 (failed branch): the reducer records the failed terminal before
+    // `failClaimedAgent` persists evidence and sends `task.fail`.
     host.dispatchSync({
       type: 'runtime.start_failed', taskId, atMs: Date.now(), reason: failure.reason, retryable: failure.retryable,
     });
@@ -883,9 +883,9 @@ async function startAndActivateRuntime(
     },
   });
   held.owner = 'startup';
-  // #1099 S4: record the startup owner (C0) and the published session (C4)
-  // before activation's bind/handoff/message awaits. Those three effects stay
-  // in `activateOffer` as legacy IO; their failure becomes C8.
+  // Record the startup owner (C0) and the published session (C4) before
+  // activation's bind/handoff/message awaits; `activateOffer` runs their IO
+  // and dispatches C8 on failure.
   const host = hostFor(this);
   host.dispatchSync({ type: 'startup.registered', taskId, atMs: Date.now() });
   host.dispatchSync({

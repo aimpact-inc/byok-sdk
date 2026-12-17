@@ -67,8 +67,8 @@ export function terminalEffectsHost(this: TaskRunner): TaskRunnerHost {
     // `failClaimedAgent` itself. Returning undefined synchronously (not a
     // Promise) keeps that dispatch atomic.
     if (intent === undefined) return undefined;
-    // The legacy prepare closure is the whole legacy barrier: interrupt,
-    // evidence and envelope bytes, in that order, exactly as before.
+    // The plan's prepare closure runs the terminal barrier: interrupt,
+    // evidence persistence, and envelope construction, in that order.
     const prepared = intent.envelope !== undefined ? Promise.resolve(intent.envelope) : intent.plan.prepare();
     return prepared.then(
       (ready) => {
@@ -228,10 +228,10 @@ function trackFinalization(this: TaskRunner, taskId: string, receipt: Promise<bo
 }
 
 /**
- * The legacy name every terminal caller already used. With a plan it registers
- * that plan and dispatches `terminal.requested` (the first one wins inside the
- * reducer). Without a plan it returns the in-flight receipt, or retries the
- * failed close/commit barrier with the same token.
+ * Entry point for terminal callers. With a plan it registers that plan and
+ * dispatches `terminal.requested` (first-terminal-wins inside the reducer).
+ * Without a plan it returns the in-flight receipt, or retries the failed
+ * close/commit barrier with the same token.
  */
 export function settleSemanticTerminal(
   this: TaskRunner, active: ActiveTask, plan?: TerminalPlan,
@@ -312,8 +312,7 @@ export function retryTerminalFinalization(this: TaskRunner, taskId: string, forc
 /**
  * Drains the approval queue FIRST (all queued promises rejected, never
  * dispatched) and then the dispatched one, so a finishing task never sends a
- * fresh `task.await_approval`. Runs after the terminal send, exactly where the
- * legacy `finish()` drain ran.
+ * fresh `task.await_approval`.
  */
 export function drainApprovals(this: TaskRunner, taskId: string): Promise<void> {
   const host = hostFor(this);
@@ -447,9 +446,8 @@ export function sessionFinalizations(this: TaskRunner, canonicalHome: string, se
 }
 
 /**
- * Legacy cleanup receipt for a task that has no reducer state (the direct
- * `fail()` branch for an already-removed task), and the idempotent entry used
- * by callers that still ask for `finish()`.
+ * Idempotent cleanup entry for the `finish` effect and for direct `fail()`
+ * calls on tasks with no reducer state.
  */
 export async function finishOnce(this: TaskRunner, taskId: string, envelope?: Envelope): Promise<boolean> {
   const active = this['tasks'].get(taskId);

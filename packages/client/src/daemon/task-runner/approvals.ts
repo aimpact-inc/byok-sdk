@@ -39,8 +39,8 @@ function approvalHost(this: TaskRunner): TaskRunnerHost {
 
   host.registerHandler('flush.batcher', (_envelope, context) => {
     if (context.taskId === undefined) return;
-    // Progress accumulated this turn reaches the server BEFORE the task moves
-    // to AwaitApproval, exactly as the legacy dispatch did.
+    // Progress accumulated this turn must reach the server BEFORE the task
+    // moves to AwaitApproval.
     this['tasks'].get(context.taskId)?.batcher.flush();
   });
 
@@ -231,7 +231,7 @@ export async function requestApproval(
   const host = approvalHost.call(this);
   // A request can only be dispatched or queued for a task whose reducer phase
   // still accepts approvals. Anything else (cancel, terminal, a start that
-  // never activated) fails closed exactly like the legacy unknown-task path.
+  // never activated) fails closed as not active.
   const current = host.current(taskId);
   if (current === undefined || (current.phase !== 'running' && current.phase !== 'awaiting_approval')) {
     return { approved: false, reason: NOT_ACTIVE };
