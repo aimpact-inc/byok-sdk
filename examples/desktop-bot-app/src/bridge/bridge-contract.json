@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "bridgeVersion": 33,
+  "bridgeVersion": 34,
   "coreMethods": [
     "hello",
     "status",

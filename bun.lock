@@ -73,7 +73,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@aimpact-inc/fin-ui-spec": "0.3.0",
-        "@aimpact-inc/gen-ui-host": "0.5.0",
+        "@aimpact-inc/gen-ui-host": "0.6.0",
         "@byok-sdk/bot-collaboration": "workspace:*",
         "@byok-sdk/client": "workspace:*",
         "@byok-sdk/core": "workspace:*",
@@ -417,7 +417,7 @@
 
     "@aimpact-inc/fin-ui-spec": ["@aimpact-inc/fin-ui-spec@0.3.0", "", {}, "sha512-WKsa4XXGqMu5zrGJiVjcg8TE4/Sr4XM0xn/y/PM5UiB8D5QwNnAJZTMV4c1vUV4a+KWpEsrYuC8Jk9reRbFGZQ=="],
 
-    "@aimpact-inc/gen-ui-host": ["@aimpact-inc/gen-ui-host@0.5.0", "", {}, "sha512-QRu5mgYOudg+da/lcxT+6Cv3ZyoAf44GTA/yPrlSKGahg3M3wQ00ZYWPWxWGQs10HDIKgE+ugnCWhzuuRWeN5Q=="],
+    "@aimpact-inc/gen-ui-host": ["@aimpact-inc/gen-ui-host@0.6.0", "", {}, "sha512-4n79oCGuV5JPV8CM/IHdqgfCpSOveAga64K+wOjxfYYitoIxpMtC0rInbpKTK/T49436VKrUcaLZNyf3KJlC/Q=="],
 
     "@anthropic-ai/sdk": ["@anthropic-ai/sdk@0.129.0", "", { "dependencies": { "json-schema-to-ts": "^3.1.1", "standardwebhooks": "^1.0.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw=="],
 

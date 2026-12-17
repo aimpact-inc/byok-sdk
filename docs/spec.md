@@ -473,7 +473,7 @@ read-only remote thread provider discovery, and desktop-only report sharing),
 remove the one-shot `permissions.json` v2 reader (`#3135`), add `BYOK_PROFILE`
 local profiles (`#3262`), and upgrade the pinned NSH runtime to `v0.10.0`
 (`138a434`) and the Rust UI stack (`nsh-design` `0.5.0`, `fin-ui` `0.9.0`,
-`nsh-gen-ui` `0.6.0`, `@aimpact-inc/gen-ui-host` `0.5.0`).
+`nsh-gen-ui` `0.6.0`, `@aimpact-inc/gen-ui-host` `0.6.0`).
 [0.55.0 release notes](releases/v0.55.0.md) ·
 [Host upgrade checklist](releases/host-upgrade-0.55.0.md)
 
