@@ -4,7 +4,7 @@
 enforcement.** Every cell below is a restatement of something
 [`docs/security.md`](security.md) already establishes (which in turn traces to
 `docs/protocol.md` §11.2's capability matrix and
-[ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md)). Nothing
+[ADR-037](adr/ADR-0037-minimal-guardrails.md)). Nothing
 here is a new capability, a new guarantee, or a promise about a future one.
 
 **A mechanism-level OS-sandbox wrapper is a roadmap item, not a shipped

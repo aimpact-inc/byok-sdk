@@ -1,3 +1,10 @@
+---
+schemaVersion: archcontext.adr/v1
+title: "保留 self-hosted server，退出无独立能力的 umbrella package"
+decidedAt: 2026-09-05
+appliesTo:
+  - capability.sdk.sdk-root
+---
 # ADR-035：保留 self-hosted server，退出无独立能力的 umbrella package
 
 > **来源**：owner 于 2026-09-05 追问 WP3B 为何没有减少 package，并批准独立的 `public package topology` 裁决；事实基线为 `main@f1eed3d3227c20f057111e27c459d2dda2175879`。

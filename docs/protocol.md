@@ -159,7 +159,7 @@ History: v2 removed the task offer's
 `policy` (`PermissionPolicy`), the runtime capability `permissionModes`, the
 input-preparation `permissionMode`, the egress `metadata-status` activity mode
 and the `sanitizer_rejected` drop reason
-([ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md)). There is no v1
+([ADR-037](adr/ADR-0037-minimal-guardrails.md)). There is no v1
 reader: upgrade the server and the client together, and drain v1 mailbox rows
 first. Every envelope must carry major `2` even when its message type and
 payload happen to match a v1 shape. Schema
@@ -423,7 +423,7 @@ way pre-freeze M0→M1 had (§10).
 
 **Scoped input-preparation cut:** the Owner-approved
 [prepared memory contract](researches/2026-09-28-prepared-agent-memory-contract.md)
-(superseded in part by [ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md); see [the spec](spec.md#prepared-operations))
+(superseded in part by [ADR-037](adr/ADR-0037-minimal-guardrails.md); see [the spec](spec.md#prepared-operations))
 extends the earlier official-Pi exception to input-preparation v8. The strict
 preparation request, receipt binding and the prepared offer require explicit
 `agentMemory: 'none' | 'read' | 'read-write'`. `INPUT_PREPARATION_WIRE_VERSION` and
@@ -2955,7 +2955,7 @@ Bundled adapters declare `approvalInteractive: false` and are not handed
 `approvalChannel`. Supported `auto` runtimes instead ask the daemon's
 pre-execution tool gate, which may request approval through the same flow
 above; `all` runs tools without blocking. This is independent of the retired
-adapter permission modes ([ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md)).
+adapter permission modes ([ADR-037](adr/ADR-0037-minimal-guardrails.md)).
 v2 removed the `PermissionMode` enum with the offer `policy`.
 
 `RuntimeInfo.capabilities.approvalInteractive` reports whether a runtime's
@@ -3469,7 +3469,7 @@ structured result. `{mode:'result-document', contract, schema}` requires one:
 JSON Schema the outcome must satisfy. The daemon exposes that schema to the
 runtime as the `inputSchema` of the SDK-reserved `submit_result` tool, stages
 the validated outcome, and delivers it only as `task.complete.document`
-([ADR-038 decision 12](architecture/adr-2026-10-13-bot-platform.md)). A
+([ADR-038 decision 12](adr/ADR-0038-bot-platform.md)). A
 successful runtime that staged no outcome ends in a non-retryable `task.fail`;
 failure, cancellation and interruption never carry a document.
 
@@ -4283,7 +4283,7 @@ closing this out.
 
 v2 removed `PermissionPolicy` (`permission.ts`): there is no offered mode,
 `allowTools`/`denyTools`, `network` or `workspaceRoot` any more
-([ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md)). Sessions run
+([ADR-037](adr/ADR-0037-minimal-guardrails.md)). Sessions run
 YOLO in the Agent home (since wire v4, the only task cwd). Each local agent applies its own
 guardrails and the user's own configuration: Claude `~/.claude`, Codex
 `config.toml` (sandbox per `DaemonConfig.codexSandbox`), Pi agentDir and

@@ -1000,7 +1000,7 @@ dispatch daemon 当前的 credential 边界由六条构成，前五条是已实�
 
 ### 9.2 Permission bypass：SUPERSEDED（ADR-037）
 
-本节原先拒绝 runtime bypass / yolo flag。[ADR-037](adr-2026-10-07-minimal-guardrails.md) 于 2026-10-07 取代了它。Session 现在在用户指定的 workspace 中以 YOLO 运行。用户 agent 自己的 guardrail 与配置生效。SDK 只保留它拥有、而 agent 看不到的不变量（见 ADR-037 Consequences）。
+本节原先拒绝 runtime bypass / yolo flag。[ADR-037](../adr/ADR-0037-minimal-guardrails.md) 于 2026-10-07 取代了它。Session 现在在用户指定的 workspace 中以 YOLO 运行。用户 agent 自己的 guardrail 与配置生效。SDK 只保留它拥有、而 agent 看不到的不变量（见 ADR-037 Consequences）。
 
 ### 9.3 更新链的信任根（目标设计，宿主产品责任）
 
@@ -1934,7 +1934,7 @@ SaaS 侧策划的声明式内容（agentskills.io 兼容的 `SKILL.md` + 静态�
 
 ### 12.10 Bot 平台（计划中，ADR-038）
 
-**状态：计划中，未实现。** [ADR-038](adr-2026-10-13-bot-platform.md) 与 [PRD](../researches/2026-10-13_bot-platform-prd.md) 定义 BYOK Bot 平台的方向，本节只做指引，不描述现状：
+**状态：计划中，未实现。** [ADR-038](../adr/ADR-0038-bot-platform.md) 与 [PRD](../researches/2026-10-13_bot-platform-prd.md) 定义 BYOK Bot 平台的方向，本节只做指引，不描述现状：
 
 - Bot 的三种触发来源（用户输入、routine、其他 Bot）共用 Host 执行核心；执行核心以 `@byok-sdk/server/execution-core` 发布（ADR-038 2026-10-29 修订，#1106），在 Host 进程内运行，队列策略仍归 Host，SDK 不为它新增服务端 authority。
 - Bot 协作由 Host 编排一次次 fresh execution（ADR-036 D1 的方案 A）；Local TeamWorkspace 不作为 Bot 协作底座。
@@ -2194,19 +2194,19 @@ hosted cloud 骨架（P1）合入前，下列九条全绿才算隔离真正落�
 | ADR-023 | `workspaceHint` 维持 reserved，接线需另立 ADR 与明确 resolver 设计 | Accepted；字段随 `task.offer` 在 wire v4（#925）删除 |
 | ADR-024 | R2 object 的 canonical SHA-256 以通过认证的 daemon 声明为权威；cloud `HEAD` 只观测存在性与 size/type | Accepted |
 | ADR-025 | Device、Agent、placement 与 runtime session 分权；fleet 不得复用 runtime/task identity | Accepted；仅由明确 multi-Agent 产品 slice 触发实现 |
-| ADR-026 | 领域词汇冻结为 Tenant / Computer / Installation / Agent / Session / Run / Attempt / Workspace / ResultContext；`deviceId` 语义即 Installation，Computer 留宿主侧 | Accepted（详见 `adr-2026-09-03-domain-model-and-authority.md`） |
-| ADR-027 | 一事实一权威矩阵（SaaS 与 Local Agent 两列），ambient device selection 标 legacy | Accepted（详见 `adr-2026-09-03-domain-model-and-authority.md`） |
-| ADR-028 | native session locator 永不上云；`sessionId` 由 SDK 铸造；云端 Session 不存运行时中间态 | Accepted（详见 `adr-2026-09-03-domain-model-and-authority.md`）；fresh/resume 合并由 wire v4（#925）落地为 `task.offer` 的 `session.mode: fresh\|resume`（原文写 `create`） |
-| ADR-029 | Attempt 由 store 原子铸造 `{attemptId, leaseEpoch}`；每次权威副作用校验当前 Attempt，旧 epoch 只进 audit | Accepted（详见 `adr-2026-09-03-domain-model-and-authority.md`） |
-| ADR-030 | capability 收敛为一个 FeatureRegistry + Deployment / Installation / Runtime 三个独立 authority，准入取交集 | Accepted（详见 `adr-2026-09-03-domain-model-and-authority.md`） |
-| ADR-031 | AgentHome / SessionState / Workspace 三分；mutable Workspace 单写者、同 Session Run 串行；backend 只有 plain-directory 与 git-worktree | Accepted（详见 `adr-2026-09-03-domain-model-and-authority.md`）；ADR-037 保留 Agent-home 单写者 lease，cwd = 用户指定 workspace 或 Agent home；v2 `workspaceRef` 未实现（protocol 无此字段） |
-| ADR-032 | `@byok-sdk/server` 折叠为 cloud domain kernel 的 embedded façade，删除独立协调状态机与旧 transport | Accepted，Supersedes ADR-004（详见 `adr-2026-09-03-domain-model-and-authority.md`） |
-| ADR-033 | `local-first-v1` 为默认数据 policy profile，contentful 进 `shared-observability-v1`；结果事务权威是 `SessionResultCommitter` | Accepted（详见 `adr-2026-09-03-domain-model-and-authority.md`） |
-| ADR-034 | legacy `task.offer*` / `strictAgentOnly` / 旧 gitWorkspace authority / ambient 选设备在一次 v2 cutover 中删除，无双读双写 | Accepted，Supersedes ADR-002（详见 `adr-2026-09-03-domain-model-and-authority.md`）；legacy offer、`strictAgentOnly`、gitWorkspace authority 的删除与 fresh/resume 两种 offer 的合并由 wire v4（#925）执行 |
-| ADR-035 | 保留 `@byok-sdk/server` 的 self-hosted Node/Hono deployment boundary；无独立能力的 `byok-sdk` umbrella 在另行批准的 breaking cutover 中退出，public artifacts 由 10 降为 9 | Accepted；implemented in 0.21.0（umbrella 删除，同 release `@byok-sdk/testkit` 转 private，public artifacts 实际由 11 降为 9；详见 `adr-2026-09-05-public-package-topology.md`） |
-| ADR-036 | 云端 Generic Agent：Bot 模式每次唤醒 = 新执行（方案 A）；云端模型 key 只由平台持有、BYOK 永远只在本地（每请求 key / 信封加密托管作废）；云端不支持官方 CLI / Keychain / 本地文件 / stdio MCP；云端工具 / 作业调用基于 Durable Objects；byok-sdk 拥有云端 backend，Aiphabee 为首个消费方；Aiphabee chat Workflow 直接替换（无并行 / flag / shadow）；DO 同时承载工具与长作业且保持最简；云端只读数据工具与 skill 加载器 `replay:'safe'`（冻结清单），本地全 unsafe | Accepted（2026-10-03，decided by Aimpact）；`@byok-sdk/cloud-do` 自 0.24.0 起发布，其余切片的落地情况本表未核实；D7 对真相层的约束由 ADR-038 修订（详见 `adr-2026-10-03-cloud-generic-agent.md`） |
-| ADR-037 | 最小 guardrail：删除 `PermissionPolicy`（protocol v2）、MCP readonly/grants、strict MCP、env allowlist 与 key 剥离、egress sanitizer、trusted launch cwd、attestation 与 custody；session 在用户指定 workspace 中以 YOLO 运行，继承用户 agent 配置；SDK 只保留自有不变量 | Accepted（owner 2026-10-07）；implemented in slices 1–5（详见 `adr-2026-10-07-minimal-guardrails.md`） |
-| ADR-038 | BYOK Bot 平台——成本模型、部署目标、routine 时钟与 Bot 协作：不计量执行，超额存储是收费单位；真相层 VPS 优先、Workers 继续支持；cloud-do 只在 Cloudflare；routine 时钟在设备（K2 wake 队列），hosted 真相层不计时；Bot 的三种触发来源（用户输入、routine、其他 Bot）共用 Host 执行核心；Bot 协作由 Host 编排 fresh execution，Local TeamWorkspace 不作为 Bot 协作底座；SDK 重构 K5 `executions.submit`、K6 typed busy decline、K7 `submit_result` 结构化 outcome（wire v3） | 决策 1、2、3、5 Accepted（owner，2026-10-13）；4、6–13 Proposed，PR 合并即视为 owner 接受；实现未开始（详见 [`adr-2026-10-13-bot-platform.md`](adr-2026-10-13-bot-platform.md)，PRD [`2026-10-13_bot-platform-prd.md`](../researches/2026-10-13_bot-platform-prd.md)） |
+| ADR-026 | 领域词汇冻结为 Tenant / Computer / Installation / Agent / Session / Run / Attempt / Workspace / ResultContext；`deviceId` 语义即 Installation，Computer 留宿主侧 | Accepted（详见 `../adr/ADR-0026-domain-model-and-authority.md`） |
+| ADR-027 | 一事实一权威矩阵（SaaS 与 Local Agent 两列），ambient device selection 标 legacy | Accepted（详见 `../adr/ADR-0026-domain-model-and-authority.md`） |
+| ADR-028 | native session locator 永不上云；`sessionId` 由 SDK 铸造；云端 Session 不存运行时中间态 | Accepted（详见 `../adr/ADR-0026-domain-model-and-authority.md`）；fresh/resume 合并由 wire v4（#925）落地为 `task.offer` 的 `session.mode: fresh\|resume`（原文写 `create`） |
+| ADR-029 | Attempt 由 store 原子铸造 `{attemptId, leaseEpoch}`；每次权威副作用校验当前 Attempt，旧 epoch 只进 audit | Accepted（详见 `../adr/ADR-0026-domain-model-and-authority.md`） |
+| ADR-030 | capability 收敛为一个 FeatureRegistry + Deployment / Installation / Runtime 三个独立 authority，准入取交集 | Accepted（详见 `../adr/ADR-0026-domain-model-and-authority.md`） |
+| ADR-031 | AgentHome / SessionState / Workspace 三分；mutable Workspace 单写者、同 Session Run 串行；backend 只有 plain-directory 与 git-worktree | Accepted（详见 `../adr/ADR-0026-domain-model-and-authority.md`）；ADR-037 保留 Agent-home 单写者 lease，cwd = 用户指定 workspace 或 Agent home；v2 `workspaceRef` 未实现（protocol 无此字段） |
+| ADR-032 | `@byok-sdk/server` 折叠为 cloud domain kernel 的 embedded façade，删除独立协调状态机与旧 transport | Accepted，Supersedes ADR-004（详见 `../adr/ADR-0026-domain-model-and-authority.md`） |
+| ADR-033 | `local-first-v1` 为默认数据 policy profile，contentful 进 `shared-observability-v1`；结果事务权威是 `SessionResultCommitter` | Accepted（详见 `../adr/ADR-0026-domain-model-and-authority.md`） |
+| ADR-034 | legacy `task.offer*` / `strictAgentOnly` / 旧 gitWorkspace authority / ambient 选设备在一次 v2 cutover 中删除，无双读双写 | Accepted，Supersedes ADR-002（详见 `../adr/ADR-0026-domain-model-and-authority.md`）；legacy offer、`strictAgentOnly`、gitWorkspace authority 的删除与 fresh/resume 两种 offer 的合并由 wire v4（#925）执行 |
+| ADR-035 | 保留 `@byok-sdk/server` 的 self-hosted Node/Hono deployment boundary；无独立能力的 `byok-sdk` umbrella 在另行批准的 breaking cutover 中退出，public artifacts 由 10 降为 9 | Accepted；implemented in 0.21.0（umbrella 删除，同 release `@byok-sdk/testkit` 转 private，public artifacts 实际由 11 降为 9；详见 `../adr/ADR-0035-public-package-topology.md`） |
+| ADR-036 | 云端 Generic Agent：Bot 模式每次唤醒 = 新执行（方案 A）；云端模型 key 只由平台持有、BYOK 永远只在本地（每请求 key / 信封加密托管作废）；云端不支持官方 CLI / Keychain / 本地文件 / stdio MCP；云端工具 / 作业调用基于 Durable Objects；byok-sdk 拥有云端 backend，Aiphabee 为首个消费方；Aiphabee chat Workflow 直接替换（无并行 / flag / shadow）；DO 同时承载工具与长作业且保持最简；云端只读数据工具与 skill 加载器 `replay:'safe'`（冻结清单），本地全 unsafe | Accepted（2026-10-03，decided by Aimpact）；`@byok-sdk/cloud-do` 自 0.24.0 起发布，其余切片的落地情况本表未核实；D7 对真相层的约束由 ADR-038 修订（详见 `../adr/ADR-0036-cloud-generic-agent.md`） |
+| ADR-037 | 最小 guardrail：删除 `PermissionPolicy`（protocol v2）、MCP readonly/grants、strict MCP、env allowlist 与 key 剥离、egress sanitizer、trusted launch cwd、attestation 与 custody；session 在用户指定 workspace 中以 YOLO 运行，继承用户 agent 配置；SDK 只保留自有不变量 | Accepted（owner 2026-10-07）；implemented in slices 1–5（详见 `../adr/ADR-0037-minimal-guardrails.md`） |
+| ADR-038 | BYOK Bot 平台——成本模型、部署目标、routine 时钟与 Bot 协作：不计量执行，超额存储是收费单位；真相层 VPS 优先、Workers 继续支持；cloud-do 只在 Cloudflare；routine 时钟在设备（K2 wake 队列），hosted 真相层不计时；Bot 的三种触发来源（用户输入、routine、其他 Bot）共用 Host 执行核心；Bot 协作由 Host 编排 fresh execution，Local TeamWorkspace 不作为 Bot 协作底座；SDK 重构 K5 `executions.submit`、K6 typed busy decline、K7 `submit_result` 结构化 outcome（wire v3） | 决策 1、2、3、5 Accepted（owner，2026-10-13）；4、6–13 Proposed，PR 合并即视为 owner 接受；实现未开始（详见 [`../adr/ADR-0038-bot-platform.md`](../adr/ADR-0038-bot-platform.md)，PRD [`2026-10-13_bot-platform-prd.md`](../researches/2026-10-13_bot-platform-prd.md)） |
 
 帐本状态注记（2026-10-13 核对，基线 `b597b93e`）：
 

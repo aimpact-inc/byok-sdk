@@ -120,7 +120,7 @@ npm exec --no -- byok-agent start --config device.json
 - **统一的 Agent 主目录。** Host 提供绝对路径 `hostStorageRoot` 和 `AgentRef`。SDK 推导出 `<hostStorageRoot>/agents/<agentId>`，将其作为任务工作目录，并限制为单写入者。[Host 本地存储布局](docs/host-local-storage-layout.md)
 - **凭证隔离。** 守护进程把设备配对凭证放在操作系统凭证存储中。编程运行时自行管理登录，`@byok-sdk/keys` 管理的模型服务商密钥也留在设备上。[安全模型](docs/security.md)
 - **Sealed payload v1。** 启用后，可对指定的任务输入、输出或两者进行端到端加密。路由元数据、草稿、外发内容和记忆记录不在这些类别内。[密封载荷协议](docs/protocol.md#25-sealed-payload-v1-654-gated-addition)
-- **最小安全约束。** SDK 负责约束任务派发和 Agent 主目录边界。无人值守的会话可能拥有较高的本地权限。沙箱和工具权限取决于所选运行时与 Host 配置。[最小安全约束](docs/architecture/adr-2026-10-07-minimal-guardrails.md)
+- **最小安全约束。** SDK 负责约束任务派发和 Agent 主目录边界。无人值守的会话可能拥有较高的本地权限。沙箱和工具权限取决于所选运行时与 Host 配置。[最小安全约束](docs/adr/ADR-0037-minimal-guardrails.md)
 
 ## 示例与文档
 

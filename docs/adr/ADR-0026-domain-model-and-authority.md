@@ -1,3 +1,10 @@
+---
+schemaVersion: archcontext.adr/v1
+title: "领域模型与权威边界（2026-09-03）"
+decidedAt: 2026-09-03
+appliesTo:
+  - capability.sdk.sdk-root
+---
 # ADR-026 – ADR-034：领域模型与权威边界（2026-09-03）
 
 > **来源**：`docs/researches/2026-09-03_architecture-review.md`（v3，Fable 主循环裁决）§0、§6、§7、§8（WP 表与 D1–D5）、§12、§13。
@@ -187,7 +194,7 @@
 - ADR-031 与 ADR-037：ADR-037 保留 Agent-home 单写者 lease 与 Git workspace lease；session cwd 是用户指定的 workspace（`workspaceRoot` / task `workspaceDir`）或 Agent home。ADR-034 设想的 v2 `workspaceRef` 没有实现：protocol 中没有该字段，client journal 里的同名字段只是本机路径记录。
 - ADR-033 与 ADR-037 D4：ADR-037 让 Agent egress 原样发给 Host，删除了 egress sanitizer 与 `metadata-status` 默认投影。这与 ADR-033「`local-first-v1` 下 ActivityStore 只接受无内容 status event」冲突。`local-first-v1`、`shared-observability-v1`、`SessionResultCommitter` 在 `packages/` 源码中都没有出现。如何取舍待 owner 裁定。
 - ADR-034：wire v2 随 ADR-037 落地（`PROTOCOL_VERSION = 2`），本 ADR 设想的那次 cutover 没有发生。列出的删除项也没有执行：legacy `task.offer` / `task.offer_with_toolsets` 仍在 `packages/protocol/src/envelope.ts`，`strictAgentOnly` 仍在 `packages/client/src/daemon/create-daemon.ts`。是否继续执行待 owner 裁定。
-- ADR-027 权威表：[ADR-038](adr-2026-10-13-bot-platform.md) 新增的都是 Host 拥有的事实（Bot profile / roster、Conversation / Turn、Room、Delegation、Host 执行核心），没有新增 SDK 权威。
+- ADR-027 权威表：[ADR-038](ADR-0038-bot-platform.md) 新增的都是 Host 拥有的事实（Bot profile / roster、Conversation / Turn、Room、Delegation、Host 执行核心），没有新增 SDK 权威。
 
 ## 修订说明（2026-10-27）
 

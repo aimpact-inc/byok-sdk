@@ -2,7 +2,7 @@
 
 > **Historical — superseded in part.** This document is kept as design history,
 > unchanged below this note. It is not current authority.
-> [ADR-037](../architecture/adr-2026-10-07-minimal-guardrails.md) (2026-10-07,
+> [ADR-037](../adr/ADR-0037-minimal-guardrails.md) (2026-10-07,
 > D4) sends Agent egress records to the Host as is and deleted the egress
 > sanitizer and the `metadata-status` default projection, so those requirements
 > below no longer apply. The current rules are in

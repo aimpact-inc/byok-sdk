@@ -435,7 +435,7 @@ second registry.
   ([#1269](https://github.com/aimpact-inc/byok-sdk/issues/1269)).
 
 By default Claude and Codex run YOLO
-([ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md)): Claude with
+([ADR-037](adr/ADR-0037-minimal-guardrails.md)): Claude with
 `--dangerously-skip-permissions`, Codex with `approvalPolicy: never`. Native
 interaction opt-in relays questions only: Claude uses
 `--permission-prompt-tool stdio --permission-mode acceptEdits` and passes every

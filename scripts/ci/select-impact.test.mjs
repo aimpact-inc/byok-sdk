@@ -466,12 +466,6 @@ test('a platform family is selected only by a path it owns', () => {
   for (const path of ['examples/desktop-bot-app/native/other/x.rs', 'examples/desktop-bot-app/native/byok-shell/other.rs']) {
     assert.throws(() => selectImpact([path]), /mapping/i, path);
   }
-  // #2788: the nsh-kline nshm crate selects the desktop example; a build script stays unmapped.
-  for (const path of ['native/nsh-kline/Cargo.toml', 'native/nsh-kline/Cargo.lock', 'native/nsh-kline/rust-toolchain.toml', 'native/nsh-kline/LICENSE', 'native/nsh-kline/src/lib.rs', 'native/nsh-kline/src/core/bars.rs', 'native/nsh-kline/tests/fixtures/indicators.json', 'native/nsh-kline/tests/fixtures/generate.mjs']) {
-    const impact = selectImpact([`examples/desktop-bot-app/${path}`]);
-    assert.ok(impact.families.includes('desktop') && impact.dirs.includes('examples/desktop-bot-app'), path);
-  }
-  assert.throws(() => selectImpact(['examples/desktop-bot-app/native/nsh-kline/build.rs']), /mapping/i);
   // Shared cargo-nextest config and installer select the desktop Rust test family; sibling .config paths stay unmapped.
   assert.deepEqual(selectImpact(['.config/nextest.toml']).families, ['desktop']);
   assert.ok(selectImpact(['scripts/ci/install-nextest.mjs']).families.includes('desktop'));
@@ -511,8 +505,6 @@ test('a platform family is selected only by a path it owns', () => {
     'nsh-app/assets/icons/settings.svg',
     'nsh-app/assets/icons/LICENSE',
     'nsh-app/assets/connectors/google-drive.svg',
-    'nsh-app/assets/fonts/Geist-400.woff2',
-    'nsh-app/assets/fonts/OFL-Geist.txt',
     'nsh-app/ext/byok-nsh-adapter/Cargo.toml',
     'nsh-app/ext/byok-nsh-adapter/Cargo.lock',
     'nsh-app/ext/byok-nsh-adapter/rust-toolchain.toml',
@@ -640,20 +632,8 @@ test('OpenCode adapter, its contract and the shared spawn code select the OpenCo
   ]) assert.ok(selectImpact([path]).families.includes('opencode-real-windows'), path);
 });
 
-test('the deleted relative specifier codemod remains a reviewed CI input', () => {
-  const file = 'scripts/codemod/relative-js-specifiers.mjs';
-  const impact = selectImpact([file]);
-  assert.deepEqual(impact.files, [file]);
-  assert.deepEqual(impact.families, ['npm-release-pack']);
-});
-
-test('archived vendored Hermes paths stay mapped as root CI scripts (#1854)', () => {
-  for (const path of ['.gitattributes', 'manifest.json', `${'a'.repeat(40)}/install.sh`, `${'a'.repeat(40)}/install.ps1`]) {
-    const file = `scripts/ci/vendor/hermes/${path}`;
-    assert.deepEqual(selectImpact([file]), { dirs: [], files: [file], families: [], reason: 'root-ci-scripts' }, path);
-  }
-  // #2284: only the deletion of api-surface/README.md is mapped.
-  assert.deepEqual(selectImpact(['api-surface/README.md']), { dirs: [], files: ['api-surface/README.md'], families: [], reason: 'root-ci-scripts' });
+test('an api-surface path outside the generated files and an unknown API owner fail closed', () => {
+  assert.throws(() => selectImpact(['api-surface/README.md']), /reviewed CI mapping required/i);
   assert.throws(() => selectImpact(['api-surface/other.md']), /reviewed CI mapping required/i);
   const cwd = mkdtempSync(join(tmpdir(), 'ci-unknown-owner-'));
   try {
@@ -1067,20 +1047,6 @@ test('gate packaging fixtures select only their reviewed packaging owner (#1149)
     });
   }
   assert.throws(() => selectImpact(['examples/packaging/gate-unknown.ts']), /reviewed CI mapping required/i);
-});
-
-test('the retired vendored pi-subagents 0.60.0 snapshot selects only the client closure (#701)', () => {
-  const client = selectImpact(['packages/client/src/daemon/task-runner.ts']).dirs;
-  const vendor = 'packages/client/vendor/pi-subagents/0.60.0';
-  for (const path of [`${vendor}/index.ts`, `${vendor}/LICENSE`, `${vendor}/package.json`, `${vendor}/PROVENANCE.md`, `${vendor}/source-manifest.json`,
-    `${vendor}/src/extension/index.ts`]) {
-    assert.deepEqual(selectImpact([path]), { dirs: client, files: [path], families: ['dataplane'], reason: 'impacted' });
-  }
-  for (const path of ['packages/client/vendor/pi-subagents/0.61.0/index.ts', 'packages/client/vendor/pi-subagents/0.83.1/index.ts', `${vendor}/src/extension/notes.md`,
-    `${vendor}/src/extension/data.json`, `${vendor}/index.js`,
-    'packages/client/vendor/other/0.60.0/index.ts']) {
-    assert.throws(() => selectImpact([path]), /reviewed CI mapping required/i, path);
-  }
 });
 
 test('#793 O5: a direct hosted example path selects that example, its Worker composition (#794 D3) and the dataplane family', () => {

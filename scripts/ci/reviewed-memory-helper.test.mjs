@@ -52,8 +52,8 @@ test('helper smoke, Rust sources and source contract select their consumers', ()
 });
 
 
-test('the archived Hermes entry check and client build retain their consumers and packed checks', () => {
-  for (const path of ['packages/client/scripts/check-hermes-session-entry.mjs', 'packages/client/tsup.config.ts']) {
+test('the client build retains its consumers and packed checks', () => {
+  for (const path of ['packages/client/tsup.config.ts']) {
     const impact = selectImpact([path]);
     assert.ok(impact.dirs.includes('packages/client'));
     assert.ok(impact.families.includes('npm-release-pack'));

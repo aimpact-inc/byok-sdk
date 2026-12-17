@@ -2372,7 +2372,7 @@ The message tool never enters D.
 
 **Prepared Agent memory (scoped v8 cut).**
 [Prepared Agent Memory Contract](researches/2026-09-28-prepared-agent-memory-contract.md)
-(superseded in part: [ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md) removed its helper attestation, and this
+(superseded in part: [ADR-037](adr/ADR-0037-minimal-guardrails.md) removed its helper attestation, and this
 spec admits tool-less records; where they differ, this spec governs)
 requires `agentMemory: 'none' | 'read' | 'read-write'` on local/remote preparation,
 receipt bindings and prepared offers. A trusted device authority grants a ceiling;
@@ -4940,7 +4940,7 @@ channel. The wire receipt contains only identity, decision, hash/size/type and
 exact fact; neither the blob nor the receipt becomes a complete local
 transcript or shared-history authority. See
 [Agent local/cloud projection contract](researches/agent-local-cloud-projection-contract.md)
-(superseded in part: [ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md) removed its egress sanitizer and
+(superseded in part: [ADR-037](adr/ADR-0037-minimal-guardrails.md) removed its egress sanitizer and
 `metadata-status` default projection; where they differ, this spec governs).
 
 The host selects the branded root, authors stable identity plus redacted
