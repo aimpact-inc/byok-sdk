@@ -17,6 +17,7 @@ appliesTo:
 > - Owner 2026-12-11 按建议裁定 §6 的 O1–O4。
 >
 > **被 [ADR-0073](./ADR-0073-desktop-in-app-browser.md) 修订（2026-12-11，Owner 同日要求网页作品也在内置浏览器里看）**：卡片与 Library 的主按钮「打开」改为在右侧面板的网页页签里打开，在不带任何登录的干净会话里，页面由 Host 回环路由加一次性令牌提供（本 ADR O1 (b)）；「用默认浏览器打开」保留为第二个按钮。浏览器页签落地之前仍只在默认浏览器中打开。见 ADR-0073 D7。
+> **一期收口裁定（[#3129](https://github.com/aimpact-inc/byok-sdk/issues/3129) 2026-12-12、[#3039](https://github.com/aimpact-inc/byok-sdk/issues/3039) 2026-12-15）**：Mac 真实打包验收通过；Owner 裁定将 ADR-0073 D7（在右侧面板无登录干净浏览器页签打开网页作品，取代系统默认浏览器）延后出一期，当前 `openPage` 维持在系统默认浏览器中打开。
 >
 > **承接**：ADR-052 D2（禁止 `webview`）、[ADR-056](./ADR-0056-desktop-dynamic-reports.md) D18（把自带样式的 HTML 交给浏览器）、[ADR-058](./ADR-0058-external-effect-tools.md)（截图在执行进程内重编码）、[ADR-068](./ADR-0068-gen-ui-a2ui.md)（A2UI 生成式 UI；§5 回链本 ADR）。
 >

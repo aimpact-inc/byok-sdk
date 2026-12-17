@@ -55,13 +55,11 @@ appliesTo:
 - 模型能否可靠调用 `submit_result` 是新的前提，要按 runtime 测量。
 - per-Agent 队列、hop 和预算都是 Host 的策略。不同 Host 可以选不同的数值，但都必须有上限。
 
-## Status
+## 落地与后续修订（2026-12-18 同步）
 
-决策 1、2、3、5：**Accepted（owner，2026-10-13）**。决策 4、6–13：**Proposed（2026-10-13）**，PR 合并即视为 owner 接受。仅记录决策；实现未开始。
-
-## 修订说明（2026-11-13，#1959）
-
-决策 4 的 `cloud-do` SDK 实现已归档，最后发布为 `v0.42.0`；AiphaBee 的 `/ask` 保持使用自身 runtime。重启条件见 [ADR-036 修订](ADR-0036-cloud-generic-agent.md)。
+- 决策 1–3、5–8、10–11 已落地：K4 执行核心已发布于 `@byok-sdk/server/execution-core`，K5–K7 随协议与客户端落地，K8 协作参考实现已发布于 `@byok-sdk/bot-collaboration`。
+- 决策 4 的 `cloud-do` SDK 实现已归档于 `archive/cloud-do`（最后发布为 `v0.42.0`，#1959）；AiphaBee 的 `/ask` 保持使用自身 runtime，重启条件见 [ADR-036 修订](ADR-0036-cloud-generic-agent.md)。
+- 决策 9（运行中 Host 通道）延后；决策 12（Room 实体）已由 [ADR-0080](ADR-0080-remove-rooms.md) 移除（桌面群组改用 Host BBS 模型）；决策 13（跨 Bot `delegate`）已由 [ADR-0083](ADR-0083-remove-cross-bot-delegate.md) 移除（单线程续跑改用 `continue_thread`）。
 
 ## 修订记录
 

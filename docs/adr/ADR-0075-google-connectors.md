@@ -33,4 +33,6 @@ An installed app requests consent again when adding a service. The request inclu
 
 Users initiate saves. Reports become PDFs from the renderer's print HTML, and report tables become Google Sheets from CSV. Page HTML follows the ADR-0070 page surface. Cards are outside the first release. The Host creates a product Artifacts folder in My Drive, localized as `作品` in Chinese, with one subfolder per Bot. Saving the same Bot, artifact key and kind uploads a revision to the existing file. The Host stores folder IDs and save receipts locally.
 
+**Phase-1 closeout scope ([#3058](https://github.com/aimpact-inc/byok-sdk/issues/3058) / [#3062](https://github.com/aimpact-inc/byok-sdk/issues/3062), 2026-12-15):** Phase 1 shipped report PDF and report table saves in `SaveMenu`; UI cloud-save triggers for web page artifacts and Google Drive `page_html` remain deferred alongside Gmail and Calendar.
+
 A later Bot tool provides save only. Each Bot starts with its Google Drive switch off and can save only after the owner enables the switch for that Bot. Autonomous connector switch behavior across OneDrive, Notion, Feishu, DingTalk, and Outlook is defined in [ADR-0087](./ADR-0087-connector-switches-act-by-themselves.md).

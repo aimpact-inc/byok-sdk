@@ -6,7 +6,7 @@ appliesTo:
   - capability.desktop.desktop-bot-app
 ---
 
-# ADR-072：空闲时自动安装已下载的更新
+# ADR-0072：空闲时自动安装已下载的更新
 
 > **来源**：Owner 2026-12-11 参考 Mira「App & updates › Automatically install updates when idle」提出其他页面的优化，本条是其中第 3 项。
 > **修订**：[ADR-052](./ADR-0052-desktop-native-ui-nsh-mixed.md) D5「交棒阶段由显式用户命令触发」。交棒顺序、安装锁、`MaintenanceLock`、S1 快照与失败恢复都不变，只是多了一个触发方。

@@ -13,7 +13,7 @@ appliesTo:
 > **来源与追踪**：[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)（Bot 线程重构方案 v2.1 R3，Owner 2026-12-07 决定）。
 > **承接与关联**：[ADR-046](./ADR-0046-bot-shape-agent-unit.md)（同一 Bot 的执行者线程可按线程选 runtime 与模型）、[ADR-057](./ADR-0057-bot-threads.md)（协调者 `main`、并行执行者线程、`open_thread`、`retarget_thread`、会话降级与不设账号级并发上限）。
 > **推进范围**：本 ADR 随 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) 的 P0 文档 PR（#2858）合入，在同一 train 的 P1 实现与发布，并同步更新 `docs/spec.md`。
-> **后续修订**：[ADR-066](./ADR-0066-multiple-accounts-per-runtime.md) 修订 D4（provider 可用性按账号池判定，Host 在池中按剩余额度选账号）与 D5（额度按账号读、按 `accountId` 精确耗尽，耗尽时自动换同 runtime 的另一个账号）。[#3270](https://github.com/aimpact-inc/byok-sdk/issues/3270) 补充 D4 的「owner 指定 provider 的只读枚举」一项（远程与手机客户端可读到 `open_thread` 此刻接受的 provider 与标签）。
+> **后续修订**：[ADR-066](./ADR-0066-multiple-accounts-per-runtime.md) 修订 D4（provider 可用性按账号池判定，Host 在池中按剩余额度选账号）与 D5（额度按账号读、按 `accountId` 精确耗尽，耗尽时自动换同 runtime 的另一个账号）；[ADR-0083](./ADR-0083-remove-cross-bot-delegate.md) 移除跨 Bot `delegate` 并以执行者单线程 `continue_thread` 取代自委派续跑。[#3270](https://github.com/aimpact-inc/byok-sdk/issues/3270) 补充 D4 的「owner 指定 provider 的只读枚举」一项（远程与手机客户端可读到 `open_thread` 此刻接受的 provider 与标签）。
 
 ## 1. 背景
 

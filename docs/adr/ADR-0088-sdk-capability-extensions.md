@@ -16,7 +16,7 @@ appliesTo:
 
 2026-12-12，Owner 确认产品方向。承接 [#1836](https://github.com/aimpact-inc/byok-sdk/issues/1836) 与 [#1846](https://github.com/aimpact-inc/byok-sdk/issues/1846) 的组合问题，结合 [#3083](https://github.com/aimpact-inc/byok-sdk/issues/3083) 的白标入口和 [#3062](https://github.com/aimpact-inc/byok-sdk/issues/3062) 的连接器实践。当前接口见[产品规格](../spec.md#host-extension-seams-without-a-plugin-api-1846)，分期和验收见[架构锐化方案](../product-direction.zh-CN.md#s7-社区扩展)。
 
-**版本记录，2026-12-14。** S4 门禁保留 HostStore schema 18 与 Bridge 31 的裁定，针对的是当时验证的 0.53.0 基线。`main` 之后因 [#3189](https://github.com/aimpact-inc/byok-sdk/pull/3189) 的手机远程控制（[ADR-0079](ADR-0079-mobile-remote-control.md)）升到 Bridge 32。AiphaBee 本次升级仍固定 0.53.0，不引入 schema 19。各基线版本只在[版本契约对照](../sdk-refactor-13-weeks.zh-CN.md#版本契约对照)维护。
+**版本记录，2026-12-14（2026-12-18 同步）。** S4 门禁保留 HostStore schema 18 与 Bridge 31 的裁定，针对的是当时验证的 0.53.0 基线。后续 `0.54.0`–`0.56.0` 已演进至 HostStore schema 19、Bridge 32 → 34（[#3165](https://github.com/aimpact-inc/byok-sdk/issues/3165)、[#3167](https://github.com/aimpact-inc/byok-sdk/issues/3167)、[#3273](https://github.com/aimpact-inc/byok-sdk/issues/3273) 已关闭；[#3166](https://github.com/aimpact-inc/byok-sdk/issues/3166) 与 [#3223](https://github.com/aimpact-inc/byok-sdk/issues/3223) 仍在 [#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161) 下跟踪）。各基线版本只在[版本契约对照](../sdk-refactor-13-weeks.zh-CN.md#版本契约对照)维护。
 
 ## 为什么重新裁定
 
@@ -37,7 +37,7 @@ appliesTo:
 | 可替换的部分 | 扩展提供什么 | 现有入口及必须保留的边界 |
 | --- | --- | --- |
 | Runtime | 执行、恢复及实际支持的能力 | `RuntimeAdapter` 和 `createDaemonWithAdapters`。设备从适配器和配置推导能力，插件不能自行承诺支持 |
-| MCP 工具集 | 工具描述、输入输出及服务绑定 | [ADR-0065 D4](ADR-0065-desktop-bridge-domains-connect-usage-permissions.md) 的产品声明、[ADR-0081](ADR-0081-connected-user-toolsets.md) 的用户连接分开管理。任务沿用逻辑 ID。参见[行情工具集](ADR-0075-market-data-toolset.md) |
+| MCP 工具集 | 工具描述、输入输出及服务绑定 | [ADR-0065 D4](ADR-0065-desktop-bridge-domains-connect-usage-permissions.md) 的产品声明、[ADR-0081](ADR-0081-connected-user-toolsets.md) 的用户连接分开管理。任务沿用逻辑 ID。参见[行情工具集](ADR-0086-market-data-toolset.md) |
 | Connector | 连接状态、实际授权范围、业务操作和结果回执 | [ADR-0087](ADR-0087-connector-switches-act-by-themselves.md)。登录一次、按服务和 Bot 决定可用范围 |
 | CLI | 具体程序的受控操作和结果转换 | [ADR-0077](ADR-0077-desktop-feishu-dingtalk-cli-connectors.md) 的厂商 CLI 可以支撑连接器。外部操作继续遵守 [ADR-0058](ADR-0058-external-effect-tools.md) |
 | Skill、角色和工作流 | 如何组合已有操作、何时触发和如何交付 | [按运行时核对 Skill 支持](../adapter-capabilities.md#host-provided-skills-by-runtime-1846)。说明文字或模板不能赋予权限 |

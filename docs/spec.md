@@ -27,7 +27,7 @@ Desktop Bot offers Market data by default in each Bot's Tools settings. An
 owner can switch it off per Bot. A Bot already using all 16 toolset slots
 keeps its selections and can enable Market data after freeing a slot. The
 Host exposes the nine reads and
-calculations in [ADR-075](adr/ADR-0075-market-data-toolset.md) as a direct
+calculations in [ADR-0086](adr/ADR-0086-market-data-toolset.md) as a direct
 stdio toolset. The tools fetch delayed public market data on the device and
 return data dates from the provider. A finance widget reads a validated
 snapshot from the result of a tool called in the same task.
@@ -924,8 +924,8 @@ its credential launcher consumes implementation-identity's changed strict
 nativeProvenance schema and rejects the retired fork binding. That changes
 accepted security authority, which PATCH excludes. Both packed workspace
 edges (core and implementation-identity) must resolve to 0.22.0.
-The identity/core topology merge remains deferred as a separate public package
-and dependency-graph cutover; it is not part of version preparation.
+`@byok-sdk/implementation-identity` was later retired under
+[ADR-0037](adr/ADR-0037-minimal-guardrails.md) rather than merged into core.
 
 The last train the registry has confirmed is `0.25.0` with keys `0.10.0`,
 published and read back as `latest` on 2026-10-09 from the `v0.25.0` tag

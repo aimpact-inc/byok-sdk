@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-056：桌面多块动态研报
 
+> **修订 2026-12-14（0.54.0，[#3214](https://github.com/aimpact-inc/byok-sdk/pull/3214) / [#3216](https://github.com/aimpact-inc/byok-sdk/pull/3216)）**：L1（`@byok-sdk/protocol/report-layout`）升级为 `dynamic_report.v2`，将核心通用目录 `aimpact-inc/byok/data/v1` 与可选金融扩展 `fin-ui` 解耦（无金融构建不再加载 `fin-ui`）；原延后至 [#2722](https://github.com/Ancienttwo/byok-sdk/issues/2722) 的真实模型检查已在 [ADR-0068](./ADR-0068-gen-ui-a2ui.md) S3 完成并归档于 [`docs/researches/2026-12-12-2968-s3-real-model-checks.md`](../researches/2026-12-12-2968-s3-real-model-checks.md)。
+
 > **被 [ADR-0090](./ADR-0090-one-answer-one-object.md) 修订 O5 与 D8 的摘要卡**（2026-12-15，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：被引用的 widget 不再留在对话里，收进研报；研报在对话里是回复之后的一枚芯片，按下在右侧面板打开。研报的存储、引用与准入规则不变。
 
 > **被 [ADR-068](./ADR-0068-gen-ui-a2ui.md) 部分取代**：D2、D14 被取代，D8 的渲染器换成 gen-ui（视觉不变量移入标准目录）；D3 随 ADR-068 O1 重定；D4、D5、D6、D11 保留为 Host 规则，单块重试仍走 `thread.retryReportBlock`；D15、D16 移入目录（D16 的穷举检查留作 Host 规则）；D12 已按 [#2975](https://github.com/Ancienttwo/byok-sdk/issues/2975) 修订为块注册表与存储出口两个扩展点，证据与文字检查移入 gen-ui 的 item 配置。逐条处置见 ADR-068 §3。

@@ -110,6 +110,8 @@ appliesTo:
 
 **D6. 送达：Host 出站读 Worker 收件箱，不设 webhook。**
 
+> 见文首 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) 修订说明：Cloudflare 登录、Worker 部署与 secret 写入/删除统一经厂商 `cf` CLI custody（`@byok-sdk/watch-worker/custody`）执行，取代直连 Cloudflare REST API Token 路径。
+
 - **接口（v1）。** 都在 Host 自己绑定的 Worker 上：
   - `GET /v1/inbox?after=<seq>`：一页最多 64 条命中，按 `seq` 升序。
   - `POST /v1/inbox/ack { through }`：删掉 `seq ≤ through` 的命中。
