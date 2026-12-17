@@ -719,11 +719,7 @@ export async function trackOffer(runner: TaskRunner, operation: Promise<void>): 
   finally { offers.delete(operation); }
 }
 
-/**
- * #1099 S6: the reducer's phase replaces the legacy `beingTornDown` field.
- * A missing task entry is "gone" and therefore tearing down for every caller
- * that used the old flag.
- */
+/** True once the task has left the active phases (or has no reducer entry). */
 export function taskTearingDown(runner: TaskRunner, taskId: string): boolean {
   const phase = hostFor(runner).current(taskId)?.phase;
   return phase === undefined || phase === 'terminalizing' || phase === 'retiring'
@@ -736,7 +732,7 @@ export function taskTerminalSelected(runner: TaskRunner, taskId: string): boolea
   return current?.terminal !== undefined || current?.phase === 'terminalizing' || current?.phase === 'retiring';
 }
 
-/** The old `finalizationStarted` flag: the terminal is sent and cleanup owns the task. */
+/** True once the terminal is sent and cleanup owns the task. */
 export function taskFinalizing(runner: TaskRunner, taskId: string): boolean {
   return hostFor(runner).current(taskId)?.phase === 'retiring';
 }

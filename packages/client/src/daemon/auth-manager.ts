@@ -23,7 +23,7 @@ import {
   type DeviceMetadata,
   type DeviceRecord,
 } from './store.js';
-import { DeviceCredentialLegacyEntryError, encodeEnrollmentEntry, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
+import { DeviceCredentialUnknownEntryError, encodeEnrollmentEntry, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
 import { acquireEnrollmentGate, registerMemberWrites } from './enrollment-gate.js';
 import {
   DeviceStoreBindingMismatchError,
@@ -205,7 +205,6 @@ export class AuthManager {
         current = await auth.loadRecord(signal);
       } catch (error) {
         if (error instanceof DeviceStoreBindingMismatchError || error instanceof DeviceRecordRePairRequiredError) auth.loseBinding(error);
-        if (error instanceof DeviceCredentialLegacyEntryError) auth.loseBinding(new DeviceRecordRePairRequiredError());
         throw error;
       }
       if (current === undefined || record === undefined) auth.loseBinding(new DeviceRecordRePairRequiredError());
@@ -298,17 +297,7 @@ export class AuthManager {
   async loadExisting(): Promise<DeviceRecord | undefined> {
     const prior = this.record;
     this.record = undefined;
-    this.record = await this.runCredentialMutation(async (signal) => {
-      try {
-        return await this.loadRecord(signal);
-      } catch (error) {
-        if (!(error instanceof DeviceCredentialLegacyEntryError)) throw error;
-        // A wire v6 entry is void on a v7 cloud: delete it, then answer from
-        // what remains, which is re-pair-required while device.json is there.
-        await this.underEnrollmentGate(signal, () => this.deleteLegacyEntry(signal));
-        return this.loadRecord(signal);
-      }
-    });
+    this.record = await this.runCredentialMutation((signal) => this.loadRecord(signal));
     // A token is kept only for the enrollment it was issued to.
     if (!sameEnrollment(prior, this.record)) this.token = undefined;
     if (this.record) this.scheduleProactiveRenewal();
@@ -663,12 +652,12 @@ export class AuthManager {
     }
   }
 
-  /** Under the enrollment gate: deletes the OS entry only while it still holds the wire v6 format. */
-  private async deleteLegacyEntry(signal: AbortSignal): Promise<void> {
+  /** Under the enrollment gate: deletes the OS entry only while it is not in this store's format. */
+  private async deleteUnknownEntry(signal: AbortSignal): Promise<void> {
     try {
-      await this.credentials.read(signal);
+      await this.credentials.readPairingAttempt(signal);
     } catch (error) {
-      if (!(error instanceof DeviceCredentialLegacyEntryError)) throw error;
+      if (!(error instanceof DeviceCredentialUnknownEntryError)) throw error;
       await this.credentials.clear(signal);
     }
   }
@@ -676,8 +665,7 @@ export class AuthManager {
   /**
    * Under the enrollment gate, reread from the OS entry and `device.json`:
    * this store's bound enrollment, and its own staged attempt (undefined when
-   * none, or when `replaceOtherStore` discards another store's). A wire v6
-   * entry is deleted first, so the store pairs as a first pairing. Another
+   * none, or when `replaceOtherStore` discards another store's). Another
    * store's enrollment or attempt is refused, also beside this store's
    * enrollment: the pairing would consume that attempt (#2033, #2030 F1).
    */
@@ -685,7 +673,7 @@ export class AuthManager {
     signal: AbortSignal,
     replaceOtherStore: boolean,
   ): Promise<{ readonly existing: DeviceRecord | undefined; readonly attempt: PairingAttempt | undefined }> {
-    await this.deleteLegacyEntry(signal);
+    await this.deleteUnknownEntry(signal);
     let existing: DeviceRecord | undefined;
     try {
       existing = await this.loadRecord(signal);
@@ -810,7 +798,13 @@ export class AuthManager {
    * does not name is never adopted.
    */
   private async loadRecord(signal?: AbortSignal): Promise<DeviceRecord | undefined> {
-    const authority = await this.credentials.read(signal);
+    let authority: DeviceRecord | undefined;
+    try {
+      authority = await this.credentials.read(signal);
+    } catch (error) {
+      if (error instanceof DeviceCredentialUnknownEntryError) throw new DeviceRecordRePairRequiredError();
+      throw error;
+    }
     const projection = await this.opts.store.load();
     if (authority === undefined) {
       // Distinguish a genuinely unpaired machine from a partial/legacy file.

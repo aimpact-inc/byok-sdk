@@ -514,7 +514,7 @@ export const OFFER_CLAIM_ROWS: readonly TransitionRow[] = [
       };
     },
     rejection:
-      'A claimed task refused after claim and before runtime start (#1760): always the failed terminal, because the legacy adapter always sends task.fail; no startup owner exists yet.',
+      'A claimed task refused after claim and before runtime start: always the failed terminal (pre-start failures send task.fail); no startup owner exists yet.',
   },
   {
     id: 'C8',

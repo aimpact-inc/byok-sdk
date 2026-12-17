@@ -186,7 +186,7 @@ describe('Octop F1 cancel write failures (#554, plan gaps 1a-1d)', () => {
       const cancelling = h.cancel();
       await h.committing.promise;
       await h.held();
-      await fs.writeFile(marker, JSON.stringify({ version: 1, ownerId: 'other-owner', leaseId: 'other-lease', agentRef: AGENT, canonicalHome }));
+      await fs.writeFile(marker, JSON.stringify({ version: 1, ownerId: 'other-owner', leaseId: 'other-lease', agentRef: AGENT, canonicalHome, writer: null }));
       h.committed.resolve();
       await cancelling;
       expect(finish).toHaveBeenCalledTimes(1);

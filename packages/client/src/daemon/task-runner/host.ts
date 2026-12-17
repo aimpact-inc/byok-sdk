@@ -67,14 +67,14 @@ export interface HostApprovalRequest {
  * One task's first terminal decision. The reducer picks kind/reason/retryable
  * synchronously at `terminal.requested` (first-terminal-wins); this side table
  * holds the IO half the reducer must not serialize — the envelope-building
- * closure and its cached bytes — plus the receipt every legacy caller awaits.
+ * closure and its cached bytes — plus the receipt every terminal caller awaits.
  */
 export interface HostTerminalPlan {
   readonly kind: TerminalKind;
   readonly cause: TerminalCause;
   readonly reason?: string;
   readonly retryable?: boolean;
-  /** Interrupt + evidence + exact envelope construction, as the legacy adapter ran it. */
+  /** Interrupt, terminal evidence persistence, and wire envelope construction. */
   readonly prepare: () => Promise<Envelope>;
 }
 
@@ -647,7 +647,7 @@ export class TaskRunnerHost {
       if (offer?.sendClaim !== undefined) {
         // The claim is the first external commitment: the send happens before
         // the atomic `claim.sent` completion, and a throwing send leaves the
-        // state journaled-but-unsent exactly like the legacy path did.
+        // state journaled-but-unsent.
         offer.sendClaim(envelope, offer);
         return this.completeAtomically(envelope, taskId);
       }

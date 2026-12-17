@@ -22,10 +22,10 @@ import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DeviceCredentialCommandAbortedError,
-  DeviceCredentialLegacyEntryError,
   DeviceCredentialStore,
   DeviceCredentialStoreError,
   DeviceCredentialStoreUnavailableError,
+  DeviceCredentialUnknownEntryError,
   OS_CREDENTIAL_ENTRY_MAX_BYTES,
   OsCredentialEntry,
   type PairingAttempt,
@@ -207,13 +207,12 @@ describe('replacement pairing credential authority', () => {
     return { open, value: () => value, writes: () => writes };
   }
 
-  it('recognizes a wire v6 entry by its format version alone, never deletes it on a read, and clears it unread', async () => {
-    // Not even base64: nothing behind the v1 prefix is decoded.
-    const legacy = 'byok-device-credential-v1:not-decoded';
-    const entry = provider(legacy);
-    await expect(entry.open().read()).rejects.toBeInstanceOf(DeviceCredentialLegacyEntryError);
-    await expect(entry.open().readPairingAttempt()).rejects.toBeInstanceOf(DeviceCredentialLegacyEntryError);
-    expect(entry.value()).toBe(legacy);
+  it('reads an OS entry not in its format as unknown without decoding or deleting it, and clears it', async () => {
+    const unknown = 'byok-device-credential-v1:not-decoded';
+    const entry = provider(unknown);
+    await expect(entry.open().read()).rejects.toBeInstanceOf(DeviceCredentialUnknownEntryError);
+    await expect(entry.open().readPairingAttempt()).rejects.toBeInstanceOf(DeviceCredentialUnknownEntryError);
+    expect(entry.value()).toBe(unknown);
     await expect(entry.open().clear()).resolves.toBe(true);
     expect(entry.value()).toBeUndefined();
   });

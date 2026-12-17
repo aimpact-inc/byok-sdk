@@ -445,11 +445,11 @@ describe('diagnostics collector', () => {
     const gone = { ...(await currentAgentHomeLeaseWriter())!, pid: 2147483646 };
     const own = await writeMarker('own', stableAgentHomeOwnerId(dir, 'acme-product'), gone);
     const foreign = await writeMarker('foreign', 'store-product:retired', { ...gone, host: 'b'.repeat(64) });
-    const legacy = await writeMarker('legacy', stableAgentHomeOwnerId(dir, 'acme-product'), undefined);
+    const unverifiable = await writeMarker('unverifiable', stableAgentHomeOwnerId(dir, 'acme-product'), null);
     const withLeases = { ...config(dir), agentHome: { hostStorageRoot } };
 
     const snapshot = await collectDiagnostics(withLeases, dir, { adapters: [], connectControl: unreachable });
-    expect(snapshot.agentHomeLeases).toEqual({ status: 'measured', own: 2, ownReclaimable: 2, foreignOwner: 1, corrupt: 0, truncated: false });
+    expect(snapshot.agentHomeLeases).toEqual({ status: 'measured', own: 2, ownReclaimable: 1, foreignOwner: 1, corrupt: 0, truncated: false });
     expect(JSON.stringify(snapshot)).not.toContain(hostStorageRoot);
     expect(JSON.stringify(snapshot)).not.toContain('store-product:retired');
 
@@ -459,8 +459,7 @@ describe('diagnostics collector', () => {
     expect(leaseLines.join('\n')).toContain(`${foreign} owner=store-product:retired blockedBy=other-host`);
     expect(leaseLines.join('\n')).toContain(`only once you have confirmed that the machine or container that wrote it no longer writes to this store, delete ${foreign}`);
     expect(leaseLines.join('\n')).toContain('a started daemon reclaims each when it next uses that home');
-    // #2348: no daemon reclaims a marker that records no writer, so it is listed with its own remedy.
-    expect(leaseLines.join('\n')).toContain(`byok-agent uninstall releases it once this store is retired; otherwise confirm that no process uses this Agent home, then delete ${legacy}`);
+    expect(leaseLines.join('\n')).toContain(`${unverifiable} owner=${stableAgentHomeOwnerId(dir, 'acme-product')} blockedBy=unverifiable`);
     expect(leaseLines.join('\n')).not.toContain(own);
     expect(leaseLines.join('\n')).not.toContain('releaseAgentHomeLeases(');
     const json: string[] = [];

@@ -130,13 +130,13 @@ describe('public device operator boundaries', () => {
     const binding = await new AgentHomeManager(config.agentHome!).acquire(agentRef);
     try { await expect(archiveAgentTerminalMessages(config, { ...target, archiveDirectory })).rejects.toMatchObject({ code: 'agent-busy' }); }
     finally { await binding.lease.release(); }
-    // A marker an earlier release left for this store: the refusal keeps why, and what clears it.
+    // A marker whose writer could not identify itself: the refusal keeps why, and what clears it.
     const marker = path.join(binding.lease.canonicalHome, '.byok', 'agent-home.lease');
     await fs.writeFile(marker, JSON.stringify({ version: 1, ownerId: stableAgentHomeOwnerId(DeviceStore.resolveDir(config.productId, config.storeDir), config.productId),
-      leaseId: 'earlier-release', agentRef, canonicalHome: binding.lease.canonicalHome }));
+      leaseId: 'unverifiable-writer', agentRef, canonicalHome: binding.lease.canonicalHome, writer: null }));
     const held = await archiveAgentTerminalMessages(config, { ...target, archiveDirectory }).catch((error: unknown) => error);
-    expect(held).toMatchObject({ code: 'agent-lease-held', blockedBy: 'legacy-marker' });
-    expect((held as Error).message).toMatch(/never reclaimed automatically/u);
+    expect(held).toMatchObject({ code: 'agent-lease-held', blockedBy: 'unverifiable' });
+    expect((held as Error).message).toMatch(/writer could not be verified/u);
     expect((held as Error).message).not.toContain(marker);
     await fs.rm(marker);
     await fs.mkdir(archiveDirectory);
@@ -222,10 +222,9 @@ describe('public device operator boundaries', () => {
     }
     const exists = (file: string) => fs.stat(file).then(() => true, () => false);
 
-    it('releases this store\'s gone and legacy markers and dead temp files, and keeps and counts another owner\'s and corrupt ones', async () => {
+    it('releases this store\'s gone markers and dead temp files, and keeps unknown temp files and another owner\'s and corrupt markers', async () => {
       const own = ownerOf(config.storeDir!);
       const dead = await marker('a1', { ownerId: own, writer: await gone() });
-      const legacy = await marker('a2', { ownerId: own });
       const foreign = await marker('a3', { ownerId: 'store-product:other', writer: { ...(await gone()), host: 'b'.repeat(64) } });
       const corrupt = await marker('a4', '{');
       // This store's marker from another machine cannot be proved free: kept, not refused.
@@ -233,14 +232,14 @@ describe('public device operator boundaries', () => {
       const internal = path.dirname(dead);
       const deadTemp = path.join(internal, 'agent-home.lease.00000000-0000-4000-8000-000000000001.tmp');
       const liveTemp = path.join(internal, 'agent-home.lease.00000000-0000-4000-8000-000000000002.tmp');
-      const legacyTemp = path.join(internal, 'agent-home.lease.123-4.tmp');
+      const unknownTemp = path.join(internal, 'agent-home.lease.123-4.tmp');
       await fs.writeFile(deadTemp, JSON.stringify({ writer: await gone() }));
       await fs.writeFile(liveTemp, JSON.stringify({ writer: await currentAgentHomeLeaseWriter() }));
-      await fs.writeFile(legacyTemp, '{}');
+      await fs.writeFile(unknownTemp, '{}');
 
       await expect(releaseAgentHomeLeases(config, { confirmed: true })).resolves.toEqual({ action: 'release-agent-home-leases', scope: 'device',
-        released: 2, namedRemoved: false, removedTemps: 2, kept: { own: 1, foreignOwner: 1, corrupt: 1 } });
-      expect(await Promise.all([dead, legacy, deadTemp, legacyTemp, foreign, corrupt, elsewhere, liveTemp].map(exists))).toEqual([false, false, false, false, true, true, true, true]);
+        released: 1, namedRemoved: false, removedTemps: 1, kept: { own: 1, foreignOwner: 1, corrupt: 1 } });
+      expect(await Promise.all([dead, deadTemp, unknownTemp, foreign, corrupt, elsewhere, liveTemp].map(exists))).toEqual([false, false, true, true, true, true, true]);
 
       // Named once that writer is retired: another owner's marker and a corrupt one.
       await expect(releaseAgentHomeLeases(config, { confirmed: true, marker: { markerPath: foreign, ownerId: 'store-product:wrong' } })).rejects.toMatchObject({ code: 'target-mismatch' });

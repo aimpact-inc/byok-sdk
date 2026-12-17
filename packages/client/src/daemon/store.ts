@@ -14,7 +14,7 @@ import { pickPlainDataProperties } from '../util/plain-data.js';
 import { sameContent, sameFile } from '../util/file-state.js';
 import { ensureSecureStoreRoot, type EnsureSecureDirOptions } from '../util/secure-dir.js';
 import {
-  DeviceCredentialLegacyEntryError,
+  DeviceCredentialUnknownEntryError,
   type DeviceCredentialBackend,
   type DeviceCredentialConfig,
   type DeviceMetadata,
@@ -417,8 +417,7 @@ export async function readStoreEnrollment(store: DeviceStore): Promise<Enrollmen
       ? { state: 'unpaired' }
       : { state: 're_pair_required' };
   } catch (error) {
-    // A wire v6 entry is void; the next pairing or clear deletes it.
-    if (error instanceof DeviceRecordRePairRequiredError || error instanceof DeviceCredentialLegacyEntryError) {
+    if (error instanceof DeviceRecordRePairRequiredError || error instanceof DeviceCredentialUnknownEntryError) {
       return { state: 're_pair_required' };
     }
     throw error;

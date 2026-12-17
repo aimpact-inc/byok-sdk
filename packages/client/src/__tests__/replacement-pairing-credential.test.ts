@@ -272,13 +272,13 @@ describe.each(['OS entry', 'injected backend'] as const)('registration fence (#2
     await expect(credentials.readPairingAttempt()).resolves.toBeUndefined();
   });
 
-  it.runIf(backend === 'OS entry')('deletes a wire v6 entry unread: daemon start reports re-pair, and a pairing pairs as a first pairing', async () => {
+  it.runIf(backend === 'OS entry')('reports re-pair for an OS entry not in its format, and a pairing replaces it as a first pairing', async () => {
     const { auth, store } = make('store');
-    await store.save({ deviceId: 'device-v6', tenantId: 'tenant-test', devicePublicKey: 'v6-public-key' });
-    value = 'byok-device-credential-v1:not-decoded';
+    await store.save({ deviceId: 'device-unknown', tenantId: 'tenant-test', devicePublicKey: 'unknown-public-key' });
+    const unknown = 'byok-device-credential-v1:not-decoded';
+    value = unknown;
     await expect(auth.loadExisting()).rejects.toBeInstanceOf(DeviceRecordRePairRequiredError);
-    expect(value).toBeUndefined();
-    value = 'byok-device-credential-v1:not-decoded';
+    expect(value).toBe(unknown);
     const bodies = scriptPair([]);
     await auth.pair('code-1');
     expect(bodies[0]?.expectedDeviceDigest).toBeNull();

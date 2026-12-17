@@ -190,7 +190,7 @@ describe('bin/commands/service: run*Command (DI lifecycle)', () => {
       const home = path.join(root, 'homes', 'agents', 'a1');
       await fs.mkdir(path.join(home, '.byok'), { recursive: true });
       await fs.writeFile(path.join(home, '.byok', 'agent-home.lease'), JSON.stringify({ version: 1, ownerId: 'store-product:other', leaseId: 'l',
-        agentRef: { agentId: 'a1', profileRevision: '1' }, canonicalHome: home }));
+        agentRef: { agentId: 'a1', profileRevision: '1' }, canonicalHome: home, writer: null }));
       const order: string[] = [];
       const lifecycle = ownedLifecycle(order);
       const { log, lines } = collectLog();

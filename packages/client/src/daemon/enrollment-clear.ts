@@ -7,7 +7,7 @@ import {
 import { DeviceStoreBindingMismatchError } from './daemon-errors.js';
 import { createDeviceCredentialStore, createDeviceMemberCustody } from './device-credential-provider.js';
 import { DeviceMemberRecords } from './device-member-custody.js';
-import { DeviceCredentialLegacyEntryError, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
+import { DeviceCredentialUnknownEntryError, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
 
 const CLEAR_MESSAGES = {
   store_owned: 'another process holds this store\'s owner lease (a daemon, doctor or installer); the enrollment is unchanged',
@@ -65,8 +65,7 @@ export interface EnrollmentCustody {
  * entry is this store's, and `remove()` could never delete that file. A valid
  * projection without its credential (left by a failed metadata removal) is
  * cleared. A staged pairing attempt is deleted with the credential. The same
- * opt-in is required for another store's attempt. A wire v6
- * entry is void and deleted unread. The member entries
+ * opt-in is required for another store's attempt. The member entries
  * go first, each read back after deletion, then the credential, also read
  * back. A failure leaves the device paired if its credential is still there,
  * possibly with some member entries deleted, and otherwise leaves
@@ -107,7 +106,7 @@ async function readClearableEnrollment(
   try {
     current = await readCurrent();
   } catch (error) {
-    if (error instanceof DeviceCredentialLegacyEntryError || error instanceof DeviceRecordRePairRequiredError) {
+    if (error instanceof DeviceRecordRePairRequiredError) {
       // A valid projection without its credential can be cleared. An invalid
       // projection throws on load before the clear can delete anything.
       await store.load();
@@ -122,12 +121,12 @@ async function readClearableEnrollment(
   return current;
 }
 
-/** The staged attempt; a wire v6 entry holds none this clear could refuse. */
+/** The staged attempt; an entry not in this store's format holds none. */
 async function readAttempt(credentials: DeviceCredentialBackend): Promise<PairingAttempt | undefined> {
   try {
     return await credentials.readPairingAttempt();
   } catch (error) {
-    if (error instanceof DeviceCredentialLegacyEntryError) return undefined;
+    if (error instanceof DeviceCredentialUnknownEntryError) return undefined;
     throw error;
   }
 }
@@ -220,7 +219,7 @@ export async function inspectDeviceEnrollmentClear(
  * every store of one productId. Pass `replaceOtherStore: true` only to
  * explicitly discard another store's enrollment and any staged attempt.
  * The clear excludes other stores' pairing and renewal writes while it runs
- * (#1964, #2034). A wire v6 entry is deleted unread.
+ * (#1964, #2034).
  */
 export async function clearDeviceEnrollment(
   options: DeviceEnrollmentStatusOptions & { readonly storeDir: string },

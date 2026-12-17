@@ -208,7 +208,7 @@ export const LIFECYCLE_ROWS: readonly TransitionRow[] = [
       };
     },
     rejection:
-      'Claimed but no startup owner registered yet: record only cx; the start path observes it at checkpoint 2 (the bounded offer-window marker stays with the legacy adapter).',
+      'Claimed but no startup owner registered yet: record only cancel; the start path observes it at checkpoint 2 (the bounded offer-window marker stays on the runner).',
   },
   {
     id: 'X4',
