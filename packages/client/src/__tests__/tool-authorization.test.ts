@@ -117,7 +117,9 @@ describe('tool authorization policy admission', () => {
     expect(child.error).toBeUndefined();
     expect(child.status, child.stderr).toBe(0);
     const result = JSON.parse(child.stdout) as { elapsedMs: number; rejected: boolean; level?: string };
-    expect(result.elapsedMs).toBeLessThan(100);
+    // Linear matching takes about 10 ms here and stayed under 110 ms on a loaded macOS runner; the old backtracking
+    // matcher does not finish these inputs within the 8 s timeout. 500 ms keeps that gap and absorbs runner load.
+    expect(result.elapsedMs).toBeLessThan(500);
     if (mode === 'brace-expansion') expect(result.rejected).toBe(true);
     else expect(result.level).toBe('normal');
   });
