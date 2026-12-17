@@ -77,7 +77,7 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
-0.56.0 is the candidate MINOR for all ten public packages. Confirm the
+0.56.0 is the published MINOR for all ten public packages. Confirm the
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.56.0.md) and known
 issues (including `@experimental` `@byok-sdk/cloud/experimental/saas-host` /
 `PostgresSaasHostStore`, remaining IM robot Stage B and Stage A physical-device

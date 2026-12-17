@@ -143,7 +143,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 发布状态
 
-**0.56.0 是候选版本。** 通信协议保持 wire v9，本地核心 SDK 存储格式与桌面 `HostStore` Schema 19 保持不变，托管 Postgres 新增向前兼容迁移 `0044_saas_host_store.sql` 以支持 `PostgresSaasHostStore`（无需重置库结构，`#3273` / `#3287`）。桌面参考 Host 与原生外壳需一同升级至 **Bridge 34**（新增企业微信 Stage A 企业机器人 Owner 推送及飞书/钉钉/企微三家统一 `needs_admin` 双引导，`#3223` / `#3286` / `#3295`），将钉死的 NSH 运行时与扩展升至稳定版 `v0.10.0`（`138a434`，`#3294`），对齐桌面与移动 Rust UI 栈（`nsh-extra` `0.10.0`、`nsh-design` `0.5.0`、`nsh-gen-ui` `0.6.0`、`fin-ui` `0.9.0`、`@aimpact-inc/gen-ui-host` `0.6.0`），并修复 ADR-0090 指标胶囊、手机线缆投影、自然高度与看板置顶问题（`#3285`）。
+**0.56.0 已于 2026-12-17 发布。** 通信协议保持 wire v9，本地核心 SDK 存储格式与桌面 `HostStore` Schema 19 保持不变，托管 Postgres 新增向前兼容迁移 `0044_saas_host_store.sql` 以支持 `PostgresSaasHostStore`（无需重置库结构，`#3273` / `#3287`）。桌面参考 Host 与原生外壳需一同升级至 **Bridge 34**（新增企业微信 Stage A 企业机器人 Owner 推送及飞书/钉钉/企微三家统一 `needs_admin` 双引导，`#3223` / `#3286` / `#3295`），将钉死的 NSH 运行时与扩展升至稳定版 `v0.10.0`（`138a434`，`#3294`），对齐桌面与移动 Rust UI 栈（`nsh-extra` `0.10.0`、`nsh-design` `0.5.0`、`nsh-gen-ui` `0.6.0`、`fin-ui` `0.9.0`、`@aimpact-inc/gen-ui-host` `0.6.0`），并修复 ADR-0090 指标胶囊、手机线缆投影、自然高度与看板置顶问题（`#3285`）。
 
 [发布说明](docs/releases/v0.56.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.56.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
 
