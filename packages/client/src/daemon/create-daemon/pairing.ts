@@ -3,7 +3,6 @@ import { type DeviceEnrollment, type DeviceRecord, DeviceRecordRePairRequiredErr
 import { clearEnrollmentUnderLease } from '../enrollment-clear.js';
 import { DeviceStoreBindingMismatchError, EmbeddedPairingError } from '../daemon-errors.js';
 import { checkVerificationSecret, enrollDeviceMember } from '../device-member.js';
-import { DeviceCredentialLegacyEntryError } from '../device-credential-store.js';
 import { writeUnderBinding } from '../enrollment-gate.js';
 import { acquireDaemonOwner } from '../../util/daemon-owner.js';
 import { AgentEgressController } from '../agent-egress-controller.js';
@@ -91,12 +90,9 @@ export async function pairEmbedded(daemonScope: DaemonScope, server: EmbeddedPai
       try {
         current = await daemonState.auth.readCurrent();
       } catch (error) {
-        // A wire v6 entry is void: the store pairs as a first pairing, which deletes it.
-        if (!(error instanceof DeviceCredentialLegacyEntryError)) {
-          if (error instanceof DeviceRecordRePairRequiredError) throw new EmbeddedPairingError('re_pair_required', { cause: error });
-          if (error instanceof DeviceStoreBindingMismatchError) throw new EmbeddedPairingError('store_not_bound', { cause: error });
-          throw error;
-        }
+        if (error instanceof DeviceRecordRePairRequiredError) throw new EmbeddedPairingError('re_pair_required', { cause: error });
+        if (error instanceof DeviceStoreBindingMismatchError) throw new EmbeddedPairingError('store_not_bound', { cause: error });
+        throw error;
       }
       const machines = await server.machines.list();
       if (current !== undefined) {
@@ -148,12 +144,11 @@ export async function pairUnderLease(
     try {
       previous = await daemonState.auth.readCurrent();
     } catch (error) {
-      // Pairing may replace a legacy/tampered record or a wire v6 entry, but
-      // must not derive a cursor/device identity from it. Another store's
-      // enrollment is replaced only on the operator's explicit request, and
-      // its cursor belongs to that store.
+      // Pairing may replace a tampered/invalid record, but must not derive a
+      // cursor/device identity from it. Another store's enrollment is replaced
+      // only on the operator's explicit request, and its cursor belongs to that
+      // store.
       const replaceable = error instanceof DeviceRecordRePairRequiredError ||
-        error instanceof DeviceCredentialLegacyEntryError ||
         (error instanceof DeviceStoreBindingMismatchError && replaceOtherStore);
       if (!replaceable) throw error;
     }

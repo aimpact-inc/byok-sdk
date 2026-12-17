@@ -72,8 +72,6 @@ type DeviceCredentialAuthority = DeviceRecord | PairingAttempt | EnrollmentWithA
 
 const ENTRY_ACCOUNT = 'device-enrollment';
 const ENCODED_PREFIX = 'byok-device-credential-v2:';
-/** The wire v6 entry format. Its credentials are void on a v7 cloud, and it is recognized by this prefix alone. */
-const LEGACY_ENCODED_PREFIX = 'byok-device-credential-v1:';
 /** The Windows generic-credential blob bound, kept on every OS entry of this product. */
 export const OS_CREDENTIAL_ENTRY_MAX_BYTES = 2_400;
 const NOT_FOUND = 44;
@@ -111,19 +109,6 @@ export class DeviceCredentialStoreError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'DeviceCredentialStoreError';
-  }
-}
-
-/**
- * The OS entry holds a wire v6 enrollment or attempt. It is recognized by its
- * format version alone; nothing in it is decoded, including its private key.
- * Its credentials are void on a v7 cloud: `clear()` deletes the entry, and
- * the store pairs as a first pairing.
- */
-export class DeviceCredentialLegacyEntryError extends DeviceCredentialStoreError {
-  constructor() {
-    super('OS credential entry holds a wire v6 device enrollment; pair again');
-    this.name = 'DeviceCredentialLegacyEntryError';
   }
 }
 
@@ -353,7 +338,6 @@ export async function encodeEnrollmentEntry(record: DeviceRecord): Promise<strin
 }
 
 async function decode(value: string): Promise<DeviceCredentialAuthority> {
-  if (value.startsWith(LEGACY_ENCODED_PREFIX)) throw new DeviceCredentialLegacyEntryError();
   if (!value.startsWith(ENCODED_PREFIX)) {
     throw new DeviceCredentialStoreError('OS credential entry is not owned by this client credential store');
   }
@@ -622,15 +606,11 @@ export class DeviceCredentialStore implements DeviceCredentialBackend {
     await this.#entry.replace(encoded, signal);
   }
 
-  /**
-   * Returns true only after the sole secret authority is confirmed absent. A
-   * wire v6 entry is deleted unread. The caller holds the enrollment gate, so
-   * no v7 write lands between the read and the deletion.
-   */
+  /** Returns true only after the sole secret authority is confirmed absent. */
   async clear(signal?: AbortSignal): Promise<boolean> {
     const before = await this.#entry.read(signal);
     if (before === undefined) return false;
-    if (!before.startsWith(LEGACY_ENCODED_PREFIX)) await decode(before);
+    await decode(before);
     await this.#entry.delete(signal);
     if ((await this.#entry.read(signal)) !== undefined) {
       throw new DeviceCredentialStoreError('operating-system credential provider reported deletion but device credentials remain');
