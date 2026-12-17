@@ -128,7 +128,7 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 - **Canonical Agent homes.** The Host supplies an absolute `hostStorageRoot` and an `AgentRef`. The SDK derives `<hostStorageRoot>/agents/<agentId>`, uses it as the task working directory, and enforces a single writer. [Host local storage layout](docs/host-local-storage-layout.md)
 - **Credential isolation.** The daemon keeps device pairing credentials in OS credential storage. Coding runtime logins stay with the runtime, and optional provider secrets managed by `@byok-sdk/keys` stay on the device. [Security model](docs/security.md)
 - **Sealed payloads v1.** When enabled, sealing encrypts the selected task input and/or output categories end to end. Routing metadata, drafts, egress, and memory records are outside those categories. [Sealed payload protocol](docs/protocol.md#25-sealed-payload-v1-654-gated-addition)
-- **Minimal guardrails.** The SDK enforces dispatch and Agent-home boundaries. Unattended sessions can run with broad local permissions. The selected runtime and Host configuration determine sandboxing and tool permissions. [Minimal guardrails](docs/architecture/adr-2026-10-07-minimal-guardrails.md)
+- **Minimal guardrails.** The SDK enforces dispatch and Agent-home boundaries. Unattended sessions can run with broad local permissions. The selected runtime and Host configuration determine sandboxing and tool permissions. [Minimal guardrails](docs/adr/ADR-0037-minimal-guardrails.md)
 
 ## Examples and documentation
 

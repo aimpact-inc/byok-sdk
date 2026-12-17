@@ -3,7 +3,7 @@
 > 初版：2026-10-13。同日并入 Bot 协作层和 SDK 重构 K5–K8。
 > 修订：2026-10-19，随产品 PRD v3 写入第一批裁定和事实修正。本文其余历史基线不变。修订依据 R3/R5/R6 见[产品 PRD §13](../adr/ADR-0039-bot-mode-product-prd.md#13-v3-修订依据)。新增上限仍是 v1 提议值，不代表实现或发布。
 > 状态：待 owner 批准。PR 合并即批准本文的需求、K2 契约草案、K5–K7 重构契约、Bot 协作契约和路线图。合并不授权实现、发布、issue 修改或下游迁移。每个切片单独开 issue 和 PR。
-> 权威关系：[docs/spec.md](../spec.md) 是产品权威。本文只定义计划中的变化。每个切片落地时，在同一个 PR 中修改 spec。决策另记在 [ADR-038](../architecture/adr-2026-10-13-bot-platform.md)。
+> 权威关系：[docs/spec.md](../spec.md) 是产品权威。本文只定义计划中的变化。每个切片落地时，在同一个 PR 中修改 spec。决策另记在 [ADR-038](../adr/ADR-0038-bot-platform.md)。
 > 依据：byok-sdk `main@c3ca6a84`；首个下游 Aiphabee `main@31b7280e`；RAFT Computer 的 reminder 实现（`botiverse/raft-source`）。Bot 协作和 K5–K7 依据 byok-sdk `main@b597b93e`，以及 DeepSeek Bot `c57d25b4`、DS Bot App `aea9380c`（Apache-2.0，只借鉴设计，不复制代码）。
 
 ## 1. 结论与问题
@@ -13,7 +13,7 @@ BYOK Host 需要定期运行的 Bot 工作，下文称 routine。例如每个交
 现状有四个问题：
 
 - SDK 没有设备端定时能力。Host 只能自己写调度循环。Aiphabee 现在有两个：`LocalResearchMonitorScheduler` 和 `LocalWatchlistScheduler`。
-- `@byok-sdk/cloud-do` 有 inbox 和 alarm，但只用平台 key（[ADR-036](../architecture/adr-2026-10-03-cloud-generic-agent.md) D2）。BYOK routine 不能用它。
+- `@byok-sdk/cloud-do` 有 inbox 和 alarm，但只用平台 key（[ADR-036](../adr/ADR-0036-cloud-generic-agent.md) D2）。BYOK routine 不能用它。
 - 存储是收费单位。可是 mailbox 字节从不记账，mailbox 配额从不生效（[#411]）。
 - 设备空闲时，hosted 真相层仍每 250 ms 读一次 mailbox（[#410]）。ADR-036 D7 还写着"Cloudflare 优先，Node + Postgres 仅预留"。
 

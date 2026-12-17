@@ -1,3 +1,10 @@
+---
+schemaVersion: archcontext.adr/v1
+title: "最小 guardrail，继承用户自己的 agent 配置"
+decidedAt: 2026-10-07
+appliesTo:
+  - capability.sdk.sdk-root
+---
 # ADR-037：最小 guardrail，继承用户自己的 agent 配置
 
 > **来源**：owner 于 2026-10-07 批准的内部计划 `plans/plan-20261007-1340-minimal-guardrails.md`（未纳入版本库；owner rulings 1–6，open items D1–D8）。

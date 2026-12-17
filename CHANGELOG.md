@@ -6302,7 +6302,7 @@ Release candidate for 0.25.0, published under the npm dist-tag `rc`;
   fails.
 
 - **Docs** — record the minimal-guardrails decision as
-  [ADR-037](docs/architecture/adr-2026-10-07-minimal-guardrails.md). It
+  [ADR-037](docs/adr/ADR-0037-minimal-guardrails.md). It
   supersedes `sdk-architecture.md` §9.2 "Permission bypass: REJECTED". The
   spec, protocol, security, isolation-matrix and README docs now describe the
   YOLO launch, inherited user config and protocol v2.

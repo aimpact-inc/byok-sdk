@@ -142,7 +142,7 @@ An echo is a direct message from a bot account of this Host.
 It is not input. The Host uses it only to reconcile a delivery.
 Match an echo by an exact platform message id, or by a delivery id that the platform returns. Never match by text.
 Before `send` returns, and after a timeout, only a delivery id that the platform returns can match.
-Bots work together only through `delegate` ([ADR-038](architecture/adr-2026-10-13-bot-platform.md) decision 13).
+Bots work together only through `delegate` ([ADR-038](adr/ADR-0038-bot-platform.md) decision 13).
 That path deduplicates by `H(taskId, 'delegate', index)`. Its hop limit is four.
 Each root has a Bot budget of 12 units ([Cross-Bot delegation](../packages/bot-collaboration/README.md#cross-bot-delegation)).
 

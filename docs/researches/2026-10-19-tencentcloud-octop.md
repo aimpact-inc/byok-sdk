@@ -272,7 +272,7 @@ Octop 的行号对应 §7 的固定提交。byok-sdk 的行号对应 `main` @ `6
 
 byok-sdk 侧对照文件：
 
-- [ADR-036](../architecture/adr-2026-10-03-cloud-generic-agent.md)、[ADR-037](../architecture/adr-2026-10-07-minimal-guardrails.md)、[ADR-038](../architecture/adr-2026-10-13-bot-platform.md)
+- [ADR-036](../adr/ADR-0036-cloud-generic-agent.md)、[ADR-037](../adr/ADR-0037-minimal-guardrails.md)、[ADR-038](../adr/ADR-0038-bot-platform.md)
 - [平台 PRD](2026-10-13_bot-platform-prd.md)、[产品 PRD](../adr/ADR-0039-bot-mode-product-prd.md)、[K4 指南](../host-execution-core.md)
 - [spec](../spec.md)、[安全文档](../security.md)、[SDK 架构](../architecture/sdk-architecture.md)、[Host 运行时隔离矩阵](../host-runtime-isolation-matrix.md)、[最小 guardrail 验收记录](2026-10-08-minimal-guardrails-acceptance.md)、[#412 retention 调研](2026-10-14-cloud-retention.md)
 - `packages/client/src/daemon/`：`task-runner.ts`、`owned-process-ledger.ts`、`create-daemon.ts`、`daemon-record.ts`
@@ -369,7 +369,7 @@ byok-sdk 侧对照文件：
 - **byok-sdk 现状**：
   - 在 POSIX 上，每个 runtime 根进程都是独立进程组的 leader（`packages/client/src/adapters/process-tree.ts:52-62`）。结束时，SDK 先结束进程组，再结束离开进程组的后代，并按启动时间核对每个 pid（同文件 700-705 行）。
   - daemon 被 SIGKILL 或 OOM-kill 后，owned-process ledger 在下次启动时先结束残留的进程组，再回收 lease（#393、#406；`packages/client/src/daemon/create-daemon.ts:1985-1995`）。
-  - 仍然覆盖不到的残留：父进程已经退出、被 init 收养的进程。例如 Claude 和 Pi 在独立 session 中执行 `cmd &` 留下的后台进程（`packages/client/src/adapters/process-tree.ts:707-711`；[ADR-037](../architecture/adr-2026-10-07-minimal-guardrails.md) 72 行）。
+  - 仍然覆盖不到的残留：父进程已经退出、被 init 收养的进程。例如 Claude 和 Pi 在独立 session 中执行 `cmd &` 留下的后台进程（`packages/client/src/adapters/process-tree.ts:707-711`；[ADR-037](../adr/ADR-0037-minimal-guardrails.md) 72 行）。
   - 时长和输出上限都在 daemon 侧执行，不是 kernel、cgroup 或 rlimit 级别（[安全文档](../security.md) 877–880 行；[SDK 架构](../architecture/sdk-architecture.md) 946 行）。
   - Linux 的 systemd 用户服务单元没有设置 `KillMode` 或 `Delegate=`（`packages/client/src/lifecycle/systemd.ts:170-186`）。
   - [最小 guardrail 验收记录](2026-10-08-minimal-guardrails-acceptance.md) 166–167 行已经提出，Linux 可以加 cgroup 或 child subreaper 作为更强的兜底。

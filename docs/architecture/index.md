@@ -4,11 +4,7 @@
 
 ## Decision Records
 
-- 领域模型与权威边界 ADR-026 – ADR-034（2026-09-03）：[`adr-2026-09-03-domain-model-and-authority.md`](adr-2026-09-03-domain-model-and-authority.md)；帐本行见 `sdk-architecture.md` 附录 A
-- 公开 package 拓扑 ADR-035（2026-09-05）：[`adr-2026-09-05-public-package-topology.md`](adr-2026-09-05-public-package-topology.md)；保留 `@byok-sdk/server`，`byok-sdk` umbrella 于 0.21.0 退役
-- 云端 Generic Agent ADR-036（2026-10-03）：[`adr-2026-10-03-cloud-generic-agent.md`](adr-2026-10-03-cloud-generic-agent.md)；研究稿 `docs/researches/2026-10-03_pi-harness-cf-gap-and-cloud-generic-agent.md`（#390 后不再跟踪）；D7 对真相层的约束由 ADR-038 修订
-- 最小 guardrail ADR-037（2026-10-07）：[`adr-2026-10-07-minimal-guardrails.md`](adr-2026-10-07-minimal-guardrails.md)；取代 `sdk-architecture.md` §9.2、ADR-011 与 ADR-015
-- BYOK Bot 平台 ADR-038（2026-10-13）：[`adr-2026-10-13-bot-platform.md`](adr-2026-10-13-bot-platform.md)；PRD [`../researches/2026-10-13_bot-platform-prd.md`](../researches/2026-10-13_bot-platform-prd.md)；成本模型、部署目标、routine 时钟与 Bot 协作，实现未开始
+- Every ADR lives in [`docs/adr/`](../adr/) (ADR-0026 onward; ADR-026 – ADR-034 share [`ADR-0026-domain-model-and-authority.md`](../adr/ADR-0026-domain-model-and-authority.md)). ADR-001 – ADR-025 are ledger rows in `sdk-architecture.md` appendix A. The generated list is [decisions/index.md](decisions/index.md).
 
 ## Current Snapshot
 

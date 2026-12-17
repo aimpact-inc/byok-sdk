@@ -120,7 +120,7 @@ validation errors include Base URLs or credential values.
 - **The user's own agent is the guardrail. The SDK adds no second layer.**
   The SDK bridges the Host to the user's own local agents. Sessions run YOLO
   in the user-specified workspace
-  ([ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md)): Claude
+  ([ADR-037](adr/ADR-0037-minimal-guardrails.md)): Claude
   starts with `--dangerously-skip-permissions`, Codex with
   `approvalPolicy: never`, and Pi pre-trusts the session cwd. The agent's own
   configuration applies: Claude's `~/.claude` settings, deny rules, sandbox,
@@ -1278,7 +1278,7 @@ The #654 design gives the digest rules for sealed categories (§9.3).
 
 None of the three bundled runtimes give this SDK a verified kernel-level
 sandbox to rely on as a hard boundary, and the SDK applies none
-([ADR-037](architecture/adr-2026-10-07-minimal-guardrails.md)):
+([ADR-037](adr/ADR-0037-minimal-guardrails.md)):
 
 - **claude** starts with `--dangerously-skip-permissions`. Any sandbox, deny
   rule or hook comes from the user's own `~/.claude` configuration.
