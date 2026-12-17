@@ -368,18 +368,16 @@ fn reserved_pid<'a>(name: &'a str, prefix: &str) -> Option<(u32, &'a str)> {
     Some((pid.parse().ok()?, suffix))
 }
 
-fn staged_owner(name: &OsStr, app: &OsStr) -> Option<(u32, Option<u64>)> {
+fn staged_owner(name: &OsStr, app: &OsStr) -> Option<u32> {
     let suffix = name.as_encoded_bytes().strip_prefix(STAGED.as_bytes())?;
     let mut parts = suffix.splitn(2, |byte| *byte == b'-');
     let owner = std::str::from_utf8(parts.next()?).ok()?;
     if parts.next()? != app.as_encoded_bytes() {
         return None;
     }
-    match owner.split_once('.') {
-        Some((pid, sequence)) => Some((pid.parse().ok()?, Some(sequence.parse().ok()?))),
-        // A crashed v0.8.1 installation can leave an unsequenced stage to clean up.
-        None => Some((owner.parse().ok()?, None)),
-    }
+    let (pid, sequence) = owner.split_once('.')?;
+    sequence.parse::<u64>().ok()?;
+    pid.parse().ok()
 }
 
 pub(super) fn current_stage_directory(root: &Path) -> io::Result<Option<PathBuf>> {
@@ -388,9 +386,7 @@ pub(super) fn current_stage_directory(root: &Path) -> io::Result<Option<PathBuf>
     let mut stage = None;
     for entry in fs::read_dir(parent)? {
         let entry = entry?;
-        if staged_owner(&entry.file_name(), app)
-            .is_some_and(|(pid, sequence)| pid == std::process::id() && sequence.is_some())
-        {
+        if staged_owner(&entry.file_name(), app) == Some(std::process::id()) {
             if stage.is_some() {
                 return Err(io::Error::other(
                     "NSH staging directory is ambiguous for this installation",
@@ -408,8 +404,7 @@ pub(super) fn cleanup_install(root: &Path) -> io::Result<()> {
     for entry in fs::read_dir(parent)? {
         let entry = entry?;
         let name = entry.file_name();
-        let stale_stage =
-            staged_owner(&name, root_name).is_some_and(|(pid, _)| process_is_gone(pid));
+        let stale_stage = staged_owner(&name, root_name).is_some_and(process_is_gone);
         let stale_backup = !cfg!(windows)
             && name
                 .to_str()
