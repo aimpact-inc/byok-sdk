@@ -35,7 +35,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.restoreAllMocks();
   await rm(root.dir, { recursive: true, force: true });
-});
+}, 30_000);
 
 describe('S3 dashboard follow-ups', () => {
   const scenario = SCENARIOS.find(({ id }) => id === 'dashboard-extension')!;
