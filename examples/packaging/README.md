@@ -60,8 +60,9 @@ Source builds supply the verified native target inputs through
 [source build instructions](../../docs/adr/ADR-0067-agent-memory-filesystem-helper-rust.md#source-releases).
 
 A SEA is made from `SEA_NODE` (default: the Node running the smoke). It must be an
-official Node build: some package-manager builds, such as Homebrew's, omit the
-SEA fuse, and the smoke stops with that reason. CI uses the setup-node binary.
+official Node >= 25.5.0 build with LIEF (`--build-sea`) and the SEA fuse: some
+package-manager builds, such as Homebrew's, omit the SEA fuse or LIEF, and the
+smoke stops with that reason. CI sets `SEA_NODE` to Node 26 via setup-node.
 
 `bundle-import-meta.test.ts` (`bun run --cwd examples/packaging test`) builds the
 same Host as CommonJS and requires exactly the plugin's reviewed

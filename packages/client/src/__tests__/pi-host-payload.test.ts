@@ -521,9 +521,11 @@ async function buildHostPayload(host: HostCase, release: string, buildDir: strin
   const executable = path.join(release, process.platform === 'win32' ? 'host.exe' : 'host');
   if (host === 'node-sea') {
     const fuse = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
-    if (!(await fs.readFile(NODE_BIN)).includes(Buffer.from(fuse))) {
-      if (process.env[REQUIRE_BUN_ENV] === '1') throw new Error('Node SEA needs an official Node binary with the SEA fuse');
-      skip('set SEA_NODE to an official relocatable Node binary');
+    const hasFuse = (await fs.readFile(NODE_BIN)).includes(Buffer.from(fuse));
+    const hasBuildSea = hasFuse && (await execFileAsync(NODE_BIN, ['--help'])).stdout.includes('--build-sea');
+    if (!hasBuildSea) {
+      if (process.env[REQUIRE_BUN_ENV] === '1') throw new Error('Node SEA needs an official Node >= 25.5 binary with the SEA fuse and --build-sea (set SEA_NODE)');
+      skip('set SEA_NODE to an official relocatable Node >= 25.5 binary with --build-sea');
     }
     const assets = await sdk.copyPiRuntimeAssets({ outDir: release, form: 'interpreter+bundle' });
     const { build } = require('esbuild') as typeof import('esbuild');
@@ -532,17 +534,10 @@ async function buildHostPayload(host: HostCase, release: string, buildDir: strin
     await build({ entryPoints: [path.join(buildDir, 'host-entry.ts')], bundle: true, platform: 'node', format: 'cjs', target: 'node24',
       // The SDK root can evaluate Pi before helper dispatch: declare bundled peers at build time (#341).
       define: { PI_BUNDLED_NODE: 'true' }, outfile: bundle, plugins: [byokSdkPackaging({ format: 'sea' })], logLevel: 'silent' });
-    const blob = path.join(buildDir, 'sea.blob');
     const config = path.join(buildDir, 'sea-config.json');
-    await fs.writeFile(config, JSON.stringify({ main: bundle, output: blob, disableExperimentalSEAWarning: true }));
-    await execFileAsync(NODE_BIN, ['--experimental-sea-config', config]);
-    await fs.copyFile(NODE_BIN, executable); await fs.chmod(executable, 0o755);
-    if (process.platform === 'darwin') await execFileAsync('codesign', ['--remove-signature', executable]);
-    const postject = createRequire(new URL('../../../../examples/packaging/package.json', import.meta.url))('postject') as {
-      inject(file: string, name: string, data: Buffer, options: Record<string, string>): Promise<void>;
-    };
-    await postject.inject(executable, 'NODE_SEA_BLOB', await fs.readFile(blob), { sentinelFuse: fuse,
-      ...(process.platform === 'darwin' ? { machoSegmentName: 'NODE_SEA' } : {}) });
+    await fs.writeFile(config, JSON.stringify({ main: bundle, output: executable, disableExperimentalSEAWarning: true }));
+    await execFileAsync(NODE_BIN, ['--build-sea', config]);
+    await fs.chmod(executable, 0o755);
     if (process.platform === 'darwin') await execFileAsync('codesign', ['--sign', '-', executable]);
     return { command: executable, prefix: [], files: [...new Set([path.basename(executable), ...assets.map(file => file.split('/')[0]!)])].sort() };
   }

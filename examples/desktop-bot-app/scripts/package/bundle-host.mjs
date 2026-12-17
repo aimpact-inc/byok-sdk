@@ -8,9 +8,9 @@
 //
 // The assets of macOS and Windows include the Agent memory helper, built with
 // `bun run --filter @byok-sdk/client build:agent-memory-helper` from verified native inputs. SEA_NODE
-// names the official Node binary a SEA is made from (default: this Node); some
-// package-manager builds omit the SEA fuse.
-import { execFileSync } from 'node:child_process';
+// names the official Node >= 25.5 binary (`--build-sea`) a SEA is made from (default: this Node);
+// some package-manager builds omit the SEA fuse or LIEF.
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, closeSync, constants, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -18,7 +18,6 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import postject from 'postject';
 import { PI_PACKAGE_NAME, sdkNativeAssetTargets, sdkPackagingAssetLayout } from '@byok-sdk/client';
 import { byokSdkPackaging, copySdkPackagingAssets, sdkBundleImportMetaExemptions } from '@byok-sdk/client/packaging';
 import packaging from '../../extensions/packaging.mjs';
@@ -31,8 +30,9 @@ const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 const GEN_UI_HOST_PACKAGE = '@aimpact-inc/gen-ui-host';
 export const GEN_UI_HOST_WASM = 'gen_ui_wasm_bg.wasm';
 const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d]);
-const POSTJECT_WRITE_ERROR = "Couldn't write executable";
+const BUILD_SEA_WRITE_ERROR = "Couldn't write output executable";
 const WINDOWS_RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
+const WINDOWS_RETRYABLE_UV_MESSAGES = /(?:resource busy or locked|operation not permitted|permission denied)/i;
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 /** The Host executable a bundle of `format` runs as: the CommonJS file under Node, or the SEA itself. */
@@ -166,22 +166,33 @@ export function probeSeaStageAccess(file, { open = openSync, close = closeSync, 
   }
 }
 
-// postject 1.0.0-alpha.6 swallows the underlying fs.writeFile errno behind
-// "Couldn't write executable". Stage each Windows attempt under a fresh non-.exe
-// name in a sibling directory on the same filesystem so a locked or truncated
-// prior file cannot poison retries, probe errno on failure, and publish into
-// host.exe with one atomic rename.
+function runBuildSea(node, config) {
+  const result = spawnSync(node, ['--build-sea', config], { encoding: 'utf8', stdio: ['ignore', 'inherit', 'pipe'] });
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const detail = (result.stderr ?? '').trim();
+    throw Object.assign(new Error(detail || `node --build-sea exited with ${result.status ?? result.signal}`), {
+      stderr: result.stderr ?? '',
+      status: result.status,
+    });
+  }
+}
+
+// Stage each Windows attempt under a fresh non-.exe name in a sibling directory
+// on the same filesystem so a locked or truncated prior file cannot poison
+// retries, probe errno on failure, and publish into host.exe with one atomic rename.
 export async function injectSeaExecutable({
   platform = process.platform,
-  baseImage,
-  blob,
+  node = seaNode(),
+  bundle,
+  baseExecutable,
   executable,
-  inject = postject.inject,
+  buildSea = runBuildSea,
   move = movePackageDirectory,
   probe = probeSeaStageAccess,
-  writeStage = writeFileSync,
+  writeConfig = writeFileSync,
   wait = delay,
-  removeMacSignature = file => execFileSync('codesign', ['--remove-signature', file]),
   signMacAdhoc = file => {
     const { id: bundleId } = JSON.parse(readFileSync(new URL('../../nsh-app/nsh.json', import.meta.url), 'utf8'));
     rewriteMachoLcUuidFile(file, { bundleId, executableName: path.basename(executable) });
@@ -191,29 +202,36 @@ export async function injectSeaExecutable({
   const stageDir = mkdtempSync(path.join(path.dirname(executable), '.byok-sea-'));
   let published = false;
   try {
-    const injectOptions = { sentinelFuse: SEA_FUSE, ...(platform === 'darwin' ? { machoSegmentName: 'NODE_SEA' } : {}) };
     const winStem = path.parse(executable).name;
     let staged;
     for (let retry = 1; ; retry++) {
       staged = path.join(stageDir, platform === 'win32' ? `${winStem}.sea-stage-${retry}` : path.basename(executable));
+      const config = path.join(stageDir, `sea-config-${retry}.json`);
       try {
-        writeStage(staged, baseImage);
+        writeConfig(config, JSON.stringify({
+          main: bundle,
+          output: staged,
+          ...(baseExecutable ? { executable: baseExecutable } : {}),
+          disableExperimentalSEAWarning: true,
+        }));
+        await buildSea(node, config, staged);
+        // --build-sea copies the source Node's mode bits; ensure owner-write for LC_UUID rewrite and codesign.
         chmodSync(staged, 0o755);
-        if (platform === 'darwin') removeMacSignature(staged);
-        await inject(staged, 'NODE_SEA_BLOB', blob, injectOptions);
         break;
       } catch (error) {
         if (platform !== 'win32') throw error;
-        const writeDenied = error?.message === POSTJECT_WRITE_ERROR;
+        const text = `${error?.stderr ?? ''}\n${error?.message ?? ''}`;
+        const writeDenied = text.includes(BUILD_SEA_WRITE_ERROR);
         const fsDenied = WINDOWS_RETRYABLE_CODES.has(error?.code);
         if (!writeDenied && !fsDenied) throw error;
         const access = writeDenied ? probe(staged) : { writable: false, code: error.code };
         const detail = access.writable ? `writable (size=${access.size})` : `code=${access.code}`;
-        const retryable = fsDenied || access.writable || WINDOWS_RETRYABLE_CODES.has(access.code);
+        const uvRetryable = writeDenied && WINDOWS_RETRYABLE_UV_MESSAGES.test(text);
+        const retryable = fsDenied || uvRetryable || access.writable || WINDOWS_RETRYABLE_CODES.has(access.code);
         if (!retryable || retry > 5) {
           throw new Error(`${error.message} (${path.basename(executable)}; Windows SEA stage probe: ${detail}, attempts=${retry})`, { cause: error });
         }
-        console.warn(`Retrying Windows SEA injection of ${path.basename(executable)} after write failure (attempt ${retry}/5, probe: ${detail})`);
+        console.warn(`Retrying Windows SEA build of ${path.basename(executable)} after write failure (attempt ${retry}/5, probe: ${detail})`);
         try {
           rmSync(staged, { force: true });
         } catch {
@@ -222,7 +240,7 @@ export async function injectSeaExecutable({
         await wait(250 * retry);
       }
     }
-    // Packaging re-signs it inside the app; the ad-hoc signature lets it run before that.
+    // --build-sea strips Mach-O signatures via LIEF; rewrite LC_UUID and ad-hoc sign before packaging re-signs inside the app.
     if (platform === 'darwin') signMacAdhoc(staged);
     await move(platform, staged, executable);
     published = true;
@@ -239,11 +257,16 @@ async function injectSea(bundle, work, executable) {
   const node = seaNode();
   const rawNode = readFileSync(node);
   if (!rawNode.includes(SEA_FUSE)) throw new Error(`${node} has no SEA fuse; set SEA_NODE to an official Node binary`);
-  const config = path.join(work, 'sea-config.json'), blob = path.join(work, 'sea.blob');
-  writeFileSync(config, JSON.stringify({ main: bundle, output: blob, disableExperimentalSEAWarning: true }));
-  execFileSync(node, ['--experimental-sea-config', config], { stdio: 'inherit' });
-  const baseImage = process.platform === 'win32' ? stripAuthenticodeSignature(rawNode, node) : rawNode;
-  await injectSeaExecutable({ baseImage, blob: readFileSync(blob), executable });
+  let baseExecutable;
+  if (process.platform === 'win32') {
+    const stripped = stripAuthenticodeSignature(rawNode, node);
+    if (stripped !== rawNode) {
+      // Non-.exe name avoids Windows AV locking the temporary stripped PE before --build-sea reads it.
+      baseExecutable = path.join(work, 'node-unsigned');
+      writeFileSync(baseExecutable, stripped);
+    }
+  }
+  await injectSeaExecutable({ node, bundle, baseExecutable, executable });
 }
 
 /**

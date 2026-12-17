@@ -112,16 +112,16 @@ describe('the CI dataplane job', () => {
     expect(workflow).toContain('BYOK_TEST_WORKER_DATAPLANE');
   });
 
-  it('uses the repository Node pin except for the explicit forward-compatible leg', () => {
+  it('uses the repository Node pin except for Node 26 forward-compatibility and SEA builds', () => {
     const setups = workflow.match(/^\s+(?:- )?uses: actions\/setup-node@[0-9a-f]{40} # v7\.\d+\.\d+$/gm) ?? [];
     const versionFiles = workflow.match(/node-version-file: \.node-version/g) ?? [];
+    const node26 = workflow.match(/node-version: '26'/g) ?? [];
     expect(repoFile('.node-version').trim()).toBe('24.22.3');
     expect(setups.length).toBeGreaterThan(0);
-    expect(versionFiles).toHaveLength(setups.length - 1);
-    expect(workflow.match(/node-version: '26'/g)).toHaveLength(1);
+    expect(node26).toHaveLength(7);
+    expect(versionFiles).toHaveLength(setups.length - node26.length);
     expect(workflow).toContain("node: [baseline, '26']");
     expect(workflow).toContain("if: matrix.node == 'baseline'");
-    expect(workflow).toContain("if: matrix.node == '26'");
   });
 });
 

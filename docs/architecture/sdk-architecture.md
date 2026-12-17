@@ -203,7 +203,7 @@ find "$SDK_SRC" -type f \( -name '*.test.ts' -o -name '*.spec.ts' -o -path '*/__
 | `examples/packaging` | 单文件打包 probe | 已实现；只做 daemon status 与 Pi detection，不 pair/start/network |
 | `examples/salesko-connector-broker` | private Salesko host glue；单向依赖 `@byok-sdk/keys`，通过 stdio MCP 接入 logical toolset | 已实现 desktop Google PKCE/loopback OAuth、OS refresh-token custody、真实 Gmail metadata adapter 与 fake-Google HTTP E2E；外部 Google verification/live consent 未自动化 |
 | `templates/packaging/bun` | `bun build --compile` copy-out recipe | 已实现；含 build/smoke |
-| `templates/packaging/sea` | Node SEA + esbuild/postject recipe | 已实现；含跨平台边界说明与 smoke |
+| `templates/packaging/sea` | Node SEA + esbuild / `node --build-sea` recipe | 已实现；含跨平台边界说明与 smoke |
 | `templates/service` | launchd/systemd/WinSW reference recipes | 已实现；真正执行逻辑在 `packages/client/src/lifecycle/*` |
 | `deploy/` | env/runbook/scripts/sql production composition surface | 已实现 Postgres migrations、R2 dataplane env（测试基底为 SeaweedFS）、迁移与 hosted/self-hosted/release-responsibility runbook；host deployment 仍由集成方负责 |
 | `.github/workflows/ci.yml` | Node 24.22.3 基线 + Node 26 forward-compatibility build/typecheck/test；专项 smoke/audit | tarball pack/install 与 packageability job 使用 `.node-version` 基线；Linux/macOS/Windows 由各 job 的 OS matrix 决定 |

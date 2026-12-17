@@ -155,39 +155,45 @@ it('strips Windows Authenticode signatures in memory without mutating the input 
 it('stages each Windows SEA attempt under a fresh non-.exe path, survives multi-retry lock/truncation, and publishes atomically', async () => {
   const out = scratch();
   const executable = path.join(out, 'host.exe');
-  const baseImage = Buffer.from('stripped-pe-node-image');
-  const blob = Buffer.from('sea-blob-bytes');
+  const bundle = path.join(out, 'host.cjs');
+  const baseExecutable = path.join(out, 'node-unsigned');
+  const seaBytes = Buffer.from('built-sea-executable-bytes');
   const delays = [];
   const renameDelays = [];
   const stagedPaths = [];
-  let writeAttempts = 0;
-  let injectAttempts = 0;
+  let configAttempts = 0;
+  let buildAttempts = 0;
   let renameAttempts = 0;
 
   await injectSeaExecutable({
     platform: 'win32',
-    baseImage,
-    blob,
+    node: '/fake/node',
+    bundle,
+    baseExecutable,
     executable,
-    writeStage(file, bytes) {
-      if (++writeAttempts === 2) throw Object.assign(new Error('stage busy'), { code: 'EBUSY' });
-      writeFileSync(file, bytes);
+    writeConfig(file, text) {
+      if (++configAttempts === 2) throw Object.assign(new Error('stage busy'), { code: 'EBUSY' });
+      writeFileSync(file, text);
     },
-    async inject(staged, resourceName, resourceBytes, options) {
+    async buildSea(nodeBin, configFile, staged) {
+      assert.equal(nodeBin, '/fake/node');
+      const cfg = JSON.parse(readFileSync(configFile, 'utf8'));
+      assert.deepEqual(cfg, {
+        main: bundle,
+        output: staged,
+        executable: baseExecutable,
+        disableExperimentalSEAWarning: true,
+      });
       stagedPaths.push(staged);
-      assert.equal(resourceName, 'NODE_SEA_BLOB');
-      assert.deepEqual(resourceBytes, blob);
-      assert.equal(options.machoSegmentName, undefined);
       assert.notEqual(path.extname(staged).toLowerCase(), '.exe');
       assert.match(path.basename(staged), /^host\.sea-stage-\d+$/);
       assert.equal(path.dirname(path.dirname(staged)), out);
       assert.equal(existsSync(executable), false);
-      assert.deepEqual(readFileSync(staged), baseImage);
-      if (++injectAttempts === 1) {
+      if (++buildAttempts === 1) {
         writeFileSync(staged, Buffer.alloc(0));
-        throw new Error("Couldn't write executable");
+        throw new Error(`Error: Couldn't write output executable: ${staged}: resource busy or locked`);
       }
-      writeFileSync(staged, Buffer.concat([baseImage, resourceBytes]));
+      writeFileSync(staged, seaBytes);
     },
     // Persistent EBUSY across attempts must not stop retry 2 or feed the truncated file to retry 3.
     probe: () => ({ writable: false, code: 'EBUSY' }),
@@ -198,21 +204,47 @@ it('stages each Windows SEA attempt under a fresh non-.exe path, survives multi-
     }, ms => renameDelays.push(ms)),
   });
 
-  assert.equal(writeAttempts, 3);
-  assert.equal(injectAttempts, 2);
+  assert.equal(configAttempts, 3);
+  assert.equal(buildAttempts, 2);
   assert.equal(new Set(stagedPaths).size, 2);
   assert.deepEqual(delays, [250, 500]);
   assert.equal(renameAttempts, 2);
   assert.deepEqual(renameDelays, [100]);
-  assert.deepEqual(readFileSync(executable), Buffer.concat([baseImage, blob]));
+  assert.deepEqual(readFileSync(executable), seaBytes);
   assert.deepEqual(readdirSync(out), ['host.exe']);
   // Verify default probeSeaStageAccess reports writable and real size on an accessible file.
-  assert.deepEqual(probeSeaStageAccess(executable), { writable: true, size: baseImage.length + blob.length });
+  assert.deepEqual(probeSeaStageAccess(executable), { writable: true, size: seaBytes.length });
+
+  // macOS: --build-sea preserves a read-only 0555 source mode; injectSeaExecutable restores 0755 before LC_UUID rewrite and ad-hoc sign.
+  const macOut = scratch();
+  const macExec = path.join(macOut, 'host');
+  const macEvents = [];
+  await injectSeaExecutable({
+    platform: 'darwin',
+    node: '/fake/node',
+    bundle,
+    executable: macExec,
+    async buildSea(_node, configFile, staged) {
+      const cfg = JSON.parse(readFileSync(configFile, 'utf8'));
+      assert.deepEqual(cfg, { main: bundle, output: staged, disableExperimentalSEAWarning: true });
+      writeFileSync(staged, seaBytes, { mode: 0o555 });
+      macEvents.push('buildSea');
+    },
+    signMacAdhoc(staged) {
+      if (process.platform !== 'win32') assert.equal(statSync(staged).mode & 0o777, 0o755);
+      macEvents.push('signMacAdhoc');
+    },
+    move: async (_platform, from, to) => {
+      macEvents.push('move');
+      renameSync(from, to);
+    },
+  });
+  assert.deepEqual(macEvents, ['buildSea', 'signMacAdhoc', 'move']);
+  assert.deepEqual(readFileSync(macExec), seaBytes);
 });
 
 it('surfaces Windows SEA stage probe diagnostics on persistent or non-retryable errors and never retries other errors or platforms', async () => {
-  const baseImage = Buffer.from('node-image');
-  const blob = Buffer.from('blob');
+  const bundle = '/fake/host.cjs';
 
   // Persistent Windows write denial exhausts 5 retries and surfaces the probe errno.
   const persistentOut = scratch();
@@ -220,16 +252,16 @@ it('surfaces Windows SEA stage probe diagnostics on persistent or non-retryable 
   let persistentAttempts = 0;
   await assert.rejects(injectSeaExecutable({
     platform: 'win32',
-    baseImage,
-    blob,
+    node: '/fake/node',
+    bundle,
     executable: path.join(persistentOut, 'host.exe'),
-    async inject() {
+    async buildSea(_node, _config, staged) {
       persistentAttempts++;
-      throw new Error("Couldn't write executable");
+      throw new Error(`Error: Couldn't write output executable: ${staged}: operation not permitted`);
     },
     probe: () => ({ writable: false, code: 'EPERM' }),
     wait: ms => persistentDelays.push(ms),
-  }), error => /Couldn't write executable.*host\.exe.*code=EPERM.*attempts=6/.test(error.message) && error.cause?.message === "Couldn't write executable");
+  }), error => /Couldn't write output executable.*host\.exe.*code=EPERM.*attempts=6/.test(error.message) && error.cause?.message.includes("Couldn't write output executable"));
   assert.equal(persistentAttempts, 6);
   assert.deepEqual(persistentDelays, [250, 500, 750, 1000, 1250]);
   assert.deepEqual(readdirSync(persistentOut), []);
@@ -240,12 +272,12 @@ it('surfaces Windows SEA stage probe diagnostics on persistent or non-retryable 
   let missingAttempts = 0;
   await assert.rejects(injectSeaExecutable({
     platform: 'win32',
-    baseImage,
-    blob,
+    node: '/fake/node',
+    bundle,
     executable: path.join(missingOut, 'host.exe'),
-    async inject() {
+    async buildSea(_node, _config, staged) {
       missingAttempts++;
-      throw new Error("Couldn't write executable");
+      throw new Error(`Error: Couldn't write output executable: ${staged}: no such file or directory`);
     },
     probe: () => ({ writable: false, code: 'ENOENT' }),
     wait: ms => missingDelays.push(ms),
@@ -253,26 +285,27 @@ it('surfaces Windows SEA stage probe diagnostics on persistent or non-retryable 
   assert.equal(missingAttempts, 1);
   assert.deepEqual(missingDelays, []);
 
-  // Other postject errors and non-Windows platforms never retry.
+  // Other --build-sea errors and non-Windows platforms never retry.
   for (const [platform, message] of [
-    ['win32', 'Could not find the sentinel'],
-    ['darwin', "Couldn't write executable"],
-    ['linux', "Couldn't write executable"],
+    ['win32', 'sentinel NODE_SEA_FUSE not found'],
+    ['darwin', "Couldn't write output executable"],
+    ['linux', "Couldn't write output executable"],
   ]) {
     const out = scratch();
     const delays = [];
     let attempts = 0;
     await assert.rejects(injectSeaExecutable({
       platform,
-      baseImage,
-      blob,
+      node: '/fake/node',
+      bundle,
       executable: path.join(out, platform === 'win32' ? 'host.exe' : 'host'),
-      async inject(staged) {
+      async buildSea(_node, configFile, staged) {
         attempts++;
+        const cfg = JSON.parse(readFileSync(configFile, 'utf8'));
+        assert.equal(cfg.executable, undefined);
         if (platform !== 'win32') assert.equal(path.basename(staged), 'host');
         throw new Error(message);
       },
-      removeMacSignature: () => {},
       signMacAdhoc: () => {},
       wait: ms => delays.push(ms),
     }), new RegExp(message));
