@@ -1,0 +1,145 @@
+import type { SessionPlacement } from "../contracts/placement.js";
+import type {
+  ControlOutcome,
+  ControlResult,
+  InputOptions,
+  PromptOptions,
+  AdapterSession,
+  Session,
+  SteerOrQueueResult,
+} from "../contracts/session.js";
+import { observeWithPrefix } from "../observe/cursor.js";
+import { createStatusFold } from "../observe/status-fold.js";
+import { createTextCoalescer, eventsReader } from "../observe/events.js";
+import { contextUsageOf, effortOf, modelOf, serviceTierOf, usageOf } from "../observe/usage.js";
+import { deliverInto } from "./deliver.js";
+
+const identify = (options: InputOptions = {}): InputOptions => {
+  const inputId = options.inputId ?? globalThis.crypto.randomUUID();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(inputId)) {
+    throw new Error("inputId must be a UUID");
+  }
+  return { ...options, inputId };
+};
+
+/**
+ * Read a control's answer off its two records. A toRuntime control is only
+ * ever answered `accepted` or `rejected`; the other bodies answer opening,
+ * cleanup, release, exit or a toApp request, so they are
+ * mapped totally rather than thrown on, should an adapter ever route one here.
+ */
+export function controlOutcomeOf(result: ControlResult): ControlOutcome {
+  const { request, response } = result;
+  const at = { request, response, seq: request.seq, requestId: request.id };
+  if (response.body.kind === "rejected") {
+    const { failure } = response.body;
+    return { kind: "rejected", code: response.body.code, reason: response.body.reason, ...(failure === undefined ? {} : { failure }), ...at };
+  }
+  if (response.body.kind === "exited" || response.body.kind === "released") {
+    return { kind: "rejected", code: response.body.kind === "released" ? "session_released" : "runtime_exited", reason: response.body.kind === "released" ? "session released; native work may continue" : "runtime exited", ...at };
+  }
+  return { kind: "accepted", ...at };
+}
+
+function sessionPlacement(session: AdapterSession): SessionPlacement | null {
+  for (const record of session.records()) {
+    if (record.sessionId === session.id && record.agentPath.length === 0 && record.kind === "response" && record.body.kind === "opened") { return record.body.placement; }
+  }
+  // Legacy custom adapters have no process-placement record.
+  return null;
+}
+
+/**
+ * Derive the API face of a Session from what the adapter built: the read
+ * control answers (`ControlOutcome` over the adapter's records), the flat
+ * `events()` reading of the stream, the stream folds (model / effort / usage /
+ * contextUsage / status are projections over `records()`, never adapter-held
+ * snapshots) and the steer-or-queue policy. Method-style so consumers
+ * discover the surfaces in autocomplete; one implementation instead of one
+ * per adapter.
+ */
+
+export function sealSession(adapterSession: AdapterSession): Session {
+  const prompt = async (input: string, options?: PromptOptions): Promise<ControlOutcome> =>
+    controlOutcomeOf(await adapterSession.prompt(input, { ...options, ...identify(options) }));
+  // A session that cannot steer (or withdraw) has no `steer` (`withdraw`): its
+  // absence is the capability. Where the adapter has one, the sealed member
+  // below replaces it in the spread.
+  const adapterFace: Omit<AdapterSession, "steer" | "withdraw" | "goal" | "stopTask"> = adapterSession;
+  const adapterSteer = adapterSession.steer?.bind(adapterSession);
+  const steer = adapterSteer === undefined
+    ? undefined
+    : async (input: string, options?: InputOptions): Promise<ControlOutcome> =>
+      controlOutcomeOf(await adapterSteer(input, identify(options)));
+  const queue = async (input: string, options?: InputOptions): Promise<ControlOutcome> =>
+    controlOutcomeOf(await adapterSession.queue(input, identify(options)));
+  const adapterWithdraw = adapterSession.withdraw?.bind(adapterSession);
+  const withdraw = adapterWithdraw === undefined
+    ? undefined
+    : async (inputId: string): Promise<ControlOutcome> => controlOutcomeOf(await adapterWithdraw(inputId));
+  const adapterStopTask = adapterSession.stopTask?.bind(adapterSession);
+  const stopTask = adapterStopTask === undefined ? undefined
+    : async (taskId: string): Promise<ControlOutcome> => controlOutcomeOf(await adapterStopTask(taskId));
+  const abort = async (): Promise<ControlOutcome> => controlOutcomeOf(await adapterSession.abort());
+  const steerOrQueue = async (input: string, options?: InputOptions): Promise<SteerOrQueueResult> => {
+    const identified = identify(options);
+    if (steer !== undefined) {
+      const steered = await steer(input, identified);
+      if (steered.kind === "accepted") {
+        return { landed: "steered", result: steered };
+      }
+    }
+    const queued = await queue(input, identified);
+    return queued.kind === "accepted"
+      ? { landed: "queued", result: queued }
+      : { landed: "rejected", code: queued.code, reason: queued.reason, ...(queued.failure === undefined ? {} : { failure: queued.failure }), result: queued };
+  };
+  const adapterGoal = adapterSession.goal;
+  const status = createStatusFold(adapterSession.id);
+  const sealed: Session = {
+    ...adapterFace,
+    placement: sessionPlacement(adapterSession),
+    ...(adapterGoal === undefined ? {} : { goal: {
+      set: async (options) => controlOutcomeOf(await adapterGoal.set(options)),
+      read: async () => controlOutcomeOf(await adapterGoal.read()),
+      clear: async () => controlOutcomeOf(await adapterGoal.clear()),
+    } }),
+    prompt,
+    ...(steer === undefined ? {} : { steer }),
+    queue,
+    ...(withdraw === undefined ? {} : { withdraw }),
+    ...(stopTask === undefined ? {} : { stopTask }),
+    abort,
+    events: (observer, options = {}) => {
+      const coalesce = options.coalesceText ?? false;
+      if (coalesce === false) {
+        return observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(observer, afterSeq));
+      }
+      const coalescer = createTextCoalescer(observer, coalesce === true ? {} : { maxHoldMs: coalesce.maxHoldMs });
+      try {
+        const unsubscribe = observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(coalescer.observe, afterSeq));
+        return () => {
+          coalescer.cancel();
+          unsubscribe();
+        };
+      } catch (error) {
+        coalescer.cancel();
+        throw error;
+      }
+    },
+    model: () => modelOf(adapterSession.records(), adapterSession.id),
+    effort: () => effortOf(adapterSession.records(), adapterSession.id),
+    serviceTier: () => serviceTierOf(adapterSession.records(), adapterSession.id),
+    usage: () => usageOf(adapterSession.records(), adapterSession.id, adapterSession.graph()),
+    contextUsage: () => contextUsageOf(adapterSession.records(), adapterSession.id),
+    // Called on every delivery decision and turn end: folding from seq 0 each
+    // time made a long session's status O(records) per call (#208).
+    status: () => status(adapterSession.records()),
+    steerOrQueue,
+    deliver: async (input, options = {}) => {
+      const result = await deliverInto(sealed, input, { ...options, inputId: identify(options).inputId ?? "" });
+      return result;
+    },
+  };
+  return sealed;
+}
