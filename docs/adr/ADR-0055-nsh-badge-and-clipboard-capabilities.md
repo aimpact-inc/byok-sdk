@@ -72,7 +72,7 @@ ADR-052 D2 把 `nsh.json` 的 `capabilities` 固定为 `application` 加只允�
 
 ### D4. 机械检查
 
-- `scripts/nsh.mjs` 的 `verify-bundle`（release 隔离验收）在 AST 层检查：`Clipboard` 只出现在 `src/ui/CopyButton.tsx`，且只以 `Clipboard.writeText` 的形式出现；`Notifications` 只出现在 `src/desktop.ts`，且只以 ADR-0069 D4 列出的调用出现；两者都不得改名导入。与 `openUrl` 只出现在 `src/links.ts` 的检查同一做法。
+- `scripts/nsh.mjs` 的 `verify-bundle`（release 隔离验收）在 AST 层检查：`Clipboard` 只出现在 `src/components/copy-button.tsx`，且只以 `Clipboard.writeText` 的形式出现；`Notifications` 只出现在 `src/desktop.ts`，且只以 ADR-0069 D4 列出的调用出现；两者都不得改名导入。与 `openUrl` 只出现在 `src/links.ts` 的检查同一做法。
 - `scripts/nsh.test.mjs` 覆盖这些检查与新的预期集合。
 
 ### 否决方案
@@ -89,7 +89,7 @@ ADR-052 D2 把 `nsh.json` 的 `capabilities` 固定为 `application` 加只允�
 | `Notifications` 只在 `desktop.ts`：角标，加上 ADR-0069 的「要你处理」通知；不启用 `Push` | 模型输出与审批摘要从不离开窗口出现在系统通知中心或锁屏上（通知只写 Bot、线程标题和固定事由，ADR-0069 D2） | 点通知或角标进窗口再看内容；要在通知里放更多文字的下游另写 ADR，说明哪些文字可以出现 |
 | 角标数只来自 `totalPendingApprovals()`，0 时清除 | 一个数、三处显示（Bot 列表、托盘、角标）始终一致（DESIGN.md §17） | 改变「要你处理」的范围时改 Host 的 `BotView.pendingApprovals`（或 store 里这一个求和），三处一起变 |
 | `setBadge` 失败静默 | 角标是辅助；平台不支持（Linux 多数 dock、Windows 小任务栏按钮）时不打扰用户 | 关键信息放在窗口内（Bot 列表、托盘），不只依赖角标 |
-| `Clipboard` 只在 `src/ui/CopyButton.tsx` 的 `onPress` 中调用 `writeText`，从不读取 | 剪贴板内容只因用户的明确操作改变；尽管能力允许读取，应用从不读用户在别处复制的内容（密码、私信等） | 需要复制时在文本旁放 `<CopyButton text=…>`；需要粘贴时让用户在输入框里用系统粘贴（不需要能力） |
+| `Clipboard` 只在 `src/components/copy-button.tsx` 的 `onPress` 中调用 `writeText`，从不读取 | 剪贴板内容只因用户的明确操作改变；尽管能力允许读取，应用从不读用户在别处复制的内容（密码、私信等） | 需要复制时在文本旁放 `<CopyButton text=…>`；需要粘贴时让用户在输入框里用系统粘贴（不需要能力） |
 | 不复制机密（API key、token） | ADR-052 D2 方案 A：key 除 `keys.submit` 的参数外不序列化、不持久化；剪贴板是跨应用、可能被历史记录保存的存储 | 复制非机密标识（profile ref、命令），机密由用户在原处重新输入 |
 | 复制按钮旁保留可选中文本；只在 `"written"` 时显示「已复制」 | 写入失败或平台不报告结果（Linux 的 `"requested"`）时仍能复制；读屏用户能读到原文；界面不声称未确认的结果 | 总是同时渲染文本与按钮；`"failed"` 时提示用户手动复制 |
 

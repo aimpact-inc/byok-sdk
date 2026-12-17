@@ -55,6 +55,7 @@ ADR-055 D2 只让 `Notifications.setBadge` 用于角标，理由是应用内容�
 - 「做完了也推」（默认关，手机推送开着才可用）：一个线程从没做完变成「待你过目」或「已完成」时，推一行「Bot · 线程：做完了」。应用启动后第一次读到的不推。
 - 推送失败只记日志，不重试：系统通知和收件箱仍然有这件事。D2 的文字限制同样适用：手机上只看得到这一行。
 - 微信（试用）走非官方 iLink Bot 协议（`wechat.*`）：在那一行扫码登录，之后 Owner 必须先在微信里给它发一句话（取得 `context_token`）才能推；`sendmessage` 返回成功也无法确认微信侧已送达。
+- **修订（2026-12-16–17，[#3223](https://github.com/aimpact-inc/byok-sdk/issues/3223) / [#3246](https://github.com/aimpact-inc/byok-sdk/pull/3246) `0.55.0` / [#3286](https://github.com/aimpact-inc/byok-sdk/pull/3286) `0.56.0`）**：手机推送统一经持久化 `ImPushOutbox`（`imPush.*`）路由，覆盖飞书（`feishu.sendToSelf`）、钉钉企业内部应用机器人（`dingtalkRobot.*`，取代 [ADR-0077](./ADR-0077-desktop-feishu-dingtalk-cli-connectors.md) 原 `dws` 自发消息 `dingtalk.sendToSelf`）、企业微信智能机器人（`wecomRobot.*`，经 `@wecom/cli` 扫码配对）以及微信（试用，`wechat.*`）；结果 `unknown` 永不自动重试；Telegram 仍留后续工作。
 
 ## 3. 约束
 

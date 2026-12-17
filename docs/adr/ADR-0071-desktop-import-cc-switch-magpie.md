@@ -6,7 +6,7 @@ appliesTo:
   - capability.desktop.desktop-bot-app
 ---
 
-# ADR-071：从 cc-switch 与 Magpie 一次性导入 AI 服务商
+# ADR-0071：从 cc-switch 与 Magpie 一次性导入 AI 服务商
 
 > **来源**：Owner 2026-12-11 参考 Mira 设置页「Other ways」提出「多一个 import from cc-switch / Magpie」。方案经 Owner 认可后实施，PR 见本 ADR 所在提交。
 > **承接**：[ADR-052](./ADR-0052-desktop-native-ui-nsh-mixed.md) D2 的进程隔离与凭据方案 A：密钥只经过 renderer → main → custody 子进程，Host 从不持有密钥。

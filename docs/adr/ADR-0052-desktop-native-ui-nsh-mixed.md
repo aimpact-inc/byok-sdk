@@ -177,7 +177,7 @@ appliesTo:
 
 依据：Owner 2026-12-04 书面决定（[#2694 决议记录](https://github.com/Ancienttwo/byok-sdk/issues/2694#issuecomment-7398988782)）第 1、2 项与 [ADR-055](./ADR-0055-nsh-badge-and-clipboard-capabilities.md)。
 
-- D2「TSX VM 权限边界」、§3：`capabilities` 预期集合移到 ADR-055 §2 D1 作为唯一来源，新增 `notifications`（只用于应用图标角标 `Notifications.setBadge`）与 `clipboard`（只在 `src/ui/CopyButton.tsx` 的按下处理中 `Clipboard.writeText`，从不读取；NSH 的 `clipboard` 能力同时放行读取且无法细分，见 ADR-055 §1）。本 ADR 其余 D2 条款（永久禁止 `process` / `fs` / `network` / `webview` / `host`、signed package、release 隔离验收）不变。
+- D2「TSX VM 权限边界」、§3：`capabilities` 预期集合移到 ADR-055 §2 D1 作为唯一来源，新增 `notifications`（只用于应用图标角标 `Notifications.setBadge`）与 `clipboard`（只在 `src/components/copy-button.tsx` 的按下处理中 `Clipboard.writeText`，从不读取；NSH 的 `clipboard` 能力同时放行读取且无法细分，见 ADR-055 §1）。本 ADR 其余 D2 条款（永久禁止 `process` / `fs` / `network` / `webview` / `host`、signed package、release 隔离验收）不变。
 
 ## 修订（2026-12-04，[#2704](https://github.com/Ancienttwo/byok-sdk/issues/2704) `packages/*` 归属规则）
 

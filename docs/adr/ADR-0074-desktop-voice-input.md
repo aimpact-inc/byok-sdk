@@ -6,7 +6,7 @@ appliesTo:
   - capability.desktop.desktop-bot-app
 ---
 
-# ADR-074：输入框的语音输入
+# ADR-0074：输入框的语音输入
 
 > **来源**：Owner 2026-12-11：有些用户不喜欢打字，用系统自带的语音识别，成本低、准确率有保证（Owner 用过苹果听写，多语言也准）。Owner 在决定卡片上选了「按设计稿做」（浅色/深色设计稿：`/mnt/project-files/voice-input/`）。
 > **修订对象**：[ADR-055](./ADR-0055-nsh-badge-and-clipboard-capabilities.md) D1 的 `capabilities` 集合，增加 `speech`。ADR-052 D2 的其余禁止项不变。

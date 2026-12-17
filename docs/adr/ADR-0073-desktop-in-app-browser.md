@@ -8,7 +8,7 @@ appliesTo:
   - component.sdk.client-execution
 ---
 
-# ADR-073：右侧面板内置浏览器
+# ADR-0073：右侧面板内置浏览器
 
 > **[ADR-0090](./ADR-0090-one-answer-one-object.md) 补充 D5**（2026-12-16，[#3275](https://github.com/aimpact-inc/byok-sdk/issues/3275)）：右侧面板顶栏在可关闭页签之前加入用户置顶的看板研报页签（「看板 · 标题」，无 ✕，每个 Bot 至多 3 份）；其余页签顺序与压缩规则不变。
 
@@ -100,11 +100,12 @@ Claude 桌面版的做法（公开资料）：Electron 里嵌一个真正的 Chr
 - 模型写的页面不能进入带登录的资料（ADR-0070 D6）：网页作品在单独的干净会话里打开（临时空资料，没有任何登录），页签上注明「网页作品 · 不带你的登录」。Bot 查看、检查自己写的页面也在这个干净会话里。
 - 页面由 Host 回环路由提供（ADR-0070 O1 (b)），内容就是同一份外壳 HTML，ADR-0070 的 CSP 与 iframe 沙箱照样生效（`connect-src 'none'`，页面调不到回环地址和 Host）。地址带一次性令牌，只对一个 `botId`/`pageId`/版本有效，用过即失效；回环路由与 D2 的查看页不同源。
 - 浏览器页签落地之前，网页作品仍只在默认浏览器中打开。
+- **一期收口裁定（[#3129](https://github.com/aimpact-inc/byok-sdk/issues/3129) 2026-12-12、[#3039](https://github.com/aimpact-inc/byok-sdk/issues/3039) 2026-12-15）**：Mac 真实打包验收通过；Owner 裁定本项 D7（在右侧面板无登录干净浏览器页签打开网页作品）延后出一期，当前 `openPage` 维持在系统默认浏览器中打开。
 
 ### D8. 平台差异
 
 - macOS：WKWebView，页面在自己的进程里，进程退出时 WebView 报 `ERR_NSH_WEBVIEW_TERMINATED`，查看页重新加载即可。
-- Windows：WebView2 是盖在 NSH 内容上的子窗口，NSH 画的菜单和弹层会被它挡住。弹层与网页区域重叠时，先隐藏 WebView、在原处显示最后一帧，弹层关闭后恢复。需要系统已有 WebView2 Runtime（Windows 10/11 自带）。
+- Windows：WebView2 是盖在 NSH 内容上的子窗口，NSH 画的菜单和弹层会被它挡住。弹层与网页区域重叠时，先隐藏 WebView、在原处显示最后一帧，弹层关闭后恢复。需要系统已有 WebView2 Runtime（Windows 10/11 自带）。**一期收口裁定（[#3129](https://github.com/aimpact-inc/byok-sdk/issues/3129) 2026-12-12）**：Mac 真实打包验收通过；Windows WebView2 弹层重叠时的最后一帧静态回退延后出一期。
 - Linux：WebKitGTK 6.0；系统没有时 WebView 显示占位，此时网页页签不出现，链接用默认浏览器打开。
 
 ## 3. 限制与它们保护的不变量

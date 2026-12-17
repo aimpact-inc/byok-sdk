@@ -10,6 +10,8 @@ appliesTo:
 
 # ADR-062：动态研报增量补丁（`patch_report`）
 
+> **修订 2026-12-14（0.54.0，[#3214](https://github.com/aimpact-inc/byok-sdk/pull/3214) / [#3216](https://github.com/aimpact-inc/byok-sdk/pull/3216)）**：`patch_report` 已切换为 `dynamic_report.v2` 的元素 ID 操作集（`update_element`、`set_children`、`add_element`、`remove_element`、`add_source`、`remove_source`），取代 D1 中「保持 `dynamic_report.v1` 不升 v2」及 D2 / §4 的 RFC 6902 JSON Pointer 补丁语法；统一 `rev`、乐观并发、全量重校验、配额、物化存储与已有绑定不可变性保留不变。
+
 > **被 [ADR-068](./ADR-0068-gen-ui-a2ui.md) 部分取代**：补丁形状随 ADR-068 O1 重定；统一 `rev`、乐观并发、全量重校验、配额、物化存储与不可变的已有绑定保留为 Host 规则；共用引擎改由 gen-ui Host 入口提供（ADR-068 O3）。逐条处置见 ADR-068 §3。
 
 > **来源与追踪**：[#2798](https://github.com/Ancienttwo/byok-sdk/issues/2798)（「Deferred by ADR-056 §4」第一项：`patch_report` 与通用 RFC 6902 补丁，对应 AiphaBee Phase 2），承接 [#2722](https://github.com/Ancienttwo/byok-sdk/issues/2722)、[#2704](https://github.com/Ancienttwo/byok-sdk/issues/2704) 与总 issue [#2694](https://github.com/Ancienttwo/byok-sdk/issues/2694)。背景证据见 [D13 调研记录](../researches/2026-12-04-d13-dynamic-reports-aiphabee.md) 与 [D13 真实模型检查](../researches/2026-12-04-d13-real-model-checks.md)（§12–§13 的 `dashboard-extension` 两轮扩展场景）。
@@ -494,7 +496,7 @@ Host 在 `reports` 表中**只保存最新物化修订**（原地原子更新 `r
 | `visibleWhen` 保持纯读者侧语义，不得借隐藏元素绕过块挂载（`block_not_mounted`）、文本安全（`raw_html`/`forbidden_term`）或数字证据白名单 | 所有数据块与叙述文本的溯源与证据不变量对整份研报成立，不因藏在非默认筛选视图下而漏检（ADR-056 D16） | 要移除不再需要的数据块或解除数字证据依赖时，在同一补丁内删除 `data_block`、`blocks/<idx>` 及引用文本；仅切换视图展示时照常保留块挂载与合法引用 |
 | `replace`/`remove` 要求目标元素存在且已持有 `visibleWhen`（不得用 `value: null` 清除），且沿用既有下标顺序与单补丁上限（`maxOpsPerPatch = 16`、`maxPatchBytes = 16 KiB`、`reportPatchesPerTurn = 4`） | 遵守 RFC 6902 §4.2/§4.3 失败关闭语义，防止数组删元素导致下标错位，并维持 O(16 × 40) 应用复杂度与 `tools/list` 预算 | 先调 `read_report` 获取最新 `rev` 与下标；首次设置用 `add`（新建元素则直接内联），更新用 `replace`，清除用 `remove`；将全部 `/elements/<idx>/visibleWhen` 操作排在 `remove /elements/<j>` 之前；批量影响超 14 个元素时优先在父容器设条件，或拆为同 Turn 内 2–3 个连续合法补丁 |
 
-### 7. 批准后的预计实施范围（当前仅文档）
+### 7. 初始实施范围记录（2026-12-06）
 
 本修订获 Owner 批准后，实施切片仅涉及：
 

@@ -200,3 +200,10 @@ appliesTo:
 
 - ADR-028：wire v4（#925）落地了 fresh/resume 的合并。消息名是 `task.offer`，不是 `run.offer`；`session` 必填，取值 `{ mode: 'resume', sessionRef }` 或 `{ mode: 'fresh' }`（`packages/protocol/src/messages.ts` 的 `SessionSelectionSchema`）。owner 按 #925 设计稿的 O1 选了 `fresh`，和 capability `agent-egress-fresh-session` 及现有代码的用词一致，所以上文 Consequences 的 `create` 改成了 `fresh`。
 - ADR-034：2026-10-13 修订说明里「列出的删除项也没有执行」已经过时。wire v4（#925）删除了 legacy `task.offer` / `task.offer_with_toolsets`、`strictAgentOnly` 与 task-scoped gitWorkspace authority，并把 fresh/resume 两种 offer 合并成一个 `task.offer`。这次 cutover 是 wire v4，不是本 ADR 设想的 v2；两个阶段一起在 0.31.0 发布，没有双读双写。ambient device selection 一项本次没有核对。
+
+## 修订说明（2026-12-18）
+
+记录 `ADR-026`–`ADR-034` 的最终归宿（不改写上述历史裁决正文）：
+
+- **已落地**：`ADR-032`（`@byok-sdk/server` 折叠为 `@byok-sdk/cloud` 同一核心的嵌入式 façade、移除 WS）、`ADR-034`（一次性 wire v4 cutover，删除 legacy offer / `strictAgentOnly` / task-scoped `gitWorkspace`）、以及 `ADR-028` 的 `session.mode: 'fresh' | 'resume'` 合并（`packages/protocol/src/messages.ts`）。
+- **已由后续协议与 ADR 取代**：`ADR-026` 的 `installationId`/`runId` 全面重命名、`ADR-028` 的云端 `Session` store、`ADR-029` 的 `leaseEpoch` 围栏、`ADR-030` 的 `FeatureRegistry`、`ADR-031` 将单写者锁迁离 Agent home 到 `WorkspaceRef`、以及 `ADR-033` 的 `local-first-v1` / `shared-observability-v1` 与 `SessionResultCommitter` 均未按原稿引入，已由 wire v4–v9 演进、[ADR-0037](./ADR-0037-minimal-guardrails.md) D4、[ADR-0046](./ADR-0046-bot-shape-agent-unit.md) 及 [ADR-0057](./ADR-0057-bot-threads.md)（含 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) `resourceFolders`）取代。
