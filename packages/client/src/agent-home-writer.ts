@@ -37,13 +37,12 @@ export interface AgentHomeLeaseWriter {
 
 /**
  * Why a lease file's writer is not proved gone:
- * - `legacy-marker`: written by an SDK release that records no writer;
  * - `unverifiable`: its writer, or this process's own identity, could not be read;
  * - `other-host`: written on another machine, or this machine's identity is unreadable;
  * - `other-pid-namespace`: written in another PID namespace (container) of this machine;
  * - `writer-running`: its process still runs, or could not be signalled.
  */
-export type AgentHomeLeaseWriterBlock = 'legacy-marker' | 'unverifiable' | 'other-host' | 'other-pid-namespace' | 'writer-running';
+export type AgentHomeLeaseWriterBlock = 'unverifiable' | 'other-host' | 'other-pid-namespace' | 'writer-running';
 
 export type AgentHomeLeaseWriterVerdict =
   | { readonly gone: true }
@@ -260,15 +259,14 @@ function blocked(blockedBy: AgentHomeLeaseWriterBlock): AgentHomeLeaseWriterVerd
 }
 
 /**
- * Whether the writer of a lease file is proved gone. `undefined` is a file
- * that records no writer, `null` one whose writer could not identify itself.
+ * Whether the writer of a lease file is proved gone. `null` is a file whose
+ * writer could not identify itself.
  * Gone means: the same host and PID namespace, and either a later boot, or no
  * process with that pid, or a process with that pid and another start time.
  * On Windows a writer is running while its pid exists. Elsewhere a writer
  * must record its start time; one without it is `unverifiable`.
  */
-export async function judgeAgentHomeLeaseWriter(writer: AgentHomeLeaseWriter | null | undefined): Promise<AgentHomeLeaseWriterVerdict> {
-  if (writer === undefined) return blocked('legacy-marker');
+export async function judgeAgentHomeLeaseWriter(writer: AgentHomeLeaseWriter | null): Promise<AgentHomeLeaseWriterVerdict> {
   if (writer === null) return blocked('unverifiable');
   const reads = probe();
   const local = await localIdentity();

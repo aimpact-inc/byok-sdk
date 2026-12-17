@@ -328,9 +328,9 @@ describe('SDK-owned Agent home contract', () => {
     const residue = { version: 1, ownerId, leaseId: 'crashed-lease', agentRef: ref('one'), canonicalHome: home };
     const refusal = async (holder: AgentHomeManager) => (await holder.prepare(ref('one')).catch((error: unknown) => error)) as AgentHomeLeaseHeldError;
 
-    // A marker of an earlier release records no writer: never reclaimed automatically.
+    // A marker with no writer field is corrupt, never reclaimed automatically.
     await fs.writeFile(marker, JSON.stringify(residue), 'utf8');
-    expect(await refusal(manager)).toMatchObject({ name: 'AgentHomeLeaseHeldError', blockedBy: 'legacy-marker', markerPath: marker });
+    await expect(manager.prepare(ref('one'))).rejects.toBeInstanceOf(AgentHomeLeaseCorruptError);
 
     // Its writer is gone, but only a caller that reclaims residue (a started daemon) may take it.
     await fs.writeFile(marker, JSON.stringify({ ...residue, writer: await crashedWriter() }), 'utf8');
@@ -344,6 +344,7 @@ describe('SDK-owned Agent home contract', () => {
       ...residue,
       ownerId: 'store-product:another-owner',
       leaseId: 'live-lease',
+      writer: null,
     }), 'utf8');
     // #2333: the refusal names the owner; the reason that leaves the device keeps it and drops the paths.
     const foreign = await manager.prepare(ref('one')).catch((error: unknown) => error);
@@ -400,7 +401,7 @@ describe('SDK-owned Agent home contract', () => {
       { case: 'written on another host', writer: { ...recorded, host: HOST_B }, probe: {}, verdict: { gone: false, blockedBy: 'other-host' } },
       { case: 'this host\'s identity cannot be read', writer: recorded, probe: { host: undefined }, verdict: { gone: false, blockedBy: 'other-host' } },
       { case: 'written in another PID namespace', writer: { ...recorded, pidNamespace: 'pid:[2]' }, probe: {}, verdict: { gone: false, blockedBy: 'other-pid-namespace' } },
-      { case: 'it records no writer', writer: undefined, probe: {}, verdict: { gone: false, blockedBy: 'legacy-marker' } },
+      { case: 'its writer could not identify itself', writer: null, probe: {}, verdict: { gone: false, blockedBy: 'unverifiable' } },
       { case: 'this boot id is malformed', writer: recorded, probe: { boot: 'boot-a' }, verdict: { gone: false, blockedBy: 'unverifiable' } },
       { case: 'off Windows, it records a boot in Windows form', writer: { ...recorded, boot: '1700000000' }, probe: {}, verdict: { gone: false, blockedBy: 'unverifiable' } },
       { case: 'on Windows, it records a boot in UUID form', writer: { ...recorded, boot: BOOT_A, start: undefined, pidNamespace: undefined }, probe: { platform: 'win32' as const, boot: '1700000000' }, verdict: { gone: false, blockedBy: 'unverifiable' } },
@@ -494,15 +495,15 @@ describe('SDK-owned Agent home contract', () => {
     const internal = path.join(home, '.byok');
     const complete = 'agent-home.lease.00000000-0000-4000-8000-000000000001.tmp';
     const torn = 'agent-home.lease.00000000-0000-4000-8000-000000000002.tmp';
-    const earlierRelease = 'agent-home.lease.4242-0.tmp';
-    // Killed after its temp file was synced; killed while writing one; and one an earlier release left.
+    const unknown = 'agent-home.lease.4242-0.tmp';
+    // Killed after its temp file was synced; killed while writing one; and an unknown file beside them.
     await fs.writeFile(path.join(internal, complete), JSON.stringify({ version: 1, ownerId, writer: await crashedWriter() }), 'utf8');
     await fs.writeFile(path.join(internal, torn), '{"version":1,"own', 'utf8');
-    await fs.writeFile(path.join(internal, earlierRelease), 'complete residue', 'utf8');
+    await fs.writeFile(path.join(internal, unknown), 'complete residue', 'utf8');
 
     const next = await manager.prepare(ref('one'));
     // Only a temp file whose writer is proved gone goes; the others hold no lease.
-    expect((await leaseTemps(home)).sort()).toEqual([earlierRelease, torn].sort());
+    expect((await leaseTemps(home)).sort()).toEqual([torn, unknown].sort());
     const stored = JSON.parse(await fs.readFile(path.join(internal, 'agent-home.lease'), 'utf8')) as { ownerId: string; leaseId: string };
     expect(stored).toMatchObject({ ownerId, leaseId: next.lease.leaseId });
     await next.lease.release();
@@ -1235,6 +1236,7 @@ describe('SDK-owned Agent home contract', () => {
         leaseId: 'other-lease',
         agentRef,
         canonicalHome: home,
+        writer: null,
       }),
     );
     adapter.sessions[0]!.emit({ type: 'turn_end' });

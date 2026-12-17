@@ -269,7 +269,7 @@ describe('canonical Agent home single writer (WP0)', () => {
     const agentRef = { agentId: 'residue-agent', profileRevision: 'r1' };
     const homeDir = path.join(await fs.realpath(hostStorageRoot), AGENT_HOME_DIRECTORY, agentRef.agentId);
     const markerPath = path.join(homeDir, AGENT_HOME_INTERNAL_DIRECTORY, 'agent-home.lease');
-    const writeMarker = async (ownerId: string, writer?: object): Promise<void> => {
+    const writeMarker = async (ownerId: string, writer: object | null = null): Promise<void> => {
       await fs.mkdir(path.dirname(markerPath), { recursive: true });
       await fs.writeFile(markerPath, JSON.stringify({
         version: 1,
@@ -277,7 +277,7 @@ describe('canonical Agent home single writer (WP0)', () => {
         leaseId: '00000000-0000-4000-8000-000000000000',
         agentRef,
         canonicalHome: homeDir,
-        ...(writer === undefined ? {} : { writer }),
+        writer,
       }), { mode: 0o600 });
     };
 

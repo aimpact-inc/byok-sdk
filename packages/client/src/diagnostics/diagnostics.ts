@@ -935,7 +935,7 @@ export async function collectDoctorDiagnostics(
     agentHomeLeases: leaseScan === undefined || leaseScan === 'unavailable' ? { status: leaseScan === undefined ? 'unconfigured' : 'unavailable' } : {
       status: 'measured',
       own: leaseScan.markers.filter((marker) => marker.own).length,
-      ownReclaimable: leaseScan.markers.filter((marker) => marker.own && (marker.state === 'reclaimable' || marker.state === 'legacy-marker')).length,
+      ownReclaimable: leaseScan.markers.filter((marker) => marker.own && marker.state === 'reclaimable').length,
       foreignOwner: leaseScan.markers.filter((marker) => !marker.own && marker.state !== 'corrupt').length,
       corrupt: leaseScan.markers.filter((marker) => marker.state === 'corrupt').length,
       truncated: leaseScan.truncated,

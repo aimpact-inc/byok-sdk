@@ -18,7 +18,6 @@ import {
   LEASE_TEMP_MAX_BYTES,
   leaseHeld,
   leaseTempWriter,
-  LEGACY_LEASE_TEMP,
   parseLeaseMarker,
   type StoredLeaseMarker,
 } from './agent-home-lease-markers.js';
@@ -56,7 +55,7 @@ export interface AgentHomeLeaseScan {
 }
 
 export interface AgentHomeLeaseRelease {
-  /** This owner's markers removed: their writer is proved gone, or they record none (an earlier release). */
+  /** This owner's markers removed because their writer is proved gone. */
   readonly released: number;
   readonly namedRemoved: boolean;
   readonly removedTemps: number;
@@ -133,10 +132,9 @@ export async function scanAgentHomeLeaseMarkers(hostStorageRoot: string, ownerId
 }
 
 /**
- * Remove `ownerId`'s lease markers whose writer is proved gone or that record
- * none, the `named` marker, and lease temp files no writer can still use
- * (#2333). Everything is judged before anything is removed, so a refusal
- * removes nothing.
+ * Remove `ownerId`'s lease markers whose writer is proved gone, the `named`
+ * marker, and lease temp files no writer can still use (#2333). Everything is
+ * judged before anything is removed, so a refusal removes nothing.
  */
 export async function releaseAgentHomeLeaseMarkers(
   hostStorageRoot: string, ownerId: string, named?: AgentHomeLeaseMarkerName,
@@ -160,7 +158,7 @@ export async function releaseAgentHomeLeaseMarkers(
     }
   }
   const remove = read.filter(({ marker }) => marker.markerPath === namedPath
-    || (marker.own && (marker.state === 'reclaimable' || marker.state === 'legacy-marker')));
+    || (marker.own && marker.state === 'reclaimable'));
   let released = 0;
   let namedRemoved = false;
   const removed = new Set<string>();
@@ -186,13 +184,10 @@ export async function releaseAgentHomeLeaseMarkers(
   let removedTemps = 0;
   for (const { internal } of dirs) {
     for (const entry of await fs.readdir(internal)) {
+      if (!LEASE_TEMP.test(entry)) continue;
       const file = path.join(internal, entry);
-      const legacy = LEGACY_LEASE_TEMP.test(entry);
-      if (!legacy && !LEASE_TEMP.test(entry)) continue;
-      if (!legacy) {
-        const writer = await leaseTempWriter(file);
-        if (writer === undefined || !(await judgeAgentHomeLeaseWriter(writer)).gone) continue;
-      }
+      const writer = await leaseTempWriter(file);
+      if (writer === undefined || !(await judgeAgentHomeLeaseWriter(writer)).gone) continue;
       if (await fs.unlink(file).then(() => true, () => false)) removedTemps += 1;
     }
   }

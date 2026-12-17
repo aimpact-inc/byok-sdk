@@ -1,0 +1,11 @@
+[
+  {
+    "id": "remove-legacy-agent-home-lease-marker",
+    "impact": "breaking",
+    "summary": "@byok-sdk/client removes 'legacy-marker' from AgentHomeLeaseBlock (via AgentHomeLeaseWriterBlock) and removes LEGACY_LEASE_TEMP handling for pre-writer-record lease files. Lease markers without a writer field are now rejected as corrupt (AgentHomeLeaseCorruptError) and legacy temp files are left untouched as unknown files. Remove any Host handling of 'legacy-marker' and delete any remaining pre-writer-record lease markers manually once no process uses the home.",
+    "migration": "docs/releases/next/remove-legacy-agent-home-lease-marker.md#remove-legacy-agent-home-lease-marker",
+    "items": [
+      "export:@byok-sdk/client#AgentHomeLeaseBlock"
+    ]
+  }
+]

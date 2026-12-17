@@ -558,8 +558,7 @@ export function formatApprovalsListLines(approvals: readonly PendingApproval[], 
 export function formatAgentHomeLeaseLines(scan: AgentHomeLeaseScan): string[] {
   const own = scan.markers.filter((marker) => marker.own);
   const gone = own.filter((marker) => marker.state === 'reclaimable');
-  const legacy = own.filter((marker) => marker.state === 'legacy-marker');
-  const lines = [`agent-home-leases: ${scan.markers.length}${scan.truncated ? '+' : ''} markers, own=${own.length} ownReclaimable=${gone.length + legacy.length}`];
+  const lines = [`agent-home-leases: ${scan.markers.length}${scan.truncated ? '+' : ''} markers, own=${own.length} ownReclaimable=${gone.length}`];
   if (gone.length > 0) {
     lines.push(`  ${gone.length} of this store's markers whose writer is gone: a started daemon reclaims each when it next uses that home, and byok-agent uninstall releases them once this store is retired`);
   }
@@ -569,11 +568,6 @@ export function formatAgentHomeLeaseLines(scan: AgentHomeLeaseScan): string[] {
     lines.push(`  ${marker.markerPath} owner=${marker.ownerId ?? '(unreadable)'} blockedBy=${marker.state}${pid}`);
     if (marker.state === 'writer-running') {
       lines.push('    its writer is running; retry once it has released the Agent home');
-      continue;
-    }
-    if (legacy.includes(marker)) {
-      // #2348: it records no writer, so no daemon start reclaims it.
-      lines.push('    written by an earlier release, so no daemon reclaims it: byok-agent uninstall releases it once this store is retired; otherwise confirm that no process uses this Agent home, then delete ' + marker.markerPath);
       continue;
     }
     if (!marker.own && marker.state !== 'corrupt') lines.push('    its owner\'s byok-agent uninstall releases it');

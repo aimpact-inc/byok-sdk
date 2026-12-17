@@ -1556,7 +1556,7 @@ export declare function assignOwnedProcessToJob(pid: number, options?: {
 export type AgentHomeAccessMode = 'memory-writer' | 'memory-reader';
 // ==== @byok-sdk/client dist/agent-home-writer.d.ts ====
 // support
-export type AgentHomeLeaseWriterBlock = 'legacy-marker' | 'unverifiable' | 'other-host' | 'other-pid-namespace' | 'writer-running';
+export type AgentHomeLeaseWriterBlock = 'unverifiable' | 'other-host' | 'other-pid-namespace' | 'writer-running';
 // ==== @byok-sdk/client dist/agent-home.d.ts ====
 import { type AgentHomeProjectionOutcome, type AgentHomeProjectionPayload, type AgentRef, type TerminalAgentHomeProjection } from '@byok-sdk/protocol';
 import { type AgentHomeLeaseWriterBlock } from './agent-home-writer.js';

@@ -35,8 +35,6 @@ import {
 import { releaseAfterFailure } from './util/with-release.js';
 
 export const LEASE_TEMP = /^agent-home\.lease\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/u;
-/** A temp file of a release before #2348; it holds no lease and only an operator release removes it. */
-export const LEGACY_LEASE_TEMP = /^agent-home\.lease\.\d+-\d+\.tmp$/u;
 export const LEASE_TEMP_MAX_BYTES = 64 * 1024;
 
 /**
@@ -77,8 +75,8 @@ export interface StoredLeaseMarker {
   readonly leaseId: string;
   readonly agentRef: AgentRef;
   readonly canonicalHome: string;
-  /** Absent in a marker of an earlier release; `null` when its writer could not identify itself. */
-  readonly writer?: AgentHomeLeaseWriter | null;
+  /** `null` when its writer could not identify itself. */
+  readonly writer: AgentHomeLeaseWriter | null;
 }
 
 /**
@@ -108,7 +106,6 @@ export interface AgentHomeLeaseErrors {
 export function agentHomeLeaseGuidance(blockedBy: AgentHomeLeaseBlock): string {
   const remove = 'confirm that no process uses this Agent home, then delete its lease marker';
   switch (blockedBy) {
-    case 'legacy-marker': return `It was written by an SDK release that does not record its writer, so it is never reclaimed automatically; ${remove}.`;
     case 'unverifiable': return `Its writer could not be verified (its identity, or this process's, could not be read); retry, and if this persists, ${remove}.`;
     case 'other-host': return 'It was written on another machine or container that uses this store, or this machine\'s identity cannot be read; delete it only once that writer no longer uses this store.';
     case 'other-pid-namespace': return 'It was written in another PID namespace (container) of this machine; delete it only once that container no longer uses this store.';
@@ -201,7 +198,6 @@ export function parseLeaseMarker(
   const marker = parsed as Omit<StoredLeaseMarker, 'agentRef' | 'writer'> & { writer?: unknown };
   const { writer: recorded, ...fields } = marker;
   const base = { ...fields, agentRef, canonicalHome: path.resolve(marker.canonicalHome) };
-  if (recorded === undefined) return base;
   if (recorded === null) return { ...base, writer: null };
   const writer = parseAgentHomeLeaseWriter(recorded);
   if (writer === undefined) throw corruptLeaseMarker(lockPath, 'has an invalid writer', errors.AgentHomeLeaseCorruptError);
