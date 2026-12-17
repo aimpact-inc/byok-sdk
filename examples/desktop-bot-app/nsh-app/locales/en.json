@@ -475,7 +475,6 @@
   "loginItem.unavailable": "Login item unavailable: %{error}",
   "loginItem.unsupported": "Not available on this computer.",
   "mcp.add": "Add tool",
-  "mcp.readdNotice": "Your custom tools need to be added again",
   "mcp.tools": "Tools found",
   "mcp.toolsNotListed": "Not listed yet",
   "mcp.toolsListed": "%{tools}, listed %{date}",

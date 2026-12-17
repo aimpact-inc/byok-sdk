@@ -344,10 +344,7 @@ fn stale_install_cleanup_preserves_the_staged_directory_of_a_live_process() {
     let dead = dir
         .path()
         .join(format!("{}{id}.1-app", storage::STAGED, id = i32::MAX));
-    let legacy = dir
-        .path()
-        .join(format!("{}{id}-app", storage::STAGED, id = i32::MAX));
-    for path in [&live, &dead, &legacy] {
+    for path in [&live, &dead] {
         fs::create_dir(path).unwrap();
         File::open(path).unwrap().set_modified(old).unwrap();
     }
@@ -355,5 +352,4 @@ fn stale_install_cleanup_preserves_the_staged_directory_of_a_live_process() {
     cleanup_install(&root).unwrap();
     assert!(live.exists());
     assert!(!dead.exists());
-    assert!(!legacy.exists());
 }

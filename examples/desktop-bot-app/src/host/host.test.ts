@@ -824,31 +824,6 @@ describe('desktop Host composition', () => {
     }
   });
 
-  it('sets an earlier-version MCP registry aside, starts with no user toolsets and asks once to add them again', { timeout: 120_000 }, async () => {
-    await makeRoot();
-    useFakeRuntimeAdapters();
-    const optionsForHost = options();
-    const file = mcpToolsetsFile(optionsForHost.hostStorageRoot);
-    const legacy = JSON.stringify({ schemaVersion: 1, toolsets: { old: { config: { mcpServers: { old: exitingServer } }, botAdmitted: true } } });
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, legacy);
-    const host = await composeHost(optionsForHost);
-    try {
-      const { handlers } = host.domains;
-      expect(await readFile(path.join(path.dirname(file), 'mcp-toolsets.v1-retired.json'), 'utf8')).toBe(legacy);
-      await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
-      const empty = await handlers['settings.toolsets'](undefined);
-      expect(empty).toMatchObject({ notice: 'custom_tools_readd', toolsets: [] });
-      const saved = await host.toolsets.saveToolset({
-        id: 'docs', config: { mcpServers: { docs: { command: path.join(root, 'docs-server') } } }, expectedRevision: empty.revision,
-      });
-      if (!saved.ok) throw new Error(saved.message);
-      expect(saved.registry).not.toHaveProperty('notice');
-    } finally {
-      await host.close();
-    }
-  });
-
   it('refuses a stale config edit that would restore a removed toolset', { timeout: 120_000 }, async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
@@ -883,6 +858,7 @@ describe('desktop Host composition', () => {
 
   it.each([
     ['malformed JSON', '{'],
+    ['earlier schema version', JSON.stringify({ schemaVersion: 1, toolsets: { old: { config: { mcpServers: { old: exitingServer } }, botAdmitted: true } } })],
     ['invalid SDK config', JSON.stringify({ schemaVersion: 2, toolsets: { bad: { config: {} } } })],
   ])('stops instead of starting with %s in the MCP registry', async (_case, text) => {
     await makeRoot();

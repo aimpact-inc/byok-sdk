@@ -372,18 +372,14 @@ function expectedJournalFormat(): NonNullable<typeof currentJournalFormat> {
 
 const PRESERVE = 'preserve/export this journal and resolve it before starting this build';
 
-/** The one object a current journal may lack: builds before 0.43.0 did not create it, and every open does. */
-const OPTIONAL_JOURNAL_OBJECT = 'index journal_envelope_task';
-
 /**
  * The journal's one format authority, run on the main file before anything
  * opens it for writing (through `readSqliteFileUnchanged`) and again on the
  * writable connection, where a not-yet-checkpointed WAL is visible. There is no
  * version row: a current journal is one whose tables and columns are exactly
  * {@link SCHEMA}'s and whose indexes, triggers and views are exactly the ones
- * this build creates, with the same definitions (#2356), except that
- * {@link OPTIONAL_JOURNAL_OBJECT} may be missing. A file with no schema objects is new.
- * Anything else, a Host's own object included, is refused with
+ * this build creates, with the same definitions (#2356). A file with no schema
+ * objects is new. Anything else, a Host's own object included, is refused with
  * {@link JournalUnavailableError} and left as it is.
  */
 function assertCurrentJournalFormat(db: DatabaseSync): 'empty' | 'current' {
@@ -407,7 +403,7 @@ function assertCurrentJournalFormat(db: DatabaseSync): 'empty' | 'current' {
   }
   const found = journalObjects(db);
   const mismatched = [...new Set([...expected.objects.keys(), ...found.keys()])]
-    .filter((object) => expected.objects.get(object) !== found.get(object) && !(object === OPTIONAL_JOURNAL_OBJECT && !found.has(object)));
+    .filter((object) => expected.objects.get(object) !== found.get(object));
   if (mismatched.length > 0) {
     throw new JournalUnavailableError(`journal objects ${mismatched.sort().join(', ')} do not match this build's journal format; ${PRESERVE}`);
   }
@@ -635,17 +631,17 @@ export class SqliteLocalTaskJournal implements LocalTaskJournal {
       const quarantinePath = quarantineDatabase(options.storeDir, dbPath, reason, this.#clock());
       throw new JournalCorruptError(dbPath, quarantinePath, reason, { cause: err });
     }
-    // A deployed store gains the index on its first open; a failure is a
-    // refusal to start, not corruption, so the file stays in place.
-    try {
-      db.exec(ENVELOPE_TASK_INDEX);
-      // After the schema transaction and the index commit: a new journal's
-      // schema reaches the main file at once and the WAL is left empty, so
-      // the window in which only the WAL describes the format stays short.
-      if (created) db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    } catch (err) {
-      db.close();
-      throw new JournalUnavailableError(`journal task index could not be built: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    if (created) {
+      try {
+        db.exec(ENVELOPE_TASK_INDEX);
+        // After the schema transaction and the index commit: a new journal's
+        // schema reaches the main file at once and the WAL is left empty, so
+        // the window in which only the WAL describes the format stays short.
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      } catch (err) {
+        db.close();
+        throw new JournalUnavailableError(`journal task index could not be built: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
     }
     try {
       secureJournalFilePermissions(dbPath);

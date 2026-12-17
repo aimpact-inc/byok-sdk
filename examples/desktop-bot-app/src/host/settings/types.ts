@@ -94,8 +94,6 @@ export interface ToolsetRegistryView {
   readonly revision: string;
   readonly toolsets: readonly ToolsetView[];
   readonly productToolsets?: readonly { id: string; label: string; description?: string }[];
-  /** Present after this start set aside an earlier-version toolsets file, until a toolset is saved: the user's custom tools need adding again. */
-  readonly notice?: 'custom_tools_readd';
 }
 
 /** Refused before the SDK sees the config: a server that reports itself as an external-effect server (ADR-058 D6). */

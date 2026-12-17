@@ -172,25 +172,13 @@ describe('SqliteLocalTaskJournal', () => {
       expect(await journal.listPendingTerminals(IDENTITY)).toEqual([]);
     });
 
-    it('builds the task index on a store opened before it existed, and the cancellation read uses it', async () => {
+    it('uses the task index for cancellation reads', async () => {
       const storeDir = await tmpStore();
-      await build(storeDir).close();
-      readRows(storeDir, 'DROP INDEX journal_envelope_task');
       const journal = build(storeDir);
       await expect(journal.readTaskCancellation('task-1', IDENTITY, 0)).resolves.toBeUndefined();
       // Plan the statement the journal's store prepares, not a copy of its text.
       const plan = readRows(storeDir, `EXPLAIN QUERY PLAN ${TASK_ENVELOPE_ROWS}`).map((row) => String(row.detail));
       expect(plan.join('\n')).toMatch(/SEARCH journal_envelope USING INDEX journal_envelope_task \(task_id=\?\)/);
-    });
-
-    it('refuses to open without changing the store when the task index cannot be built', async () => {
-      const storeDir = await tmpStore();
-      await build(storeDir).close();
-      readRows(storeDir, 'DROP INDEX journal_envelope_task');
-      readRows(storeDir, 'CREATE TABLE journal_envelope_task (x)');
-      expect(() => build(storeDir)).toThrow(JournalUnavailableError);
-      expect(readRows(storeDir, "SELECT type FROM sqlite_master WHERE name = 'journal_envelope_task'")).toEqual([{ type: 'table' }]);
-      await expect(fs.stat(path.join(storeDir, JOURNAL_QUARANTINE_DIRNAME))).rejects.toMatchObject({ code: 'ENOENT' });
     });
 
     it.each(['tenantId', 'productId', 'deviceId'] as const)('refuses a cancellation read with another %s', async (field) => {
@@ -423,6 +411,7 @@ describe('SqliteLocalTaskJournal', () => {
       ['a Host view', 'CREATE VIEW host_tasks AS SELECT task_id FROM journal_task'],
       // An index this build creates that is missing, or whose definition differs (#2356).
       ['a journal without one of its indexes', 'DROP INDEX journal_envelope_seq'],
+      ['a journal without the task index', 'DROP INDEX journal_envelope_task'],
       ['a journal index with another definition', 'DROP INDEX journal_terminal_retention; CREATE INDEX journal_terminal_retention ON journal_terminal (updated_at)'],
     ])('refuses %s before any write, leaving the file and its directory unchanged', async (_label, reshape) => {
       const storeDir = await tmpStore();
