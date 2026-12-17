@@ -227,11 +227,7 @@ function normalizeOarMappingEntry(key, target) {
 }
 
 export async function checkOarVersions(errors, root, mapping = minimumPins) {
-  const vendor = 'packages/client/vendor/oar';
-  const snapshots = readdirSync(path.join(root, vendor), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && /^[a-f0-9]{7,40}$/.test(entry.name));
-  if (snapshots.length !== 1) throw new Error(`${vendor}: expected one pinned OAR snapshot, found ${snapshots.length}`);
-  const relative = `${vendor}/${snapshots[0].name}/.github/runtime-versions.json`;
+  const relative = 'packages/client/vendor/oar/.github/runtime-versions.json';
   const { runtimes } = readJson(root, relative);
   const minimums = await minimumVersions(root);
   const normalized = [];

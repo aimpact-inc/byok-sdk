@@ -237,11 +237,11 @@ export const familyOwners = Object.freeze({
     // `bun build --compile`, and the test-side modules they or the test import,
     // feed the compiled execution-recovery job, so changing them selects it too.
     /^packages\/client\/src\/__tests__\/(?:fixtures\/(?:execution-recovery-daemon|execution-recovery-cloud|lifecycle-barrier|runtime-env|execution-scratch)|support\/cleanup-retry)\.ts$/,
-    /^packages\/client\/vendor\/oar\/[a-f0-9]{7,40}\/(?:runtimes|shared)\//,
+    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
   ],
   'adapter-lifecycle-smoke': [
     /^packages\/client\/src\/(?:adapters|runtime)\//,
-    /^packages\/client\/vendor\/oar\/[a-f0-9]{7,40}\/(?:runtimes|shared)\//,
+    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
     /^packages\/client\/scripts\/adapter-task-smoke\.mjs$/,
     /^examples\/host-execution-core\//,
     /^packages\/bot-collaboration\//,
@@ -279,7 +279,7 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/adapters\/(?:antigravity\/|agent-persona\.ts$)/,
     /^packages\/client\/src\/runtime\/acp-session-runtime\.(?:js|d\.ts)$/,
     /^packages\/client\/src\/__tests__\/runtime-contract\/(?:agy\.contract|contract|loopback)\.ts$/,
-    /^packages\/client\/vendor\/oar\/[a-f0-9]{7,40}\/(?:runtimes\/antigravity|shared\/acp)\//,
+    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes\/antigravity|shared\/acp)\//,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
   ],
   // #1593: the OpenCode runtime contract on Windows, its lifecycle cases and the code it qualifies.
@@ -294,7 +294,7 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/(?:runtime-failure|runtime-version-policy|login-shell-environment|windows-logon-registry)\.ts$/,
     /^packages\/client\/src\/util\/(?:async-queue|jsonl-lines)\.ts$/,
     /^packages\/client\/src\/__tests__\/runtime-contract\/(?:opencode[12]\.contract|opencode-contract|contract|loopback)\.ts$/,
-    /^packages\/client\/vendor\/oar\/[a-f0-9]{7,40}\/(?:runtimes\/opencode|shared\/acp)\//,
+    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes\/opencode|shared\/acp)\//,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
   ],
   'packageability-smoke': [
@@ -359,7 +359,7 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/(?:adapters|runtime|mcp)\//,
     /^packages\/client\/src\/(?:tool-authorization[a-z-]*|runtime-detection|types)\.ts$/,
     /^packages\/client\/src\/bin\/pi-[a-z-]+\.ts$/,
-    /^packages\/client\/vendor\/oar\/[a-f0-9]{7,40}\/(?:runtimes|shared)\//,
+    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
     /^packages\/client\/src\/__tests__\/runtime-contract\//,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
     /^scripts\/ci\/vendor\/npm-runtimes\//,
@@ -368,7 +368,7 @@ export const familyOwners = Object.freeze({
   ],
   'credential-isolation-audit': [
     /^packages\/client\/src\/adapters\//,
-    /^packages\/client\/vendor\/oar\/[a-f0-9]{7,40}\/(?:runtimes|shared)\//,
+    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
     /^packages\/client\/scripts\/(?:credential-audit-core|credential-audit-positive-control|linux-credential-audit|adapter-task-smoke)\.mjs$/,
     /^packages\/keys\/src\//,
     // The reserved helpers' context file: their entries, argv and reader.
@@ -512,7 +512,10 @@ function vendorSnapshotListed(path, pattern, packageName, { base, cwd = process.
     && (manifest.files.some(row => row.path === match[2]) || match[2] === 'source-manifest.json' || match[2] === 'PROVENANCE.md');
 }
 function oarSnapshotListed(path, context) {
-  return vendorSnapshotListed(path, /^(packages\/client\/vendor\/oar\/[a-f0-9]{7,40})\/(.+)$/, '@botiverse/oar', context);
+  // Fixed path packages/client/vendor/oar/<file> verified against its source-manifest.json;
+  // also checks base git commit for a deleted legacy <7sha> snapshot during migration.
+  return vendorSnapshotListed(path, /^(packages\/client\/vendor\/oar)\/(.+)$/, '@botiverse/oar', context)
+    || vendorSnapshotListed(path, /^(packages\/client\/vendor\/oar\/[a-f0-9]{7,40})\/(.+)$/, '@botiverse/oar', context);
 }
 function todoSnapshotListed(path, context) {
   return vendorSnapshotListed(path, /^(packages\/client\/vendor\/rpiv-todo\/\d+\.\d+\.\d+)\/(.+)$/, '@juicesharp/rpiv-todo', context);
@@ -769,13 +772,6 @@ export function selectImpact(paths, context = {}) {
       const checks = documentationChecks(context.cwd ?? process.cwd());
       if (!checks.some(check => path === check.source || path === check.test)) requireMapping(path);
       scripts = true; continue;
-    }
-    // #652 trims these reviewed files in the pinned OAR snapshot.
-    if (/^packages\/client\/vendor\/oar\/6a14c78\/(?:runtimes\/codex\/(?:app-server-client|rpc-control|session)|shared\/(?:acp\/session|session-kernel))\.ts$/.test(path)) {
-      dirs.add('packages/client'); continue;
-    }
-    if (/^packages\/client\/vendor\/oar\/[a-f0-9]{7,40}\/(?:PROVENANCE\.md|source-manifest\.json|runtimes\/grok\/session\.ts)$/.test(path)) {
-      dirs.add('packages/client'); continue;
     }
     if (oarSnapshotListed(path, context)) { dirs.add('packages/client'); continue; }
     // The private todo build bundles the vendored rpiv-todo snapshot and packs its locale assets.

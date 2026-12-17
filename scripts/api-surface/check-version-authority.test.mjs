@@ -77,7 +77,7 @@ function makeRoot(t, {
   writeFileSync(path.join(root, 'README.zh-CN.md'), readmeZh);
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, 'docs', 'spec.md'), spec);
-  const vendor = path.join(root, 'packages/client/vendor/oar/abcdef0/.github');
+  const vendor = path.join(root, 'packages/client/vendor/oar/.github');
   mkdirSync(vendor, { recursive: true });
   writeFileSync(path.join(vendor, 'runtime-versions.json'), JSON.stringify({
     schemaVersion: 1,
