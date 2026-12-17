@@ -23,7 +23,7 @@ import {
   type DeviceMetadata,
   type DeviceRecord,
 } from './store.js';
-import { encodeEnrollmentEntry, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
+import { DeviceCredentialUnknownEntryError, encodeEnrollmentEntry, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
 import { acquireEnrollmentGate, registerMemberWrites } from './enrollment-gate.js';
 import {
   DeviceStoreBindingMismatchError,
@@ -652,6 +652,16 @@ export class AuthManager {
     }
   }
 
+  /** Under the enrollment gate: deletes the OS entry only while it is not in this store's format. */
+  private async deleteUnknownEntry(signal: AbortSignal): Promise<void> {
+    try {
+      await this.credentials.readPairingAttempt(signal);
+    } catch (error) {
+      if (!(error instanceof DeviceCredentialUnknownEntryError)) throw error;
+      await this.credentials.clear(signal);
+    }
+  }
+
   /**
    * Under the enrollment gate, reread from the OS entry and `device.json`:
    * this store's bound enrollment, and its own staged attempt (undefined when
@@ -663,6 +673,7 @@ export class AuthManager {
     signal: AbortSignal,
     replaceOtherStore: boolean,
   ): Promise<{ readonly existing: DeviceRecord | undefined; readonly attempt: PairingAttempt | undefined }> {
+    await this.deleteUnknownEntry(signal);
     let existing: DeviceRecord | undefined;
     try {
       existing = await this.loadRecord(signal);
@@ -787,7 +798,13 @@ export class AuthManager {
    * does not name is never adopted.
    */
   private async loadRecord(signal?: AbortSignal): Promise<DeviceRecord | undefined> {
-    const authority = await this.credentials.read(signal);
+    let authority: DeviceRecord | undefined;
+    try {
+      authority = await this.credentials.read(signal);
+    } catch (error) {
+      if (error instanceof DeviceCredentialUnknownEntryError) throw new DeviceRecordRePairRequiredError();
+      throw error;
+    }
     const projection = await this.opts.store.load();
     if (authority === undefined) {
       // Distinguish a genuinely unpaired machine from a partial/legacy file.

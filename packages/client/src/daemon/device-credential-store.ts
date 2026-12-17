@@ -112,6 +112,18 @@ export class DeviceCredentialStoreError extends Error {
   }
 }
 
+/**
+ * The OS entry under this store's service and account is not in its format.
+ * Nothing in it is decoded: `clear()` deletes it, pairing replaces it, and a
+ * load reports re-pair-required.
+ */
+export class DeviceCredentialUnknownEntryError extends DeviceCredentialStoreError {
+  constructor() {
+    super('OS credential entry is not owned by this client credential store');
+    this.name = 'DeviceCredentialUnknownEntryError';
+  }
+}
+
 /** macOS refused an operation that requires unavailable user interaction. */
 export class DeviceCredentialInteractionRequiredError extends DeviceCredentialStoreError {
   constructor() {
@@ -338,9 +350,7 @@ export async function encodeEnrollmentEntry(record: DeviceRecord): Promise<strin
 }
 
 async function decode(value: string): Promise<DeviceCredentialAuthority> {
-  if (!value.startsWith(ENCODED_PREFIX)) {
-    throw new DeviceCredentialStoreError('OS credential entry is not owned by this client credential store');
-  }
+  if (!value.startsWith(ENCODED_PREFIX)) throw new DeviceCredentialUnknownEntryError();
   const encoded = value.slice(ENCODED_PREFIX.length);
   if (encoded.length === 0 || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/u.test(encoded)) {
     throw new DeviceCredentialStoreError('OS credential entry is not strict base64');
@@ -610,7 +620,11 @@ export class DeviceCredentialStore implements DeviceCredentialBackend {
   async clear(signal?: AbortSignal): Promise<boolean> {
     const before = await this.#entry.read(signal);
     if (before === undefined) return false;
-    await decode(before);
+    try {
+      await decode(before);
+    } catch (error) {
+      if (!(error instanceof DeviceCredentialUnknownEntryError)) throw error;
+    }
     await this.#entry.delete(signal);
     if ((await this.#entry.read(signal)) !== undefined) {
       throw new DeviceCredentialStoreError('operating-system credential provider reported deletion but device credentials remain');

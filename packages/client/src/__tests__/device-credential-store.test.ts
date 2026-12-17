@@ -25,6 +25,7 @@ import {
   DeviceCredentialStore,
   DeviceCredentialStoreError,
   DeviceCredentialStoreUnavailableError,
+  DeviceCredentialUnknownEntryError,
   OS_CREDENTIAL_ENTRY_MAX_BYTES,
   OsCredentialEntry,
   type PairingAttempt,
@@ -206,13 +207,14 @@ describe('replacement pairing credential authority', () => {
     return { open, value: () => value, writes: () => writes };
   }
 
-  it('refuses an unknown or older-prefix OS entry without decoding or deleting it', async () => {
+  it('reads an OS entry not in its format as unknown without decoding or deleting it, and clears it', async () => {
     const unknown = 'byok-device-credential-v1:not-decoded';
     const entry = provider(unknown);
-    await expect(entry.open().read()).rejects.toBeInstanceOf(DeviceCredentialStoreError);
-    await expect(entry.open().readPairingAttempt()).rejects.toBeInstanceOf(DeviceCredentialStoreError);
-    await expect(entry.open().clear()).rejects.toBeInstanceOf(DeviceCredentialStoreError);
+    await expect(entry.open().read()).rejects.toBeInstanceOf(DeviceCredentialUnknownEntryError);
+    await expect(entry.open().readPairingAttempt()).rejects.toBeInstanceOf(DeviceCredentialUnknownEntryError);
     expect(entry.value()).toBe(unknown);
+    await expect(entry.open().clear()).resolves.toBe(true);
+    expect(entry.value()).toBeUndefined();
   });
 
   it('fits the largest enrollment beside a pairing attempt in one entry', async () => {

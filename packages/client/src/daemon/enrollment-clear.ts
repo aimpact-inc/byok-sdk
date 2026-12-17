@@ -7,7 +7,7 @@ import {
 import { DeviceStoreBindingMismatchError } from './daemon-errors.js';
 import { createDeviceCredentialStore, createDeviceMemberCustody } from './device-credential-provider.js';
 import { DeviceMemberRecords } from './device-member-custody.js';
-import { type DeviceCredentialBackend } from './device-credential-store.js';
+import { DeviceCredentialUnknownEntryError, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
 
 const CLEAR_MESSAGES = {
   store_owned: 'another process holds this store\'s owner lease (a daemon, doctor or installer); the enrollment is unchanged',
@@ -114,11 +114,21 @@ async function readClearableEnrollment(
       throw error;
     }
   }
-  const attempt = await store.credentials.readPairingAttempt();
+  const attempt = await readAttempt(store.credentials);
   if (!replaceOtherStore && attempt !== undefined && attempt.storeIdentity !== store.identity) {
     throw new DeviceEnrollmentClearError('store_not_bound');
   }
   return current;
+}
+
+/** The staged attempt; an entry not in this store's format holds none. */
+async function readAttempt(credentials: DeviceCredentialBackend): Promise<PairingAttempt | undefined> {
+  try {
+    return await credentials.readPairingAttempt();
+  } catch (error) {
+    if (error instanceof DeviceCredentialUnknownEntryError) return undefined;
+    throw error;
+  }
 }
 
 type EnrollmentClearOverrides = {
