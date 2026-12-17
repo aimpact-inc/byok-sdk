@@ -7,7 +7,7 @@ those schemas encode and why.
 
 This tree speaks wire major `9`. Releases 0.45.0 through 0.48.0 speak
 wire v8. 0.49.0 is the first v9 release. Releases 0.50.0
-through 0.54.0 stay on v9, as does the 0.55.0 candidate. The
+through 0.55.0 stay on v9, as does the 0.56.0 candidate. The
 [Freeze rule](#freeze-rule) governs changes within v9.
 
 **Wire major 9 (#2780).** Hello and presence share an optional version policy
@@ -286,8 +286,8 @@ token and reads it as `unknown`.
   release, with 538 envelope and 44 HTTP lines, and the published 0.50.0
   with 559 envelope and 45 HTTP lines. It also registers the published
   0.51.0 with 562 envelope and 46 HTTP lines, and the published 0.52.0,
-  0.53.0 and 0.54.0 with the same 562 envelope and 46 HTTP lines. The 0.55.0
-  candidate registers the same line counts and SHA-256 digests. The
+  0.53.0, 0.54.0 and 0.55.0 with the same 562 envelope and 46 HTTP lines. The
+  0.56.0 candidate registers the same line counts and SHA-256 digests. The
   published decoders supply the same-major compatibility baseline.
 - **Published rejection oracle.** `byok-protocol-previous` pins the
   published 0.48.0 registry tarball. Its decoder rejects v9 envelopes,

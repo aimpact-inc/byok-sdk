@@ -440,8 +440,8 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.55.0`, in preparation. All ten public
-packages continue from 0.54.0. The packed
+The current aligned release is `0.56.0`, in preparation. All ten public
+packages continue from 0.55.0. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
 
 The owner's 2026-10-22 decision puts keys on the release train version from
@@ -452,28 +452,47 @@ in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
 
-0.55.0 is the candidate MINOR after 0.54.0. All ten public packages move
+0.56.0 is the candidate MINOR after 0.55.0. All ten public packages move
 together and keep wire v9, local core SDK store formats (K8 ledger format 11,
 hosted collaboration store version 10, switch export version 6, server SQLite,
 daemon journal, keys profile store), and desktop `HostStore` Schema 19
-unchanged from 0.54.0 (hosted Postgres adds forward-only migration
-`0044_saas_host_store.sql` for `PostgresSaasHostStore` with no schema reset,
-`#3273`). `@byok-sdk/client` adds `McpRemoteOAuth.probe` and `connectMcpHttp`
-(`#3265`) and vendors OAR `0.154.0` (runtime minimums unchanged),
-`@byok-sdk/bot-collaboration` adds `BotCollaboration.threadProviders(botId)`
-(`#3270`), whole-turn dream packing (`DreamRecord.deferredTurns`,
-`OpenDream.deferredTurns`), and optional `ContextTurn.endedAt` (`#3261`),
-`@byok-sdk/cloud/experimental/saas-host` aligns admission, adds optional
-`SaasHostStore.releaseTaskOwnership` (`#3242`), and adds multi-instance durable
-coordination and revocation (`#3273`), and `@byok-sdk/cloud-dataplane` (`.` and
-`./runtime`) adds `PostgresSaasHostStore` (`#3273`). The desktop reference Host
-and Rust shell move together to Bridge 33 (Stage A Feishu/DingTalk/WeCom
-enterprise robot Owner push routing, address-based custom MCP tool setup,
-read-only remote thread provider discovery, and desktop-only report sharing),
-remove the one-shot `permissions.json` v2 reader (`#3135`), add `BYOK_PROFILE`
-local profiles (`#3262`), and upgrade the pinned NSH runtime to `v0.10.0`
-(`138a434`) and the Rust UI stack (`nsh-design` `0.5.0`, `fin-ui` `0.9.0`,
-`nsh-gen-ui` `0.6.0`, `@aimpact-inc/gen-ui-host` `0.6.0`).
+unchanged from 0.55.0 while hosted Postgres adds forward-only migration
+`0044_saas_host_store.sql` for `PostgresSaasHostStore` with no schema reset
+(`#3273`, `#3287`). `@byok-sdk/cloud-dataplane` (`.` and `./runtime`) adds
+`PostgresSaasHostStore` and updates `TENANT_ERASURE_TABLES`, and
+`@byok-sdk/cloud/experimental/saas-host` adds multi-instance durable
+coordination, pre-submit task intent recovery, first-terminal-wins settlement,
+and cross-instance `revokeTenantCapability({ cancelInFlight?: boolean })`. The
+desktop reference Host and Rust shell move together to **Bridge 34** (Stage A
+WeCom enterprise robot Owner push routing and unified 3-vendor `needs_admin`
+dual guidance across Feishu, DingTalk, and WeCom, `#3223`, `#3286`, `#3295`),
+upgrade the pinned NSH runtime and Rust extensions to stable `v0.10.0`
+(`138a434`, `#3294`), align the desktop and mobile Rust UI stack (`nsh-extra`
+`0.10.0`, `nsh-design` `0.5.0`, `nsh-gen-ui` `0.6.0`, `fin-ui` `0.9.0` with
+heatmap tokens `#3284`, `@aimpact-inc/gen-ui-host` `0.6.0`), and fix ADR-0090
+figure chip, mobile wire, natural-height, and board pin bugs (`#3285`).
+[0.56.0 release notes](releases/v0.56.0.md) ·
+[Host upgrade checklist](releases/host-upgrade-0.56.0.md)
+
+0.55.0 is the published MINOR after 0.54.0. All ten public packages move
+together and keep wire v9, core SDK store formats (K8 ledger format 11, hosted
+collaboration store version 10, switch export version 6, server SQLite, daemon
+journal, keys profile store, and Postgres migrations), and desktop `HostStore`
+Schema 19 unchanged from 0.54.0. `@byok-sdk/client` adds `McpRemoteOAuth.probe`
+and `connectMcpHttp` (`#3265`) and vendors OAR `0.154.0` (runtime minimums
+unchanged), `@byok-sdk/bot-collaboration` adds
+`BotCollaboration.threadProviders(botId)` (`#3270`), whole-turn dream packing
+(`DreamRecord.deferredTurns`, `OpenDream.deferredTurns`), and optional
+`ContextTurn.endedAt` (`#3261`), and `@byok-sdk/cloud/experimental/saas-host`
+aligns admission and adds optional `SaasHostStore.releaseTaskOwnership`
+(`#3242`). The desktop reference Host and Rust shell move together to Bridge 33
+(Stage A Feishu/DingTalk enterprise robot Owner push routing, address-based
+custom MCP tool setup, read-only remote thread provider discovery, and
+desktop-only report sharing), remove the one-shot `permissions.json` v2 reader
+(`#3135`), add `BYOK_PROFILE` local profiles (`#3262`), apply ADR-0090
+one-answer-one-object presentation (`#3275`), and upgrade the Rust UI stack
+(`nsh-design` `0.4.1`, `fin-ui` `0.7.0`, `nsh-gen-ui` `0.5.1`,
+`@aimpact-inc/gen-ui-host` `0.5.0`).
 [0.55.0 release notes](releases/v0.55.0.md) ·
 [Host upgrade checklist](releases/host-upgrade-0.55.0.md)
 
@@ -751,9 +770,9 @@ included additive public APIs and new public behavior. See the
 its additive APIs and persistence changes. See the
 [0.28.1 release notes](releases/v0.28.1.md).
 
-The registry read of 2026-12-14 (UTC) reports `latest` 0.54.0 for all ten
-packages in the 0.54.0 release, and cloud-do remains archived at 0.42.0. The
-earlier published versions include 0.53.0, 0.52.0, 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
+The registry read of 2026-12-16 (UTC) reports `latest` 0.55.0 for all ten
+packages in the 0.55.0 release, and cloud-do remains archived at 0.42.0. The
+earlier published versions include 0.54.0, 0.53.0, 0.52.0, 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
 0.30.0, 0.29.0, 0.28.3, 0.28.2, 0.28.1 / keys 0.13.1 and 0.28.0 / keys 0.13.0. The registry publication times are 2026-10-20 (UTC) for
 0.28.0 / keys 0.13.0, 2026-10-21 (UTC) for 0.28.1 / keys 0.13.1, 2026-10-22
 (UTC) for 0.28.2 and 0.28.3, 2026-10-23 (UTC) for 0.29.0, 2026-10-24 (UTC)

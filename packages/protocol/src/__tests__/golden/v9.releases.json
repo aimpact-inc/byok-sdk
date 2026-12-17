@@ -76,6 +76,17 @@
         "lines": 46,
         "sha256": "d266c84a91805691101494e1a705d0f83a0190f91329a9f94bc9a95ac98a6451"
       }
+    },
+    {
+      "version": "0.56.0",
+      "envelopes": {
+        "lines": 562,
+        "sha256": "b550aae26b88e95929cc94e4ec422c24dcf7fdd2a139b64a62b0ea7ffd4a7955"
+      },
+      "http": {
+        "lines": 46,
+        "sha256": "d266c84a91805691101494e1a705d0f83a0190f91329a9f94bc9a95ac98a6451"
+      }
     }
   ]
 }

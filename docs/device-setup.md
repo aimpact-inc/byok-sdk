@@ -1444,7 +1444,7 @@ their source contract rather than being assigned invented release versions:
   [the shared approval path](security.md#3-shared-approval-path).
 
 <!-- generated:migrations:start -->
-Manifest transition: **0.54.0 → 0.55.0**. Versions and entries below come from the current package manifest; they are not a release announcement.
+Manifest transition: **0.55.0 → 0.56.0**. Versions and entries below come from the current package manifest; they are not a release announcement.
 
 | Entry | Impact | Change and migration |
 |-------|--------|----------------------|
