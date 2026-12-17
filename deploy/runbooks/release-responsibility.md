@@ -77,17 +77,37 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
-0.55.0 is the candidate MINOR for all ten public packages. Confirm the
-[Host upgrade checklist](../../docs/releases/host-upgrade-0.55.0.md) and known
+0.56.0 is the candidate MINOR for all ten public packages. Confirm the
+[Host upgrade checklist](../../docs/releases/host-upgrade-0.56.0.md) and known
 issues (including `@experimental` `@byok-sdk/cloud/experimental/saas-host` /
 `PostgresSaasHostStore`, remaining IM robot Stage B and Stage A physical-device
 evidence, and mobile real-device scope). Wire v9, local core SDK store formats,
-and desktop `HostStore` Schema 19 stay unchanged from 0.54.0 (hosted Postgres
-adds forward-only migration `0044_saas_host_store.sql` with no schema reset,
-`#3273`); desktop moves to Bridge 33 (Feishu/DingTalk/WeCom Stage A robot push),
-retires the one-shot `permissions.json` v2 reader (`#3135`), adds
-`BYOK_PROFILE` (`#3262`), and upgrades the Rust UI stack (`nsh-design` `0.4.1`,
-`fin-ui` `0.8.0`, `nsh-gen-ui` `0.5.1`, `@aimpact-inc/gen-ui-host` `0.5.0`).
+and desktop `HostStore` Schema 19 stay unchanged from 0.55.0 while hosted
+Postgres adds forward-only migration `0044_saas_host_store.sql` with no schema
+reset (`#3273`, `#3287`); desktop moves to **Bridge 34** (Stage A WeCom
+enterprise robot Owner push routing and unified 3-vendor `needs_admin` dual
+guidance, `#3223`, `#3286`, `#3295`), upgrades pinned NSH CLI and Rust
+extensions to stable `v0.10.0` (`138a434`, `#3294`), aligns the desktop and
+mobile Rust UI stack (`nsh-extra` `0.10.0`, `nsh-design` `0.5.0`, `nsh-gen-ui`
+`0.6.0`, `fin-ui` `0.9.0`, `@aimpact-inc/gen-ui-host` `0.6.0`), and fixes
+ADR-0090 figure chip, mobile wire, natural-height, and board pin bugs
+(`#3285`).
+[Release notes](../../docs/releases/v0.56.0.md) ·
+[Host upgrade checklist](../../docs/releases/host-upgrade-0.56.0.md)
+
+0.55.0 is the published MINOR for all ten public packages. It was published on
+npm `latest` on 2026-12-16 (UTC) from annotated tag `v0.55.0`
+(`6fe74132597363a519c92a43008524b19a0c8273`) using exact-SHA release validation
+[run 49772650886](https://github.com/aimpact-inc/byok-sdk/actions/runs/49772650886)
+and accepted artifact `16985089972`
+(`sha256:dfacb1dff9ca8fb2ae345b34fa0c5d78556d710b0177c8cd2c68c73abd6addf7`).
+Wire v9, core SDK store formats, and desktop `HostStore` Schema 19 stay
+unchanged from 0.54.0; desktop moves to Bridge 33 (Feishu/DingTalk Stage A
+robot push, address-based custom MCP setup, remote thread providers, and
+desktop-only report sharing), retires the one-shot `permissions.json` v2 reader
+(`#3135`), adds `BYOK_PROFILE` (`#3262`), applies ADR-0090 one-answer-one-object
+presentation (`#3275`), and upgrades the Rust UI stack (`nsh-design` `0.4.1`,
+`fin-ui` `0.7.0`, `nsh-gen-ui` `0.5.1`, `@aimpact-inc/gen-ui-host` `0.5.0`).
 [Release notes](../../docs/releases/v0.55.0.md) ·
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.55.0.md)
 
@@ -219,7 +239,7 @@ published on 2026-11-14 (UTC). cloud-do left the release train at 0.43.0 (#1959)
 its existing npm versions are deprecated and receive no further releases or fixes.
 See the [release notes](../../docs/releases/v0.43.0.md)
 and [Host upgrade order](../../docs/releases/v0.43.0.md#host-upgrade-order).
-The registry read of 2026-12-14 (UTC) reports `latest` 0.54.0 for all ten published
+The registry read of 2026-12-16 (UTC) reports `latest` 0.55.0 for all ten published
 packages.
 
 Use the authoritative [pre-1.0 version policy](../../docs/spec.md#pre-10-package-version-policy).
@@ -238,10 +258,10 @@ of them carry one version; `check:release-graph` fails when keys
 differs from the train. `@byok-sdk/implementation-identity` remains retired. Every public package targets
 the dist-tag `latest`. The
 [reviewed registry baseline](../../scripts/release/registry-expectations.json)
-for 0.55.0 records all ten returning packages with `priorPublication: "existing"`
-and `previousLatest: "0.54.0"`. On 2026-12-14 (UTC), all ten packages shipped
-to npm `latest` `0.54.0` (`14:31:05Z`–`14:40:23Z`) and passed full registry
-readback against frozen CI artifact `16754037745`.
+for 0.56.0 records all ten returning packages with `priorPublication: "existing"`
+and `previousLatest: "0.55.0"`. On 2026-12-16 (UTC), all ten packages shipped
+to npm `latest` `0.55.0` (`11:45:26Z`–`11:53:14Z`) and passed full registry
+readback against frozen CI artifact `16985089972`.
 Recheck registry state before the next publication.
 The [implemented contract](../../scripts/release/registry-contract.mjs) verifies
 package-document absence before a declared first publication, then exact-version

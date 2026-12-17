@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "package": "@byok-sdk/client",
+  "from": {
+    "version": "0.54.0",
+    "snapshotSha256": "cbee2c56abd2933a6b1cb57e0ccee3868e034413f918bbd7371f4646c345a0c9"
+  },
+  "to": {
+    "version": "0.55.0",
+    "snapshotSha256": "b373ffea168c314463164296d09f377dc64a6b42383f751074503e9f48795016"
+  },
+  "configFields": {
+    "status": "tracked",
+    "source": "packages/client/daemon-config.schema.json",
+    "owner": "#1094"
+  },
+  "entries": [
+    {
+      "id": "desktop-permissions-v2-removed",
+      "impact": "breaking",
+      "summary": "The desktop example Host removes the one-shot host/permissions.json schemaVersion 2 -> 3 migration reader (#3135) and accepts only schemaVersion 3; a v2 file is refused untouched at startup with PermissionsDamagedError (Host stopped). Upgrade through v0.53.0 or v0.54.0 first, confirm Start fresh, or rewrite schemaVersion to 3 with renamed toolset prefixes.",
+      "migration": "docs/releases/host-upgrade-0.55.0.md#remove-desktop-permissionsjson-v2-reader",
+      "items": [
+        "behavior:desktop-permissions-v2-removed"
+      ]
+    },
+    {
+      "id": "desktop-secret-store-prefix",
+      "impact": "breaking",
+      "summary": "The desktop example template's platformSecretStore (examples/desktop-bot-app/src/host/keys/secret-store.ts) now requires the secretServicePrefix option to support BYOK_PROFILE local data profiles (#3262). Fork code calling platformSecretStore must pass hostIdentity(brand).secretServicePrefix (undefined on the default profile, preserving existing OS credential entries).",
+      "migration": "docs/releases/host-upgrade-0.55.0.md#desktop-local-data-profiles-byok_profile",
+      "items": [
+        "behavior:desktop-secret-store-prefix"
+      ]
+    },
+    {
+      "id": "client-mcp-http-probe",
+      "impact": "additive",
+      "summary": "Adds McpRemoteOAuth.probe(url, { headers? }), which returns a McpRemoteAuthRequirement ('none', 'oauth', 'registration_required', 'token' or 'transport_unsupported') for a Streamable HTTP MCP server, and connectMcpHttp(config), which opens one with Host-supplied headers. Both accept https, or http on loopback only. Nothing to change; a Host can use them to add a server by its address and send a stored access token as a Bearer header.",
+      "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3265",
+      "items": [
+        "export:@byok-sdk/client#McpRemoteAuthRequirement",
+        "export:@byok-sdk/client#McpRemoteOAuth",
+        "export:@byok-sdk/client#connectMcpHttp"
+      ]
+    },
+    {
+      "id": "bot-collaboration-thread-providers-read",
+      "impact": "additive",
+      "summary": "Adds BotCollaboration.threadProviders(botId): the provider keys openThread(botId, { provider }) accepts now, in binding order, read from the same list open_thread checks a pin against. Nothing to change; a Host that lets a remote client pin a thread's model can offer exactly these keys.",
+      "migration": "packages/bot-collaboration/README.md#threads-2712",
+      "items": [
+        "export:@byok-sdk/bot-collaboration#BotCollaboration"
+      ]
+    },
+    {
+      "id": "desktop-bridge-v33",
+      "impact": "breaking",
+      "summary": "The desktop example Host and Rust shell require BRIDGE_VERSION 33 (EXPECTED_BRIDGE_VERSION 33) vs v0.54.0's Bridge 32: removes settings.saveToolset and dingtalk.sendToSelf, routes feishu.sendToSelf through ImPushOutbox ({ deliveryId, text } -> ImPushDeliveryResult), and adds tools.prepareAddress, dingtalkRobot.{view,connect,probe,cancel,disconnect,sendToSelf}, imPush.{view,enable,revoke,resend}, and the dingtalkRobot.auth push event. Rebuild and ship byok-shell and the Host together so bridge-contract.json matches.",
+      "migration": "docs/releases/host-upgrade-0.55.0.md#desktop-bridge-33",
+      "items": [
+        "behavior:desktop-bridge-v33"
+      ]
+    },
+    {
+      "id": "bot-collaboration-dream-deferred-turns",
+      "impact": "additive",
+      "summary": "Adds optional DreamRecord.deferredTurns and OpenDream.deferredTurns: a dream packs whole Turns oldest first, and these count the Turns of its window that wait for the next dream. Nothing to change; a Host that shows dream records can show the count.",
+      "migration": "packages/bot-collaboration/README.md#dreaming-1475",
+      "items": [
+        "export:@byok-sdk/bot-collaboration/host-kit#DreamRecord",
+        "export:@byok-sdk/bot-collaboration/host-kit#OpenDream"
+      ]
+    },
+    {
+      "id": "bot-collaboration-context-turn-ended-at",
+      "impact": "additive",
+      "summary": "Adds optional ContextTurn.endedAt (epoch milliseconds when the Turn concluded). historyRowFromTurn fills it and contextTurns checks it. A dream dates each Turn of its pack by it; an external history authority that builds rows itself should return endedAt, or the dream treats those Turns as undated.",
+      "migration": "packages/bot-collaboration/README.md#external-history-authority",
+      "items": [
+        "export:@byok-sdk/bot-collaboration/host-kit#ContextTurn"
+      ]
+    },
+    {
+      "id": "cloud-experimental-saas-host-release-task-ownership",
+      "impact": "additive",
+      "summary": "Adds optional SaasHostStore.releaseTaskOwnership and implements it on InMemorySaasHostStore so dispatchOperation releases freshly claimed task ownership on deterministic pre-commit submitAgentExecution refusals while retaining ownership fail-closed on unknown or retired errors.",
+      "migration": "docs/releases/host-upgrade-0.55.0.md#experimental-saas-host-admission-parity-and-pre-commit-ownership-release",
+      "items": [
+        "export:@byok-sdk/cloud/experimental/saas-host#InMemorySaasHostStore",
+        "export:@byok-sdk/cloud/experimental/saas-host#SaasHostStore"
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "item": "export:@byok-sdk/bot-collaboration#BotCollaboration",
+      "change": "changed",
+      "entry": "bot-collaboration-thread-providers-read"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/host-kit#ContextTurn",
+      "change": "changed",
+      "entry": "bot-collaboration-context-turn-ended-at"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/host-kit#DreamRecord",
+      "change": "changed",
+      "entry": "bot-collaboration-dream-deferred-turns"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/host-kit#OpenDream",
+      "change": "changed",
+      "entry": "bot-collaboration-dream-deferred-turns"
+    },
+    {
+      "item": "export:@byok-sdk/client#McpRemoteAuthRequirement",
+      "change": "added",
+      "entry": "client-mcp-http-probe"
+    },
+    {
+      "item": "export:@byok-sdk/client#McpRemoteOAuth",
+      "change": "changed",
+      "entry": "client-mcp-http-probe"
+    },
+    {
+      "item": "export:@byok-sdk/client#connectMcpHttp",
+      "change": "added",
+      "entry": "client-mcp-http-probe"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#InMemorySaasHostStore",
+      "change": "changed",
+      "entry": "cloud-experimental-saas-host-release-task-ownership"
+    },
+    {
+      "item": "export:@byok-sdk/cloud/experimental/saas-host#SaasHostStore",
+      "change": "changed",
+      "entry": "cloud-experimental-saas-host-release-task-ownership"
+    }
+  ]
+}

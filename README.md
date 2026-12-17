@@ -4,7 +4,7 @@ Connect your app to coding agents already authenticated on your users' devices.
 
 English | [简体中文](README.zh-CN.md)
 
-`v0.55.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache License 2.0](LICENSE)
+`v0.56.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache License 2.0](LICENSE)
 
 ## Overview
 
@@ -18,7 +18,7 @@ Host app ⇄ Server / Cloud kernel ⇄ Local device daemon (byok-agent)
 
 ## Quick start
 
-Existing Hosts should first read the [upgrade checklist](docs/releases/host-upgrade-0.55.0.md).
+Existing Hosts should first read the [upgrade checklist](docs/releases/host-upgrade-0.56.0.md).
 
 Install the packages for your deployment. To try pairing and dispatch end to end, start with the [basic example](examples/basic/README.md).
 
@@ -31,7 +31,7 @@ Hono/HTTP façade over the shared `cloud` kernel, `client` is the local
 daemon, and `keys` keeps provider credentials on the device.
 
 ```sh
-npm install @byok-sdk/client@0.55.0 @byok-sdk/server@0.55.0 @byok-sdk/keys@0.55.0
+npm install @byok-sdk/client@0.56.0 @byok-sdk/server@0.56.0 @byok-sdk/keys@0.56.0
 ```
 
 Also installed: `@byok-sdk/cloud`, `@byok-sdk/core`, `@byok-sdk/protocol`.
@@ -47,7 +47,7 @@ for the Postgres + R2 data plane (`@byok-sdk/cloud-dataplane/runtime` on
 Workers through Hyperdrive).
 
 ```sh
-npm install @byok-sdk/cloud@0.55.0 @byok-sdk/cloud-dataplane@0.55.0
+npm install @byok-sdk/cloud@0.56.0 @byok-sdk/cloud-dataplane@0.56.0
 ```
 
 Also installed: `@byok-sdk/core`, `@byok-sdk/protocol`.
@@ -57,9 +57,9 @@ Also installed: `@byok-sdk/core`, `@byok-sdk/protocol`.
 Install add-ons as needed. `keys` is already part of the self-hosted install set.
 
 ```sh
-npm install @byok-sdk/bot-collaboration@0.55.0
-npm install @byok-sdk/watch-worker@0.55.0
-npm install @byok-sdk/keys@0.55.0
+npm install @byok-sdk/bot-collaboration@0.56.0
+npm install @byok-sdk/watch-worker@0.56.0
+npm install @byok-sdk/keys@0.56.0
 ```
 
 ### Pair a device and dispatch a task
@@ -78,7 +78,7 @@ In a second terminal, run `npm exec --no -- byok-agent status --config device.js
 
 ## Packages
 
-All ten public packages in this release use **0.55.0**.
+All ten public packages in this release use **0.56.0**.
 
 | Package | Role |
 | --- | --- |
@@ -151,9 +151,9 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 
 ## Release status
 
-**0.55.0 is a release candidate.** Wire v9, local core SDK store formats, and desktop `HostStore` Schema 19 stay unchanged from 0.54.0 (hosted Postgres adds forward-only migration `0044_saas_host_store.sql` for `PostgresSaasHostStore` with no schema reset, `#3273`). The desktop reference Host and native shell move together to Bridge 33 (Stage A Feishu/DingTalk/WeCom enterprise robot Owner push routing, address-based custom MCP connections, read-only remote thread provider discovery, and desktop-only report sharing), retire the one-shot `permissions.json` v2 reader (`#3135`), add `BYOK_PROFILE` local data profiles (`#3262`), and upgrade the pinned NSH runtime to `v0.10.0` (`138a434`) and the Rust UI stack (`nsh-design` `0.5.0`, `fin-ui` `0.9.0`, `nsh-gen-ui` `0.6.0`, `@aimpact-inc/gen-ui-host` `0.6.0`). `@byok-sdk/client` adds `McpRemoteOAuth.probe` / `connectMcpHttp` and vendors OAR `0.154.0`; `@byok-sdk/bot-collaboration` adds `threadProviders(botId)` and whole-turn dated dream packing.
+**0.56.0 is a release candidate.** Wire v9, local core SDK store formats, and desktop `HostStore` Schema 19 stay unchanged from 0.55.0 while hosted Postgres adds forward-only migration `0044_saas_host_store.sql` for `PostgresSaasHostStore` (`#3273`, `#3287`, no schema reset). The desktop reference Host and native shell move together to **Bridge 34** (Stage A WeCom enterprise robot Owner push routing and unified 3-vendor `needs_admin` dual guidance across Feishu, DingTalk, and WeCom, `#3223`, `#3286`, `#3295`), upgrade the pinned NSH runtime and Rust extensions to stable `v0.10.0` (`138a434`, `#3294`), align the desktop and mobile Rust UI stack (`nsh-extra` `0.10.0`, `nsh-design` `0.5.0`, `nsh-gen-ui` `0.6.0`, `fin-ui` `0.9.0`, `@aimpact-inc/gen-ui-host` `0.6.0`), and fix ADR-0090 figure chip, mobile wire, natural-height, and board pin bugs (`#3285`).
 
-[Release notes](docs/releases/v0.55.0.md) · [Host upgrade checklist](docs/releases/host-upgrade-0.55.0.md) · [Changelog](CHANGELOG.md) · [Release archive](docs/releases/README.md)
+[Release notes](docs/releases/v0.56.0.md) · [Host upgrade checklist](docs/releases/host-upgrade-0.56.0.md) · [Changelog](CHANGELOG.md) · [Release archive](docs/releases/README.md)
 
 ## Development and issues
 
@@ -192,7 +192,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/bot-collaboration/host-kit` | K8 modules a Host adapter composes; Worker-loadable, no @byok-sdk/client | `@cfworker/json-schema`, `zod` | allowed | 778992 B |
 | `@byok-sdk/bot-collaboration/package.json` | Package metadata | — | forbidden | 2229 B |
 | `@byok-sdk/bot-collaboration/rules` | K8 pure rules; Worker-safe, no node:sqlite | `@cfworker/json-schema`, `zod` | allowed | 405905 B |
-| `@byok-sdk/bot-collaboration/testing` | K8 shared vectors and L test Host | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 4378774 B |
+| `@byok-sdk/bot-collaboration/testing` | K8 shared vectors and L test Host | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 4379060 B |
 | `@byok-sdk/client` | Local daemon composition | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3342646 B |
 | `@byok-sdk/client/adapters` | Runtime adapters; private hosts load lazily | — | forbidden | 932033 B |
 | `@byok-sdk/client/agent-memory` | Embedded Agent memory service | — | forbidden | 96025 B |
@@ -212,11 +212,11 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/client#byok-pi-todo-runtime` | Private pure todo runtime | — | forbidden | 409847 B |
 | `@byok-sdk/client#byok-runtime-detection` | Private runtime detection state shared by every client entry | — | forbidden | 26625 B |
 | `@byok-sdk/client#byok-runtime-environment` | Private runtime environment caches and error identity shared by every client entry | — | forbidden | 22047 B |
-| `@byok-sdk/cloud` | Cloud coordination and HTTP handlers | `@cfworker/json-schema`, `hono`, `zod` | allowed | 669030 B |
-| `@byok-sdk/cloud-dataplane` | Postgres stores and Node operations | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 929432 B |
+| `@byok-sdk/cloud` | Cloud coordination and HTTP handlers | `@cfworker/json-schema`, `hono`, `zod` | allowed | 669316 B |
+| `@byok-sdk/cloud-dataplane` | Postgres stores and Node operations | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 958592 B |
 | `@byok-sdk/cloud-dataplane/package.json` | Package metadata | — | forbidden | 1985 B |
-| `@byok-sdk/cloud-dataplane/runtime` | Worker online stores; pg requires nodejs_compat | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 895277 B |
-| `@byok-sdk/cloud/experimental/saas-host` | Experimental single-process Topology H SaaS Host test harness (read-only) | `@cfworker/json-schema`, `zod` | allowed | 357652 B |
+| `@byok-sdk/cloud-dataplane/runtime` | Worker online stores; pg requires nodejs_compat | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 924343 B |
+| `@byok-sdk/cloud/experimental/saas-host` | Experimental single-process Topology H SaaS Host test harness (read-only) | `@cfworker/json-schema`, `zod` | allowed | 368471 B |
 | `@byok-sdk/cloud/package.json` | Package metadata | — | forbidden | 1568 B |
 | `@byok-sdk/core` | Shared contracts and validation | `zod` | allowed | 111707 B |
 | `@byok-sdk/core/crypto` | Single portable WebCrypto entry: one-shot HPKE, Ed25519, P-256 ECDSA/ECDH, HMAC | — | forbidden | 19452 B |
@@ -241,7 +241,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/protocol/report-layout` | Report layout layer (dynamic_report.v2): spec, limits, validator, element-id patches, retry, envelope | `zod` | allowed | 25776 B |
 | `@byok-sdk/protocol/report-layout/testing` | Test-only golden fixtures for dynamic_report.v2 (report-layout); never imported by runtime code | — | forbidden | 17746 B |
 | `@byok-sdk/protocol/watch` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 39724 B |
-| `@byok-sdk/server` | Resident Node server | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 878579 B |
+| `@byok-sdk/server` | Resident Node server | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 878865 B |
 | `@byok-sdk/server/execution-core` | Host execution core: FIFO, ledger, routines, memory restore | `@cfworker/json-schema`, `zod` | allowed | 429451 B |
 | `@byok-sdk/server/execution-core/canonical` | Worker-safe canonical JSON hash | — | forbidden | 632 B |
 | `@byok-sdk/server/package.json` | Package metadata | — | forbidden | 2138 B |

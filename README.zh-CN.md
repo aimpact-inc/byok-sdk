@@ -4,7 +4,7 @@
 
 [English](README.md) | 简体中文
 
-`v0.55.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache-2.0 许可证](LICENSE)
+`v0.56.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache-2.0 许可证](LICENSE)
 
 ## 概览
 
@@ -18,7 +18,7 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 
 ## 快速开始
 
-现有用户请先阅读 [Host 升级清单](docs/releases/host-upgrade-0.55.0.md)。
+现有用户请先阅读 [Host 升级清单](docs/releases/host-upgrade-0.56.0.md)。
 
 按部署方式选择要安装的包。想完整体验设备配对和任务派发，可以从[基础示例](examples/basic/README.md)开始。
 
@@ -27,7 +27,7 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 `server` 是共享 `cloud` 内核的 Hono/HTTP 接口，`client` 提供本地守护进程，`keys` 将模型服务商凭证保存在设备上。
 
 ```sh
-npm install @byok-sdk/client@0.55.0 @byok-sdk/server@0.55.0 @byok-sdk/keys@0.55.0
+npm install @byok-sdk/client@0.56.0 @byok-sdk/server@0.56.0 @byok-sdk/keys@0.56.0
 ```
 
 同时安装 `@byok-sdk/cloud`、`@byok-sdk/core` 和 `@byok-sdk/protocol`。
@@ -41,7 +41,7 @@ import { createByokServer } from '@byok-sdk/server';
 `cloud` 提供设备路由和活动/审批时间线折叠，`cloud-dataplane` 提供 Postgres 和 R2 数据层。在 Workers 上，通过 Hyperdrive 使用 `@byok-sdk/cloud-dataplane/runtime`。
 
 ```sh
-npm install @byok-sdk/cloud@0.55.0 @byok-sdk/cloud-dataplane@0.55.0
+npm install @byok-sdk/cloud@0.56.0 @byok-sdk/cloud-dataplane@0.56.0
 ```
 
 同时安装 `@byok-sdk/core` 和 `@byok-sdk/protocol`。
@@ -49,9 +49,9 @@ npm install @byok-sdk/cloud@0.55.0 @byok-sdk/cloud-dataplane@0.55.0
 按需安装扩展包。自托管安装组合已包含 `keys`。
 
 ```sh
-npm install @byok-sdk/bot-collaboration@0.55.0
-npm install @byok-sdk/watch-worker@0.55.0
-npm install @byok-sdk/keys@0.55.0
+npm install @byok-sdk/bot-collaboration@0.56.0
+npm install @byok-sdk/watch-worker@0.56.0
+npm install @byok-sdk/keys@0.56.0
 ```
 
 ### 配对设备并派发任务
@@ -70,7 +70,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 软件包
 
-本次发布的 10 个公开包统一为 **0.55.0**。
+本次发布的 10 个公开包统一为 **0.56.0**。
 
 | 软件包 | 用途 |
 | --- | --- |
@@ -143,9 +143,9 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 发布状态
 
-**0.55.0 是候选版本。** 通信协议保持 wire v9，本地核心 SDK 存储格式与桌面 `HostStore` Schema 19 保持不变（托管 Postgres 新增向前兼容迁移 `0044_saas_host_store.sql` 以支持 `PostgresSaasHostStore`，无需重置库结构，`#3273`）。桌面参考 Host 与原生外壳需一同升级至 Bridge 33（新增飞书/钉钉/企业微信 Stage A 企业机器人 Owner 推送、按地址添加自定义 MCP 工具、只读远程线程服务商查询与仅桌面报告分享），退役一次性 `permissions.json` v2 读取器（`#3135`），新增 `BYOK_PROFILE` 本地数据配置隔离（`#3262`），并将钉死的 NSH 运行时升至 `v0.10.0`（`138a434`）、Rust UI 栈升至 `nsh-design` `0.5.0`、`fin-ui` `0.9.0`、`nsh-gen-ui` `0.6.0`（`@aimpact-inc/gen-ui-host` `0.6.0`）。客户端新增 `McpRemoteOAuth.probe` / `connectMcpHttp` 并同步 OAR `0.154.0`；K8 新增 `BotCollaboration.threadProviders(botId)` 与按完整 Turn 打包的带日期记忆归档。
+**0.56.0 是候选版本。** 通信协议保持 wire v9，本地核心 SDK 存储格式与桌面 `HostStore` Schema 19 保持不变，托管 Postgres 新增向前兼容迁移 `0044_saas_host_store.sql` 以支持 `PostgresSaasHostStore`（无需重置库结构，`#3273` / `#3287`）。桌面参考 Host 与原生外壳需一同升级至 **Bridge 34**（新增企业微信 Stage A 企业机器人 Owner 推送及飞书/钉钉/企微三家统一 `needs_admin` 双引导，`#3223` / `#3286` / `#3295`），将钉死的 NSH 运行时与扩展升至稳定版 `v0.10.0`（`138a434`，`#3294`），对齐桌面与移动 Rust UI 栈（`nsh-extra` `0.10.0`、`nsh-design` `0.5.0`、`nsh-gen-ui` `0.6.0`、`fin-ui` `0.9.0`、`@aimpact-inc/gen-ui-host` `0.6.0`），并修复 ADR-0090 指标胶囊、手机线缆投影、自然高度与看板置顶问题（`#3285`）。
 
-[发布说明](docs/releases/v0.55.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.55.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
+[发布说明](docs/releases/v0.56.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.56.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
 
 ## 开发与问题反馈
 

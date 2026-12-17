@@ -324,7 +324,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 shared vectors and L test Host",
-      "budgetBytes": 4378774,
+      "budgetBytes": 4379060,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1896,7 +1896,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Cloud coordination and HTTP handlers",
-      "budgetBytes": 669030,
+      "budgetBytes": 669316,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -1962,7 +1962,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Postgres stores and Node operations",
-      "budgetBytes": 929432,
+      "budgetBytes": 958592,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2123,7 +2123,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Worker online stores; pg requires nodejs_compat",
-      "budgetBytes": 895277,
+      "budgetBytes": 924343,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2246,7 +2246,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Experimental single-process Topology H SaaS Host test harness (read-only)",
-      "budgetBytes": 357652,
+      "budgetBytes": 368471,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3310,7 +3310,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Resident Node server",
-      "budgetBytes": 878579,
+      "budgetBytes": 878865,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

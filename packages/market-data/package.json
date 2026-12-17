@@ -1,6 +1,6 @@
 {
   "name": "@byok-sdk/market-data",
-  "version": "0.55.0",
+  "version": "0.56.0",
   "description": "Device-local market data tools and validated fin-ui snapshots",
   "type": "module",
   "license": "Apache-2.0",
