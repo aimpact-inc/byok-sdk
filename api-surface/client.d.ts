@@ -2353,7 +2353,7 @@ export declare class AuthManager {
     private underEnrollmentGate;
     private stagePairingAttempt;
     private assertOwnsAttempt;
-    private deleteLegacyEntry;
+    private deleteUnknownEntry;
     private pairingAuthority;
     private markRevoked;
     private scheduleProactiveRenewal;
