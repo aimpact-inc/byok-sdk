@@ -65,7 +65,7 @@ function listMobileProdSources(dir, relPrefix = '') {
   return files;
 }
 
-test('byok-keychain pins NSH 0.9 version, Rust toolchain, permissive license, and zero crypto protocol crates', () => {
+test('byok-keychain pins NSH version, Rust toolchain, permissive license, and zero crypto protocol crates', () => {
   const nshPin = JSON.parse(readText('examples/desktop-bot-app/scripts/nsh-pin.json'));
   const cargoToml = readText('examples/mobile-remote-app/ext/byok-keychain/Cargo.toml');
   const cargoLock = readText('examples/mobile-remote-app/ext/byok-keychain/Cargo.lock');

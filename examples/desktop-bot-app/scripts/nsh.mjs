@@ -33,7 +33,7 @@ const NSH_APP_DIR = resolve(DESKTOP_APP_DIR, 'nsh-app');
 const ADAPTER_DIR = resolve(NSH_APP_DIR, 'ext/byok-nsh-adapter');
 const ADAPTER_MANIFEST = join(ADAPTER_DIR, 'Cargo.toml');
 const ADAPTER_TOOLCHAIN_PATH = join(ADAPTER_DIR, 'rust-toolchain.toml');
-// NSH 0.9 uses the describe workspace for check, build and package.
+// NSH 0.9+ uses the describe workspace for check, build and package.
 const RELEASE_RUST_DIR = 'rust-describe';
 const RELEASE_RUST_WORKSPACE = join('.nsh', RELEASE_RUST_DIR);
 const GENERATED_RUNNER_MANIFEST = join(NSH_APP_DIR, RELEASE_RUST_WORKSPACE, 'Cargo.toml');
@@ -687,6 +687,7 @@ export function verifyAppConfig(config) {
     'nsh.json capabilities must equal the ADR-055 D1 set exactly (with ADR-0074 D1 speech)',
   );
   assert.equal(config.updater?.packages, undefined, 'ADR-052 D2 forbids updater.packages in nsh.json');
+  assert.equal(config.extensions, undefined, 'ADR-052 D2 forbids extensions in nsh.json');
 }
 
 /**
@@ -719,6 +720,11 @@ export function verifyNoUpdaterPackages(outDir) {
       packages === null || (Array.isArray(packages.roots) && packages.roots.length === 0),
       `ADR-052 D2 forbids signed packages: ${path} has packages.roots ${JSON.stringify(packages?.roots)}`,
     );
+    const extensions = config.extensions ?? null;
+    assert.ok(
+      extensions === null || (Array.isArray(extensions.roots) && extensions.roots.length === 0),
+      `ADR-052 D2 forbids signed extensions: ${path} has extensions.roots ${JSON.stringify(extensions?.roots)}`,
+    );
   }
 }
 
@@ -748,6 +754,7 @@ export function verifyPackagedUpdater(dir, updater) {
   assert.ok(existsSync(file), `NSH package is missing its updater config: ${file}`);
   const packaged = JSON.parse(readFileSync(file, 'utf8'));
   assert.ok(!Object.hasOwn(packaged, 'packages'), `ADR-052 D5 forbids packages in ${file}`);
+  assert.ok(!Object.hasOwn(packaged, 'extensions'), `ADR-052 D5 forbids extensions in ${file}`);
   assert.deepStrictEqual({ url: packaged.url, publicKey: packaged.publicKey }, updater,
     `NSH package updater inputs differ from ${file}`);
 }

@@ -15,7 +15,6 @@ import {
   type ApplicationMenuBuildOptions,
 } from "./src/desktop.ts";
 import { ConversationScreen } from "./src/features/conversation/ConversationScreen.tsx";
-import { GalleryScreen, loadGalleryTranslations } from "./src/features/gallery/GalleryScreen.tsx";
 import { OnboardingScreen } from "./src/features/onboarding/OnboardingScreen.tsx";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen.tsx";
 import { pageWidth, SettingsTitle } from "./src/features/settings/SettingsLayout.tsx";
@@ -108,7 +107,19 @@ const TOAST_TICK_MS = 50;
 const MAX_VISIBLE_TOASTS = 4;
 
 export function App() {
-  if (process.env.NODE_ENV !== "production") loadGalleryTranslations();
+  // Dev-only dynamic import keeps NSH 0.10's module-level static JSX templates in GalleryScreen out of release builds.
+  const galleryModule =
+    process.env.NODE_ENV !== "production"
+      ? resource(
+          () => route().mode === "gallery",
+          async (active) => {
+            if (!active) return null;
+            const mod = await import("./src/features/gallery/GalleryScreen.tsx");
+            mod.loadGalleryTranslations();
+            return mod;
+          },
+        )
+      : null;
   // The kit's own words (src/ui/README.md), read through `t` so a language change follows.
   setUiStrings(() => ({
     close: t("common.close"),
@@ -132,6 +143,7 @@ export function App() {
   }
 
   effect(() => {
+    if (process.env.NODE_ENV !== "production") galleryModule?.();
     if (win) {
       win.set({
         title: windowTitle(),
@@ -412,18 +424,25 @@ export function App() {
               )}
             </If>
 
-            {process.env.NODE_ENV !== "production" ? (
+            {process.env.NODE_ENV !== "production" && galleryModule ? (
               <If when={route().mode === "gallery"}>
-                <View class="flex-1">
-                  <ColumnHeader column="page" class="h-13 flex-row items-center px-8">
-                    <Text role="header" accessibilityLevel={1} class="text-sm font-semibold text-foreground">
-                      {t("gallery.title")}
-                    </Text>
-                  </ColumnHeader>
-                  <Scroll testID="gallery-scroll" class="flex-1" contentClass="p-6 gap-6 max-w-5xl w-full self-center">
-                    <GalleryScreen onNotify={pushToast} />
-                  </Scroll>
-                </View>
+                <If when={galleryModule()}>
+                  {(mod) => {
+                    const LoadedGallery = mod().GalleryScreen;
+                    return (
+                      <View class="flex-1">
+                        <ColumnHeader column="page" class="h-13 flex-row items-center px-8">
+                          <Text role="header" accessibilityLevel={1} class="text-sm font-semibold text-foreground">
+                            {t("gallery.title")}
+                          </Text>
+                        </ColumnHeader>
+                        <Scroll testID="gallery-scroll" class="flex-1" contentClass="p-6 gap-6 max-w-5xl w-full self-center">
+                          <LoadedGallery onNotify={pushToast} />
+                        </Scroll>
+                      </View>
+                    );
+                  }}
+                </If>
               </If>
             ) : null}
           </ResizablePanel>

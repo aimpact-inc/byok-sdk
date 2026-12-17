@@ -251,3 +251,11 @@ appliesTo:
 
 - D3、§3：独立的 `@byok-sdk/ui-runtime` 包已删除，其时间线与审批折叠（`replayTimeline`、`replayApprovalTimeline`、`todoProgress` 及对应类型）并入 `@byok-sdk/cloud`。`@byok-sdk/server` 的 `tasks.timeline(taskId)` / `tasks.approvals(taskId)` 直接返回折叠快照并重导出快照与条目类型，Node Host 无需直接依赖 `@byok-sdk/cloud`。
 - 保护的不变量不变：QuickJS 侧仍禁止运行时 import `@byok-sdk/cloud` / `@byok-sdk/server`（不把云端与 Hono 运行时拉入 QuickJS），UI 仅消费 Host 经 Bridge 投影后的纯 JSON `ActivityCard` 及纯 TypeScript 类型。
+
+## 修订（2026-12-17，NSH 生产 rev 升至正式版 v0.10.0）
+
+- D1、§3 的生产 pin 升至 [v0.10.0](https://github.com/longbridge/nsh/releases/tag/v0.10.0)。`scripts/nsh-pin.json` 记录 stable tag commit `138a434c038b0d7604eb8eaf82719aeb882629b2`，六个平台的 CLI 归档 SHA-256 均与上游对应 `.sha256` 文件一致。桌面接入层 `byok-nsh-adapter` 与移动端 `byok-keychain` 均精确锁定 crates.io `=0.10.0`；桌面 `nsh.json`/`nsh.lock` 同步升至 `nsh-extra 0.10.0`、`nsh-design 0.5.0`、`nsh-gen-ui 0.6.0`、`fin-ui 0.9.0`（`features: ["nsh-design"]`），移动端 `nsh-design` 钉死 `v0.5.0` commit `89464d89a3b6adb9d4d0a94631eaa5cd2b9ac12e`。
+- crates.io 发布的 `nsh-*@0.10.0` 的 `.cargo_vcs_info.json` 指向 [`292a3489`](https://github.com/longbridge/nsh/commit/292a3489fbffc1002c8f6b70df44212d704f5316)（`LICENSE-APACHE` 与 `longbridge-nsh.txt` 逐字节一致），`quickjs-jit@0.15.0` 迁至 `https://github.com/longbridge/quickjs-jit` 并指向 [`74bbb879`](https://github.com/longbridge/quickjs-jit/commit/74bbb879a116dc101e5d64bb81cf6c4b44aec13a)（`LICENSE` 与 `quickjs-jit.txt` 逐字节一致），`wgpu 30.0.2` 传递依赖中省略顶层 `LICENSE` 文件的 `profiling@1.0.18`（`82715511`）、`spirv@0.4.0+sdk-1.4.341.0`（`8afc3d0a`）、`gl_generator@0.14.0`（`ea503e8d`）与 `khronos_api@3.1.0`（`f150967b`）均按实际 VCS commit 绑定经复核的 `LICENSE` 原文至 `notices.mjs` 与 `rust-license-texts.mjs`。
+- 随 NSH 0.10.0 `nsh-updater` 新增 `extensions`（`.nshpkg` 扩展根），D2/D5 的拒绝面同步覆盖 `extensions`：`byok-nsh-adapter` 校验 `config.extension_roots().is_empty()`，`nsh.mjs` 的 `verifyAppConfig` / `verifyNoUpdaterPackages` / `verifyPackagedUpdater` 同样 fail-closed 拒绝 `extensions`。
+- 随 NSH 0.10.0 `#6154`（`nsh package --target macos` 不传 `--sign` 时默认不签名、不写更新归档），`nsh-package.mjs` 与 `nsh-sign.mjs` 继续不传 `--sign` 并在注入 Host 后由 `finishMac` 从内到外完成签名、公证装订与 `.tar.gz` 更新归档。
+- 随 NSH 0.10.0 `#5287`（静态 JSX 子树提升为模块顶层 `_$template(...)`），`App.tsx` 将仅开发态的 Foundations Gallery 改为 `process.env.NODE_ENV !== "production"` 守卫内的动态 `import()`，保证发布产物（含 `--split`）不含任何 Gallery 模块或顶层模板调用。

@@ -736,6 +736,13 @@ test('verifyAppConfig requires the exact ADR-055 D1 capabilities and no updater.
     }),
     /forbids updater\.packages/,
   );
+  assert.throws(
+    () => verifyAppConfig({
+      capabilities: structuredClone(DECLARED_CAPABILITIES),
+      extensions: { api: '1.0', roots: ['cm9vdA'] },
+    }),
+    /forbids extensions/,
+  );
 });
 
 test('verifyAppIcon takes the 1024 px app icon nsh.json names, never the tray image (#2997)', () => {
@@ -794,6 +801,8 @@ test('NSH package has an updater asset exactly when configured, without a packag
     assert.throws(() => verifyPackagedUpdater(dir), /Feedless NSH package contains/);
     write({ ...updater, packages: { roots: [] } });
     assert.throws(() => verifyPackagedUpdater(dir, updater), /forbids packages/);
+    write({ ...updater, extensions: { api: '1.0', roots: ['cm9vdA'] } });
+    assert.throws(() => verifyPackagedUpdater(dir, updater), /forbids extensions/);
     write({ ...updater, publicKey: 'other-key' });
     assert.throws(() => verifyPackagedUpdater(dir, updater), /updater inputs differ/);
   } finally {
@@ -841,6 +850,8 @@ test('verifyNoUpdaterPackages accepts no nsh-updater.json or one without package
     verifyNoUpdaterPackages(out);
     writeFileSync(shipped, JSON.stringify({ id: 'io.byok-sdk.byok-desktop-bots', version: '0.1.0', packages: { roots: ['cm9vdA'] } }));
     assert.throws(() => verifyNoUpdaterPackages(out), /forbids signed packages: .*nsh[/\\]assets[/\\]nsh-updater\.json/);
+    writeFileSync(shipped, JSON.stringify({ id: 'io.byok-sdk.byok-desktop-bots', version: '0.1.0', extensions: { api: '1.0', roots: ['cm9vdA'] } }));
+    assert.throws(() => verifyNoUpdaterPackages(out), /forbids signed extensions: .*nsh[/\\]assets[/\\]nsh-updater\.json/);
     rmSync(shipped);
     writeFileSync(join(out, '.nsh-updater.json'), JSON.stringify({ id: 'x', version: '0.1.0', packages: { roots: ['cm9vdA'] } }));
     assert.throws(() => verifyNoUpdaterPackages(out), /forbids signed packages: .*\.nsh-updater\.json/);
