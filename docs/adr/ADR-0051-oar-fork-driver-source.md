@@ -11,7 +11,8 @@ appliesTo:
 
 > **来源**：parent issue [#1851](https://github.com/Ancienttwo/byok-sdk/issues/1851)（owner 2026-11-11 的决定和批准）；做法见 [#1852](https://github.com/Ancienttwo/byok-sdk/issues/1852) 和其上的 planner `decision` 评论。
 > **例外的依据**：Pi 见 [#1855 的 decision 评论](https://github.com/Ancienttwo/byok-sdk/issues/1855#issuecomment-6799690796)；Hermes 见 [#1854](https://github.com/Ancienttwo/byok-sdk/issues/1854) 的第一条评论和 body。
-> **关联**：`packages/client/vendor/oar/6a14c78/PROVENANCE.md`（改动清单、bump 流程）、`scripts/ci/oar-sync.mjs`。
+> **关联**：`packages/client/vendor/oar/PROVENANCE.md`（改动清单、bump 流程）、`scripts/ci/oar-sync.mjs`。
+> **修订（2026-12-16）**：在 `0.155.2` bump 中改为固定路径全量投影 `packages/client/vendor/oar/` 与单一 fail-closed 执行漏斗 `shared/byok-host.ts`（`runWithByokOarHost`），不再手工挑选脱水文件清单，也不在每个 runtime/reader 签名上透传注入参数。
 
 本 ADR 随 #1852 合入；Claude 驱动的迁移（#1853）和 Hermes adapter 的封存（#1854）各自落地。
 
@@ -28,21 +29,22 @@ SDK 的 runtime 驱动有两种来源：Codex、Grok、OpenCode、Antigravity、
 ### D2. fork 的形状
 
 - BYOK 改动写在 fork 的分支 `byok/<上游版本>` 上，分支从上游的 release commit 切出。一条不变量一个 commit，commit message 第一行写不变量，最后一行写上游去向。
-- `packages/client/vendor/oar/<上游短 sha>/` 是这个分支的投影：清单里的文件和 manifest 的 hash、`commit`、`fork` 字段只由 `scripts/ci/oar-sync.mjs` 写。manifest 同时记上游 commit 和产出这些字节的 fork commit。
+- `packages/client/vendor/oar/` 是这个分支的全量源码投影（同步全部 `packages/oar/src/**`、`LICENSE`、`.github/runtime-versions.json`），固定路径不含 `<上游短 sha>`；`tsup` 构建时按可达 bridge closure 自动 tree-shake，未被引用的 OAR 文件不进入打包产物。
+- 同步文件集合与 `source-manifest.json` 里的 hash、`commit`、`fork` 字段只由 `scripts/ci/oar-sync.mjs` 写。manifest 同时记上游 commit 和产出这些字节的 fork commit，并对任何未在 `delta` 登记的改动或新增文件 fail closed。
 - 必需 CI 不联网：它按 manifest 的 hash 检查 vendor 字节。脚本输出等于 vendor 目录，是 bump 时由操作者跑的检查。
-- 换上游版本时复制分支再 rebase，得到下一个 `byok/*` 分支；已发布的 `byok/*` 分支不 force-push。流程写在 `PROVENANCE.md` 的「Authoring path and bump procedure」。
+- 换上游版本时从新 tag 切出下一个 `byok/<上游版本>` 分支并重放改动；已发布的 `byok/*` 分支不 force-push。流程写在 `packages/client/vendor/oar/PROVENANCE.md` 的「Upgrade workflow」。
 
-### D3. 改动的五类不变量和减少改动的路
+### D3. 改动的五类不变量、薄缝与减少改动的路
 
-#1851 把 0.94.0 上的 22 处改动归成下面五类不变量；每处改动保护的具体不变量以 `PROVENANCE.md` 的「Maintained deltas」为准，不属于这五类的（例如 Grok 的 persona 注入路由）在那里单独写明：
+所有执行、环境、权限和观测不变量收口到单一 fail-closed 宿主边界 `shared/byok-host.ts`（`runWithByokOarHost`）：
 
-1. 进程由调用方持有：spawn 由 SDK 注入，进程树归 SDK 的 process-tree authority。
-2. 环境变量只用显式传入的，不合并宿主环境。
-3. 权限请求没有放行的默认值。
-4. 每条 record 都交给 SDK 的 consumer。
-5. 由文本规则选出的 failure class 要标记（`fromText`），SDK 把它当 `unknown` 发出。
+1. **进程由调用方持有**：`shared/executable/{process,run,isolated,version,resolve,windows-shim}.ts`、`shared/login.ts` 与 `shared/acp/terminal.ts` 在 `runWithByokOarHost` 作用域外 fail closed，不带 `cross-spawn` / `which` / `jsonc-parser` 依赖，进程树归 SDK 的 process-tree authority（Win32 Job Object + POSIX 进程组）。上游 runtime 与 reader 保持上游签名，不逐文件穿透注入参数。
+2. **环境变量只用显式传入的，不合并宿主环境**：`shared/environment.ts` 及显式默认 `process.env` 的入口一律以空对象起步，由 SDK 显式构造允许列表。
+3. **权限请求没有放行的默认值**：`shared/acp/client-app.ts` 与 `shared/stream-json/permission.ts` 默认拒绝/取消，只有显式传入宿主 hook 才响应。
+4. **每条 record 与凭证脱敏都经 SDK 边界**：`onRecord` / `onReady` / `explicitCredentials` 通过 `ByokOarHost` 接入；协议感知的凭证红线与 16 MiB 文本留存预算在共享层保护。
+5. **由文本规则选出的 failure class 显式标记（`fromText`）**：SDK 把它当 `unknown` 发出，不误分类为结构化故障。
 
-减少改动靠向上游提 issue，不靠 PR 合入。每处改动标明上游去向：上游提供一个注入点或选项后可以去掉的，对应一份上游 issue 草稿（由 owner 或 owner 授权的 seat 提交）；BYOK 自己的策略标 `Upstream: none`，留在 fork。上游修了，下一次 bump 丢掉对应的 commit。
+每处仍留在 fork 的文件改动须在 `source-manifest.json` 的 `delta` 字段注明保护的不变量；减少改动靠向上游提 issue 或复用上游新扩展点，上游满足后在下一次 bump 删除对应 commit。
 
 ### D4. 例外
 
@@ -54,7 +56,7 @@ SDK 的 runtime 驱动有两种来源：Codex、Grok、OpenCode、Antigravity、
 | 约束 | 保护的不变量 | 下游怎么在约束内做同一件事 |
 |---|---|---|
 | vendor 目录里清单列出的文件和 manifest 的 hash 不手改 | 一个改动只有一个编写处，vendor 字节能追到 fork 上的某个 commit | 在 fork 的 `byok/*` 分支上加或改 commit，再跑 `oar-sync.mjs` |
-| fork 里新增的代码放新文件；上游文件只为 `PROVENANCE.md` 列出的不变量而改 | 每处改动能单独 rebase、单独丢掉，bump 的冲突落在一条具体的不变量上 | 新行为写成新文件，由 SDK adapter 或 fork 的新文件组合上游的函数；确需改上游文件时，先在「Maintained deltas」加一条不变量 |
+| fork 里新增的代码放新文件；上游文件只为 `source-manifest.json` 的 `delta` 列出的不变量而改，且进程/环境/权限隔离统一走 `shared/byok-host.ts` | 每处改动能单独 rebase、单独丢掉，bump 的冲突落在一条具体的不变量上，且不向每个 runtime/reader 散落注入参数 | 新行为写成新文件或通过 `runWithByokOarHost` 提供宿主能力，由 SDK adapter 组合上游的函数；确需改上游文件时，先在 `source-manifest.json` 登记 `delta` 不变量说明 |
 | 已发布的 `byok/*` 分支不 force-push | 旧的 pin 仍能复现 | 修正写成新 commit，或在下一个 `byok/*` 分支里改 |
 | 新 runtime 的驱动不在 SDK 里另写 | 驱动只有一个来源，换上游版本时一起 bump | 把上游的 runtime 选进 fork；上游没有的，先向上游提 issue，或者按 D4 的写法由 owner 定一个带不变量的例外 |
 | 搬驱动不放宽凭证隔离和 approval 完整性，不改 `*_RUNTIME_CAPABILITIES` 的值和 runtime-contract 的断言 | 现有 Host 看到的行为和能力不变 | 保不住的能力作为 boundary question 回到 #1851 |
