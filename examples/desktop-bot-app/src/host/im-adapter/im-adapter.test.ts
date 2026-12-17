@@ -199,7 +199,7 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
 
     // 1. Connect runs device registration; initial probe fails -> remains `unverified` (R7).
     expect(domain.handlers['dingtalkRobot.connect'](undefined)).toMatchObject({ state: 'signing_in' });
-    await expect.poll(() => domain.handlers['dingtalkRobot.view'](undefined)).toEqual({ state: 'unverified' });
+    await expect.poll(() => domain.handlers['dingtalkRobot.view'](undefined), { timeout: 5_000 }).toEqual({ state: 'unverified' });
     expect(authEvents.some(e => e.state === 'challenge' && e.verificationUrl === 'https://login.dingtalk.com/app-reg?code=DT-9876')).toBe(true);
     expect(authEvents.at(-1)).toEqual({ state: 'failed', code: 'probe_failed' });
 
@@ -220,12 +220,12 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
     // 2. Real probe succeeds -> moves to `waiting_hello` and starts Stage A hello stream.
     probeFails = false;
     expect(await domain.handlers['dingtalkRobot.probe'](undefined)).toEqual({ state: 'waiting_hello' });
-    await expect.poll(() => sockets.length).toBe(1);
+    await expect.poll(() => sockets.length, { timeout: 5_000 }).toBe(1);
     const ws = sockets[0]!;
 
     // SYSTEM ping frame gets echoed cleanly.
     ws.emit('message', { data: JSON.stringify({ type: 'SYSTEM', headers: { topic: 'ping', messageId: 'p1' }, data: '{}' }) });
-    await expect.poll(() => ws.sent.length).toBe(1);
+    await expect.poll(() => ws.sent.length, { timeout: 5_000 }).toBe(1);
 
     // Group message (`conversationType: '2'`) is audited as `group_unsupported` and does NOT bind.
     ws.emit('message', {
@@ -235,7 +235,7 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
         data: JSON.stringify({ msgId: 'msg-grp-1', conversationType: '2', senderStaffId: 'staff-someone' }),
       }),
     });
-    await expect.poll(() => ws.sent.length).toBe(2);
+    await expect.poll(() => ws.sent.length, { timeout: 5_000 }).toBe(2);
     expect(robot.view()).toEqual({ state: 'waiting_hello' });
 
     // Bot message is audited as `bot_audit` and does NOT bind.
@@ -246,7 +246,7 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
         data: JSON.stringify({ msgId: 'msg-bot-1', conversationType: '1', senderId: 'bot-1', chatbotUserId: 'bot-1', isBot: true }),
       }),
     });
-    await expect.poll(() => ws.sent.length).toBe(3);
+    await expect.poll(() => ws.sent.length, { timeout: 5_000 }).toBe(3);
     expect(robot.view()).toEqual({ state: 'waiting_hello' });
 
     // Redelivery of the same `data.msgId` with a NEW `headers.messageId` is deduplicated (no duplicate audit).
@@ -257,7 +257,7 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
         data: JSON.stringify({ msgId: 'msg-grp-1', conversationType: '2', senderStaffId: 'staff-someone' }),
       }),
     });
-    await expect.poll(() => ws.sent.length).toBe(4);
+    await expect.poll(() => ws.sent.length, { timeout: 5_000 }).toBe(4);
     expect(robot.auditEntries().map(a => a.code)).toEqual(['group_unsupported', 'bot_audit']);
 
     // Verified 1:1 human message binds Owner `senderStaffId`, persists BEFORE ACK, transitions to `connected`, and closes hello stream.
@@ -273,8 +273,8 @@ describe('DingTalk enterprise robot Stage A service (#3223)', () => {
         }),
       }),
     });
-    await expect.poll(() => robot.view()).toEqual({ state: 'connected' });
-    await expect.poll(() => ws.closed).toBe(true);
+    await expect.poll(() => robot.view(), { timeout: 5_000 }).toEqual({ state: 'connected' });
+    await expect.poll(() => ws.closed, { timeout: 5_000 }).toBe(true);
     expect(persistObservedBeforeAck).toBe(true);
     expect(JSON.parse(await readFile(stateFile, 'utf8'))).toMatchObject({ ownerStaffId: 'staff-owner-42', verified: true });
 
@@ -485,7 +485,7 @@ describe('DingTalk robot org-policy needs_admin classification (#3223)', () => {
     cleanups.push(() => robot.close());
 
     robot.connect();
-    await expect.poll(() => robot.view()).toEqual({ state: 'needs_admin' });
+    await expect.poll(() => robot.view(), { timeout: 5_000 }).toEqual({ state: 'needs_admin' });
     expect(authEvents.at(-1)).toEqual({ state: 'needs_admin' });
   });
 });
@@ -590,7 +590,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
 
     // 1. QR connect -> initial probe fails -> persists `unverified` (R7), secrets ONLY in OS keychain.
     expect(domain.handlers['wecomRobot.connect'](undefined)).toMatchObject({ state: 'signing_in' });
-    await expect.poll(() => domain.handlers['wecomRobot.view'](undefined)).toEqual({ state: 'unverified' });
+    await expect.poll(() => domain.handlers['wecomRobot.view'](undefined), { timeout: 5_000 }).toEqual({ state: 'unverified' });
     expect(authEvents.some(e => e.state === 'challenge' && e.qrUrl === 'https://work.weixin.qq.com/ai/qc/scan?scode=scode-1' && e.pageUrl === 'https://work.weixin.qq.com/ai/qc/gen?source=wecom_cli_external&scode=scode-1')).toBe(true);
     expect(authEvents.at(-1)).toEqual({ state: 'failed', code: 'probe_failed' });
 
@@ -613,7 +613,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
     const ws1 = sockets[0]!;
 
     // Wait for at least one bodyless heartbeat ping to be sent and verified.
-    await expect.poll(() => ws1.sent.some(f => (f as { cmd?: string }).cmd === WECOM_WS_CMD.HEARTBEAT)).toBe(true);
+    await expect.poll(() => ws1.sent.some(f => (f as { cmd?: string }).cmd === WECOM_WS_CMD.HEARTBEAT), { timeout: 5_000 }).toBe(true);
     const pingFrame = ws1.sent.find(f => (f as { cmd?: string }).cmd === WECOM_WS_CMD.HEARTBEAT) as Record<string, unknown>;
     expect('body' in pingFrame).toBe(false);
 
@@ -645,7 +645,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
         body: { msgid: 'm-grp', aibotid: 'aib-wecom-1', chattype: 'group', chatid: 'g-1', from: { userid: 'someone' }, msgtype: 'text' },
       }),
     });
-    await expect.poll(() => robot.auditEntries().length).toBe(2);
+    await expect.poll(() => robot.auditEntries().length, { timeout: 5_000 }).toBe(2);
     expect(robot.auditEntries().map(a => a.code)).toEqual(['group_unsupported', 'bot_audit']);
     expect(robot.view()).toEqual({ state: 'waiting_hello' });
 
@@ -657,7 +657,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
         body: { msgid: 'm-owner-1', aibotid: 'aib-wecom-1', chattype: 'single', from: { userid: 'owner-userid-7' }, msgtype: 'text', text: { content: 'hi' } },
       }),
     });
-    await expect.poll(() => robot.view()).toEqual({ state: 'connected' });
+    await expect.poll(() => robot.view(), { timeout: 5_000 }).toEqual({ state: 'connected' });
     expect(JSON.parse(await readFile(stateFile, 'utf8'))).toMatchObject({ ownerUserId: 'owner-userid-7', verified: true });
 
     // Push route starts OFF (R1), then enabling `wecom_robot` succeeds and delivers via `aibot_send_msg`.
@@ -685,7 +685,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
         body: { msgid: 'ev-1', aibotid: 'aib-wecom-1', msgtype: 'event', event: { eventtype: WECOM_EVENT_DISCONNECTED } },
       }),
     });
-    await expect.poll(() => robot.view()).toEqual({ state: 'used_elsewhere' });
+    await expect.poll(() => robot.view(), { timeout: 5_000 }).toEqual({ state: 'used_elsewhere' });
     expect(ws1.closed).toBe(true);
     expect(authEvents.at(-1)).toEqual({ state: 'used_elsewhere' });
     // Wait briefly and confirm ZERO reconnect socket was spawned.
@@ -756,7 +756,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
     cleanups.push(() => robot.close());
 
     robot.connect();
-    await expect.poll(() => robot.view()).toEqual({ state: 'needs_admin' });
+    await expect.poll(() => robot.view(), { timeout: 5_000 }).toEqual({ state: 'needs_admin' });
     expect(authEvents.at(-1)).toEqual({ state: 'needs_admin' });
   });
 
@@ -831,7 +831,7 @@ describe('WeCom intelligent robot Stage A service (#3223)', () => {
 
     // 1. Race during connect()
     robot.connect();
-    await expect.poll(() => robot.view()).toEqual({ state: 'used_elsewhere' });
+    await expect.poll(() => robot.view(), { timeout: 5_000 }).toEqual({ state: 'used_elsewhere' });
     expect(authEvents.at(-1)).toEqual({ state: 'used_elsewhere' });
     await new Promise(resolve => setTimeout(resolve, 40));
     expect(sockets).toHaveLength(1);

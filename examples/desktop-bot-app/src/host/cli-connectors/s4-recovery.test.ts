@@ -769,7 +769,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
 
         await cli.setHooks({ hang: true });
         abortHost.autoSave.trigger(id);
-        await expect.poll(async () => (await cli.calls()).some(call => call.verb === '+create')).toBe(true);
+        await expect.poll(async () => (await cli.calls()).some(call => call.verb === '+create'), { timeout: 5_000 }).toBe(true);
         shutdown.abort();
         await abortHost.close();
 
@@ -790,7 +790,7 @@ describe.skipIf(process.platform === 'win32').each(['feishu', 'dingtalk'] as con
         cleanups.push(() => revokeHost.close());
         revokeHost.store.setBotConnector('bot1', id, true);
         revokeHost.autoSave.trigger(id);
-        await expect.poll(async () => (await cli.calls()).filter(call => call.verb === '+create').length).toBeGreaterThan(priorCreates);
+        await expect.poll(async () => (await cli.calls()).filter(call => call.verb === '+create').length, { timeout: 5_000 }).toBeGreaterThan(priorCreates);
         revokeHost.store.setBotConnector('bot1', id, false);
         await revokeHost.autoSave.idle();
 

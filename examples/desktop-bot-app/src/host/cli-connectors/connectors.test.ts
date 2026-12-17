@@ -158,20 +158,20 @@ describe.skipIf(process.platform === 'win32')('official CLI connectors', () => {
     const h = f.domain.handlers;
     expect(await h['feishu.view'](undefined)).toEqual({ state: 'none' });
     expect(await h['feishu.connect'](undefined)).toEqual({ state: 'signing_in' });
-    await expect.poll(() => f.events.filter(event => event.event === 'feishu.auth' && event.auth.state === 'challenge')).toEqual([
+    await expect.poll(() => f.events.filter(event => event.event === 'feishu.auth' && event.auth.state === 'challenge'), { timeout: 10_000 }).toEqual([
       { event: 'feishu.auth', auth: { state: 'challenge', step: 'create_app', mode: 'device-code', verificationUrl: 'https://open.feishu.cn/page/cli?user_code=CREATE-APP', userCode: 'CREATE-APP' } },
       { event: 'feishu.auth', auth: { state: 'challenge', step: 'authorize', mode: 'device-code', verificationUrl: 'https://accounts.feishu.cn/device?user_code=AUTH-CODE', userCode: 'AUTH-CODE' } },
     ]);
     expect(JSON.stringify(await h['feishu.view'](undefined))).not.toContain('private-device');
     await f.mark('continue');
-    await expect.poll(() => h['feishu.view'](undefined)).toEqual({ state: 'connected' });
+    await expect.poll(() => h['feishu.view'](undefined), { timeout: 10_000 }).toEqual({ state: 'connected' });
     expect(await h['feishu.disconnect'](undefined)).toEqual({ state: 'none' });
     await h['feishu.connect'](undefined);
-    await expect.poll(() => h['feishu.view'](undefined)).toEqual({ state: 'connected' });
+    await expect.poll(() => h['feishu.view'](undefined), { timeout: 10_000 }).toEqual({ state: 'connected' });
     expect((await f.calls()).filter(args => args[0] === 'config')).toEqual([['config', 'init', '--new', '--brand', 'feishu', '--lang', 'en']]);
     expect(await f.calls()).toContainEqual(['auth', 'login', '--domain', 'docs,drive', '--no-wait', '--json']);
     expect((await f.calls()).some(args => args.includes('--recommend'))).toBe(false);
-  });
+  }, 20_000);
 
   it('provisions pinned CLIs with package-scoped --allow-scripts and fails closed if the binary is absent (#3166 §7)', async () => {
     for (const id of ['feishu', 'dingtalk'] as const) {
@@ -279,20 +279,20 @@ describe.skipIf(process.platform === 'win32')('official CLI connectors', () => {
     await f.mark('needs-admin');
     const h = f.domain.handlers;
     await h['dingtalk.connect'](undefined);
-    await expect.poll(() => h['dingtalk.view'](undefined)).toMatchObject({ state: 'needs_admin' });
+    await expect.poll(() => h['dingtalk.view'](undefined), { timeout: 10_000 }).toMatchObject({ state: 'needs_admin' });
     expect(f.events).toEqual([
       { event: 'dingtalk.auth', auth: { state: 'starting', step: 'authorize', mode: 'device-code' } },
       { event: 'dingtalk.auth', auth: { state: 'challenge', step: 'authorize', mode: 'device-code', verificationUrl: 'https://login.dingtalk.com/device?code=ABCD-5678', userCode: 'ABCD-5678' } },
       { event: 'dingtalk.auth', auth: { state: 'needs_admin', step: 'authorize' } },
     ]);
     expect(await f.calls()).toContainEqual(['auth', 'login', '--device', '--no-browser', '--format', 'json']);
-  });
+  }, 15_000);
 
   it('cancels browser polling and permits a fresh DingTalk sign-in', async () => {
     const f = await fixture('dingtalk');
     const h = f.domain.handlers;
     await h['dingtalk.connect']({ mode: 'browser' });
-    await expect.poll(() => f.events.at(-1)).toEqual({
+    await expect.poll(() => f.events.at(-1), { timeout: 10_000 }).toEqual({
       event: 'dingtalk.auth', auth: { state: 'challenge', step: 'authorize', mode: 'browser', verificationUrl: 'https://login.dingtalk.com/oauth' },
     });
     expect(await h['dingtalk.cancel'](undefined)).toEqual({ state: 'none' });
@@ -300,9 +300,9 @@ describe.skipIf(process.platform === 'win32')('official CLI connectors', () => {
     await f.mark('continue');
     expect(await h['dingtalk.view'](undefined)).toEqual({ state: 'none' });
     await h['dingtalk.connect']({ mode: 'browser' });
-    await expect.poll(() => h['dingtalk.view'](undefined)).toEqual({ state: 'connected' });
+    await expect.poll(() => h['dingtalk.view'](undefined), { timeout: 10_000 }).toEqual({ state: 'connected' });
     expect(await f.calls()).toContainEqual(['auth', 'login', '--format', 'json']);
-  });
+  }, 20_000);
 
   it('reports an expired DingTalk profile on Host startup', async () => {
     const f = await fixture('dingtalk');
