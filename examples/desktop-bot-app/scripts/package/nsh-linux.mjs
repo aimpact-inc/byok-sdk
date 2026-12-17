@@ -33,6 +33,8 @@ const SYSTEM = [
   ['libgstreamer-plugins-base1.0-0', 'LGPL-2.0-or-later', ['libgstapp-1.0.so.0', 'libgstaudio-1.0.so.0']],
   ['libgcc-s1', 'GPL-3.0-or-later WITH GCC-exception-3.1', ['libgcc_s.so.1']],
   ['libstdc++6', 'GPL-3.0-or-later WITH GCC-exception-3.1', ['libstdc++.so.6']],
+  // The Node 26 binary that --build-sea writes the Host into links libatomic.
+  ['libatomic1', 'GPL-3.0-or-later WITH GCC-exception-3.1', ['libatomic.so.1']],
 ];
 
 function systemSonames(file, dynamic) {

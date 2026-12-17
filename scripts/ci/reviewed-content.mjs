@@ -259,6 +259,7 @@ function admitHostedLock(before, after, cwd, example) {
 const REGISTERED_PRIVATE_ADDITIONS = Object.freeze({
   'examples/basic': Object.freeze({ scripts: Object.freeze({ dev: 'tsx server.ts' }) }),
   'examples/byok-mcp-server': Object.freeze({ fields: Object.freeze({ exports: Object.freeze({ '.': './src/index.ts' }) }) }),
+  'examples/packaging': Object.freeze({ scripts: Object.freeze({ start: 'tsx launcher.ts' }) }),
   'examples/desktop-bot-app': Object.freeze({
     fields: Object.freeze({ exports: Object.freeze({ './phone-contract': './src/host/connect/phone-contract.ts' }) }),
     scripts: Object.freeze({

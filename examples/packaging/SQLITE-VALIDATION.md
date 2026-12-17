@@ -59,7 +59,7 @@ operation is exercised. Native asset packaging is tracked separately in #627.
 | Keys SQLite profile/lifecycle tests | 21 passed, no skips |
 | Version authority | Passed |
 | API surface | Passed after reviewed comment-only declaration changes and removal of obsolete `node:module` import facts; signatures and budgets unchanged |
-| Local SEA | Blocked at postject: Homebrew executable lacks `NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2` |
+| Local SEA | Blocked at SEA injection: Homebrew executable lacks `NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2` |
 | Official Node Windows/macOS/Linux SEA | Pending the added step in the existing packageability CI matrix |
 
 The local SEA attempt generated the preparation blob, then failed injection before running the

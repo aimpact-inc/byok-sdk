@@ -6,16 +6,15 @@
 //
 //   node examples/packaging/embedded-host-smoke.mjs --format esm|cjs|sea
 //
-// SEA_NODE names the Node binary a SEA is made from (default: this Node). It
-// must be an official build: some package-manager builds omit the SEA fuse.
+// SEA_NODE names the Node >= 25.5 binary (`--build-sea`) a SEA is made from
+// (default: this Node). It must be an official build with the SEA fuse and LIEF.
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import postject from 'postject';
 import { byokSdkPackaging, copySdkPackagingAssets, sdkBundleImportMetaExemptions } from '@byok-sdk/client/packaging';
 
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
@@ -46,15 +45,11 @@ try {
   if (format === 'sea') {
     const node = process.env.SEA_NODE ?? process.execPath;
     if (!readFileSync(node).includes(SEA_FUSE)) throw new Error(`${node} has no SEA fuse; set SEA_NODE to an official Node binary`);
-    const config = path.join(work, 'sea-config.json'), blob = path.join(work, 'sea.blob');
-    writeFileSync(config, JSON.stringify({ main: bundle, output: blob, disableExperimentalSEAWarning: true }));
-    execFileSync(node, ['--experimental-sea-config', config], { stdio: 'inherit' });
     command = path.join(ship, process.platform === 'win32' ? 'host.exe' : 'host');
-    copyFileSync(node, command);
+    const config = path.join(work, 'sea-config.json');
+    writeFileSync(config, JSON.stringify({ main: bundle, output: command, disableExperimentalSEAWarning: true }));
+    execFileSync(node, ['--build-sea', config], { stdio: 'inherit' });
     chmodSync(command, 0o755);
-    if (process.platform === 'darwin') execFileSync('codesign', ['--remove-signature', command]);
-    await postject.inject(command, 'NODE_SEA_BLOB', readFileSync(blob),
-      { sentinelFuse: SEA_FUSE, ...(process.platform === 'darwin' ? { machoSegmentName: 'NODE_SEA' } : {}) });
     if (process.platform === 'darwin') execFileSync('codesign', ['--sign', '-', command]);
     args = [];
   }

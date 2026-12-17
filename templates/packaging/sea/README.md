@@ -12,17 +12,13 @@ repo and adapt it to your own entry point, signing, and release pipeline.
 
 ## Prerequisites
 
-- Node.js >= 24.22.3 (this repo and the required pi runtime share this floor).
-  The executable must support the recipe's SEA fuse injection. A local
-  Homebrew Node24.18.0 shared-library build placed the fuse in `libnode`, not
-  its executable: bundling, parsing and blob generation passed, but postject
-  refused the executable and neither smoke scenario ran. That distribution
-  shape has not passed this recipe; do not inject or modify its installed
-  shared library as a workaround.
-  The same frozen recipe passed both real SEA scenarios with the official
-  Node24.18.0 darwin-arm64 distribution, downloaded to a temporary directory
-  and checked against its official SHASUMS256. This local result does not
-  establish Node22 or other-OS compatibility.
+- Node.js >= 25.5.0 with LIEF (`node --build-sea`, e.g. official Node 26 via
+  `SEA_NODE`) to build the SEA binary; published SDK packages keep
+  `engines.node >= 24.22.3`. The executable must be a static official build
+  containing the SEA fuse and LIEF. A package-manager shared-library build
+  (such as Homebrew's `libnode` build) places the fuse in `libnode` or omits
+  LIEF, so `--build-sea` refuses it. Do not modify an installed shared library
+  as a workaround; point `SEA_NODE` at an official Node release binary instead.
 - [`esbuild`](https://esbuild.github.io) to bundle the launcher as ESM, then
   convert that single intermediate to CJS (see "Why ESM then CommonJS" below).
   `examples/packaging` lists `esbuild` as a direct devDependency for exactly
@@ -30,9 +26,6 @@ repo and adapt it to your own entry point, signing, and release pipeline.
   via `tsup`) is not reliably reachable through a fixed `node_modules/.bin`
   path across arbitrary dependency layouts — list it directly in your own launcher's
   package.json the same way.
-- [`postject@1.0.0-alpha.6`](https://www.npmjs.com/package/postject) as a
-  direct devDependency to inject the generated blob; the build fails closed
-  when it is absent instead of downloading a tool at execution time.
 - Your product's launcher entry point built against `@byok-sdk/client` (see
   `examples/packaging/launcher.ts` in this repo for a minimal reference —
   it constructs a daemon, calls `.status()`, and probes runtime detection
@@ -52,33 +45,23 @@ describe:
 
 1. `esbuild <entry> --bundle --platform=node --format=esm --outfile=launcher-bundled.mjs --metafile=launcher-esm.meta.json --sourcemap`
 2. `esbuild launcher-bundled.mjs --bundle --platform=node --format=cjs --outfile=launcher-bundled.cjs --metafile=launcher-cjs.meta.json --sourcemap`
-3. `node --check launcher-bundled.cjs` checks the exact main script before injection.
-4. Write a `sea-config.json` pointing `main` at that CJS bundle, then
-   `node --experimental-sea-config sea-config.json` to produce the blob.
-5. Copy the running `node` executable to your output name.
-6. Make the output copy owner-writable (`chmod u+w`); package-manager-owned
-   Node binaries may be installed as read-only, but `postject` must modify it.
-7. **macOS only:** `codesign --remove-signature` the copy.
-8. Invoke the installed `postject` binary (or explicit `POSTJECT_BIN`):
-   `postject <bin> NODE_SEA_BLOB <blob> --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2`
-   — **on macOS, this needs one more flag: `--macho-segment-name NODE_SEA`.**
-9. **macOS only:** `codesign --sign - <bin>` (ad-hoc re-sign).
-10. **Windows only (optional):** `signtool sign /fd SHA256 <bin>.exe` if you
-   have a real certificate — Node's docs note the unsigned binary still
-   runs fine without one.
-
-### The macOS gotcha (read this before you skip the flag)
-
-Empirically confirmed while building this recipe: injecting the blob
-**without** `--macho-segment-name NODE_SEA` on macOS produces a binary that
-looks fine (postject reports success, correct file size) but **segfaults
-instantly on launch — SIGSEGV, exit code 139, zero output, not even a
-partial stdout line** — before a single line of JS runs. This reproduced
-even with a trivial `console.log("hello")` main script, so it's easy to
-misdiagnose as an application bug when it's actually a missing build flag.
-Confirmed this is macOS/Mach-O-specific (not needed on Linux or Windows) and
-matches Node's own documented macOS injection command exactly —
-`build.sh` in this folder already applies it correctly per-OS.
+3. `"${SEA_NODE:-node}" --check launcher-bundled.cjs` checks the exact main script before injection.
+4. Write a `sea-config.json` pointing `main` at that CJS bundle and `output` at
+   the target binary (`launcher-sea` or `launcher-sea.exe`), then run
+   `"${SEA_NODE:-node}" --build-sea sea-config.json`. Node generates the blob,
+   copies the executable, strips any existing Mach-O signature, and injects
+   `NODE_SEA_BLOB` (into the `NODE_SEA` segment on macOS, `.note.node.sea` on
+   Linux, or PE RCDATA on Windows) in one step.
+5. Make the output copy owner-writable (`chmod u+w`); `--build-sea` preserves
+   the source Node binary's mode bits, and `codesign` needs write permission on
+   macOS when Node is installed read-only.
+6. **macOS only:** `codesign --sign - <bin>` (ad-hoc re-sign).
+7. **Windows only (optional):** `signtool sign /fd SHA256 <bin>.exe` if you
+   have a real certificate — Node's docs note the unsigned binary still runs
+   fine without one. When re-signing on Windows, strip Node's own Authenticode
+   certificate table from the input PE and pass it via `executable` in
+   `sea-config.json` before invoking `--build-sea` (see
+   `examples/desktop-bot-app/scripts/package/bundle-host.mjs`).
 
 ### Why ESM then CommonJS
 

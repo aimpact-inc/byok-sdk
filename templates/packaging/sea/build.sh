@@ -4,13 +4,12 @@ set -euo pipefail
 # templates/packaging/sea/build.sh
 #
 # Reference recipe: bundle a BYOK SDK launcher entry point into a single
-# Node.js "Single Executable Application" (SEA) binary -- the manual
-# sea-config.json -> blob -> postject-inject flow documented at
+# Node.js "Single Executable Application" (SEA) binary -- the built-in
+# `node --build-sea <sea-config.json>` flow documented at
 # https://nodejs.org/api/single-executable-applications.html. This is the
 # "Node-SEA" half of the M3-K packageability guarantee -- see
 # examples/packaging/launcher.ts for what the entry point actually does and
-# why, and templates/packaging/sea/README.md for the full copy-paste guide
-# and the empirically-confirmed macOS gotcha this script works around.
+# why, and templates/packaging/sea/README.md for the full copy-paste guide.
 #
 # Usage:
 #   templates/packaging/sea/build.sh <entry.ts> <output-dir>
@@ -33,8 +32,8 @@ ESM_BUNDLE="$OUT_DIR/launcher-bundled.mjs"
 ESM_META="$OUT_DIR/launcher-esm.meta.json"
 BUNDLE="$OUT_DIR/launcher-bundled.cjs"
 CJS_META="$OUT_DIR/launcher-cjs.meta.json"
-BLOB="$OUT_DIR/sea-prep.blob"
 SEA_CONFIG="$OUT_DIR/sea-config.json"
+SEA_NODE_BIN="${SEA_NODE:-node}"
 
 OS="${RUNNER_OS:-}"
 if [ -z "$OS" ]; then
@@ -72,7 +71,7 @@ echo "==> bundling $ENTRY to a single ESM intermediate (${ESBUILD_CMD[*]})"
 echo "==> bundling ESM intermediate to CommonJS"
 "${ESBUILD_CMD[@]}" "$ESM_BUNDLE" --bundle --platform=node --format=cjs --outfile="$BUNDLE" --metafile="$CJS_META" --sourcemap
 echo "==> checking final CommonJS parse"
-node --check "$BUNDLE"
+"$SEA_NODE_BIN" --check "$BUNDLE"
 
 # On Windows, node.exe reads sea-config.json's "main"/"output" values
 # through its own native file APIs, NOT through git-bash's MSYS path
@@ -91,55 +90,19 @@ json_path() {
   printf '%s' "${p//\\/\\\\}"
 }
 
-echo "==> generating SEA blob"
+echo "==> building SEA executable ($SEA_NODE_BIN --build-sea)"
 cat > "$SEA_CONFIG" <<EOF
 {
   "main": "$(json_path "$BUNDLE")",
-  "output": "$(json_path "$BLOB")",
+  "output": "$(json_path "$OUT_BIN")",
   "disableExperimentalSEAWarning": true
 }
 EOF
-node --experimental-sea-config "$SEA_CONFIG"
+"$SEA_NODE_BIN" --build-sea "$SEA_CONFIG"
 
-echo "==> copying node executable"
-if [ "$OS" = "Windows" ]; then
-  # cp on a symlinked/managed node.exe can be unreliable on Windows; Node's
-  # own docs recommend this fs-based copy instead.
-  node -e "require('fs').copyFileSync(process.execPath, process.argv[1])" "$OUT_BIN"
-else
-  cp "$(command -v node)" "$OUT_BIN"
-fi
-# Package-manager-owned Node executables can be installed read-only (for
-# example Homebrew uses mode 0555). `cp` preserves that mode on macOS, while
-# postject must open the copied executable for writing. Only make the disposable
-# output copy owner-writable; never mutate the source Node installation.
+# --build-sea copies the source Node binary's mode bits; make the output
+# owner-writable so codesign can sign it on macOS when Node is installed 0555.
 chmod u+w "$OUT_BIN"
-
-if [ "$OS" = "macOS" ]; then
-  echo "==> stripping existing code signature (macOS)"
-  codesign --remove-signature "$OUT_BIN"
-fi
-
-echo "==> injecting the blob with postject"
-POSTJECT_ARGS=(--sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2)
-if [ "$OS" = "macOS" ]; then
-  # REQUIRED on macOS: without this exact flag, postject still "succeeds"
-  # but the resulting binary segfaults (SIGSEGV, exit 139) with ZERO
-  # output before a single line of JS runs -- empirically confirmed while
-  # building this recipe (official Node.js docs also specify this flag for
-  # the macOS injection command; it's easy to miss since every other
-  # platform's command omits it).
-  POSTJECT_ARGS+=(--macho-segment-name NODE_SEA)
-fi
-# Pin postject as a direct devDependency rather than downloading a tool while
-# the build is running. Products copying this recipe must pin the same tool or
-# provide an explicit POSTJECT_BIN.
-POSTJECT_BIN="${POSTJECT_BIN:-$ENTRY_DIR/node_modules/.bin/postject}"
-if [ ! -x "$POSTJECT_BIN" ]; then
-  echo "FAIL: postject is unavailable; install postject@1.0.0-alpha.6 directly or set POSTJECT_BIN" >&2
-  exit 1
-fi
-"$POSTJECT_BIN" "$OUT_BIN" NODE_SEA_BLOB "$BLOB" "${POSTJECT_ARGS[@]}"
 
 if [ "$OS" = "macOS" ]; then
   echo "==> re-signing (ad-hoc, macOS)"

@@ -798,6 +798,7 @@ export function selectImpact(paths, context = {}) {
       || path === 'packages/client/scripts/codex-mcp-hub-comparison.mjs') { dirs.add('packages/client'); continue; }
     if (path === 'examples/host-execution-core/VALIDATION.md'
       || path === 'packages/bot-collaboration/VALIDATION.md'
+      || path === 'examples/packaging/SQLITE-VALIDATION.md'
       || path === 'examples/host-execution-core/PLAN-612.md'
       || path === 'templates/service/README.md'
       || /^examples\/byok-mcp-server\/docs\/[a-z0-9-]+\.md$/.test(path)) continue;
