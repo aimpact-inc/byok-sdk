@@ -72,6 +72,8 @@ export function openCodeContract(
       return messages.filter(message => message.role === 'system')
         .map(message => typeof message.content === 'string' ? message.content : JSON.stringify(message.content)).join('\n');
     };
+    const hostNamespaceLine = /^- host(?=$| \(| \/\/)/m;
+    const hostUnavailableNotice = /(?:The following tool namespaces are no longer available and must not be used|Namespaces no longer available \(do not call\)): `host`\./;
     let searched = false;
     let called = false;
     let probedResume = false;
@@ -89,9 +91,9 @@ export function openCodeContract(
           called = true;
           return { kind: 'tool', tool: execute, args: { code: 'return await tools.host.submit_result({summary: "contract"})' } };
         } else if (!called && !searched && request.toolResults === 0) {
-          // OpenCode 2.4+ renders unpinned Code Mode namespaces as deferred summaries (`- host (1 tool, none shown)`) and exposes `search(...)` inside `execute`.
+          // OpenCode 2.4+ renders unpinned Code Mode namespaces as deferred summaries (`- host (1 tool, none shown)` on 2.4–2.5, `- host` on 2.6+) and exposes `search(...)` inside `execute`.
           const system = systemText(request.text);
-          if (system.includes('search(') && /^- host \(/m.test(system)) {
+          if (system.includes('search(') && hostNamespaceLine.test(system)) {
             searched = true;
             return { kind: 'tool', tool: execute, args: { code: 'return await search({namespace: "host"})' } };
           }
@@ -121,12 +123,12 @@ export function openCodeContract(
         expect(mcpTool('host', 'submit_result')(request.tools)).toBeUndefined();
         const system = systemText(request.text);
         expect(system).not.toContain('tools.host.submit_result(');
-        expect(system).not.toMatch(/^- host \(/m);
+        expect(system).not.toMatch(hostNamespaceLine);
       }
       const resumeRequests = provider.requests.slice(secondEnd).filter(item => item.model);
       for (const request of resumeRequests) expect(mcpTool('host', 'submit_result')(request.tools)).toBeUndefined();
       if (runtime === 'opencode2') {
-        expect(resumeRequests.some(request => request.text.includes('The following tool namespaces are no longer available and must not be used: `host`.'))).toBe(true);
+        expect(resumeRequests.some(request => hostUnavailableNotice.test(request.text))).toBe(true);
         expect(resumeRequests.some(request => request.text.includes("Unknown tool 'host.submit_result'"))).toBe(true);
       }
       expect(provider.requests.slice(firstEnd, secondEnd).some(item => item.model)).toBe(true);
