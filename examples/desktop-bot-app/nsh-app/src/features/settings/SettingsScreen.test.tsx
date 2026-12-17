@@ -743,26 +743,6 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     expect(calls.filter((call) => call.method === "tools.connect").map((call) => call.params)).toEqual([{ key: connection.key, revision: connection.revision }]);
   });
 
-  test("says once that custom tools need to be added again after the Host retired an old registry (#2856 M3)", async () => {
-    const base = settingsShell([])["byok-nsh-adapter"];
-    const app = await open("../../../App.tsx", {
-      platform: "macos", width: 1280, height: 900, locale: "en-US",
-      modules: {
-        "byok-nsh-adapter": {
-          ...base,
-          "ByokShell.call": (method: string, params: any) =>
-            method === "settings.toolsets"
-              ? { revision: "revision-1", toolsets: [], notice: "custom_tools_readd" }
-              : base["ByokShell.call"](method, params),
-        },
-      },
-    });
-    await app.keyboard.press("mod+,");
-    await app.press("id:settings-nav-mcp");
-    await app.waitFor("id:mcp-readd-notice");
-    expect(app.shows("text:Your custom tools need to be added again")).toBe(true);
-  });
-
   test("lists each toolset's tools by server once a task has probed them", async () => {
     const base = settingsShell([])["byok-nsh-adapter"];
     const toolset = (id: string, servers: string[], observedTools: ToolsetRegistryView["toolsets"][number]["observedTools"]) => ({

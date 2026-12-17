@@ -475,7 +475,6 @@
   "loginItem.unavailable": "登录项不可用：%{error}",
   "loginItem.unsupported": "这台电脑不支持。",
   "mcp.add": "添加工具",
-  "mcp.readdNotice": "自定义工具需要重新添加",
   "mcp.tools": "发现的工具",
   "mcp.toolsNotListed": "尚未列出",
   "mcp.toolsListed": "%{tools}，列出于 %{date}",

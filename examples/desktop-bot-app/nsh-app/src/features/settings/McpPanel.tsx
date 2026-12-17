@@ -170,9 +170,6 @@ function McpRegistry() {
       <If when={errorCopy()}>
         {(message) => <View testID="mcp-error" role="alert"><Text class="text-sm text-destructive">{message()}</Text></View>}
       </If>
-      <If when={registry()?.notice === "custom_tools_readd"}>
-        <View testID="mcp-readd-notice"><Text class="text-sm text-muted-foreground">{t("mcp.readdNotice")}</Text></View>
-      </If>
       <If when={registry()}>
         {(snapshot) => (
           <View class="flex-row flex-wrap items-start gap-6">
