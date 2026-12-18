@@ -199,6 +199,7 @@ AiphaBee 金融研究提供真实下游场景。客户续约只做可控的非�
 | 工作 | 建议先读 | 父 Issue |
 | --- | --- | --- |
 | 基础重构、白标、构建与可移植 | [S3 重构取舍](#s3-重构取舍) | [#3094 Foundation refactor](https://github.com/aimpact-inc/byok-sdk/issues/3094) |
+| 无头 Personal Host、恢复一致性与长历史性能 | [二期方案与验证依据](researches/2026-12-19-host-evolution.md) | [#3322 二期验证](https://github.com/aimpact-inc/byok-sdk/issues/3322) |
 | SDK 工具套件与定制 | [S7 架构锐化方案](#s7-社区扩展) · [ADR-0088](adr/ADR-0088-sdk-capability-extensions.md) | [#3161 实施主线](https://github.com/aimpact-inc/byok-sdk/issues/3161) · [#1846 历史设计](https://github.com/aimpact-inc/byok-sdk/issues/1846) |
 | 信箱、帖子与协作 | [S4 协作与注意力预算](#s4-协作与注意力预算) | [#3048 BBS 方案](https://github.com/aimpact-inc/byok-sdk/issues/3048) · [#3049 注意力后续](https://github.com/aimpact-inc/byok-sdk/issues/3049) |
 | 首用、建 Bot 与确认 | [S5 授权与恢复](#s5-授权与恢复) | [#3021 Main Bot 建 Bot 确认卡](https://github.com/aimpact-inc/byok-sdk/issues/3021) |
