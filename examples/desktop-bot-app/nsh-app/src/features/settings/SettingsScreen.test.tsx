@@ -82,6 +82,8 @@ function settingsShell(
     cliViews?: Readonly<Record<string, unknown>>;
     /** Answers `imPush.*`; without it push routing starts off. */
     imPush?: (method: string, params: any) => unknown;
+    /** `settings.setNextPrompt` fails as a full disk would. */
+    nextPromptFails?: boolean;
   } = {},
 ) {
   let defaultImPush: {
@@ -101,8 +103,12 @@ function settingsShell(
         if (method === "bot.library") return { botId: params?.botId, threads: [] };
         if (method === "board.view") return { bots: [RETURNING_BOT], roles: [FIRST_ROLE], models: MODELS, groups: [], needsYou: 0, busy: false, deviceName: "Studio Mac" };
         if (method === "settings.device") return options.device ? options.device(params) : DEVICE;
-        if (method === "settings.get") return { dreaming: (options.dreaming ?? (() => ({ enabled: true, models: ["m1"] })))() };
-        if (method === "settings.setDreaming") return options.save?.(params) ?? { dreaming: params };
+        if (method === "settings.get") return { dreaming: (options.dreaming ?? (() => ({ enabled: true, models: ["m1"] })))(), nextPrompt: { enabled: true } };
+        if (method === "settings.setDreaming") return options.save?.(params) ?? { dreaming: params, nextPrompt: { enabled: true } };
+        if (method === "settings.setNextPrompt") {
+          if (options.nextPromptFails) throw Object.assign(new Error("disk full"), { code: "method_failed" });
+          return { dreaming: { enabled: true, models: ["m1"] }, nextPrompt: params };
+        }
         if (method === "settings.loginItem") return { supported: true, enabled: false };
         if (method === "settings.toolsets") return { revision: "revision-1", toolsets: [] };
         if (method === "settings.skills") return { revision: "skills-1", skills: [] };
@@ -1324,6 +1330,29 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     expect(app.shows(`text:${en["skills.agentsCant"].replace("%{names}", "Codex")}`)).toBe(true);
   });
 
+  test("the next-message switch saves the moment it changes, and a failed save puts it back", async () => {
+    const calls: Call[] = [];
+    const app = await open("../../../App.tsx", { platform: "macos", width: 1280, height: 900, modules: settingsShell(calls) });
+    await app.keyboard.press("mod+,");
+    await app.waitFor("id:settings-next-prompt-switch");
+    expect(app.accessibility("id:settings-next-prompt-switch")?.checked).toBe("true");
+    await app.press("id:settings-next-prompt-switch");
+    await app.waitUntil(() => count(calls, "settings.setNextPrompt") === 1);
+    expect(calls.find((call) => call.method === "settings.setNextPrompt")?.params).toEqual({ enabled: false });
+    await app.waitUntil(() => app.accessibility("id:settings-next-prompt-switch")?.checked === "false");
+    expect(app.shows("id:settings-next-prompt-error")).toBe(false);
+    // A save keeps the form: no new settings read.
+    expect(count(calls, "settings.get")).toBe(1);
+
+    const failing: Call[] = [];
+    const broken = await open("../../../App.tsx", { platform: "macos", width: 1280, height: 900, modules: settingsShell(failing, { nextPromptFails: true }) });
+    await broken.keyboard.press("mod+,");
+    await broken.waitFor("id:settings-next-prompt-switch");
+    await broken.press("id:settings-next-prompt-switch");
+    await broken.waitFor("id:settings-next-prompt-error");
+    expect(broken.accessibility("id:settings-next-prompt-switch")?.checked).toBe("true");
+  });
+
   test("the switch and the AI picker save the moment they change; the models come from the shared board.view", async () => {
     const calls: Call[] = [];
     const app = await open("../../../App.tsx", { platform: "macos", width: 1280, height: 900, modules: settingsShell(calls) });
@@ -1971,7 +2000,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
             calls.push({ method, params });
             if (method === "board.view") return { bots: [RETURNING_BOT], roles: [FIRST_ROLE], models: MODELS, groups: [], needsYou: 0, busy: false };
             if (method === "settings.device") return DEVICE;
-            if (method === "settings.get") return { dreaming: { enabled: true, models: ["m1"] } };
+            if (method === "settings.get") return { dreaming: { enabled: true, models: ["m1"] }, nextPrompt: { enabled: true } };
             if (method === "settings.loginItem") return { supported: true, enabled: false };
             return null;
           },

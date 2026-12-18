@@ -26,6 +26,7 @@ import type {
   DeviceView,
   DreamingSetting,
   HostSettings,
+  NextPromptSetting,
   ProviderConfiguration,
   ProvidersView,
 } from "../../../src/host/settings/types.ts";
@@ -111,6 +112,11 @@ export async function saveDreaming(setting: DreamingSetting): Promise<HostSettin
     dreamingSaveInFlight = null;
     dreamingSavingSignal.set(false);
   }
+}
+
+/** Saves the next-message switch; the Host applies it from the next Turn on (`settings.setNextPrompt`). */
+export async function saveNextPrompt(setting: NextPromptSetting): Promise<HostSettings> {
+  return await bridge.call("settings.setNextPrompt", setting);
 }
 
 /**

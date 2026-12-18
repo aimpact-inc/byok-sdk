@@ -5,6 +5,7 @@ import { MODEL_PROFILES } from '@byok-sdk/protocol';
 import { catalogEntryFor } from '../keys/catalog.ts';
 import { REMOTE_SETUP_GUIDANCE } from '../connect/remote-onboarding-guidance.ts';
 import { WIDGET_GUIDANCE, WIDGET_TOOLSET_ID } from '../widgets/protocol.ts';
+import { NEXT_PROMPT_GUIDANCE } from './next-prompt.ts';
 import { CREATE_BOT_GUIDANCE } from './create-bot-guidance.ts';
 
 /**
@@ -83,14 +84,15 @@ export const profileModelId = (profileRef: string): string => `pi:${profileRef}`
  * while its runtime is missing, signed out or version-blocked, and the picker shows why. A brand label for a runtime the
  * Host did not compose is unused. All run on this device and reply through `messageEgress`. K8 sets each Bot's
  * `agentRef` and its outcome projection when it freezes a Turn, and puts the template's instruction (the brand's, plus the
- * widget guidance when the widget toolset is required) after its role prompt. Every template requires `requiredToolsets`,
+ * widget guidance when the widget toolset is required and the next-message guidance while that setting is on) after its
+ * role prompt. Every template requires `requiredToolsets`,
  * the Host's own toolsets.
  */
 export function executionCatalog(
   brand: Pick<ConversationBrand, 'instruction' | 'models'>, deviceId: string,
   adapters: readonly Pick<RuntimeAdapter, 'descriptor'>[], profiles: readonly ModelProviderProfile[],
   requiredToolsets: readonly string[] = [],
-  options?: { readonly remoteSetup?: boolean; readonly extraGuidance?: readonly string[] },
+  options?: { readonly remoteSetup?: boolean; readonly nextPrompt?: boolean; readonly extraGuidance?: readonly string[] },
 ): {
   readonly execution: BotExecutionTemplate;
   readonly models: Readonly<Record<string, BotExecutionTemplate>>;
@@ -112,6 +114,7 @@ export function executionCatalog(
     CREATE_BOT_GUIDANCE,
     ...(options?.remoteSetup === true ? [REMOTE_SETUP_GUIDANCE] : []),
     ...(requiredToolsets.includes(WIDGET_TOOLSET_ID) ? [WIDGET_GUIDANCE] : []),
+    ...(options?.nextPrompt === true ? [NEXT_PROMPT_GUIDANCE] : []),
     ...(options?.extraGuidance ?? []).map(text => text.trim()).filter(text => text !== ''),
   ].join('\n\n');
   const template = (harnessId: string): BotExecutionTemplate => ({

@@ -368,6 +368,7 @@ export {
   removeSkill,
   removeToolset,
   saveDreaming,
+  saveNextPrompt,
   saveProviders,
   scanAgentTools,
   setThreadModel,

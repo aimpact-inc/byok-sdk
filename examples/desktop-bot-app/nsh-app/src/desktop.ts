@@ -335,13 +335,13 @@ const KEYCAPS: Readonly<Record<"macos" | "other", Keycaps>> = {
   macos: {
     modifiers: { mod: "⌘", cmd: "⌘", alt: "⌥", shift: "⇧", ctrl: "⌃" },
     order: ["ctrl", "alt", "shift", "mod", "cmd"],
-    keys: { escape: "Esc", enter: "Return", space: "Space", tab: "Tab", up: "↑", down: "↓" },
+    keys: { escape: "Esc", enter: "Return", space: "Space", tab: "Tab", up: "↑", down: "↓", right: "→" },
     join: "",
   },
   other: {
     modifiers: { mod: "Ctrl", cmd: "Win", alt: "Alt", shift: "Shift", ctrl: "Ctrl" },
     order: ["mod", "ctrl", "cmd", "alt", "shift"],
-    keys: { escape: "Esc", enter: "Enter", space: "Space", tab: "Tab", up: "Up", down: "Down" },
+    keys: { escape: "Esc", enter: "Enter", space: "Space", tab: "Tab", up: "Up", down: "Down", right: "Right" },
     join: "+",
   },
 };

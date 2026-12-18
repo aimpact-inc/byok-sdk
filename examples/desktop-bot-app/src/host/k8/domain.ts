@@ -72,11 +72,14 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   const extraGuidance = confirmableExtensions
     .map(extension => extension.guidance)
     .filter((guidance): guidance is string => typeof guidance === 'string' && guidance.trim() !== '');
-  const catalogOf = (profiles: Parameters<typeof executionCatalog>[3]) =>
+  // The next-message switch (owner 2026-12-18): read at start, then applied by the settings domain on each change.
+  let nextPrompt = false;
+  let profiles: Parameters<typeof executionCatalog>[3] = [];
+  const catalogOf = () =>
     executionCatalog(
       brand, deviceId, context.adapters, profiles,
       context.mcpToolsets.reservedIds.filter(id => !(EFFECTS_READER_TOOLSET_IDS as readonly string[]).includes(id)),
-      { remoteSetup: context.remoteOnboarding !== undefined, ...(extraGuidance.length === 0 ? {} : { extraGuidance }) },
+      { remoteSetup: context.remoteOnboarding !== undefined, nextPrompt, ...(extraGuidance.length === 0 ? {} : { extraGuidance }) },
     );
   let catalog: ReturnType<typeof executionCatalog>;
   let opened: Conversation | undefined;
@@ -107,10 +110,12 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     if (topicsLive) topics.scan();
   };
   try {
-    catalog = catalogOf(await context.profiles.load());
-    store.syncDefaultToolsets(toolsets.defaultToolsetIds, toolsets.selectableProductIds);
     // The dreaming setting applies from this start on; a damaged settings file stops the Host here.
     const settings = await settingsStore(settingsFile(context.hostStorageRoot)).read();
+    nextPrompt = settings.nextPrompt.enabled;
+    profiles = await context.profiles.load();
+    catalog = catalogOf();
+    store.syncDefaultToolsets(toolsets.defaultToolsetIds, toolsets.selectableProductIds);
     conversation = opened = await Conversation.open({
       server: context.server, turnUsageSink: context.usage?.turnUsageSink, productId: context.daemonConfig.productId, ledgerFile: path.join(hostDir, 'k8.sqlite'), store,
       execution: catalog.execution, models: catalog.models, dreaming: dreamingOption(settings.dreaming),
@@ -370,11 +375,25 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   context.tasks.bindApprovalResolved(decision => {
     if (conversation.recordToolApprovalDecision(decision)) context.changed();
   });
-  const unsubscribe = context.profiles.subscribe(async profiles => {
-    const next = catalogOf(profiles);
-    await conversation.setModels(next.models);
-    catalog = next;
-    service.changed();
+  // One rebuild at a time, each from the latest profiles and switch, so a slower one never lands last with older inputs.
+  let rebuilding: Promise<unknown> = Promise.resolve();
+  const recatalog = () => {
+    const done = rebuilding.catch(() => undefined).then(async () => {
+      const next = catalogOf();
+      await conversation.setModels(next.models);
+      catalog = next;
+      service.changed();
+    });
+    rebuilding = done;
+    return done;
+  };
+  const unsubscribe = context.profiles.subscribe(async next => {
+    profiles = next;
+    await recatalog();
+  });
+  context.nextPrompt.bind(async enabled => {
+    nextPrompt = enabled;
+    await recatalog();
   });
   context.consumers.bind({
     consume: async (wake, signal) => {

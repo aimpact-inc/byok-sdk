@@ -890,6 +890,32 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     expect(sent.every((params) => params.botId === "a")).toBe(true);
   });
 
+  test("the last reply's next-message suggestion shows in grey with a → key; Tab takes it, and it does not come back", async () => {
+    const calls: Call[] = [];
+    const suggestion = "Compare it with AMD";
+    const items: ConversationItem[] = [
+      { kind: "reply", key: "e2", text: "Revenue rose 62%.", at: 2, folded: false, forwardable: true, suggestion },
+    ];
+    const app = await openConversation(
+      conversationShell(calls, (params) => snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items })),
+    );
+    await app.press("id:conv-bot-a");
+    await app.waitFor("id:conv-suggestion-key");
+    expect(app.shows(`text:${suggestion}`)).toBe(true);
+    // The field takes the focus with nothing typed.
+    await app.type("id:conv-composer-input", "");
+    await app.keyboard.press("tab");
+    await app.waitUntil(() => app.value("id:conv-composer-input") === suggestion);
+    expect(app.shows("id:conv-suggestion-key")).toBe(false);
+
+    // Once taken or typed over, emptying the field does not bring it back.
+    await app.clear("id:conv-composer-input");
+    await app.type("id:conv-composer-input", "x");
+    await app.clear("id:conv-composer-input");
+    expect(app.shows("id:conv-suggestion-key")).toBe(false);
+    expect(app.shows(`text:${suggestion}`)).toBe(false);
+  });
+
   test("text typed during a slow send stays in the field; the sent text goes out once", async () => {
     const calls: Call[] = [];
     let typingWhileSending: Promise<void> | undefined;
@@ -1473,7 +1499,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       (params) => snapshot([bot("a", { toolsets: ["docs"] })], params.botId === null ? undefined : { botId: "a", items: [] }),
       (method) => {
         if (method === "settings.toolsets") return { revision: "host-revision", toolsets };
-        if (method === "settings.get") return { dreaming: { enabled: true, models: [] } };
+        if (method === "settings.get") return { dreaming: { enabled: true, models: [] }, nextPrompt: { enabled: true } };
         if (method === "settings.loginItem") return { supported: true, enabled: false };
         return null;
       },

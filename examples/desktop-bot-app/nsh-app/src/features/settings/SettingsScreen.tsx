@@ -12,6 +12,7 @@ import {
   readDevice,
   readHostSettings,
   saveDreaming,
+  saveNextPrompt,
   setAppearance,
   type AppearanceMode,
   type SettingsPage,
@@ -28,6 +29,7 @@ import { DreamingForm } from "./DreamingForm.tsx";
 import { AbilitiesPage } from "./AbilitiesPage.tsx";
 import { LanguageSetting } from "./LanguageSetting.tsx";
 import { McpPanel } from "./McpPanel.tsx";
+import { NextPromptSetting } from "./NextPromptSetting.tsx";
 import { NotificationSetting } from "./NotificationSetting.tsx";
 import { PriceConventionSetting } from "./PriceConventionSetting.tsx";
 import { ProvidersSection } from "./ProvidersSection.tsx";
@@ -90,7 +92,8 @@ export function SettingsScreen(props: SettingsScreenProps) {
     async (load, info) => {
       await dreamingSaveSettled();
       info.signal.throwIfAborted();
-      return { load, dreaming: (await readHostSettings()).dreaming };
+      const { dreaming, nextPrompt } = await readHostSettings();
+      return { load, dreaming, nextPrompt };
     },
   );
   const deviceFailure = () => failureText(device.error());
@@ -135,6 +138,22 @@ export function SettingsScreen(props: SettingsScreenProps) {
             </Row>
             <PriceConventionSetting loadFailed={props.priceConventionLoadFailed ?? false} />
           </Section>
+
+          <If when={loadedSettings()}>
+            {(loaded) => (
+              <Section testID="settings-input" title={t("settings.input")}>
+                <Each of={[loaded()]} key={(entry) => entry.load}>
+                  {(entry) => (
+                    <NextPromptSetting
+                      saved={() => entry().nextPrompt}
+                      save={saveNextPrompt}
+                      onSaved={(nextPrompt) => settings.mutate({ ...entry(), nextPrompt })}
+                    />
+                  )}
+                </Each>
+              </Section>
+            )}
+          </If>
 
           <Section testID="settings-notifications" title={t("settings.notifications")}>
             <NotificationSetting />
@@ -186,7 +205,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
                           models={choices()}
                           reading={settings.loading()}
                           save={saveDreaming}
-                          onSaved={(dreaming) => settings.mutate({ load: entry().load, dreaming })}
+                          onSaved={(dreaming) => settings.mutate({ ...entry(), dreaming })}
                         />
                       )}
                     </Each>

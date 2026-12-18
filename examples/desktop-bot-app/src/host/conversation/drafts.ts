@@ -1,5 +1,6 @@
 import type { ByokServer } from '@byok-sdk/server';
 import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
+import { draftWithoutNextPrompt } from './next-prompt.ts';
 import type { Draft, DraftUpdate } from './view.ts';
 
 export interface DraftTarget {
@@ -12,7 +13,8 @@ export interface DraftTarget {
 }
 
 /**
- * Follows `tasks.messageDraft` for running Turns. A draft is display only: it lives in memory, a new revision replaces
+ * Follows `tasks.messageDraft` for running Turns. A draft is display only, read without the next-message marker it may be
+ * writing (`draftWithoutNextPrompt`): it lives in memory, a new revision replaces
  * it, and it disappears when the stream ends or the Turn is no longer followed. A stream that throws keeps its error as
  * the draft's state, so the renderer shows it instead of a silent stop.
  */
@@ -51,7 +53,9 @@ export class DraftFollowers {
   }
 
   drafts(): ReadonlyMap<string, Draft> {
-    return new Map([...this.#drafts].map(([turnId, { text, state, error }]) => [turnId, { text, state, ...(error === undefined ? {} : { error }) }]));
+    return new Map([...this.#drafts].map(([turnId, { text, state, error }]) => [turnId, {
+      text: draftWithoutNextPrompt(text), state, ...(error === undefined ? {} : { error }),
+    }]));
   }
 
   close(): void {
@@ -70,7 +74,7 @@ export class DraftFollowers {
       else this.#drafts.delete(target.turnId);
       this.#changed();
       if (draft && revision !== undefined) this.#onDraft?.({ botId: target.botId, threadId: target.threadId,
-        turnId: target.turnId, revision, draft });
+        turnId: target.turnId, revision, draft: { ...draft, text: draftWithoutNextPrompt(draft.text) } });
     };
     void (async () => {
       try {
