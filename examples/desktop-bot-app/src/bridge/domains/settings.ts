@@ -4,7 +4,7 @@
  */
 import type { BridgeDomain } from '../domain.ts';
 import type {
-  ClearProviderExhaustionParams, DeviceParams, DeviceView, DreamingSetting, HostSettings, ProvidersView,
+  ClearProviderExhaustionParams, DeviceParams, DeviceView, DreamingSetting, HostSettings, NextPromptSetting, ProvidersView,
   RemoveSkillParams, RemoveToolsetParams, SetProvidersParams, SkillFolderParams,
   SkillsLibraryView, SkillsMutationResult, ToolsetMutationResult, ToolsetRegistryView,
 } from '../../host/settings/types.ts';
@@ -28,6 +28,8 @@ export interface SettingsMethods {
   'settings.get': { params: undefined; result: HostSettings };
   /** Persists the switch and model list; K8 reads them when the Host next starts. */
   'settings.setDreaming': { params: DreamingSetting; result: HostSettings };
+  /** Persists the next-message switch and applies it from the next Turn on. */
+  'settings.setNextPrompt': { params: NextPromptSetting; result: HostSettings };
   /** Writes the SDK support bundle to a new file under the Host's diagnostics directory and returns its path; the renderer never names the path. */
   /**
    * Export problem report: the SDK support bundle and the Host's state in one new file. `inReports`: it went to the
@@ -60,7 +62,7 @@ export interface SettingsMethods {
 
 export const SETTINGS_DOMAIN = {
   renderer: [
-    'settings.device', 'settings.get', 'settings.setDreaming', 'settings.exportDiagnostics',
+    'settings.device', 'settings.get', 'settings.setDreaming', 'settings.setNextPrompt', 'settings.exportDiagnostics',
     'settings.toolsets', 'settings.removeToolset', 'settings.reloadToolsets',
     'settings.skills', 'settings.addSkillFolder', 'settings.locateSkill', 'settings.removeSkill', 'settings.reloadSkills',
     'settings.providers', 'settings.setProviders', 'settings.clearProviderExhaustion',

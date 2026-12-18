@@ -21,6 +21,7 @@ import type { RenderWidgetResult, ReportToolOutcome, ToolFailure, WidgetOutcome 
 import type { WidgetActionTable } from '../../widgets/translate.ts';
 import { CLI_ARTIFACT_FORMATS, CLI_CONNECTORS, type CliConnectorId, type CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { SavedRemote } from '../cli-connectors/vendors.ts';
+import { splitReply } from '../conversation/next-prompt.ts';
 import type {
   AdmittedReport, AdmittedWidget, BotConnector, BotProfile, BotResource, BotRow, EffectShot, EffectShotOwner, HiddenRootKind, InputEntry,
   PageCaller, PageRecord, ReportItemId, ReportRecord, GroupProfile, GroupRow, Roster, RoutineGrantRecord, RoutineGrantStatus,
@@ -667,13 +668,13 @@ function entryOf(row: EntryRow): TranscriptEntry {
     return { ...base, kind: 'input', actionId: row.action_id!, text: row.text!, ...(row.turn_id === null ? {} : { turnId: row.turn_id }),
       ...(row.refused === null ? {} : { refused: row.refused }) };
   }
-  if (row.kind === 'reply') return { ...base, kind: 'reply', turnId: row.turn_id!, taskId: row.task_id!, text: row.text! };
+  if (row.kind === 'reply') return { ...base, kind: 'reply', turnId: row.turn_id!, taskId: row.task_id!, ...splitReply(row.text!) };
   return { ...base, kind: 'clear', actionId: row.action_id! };
 }
 function turnOf(row: TurnRow): TurnRecord {
   return { turnId: row.turn_id, botId: row.bot_id, ...(row.thread_id === null ? {} : { threadId: row.thread_id }), root: row.root, seq: row.seq,
     projection: JSON.parse(row.projection) as TurnProjection,
-    ...(row.reply === null ? {} : { reply: row.reply }) };
+    ...(row.reply === null ? {} : { reply: splitReply(row.reply).text }) };
 }
 
 interface WidgetRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; component: string; record: string; actions: string; request: string | null }

@@ -117,6 +117,22 @@ export class LateConversationPrepare {
   }
 }
 
+/**
+ * The next-message switch (owner 2026-12-18), bound once the k8 domain opens: the settings domain saves the switch, then
+ * applies it here, so the next Turn's instruction has or lacks the guidance without a restart.
+ */
+export class LateNextPrompt {
+  #apply: ((enabled: boolean) => Promise<void>) | undefined;
+  bind(apply: (enabled: boolean) => Promise<void>): void {
+    if (this.#apply !== undefined) throw new Error('Next-message switch is already bound');
+    this.#apply = apply;
+  }
+  apply(enabled: boolean): Promise<void> {
+    if (this.#apply === undefined) throw new Error('Next-message switch is not bound yet');
+    return this.#apply(enabled);
+  }
+}
+
 /** What a domain composes from: the running Host and the layout and daemon configuration it runs with. */
 export interface HostContext {
   readonly daemon: Daemon;
@@ -181,6 +197,8 @@ export interface HostContext {
   readonly productMethods?: readonly ProductMethodsExtension[];
   /** `thread.prepare`, bound by the k8 domain (#3291, ADR-0091 D1). */
   readonly conversationPrepare: LateConversationPrepare;
+  /** The next-message switch, bound by the k8 domain and applied by the settings domain. */
+  readonly nextPrompt: LateNextPrompt;
   /** Optional clock override for deterministic headless testing (defaults to `Date.now`). */
   readonly now?: () => number;
   /** A domain's views changed: the Host pushes its state again, so main hints the renderer to pull. */
@@ -253,7 +271,7 @@ async function closeAll(domains: readonly { close?(): Promise<void> }[]): Promis
 type OAuthConnectors = Pick<HostContext, 'google' | 'drive' | 'microsoft' | 'onedrive' | 'outlook'>;
 
 export async function composeDomains(
-  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | 'conversationPrepare' | keyof OAuthConnectors>
+  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | 'conversationPrepare' | 'nextPrompt' | keyof OAuthConnectors>
     & { readonly reportExtensions: ReportExtensionsFactory },
   notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected' | 'renderBlockMarkdown'>,
   wechatOptions: Omit<ConstructorParameters<typeof WechatService>[0], 'store' | 'changed' | 'shutdownSignal'>,
@@ -342,6 +360,7 @@ export async function composeDomains(
       tasks: new TaskLinks(),
       providers: new LateProviders(),
       conversationPrepare: new LateConversationPrepare(),
+      nextPrompt: new LateNextPrompt(),
       permissionsController: createPermissionsController({
         permissions: host.permissions,
         toolDecisions: host.toolDecisions,

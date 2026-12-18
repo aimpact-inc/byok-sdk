@@ -170,6 +170,8 @@ export interface TopicFileRow {
  * One transcript entry, in commit order (`seq`), under its K8 thread (ADR-057).
  * - `input`: a user send to the thread it names, keyed by the renderer's action id. `turnId` is absent until K8 committed the input.
  * - `reply`: an accepted reply body, written only after its Turn's outcome committed `succeeded` (#1499 R1); its Turn's thread.
+ *   The store keeps the body as accepted and reads it as `text` without its last-line next-message marker, which is
+ *   `suggestion` (`splitReply`).
  * - `clear`: the thread's context epoch marker, keyed by its action id. Later ContextPacks of the thread omit every row before it.
  */
 export type TranscriptEntry =
@@ -179,7 +181,10 @@ export type TranscriptEntry =
     /** K8's refusal code: K8 never took the input, and no restart sends it again. */
     readonly refused?: string;
   }
-  | { readonly seq: number; readonly kind: 'reply'; readonly botId: string; readonly threadId: string; readonly turnId: string; readonly taskId: string; readonly text: string; readonly at: number }
+  | {
+    readonly seq: number; readonly kind: 'reply'; readonly botId: string; readonly threadId: string; readonly turnId: string; readonly taskId: string;
+    readonly text: string; readonly suggestion?: string; readonly at: number;
+  }
   | { readonly seq: number; readonly kind: 'clear'; readonly botId: string; readonly threadId: string; readonly actionId: string; readonly at: number };
 
 export type InputEntry = Extract<TranscriptEntry, { kind: 'input' }>;

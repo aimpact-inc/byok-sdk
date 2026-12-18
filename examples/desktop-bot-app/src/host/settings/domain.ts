@@ -24,7 +24,7 @@ import { daemonToolsets, isRecord, MCP_TOOLSETS_SCHEMA_VERSION, McpToolsetsDamag
 import type { McpToolsetsFile, SaveToolsetParams, ToolsetBot, ToolsetReferenceRefusal } from './types.ts';
 import { DAMAGED_SKILLS_MESSAGE } from './skills-controller.ts';
 import { SkillsDamagedError } from './skills-store.ts';
-import { settingsFile, settingsStore, type DreamingSetting } from './store.ts';
+import { settingsFile, settingsStore, type DreamingSetting, type NextPromptSetting } from './store.ts';
 
 /** Validates optional `settings.device` params once at the Host boundary (`null` arrives from FFI when omitted). */
 function deviceParams(params: unknown): DeviceParams {
@@ -49,6 +49,12 @@ function dreamingParams(params: unknown): DreamingSetting {
     throw new BridgeError('invalid_params', 'settings.setDreaming needs { enabled: boolean, models: unique non-empty strings }');
   }
   return { enabled: value.enabled, models: value.models as string[] };
+}
+
+function nextPromptParams(params: unknown): NextPromptSetting {
+  const value = params as { enabled?: unknown } | null;
+  if (typeof value?.enabled !== 'boolean') throw new BridgeError('invalid_params', 'settings.setNextPrompt needs { enabled: boolean }');
+  return { enabled: value.enabled };
 }
 
 function removeToolsetParams(params: unknown): RemoveToolsetParams {
@@ -483,6 +489,11 @@ export async function createSettingsDomain(context: HostContext): Promise<HostDo
       'settings.device': async params => device.device(deviceParams(params)),
       'settings.get': () => store.read(),
       'settings.setDreaming': async params => store.setDreaming(dreamingParams(params)),
+      'settings.setNextPrompt': async params => {
+        const settings = await store.setNextPrompt(nextPromptParams(params));
+        await context.nextPrompt.apply(settings.nextPrompt.enabled);
+        return settings;
+      },
       'settings.exportDiagnostics': () => {
         // A daemon that halted after the Host composed keeps these handlers: the report says so, with the halt reason.
         const lifecycle = context.daemon.status().lifecycle;

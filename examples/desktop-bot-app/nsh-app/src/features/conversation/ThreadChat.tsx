@@ -58,10 +58,17 @@ export function ThreadChat(props: { bot: BotView; current: ThreadView; testID: s
           archived={props.bot.archived}
           hostRunning={hostReady()}
           bot={props.bot}
+          suggestion={suggestion(current())}
         />
       </View>
     </View>
   );
+}
+
+/** The next message the thread's last reply suggested, while that reply is the last thing in it and nothing runs. */
+function suggestion(current: ThreadView): string | undefined {
+  const last = current.items.at(-1);
+  return last?.kind === "reply" && current.cancellable.length === 0 ? last.suggestion : undefined;
 }
 
 /** What the composer's `@` completes: the Bot's other open threads among the thread's forward targets (DESIGN.md §25). */

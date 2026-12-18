@@ -128,7 +128,8 @@ export type ConversationItem =
    * message, in K8's order (#2751, ADR-057 §7). `refused`: K8's code for an input it never took.
    */
   | { readonly kind: 'input'; readonly key: string; readonly text: string; readonly at: number; readonly folded: boolean; readonly forwardable: boolean; readonly reactions: readonly string[]; readonly refused?: string }
-  | { readonly kind: 'reply'; readonly key: string; readonly text: string; readonly at: number; readonly folded: boolean; readonly forwardable: boolean }
+  /** `suggestion`: the owner's likely next message the reply ended with; the composer offers the last item's. */
+  | { readonly kind: 'reply'; readonly key: string; readonly text: string; readonly at: number; readonly folded: boolean; readonly forwardable: boolean; readonly suggestion?: string }
   | PromptItem
   | { readonly kind: 'clear'; readonly key: string; readonly at: number }
   /** `gathered`: the data blocks the Turn has drawn so far, which show once it ended (ADR-0090); absent while none. */
@@ -418,7 +419,7 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
       const live = sources.liveTurns.has(entry.turnId);
       placed.push({ at: entry.seq, item: {
         kind: 'reply', key: `e${entry.seq}`, text: entry.text, at: entry.at, folded,
-        forwardable: live,
+        forwardable: live, ...(entry.suggestion === undefined ? {} : { suggestion: entry.suggestion }),
       } });
     }
     else placed.push({ at: entry.seq, item: { kind: 'clear', key: `e${entry.seq}`, at: entry.at } });

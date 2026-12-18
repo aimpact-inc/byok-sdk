@@ -1,13 +1,16 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { DreamingSetting, HostSettings } from './types.ts';
+import type { DreamingSetting, HostSettings, NextPromptSetting } from './types.ts';
 
-export type { DreamingSetting, HostSettings };
+export type { DreamingSetting, HostSettings, NextPromptSetting };
 
-/** The settings file beside the Host stores: the settings domain writes it, the k8 domain reads dreaming from it at start. */
+/**
+ * The settings file beside the Host stores: the settings domain writes it, the k8 domain reads dreaming from it at start
+ * and the next-message switch at start and on each change.
+ */
 export const settingsFile = (hostStorageRoot: string): string => path.join(hostStorageRoot, 'host', 'settings.json');
 
-export const DEFAULT_SETTINGS: HostSettings = { dreaming: { enabled: true, models: [] } };
+export const DEFAULT_SETTINGS: HostSettings = { dreaming: { enabled: true, models: [] }, nextPrompt: { enabled: true } };
 
 export class SettingsDamagedError extends Error {
   constructor(file: string, detail: string) {
@@ -28,33 +31,54 @@ function parse(file: string, text: string): HostSettings {
     || dreaming.models.some(model => typeof model !== 'string' || model === '')) {
     throw new SettingsDamagedError(file, 'dreaming must be { enabled: boolean, models: non-empty strings }');
   }
-  return { dreaming: { enabled: dreaming.enabled, models: dreaming.models as string[] } };
+  // A setting the file does not name yet is its default, as a missing file is all of them.
+  const nextPrompt = (value as { nextPrompt?: { enabled?: unknown } }).nextPrompt;
+  if (nextPrompt !== undefined && typeof nextPrompt?.enabled !== 'boolean') {
+    throw new SettingsDamagedError(file, 'nextPrompt must be { enabled: boolean }');
+  }
+  return {
+    dreaming: { enabled: dreaming.enabled, models: dreaming.models as string[] },
+    nextPrompt: nextPrompt === undefined ? DEFAULT_SETTINGS.nextPrompt : { enabled: nextPrompt.enabled as boolean },
+  };
 }
 
 /** The user's settings in one JSON file beside the Host stores. A missing file is the defaults; a damaged one stops the Host. */
 export function settingsStore(file: string) {
-  return {
-    async read(): Promise<HostSettings> {
-      let text: string;
-      try {
-        text = await readFile(file, 'utf8');
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_SETTINGS;
-        throw error;
-      }
-      return parse(file, text);
-    },
-    /** Replaces the file atomically; a model list with a duplicate or empty name is refused rather than trimmed. */
-    async setDreaming(dreaming: DreamingSetting): Promise<HostSettings> {
-      if (new Set(dreaming.models).size !== dreaming.models.length || dreaming.models.some(model => model === '')) {
-        throw new RangeError('dreaming.models must be unique, non-empty names');
-      }
-      const next: HostSettings = { dreaming: { enabled: dreaming.enabled, models: [...dreaming.models] } };
+  const read = async (): Promise<HostSettings> => {
+    let text: string;
+    try {
+      text = await readFile(file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_SETTINGS;
+      throw error;
+    }
+    return parse(file, text);
+  };
+  let writing: Promise<unknown> = Promise.resolve();
+  /** Replaces the file atomically with one setting changed and the others as saved; writes run one at a time. */
+  const write = (change: Partial<HostSettings>): Promise<HostSettings> => {
+    const done = writing.catch(() => undefined).then(async () => {
+      const next: HostSettings = { ...await read(), ...change };
       await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
       const temp = `${file}.tmp`;
       await writeFile(temp, JSON.stringify(next), { mode: 0o600 });
       await rename(temp, file);
       return next;
+    });
+    writing = done;
+    return done;
+  };
+  return {
+    read,
+    /** A model list with a duplicate or empty name is refused rather than trimmed. */
+    async setDreaming(dreaming: DreamingSetting): Promise<HostSettings> {
+      if (new Set(dreaming.models).size !== dreaming.models.length || dreaming.models.some(model => model === '')) {
+        throw new RangeError('dreaming.models must be unique, non-empty names');
+      }
+      return write({ dreaming: { enabled: dreaming.enabled, models: [...dreaming.models] } });
+    },
+    setNextPrompt(nextPrompt: NextPromptSetting): Promise<HostSettings> {
+      return write({ nextPrompt: { enabled: nextPrompt.enabled } });
     },
   };
 }

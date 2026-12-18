@@ -121,7 +121,7 @@ function botShell(
     }
     if (method === "activity.cards") return [];
     if (method === "settings.loginItem") return { supported: true, enabled: false };
-    if (method === "settings.get") return { dreaming: { enabled: false, models: [] } };
+    if (method === "settings.get") return { dreaming: { enabled: false, models: [] }, nextPrompt: { enabled: true } };
     if (method === "settings.toolsets") return { revision: "r1", toolsets: [] };
     if (method === "settings.skills") return { revision: "s1", skills: [] };
     return command(method, params);

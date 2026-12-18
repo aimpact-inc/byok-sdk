@@ -11,7 +11,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { SettingsMethods, SkillsLibraryView, SkillsMutationResult } from '../../bridge/domains/settings.ts';
 import { BRIDGE_VERSION, encodeMessage, type MainMethod } from '../../bridge/protocol.ts';
 import { serveBridge } from '../../bridge/server.ts';
-import type { HostContext } from '../domains.ts';
+import { LateNextPrompt, type HostContext } from '../domains.ts';
 import { deviceSettings, deviceView } from './device.ts';
 import { createSettingsDomain, McpToolsetsController } from './domain.ts';
 import { EXTERNAL_EFFECT_SERVER_NAMES, externalEffectRefusal, identifyMcpServer } from './mcp-identify.ts';
@@ -404,11 +404,13 @@ describe('settings store', () => {
     const store = settingsStore(file);
     expect(await store.read()).toEqual(DEFAULT_SETTINGS);
     await store.setDreaming({ enabled: false, models: ['cheap'] });
-    expect(await store.read()).toEqual({ dreaming: { enabled: false, models: ['cheap'] } });
+    expect(await store.read()).toEqual({ dreaming: { enabled: false, models: ['cheap'] }, nextPrompt: { enabled: true } });
     await expect(store.setDreaming({ enabled: true, models: ['a', 'a'] })).rejects.toThrow(RangeError);
     await writeFile(file, '{"dreaming":{"enabled":"yes","models":[]}}');
     await expect(store.read()).rejects.toThrow(SettingsDamagedError);
     expect(await readFile(file, 'utf8')).toContain('"yes"');
+    await writeFile(file, '{"dreaming":{"enabled":true,"models":[]},"nextPrompt":{"enabled":"no"}}');
+    await expect(store.read()).rejects.toThrow(SettingsDamagedError);
   });
 
   it('maps to the K8 dreaming option', () => {
@@ -482,7 +484,32 @@ describe('settings domain', () => {
     await expect(handlers['settings.setDreaming']({ enabled: 'on', models: [] })).rejects.toMatchObject({ code: 'invalid_params' });
     await expect(handlers['settings.setDreaming']({ enabled: true, models: ['a', 'a'] })).rejects.toMatchObject({ code: 'invalid_params' });
     await handlers['settings.setDreaming']({ enabled: false, models: ['cheap'] });
-    expect(JSON.parse(await readFile(path.join(hostStorageRoot, 'host', 'settings.json'), 'utf8'))).toEqual({ dreaming: { enabled: false, models: ['cheap'] } });
+    expect(JSON.parse(await readFile(path.join(hostStorageRoot, 'host', 'settings.json'), 'utf8'))).toEqual({
+      dreaming: { enabled: false, models: ['cheap'] }, nextPrompt: { enabled: true },
+    });
+  });
+
+  it('saves the next-message switch beside dreaming and applies it to K8 at once', async () => {
+    const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'settings-domain-'));
+    const nextPrompt = new LateNextPrompt();
+    const applied: boolean[] = [];
+    nextPrompt.bind(async enabled => { applied.push(enabled); });
+    const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [], nextPrompt } as unknown as HostContext);
+    await expect(handlers['settings.setNextPrompt']({ enabled: 'off' } as unknown as { enabled: boolean })).rejects.toMatchObject({ code: 'invalid_params' });
+    await handlers['settings.setDreaming']({ enabled: false, models: [] });
+    expect(await handlers['settings.setNextPrompt']({ enabled: false })).toEqual({
+      dreaming: { enabled: false, models: [] }, nextPrompt: { enabled: false },
+    });
+    expect(applied).toEqual([false]);
+    expect(await handlers['settings.get'](undefined)).toEqual({ dreaming: { enabled: false, models: [] }, nextPrompt: { enabled: false } });
+  });
+
+  it('reads a settings file saved before the next-message switch as the switch on', async () => {
+    const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'settings-domain-'));
+    await mkdir(path.join(hostStorageRoot, 'host'), { recursive: true });
+    await writeFile(path.join(hostStorageRoot, 'host', 'settings.json'), JSON.stringify({ dreaming: { enabled: true, models: [] } }));
+    const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [] } as unknown as HostContext);
+    expect(await handlers['settings.get'](undefined)).toEqual(DEFAULT_SETTINGS);
   });
 });
 

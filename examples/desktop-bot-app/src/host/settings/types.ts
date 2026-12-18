@@ -55,7 +55,12 @@ export interface DreamingSetting {
   readonly models: readonly string[];
 }
 
-export interface HostSettings { readonly dreaming: DreamingSetting }
+/** Whether each Bot ends a reply with the owner's likely next message, which the composer offers (owner 2026-12-18: on by default). */
+export interface NextPromptSetting {
+  readonly enabled: boolean;
+}
+
+export interface HostSettings { readonly dreaming: DreamingSetting; readonly nextPrompt: NextPromptSetting }
 
 export interface DesktopMcpToolsetEntry {
   readonly config: McpToolsetConfig;
