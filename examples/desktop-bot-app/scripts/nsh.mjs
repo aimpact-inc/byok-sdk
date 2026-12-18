@@ -486,12 +486,73 @@ export function buildCliFromSource(pin = loadPin()) {
   return checkBinaryVersion(installed, pin);
 }
 
+/**
+ * Aligns transitive first-party `nsh-*` crates in a generated `.nsh/{rust,rust-describe}` workspace lockfile back to the
+ * exact pinned stable version when crates.io publishes a newer patch (e.g. `0.10.1` resolving under caret ranges from
+ * `nsh-* 0.10.0` crates). Leaves locked third-party `nsh-*` nshms untouched; provenance verification still runs fail-closed
+ * afterward.
+ */
+export function alignGeneratedWorkspaceNshLock(
+  manifestPath,
+  pin = loadPin(),
+  {
+    cargoBin = 'cargo',
+    env = rustToolEnv(),
+    lockPath = DEFAULT_APP_LOCK,
+    nshmsRoot = defaultNshmsRoot(env),
+    readMetadata = readCargoMetadata,
+    execCargo = execFileSync,
+  } = {},
+) {
+  if (pin.channel !== 'stable' || !isGeneratedRunnerManifest(manifestPath)) {
+    return [];
+  }
+  const metadata = readMetadata(manifestPath, { cargoBin, env, locked: false });
+  if (!metadata || !Array.isArray(metadata.packages)) {
+    return [];
+  }
+  const lockedThirdPartyNshms = loadLockedThirdPartyNshms(lockPath);
+  const isGeneratedRunnerCrate = pkg =>
+    pkg.name.startsWith('nsh-app-')
+    && typeof pkg.manifest_path === 'string'
+    && isGeneratedRunnerManifest(pkg.manifest_path);
+  const seen = new Set();
+  const drifted = [];
+  for (const pkg of metadata.packages) {
+    if (
+      (pkg.name === 'nsh' || pkg.name.startsWith('nsh-'))
+      && !isGeneratedRunnerCrate(pkg)
+      && !isLockedThirdPartyNshm(pkg, pin, lockedThirdPartyNshms, nshmsRoot)
+      && typeof pkg.source === 'string'
+      && pkg.source.startsWith('registry+')
+      && pkg.version !== pin.version
+    ) {
+      const key = `${pkg.name}@${pkg.version}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        drifted.push({ name: pkg.name, version: pkg.version });
+      }
+    }
+  }
+  for (const { name, version } of drifted) {
+    execCargo(
+      cargoBin,
+      ['update', '--manifest-path', manifestPath, '-p', `${name}@${version}`, '--precise', pin.version],
+      { env, stdio: 'pipe' },
+    );
+  }
+  return drifted;
+}
+
 /** Runs `cargo metadata` on `manifestPath` and enforces single-source pinned `nsh-*` provenance. */
 export function verifyManifestNshProvenance(
   manifestPath,
   pin = loadPin(),
-  { cargoBin = 'cargo', env = rustToolEnv(), locked = false } = {},
+  { cargoBin = 'cargo', env = rustToolEnv(), locked = false, alignGeneratedLock = false } = {},
 ) {
+  if (alignGeneratedLock && !locked) {
+    alignGeneratedWorkspaceNshLock(manifestPath, pin, { cargoBin, env });
+  }
   const metadata = readCargoMetadata(manifestPath, { cargoBin, env, locked });
   return verifyCargoMetadataNshProvenance(metadata, pin, { nshmsRoot: defaultNshmsRoot(env) });
 }
@@ -592,7 +653,7 @@ export function runCargoGuard(
   const { subcommand, manifestPath } = parseCargoInvocation(args, cwd);
   const workspace = generatedRunnerWorkspace(manifestPath);
   if (subcommand && CARGO_COMPILE_SUBCOMMANDS.has(subcommand) && workspace) {
-    verifyManifest(manifestPath, pin, { cargoBin: realCargo, env: cleanEnv, locked: false });
+    verifyManifest(manifestPath, pin, { cargoBin: realCargo, env: cleanEnv, locked: false, alignGeneratedLock: true });
   }
 
   const receipt = cleanEnv.BYOK_NSH_PACKAGE_CARGO_RECEIPT;

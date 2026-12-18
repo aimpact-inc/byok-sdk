@@ -1,4 +1,4 @@
-use std::{fs, io::{BufRead, BufReader}, path::Path, process::{Child, Command, Stdio}, sync::mpsc, time::Duration};
+use std::{fs, io::{BufRead, BufReader, Write}, path::Path, process::{Child, Command, Stdio}, sync::mpsc, time::{Duration, Instant}};
 
 use crate::barrier::{RELEASE, Steps};
 use crate::platform::Directory;
@@ -16,12 +16,21 @@ impl ProbeChild {
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test, "--nocapture"])
             .envs(variables.iter().copied())
-            .stdout(Stdio::piped()).spawn().unwrap();
-        let pipe = child.stdout.take().unwrap();
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn().unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let stderr = child.stderr.take().unwrap();
         let (send, lines) = mpsc::channel();
+        let stderr_send = send.clone();
         std::thread::spawn(move || {
-            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 if send.send(line).is_err() { break; }
+            }
+        });
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if stderr_send.send(format!("STDERR: {line}")).is_err() { break; }
             }
         });
         Self { child, lines }
@@ -116,11 +125,19 @@ fn temporary_cleanup_crash_child() {
     let path = Path::new(&home);
     let operation = std::env::var("BYOK_TEST_TEMP_CLEANUP_OPERATION").unwrap();
     let on_dir = std::cell::Cell::new(false);
-    let freeze = || { println!("TEMPORARY_READY"); loop { std::thread::park(); } };
+    let freeze = || {
+        println!("TEMPORARY_READY {operation}");
+        std::io::stdout().flush().unwrap();
+        loop { std::thread::park(); }
+    };
     let sync_file = |_: &std::fs::File| freeze();
     let sync_dir = |dir: &Directory| if on_dir.get() { freeze() } else { dir.sync() };
     let steps = Steps { sync_directory: &sync_dir, sync_file: &sync_file, ..RELEASE };
+    println!("TEMPORARY_STAGE open_start {operation}");
+    std::io::stdout().flush().unwrap();
     let active = open(path, path.parent().unwrap(), identity(path), &steps).unwrap();
+    println!("TEMPORARY_STAGE open_done {operation}");
+    std::io::stdout().flush().unwrap();
     on_dir.set(operation == "delete");
     mutate(&active, &operation, "MEMORY.md", &revision(b"old")).unwrap();
     panic!("process did not reach the crash boundary");
@@ -128,15 +145,33 @@ fn temporary_cleanup_crash_child() {
 
 #[test]
 fn temporary_cleanup_after_process_kill() {
+    // Under concurrent `cleanup_*` tests on a loop-mounted sparse APFS image (macOS CI), serialized
+    // F_FULLFSYNC barriers can exceed 15s before the child reaches the write boundary.
+    const WRITE_BOUNDARY_TIMEOUT: Duration = Duration::from_secs(90);
     for operation in ["replace", "delete"] {
         let home = Home::new();
         let mut probe = ProbeChild::start("tests::temporary::temporary_cleanup_crash_child", &[
             ("BYOK_TEST_TEMP_CLEANUP_HOME", home.path.as_os_str()),
             ("BYOK_TEST_TEMP_CLEANUP_OPERATION", operation.as_ref()),
         ]);
+        let start = Instant::now();
+        let deadline = start + WRITE_BOUNDARY_TIMEOUT;
+        let mut stages = Vec::new();
         loop {
-            let line = probe.lines.recv_timeout(Duration::from_secs(15)).expect("crash child did not reach write boundary");
-            if line.contains("TEMPORARY_READY") { break; }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match probe.lines.recv_timeout(remaining) {
+                Ok(line) => {
+                    stages.push((start.elapsed(), line.clone()));
+                    if line.contains("TEMPORARY_READY") { break; }
+                }
+                Err(err) => {
+                    let status = probe.child.try_wait();
+                    panic!(
+                        "crash child did not reach write boundary for operation={operation} after {:?} (recv_err={err:?}, child_status={status:?}, stages={stages:?})",
+                        start.elapsed()
+                    );
+                }
+            }
         }
         probe.child.kill().unwrap();
         assert!(!probe.child.wait().unwrap().success());

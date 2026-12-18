@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
+  alignGeneratedWorkspaceNshLock,
   assertNshVersion,
   buildCliFromSourceEnv,
   DECLARED_CAPABILITIES,
@@ -397,6 +398,74 @@ test('runCargoGuard fails closed naming nsh-core before cargo compiles when a ge
   );
   assert.equal(metaStatus, 0);
   assert.equal(metadataVerified, false);
+});
+
+test('alignGeneratedWorkspaceNshLock pins drifted registry nsh-* crates back to the stable pin without touching third-party nshms', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'byok-nsh-align-lock-'));
+  try {
+    const nshmsRoot = join(dir, 'nshms');
+    const designDir = join(nshmsRoot, 'nsh-design/0.5.0');
+    mkdirSync(designDir, { recursive: true });
+    const designManifest = join(designDir, 'Cargo.toml');
+    writeFileSync(designManifest, '[package]\nname = "nsh-design"\nversion = "0.5.0"\n');
+    const lockPath = join(dir, 'nsh.lock');
+    writeFileSync(lockPath, JSON.stringify({
+      version: 2,
+      packages: [{
+        name: 'nsh-design',
+        version: '0.5.0',
+        source: 'crates.io',
+        dir: 'nsh-design/0.5.0',
+        module: 'nsh-design/native',
+      }],
+    }));
+
+    const runnerManifest = join(dir, '.nsh', 'rust', 'Cargo.toml');
+    const registry = 'registry+https://github.com/rust-lang/crates.io-index';
+    const stablePin = { ...pin, channel: 'stable' };
+    const updates = [];
+    const drifted = alignGeneratedWorkspaceNshLock(runnerManifest, stablePin, {
+      cargoBin: 'cargo',
+      env: {},
+      lockPath,
+      nshmsRoot,
+      readMetadata: () => ({
+        packages: [
+          { name: 'nsh-core', version: stablePin.version, source: registry },
+          { name: 'nsh-dev', version: '0.10.1', source: registry },
+          { name: 'nsh-macros', version: '0.10.1', source: registry },
+          {
+            name: 'nsh-design',
+            version: '0.5.0',
+            source: null,
+            manifest_path: designManifest,
+            repository: 'https://github.com/aimpact-inc/nsh-design',
+          },
+        ],
+      }),
+      execCargo: (_bin, args) => {
+        updates.push(args);
+      },
+    });
+    assert.deepEqual(drifted, [
+      { name: 'nsh-dev', version: '0.10.1' },
+      { name: 'nsh-macros', version: '0.10.1' },
+    ]);
+    assert.deepEqual(updates, [
+      ['update', '--manifest-path', runnerManifest, '-p', 'nsh-dev@0.10.1', '--precise', stablePin.version],
+      ['update', '--manifest-path', runnerManifest, '-p', 'nsh-macros@0.10.1', '--precise', stablePin.version],
+    ]);
+
+    // Non-generated manifests and nightly pins are never rewritten.
+    assert.deepEqual(alignGeneratedWorkspaceNshLock(join(dir, 'Cargo.toml'), stablePin, {
+      readMetadata: () => assert.fail('non-generated manifest must not be aligned'),
+    }), []);
+    assert.deepEqual(alignGeneratedWorkspaceNshLock(runnerManifest, nightlyPin, {
+      readMetadata: () => assert.fail('nightly pin must not be aligned'),
+    }), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the packaging guard locks the release runner build and records compiled crate IDs', () => {
