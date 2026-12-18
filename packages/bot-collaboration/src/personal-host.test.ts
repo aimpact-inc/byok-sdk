@@ -1,0 +1,153 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, expect, it, vi } from 'vitest';
+import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/client';
+import { InMemoryDeviceCredentialBackend, stubRuntimeDescriptor } from '@byok-sdk/client/testing';
+import { hash, taskId } from '@byok-sdk/server/execution-core';
+import { policy, template } from './k4-fixtures.test-support';
+import { testProviderOptions } from './provider-options.test-support';
+import { ResultStubAdapter } from './l-test-host.test-support';
+import { settlingConnector, type SettlingConnector } from './card-connector.test-support';
+import { stateOf } from './model';
+import { openPersonalHost, PersonalHostPairingError, type PersonalHost } from './personal-host';
+
+// #3323 R2: the headless Personal Host on Linux, with a stub runtime. One Bot Turn, one approval, a restart that reads
+// the work back, a routine whose one slot schedules one occurrence across restarts and a redelivered wake, and no
+// child process left after close.
+
+const roots: string[] = [];
+const hosts = new Set<PersonalHost>();
+afterEach(async () => {
+  for (const host of hosts) await host.close();
+  hosts.clear();
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+/** Live child processes of this test worker (Linux `/proc`, via `ps`). */
+function children(): string[] {
+  try {
+    return execFileSync('ps', ['-o', 'pid=,comm=', '--ppid', String(process.pid)], { encoding: 'utf8' })
+      .split('\n').map(line => line.trim()).filter(line => line !== '' && !/\bps$/.test(line));
+  } catch { return []; }
+}
+
+const providers = testProviderOptions().providers!;
+
+/** The stub `pi` runtime with reader resource folders, so a work thread gets a provider through the daemon's own access. */
+class ReaderStubAdapter extends ResultStubAdapter {
+  override readonly descriptor = freezeRuntimeAdapterDescriptor(stubRuntimeDescriptor);
+}
+const action = { action: 'send_message', summary: 'Send', draft: { text: 'hello' } };
+
+async function scenario() {
+  const root = await mkdtemp(path.join(tmpdir(), 'ph-'));
+  roots.push(root);
+  const credentials = new InMemoryDeviceCredentialBackend();
+  let clock = Date.now();
+  let adapter = new ReaderStubAdapter();
+  let connector: SettlingConnector | undefined;
+  const open = async () => {
+    adapter = new ReaderStubAdapter();
+    const host = await openPersonalHost({
+      productId: 'personal-host-test', productName: 'Personal Host', releaseVersion: '0.0.0-test',
+      storageRoot: root, adapters: [adapter], agentEgress: { policy }, deviceCredentials: credentials,
+      daemonRuntime: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } },
+      server: { longPollHoldMs: 100 },
+      bot: ({ deviceId, bot }) => {
+        connector = settlingConnector(bot, card => ({ ok: true, externalId: card.id }));
+        return { providers, botId: 'main', execution: template(deviceId), connector, dreaming: false, now: () => clock };
+      },
+    });
+    hosts.add(host);
+    return host;
+  };
+  const close = async (host: PersonalHost) => { await host.close(); hosts.delete(host); };
+  const finish = async (host: PersonalHost, id: string, outcome: unknown = {}) => {
+    await vi.waitFor(async () => {
+      const intent = host.bot.core.intent(id);
+      if (!intent || !adapter.sessions.has(intent.taskId)) await host.bot.drain();
+      const attempt = intent ? await host.server.tasks.attempt(intent.taskId) : undefined;
+      expect(intent && adapter.sessions.has(intent.taskId), JSON.stringify({ id, turn: host.bot.snapshot().turns[id], intent: !!intent, status: attempt?.status, cause: attempt?.terminalCause })).toBe(true);
+    }, { timeout: 10_000 });
+    await adapter.sessions.get(host.bot.core.intent(id)!.taskId)!.finish(outcome);
+    await vi.waitFor(async () => { await host.bot.drain(); expect(host.bot.snapshot().turns[id]?.status, JSON.stringify(host.bot.snapshot().turns[id])).toBe('succeeded'); }, { timeout: 10_000 });
+  };
+  return { root, credentials, open, close, finish, at: (now: number) => { clock = now; }, now: () => clock, connector: () => connector! };
+}
+
+it('runs a Bot Turn, an approval, a restart readback and one routine occurrence, and leaves no process', async () => {
+  const before = children();
+  const run = await scenario();
+  let host = await run.open();
+  const firstDevice = host.deviceId;
+  expect(new URL(host.serverUrl).hostname).toBe('127.0.0.1');
+  expect((await stat(host.paths.hostDir)).mode & 0o777).toBe(0o700);
+
+  // A Bot Turn that proposes an external action: K8 stages a card for the owner.
+  const threadId = await host.bot.openThread('main', { requestId: 'work', title: 'Work' });
+  const root = await host.bot.input('draft', 'Prepare a message', { threadId });
+  await run.finish(host, root, { confirmable_action: [action] });
+  const card = Object.values(host.bot.snapshot().cards)[0]!;
+  expect(card).toMatchObject({ state: 'pending' });
+
+  // The approval: the owner confirms, the product connector runs it and settles.
+  await host.bot.decide(card.id, 'confirmed');
+  await run.connector().idle();
+  await vi.waitFor(() => expect(host.bot.snapshot().cards[card.id]).toMatchObject({ conclusion: 'succeeded', result: { externalId: card.id } }));
+  // K8 reports the settlement to the thread as an action_result Turn (the stub runtime cannot resume a session, so the
+  // test does not run it).
+  expect(Object.values(host.bot.snapshot().turns).some(turn => turn.source === 'action_result')).toBe(true);
+
+  // A routine, created by a Main Bot outcome.
+  host.ledger.transaction(s => { stateOf(s.application).team.bots.main!.autonomy = 'auto'; });
+  const schedule = { minute: 0, hour: (new Date(run.now()).getUTCHours() + 12) % 24, tz: 'UTC' };
+  const plan = await host.bot.input('plan', 'Plan a routine', { threadId: host.bot.mainThreadId() });
+  await run.finish(host, plan, { create_routine: [{ localId: 'new_routine_1', schedule, prompt: 'Daily report' }] });
+  const routineId = hash([taskId(plan, 0), 'create_routine', 0]);
+  const reserved = async (h: PersonalHost) => (await h.server.wakes.pending()).filter(wake => wake.dedupKey.startsWith(`${routineId}:`));
+  await vi.waitFor(async () => expect(await reserved(host)).toHaveLength(1));
+
+  // Restart: the same device, the settled card and the routine read back, still one reservation.
+  await run.close(host);
+  host = await run.open();
+  expect(host.deviceId).toBe(firstDevice);
+  expect(host.bot.snapshot().cards[card.id]).toMatchObject({ conclusion: 'succeeded', result: { externalId: card.id } });
+  expect(host.bot.snapshot().turns[root]).toMatchObject({ status: 'succeeded' });
+  expect(host.bot.routines('main').map(routine => routine.id)).toEqual([routineId]);
+  expect(await reserved(host)).toHaveLength(1);
+
+  // The slot comes due: the wake schedules one occurrence. A redelivery after another restart adds none.
+  const next = host.ledger.snapshot().routines[hash(routineId)]!.next!;
+  run.at(next.availableAt);
+  const wake = { wakeId: `delivery:${next.dedupKey}`, dedupKey: next.dedupKey, availableAt: next.availableAt, deliveredAt: next.availableAt, delivery: 1 };
+  await host.bot.consume(wake, new AbortController().signal);
+  const occurrences = (h: PersonalHost) => Object.values(h.ledger.snapshot().occurrences).filter(row => row.routineId === routineId);
+  expect(occurrences(host)).toHaveLength(1);
+  await run.close(host);
+  host = await run.open();
+  await host.bot.consume({ ...wake, delivery: 2 }, new AbortController().signal);
+  expect(occurrences(host)).toHaveLength(1);
+  const routineTurn = Object.values(host.bot.snapshot().turns).filter(turn => turn.source === 'routine');
+  expect(routineTurn).toHaveLength(1);
+
+  await run.close(host);
+  await vi.waitFor(() => expect(children()).toEqual(before), { timeout: 5_000 });
+}, 120_000);
+
+it('stops with a pairing refusal when the stored enrollment lost its credential, and leaves the port free', async () => {
+  const run = await scenario();
+  const host = await run.open();
+  await run.close(host);
+  // A fresh credential store: the daemon's stored device record has no OS credential any more.
+  const lost = await openPersonalHost({
+    productId: 'personal-host-test', productName: 'Personal Host', releaseVersion: '0.0.0-test',
+    storageRoot: run.root, adapters: [new ResultStubAdapter()], agentEgress: { policy }, deviceCredentials: new InMemoryDeviceCredentialBackend(),
+    bot: ({ deviceId }) => ({ providers, botId: 'main', execution: template(deviceId), connector: { start: () => {} }, dreaming: false }),
+  }).then(opened => { hosts.add(opened); return undefined; }, (error: unknown) => error);
+  expect(lost).toBeInstanceOf(PersonalHostPairingError);
+  // Everything it opened is closed: the next open with the right credential reuses the kept port.
+  const again = await run.open();
+  expect(again.serverUrl).toBe(host.serverUrl);
+}, 60_000);
