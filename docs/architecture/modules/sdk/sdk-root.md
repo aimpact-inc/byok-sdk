@@ -116,7 +116,7 @@ sequenceDiagram
 
 ## 3. P3:設計決策與不變量
 
-The existing `packages/**` capability is retained as repository-level SDK ownership. It spans every workspace package under `packages/`: the eight published packages (the seven aligned train packages, including `@byok-sdk/cloud-do`, and the credential plane `@byok-sdk/keys`, which uses the release train version from 0.28.2) and the private `@byok-sdk/conformance` and `@byok-sdk/testkit`. The `byok-sdk` umbrella package was retired in 0.21.0 (ADR-035). Package and runtime responsibilities remain documented in [the SDK architecture](../../sdk-architecture.md) and [the authority ADRs](../../../adr/ADR-0026-domain-model-and-authority.md); this adoption does not repartition public packages.
+The existing `packages/**` capability is retained as repository-level SDK ownership. It spans every active workspace package under `packages/`: the ten published packages (nine aligned train packages plus the credential plane `@byok-sdk/keys`, which uses the release train version from 0.28.2) and the private `@byok-sdk/conformance` and `@byok-sdk/testkit`. The `byok-sdk` umbrella package was retired in 0.21.0 (ADR-035), and `@byok-sdk/cloud-do` was retired in 0.43.0. Package and runtime responsibilities remain documented in [the SDK architecture](../../sdk-architecture.md) and [the authority ADRs](../../../adr/ADR-0026-domain-model-and-authority.md); this adoption does not repartition public packages.
 
 The generated map is a representative local execution slice, not an exhaustive diagram of every SDK subsystem. `TaskRunner.handleOffer` calls the same-file AgentRef/decline helpers and the owned runtime-start wrapper. The helper component shares its source file with the orchestrator; it is not another service or admission implementation. The three selectors prove those direct calls and their declared branches. Dynamic adapter preparation/start, network delivery, persistence and model generation require their separate tests and runtime evidence.
 
@@ -153,5 +153,11 @@ published package (`packages/cloud-do/package.json` has no `private` flag and se
 `publishConfig.access: public`; see `docs/releases/v0.24.0.md`). It stays
 Cloudflare-only and platform-key-only (ADR-038 decision 4). The 4a description of
 its runtime boundaries is otherwise unchanged.
+
+### cloud-do retirement note (0.43.0)
+
+The two entries above are historical: `@byok-sdk/cloud-do` (`packages/cloud-do`) and
+its ArchContext node `module.sdk.cloud-do` were retired in 0.43.0 and removed from
+the workspace.
 
 ## Optimization Backlog

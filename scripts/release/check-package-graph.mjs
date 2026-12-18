@@ -37,7 +37,72 @@ const privatePackages = [
   ['packages/testkit', '@byok-sdk/testkit'],
 ];
 const retiredPublicNames = ['byok-sdk', '@byok-sdk/implementation-identity'];
-const errors = [];
+const expectedWorkspacePackages = new Set([...publicPackages, ...privatePackages].map(([directory]) => directory));
+const archcontextModuleFilePattern = /^module\.sdk\..+\.yaml$/;
+const archcontextPackageIncludePattern = /^packages\/([^/]+)\/\*\*$/;
+
+/**
+ * Verifies exact 1-to-1 parity between active `.archcontext/model/nodes/module.sdk.*.yaml`
+ * package roots (`source.include` matching `packages/<dir>/**`) and the workspace package
+ * directories declared in `publicPackages` + `privatePackages`.
+ */
+export function checkArchcontextModuleParity(targetRoot) {
+  const nodesDir = path.join(targetRoot, '.archcontext/model/nodes');
+  if (!existsSync(nodesDir)) {
+    return ['.archcontext/model/nodes: missing directory; cannot verify module.sdk.* parity with workspace packages'];
+  }
+  const parityErrors = [];
+  const ownedBy = new Map();
+  const entries = readdirSync(nodesDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && archcontextModuleFilePattern.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  for (const entry of entries) {
+    const relativePath = `.archcontext/model/nodes/${entry.name}`;
+    let node;
+    try {
+      node = JSON.parse(readFileSync(path.join(nodesDir, entry.name), 'utf8'));
+    } catch (error) {
+      parityErrors.push(`${relativePath}: failed to parse JSON-formatted YAML (${error.message})`);
+      continue;
+    }
+    if (node?.status !== 'active') continue;
+    const includes = Array.isArray(node.source?.include) ? node.source.include : [];
+    const matchedPackages = new Set();
+    for (const include of includes) {
+      if (typeof include !== 'string') continue;
+      const match = archcontextPackageIncludePattern.exec(include);
+      if (match) matchedPackages.add(`packages/${match[1]}`);
+    }
+    if (matchedPackages.size !== 1) {
+      parityErrors.push(
+        `${relativePath}: active module node must own exactly one packages/<dir>/** root, found ${matchedPackages.size}`,
+      );
+      continue;
+    }
+    const [packageDir] = matchedPackages;
+    const owners = ownedBy.get(packageDir) ?? [];
+    owners.push(relativePath);
+    ownedBy.set(packageDir, owners);
+  }
+
+  for (const [packageDir, owners] of [...ownedBy.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (owners.length > 1) {
+      parityErrors.push(`${packageDir}: claimed by multiple active archcontext module nodes (${owners.join(', ')})`);
+    }
+    if (!expectedWorkspacePackages.has(packageDir)) {
+      parityErrors.push(
+        `${owners.join(', ')}: active archcontext module owns ${packageDir}, which is not in publicPackages or privatePackages`,
+      );
+    }
+  }
+  for (const packageDir of [...expectedWorkspacePackages].sort()) {
+    if (!ownedBy.has(packageDir)) {
+      parityErrors.push(`${packageDir}: workspace package has no active .archcontext/model/nodes/module.sdk.*.yaml node`);
+    }
+  }
+  return parityErrors;
+}
 
 // @byok-sdk/client must install as pure JavaScript: a direct dependency that ships a prebuilt
 // `.node` addon or runs an install script turns an end user's install into a compile/download step
@@ -114,6 +179,8 @@ function auditPackagePurity(label, packageDirectory) {
   return violations;
 }
 
+function runReleaseGraphCheck() {
+const errors = [];
 // Negative control for the rule above: audit one installed package directory and nothing else, so
 // the scan can be proven red against a known violating input instead of only green on today's graph.
 const selfTestIndex = process.argv.indexOf('--self-test');
@@ -457,6 +524,7 @@ for (const dependency of Object.keys(clientManifest?.dependencies ?? {})) {
 
 errors.push(...checkRetiredIdentities(repoRoot));
 errors.push(...checkDependencyDirection(repoRoot));
+errors.push(...checkArchcontextModuleParity(repoRoot));
 
 if (errors.length > 0) {
   for (const error of errors) console.error(`[release-graph] ${error}`);
@@ -464,3 +532,8 @@ if (errors.length > 0) {
 }
 
 console.log(`[release-graph] OK: published set is exactly ${publicPackages.length} packages at ${releaseVersion} — ${alignedPackages.length} aligned manifests plus keys; ${privatePackages.map(([, name]) => name).join(', ')} private; no aligned package reaches keys`);
+}
+
+if (import.meta.main) {
+  runReleaseGraphCheck();
+}

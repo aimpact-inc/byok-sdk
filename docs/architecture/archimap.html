@@ -160,8 +160,6 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
   <a class="node k-contract" data-module="core" href="modules/sdk/sdk-root.md" style="left:728px;top:860px;width:416px;height:104px">
     <span><b>Platform contracts</b> <span class="loc">9.2k</span></span><small>tenant identity · store ports · device proof</small><span class="id">core</span></a>
 
-  <a class="node k-app" data-module="cloud-do" href="modules/sdk/sdk-root.md" style="left:296px;top:1052px;width:416px;height:104px">
-    <span><b>Durable Object agent host</b> <span class="loc">5.7k</span></span><small>pi-durable session host · platform keys</small><span class="id">cloud-do</span></a>
   <a class="node k-app" data-module="keys" href="modules/sdk/sdk-root.md" style="left:728px;top:1052px;width:416px;height:104px">
     <span><b>Provider key custody</b> <span class="loc">9.4k</span></span><small>provider profiles · key custody · Pi launcher</small><span class="id">keys</span></a>
 
@@ -224,7 +222,6 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
       <tr><th class="row">ui-runtime</th><td class="h1">2</td><td class="h1">1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
       <tr><th class="row">cloud</th><td>·</td><td class="h3">35</td><td class="h3">41</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
       <tr><th class="row">keys</th><td>—</td><td>—</td><td class="h1">4</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><th class="row">cloud-do</th><td>—</td><td>—</td><td class="h1">1<small>R-A3</small></td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
       <tr><th class="row">conformance</th><td class="h2">8</td><td class="h1">2</td><td class="h2">20</td><td class="h1">1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
       <tr><th class="row">testkit</th><td>—</td><td class="h1">2</td><td class="h1">1</td><td>·</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
       <tr><th class="row">client-service</th><td>—</td><td class="h1">3</td><td class="h1">2</td><td>—</td><td class="attn">96<small>R-A1</small></td><td class="h2">7</td><td class="attn">46<small>R-A1</small></td><td class="h2">7</td><td class="h2">13</td><td>·</td></tr>
@@ -234,7 +231,7 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
       <tr><th class="row">client-approvals</th><td>—</td><td>—</td><td>—</td><td>—</td><td class="attn">3<small>R-A1</small></td><td>—</td><td>—</td><td>·</td><td>—</td><td>—</td></tr>
       <tr><th class="row">client-agent-home</th><td>—</td><td class="h1">2</td><td class="h1">1</td><td>—</td><td class="attn">18<small>R-A1</small></td><td class="attn">1<small>R-A1</small></td><td class="attn">1<small>R-A1</small></td><td>—</td><td>·</td><td>—</td></tr>
     </table>
-    <p class="foot">Rows import, columns are imported. Value imports only, tests excluded, tracked files only (measure.ts at 346fdc4). Rows sdk-root and columns server, cloud-dataplane, ui-runtime, keys, cloud-do and conformance are left out: no module imports them and sdk-root imports nothing. 23 workspace subpath imports (for example @byok-sdk/protocol/constants and @byok-sdk/core/sealed-payload) do not resolve because their exports point at untracked dist/ files, so their edges are missing. 1 file did not parse: packages/client/src/adapters/pi/official-pi-installation.d.mts. Every model relation except the HTTPS long-poll has a value-import count here.</p>
+    <p class="foot">Rows import, columns are imported. Value imports only, tests excluded, tracked files only (measure.ts at 346fdc4). Rows sdk-root and columns server, cloud-dataplane, ui-runtime, keys and conformance are left out: no module imports them and sdk-root imports nothing. 23 workspace subpath imports (for example @byok-sdk/protocol/constants and @byok-sdk/core/sealed-payload) do not resolve because their exports point at untracked dist/ files, so their edges are missing. 1 file did not parse: packages/client/src/adapters/pi/official-pi-installation.d.mts. Every model relation except the HTTPS long-poll has a value-import count here.</p>
   </div>
   <div class="panel" style="left:1200px;top:184px;width:416px">
     <div class="mono" style="font-size:12px;color:#5A5F68">R-A1 · Medium</div>
@@ -303,7 +300,6 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
   <div class="panel" style="left:592px;top:344px;width:496px;height:136px"><b>@byok-sdk/cloud-dataplane</b> <span class="mono foot">cloud-dataplane</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. (Node: migrate, Postgres wake) · ./runtime (Worker-safe stores)</p></div>
   <div class="panel" style="left:1120px;top:344px;width:496px;height:136px"><b>@byok-sdk/ui-runtime</b> <span class="mono foot">ui-runtime</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">.</p></div>
   <div class="panel" style="left:64px;top:504px;width:496px;height:136px"><b>@byok-sdk/keys</b> <span class="mono foot">keys</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./pi-catalog · ./model-route<br>bin: byok-pi-provider-launcher</p></div>
-  <div class="panel" style="left:592px;top:504px;width:496px;height:136px"><b>@byok-sdk/cloud-do</b> <span class="mono foot">cloud-do</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">.</p></div>
   <div class="panel" style="left:1120px;top:504px;width:496px;height:136px"><b>Private, never published</b><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">@byok-sdk/conformance · @byok-sdk/testkit</p></div>
   <div class="panel" style="left:64px;top:664px;width:1552px;height:136px"><b>@byok-sdk/client</b> <span class="mono foot">client-daemon (exports) · client-service (bins)</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./adapters · ./agent-memory · ./assertion-client · ./mcp-server · ./mcp-server/http · ./packaging · ./testing<br>bins: byok-agent · byok-agent-message-mcp · byok-agent-result-mcp · byok-agent-memory-mcp · byok-agent-team-mcp · byok-pi-durable · byok-pi-prepared · byok-pi-rpc</p></div>
 </div>
@@ -314,7 +310,7 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
 <h2 class="caption">6 · Remarks</h2>
 <div class="board" style="height:792px">
   <div class="kicker">BYOK SDK · REMARKS · 346fdc4 · observations only; not scheduled work</div>
-  <div class="title">Remarks · 5</div>
+  <div class="title">Remarks · 4</div>
   <div class="legend"><span class="swatch" style="background:#B42318"></span>High · correctness or security boundary<span class="swatch" style="background:#B7791F"></span>Medium · structural burden<span class="swatch" style="background:#9AA0A8"></span>Low · naming and cleanup</div>
   <div class="remarks" style="left:64px;top:184px;width:1552px">
     <div class="remark medium">
@@ -328,12 +324,6 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
       <h3>74.0k LOC outside packages/** has no model owner</h3>
       <p>212 tracked code files are unassigned: the api-surface/*.d.ts API reports (client.d.ts alone is 14.4k), the examples/ reference Hosts, and the scripts/ release, CI and API-surface checks. Direction: decide whether examples and release tooling become capabilities with their own contract files, or stay outside the model.</p>
       <div class="ref">api-surface/client.d.ts:1</div>
-    </div>
-    <div class="remark">
-      <div class="meta">R-A3 · Low · dependency</div>
-      <h3>cloud-do test support imports core by a relative path</h3>
-      <p>The 1 value import from cloud-do to core on board 2 is a test worker under packages/cloud-do/test/. cloud-do declares no core dependency, and the model has no cloud-do → core relation. Direction: import through @byok-sdk/core as a dev dependency, or move the worker out of the package source.</p>
-      <div class="ref">packages/cloud-do/test/routine-schedule-worker.ts:1</div>
     </div>
     <div class="remark">
       <div class="meta">R-A4 · Low · projection <span class="tag">needs owner decision</span></div>
@@ -369,7 +359,6 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
     { "id": "cloud-dataplane", "label": "Hosted data plane", "include": ["packages/cloud-dataplane/**"], "exclude": [], "nodes": ["module.sdk.cloud-dataplane"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
     { "id": "ui-runtime", "label": "Timeline projection", "include": ["packages/ui-runtime/**"], "exclude": [], "nodes": ["module.sdk.ui-runtime"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
     { "id": "keys", "label": "Provider key custody", "include": ["packages/keys/**"], "exclude": [], "nodes": ["module.sdk.keys"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "cloud-do", "label": "Durable Object agent host", "include": ["packages/cloud-do/**"], "exclude": [], "nodes": ["module.sdk.cloud-do"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
     { "id": "conformance", "label": "Composition conformance", "include": ["packages/conformance/**"], "exclude": [], "nodes": ["module.sdk.conformance"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
     { "id": "testkit", "label": "Device simulator", "include": ["packages/testkit/**"], "exclude": [], "nodes": ["module.sdk.testkit"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
     { "id": "client-session", "label": "Device access and session", "include": [

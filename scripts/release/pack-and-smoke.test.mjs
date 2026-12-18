@@ -17,6 +17,8 @@ import {
 import { assertNoStorePaths } from './published-store-paths.mjs';
 import { assertNpmCoreClosure, assertSingleVersionSet } from './install-graph.mjs';
 import { nodeNextConsumerProbe } from './node-next-consumer-probe.mjs';
+import { checkArchcontextModuleParity } from './check-package-graph.mjs';
+import { checkRetiredIdentities } from './check-retired-identities.mjs';
 
 const releasePackSource = readFileSync(
   fileURLToPath(new URL('./pack-and-smoke.mjs', import.meta.url)),
@@ -116,6 +118,9 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
     };
     for (const name of readdirSync(path.join(repoRoot, 'scripts/release'))) {
       if (name.endsWith('.mjs')) copy(`scripts/release/${name}`);
+    }
+    for (const name of readdirSync(path.join(repoRoot, '.archcontext/model/nodes'))) {
+      if (name.endsWith('.yaml')) copy(`.archcontext/model/nodes/${name}`);
     }
     copy('scripts/architecture/dependency-graph.mjs');
     copy('scripts/api-surface/module-scan.mjs');
@@ -591,4 +596,114 @@ test('assertInstalledPiRuntime verifies tarballs under both npm 11 and npm 12 pa
     () => assertInstalledPiRuntime(root, identity, locked, 'fixture', fakeNpm(JSON.stringify({}))),
     /returned 0 package entries, expected exactly 1/,
   );
+});
+
+test('checkArchcontextModuleParity enforces 1-to-1 active module.sdk.* parity with workspace packages', (t) => {
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  assert.deepEqual(checkArchcontextModuleParity(repoRoot), []);
+
+  const makeFixture = (mutate) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'byok-archcontext-parity-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const nodesDir = path.join(root, '.archcontext/model/nodes');
+    mkdirSync(nodesDir, { recursive: true });
+    for (const name of readdirSync(path.join(repoRoot, '.archcontext/model/nodes'))) {
+      if (/^module\.sdk\..+\.yaml$/.test(name)) {
+        copyFileSync(path.join(repoRoot, '.archcontext/model/nodes', name), path.join(nodesDir, name));
+      }
+    }
+    if (mutate) mutate(root, nodesDir);
+    return checkArchcontextModuleParity(root);
+  };
+
+  assert.deepEqual(
+    makeFixture((_, nodesDir) => {
+      writeFileSync(
+        path.join(nodesDir, 'module.sdk.retired-sample.yaml'),
+        JSON.stringify({ id: 'module.sdk.retired-sample', status: 'retired', source: { include: ['packages/retired-sample/**'] } }),
+      );
+    }),
+    [],
+  );
+
+  const missingDirRoot = mkdtempSync(path.join(os.tmpdir(), 'byok-archcontext-missing-'));
+  t.after(() => rmSync(missingDirRoot, { recursive: true, force: true }));
+  assert.match(checkArchcontextModuleParity(missingDirRoot).join('\n'), /\.archcontext\/model\/nodes: missing directory/);
+
+  const extraActive = makeFixture((_, nodesDir) => {
+    writeFileSync(
+      path.join(nodesDir, 'module.sdk.cloud-do.yaml'),
+      JSON.stringify({ id: 'module.sdk.cloud-do', status: 'active', source: { include: ['packages/cloud-do/**'] } }),
+    );
+  });
+  assert.match(extraActive.join('\n'), /module\.sdk\.cloud-do\.yaml: active archcontext module owns packages\/cloud-do/);
+
+  const missingActive = makeFixture((_, nodesDir) => {
+    rmSync(path.join(nodesDir, 'module.sdk.keys.yaml'));
+  });
+  assert.match(missingActive.join('\n'), /packages\/keys: workspace package has no active/);
+
+  const duplicateActive = makeFixture((_, nodesDir) => {
+    writeFileSync(
+      path.join(nodesDir, 'module.sdk.keys-dup.yaml'),
+      JSON.stringify({ id: 'module.sdk.keys-dup', status: 'active', source: { include: ['packages/keys/**'] } }),
+    );
+  });
+  assert.match(duplicateActive.join('\n'), /packages\/keys: claimed by multiple active archcontext module nodes/);
+
+  const invalidInclude = makeFixture((_, nodesDir) => {
+    writeFileSync(
+      path.join(nodesDir, 'module.sdk.keys.yaml'),
+      JSON.stringify({ id: 'module.sdk.keys', status: 'active', source: { include: ['packages/keys/src/**'] } }),
+    );
+  });
+  assert.match(invalidInclude.join('\n'), /active module node must own exactly one packages\/<dir>\/\*\* root/);
+});
+
+test('checkRetiredIdentities rejects @byok/ and case-insensitive salesko while honoring exclusions', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'byok-retired-identities-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const write = (relativePath, content) => {
+    const absolute = path.join(root, relativePath);
+    mkdirSync(path.dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content);
+  };
+
+  for (const cleanFile of [
+    'docs/device-setup.md',
+    'docs/host-im-adapter.md',
+    'docs/host-local-storage-layout.md',
+    'docs/host-runtime-isolation-matrix.md',
+    'packages/client/src/index.ts',
+    'packages/client/node_modules/pkg/index.js',
+    'packages/client/dist/index.js',
+    'deploy/sql/001.json',
+    'docs/architecture/snapshots/old.md',
+    'packages/protocol/src/__tests__/golden/v2.json',
+    'packages/client/upgrade-history/0.42.0-0.43.0.json',
+  ]) {
+    write(cleanFile, 'clean content\n');
+  }
+  // Excluded paths may hold frozen historical identities without failing the gate.
+  write('packages/client/node_modules/pkg/index.js', 'Salesko @byok/core');
+  write('packages/client/dist/index.js', 'SALESKO @byok/core');
+  write('deploy/sql/001.json', 'salesko @byok/core');
+  write('docs/architecture/snapshots/old.md', 'Salesko @byok/core');
+  write('packages/protocol/src/__tests__/golden/v2.json', 'salesko @byok/core');
+  write('packages/client/upgrade-history/0.42.0-0.43.0.json', 'Salesko @byok/core');
+  assert.deepEqual(checkRetiredIdentities(root), []);
+
+  write('docs/device-setup.md', 'Use @byok/client here\n');
+  write('docs/host-im-adapter.md', 'Connect Salesko host\n');
+  write('docs/host-local-storage-layout.md', 'SALESKO_ROOT\n');
+  write('docs/host-runtime-isolation-matrix.md', 'clean\n');
+  write('packages/client/src/index.ts', 'const brand = "salesko";\n');
+
+  const errors = checkRetiredIdentities(root).sort();
+  assert.deepEqual(errors, [
+    'docs/device-setup.md: contains retired @byok/ package identity',
+    'docs/host-im-adapter.md: contains retired salesko product identity',
+    'docs/host-local-storage-layout.md: contains retired salesko product identity',
+    'packages/client/src/index.ts: contains retired salesko product identity',
+  ]);
 });

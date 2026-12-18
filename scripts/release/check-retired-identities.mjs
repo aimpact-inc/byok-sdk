@@ -2,8 +2,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The retired `@byok/` package identity must not come back in shipped code,
-// workflows, deploy material or the docs that name packages. Node built-ins
+// The retired `@byok/` package identity and `salesko` product identity must not
+// come back in shipped code, workflows, deploy material or docs. Node built-ins
 // only: CI runs this on every PR without an install, and check:release-graph
 // runs it again through check-package-graph.mjs.
 const scanRoots = [
@@ -17,6 +17,10 @@ const scanRoots = [
   'docs/protocol.md',
   'docs/security.md',
   'docs/security-review-m5-pilot-entry.md',
+  'docs/device-setup.md',
+  'docs/host-im-adapter.md',
+  'docs/host-local-storage-layout.md',
+  'docs/host-runtime-isolation-matrix.md',
   'ARCHITECTURE-PROPOSAL-byok-platform.md',
   'package.json',
   'bun.lock',
@@ -27,6 +31,7 @@ const scanRoots = [
   'docs/releases/next',
 ];
 const textExtensions = new Set(['.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.json', '.md', '.yml', '.yaml']);
+const retiredSaleskoPattern = /salesko/i;
 
 export function checkRetiredIdentities(repoRoot) {
   const scanFiles = [];
@@ -40,6 +45,7 @@ export function checkRetiredIdentities(repoRoot) {
         ['node_modules', 'dist'].includes(path.basename(relativePath)) ||
         normalizedPath === 'deploy/sql' ||
         normalizedPath === 'docs/architecture/snapshots' ||
+        normalizedPath === 'packages/client/upgrade-history' ||
         normalizedPath.endsWith('/src/__tests__/golden')
       ) return;
       for (const entry of readdirSync(absolutePath)) collect(path.join(relativePath, entry));
@@ -50,9 +56,17 @@ export function checkRetiredIdentities(repoRoot) {
     }
   }
   for (const root of scanRoots) collect(root);
-  return scanFiles
-    .filter(relativePath => readFileSync(path.join(repoRoot, relativePath), 'utf8').includes('@byok/'))
-    .map(relativePath => `${relativePath}: contains retired @byok/ package identity`);
+  const errors = [];
+  for (const relativePath of scanFiles) {
+    const content = readFileSync(path.join(repoRoot, relativePath), 'utf8');
+    if (content.includes('@byok/')) {
+      errors.push(`${relativePath}: contains retired @byok/ package identity`);
+    }
+    if (retiredSaleskoPattern.test(content)) {
+      errors.push(`${relativePath}: contains retired salesko product identity`);
+    }
+  }
+  return errors;
 }
 
 if (import.meta.main) {
@@ -61,5 +75,5 @@ if (import.meta.main) {
     for (const error of errors) console.error(`[retired-identities] ${error}`);
     process.exit(1);
   }
-  console.log('[retired-identities] OK: no retired @byok/ package identity in the scanned files');
+  console.log('[retired-identities] OK: no retired @byok/ or salesko identity in the scanned files');
 }
