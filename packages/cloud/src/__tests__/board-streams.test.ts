@@ -221,7 +221,7 @@ describe('board coordination surface', () => {
             {
               level: 'online',
               detail: 'okay',
-              configuredToolsets: ['crm.readonly', 'salesko.connectors'],
+              configuredToolsets: ['crm.readonly', 'crm.connectors'],
             },
             'PUT',
           ),
@@ -231,14 +231,14 @@ describe('board coordination surface', () => {
     expect(await harness.cloud.listPresence(TENANT_A)).toEqual([
       expect.objectContaining({
         deviceId: device.deviceId,
-        configuredToolsets: ['crm.readonly', 'salesko.connectors'],
+        configuredToolsets: ['crm.readonly', 'crm.connectors'],
       }),
     ]);
     expect(
       (
         await harness.json(
           '/byok/presence',
-          jsonInit(device, { level: 'online', configuredToolsets: ['Salesko'] }, 'PUT'),
+          jsonInit(device, { level: 'online', configuredToolsets: ['Acme'] }, 'PUT'),
         )
       ).status,
     ).toBe(400);

@@ -37,13 +37,13 @@ async function callThroughExtension(
   recordTo: string,
 ): Promise<void> {
   const server = { command, args: [FIXTURE, JSON.stringify({ recordTo })] };
-  const observed = await observeMcpServer('salesko', server, { env: ENV, timeoutMs: 15_000 });
+  const observed = await observeMcpServer('acme', server, { env: ENV, timeoutMs: 15_000 });
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-pi-config-'));
   const configPath = path.join(dir, 'mcp-config.json');
   await fs.writeFile(configPath, JSON.stringify({
     mcpEnv: ENV,
-    mcpServers: { salesko: server },
-    observation: { salesko: { ...observed, toolsetId: 'salesko.read.v1' } },
+    mcpServers: { acme: server },
+    observation: { acme: { ...observed, toolsetId: 'acme.read.v1' } },
     ...(launchCwd === undefined ? {} : { launchCwd }),
   }));
   process.env[BYOK_PI_MCP_CONFIG_PATH] = configPath;
@@ -55,7 +55,7 @@ async function callThroughExtension(
     registerTool: (tool: never) => tools.push(tool),
     on: (event: string, handler: () => void) => { if (event === 'session_shutdown') onShutdown = handler; },
   } as never);
-  const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo');
+  const echo = tools.find((tool) => tool.name === 'mcp__acme__echo');
   if (echo === undefined) throw new Error('the extension registered no echo tool');
   await echo.execute('call-1', { text: 'hello' }, undefined);
   onShutdown?.();

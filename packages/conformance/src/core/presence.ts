@@ -29,7 +29,7 @@ export function runPresenceConformance(factory: CoreCompositionFactory): void {
 
     it('round-trips a logical toolset inventory without retaining caller mutation', async () => {
       await withComposition(factory, async ({ stores }) => {
-        const configuredToolsets = ['crm.readonly', 'salesko.connectors'];
+        const configuredToolsets = ['crm.readonly', 'crm.connectors'];
         const published = await stores.presence.publish(TENANT_A, {
           deviceId: 'device-toolsets',
           level: 'online',
@@ -39,10 +39,10 @@ export function runPresenceConformance(factory: CoreCompositionFactory): void {
         });
         configuredToolsets.push('mutated.after.publish');
 
-        expect(published.configuredToolsets).toEqual(['crm.readonly', 'salesko.connectors']);
+        expect(published.configuredToolsets).toEqual(['crm.readonly', 'crm.connectors']);
         expect((await stores.presence.read(TENANT_A, 'device-toolsets'))?.configuredToolsets).toEqual([
           'crm.readonly',
-          'salesko.connectors',
+          'crm.connectors',
         ]);
       });
     });

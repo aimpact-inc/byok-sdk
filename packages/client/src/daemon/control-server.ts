@@ -433,7 +433,7 @@ async function publishControlToken(tokenPath: string, token: string): Promise<vo
  * must never be allowed to brick the rest of the daemon).
  */
 export async function startControlServer(opts: ControlServerOptions): Promise<ControlServerHandle> {
-  // Finding F7: on win32, ALSO applies a restrictive DACL via `icacls` —
+  // on win32, ALSO applies a restrictive DACL via `icacls` —
   // POSIX modes (the `{mode: 0o700}` this replaces) restrict nothing there.
   // See `util/secure-dir.ts`'s own doc comment; `control.token` (written
   // below, once the bind succeeds) inherits this directory's ACL.

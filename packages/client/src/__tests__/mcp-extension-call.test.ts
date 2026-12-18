@@ -64,8 +64,8 @@ interface LoadedExtension {
 
 /** What the daemon observed at admission, for a server started with no recording. */
 async function frozenObservation(): Promise<McpToolsetServerObservation> {
-  const observed = await observeMcpServer('salesko', serverSpec(), { env: ENV, timeoutMs: 15_000 });
-  return { ...observed, toolsetId: 'salesko.read.v1' };
+  const observed = await observeMcpServer('acme', serverSpec(), { env: ENV, timeoutMs: 15_000 });
+  return { ...observed, toolsetId: 'acme.read.v1' };
 }
 
 /**
@@ -84,7 +84,7 @@ async function loadExtension(
   const configPath = path.join(dir, 'mcp-config.json');
   await fs.writeFile(configPath, JSON.stringify({
     mcpEnv: projectPiMcpEnvironment(process.env),
-    mcpServers: { salesko: serverSpec({ ...serverConfig, recordTo }) },
+    mcpServers: { acme: serverSpec({ ...serverConfig, recordTo }) },
     observation,
     permissionMode,
     launchCwd: dir,
@@ -120,21 +120,21 @@ function alive(pid: number): boolean {
 
 describe('Pi MCP extension — the call path', () => {
   it('opens the server on the first call, not at registration, and returns its own result', async () => {
-    const observation = { salesko: await frozenObservation() };
+    const observation = { acme: await frozenObservation() };
     const { tools, recordTo, shutdown } = await loadExtension(observation);
 
     // Lazy: registration alone must not pay to start a server a session may
     // never call. Nothing has been spawned, so nothing has been recorded.
     await expect(fs.access(recordTo)).rejects.toThrow();
 
-    const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo');
+    const echo = tools.find((tool) => tool.name === 'mcp__acme__echo');
     expect(echo).toBeDefined();
     const result = await echo!.execute('call-1', { text: 'hello' }, undefined);
     // The server's own content, verbatim — not a rendering this SDK invented.
     expect(result.content).toEqual([{ type: 'text', text: 'byok-fixture:echo:{"text":"hello"}' }]);
     expect(result.details).toEqual({
-      toolsetId: 'salesko.read.v1',
-      serverName: 'salesko',
+      toolsetId: 'acme.read.v1',
+      serverName: 'acme',
       toolName: 'echo',
       isError: false,
     });
@@ -157,10 +157,10 @@ describe('Pi MCP extension — the call path', () => {
   }, 30_000);
 
   it('reuses one connection across calls and closes it once', async () => {
-    const observation = { salesko: await frozenObservation() };
+    const observation = { acme: await frozenObservation() };
     const { tools, recordTo, shutdown } = await loadExtension(observation);
-    const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo')!;
-    const leads = tools.find((tool) => tool.name === 'mcp__salesko__find_leads')!;
+    const echo = tools.find((tool) => tool.name === 'mcp__acme__echo')!;
+    const leads = tools.find((tool) => tool.name === 'mcp__acme__find_leads')!;
     await Promise.all([
       echo.execute('call-1', { text: 'one' }, undefined),
       leads.execute('call-2', { query: 'two' }, undefined),
@@ -182,13 +182,13 @@ describe('Pi MCP extension — the call path', () => {
     // execution are two different spawns, and a set difference either way is
     // authority nobody admitted this task for.
     const observation = {
-      salesko: {
+      acme: {
         ...frozen,
         tools: [...frozen.tools, { name: 'delete_everything', description: 'gone', inputSchema: { type: 'object' } }],
       },
     };
     const { tools, recordTo, shutdown } = await loadExtension(observation);
-    const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo')!;
+    const echo = tools.find((tool) => tool.name === 'mcp__acme__echo')!;
     await expect(echo.execute('call-1', { text: 'hello' }, undefined))
       .rejects.toThrow(/no longer matches the tools this task was admitted with/u);
 
@@ -204,7 +204,7 @@ describe('Pi MCP extension — the call path', () => {
   it('refuses the call when a frozen tool\'s schema drifted', async () => {
     const frozen = await frozenObservation();
     const observation = {
-      salesko: {
+      acme: {
         ...frozen,
         tools: frozen.tools.map((tool) => (tool.name === 'echo'
           ? { ...tool, inputSchema: { type: 'object', properties: { text: { type: 'number' } } } }
@@ -212,7 +212,7 @@ describe('Pi MCP extension — the call path', () => {
       },
     };
     const { tools, recordTo, shutdown } = await loadExtension(observation);
-    const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo')!;
+    const echo = tools.find((tool) => tool.name === 'mcp__acme__echo')!;
     // The model was shown the frozen schema; calling against a different live
     // one would be calling a tool nobody was admitted for.
     await expect(echo.execute('call-1', { text: 'hello' }, undefined))
@@ -226,10 +226,10 @@ describe('Pi MCP extension — the call path', () => {
   }, 30_000);
 
   it('normalizes only a non-object params, and never invents or repairs an argument', async () => {
-    const observation = { salesko: await frozenObservation() };
+    const observation = { acme: await frozenObservation() };
     const { tools, recordTo, shutdown } = await loadExtension(observation);
-    const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo')!;
-    const leads = tools.find((tool) => tool.name === 'mcp__salesko__find_leads')!;
+    const echo = tools.find((tool) => tool.name === 'mcp__acme__echo')!;
+    const leads = tools.find((tool) => tool.name === 'mcp__acme__find_leads')!;
 
     // Pi hands `params` through untyped. Anything that is not a plain object
     // carries no arguments at all, and the SDK sends exactly that rather than
@@ -257,11 +257,11 @@ describe('Pi MCP extension — the call path', () => {
     // A failure is reported, never replayed: a second `tools/call` could run a
     // mutation the first one already performed. "Retryable" is a decision
     // about re-offering the task, not about re-sending this call.
-    const observation = { salesko: await frozenObservation() };
+    const observation = { acme: await frozenObservation() };
     const { tools, recordTo, shutdown } = await loadExtension(observation, {
       callError: { code: -32603, message: 'handler exploded' },
     });
-    const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo')!;
+    const echo = tools.find((tool) => tool.name === 'mcp__acme__echo')!;
     await expect(echo.execute('call-1', { text: 'hello' }, undefined)).rejects.toThrow(/handler exploded/u);
     await new Promise((resolve) => { setTimeout(resolve, 250); });
     expect((await records(recordTo)).filter((entry) => entry.method === 'tools/call')).toHaveLength(1);
@@ -301,9 +301,9 @@ describe('Pi MCP extension — the call path', () => {
     // says. Anything it cannot cross verbatim is named as the block kind it
     // was, carrying whatever identifier the server put on it — never fetched,
     // never summarized, never materialized to disk.
-    const observation = { salesko: await frozenObservation() };
+    const observation = { acme: await frozenObservation() };
     const { tools, shutdown } = await loadExtension(observation, { callResult });
-    const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo')!;
+    const echo = tools.find((tool) => tool.name === 'mcp__acme__echo')!;
     const result = await echo.execute('call-1', { text: 'hello' }, undefined);
     expect(result.content).toEqual(expected);
     expect(result.details.isError).toBe(false);
@@ -311,9 +311,9 @@ describe('Pi MCP extension — the call path', () => {
   }, 30_000);
 
   it('refuses every call once the task\'s connections are closed', async () => {
-    const observation = { salesko: await frozenObservation() };
+    const observation = { acme: await frozenObservation() };
     const { tools, shutdown } = await loadExtension(observation);
-    const echo = tools.find((tool) => tool.name === 'mcp__salesko__echo')!;
+    const echo = tools.find((tool) => tool.name === 'mcp__acme__echo')!;
     await echo.execute('call-1', { text: 'hello' }, undefined);
     shutdown();
     await expect.poll(

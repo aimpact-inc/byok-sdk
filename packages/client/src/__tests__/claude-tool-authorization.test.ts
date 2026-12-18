@@ -136,20 +136,20 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
 
   // #1091 F1: a user MCP selector must not lock out the SDK helpers the daemon injects.
   const helperServers = {
-    salesko: { command: process.execPath, args: ['salesko-mcp-server'] },
+    acme: { command: process.execPath, args: ['acme-mcp-server'] },
     [AGENT_RESULT_MCP_SERVER_NAME]: { command: process.execPath, args: ['agent-result-helper'] },
     [AGENT_MESSAGE_MCP_SERVER_NAME]: { command: process.execPath, args: ['agent-message-helper'] },
     [AGENT_MEMORY_MCP_SERVER_NAME]: { command: process.execPath, args: ['agent-memory-helper'] },
   };
   const helperTools = JSON.stringify({
-    salesko: ['find_leads'], ...SDK_RESERVED_MCP_TOOL_NAMES,
+    acme: ['find_leads'], ...SDK_RESERVED_MCP_TOOL_NAMES,
   });
-  async function runWithSaleskoAsk(toolName: string, approved: boolean, mcpToolApprovals?: Record<string, readonly string[]>) {
+  async function runWithHostAsk(toolName: string, approved: boolean, mcpToolApprovals?: Record<string, readonly string[]>) {
     const workspace = await tempRoot();
     const requestAuthorization = vi.fn(async (_summary: string) => ({ approved }));
     const verdicts: string[] = [];
     const gate = createAutoToolAuthorizationGate({ workspace, timeoutMs: 2_000,
-      rules: { alwaysAsk: [{ id: 'crm', match: { mcpServer: 'salesko' } }] },
+      rules: { alwaysAsk: [{ id: 'crm', match: { mcpServer: 'acme' } }] },
       requestAuthorization, onDecision: ({ verdict }) => { verdicts.push(verdict.decision === 'deny' ? verdict.code : 'allow'); },
     });
     const session = await start(workspace, gate, { ...process.env, FAKE_TOOL_NAME: toolName, FAKE_MCP_TOOLS: helperTools }, helperServers, mcpToolApprovals);
@@ -162,7 +162,7 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
     `mcp__${AGENT_MESSAGE_MCP_SERVER_NAME}__${AGENT_MESSAGE_TOOL_NAME}`,
     `mcp__${AGENT_MEMORY_MCP_SERVER_NAME}__${AGENT_MEMORY_RECALL_TOOL_NAME}`,
   ])('runs SDK helper %s without asking under a user MCP server rule', async toolName => {
-    const { workspace, events, verdicts, requestAuthorization } = await runWithSaleskoAsk(toolName, false);
+    const { workspace, events, verdicts, requestAuthorization } = await runWithHostAsk(toolName, false);
     expect(verdicts).toEqual(['allow']);
     expect(requestAuthorization).not.toHaveBeenCalled();
     expect(await fs.readFile(path.join(workspace, 'tool-1.txt'), 'utf8')).toBe('actual fixture write');
@@ -175,7 +175,7 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
   });
 
   it('still asks for the user server the rule names when helpers are present', async () => {
-    const { workspace, verdicts, requestAuthorization } = await runWithSaleskoAsk('mcp__salesko__find_leads', false);
+    const { workspace, verdicts, requestAuthorization } = await runWithHostAsk('mcp__acme__find_leads', false);
     expect(verdicts).toEqual(['tool_authorization_denied']);
     expect(requestAuthorization).toHaveBeenCalledOnce();
     expect(requestAuthorization.mock.calls[0]?.[0]).toContain('Tool authorization rule (crm)');
@@ -184,7 +184,7 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
 
   // `approveTools` is a grant only a declaring runtime (Codex) receives; Claude asks as before.
   it('still asks for an approveTools-listed tool under the server rule', async () => {
-    const { workspace, verdicts, requestAuthorization } = await runWithSaleskoAsk('mcp__salesko__find_leads', false, { salesko: ['find_leads'] });
+    const { workspace, verdicts, requestAuthorization } = await runWithHostAsk('mcp__acme__find_leads', false, { acme: ['find_leads'] });
     expect(verdicts).toEqual(['tool_authorization_denied']);
     expect(requestAuthorization).toHaveBeenCalledOnce();
     await expect(fs.access(path.join(workspace, 'tool-1.txt'))).rejects.toThrow();
@@ -199,7 +199,7 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
       rules: { alwaysAsk: [{ id: 'merges', match: { commandGlob: 'gh pr merge **' } }] }, requestAuthorization,
       onDecision: ({ verdict }) => { verdicts.push(verdict.decision === 'deny' ? verdict.code : 'allow'); },
     });
-    const { salesko: _salesko, ...helpersOnly } = helperServers;
+    const { acme: _acme, ...helpersOnly } = helperServers;
     const session = await start(workspace, gate, { ...process.env, FAKE_MCP_STATUS_RECEIPT: receipt,
       FAKE_TOOL_NAME: `mcp__${AGENT_RESULT_MCP_SERVER_NAME}__${AGENT_RESULT_TOOL_NAME}` }, helpersOnly);
     await vi.waitFor(() => expect(verdicts).toEqual(['allow']));
@@ -214,7 +214,7 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
     const workspace = await tempRoot();
     const requestAuthorization = vi.fn(async () => ({ approved: true }));
     const gate = createAutoToolAuthorizationGate({ workspace, timeoutMs: 2_000,
-      rules: { alwaysAsk: [{ id: 'crm', match: { mcpServer: 'salesko' } }] }, requestAuthorization,
+      rules: { alwaysAsk: [{ id: 'crm', match: { mcpServer: 'acme' } }] }, requestAuthorization,
     });
     const status = { mcpServers: [{ name: AGENT_RESULT_MCP_SERVER_NAME,
       config: { command: 'user-command', args: ['agent-result-helper'] }, tools: [{ name: AGENT_RESULT_TOOL_NAME }] }] };

@@ -14,7 +14,7 @@ import { checkDaemonConfig } from '../daemon/config-schema/check';
 import { createDaemon } from '../daemon/create-daemon';
 
 /**
- * #1094 acceptance: a Salesko-shaped `byok-agent` config file sets the
+ * #1094 acceptance: a Acme-shaped `byok-agent` config file sets the
  * runtime isolation options, a static `auto` tool authorization alone,
  * without the embedded path. The recording subclasses
  * capture the options `createDaemon` constructs each bundled adapter with.
@@ -66,10 +66,10 @@ vi.mock('../adapters/grok/grok-adapter', async (importOriginal) => {
   return { ...actual, GrokAdapter: RecordingGrokAdapter };
 });
 
-const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'salesko-config-only.json');
+const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'host-config-only.json');
 const dirs: string[] = [];
 
-interface SaleskoConfigFile {
+interface AcmeConfigFile {
   readonly file: string;
   readonly storeDir: string;
   readonly hostRoot: string;
@@ -79,8 +79,8 @@ interface SaleskoConfigFile {
  * The fixture as a config file whose store and Agent home
  * are fresh temp directories. `edit` can turn it into another shape.
  */
-async function salesko(edit?: (input: Record<string, any>) => void): Promise<SaleskoConfigFile> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-salesko-cli-'));
+async function acme(edit?: (input: Record<string, any>) => void): Promise<AcmeConfigFile> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-acme-cli-'));
   dirs.push(dir);
   const storeDir = path.join(dir, 'computer');
   const hostRoot = path.join(dir, 'host');
@@ -106,9 +106,9 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true });
 });
 
-describe('Salesko-shaped CLI config sets isolation and static auto from the file alone (#1094)', () => {
+describe('Acme-shaped CLI config sets isolation and static auto from the file alone (#1094)', () => {
   it('loads through the CLI, constructs with createDaemon, and reports and applies every value', async () => {
-    const { file } = await salesko();
+    const { file } = await acme();
     const config = loadConfig(file);
     expect(config.localAgentRelease).toEqual(OFFICIAL_LOCAL_AGENT_RELEASE);
 
@@ -132,7 +132,7 @@ describe('Salesko-shaped CLI config sets isolation and static auto from the file
   });
 
   it('byok-agent config check reports the same effective values with no issues', async () => {
-    const { file } = await salesko();
+    const { file } = await acme();
     const daemon = createDaemon(loadConfig(file));
     const { $schema: _schema, ...input } = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
     const check = checkDaemonConfig(input, { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE });
@@ -148,7 +148,7 @@ describe('Salesko-shaped CLI config sets isolation and static auto from the file
   });
 
   it('still expresses Codex isolation and its static all mode', async () => {
-    const { file } = await salesko((input) => {
+    const { file } = await acme((input) => {
       input.runtimeAllowlist = ['codex'];
       input.runtimes = { codex: { agentUserMcpServers: 'excluded', agentUserContext: 'excluded' } };
       input.toolAuthorization = { default: 'all' };
@@ -165,7 +165,7 @@ describe('Salesko-shaped CLI config sets isolation and static auto from the file
 
   it('builds the Grok adapter from the file alone when runtimeAllowlist lists grok', async () => {
     const versionPolicy = { minimumVersion: '1.0.100', block: [{ kind: 'exact' as const, version: '1.0.101' }] };
-    const { file } = await salesko((input) => {
+    const { file } = await acme((input) => {
       input.runtimeAllowlist = ['grok'];
       input.runtimes = { grok: { compatInstructions: 'disabled', agentUserMcpServers: 'excluded', agentUserContext: 'excluded', versionPolicy } };
       input.toolAuthorization = { default: 'all' };
@@ -188,7 +188,7 @@ describe('Salesko-shaped CLI config sets isolation and static auto from the file
   });
 
   it('does not build Grok without runtimeAllowlist, even when runtimes.grok is set', async () => {
-    const { file } = await salesko((input) => {
+    const { file } = await acme((input) => {
       delete input.runtimeAllowlist;
       input.runtimes = { grok: { compatInstructions: 'disabled' } };
       input.toolAuthorization = { default: 'all' };

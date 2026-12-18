@@ -160,7 +160,7 @@ function settlementFor(envelope: Envelope, outcome: CorrelatedOutcome): Outbound
  * server of another wire major), a revoked device or a lost replay cursor
  * halts it instead.
  *
- * `send()` (Design B, finding N4) pushes onto a single shared outbox this
+ * `send()` (Design B) pushes onto a single shared outbox this
  * class owns and drains through `POST /byok/messages`; long-poll is a full
  * bidirectional transport, not a receive-only path. See `drainOutbox`.
  */
@@ -183,7 +183,7 @@ export class ConnectionManager {
   private sessionGeneration = 0;
   private cursor: number | undefined;
   /**
-   * Finding F3 (at-most-once redelivery): the lowest `task.*` envelope `seq`
+   * At-most-once redelivery: the lowest `task.*` envelope `seq`
    * whose handler failed and hasn't yet been successfully reprocessed. While
    * set, the cursor is frozen at its pre-failure value even if later
    * envelopes succeed — advancing past a still-unresolved failure would
@@ -201,7 +201,7 @@ export class ConnectionManager {
   private completionTail: Promise<void> = Promise.resolve();
   private readonly controlTails = new Map<string, Promise<void>>();
   /**
-   * Design B (finding N4): the ONE outbound queue holds `Envelope` OBJECTS,
+   * Design B: the ONE outbound queue holds `Envelope` OBJECTS,
    * never re-encoded/rebuilt strings, so a
    * resend after a failed send attempt is byte-identical to the original
    * (same `id`), which is what lets the server's per-(deviceId,id) dedup
@@ -216,7 +216,7 @@ export class ConnectionManager {
    */
   private ingressBudget: ActivityIngress | undefined;
   /**
-   * Finding F5(b): the envelopes `drainOutbox` has
+   * the envelopes `drainOutbox` has
    * currently spliced OUT of `this.outbox` for an in-flight (not yet
    * confirmed delivered) `postBatch` call — empty the rest of the time. See
    * `outboxLength`'s own doc comment for why this needs to be tracked
@@ -243,7 +243,7 @@ export class ConnectionManager {
   /** Received work lacking a successful handler receipt, including malformed frames. */
   private readonly unresolvedSeqs = new Set<number>();
   /**
-   * Finding P3: the pending local-disposition retry backoff in `drainOutbox`,
+   * the pending local-disposition retry backoff in `drainOutbox`,
    * if any — cancellable so a halt or stop can unblock it immediately. See
    * `drainRetryDelay`.
    */
@@ -280,7 +280,7 @@ export class ConnectionManager {
       },
       // Unknown and malformed executable work use the same ordered stall.
       onValidationFailedSeq: (seq) => this.noteValidationFailure(seq),
-      // Finding P2 (Fix 2a): lets the long-poll loop distinguish "this
+      // lets the long-poll loop distinguish "this
       // non-empty batch was a stalled backlog re-pull, no cursor progress
       // was made" from ordinary forward progress, so it can back off
       // instead of spinning at RTT — see `LongPollClient`'s own doc comment
@@ -480,7 +480,7 @@ export class ConnectionManager {
   }
 
   /**
-   * Design B (finding N4): push onto the single shared outbox and try to
+   * Design B: push onto the single shared outbox and try to
    * drain it now. Never routes directly to either transport itself — see
    * `drainOutbox`.
    * An id still queued or in flight is not queued again, so a timer retry
@@ -540,8 +540,7 @@ export class ConnectionManager {
    * POSTs the outbox through long-poll in chunks of at most
    * `MAX_MESSAGES_PER_BATCH` envelopes and `MESSAGES_SEND_MAX_BODY_BYTES` of
    * encoded body (one envelope always goes; the cloud answers 413 above the
-   * byte cap, and sealed envelopes reach about 350 KB each). Finding P1:
-   * the server hard-caps a single
+   * byte cap, and sealed envelopes reach about 350 KB each). The server hard-caps a single
    * `/byok/messages` batch there (`MessagesSendRequestSchema`, protocol
    * §8.2) and 400s the WHOLE request if it's exceeded, which — before this
    * fix — meant more than that queued during an outage produced an oversize
@@ -631,7 +630,7 @@ export class ConnectionManager {
           if (count > 0 && bytes > MESSAGES_SEND_MAX_BODY_BYTES) break;
         }
         const batch = this.outbox.splice(0, count);
-        // Finding F5(b): tracked for the DURATION of the `postBatch` await —
+        // tracked for the DURATION of the `postBatch` await —
         // `batch` has already left `this.outbox` (spliced out above) but
         // isn't confirmed delivered yet, so a plain `this.outbox.length`
         // read right now would UNDERCOUNT it entirely (this is exactly what
@@ -660,8 +659,8 @@ export class ConnectionManager {
 
         this.notify(() => this.opts.onOperationalOutcome?.('failure', 'upload'));
 
-        this.outbox.unshift(...retained.envelopes); // retry, preserving order — same objects, same ids (finding F1)
-        // Finding P3: a halted session (a revoked device, say) can never
+        this.outbox.unshift(...retained.envelopes); // retry, preserving order — same objects, same ids
+        // a halted session (a revoked device, say) can never
         // recover without operator action — retrying would spin forever and
         // keep the process alive for no reason. `postBatch`'s own
         // DeviceRevokedError handling has already halted the session
@@ -685,7 +684,7 @@ export class ConnectionManager {
   }
 
   /**
-   * Finding P3: backoff delay for `drainOutbox`'s local-disposition retry.
+   * backoff delay for `drainOutbox`'s local-disposition retry.
    * Unlike a plain `setTimeout`-based wait, this is (a) cancellable —
    * `halt()` and `stop()` call `cancelPendingDrainRetry()` to unblock an
    * in-flight wait immediately instead of leaving `drainOutbox` parked here
@@ -735,7 +734,7 @@ export class ConnectionManager {
    * persistence could lose that cursor advance, or leave a handler running
    * unobserved after the daemon reports itself stopped.
    *
-   * Finding F5(b) (cross-model adversarial review): `drainTimeoutMs`, when
+   * `drainTimeoutMs`, when
    * passed, bounds how long this waits for the shared outbox (`this.outbox`
    * — Design B) to actually finish draining BEFORE flipping `this.stopped`
    * and stopping the transport. Before this fix, `stop()` set `stopped`
@@ -771,7 +770,7 @@ export class ConnectionManager {
   }
 
   /**
-   * Finding F5(b): how many envelopes are neither confirmed delivered NOR
+   * how many envelopes are neither confirmed delivered NOR
    * safely re-queued — meant to be read right after a bounded {@link stop}
    * call returns, to know honestly whether the drain actually finished (0)
    * or timed out with something still stuck (>0). See `create-daemon.ts`'s
@@ -801,7 +800,7 @@ export class ConnectionManager {
   }
 
   /**
-   * Finding F5(b): polls {@link outboxLength} (not `this.outbox.length`
+   * polls {@link outboxLength} (not `this.outbox.length`
    * alone — see that method's own doc comment for why a spliced-out,
    * in-flight batch would otherwise be invisible here) rather than hooking
    * a single `drainOutbox()` promise directly — a drain in progress can

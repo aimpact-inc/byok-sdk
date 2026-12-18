@@ -35,7 +35,7 @@ export const DEFAULT_MAX_CONCURRENT_TASKS = 16;
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 10 * 60_000;
 
 /**
- * Finding F5(a) (cross-model adversarial review): bound on how long
+ * bound on how long
  * `shutdownTask` waits for a single task's OWN `session.interrupt()` before
  * giving up on it specifically and reporting `task.fail` anyway. Without an
  * INNER bound here, a hung `interrupt()` (a misbehaving runtime adapter

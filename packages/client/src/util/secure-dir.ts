@@ -34,7 +34,7 @@ const runIcacls: Runner = (command, args) =>
   });
 
 /**
- * Finding F7 (cross-model adversarial review): POSIX file MODES
+ * POSIX file MODES
  * (`fs.chmod(dir, 0o700)`) restrict nothing on win32 — Node's `fs.chmod` on
  * Windows only ever toggles the read-only ATTRIBUTE, it never touches the
  * ACL/DACL. Before this fix, `storeDir` (which holds `device.json` — an
@@ -53,20 +53,20 @@ const runIcacls: Runner = (command, args) =>
  */
 
 /**
- * Finding R4 (cross-model re-review — F7 residual): the well-known SID for
+ * the well-known SID for
  * the local `SYSTEM` account (`NT AUTHORITY\SYSTEM`) — invariant across
  * every Windows locale/edition. See `buildIcaclsArgs`'s own doc comment for
  * why SID form (`*S-...`, icacls's own documented "prefix with `*`" syntax)
  * is used here instead of the display name `SYSTEM`.
  */
 const SYSTEM_SID = '*S-1-5-18';
-/** Finding R4: the well-known SID for the built-in `Administrators` group (`BUILTIN\Administrators`) — same locale-independence rationale as {@link SYSTEM_SID}. */
+/** the well-known SID for the built-in `Administrators` group (`BUILTIN\Administrators`) — same locale-independence rationale as {@link SYSTEM_SID}. */
 const ADMINISTRATORS_SID = '*S-1-5-32-544';
 /** OWNER RIGHTS: an ACE for it replaces the rights an owner gets implicitly (READ_CONTROL and WRITE_DAC). */
 const OWNER_RIGHTS_SID = '*S-1-3-4';
 
 /**
- * Pure command-construction seam (finding F7) — kept separate from the
+ * Pure command-construction seam — kept separate from the
  * actual `icacls` invocation below so it's unit-testable on ANY host OS,
  * not just win32 (this whole SDK is developed on darwin/linux — see
  * `templates/service/winsw/smoke-test.mjs`'s own header comment on the
@@ -141,7 +141,7 @@ export interface EnsureSecureDirOptions {
 }
 
 /**
- * Finding R4 (cross-model re-review — F7 residual): thrown by
+ * thrown by
  * {@link ensureSecureDir} on win32 when `icacls` either could not be run at
  * all (e.g. missing binary, or a restricted service account lacking
  * permission to spawn it) or ran and exited non-zero (e.g. it couldn't
@@ -220,7 +220,7 @@ export class SecureFileHardeningError extends Error {
  * darwin/linux), PLUS — win32 only — a restrictive DACL via `icacls` (see
  * `buildIcaclsArgs`'s own doc comment for exactly what it grants/removes).
  *
- * Finding R4 (cross-model re-review): the win32 `icacls` step is now
+ * the win32 `icacls` step is now
  * FAIL-CLOSED — it used to be best-effort (logged via `console.warn`,
  * never thrown), which meant a host where `icacls` genuinely can't run
  * (missing binary, a locked-down service account) would silently create

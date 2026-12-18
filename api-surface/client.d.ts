@@ -788,6 +788,39 @@
 //   projectRuntimeObservation -> dist/runtime/runtime-releases.d.ts
 //   taskRuntimeTarget -> dist/runtime-detection.d.ts
 //   validateRuntimeDetectResult -> dist/runtime-detection.d.ts
+// entry @byok-sdk/client/adapters/agy
+//   AgyAdapter -> dist/adapters/antigravity/agy-adapter.d.ts
+//   AgyAdapterOptions -> dist/adapters/antigravity/agy-adapter.d.ts
+//   agyProbeTimeouts -> dist/adapters/antigravity/agy-adapter.d.ts
+// entry @byok-sdk/client/adapters/claude
+//   ClaudeAdapter -> dist/adapters/claude/claude-adapter.d.ts
+//   ClaudeAdapterOptions -> dist/adapters/claude/claude-adapter.d.ts
+//   SpawnFn -> dist/adapters/claude/claude-adapter.d.ts
+//   claudeProbeTimeouts -> dist/adapters/claude/claude-adapter.d.ts
+// entry @byok-sdk/client/adapters/codex
+//   CodexAdapter -> dist/adapters/codex/codex-adapter.d.ts
+//   CodexAdapterOptions -> dist/adapters/codex/codex-adapter.d.ts
+//   CodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
+//   assertCodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
+//   codexProbeTimeouts -> dist/adapters/codex/codex-adapter.d.ts
+// entry @byok-sdk/client/adapters/cursor
+//   CursorAdapter -> dist/adapters/cursor/cursor-adapter.d.ts
+//   CursorAdapterOptions -> dist/adapters/cursor/cursor-adapter.d.ts
+// entry @byok-sdk/client/adapters/dsh
+//   DshAdapter -> dist/adapters/dsh/dsh-adapter.d.ts
+//   DshAdapterOptions -> dist/adapters/dsh/dsh-adapter.d.ts
+//   DshModelSelection -> dist/adapters/dsh/dsh-adapter.d.ts
+//   DshSandboxMode -> dist/adapters/dsh/dsh-adapter.d.ts
+// entry @byok-sdk/client/adapters/grok
+//   GrokAdapter -> dist/adapters/grok/grok-adapter.d.ts
+//   GrokAdapterOptions -> dist/adapters/grok/grok-adapter.d.ts
+// entry @byok-sdk/client/adapters/opencode
+//   OpenCodeAdapter -> dist/adapters/opencode/opencode-adapter.d.ts
+//   OpenCodeAdapterOptions -> dist/adapters/opencode/opencode-adapter.d.ts
+// entry @byok-sdk/client/adapters/pi
+//   PiAdapter -> dist/adapters/pi/pi-adapter.d.ts
+//   PiAdapterOptions -> dist/adapters/pi/pi-adapter.d.ts
+//   PiByokLauncherConfig -> dist/adapters/pi/pi-adapter.d.ts
 // entry @byok-sdk/client/agent-memory
 //   AGENT_MEMORY_GUIDANCE -> dist/daemon/memory-guidance.d.ts
 //   AGENT_MEMORY_RECALL_TOOL_NAME -> dist/agent-memory/tool-manifest.d.ts
@@ -994,6 +1027,16 @@ import type { spawn as nodeSpawn } from 'node:child_process';
 import { type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '../../types.js';
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
+export declare const agyProbeTimeouts: {
+    of(owner: object): {
+        version: number;
+        authStatus: number;
+    };
+    override(owner: object, timeouts: Partial<{
+        version: number;
+        authStatus: number;
+    }>): void;
+};
 export interface AgyAdapterOptions {
     home?: string;
     resolveKey?: () => Promise<string>;
@@ -1036,7 +1079,16 @@ import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../ru
 import { type ResolvedBin } from './resolve-bin.js';
 import { type NativeInteractionHostOptions } from '../../native-interactions.js';
 import type { spawn } from 'node:child_process';
-// support
+export declare const claudeProbeTimeouts: {
+    of(owner: object): {
+        version: number;
+        authStatus: number;
+    };
+    override(owner: object, timeouts: Partial<{
+        version: number;
+        authStatus: number;
+    }>): void;
+};
 export type SpawnFn = typeof spawn;
 export interface ClaudeAdapterOptions {
     runtimeInstallRoot?: string;
@@ -1089,7 +1141,20 @@ import { type spawn as nodeSpawn } from 'node:child_process';
 import { type RuntimeAdapter, type RuntimeDetectResult, type RuntimeVersionPolicy, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult } from '../../types.js';
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { type ResolvedBin } from './resolve-bin.js';
+export declare const codexProbeTimeouts: {
+    of(owner: object): {
+        version: number;
+        appServerHelp: number;
+        authStatus: number;
+    };
+    override(owner: object, timeouts: Partial<{
+        version: number;
+        appServerHelp: number;
+        authStatus: number;
+    }>): void;
+};
 export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'danger-full-access' | 'inherit';
+export declare function assertCodexSandboxSetting(value: unknown, label: string): asserts value is CodexSandboxSetting;
 export interface CodexAdapterOptions {
     runtimeInstallRoot?: string;
     nativeAssetRoot?: string;

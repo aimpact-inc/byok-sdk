@@ -33,8 +33,8 @@ describe('tenantObjectKey with a prefix', () => {
     expect(tenantObjectKey(TENANT, HASH, objectKeyPrefix('acme/prod'))).toBe(
       `acme/prod/${DEFAULT_KEY}`,
     );
-    expect(tenantObjectKey(TENANT, HASH, objectKeyPrefix('salesko'))).toBe(
-      `salesko/${DEFAULT_KEY}`,
+    expect(tenantObjectKey(TENANT, HASH, objectKeyPrefix('acme'))).toBe(
+      `acme/${DEFAULT_KEY}`,
     );
   });
 

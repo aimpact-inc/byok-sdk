@@ -40,9 +40,9 @@ describe('SDK-reserved helper host composition', () => {
     await expect(runSdkReservedHelperCommand(['status'])).resolves.toBe(false);
     await expect(runSdkReservedHelperCommand([BYOK_SDK_HELPER_SUBCOMMAND, 'unknown'])).rejects.toThrow(/invalid/);
     for (const kind of ['agent-message-mcp', 'agent-result-mcp', 'agent-memory-mcp', 'agent-memory-describe'] as const) {
-      expect(resolveSdkReservedHelperBin(kind, { mode: 'self-executable', executable: '/product/salesko-agent' }))
+      expect(resolveSdkReservedHelperBin(kind, { mode: 'self-executable', executable: '/product/acme-agent' }))
         .toEqual({
-          command: '/product/salesko-agent',
+          command: '/product/acme-agent',
           args: [BYOK_SDK_HELPER_SUBCOMMAND, kind],
           source: 'self-executable',
         });
@@ -321,15 +321,15 @@ describe('SDK-reserved helper host composition', () => {
       expect(path.isAbsolute(selfExecutable.command)).toBe(true);
 
       const hosted = resolveSdkReservedHelperBin(kind, {
-        mode: 'self-executable', executable: '/product/salesko-agent',
+        mode: 'self-executable', executable: '/product/acme-agent',
       });
       expect(path.isAbsolute(hosted.command)).toBe(true);
       expect(hosted.command.startsWith('-')).toBe(false);
       // The only way an operator-supplied executable enters this shape is
       // through the assertion, so a relative one can never become a command.
-      expect(() => resolveSdkReservedHelperBin(kind, { mode: 'self-executable', executable: './salesko-agent' }))
+      expect(() => resolveSdkReservedHelperBin(kind, { mode: 'self-executable', executable: './acme-agent' }))
         .toThrow(/absolute executable path/);
-      expect(() => resolveSdkReservedHelperBin(kind, { mode: 'self-executable', executable: 'salesko-agent' }))
+      expect(() => resolveSdkReservedHelperBin(kind, { mode: 'self-executable', executable: 'acme-agent' }))
         .toThrow(/absolute executable path/);
     }
   });

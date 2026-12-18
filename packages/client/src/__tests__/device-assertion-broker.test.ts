@@ -59,7 +59,7 @@ import * as serviceInstallation from '../util/service-installation-record';
  *   cannot import it), so drift in that constant turns this test red (F6c).
  */
 
-const ALLOWED_AUDIENCE = 'salesko-api';
+const ALLOWED_AUDIENCE = 'host-api';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -375,19 +375,19 @@ describe('device assertion broker: assertion.issue', () => {
     const attacks = [
       // A `startsWith` allowlist would admit this one — it is the whole reason
       // the check is `Set.has`.
-      'salesko-api.evil.com',
-      'salesko-api.evil',
-      'salesko-apiX',
+      'host-api.evil.com',
+      'host-api.evil',
+      'host-apiX',
       // A `endsWith` rule would admit this one.
-      'evil.com/salesko-api',
-      'evil-salesko-api',
+      'evil.com/host-api',
+      'evil-host-api',
       // A truncation of an allowed entry.
-      'salesko-ap',
-      'salesko',
+      'host-ap',
+      'acme',
       // Case and whitespace are not normalized either.
-      'SALESKO-API',
-      ' salesko-api',
-      'salesko-api ',
+      'HOST-API',
+      ' host-api',
+      'host-api ',
     ];
 
     for (const audience of attacks) {
@@ -452,7 +452,7 @@ describe('device assertion broker: assertion.issue', () => {
     const client = await control(built.storeDir, built.config.productId);
 
     const negatives: readonly (readonly [string, unknown])[] = [
-      ['non-object params', 'salesko-api'],
+      ['non-object params', 'host-api'],
       ['missing audience', {}],
       ['non-string audience', { audience: 123 }],
       ['empty audience', { audience: '' }],
@@ -1057,19 +1057,19 @@ describe('domain separation across all four signing domains (falsifier)', () => 
     }
 
     const toolsetCandidates: readonly unknown[] = [
-      'salesko.read.v1',
-      'salesko.propose.v1',
+      'acme.read.v1',
+      'acme.propose.v1',
       'a',
       'a-b_c.d',
       'a1',
       '',
-      'Salesko.Read.V1',
-      'salesko..read',
-      'salesko.read.',
-      '.salesko',
-      '-salesko',
-      'salesko read',
-      'salesko/read',
+      'Acme.Read.V1',
+      'acme..read',
+      'acme.read.',
+      '.acme',
+      '-acme',
+      'acme read',
+      'acme/read',
       'a'.repeat(128),
       'a'.repeat(129),
       '受众',
@@ -1105,7 +1105,7 @@ describe('domain separation across all four signing domains (falsifier)', () => 
       issuer: 'https://api.example.com',
       productId: 'product-a',
       deviceId: 'device-1',
-      audience: 'salesko-api',
+      audience: 'host-api',
       jti: 'AAAAAAAAAAAAAAAAAAAAAA',
       issuedAt: '2026-08-12T04:45:00.000Z',
       expiresAt: '2026-08-12T04:47:00.000Z',
@@ -1159,15 +1159,15 @@ describe('device assertion broker: config validation is a construction error', (
   }
 
   const negatives: readonly (readonly [string, unknown])[] = [
-    ['a non-array audience list', { audiences: 'salesko-api' }],
-    ['an empty-string audience entry', { audiences: ['salesko-api', ''] }],
-    ['a non-string audience entry', { audiences: ['salesko-api', 42] }],
-    ['a duplicate audience entry', { audiences: ['salesko-api', 'salesko-api'] }],
+    ['a non-array audience list', { audiences: 'host-api' }],
+    ['an empty-string audience entry', { audiences: ['host-api', ''] }],
+    ['a non-string audience entry', { audiences: ['host-api', 42] }],
+    ['a duplicate audience entry', { audiences: ['host-api', 'host-api'] }],
     ['an oversized audience entry', { audiences: ['a'.repeat(257)] }],
-    ['a ttlMs above the hard ceiling', { audiences: ['salesko-api'], ttlMs: DEVICE_ASSERTION_MAX_TTL_MS + 1 }],
-    ['a zero ttlMs', { audiences: ['salesko-api'], ttlMs: 0 }],
-    ['a negative ttlMs', { audiences: ['salesko-api'], ttlMs: -1 }],
-    ['a fractional ttlMs', { audiences: ['salesko-api'], ttlMs: 1000.5 }],
+    ['a ttlMs above the hard ceiling', { audiences: ['host-api'], ttlMs: DEVICE_ASSERTION_MAX_TTL_MS + 1 }],
+    ['a zero ttlMs', { audiences: ['host-api'], ttlMs: 0 }],
+    ['a negative ttlMs', { audiences: ['host-api'], ttlMs: -1 }],
+    ['a fractional ttlMs', { audiences: ['host-api'], ttlMs: 1000.5 }],
   ];
 
   for (const [name, deviceAssertion] of negatives) {
@@ -1177,7 +1177,7 @@ describe('device assertion broker: config validation is a construction error', (
   }
 
   it('constructs cleanly with a valid section, an empty list, or no section at all', () => {
-    expect(build({ audiences: ['salesko-api'], ttlMs: DEVICE_ASSERTION_MAX_TTL_MS })).not.toThrow();
+    expect(build({ audiences: ['host-api'], ttlMs: DEVICE_ASSERTION_MAX_TTL_MS })).not.toThrow();
     expect(build({ audiences: [] })).not.toThrow();
     expect(build(undefined)).not.toThrow();
   });

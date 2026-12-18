@@ -131,7 +131,7 @@ export async function pairUnderLease(
   // short-lived pair command can release ownership once the write lands.
   const acquiredHere = daemonState.daemonOwnerLease === undefined;
   if (acquiredHere) daemonState.daemonOwnerLease = await acquireDaemonOwner(storeDir, 'daemon');
-  // Finding F5: capture whatever device is currently on disk for this
+  // capture whatever device is currently on disk for this
   // serverUrl (if any) BEFORE pairing — `auth.pair()` mints/persists a
   // brand new deviceId (the server always does, even on a same-keypair
   // re-pair; see docs/protocol.md §6.3) and there would be no way to

@@ -86,9 +86,9 @@ describe('conn.hello harnesses', () => {
         agentHome: testAgentHomeConfig(),
         storeDir,
         mcpToolsets: {
-          'salesko.connectors': {
+          'crm.connectors': {
             mcpServers: {
-              salesko: { command: '/private/device/salesko-connector', args: ['--stdio'] },
+              acme: { command: '/private/device/acme-connector', args: ['--stdio'] },
             },
           },
           'crm.readonly': {
@@ -112,8 +112,8 @@ describe('conn.hello harnesses', () => {
     expect(hello.payload.capabilities).toContain('skill-selection');
     expect(hello.payload.capabilities).toContain('input-images');
     expect(hello.payload.capabilities).toContain(HARNESS_SERVICE_TIER_CAPABILITY);
-    expect(hello.payload.configuredToolsets).toEqual(['crm.readonly', 'salesko.connectors']);
-    expect(JSON.stringify(hello.payload)).not.toContain('/private/device/salesko-connector');
+    expect(hello.payload.configuredToolsets).toEqual(['crm.connectors', 'crm.readonly']);
+    expect(JSON.stringify(hello.payload)).not.toContain('/private/device/acme-connector');
     expect(JSON.stringify(hello.payload)).not.toContain('/private/device/crm-connector');
     expect(JSON.stringify(hello.payload)).not.toContain('--stdio');
     expect(runtimes).toHaveLength(3);

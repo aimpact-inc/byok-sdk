@@ -2,7 +2,7 @@ import { createEnvelope, type AgentMessagePublishPlainPayload } from '@byok-sdk/
 import { describe, expect, it, vi } from 'vitest';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, createHarness } from './support/harness';
 
-// Salesko needs the SDK decision after its own consumer transaction committed.
+// Acme needs the SDK decision after its own consumer transaction committed.
 // The Host must not decode TaskAttemptStore.terminalBody to recover that fact.
 describe('Host exact Agent message disposition readback', () => {
   describe.each(['fresh', 'resume'] as const)('%s execution', (mode) => {

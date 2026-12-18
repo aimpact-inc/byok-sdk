@@ -412,17 +412,17 @@ export function checkEntryClosure(root, { update = false, calibrateReleaseBudget
     } catch (error) { failures.push(`${entry.id}: ${error.message}`); }
   }
   if (failures.length) return { failures, measured };
-  const readmeFile = path.join(root, 'README.md'), readme = readFileSync(readmeFile, 'utf8');
-  const start = readme.indexOf(START), end = readme.indexOf(END);
-  if (start < 0 || end < start || readme.indexOf(START, start + START.length) >= 0 || readme.indexOf(END, end + END.length) >= 0) {
-    return { failures: ['README.md: exactly one generated entries table region is required'], measured };
+  const surfaceDocFile = path.join(root, 'docs', 'api-surface.md'), surfaceDoc = readFileSync(surfaceDocFile, 'utf8');
+  const start = surfaceDoc.indexOf(START), end = surfaceDoc.indexOf(END);
+  if (start < 0 || end < start || surfaceDoc.indexOf(START, start + START.length) >= 0 || surfaceDoc.indexOf(END, end + END.length) >= 0) {
+    return { failures: ['docs/api-surface.md: exactly one generated entries table region is required'], measured };
   }
   const table = renderEntryTable(updated);
-  const nextReadme = readme.slice(0, start) + table + readme.slice(end + END.length);
-  if (!update && nextReadme !== readme) failures.push('README.md: entry dependency table drifted from entries.json');
+  const nextSurfaceDoc = surfaceDoc.slice(0, start) + table + surfaceDoc.slice(end + END.length);
+  if (!update && nextSurfaceDoc !== surfaceDoc) failures.push('docs/api-surface.md: entry dependency table drifted from entries.json');
   if (update) {
     writeFileSync(file, JSON.stringify(updated, null, 2) + '\n');
-    writeFileSync(readmeFile, nextReadme);
+    writeFileSync(surfaceDocFile, nextSurfaceDoc);
   }
   return { failures, measured };
 }

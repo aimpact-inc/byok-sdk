@@ -16,7 +16,7 @@ import { memoryClaude } from './fixtures/memory-claude';
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
 const CLAUDE_FIXTURE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
-const SALESKO_MCP_FIXTURE = fileURLToPath(new URL('./fixtures/fake-salesko-mcp.mjs', import.meta.url));
+const HOST_MCP_FIXTURE = fileURLToPath(new URL('./fixtures/fake-host-mcp.mjs', import.meta.url));
 
 const server = (name: string) => ({ command: process.execPath, args: [`/opt/${name}.mjs`] });
 const configured = (...names: string[]) => new Map(names.map(name => [name, server(name)]));
@@ -153,7 +153,7 @@ describe('ordinary ClaudeAdapter MCP event identity against fake-claude', () => 
     const session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction }, {
       workspaceDir,
       env: { ...process.env, ...env, FAKE_CLAUDE_MCP_STATUS_RECEIPT: receipt },
-      mcpServers: { salesko: { command: process.execPath, args: [SALESKO_MCP_FIXTURE] } },
+      mcpServers: { acme: { command: process.execPath, args: [HOST_MCP_FIXTURE] } },
     });
     sessions.push(session);
     const events: Array<AgentEvent | MessageDraftDelta> = [];
@@ -163,11 +163,11 @@ describe('ordinary ClaudeAdapter MCP event identity against fake-claude', () => 
   const toolEvents = (events: Array<AgentEvent | MessageDraftDelta>) => events.filter(event => event.type === 'tool_use' || event.type === 'tool_result');
 
   it('annotates both MCP tool events from one mcp_status lookup', async () => {
-    const { events, receipt } = await runTurn('salesko:find-leads');
+    const { events, receipt } = await runTurn('acme:find-leads');
     const tools = toolEvents(events);
     expect(tools).toHaveLength(2);
     for (const event of tools) {
-      expect(AgentEventSchema.parse(event)).toMatchObject({ tool: 'mcp__salesko__find_leads', mcp: { server: 'salesko', tool: 'find_leads' } });
+      expect(AgentEventSchema.parse(event)).toMatchObject({ tool: 'mcp__acme__find_leads', mcp: { server: 'acme', tool: 'find_leads' } });
     }
     expect((await fs.readFile(receipt, 'utf8')).trim().split('\n')).toHaveLength(1);
   });
@@ -180,10 +180,10 @@ describe('ordinary ClaudeAdapter MCP event identity against fake-claude', () => 
   });
 
   it('leaves mcp absent when the runtime name is ambiguous across reported servers', async () => {
-    const { events } = await runTurn('salesko:find-leads', {
-      // `find.leads` and `find_leads` both become `mcp__salesko__find_leads` in Claude.
+    const { events } = await runTurn('acme:find-leads', {
+      // `find.leads` and `find_leads` both become `mcp__acme__find_leads` in Claude.
       FAKE_CLAUDE_MCP_STATUS: JSON.stringify(status({
-        name: 'salesko', tools: ['find_leads', 'find.leads'], config: { type: 'stdio', command: process.execPath, args: [SALESKO_MCP_FIXTURE] },
+        name: 'acme', tools: ['find_leads', 'find.leads'], config: { type: 'stdio', command: process.execPath, args: [HOST_MCP_FIXTURE] },
       })),
     });
     expect(toolEvents(events)).toHaveLength(2);

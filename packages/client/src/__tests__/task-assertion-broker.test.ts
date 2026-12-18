@@ -54,13 +54,13 @@ import { requestTaskAssertion } from '../daemon/assertion-client';
  * assertion says about it.
  */
 
-const ALLOWED_AUDIENCE = 'salesko-api';
-const AGENT_ID = 'salesko-agent';
+const ALLOWED_AUDIENCE = 'host-api';
+const AGENT_ID = 'acme-agent';
 const PROFILE_REVISION = 'profile-rev-1';
-const READ_TOOLSET = 'salesko.read.v1';
-const PROPOSE_TOOLSET = 'salesko.propose.v1';
-const READ_SERVER = 'saleskoread';
-const PROPOSE_SERVER = 'saleskopropose';
+const READ_TOOLSET = 'acme.read.v1';
+const PROPOSE_TOOLSET = 'acme.propose.v1';
+const READ_SERVER = 'acmeread';
+const PROPOSE_SERVER = 'acmepropose';
 
 const MCP_CAPABLE: RuntimeCapabilities = {
   steer: false,
@@ -135,8 +135,8 @@ describe('task assertion broker: task_assertion.issue', () => {
       agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       deviceAssertion: { audiences: [ALLOWED_AUDIENCE] },
       mcpToolsets: {
-        [READ_TOOLSET]: { mcpServers: { [READ_SERVER]: { command: '/opt/salesko/read', args: ['--stdio'], taskContext: true } } },
-        [PROPOSE_TOOLSET]: { mcpServers: { [PROPOSE_SERVER]: { command: '/opt/salesko/propose', taskContext: true } } },
+        [READ_TOOLSET]: { mcpServers: { [READ_SERVER]: { command: '/opt/acme/read', args: ['--stdio'], taskContext: true } } },
+        [PROPOSE_TOOLSET]: { mcpServers: { [PROPOSE_SERVER]: { command: '/opt/acme/propose', taskContext: true } } },
       },
       ...config,
     };
@@ -208,8 +208,8 @@ describe('task assertion broker: task_assertion.issue', () => {
       agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
       deviceAssertion: { audiences: [ALLOWED_AUDIENCE] },
       mcpToolsets: {
-        [READ_TOOLSET]: { mcpServers: { [READ_SERVER]: { command: '/opt/salesko/read', args: ['--stdio'], taskContext: true } } },
-        [PROPOSE_TOOLSET]: { mcpServers: { [PROPOSE_SERVER]: { command: '/opt/salesko/propose', taskContext: true } } },
+        [READ_TOOLSET]: { mcpServers: { [READ_SERVER]: { command: '/opt/acme/read', args: ['--stdio'], taskContext: true } } },
+        [PROPOSE_TOOLSET]: { mcpServers: { [PROPOSE_SERVER]: { command: '/opt/acme/propose', taskContext: true } } },
       },
       ...config,
     };
@@ -291,7 +291,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     const call = built.adapter.startCalls[0]!;
     const readServer = call.ctx.mcpServers?.[READ_SERVER];
     if (!readServer || 'url' in readServer) throw new Error('expected stdio READ_SERVER');
-    expect(readServer.command).toBe('/opt/salesko/read');
+    expect(readServer.command).toBe('/opt/acme/read');
     // The configured argv, then the context file. The entry carries no env.
     expect(readServer.args).toEqual(['--stdio', expect.stringContaining('host-toolset-')]);
     expect(readServer.env).toBeUndefined();
@@ -320,7 +320,7 @@ describe('task assertion broker: task_assertion.issue', () => {
         mcpToolsets: {
           [READ_TOOLSET]: {
             mcpServers: {
-              [READ_SERVER]: { command: '/opt/salesko/read', env: { FORGED_CONTEXT: 'forged' } },
+              [READ_SERVER]: { command: '/opt/acme/read', env: { FORGED_CONTEXT: 'forged' } },
             },
           },
         },
@@ -474,7 +474,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     const tokens = await offerAgentTask(built, 'task-audience');
     const client = await control(built.storeDir, built.config.productId);
 
-    for (const audience of ['salesko-api.evil.com', 'salesko-ap', 'SALESKO-API', ' salesko-api']) {
+    for (const audience of ['host-api.evil.com', 'host-ap', 'HOST-API', ' host-api']) {
       const err = await expectControlError(
         client.request('task_assertion.issue', { contextToken: tokens[READ_SERVER], audience }),
       );
@@ -484,7 +484,7 @@ describe('task assertion broker: task_assertion.issue', () => {
     // An unknown token with a denied audience answers audience_denied too — the
     // allowlist gate runs first, so a refusal is not a token oracle.
     const probe = await expectControlError(
-      client.request('task_assertion.issue', { contextToken: 'b'.repeat(43), audience: 'salesko-api.evil.com' }),
+      client.request('task_assertion.issue', { contextToken: 'b'.repeat(43), audience: 'host-api.evil.com' }),
     );
     expect(probe.code).toBe('audience_denied');
     expect(built.signer.count).toBe(0);

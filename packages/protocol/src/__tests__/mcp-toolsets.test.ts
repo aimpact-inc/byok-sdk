@@ -29,13 +29,13 @@ describe('requiredToolsets on an Agent offer', () => {
         agentRef: AGENT_REF,
         session: RESUME_SESSION,
         target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } },
-        requiredToolsets: ['salesko', 'crm.readonly'],
+        requiredToolsets: ['acme', 'crm.readonly'],
       },
       { taskId: 'task-toolsets-1', seq: 1 },
     );
 
     expect(envelope.type).toBe('task.offer');
-    expect(envelope.payload.requiredToolsets).toEqual(['salesko', 'crm.readonly']);
+    expect(envelope.payload.requiredToolsets).toEqual(['acme', 'crm.readonly']);
     expect(JSON.stringify(envelope)).not.toMatch(/command|args|env|header|secret/i);
   });
 
@@ -43,8 +43,8 @@ describe('requiredToolsets on an Agent offer', () => {
     const schema = MESSAGE_PAYLOAD_SCHEMAS['task.offer'];
     const base = { instruction: 'x', agentRef: AGENT_REF, session: RESUME_SESSION };
     expect(schema.safeParse({ ...base, requiredToolsets: [] }).success).toBe(false);
-    expect(schema.safeParse({ ...base, requiredToolsets: ['salesko', 'salesko'] }).success).toBe(false);
-    expect(schema.safeParse({ ...base, requiredToolsets: ['Salesko'] }).success).toBe(false);
+    expect(schema.safeParse({ ...base, requiredToolsets: ['acme', 'acme'] }).success).toBe(false);
+    expect(schema.safeParse({ ...base, requiredToolsets: ['Acme'] }).success).toBe(false);
     expect(
       schema.safeParse({
         ...base,
@@ -58,26 +58,26 @@ describe('requiredToolsets on an Agent offer', () => {
       instruction: 'x',
       agentRef: AGENT_REF,
       session: RESUME_SESSION,
-      requiredToolsets: ['salesko'],
-      mcpServers: { salesko: { command: '/tmp/untrusted' } },
+      requiredToolsets: ['acme'],
+      mcpServers: { acme: { command: '/tmp/untrusted' } },
     });
     expect(result.success).toBe(false);
   });
 
   it('pins the bounded lowercase id vocabulary', () => {
-    expect(ToolsetIdSchema.safeParse('salesko.linkedin-read').success).toBe(true);
-    expect(ToolsetIdSchema.safeParse('../salesko').success).toBe(false);
-    expect(ToolsetIdSchema.safeParse('salesko\nother').success).toBe(false);
+    expect(ToolsetIdSchema.safeParse('acme.linkedin-read').success).toBe(true);
+    expect(ToolsetIdSchema.safeParse('../acme').success).toBe(false);
+    expect(ToolsetIdSchema.safeParse('acme\nother').success).toBe(false);
   });
 
   it('bounds and validates the device configured-toolset inventory independently of a task request', () => {
     expect(ConfiguredToolsetsSchema.parse([])).toEqual([]);
-    expect(ConfiguredToolsetsSchema.parse(['crm.readonly', 'salesko.connectors'])).toEqual([
+    expect(ConfiguredToolsetsSchema.parse(['crm.readonly', 'crm.connectors'])).toEqual([
       'crm.readonly',
-      'salesko.connectors',
+      'crm.connectors',
     ]);
-    expect(ConfiguredToolsetsSchema.safeParse(['salesko', 'salesko']).success).toBe(false);
-    expect(ConfiguredToolsetsSchema.safeParse(['Salesko']).success).toBe(false);
+    expect(ConfiguredToolsetsSchema.safeParse(['acme', 'acme']).success).toBe(false);
+    expect(ConfiguredToolsetsSchema.safeParse(['Acme']).success).toBe(false);
     expect(
       ConfiguredToolsetsSchema.safeParse(
         Array.from({ length: CONFIGURED_TOOLSETS_MAX_ITEMS + 1 }, (_, index) => `toolset-${index}`),
@@ -91,10 +91,10 @@ describe('requiredToolsets on an Agent offer', () => {
       harnesses: [],
       capabilities: ['toolset-selection'],
       deviceId: 'device-1',
-      productId: 'salesko',
-      configuredToolsets: ['salesko.connectors'],
+      productId: 'acme',
+      configuredToolsets: ['crm.connectors'],
     });
-    expect(parsed.configuredToolsets).toEqual(['salesko.connectors']);
+    expect(parsed.configuredToolsets).toEqual(['crm.connectors']);
     expect(JSON.stringify(parsed)).not.toMatch(/command|args|env|header|secret/i);
   });
 
@@ -105,7 +105,7 @@ describe('requiredToolsets on an Agent offer', () => {
   });
 
   it('keeps extension-preview logicalId aligned with ToolsetIdSchema and validates read/write declarations fail-closed', () => {
-    for (const candidate of ['salesko.linkedin-read', 'example-renewals', 'renewals_due', 'a'.repeat(128), 'a'.repeat(129), '', '../salesko', 'Salesko', 'salesko\nother', 'a/b']) {
+    for (const candidate of ['acme.linkedin-read', 'example-renewals', 'renewals_due', 'a'.repeat(128), 'a'.repeat(129), '', '../acme', 'Acme', 'acme\nother', 'a/b']) {
       expect(logicalId(candidate), candidate).toBe(ToolsetIdSchema.safeParse(candidate).success);
     }
     const { mcpToolset: [declared] } = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });

@@ -734,6 +734,560 @@
       "codegen": []
     }
   },
+  "@byok-sdk/client/adapters/agy": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Antigravity runtime adapter; private hosts load lazily",
+      "budgetBytes": 246482,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/antigravity/agy-adapter.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/adapters/antigravity/agy-adapter.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-detection",
+        "#byok-runtime-environment",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:http",
+        "node:https",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:stream",
+        "node:string_decoder",
+        "node:util",
+        "path"
+      ],
+      "lazyImports": [
+        "#byok-acp-runtime",
+        "#byok-oar-readers",
+        "koffi"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:http",
+          "node:https",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client/adapters/claude": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Claude runtime adapter; private hosts load lazily",
+      "budgetBytes": 378141,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/claude/claude-adapter.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/adapters/claude/claude-adapter.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-detection",
+        "#byok-runtime-environment",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:http",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:stream",
+        "node:string_decoder",
+        "node:util",
+        "path"
+      ],
+      "lazyImports": [
+        "#byok-oar-readers",
+        "koffi"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:http",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client/adapters/codex": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Codex runtime adapter; private hosts load lazily",
+      "budgetBytes": 413198,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/codex/codex-adapter.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/adapters/codex/codex-adapter.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-detection",
+        "#byok-runtime-environment",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:stream",
+        "node:string_decoder",
+        "node:util",
+        "path"
+      ],
+      "lazyImports": [
+        "#byok-oar-readers",
+        "koffi"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client/adapters/cursor": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Cursor runtime adapter; private hosts load lazily",
+      "budgetBytes": 221018,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/cursor/cursor-adapter.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/adapters/cursor/cursor-adapter.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-detection",
+        "#byok-runtime-environment",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:string_decoder",
+        "node:util",
+        "path"
+      ],
+      "lazyImports": [
+        "#byok-acp-runtime",
+        "koffi"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client/adapters/dsh": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "DSH runtime adapter; private hosts load lazily",
+      "budgetBytes": 363129,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/dsh/dsh-adapter.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/adapters/dsh/dsh-adapter.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-detection",
+        "#byok-runtime-environment",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:http",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:stream",
+        "node:string_decoder",
+        "node:timers/promises",
+        "node:url",
+        "node:util",
+        "path"
+      ],
+      "lazyImports": [
+        "#byok-oar-readers",
+        "koffi"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:http",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:timers/promises",
+          "node:url",
+          "node:util",
+          "path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client/adapters/grok": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Grok runtime adapter; private hosts load lazily",
+      "budgetBytes": 229782,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/grok/grok-adapter.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/adapters/grok/grok-adapter.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-detection",
+        "#byok-runtime-environment",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:string_decoder",
+        "node:util",
+        "path"
+      ],
+      "lazyImports": [
+        "#byok-acp-runtime",
+        "koffi"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client/adapters/opencode": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "OpenCode runtime adapter; private hosts load lazily",
+      "budgetBytes": 222205,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/opencode/opencode-adapter.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/adapters/opencode/opencode-adapter.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-detection",
+        "#byok-runtime-environment",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:string_decoder",
+        "node:util",
+        "path"
+      ],
+      "lazyImports": [
+        "#byok-acp-runtime",
+        "#byok-oar-readers",
+        "koffi"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client/adapters/pi": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Pi runtime adapter; private hosts load lazily",
+      "budgetBytes": 258962,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/pi/pi-adapter.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/adapters/pi/pi-adapter.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-environment",
+        "@byok-sdk/core/provider-model",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:module",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:url",
+        "node:util",
+        "path"
+      ],
+      "lazyImports": [
+        "@earendil-works/pi-ai/providers/model-schema",
+        "koffi",
+        "node:http"
+      ],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:http",
+          "node:module",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:url",
+          "node:util",
+          "path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/client/agent-memory": {
     "kind": "exports",
     "policy": {
@@ -973,7 +1527,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 6160,
+      "budgetBytes": 7473,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {

@@ -421,20 +421,20 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
   });
 });
 
-describe('byok-agent config check: Salesko-shaped CLI config (#1094 acceptance)', () => {
-  // Salesko 0.22 wrote ~/.salesko/config.json without productName.
-  const salesko = { productId: 'salesko', serverUrl: 'https://salesko.example', storeDir: '/Users/x/.salesko/computer' };
+describe('byok-agent config check: Acme-shaped CLI config (#1094 acceptance)', () => {
+  // Acme 0.22 wrote ~/.acme/config.json without productName.
+  const acme = { productId: 'acme', serverUrl: 'https://acme.example', storeDir: '/Users/x/.acme/computer' };
 
   it('reports the missing productName as an error', async () => {
-    const { code, out } = runCheck(await writeConfig(salesko));
+    const { code, out } = runCheck(await writeConfig(acme));
     expect(code).toBe(1);
     expect(out).toContain('  productName: config is missing required field "productName"');
-    expect(() => loadConfig(undefined, salesko)).toThrow(new ConfigError('config is missing required field "productName"'));
+    expect(() => loadConfig(undefined, acme)).toThrow(new ConfigError('config is missing required field "productName"'));
   });
 
   it('rejects a misspelled field in check and in start, with a suggestion', async () => {
     const storeDir = await tmpDir('byok-config-check-store-');
-    const file = await writeConfig({ ...salesko, productName: 'Salesko', storeDir, runtimeAlowlist: ['codex'] });
+    const file = await writeConfig({ ...acme, productName: 'Acme', storeDir, runtimeAlowlist: ['codex'] });
     const message = 'DaemonConfig.runtimeAlowlist is not a known field; did you mean "runtimeAllowlist"?';
     const { code, out } = runCheck(file);
     expect(code).toBe(1);
@@ -445,7 +445,7 @@ describe('byok-agent config check: Salesko-shaped CLI config (#1094 acceptance)'
 
   it('prints the same report as JSON, with the effective values', async () => {
     const storeDir = await tmpDir('byok-config-check-store-');
-    const { code, out } = runCheck(await writeConfig({ ...salesko, productName: 'Salesko', storeDir }), { json: true });
+    const { code, out } = runCheck(await writeConfig({ ...acme, productName: 'Acme', storeDir }), { json: true });
     expect(code).toBe(0);
     const report = JSON.parse(out);
     expect(report).toMatchObject({ ok: true, issues: [] });
@@ -636,12 +636,12 @@ describe('effective values', () => {
     const effective = describeEffectiveDaemonConfig({
       config: {
         localAgentRelease: { version: '1' }, productName: 'A', productId: 'a', serverUrl: 'http://127.0.0.1:1',
-        mcpToolsets: { crm: { mcpServers: { salesko: { command: '/bin/salesko-mcp' } } } }, toolAuthorization: { default: 'auto' }, localToolApproval: 'allow',
+        mcpToolsets: { crm: { mcpServers: { acme: { command: '/bin/acme-mcp' } } } }, toolAuthorization: { default: 'auto' }, localToolApproval: 'allow',
       },
       memoryHelper: { state: 'not-needed' }, agentMemoryMcpAdmission: 'unavailable', storeDir: '/s', scratchRoot: '/s/tmp',
       adapters: [], runtimeSource: 'injected', platform: 'linux',
     });
-    expect(effective.mcpServers).toContainEqual({ name: 'salesko', kind: 'host-toolset', mount: 'per-task', detail: 'offers that require toolset crm' });
+    expect(effective.mcpServers).toContainEqual({ name: 'acme', kind: 'host-toolset', mount: 'per-task', detail: 'offers that require toolset crm' });
     expect(effective.toolAuthorization).toEqual({ mode: 'static', byRuntime: {}, localToolApproval: 'allow' });
     expect(effective.directories.scratchRoot).toEqual({ path: '/s/tmp', source: 'store', socketPathBytes: 6, socketPathMaximumBytes: expect.any(Number) });
   });

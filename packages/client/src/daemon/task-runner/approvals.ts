@@ -49,7 +49,7 @@ function approvalHost(this: TaskRunner): TaskRunnerHost {
     const pending = context.snapshot.task?.approval.pending;
     if (taskId === undefined || pending === undefined) return;
     const request = host.approvalRequest(pending.requestId);
-    // Finding F4: `onApprovalDispatched` must fire BEFORE `deps.send` so the
+    // `onApprovalDispatched` must fire BEFORE `deps.send` so the
     // observer has already stashed this approvalId when that same synchronous
     // send triggers its own `task.await_approval` handling.
     this['deps'].onApprovalDispatched?.(taskId, pending.approvalId);

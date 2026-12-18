@@ -35,7 +35,7 @@ vi.mock('../daemon/control-client', async (importOriginal) => {
  * to make that a decision someone has to consciously reverse.
  */
 
-const ALLOWED_AUDIENCE = 'salesko-api';
+const ALLOWED_AUDIENCE = 'host-api';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -270,7 +270,7 @@ describe('requestDeviceAssertion', () => {
     const denied = await requestDeviceAssertion({
       productId: built.productId,
       storeDir: built.storeDir,
-      audience: 'salesko-api.evil.com',
+      audience: 'host-api.evil.com',
     });
     expect(denied).toEqual({ ok: false, code: 'audience_denied', reason: expect.any(String) });
 
@@ -322,8 +322,8 @@ describe('requestTaskAssertion', () => {
     await server.close();
   });
 
-  const TOOLSET = 'salesko.read.v1';
-  const SERVER_NAME = 'saleskoread';
+  const TOOLSET = 'acme.read.v1';
+  const SERVER_NAME = 'acmeread';
 
   async function startedWithTask(productId: string): Promise<{
     storeDir: string;
@@ -349,7 +349,7 @@ describe('requestTaskAssertion', () => {
       agentHome: { hostStorageRoot },
       agentEgress: FRESH_DAEMON_EGRESS,
       deviceAssertion: { audiences: [ALLOWED_AUDIENCE] },
-      mcpToolsets: { [TOOLSET]: { mcpServers: { [SERVER_NAME]: { command: '/opt/salesko/read', taskContext: true } } } },
+      mcpToolsets: { [TOOLSET]: { mcpServers: { [SERVER_NAME]: { command: '/opt/acme/read', taskContext: true } } } },
     };
     const built = createDaemonWithAdapters({agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() }, ...(config) }, [adapter]);
     daemons.push(built);
@@ -362,7 +362,7 @@ describe('requestTaskAssertion', () => {
         {
           instruction: 'qualify the inbound lead',
           target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-          agentRef: { agentId: 'salesko-agent', profileRevision: 'profile-rev-1' },
+          agentRef: { agentId: 'acme-agent', profileRevision: 'profile-rev-1' },
           requiredToolsets: [TOOLSET],
           ...FRESH_OFFER,
         },
@@ -390,7 +390,7 @@ describe('requestTaskAssertion', () => {
     expect(result.assertion.schema).toBe('byok-task-assertion-v1');
     expect(result.assertion.protected.taskId).toBe('acme-task-req-ok-task');
     expect(result.assertion.protected.toolsetId).toBe(TOOLSET);
-    expect(result.assertion.protected.agentRef).toEqual({ agentId: 'salesko-agent', profileRevision: 'profile-rev-1' });
+    expect(result.assertion.protected.agentRef).toEqual({ agentId: 'acme-agent', profileRevision: 'profile-rev-1' });
     expect(result.expiresAt).toBe(result.assertion.protected.expiresAt);
 
     const record = JSON.parse(await fs.readFile(path.join(built.storeDir, 'device.json'), 'utf8')) as {
@@ -440,7 +440,7 @@ describe('requestTaskAssertion', () => {
 
     const denied = await requestTaskAssertion({
       contextFile: built.contextFile,
-      audience: 'salesko-api.evil.com',
+      audience: 'host-api.evil.com',
     });
     expect(denied).toEqual({ ok: false, code: 'audience_denied', reason: expect.any(String) });
 

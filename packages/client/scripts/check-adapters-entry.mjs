@@ -104,6 +104,26 @@ for (const relativePath of [adaptersExport.import, adaptersExport.types]) {
   assert.equal(existsSync(new URL(`..${relativePath.slice(1)}`, import.meta.url)), true, `${relativePath} is missing`);
 }
 
+const perRuntimeAdapterEntries = [
+  ['./adapters/claude', './dist/adapters/claude/claude-adapter.js', './dist/adapters/claude/claude-adapter.d.ts', 'ClaudeAdapter'],
+  ['./adapters/codex', './dist/adapters/codex/codex-adapter.js', './dist/adapters/codex/codex-adapter.d.ts', 'CodexAdapter'],
+  ['./adapters/pi', './dist/adapters/pi/pi-adapter.js', './dist/adapters/pi/pi-adapter.d.ts', 'PiAdapter'],
+  ['./adapters/agy', './dist/adapters/antigravity/agy-adapter.js', './dist/adapters/antigravity/agy-adapter.d.ts', 'AgyAdapter'],
+  ['./adapters/opencode', './dist/adapters/opencode/opencode-adapter.js', './dist/adapters/opencode/opencode-adapter.d.ts', 'OpenCodeAdapter'],
+  ['./adapters/dsh', './dist/adapters/dsh/dsh-adapter.js', './dist/adapters/dsh/dsh-adapter.d.ts', 'DshAdapter'],
+  ['./adapters/grok', './dist/adapters/grok/grok-adapter.js', './dist/adapters/grok/grok-adapter.d.ts', 'GrokAdapter'],
+  ['./adapters/cursor', './dist/adapters/cursor/cursor-adapter.js', './dist/adapters/cursor/cursor-adapter.d.ts', 'CursorAdapter'],
+];
+
+for (const [subpath, importTarget, typesTarget, className] of perRuntimeAdapterEntries) {
+  assert.deepEqual(manifest.exports?.[subpath], { types: typesTarget, import: importTarget }, `${subpath} export mismatch`);
+  for (const relativePath of [importTarget, typesTarget]) {
+    assert.equal(existsSync(new URL(`..${relativePath.slice(1)}`, import.meta.url)), true, `${relativePath} is missing`);
+  }
+  const mod = await import(new URL(`..${importTarget.slice(1)}`, import.meta.url));
+  assert.equal(typeof mod[className], 'function', `${subpath} must export ${className}`);
+}
+
 const bundledEntry = readFileSync(new URL('../dist/adapters/index.js', import.meta.url), 'utf8');
 assert.doesNotMatch(bundledEntry, /(?:from|import\()\s*["']ws["']/);
 assert.doesNotMatch(bundledEntry, /ws-transport|createDaemon/);

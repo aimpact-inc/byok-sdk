@@ -41,7 +41,7 @@ export type AgentHomeProjectionOutcome = z.infer<typeof AgentHomeProjectionOutco
 
 /**
  * Bounded opaque JSON. The SDK enforces only byte size and does not interpret
- * Salesko or any other product's fields. Credential custody remains outside
+ * any Host product's fields. Credential custody remains outside
  * this protocol surface; this schema intentionally defines no credential
  * fields and is not a DLP scanner.
  */

@@ -25,7 +25,7 @@ const BUN_BIN = resolveBunBin();
 const CLIENT_DIST = fileURLToPath(new URL('../../dist/index.js', import.meta.url));
 
 /**
- * The bootstrap is a Salesko-style single-file SDK consumer, not a copy of
+ * The bootstrap is a Acme-style single-file SDK consumer, not a copy of
  * resolution code. It configures the REAL adapter with `sdkHelperHost` and
  * captures its final spawn after the configuration was written. The same
  * artifact's other entry is the SDK's real reserved-helper dispatcher. No test

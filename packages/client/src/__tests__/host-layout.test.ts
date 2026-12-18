@@ -8,46 +8,46 @@ import { DeviceStore } from '../daemon/store';
 import { describeEffectiveDaemonConfig } from '../daemon/config-schema/effective';
 import { scratchRootSocketBudget } from '../daemon/retention/scratch';
 
-const product = { productId: 'salesko', productName: 'Salesko' } as const;
+const product = { productId: 'acme', productName: 'Acme' } as const;
 
 describe('resolveHostLayout (#1094)', () => {
   it('recommends a per-platform layout: SDK store under ~/.byok, Host root in the platform app-data directory', () => {
     expect(resolveHostLayout({ ...product, platform: 'darwin', homeDir: '/Users/ana', env: {} })).toEqual({
       platform: 'darwin',
-      storeDir: '/Users/ana/.byok/salesko',
-      scratchRoot: { path: '/Users/ana/.byok/salesko/tmp', source: 'store', socketPathBytes: 28, socketPathMaximumBytes: 61 },
-      hostStorageRoot: '/Users/ana/Library/Application Support/Salesko',
-      agentHomes: '/Users/ana/Library/Application Support/Salesko/agents',
-      logDir: '/Users/ana/.byok/salesko/service-logs',
+      storeDir: '/Users/ana/.byok/acme',
+      scratchRoot: { path: '/Users/ana/.byok/acme/tmp', source: 'store', socketPathBytes: 25, socketPathMaximumBytes: 61 },
+      hostStorageRoot: '/Users/ana/Library/Application Support/Acme',
+      agentHomes: '/Users/ana/Library/Application Support/Acme/agents',
+      logDir: '/Users/ana/.byok/acme/service-logs',
     });
     expect(resolveHostLayout({ ...product, platform: 'linux', homeDir: '/home/ana', env: {} })).toEqual({
       platform: 'linux',
-      storeDir: '/home/ana/.byok/salesko',
-      scratchRoot: { path: '/home/ana/.byok/salesko/tmp', source: 'store', socketPathBytes: 27, socketPathMaximumBytes: 65 },
-      hostStorageRoot: '/home/ana/.local/share/salesko',
-      agentHomes: '/home/ana/.local/share/salesko/agents',
-      logDir: '/home/ana/.byok/salesko/service-logs',
+      storeDir: '/home/ana/.byok/acme',
+      scratchRoot: { path: '/home/ana/.byok/acme/tmp', source: 'store', socketPathBytes: 24, socketPathMaximumBytes: 65 },
+      hostStorageRoot: '/home/ana/.local/share/acme',
+      agentHomes: '/home/ana/.local/share/acme/agents',
+      logDir: '/home/ana/.byok/acme/service-logs',
     });
     expect(resolveHostLayout({ ...product, platform: 'win32', homeDir: 'C:\\Users\\ana', env: {} })).toEqual({
       platform: 'win32',
-      storeDir: 'C:\\Users\\ana\\.byok\\salesko',
-      scratchRoot: { path: 'C:\\Users\\ana\\.byok\\salesko\\tmp', source: 'store', socketPathBytes: 30 },
-      hostStorageRoot: 'C:\\Users\\ana\\AppData\\Local\\Salesko',
-      agentHomes: 'C:\\Users\\ana\\AppData\\Local\\Salesko\\agents',
-      logDir: 'C:\\Users\\ana\\.byok\\salesko\\service-logs',
+      storeDir: 'C:\\Users\\ana\\.byok\\acme',
+      scratchRoot: { path: 'C:\\Users\\ana\\.byok\\acme\\tmp', source: 'store', socketPathBytes: 27 },
+      hostStorageRoot: 'C:\\Users\\ana\\AppData\\Local\\Acme',
+      agentHomes: 'C:\\Users\\ana\\AppData\\Local\\Acme\\agents',
+      logDir: 'C:\\Users\\ana\\.byok\\acme\\service-logs',
     });
   });
 
   it('honours absolute XDG_DATA_HOME and LOCALAPPDATA and ignores relative ones (XDG rule)', () => {
-    expect(resolveHostLayout({ ...product, platform: 'linux', homeDir: '/home/ana', env: { XDG_DATA_HOME: '/data/ana' } }).hostStorageRoot).toBe('/data/ana/salesko');
-    expect(resolveHostLayout({ ...product, platform: 'linux', homeDir: '/home/ana', env: { XDG_DATA_HOME: 'rel/data' } }).hostStorageRoot).toBe('/home/ana/.local/share/salesko');
-    expect(resolveHostLayout({ ...product, platform: 'win32', homeDir: 'C:\\Users\\ana', env: { LOCALAPPDATA: 'D:\\Local' } }).hostStorageRoot).toBe('D:\\Local\\Salesko');
+    expect(resolveHostLayout({ ...product, platform: 'linux', homeDir: '/home/ana', env: { XDG_DATA_HOME: '/data/ana' } }).hostStorageRoot).toBe('/data/ana/acme');
+    expect(resolveHostLayout({ ...product, platform: 'linux', homeDir: '/home/ana', env: { XDG_DATA_HOME: 'rel/data' } }).hostStorageRoot).toBe('/home/ana/.local/share/acme');
+    expect(resolveHostLayout({ ...product, platform: 'win32', homeDir: 'C:\\Users\\ana', env: { LOCALAPPDATA: 'D:\\Local' } }).hostStorageRoot).toBe('D:\\Local\\Acme');
   });
 
   it.each(['//server/share', '\\\\server\\share'])('accepts a complete Windows UNC root %j', (root) => {
     const layout = resolveHostLayout({ ...product, platform: 'win32', homeDir: root, env: { LOCALAPPDATA: root } });
-    expect(layout.storeDir).toBe('\\\\server\\share\\.byok\\salesko');
-    expect(layout.hostStorageRoot).toBe('\\\\server\\share\\Salesko');
+    expect(layout.storeDir).toBe('\\\\server\\share\\.byok\\acme');
+    expect(layout.hostStorageRoot).toBe('\\\\server\\share\\Acme');
   });
 
   it.each(['//server', '//server/', '\\\\server', '\\\\server\\'])('rejects incomplete Windows UNC home %j', (root) => {
@@ -55,13 +55,13 @@ describe('resolveHostLayout (#1094)', () => {
   });
 
   it.each(['//server', '//server/', '\\\\server', '\\\\server\\'])('ignores incomplete Windows UNC LOCALAPPDATA %j', (root) => {
-    expect(resolveHostLayout({ ...product, platform: 'win32', homeDir: 'C:\\Users\\ana', env: { LOCALAPPDATA: root } }).hostStorageRoot).toBe('C:\\Users\\ana\\AppData\\Local\\Salesko');
+    expect(resolveHostLayout({ ...product, platform: 'win32', homeDir: 'C:\\Users\\ana', env: { LOCALAPPDATA: root } }).hostStorageRoot).toBe('C:\\Users\\ana\\AppData\\Local\\Acme');
   });
 
   it('applies the #493 socket budget: a store whose tmp is too long gets the same short root the daemon picks', () => {
     const homeDir = `/Users/${'u'.repeat(40)}`;
     const layout = resolveHostLayout({ ...product, platform: 'darwin', homeDir, env: {} });
-    expect(layout.storeDir).toBe(`${homeDir}/.byok/salesko`);
+    expect(layout.storeDir).toBe(`${homeDir}/.byok/acme`);
     expect(layout.scratchRoot.source).toBe('short-root');
     expect(layout.scratchRoot.path).toMatch(/^\/private\/tmp\/byok-scratch-[0-9a-f]{16}$/u);
     // The spec #493 rule, derived with darwin path rules so the expectation holds on every host OS:
@@ -78,7 +78,7 @@ describe('resolveHostLayout (#1094)', () => {
     const layout = resolveHostLayout(product);
     expect(DeviceStore.resolveDir(product.productId)).toBe(layout.storeDir);
     const config = { ...product, serverUrl: 'https://byok.example' } as DaemonConfig;
-    expect(cliServiceDefinition(config, '/etc/salesko.json', []).logDir).toBe(layout.logDir);
+    expect(cliServiceDefinition(config, '/etc/acme.json', []).logDir).toBe(layout.logDir);
     const effective = describeEffectiveDaemonConfig({
       config, memoryHelper: { state: 'not-needed' }, agentMemoryMcpAdmission: 'unavailable',
       storeDir: layout.storeDir, scratchRoot: path.join(layout.storeDir, 'tmp'), adapters: [], runtimeSource: 'injected',
@@ -90,7 +90,7 @@ describe('resolveHostLayout (#1094)', () => {
     [{ ...product, productId: '../x' }, 'productId'],
     [{ ...product, productId: 'a/b' }, 'productId'],
     [{ ...product, productName: 'CON' }, 'productName'],
-    [{ ...product, productName: 'Salesko.' }, 'productName'],
+    [{ ...product, productName: 'Acme.' }, 'productName'],
     [{ ...product, platform: 'linux', homeDir: 'home/ana' }, 'homeDir'],
     [{ ...product, platform: 'win32', homeDir: '/Users/ana' }, 'homeDir'],
     [{ ...product, platform: 'freebsd' }, 'platform'],

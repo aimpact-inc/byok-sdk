@@ -52,8 +52,8 @@ async function resources(env: NodeJS.ProcessEnv): Promise<PreparedOperationResou
   return {
     workspaceDir: await tempDir('byok-minimal-guardrails-'),
     env,
-    mcpServers: { salesko: { command: process.execPath, args: ['/opt/salesko/fake-mcp.mjs'] } },
-    mcpToolsetTools: observationOf({ salesko: ['find_leads'] }),
+    mcpServers: { acme: { command: process.execPath, args: ['/opt/acme/fake-mcp.mjs'] } },
+    mcpToolsetTools: observationOf({ acme: ['find_leads'] }),
   };
 }
 
@@ -145,7 +145,7 @@ describe('Codex launch', () => {
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; params?: { approvalPolicy?: string; config?: { mcp_servers?: Record<string, unknown> } } });
     const start = frames.find((frame) => frame.method === 'thread/start')?.params;
     expect(start?.approvalPolicy).toBe('never');
-    expect(Object.keys(start?.config?.mcp_servers ?? {})).toContain('salesko');
+    expect(Object.keys(start?.config?.mcp_servers ?? {})).toContain('acme');
   });
 });
 

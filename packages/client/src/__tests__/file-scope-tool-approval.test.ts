@@ -332,14 +332,14 @@ describe('the scoped approval floor through the real Pi tool pipeline (#1061 sli
   }, 60_000);
 
   it('asks before a real Pi MCP tool and never starts its server on a deny', async () => {
-    const f = await realPiFixture([{ name: 'mcp__salesko__echo', arguments: {} }]);
+    const f = await realPiFixture([{ name: 'mcp__acme__echo', arguments: {} }]);
     const recordTo = path.join(f.root, 'mcp-records.jsonl');
     const fixture = path.resolve(import.meta.dirname, 'fixtures/mcp-fixture-server.mjs');
-    const mcpServers = { salesko: { command: process.execPath, args: [fixture, JSON.stringify({ recordTo })] } };
-    const mcpToolsetTools = observationOf({ salesko: ['echo'] });
+    const mcpServers = { acme: { command: process.execPath, args: [fixture, JSON.stringify({ recordTo })] } };
+    const mcpToolsetTools = observationOf({ acme: ['echo'] });
     const g = scopedGate({
       workspace: f.cwd, grant: await homeGrant(f.cwd),
-      mcpIdentities: new Map([['mcp__salesko__echo', { server: 'salesko', tool: 'echo' }]]),
+      mcpIdentities: new Map([['mcp__acme__echo', { server: 'acme', tool: 'echo' }]]),
     });
     const session = await startPreparedOperation(adapter(), { target: { lane: 'auto' }, instruction: 'Run the scripted call, then finish.' }, {
       workspaceDir: f.cwd, agentHome: f.cwd, env: f.env,
@@ -348,7 +348,7 @@ describe('the scoped approval floor through the real Pi tool pipeline (#1061 sli
     sessions.push(session);
     await finish(session);
     expect(g.summaries).toHaveLength(1);
-    expect(g.summaries[0]).toContain('mcp__salesko__echo [mcp salesko/echo]');
+    expect(g.summaries[0]).toContain('mcp__acme__echo [mcp acme/echo]');
     expect(g.summaries[0]).toContain('outside-file-scope');
     expect(g.decisions[0]).toMatchObject({
       risk: { reasons: ['outside-file-scope'], authorization: { source: 'floor' } },

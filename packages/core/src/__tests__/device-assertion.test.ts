@@ -84,35 +84,10 @@ function parseClaims(input: unknown): DeviceAssertionClaims {
 // Golden
 // ---------------------------------------------------------------------------
 
-/** The claim sets the golden pins. Extending this list is an additive change. */
-const GOLDEN_INPUTS: readonly { readonly name: string; readonly claims: unknown }[] = [
-  {
-    name: 'minimal ascii claim set',
-    claims: {
-      version: 1,
-      issuer: 'https://api.example.com',
-      productId: 'product-a',
-      deviceId: 'device-1',
-      audience: 'salesko-api',
-      jti: 'AAAAAAAAAAAAAAAAAAAAAA',
-      issuedAt: '2026-08-12T04:45:00.000Z',
-      expiresAt: '2026-08-12T04:47:00.000Z',
-    },
-  },
-  {
-    name: 'non-ascii audience and product, non-default port issuer',
-    claims: {
-      version: 1,
-      issuer: 'https://staging.example.com:8443',
-      productId: '产品-b',
-      deviceId: 'device-2',
-      audience: '受众/"quoted"\u0000',
-      jti: 'ZmFrZS1qdGktZm9yLWdvbA',
-      issuedAt: '2026-08-12T04:45:00.000Z',
-      expiresAt: '2026-08-12T04:50:00.000Z',
-    },
-  },
-];
+const EXPECTED_GOLDEN_NAMES = [
+  'minimal ascii claim set',
+  'non-ascii audience and product, non-default port issuer',
+] as const;
 
 interface GoldenCase {
   readonly name: string;
@@ -129,12 +104,12 @@ interface GoldenFile {
   readonly cases: readonly GoldenCase[];
 }
 
-function buildGolden(): GoldenFile {
+function buildGolden(cases: readonly { readonly name: string; readonly claims: unknown }[]): GoldenFile {
   return {
     schema: DEVICE_ASSERTION_SCHEMA_ID,
     domainPrefix: DEVICE_ASSERTION_DOMAIN_PREFIX,
     note: 'Canonical signing bytes for byok-device-assertion-v1. Regenerate with BYOK_CORE_UPDATE_GOLDEN=1 bun run --filter @byok-sdk/core test, and treat any diff as a breaking change to the signature format.',
-    cases: GOLDEN_INPUTS.map((input) => {
+    cases: cases.map((input) => {
       const claims = parseClaims(input.claims);
       return {
         name: input.name,
@@ -147,23 +122,23 @@ function buildGolden(): GoldenFile {
   };
 }
 
-if (process.env['BYOK_CORE_UPDATE_GOLDEN'] === '1') {
-  writeFileSync(GOLDEN_URL, `${JSON.stringify(buildGolden(), null, 2)}\n`, 'utf8');
-}
-
 const golden = JSON.parse(readFileSync(GOLDEN_URL, 'utf8')) as GoldenFile;
+const GOLDEN_INPUTS = golden.cases;
+
+if (process.env['BYOK_CORE_UPDATE_GOLDEN'] === '1') {
+  writeFileSync(GOLDEN_URL, `${JSON.stringify(buildGolden(golden.cases), null, 2)}\n`, 'utf8');
+}
 
 describe('device assertion golden', () => {
   it('covers every pinned claim set', () => {
-    expect(golden.cases.map((entry) => entry.name)).toEqual(GOLDEN_INPUTS.map((input) => input.name));
+    expect(golden.cases.map((entry) => entry.name)).toEqual(EXPECTED_GOLDEN_NAMES);
     expect(golden.domainPrefix).toBe('byok-device-assertion-v1\n');
     expect(golden.schema).toBe('byok-device-assertion-v1');
   });
 
-  for (const [index, input] of GOLDEN_INPUTS.entries()) {
-    it(`reproduces the frozen bytes: ${input.name}`, () => {
-      const expected = golden.cases[index]!;
-      const claims = parseClaims(input.claims);
+  for (const expected of golden.cases) {
+    it(`reproduces the frozen bytes: ${expected.name}`, () => {
+      const claims = parseClaims(expected.claims);
 
       expect(deviceAssertionCanonicalJson(claims)).toBe(expected.canonicalJson);
       expect(toHex(deviceAssertionSigningInput(claims))).toBe(expected.signingInputHex);
@@ -173,7 +148,7 @@ describe('device assertion golden', () => {
   }
 
   it('is invariant under claim key insertion order', () => {
-    for (const input of GOLDEN_INPUTS) {
+    for (const input of golden.cases) {
       const entries = Object.entries(input.claims as Record<string, unknown>);
       const reversed = Object.fromEntries([...entries].reverse());
       const rotated = Object.fromEntries([...entries.slice(3), ...entries.slice(0, 3)]);
@@ -313,7 +288,7 @@ function signedEnvelope(
     issuer: 'https://api.example.com',
     productId: 'product-a',
     deviceId: 'device-1',
-    audience: 'salesko-api',
+    audience: 'host-api',
     jti: freshJti(),
     issuedAt,
     expiresAt: new Date(Date.parse(issuedAt) + DEVICE_ASSERTION_DEFAULT_TTL_MS).toISOString(),
@@ -332,7 +307,7 @@ describe('envelope parsing is fail-closed', () => {
   const valid = signedEnvelope(keys.privateKey);
 
   it('accepts a well-formed envelope', () => {
-    expect(parseDeviceAssertionEnvelope(valid).protected.audience).toBe('salesko-api');
+    expect(parseDeviceAssertionEnvelope(valid).protected.audience).toBe('host-api');
   });
 
   const rejected: readonly (readonly [string, unknown])[] = [
@@ -385,7 +360,7 @@ describe('verifyDeviceAssertion', () => {
       now: new Date(Date.parse(envelope.protected.issuedAt) + 1_000),
     });
     expect(claims?.jti).toBe(envelope.protected.jti);
-    expect(claims?.audience).toBe('salesko-api');
+    expect(claims?.audience).toBe('host-api');
   });
 
   it('looks the row up by the CLAIMED deviceId and uses that row\'s key, never an argument key', async () => {
@@ -620,7 +595,7 @@ describe('authenticateDeviceAssertion', () => {
   const expected = {
     issuer: 'https://api.example.com',
     productId: 'product-a',
-    audience: 'salesko-api',
+    audience: 'host-api',
   } as const;
 
   function deps(replay: DeviceAssertionReplayAuthority = new InMemoryDeviceAssertionReplayAuthority()) {
@@ -753,45 +728,10 @@ describe('authenticateDeviceAssertion', () => {
 
 const TASK_GOLDEN_URL = new URL('./golden/task-assertion-v1.canonical.json', import.meta.url);
 
-/** The task claim sets the golden pins. Extending this list is an additive change. */
-const TASK_GOLDEN_INPUTS: readonly { readonly name: string; readonly claims: unknown }[] = [
-  {
-    name: 'minimal ascii claim set',
-    claims: {
-      version: 1,
-      issuer: 'https://api.example.com',
-      productId: 'product-a',
-      deviceId: 'device-1',
-      audience: 'salesko-api',
-      jti: 'AAAAAAAAAAAAAAAAAAAAAA',
-      issuedAt: '2026-08-12T04:45:00.000Z',
-      expiresAt: '2026-08-12T04:47:00.000Z',
-      taskId: 'task-1',
-      agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
-      toolsetId: 'salesko.read.v1',
-    },
-  },
-  {
-    name: 'non-ascii claims and a slash-bearing profile revision',
-    claims: {
-      version: 1,
-      issuer: 'https://staging.example.com:8443',
-      productId: '产品-b',
-      deviceId: 'device-2',
-      audience: '受众/"quoted"\u0000',
-      jti: 'ZmFrZS1qdGktZm9yLWdvbA',
-      issuedAt: '2026-08-12T04:45:00.000Z',
-      expiresAt: '2026-08-12T04:50:00.000Z',
-      taskId: '任务/"2"',
-      // `profileRevision` is deliberately NOT a pathname segment: only
-      // `agentId` carries that rule, and pinning a slash here proves the two
-      // AgentRef scalars keep their different validators through the canonical
-      // bytes.
-      agentRef: { agentId: '代理-b', profileRevision: 'rev/2' },
-      toolsetId: 'salesko.propose.v1',
-    },
-  },
-];
+const EXPECTED_TASK_GOLDEN_NAMES = [
+  'minimal ascii claim set',
+  'non-ascii claims and a slash-bearing profile revision',
+] as const;
 
 interface TaskGoldenCase {
   readonly name: string;
@@ -812,12 +752,12 @@ function parseTaskClaims(input: unknown): TaskAssertionClaims {
   return TaskAssertionClaimsSchema.parse(input);
 }
 
-function buildTaskGolden(): TaskGoldenFile {
+function buildTaskGolden(cases: readonly { readonly name: string; readonly claims: unknown }[]): TaskGoldenFile {
   return {
     schema: TASK_ASSERTION_SCHEMA_ID,
     domainPrefix: TASK_ASSERTION_DOMAIN_PREFIX,
     note: 'Canonical signing bytes for byok-task-assertion-v1. Regenerate with BYOK_CORE_UPDATE_GOLDEN=1 bun run --filter @byok-sdk/core test, and treat any diff as a breaking change to the signature format.',
-    cases: TASK_GOLDEN_INPUTS.map((input) => {
+    cases: cases.map((input) => {
       const claims = parseTaskClaims(input.claims);
       return {
         name: input.name,
@@ -830,23 +770,23 @@ function buildTaskGolden(): TaskGoldenFile {
   };
 }
 
-if (process.env['BYOK_CORE_UPDATE_GOLDEN'] === '1') {
-  writeFileSync(TASK_GOLDEN_URL, `${JSON.stringify(buildTaskGolden(), null, 2)}\n`, 'utf8');
-}
-
 const taskGolden = JSON.parse(readFileSync(TASK_GOLDEN_URL, 'utf8')) as TaskGoldenFile;
+const TASK_GOLDEN_INPUTS = taskGolden.cases;
+
+if (process.env['BYOK_CORE_UPDATE_GOLDEN'] === '1') {
+  writeFileSync(TASK_GOLDEN_URL, `${JSON.stringify(buildTaskGolden(taskGolden.cases), null, 2)}\n`, 'utf8');
+}
 
 describe('task assertion golden', () => {
   it('covers every pinned claim set', () => {
-    expect(taskGolden.cases.map((entry) => entry.name)).toEqual(TASK_GOLDEN_INPUTS.map((input) => input.name));
+    expect(taskGolden.cases.map((entry) => entry.name)).toEqual(EXPECTED_TASK_GOLDEN_NAMES);
     expect(taskGolden.domainPrefix).toBe('byok-task-assertion-v1\n');
     expect(taskGolden.schema).toBe('byok-task-assertion-v1');
   });
 
-  for (const [index, input] of TASK_GOLDEN_INPUTS.entries()) {
-    it(`reproduces the frozen bytes: ${input.name}`, () => {
-      const expected = taskGolden.cases[index]!;
-      const claims = parseTaskClaims(input.claims);
+  for (const expected of taskGolden.cases) {
+    it(`reproduces the frozen bytes: ${expected.name}`, () => {
+      const claims = parseTaskClaims(expected.claims);
 
       expect(taskAssertionCanonicalJson(claims)).toBe(expected.canonicalJson);
       expect(toHex(taskAssertionSigningInput(claims))).toBe(expected.signingInputHex);
@@ -856,7 +796,7 @@ describe('task assertion golden', () => {
   }
 
   it('is invariant under claim key insertion order, nested AgentRef included', () => {
-    for (const input of TASK_GOLDEN_INPUTS) {
+    for (const input of taskGolden.cases) {
       const entries = Object.entries(input.claims as Record<string, unknown>);
       const reversed = Object.fromEntries([...entries].reverse());
       const rotated = Object.fromEntries([...entries.slice(3), ...entries.slice(0, 3)]);
@@ -914,13 +854,13 @@ function signedTaskEnvelope(
     issuer: 'https://api.example.com',
     productId: 'product-a',
     deviceId: 'device-1',
-    audience: 'salesko-api',
+    audience: 'host-api',
     jti: freshJti(),
     issuedAt,
     expiresAt: new Date(Date.parse(issuedAt) + DEVICE_ASSERTION_DEFAULT_TTL_MS).toISOString(),
     taskId: 'task-1',
     agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
-    toolsetId: 'salesko.read.v1',
+    toolsetId: 'acme.read.v1',
     ...overrides,
   });
   return {
@@ -1025,7 +965,7 @@ describe('task envelope parsing is fail-closed', () => {
     const parsed = parseTaskAssertionEnvelope(valid);
     expect(parsed.protected.taskId).toBe('task-1');
     expect(parsed.protected.agentRef).toEqual({ agentId: 'agent-1', profileRevision: 'rev-1' });
-    expect(parsed.protected.toolsetId).toBe('salesko.read.v1');
+    expect(parsed.protected.toolsetId).toBe('acme.read.v1');
   });
 
   const rejected: readonly (readonly [string, unknown])[] = [
@@ -1045,8 +985,8 @@ describe('task envelope parsing is fail-closed', () => {
     ['an agentId that is a Windows device name', { ...valid, protected: { ...valid.protected, agentRef: { agentId: 'CON', profileRevision: 'rev-1' } } }],
     ['an agentId with a control character', { ...valid, protected: { ...valid.protected, agentRef: { agentId: 'a\u0001b', profileRevision: 'rev-1' } } }],
     ['an over-long profileRevision', { ...valid, protected: { ...valid.protected, agentRef: { agentId: 'agent-1', profileRevision: 'r'.repeat(161) } } }],
-    ['an uppercase toolsetId', { ...valid, protected: { ...valid.protected, toolsetId: 'Salesko.Read.V1' } }],
-    ['a toolsetId with a trailing separator', { ...valid, protected: { ...valid.protected, toolsetId: 'salesko.read.' } }],
+    ['an uppercase toolsetId', { ...valid, protected: { ...valid.protected, toolsetId: 'Acme.Read.V1' } }],
+    ['a toolsetId with a trailing separator', { ...valid, protected: { ...valid.protected, toolsetId: 'acme.read.' } }],
     ['an array audience', { ...valid, protected: { ...valid.protected, audience: ['a', 'b'] } }],
     ['a short jti', { ...valid, protected: { ...valid.protected, jti: 'tooshort' } }],
     ['a padded-base64 signature', { ...valid, signature: `${valid.signature.slice(0, 84)}==` }],
@@ -1086,7 +1026,7 @@ describe('verifyTaskAssertion', () => {
     });
     expect(claims?.taskId).toBe('task-1');
     expect(claims?.agentRef.agentId).toBe('agent-1');
-    expect(claims?.toolsetId).toBe('salesko.read.v1');
+    expect(claims?.toolsetId).toBe('acme.read.v1');
   });
 
   it('rejects an unknown or revoked device row before doing any crypto', async () => {
@@ -1157,7 +1097,7 @@ describe('verifyTaskAssertion', () => {
       { taskId: 'task-2' },
       { agentRef: { agentId: 'agent-2', profileRevision: 'rev-1' } },
       { agentRef: { agentId: 'agent-1', profileRevision: 'rev-2' } },
-      { toolsetId: 'salesko.propose.v1' },
+      { toolsetId: 'acme.propose.v1' },
     ];
     for (const patch of tampered) {
       await expect(
@@ -1197,7 +1137,7 @@ describe('authenticateTaskAssertion', () => {
   const expected = {
     issuer: 'https://api.example.com',
     productId: 'product-a',
-    audience: 'salesko-api',
+    audience: 'host-api',
   } as const;
 
   function deps(replay: DeviceAssertionReplayAuthority = new InMemoryDeviceAssertionReplayAuthority()) {
@@ -1228,7 +1168,7 @@ describe('authenticateTaskAssertion', () => {
       jti: envelope.protected.jti,
       taskId: 'task-1',
       agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
-      toolsetId: 'salesko.read.v1',
+      toolsetId: 'acme.read.v1',
     });
     // AC11: the second use of the same assertion is refused.
     await expect(authenticateTaskAssertion(envelope, deps(replay))).resolves.toBeUndefined();

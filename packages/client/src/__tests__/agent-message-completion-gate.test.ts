@@ -688,7 +688,7 @@ describe('required Agent message completion gate', () => {
       blobClient: { resolveInstruction: async () => '', uploadArtifact: async () => { throw new Error('unused'); } },
       approvalRegistry: new ApprovalRegistry(),
       storeDir, productId: 'message-test', tenantId: 'tenant-message-test',
-      agentMessageMcpBin: { command: '/compiled/salesko-agent', args: ['__byok_sdk_helper', 'agent-message-mcp'] },
+      agentMessageMcpBin: { command: '/compiled/acme-agent', args: ['__byok_sdk_helper', 'agent-message-mcp'] },
       agentMessageMcpPreflight: async () => { throw new Error('unknown command'); },
     });
     await runner.handleEnvelope(createEnvelope('task.offer', {

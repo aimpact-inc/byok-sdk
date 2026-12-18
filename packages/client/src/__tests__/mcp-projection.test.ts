@@ -53,8 +53,8 @@ function serverSpec(config: Record<string, unknown> = {}) {
 
 /** Two real servers under two toolsets, so ordering has something to order. */
 async function realObservation(): Promise<Record<string, McpToolsetServerObservation>> {
-  const readServer = await observeMcpServer('salesko', serverSpec(), { env: ENV, timeoutMs: 15_000 });
-  const proposeServer = await observeMcpServer('salesko_proposals', serverSpec({
+  const readServer = await observeMcpServer('acme', serverSpec(), { env: ENV, timeoutMs: 15_000 });
+  const proposeServer = await observeMcpServer('acme_proposals', serverSpec({
     serverInfo: { name: 'byok-mcp-fixture-proposals', version: '2.0.0' },
     tools: [{
       name: 'propose_update',
@@ -65,8 +65,8 @@ async function realObservation(): Promise<Record<string, McpToolsetServerObserva
   return {
     // Deliberately inserted in NON-canonical order: the projection must sort,
     // not preserve insertion.
-    salesko_proposals: { ...proposeServer, toolsetId: 'salesko.propose.v1' },
-    salesko: { ...readServer, toolsetId: 'salesko.read.v1' },
+    acme_proposals: { ...proposeServer, toolsetId: 'acme.propose.v1' },
+    acme: { ...readServer, toolsetId: 'acme.read.v1' },
   };
 }
 
@@ -74,9 +74,9 @@ describe('MCP projection — canonical ordering', () => {
   it('orders by (toolsetId, serverName, toolName), each by code unit', async () => {
     const projection = projectMcpTools(await realObservation());
     expect(projection.map((tool) => [tool.toolsetId, tool.serverName, tool.toolName])).toEqual([
-      ['salesko.propose.v1', 'salesko_proposals', 'propose_update'],
-      ['salesko.read.v1', 'salesko', 'echo'],
-      ['salesko.read.v1', 'salesko', 'find_leads'],
+      ['acme.propose.v1', 'acme_proposals', 'propose_update'],
+      ['acme.read.v1', 'acme', 'echo'],
+      ['acme.read.v1', 'acme', 'find_leads'],
     ]);
   });
 
@@ -100,8 +100,8 @@ describe('MCP projection — canonical ordering', () => {
 
   it('refuses a server whose name could not be expressed as a runtime tool name', () => {
     const observation = {
-      'salesko.read.v1': {
-        toolsetId: 't', serverName: 'salesko.read.v1', protocolVersion: '2025-06-18',
+      'acme.read.v1': {
+        toolsetId: 't', serverName: 'acme.read.v1', protocolVersion: '2025-06-18',
         serverInfo: { name: 'x', version: '1' },
         tools: [{ name: 'echo', description: '', inputSchema: { type: 'object' } }],
       },
@@ -163,7 +163,7 @@ describe('MCP projection — the ordinary extension and the core agree', () => {
 
   it('carries each server\'s real schema, not a proxy\'s', async () => {
     const { definitions } = await registeredByRealExtension(await realObservation());
-    const findLeads = definitions.find((tool) => tool.name === 'mcp__salesko__find_leads');
+    const findLeads = definitions.find((tool) => tool.name === 'mcp__acme__find_leads');
     expect(findLeads?.parameters).toMatchObject({
       type: 'object',
       required: ['query'],
@@ -230,10 +230,10 @@ describe('MCP projection — the ordinary extension and the core agree', () => {
     const extension = await import('../adapters/pi/mcp-extension');
     extension.default(pi as never);
     // The reserved helper reports `echo` bare; a host toolset tool already
-    // registered as `mcp__salesko__echo` does not collide, so this must pass —
+    // registered as `mcp__acme__echo` does not collide, so this must pass —
     // the guard exists for a genuine clash, not for the namespacing itself.
     await expect(onSessionStart?.()).resolves.toBeUndefined();
-    expect(names).toContain('mcp__salesko__echo');
+    expect(names).toContain('mcp__acme__echo');
     expect(names).toContain('echo');
   });
 
@@ -271,7 +271,7 @@ describe('MCP projection — the ordinary extension and the core agree', () => {
     const configPath = path.join(dir, 'mcp-config.json');
     await fs.writeFile(configPath, JSON.stringify({
       mcpEnv: ENV,
-      mcpServers: { salesko: serverSpec() },
+      mcpServers: { acme: serverSpec() },
       observation: {},
       launchCwd: process.cwd(),
     }));
@@ -285,8 +285,8 @@ describe('MCP projection — the ordinary extension and the core agree', () => {
 
 describe('MCP projection — executor fingerprints', () => {
   const REVISIONS = {
-    'salesko.read.v1': 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
-    'salesko.propose.v1': 'sha256:2222222222222222222222222222222222222222222222222222222222222222',
+    'acme.read.v1': 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
+    'acme.propose.v1': 'sha256:2222222222222222222222222222222222222222222222222222222222222222',
   };
   const RUNTIME = '@byok-sdk/pi-coding-agent@0.85.1001+d981de1.1';
 
@@ -300,9 +300,9 @@ describe('MCP projection — executor fingerprints', () => {
     });
     expect(Object.keys(toolExecutors)).toEqual([
       'read',
-      'mcp__salesko_proposals__propose_update',
-      'mcp__salesko__echo',
-      'mcp__salesko__find_leads',
+      'mcp__acme_proposals__propose_update',
+      'mcp__acme__echo',
+      'mcp__acme__find_leads',
     ]);
     for (const value of Object.values(toolExecutors)) expect(value).toMatch(/^[0-9a-f]{64}$/u);
   });
@@ -321,21 +321,21 @@ describe('MCP projection — executor fingerprints', () => {
   it.each([
     ['the toolset definition revision', (o: Record<string, McpToolsetServerObservation>) => o, {
       ...REVISIONS,
-      'salesko.read.v1': 'sha256:9999999999999999999999999999999999999999999999999999999999999999',
+      'acme.read.v1': 'sha256:9999999999999999999999999999999999999999999999999999999999999999',
     }],
     ['the server\'s self-reported version', (o: Record<string, McpToolsetServerObservation>) => ({
       ...o,
-      salesko: { ...o.salesko!, serverInfo: { ...o.salesko!.serverInfo, version: '9.9.9' } },
+      acme: { ...o.acme!, serverInfo: { ...o.acme!.serverInfo, version: '9.9.9' } },
     }), REVISIONS],
     ['the negotiated protocol version', (o: Record<string, McpToolsetServerObservation>) => ({
       ...o,
-      salesko: { ...o.salesko!, protocolVersion: '2024-11-05' },
+      acme: { ...o.acme!, protocolVersion: '2024-11-05' },
     }), REVISIONS],
     ['a tool schema', (o: Record<string, McpToolsetServerObservation>) => ({
       ...o,
-      salesko: {
-        ...o.salesko!,
-        tools: o.salesko!.tools.map((tool: McpToolDescriptor) => (tool.name === 'find_leads'
+      acme: {
+        ...o.acme!,
+        tools: o.acme!.tools.map((tool: McpToolDescriptor) => (tool.name === 'find_leads'
           ? { ...tool, inputSchema: { type: 'object', properties: { query: { type: 'number' } } } }
           : tool)),
       },
@@ -348,8 +348,8 @@ describe('MCP projection — executor fingerprints', () => {
     const after = await buildToolExecutorsFromObservation({
       observation: mutate(observation), toolsetDefinitionRevisions: revisions, nativeTools: [], runtimeIdentity: RUNTIME,
     });
-    expect(after.toolExecutors['mcp__salesko__find_leads'])
-      .not.toBe(base.toolExecutors['mcp__salesko__find_leads']);
+    expect(after.toolExecutors['mcp__acme__find_leads'])
+      .not.toBe(base.toolExecutors['mcp__acme__find_leads']);
   });
 
   it('does NOT change when a schema is re-serialized with its keys in another order', async () => {
@@ -359,9 +359,9 @@ describe('MCP projection — executor fingerprints', () => {
     });
     const reordered = {
       ...observation,
-      salesko: {
-        ...observation.salesko!,
-        tools: observation.salesko!.tools.map((tool: McpToolDescriptor) => (tool.name === 'find_leads'
+      acme: {
+        ...observation.acme!,
+        tools: observation.acme!.tools.map((tool: McpToolDescriptor) => (tool.name === 'find_leads'
           ? {
             ...tool,
             inputSchema: {
@@ -383,7 +383,7 @@ describe('MCP projection — executor fingerprints', () => {
   it('refuses to fingerprint a toolset with no definition revision', async () => {
     await expect(buildToolExecutorsFromObservation({
       observation: await realObservation(),
-      toolsetDefinitionRevisions: { 'salesko.read.v1': REVISIONS['salesko.read.v1'] },
+      toolsetDefinitionRevisions: { 'acme.read.v1': REVISIONS['acme.read.v1'] },
       nativeTools: [],
       runtimeIdentity: RUNTIME,
     })).rejects.toThrow(/no definition revision/u);

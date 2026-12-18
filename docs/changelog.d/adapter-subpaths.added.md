@@ -1,0 +1,1 @@
+- **Added (`@byok-sdk/client`).** Per-runtime adapter subpath exports (`@byok-sdk/client/adapters/{agy,claude,codex,cursor,dsh,grok,opencode,pi}`) so single-runtime Hosts can import individual adapters with smaller bundle closures instead of loading the full `@byok-sdk/client/adapters` barrel.

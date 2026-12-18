@@ -156,11 +156,11 @@ describe('admission timings on the message that ends admission (#1014)', () => {
   it('a claim carries the MCP toolset probe', async () => {
     const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const { runner, sent } = await harness(adapter, {
-      getMcpToolsetSnapshot: () => ({ toolsets: new Map([['salesko', { mcpServers: { salesko: { command: '/opt/salesko/bin/mcp' } } }]]), definitionRevisions: new Map() }),
+      getMcpToolsetSnapshot: () => ({ toolsets: new Map([['acme', { mcpServers: { acme: { command: '/opt/acme/bin/mcp' } } }]]), definitionRevisions: new Map() }),
       mcpToolsetToolsProbe: async (serverName) => { await sleep(PHASE_MS); return observationOf({ [serverName]: ['find_leads'] })[serverName]!; },
     });
     await runner.handleEnvelope(createEnvelope('task.offer', {
-      ...FRESH_OFFER, instruction: 'find leads', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, agentRef: AGENT_REF, requiredToolsets: ['salesko'],
+      ...FRESH_OFFER, instruction: 'find leads', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, agentRef: AGENT_REF, requiredToolsets: ['acme'],
     }, { taskId: 'toolsets', seq: 1 }));
     const admission = admissionOf(sent, 'task.claim')!;
     expect(Object.keys(admission).sort()).toEqual(['toolsetProbeMs', 'totalMs']);

@@ -41,7 +41,7 @@ export function createStartConnection(daemonScope: DaemonScope, run: Pick<StartR
     getConfiguredToolsets: () => toolsetRegistry.snapshot().configuredToolsets,
     auth: daemonState.auth,
     cursorStore,
-    // Finding F3: return (not void-and-forget) so ConnectionManager can
+    // return (not void-and-forget) so ConnectionManager can
     // await this handler and only advance/persist its redelivery cursor
     // once it actually resolves — see connection-manager.ts's `process`.
     // M3-2a: also this file's own closure, unrelated to F3's redelivery

@@ -36,7 +36,7 @@ await cloud.enqueueAgentOffer(tenantId, deviceId, {
     runtime: 'claude',
     agentRef,
     sessionRef,
-    requiredToolsets: ['salesko.prospecting'],
+    requiredToolsets: ['crm.prospecting'],
   },
 });
 ```

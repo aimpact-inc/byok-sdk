@@ -42,7 +42,7 @@ describe('GET /byok/events cursor semantics', () => {
       payload: {
         ...offerPayload('find qualified leads'),
         target: { lane: 'harness' as const, harnessId: 'claude' as const, selection: { mode: 'device-default' as const } },
-        requiredToolsets: ['salesko'],
+        requiredToolsets: ['acme'],
       },
     });
 

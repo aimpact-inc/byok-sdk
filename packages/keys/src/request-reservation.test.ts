@@ -37,7 +37,7 @@ import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { isSqliteAvailable } from './sqlite-support';
 
 const OTHER_AGENT = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
-const OTHER_REF = 'salesko-9a8b7c6d5e4f4a3b8c2d1e0f9a8b7c6d';
+const OTHER_REF = 'acme-9a8b7c6d5e4f4a3b8c2d1e0f9a8b7c6d';
 const enrollment = { tenantId: TENANT, deviceId: DEVICE };
 
 const STORES: Array<{ name: string; enabled: boolean; open: (dir: string) => ProviderProfileStore }> = [

@@ -13,7 +13,7 @@ import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 
 const CLAUDE_FIXTURE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
-const SALESKO_MCP_FIXTURE = fileURLToPath(new URL('./fixtures/fake-salesko-mcp.mjs', import.meta.url));
+const HOST_MCP_FIXTURE = fileURLToPath(new URL('./fixtures/fake-host-mcp.mjs', import.meta.url));
 
 const unusedBlobClient: BlobResolver = {
   resolveInstruction: async () => {
@@ -24,7 +24,7 @@ const unusedBlobClient: BlobResolver = {
   },
 };
 
-describe('Salesko fake connector MCP end to end', () => {
+describe('Acme fake connector MCP end to end', () => {
   it('offer id -> local registry -> strict Claude config -> stdio MCP tool call -> terminal result', async () => {
     const sent: Envelope[] = [];
     const mcpToolsetToolsProbe = vi.fn(async () => { throw new Error('Claude admission must not probe tools/list'); });
@@ -35,19 +35,19 @@ describe('Salesko fake connector MCP end to end', () => {
       adapters: [adapter],
       runtimeAllowlist: ['claude'],
       ...testAgentHomeDeps(),
-      deviceId: 'device-salesko',
+      deviceId: 'device-acme',
       send: (envelope) => sent.push(envelope),
       blobClient: unusedBlobClient,
       approvalRegistry: new ApprovalRegistry(),
       storeDir: 'unused-store-dir',
-      productId: 'salesko',
+      productId: 'acme',
       mcpToolsetToolsProbe,
       getMcpToolsetSnapshot: () => ({ definitionRevisions: new Map(), toolsets: new Map([
         [
-          'salesko',
+          'acme',
           {
             mcpServers: {
-              salesko: { command: process.execPath, args: [SALESKO_MCP_FIXTURE] },
+              acme: { command: process.execPath, args: [HOST_MCP_FIXTURE] },
             },
           },
         ],
@@ -59,11 +59,11 @@ describe('Salesko fake connector MCP end to end', () => {
       createEnvelope(
         'task.offer',
         { agentRef: freshTestAgentRef(), ...FRESH_OFFER,
-          instruction: 'salesko:find-leads',
+          instruction: 'acme:find-leads',
           target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } },
-          requiredToolsets: ['salesko'],
+          requiredToolsets: ['acme'],
         },
-        { taskId: 'task-salesko-e2e', seq: 1 },
+        { taskId: 'task-acme-e2e', seq: 1 },
       ),
     );
 
@@ -74,8 +74,8 @@ describe('Salesko fake connector MCP end to end', () => {
 
     expect(sent.some((envelope) => envelope.type === 'task.claim')).toBe(true);
     expect(sent.some((envelope) => envelope.type === 'task.started')).toBe(true);
-    expect(JSON.stringify(sent)).toContain('mcp__salesko__find_leads');
-    expect(JSON.stringify(sent)).toContain('salesko-fake');
+    expect(JSON.stringify(sent)).toContain('mcp__acme__find_leads');
+    expect(JSON.stringify(sent)).toContain('host-fake');
     // #633: the identity comes from Claude's own mcp_status answer, not an admission probe.
     expect(mcpToolsetToolsProbe).not.toHaveBeenCalled();
     const tools = sent
@@ -84,13 +84,13 @@ describe('Salesko fake connector MCP end to end', () => {
       .filter((event) => event.type === 'tool_use' || event.type === 'tool_result');
     expect(tools.map((event) => event.type)).toEqual(['tool_use', 'tool_result']);
     for (const event of tools) {
-      expect(event).toMatchObject({ tool: 'mcp__salesko__find_leads', mcp: { server: 'salesko', tool: 'find_leads' } });
+      expect(event).toMatchObject({ tool: 'mcp__acme__find_leads', mcp: { server: 'acme', tool: 'find_leads' } });
     }
     const terminal = sent.find((envelope) => envelope.type === 'task.complete');
     expect(terminal?.payload).toMatchObject({ sessionRef: 'fake-claude-session-1' });
     expect(JSON.stringify(terminal)).toContain('Ada Lead');
 
     // Local executable authority is never echoed to the SaaS-side envelope stream.
-    expect(JSON.stringify(sent)).not.toContain(SALESKO_MCP_FIXTURE);
+    expect(JSON.stringify(sent)).not.toContain(HOST_MCP_FIXTURE);
   });
 });

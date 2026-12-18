@@ -825,9 +825,9 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     });
     const ctx = await makeCtx();
     ctx.mcpServers = {
-      salesko: { command: process.execPath, args: ['/opt/salesko/fake-mcp.mjs'], env: { BYOK_AGENT_MESSAGE_CONTEXT: 'sealed-context' } },
+      acme: { command: process.execPath, args: ['/opt/acme/fake-mcp.mjs'], env: { BYOK_AGENT_MESSAGE_CONTEXT: 'sealed-context' } },
     };
-    ctx.mcpToolsetTools = observationOf({ salesko: ['find_leads'] });
+    ctx.mcpToolsetTools = observationOf({ acme: ['find_leads'] });
 
     const session = await startAdapter(adapter, baseTask, ctx);
     openSessions.push(session);
@@ -848,9 +848,9 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     // operator's command/args and the task-scoped env reach it unchanged.
     expect(JSON.parse(await fs.readFile(configPath, 'utf8'))).toEqual({
       mcpServers: {
-        salesko: {
+        acme: {
           command: process.execPath,
-          args: ['/opt/salesko/fake-mcp.mjs'],
+          args: ['/opt/acme/fake-mcp.mjs'],
           env: { BYOK_AGENT_MESSAGE_CONTEXT: 'sealed-context' },
         },
       },
@@ -1386,8 +1386,8 @@ describe('ClaudeAdapter agentUserContext', () => {
   it('starts an Agent task with only the task servers, the parent and config instruction files excluded, and auto memory off', async () => {
     const { adapter, spawned } = recordingAdapter('excluded');
     const ctx = await agentCtx();
-    ctx.mcpServers = { salesko: { command: process.execPath, args: ['/opt/salesko/fake-mcp.mjs'] } };
-    ctx.mcpToolsetTools = observationOf({ salesko: ['find_leads'] });
+    ctx.mcpServers = { acme: { command: process.execPath, args: ['/opt/acme/fake-mcp.mjs'] } };
+    ctx.mcpToolsetTools = observationOf({ acme: ['find_leads'] });
     const session = await startAdapter(adapter, baseTask, ctx);
     openSessions.push(session);
     const args = spawned[0] ?? [];
@@ -1450,8 +1450,8 @@ describe('ClaudeAdapter agentUserContext', () => {
   it('leaves an ordinary task unchanged', async () => {
     const { adapter, spawned } = recordingAdapter('excluded');
     const ctx = await makeCtx();
-    ctx.mcpServers = { salesko: { command: process.execPath, args: ['/opt/salesko/fake-mcp.mjs'] } };
-    ctx.mcpToolsetTools = observationOf({ salesko: ['find_leads'] });
+    ctx.mcpServers = { acme: { command: process.execPath, args: ['/opt/acme/fake-mcp.mjs'] } };
+    ctx.mcpToolsetTools = observationOf({ acme: ['find_leads'] });
     openSessions.push(await startAdapter(adapter, baseTask, ctx));
     expect(spawned[0]).toContain('--mcp-config');
     expect(spawned[0]).not.toContain('--strict-mcp-config');
@@ -1464,8 +1464,8 @@ describe('ClaudeAdapter agentUserContext', () => {
   ])('refuses %s before spawning or writing any file', async (_label, shape) => {
     const { adapter, spawned } = recordingAdapter('excluded');
     const ctx = await agentCtx();
-    ctx.mcpServers = { salesko: { command: process.execPath, args: ['/opt/salesko/fake-mcp.mjs'] } };
-    ctx.mcpToolsetTools = observationOf({ salesko: ['find_leads'] });
+    ctx.mcpServers = { acme: { command: process.execPath, args: ['/opt/acme/fake-mcp.mjs'] } };
+    ctx.mcpToolsetTools = observationOf({ acme: ['find_leads'] });
     const owned = await testExecutionScratch();
     let filesAtRelease: string[] | undefined;
     const scratch = { ...owned, release: async () => { filesAtRelease ??= await fs.readdir(owned.sdkDir); await owned.release(); } };

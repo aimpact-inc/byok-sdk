@@ -23,7 +23,7 @@ rl.on('line', (line) => {
       result: {
         protocolVersion: request.params?.protocolVersion ?? '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'fake-salesko', version: '1.0.0' },
+        serverInfo: { name: 'fake-host', version: '1.0.0' },
       },
     });
     return;
@@ -36,7 +36,7 @@ rl.on('line', (line) => {
         tools: [
           {
             name: 'find_leads',
-            description: 'Returns deterministic fake Salesko leads.',
+            description: 'Returns deterministic fake Acme leads.',
             inputSchema: { type: 'object', properties: { company: { type: 'string' }, limit: { type: 'number' } } },
           },
         ],
@@ -53,7 +53,7 @@ rl.on('line', (line) => {
           {
             type: 'text',
             text: JSON.stringify({
-              source: 'salesko-fake',
+              source: 'host-fake',
               company: request.params.arguments?.company,
               leads: [
                 { name: 'Ada Lead', channel: 'email' },

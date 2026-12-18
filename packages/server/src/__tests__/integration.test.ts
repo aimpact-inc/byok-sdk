@@ -54,7 +54,7 @@ describe('server integration (in-process http, fake long-poll daemon client)', (
     const daemon = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, {
       productId: PRODUCT_ID,
       clientVersion: '0.5.0',
-      configuredToolsets: ['salesko.connectors'],
+      configuredToolsets: ['crm.connectors'],
     });
 
     expect(await started.byok.machines.list()).toEqual([
@@ -63,7 +63,7 @@ describe('server integration (in-process http, fake long-poll daemon client)', (
         deviceName: 'test-laptop',
         connected: true,
         clientVersion: '0.5.0',
-        configuredToolsets: ['salesko.connectors'],
+        configuredToolsets: ['crm.connectors'],
       }),
     ]);
 

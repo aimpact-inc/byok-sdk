@@ -655,6 +655,27 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       if (before.dependencies === undefined && Object.keys(after.dependencies).length === 0) delete after.dependencies;
       qualify.push('packages/client');
     }
+    // Admit per-runtime client adapter subpaths until the release containing them becomes the comparison base.
+    const newClientAdapterEntries = {
+      './adapters/claude': { types: './dist/adapters/claude/claude-adapter.d.ts', import: './dist/adapters/claude/claude-adapter.js' },
+      './adapters/codex': { types: './dist/adapters/codex/codex-adapter.d.ts', import: './dist/adapters/codex/codex-adapter.js' },
+      './adapters/pi': { types: './dist/adapters/pi/pi-adapter.d.ts', import: './dist/adapters/pi/pi-adapter.js' },
+      './adapters/agy': { types: './dist/adapters/antigravity/agy-adapter.d.ts', import: './dist/adapters/antigravity/agy-adapter.js' },
+      './adapters/opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
+      './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
+      './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
+      './adapters/cursor': { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' },
+    };
+    if (path === 'packages/client/package.json') {
+      let admitted = false;
+      for (const [key, entry] of Object.entries(newClientAdapterEntries)) {
+        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
+          delete after.exports[key];
+          admitted = true;
+        }
+      }
+      if (admitted) qualify.push('packages/client');
+    }
     // #2286: core gains exactly its sqlite-node entry, from none or from part A's node-only shape. One-time: remove
     // this admission in the release that ships #2286, once that release's core manifest is the base (as #2218 did).
     const sqliteNode = { types: './dist/sqlite-node.d.ts', default: './dist/sqlite-node.js' };

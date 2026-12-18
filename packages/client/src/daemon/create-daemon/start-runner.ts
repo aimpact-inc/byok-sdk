@@ -122,7 +122,7 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
     // TaskRunner receives no config, manifest, or second identity resolver.
     localAgentRelease,
     approvalTimeoutMs: overrides.approvalTimeoutMs,
-    // Finding F5(a): see TaskRunnerDeps.shutdownInterruptTimeoutMs's own doc comment.
+    // see TaskRunnerDeps.shutdownInterruptTimeoutMs's own doc comment.
     shutdownInterruptTimeoutMs: overrides.shutdown?.taskInterruptTimeoutMs,
     // M5 batch-3 (workstream 2): see DaemonConfig.maxTaskOutputBytes's own doc comment — already validated above.
     awaitTerminalCommit: taskId => terminalCommits.receipt(taskId),
@@ -167,7 +167,7 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
     onStaleApprovalDecision: (taskId, decision, reason) => {
       observer.noteStaleApprovalDecision(taskId, decision, reason);
     },
-    // Finding F4: see `TaskRunnerDeps.onApprovalDispatched`'s own doc
+    // see `TaskRunnerDeps.onApprovalDispatched`'s own doc
     // comment — lets `observer`'s `awaiting-approval` DaemonEvent (and
     // thus `tasks --follow`) surface the approvalId an operator actually
     // needs to call `approve`/`reject`/`approvals` against.

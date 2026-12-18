@@ -775,6 +775,38 @@ test('#3218: cloud admits only the exact experimental/saas-host export shape', t
   }
 });
 
+test('client admits only the exact per-runtime adapter subpath export shapes', t => {
+  const f = fixture(t);
+  const clientPath = 'packages/client/package.json';
+  const clientBase = {
+    ...f.manifest,
+    exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './adapters': { types: './dist/adapters/index.d.ts', import: './dist/adapters/index.js' }, './package.json': './package.json' },
+  };
+  f.write(clientPath, clientBase);
+  rebase(f, 'before client per-runtime adapter subpaths');
+
+  const adapterExports = {
+    './adapters/claude': { types: './dist/adapters/claude/claude-adapter.d.ts', import: './dist/adapters/claude/claude-adapter.js' },
+    './adapters/codex': { types: './dist/adapters/codex/codex-adapter.d.ts', import: './dist/adapters/codex/codex-adapter.js' },
+    './adapters/pi': { types: './dist/adapters/pi/pi-adapter.d.ts', import: './dist/adapters/pi/pi-adapter.js' },
+    './adapters/agy': { types: './dist/adapters/antigravity/agy-adapter.d.ts', import: './dist/adapters/antigravity/agy-adapter.js' },
+    './adapters/opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
+    './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
+    './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
+    './adapters/cursor': { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' },
+  };
+  f.write(clientPath, { ...clientBase, exports: { ...clientBase.exports, ...adapterExports } });
+  assert.ok(selectImpact([clientPath], f).dirs.includes('packages/client'));
+
+  for (const badExports of [
+    { ...clientBase.exports, './adapters/claude': { ...adapterExports['./adapters/claude'], import: './dist/adapters/claude/other.js' } },
+    { ...clientBase.exports, './adapters/unknown': { types: './dist/adapters/unknown.d.ts', import: './dist/adapters/unknown.js' } },
+  ]) {
+    f.write(clientPath, { ...clientBase, exports: badExports });
+    assert.throws(() => selectImpact([clientPath], f), /changes more than the reviewed fields/);
+  }
+});
+
 test('#3081: watch-worker admits only adding the workspace core dependency', t => {
   const f = fixture(t), path = 'packages/watch-worker/package.json';
   const manifest = { name: '@byok-sdk/watch-worker', version: '0.52.0', dependencies: { '@byok-sdk/protocol': 'workspace:*' } };
