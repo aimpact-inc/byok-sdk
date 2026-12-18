@@ -1,6 +1,6 @@
 import {
   FIN_UI_LIMITS, FINANCE_COMPONENTS, validateSnapshot as validateFinanceSnapshot,
-  type FinanceComponent, type FinanceSnapshotMap,
+  type FigureChipSnapshot, type FinanceComponent, type FinanceSnapshotMap,
 } from '@aimpact-inc/fin-ui-spec';
 import {
   CATALOG_COMPONENTS, catalogComponentOf, FINANCE_CATALOG_ID, FINANCE_NUMBER_UNITS, financeAdapters,
@@ -20,7 +20,6 @@ import type { ReportDomainAdapter, ReportExtensions, ReportGenUiConfig, ReportSo
 import type { HostStore } from '../store/store.ts';
 import { createGenUiRuntime, type GenUiRuntime } from './config.ts';
 import { createSeriesPeriodExemption } from './series-period-exemption.ts';
-import type { Figure } from './wire.ts';
 
 /**
  * Single optional Host finance assembly (#3216): the ONLY Host module that imports `@aimpact-inc/fin-ui-spec`.
@@ -67,14 +66,15 @@ export const FINANCE_PROPS = {
   change_list: financeCommon,
   kpi_strip: financeCommon,
   valuation_sensitivity: financeCommon,
-} satisfies Record<FinanceComponent, z.ZodType>;
+} satisfies Partial<Record<FinanceComponent, z.ZodType>>;
 
-export type FinancePropsMap = { [K in FinanceComponent]: z.output<(typeof FINANCE_PROPS)[K]> };
+export type FinanceWidgetComponent = keyof typeof FINANCE_PROPS;
+export type FinancePropsMap = { [K in FinanceWidgetComponent]: z.output<(typeof FINANCE_PROPS)[K]> };
 export type FinanceModelArgs = {
-  [K in FinanceComponent]: { specVersion?: 1; replaces?: `w${number}`; component: K; props: FinancePropsMap[K]; snapshotRef: { snapshotId?: string; server: string; tool: string; input: Record<string, unknown>; pointer?: string } }
-}[FinanceComponent];
+  [K in FinanceWidgetComponent]: { specVersion?: 1; replaces?: `w${number}`; component: K; props: FinancePropsMap[K]; snapshotRef: { snapshotId?: string; server: string; tool: string; input: Record<string, unknown>; pointer?: string } }
+}[FinanceWidgetComponent];
 export type FinanceItem = {
-  [K in FinanceComponent]: {
+  [K in FinanceWidgetComponent]: {
     kind: 'widget';
     specVersion: 1;
     id: `w${number}`;
@@ -86,14 +86,14 @@ export type FinanceItem = {
     state: 'ready' | 'empty' | 'degraded';
     source: { label: string; asOf: string };
   }
-}[FinanceComponent];
+}[FinanceWidgetComponent];
 
 const FINANCE_WIDGET_OWN = new Set(['id', 'component', '@catalogId', 'snapshot', 'visibleWhen']);
 
 /** Optional domain widget assembly exposing the 13 `fin-ui` finance components on `render_widget`. */
 export const FINANCE_WIDGET_ASSEMBLY: WidgetDomainAssembly = {
   id: FINANCE_CATALOG_ID,
-  components: (Object.entries(FINANCE_PROPS) as [FinanceComponent, z.ZodType][]).map(([name, props]) => ({
+  components: (Object.entries(FINANCE_PROPS) as [FinanceWidgetComponent, z.ZodType][]).map(([name, props]) => ({
     name,
     props,
     snapshotBound: true as const,
@@ -163,7 +163,9 @@ const FINANCE_DOMAIN_ADAPTERS: Readonly<Record<string, ReportDomainAdapter>> = O
       deriveStatus: snapshot => adapter.deriveStatus(snapshot),
       extractEvidence: snapshot => adapter.extractEvidence(snapshot),
       subjectCodes: snapshot => adapter.subjectCodes(snapshot),
-      ...(component === 'KpiStrip' ? { headline: kpiHeadline } : {}),
+      ...(component === 'KpiStrip' ? { headline: kpiHeadline }
+        : component === 'FigureChip' ? { headline: figureChipHeadline }
+        : {}),
     }];
   }),
 );
@@ -172,29 +174,47 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
+/** A figure chip snapshot's own headline figure (ADR-0090 D5), admitted by fin-ui's contract. */
+export function figureChipHeadline(snapshot: unknown): FigureChipSnapshot | undefined {
+  const checked = validateFinanceSnapshot('figure_chip', snapshot);
+  return checked.ok ? checked.value : undefined;
+}
+
 /**
  * A KPI strip's one headline figure (ADR-0090 D5): the item that carries the change (a quote's last price), else the
  * only item. A strip of several items without a change has none: it is a table of numbers, not one figure.
  */
-export function kpiHeadline(snapshot: unknown): Figure | undefined {
+export function kpiHeadline(snapshot: unknown): FigureChipSnapshot | undefined {
   if (!isRecord(snapshot) || !Array.isArray(snapshot.items) || !isText(snapshot.asOf)) return undefined;
   const items = snapshot.items.filter(isRecord);
   const item = items.find(each => each.change !== undefined) ?? (items.length === 1 ? items[0] : undefined);
   if (item === undefined || typeof item.value !== 'number' || !Number.isFinite(item.value) || !isText(item.kind)) return undefined;
-  const subject = isRecord(snapshot.subject) ? snapshot.subject : undefined;
-  const label = isText(subject?.name) ? subject.name : isText(item.label) ? item.label : undefined;
-  if (label === undefined) return undefined;
-  const raw = isRecord(item.change) ? item.change : undefined;
-  const unit: 'percent' | 'abs' | undefined = raw?.unit === 'percent' ? 'percent' : raw?.unit === 'abs' ? 'abs' : undefined;
-  const change = raw !== undefined && unit !== undefined && typeof raw.value === 'number' && Number.isFinite(raw.value)
-    ? { value: raw.value, unit }
+  const rawSubject = isRecord(snapshot.subject) ? snapshot.subject : undefined;
+  const subject = isText(rawSubject?.code) && isText(rawSubject?.name)
+    ? { code: rawSubject.code, name: rawSubject.name }
     : undefined;
-  return {
-    label, value: item.value, kind: item.kind, asOf: snapshot.asOf,
-    ...(isText(subject?.code) ? { code: subject.code } : {}),
-    ...(isText(snapshot.currency) && item.kind !== 'percent' && item.kind !== 'ratio' && item.kind !== 'count' ? { currency: snapshot.currency } : {}),
+  const label = subject?.name ?? (isText(item.label) ? item.label : undefined);
+  if (label === undefined) return undefined;
+  const rawChange = isRecord(item.change) ? item.change : undefined;
+  const changeKind = rawChange?.unit === 'percent' || rawChange?.unit === 'abs' || rawChange?.unit === 'pp'
+    ? rawChange.unit
+    : undefined;
+  const change = rawChange !== undefined && changeKind !== undefined && typeof rawChange.value === 'number' && Number.isFinite(rawChange.value)
+    ? { value: rawChange.value, kind: changeKind }
+    : undefined;
+  const candidate = {
+    asOf: snapshot.asOf,
+    label,
+    value: item.value,
+    kind: item.kind,
+    ...(subject === undefined ? {} : { subject }),
+    ...(item.kind === 'amount' && isText(snapshot.unit) ? { unit: snapshot.unit } : {}),
+    ...((item.kind === 'amount' || item.kind === 'per_share') && isText(snapshot.currency) ? { currency: snapshot.currency } : {}),
     ...(change === undefined ? {} : { change }),
+    ...(isText(snapshot.source) ? { source: snapshot.source } : {}),
   };
+  const checked = validateFinanceSnapshot('figure_chip', candidate);
+  return checked.ok ? checked.value : undefined;
 }
 
 /** The subject codes of a finance snapshot, from the bound snapshot only (ADR-068 D3.5). */
@@ -232,7 +252,7 @@ export const FINANCE_GENUI_RUNTIME: GenUiRuntime = createGenUiRuntime(createFina
 export function financeWidgetSourceRegistry(store: Pick<HostStore, 'widgetSource'>): ReportSourceRegistry {
   const core = dataTableSourceRegistry(store);
   return {
-    hostBoundKinds: [DATA_TABLE_WIDGET_COMPONENT, ...(Object.keys(FINANCE_PROPS) as FinanceComponent[])],
+    hostBoundKinds: [DATA_TABLE_WIDGET_COMPONENT, ...(Object.keys(FINANCE_PROPS) as FinanceWidgetComponent[])],
     kindClass: kind => Object.hasOwn(FINANCE_PROPS, kind) ? 'host_bound' : core.kindClass(kind),
     sourceOf: source => widgetIdOf(source.binding),
     resolve: (source, scope) => {

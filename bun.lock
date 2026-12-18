@@ -72,7 +72,7 @@
       "name": "@byok-sdk/example-desktop-bot-app",
       "version": "0.0.1",
       "dependencies": {
-        "@aimpact-inc/fin-ui-spec": "0.3.0",
+        "@aimpact-inc/fin-ui-spec": "0.4.0",
         "@aimpact-inc/gen-ui-host": "0.6.0",
         "@byok-sdk/bot-collaboration": "workspace:*",
         "@byok-sdk/client": "workspace:*",
@@ -338,7 +338,7 @@
       "name": "@byok-sdk/market-data",
       "version": "0.56.0",
       "dependencies": {
-        "@aimpact-inc/fin-ui-spec": "0.3.0",
+        "@aimpact-inc/fin-ui-spec": "0.4.0",
         "stock-sdk": "2.5.0",
         "zod": "^4.6.6",
       },
@@ -413,7 +413,7 @@
 
     "@agentclientprotocol/sdk": ["@agentclientprotocol/sdk@1.4.0", "", { "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" } }, "sha512-/eufudw+aFY1LKLolT6yFE6UMmYRl7fMJ/DEONSIyR6wI3slHWITBsANRGqXEY8FRzqUxwh7QEaGiZHcJPVThg=="],
 
-    "@aimpact-inc/fin-ui-spec": ["@aimpact-inc/fin-ui-spec@0.3.0", "", {}, "sha512-WKsa4XXGqMu5zrGJiVjcg8TE4/Sr4XM0xn/y/PM5UiB8D5QwNnAJZTMV4c1vUV4a+KWpEsrYuC8Jk9reRbFGZQ=="],
+    "@aimpact-inc/fin-ui-spec": ["@aimpact-inc/fin-ui-spec@0.4.0", "", {}, "sha512-jHzwD1Oq7EmJQuA61f2mXOfo2LMT3X5p3f3K67J9iycO4guOu/O8cYIcVuva7IOzPrzNnu36irlgb7hLNtTaFw=="],
 
     "@aimpact-inc/gen-ui-host": ["@aimpact-inc/gen-ui-host@0.6.0", "", {}, "sha512-4n79oCGuV5JPV8CM/IHdqgfCpSOveAga64K+wOjxfYYitoIxpMtC0rInbpKTK/T49436VKrUcaLZNyf3KJlC/Q=="],
 

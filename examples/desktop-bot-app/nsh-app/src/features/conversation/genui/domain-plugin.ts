@@ -1,4 +1,4 @@
-import type { JSX } from "nsh";
+import type { JSX, ViewRef } from "nsh";
 import type { ComponentFallbackProps, TsxLeafCatalogImplementation } from "nsh-gen-ui";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
@@ -59,6 +59,15 @@ export interface GenUiDomainUiPlugin {
    * Throws when it fails to draw; the page then prints the block's tables.
    */
   printFigure?(component: SelectComponent, content: SurfaceContent, options: GenUiDomainPrintOptions): GenUiDomainPrintFigure | undefined;
+  /** Draws a verified domain figure chip (and its optional source line) for `FigureChip.tsx` (ADR-0090 D5, #3292). */
+  renderFigure?(props: {
+    readonly id: string;
+    readonly figure: object;
+    readonly locale: RoleLocale;
+    readonly convention?: PriceConvention;
+    readonly onPress: () => void;
+    readonly onRef?: (node: ViewRef) => void;
+  }): JSX.Element | undefined;
 }
 
 const plugins: GenUiDomainUiPlugin[] = [];

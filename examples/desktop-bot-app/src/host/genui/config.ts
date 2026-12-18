@@ -10,7 +10,7 @@ import { WIDGET_LIMITS } from '../../widgets/limits.ts';
 import type { ReportGenUiConfig } from '../reports/extensions.ts';
 import { CORE_DESKTOP_CATALOGS, STANDARD_CATALOG_ID } from './catalogs.ts';
 import { DATA_CATALOG_ID, DATA_TABLE_ADAPTER, DATA_TABLE_COMPONENT } from './data-catalog.ts';
-import { CORE_RENDERER_CATALOG_IDS, type Figure } from './wire.ts';
+import { CORE_RENDERER_CATALOG_IDS } from './wire.ts';
 
 /**
  * The core gen-ui item configuration of the desktop Host (ADR-068 D2-D6, #3216): standard + built-in Host-bound
@@ -132,7 +132,7 @@ export interface GenUiRuntime {
   subjectCodes(catalogId: string, component: string, snapshot: unknown): readonly string[];
   boundIdentifiers(catalogId: string, component: string, snapshot: unknown): readonly string[];
   /** The bound snapshot's one headline figure, if its domain adapter gives one (ADR-0090 D5). */
-  headline(catalogId: string, component: string, snapshot: unknown): Figure | undefined;
+  headline(catalogId: string, component: string, snapshot: unknown): object | undefined;
   itemConfig(itemId: string, presentation: Presentation, resolver: BindingResolver, options?: ItemConfigOptions): HostItemConfig;
 }
 
@@ -145,7 +145,7 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
   const adapters = new Map<string, DomainComponentAdapter>(CORE_ADAPTERS);
   const subjectExtractors = new Map<string, (snapshot: unknown) => readonly string[]>();
   const identifierExtractors = new Map<string, (snapshot: unknown) => readonly string[]>(CORE_IDENTIFIER_EXTRACTORS);
-  const headlines = new Map<string, (snapshot: unknown) => Figure | undefined>();
+  const headlines = new Map<string, (snapshot: unknown) => object | undefined>();
   const rendererCatalogIds = new Set<string>(CORE_RENDERER_CATALOG_IDS);
   const cardComponents = new Set<string>(CORE_CARD_COMPONENTS);
   const subjectExemptionBuilders: { readonly catalogId: string; readonly build: (subjects: readonly string[]) => NumberExemptionPredicate }[] = [];
@@ -188,7 +188,7 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
   const boundIdentifiers = (catalogId: string, component: string, snapshot: unknown): readonly string[] =>
     identifierExtractors.get(snapshotValidatorKey(catalogId, component))?.(snapshot) ?? [];
 
-  const headline = (catalogId: string, component: string, snapshot: unknown): Figure | undefined =>
+  const headline = (catalogId: string, component: string, snapshot: unknown): object | undefined =>
     headlines.get(snapshotValidatorKey(catalogId, component))?.(snapshot);
 
   const extraNumber = config?.numberComparator;

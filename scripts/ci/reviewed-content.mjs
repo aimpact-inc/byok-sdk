@@ -167,7 +167,7 @@ function verifyNewMarketDataManifest(manifest, workspaceGraph) {
     files: ['dist', 'README.md', 'LICENSE'], publishConfig: { access: 'public' },
     scripts: { ...K8_SCRIPTS, dev: 'tsup --watch', 'test:watch': 'vitest', 'smoke:live': 'bun scripts/smoke-live.ts' },
     dependencies: {
-      '@aimpact-inc/fin-ui-spec': '0.3.0',
+      '@aimpact-inc/fin-ui-spec': '0.4.0',
       // ISC with zero runtime dependencies. Desktop packaging inventories the installed LICENSE.
       'stock-sdk': '2.5.0',
       zod: '^4.6.6',
@@ -273,7 +273,7 @@ const REGISTERED_PRIVATE_ADDITIONS = Object.freeze({
     }),
     dependencies: Object.freeze({
       // #2968: fin-ui's zero-dependency, Apache-2.0 finance snapshot contract; the Host validates finance snapshots with it.
-      '@aimpact-inc/fin-ui-spec': '0.3.0',
+      '@aimpact-inc/fin-ui-spec': '0.4.0',
       // #3226 (ADR-0089): gen-ui's zero-dependency, Apache-2.0 Rust/WASM Host admission and item store for generative UI.
       '@aimpact-inc/gen-ui-host': '0.6.0',
       // #2714 (ADR-058 D8): the pure-JS, BSD-3-Clause JPEG decoder the effects runner normalises screenshots with.

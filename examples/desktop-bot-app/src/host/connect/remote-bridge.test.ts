@@ -676,7 +676,7 @@ describe('outbound phone sanitizer', () => {
             actions: { go: { label: 'secret-action-label', destructive: false } },
             acceptedActions: ['go'],
             shown: { as: 'figure' },
-            figure: { label: 'Tencent', code: '0700.HK', value: 128.4, kind: 'per_share', currency: 'HKD', asOf: '2026-12-12' },
+            figure: { label: 'Tencent', subject: { code: '0700.HK', name: 'Tencent' }, value: 128.4, kind: 'per_share', currency: 'HKD', asOf: '2026-12-12' },
             folded: false,
           }, {
             kind: 'working', key: 'tt1', turnId: 't1', gathered: 2,

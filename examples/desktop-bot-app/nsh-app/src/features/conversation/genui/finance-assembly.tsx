@@ -1,9 +1,11 @@
+import { validateSnapshot } from "@aimpact-inc/fin-ui-spec";
 import { CATALOG_COMPONENTS, FINANCE_CATALOG_ID, type CatalogComponent } from "@aimpact-inc/fin-ui-spec/adapters";
 import { FINANCE_CATALOG } from "@aimpact-inc/fin-ui-spec/catalog";
 import { Text, View, type JSX } from "nsh";
 import {
   ChangeListCard,
   EventTimelineCard,
+  FigureChip as FinanceFigureChip,
   FinancialTrendChart,
   KpiStrip,
   MetricCompareCard,
@@ -12,12 +14,17 @@ import {
   PriceChart,
   PriceTrendChart,
   RelativeTrendChart,
+  SectorMapChart,
+  SecuritySummaryCard,
   ShareholdingCard,
+  SourceLine,
   StatementChart,
+  StatementSankeyChart,
   ValuationSensitivityCard,
   financeLabels,
   financeTables,
   renderChartSvg,
+  securityName,
   type ChartPaletteInput,
   type FinanceItem,
   type Locale,
@@ -25,6 +32,7 @@ import {
   type PriceConvention,
   type PriceIndicator,
   type PriceOverlay,
+  type SecuritySummarySnapshot,
 } from "fin-ui";
 import type {
   CatalogDefinition,
@@ -38,7 +46,7 @@ import type { SelectComponent } from "nsh-gen-ui/select";
 import brand from "../../../../../brand.config.ts";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
 import { t } from "../../../i18n.ts";
-import { paperColor } from "../../../ui/index.ts";
+import { focusRing, paperColor } from "../../../ui/index.ts";
 import type { DataTableModel } from "./data.ts";
 import { DataView } from "./DataView.tsx";
 import {
@@ -72,6 +80,9 @@ const FINANCE_HEIGHTS: Readonly<Record<string, string>> = {
   ChangeList: "h-64",
   KpiStrip: "h-80",
   ValuationSensitivity: "h-80",
+  SecuritySummary: "h-56",
+  StatementSankey: "h-72",
+  SectorMap: "h-80",
 };
 
 /**
@@ -85,7 +96,11 @@ const FINANCE_CARDS: ReadonlySet<CatalogComponent> = new Set<CatalogComponent>([
   "EventTimeline",
   "KpiStrip",
   "ValuationSensitivity",
+  "FigureChip",
+  "SecuritySummary",
 ]);
+
+const FRAMELESS_FINANCE_COMPONENTS: ReadonlySet<CatalogComponent> = new Set<CatalogComponent>(["FigureChip"]);
 
 const financeName = (component: SelectComponent): CatalogComponent | null =>
   component["@catalogId"] === FINANCE_CATALOG_ID && Object.hasOwn(CATALOG_COMPONENTS, component.component)
@@ -146,10 +161,14 @@ const cardDisplayProps = (ctx: TsxLeafComponentContext) => {
   };
 };
 
-function subjectOf(name: CatalogComponent, snapshot: Snapshot): Subject | undefined {
+function subjectOf(name: CatalogComponent, snapshot: Snapshot, locale: Locale): Subject | undefined {
   if (name === "PeerComparison") {
     const peers = snapshot as PeerComparisonSnapshot;
     return peers.companies.find((company) => company.code === peers.subject);
+  }
+  if (name === "SecuritySummary") {
+    const profile = snapshot as SecuritySummarySnapshot;
+    return { code: profile.symbol, name: securityName(profile.names, locale) };
   }
   return snapshot.subject as Subject | undefined;
 }
@@ -189,13 +208,29 @@ const FINANCE_BODIES: Readonly<Record<CatalogComponent, LeafBody>> = {
   ValuationSensitivity: (_ctx, s, o) => (
     <ValuationSensitivityCard snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />
   ),
+  FigureChip: (_ctx, s, o) => <FinanceFigureChip snapshot={s as any} locale={o.locale} convention={o.convention ?? null} />,
+  SecuritySummary: (_ctx, s, o) => <SecuritySummaryCard snapshot={s as any} locale={o.locale} />,
+  StatementSankey: (_ctx, s, o) => <StatementSankeyChart snapshot={s as any} locale={o.locale} />,
+  SectorMap: (_ctx, s, o) => <SectorMapChart snapshot={s as any} locale={o.locale} />,
 };
 
 function FinanceLeafBlock(props: { name: CatalogComponent; ctx: TsxLeafComponentContext; options: FinanceLeafOptions }): JSX.Element {
   const { ctx, name, options } = props;
   const snapshot = snapshotOf(ctx);
+  if (FRAMELESS_FINANCE_COMPONENTS.has(name)) {
+    return (
+      <View testID={ctx.testID} class="items-start gap-1">
+        <If when={snapshot !== undefined}>{FINANCE_BODIES[name](ctx, snapshot ?? {}, options)}</If>
+        <If when={typeof snapshot?.source === "string"}>
+          <View testID={`${ctx.testID}-source`}>
+            <SourceLine source={snapshot!.source as string} locale={options.locale} />
+          </View>
+        </If>
+      </View>
+    );
+  }
   const title = propString(ctx, "title");
-  const subject = snapshot === undefined ? undefined : subjectOf(name, snapshot);
+  const subject = snapshot === undefined ? undefined : subjectOf(name, snapshot, options.locale);
   const asOf = FINANCE_CATALOG.components[name]!.metadata.extensions.com_aimpact_genui.asOf;
   return (
     <View testID={ctx.testID} class="gap-2 rounded-xl border border-border bg-card p-4">
@@ -211,6 +246,11 @@ function FinanceLeafBlock(props: { name: CatalogComponent; ctx: TsxLeafComponent
       </If>
       <If when={snapshot !== undefined}>{FINANCE_BODIES[name](ctx, snapshot ?? {}, options)}</If>
       <DataAsOf testID={`${ctx.testID}-as-of`} snapshot={snapshot} asOf={asOf} strings={options.strings} />
+      <If when={typeof snapshot?.source === "string"}>
+        <View testID={`${ctx.testID}-source`}>
+          <SourceLine source={snapshot!.source as string} locale={options.locale} />
+        </View>
+      </If>
     </View>
   );
 }
@@ -301,6 +341,32 @@ export const FINANCE_UI_PLUGIN: GenUiDomainUiPlugin = {
       ...(options.convention === undefined ? {} : { convention: options.convention as PriceConvention }),
     });
     return { svg, tables: !FINANCE_CARDS.has(name) };
+  },
+  renderFigure({ id, figure, locale, convention, onPress, onRef }) {
+    const parsed = validateSnapshot("figure_chip", figure);
+    if (!parsed.ok) return undefined;
+    const snapshot = parsed.value;
+    return (
+      <View class="max-w-full items-start gap-1">
+        <FinanceFigureChip
+          testID={`${id}-open`}
+          ref={onRef}
+          class={focusRing}
+          snapshot={snapshot}
+          locale={locale}
+          convention={(convention as PriceConvention | undefined) ?? null}
+          pressable
+          onPress={onPress}
+        />
+        <If when={snapshot.source}>
+          {(source) => (
+            <View testID={`${id}-source`}>
+              <SourceLine source={source()} locale={locale} />
+            </View>
+          )}
+        </If>
+      </View>
+    );
   },
 };
 
