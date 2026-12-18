@@ -51,7 +51,6 @@
     "build": "tsup && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "bench:ledger-history": "vitest run --config vitest.ledger-history.config.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {

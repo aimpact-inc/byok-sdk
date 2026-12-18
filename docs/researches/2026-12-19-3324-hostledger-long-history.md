@@ -7,7 +7,7 @@
 ## 怎么复现
 
 ```bash
-bun run --cwd packages/bot-collaboration bench:ledger-history
+cd packages/bot-collaboration && npx vitest run --config vitest.ledger-history.config.ts
 ```
 
 可调环境变量：`LEDGER_HISTORY_LEVELS`（复制档位，默认 `0,100,300,1000`）、`LEDGER_HISTORY_SAMPLES`（采样数，默认 20）、`LEDGER_HISTORY_PLAN`（覆盖录制计划的 JSON）、`LEDGER_HISTORY_OUT`（结果 JSON，默认系统临时目录下 `ledger-history-3324/results.json`，进度写在同名 `.log`）、`LEDGER_HISTORY_SAMPLE_DIR`（保存样本库）。1000 档的 body 约 70 MB，需要 `NODE_OPTIONS=--max-old-space-size=8192`。本次全程约 34 分钟。
