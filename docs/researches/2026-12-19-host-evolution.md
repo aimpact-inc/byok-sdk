@@ -52,7 +52,7 @@ bun run test src/host/cli-connectors/s4-recovery.test.ts -t 'records exact schem
 | 1,000 | 1,044,067 | 0.742 ms | 1.995 ms | 2.577 ms |
 | 5,000 | 5,224,067 | 4.603 ms | 11.280 ms | 13.194 ms |
 
-这组数据只显示全量 JSON 的规模效应。下一步固定活跃工作量，用真实 K8 已读、卡片结算和 Turn 提交分离规则扫描、序列化、WAL 与 checkpoint 成本。若扫描仍占主要耗时，单独减少写入行数不会解决读取问题。
+这组数据只显示全量 JSON 的规模效应，真实 K8 长历史的实测见 [#3324 报告](2026-12-19-3324-hostledger-long-history.md)。下一步固定活跃工作量，用真实 K8 已读、卡片结算和 Turn 提交分离规则扫描、序列化、WAL 与 checkpoint 成本。若扫描仍占主要耗时，单独减少写入行数不会解决读取问题。
 
 R1b/c 可评估现有同事务 `host_application_row` 的适用性，先核对过期、身份退役、归档、[Switch](../../packages/bot-collaboration/src/switch.ts) 和格式拒读。每个实体只能有一份可写权威。全量组装和 Proxy 跟踪均不能直接证明事务成本只随变更行数增长。
 
