@@ -16,12 +16,12 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { HostLedger, hash, taskId, type LedgerState } from '@byok-sdk/server/execution-core';
-import { template } from '../k4-fixtures.test-support';
-import { testProviderOptions } from '../provider-options.test-support';
-import { BotCollaboration, type BotOptions } from '../host';
-import { botLedgerOptions } from '../compaction';
-import { RetentionRefused } from '../retention';
-import { waitForTurnEnd } from '../../../../scripts/testing/host-turn';
+import { template } from '../../k4-fixtures.test-support';
+import { testProviderOptions } from '../../provider-options.test-support';
+import { BotCollaboration, type BotOptions } from '../../host';
+import { botLedgerOptions } from '../../compaction';
+import { RetentionRefused } from '../../retention';
+import { waitForTurnEnd } from '../../../../../scripts/testing/host-turn';
 
 export const TENANT_PRODUCT = 'host-core-test';
 export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;

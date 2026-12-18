@@ -7,12 +7,12 @@
 ## 怎么复现
 
 ```bash
-cd packages/bot-collaboration && npx vitest run --config src/ledger-history-benchmark/ledger-history.vitest.ts
+cd packages/bot-collaboration && npx vitest run --config src/__tests__/ledger-history-benchmark/ledger-history.vitest.ts
 ```
 
 可调环境变量：`LEDGER_HISTORY_LEVELS`（复制档位，默认 `0,100,300,1000`）、`LEDGER_HISTORY_SAMPLES`（采样数，默认 20）、`LEDGER_HISTORY_PLAN`（覆盖录制计划的 JSON）、`LEDGER_HISTORY_OUT`（结果 JSON，默认系统临时目录下 `ledger-history-3324/results.json`，进度写在同名 `.log`）、`LEDGER_HISTORY_SAMPLE_DIR`（保存样本库）。1000 档的 body 约 70 MB，需要 `NODE_OPTIONS=--max-old-space-size=8192`。本次全程约 34 分钟。
 
-代码在 [ledger-history-benchmark](../../packages/bot-collaboration/src/ledger-history-benchmark/)：`fixture.ts` 录制与复制历史，`ledger-history.measure.ts` 测量，`fixture.test.ts` 随普通测试运行，保证 fixture 不腐坏。测量文件不在默认测试集里。
+代码在 [ledger-history-benchmark](../../packages/bot-collaboration/src/__tests__/ledger-history-benchmark/)：`fixture.ts` 录制与复制历史，`ledger-history.measure.ts` 测量，`fixture.test.ts` 随普通测试运行，保证 fixture 不腐坏。测量文件不在默认测试集里。
 
 ## 历史怎么来的
 

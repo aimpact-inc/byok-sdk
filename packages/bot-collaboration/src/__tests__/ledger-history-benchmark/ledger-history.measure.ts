@@ -1,7 +1,7 @@
 /**
  * #3324 (R1a): HostLedger read and write amplification under a real K8 long history.
  *
- * Run: `cd packages/bot-collaboration && npx vitest run --config src/ledger-history-benchmark/ledger-history.vitest.ts` (not part of `bun run test`; the K8 manifest scripts are a reviewed shape).
+ * Run: `cd packages/bot-collaboration && npx vitest run --config src/__tests__/ledger-history-benchmark/ledger-history.vitest.ts` (not part of `bun run test`; the K8 manifest scripts are a reviewed shape).
  * Env: LEDGER_HISTORY_LEVELS (settled Turns, default `0,100,300,1000`), LEDGER_HISTORY_SAMPLES (default 20),
  * LEDGER_HISTORY_PLAN (JSON overrides of `DEFAULT_PLAN`), LEDGER_HISTORY_OUT (results JSON, default `<tmp>/ledger-history-3324/results.json`), LEDGER_HISTORY_SAMPLE_DIR
  * (when set, the recorded ledger and each level's ledger are saved there for reuse, for example by #3327).
@@ -14,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { expect, it } from 'vitest';
 import { HostLedger, type LedgerState } from '@byok-sdk/server/execution-core';
-import { stateOf } from '../model';
+import { stateOf } from '../../model';
 import { DEFAULT_PLAN, expandHistory, openBench, recordHistory, saveSample, text, unitOf, type Bench } from './fixture';
 
 const levels = (process.env.LEDGER_HISTORY_LEVELS ?? '0,100,300,1000').split(',').map(Number);
