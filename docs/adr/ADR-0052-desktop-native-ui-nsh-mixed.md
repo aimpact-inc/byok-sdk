@@ -259,3 +259,8 @@ appliesTo:
 - 随 NSH 0.10.0 `nsh-updater` 新增 `extensions`（`.nshpkg` 扩展根），D2/D5 的拒绝面同步覆盖 `extensions`：`byok-nsh-adapter` 校验 `config.extension_roots().is_empty()`，`nsh.mjs` 的 `verifyAppConfig` / `verifyNoUpdaterPackages` / `verifyPackagedUpdater` 同样 fail-closed 拒绝 `extensions`。
 - 随 NSH 0.10.0 `#6154`（`nsh package --target macos` 不传 `--sign` 时默认不签名、不写更新归档），`nsh-package.mjs` 与 `nsh-sign.mjs` 继续不传 `--sign` 并在注入 Host 后由 `finishMac` 从内到外完成签名、公证装订与 `.tar.gz` 更新归档。
 - 随 NSH 0.10.0 `#5287`（静态 JSX 子树提升为模块顶层 `_$template(...)`），`App.tsx` 将仅开发态的 Foundations Gallery 改为 `process.env.NODE_ENV !== "production"` 守卫内的动态 `import()`，保证发布产物（含 `--split`）不含任何 Gallery 模块或顶层模板调用。
+
+## 修订（2026-12-18，NSH 生产 rev 升至正式版 v0.10.1）
+
+- D1、§3 的生产 pin 升至 [v0.10.1](https://github.com/longbridge/nsh/releases/tag/v0.10.1)。`scripts/nsh-pin.json` 记录 stable tag commit `b799cb02bf7b01ffec81b2d2df6b42fee56f9b74`（`b799cb0`），六个平台的 CLI 归档 SHA-256 均与上游发行资产一致；`byok-nsh-adapter`、`byok-keychain` 与桌面 `nsh-extra` 同步锁定 crates.io `0.10.1`。
+- crates.io 发布的 `nsh-*@0.10.1` 的 `.cargo_vcs_info.json` 指向 [`b799cb02`](https://github.com/longbridge/nsh/commit/b799cb02bf7b01ffec81b2d2df6b42fee56f9b74)（`LICENSE-APACHE` 与 `longbridge-nsh.txt` 逐字节一致），`nsh-js@0.10.1` 依赖的 `quickjs-jit@0.15.1` 指向 [`43132269`](https://github.com/longbridge/quickjs-jit/commit/43132269fd04c91ea79c63e68210e7aff7adb203)（`LICENSE` 与 `quickjs-jit.txt` 逐字节一致），均已绑定至 `notices.mjs`。

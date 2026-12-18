@@ -423,6 +423,7 @@ test('alignGeneratedWorkspaceNshLock pins drifted registry nsh-* crates back to 
     const runnerManifest = join(dir, '.nsh', 'rust', 'Cargo.toml');
     const registry = 'registry+https://github.com/rust-lang/crates.io-index';
     const stablePin = { ...pin, channel: 'stable' };
+    const driftedVersion = `${stablePin.version}.99`;
     const updates = [];
     const drifted = alignGeneratedWorkspaceNshLock(runnerManifest, stablePin, {
       cargoBin: 'cargo',
@@ -432,8 +433,8 @@ test('alignGeneratedWorkspaceNshLock pins drifted registry nsh-* crates back to 
       readMetadata: () => ({
         packages: [
           { name: 'nsh-core', version: stablePin.version, source: registry },
-          { name: 'nsh-dev', version: '0.10.1', source: registry },
-          { name: 'nsh-macros', version: '0.10.1', source: registry },
+          { name: 'nsh-dev', version: driftedVersion, source: registry },
+          { name: 'nsh-macros', version: driftedVersion, source: registry },
           {
             name: 'nsh-design',
             version: '0.5.0',
@@ -448,12 +449,12 @@ test('alignGeneratedWorkspaceNshLock pins drifted registry nsh-* crates back to 
       },
     });
     assert.deepEqual(drifted, [
-      { name: 'nsh-dev', version: '0.10.1' },
-      { name: 'nsh-macros', version: '0.10.1' },
+      { name: 'nsh-dev', version: driftedVersion },
+      { name: 'nsh-macros', version: driftedVersion },
     ]);
     assert.deepEqual(updates, [
-      ['update', '--manifest-path', runnerManifest, '-p', 'nsh-dev@0.10.1', '--precise', stablePin.version],
-      ['update', '--manifest-path', runnerManifest, '-p', 'nsh-macros@0.10.1', '--precise', stablePin.version],
+      ['update', '--manifest-path', runnerManifest, '-p', `nsh-dev@${driftedVersion}`, '--precise', stablePin.version],
+      ['update', '--manifest-path', runnerManifest, '-p', `nsh-macros@${driftedVersion}`, '--precise', stablePin.version],
     ]);
 
     // Non-generated manifests and nightly pins are never rewritten.
