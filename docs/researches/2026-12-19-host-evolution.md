@@ -21,6 +21,8 @@
 
 [AiphaBee 固定样本](https://github.com/Ancienttwo/aiphabee/blob/acbd9beadc95c3fb49066d3339255da2b5562d37/desktop/UPSTREAM.json) 跟随 v0.56.0。`changed` 中以 `src/host/` 开头的键共 6 个，含测试。这个数只衡量记录的修改路径。用 Desktop 与 AiphaBee 实际删除的共用逻辑、仍需保留的产品差异和故障后读回决定是否公开。若现有子路径无法隔离依赖，再评估独立包的收益和发布成本。
 
+验证结果见 [#3323 证据](2026-12-19-personal-host-3323.md)：内部模块已可运行，Desktop 与 AiphaBee 能删同一段装配代码，但要先定公开子路径才能落地。
+
 ### R3a 与 R6a · 两种写入的失败点有何区别？
 
 | 中断位置 | 可以控制的边界 | 重启后的验收 |
