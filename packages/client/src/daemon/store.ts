@@ -196,7 +196,7 @@ export class DeviceStore {
    * `secureDirOptions` is a test-only DI seam (mirrors `EnsureSecureDirOptions`'s
    * own `run`/`platform` overrides) — every real caller omits it, getting
    * real `ensureSecureDir(storeDir)` behavior unchanged. It exists so
-   * finding R4's fail-closed contract ("on win32, an `icacls` failure makes
+   * the fail-closed contract ("on win32, an `icacls` failure makes
    * `save()` — and thus `AuthManager.pair()` — reject with a clear typed
    * `SecureDirHardeningError` instead of silently persisting an
    * ACL-unprotected credential") is verifiable from a real `darwin`/`linux`
@@ -306,9 +306,9 @@ export class DeviceStore {
     // chmod'd. Re-asserted on every save for an owned storeDir; a storeDir
     // owned by a different user keeps its owner's mode and never blocks the
     // save (`ensureSecureStoreRoot`).
-    // Finding F7: on win32, `ensureSecureDir` ALSO applies a restrictive
+    // on win32, `ensureSecureDir` ALSO applies a restrictive
     // DACL via `icacls` — POSIX modes alone restrict nothing there. See
-    // `util/secure-dir.ts`'s own doc comment. Finding R4: this now THROWS
+    // `util/secure-dir.ts`'s own doc comment. this now THROWS
     // (`SecureDirHardeningError`) on a win32 `icacls` failure instead of
     // warning and continuing — propagates straight out of `save()` (and so
     // out of `AuthManager.pair()`, since nothing here catches it), before

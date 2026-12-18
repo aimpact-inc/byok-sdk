@@ -414,7 +414,7 @@ await server.executions.submit({
     agentRef,
     egressPolicy,
     terminalProjection: { mode: 'none' },
-    requiredToolsets: ['salesko.prospecting'],
+    requiredToolsets: ['crm.prospecting'],
   },
 });
 ```

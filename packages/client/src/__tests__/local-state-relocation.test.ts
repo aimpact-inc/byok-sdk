@@ -27,11 +27,11 @@ async function makeRoot(): Promise<string> {
 
 function relocationInput(root: string) {
   return {
-    productId: 'salesko-personal-agent',
+    productId: 'acme-personal-agent',
     sourceStoreDir: path.join(root, 'legacy-store'),
     sourceHostStorageRoot: path.join(root, 'legacy-home'),
-    destinationStoreDir: path.join(root, 'salesko-home', 'computer'),
-    destinationHostStorageRoot: path.join(root, 'salesko-home'),
+    destinationStoreDir: path.join(root, 'acme-home', 'computer'),
+    destinationHostStorageRoot: path.join(root, 'acme-home'),
   } as const;
 }
 

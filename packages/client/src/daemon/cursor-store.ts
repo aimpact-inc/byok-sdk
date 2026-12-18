@@ -11,7 +11,7 @@ import { atomicWriteFile } from '../util/atomic-write.js';
  * hash of `serverUrl` + `deviceId` together (not just `serverUrl`) so
  * filenames stay filesystem-safe regardless of scheme/port/path.
  *
- * Finding F5 (stale cursor across re-pair): `POST /byok/pair` always mints a
+ * Stale cursor across re-pair: `POST /byok/pair` always mints a
  * brand new `deviceId` (see `packages/cloud/src/auth/plane.ts`), including on a
  * re-pair against the same `serverUrl` (e.g. recovering from revocation,
  * protocol §6.3). A cursor keyed by `serverUrl` alone would hand the fresh
@@ -82,7 +82,7 @@ export class CursorStore {
     await atomicWriteFile(file, JSON.stringify({ cursor }), { fsync: true });
   }
 
-  /** Remove any persisted cursor for (serverUrl, deviceId) — a no-op if none exists. Called from `pair()` (finding F5) so a device that's about to be replaced never leaves a cursor a future, unrelated device could somehow inherit. */
+  /** Remove any persisted cursor for (serverUrl, deviceId) — a no-op if none exists. Called from `pair()` so a device that's about to be replaced never leaves a cursor a future, unrelated device could somehow inherit. */
   async clear(serverUrl: string, deviceId: string): Promise<void> {
     await fs.rm(this.fileFor(serverUrl, deviceId), { force: true });
   }

@@ -28,7 +28,7 @@ export type HostLayoutPlatform = 'darwin' | 'linux' | 'win32';
 export interface HostLayoutOptions {
   /** `DaemonConfig.productId`. Names the SDK store: `<home>/.byok/<productId>`; on Linux also the Host root. */
   readonly productId: string;
-  /** `DaemonConfig.productName`. Names the Host root on macOS and Windows, e.g. `Salesko`. */
+  /** `DaemonConfig.productName`. Names the Host root on macOS and Windows, e.g. `Acme`. */
   readonly productName: string;
   /** Default: `process.platform`. */
   readonly platform?: NodeJS.Platform;

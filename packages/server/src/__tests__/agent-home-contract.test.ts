@@ -165,7 +165,7 @@ describe('agent-home-contract reference server', () => {
     ] as const) {
       await expect(
         // @ts-expect-error a JS caller may omit sessionRef on the Agent resume dispatch (#484)
-        started.byok.dispatch({ deviceId, taskId, instruction: 'fresh Agent work', agentRef, requiredToolsets: ['salesko'], ...session }),
+        started.byok.dispatch({ deviceId, taskId, instruction: 'fresh Agent work', agentRef, requiredToolsets: ['acme'], ...session }),
       ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'coordination_input_invalid' });
       expect(await started.byok.tasks.attempt(taskId)).toBeUndefined();
     }
@@ -181,7 +181,7 @@ describe('agent-home-contract reference server', () => {
         instruction: 'resume Agent work',
         agentRef,
         sessionRef: SESSION_REF,
-        requiredToolsets: ['salesko'],
+        requiredToolsets: ['acme'],
       }),
     ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'agent_capability_missing' });
   });

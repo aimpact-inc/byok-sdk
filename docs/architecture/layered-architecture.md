@@ -10,7 +10,7 @@
 
 ## 1. 分层总图
 
-Host 侧分四层，L1 契约层同时被设备侧使用。设备侧 `client` 只 import `core` 与 `protocol`，和 Host 侧之间只有 HTTPS long-poll 一条通道。`keys` 与 `cloud-do` 不在派工主链路上。Host 执行核心是 `@byok-sdk/server/execution-core`（#1106）。L4 的参考实现在 `examples/`：Topology L 见 `host-execution-core`（组合该子路径的演示）、`basic`；Topology H 见 `hosted-bot-collaboration`、`hosted-bot-collaboration-worker`。
+Host 侧分四层，L1 契约层同时被设备侧使用。设备侧 `client` 只 import `core` 与 `protocol`，和 Host 侧之间只有 HTTPS long-poll 一条通道。`keys` 不在派工主链路上（`@byok-sdk/cloud-do` 已于 0.43.0 退役并移出 workspace）。Host 执行核心是 `@byok-sdk/server/execution-core`（#1106）。L4 的参考实现在 `examples/`：Topology L 见 `host-execution-core`（组合该子路径的演示）、`basic`；Topology H 见 `hosted-bot-collaboration`、`hosted-bot-collaboration-worker`。
 
 ```mermaid
 flowchart TB
@@ -57,7 +57,6 @@ flowchart TB
 
   CLIs["agent CLI<br/>claude · codex · pi · grok<br/>用户自装、自登录"]:::ext
   Keys["keys 9.7k<br/>ProviderRegistry · launcher"]:::side
-  CloudDo["cloud-do 3.8k<br/>AgentDO · 平台 key<br/>无 workspace 依赖"]:::side
 
   User --> HostL
   User --> HostH
@@ -77,7 +76,6 @@ flowchart TB
   DAdapt --> CLIs
   Keys -.->|"launcher 启动 Pi"| CLIs
   DOrch <-.->|"HTTPS long-poll"| Cloud
-  CLIs ~~~ CloudDo
 ```
 
 图里省略了 L3 对 L1 的直接 import：`server` 与 `cloud-dataplane` 都直接用 `core` 和 `protocol`。完整的边见 §2。
@@ -91,11 +89,10 @@ flowchart TB
 | L3 | `@byok-sdk/cloud-dataplane` | 10.8k / 41 | `./runtime`：`createByokPool` 与 Postgres、R2 stores（`packages/cloud-dataplane/src/runtime.ts`）；根入口另有 `migrate` 等 Node-only 能力（`packages/cloud-dataplane/src/index.ts`） |
 | 设备 | `@byok-sdk/client` | 73.9k / 342（含 7 个 `.d.ts`）；`vendor/` 99.9k | `createDaemon`（`packages/client/src/daemon/create-daemon.ts:963`）；`createDaemonWithAdapters`（同文件 `:718`）；`byok-agent` 等 8 个 bin；子路径 `./adapters`、`./agent-memory`、`./assertion-client`、`./mcp-server`、`./mcp-server/http`、`./testing` |
 | 旁路 | `@byok-sdk/keys` | 9.7k / 42 | `ProviderRegistry`（`packages/keys/src/registry.ts:184`）；`byok-pi-provider-launcher`；子路径 `./pi-catalog`、`./model-route` |
-| 旁路 | `@byok-sdk/cloud-do` | 3.8k / 19 | `AgentDO`（`packages/cloud-do/src/agent-do.ts:78`） |
 | 私有 | `@byok-sdk/conformance` | 5.7k / 36 | `run*Conformance`（`packages/conformance/src/index.ts`） |
 | 私有 | `@byok-sdk/testkit` | 0.6k / 4 | `createDeviceSimulator`（`packages/testkit/src/index.ts`） |
 
-公开发布集合是前 8 个 package 加 `keys`，同一个版本号；`conformance` 与 `testkit` 必须保持 private（`scripts/release/check-package-graph.mjs:2-29`，ADR-035）。
+公开发布集合以 `scripts/release/check-package-graph.mjs` 为准（当前 10 个公开发布包，含 `keys`、同一版本号；`@byok-sdk/cloud-do` 已于 0.43.0 退役并移出 workspace）；`conformance` 与 `testkit` 必须保持 private（ADR-035）。
 
 ## 2. 依赖方向（实测）
 
@@ -112,10 +109,10 @@ flowchart TB
 | keys → core | 5 / 0 | 允许 | `packages/keys/src/custody.ts` → `@byok-sdk/core` |
 | conformance → cloud / core / protocol / testkit | 7 / 5；16 / 3；1 / 0；1 / 0 | 允许，私有 | `packages/conformance/src/simulator/harness.ts` → `@byok-sdk/testkit` |
 | testkit → core / protocol | 1 / 1；1 / 0 | 允许，私有 | `packages/testkit/src/simulator.ts` → `@byok-sdk/protocol` |
-| core、protocol、cloud-do → 任何 workspace package | 0 | 叶子，已满足 | — |
+| core、protocol → 任何 workspace package | 0 | 叶子，已满足 | — |
 | client ↔ cloud / server，cloud → server / dataplane | 0 | 禁止，已满足 | — |
 
-只在测试里出现的边：`client → server`、`cloud-do → keys`、`server → conformance`、`cloud-dataplane → conformance`，都声明为 devDependency。`cloud-do` 另把 `client` 声明为 devDependency，只在 `test/check-dist.node.mjs` 里作为字符串出现。
+只在测试里出现的边：`client → server`、`server → conformance`、`cloud-dataplane → conformance`，都声明为 devDependency（`@byok-sdk/cloud-do` 已于 0.43.0 退役并移出 workspace）。
 
 检查覆盖：
 

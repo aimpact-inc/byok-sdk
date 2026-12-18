@@ -10,7 +10,7 @@ import { PI_MODEL_FIXTURE } from './pi-model-config';
 export const TENANT = 'tenant-s1';
 export const DEVICE = 'device-s1';
 export const AGENT = '4f7c2d1e-9a3b-4c5d-8e6f-0a1b2c3d4e5f';
-export const PROFILE_REF = 'salesko-4f7c2d1e9a3b4c5d8e6f0a1b2c3d4e5f';
+export const PROFILE_REF = 'acme-4f7c2d1e9a3b4c5d8e6f0a1b2c3d4e5f';
 export const ISSUED_AT = '2026-09-28T05:00:00.000Z';
 export const EXPIRES_AT = '2026-09-28T05:15:00.000Z';
 export const NOW = '2026-09-28T05:01:00.000Z';

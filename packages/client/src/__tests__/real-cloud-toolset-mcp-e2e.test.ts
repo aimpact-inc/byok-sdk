@@ -12,13 +12,13 @@ import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 
 const CLAUDE_FIXTURE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
-const SALESKO_MCP_FIXTURE = fileURLToPath(new URL('./fixtures/fake-salesko-mcp.mjs', import.meta.url));
+const HOST_MCP_FIXTURE = fileURLToPath(new URL('./fixtures/fake-host-mcp.mjs', import.meta.url));
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 
-describe('hosted Salesko MCP toolset over the real cloud transport', () => {
+describe('hosted Acme MCP toolset over the real cloud transport', () => {
   let cloud: RealCloudHandle;
   let daemon: Daemon | undefined;
 
@@ -29,7 +29,7 @@ describe('hosted Salesko MCP toolset over the real cloud transport', () => {
 
   it('logical offer -> long-poll -> strict Claude MCP -> local connector -> terminal receipt', async () => {
     cloud = await startRealCloud({
-      productId: 'salesko',
+      productId: 'acme',
       longPollHoldMs: 200,
       mailboxFallbackMs: 20,
     });
@@ -39,18 +39,18 @@ describe('hosted Salesko MCP toolset over the real cloud transport', () => {
     });
     daemon = createDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
-        localAgentRelease: { version: '0.0.0-test' }, productName: 'Salesko Personal Agent',
-        productId: 'salesko',
+        localAgentRelease: { version: '0.0.0-test' }, productName: 'Acme Personal Agent',
+        productId: 'acme',
         serverUrl: cloud.url,
         agentHome: testAgentHomeConfig(),
         agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
-        storeDir: await tmpDir('byok-hosted-salesko-mcp-store-'),
+        storeDir: await tmpDir('byok-hosted-acme-mcp-store-'),
         runtimeAllowlist: ['claude'],
         runtimePreference: ['claude'],
         mcpToolsets: {
-          'salesko.connectors': {
+          'crm.connectors': {
             mcpServers: {
-              salesko: { command: process.execPath, args: [SALESKO_MCP_FIXTURE] },
+              acme: { command: process.execPath, args: [HOST_MCP_FIXTURE] },
             },
           },
         },
@@ -73,22 +73,22 @@ describe('hosted Salesko MCP toolset over the real cloud transport', () => {
       expect(presence).toHaveLength(1);
       expect(presence[0]).toMatchObject({
         deviceId: device.deviceId,
-        configuredToolsets: ['salesko.connectors'],
+        configuredToolsets: ['crm.connectors'],
       });
-      expect(JSON.stringify(presence)).not.toContain(SALESKO_MCP_FIXTURE);
+      expect(JSON.stringify(presence)).not.toContain(HOST_MCP_FIXTURE);
     });
 
     const offer = await cloud.submitFreshAgent(device.deviceId, {
-      instruction: 'salesko:find-leads',
+      instruction: 'acme:find-leads',
       runtime: 'claude',
-      requiredToolsets: ['salesko.connectors'],
+      requiredToolsets: ['crm.connectors'],
     });
     expect(offer.envelope).toMatchObject({
       type: 'task.offer',
-      payload: { session: { mode: 'fresh' }, target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['salesko.connectors'] },
+      payload: { session: { mode: 'fresh' }, target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['crm.connectors'] },
     });
     // The host sends logical ids only. Local commands remain device authority.
-    expect(JSON.stringify(offer.envelope)).not.toContain(SALESKO_MCP_FIXTURE);
+    expect(JSON.stringify(offer.envelope)).not.toContain(HOST_MCP_FIXTURE);
 
     await vi.waitFor(async () => {
       expect((await cloud.readTaskAttempt(offer.taskId))?.status).toBe('complete');
@@ -96,12 +96,12 @@ describe('hosted Salesko MCP toolset over the real cloud transport', () => {
 
     const terminalBody = await cloud.readTerminalBody(offer.taskId);
     expect(terminalBody).toBeDefined();
-    expect(terminalBody).not.toContain(SALESKO_MCP_FIXTURE);
+    expect(terminalBody).not.toContain(HOST_MCP_FIXTURE);
     const terminal = decodeEnvelope(terminalBody ?? '');
     expect(terminal).toMatchObject({ type: 'task.complete', task_id: offer.taskId });
-    // Fake Claude returns this result only from the configured `salesko` server's `find_leads` tool. Agent
+    // Fake Claude returns this result only from the configured `acme` server's `find_leads` tool. Agent
     // egress coalesces activity to its latest value, so the tool call itself is not kept in the activity tail.
     expect(JSON.stringify(terminal)).toContain('Ada Lead');
-    expect(JSON.stringify(terminal)).toContain('salesko-fake');
+    expect(JSON.stringify(terminal)).toContain('host-fake');
   }, 15_000);
 });

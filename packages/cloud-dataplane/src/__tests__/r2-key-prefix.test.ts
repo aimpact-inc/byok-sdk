@@ -112,7 +112,7 @@ describe('with a keyPrefix', () => {
   });
 
   it('accepts a single-segment prefix and the full legal character set', async () => {
-    await expect(downloadKey('salesko')).resolves.toBe(`salesko/${DEFAULT_KEY}`);
+    await expect(downloadKey('acme')).resolves.toBe(`acme/${DEFAULT_KEY}`);
     await expect(downloadKey('a.b-c_d/9')).resolves.toBe(`a.b-c_d/9/${DEFAULT_KEY}`);
   });
 });

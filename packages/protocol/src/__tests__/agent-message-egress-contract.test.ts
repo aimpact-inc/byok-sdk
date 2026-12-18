@@ -19,7 +19,7 @@ const egressPolicy = {
 const FRESH = { mode: 'fresh' } as const;
 const messageEgress = {
   mode: 'required',
-  contract: 'salesko.private_agent_chat_message.v1',
+  contract: 'acme.private_agent_chat_message.v1',
   contentType: 'text/markdown',
   maxBytes: 100_000,
 } as const;

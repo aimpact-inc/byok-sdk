@@ -207,29 +207,29 @@ describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback pro
   // `approveTools` is a grant only a declaring runtime (Codex) receives. Pi
   // declares none, so a listed tool keeps asking even if a grant reached it.
   it.each(['fileScope', 'alwaysAsk'] as const)('%s: an approveTools-listed MCP tool still asks on Pi', async mode => {
-    const f = await fixture(false, 'hook-child', false, undefined, 'mcp__salesko__echo');
+    const f = await fixture(false, 'hook-child', false, undefined, 'mcp__acme__echo');
     const recordTo = path.join(f.root, 'mcp-records.jsonl');
     const server = path.resolve(import.meta.dirname, 'fixtures/mcp-fixture-server.mjs');
     const cwdIdentity = await fs.stat(f.cwd, { bigint: true });
     const g = gate(f.cwd, undefined, {
       home: f.root,
-      mcpIdentities: new Map([['mcp__salesko__echo', { server: 'salesko', tool: 'echo' }]]),
+      mcpIdentities: new Map([['mcp__acme__echo', { server: 'acme', tool: 'echo' }]]),
       ...(mode === 'fileScope'
         ? { fileScope: await resolveFileScopeGrant({ fileScope: { mode: 'home' }, attempt: { homeAccess: 'writer' }, home: { path: f.cwd, identity: { dev: cwdIdentity.dev, ino: cwdIdentity.ino } } }) }
-        : { rules: { alwaysAsk: [{ id: 'ask-salesko', match: { mcpServer: 'salesko' } }] } }),
+        : { rules: { alwaysAsk: [{ id: 'ask-acme', match: { mcpServer: 'acme' } }] } }),
     });
     const session = await startPreparedOperation(adapter(), { target: PI_TARGET, instruction: 'Run the scripted call, then finish.' }, {
       workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: g.toolAuthorization,
-      mcpServers: { salesko: { command: process.execPath, args: [server, JSON.stringify({ recordTo })] } },
-      mcpToolsetTools: observationOf({ salesko: ['echo'] }),
-      mcpToolApprovals: { salesko: ['echo'] },
+      mcpServers: { acme: { command: process.execPath, args: [server, JSON.stringify({ recordTo })] } },
+      mcpToolsetTools: observationOf({ acme: ['echo'] }),
+      mcpToolApprovals: { acme: ['echo'] },
     });
     sessions.push(session);
     await finish(session);
     expect(g.summaries).toHaveLength(1);
-    expect(g.summaries[0]).toContain('mcp__salesko__echo [mcp salesko/echo]');
+    expect(g.summaries[0]).toContain('mcp__acme__echo [mcp acme/echo]');
     expect(g.verdicts).toEqual([{ decision: 'deny', code: 'tool_authorization_denied', reason: 'owner authorization required',
-      authorization: mode === 'fileScope' ? { source: 'floor', ruleIds: [] } : { source: 'rule', ruleIds: ['ask-salesko'] } }]);
+      authorization: mode === 'fileScope' ? { source: 'floor', ruleIds: [] } : { source: 'rule', ruleIds: ['ask-acme'] } }]);
     await expect(fs.stat(recordTo)).rejects.toMatchObject({ code: 'ENOENT' });
   }, 45_000);
 

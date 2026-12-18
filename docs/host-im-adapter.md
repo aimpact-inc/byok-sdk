@@ -155,8 +155,7 @@ Group messages classified as `group_unsupported` are audited without admitting i
 A channel secret must not reach a Bot. It must not be in the database as plain text.
 
 Keep bot tokens and webhook secrets in a Host credential broker.
-A device-local Host uses the OS credential store through `@byok-sdk/keys`,
-like the [connector broker example](../examples/salesko-connector-broker/README.md).
+A device-local Host uses the OS credential store through `@byok-sdk/keys`.
 Never store these secrets as plain text in the Host database.
 Never put them in a Bot execution's toolset.
 The reference already refuses MCP toolsets in Bot executions (A1 in product PRD section 3).

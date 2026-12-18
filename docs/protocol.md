@@ -1117,7 +1117,7 @@ and decides whether the result is usable. The cloud read model
 (`readTaskResult`) projects it verbatim.
 
 **An Agent offer's `requiredToolsets` names the Host MCP toolsets the task
-needs.** It carries only bounded logical ids (1–17) such as `salesko.crm`; it
+needs.** It carries only bounded logical ids (1–17) such as `acme.crm`; it
 never carries an executable command, environment, header, token, cookie, or
 connector credential. The daemon resolves every id against its local
 `mcpToolsets` and embedded-only `hostReservedToolsets` before claiming the task.

@@ -1434,7 +1434,7 @@ their source contract rather than being assigned invented release versions:
   selected location; scratch may resolve to a short private root. Use the
   effective report and [scratch contract](host-local-storage-layout.md#store-owned-intermediate-artifacts-399).
 - Runtime login directories: remove Host glue that copies a user's runtime
-  login into an isolated runtime home. For example, Salesko runs the daemon as
+  login into an isolated runtime home. For example, an embedding Host runs the daemon as
   its signed-in OS user and uses SDK-built adapters' inherited context; branded
   Agent storage does not move runtime login state. A Host injecting adapters
   must inspect its explicit isolation options separately.

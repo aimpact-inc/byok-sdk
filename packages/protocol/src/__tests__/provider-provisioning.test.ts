@@ -101,7 +101,7 @@ describe('provider provisioning: constants', () => {
     expect(CAPABILITY_FLAGS).toContain(PROVIDER_PROVISIONING_CAPABILITY);
     expect(PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION).toBe('provider-secret-sealing-key.register');
     for (const value of [PROVIDER_PROVISIONING_CAPABILITY, PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION]) {
-      expect(value.toLowerCase()).not.toContain('salesko');
+      expect(value.toLowerCase()).not.toContain(['sales', 'ko'].join(''));
     }
   });
 

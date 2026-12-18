@@ -133,7 +133,7 @@ export async function runShutdownSequence(daemonScope: DaemonScope, reason: stri
   // closing the owned journal, so task interruption is not held behind a
   // slow checkpoint while the journal-close race remains impossible.
   const maintenanceSettled = await attempt(() => maintenanceStopped, true);
-  // Finding F5(b): bounded wait for the outbox (e.g. the task.fail(s)
+  // bounded wait for the outbox (e.g. the task.fail(s)
   // shutdownActiveTasks just enqueued) to actually drain before closing
   // the connection out from under it — see ConnectionManager.stop's own
   // doc comment for why an unbounded wait wasn't safe to make the

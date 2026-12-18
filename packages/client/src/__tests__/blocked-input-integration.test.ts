@@ -3,7 +3,7 @@
 // input, or switches model.
 //
 // Host-side blocking (missing history, budget, redaction) is Host-owned and is
-// NOT simulated here. It is evidenced in Salesko
+// NOT simulated here. It is evidenced in Acme
 // `apps/api/src/private-agent-chat-context-pack.test.ts` at 4b1944c9:
 // "unknown budget, fixture-in-production, and wrong model/version fail closed";
 // "source limits and execution cap return exact blocking codes with no truncation";

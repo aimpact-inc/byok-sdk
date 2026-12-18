@@ -792,8 +792,8 @@ test('shared protocol changes propagate through multiple dependency levels', () 
 });
 
 test('isolated example changes do not select unrelated native families', () => {
-  assert.deepEqual(selectImpact(['examples/salesko-connector-broker/src/index.ts']).dirs, ['examples/salesko-connector-broker']);
-  assert.deepEqual(selectImpact(['examples/salesko-connector-broker/src/index.ts']).families, []);
+  assert.deepEqual(selectImpact(['examples/codex-interaction-host/src/index.ts']).dirs, ['examples/codex-interaction-host']);
+  assert.deepEqual(selectImpact(['examples/codex-interaction-host/src/index.ts']).families, []);
 });
 
 test('schema, native memory and SEA changes retain relevant qualification', () => {
@@ -1094,7 +1094,7 @@ test('wire v4 (#925) reviewed paths select only their owners', () => {
     'examples/basic/clarification-store.ts', 'examples/basic/goal-btw-store.ts']) {
     assert.deepEqual(selectImpact([path]).dirs, ['examples/basic'], path);
   }
-  for (const path of ['scripts/integration/salesko-recurring.test.ts', 'packages/client/scripts/fixtures/packed-cli-mcp-codex.mjs']) {
+  for (const path of ['packages/client/scripts/fixtures/packed-cli-mcp-codex.mjs']) {
     assert.ok(selectImpact([path]).dirs.includes('packages/client'), path);
   }
   assert.ok(selectImpact(['packages/client/scripts/fixtures/packed-cli-mcp-codex.mjs']).families.includes('npm-release-pack'));
@@ -1198,4 +1198,66 @@ test('#3088/#3092: mobile remote app and keychain nshm paths select root CI chec
   ]) {
     assert.throws(() => selectImpact([path]), /Reviewed CI mapping required/i, path);
   }
+});
+
+test('release-publish workflow and c07 runtime-record rejection fixtures select their owners', () => {
+  assert.deepEqual(selectImpact(['.github/workflows/release-publish.yml']), {
+    dirs: [], files: ['.github/workflows/release-publish.yml'], families: [], reason: 'root-ci-scripts',
+  });
+  assert.deepEqual(selectImpact(['plans/plan-20261014-399-retention.md']), {
+    dirs: [], files: ['plans/plan-20261014-399-retention.md'], families: [], reason: 'docs-only',
+  });
+  const c07 = selectImpact(['tests/fixtures/c07-runtime-record/rejections.v1.json']);
+  assert.ok(c07.dirs.includes('packages/client'));
+});
+
+test('deleted files from a retired private example workspace or retired integration scripts pass with base while unmapped live paths fail closed', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ci-retired-example-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(git('init').status, 0);
+  mkdirSync(join(cwd, 'examples/retired-demo/src'), { recursive: true });
+  mkdirSync(join(cwd, 'examples/public-demo/src'), { recursive: true });
+  mkdirSync(join(cwd, 'examples/live-unmapped/src'), { recursive: true });
+  mkdirSync(join(cwd, 'scripts/integration/fixtures'), { recursive: true });
+  writeFileSync(join(cwd, 'examples/retired-demo/package.json'), JSON.stringify({ name: '@byok-sdk/example-retired-demo', private: true }));
+  writeFileSync(join(cwd, 'examples/retired-demo/src/index.ts'), 'export const demo = 1;\n');
+  writeFileSync(join(cwd, 'examples/public-demo/package.json'), JSON.stringify({ name: '@byok-sdk/example-public-demo', private: false }));
+  writeFileSync(join(cwd, 'examples/public-demo/src/index.ts'), 'export const demo = 2;\n');
+  writeFileSync(join(cwd, 'examples/live-unmapped/src/index.ts'), 'export const live = 1;\n');
+  writeFileSync(join(cwd, 'scripts/integration/fixtures/old-daemon.ts'), 'export {};\n');
+  writeFileSync(join(cwd, 'scripts/integration/old-recovery.test.ts'), 'export {};\n');
+  assert.equal(git('add', '.').status, 0);
+  assert.equal(git('-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', 'commit', '-m', 'base').status, 0);
+  const base = git('rev-parse', 'HEAD').stdout.trim();
+
+  rmSync(join(cwd, 'examples/retired-demo'), { recursive: true, force: true });
+  rmSync(join(cwd, 'examples/public-demo'), { recursive: true, force: true });
+  rmSync(join(cwd, 'scripts/integration'), { recursive: true, force: true });
+
+  const retiredPaths = [
+    'examples/retired-demo/package.json',
+    'examples/retired-demo/src/index.ts',
+    'scripts/integration/fixtures/old-daemon.ts',
+    'scripts/integration/old-recovery.test.ts',
+  ];
+  assert.deepEqual(selectImpact(retiredPaths, { base, cwd }), {
+    dirs: [], files: sorted(retiredPaths), families: [], reason: 'root-ci-scripts',
+  });
+  assert.throws(
+    () => selectImpact(['examples/retired-demo/src/index.ts'], { cwd }),
+    /Reviewed CI mapping required/i,
+  );
+  assert.throws(
+    () => selectImpact(['examples/public-demo/src/index.ts'], { base, cwd }),
+    /Reviewed CI mapping required/i,
+  );
+  assert.throws(
+    () => selectImpact(['examples/live-unmapped/src/index.ts'], { base, cwd }),
+    /Reviewed CI mapping required/i,
+  );
+  assert.throws(
+    () => selectImpact(['scripts/integration/never-existed.test.ts'], { base, cwd }),
+    /Reviewed CI mapping required/i,
+  );
 });

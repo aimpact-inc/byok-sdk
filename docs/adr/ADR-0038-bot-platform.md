@@ -48,7 +48,7 @@ appliesTo:
 - 下游的执行计费与决策 1 冲突。例如 Aiphabee 对本地操作收 credits，需要删除。
 - 设备在线时 routine 才运行。离线和错过由服务端在读取时推导，不用 watchdog。
 - Host 不再需要在设备上放代码来取得结构化结果，只跑 daemon 的设备也能参与 Bot 协作。
-- K5–K7 是破坏性变更。`examples/basic`、Salesko 的 recurring 测试和 SummaryJob、durable Pi、prepared lane 的 SummaryJob 记录都要迁移。发布后不提供兼容期。
+- K5–K7 是破坏性变更。`examples/basic`、下游 Host 的 recurring 测试和 SummaryJob、durable Pi、prepared lane 的 SummaryJob 记录都要迁移。发布后不提供兼容期。
 - K7 发布需要一次协调升级：先在旧版本上排空，再升级 server 和 daemon，和 v1→v2 的切换相同。cloud-dataplane 和 daemon 要补上未排空数据的启动检查。
 - 按 `agent home busy:` 前缀判断换代的规则改为按 `code` 判断。
 - K4 扩大为 Host 执行核心，依赖 K2、K5、K6、K7；Bot 协作参考实现 K8 在 K4 之后。K4 自 #1106 起作为 `@byok-sdk/server/execution-core` 发布。

@@ -34,7 +34,7 @@ export function buildControlStatus(daemonScope: DaemonScope): ControlStatusResul
     .tasks()
     .filter((task) => TASK_TRANSITIONS[task.state].length > 0) // non-terminal only — see the `status` method's own doc comment (control-protocol.ts)
     .map((task) => ({ taskId: task.taskId, state: task.state }));
-  // Finding F4: computed once and reused for both `approvals` (the actual
+  // computed once and reused for both `approvals` (the actual
   // entries, so `status`'s live section can render approvalIds without a
   // second control-socket round trip) and `approvalsPending` (the same
   // list's count) — same source `approvals.list` itself calls.

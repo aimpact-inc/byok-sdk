@@ -456,7 +456,7 @@ export interface ControlStatusResult {
   /** M4 Phase 4 (part B.3): per-active-task queue watermarks — see {@link TaskQueueWatermark}. */
   queueWatermarks: TaskQueueWatermark[];
   /**
-   * Finding F4 (cross-model adversarial review): the actual pending
+   * the actual pending
    * approvals currently dispatched — the SAME entries `approvals.list`
    * returns (`ApprovalRegistry.list()`), surfaced here too so a single
    * `status` call can show an operator every `approvalId` they'd need to

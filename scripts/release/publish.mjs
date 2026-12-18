@@ -101,7 +101,7 @@ export function assertPrereleaseReadyToPublish(entries, expectations, distTag, r
 
 export function parseArguments(argv) {
   const parsed = {
-    execute: false, otp: undefined, outDir: undefined, artifacts: undefined, tag: undefined,
+    execute: false, provenance: false, otp: undefined, outDir: undefined, artifacts: undefined, tag: undefined,
   };
   const valueFlags = new Map([
     ['--otp', 'otp'],
@@ -115,6 +115,7 @@ export function parseArguments(argv) {
   const switches = new Map([
     ['--execute', 'execute'],
     ['--dry-run', undefined],
+    ['--provenance', 'provenance'],
   ]);
   const seen = new Set();
   for (let index = 0; index < argv.length; index += 1) {
@@ -140,6 +141,9 @@ export function parseArguments(argv) {
   }
   if (seen.has('--dry-run') && parsed.execute) {
     throw new Error('--dry-run and --execute are mutually exclusive: a dry run prints the plan, --execute releases it');
+  }
+  if (parsed.provenance && parsed.otp !== undefined) {
+    throw new Error('--provenance and --otp are mutually exclusive: GitHub Actions OIDC trusted publishing does not use a local OTP');
   }
   if (parsed.outDir !== undefined && parsed.artifacts !== undefined) {
     throw new Error(
@@ -339,6 +343,36 @@ export function assertRegistryAccountPolicy({ whoami, profile }) {
   }
 }
 
+/**
+ * GitHub Actions OIDC trusted publishing gate: --provenance --execute is only
+ * valid inside a GitHub Actions job with id-token: write permission.
+ */
+export function assertOidcProvenanceEnvironment(env = process.env) {
+  if (env?.GITHUB_ACTIONS !== 'true') {
+    throw new Error('--provenance --execute requires a GitHub Actions runner (GITHUB_ACTIONS=true)');
+  }
+  if (typeof env.ACTIONS_ID_TOKEN_REQUEST_URL !== 'string' || env.ACTIONS_ID_TOKEN_REQUEST_URL.trim() === '') {
+    throw new Error(
+      '--provenance --execute requires GitHub Actions OIDC id-token: write permission ' +
+        '(ACTIONS_ID_TOKEN_REQUEST_URL must be set)',
+    );
+  }
+}
+
+/** Builds the npm publish flags for either local 2FA or GitHub Actions OIDC provenance. */
+export function npmPublishFlags({ distTag, otp, provenance = false }) {
+  if (provenance && otp) {
+    throw new Error('--provenance and --otp are mutually exclusive: GitHub Actions OIDC trusted publishing does not use a local OTP');
+  }
+  return [
+    '--access',
+    'public',
+    ...(distTag ? ['--tag', distTag] : []),
+    ...(provenance ? ['--provenance'] : []),
+    ...(otp ? ['--otp', otp] : []),
+  ];
+}
+
 // Registry reads lag registry writes. These schedules bound every wait; writes have none.
 // Total waits: about 3 minutes for visibility (v0.26.0 needed about 2), 35 seconds
 // to see whether a failed upload landed, and under 3 minutes of readback retries.
@@ -492,7 +526,7 @@ export async function readbackWithRetry({ readback, sleep: wait, log, delays = r
 }
 
 /** The complete plan a dry run prints and --execute follows. */
-export function describeReleasePlan({ entries, plan, registryState, tag, distTag }) {
+export function describeReleasePlan({ entries, plan, registryState, tag, distTag, provenance = false }) {
   const lines = [];
   if (plan.length === 0) {
     lines.push(`nothing to publish: every package is already on the registry; this run resumes with the readback and tag ${tag}`);
@@ -507,8 +541,13 @@ export function describeReleasePlan({ entries, plan, registryState, tag, distTag
     lines.push(`skip ${skipped.length} package(s) already on the registry:`);
     for (const entry of skipped) lines.push(`  - ${entry.name}@${entry.version}`);
   }
-  lines.push('auth: the local npm session; tfa.mode auth-and-writes is required');
-  lines.push('provenance: not attached (not a GitHub Actions run)');
+  if (provenance) {
+    lines.push('auth: GitHub Actions OIDC trusted publisher');
+    lines.push('provenance: attached (--provenance via GitHub Actions OIDC)');
+  } else {
+    lines.push('auth: the local npm session; tfa.mode auth-and-writes is required');
+    lines.push('provenance: not attached (not a GitHub Actions run)');
+  }
   lines.push(`dist-tag: ${distTag ?? 'latest (npm default)'}`);
   const visibility = registryVisibilityDelaysMs.reduce((total, delay) => total + delay, 0);
   lines.push(
@@ -548,10 +587,11 @@ const registry = {
 
 async function main() {
   const {
-    execute, otp, outDir: requestedOut, artifacts: requestedArtifacts, tag: requestedTag,
+    execute, provenance, otp, outDir: requestedOut, artifacts: requestedArtifacts, tag: requestedTag,
     ciRunId, ciArtifactId, ciArtifactDigest,
   } = parseArguments(process.argv.slice(2));
   if (otp && !execute) throw new Error('--otp is only meaningful with --execute');
+  if (provenance && execute) assertOidcProvenanceEnvironment();
   const log = (message) => console.log(`[release-publish] ${message}`);
 
 
@@ -665,7 +705,7 @@ async function main() {
     // --- Step 4: the full release plan ---------------------------------------
     log(`step 4/8: release plan for ${tag}:`);
     for (const line of describeReleasePlan({
-      entries: [...manifests.values()], plan, registryState, tag, distTag,
+      entries: [...manifests.values()], plan, registryState, tag, distTag, provenance,
     })) {
       log(line);
     }
@@ -680,6 +720,10 @@ async function main() {
     // action, so a refusal never leaves a half-released train behind.
     if (plan.length === 0) {
       log('step 5/8: registry auth gate skipped — this run writes nothing to the registry');
+    } else if (provenance) {
+      log('step 5/8: GitHub Actions OIDC provenance gate');
+      assertOidcProvenanceEnvironment();
+      log('GitHub Actions OIDC trusted publisher environment verified');
     } else {
       log('step 5/8: registry account gate');
       const whoami = capture(npmInvocation.command, [...npmInvocation.prefix, 'whoami']);
@@ -712,10 +756,7 @@ async function main() {
         ...npmInvocation.prefix,
         'publish',
         path.join(outDir, entry.file),
-        '--access',
-        'public',
-        ...(distTag ? ['--tag', distTag] : []),
-        ...(otp ? ['--otp', otp] : []),
+        ...npmPublishFlags({ distTag, otp, provenance }),
       ]),
     });
 

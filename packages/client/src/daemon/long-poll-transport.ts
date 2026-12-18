@@ -84,7 +84,7 @@ export interface LongPollClientOptions {
    */
   onValidationFailedSeq?: (seq: number) => void;
   /**
-   * Finding P2 (Fix 2a): true while a `task.*` envelope's handler has failed
+   * true while a `task.*` envelope's handler has failed
    * and hasn't yet been successfully reprocessed
    * (`ConnectionManager.stalledAtSeq`). While true, `getCursor()` stays
    * frozen below the actual delivery watermark (see
@@ -141,7 +141,7 @@ export interface MessageBatchRefusal {
 /** 4xx answers that are not a refused frame: auth, entitlement retry, size and rate limits. */
 const NOT_A_FRAME_REFUSAL: ReadonlySet<number> = new Set([401, 403, 409, 413, 429]);
 
-/** Finding R1: soft cap on `LongPollClient`'s own `warnedValidationFailureSeqs` bookkeeping — see that field's own doc comment for why this is a simple "clear outright" reset rather than an eviction policy: a rare/pathological path, not a hot one. */
+/** soft cap on `LongPollClient`'s own `warnedValidationFailureSeqs` bookkeeping — see that field's own doc comment for why this is a simple "clear outright" reset rather than an eviction policy: a rare/pathological path, not a hot one. */
 const MAX_TRACKED_VALIDATION_FAILURE_WARNINGS = 1000;
 
 /** Same soft-cap discipline as {@link MAX_TRACKED_VALIDATION_FAILURE_WARNINGS}, for `warnedRouteFailures` — see that field's own doc comment. */
@@ -207,10 +207,10 @@ function extractExecutableSeq(raw: unknown): number | undefined {
 /**
  * Protocol §8 long-poll transport: `GET /byok/events?cursor=N` in a loop,
  * plus `POST /byok/messages` for the daemon's own outbound envelopes
- * (finding F6 — long-poll is a full transport, not receive-only: see
+ * (long-poll is a full transport, not receive-only: see
  * docs/protocol.md §8).
  *
- * Design B (finding N4): this is a stateless drainer; it holds no outbound
+ * Design B: this is a stateless drainer; it holds no outbound
  * queue of its own. `ConnectionManager` owns the single shared outbox;
  * `postBatch` is a single POST attempt, reporting only frozen-v1 accepted and
  * rejected counts after its response body has been read and validated, or
@@ -226,7 +226,7 @@ export class LongPollClient {
   /** Owns exactly one active loop generation, including its held GET and retry delays. */
   private loopAbortController: AbortController | undefined;
   /**
-   * Finding R1: seqs this loop has already `console.warn`'d about for a
+   * seqs this loop has already `console.warn`'d about for a
    * validation-failed (recognized-type, invalid-payload) entry — a poison
    * entry is redelivered on every poll cycle for as long as it stalls the
    * cursor (protocol §9), so without this the SAME warning would repeat
@@ -313,7 +313,7 @@ export class LongPollClient {
   }
 
   /**
-   * POST one batch of envelopes to `/byok/messages` (finding F6/protocol
+   * POST one batch of envelopes to `/byok/messages` (protocol
    * §8.2) — a single attempt, no internal retry loop. Every envelope in
    * `envelopes` is routed through the server's single inbound gate (the
    * cloud kernel's `handleInboundEnvelope`), so a resend of the SAME batch
@@ -488,7 +488,7 @@ export class LongPollClient {
         const madeReadProgress = parsed.cursor > afterSeq;
         readCursor = parsed.cursor;
         this.opts.onIngress?.(parsed.ingress);
-        // Finding R1 (Codex's new P2): true the moment THIS batch contains
+        // true the moment THIS batch contains
         // at least one validation-failed entry — used below to apply the
         // stalled backoff on the VERY SAME cycle the failure is first
         // discovered. `onValidationFailedSeq` chains its own `stalledAtSeq`
@@ -535,7 +535,7 @@ export class LongPollClient {
           hadValidationFailureThisBatch ||
           (!acceptedAnyEntry && this.opts.getCursor() === cursor)
         )) {
-          // Finding P2 (Fix 2a) / R1: a non-empty batch while stalled (or
+          // a non-empty batch while stalled (or
           // one that just NOW triggered the stall — see
           // `hadValidationFailureThisBatch`'s own doc comment for why that
           // local flag is needed on top of `isStalled()`) means this cycle

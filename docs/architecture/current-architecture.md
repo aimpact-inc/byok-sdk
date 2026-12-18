@@ -129,7 +129,7 @@ SDK 不创建内核 namespace、bind mount、chroot 或容器；需要 OS 级隔
 | 配置 | 代码组装 `DaemonConfig`，自己提供 `localAgentRelease`；可以传 `toolAuthorization` resolver，可以自己构造 adapter 并设隔离选项 | JSON 文件；CLI 只校验 `productName`、`productId`、`serverUrl`，`localAgentRelease` 由发行版固定、不许填写；`toolAuthorization` 与 adapter 隔离选项写不进配置（R-T5） |
 | 服务与升级 | Host 自己负责 | `byok-agent install` 生成服务定义；没有升级机制，日志不轮转（R-T6） |
 | 下游自己写的部分 | 服务注册、payload 切换与回滚、adapter 构造、目录布局、K4 副本、打包脚本 | 服务与更新、`CODEX_HOME` 隔离 |
-| 例子 | AiphaBee（0.30.2） | Salesko（旧版） |
+| 例子 | AiphaBee（0.30.2） | 独立 CLI 下游（旧版） |
 
 owner 2026-10-29 定了「收回 SDK 优先」：「下游自己写的部分」里，除下载源、发布渠道、签名和界面外，都由 SDK 收回。清单与对应 issue 见 [#1093](https://github.com/Ancienttwo/byok-sdk/issues/1093)。
 

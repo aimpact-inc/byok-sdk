@@ -143,7 +143,7 @@ function isNonEmptySingleLine(value: unknown, maxChars = MAX_LOCAL_MCP_TOKEN_CHA
  *
  * Nothing is resolved, normalized or looked up here. This module does not own a
  * PATH search and does not invent one; an operator whose configuration carries a
- * bare `salesko-agent` changes their configuration.
+ * bare `acme-agent` changes their configuration.
  *
  * An absolute path is NOT an attestation of WHICH executor runs: it says the
  * device named one file, not that the file is the product it claims to be.

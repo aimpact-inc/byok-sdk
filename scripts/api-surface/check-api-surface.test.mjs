@@ -48,27 +48,28 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
   for (const pkg of PACKAGES) writePackage(root, pkg, { exports: singleEntry,
     dist: { 'index.js': source, 'index.d.ts': 'export declare const value: number;\n' } });
   mkdirSync(path.join(root, 'api-surface'));
-  const entriesPath = path.join(root, 'api-surface/entries.json'), readmePath = path.join(root, 'README.md');
+  mkdirSync(path.join(root, 'docs'));
+  const entriesPath = path.join(root, 'api-surface/entries.json'), surfaceDocPath = path.join(root, 'docs/api-surface.md');
   writeFileSync(entriesPath, JSON.stringify(Object.fromEntries(manifestEntries(root).map(entry => [entry.id, {
     kind: entry.kind, policy: { purpose: entry.id, budgetBytes: budget, thirdParty: [], zod: false, codegen: false,
       nodeBuiltins: { workspace: false, thirdParty: false } }, facts: {},
   }]))));
-  writeFileSync(readmePath, '<!-- BEGIN generated: api-surface/entries.json -->\n<!-- END generated: api-surface/entries.json -->\n');
+  writeFileSync(surfaceDocPath, '<!-- BEGIN generated: api-surface/entries.json -->\n<!-- END generated: api-surface/entries.json -->\n');
   const full = args => spawnSync(process.execPath, [script, '--root', root, ...args], { encoding: 'utf8' });
   const updated = full(['--update']);
   assert.equal(updated.status, 0, updated.stderr);
   const checked = full([]);
   assert.equal(checked.status, 0, checked.stderr);
   assert.ok(checked.stdout.includes(`entry-closure: @byok-sdk/core: ${raw} raw bytes; ${budget}/${budget} normalized bytes/budget`));
-  const entries = readFileSync(entriesPath, 'utf8'), readme = readFileSync(readmePath, 'utf8');
-  assert.match(readme, /private top-level binding decimal suffixes cost one byte/);
+  const entries = readFileSync(entriesPath, 'utf8'), surfaceDoc = readFileSync(surfaceDocPath, 'utf8');
+  assert.match(surfaceDoc, /private top-level binding decimal suffixes cost one byte/);
   writeFileSync(path.join(root, 'packages/core/dist/index.js'), source + '\n');
   for (const args of [[], ['--update']]) {
     const failed = full(args);
     assert.equal(failed.status, 1);
     assert.ok(failed.stderr.includes(`closure ${budget + 1} normalized bytes exceeds budget ${budget} (${raw + 1} raw bytes)`));
     assert.equal(readFileSync(entriesPath, 'utf8'), entries);
-    assert.equal(readFileSync(readmePath, 'utf8'), readme);
+    assert.equal(readFileSync(surfaceDocPath, 'utf8'), surfaceDoc);
   }
   const calibrate = '--calibrate-release-budgets';
   for (const args of [[calibrate], ['--update', calibrate, '--package', 'core']]) {
@@ -82,7 +83,7 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
   const calibrated = readFileSync(entriesPath, 'utf8');
   const calibratedBudget = budget + 1 + Math.ceil((budget + 1) / 10);
   assert.equal(JSON.parse(calibrated)['@byok-sdk/core'].policy.budgetBytes, calibratedBudget);
-  assert.match(readFileSync(readmePath, 'utf8'), new RegExp(`\\| ${calibratedBudget} B \\|`));
+  assert.match(readFileSync(surfaceDocPath, 'utf8'), new RegExp(`\\| ${calibratedBudget} B \\|`));
   writeFileSync(path.join(root, 'packages/core/dist/index.js'), source + '\n\n');
   for (const args of [[], ['--update']]) {
     const result = full(args);

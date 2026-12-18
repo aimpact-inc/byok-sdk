@@ -64,7 +64,7 @@ runtime implementation must not become a second BYOK provider authority.
 | Lossy activity | Latest-value semantics, coalescing, backpressure and explicit drop reason | Presentation/fanout and product UX |
 | Explicit content transfer | Capability, Agent/session identity, root/type/size checks, audit receipt | Per-request tenant authz and product sharing semantics |
 | Credentials | Exclude bytes from all generic lanes | OS credential custody; only references/configured state may project |
-| Shared history | No second local/cloud transcript authority | Salesko messages/tasks/attachments and cloud retention |
+| Shared history | No second local/cloud transcript authority | Embedding Host messages/tasks/attachments and cloud retention |
 
 Opaque Agent files remain local by default. A file living under an Agent home
 does not authorize upload, indexing, scanning, or shared-history projection.

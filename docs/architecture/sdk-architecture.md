@@ -125,7 +125,6 @@ flowchart LR
   Core(["@byok-sdk/core<br/>zod-only composable contracts"]):::contract
   Cloud(["@byok-sdk/cloud<br/>stateless hosted surface + domain kernel"]):::runtime
   CloudPg(["@byok-sdk/cloud-dataplane<br/>Postgres + R2 composition"]):::runtime
-  CloudDo(["@byok-sdk/cloud-do<br/>Cloudflare-only DO session host<br/>platform key only"]):::runtime
   BotCollaboration(["@byok-sdk/bot-collaboration<br/>Host Bot collaboration"]):::runtime
   Conformance(["@byok-sdk/conformance<br/>private test authority"]):::dev
   Testkit(["@byok-sdk/testkit<br/>private device simulator"]):::dev
@@ -152,8 +151,6 @@ flowchart LR
   Testkit --> Core
   Testkit --> Protocol
   Client -.->|"devDependency<br/>integration tests only"| Server
-  CloudDo -.->|"devDependency<br/>type-compat tests only"| Keys
-  CloudDo -.->|"devDependency<br/>tests import client source"| Client
   Basic --> Server
   Packaging --> Client
 
@@ -171,7 +168,6 @@ flowchart LR
 | core | 23 / 3,467 | 5 / 1,019 | S2 契约层；InMemory 参考实现，consumer 是 `cloud` 与 `client`；共享 conformance 已移到独立 package |
 | cloud | 42 / 5,045 | 10 / 3,003 | async domain kernel + stateless hosted surface；device/board/truth handlers + InMemory 组合，消费 `core` 与 `protocol` |
 | cloud-dataplane | 22 / 6,309 | 14 / 3,533 | production Postgres + R2 composition；事务、quota、GC 与 reconciliation authority |
-| cloud-do | 19 / 3,849 | 0 / 0（测试在包根 `test/`：34 files / 6,772 LOC） | 只在 Cloudflare workerd 运行的 Durable Object session host；只用平台 key；runtime 不依赖其他 workspace package；`@byok-sdk/keys` 与 `@byok-sdk/client` 只作为 test-only devDependency（ADR-036、ADR-038 决策 4） |
 | conformance | 26 / 2,842 | 2 / 84 | private shared assertion authority；不得进入发布依赖树 |
 
 统计口径：生产列排除 `*.test.ts`、`*.spec.ts` 与 `src/__tests__/` 整棵子树；test 列取 `src/*.test.ts`、`*.spec.ts` 与 `src/__tests__/` 下的全部 `.ts`，因此 `server` 的 test 列含 `src/__tests__/test-support.ts`、`client` 的含 `src/__tests__/fixtures/*.ts` 这类不含断言的测试支撑文件。各 package 的复算命令：
@@ -184,7 +180,7 @@ find "$SDK_SRC" -type f \( -name '*.test.ts' -o -name '*.spec.ts' -o -path '*/__
 
 对两组结果分别执行 `wc -l` 得 file count，执行 `xargs wc -l` 取合计 LOC；替换 `SDK_SRC` 即可复算其余 package。
 
-强依赖是 `server → cloud/core/protocol`、`client → protocol/core`、`keys → core`、`cloud → core/protocol`、`cloud-dataplane → cloud/core`；`cloud-do` 的 runtime 依赖只有 pinned pi-durable / pi-ai / chord，没有 workspace edge；弱依赖是 `client -dev→ server`、`cloud-do -dev→ keys`（结构类型兼容测试）、`cloud-do -dev→ client`（测试直接 import client 的 pi-durable storage 源码）与 production packages 对 private conformance 的 test-only edge。当前的依赖 invariant 清单：
+强依赖是 `server → cloud/core/protocol`、`client → protocol/core`、`keys → core`、`cloud → core/protocol`、`cloud-dataplane → cloud/core`（`@byok-sdk/cloud-do` 已于 0.43.0 退役并移出 workspace）；弱依赖是 `client -dev→ server` 与 production packages 对 private conformance 的 test-only edge。当前的依赖 invariant 清单：
 
 - `core !→ protocol`、`core !→ node`：core 必须保持 protocol-free、Node-free，由包内 constraint test 执行（ADR-003）。
 - `client → core`（S6-c 当前事实）：只消费 proof canonicalizer 与 truth selector contracts，不依赖 cloud implementation。
@@ -201,7 +197,6 @@ find "$SDK_SRC" -type f \( -name '*.test.ts' -o -name '*.spec.ts' -o -path '*/__
 | --- | --- | --- |
 | `examples/basic` | 嵌入 `@byok-sdk/server` 的 Hono demo + browser API/SSE UI | 已实现；可用 `BYOK_STORE=sqlite` 切换持久层 |
 | `examples/packaging` | 单文件打包 probe | 已实现；只做 daemon status 与 Pi detection，不 pair/start/network |
-| `examples/salesko-connector-broker` | private Salesko host glue；单向依赖 `@byok-sdk/keys`，通过 stdio MCP 接入 logical toolset | 已实现 desktop Google PKCE/loopback OAuth、OS refresh-token custody、真实 Gmail metadata adapter 与 fake-Google HTTP E2E；外部 Google verification/live consent 未自动化 |
 | `templates/packaging/bun` | `bun build --compile` copy-out recipe | 已实现；含 build/smoke |
 | `templates/packaging/sea` | Node SEA + esbuild / `node --build-sea` recipe | 已实现；含跨平台边界说明与 smoke |
 | `templates/service` | launchd/systemd/WinSW reference recipes | 已实现；真正执行逻辑在 `packages/client/src/lifecycle/*` |
@@ -1472,7 +1467,7 @@ task journal 之前截获 `agent.home.projection`，以 SDK-owned Agent-home man
 authenticated completion PUT 获取 exact durable readback。只有该 readback
 成功后 handler 才 resolve；首次 tracked control 预先持久化 cursor 0 基线，故
 首次处理失败/崩溃也能在 restart 后重投。Host hook 只消费 opaque value 与
-canonical cwd；Salesko Profile schema、`profile.json` 内容、删除/UI 状态及
+canonical cwd；宿主产品 Profile schema、`profile.json` 内容、删除/UI 状态及
 credentials 均不进入 SDK authority。
 
 #### 12.6.8 Fresh Agent egress 与 resume session authority（0.7.0 deadlock，upstream reopened）
@@ -2204,7 +2199,7 @@ hosted cloud 骨架（P1）合入前，下列九条全绿才算隔离真正落�
 | ADR-033 | `local-first-v1` 为默认数据 policy profile，contentful 进 `shared-observability-v1`；结果事务权威是 `SessionResultCommitter` | Accepted（详见 `../adr/ADR-0026-domain-model-and-authority.md`） |
 | ADR-034 | legacy `task.offer*` / `strictAgentOnly` / 旧 gitWorkspace authority / ambient 选设备在一次 v2 cutover 中删除，无双读双写 | Accepted，Supersedes ADR-002（详见 `../adr/ADR-0026-domain-model-and-authority.md`）；legacy offer、`strictAgentOnly`、gitWorkspace authority 的删除与 fresh/resume 两种 offer 的合并由 wire v4（#925）执行 |
 | ADR-035 | 保留 `@byok-sdk/server` 的 self-hosted Node/Hono deployment boundary；无独立能力的 `byok-sdk` umbrella 在另行批准的 breaking cutover 中退出，public artifacts 由 10 降为 9 | Accepted；implemented in 0.21.0（umbrella 删除，同 release `@byok-sdk/testkit` 转 private，public artifacts 实际由 11 降为 9；详见 `../adr/ADR-0035-public-package-topology.md`） |
-| ADR-036 | 云端 Generic Agent：Bot 模式每次唤醒 = 新执行（方案 A）；云端模型 key 只由平台持有、BYOK 永远只在本地（每请求 key / 信封加密托管作废）；云端不支持官方 CLI / Keychain / 本地文件 / stdio MCP；云端工具 / 作业调用基于 Durable Objects；byok-sdk 拥有云端 backend，Aiphabee 为首个消费方；Aiphabee chat Workflow 直接替换（无并行 / flag / shadow）；DO 同时承载工具与长作业且保持最简；云端只读数据工具与 skill 加载器 `replay:'safe'`（冻结清单），本地全 unsafe | Accepted（2026-10-03，decided by Aimpact）；`@byok-sdk/cloud-do` 自 0.24.0 起发布，其余切片的落地情况本表未核实；D7 对真相层的约束由 ADR-038 修订（详见 `../adr/ADR-0036-cloud-generic-agent.md`） |
+| ADR-036 | 云端 Generic Agent：Bot 模式每次唤醒 = 新执行（方案 A）；云端模型 key 只由平台持有、BYOK 永远只在本地（每请求 key / 信封加密托管作废）；云端不支持官方 CLI / Keychain / 本地文件 / stdio MCP；云端工具 / 作业调用基于 Durable Objects；byok-sdk 拥有云端 backend，Aiphabee 为首个消费方；Aiphabee chat Workflow 直接替换（无并行 / flag / shadow）；DO 同时承载工具与长作业且保持最简；云端只读数据工具与 skill 加载器 `replay:'safe'`（冻结清单），本地全 unsafe | Accepted（2026-10-03，decided by Aimpact）；`@byok-sdk/cloud-do` 自 0.24.0 起发布、已于 0.43.0 退役并移出 workspace，其余切片的落地情况本表未核实；D7 对真相层的约束由 ADR-038 修订（详见 `../adr/ADR-0036-cloud-generic-agent.md`） |
 | ADR-037 | 最小 guardrail：删除 `PermissionPolicy`（protocol v2）、MCP readonly/grants、strict MCP、env allowlist 与 key 剥离、egress sanitizer、trusted launch cwd、attestation 与 custody；session 在用户指定 workspace 中以 YOLO 运行，继承用户 agent 配置；SDK 只保留自有不变量 | Accepted（owner 2026-10-07）；implemented in slices 1–5（详见 `../adr/ADR-0037-minimal-guardrails.md`） |
 | ADR-038 | BYOK Bot 平台——成本模型、部署目标、routine 时钟与 Bot 协作：不计量执行，超额存储是收费单位；真相层 VPS 优先、Workers 继续支持；cloud-do 只在 Cloudflare；routine 时钟在设备（K2 wake 队列），hosted 真相层不计时；Bot 的三种触发来源（用户输入、routine、其他 Bot）共用 Host 执行核心；Bot 协作由 Host 编排 fresh execution，Local TeamWorkspace 不作为 Bot 协作底座；SDK 重构 K5 `executions.submit`、K6 typed busy decline、K7 `submit_result` 结构化 outcome（wire v3） | 决策 1、2、3、5 Accepted（owner，2026-10-13）；4、6–13 Proposed，PR 合并即视为 owner 接受；实现未开始（详见 [`../adr/ADR-0038-bot-platform.md`](../adr/ADR-0038-bot-platform.md)，PRD [`2026-10-13_bot-platform-prd.md`](../researches/2026-10-13_bot-platform-prd.md)） |
 

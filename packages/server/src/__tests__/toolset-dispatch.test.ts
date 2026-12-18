@@ -45,7 +45,7 @@ describe('logical MCP toolset dispatch', () => {
     const started = await start();
     const daemon = await connect(started, {
       capabilities: ['agent-home-contract', 'toolset-selection'],
-      configuredToolsets: ['crm.readonly', 'salesko'],
+      configuredToolsets: ['crm.readonly', 'acme'],
       runtimes: [
         {
           id: 'claude',
@@ -57,13 +57,13 @@ describe('logical MCP toolset dispatch', () => {
     await started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId,
       instruction: 'find qualified leads',
       target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } },
-      requiredToolsets: ['salesko'],
+      requiredToolsets: ['acme'],
     });
     const offer = await nextEnvelope(daemon);
 
     expect(offer.type).toBe('task.offer');
     if (offer.type !== 'task.offer') throw new Error('unreachable');
-    expect(offer.payload.requiredToolsets).toEqual(['salesko']);
+    expect(offer.payload.requiredToolsets).toEqual(['acme']);
     expect(JSON.stringify(offer)).not.toMatch(/command|args|secret/i);
   });
 
@@ -74,10 +74,10 @@ describe('logical MCP toolset dispatch', () => {
       ...TEST_AGENT_DISPATCH,
       deviceId: daemon.deviceId,
       instruction: 'validate local tools when claimed',
-      requiredToolsets: ['salesko'],
+      requiredToolsets: ['acme'],
     });
     expect(await nextEnvelope(daemon)).toMatchObject({
-      type: 'task.offer', payload: { requiredToolsets: ['salesko'] },
+      type: 'task.offer', payload: { requiredToolsets: ['acme'] },
     });
     expect((await started.byok.tasks.get(handle.taskId))?.state).toBe('Offered');
   });
@@ -90,8 +90,8 @@ describe('logical MCP toolset dispatch', () => {
       started.byok.dispatch({
         ...TEST_AGENT_DISPATCH,
         deviceId: daemon.deviceId,
-        instruction: 'must use Salesko',
-        requiredToolsets: ['salesko'],
+        instruction: 'must use Acme',
+        requiredToolsets: ['acme'],
       }),
     ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'agent_capability_missing' });
     expect((await started.byok.tasks.list()).tasks).toHaveLength(0);
@@ -102,10 +102,10 @@ describe('logical MCP toolset dispatch', () => {
     const daemon = await connect(started, { capabilities: ['agent-home-contract', 'toolset-selection'] });
 
     await expect(
-      started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'x', requiredToolsets: ['Salesko'] as never }),
+      started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'x', requiredToolsets: ['Acme'] as never }),
     ).rejects.toThrow();
     await expect(
-      started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'x', requiredToolsets: ['salesko', 'salesko'] }),
+      started.byok.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'x', requiredToolsets: ['acme', 'acme'] }),
     ).rejects.toThrow();
     expect((await started.byok.tasks.list()).tasks).toHaveLength(0);
   });

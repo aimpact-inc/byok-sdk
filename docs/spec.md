@@ -189,7 +189,7 @@ authenticated session and device assertion.
   an external audit; the owner approved one external audit covering `hpke.ts`,
   `sealed-payload/*`, and `@byok-sdk/core/direct-channel` to begin once Phase 2
   freezes, and it does not cover the browser matrix (Chromium/WebKit/Gecko,
-  Ed25519 end to end), which Salesko H2 integration will cover.
+  Ed25519 end to end), which downstream Host H2 integration will cover.
 - **Sealing key.** The device's long-lived P-256 sealing key lives in its
   credential store, bound to the current enrollment; a new enrollment always
   generates a new key at the next epoch and rotation deletes the old private
@@ -4182,14 +4182,10 @@ knows is capable.
 This feature is the injection contract, not a public connector catalogue or
 security sandbox. The public SDK does not ship Gmail, LinkedIn, social-media,
 or browser connectors and does not own OAuth/cookie acquisition, refresh, or
-upstream revocation. The private
-[`examples/salesko-connector-broker`](../examples/salesko-connector-broker)
-composition demonstrates the downstream seam with OS-backed credential
-custody, a desktop Google PKCE/loopback OAuth lifecycle, exact
-correspondent-domain policy, real Gmail REST metadata reads, and a strict
-metadata-only result projection. It remains host glue rather than public SDK
-API; Google verification/security assessment and the subprocess's OS authority
-remain host deployment responsibilities.
+upstream revocation. A host-owned local credential broker sits on the downstream
+side of this seam for OS-backed credential custody, OAuth lifecycle, domain
+policy, and metadata redaction; upstream API verification/security assessments
+and the subprocess's OS authority remain host deployment responsibilities.
 
 ## Host extension seams without a plugin API (#1846)
 
@@ -4956,7 +4952,7 @@ fallback. Migration is an explicitly enabled one-shot cutover with no dual
 read, dual write, or implicit adoption of task workspaces.
 
 See [host local storage](host-local-storage-layout.md) for the responsibility
-matrix and downstream Salesko configuration.
+matrix and downstream Host configuration.
 
 ### Fresh Agent egress versus exact resume
 
@@ -5583,9 +5579,9 @@ defines the approved Host composition below this SDK product authority. Recurrin
 fresh and explicit session continuity remain selectable parallel contracts;
 failure cannot switch between them. The Host freezes a Conversation's selected continuity at creation and owns transcript, Turn/Execution association, queue settlement, context history and Summary jobs. No SDK Conversation store is added as an authority. When the durable Pi lane is enabled, the device may keep a recoverable replica under SDK-private storeDir (slice 1 uses a per-execution file `<storeDir>/durable-replicas/<agent-binding>/durable-<taskId>.sqlite` outside the tool workspace). The configured replica root MUST be disjoint from canonicalHome after pathname validation; overlap is rejected before spawn. AgentRef/taskId/leaseId bind storage, and the canonical runtime cwd and sealed manifest remain unchanged. The replica is never authoritative for transcript, context or settlement, and may be deleted without product data loss; deletion only removes in-process recovery. No protocol message exposes replica contents except the explicitly selected result document of the current execution. Every new execution resets the root from Host-supplied context and uses its own `durable-<taskId>.sqlite`. Before opening storage, journal/current-lease authority adjudicates leftovers; no prior execution pending work is resumed. Recovery of the same execution under the same lease does not append Host context a second time.
 
-Salesko is the current downstream acceptance target. Its cap of eight unsettled
+An external downstream Host may adopt its own product policies—such as a cap of eight unsettled
 user Turns, settled no-reply history policy and same-home internal Summary
-ordering are Host product choices, not mandatory SDK policies for every embedder.
+ordering—which are Host product choices, not mandatory SDK policies for every embedder.
 Summary uses a separate strict fresh task with explicit result-document and no
 user messageEgress, followed by its dependent user Execution under the same home
 admission limit; on the prepared lane that task freezes exactly the `submit_result` tool. Host coverage/CAS, input/output budgets, tool authorization and
@@ -5615,7 +5611,7 @@ The durable Pi lane is disabled by default and advertised only as an adapter cap
 
 Prepared wire and durable record were cut to version 7 here; the prepared Agent memory cut supersedes this with version 8 (see the v8 operator precondition above). Each cut is one-shot with no old-token or old-record reads. `prompt` contains exactly the required Host `systemPrompt` string, including an empty string if explicitly supplied. It enters D verbatim. Prepared models receive no Pi default system prompt, local cwd, skills, docs, tool snippets or coding guidelines. Tools are declared only through the observed tools parameter. A record whose `requiredToolsets` is empty is admitted on this lane only when it also counts no Agent memory (`agentMemory: 'none'`), in which case it is a tool-less record (the offer omits `requiredToolsets`; the prepared session launches no native tool). Before 0.24.0 that combination was refused at preparation, admission and launch; only the memory-only shape (`agentMemory` other than `none`) was admitted.
 
-The SDK-owned envelope `byok.pi.prepared-input` is version 4, request format `byok.pi.openai-completions.request`, compilerVersion 4. P(D) is the entire captured body string D, byte for byte, with residual=[]; no serializer classification table or token claim exists. The first request alone is frozen. Tool-result continuations use their current context and the same per-stream retry-off, at-most-once scoped fetch; they never replay the first D. Errata 1 E4.4's accepted continuation risk remains: post-response overflow detection, appended event and alert. Host runtime ruling and C must be reissued after M5, with ruledResidualKeys=[]; Salesko must assemble framing and product instructions into the complete systemPrompt.
+The SDK-owned envelope `byok.pi.prepared-input` is version 4, request format `byok.pi.openai-completions.request`, compilerVersion 4. P(D) is the entire captured body string D, byte for byte, with residual=[]; no serializer classification table or token claim exists. The first request alone is frozen. Tool-result continuations use their current context and the same per-stream retry-off, at-most-once scoped fetch; they never replay the first D. Errata 1 E4.4's accepted continuation risk remains: post-response overflow detection, appended event and alert. Host runtime ruling and C must be reissued after M5, with ruledResidualKeys=[]; the embedding Host must assemble framing and product instructions into the complete systemPrompt.
 
 Prepared child environment is rebuilt through an explicit EnvironmentBuilder allowlist before launch. The six OpenAI constructor variables and undeclared OPENAI_* are not inherited. The final scoped fetch admits only content-type, accept, authorization, Pi user-agent, the measured fixed x-stainless metadata (including timeout), and session-affinity fields bound to the frozen provider session id. OpenAI-Organization, OpenAI-Project and custom headers cause a typed refusal with zero sends. Both AgentSession retry and provider retry are disabled; repeated fetch calls in one stream are refused, including after a transport failure. Redirect following is disabled.
 
@@ -5711,7 +5707,7 @@ uncovered amount under max(0, prompt_tokens-requestBytes); the prepared fixture
 had 17638 request bytes and 6581 prompt tokens (11057 below bytes, 12081 below
 bytes+1024). The identical repeat included 6528 cached tokens in the 6581 prompt
 total. These are empirical calibration samples, not a universal token bound
-or a production Salesko admission receipt. The unchanged C value does not allow
+or a production downstream Host admission receipt. The unchanged C value does not allow
 a fork-bound ruling revision to be reused: Host must reissue it for the official
 identity and assemble its entire systemPrompt before recreating preparations.
 

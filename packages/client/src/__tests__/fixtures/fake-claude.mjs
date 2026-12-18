@@ -633,14 +633,14 @@ function runProbeOrTurnFlow() {
 
     // The daemon prepends Agent guidance to the task instruction; the
     // instruction is the prompt's last paragraph.
-    if (incomingText.split('\n\n').at(-1) === 'salesko:find-leads') {
+    if (incomingText.split('\n\n').at(-1) === 'acme:find-leads') {
       const toolInput = { company: 'Acme', limit: 2 };
       await sendAssistant({
         type: 'assistant',
-        message: { model: 'fake-model', id: `msg_${turn}`, role: 'assistant', content: [{ type: 'tool_use', id: toolUseId, name: 'mcp__salesko__find_leads', input: toolInput }] },
+        message: { model: 'fake-model', id: `msg_${turn}`, role: 'assistant', content: [{ type: 'tool_use', id: toolUseId, name: 'mcp__acme__find_leads', input: toolInput }] },
         session_id: reportedSessionId,
       });
-      const mcpResult = await callConfiguredMcpTool('salesko', 'find_leads', toolInput);
+      const mcpResult = await callConfiguredMcpTool('acme', 'find_leads', toolInput);
       mcpResultText = mcpResult?.content?.[0]?.text ?? JSON.stringify(mcpResult);
       send({
         type: 'user',

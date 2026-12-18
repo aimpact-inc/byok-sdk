@@ -16,7 +16,7 @@ The metafile input filter checks `@earendil-works` Pi packages and chord, `opena
 
 ## Isolated import startup
 
-Use the method in [the issue measurement](https://github.com/Ancienttwo/byok-sdk/issues/1925#issuecomment-6811345898): bundle scripts with the same ESM/node24/createRequire options. The before and after scripts import `resolveHostLayout` from their respective public entries, call it with `{ productId: 'salesko', productName: 'Salesko' }`, and print the JSON result. A stub script prints the result of a local function. Run each in a fresh Node process, alternating stub, before and after, for three warm-up rounds and 30 measured rounds. Measure wall time around `spawnSync(process.execPath, [bundle])`; every process must exit 0. Median averages the middle two samples; p10/p90 select the floor of `(n - 1) * p` from sorted samples.
+Use the method in [the issue measurement](https://github.com/Ancienttwo/byok-sdk/issues/1925#issuecomment-6811345898): bundle scripts with the same ESM/node24/createRequire options. The before and after scripts import `resolveHostLayout` from their respective public entries, call it with `{ productId: 'acme', productName: 'Acme' }`, and print the JSON result. A stub script prints the result of a local function. Run each in a fresh Node process, alternating stub, before and after, for three warm-up rounds and 30 measured rounds. Measure wall time around `spawnSync(process.execPath, [bundle])`; every process must exit 0. Median averages the middle two samples; p10/p90 select the floor of `(n - 1) * p` from sorted samples.
 
 | Bundle | Bytes | Median | p10 | p90 |
 | --- | ---: | ---: | ---: | ---: |

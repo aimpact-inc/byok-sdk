@@ -386,10 +386,10 @@ import { createDaemon } from '@byok-sdk/client';
 createDaemon({
   // ...normal device and transport configuration
   mcpToolsets: {
-    'salesko.prospecting': {
+    'crm.prospecting': {
       mcpServers: {
-        'salesko-connectors': {
-          command: '/opt/salesko/bin/connector-mcp',
+        'crm-connectors': {
+          command: '/opt/acme/bin/connector-mcp',
           args: ['--profile', 'default'],
         },
       },
@@ -408,10 +408,10 @@ For Codex, the local Host can explicitly preapprove exact tools on one server:
 
 ```ts
 mcpToolsets: {
-  'salesko.prospecting': {
+  'crm.prospecting': {
     mcpServers: {
-      'salesko-connectors': {
-        command: '/opt/salesko/bin/connector-mcp',
+      'crm-connectors': {
+        command: '/opt/acme/bin/connector-mcp',
         approveTools: ['find_leads'],
       },
     },
@@ -488,7 +488,7 @@ import { createDaemon } from '@byok-sdk/client';
 createDaemon({
   // ...normal device and transport configuration
   agentHome: {
-    hostStorageRoot: '/Users/alice/.salesko',
+    hostStorageRoot: '/Users/alice/.acme',
     projection: { prepare: async ({ agentRef, cwd }) => {
       // Host code receives the canonical home. It supplies redacted profile
       // content but never joins `agents/<agentId>` and never writes secrets.
@@ -993,7 +993,7 @@ createDaemon({
   // ...normal device, transport and agentHome configuration
   agentEgress: {
     policy: {
-      policyRevision: 'salesko-agent-egress-r1',
+      policyRevision: 'acme-agent-egress-r1',
       activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 256 * 1024 },
       reliable: {
         maxPendingEventsPerAgent: 256,
@@ -1021,7 +1021,7 @@ Each content surface requires both the matching non-disabled wire policy and
 its local supplement. The local supplement can only narrow root, text, MIME,
 size and sensitive-name behavior; it cannot enable a wire-disabled surface.
 The SDK derives `agents/<agentId>`, `.byok/egress`, runtime-session evidence and
-the per-Agent content-read audit path. Salesko must not compose those paths.
+the per-Agent content-read audit path. The Host must not compose those paths.
 Tenant/device identity comes from the persisted authenticated enrollment; a
 request or editable host configuration cannot override it. Transcript reads
 additionally require the exact persisted
@@ -1031,14 +1031,26 @@ Agent-local reliable spool with stable event/cursor identity before send and
 retires only after an exact ack; an allowed receipt carries the exact
 `BlobRef`. No API recursively mirrors an Agent home.
 
-For a concrete private host composition, see the
-[`examples/salesko-connector-broker`](../../examples/salesko-connector-broker)
-reference. It keeps `@byok-sdk/client` credential-blind while combining
-OS-backed refresh-token custody, a PKCE desktop Google OAuth flow, exact domain
-policy, a real read-only Gmail metadata adapter, and a closed metadata-only MCP
-result.
+A host-owned local credential broker keeps `@byok-sdk/client` credential-blind
+while composing OS-backed refresh-token custody, OAuth flows, exact domain
+policy, and closed metadata-only MCP results outside the SDK.
 
 Apache-2.0 licensed. Node.js 24.22.3 or newer.
+
+### Per-runtime adapter subpaths
+
+Hosts that only embed a subset of coding-agent runtimes can import individual
+adapter classes from per-runtime subpaths instead of the full
+`@byok-sdk/client/adapters` barrel to reduce bundle closure:
+
+- `@byok-sdk/client/adapters/claude` (`ClaudeAdapter`)
+- `@byok-sdk/client/adapters/codex` (`CodexAdapter`)
+- `@byok-sdk/client/adapters/pi` (`PiAdapter`)
+- `@byok-sdk/client/adapters/agy` (`AgyAdapter`)
+- `@byok-sdk/client/adapters/opencode` (`OpenCodeAdapter`)
+- `@byok-sdk/client/adapters/dsh` (`DshAdapter`)
+- `@byok-sdk/client/adapters/grok` (`GrokAdapter`)
+- `@byok-sdk/client/adapters/cursor` (`CursorAdapter`)
 
 ### Direct adapter environments
 

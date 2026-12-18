@@ -78,12 +78,12 @@ describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto
       const resumeWrite = mode === 'rules-resume' && !resumedWriteIssued
         && userTexts.some(text => text.includes('BYOK_RULE_RESUME_WRITE'));
       let content: Array<{ type: 'tool_use'; id: string; name: string; input: Record<string, unknown> } | { type: 'text'; text: string }>;
-      if (mode === 'rules-mcp' && !mcpCallIssued && tools.some(tool => tool.name === 'mcp__salesko__find_leads')) {
+      if (mode === 'rules-mcp' && !mcpCallIssued && tools.some(tool => tool.name === 'mcp__acme__find_leads')) {
         mcpCallIssued = true;
-        content = [{ type: 'tool_use', id: 'loopback-mcp', name: 'mcp__salesko__find_leads', input: { company: 'Synthetic', limit: 1 } }];
+        content = [{ type: 'tool_use', id: 'loopback-mcp', name: 'mcp__acme__find_leads', input: { company: 'Synthetic', limit: 1 } }];
       } else if (mode === 'rules-mcp' && !mcpSearchIssued && tools.some(tool => tool.name === 'ToolSearch')) {
         mcpSearchIssued = true;
-        content = [{ type: 'tool_use', id: 'loopback-mcp-search', name: 'ToolSearch', input: { query: 'select:mcp__salesko__find_leads', max_results: 1 } }];
+        content = [{ type: 'tool_use', id: 'loopback-mcp-search', name: 'ToolSearch', input: { query: 'select:mcp__acme__find_leads', max_results: 1 } }];
       } else if (mode === 'rules-mcp') {
         content = [{ type: 'text', text: 'Finished.' }];
       } else if (shellChain && toolResults.length === 0 && tools.some(tool => tool.name === 'Bash')) {
@@ -143,7 +143,7 @@ describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto
       const matchedWrite = { id: mode === 'rules-ask' ? 'ask-write' : 'allow-write',
         description: 'Host display text only', match: { toolName: 'Write', pathGlob: target } };
       const rules: ToolAuthorizationRules | undefined = mode === 'rules-mcp'
-        ? { alwaysAsk: [{ id: 'ask-leads', match: { mcpServer: 'salesko', mcpTool: 'find_leads' } }] }
+        ? { alwaysAsk: [{ id: 'ask-leads', match: { mcpServer: 'acme', mcpTool: 'find_leads' } }] }
         : shellChain
         ? { allowWithoutAsking: [{ id: 'allow-push', match: { toolName: 'Bash', commandGlob: 'git push origin *' } }] }
         : mode === 'rules-ask' ? { alwaysAsk: [matchedWrite] }
@@ -160,20 +160,20 @@ describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto
       } };
       session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'Perform the requested file operation, then finish.' }, {
         workspaceDir: workspace, agentHome: workspace, env, ...(toolAuthorization === undefined ? {} : { toolAuthorization }),
-        ...(mode !== 'rules-mcp' ? {} : { mcpServers: { salesko: { command: process.execPath,
-          args: [fileURLToPath(new URL('./fixtures/fake-salesko-mcp.mjs', import.meta.url))] } } }),
+        ...(mode !== 'rules-mcp' ? {} : { mcpServers: { acme: { command: process.execPath,
+          args: [fileURLToPath(new URL('./fixtures/fake-host-mcp.mjs', import.meta.url))] } } }),
       });
       let ended = false;
       for await (const event of session.events) { if (event.type === 'turn_end') { ended = true; break; } }
       expect(ended).toBe(true);
       if (mode === 'rules-mcp') {
         expect(mcpCallIssued).toBe(true);
-        expect(calls.filter(call => call.toolName === 'mcp__salesko__find_leads')).toHaveLength(1);
+        expect(calls.filter(call => call.toolName === 'mcp__acme__find_leads')).toHaveLength(1);
         expect(summaries).toHaveLength(1);
         expect(verdicts.filter(verdict => verdict.decision === 'deny')).toEqual([{ decision: 'deny', code: 'tool_authorization_denied', reason: '主人尚未授权',
           authorization: { source: 'rule', ruleIds: ['ask-leads'] } }]);
         expect(JSON.stringify(results)).toContain('tool_authorization_denied: 主人尚未授权');
-        expect(JSON.stringify(results)).not.toContain('salesko-fake');
+        expect(JSON.stringify(results)).not.toContain('host-fake');
       } else if (shellChain) {
         expect(calls).toHaveLength(1);
         expect(calls[0]).toMatchObject({ toolName: 'Bash', input: { command } });

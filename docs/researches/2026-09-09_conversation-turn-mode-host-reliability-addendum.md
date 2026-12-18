@@ -3,10 +3,10 @@
 > Status: Owner-confirmed Host semantics — 2026-09-09；B1-A / B2 / B3 / D05 已确认，参数与历史纳入细则待冻结。
 > 日期：2026-09-09。
 > 本文记录已确认的 Host 契约语义；不是实施、修改协议、迁移、发布或部署授权。
-> 本文依据上一轮对 BYOK / Salesko 的源码观察与本轮反馈整理。本轮未重新读取 checkout、未运行测试；源码定位不是本轮新验收证据。
+> 本文依据上一轮对 BYOK / 下游 Host 的源码观察与本轮反馈整理。本轮未重新读取 checkout、未运行测试；源码定位不是本轮新验收证据。
 > 确认来源：用户在 B1-A、B2、B3、D05 与 scope 边界收敛建议后回复“批准”。本次同步文档；不扩张为 S1–S6 产品改码、迁移、发布或部署授权。
 
-> **历史状态限定（2026-09-19 导航补注；以下历史正文保持原样）**：头部的「参数与历史纳入细则待冻结」是 2026-09-09 时点状态，已被后续文档部分收口。已冻结（不再是 open 项）：容量 `maxUnsettledTurnsPerConversation = 8`、已结算无回复输入纳入带状态历史（PRD D03/§5.1）、同 home strict fresh → result-document Summary 路径、accepted 严格后于 Host 事务原子提交。仍未冻结并单独跟踪的：PRD §9.3 目标 runtime/独立预算、§9.4 披露/质量、§9.5 存储/retention、S9 native 验收（分账见 [Fresh MVP PRD §13](./2026-09-09_conversation-turn-fresh-mvp-prd.md)）。实现与验收进度以 [Salesko Sprint 账本](https://github.com/Ancienttwo/salesko-new/blob/codex/recurring-sdk-adoption-test/plans/plan-20260909-private-agent-chat-host-reliability-sprints.md) 为唯一账本；当前状态总览见 [README 状态表](../../README.md#conversation-turn-mode-current-status-and-authoritative-path)。
+> **历史状态限定（2026-09-19 导航补注；以下历史正文保持原样）**：头部的「参数与历史纳入细则待冻结」是 2026-09-09 时点状态，已被后续文档部分收口。已冻结（不再是 open 项）：容量 `maxUnsettledTurnsPerConversation = 8`、已结算无回复输入纳入带状态历史（PRD D03/§5.1）、同 home strict fresh → result-document Summary 路径、accepted 严格后于 Host 事务原子提交。仍未冻结并单独跟踪的：PRD §9.3 目标 runtime/独立预算、§9.4 披露/质量、§9.5 存储/retention、S9 native 验收（分账见 [Fresh MVP PRD §13](./2026-09-09_conversation-turn-fresh-mvp-prd.md)）。实现与验收进度以下游 Host Sprint 账本为唯一账本；当前状态总览见 [README 状态表](../../README.md#conversation-turn-mode-current-status-and-authoritative-path)。
 
 ## 0. 与原 packet 的关系
 
@@ -173,13 +173,13 @@ Host 分开约束：
 
 ## 9. 下游落点与适用范围
 
-优先复用 Salesko 的既有 Conversation / Turn / Message repository、精确 consumer、dispatch outbox 和 cancel / reconcile 路径。上一轮观察到它们已有实现基础，但不是本草案全部要求已经成立。
+优先复用下游 Host 的既有 Conversation / Turn / Message repository、精确 consumer、dispatch outbox 和 cancel / reconcile 路径。上一轮观察到它们已有实现基础，但不是本草案全部要求已经成立。
 
 特别注意：
 
 - 现有一 active Turn 冲突检查，不等于支持多条用户输入持久排队。
 - B2 已确认：仅新 Conversation 创建时明确 opt-in 并持久冻结 continuity；旧 resume Conversation 不自动切换；同 Conversation 无动态双路径或失败 fallback。实现属于后续 S4，不在 S0。
-- Salesko 当前以 taskId = turnId 派发，consumer 用 message.taskId !== turn.turnId 拒绝 wrong_task；后续 S2 必须同步切换派发、持久记录与 consumer 到独立 Execution generation/taskId，不能仅增加 generation 字段。
+- 下游 Host 当前以 taskId = turnId 派发，consumer 用 message.taskId !== turn.turnId 拒绝 wrong_task；后续 S2 必须同步切换派发、持久记录与 consumer 到独立 Execution generation/taskId，不能仅增加 generation 字段。
 - 现有带 truncated 标记的 transcript tail，不等于 Summary 覆盖前缀。
 - 将产品回复标记为 succeeded，不得顺便推断 SDK terminal 或 home release。
 - 全部涉及 Conversation / Turn / Execution 的事务使用统一锁顺序；并发失败不能由静默吞错掩盖。
@@ -187,7 +187,7 @@ Host 分开约束：
 
 独立 example 可以使用完全独立的演示数据，但不得与生产路径共同 author 同一个 Conversation。当前不因只有一个真实落点就先创建通用 Conversation SDK。
 
-“Host-owned”界定的是所有权，不自动批准对 Salesko 的产品代码修改。后续实现仍须明确具体 repo、allowed paths 与适用数据范围。
+“Host-owned”界定的是所有权，不自动批准对下游 Host 的产品代码修改。后续实现仍须明确具体 repo、allowed paths 与适用数据范围。
 
 ## 10. 有界验收矩阵
 
@@ -227,7 +227,7 @@ Host 分开约束：
 | 第 74–78 行 | 产品消息、执行、资源分轴；取消不回滚已接受正文；held 与 refused 分别定义 |
 | 第 83–85 行 | ContextPack 在 dispatch 冻结，记录实际字节、来源 revision 与摘要覆盖边界 |
 | 第 90、93 行 | Host 守队首，SDK 守实际开始；B1-A decline/unknown 阻止新执行而恢复继续；stale 使用 refused |
-| 第 110、116–117 行 | 先复用现有 Salesko authoring path；示例独立演示；后续实现另行限定路径 |
+| 第 110、116–117 行 | 先复用现有下游 Host authoring path；示例独立演示；后续实现另行限定路径 |
 
 ## 12. 确认状态与唯一下一步
 
@@ -237,7 +237,7 @@ B3：S0 仅测量并交付 PRD §9.3 参数草表，不改 create、schema、con
 
 结论分层：方向和 Host 语义已确认；实施范围与参数依赖仍须按切片闭合；没有上线验收证明。
 
-下一阶段输入：已收敛的 Salesko scope 及 S0 测量边界，不重开模型评审、不新增 SDK 抽象。
+下一阶段输入：已收敛的下游 Host scope 及 S0 测量边界，不重开模型评审、不新增 SDK 抽象。
 
 ## 上一轮源码定位索引（非本轮新回读）
 
@@ -252,6 +252,6 @@ B3：S0 仅测量并交付 PRD §9.3 参数草表，不改 create、schema、con
 - BYOK `packages/client/src/daemon/blob-client.ts:61–88`：instruction blob 的 hash / size 校验。
 - BYOK `packages/client/src/__tests__/agent-message-completion-gate.test.ts:300–425`：recovered disposition 与 active refusal 竞态用例。
 - BYOK `packages/client/src/__tests__/agent-home-single-writer.test.ts:195–248`：close 失败与 busy 用例。
-- Salesko `apps/api/src/private-agent-chat-repository.ts:865–1187,1338–1355,1449–1531`：产品事务、派发、取消、continuity 与消息身份。
-- Salesko `apps/api/src/private-agent-chat-dispatch.ts:214–315`：instruction 与 transcript handoff。
-- Salesko `apps/byok-control/src/private-agent-chat.ts:130–267,324–423`：consumer relay、fresh / resume、reconcile / cancel。
+- 下游 Host `apps/api/src/private-agent-chat-repository.ts:865–1187,1338–1355,1449–1531`：产品事务、派发、取消、continuity 与消息身份。
+- 下游 Host `apps/api/src/private-agent-chat-dispatch.ts:214–315`：instruction 与 transcript handoff。
+- 下游 Host `apps/byok-control/src/private-agent-chat.ts:130–267,324–423`：consumer relay、fresh / resume、reconcile / cancel。

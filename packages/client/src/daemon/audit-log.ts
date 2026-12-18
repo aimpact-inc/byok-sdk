@@ -53,7 +53,7 @@ const AUDIT_LOG_MODE = 0o600;
 const AUDIT_STORE_DIR_MODE = 0o700;
 
 /**
- * Finding P2/#11 (audit half): rotate once the file exceeds this size,
+ * rotate once the file exceeds this size,
  * trimming to the most recent `AUDIT_LOG_TRIM_TARGET_LINES` lines. Checked
  * via a cheap `fs.stat` (O(1), not a full read) on every single append; the
  * expensive read-all-lines + atomic-rewrite only actually runs once the cap
@@ -67,7 +67,7 @@ export const MAX_AUDIT_LOG_BYTES = 10 * 1024 * 1024;
 export const AUDIT_LOG_TRIM_TARGET_LINES = 5000;
 
 /**
- * Finding P2 (new, round 2): the hard cap on how many non-terminal-task
+ * the hard cap on how many non-terminal-task
  * lifecycle anchors {@link compactPreservingLiveTasks} will ever preserve in
  * a single rotation — without this, a daemon that crashes leaving many
  * non-terminal tasks behind (or a bug that keeps creating tasks that never

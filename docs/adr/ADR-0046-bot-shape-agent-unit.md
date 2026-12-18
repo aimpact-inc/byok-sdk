@@ -21,7 +21,7 @@ appliesTo:
 下游产品的多身份需求各有侧重：
 
 - **AiphaBee**：多 Bot 加协作。每个 Bot 有自己的职责、性格、记忆与多个并行线程（#1319、#1321；群聊与跨 Bot 委派演进见 [ADR-0080](./ADR-0080-remove-rooms.md)、[ADR-0083](./ADR-0083-remove-cross-bot-delegate.md)）。
-- **Salesko**：多 Agent 私聊。每个对话绑定一个独立 Agent，没有群，也没有 channel。
+- **私聊多 Agent Host**：多 Agent 私聊。每个对话绑定一个独立 Agent，没有群，也没有 channel。
 
 单 Bot + Channel 目前没有下游在用。同时，在多 Bot 形态里，同一个 Bot 常常需要在多个并行线程中按任务复杂度选用不同的 runtime 和模型，但不应为了换模型而拆成多个 Bot、导致性格与记忆分裂。
 

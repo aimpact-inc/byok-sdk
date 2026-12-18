@@ -93,12 +93,6 @@ export const workspaceGraph = {
       "@byok-sdk/server"
     ]
   },
-  "examples/salesko-connector-broker": {
-    "name": "@byok-sdk/example-salesko-connector-broker",
-    "dependencies": [
-      "@byok-sdk/keys"
-    ]
-  },
   "examples/service-upgrade": {
     "name": "@byok-sdk/example-service-upgrade",
     "dependencies": ["@byok-sdk/client", "@byok-sdk/server"]
@@ -496,17 +490,18 @@ export const scriptChecksForPaths = paths => {
 // source-manifest.json lists it (or is that manifest or its PROVENANCE.md):
 // read from the checkout, or from the exact comparison base for a deleted
 // snapshot. Any other path under those vendor roots still refuses.
+function readBaseFile(path, { base, cwd = process.cwd() } = {}) {
+  if (!/^[a-f0-9]{40}$/.test(base ?? '') || /^0+$/.test(base)) return undefined;
+  try {
+    return execFileSync('git', ['show', `${base}:${path}`], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch { return undefined; }
+}
 function vendorSnapshotListed(path, pattern, packageName, { base, cwd = process.cwd() } = {}) {
   const match = pattern.exec(path);
   if (!match) return false;
   const manifestPath = `${match[1]}/source-manifest.json`;
-  let text;
-  if (existsSync(resolve(cwd, manifestPath))) text = readFileSync(resolve(cwd, manifestPath), 'utf8');
-  else if (/^[a-f0-9]{40}$/.test(base ?? '') && !/^0+$/.test(base)) {
-    try {
-      text = execFileSync('git', ['show', `${base}:${manifestPath}`], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch { return false; }
-  } else return false;
+  const text = existsSync(resolve(cwd, manifestPath)) ? readFileSync(resolve(cwd, manifestPath), 'utf8') : readBaseFile(manifestPath, { base, cwd });
+  if (text === undefined) return false;
   const manifest = JSON.parse(text);
   return manifest.format === 'byok.vendor-source' && manifest.package === packageName && Array.isArray(manifest.files)
     && (manifest.files.some(row => row.path === match[2]) || match[2] === 'source-manifest.json' || match[2] === 'PROVENANCE.md');
@@ -558,7 +553,8 @@ const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENT
 // producer, not a PR gate; it selects only the CI script checks too.
 // #2595: host-toolset-qualification.yml triggers manually or on its own paths, is never a PR gate, and selects only CI script checks.
 const rootCi = new Set(['.github/workflows/ci.yml', '.github/workflows/w5-runner-probe.yml', '.github/workflows/security-advisories.yml',
-  '.github/workflows/runtime-contract-nightly.yml', '.github/workflows/client-retention-soak.yml', '.github/workflows/host-toolset-qualification.yml']);
+  '.github/workflows/runtime-contract-nightly.yml', '.github/workflows/client-retention-soak.yml', '.github/workflows/host-toolset-qualification.yml',
+  '.github/workflows/release-publish.yml']);
 const sorted = values => [...values].sort();
 const helperPackFamilies = ['packageability-smoke', 'packaging-consistency', 'npm-release-pack', 'dataplane', 'release-pack-migrate', 'desktop'];
 export const helperArtifactConsumers = Object.freeze(['agent-memory-helper', 'agent-memory-helper-non-darwin', ...helperPackFamilies]);
@@ -603,6 +599,23 @@ export function selectImpact(paths, context = {}) {
       continue;
     }
     if (path === 'packages/protocol/src/__tests__/golden/v3.releases.json') { leafDirs.add('packages/protocol'); continue; }
+    if (/^scripts\/integration\/(?:fixtures\/)?[a-z0-9-]+(?:\.test)?\.ts$/.test(path)
+      && !existsSync(resolve(context.cwd ?? process.cwd(), path))
+      && readBaseFile(path, context) !== undefined) {
+      scripts = true; continue;
+    }
+    const retiredExample = /^examples\/([a-z0-9-]+)\/.+$/.exec(path);
+    if (retiredExample) {
+      const exDir = `examples/${retiredExample[1]}`;
+      const cwd = context.cwd ?? process.cwd();
+      if (!workspaceGraph[exDir] && !existsSync(resolve(cwd, path)) && !existsSync(resolve(cwd, `${exDir}/package.json`))) {
+        const baseManifestText = readBaseFile(`${exDir}/package.json`, context);
+        let baseManifest;
+        try { baseManifest = baseManifestText === undefined ? undefined : JSON.parse(baseManifestText); } catch { baseManifest = undefined; }
+        if (baseManifest?.private === true) { scripts = true; continue; }
+        if (exDir !== 'examples/mobile-remote-app') requireMapping(path);
+      }
+    }
     if (path === 'package.json' || path === 'bun.lock' || /^(?:packages|examples)\/[^/]+\/package\.json$/.test(path)) {
       // A reviewed dependency move also runs the suites of the workspaces that declare it.
       const impact = verifyReviewedContent(path, context);
@@ -660,10 +673,6 @@ export function selectImpact(paths, context = {}) {
     // #1061: Codex reference Host fixture (questions-only after native permission fold).
     if (path === 'examples/codex-interaction-host/fixtures/fake-codex.mjs') {
       dirs.add('examples/codex-interaction-host'); continue;
-    }
-    // The Salesko recovery integration fixture runs the client daemon; no CI job runs scripts/integration.
-    if (path === 'scripts/integration/fixtures/salesko-recurring-daemon.ts' || path === 'scripts/integration/salesko-recurring.test.ts') {
-      dirs.add('packages/client'); continue;
     }
     // #1844: the in-memory backend of @byok-sdk/client/testing, imported through
     // dist/testing by the built adapter and packaging smokes. The two removed
@@ -824,6 +833,7 @@ export function selectImpact(paths, context = {}) {
     }
     // The cloud-dataplane invariant suites run this file after migrating.
     if (path === 'tests/sql/control_plane_invariants.sql') { dirs.add('packages/cloud-dataplane'); continue; }
+    if (path === 'tests/fixtures/c07-runtime-record/rejections.v1.json') { dirs.add('packages/client'); continue; }
     // The dataplane job's live workerd E2E serves this fixture over wrangler dev.
     if (/^packages\/cloud-dataplane\/worker-smoke\/(?:src\.ts|wrangler\.jsonc)$/.test(path)) { dirs.add('packages/cloud-dataplane'); continue; }
     // #1322: the ArchContext model, its review policy and projection config, and
@@ -835,7 +845,7 @@ export function selectImpact(paths, context = {}) {
     if (archContextFiles.has(path)
       || /^\.archcontext\/model\/(?:nodes\/(?:capability|component|module)|relations\/relation|flows\/flow)\.(?:sdk|desktop)\.[a-z0-9-]+\.yaml$/.test(path)) continue;
     if (dshWakeEvidenceFiles.has(path) || mainChatDesignFiles.has(path)) continue;
-    if (path === '.gitignore' || rootDocs.has(path) || /^(docs|tasks|deploy\/runbooks)\/.+\.md$/.test(path)) continue;
+    if (path === '.gitignore' || rootDocs.has(path) || /^(docs|tasks|plans|deploy\/runbooks)\/.+\.md$/.test(path)) continue;
     // #2596: the harness publication policy is read by `rh` and by no build or
     // test input, so an exact-path change needs no job. The exact file only: any
     // other .ai/ path stays fail-closed here.

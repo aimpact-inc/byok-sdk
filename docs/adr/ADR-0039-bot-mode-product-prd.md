@@ -68,14 +68,14 @@ Aimpact 问：SDK 除了接 agent 模式的 harness，是否支持 Bot 模式接
 | K4 Host 执行核心参考实现 | 未做 | `examples/` 下没有 |
 | K8 Bot 协作参考实现和 outcome 动作片段 | 未做 | 同上 |
 | 记忆页的 Host 半：transport、落账、baseRevision 获取 | 未做 | CAS 契约 P1 表「memory proposal / approval：不存在」 |
-| Host ContextPack → Summary → fresh 回复的集成验收（Salesko） | SDK 侧已齐，Host 侧未做，Salesko 暂不做 | [#195] 2026-10-17 评论 |
+| Host ContextPack → Summary → fresh 回复的集成验收（早期托管 Host） | SDK 侧已齐，Host 侧未做，该外部 Host 暂不做 | [#195] 2026-10-17 评论 |
 
 ## 2. 目标用户与场景
 
 ### 2.1 用户
 
 - 最终用户：在聊天界面里和几个有名字、有人格、有记忆的 Bot 交流。Bot 记得用户说过的事。用户能看到并修改 Bot 的记忆。Bot 会主动按计划汇报，也能自己定计划。Bot 之间能分工。有后果的动作先起草，用户确认后才执行。用户能看到每一步的结果，也能看到失败和不确定。大部分用户用 Windows。
-- Host 开发者：Aiphabee 是首个下游（§12 Q1）。它已经是 Topology L：`apps/local-agent/src/research-pass-host.ts` 在同一个进程里跑 embedded server（SQLite）和 daemon。bot 聊天走 ordinary fresh lane，没选 runtime 时用 Pi BYOK。设备现在也可以选 Claude 或 Codex；v1 目标仍只 Pi（Q8）。Salesko 暂不做。（依据 R4）
+- Host 开发者：Aiphabee 是首个下游（§12 Q1）。它已经是 Topology L：`apps/local-agent/src/research-pass-host.ts` 在同一个进程里跑 embedded server（SQLite）和 daemon。bot 聊天走 ordinary fresh lane，没选 runtime 时用 Pi BYOK。设备现在也可以选 Claude 或 Codex；v1 目标仍只 Pi（Q8）。早期托管 Host 暂不做。（依据 R4）
 - 平台运营者：成本只随存储增长。不计量执行（ADR-038 决策 1、2）。
 
 ### 2.2 场景
@@ -260,7 +260,7 @@ Aimpact 已定：不接受 Linux-only。v1 把 macOS 和 Windows 的证明都列
 - Host 应用 outcome 时建确认卡，key `H(taskId, 'confirmable_action', 下标)`。卡片有 `pending`、`confirmed`、`rejected`、`expired` 四态。（依据 R3）
 - 用户确认后 Host 用自己的连接器执行。SDK 不执行，也不知道 action 的语义。
 - 执行结果（成功、失败、外部 id）作为新 Turn 回到 Bot 的对话，来源 `action_result`。Bot 的下一次执行能看到它。
-- 不变量 A1：Bot 执行拿不到任何有外部副作用的工具。`examples/salesko-connector-broker` 那种执行型连接器不进 Bot 执行的 toolset。
+- 不变量 A1：Bot 执行拿不到任何有外部副作用的工具。本地凭证代理那类执行型连接器不进 Bot 执行的 toolset。
 - `ask_user` 保留，用于只要答案的场景。
 
 ### 5.5 Bot 自管 routine
@@ -303,7 +303,7 @@ S1 的"边写边显示"用 #500 的 draft lane。草稿只用于显示。接受�
 
 ## 6. 与 #195 的关系
 
-[#195] 是 Salesko 的 Host ContextPack → 同 home Summary → fresh 回复集成验收。它的 SDK 侧前提已齐（2026-10-17 评论）。Salesko 暂不做，所以 #195 不再是 Bot 模式的上线门槛，保持开放，作为 Salesko 自己的验收。
+[#195] 是早期外部托管 Host 的 Host ContextPack → 同 home Summary → fresh 回复集成验收。它的 SDK 侧前提已齐（2026-10-17 评论）。该外部 Host 暂不做，所以 #195 不再是 Bot 模式的上线门槛，保持开放，作为其自身的验收。
 
 Bot 模式复用它定下的模式：ContextPack 在派发时冻结、同 home 的 strict fresh Summary 走 result-document 且无 `messageEgress`、消息处置和设备 terminal 分轴。Aiphabee 需要自己的等价链路，列在 §10 P6。
 
@@ -328,7 +328,7 @@ Aimpact 已定（§12 Q4）：不做 grok ACP adapter。Grok 走 Pi + xAI profil
 - SDK 执行有后果的动作。SDK 运行时组件（daemon、embedded server、wake 队列、cloud）不解释周期规则；core 纯函数是 Host 调用的库。（依据 R3）
 - grok ACP adapter（Q4）。Claude、Codex 作为 Bot 执行的 runtime（Q8）。
 - 单独的演示 Host 目录（Q13）。把 K4、K8 提升为包（两个下游采用后再评估）。
-- Salesko 接入。执行计量和价格。
+- 早期外部托管 Host 接入。执行计量和价格。
 - 复制 DeepSeek Bot、DS Bot App、Grok Bot 或 Hermes 的代码。
 - 云端 `cloud-do` 跑 BYOK Bot（ADR-038 决策 4）。移动端传输、配对和推送。
 
@@ -451,7 +451,7 @@ spec 修改：P1 加 README 链接；P2 改平台句子；K8-S 加 outcome 片�
 - #512、#513 挡着 `xai` profile。Grok 回复要等它们。
 - 热门 Bot 反复被 busy 拒绝，每次消耗一个 `taskId` 代际和一行 mailbox。Host 保持每个 Agent 只有一个 writer 在途。
 - 两个 Bot 写同一个共享仓库没有保护（ADR-031 的 WorkspaceRef 未实现）。
-- Salesko 暂不做。它的 #195 链路留着，不影响 Aiphabee。
+- 早期外部托管 Host 暂不做。它的 #195 链路留着，不影响 Aiphabee。
 
 ## 12. 决策表
 
@@ -459,13 +459,13 @@ spec 修改：P1 加 README 链接；P2 改平台句子；K8-S 加 outcome 片�
 
 | # | 问题 | 决定 | 状态 | 理由 |
 |---|---|---|---|---|
-| Q1 | Bot 模式的首个下游 | Aiphabee | 已定（Aimpact，2026-10-18） | 它已是 Topology L，没选 runtime 时用 Pi BYOK（R4）；routine 的 A1–A4 接入计划已有；Salesko 暂不做 |
+| Q1 | Bot 模式的首个下游 | Aiphabee | 已定（Aimpact，2026-10-18） | 它已是 Topology L，没选 runtime 时用 Pi BYOK（R4）；routine 的 A1–A4 接入计划已有；早期托管 Host 暂不做 |
 | Q2 | v1 记忆是否要审批门 | 不要。Bot 直接 `memory_save`；用户有记忆页看/改/删/forget | 已定（Aimpact，2026-10-18） | 三个 SDK 原语已落地；审批将来走同一条 intent 路径 |
 | Q3 | 记忆页改/删的 apply 边 | 沿用 `agent.memory.intent`；不加 wire `sourceRevision`；完整展示正文的 sha256 是编辑基线，incomplete 文件只读 | 已定（Aimpact，2026-10-18） | 保持 CAS 和 at-most-once；普通编辑不得用 observed 覆盖旧草稿（R1） |
 | Q4 | OAR grok ACP adapter | 不做；Grok 走 Pi + xAI profile | 已定（Aimpact，2026-10-18） | Bot 模式不因此多出能力；vendor 策略不带 ACP |
 | Q5 | K4、K8 的目录名 | `examples/host-execution-core`、`examples/bot-collaboration` | 暂定默认，待 Aimpact 确认 | 和平台 PRD 的 K4/K8 一一对应；不提升为包 |
 | Q6 | K8 是否拆两步 | 拆：K8a 单 Bot 动作，K8b 跨 Bot 委派和 Main Bot | 暂定默认，待 Aimpact 确认 | 委派先把 outcome → apply → 再排队的整条路跑通 |
-| Q7 | Salesko 的拓扑 | 删除 | — | Aiphabee 是 Topology L（平台 PRD §6） |
+| Q7 | 早期外部托管 Host 的拓扑 | 删除 | — | Aiphabee 是 Topology L（平台 PRD §6） |
 | Q8 | v1 Bot 执行的 runtime | 只 Pi | 已定（Aimpact，2026-10-18） | `agentMemory` 模式在 prepared Pi 上；`submit_result` 只在 Pi 上量过 |
 | Q9 | outcome 动作片段和 routine 纯函数放哪 | `@byok-sdk/protocol` 片段 + `@byok-sdk/core` 纯函数；Host 填 enum 并冻结 | 已定（Aimpact，2026-10-18） | 协议层在 SDK，周期规则仍在 Host |
 | Q10 | `MEMORY.md` 常驻层上限 | 8 KiB，超出显式阻塞 | 已定（Aimpact，2026-10-18） | 每次执行都进 ContextPack，要留预算给对话 |

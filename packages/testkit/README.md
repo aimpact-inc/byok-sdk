@@ -52,7 +52,7 @@ await simulator.token({
 // …or `await simulator.renewAccessToken()` for all three in one call.
 
 // 4. presence — published under the device bearer, read back host-side
-await simulator.publishPresence('working', 'running the suite', ['salesko.connectors']);
+await simulator.publishPresence('working', 'running the suite', ['crm.connectors']);
 const hints = await simulator.readHostPresence();
 
 // 5. revoke — through your host control plane
@@ -108,8 +108,8 @@ routes, pass one as the second argument to assert the same property about it.
 
 This table is the contract with a downstream host: when every row is covered,
 the hand-written protocol section of your smoke test can be deleted. The
-left-hand column is the inventory a real integration (`salesko`,
-`scripts/byok-pairing-smoke.ts`, 11 HTTP requests / 15 assertions) was forced to
+left-hand column is the inventory an early downstream integration
+(`scripts/byok-pairing-smoke.ts`, 11 HTTP requests / 15 assertions) was forced to
 write by hand before this package existed.
 
 | Hand-written detail | Replaced by | Verified by |

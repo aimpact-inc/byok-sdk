@@ -135,7 +135,7 @@ describe('AAD binding: tampering any header field fails authentication', () => {
     ['deviceId', 'device-2'],
     ['requestId', 'request-2'],
     ['operationGeneration', 8],
-    ['expectedProfile', { profileRef: 'salesko-agent1', profileRevision: '1', profileHash: `sha256:${'0'.repeat(64)}` }],
+    ['expectedProfile', { profileRef: 'acme-agent1', profileRevision: '1', profileHash: `sha256:${'0'.repeat(64)}` }],
     ['expectedEnrollmentRevision', 'enrollment-4'],
     ['expectedPlacementRevision', 'placement-10'],
     ['issuedAt', '2026-09-28T00:00:01.000Z'],

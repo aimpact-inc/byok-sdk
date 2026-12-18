@@ -213,7 +213,7 @@ export interface TaskRunnerDeps {
    */
   onStaleApprovalDecision?: (taskId: string, decision: ApprovalDecision, reason?: string) => void;
   /**
-   * Finding F4 (cross-model adversarial review): operators had no way to
+   * operators had no way to
    * ever learn a pending approval's `approvalId` short of reading raw
    * audit-log JSON — `approve`/`reject` require one, but nothing surfaced
    * it. Called synchronously from the approval dispatch effect, BEFORE

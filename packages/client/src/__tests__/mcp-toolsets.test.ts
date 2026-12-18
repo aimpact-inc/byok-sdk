@@ -89,7 +89,7 @@ async function tmpDir(prefix: string): Promise<string> {
  * Stand in for the real `tools/list` handshake against a projected server.
  * These cases pin projection/freezing semantics with fixture command paths
  * that never exist on disk, so the observation is injected rather than
- * spawned — `salesko-mcp-e2e.test.ts` covers the real handshake end to end.
+ * spawned — `host-toolset-mcp-e2e.test.ts` covers the real handshake end to end.
  */
 const stubToolsProbe: NonNullable<TaskRunnerDeps['mcpToolsetToolsProbe']> =
   async (serverName) => observationOf({ [serverName]: ['find_leads'] })[serverName]!;
@@ -225,10 +225,10 @@ describe('TaskRunner logical MCP toolset resolution', () => {
       sent,
       new Map([
         [
-          'salesko',
+          'acme',
           {
             mcpServers: {
-              salesko: { command: '/opt/salesko/bin/mcp', args: ['--stdio'] },
+              acme: { command: '/opt/acme/bin/mcp', args: ['--stdio'] },
             },
           },
         ],
@@ -241,7 +241,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
         { agentRef: freshTestAgentRef(), ...FRESH_OFFER,
           instruction: 'find qualified leads',
           target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } },
-          requiredToolsets: ['salesko'],
+          requiredToolsets: ['acme'],
         },
         { taskId: 'task-mcp-1', seq: 1 },
       ),
@@ -250,7 +250,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     expect(sent.some((envelope) => envelope.type === 'task.claim')).toBe(true);
     expect(adapter.startCalls).toHaveLength(1);
     expect(adapter.startCalls[0]?.ctx.mcpServers).toEqual({
-      salesko: { command: '/opt/salesko/bin/mcp', args: ['--stdio'] },
+      acme: { command: '/opt/acme/bin/mcp', args: ['--stdio'] },
     });
     // The observed tool names travel beside the server definition; they are
     // the only names an adapter may pre-grant to a runtime.
@@ -258,9 +258,9 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     // the observation the adapter receives says which toolset each server came
     // from, so no parallel map has to agree with it.
     expect(adapter.startCalls[0]?.ctx.mcpToolsetTools)
-      .toEqual(observationOf({ salesko: ['find_leads'] }, { toolsetId: 'salesko' }));
+      .toEqual(observationOf({ acme: ['find_leads'] }, { toolsetId: 'acme' }));
     expect('requiredToolsets' in (adapter.startCalls[0]?.task ?? {})).toBe(false);
-    expect(JSON.stringify(sent)).not.toContain('/opt/salesko/bin/mcp');
+    expect(JSON.stringify(sent)).not.toContain('/opt/acme/bin/mcp');
 
     await runner.handleEnvelope(
       createEnvelope('task.cancel', { reason: 'test cleanup' }, { taskId: 'task-mcp-1', seq: 2 }),
@@ -278,7 +278,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
           { agentRef: freshTestAgentRef(), ...FRESH_OFFER,
             instruction: 'x',
             target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } },
-            requiredToolsets: ['salesko'],
+            requiredToolsets: ['acme'],
           },
           { taskId: `task-missing-${registry ? 'id' : 'registry'}`, seq: 1 },
         ),
@@ -317,12 +317,12 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     const runner = await makeRunner(
       adapter,
       sent,
-      new Map([['salesko', { mcpServers: { salesko: { command: '/opt/salesko/mcp' } } }]]),
+      new Map([['acme', { mcpServers: { acme: { command: '/opt/acme/mcp' } } }]]),
     );
     await runner.handleEnvelope(
       createEnvelope(
         'task.offer',
-        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, requiredToolsets: ['salesko'] },
+        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
         { taskId: 'task-unsupported', seq: 1 },
       ),
     );
@@ -338,8 +338,8 @@ describe('TaskRunner logical MCP toolset resolution', () => {
       adapter,
       sent,
       new Map([
-        ['mail', { mcpServers: { salesko: { command: '/opt/mail-mcp' } } }],
-        ['social', { mcpServers: { salesko: { command: '/opt/social-mcp' } } }],
+        ['mail', { mcpServers: { acme: { command: '/opt/mail-mcp' } } }],
+        ['social', { mcpServers: { acme: { command: '/opt/social-mcp' } } }],
       ]),
     );
     await runner.handleEnvelope(
@@ -369,14 +369,14 @@ describe('TaskRunner logical MCP toolset resolution', () => {
       const runner = await makeRunner(
         adapter,
         sent,
-        new Map([['salesko', { mcpServers: { salesko: { command: '/opt/salesko/bin/mcp' } } }]]),
+        new Map([['acme', { mcpServers: { acme: { command: '/opt/acme/bin/mcp' } } }]]),
         undefined,
         probe,
       );
       await runner.handleEnvelope(
         createEnvelope(
           'task.offer',
-          { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['salesko'] },
+          { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
           { taskId: 'task-unobservable', seq: 1 },
         ),
       );
@@ -390,7 +390,7 @@ describe('TaskRunner logical MCP toolset resolution', () => {
 
   it('freezes the resolved projection per offer while later offers read a reloaded snapshot', async () => {
     const registry = new McpToolsetRegistry({
-      salesko: { mcpServers: { salesko: { command: '/opt/salesko/mcp-v1' } } },
+      acme: { mcpServers: { acme: { command: '/opt/acme/mcp-v1' } } },
     });
     const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     const sent: Envelope[] = [];
@@ -399,27 +399,27 @@ describe('TaskRunner logical MCP toolset resolution', () => {
     await runner.handleEnvelope(
       createEnvelope(
         'task.offer',
-        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'first', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['salesko'] },
+        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'first', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
         { taskId: 'task-before-reload', seq: 1 },
       ),
     );
     const previousRevision = registry.status().revision;
     registry.reload(
-      { salesko: { mcpServers: { salesko: { command: '/opt/salesko/mcp-v2' } } } },
+      { acme: { mcpServers: { acme: { command: '/opt/acme/mcp-v2' } } } },
       previousRevision,
     );
     await runner.handleEnvelope(
       createEnvelope(
         'task.offer',
-        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'second', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['salesko'] },
+        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'second', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
         { taskId: 'task-after-reload', seq: 2 },
       ),
     );
 
-    expect(adapter.startCalls[0]?.ctx.mcpServers).toEqual({ salesko: { command: '/opt/salesko/mcp-v1' } });
-    expect(adapter.startCalls[1]?.ctx.mcpServers).toEqual({ salesko: { command: '/opt/salesko/mcp-v2' } });
+    expect(adapter.startCalls[0]?.ctx.mcpServers).toEqual({ acme: { command: '/opt/acme/mcp-v1' } });
+    expect(adapter.startCalls[1]?.ctx.mcpServers).toEqual({ acme: { command: '/opt/acme/mcp-v2' } });
     expect(adapter.startCalls[1]?.ctx.mcpToolsetTools)
-      .toEqual(observationOf({ salesko: ['find_leads'] }, { toolsetId: 'salesko' }));
+      .toEqual(observationOf({ acme: ['find_leads'] }, { toolsetId: 'acme' }));
 
     await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId: 'task-before-reload', seq: 3 }));
     await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId: 'task-after-reload', seq: 4 }));
@@ -440,14 +440,14 @@ describe('TaskRunner toolset tools/list probe — who pays for it, and for how l
     const runner = await makeRunner(
       adapter,
       sent,
-      new Map([['salesko', { mcpServers: { salesko: { command: '/opt/salesko/bin/mcp' } } }]]),
+      new Map([['acme', { mcpServers: { acme: { command: '/opt/acme/bin/mcp' } } }]]),
       undefined,
       probe,
     );
     await runner.handleEnvelope(
       createEnvelope(
         'task.offer',
-        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, requiredToolsets: ['salesko'] },
+        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
         { taskId: 'task-pi-no-probe', seq: 1 },
       ),
     );
@@ -456,7 +456,7 @@ describe('TaskRunner toolset tools/list probe — who pays for it, and for how l
     expect(sent.some((envelope) => envelope.type === 'task.claim')).toBe(true);
     expect(adapter.startCalls).toHaveLength(1);
     // The server is still projected; only the observation nothing consumes is absent.
-    expect(adapter.startCalls[0]?.ctx.mcpServers).toEqual({ salesko: { command: '/opt/salesko/bin/mcp' } });
+    expect(adapter.startCalls[0]?.ctx.mcpServers).toEqual({ acme: { command: '/opt/acme/bin/mcp' } });
     expect(adapter.startCalls[0]?.ctx.mcpToolsetTools).toBeUndefined();
 
     await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId: 'task-pi-no-probe', seq: 2 }));
@@ -470,25 +470,25 @@ describe('TaskRunner toolset tools/list probe — who pays for it, and for how l
     const runner = await makeRunner(
       adapter,
       sent,
-      new Map([['salesko', { mcpServers: { salesko: { command: '/opt/salesko/bin/mcp' } } }]]),
+      new Map([['acme', { mcpServers: { acme: { command: '/opt/acme/bin/mcp' } } }]]),
       undefined,
       async () => {
         throw new McpAuthorityError(
-          'MCP toolset server "salesko" tools/list reported an ungrantable tool name "evil,tool"',
+          'MCP toolset server "acme" tools/list reported an ungrantable tool name "evil,tool"',
         );
       },
     );
     await runner.handleEnvelope(
       createEnvelope(
         'task.offer',
-        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['salesko'] },
+        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
         { taskId: 'task-ungrantable', seq: 1 },
       ),
     );
 
     const decline = sent.find((envelope) => envelope.type === 'task.decline');
     expect(decline?.payload).toMatchObject({ retryable: false });
-    expect(JSON.stringify(decline)).toMatch(/salesko/);
+    expect(JSON.stringify(decline)).toMatch(/acme/);
     expect(JSON.stringify(decline)).toMatch(/evil,tool/);
     expect(sent.some((envelope) => envelope.type === 'task.claim')).toBe(false);
     expect(adapter.startCalls).toHaveLength(0);
@@ -508,7 +508,7 @@ describe('TaskRunner toolset tools/list probe — who pays for it, and for how l
     const runner = await makeRunner(
       adapter,
       sent,
-      new Map([['salesko', { mcpServers: servers }]]),
+      new Map([['acme', { mcpServers: servers }]]),
       undefined,
       // Forwards to the REAL handshake, recording the budget the runner chose
       // and shortening it so the case stays fast. Concurrency, not the value
@@ -523,7 +523,7 @@ describe('TaskRunner toolset tools/list probe — who pays for it, and for how l
     await runner.handleEnvelope(
       createEnvelope(
         'task.offer',
-        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['salesko'] },
+        { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
         { taskId: 'task-probe-deadline', seq: 1 },
       ),
     );
@@ -578,7 +578,7 @@ describe('TaskRunner keeps each fully probed toolset\'s tool names', () => {
 describe('McpToolsetRegistry atomic reload and explicit observation authority', () => {
   const original = {
     mail: { mcpServers: { gmail: { command: '/opt/gmail-mcp', args: ['--stdio'] } } },
-    crm: { mcpServers: { salesko: { command: '/opt/salesko-mcp' } } },
+    crm: { mcpServers: { acme: { command: '/opt/acme-mcp' } } },
   };
 
   it('keeps observed tool names apart from the Host lifecycle and drops them when the definition changes', () => {
@@ -587,29 +587,29 @@ describe('McpToolsetRegistry atomic reload and explicit observation authority', 
     const crm = () => registry.status().toolsets.find((row) => row.id === 'crm')!;
     const at = '2026-08-21T15:00:00.000Z';
 
-    registry.recordObservedTools('crm', crmRevision(), { salesko: ['z_tool', 'a_tool'] }, at);
-    expect(crm().observedTools).toEqual({ observedAt: at, servers: { salesko: ['a_tool', 'z_tool'] } });
-    expect(Object.isFrozen(crm().observedTools!.servers.salesko)).toBe(true);
+    registry.recordObservedTools('crm', crmRevision(), { acme: ['z_tool', 'a_tool'] }, at);
+    expect(crm().observedTools).toEqual({ observedAt: at, servers: { acme: ['a_tool', 'z_tool'] } });
+    expect(Object.isFrozen(crm().observedTools!.servers.acme)).toBe(true);
     expect(crm().observation).toBeUndefined();
 
     // A Host report neither clears nor rewrites them, and they never change the Host's state.
     registry.report('crm', crmRevision(), { state: 'degraded', observedAt: at, reasonCode: 'rate_limit' });
-    registry.recordObservedTools('crm', crmRevision(), { salesko: ['b_tool'] }, at);
+    registry.recordObservedTools('crm', crmRevision(), { acme: ['b_tool'] }, at);
     expect(crm()).toMatchObject({
       observation: { state: 'degraded', reasonCode: 'rate_limit' },
-      observedTools: { servers: { salesko: ['b_tool'] } },
+      observedTools: { servers: { acme: ['b_tool'] } },
     });
 
     // A probe that raced a reload, or of a reserved toolset, records nothing.
-    registry.recordObservedTools('crm', `sha256:${'0'.repeat(64)}`, { salesko: ['stale'] }, at);
+    registry.recordObservedTools('crm', `sha256:${'0'.repeat(64)}`, { acme: ['stale'] }, at);
     registry.recordObservedTools('widgets', registry.snapshot().definitionRevisions.get('widgets')!, { widget: ['render'] }, at);
-    expect(crm().observedTools!.servers).toEqual({ salesko: ['b_tool'] });
+    expect(crm().observedTools!.servers).toEqual({ acme: ['b_tool'] });
     expect(registry.status().toolsets.find((row) => row.id === 'widgets')).toBeUndefined();
 
     // Changing another toolset keeps them; changing this one drops them.
     const kept = registry.reload({ ...original, mail: { mcpServers: { gmail: { command: '/opt/gmail-mcp-v2' } } } }, registry.status().revision);
-    expect(kept.toolsets.find((row) => row.id === 'crm')!.observedTools!.servers).toEqual({ salesko: ['b_tool'] });
-    const changed = registry.reload({ ...original, crm: { mcpServers: { salesko: { command: '/opt/salesko-mcp-v2' } } } }, registry.status().revision);
+    expect(kept.toolsets.find((row) => row.id === 'crm')!.observedTools!.servers).toEqual({ acme: ['b_tool'] });
+    const changed = registry.reload({ ...original, crm: { mcpServers: { acme: { command: '/opt/acme-mcp-v2' } } } }, registry.status().revision);
     expect(changed.toolsets.find((row) => row.id === 'crm')!.observedTools).toBeUndefined();
   });
 
@@ -692,7 +692,7 @@ describe('McpToolsetRegistry atomic reload and explicit observation authority', 
       error instanceof McpToolsetDefinitionRevisionConflictError
       && error.code === 'mcp_toolset_definition_revision_conflict',
     ));
-    expect(JSON.stringify(receipt)).not.toMatch(/gmail-mcp|salesko-mcp|--stdio|TOKEN|secret/);
+    expect(JSON.stringify(receipt)).not.toMatch(/gmail-mcp|acme-mcp|--stdio|TOKEN|secret/);
   });
 
   it('rejects fabricated observations for unknown ids and bounds observation metadata', () => {
@@ -791,7 +791,7 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },
           ...baseConfig,
           mcpToolsets: {
-            salesko: { mcpServers: { salesko: { command: '/opt/salesko/mcp', args: ['--stdio'] } } },
+            acme: { mcpServers: { acme: { command: '/opt/acme/mcp', args: ['--stdio'] } } },
           },
         },
         [new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE)],
@@ -802,17 +802,17 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
   it('refuses a server name runtimes cannot express at daemon start', () => {
     expect(() =>
       createDaemonWithAdapters(
-        {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: { salesko: { mcpServers: { 'salesko.probe': { command: '/opt/salesko/mcp' } } } } },
+        {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: { acme: { mcpServers: { 'acme.probe': { command: '/opt/acme/mcp' } } } } },
         [new StubRuntimeAdapter('codex', { kind: 'available' }, MCP_CAPABLE)],
       ),
-    ).toThrow(/"salesko\.probe", which cannot be expressed as a runtime MCP server name/);
+    ).toThrow(/"acme\.probe", which cannot be expressed as a runtime MCP server name/);
   });
 
   it('rejects malformed ids, reserved names, and env/header fields synchronously', () => {
     const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
     expect(() =>
       createDaemonWithAdapters(
-        {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: { Salesko: { mcpServers: { salesko: { command: '/bin/true' } } } } },
+        {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },  ...baseConfig, mcpToolsets: { Acme: { mcpServers: { acme: { command: '/bin/true' } } } } },
         [adapter],
       ),
     ).toThrow(/invalid toolset id/);
@@ -821,7 +821,7 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },
           ...baseConfig,
           mcpToolsets: {
-            salesko: { mcpServers: { byokagentmessage: { command: '/bin/true' } } },
+            acme: { mcpServers: { byokagentmessage: { command: '/bin/true' } } },
           },
         },
         [adapter],
@@ -832,9 +832,9 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
         {agentHome: testAgentHomeConfig(),  storage: { scratchRoot: testScratchRoot() },
           ...baseConfig,
           mcpToolsets: {
-            salesko: {
+            acme: {
               mcpServers: {
-                salesko: { command: '/bin/true', env: { TOKEN: 'must-not-be-forwarded' } },
+                acme: { command: '/bin/true', env: { TOKEN: 'must-not-be-forwarded' } },
               },
             },
           } as never,
@@ -852,9 +852,9 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
    */
   it('refuses a non-absolute or option-like server command on every path that admits a definition', () => {
     const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, MCP_CAPABLE);
-    const bare = { salesko: { mcpServers: { salesko: { command: 'salesko-agent' } } } };
-    const relative = { salesko: { mcpServers: { salesko: { command: './bin/salesko-agent' } } } };
-    const optionLike = { salesko: { mcpServers: { salesko: { command: '-n' } } } };
+    const bare = { acme: { mcpServers: { acme: { command: 'acme-agent' } } } };
+    const relative = { acme: { mcpServers: { acme: { command: './bin/acme-agent' } } } };
+    const optionLike = { acme: { mcpServers: { acme: { command: '-n' } } } };
 
     // Writer 1: daemon construction, which is the only place `DaemonConfig`
     // reaches the registry.
@@ -873,26 +873,26 @@ describe('DaemonConfig.mcpToolsets local authority validation', () => {
     // Writer 3: `reload`, the runtime update path — and it stays fail-closed,
     // leaving the previously admitted state untouched.
     const registry = new McpToolsetRegistry({
-      salesko: { mcpServers: { salesko: { command: '/opt/salesko/mcp' } } },
+      acme: { mcpServers: { acme: { command: '/opt/acme/mcp' } } },
     });
     const before = registry.status();
     expect(() => registry.reload(bare, before.revision)).toThrow(/mcp_toolset_command_not_absolute/);
     expect(() => registry.reload(optionLike, before.revision)).toThrow(/mcp_toolset_command_option_like/);
     expect(registry.status()).toEqual(before);
-    expect(registry.snapshot().toolsets.get('salesko')?.mcpServers.salesko).toMatchObject({ command: '/opt/salesko/mcp' });
+    expect(registry.snapshot().toolsets.get('acme')?.mcpServers.acme).toMatchObject({ command: '/opt/acme/mcp' });
   });
 
   it('rejects rather than resolves, so no PATH lookup or normalization is attempted', () => {
     // `env` is on PATH on every box this suite runs on; a registry that
     // resolved would admit it by finding it, and the case would pass for the
     // wrong reason. It must be refused on shape alone.
-    expect(() => new McpToolsetRegistry({ salesko: { mcpServers: { salesko: { command: 'env' } } } }))
+    expect(() => new McpToolsetRegistry({ acme: { mcpServers: { acme: { command: 'env' } } } }))
       .toThrow(/mcp_toolset_command_not_absolute/);
     // A non-absolute spelling that WOULD normalize to an absolute path is
     // refused too: normalizing here would be this module inventing a second
     // authority over what the operator wrote.
     expect(() => new McpToolsetRegistry({
-      salesko: { mcpServers: { salesko: { command: 'opt/../opt/salesko/mcp' } } },
+      acme: { mcpServers: { acme: { command: 'opt/../opt/acme/mcp' } } },
     })).toThrow(/mcp_toolset_command_not_absolute/);
   });
 });
@@ -910,7 +910,7 @@ describe('absolute toolset command, consistently across every runtime', () => {
     serverUrl: 'http://localhost:3000',
     agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
   };
-  const configured = { salesko: { mcpServers: { salesko: { command: 'salesko-agent' } } } };
+  const configured = { acme: { mcpServers: { acme: { command: 'acme-agent' } } } };
 
   it('never probes, claims or starts a toolset whose command the registry refused, on pi, codex or claude', async () => {
     for (const runtime of ['pi', 'codex', 'claude'] as const) {
@@ -926,7 +926,7 @@ describe('absolute toolset command, consistently across every runtime', () => {
       await runner.handleEnvelope(
         createEnvelope(
           'task.offer',
-          { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } }, requiredToolsets: ['salesko'] },
+          { agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x', target: { lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' } }, requiredToolsets: ['acme'] },
           { taskId: `task-refused-${runtime}`, seq: 1 },
         ),
       );
@@ -950,20 +950,20 @@ describe('absolute toolset command, consistently across every runtime', () => {
  * own, and that a host's registry still cannot supply one of its own.
  */
 describe('DaemonConfig.mcpToolsets field set', () => {
-  const servers = { mcpServers: { salesko: { command: '/opt/salesko/mcp' } } };
+  const servers = { mcpServers: { acme: { command: '/opt/acme/mcp' } } };
 
   it.each(['mutationTools', 'readOnlyTools'])('rejects the unknown toolset field %s', (field) => {
     expect(() => new McpToolsetRegistry({
-      salesko: { ...servers, [field]: { salesko: ['find_leads'] } } as never,
+      acme: { ...servers, [field]: { acme: ['find_leads'] } } as never,
     })).toThrow(/accepts only mcpServers and exposure/);
   });
 
   it.each([
-    ['a dotted name', 'salesko.probe'],
+    ['a dotted name', 'acme.probe'],
     ['a name longer than 64 characters', `s${'x'.repeat(64)}`],
   ])('refuses %s for a server, because runtimes interpolate it into config keys and tool names', (_label, serverName) => {
     expect(() => new McpToolsetRegistry({
-      salesko: { mcpServers: { [serverName]: { command: '/opt/salesko/mcp' } } },
+      acme: { mcpServers: { [serverName]: { command: '/opt/acme/mcp' } } },
     })).toThrow(/cannot be expressed as a runtime MCP server name/);
   });
 });
@@ -1002,8 +1002,8 @@ describe('TaskRunner host toolset context nonce injection', () => {
   }
 
   const twoToolsets = new Map<string, McpToolsetConfig>([
-    ['salesko.read.v1', { mcpServers: { saleskoread: { command: '/opt/salesko/read', args: ['--stdio'], taskContext: true } } }],
-    ['salesko.propose.v1', { mcpServers: { saleskopropose: { command: '/opt/salesko/propose', taskContext: true } } }],
+    ['acme.read.v1', { mcpServers: { acmeread: { command: '/opt/acme/read', args: ['--stdio'], taskContext: true } } }],
+    ['acme.propose.v1', { mcpServers: { acmepropose: { command: '/opt/acme/propose', taskContext: true } } }],
   ]);
 
   async function offerAgentTask(runner: TaskRunner, taskId: string, requiredToolsets: string[]): Promise<void> {
@@ -1013,7 +1013,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
         {
           instruction: 'qualify the inbound lead',
           target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
-          agentRef: { agentId: 'salesko-agent', profileRevision: 'profile-rev-1' },
+          agentRef: { agentId: 'acme-agent', profileRevision: 'profile-rev-1' },
           session: { mode: 'fresh' },
           egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
           requiredToolsets,
@@ -1029,12 +1029,12 @@ describe('TaskRunner host toolset context nonce injection', () => {
     const probe = vi.fn(stubToolsProbe);
     const runner = await agentRunner(adapter, sent, twoToolsets, { mcpToolsetToolsProbe: probe });
 
-    await offerAgentTask(runner, 'task-host-toolset', ['salesko.read.v1', 'salesko.propose.v1']);
+    await offerAgentTask(runner, 'task-host-toolset', ['acme.read.v1', 'acme.propose.v1']);
 
-    expect(probe).toHaveBeenCalledWith('saleskoread', { command: '/opt/salesko/read', args: ['--stdio'] }, expect.anything());
+    expect(probe).toHaveBeenCalledWith('acmeread', { command: '/opt/acme/read', args: ['--stdio'] }, expect.anything());
     const servers = adapter.startCalls[0]?.ctx.mcpServers ?? {};
-    const readToken = hostToolsetToken(servers.saleskoread);
-    const proposeToken = hostToolsetToken(servers.saleskopropose);
+    const readToken = hostToolsetToken(servers.acmeread);
+    const proposeToken = hostToolsetToken(servers.acmepropose);
     expect(readToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(proposeToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(readToken).not.toBe(proposeToken);
@@ -1044,21 +1044,21 @@ describe('TaskRunner host toolset context nonce injection', () => {
     expect(runner.hostToolsetContext(readToken!)).toEqual({
       status: 'active',
       taskId: 'task-host-toolset',
-      agentRef: { agentId: 'salesko-agent', profileRevision: 'profile-rev-1' },
-      toolsetId: 'salesko.read.v1',
+      agentRef: { agentId: 'acme-agent', profileRevision: 'profile-rev-1' },
+      toolsetId: 'acme.read.v1',
     });
-    expect(runner.hostToolsetContext(proposeToken!)).toMatchObject({ toolsetId: 'salesko.propose.v1' });
+    expect(runner.hostToolsetContext(proposeToken!)).toMatchObject({ toolsetId: 'acme.propose.v1' });
     expect(runner.hostToolsetContext('not-a-nonce')).toEqual({ status: 'unknown' });
 
     // The argv the host configured is kept and the context file comes last.
     // What a child needs to dial this daemon travels with the nonce in that file.
-    const saleskoread = servers.saleskoread;
-    if (!saleskoread || 'url' in saleskoread) throw new Error('expected stdio saleskoread');
-    expect(saleskoread.command).toBe('/opt/salesko/read');
-    expect(saleskoread.args).toEqual(['--stdio', expect.stringContaining('host-toolset-')]);
-    expect(saleskoread.env).toBeUndefined();
-    expect(servers.saleskoread).not.toHaveProperty('taskContext');
-    expect(reservedMcpContext(servers.saleskoread).productId).toBe('host-toolset-product');
+    const acmeread = servers.acmeread;
+    if (!acmeread || 'url' in acmeread) throw new Error('expected stdio acmeread');
+    expect(acmeread.command).toBe('/opt/acme/read');
+    expect(acmeread.args).toEqual(['--stdio', expect.stringContaining('host-toolset-')]);
+    expect(acmeread.env).toBeUndefined();
+    expect(servers.acmeread).not.toHaveProperty('taskContext');
+    expect(reservedMcpContext(servers.acmeread).productId).toBe('host-toolset-product');
     // The nonce never leaves this device: nothing sent to the server carries it.
     expect(JSON.stringify(sent)).not.toContain(readToken);
     expect(JSON.stringify(sent)).not.toContain(proposeToken);
@@ -1069,17 +1069,17 @@ describe('TaskRunner host toolset context nonce injection', () => {
 
   it('launches an undeclared server with configured argv and creates no context', async () => {
     const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
-    const server = { command: '/opt/salesko/read', args: ['--stdio', '--read-only'] };
+    const server = { command: '/opt/acme/read', args: ['--stdio', '--read-only'] };
     const probe = vi.fn(stubToolsProbe);
     const scratchRoot = testScratchOwner();
     const runner = await agentRunner(adapter, [], new Map([
-      ['salesko.read.v1', { mcpServers: { saleskoread: server } }],
+      ['acme.read.v1', { mcpServers: { acmeread: server } }],
     ]), { mcpToolsetToolsProbe: probe, scratchRoot });
 
-    await offerAgentTask(runner, 'task-no-context', ['salesko.read.v1']);
+    await offerAgentTask(runner, 'task-no-context', ['acme.read.v1']);
 
-    expect(probe).toHaveBeenCalledExactlyOnceWith('saleskoread', server, expect.anything());
-    expect(adapter.startCalls[0]?.ctx.mcpServers?.saleskoread).toEqual(server);
+    expect(probe).toHaveBeenCalledExactlyOnceWith('acmeread', server, expect.anything());
+    expect(adapter.startCalls[0]?.ctx.mcpServers?.acmeread).toEqual(server);
     expect((await fs.readdir(scratchRoot.root, { recursive: true })).some(file => file.includes('host-toolset-'))).toBe(false);
     expect(runner['hostToolsetContextTokensByTask'].has('task-no-context')).toBe(false);
 
@@ -1095,7 +1095,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
       ...(process.platform === 'darwin' ? { resolveAgentMemoryFilesystemHelperBin: () => '/opt/byok-agent-memory-fs' } : {}),
     });
 
-    await offerAgentTask(runner, 'task-reserved-clean', ['salesko.read.v1']);
+    await offerAgentTask(runner, 'task-reserved-clean', ['acme.read.v1']);
 
     const servers = adapter.startCalls[0]?.ctx.mcpServers ?? {};
     expect(servers.byokagentmemory).toBeDefined();
@@ -1103,7 +1103,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
     // toolset nonce is not a general-purpose daemon credential.
     expect(hostToolsetToken(servers.byokagentmemory)).toBeUndefined();
     expect(reservedMcpToken(servers.byokagentmemory)).toBeDefined();
-    expect(hostToolsetToken(servers.saleskoread)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(hostToolsetToken(servers.acmeread)).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
     adapter.sessions[0]?.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
@@ -1114,17 +1114,17 @@ describe('TaskRunner host toolset context nonce injection', () => {
     const sent: Envelope[] = [];
     const runner = await agentRunner(adapter, sent, twoToolsets, { hostTaskContextAvailable: () => false });
 
-    await offerAgentTask(runner, 'task-no-capability', ['salesko.read.v1', 'salesko.propose.v1']);
+    await offerAgentTask(runner, 'task-no-capability', ['acme.read.v1', 'acme.propose.v1']);
 
     const servers = adapter.startCalls[0]?.ctx.mcpServers ?? {};
     // The servers still run — an undeclared task lane withdraws tool AUTHORITY,
     // it does not silently drop the toolset the offer asked for.
-    expect(Object.keys(servers).sort()).toEqual(['saleskopropose', 'saleskoread']);
-    expect(hostToolsetToken(servers.saleskoread)).toBeUndefined();
-    expect(hostToolsetToken(servers.saleskopropose)).toBeUndefined();
+    expect(Object.keys(servers).sort()).toEqual(['acmepropose', 'acmeread']);
+    expect(hostToolsetToken(servers.acmeread)).toBeUndefined();
+    expect(hostToolsetToken(servers.acmepropose)).toBeUndefined();
     // Declared servers still receive a path that names no file.
-    const saleskoread = servers.saleskoread;
-    expect(saleskoread && !('url' in saleskoread) ? saleskoread.args : undefined).toEqual(['--stdio', expect.stringContaining('host-toolset-')]);
+    const acmeread = servers.acmeread;
+    expect(acmeread && !('url' in acmeread) ? acmeread.args : undefined).toEqual(['--stdio', expect.stringContaining('host-toolset-')]);
   });
 
   it('treats an absent capability hook as undeclared rather than as permission', async () => {
@@ -1134,19 +1134,19 @@ describe('TaskRunner host toolset context nonce injection', () => {
     // not been told the gate is open. §8.1 leaves no fallback for it to take.
     const runner = await agentRunner(adapter, sent, twoToolsets, { hostTaskContextAvailable: undefined });
 
-    await offerAgentTask(runner, 'task-absent-hook', ['salesko.read.v1']);
+    await offerAgentTask(runner, 'task-absent-hook', ['acme.read.v1']);
 
     const servers = adapter.startCalls[0]?.ctx.mcpServers ?? {};
-    expect(hostToolsetToken(servers.saleskoread)).toBeUndefined();
+    expect(hostToolsetToken(servers.acmeread)).toBeUndefined();
   });
 
   it('still refuses a host toolset registry that supplies its own env, nonce name included', () => {
     expect(
       () =>
         new McpToolsetRegistry({
-          'salesko.read.v1': {
+          'acme.read.v1': {
             mcpServers: {
-              saleskoread: { command: '/opt/salesko/read', env: { FORGED_CONTEXT: 'forged' } },
+              acmeread: { command: '/opt/acme/read', env: { FORGED_CONTEXT: 'forged' } },
             },
           },
         } as never),

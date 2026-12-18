@@ -650,8 +650,8 @@ export interface DeviceAssertionConfig {
    * rule.
    *
    * Prefix matching is the classic hole here: an allowlist entry of
-   * `salesko-api` under a `startsWith` rule also admits `salesko-api.evil.com`,
-   * and a suffix rule admits `evil-salesko-api`. There is no configuration
+   * `host-api` under a `startsWith` rule also admits `host-api.evil.com`,
+   * and a suffix rule admits `evil-host-api`. There is no configuration
    * that turns this into a pattern match, because there is no pattern-matching
    * code to configure.
    *
@@ -913,7 +913,7 @@ export interface DaemonOverrides {
   executionRecoveryFault?: (step: 'terminal:before-send' | 'terminal:queued' | 'outbound:before-post' | 'outbound:after-ack') => void;
   /** M4 Phase 3: overrides `TaskRunner`'s default out-of-band approval wait (`DEFAULT_APPROVAL_TIMEOUT_MS`, 10 minutes) before an unanswered `requestApproval` force-resolves as a fail-closed rejection. */
   approvalTimeoutMs?: number;
-  /** Finding F5: overrides for the control-socket shutdown path's own bounded waits — see `TaskRunner.shutdownTask`'s and `ConnectionManager.stop`'s own doc comments. Both default to 5s; neither affects an ordinary (non-shutdown-RPC) `daemon.stop()` call. */
+  /** overrides for the control-socket shutdown path's own bounded waits — see `TaskRunner.shutdownTask`'s and `ConnectionManager.stop`'s own doc comments. Both default to 5s; neither affects an ordinary (non-shutdown-RPC) `daemon.stop()` call. */
   shutdown?: {
     /** Bound on how long `shutdownTask` waits for a single task's own `session.interrupt()` before giving up on it specifically and reporting `task.fail` anyway. Default `DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS`. */
     taskInterruptTimeoutMs?: number;

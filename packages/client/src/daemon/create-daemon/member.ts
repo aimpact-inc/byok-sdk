@@ -38,7 +38,7 @@ export function memberClient(daemonScope: DaemonScope, record: DeviceRecord, sig
  * deadline-bounded by `config.shutdownGraceMs` — default
  * `SHUTDOWN_TASK_TEARDOWN_DEADLINE_MS` — so a hung task teardown can never
  * block this daemon from actually stopping) -> bounded wait for that
- * outbox to actually drain (finding F5(b)) -> close the connection / stop
+ * outbox to actually drain -> close the connection / stop
  * the auth renewal timer / stop serving control RPCs -> release the
  * store-mutation lease -> remove the control socket/token files (that last
  * split is an ordering INVARIANT, not a detail — see the comment at the

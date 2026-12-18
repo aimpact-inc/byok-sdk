@@ -99,7 +99,7 @@ describe('PresencePublisher', () => {
       serverUrl: 'https://example.test',
       auth: stubAuth(),
       intervalMs: 30_000,
-      getConfiguredToolsets: () => ['crm.readonly', 'salesko.connectors'],
+      getConfiguredToolsets: () => ['crm.readonly', 'crm.connectors'],
     });
     publisher.start();
     await vi.advanceTimersByTimeAsync(0);
@@ -107,7 +107,7 @@ describe('PresencePublisher', () => {
     expect(bodies).toEqual([
       {
         level: 'online',
-        configuredToolsets: ['crm.readonly', 'salesko.connectors'],
+        configuredToolsets: ['crm.readonly', 'crm.connectors'],
       },
     ]);
     expect(JSON.stringify(bodies)).not.toMatch(/command|args|env|header|secret/i);

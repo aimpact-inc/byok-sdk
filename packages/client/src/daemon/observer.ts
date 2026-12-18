@@ -62,7 +62,7 @@ export type DaemonEvent =
   | { kind: 'progress'; ts: string; taskId: string; event: AgentEvent }
   | { kind: 'artifact'; ts: string; taskId: string; name: string; contentType: string; inline?: string; blobRef?: BlobRef }
   /**
-   * Finding F4: `approvalId` is populated whenever `TaskRunner` dispatched
+   * `approvalId` is populated whenever `TaskRunner` dispatched
    * this approval THROUGH the normal `requestApproval`/`onApprovalDispatched`
    * path (see `noteApprovalDispatched`) — `undefined` only for a
    * hypothetical caller of `handleOutboundEnvelope` that never went through
@@ -137,7 +137,7 @@ export type DaemonEvent =
    * still-in-flight `task.fail` send and silently drop it (confirmed via a
    * real regression — see `daemon-control-socket.test.ts`).
    *
-   * Finding F5(b): `undeliveredOutboxCount`, when defined, is the honest
+   * `undeliveredOutboxCount`, when defined, is the honest
    * post-drain read of `ConnectionManager.outboxLength()` — 0 means the
    * bounded outbox drain (see `ConnectionManager.stop`) genuinely finished
    * before the connection closed; a positive number means that many
@@ -315,7 +315,7 @@ export class DaemonObserver {
   private readonly listeners = new Set<DaemonEventListener>();
   private readonly taskInfo = new Map<string, DaemonTaskInfo>();
   /**
-   * Finding F4: `approvalId` for a taskId's NEXT `task.await_approval`,
+   * `approvalId` for a taskId's NEXT `task.await_approval`,
    * stashed by `noteApprovalDispatched` and consumed (read + deleted) the
    * moment `handleOutboundEnvelope`'s `task.await_approval` case actually
    * emits the corresponding `awaiting-approval` event — see that hook's own
@@ -453,7 +453,7 @@ export class DaemonObserver {
       case 'task.await_approval': {
         if (envelope.payload.sealed !== undefined) return;
         const taskId = envelope.task_id;
-        // Finding F4: read-and-delete — see `pendingApprovalIdByTask`'s own
+        // read-and-delete — see `pendingApprovalIdByTask`'s own
         // doc comment for why this never needs a separate eviction policy.
         const approvalId = this.approvalIdByEnvelope.get(envelope.id);
         this.approvalIdByEnvelope.delete(envelope.id);
@@ -544,7 +544,7 @@ export class DaemonObserver {
     this.emit({ kind: 'shutdown-requested', ts: nowIso(), reason });
   }
 
-  /** M4 Phase 2: see the `shutdown-complete` `DaemonEvent` variant's own doc comment (finding F5(b): `undeliveredOutboxCount`). */
+  /** M4 Phase 2: see the `shutdown-complete` `DaemonEvent` variant's own doc comment (`undeliveredOutboxCount`). */
   noteShutdownComplete(reason: string, undeliveredOutboxCount?: number): void {
     this.emit({ kind: 'shutdown-complete', ts: nowIso(), reason, undeliveredOutboxCount });
   }
@@ -649,7 +649,7 @@ export class DaemonObserver {
     this.emit({ kind: 'execution-record', ts: nowIso(), ...record });
   }
   /**
-   * Finding F4: wired from `TaskRunnerDeps.onApprovalDispatched`, called
+   * wired from `TaskRunnerDeps.onApprovalDispatched`, called
    * synchronously by `TaskRunner.dispatchApproval` BEFORE its own
    * `deps.send(createEnvelope('task.await_approval', ...))` — stashes
    * `approvalId` so `handleOutboundEnvelope`'s `task.await_approval` case
@@ -678,7 +678,7 @@ export class DaemonObserver {
   }
 
   /**
-   * Finding P2/#11 (observer half): the "no terminal entry to evict" branch
+   * the "no terminal entry to evict" branch
    * used to just give up and leave the registry unbounded for as long as
    * every tracked task stayed nonterminal (many concurrent/stuck offers that
    * never reach Complete/Failed/Cancelled — the exact case this cap exists

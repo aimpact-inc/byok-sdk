@@ -24,7 +24,7 @@ function fixture(t) {
     write(`packages/${name}/dist/index.js`, 'export const value = 1;\n');
     write(`packages/${name}/dist/index.d.ts`, 'export declare const value: 1;\n');
   }
-  write('README.md', '<!-- BEGIN generated: api-surface/entries.json -->\n<!-- END generated: api-surface/entries.json -->\n');
+  write('docs/api-surface.md', '<!-- BEGIN generated: api-surface/entries.json -->\n<!-- END generated: api-surface/entries.json -->\n');
   function policies(transform = () => {}) {
     const entries = Object.fromEntries(manifestEntries(root).map(entry => [entry.id, { kind: entry.kind,
       policy: { purpose: entry.id, budgetBytes: 10000, thirdParty: [], zod: false, codegen: false, nodeBuiltins: { workspace: true, thirdParty: true } }, facts: {} }]));
@@ -358,20 +358,20 @@ test('zod injection identifies the entry and protocol specifier; --update cannot
   }
 });
 
-test('normalized budget equality passes; one byte over cannot update facts or README', t => {
+test('normalized budget equality passes; one byte over cannot update facts or docs/api-surface.md', t => {
   const f = fixture(t), source = 'const path99=0; use(path99);\n';
   f.write('packages/client/dist/index.js', source);
   f.policies(entries => { entries['@byok-sdk/client'].policy.budgetBytes = Buffer.byteLength(source) - 2; });
   assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
   assert.deepEqual(checkEntryClosure(f.root).failures, []);
-  const before = f.read('api-surface/entries.json'), readme = f.read('README.md');
+  const before = f.read('api-surface/entries.json'), surfaceDoc = f.read('docs/api-surface.md');
   const facts = JSON.parse(before)['@byok-sdk/client'].facts;
   for (const name of ['bytes', 'rawBytes', 'normalizedBytes']) assert.equal(Object.hasOwn(facts, name), false);
   f.write('packages/client/dist/index.js', source + '\n');
   for (const update of [false, true]) {
     assert.ok(checkEntryClosure(f.root, { update }).failures.some(error => /@byok-sdk\/client: closure \d+ normalized bytes exceeds budget \d+ \(\d+ raw bytes\)/.test(error)));
     assert.equal(f.read('api-surface/entries.json'), before);
-    assert.equal(f.read('README.md'), readme);
+    assert.equal(f.read('docs/api-surface.md'), surfaceDoc);
   }
 });
 
@@ -383,14 +383,14 @@ test('a new static third-party package needs explicit approval in every mode', t
   f.write(`node_modules/${name}/index.js`, 'export const value = 1;');
   f.write('packages/client/dist/index.js', `export { value } from '${name}';`);
   const policies = f.policies();
-  const file = 'api-surface/entries.json', before = f.read(file), readme = f.read('README.md');
+  const file = 'api-surface/entries.json', before = f.read(file), surfaceDoc = f.read('docs/api-surface.md');
   for (const options of [{}, { update: true }, { update: true, calibrateReleaseBudgets: true }]) {
     const { failures, measured } = checkEntryClosure(f.root, options);
     const { normalizedBytes, budgetBytes } = measured.find(entry => entry.id === '@byok-sdk/client');
     assert.ok(normalizedBytes < budgetBytes);
     assert.match(failures.join('\n'), /@byok-sdk\/client: third-party packages absent from policy\.thirdParty: @earendil-works\/pi-ai/);
     assert.equal(f.read(file), before);
-    assert.equal(f.read('README.md'), readme);
+    assert.equal(f.read('docs/api-surface.md'), surfaceDoc);
   }
   policies['@byok-sdk/client'].policy.thirdParty = [name];
   f.json(file, policies);
@@ -455,14 +455,14 @@ test('missing policies and orphan policies fail under --update', t => {
   assert.ok(errors.some(error => /orphan: orphan entry policy/.test(error)));
 });
 
-test('facts and README drift both fail; only facts and the generated region update', t => {
+test('facts and docs/api-surface.md drift both fail; only facts and the generated region update', t => {
   const f = fixture(t);
   f.policies();
   assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
   f.write('packages/client/dist/index.js', "import 'node:fs';\n");
   assert.ok(checkEntryClosure(f.root).failures.some(error => /entry facts drifted/.test(error)));
   assert.deepEqual(checkEntryClosure(f.root, { update: true }).failures, []);
-  f.write('README.md', f.read('README.md').replace('| Purpose |', '| Changed |'));
+  f.write('docs/api-surface.md', f.read('docs/api-surface.md').replace('| Purpose |', '| Changed |'));
   assert.ok(checkEntryClosure(f.root).failures.some(error => /table drifted/.test(error)));
 });
 

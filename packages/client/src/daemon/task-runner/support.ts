@@ -558,7 +558,7 @@ export function estimateEventBytes(event: AgentEvent): number {
 export type OpenArtifactResult = { ok: true; handle: FileHandle } | { ok: false; reason: string };
 
 /**
- * Finding F7/N5 (artifact path traversal + TOCTOU symlink race): resolve an
+ * Artifact path traversal + TOCTOU symlink race: resolve an
  * artifact `name` against `workspaceDir`, then **open it and verify the
  * open file descriptor** — never a path-based check followed by a separate
  * re-open by pathname.
@@ -579,7 +579,7 @@ export type OpenArtifactResult = { ok: true; handle: FileHandle } | { ok: false;
  * string-prefix) is only a fast, well-messaged early reject (defense in
  * depth — rejects absolute `name`s and `../` traversal before touching the
  * filesystem at all). It is followed by a SECOND, filesystem-resolving
- * containment check (finding P4/Codex): `fs.realpath` the full candidate
+ * containment check: `fs.realpath` the full candidate
  * path and re-check containment against the realpath'd workspace root. This
  * exists because the lexical check alone cannot catch an INTERMEDIATE path
  * component that's actually a symlink pointing outside the workspace — e.g.
@@ -642,7 +642,7 @@ export async function openArtifact(workspaceDir: string, name: string): Promise<
     return { ok: false, reason: `artifact name "${name}" resolves outside the task workspace — rejected` };
   }
 
-  // Finding P4/Codex: the check above is LEXICAL and does not catch an
+  // the check above is LEXICAL and does not catch an
   // intermediate path component that's actually a symlink pointing outside
   // the workspace (`O_NOFOLLOW` below only guards the final component).
   // Resolve the full candidate's real path and re-check containment against

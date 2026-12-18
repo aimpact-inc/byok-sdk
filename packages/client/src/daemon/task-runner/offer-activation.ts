@@ -157,7 +157,7 @@ export async function activateOffer(this: TaskRunner, phase: OfferPhaseContext, 
     : await this['activateAgentMessage'](active.messageOutbox, taskId, session.sessionRef,
       () => pendingCancelBeforeActive.call(this, taskId) === undefined && !blobAbort.signal.aborted);
 
-  // Finding F4, checkpoint 2 ("consulted when start() resolves"): a
+  // Checkpoint 2 ("consulted when start() resolves"): a
   // task.cancel arrived while prepared-operation start() was in flight — i.e. AFTER
   // task.claim already went out above, so declining is no longer an
   // option. Tear the just-started session down before it's ever

@@ -1,9 +1,9 @@
 {
-  "productId": "salesko",
-  "productName": "Salesko",
-  "serverUrl": "https://salesko.example",
-  "storeDir": "/Users/x/.salesko/computer",
-  "agentHome": { "hostStorageRoot": "/Users/x/Library/Application Support/Salesko" },
+  "productId": "acme",
+  "productName": "Acme",
+  "serverUrl": "https://acme.example",
+  "storeDir": "/Users/x/.acme/computer",
+  "agentHome": { "hostStorageRoot": "/Users/x/Library/Application Support/Acme" },
   "runtimeAllowlist": ["pi", "claude"],
   "runtimes": {
     "pi": { "agentUserContext": "excluded" },

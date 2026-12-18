@@ -23,7 +23,7 @@ tool when no Host MCP or memory tools are selected. Schema changes alter the
 request and tool-manifest digests. The durable record version changes from
 10 to 11; old records are refused without migration. #466's S2 fixture must
 migrate to this one-tool shape before further prepared-provider measurements.
-The Salesko SummaryJob migration and paid S3 measurements are separate work.
+The downstream Host SummaryJob migration and paid S3 measurements are separate work.
 
 `createPostgresCloudStores` now returns a promise. Await it before constructing
 the cloud. Its read-only startup fence pages through pending outbox rows and

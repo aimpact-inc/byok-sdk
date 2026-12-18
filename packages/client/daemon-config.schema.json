@@ -1965,7 +1965,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The EXACT audience strings this daemon will mint for. Matched with\n`Set.has` — exact string equality, never a prefix or suffix or subdomain\nrule.\n\nPrefix matching is the classic hole here: an allowlist entry of\n`salesko-api` under a `startsWith` rule also admits `salesko-api.evil.com`,\nand a suffix rule admits `evil-salesko-api`. There is no configuration\nthat turns this into a pattern match, because there is no pattern-matching\ncode to configure.\n\nAn empty list means the feature is off (see\n`DaemonConfig.deviceAssertion`). Duplicate entries, empty entries, and\nentries over 256 UTF-8 bytes are construction errors — a duplicate is\nusually a copy-paste that hid a typo'd second entry, and silently\nde-duplicating it would hide it for good."
+          "description": "The EXACT audience strings this daemon will mint for. Matched with\n`Set.has` — exact string equality, never a prefix or suffix or subdomain\nrule.\n\nPrefix matching is the classic hole here: an allowlist entry of\n`host-api` under a `startsWith` rule also admits `host-api.evil.com`,\nand a suffix rule admits `evil-host-api`. There is no configuration\nthat turns this into a pattern match, because there is no pattern-matching\ncode to configure.\n\nAn empty list means the feature is off (see\n`DaemonConfig.deviceAssertion`). Duplicate entries, empty entries, and\nentries over 256 UTF-8 bytes are construction errors — a duplicate is\nusually a copy-paste that hid a typo'd second entry, and silently\nde-duplicating it would hide it for good."
         },
         "ttlMs": {
           "type": "number",

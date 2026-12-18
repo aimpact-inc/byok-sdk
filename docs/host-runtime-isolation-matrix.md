@@ -102,8 +102,7 @@ not enforce any of them at the mechanism level today.
       Host-side options: macOS `sandbox-exec` profiles; Linux Landlock,
       `bubblewrap`/`bwrap`, seccomp, or a container/VM boundary. **This SDK
       provides no wrapper — an optional daemon-side OS-sandbox wrapper
-      profile is a roadmap item only** (`docs/researches/2026-08-12-salesko-integration-handoff.md`
-      item 8). Treat any assumption of SDK-provided kernel confinement as false.
+      profile is a roadmap item only**. Treat any assumption of SDK-provided kernel confinement as false.
 - [ ] **What OS identity does the daemon run as?** A WinSW-installed service
       commonly runs as a distinct account such as `SYSTEM`, which is a
       deployment choice the operator makes and this SDK cannot constrain

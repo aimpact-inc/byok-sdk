@@ -35,7 +35,7 @@ import { LocalStorageConfigError, type ResolvedStorageConfig } from '../retentio
  */
 export const SHUTDOWN_TASK_TEARDOWN_DEADLINE_MS = 10_000;
 
-/** Finding F5(b): default bound on how long `performControlShutdown` waits for the outbox to actually drain before closing the connection — see `ConnectionManager.stop`'s own doc comment. Overridable via `DaemonOverrides.shutdown.outboxDrainTimeoutMs`. */
+/** default bound on how long `performControlShutdown` waits for the outbox to actually drain before closing the connection — see `ConnectionManager.stop`'s own doc comment. Overridable via `DaemonOverrides.shutdown.outboxDrainTimeoutMs`. */
 export const DEFAULT_SHUTDOWN_OUTBOX_DRAIN_TIMEOUT_MS = 5_000;
 
 /** The pairing is saved, but a member step after it failed: the device is paired without E2EE. */

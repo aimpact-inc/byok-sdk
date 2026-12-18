@@ -230,7 +230,7 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
 
     profileStore = new SqliteProviderProfileStore({ path: dbPath });
     const otherAgent = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
-    const otherRef = 'salesko-9a8b7c6d5e4f4a3b8c2d1e0f9a8b7c6d';
+    const otherRef = 'acme-9a8b7c6d5e4f4a3b8c2d1e0f9a8b7c6d';
     const apply = (request: unknown) => applySealedProviderProvisioning({
       request, profileStore, secretStore, sealingKey,
       resolveProfileRef: (agentId) => (agentId === otherAgent ? otherRef : PROFILE_REF),

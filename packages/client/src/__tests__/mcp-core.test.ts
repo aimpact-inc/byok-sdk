@@ -42,14 +42,14 @@ function server(config: Record<string, unknown> = {}) {
 
 const ENV = { PATH: process.env.PATH ?? '' } as const;
 
-async function observe(config: Record<string, unknown> = {}, serverName = 'salesko'): Promise<McpServerObservation> {
+async function observe(config: Record<string, unknown> = {}, serverName = 'acme'): Promise<McpServerObservation> {
   return observeMcpServer(serverName, server(config), { env: ENV, timeoutMs: 15_000 });
 }
 
 describe('MCP core — initialize, list, call, cancel, close', () => {
   it('completes the handshake and reports the server\'s own identity and tools', async () => {
     const observation = await observe();
-    expect(observation.serverName).toBe('salesko');
+    expect(observation.serverName).toBe('acme');
     expect(observation.serverInfo).toEqual({ name: 'byok-mcp-fixture', version: '1.0.0' });
     expect(observation.protocolVersion).toBe('2025-06-18');
     // Canonically ordered by tool name, not in the server's own order.
@@ -212,7 +212,7 @@ describe('MCP core — initialize, list, call, cancel, close', () => {
 
 describe('MCP core — one ungrantable name fails the whole observation', () => {
   it.each([
-    ['a dot', 'salesko.read'],
+    ['a dot', 'acme.read'],
     ['a comma', 'a,b'],
     ['whitespace', 'find leads'],
     ['a quote', 'find"leads'],
@@ -288,7 +288,7 @@ describe('MCP core — byte bounds', () => {
 
 describe('MCP core — drift detection', () => {
   const base: McpServerObservation = {
-    serverName: 'salesko',
+    serverName: 'acme',
     serverInfo: { name: 'byok-mcp-fixture', version: '1.0.0' },
     protocolVersion: '2025-06-18',
     tools: [{

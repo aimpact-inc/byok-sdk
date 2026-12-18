@@ -2,7 +2,7 @@
 
 > 初版：2026-09-09；S10-01 对齐：2026-09-10。
 > 状态：已批准的产品需求与有界实施输入；完整 MVP 与上线验收未完成。B1-A / B2 / B3 / D01–D05、容量 8、已结算无回复历史、同 home strict fresh/result-document Summary 已冻结。剩余依赖是 §9.3–§9.5 的预算、安全/质量与存储输入，以及完整 Host ContextPack/Summary 和目标 runtime 验收。
-> 权威关系：[docs/spec.md](../spec.md) 是 BYOK 产品权威；Salesko spec 定义其产品行为。本 PRD 整理 Host composition 需求，实施路径由既有契约约束，详细任务和验收结果只在 §13 的 Salesko Sprint 账本维护。本文不另建 SDK Conversation authority。
+> 权威关系：[docs/spec.md](../spec.md) 是 BYOK 产品权威；下游 Host spec 定义其产品行为。本 PRD 整理 Host composition 需求，实施路径由既有契约约束，详细任务和验收结果只在 §13 的下游 Host Sprint 账本维护。本文不另建 SDK Conversation authority。
 > 来源：owner 提供的 GPT Pro / Claude 回复与原 decision packet、Host Reliability Addendum、GPT Pro handoff。历史文件未随本次导入，不以缺失的相对链接代替可读依据。原始本地 PRD SHA-256：`f3f4b1dd817e4c5de06c943d3ea2b409aa5a4e39d05cb32734704ceff7d4c1af`；原件保持不变。本版按后续批准的 SDK-first 方向与具体实施契约修订，差异见 §15。
 > 已授权的隔离实现和本地验收继续按既有 Sprint 执行；本次文档同步不增加 merge、发布、生产迁移、部署或真实付费 runtime 授权。源码、合成 runtime、packed artifact 与生产证据分开记录。
 > 当前 main 实现 / open 候选 / 已发布包 / 真实 Host 接入 / native 生产验收的分账状态表：[README「Conversation-turn mode: current status and authoritative path」](../../README.md#conversation-turn-mode-current-status-and-authoritative-path)。
@@ -43,10 +43,10 @@
 - 每个 Conversation 一个 responder `AgentRef`；选择 fresh 模式的 Conversation 每个新 Execution 使用 fresh session，模式在 create 时持久冻结。
 - 同一 Conversation 可持久排队多个用户 Turn，按既定顺序处理。
 - Host durable dispatch/cancel intent、Execution 身份、精确消息接受和恢复。
-- 用户 Turn 使用 `messageEgress.mode: 'required'`。Salesko 固定 contract 为 `salesko.private_agent_chat_message.v1`，与实际 consumer 及共享契约一致；其他 Host 使用其明确支持的 contract。内部 Summary 使用独立 result-document。
+- 用户 Turn 使用 `messageEgress.mode: 'required'`。下游 Host 固定 contract 为 `acme.private_agent_chat_message.v1`（示例命名），与实际 consumer 及共享契约一致；其他 Host 使用其明确支持的 contract。内部 Summary 使用独立 result-document。
 - Host Summary job 与 ContextPack，经 `instruction` 注入。
 - 停止当前执行、未知状态展示、恢复与失败提示。
-- 优先复用 Salesko 的既有 Conversation authoring path。
+- 优先复用下游 Host 的既有 Conversation authoring path。
 
 ### 不纳入
 
@@ -148,7 +148,7 @@ B1-A 下资源后来空闲不会自动恢复已经 decline 的 Turn。用户应�
 8. consumer 返回 accepted；SDK finalize disposition；TaskRunner 满足完成条件后产生 terminal，并执行 disposal。
 9. Host 分别更新产品消息事实与执行观察；后继仍须经过 SDK 准入。decline/unknown 阻止新执行，不越队首，旧恢复继续。
 
-这是目标流程；各边界的已验证范围见唯一 Sprint 账本。当前 Salesko 候选以 create-only 持久模式区分 session 与 fresh，已经不是来源 review 的“后续轮次统一 resume”基线；完整 Summary/ContextPack 和真实 provider 流程仍未验收。
+这是目标流程；各边界的已验证范围见唯一 Sprint 账本。当前下游 Host 候选以 create-only 持久模式区分 session 与 fresh，已经不是来源 review 的“后续轮次统一 resume”基线；完整 Summary/ContextPack 和真实 provider 流程仍未验收。
 
 ## 7. Host 持久数据需求
 
@@ -166,7 +166,7 @@ B1-A 下资源后来空闲不会自动恢复已经 decline 的 Turn。用户应�
 
 首次正文事务不要求拥有 SDK 后续生成的 receiptId。Host 先存自己的接受决议与精确消息身份。
 
-本 MVP binding 选用既有 Salesko 格式：destinationBinding = conversationId、freshnessCursor = turnId；顺序与 Execution generation 从 Host 冻结记录校验，不解析 cursor 生成排序语义。
+本 MVP binding 选用既有下游 Host 格式：destinationBinding = conversationId、freshnessCursor = turnId；顺序与 Execution generation 从 Host 冻结记录校验，不解析 cursor 生成排序语义。
 
 ### 7.1 消息接受规则
 
@@ -232,7 +232,7 @@ held 不作为普通排队或临时错误策略。consumer 必须在 enqueue 前
 
 恢复由 Host 服务端持久 outbox 调度路径负责，不能依赖浏览器轮询或页面常开。产品事务写入 intent 与唤醒事实；服务端处理者负责到期扫描、claim/fencing、重启后的过期租约回收和幂等重放。通知只负责加速，通知丢失仍须由持久扫描恢复。
 
-新 Execution 调度与旧事实恢复须分别受控：blocked 禁止前者，但旧消息、cancel intent、初次 admission 与状态核对仍可调度。当前 Salesko 的 `apps/api/src/index.ts` scheduled 入口调用 `runScheduledPrivateAgentChatRecovery`，经 `private-agent-chat-recovery.ts` 的 `runPrivateAgentChatRecovery` 扫描持久 outbox，调用共享 preparation/dispatcher。重启验收必须覆盖实际服务端处理者；本地合成环境不能证明生产 cron 已运行。
+新 Execution 调度与旧事实恢复须分别受控：blocked 禁止前者，但旧消息、cancel intent、初次 admission 与状态核对仍可调度。当前下游 Host 的 `apps/api/src/index.ts` scheduled 入口调用 `runScheduledPrivateAgentChatRecovery`，经 `private-agent-chat-recovery.ts` 的 `runPrivateAgentChatRecovery` 扫描持久 outbox，调用共享 preparation/dispatcher。重启验收必须覆盖实际服务端处理者；本地合成环境不能证明生产 cron 已运行。
 
 当前全局 `admission_paused` 阻止两种模式的新 Conversation、新输入及零 Execution 队首分配，同时保留既有冻结 task 的消息/取消/同身份 admission 恢复。`paused` 会停止后台扫描，不是保留旧恢复的运行模式。暂停不改变已有 continuity，也不是分布式在途停止或 release 屏障；部署切换前另取实际 writer quiescence 证据。
 
@@ -273,7 +273,7 @@ Summary 落后时可使用仍有效的旧 Summary 加全部未覆盖正文；这
 
 精确输入快照保证审计，不保证输出可复现；fresh session 仍可读取共享 Agent home 的变化。
 
-2026-09-10 owner 批准补齐 S0-05/S0-09 的 Summary 内容/安全契约与双预算草表，并要求评估服务端存储压力。本次批准的是该文档切片，不将未测窗口、配额、TTL 或 blob 接入视为已冻结/已实现。详细候选和来源统一在 [S0 参数草表](../../../salesko-new/docs/researches/2026-09-09_private-agent-chat-host-reliability-s0-parameter-draft.md) §8–§11。
+2026-09-10 owner 批准补齐 S0-05/S0-09 的 Summary 内容/安全契约与双预算草表，并要求评估服务端存储压力。本次批准的是该文档切片，不将未测窗口、配额、TTL 或 blob 接入视为已冻结/已实现。详细候选和来源统一在下游 Host 仓库的 S0 参数草表 §8–§11 维护。
 
 主执行和 Summary job 必须分别核验模型窗口、固定输入开销、输出预留及安全余量；token、UTF-8 instruction 与完整 serialized request bytes 独立校验。配置预检不能替代每个实际 job 投递前对全部冻结输入的检查。阈值须给新增完整 Turn 留余量；不足时显式 blocked，不抄固定 50%/75%，不截断或暗换模型。
 
@@ -283,7 +283,7 @@ Summary 落后时可使用仍有效的旧 Summary 加全部未覆盖正文；这
 
 **Summary 与用户 Turn 串行共享该 home；先 Summary、再依赖它的用户 Execution；禁止占着 home 等自己后面的摘要。** job 创建时冻结待回答队首已选择的同一 device、AgentRef 与 runtime/model 配置，每个新 attempt 使用独立 taskId 和 fresh native session。实际开始受 SDK admission 保护，不提高 cap，不虚构 release 证明，不自动改选设备或 provider。
 
-任务仅处理冻结输入并返回内部摘要，不注入 Salesko 业务变更工具；权限隔离必须通过实际 policy/tool 配置验证，不能只靠提示词。结果使用显式 result-document contract 与持久回读，来源身份由 Host job 绑定。SDK-first 核验覆盖公开 API、daemon、extractor、权限和 packed artifact；若有缺口，补最小 SDK 能力，不能静默换路径。schema 形状可承载不等于端到端已支持。
+任务仅处理冻结输入并返回内部摘要，不注入下游 Host 业务变更工具；权限隔离必须通过实际 policy/tool 配置验证，不能只靠提示词。结果使用显式 result-document contract 与持久回读，来源身份由 Host job 绑定。SDK-first 核验覆盖公开 API、daemon、extractor、权限和 packed artifact；若有缺口，补最小 SDK 能力，不能静默换路径。schema 形状可承载不等于端到端已支持。
 
 job 创建时冻结内部 job/task 身份、sourceTranscriptRevision、目标已结算 Turn 前缀、源 Summary 版本及输入字节；由 §8.4 服务端调度恢复。输出校验通过后，Host 在事务中条件提交：预期源版本仍匹配、覆盖边界不回退、覆盖内事实/历史规则未失效。同一输出 exact replay 不重复替换，较旧 job 晚到不能覆盖较新 Summary。因新 Turn 追加而 revision 前进不自动否定不变的历史前缀，具体 CAS 与验证依据须写入契约。
 
@@ -291,7 +291,7 @@ job 中断或结果未知先核对原 job/task 与产物，不自动重新运行
 
 覆盖无洞与摘要质量分开验收：前者机械验证 Turn 前缀，后者验证关键任务信息与用户约束保留程度。Summary 有损，不承诺语义无损；未通过质量要求不能仅凭 hash/覆盖检查称为完整 PASS。
 
-Summary 内容结构已收口为 `salesko.conversation_summary_content.v1`（共享 `ConversationSummaryContentSchema`）：schemaVersion 加七个必填字符串数组；空数组明确表示无内容，不接受模型提供 coverage/来源身份或缺省补齐。七个内容段为：历史目标、约束与偏好、决策及撤销、已接受回答摘要、未决事项、实体/指代、关键引用。缺失信息显式表示未知或无，不强迫模型补齐事实。历史请求不产生执行授权；assistant 自述外部操作成功不能升级为已验证操作。来源/覆盖身份由 Host job 绑定，不由模型输出决定。
+Summary 内容结构已收口为 `acme.conversation_summary_content.v1`（共享 `ConversationSummaryContentSchema`）：schemaVersion 加七个必填字符串数组；空数组明确表示无内容，不接受模型提供 coverage/来源身份或缺省补齐。七个内容段为：历史目标、约束与偏好、决策及撤销、已接受回答摘要、未决事项、实体/指代、关键引用。缺失信息显式表示未知或无，不强迫模型补齐事实。历史请求不产生执行授权；assistant 自述外部操作成功不能升级为已验证操作。来源/覆盖身份由 Host job 绑定，不由模型输出决定。
 
 安全规则须覆盖摘要输入与输出持久化边界：对定义明确的 credential 类型生成有版本的脱敏投影，原 transcript 不被改写；不能按自然语言或 `MEDIA:` 关键字泛化删除所谓指令。凭证值不得保存在脱敏日志/替换映射中。普通正文保真、撤销不复活、连续摘要的信息漂移与合成 credential 样例分别验收；通过样例不宣称消除全部 prompt injection。具体识别范围与检测限制在 S0-09 固定，未定不实现依赖分支。
 
@@ -347,9 +347,9 @@ SDK 提供经认证、可幂等回读的持久化事实；SaaS billing ledger �
 
 GPT Pro 推荐逻辑正增量 `max(0, bytesAfter - bytesBefore)`，此处仍为候选；等长改写为零、缩小后增长再计、删除重建按新对象计的含义须一起选择，不能暗改成高水位算法。三候选反例见 S0 草表 §12。收费公式只阻断收费；blob、restore、擦除各自约束实际启用范围，不作为整个 Fresh Sprint 的全局前置。上述六项为实施关闭条件，文档修订不构成参数冻结或运行验收。
 
-## 10. Salesko 落点与变更边界
+## 10. 下游 Host 落点与变更边界
 
-SDK 先实现通用公开执行/回读能力，Salesko 消费精确候选 artifact 并作为实际测试入口。原 `feat/private-agent-chat-layout` 是历史 review 基线；当前候选为 `codex/recurring-sdk-adoption-test`，不可将任一 checkout 当成生产部署。
+SDK 先实现通用公开执行/回读能力，下游 Host 消费精确候选 artifact 并作为实际测试入口。原 `feat/private-agent-chat-layout` 是历史 review 基线；当前候选为 `codex/recurring-sdk-adoption-test`，不可将任一 checkout 当成生产部署。
 
 | 责任 | 现有实现落点与剩余要求 |
 |---|---|
@@ -359,9 +359,9 @@ SDK 先实现通用公开执行/回读能力，Salesko 消费精确候选 artifa
 | 历史与 Summary | 当前已回答历史与独立 Summary 内容 schema/extractor 只是局部基础；完整无回复前缀读取/ContextPack、durable SummaryJob/CAS、质量/预算及存储依赖尚未完成，保持 S5 阻塞。 |
 | UI 与操作 | 读取同一 Host recovery projection，保留输入及冻结动作身份；不由 UI status 推断 Retry/End 资格、SDK ACK 或 home release。 |
 
-主要入口：Salesko `apps/api/src/private-agent-chat-repository.ts`、`apps/api/src/private-agent-chat-dispatch.ts`、`apps/byok-control/src/private-agent-chat.ts`。具体测试结果只在 §13 链接的账本记录，本表不是第二份完成清单。
+主要入口：下游 Host `apps/api/src/private-agent-chat-repository.ts`、`apps/api/src/private-agent-chat-dispatch.ts`、`apps/byok-control/src/private-agent-chat.ts`。具体测试结果只在 §13 链接的账本记录，本表不是第二份完成清单。
 
-本范围不新建 examples/conversation-host，也不读取、修改、安装或测试 aiphabee。SDK 保持可供其他 Host 接入的公共契约；Salesko 的容量、历史规则和 Summary 内容不是所有 SDK embedder 的强制产品模型。
+本范围不新建 examples/conversation-host，也不读取、修改、安装或测试 aiphabee。SDK 保持可供其他 Host 接入的公共契约；单个下游 Host 的容量、历史规则和 Summary 内容不是所有 SDK embedder 的强制产品模型。
 
 ### 10.1 B2 与 S2 的身份共存边界
 
@@ -378,7 +378,7 @@ S2 和 S4 的契约必须共同定义切换范围：选择保留精确旧关联�
 
 ## 11. 验收矩阵
 
-以下是稳定的验收要求，不是运行结果表。各项实际结果、subject 与证据限制只在 §13 的 Salesko Sprint 账本记录；局部 LOCAL_PASS 不等于完整功能或生产 PASS。
+以下是稳定的验收要求，不是运行结果表。各项实际结果、subject 与证据限制只在 §13 的下游 Host Sprint 账本记录；局部 LOCAL_PASS 不等于完整功能或生产 PASS。
 
 | ID | 场景 | 必须结果 |
 |---|---|---|
@@ -446,9 +446,9 @@ S0 定义为“既有观察面核验 + 有界参数测量”，交付来源映�
 
 ### B3 与实施切片索引
 
-Sprint 交付、依赖、文件责任与 A01–A29 结果统一由 [Salesko Sprint plan](https://github.com/Ancienttwo/salesko-new/blob/codex/recurring-sdk-adoption-test/plans/plan-20260909-private-agent-chat-host-reliability-sprints.md) 记录。SDK-first 的 K0–K7 是[阶段入口](../../plans/plan-20260910-conversation-turn-sdk-first.md)，不复制 S0–S10 详细任务。既有[SDK 契约](../../tasks/contracts/20260910-conversation-turn-sdk-first.contract.md)与 [Host 契约](https://github.com/Ancienttwo/salesko-new/blob/codex/recurring-sdk-adoption-test/tasks/contracts/20260910-chat-host-reliability.contract.md)限定实施权限；外部链接定位 Draft 分支，不代表已合入或部署。
+Sprint 交付、依赖、文件责任与 A01–A29 结果统一由下游 Host 仓库的 Sprint plan 记录。SDK-first 的 K0–K7 是[阶段入口](../../plans/plan-20260910-conversation-turn-sdk-first.md)，不复制 S0–S10 详细任务。既有[SDK 契约](../../tasks/contracts/20260910-conversation-turn-sdk-first.contract.md)与下游 Host 契约限定实施权限；外部链接定位 Draft 分支，不代表已合入或部署。
 
-B3 已确认：S0 仅核验/测量并交[参数草表](https://github.com/Ancienttwo/salesko-new/blob/codex/recurring-sdk-adoption-test/docs/researches/2026-09-09_private-agent-chat-host-reliability-s0-parameter-draft.md)，不改 create/schema/continuity/runtime；依赖预算的实现或验收在参数冻结前停止。工程 allowlist 与授权以 [Salesko scope](https://github.com/Ancienttwo/salesko-new/blob/codex/recurring-sdk-adoption-test/docs/researches/2026-09-09_private-agent-chat-host-reliability-scope.md)及后续具体契约为准；SDK-first 后的 SDK 改动由 SDK 契约限定，原 Host-only scope 不再构成 SDK 只读限制。
+B3 已确认：S0 仅核验/测量并交下游 Host 参数草表，不改 create/schema/continuity/runtime；依赖预算的实现或验收在参数冻结前停止。工程 allowlist 与授权以下游 Host scope 及后续具体契约为准；SDK-first 后的 SDK 改动由 SDK 契约限定，原 Host-only scope 不再构成 SDK 只读限制。
 
 | 切片 | 定义与停止条件 |
 |---|---|
@@ -470,7 +470,7 @@ B3 已确认：S0 仅核验/测量并交[参数草表](https://github.com/Ancien
 
 - 已批准的隔离实现按现有 SDK/Host 契约继续；容量、历史、Summary 路径与恢复/旧身份规则已收口。§9.3/§9.4/§9.5 剩余输入须先闭合，才能进入依赖预算的 S5 实现。S0 本身仍不改行为。
 - 需求、相应产品 spec 与既有契约保持一致；当前文档对齐不代替缺失实现或验收，也不另建计划。
-- 在当前 Salesko checkout 确认唯一 authoring path、dispatch 恢复及实际差异。
+- 在当前下游 Host checkout 确认唯一 authoring path、dispatch 恢复及实际差异。
 - 不将文档状态或本次分析当成工程/上线验收。
 
 ### 上线门槛
@@ -491,6 +491,6 @@ B3 已确认：S0 仅核验/测量并交[参数草表](https://github.com/Ancien
 - BYOK `packages/client/src/daemon/task-runner.ts`、`agent-message-outbox.ts`：held/refused、完成、取消和 disposal。
 - BYOK `packages/client/src/__tests__/agent-message-completion-gate.test.ts`、`agent-home-single-writer.test.ts`：局部验证入口。
 - BYOK `packages/protocol/src/messages.ts`、`packages/client/src/daemon/blob-client.ts`：instruction 形状及 blob 完整性；Host 独立预算仍是产品要求，不由 blob 成功推导。
-- Salesko：第 10 节三个入口，及现有 consumer/dispatch 测试。
+- 下游 Host：第 10 节三个入口，及现有 consumer/dispatch 测试。
 
-S10-01 对齐记录：采用当前公开 recurring/readback 名称和实际 Salesko message contract；将历史 resume-only/taskId=turnId 基线明确为已替换的观察；按后续具体契约收敛 End/Retry，不把 unclaimed 夸大为零执行事实；保留全部 A01–A29 与已冻结产品选择。完整 S5 与 S9 仍未完成，详细进度只由 §13 的既有账本维护。本次只改文档及必要的测试 subject 字面 pin，不新增运行 PASS。
+S10-01 对齐记录：采用当前公开 recurring/readback 名称和实际下游 Host message contract；将历史 resume-only/taskId=turnId 基线明确为已替换的观察；按后续具体契约收敛 End/Retry，不把 unclaimed 夸大为零执行事实；保留全部 A01–A29 与已冻结产品选择。完整 S5 与 S9 仍未完成，详细进度只由 §13 的既有账本维护。本次只改文档及必要的测试 subject 字面 pin，不新增运行 PASS。

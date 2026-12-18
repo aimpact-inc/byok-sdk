@@ -177,7 +177,7 @@ describe('hosted task assertion authentication', () => {
     });
   });
 
-  const AGENT_REF = { agentId: 'salesko-agent', profileRevision: 'profile-rev-1' } as const;
+  const AGENT_REF = { agentId: 'acme-agent', profileRevision: 'profile-rev-1' } as const;
 
   function taskClaims(overrides: Partial<TaskAssertionClaims> = {}): TaskAssertionClaims {
     return {
@@ -191,7 +191,7 @@ describe('hosted task assertion authentication', () => {
       expiresAt: '2026-08-12T04:47:00.000Z',
       taskId: 'task-1',
       agentRef: { ...AGENT_REF },
-      toolsetId: 'salesko.read.v1',
+      toolsetId: 'acme.read.v1',
       ...overrides,
     };
   }
@@ -252,7 +252,7 @@ describe('hosted task assertion authentication', () => {
       expiresAt: '2026-08-12T04:47:00.000Z',
       taskId: 'task-1',
       agentRef: AGENT_REF,
-      toolsetId: 'salesko.read.v1',
+      toolsetId: 'acme.read.v1',
     });
     // Consumed before success was returned, so a replay gets nothing.
     await expect(authenticateHostedTaskAssertion(assertion, deps(replay))).resolves.toBeUndefined();

@@ -78,8 +78,8 @@ export async function handleOffer(
   payload: AcceptedOfferPayload,
   admission: OfferAdmissionTiming,
 ): Promise<void> {
-  // Finding P2, Fix 2c (redelivered offer for an already-active/finished
-  // task): checked first, ahead of everything below — a redelivered
+  // Redelivered offer for an already-active/finished
+  // task: checked first, ahead of everything below — a redelivered
   // offer for a taskId this device already claimed/started, or
   // already finished, can never be "the first time" for it, so there is
   // nothing left to decide. Without this, the stalled-cursor long-poll

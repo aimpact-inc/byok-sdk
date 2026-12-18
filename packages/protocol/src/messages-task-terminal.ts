@@ -40,9 +40,9 @@ import {
  * never truncated — a truncated JSON document is not valid JSON, so
  * "shrinking to fit" can only hand the consumer garbage.
  *
- * 1 MiB is the conservative ceiling declared by the first real consumer
- * (`docs/researches/2026-08-12-salesko-consumption-evidence.md` §1/§2:
- * smallest real frame 8.4 KiB, typical 48-96 KiB, 512 KiB comfortable).
+ * 1 MiB is the conservative ceiling measured from early downstream Host
+ * consumption (smallest real frame 8.4 KiB, typical 48-96 KiB, 512 KiB
+ * comfortable).
  * Producers should stay at or under ~512 KiB (docs/protocol.md); the extra
  * headroom exists because raising a protocol cap later is additive while
  * lowering one is breaking. A result too big for this channel belongs in

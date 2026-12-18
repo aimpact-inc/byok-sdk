@@ -125,7 +125,7 @@ work under the patrol limit. Do not claim full runtime acceptance, release, or
 CI success from the static and targeted checks. Preserve the worktree while
 the native recovery verification or PR checks remain unresolved.
 
-Known downstream source searches (Salesko packages/apps and the available
+Known downstream source searches (downstream Host packages/apps and the available
 AiphaBee worktree) found no former preparation-version subpath imports. No
 downstream upgrade or deployment was performed.
 

@@ -392,8 +392,8 @@ function deviceAssertionControlMethods(daemonScope: DaemonScope): ControlMethods
      * 2. `bad_request` — shape/length, checked before the allowlist so a
      *    malformed request cannot be used to probe membership.
      * 3. `audience_denied` — EXACT `Set.has`, never a prefix/suffix rule
-     *    (`salesko-api.evil.com` and `salesko-ap` both fail against an entry
-     *    of `salesko-api`). The message deliberately does not echo the
+     *    (`host-api.evil.com` and `host-ap` both fail against an entry
+     *    of `host-api`). The message deliberately does not echo the
      *    allowlist: a refusal must not be an enumeration oracle.
      * 4. `shutting_down` — see `performControlShutdown`'s own comment for
      *    the minting window this closes.
