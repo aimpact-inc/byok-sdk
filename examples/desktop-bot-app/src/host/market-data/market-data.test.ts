@@ -95,7 +95,7 @@ test('commits each validated market snapshot through render_widget using its ori
     // A quote's strip is one verified figure (ADR-0090 D5): its last price and change, read from the snapshot only.
     const figures = store.widgets(bot.id).map(widget => widgetView(widget, code => { throw new Error(code); }, FINANCE_GENUI_RUNTIME).figure);
     expect(figures.map(figure => figure !== undefined)).toEqual([false, true, false, false]);
-    expect(figures[1]).toMatchObject({ code: '600519.SH', kind: 'per_share', asOf: '2026-12-11', change: { unit: 'percent' } });
+    expect(figures[1]).toMatchObject({ subject: { code: '600519.SH' }, kind: 'per_share', asOf: '2026-12-11', change: { kind: 'percent' } });
   } finally {
     await service.close();
     store.close();

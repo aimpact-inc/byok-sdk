@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { FIGURES_MAX, present } from './presentation.ts';
-import { kpiHeadline } from '../genui/finance-assembly.ts';
+import { figureChipHeadline, kpiHeadline } from '../genui/finance-assembly.ts';
 import { conversationItems, type ConversationSources } from './view.ts';
 
 describe('one answer, one object (ADR-0090)', () => {
@@ -94,21 +94,37 @@ describe('one answer, one object (ADR-0090)', () => {
 
   it('reads a quote strip\'s headline from its snapshot only: the item with the change, else a lone item', () => {
     const quote = {
-      asOf: '2026-12-05', subject: { code: '0700.HK', name: 'Tencent' }, currency: 'HKD',
+      asOf: '2026-12-05', subject: { code: '0700.HK', name: 'Tencent' }, currency: 'HKD', source: 'HKEX filings',
       items: [
         { id: 'last_price', label: 'Last price', kind: 'per_share', value: 128.4, change: { value: 2.35, unit: 'percent' } },
         { id: 'volume', label: 'Volume', kind: 'count', value: 1_200_000 },
       ],
     };
     expect(kpiHeadline(quote)).toEqual({
-      label: 'Tencent', code: '0700.HK', value: 128.4, kind: 'per_share', currency: 'HKD', asOf: '2026-12-05',
-      change: { value: 2.35, unit: 'percent' },
+      asOf: '2026-12-05', label: 'Tencent', subject: { code: '0700.HK', name: 'Tencent' }, value: 128.4,
+      kind: 'per_share', currency: 'HKD', change: { value: 2.35, kind: 'percent' }, source: 'HKEX filings',
     });
     expect(kpiHeadline({ ...quote, items: [{ id: 'nav', label: 'NAV', kind: 'per_share', value: 1.02 }] }))
-      .toMatchObject({ label: 'Tencent', value: 1.02 });
+      .toMatchObject({ label: 'Tencent', value: 1.02, currency: 'HKD' });
     expect(kpiHeadline({ ...quote, items: quote.items.map(({ change: _change, ...item }) => item) })).toBeUndefined();
     expect(kpiHeadline({ ...quote, items: [{ id: 'rate', label: 'Turnover rate', kind: 'percent', value: 0.4 }] }))
       .not.toHaveProperty('currency');
+    // Amounts require fin-ui's unit and currency; without unit the headline is rejected.
+    expect(kpiHeadline({ ...quote, unit: 'million', items: [{ id: 'rev', label: 'Revenue', kind: 'amount', value: 120.5 }] }))
+      .toMatchObject({ kind: 'amount', unit: 'million', currency: 'HKD', value: 120.5 });
+    expect(kpiHeadline({ ...quote, items: [{ id: 'rev', label: 'Revenue', kind: 'amount', value: 120.5 }] }))
+      .toBeUndefined();
+    // Percentage-point changes are allowed only on percent figures.
+    expect(kpiHeadline({ ...quote, items: [{ id: 'margin', label: 'Margin', kind: 'percent', value: 12.4, change: { value: 0.5, unit: 'pp' } }] }))
+      .toMatchObject({ kind: 'percent', change: { value: 0.5, kind: 'pp' } });
+    expect(kpiHeadline({ ...quote, items: [{ id: 'last_price', label: 'Last price', kind: 'per_share', value: 128.4, change: { value: 0.5, unit: 'pp' } }] }))
+      .toBeUndefined();
+    // A direct FigureChipSnapshot is admitted as its own headline.
+    const chip = {
+      asOf: '2026-12-05', label: 'Tencent', subject: { code: '0700.HK', name: 'Tencent' }, value: 128.4,
+      kind: 'per_share', currency: 'HKD', change: { value: 2.35, kind: 'percent' }, source: 'HKEX filings',
+    };
+    expect(figureChipHeadline(chip)).toEqual(chip);
   });
 
   it('places an ended Turn\'s one object after its reply and its handed-out tasks, and keeps folded blocks in the view', () => {
@@ -170,7 +186,7 @@ describe('one answer, one object (ADR-0090)', () => {
       ended: [ended('t1', 1), ended('t2', 3), ended('t3', 5), ended('t4', 7)],
       open: [],
       widgets: [...sources.widgets.slice(0, 5), widget('w6', 5, 't3'),
-        { ...widget('w7', 7, 't4'), item: { ...widget('w7', 7, 't4').item, figure: { label: 'Tencent', value: 128.4, kind: 'per_share', asOf: '2026-12-05' } } }],
+        { ...widget('w7', 7, 't4'), item: { ...widget('w7', 7, 't4').item, figure: { label: 'Tencent', value: 128.4, kind: 'per_share', currency: 'HKD', asOf: '2026-12-05' } } }],
       reports: [{ ...sources.reports[0]!, cites: ['w4', 'w5', 'w6'] }],
     });
     expect(refreshed.items.map(item => item.key).slice(-7)).toEqual(['e5', 'w6', 'e6', 'ut3', 'e7', 'e8', 'w7']);

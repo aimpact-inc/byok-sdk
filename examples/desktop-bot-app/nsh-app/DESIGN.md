@@ -1610,12 +1610,14 @@ decides per Turn (`src/host/conversation/presentation.ts`); the renderer draws w
 - **An accepted action card** folds to one line, "✓ Submitted · {title}", with **Expand**; its action key and its
   idempotency are unchanged.
 - **Figure chips** (ADR-0090 D5). A Turn without a report whose remaining blocks are one or two single verified figures
-  (a quote's last price: the domain adapter's `headline` of the bound snapshot) answers with one chip per figure under
-  the reply, not a card: `h-9` `rounded-lg` `border-border` `bg-card`, then the subject's name (`muted-foreground`), the
-  value and currency (`font-semibold`, tabular), the change with its arrow (▲/▼, `text-xs`, the price colors through
-  `priceClass` and the owner's convention), the as-of (`text-xs muted-foreground`) and a chevron. Screen readers hear
-  "{name} {value}, up {change}, as of {asOf}. Open its source". A press opens the block in the right panel. The chip
-  sits under the reply; it does not sit inside the sentence.
+  (a quote's last price: the domain adapter's `headline` of the bound snapshot, emitted as `FigureChipSnapshot`)
+  answers with one chip per figure under the reply, not a card, drawn by `fin-ui`'s `FigureChip` (`pressable`): `h-9`
+  `rounded-lg` `border-border` `bg-card`, then the label (`muted-foreground`), the value and currency
+  (`font-semibold`, tabular; currency only for `amount` and `per_share`), the change with its directional mark and
+  signed value (`▲ +2.35%` / `▼ −0.42` / `• ±0%`, `text-xs`, in the reader's price convention), and the as-of (`text-xs
+  muted-foreground`), with `fin-ui`'s `SourceLine` (`text-xs muted-foreground`, `"Source: {source}"`) underneath when
+  the snapshot carries `source`. Screen readers hear `"{label} {value}, up {change}, as of {asOf}. Open its source"`. A
+  press opens the block in the right panel. The chip sits under the reply; it does not sit inside the sentence.
 - **Update line** (ADR-0090 D6). A Turn that refreshed reports of earlier Turns (its blocks are now their sources) adds
   one `muted-foreground` line per report after its reply, `refresh-cw` glyph and "Updated · {title}", a button that
   opens the report. The report itself changes where it stands.

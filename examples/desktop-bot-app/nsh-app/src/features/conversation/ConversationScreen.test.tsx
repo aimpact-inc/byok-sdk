@@ -401,7 +401,16 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     test("a verified figure answers as a chip under the reply: its value, its move in arrow and words, its time; it opens its source", async () => {
       const figured = {
         ...fixtureRow(CONNECTION, false, { as: "figure" }),
-        figure: { label: "Tencent", code: "0700.HK", value: 128.4, kind: "per_share", currency: "HKD", asOf: "2026-12-05", change: { value: 2.35, unit: "percent" } },
+        figure: {
+          label: "Tencent",
+          subject: { code: "0700.HK", name: "Tencent" },
+          value: 128.4,
+          kind: "per_share",
+          currency: "HKD",
+          asOf: "2026-12-05",
+          change: { value: 2.35, kind: "percent" },
+          source: "HKEX filings",
+        },
       } as ConversationItem;
       const app = await openConversation(conversationShell([], (params) =>
         params.botId === null ? snapshot([bot("a")]) : snapshot([bot("a")], { botId: "a", items: [
@@ -414,10 +423,11 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
       expect(app.count("id:widget-w17")).toBe(0);
       expect(app.shows("id:figure-w17-open >> text:Tencent")).toBe(true);
       expect(app.shows("id:figure-w17-open >> text:128.4 HKD")).toBe(true);
-      expect(app.shows("id:figure-w17-open >> text:▲2.35%")).toBe(true);
+      expect(app.shows("id:figure-w17-open >> text:▲ +2.35%")).toBe(true);
       expect(app.shows("id:figure-w17-open >> text:2026-12-05")).toBe(true);
+      expect(app.shows("id:figure-w17-source >> text:Source: HKEX filings")).toBe(true);
       expect(app.shows("role:button[Tencent 128.4 HKD, up 2.35%, as of 2026-12-05. Open its source]")).toBe(true);
-      await app.press("id:figure-w17-open");
+      await app.press("id:figure-w17-open >> role:button");
       await app.waitFor("id:widget-inspector-panel");
       expect(app.texts()).toContain("Connected");
     });
@@ -459,7 +469,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
 
     test("replaces transitions on the same widget key switch reactively between figure chip and inline block without crashing", async () => {
       const calls: Call[] = [];
-      const figure = { label: "Tencent", code: "0700.HK", value: 128.4, kind: "per_share", currency: "HKD", asOf: "2026-12-05", change: { value: 2.35, unit: "percent" as const } };
+      const figure = { label: "Tencent", subject: { code: "0700.HK", name: "Tencent" }, value: 128.4, kind: "per_share" as const, currency: "HKD", asOf: "2026-12-05", change: { value: 2.35, kind: "percent" as const } };
       const figured = (rev: number) => ({ ...fixtureRow({ ...CONNECTION, rev }, false, { as: "figure" }), figure }) as ConversationItem;
       const inlined = (rev: number) => fixtureRow({ ...CONNECTION, rev }, false, { as: "inline" });
       const app = await openConversation(conversationShell(calls, (params) => {
