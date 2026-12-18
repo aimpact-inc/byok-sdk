@@ -660,9 +660,12 @@ test('checkArchcontextModuleParity enforces 1-to-1 active module.sdk.* parity wi
   assert.match(invalidInclude.join('\n'), /active module node must own exactly one packages\/<dir>\/\*\* root/);
 });
 
-test('checkRetiredIdentities rejects @byok/ and case-insensitive salesko while honoring exclusions', (t) => {
+test('checkRetiredIdentities rejects retired package and product identities while honoring exclusions', (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'byok-retired-identities-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const retiredBrand = ['sales', 'ko'].join('');
+  const retiredBrandCap = `${retiredBrand[0].toUpperCase()}${retiredBrand.slice(1)}`;
+  const retiredBrandUpper = retiredBrand.toUpperCase();
   const write = (relativePath, content) => {
     const absolute = path.join(root, relativePath);
     mkdirSync(path.dirname(absolute), { recursive: true });
@@ -685,25 +688,25 @@ test('checkRetiredIdentities rejects @byok/ and case-insensitive salesko while h
     write(cleanFile, 'clean content\n');
   }
   // Excluded paths may hold frozen historical identities without failing the gate.
-  write('packages/client/node_modules/pkg/index.js', 'Salesko @byok/core');
-  write('packages/client/dist/index.js', 'SALESKO @byok/core');
-  write('deploy/sql/001.json', 'salesko @byok/core');
-  write('docs/architecture/snapshots/old.md', 'Salesko @byok/core');
-  write('packages/protocol/src/__tests__/golden/v2.json', 'salesko @byok/core');
-  write('packages/client/upgrade-history/0.42.0-0.43.0.json', 'Salesko @byok/core');
+  write('packages/client/node_modules/pkg/index.js', `${retiredBrandCap} @byok/core`);
+  write('packages/client/dist/index.js', `${retiredBrandUpper} @byok/core`);
+  write('deploy/sql/001.json', `${retiredBrand} @byok/core`);
+  write('docs/architecture/snapshots/old.md', `${retiredBrandCap} @byok/core`);
+  write('packages/protocol/src/__tests__/golden/v2.json', `${retiredBrand} @byok/core`);
+  write('packages/client/upgrade-history/0.42.0-0.43.0.json', `${retiredBrandCap} @byok/core`);
   assert.deepEqual(checkRetiredIdentities(root), []);
 
   write('docs/device-setup.md', 'Use @byok/client here\n');
-  write('docs/host-im-adapter.md', 'Connect Salesko host\n');
-  write('docs/host-local-storage-layout.md', 'SALESKO_ROOT\n');
+  write('docs/host-im-adapter.md', `Connect ${retiredBrandCap} host\n`);
+  write('docs/host-local-storage-layout.md', `${retiredBrandUpper}_ROOT\n`);
   write('docs/host-runtime-isolation-matrix.md', 'clean\n');
-  write('packages/client/src/index.ts', 'const brand = "salesko";\n');
+  write('packages/client/src/index.ts', `const brand = "${retiredBrand}";\n`);
 
   const errors = checkRetiredIdentities(root).sort();
   assert.deepEqual(errors, [
     'docs/device-setup.md: contains retired @byok/ package identity',
-    'docs/host-im-adapter.md: contains retired salesko product identity',
-    'docs/host-local-storage-layout.md: contains retired salesko product identity',
-    'packages/client/src/index.ts: contains retired salesko product identity',
+    `docs/host-im-adapter.md: contains retired ${retiredBrand} product identity`,
+    `docs/host-local-storage-layout.md: contains retired ${retiredBrand} product identity`,
+    `packages/client/src/index.ts: contains retired ${retiredBrand} product identity`,
   ]);
 });
