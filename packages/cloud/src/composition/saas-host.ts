@@ -1495,6 +1495,19 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
         existing.recordedAt === result.recordedAt &&
         stableJsonEqual(existing.result, result)
       ) {
+        // Replay the identical terminal rather than returning early: a durable
+        // store re-pins the references this terminal needs, which repairs a
+        // receipt settled before its artifact pins committed (#3325).
+        if (store.settleReceipt !== undefined) {
+          const replayed = await store.settleReceipt(tenant, existing);
+          if (!replayed.settled) {
+            throw new SaasHostRefusalError(
+              'task_outcome_conflict',
+              `Task ${taskId} already settled as ${replayed.existing.status} and conflicts with cloud terminal result ${result.state}.`,
+              Object.freeze({ taskId, recordedStatus: replayed.existing.status, resultState: result.state }),
+            );
+          }
+        }
         return existing;
       }
       throw new SaasHostRefusalError(

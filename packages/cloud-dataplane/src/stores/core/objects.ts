@@ -85,6 +85,104 @@ function toEntry(row: ManifestRow): ObjectManifestEntry {
   };
 }
 
+/**
+ * Takes the manifest row under `FOR UPDATE` on a caller-owned transaction.
+ * Every reference mutation goes through this lock first; see the class notes.
+ */
+async function lockManifestRow(client: PoolClient, tenant: TenantId, hash: ContentHash): Promise<ManifestRow | undefined> {
+  const locked = await client.query<ManifestRow>(
+    `SELECT ${MANIFEST_COLUMNS} FROM object_manifest
+      WHERE tenant_id = $1 AND hash = $2
+      FOR UPDATE`,
+    [tenant, hash],
+  );
+  return locked.rows[0];
+}
+
+/** Sets `ref_count` to what the reference rows actually say. */
+async function recountReferences(client: PoolClient, tenant: TenantId, hash: ContentHash, now: string): Promise<ManifestRow | undefined> {
+  const result = await client.query<ManifestRow>(
+    `UPDATE object_manifest
+        SET ref_count = (SELECT count(*) FROM object_reference r
+                          WHERE r.tenant_id = $1 AND r.hash = $2),
+            updated_at = $3
+      WHERE tenant_id = $1 AND hash = $2
+     RETURNING ${MANIFEST_COLUMNS}`,
+    [tenant, hash, now],
+  );
+  return result.rows[0];
+}
+
+/** Writes references to one manifest row the caller already holds committed and locked, then recounts it. */
+async function insertLockedReferences(
+  client: PoolClient,
+  tenant: TenantId,
+  hash: ContentHash,
+  refs: readonly Pick<ObjectReferenceInput, 'refKind' | 'refId'>[],
+  now: string,
+): Promise<ManifestRow> {
+  for (const ref of refs) {
+    await client.query(
+      `INSERT INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (tenant_id, hash, ref_kind, ref_id) DO NOTHING`,
+      [tenant, hash, ref.refKind, ref.refId, now],
+    );
+  }
+  const row = await recountReferences(client, tenant, hash, now);
+  if (row === undefined) throw new ByokCoreError('object_not_found', `Object ${hash} has no manifest row in this tenant.`);
+  return row;
+}
+
+/** What {@link pinReferencesInTransaction} did with one requested reference. */
+export interface ReferencePinOutcome {
+  readonly hash: ContentHash;
+  readonly refKind: string;
+  /** `missing` when the tenant has no manifest row for the hash. */
+  readonly state: ObjectState | 'missing';
+  readonly pinned: boolean;
+}
+
+/**
+ * Pins references inside a transaction the CALLER owns, so a truth row and the
+ * references it needs commit or roll back together (#3325).
+ *
+ * The same rules as {@link PostgresObjectStore.addReference}, on the caller's
+ * client instead of a second connection: each manifest row is locked
+ * `FOR UPDATE` before its state is judged, only `committed` objects take a
+ * reference, the reference write is idempotent on its primary key, and
+ * `ref_count` is recomputed rather than incremented. Distinct hashes are locked
+ * in ascending order so two transactions pinning overlapping sets cannot
+ * deadlock. A hash that is not committed (missing, `pending`, `delete_pending`
+ * or `deleted`) is reported unpinned and nothing is written for it — a
+ * reference never resurrects or fabricates an object. Callers that require a
+ * pin check `pinned` and throw, which rolls their whole transaction back.
+ * Network I/O to the object store does not belong inside this transaction.
+ */
+export async function pinReferencesInTransaction(
+  client: PoolClient,
+  tenant: TenantId,
+  refs: readonly ObjectReferenceInput[],
+  now: string,
+): Promise<readonly ReferencePinOutcome[]> {
+  const byHash = new Map<ContentHash, ObjectReferenceInput[]>();
+  for (const ref of refs) {
+    const list = byHash.get(ref.hash);
+    if (list === undefined) byHash.set(ref.hash, [ref]);
+    else list.push(ref);
+  }
+  const outcomes: ReferencePinOutcome[] = [];
+  for (const hash of [...byHash.keys()].sort()) {
+    const wanted = byHash.get(hash)!;
+    const row = await lockManifestRow(client, tenant, hash);
+    const state: ObjectState | 'missing' = row === undefined ? 'missing' : (row.state as ObjectState);
+    const pinned = state === 'committed';
+    if (pinned) await insertLockedReferences(client, tenant, hash, wanted, now);
+    for (const ref of wanted) outcomes.push(Object.freeze({ hash, refKind: ref.refKind, state, pinned }));
+  }
+  return Object.freeze(outcomes);
+}
+
 export class PostgresObjectStore implements ObjectStore {
   readonly #pool: Pool;
   readonly #clock: Clock;
@@ -296,13 +394,7 @@ export class PostgresObjectStore implements ObjectStore {
           `Only committed objects can be referenced; ${input.hash} is ${current.state}.`,
         );
       }
-      await client.query(
-        `INSERT INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (tenant_id, hash, ref_kind, ref_id) DO NOTHING`,
-        [tenant, input.hash, input.refKind, input.refId, this.#now()],
-      );
-      return this.#recount(client, tenant, input.hash);
+      return toEntry(await insertLockedReferences(client, tenant, input.hash, [input], this.#now()));
     });
   }
 
@@ -396,13 +488,7 @@ export class PostgresObjectStore implements ObjectStore {
     let settled: ObjectManifestEntry | ByokCoreError;
     try {
       await client.query('BEGIN');
-      const locked = await client.query<ManifestRow>(
-        `SELECT ${MANIFEST_COLUMNS} FROM object_manifest
-          WHERE tenant_id = $1 AND hash = $2
-          FOR UPDATE`,
-        [tenant, hash],
-      );
-      const row = locked.rows[0];
+      const row = await lockManifestRow(client, tenant, hash);
       settled = row === undefined ? this.#notFound(hash) : await mutate(client, toEntry(row));
       await client.query('COMMIT');
     } catch (error) {
@@ -424,16 +510,7 @@ export class PostgresObjectStore implements ObjectStore {
     tenant: TenantId,
     hash: ContentHash,
   ): Promise<ObjectManifestEntry> {
-    const result = await client.query<ManifestRow>(
-      `UPDATE object_manifest
-          SET ref_count = (SELECT count(*) FROM object_reference r
-                            WHERE r.tenant_id = $1 AND r.hash = $2),
-              updated_at = $3
-        WHERE tenant_id = $1 AND hash = $2
-       RETURNING ${MANIFEST_COLUMNS}`,
-      [tenant, hash, this.#now()],
-    );
-    const row = result.rows[0];
+    const row = await recountReferences(client, tenant, hash, this.#now());
     if (row === undefined) throw this.#notFound(hash);
     return toEntry(row);
   }
