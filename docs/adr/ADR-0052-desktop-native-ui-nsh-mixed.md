@@ -264,3 +264,7 @@ appliesTo:
 
 - D1、§3 的生产 pin 升至 [v0.10.1](https://github.com/longbridge/nsh/releases/tag/v0.10.1)。`scripts/nsh-pin.json` 记录 stable tag commit `b799cb02bf7b01ffec81b2d2df6b42fee56f9b74`（`b799cb0`），六个平台的 CLI 归档 SHA-256 均与上游发行资产一致；`byok-nsh-adapter`、`byok-keychain` 与桌面 `nsh-extra` 同步锁定 crates.io `0.10.1`。
 - crates.io 发布的 `nsh-*@0.10.1` 的 `.cargo_vcs_info.json` 指向 [`b799cb02`](https://github.com/longbridge/nsh/commit/b799cb02bf7b01ffec81b2d2df6b42fee56f9b74)（`LICENSE-APACHE` 与 `longbridge-nsh.txt` 逐字节一致），`nsh-js@0.10.1` 依赖的 `quickjs-jit@0.15.1` 指向 [`43132269`](https://github.com/longbridge/quickjs-jit/commit/43132269fd04c91ea79c63e68210e7aff7adb203)（`LICENSE` 与 `quickjs-jit.txt` 逐字节一致），均已绑定至 `notices.mjs`。
+
+## 修订（2026-12-19，nsh-design 升至 0.5.1）
+
+- §3 的 `nsh-design` 升至 [v0.5.1](https://github.com/aimpact-inc/nsh-design/releases/tag/v0.5.1)：桌面 `nsh.lock` 锁定 crates.io `0.5.1`，移动端 `nsh.json`/`nsh.lock` 钉死 `v0.5.1` commit `574e92e4a9a0d9331e093c8a5f4b7aadf0412888`。相对 `v0.5.0` 只加了 Select 弹层的 144 pt 最小宽度（[#3317](https://github.com/aimpact-inc/byok-sdk/issues/3317)）。
