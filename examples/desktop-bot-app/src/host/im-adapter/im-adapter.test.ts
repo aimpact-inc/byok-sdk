@@ -310,11 +310,12 @@ describe('ImPushOutbox durable R1/R3/R4 delivery semantics', () => {
     const dir = await makeTempDir();
     const file = path.join(dir, 'im-push-outbox.json');
     let now = 10_000;
-    const outbox1 = new ImPushOutbox({ file, now: () => now, sendTimeoutMs: 50, sleep: async () => {} });
+    const outbox1 = new ImPushOutbox({ file, now: () => now, sleep: async () => {} });
     await outbox1.open();
     await outbox1.enablePushRoute('feishu');
 
     // Simulate a crash mid-send: persist `sending`, then never resolve before reopening from disk.
+    // Only `outbox1.close()` below ends this send. The send deadline also covers the disk write, so a short one fails on a slow disk.
     let startedResolve!: () => void;
     const started = new Promise<void>(resolve => { startedResolve = resolve; });
     let sendCalls = 0;
@@ -338,7 +339,7 @@ describe('ImPushOutbox durable R1/R3/R4 delivery semantics', () => {
     expect(midFlight.deliveries['crash-1']).toMatchObject({ state: 'sending', attempts: 1 });
 
     // Reopen a fresh Host outbox from disk -> `sending` becomes `unknown` (`interrupted`).
-    const outbox2 = new ImPushOutbox({ file, now: () => ++now, sendTimeoutMs: 50, sleep: async () => {} });
+    const outbox2 = new ImPushOutbox({ file, now: () => ++now, sleep: async () => {} });
     await outbox2.open();
     cleanups.push(() => outbox2.close());
     expect(outbox2.view().unknownDeliveries).toEqual([expect.objectContaining({
