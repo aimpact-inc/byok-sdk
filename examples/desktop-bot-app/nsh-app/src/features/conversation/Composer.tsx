@@ -69,6 +69,11 @@ export function Composer(props: ComposerProps) {
   const highlight = signal(0);
   /** The text an Escape closed the list at: it stays closed until the text changes. */
   const dismissedAt = signal<string | null>(null);
+  // The Bot's skills, read the first time `/` or the + menu asks for them, and again when the library changes.
+  const skillsWanted = signal(false);
+  const wantSkillsFor = (value: string) => {
+    if (slashQuery(value) !== null && !skillsWanted()) skillsWanted.set(true);
+  };
   const pending = signal<{ actionId: string; text: string; threadId: string } | null>(null);
   /** Counts each change of the draft (its text or target), so a send that ends late leaves a newer draft alone. */
   let draftRevision = 0;
@@ -87,6 +92,7 @@ export function Composer(props: ComposerProps) {
     write: (next) => {
       draftRevision += 1;
       text.set(next);
+      wantSkillsFor(next);
       if (next !== "") {
         sentTo.set(null);
         notice.set(null);
@@ -111,15 +117,15 @@ export function Composer(props: ComposerProps) {
     untracked(() => {
       draftRevision += 1;
       const draft = text();
-      text.set(fill.keep === true && draft.trim() !== "" ? `${draft.trimEnd()}\n\n${fill.text}` : fill.text);
+      const next = fill.keep === true && draft.trim() !== "" ? `${draft.trimEnd()}\n\n${fill.text}` : fill.text;
+      text.set(next);
+      wantSkillsFor(next);
       clearComposerFill(fill);
       field?.focus();
     });
   });
   const stopping = () => headerCommand().running === "stop";
 
-  // The Bot's skills, read the first time `/` or the + menu asks for them, and again when the library changes.
-  const skillsWanted = signal(false);
   const library = resource(() => (skillsWanted() && props.hostRunning ? props.botId : false), async () => await readSkills());
   const skills = (): readonly SkillOption[] | undefined => {
     const view = library();
@@ -132,15 +138,22 @@ export function Composer(props: ComposerProps) {
     if (disabled() || dismissedAt() === text()) return null;
     const slash = slashQuery(text());
     if (slash !== null) {
-      untracked(() => {
-        if (!skillsWanted()) skillsWanted.set(true);
-      });
       return { kind: "skill", start: slash.start, items: matchSkills(skills() ?? [], slash.query) };
     }
     const at = threadQuery(text());
     return at === null ? null : { kind: "thread", start: at.start, items: matchThreads(props.mentionTargets, at.query) };
   };
   const matches = () => completion()?.items ?? [];
+  const selectedIndex = () => {
+    const count = matches().length;
+    return count === 0 ? 0 : Math.min(highlight(), count - 1);
+  };
+  const completionQueryKey = () => {
+    const slash = slashQuery(text());
+    if (slash !== null) return `/${slash.start}:${slash.query}`;
+    const at = threadQuery(text());
+    return at === null ? "" : `@${at.start}:${at.query}`;
+  };
   const slashing = () => focused() && completion()?.kind === "skill";
   // `@` always answers, even with nothing to pick, so the user sees what `@` is for (owner 2026-12-08). With no thread
   // to offer, only a bare `@` does: typing on means the `@` was just text.
@@ -149,28 +162,35 @@ export function Composer(props: ComposerProps) {
   const completing = () => focused() && matches().length > 0;
   trackOverlay(completing);
   effect(() => {
-    // A new list starts at its first row.
-    matches();
-    untracked(() => highlight.set(0));
+    // A new query starts at its first row.
+    completionQueryKey();
+    untracked(() => {
+      if (highlight() !== 0) highlight.set(0);
+    });
   });
 
   const choose = (index: number) => {
     const current = completion();
     if (current === null) return;
     if (current.kind === "thread") {
-      setDraftTarget(current.items[index]!);
+      const item = current.items[index];
+      if (item === undefined) return;
+      setDraftTarget(item);
       sentTo.set(null);
       text.set(text().slice(0, current.start));
     } else {
+      const item = current.items[index];
+      if (item === undefined) return;
       // The `/query` becomes the pill; the rest of the text stays.
-      setDraftSkill(current.items[index]!);
+      setDraftSkill(item);
       text.set(text().slice(0, current.start).trimEnd());
     }
     field?.focus();
   };
   const move = (step: number) => {
     const count = matches().length;
-    highlight.set((highlight() + step + count) % count);
+    if (count === 0) return;
+    highlight.set((selectedIndex() + step + count) % count);
   };
   // While the list shows, its keys come before the field's own (Return chooses instead of sending).
   effect(() => {
@@ -178,8 +198,8 @@ export function Composer(props: ComposerProps) {
     const handlers: Record<(typeof COMPLETION_KEYS)[number], () => void> = {
       up: () => move(-1),
       down: () => move(1),
-      enter: () => choose(highlight()),
-      tab: () => choose(highlight()),
+      enter: () => choose(selectedIndex()),
+      tab: () => choose(selectedIndex()),
       escape: () => dismissedAt.set(text()),
     };
     const unbind = keymap.bind(handlers, { when: "always", overFocused: true });
@@ -238,7 +258,10 @@ export function Composer(props: ComposerProps) {
     }
   };
   const trySend = () => {
-    if (completing()) return;
+    if (completing()) {
+      choose(selectedIndex());
+      return;
+    }
     if (voice.listening()) {
       voice.finish();
       return;
@@ -290,9 +313,9 @@ export function Composer(props: ComposerProps) {
                   accessibilityLabel={thread() !== null
                     ? t("conversation.mention.option", { thread: thread()!.name })
                     : t("composer.skills.option", { skill: skill()!.name })}
-                  accessibilityState={{ selected: index() === highlight() }}
+                  accessibilityState={{ selected: index() === selectedIndex() }}
                   onPress={() => choose(index())}
-                  class={cn("min-h-9 flex-row items-center gap-2.5 rounded-lg px-2.5 py-1.5 hover:bg-accent", index() === highlight() && "bg-accent")}
+                  class={cn("min-h-9 flex-row items-center gap-2.5 rounded-lg px-2.5 py-1.5 hover:bg-accent", index() === selectedIndex() && "bg-accent")}
                 >
                   <Icon name={thread() !== null ? "message-square" : "sparkles"} class="text-muted-foreground" />
                   <Text class="text-sm text-popover-foreground">{thread()?.name ?? skill()!.name}</Text>
@@ -399,6 +422,7 @@ export function Composer(props: ComposerProps) {
             voice.release();
             draftRevision += 1;
             text.set(e.value);
+            wantSkillsFor(e.value);
             if (e.value !== "") {
               sentTo.set(null);
               notice.set(null);

@@ -1078,22 +1078,31 @@ describe("Composer: / skills, + menu, model and 思考深度 (owner 2026-12-07, 
   test("a skill pill alone can be sent, and ✕ or Backspace in an empty field drops it", async () => {
     const calls: Call[] = [];
     const app = await openWriter(calls, { skills: SKILLS });
-    await app.type("id:conv-composer-input", "/");
-    await app.waitFor("id:conv-skill-weekly");
-    await app.keyboard.press("enter");
-    await app.waitFor("id:conv-composer-skill");
+    const pickWeeklyByEnter = async (stage: string) => {
+      await app.type("id:conv-composer-input", "/");
+      await app.waitFor("id:conv-skill-weekly");
+      expect(app.accessibility("id:conv-skill-weekly")?.selected).toBe(true);
+      await app.keyboard.press("enter");
+      try {
+        await app.waitFor("id:conv-composer-skill");
+      } catch (error) {
+        const state = JSON.stringify({
+          stage,
+          inputValue: app.value("id:conv-composer-input"),
+          showsSkillList: app.shows("id:conv-skill-list"),
+          weeklySelected: app.accessibility("id:conv-skill-weekly")?.selected ?? null,
+          showsSkillPill: app.shows("id:conv-composer-skill"),
+        });
+        throw new Error(`${error instanceof Error ? error.message : String(error)} (state: ${state})`);
+      }
+    };
+    await pickWeeklyByEnter("clear-button");
     await app.press("id:conv-composer-skill-clear");
     await app.waitUntil(() => !app.shows("id:conv-composer-skill"));
-    await app.type("id:conv-composer-input", "/");
-    await app.waitFor("id:conv-skill-weekly");
-    await app.keyboard.press("enter");
-    await app.waitFor("id:conv-composer-skill");
+    await pickWeeklyByEnter("backspace");
     await app.keyboard.press("backspace");
     await app.waitUntil(() => !app.shows("id:conv-composer-skill"));
-    await app.type("id:conv-composer-input", "/");
-    await app.waitFor("id:conv-skill-weekly");
-    await app.keyboard.press("enter");
-    await app.waitFor("id:conv-composer-skill");
+    await pickWeeklyByEnter("send-alone");
     await app.press("id:conv-send-stop");
     await app.waitUntil(() => commands(calls, "thread.send").length === 1);
     expect(commands(calls, "thread.send")[0].text).toBe("/weekly-report");
