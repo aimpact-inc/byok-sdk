@@ -31,6 +31,12 @@
  *   artifacts in `result.artifactRefs` are pinned under
  *   `ref_kind = 'saas_host_artifact'`. Every object readback verifies byte
  *   length and SHA-256 fail-closed.
+ * - **One commit for a terminal and its references (#3325):** the winning
+ *   terminal row and those `object_reference` pins are written on one client
+ *   and one transaction, under the manifest row locks taken in hash order. A
+ *   losing settlement pins nothing. An identical replay re-pins idempotently,
+ *   which repairs a terminal settled before this ordering existed. Object-store
+ *   uploads stay outside the transaction.
  *
  * Worker-safe (`./runtime`): uses only `pg`, WebCrypto (`crypto.subtle`), and
  * `fetch` via `aws4fetch`.
@@ -59,10 +65,10 @@ import type {
   TenantCapabilityGrant,
   TenantExecutionReceipt,
 } from '@byok-sdk/cloud/experimental/saas-host';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
 import { assertByokPool } from '../pool-brand.js';
-import { PostgresObjectStore } from './core/objects.js';
+import { PostgresObjectStore, pinReferencesInTransaction } from './core/objects.js';
 import { PostgresQuotaStore } from './core/quota.js';
 import { R2CloudBlobStore, R2ObjectMaintenanceStore, type ObjectStoreFetch } from './r2-blobs.js';
 import type { PostgresObjectStorageOptions } from './index.js';
@@ -659,9 +665,6 @@ export class PostgresSaasHostStore implements SaasHostStore {
         `Receipt for task ${validated.taskId} is already settled as ${outcome.existing.status}.`,
       );
     }
-    if (validated.result?.artifactRefs !== undefined && validated.result.artifactRefs.length > 0) {
-      await this.#pinCommittedArtifacts(tenant, validated.taskId, validated.result.artifactRefs);
-    }
   }
 
   async settleReceipt(tenant: TenantId, receipt: TenantExecutionReceipt): Promise<SaasHostReceiptSettleResult> {
@@ -670,11 +673,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
       throw new ByokCloudError('coordination_input_invalid', 'settleReceipt requires a terminal receipt status.');
     }
     const encoded = await this.#encodeResult(tenant, validated.taskId, validated.status, validated.result);
-    const outcome = await this.#upsertReceiptRow(tenant, validated, encoded);
-    if (outcome.settled && validated.result?.artifactRefs !== undefined && validated.result.artifactRefs.length > 0) {
-      await this.#pinCommittedArtifacts(tenant, validated.taskId, validated.result.artifactRefs);
-    }
-    return outcome;
+    return this.#upsertReceiptRow(tenant, validated, encoded);
   }
 
   async getReceipt(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt | undefined> {
@@ -800,6 +799,12 @@ export class PostgresSaasHostStore implements SaasHostStore {
         ],
       );
       if (written.rows[0] !== undefined) {
+        // The terminal row and every reference it needs commit together: a
+        // fault in between rolls the receipt back too, so no reader can see a
+        // settled terminal whose body or artifacts orphan GC may still take.
+        if (receipt.status !== 'offered') {
+          await this.#pinTerminalReferences(client, tenant, receipt.taskId, encoded.objectHash, receipt.result);
+        }
         await client.query('COMMIT');
         return Object.freeze({ settled: true as const, receipt });
       }
@@ -838,15 +843,45 @@ export class PostgresSaasHostStore implements SaasHostStore {
       const existing = await this.#hydrateReceipt(tenant, existingRow);
       return Object.freeze({ settled: false as const, existing });
     }
-    if (encoded.objectHash !== null && existingRow.result_object_hash !== encoded.objectHash) {
-      await this.#objectPlane?.objects
-        .removeReference(tenant, { hash: encoded.objectHash, refKind: RECEIPT_REF_KIND, refId: receipt.taskId })
-        .catch(() => {});
-    }
+    // A losing settlement pinned nothing: its references were only ever going
+    // to be written in the winner's transaction. An offloaded body it uploaded
+    // stays an unreferenced committed object for orphan GC.
     const existing = await this.#hydrateReceipt(tenant, existingRow);
-    return receiptsEqual(existing, receipt)
-      ? Object.freeze({ settled: true as const, receipt: existing })
-      : Object.freeze({ settled: false as const, existing });
+    if (!receiptsEqual(existing, receipt)) return Object.freeze({ settled: false as const, existing });
+    // An identical replay (a lost reply, a second worker, or a sync of a
+    // terminal settled before #3325) re-pins what the winning terminal needs.
+    // The pins are idempotent, so this is the repair for a terminal that the
+    // old commit order left without its artifact references.
+    await this.#repinSettledTerminal(tenant, existingRow, existing.result);
+    return Object.freeze({ settled: true as const, receipt: existing });
+  }
+
+  async #repinSettledTerminal(tenant: TenantId, row: ReceiptRow, result: TerminalResult | undefined): Promise<void> {
+    const client = await this.#pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Same lock order as settlement: the receipt row, then manifest rows in hash order.
+      const locked = await client.query<{ readonly status: string; readonly result_object_hash: string | null }>(
+        `SELECT status, result_object_hash
+           FROM saas_host_execution_receipt
+          WHERE tenant_id = $1 AND task_id = $2
+          FOR UPDATE`,
+        [tenant, row.task_id],
+      );
+      const current = locked.rows[0];
+      // Terminal rows are immutable; only tenant erasure removes one, and then
+      // there is nothing left to protect.
+      if (current !== undefined && current.status !== 'offered' && current.result_object_hash === row.result_object_hash) {
+        const bodyHash = row.result_object_hash === null ? null : contentHash(row.result_object_hash);
+        await this.#pinTerminalReferences(client, tenant, row.task_id, bodyHash, result);
+      }
+      await client.query('COMMIT');
+    } catch (cause) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw cause;
+    } finally {
+      client.release();
+    }
   }
 
   async #putReceiptObject(tenant: TenantId, taskId: string, bytes: Uint8Array): Promise<ContentHash> {
@@ -862,7 +897,6 @@ export class PostgresSaasHostStore implements SaasHostStore {
           `Committed object ${hash} disagrees with SaaS Host receipt shape.`,
         );
       }
-      await plane.objects.addReference(tenant, { hash, refKind: RECEIPT_REF_KIND, refId: taskId });
       return hash;
     }
 
@@ -885,7 +919,6 @@ export class PostgresSaasHostStore implements SaasHostStore {
         if (isCoreError(error, 'object_state_invalid')) {
           const raced = await plane.objects.get(tenant, hash);
           if (raced?.state === 'committed' && raced.byteSize === byteSize && raced.contentType === RECEIPT_CONTENT_TYPE) {
-            await plane.objects.addReference(tenant, { hash, refKind: RECEIPT_REF_KIND, refId: taskId });
             return hash;
           }
         }
@@ -928,27 +961,45 @@ export class PostgresSaasHostStore implements SaasHostStore {
       }
     }
 
-    await plane.objects.addReference(tenant, { hash, refKind: RECEIPT_REF_KIND, refId: taskId });
     return hash;
   }
 
-  async #pinCommittedArtifacts(
+  /**
+   * Pins, on the settlement's own transaction, what a terminal receipt needs:
+   * its offloaded body under `saas_host_receipt` (required: a terminal must
+   * never point at bytes GC may take, so an unpinnable body throws and rolls the
+   * receipt back) and every committed artifact in `result.artifactRefs` under
+   * `saas_host_artifact`.
+   *
+   * Artifacts are pinned whether or not `objectStorage` is configured: the pin
+   * is a manifest row, and orphan GC run by any other composition on the same
+   * database would otherwise be free to delete them. An artifact that is not
+   * `committed` in this tenant (no manifest row, still `pending`, already
+   * `delete_pending` or `deleted`) is recorded in the receipt as reported but
+   * not pinned — there are no bytes to protect, and pinning must not fabricate
+   * or resurrect an object. A ref whose hash is not a canonical content hash
+   * names no object in this tenant's store and is likewise left alone.
+   */
+  async #pinTerminalReferences(
+    client: PoolClient,
     tenant: TenantId,
     taskId: string,
-    artifactRefs: NonNullable<TerminalResult['artifactRefs']>,
+    bodyHash: ContentHash | null,
+    result: TerminalResult | undefined,
   ): Promise<void> {
-    const plane = this.#objectPlane;
-    if (plane === undefined) return;
-    for (const ref of artifactRefs) {
-      if (!isContentHash(ref.contentHash)) continue;
-      const manifest = await plane.objects.get(tenant, ref.contentHash);
-      if (manifest?.state === 'committed') {
-        await plane.objects.addReference(tenant, {
-          hash: ref.contentHash,
-          refKind: ARTIFACT_REF_KIND,
-          refId: taskId,
-        });
-      }
+    const refs: { hash: ContentHash; refKind: string; refId: string }[] = [];
+    if (bodyHash !== null) refs.push({ hash: bodyHash, refKind: RECEIPT_REF_KIND, refId: taskId });
+    for (const ref of result?.artifactRefs ?? []) {
+      if (isContentHash(ref.contentHash)) refs.push({ hash: ref.contentHash, refKind: ARTIFACT_REF_KIND, refId: taskId });
+    }
+    if (refs.length === 0) return;
+    const outcomes = await pinReferencesInTransaction(client, tenant, refs, this.#now());
+    const body = outcomes.find((outcome) => outcome.refKind === RECEIPT_REF_KIND);
+    if (body !== undefined && !body.pinned) {
+      throw new ByokCoreError(
+        'object_state_invalid',
+        `SaaS Host receipt body ${body.hash} for task ${taskId} is ${body.state}, not committed; the terminal was not recorded.`,
+      );
     }
   }
 

@@ -1049,6 +1049,28 @@ describe.skipIf(SKIP_DATAPLANE)(`PostgresSaasHostStore durable Topology H [postg
         { hash: receiptObjectHash, ref_kind: 'saas_host_receipt', ref_id: 'task-s3-a' },
       ]);
 
+      // #3325: a terminal settled before its artifact pin committed (the old
+      // commit order) is repaired by the next syncTenantOutcome, which replays
+      // the identical terminal instead of returning early. No second pin.
+      await scope.pool.query(
+        `DELETE FROM object_reference WHERE tenant_id = $1 AND ref_id = $2 AND ref_kind = 'saas_host_artifact'`,
+        [TENANT_A, 'task-s3-a'],
+      );
+      await scope.pool.query(
+        `UPDATE object_manifest SET ref_count = 0 WHERE tenant_id = $1 AND hash = $2`,
+        [TENANT_A, artifactRefA.contentHash],
+      );
+      expect(await worker1.host.syncTenantOutcome(TENANT_A, 'task-s3-a')).toEqual(receiptA);
+      expect(await worker1.host.syncTenantOutcome(TENANT_A, 'task-s3-a')).toEqual(receiptA);
+      const repairedA = await scope.pool.query<{ hash: string; ref_kind: string; ref_id: string }>(
+        `SELECT hash, ref_kind, ref_id FROM object_reference
+          WHERE tenant_id = $1 AND ref_id = $2 ORDER BY ref_kind`,
+        [TENANT_A, 'task-s3-a'],
+      );
+      expect(repairedA.rows).toEqual(refsA.rows);
+      const artifactManifestA = await worker1.core.objects.get(TENANT_A, contentHash(artifactRefA.contentHash));
+      expect(artifactManifestA?.refCount).toBe(1);
+
       // Restarted Worker 2 hydrates the full offloaded receipt cleanly from SeaweedFS S3.
       worker2 = await createStatelessWorker({
         pool: scope.openRestartPool(8),
