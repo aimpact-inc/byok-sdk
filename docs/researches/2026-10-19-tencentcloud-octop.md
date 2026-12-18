@@ -168,7 +168,7 @@ Octop 的行号对应 §7 的固定提交。byok-sdk 的行号对应 `main` @ `6
 | routine 时点由纯函数 `nextRoutineOccurrence` 和 `checkRoutineSchedule` 计算，`missed` 在读取时推导（产品 PRD K8-S、平台 PRD §12.8）。 | `one_shot_disposition()` 是纯函数，返回 `schedule`、`close` 或 `miss`（`O/infra/cron/trigger.py:119-140`）。 | Octop 周期任务的间隔从进程启动时起算，重启会改变节奏；时区是整个服务器共用一个。 |
 | 无人值守时失败，不挂起（ADR-037；K7 缺少 outcome 即失败）。 | cron 运行中出现需要人工确认的调用，或没有可见输出，都直接失败（`O/infra/cron/delivery.py:166-172`）；harness 为无人值守 agent 提供 `ask_user_enabled=False`。 | — |
 | 每个 Agent 一个 FIFO，用户、routine 和 Bot 触发共用（ADR-038 决策 7；K4 指南 §3）。 | `AgentManager.stream` 的 `(agent, thread)` 锁是唯一真正起作用的串行点。 | Octop 的 cron、IM 和 dashboard 各自推导锁 key，三者互不相交（见 §4 第 6 条）。 |
-| 凭据留在 broker：`examples/salesko-connector-broker` 把 refresh token 存在 OS 凭据库，agent 只看到逻辑 toolset id。待确认动作由 Host 用自己的凭据执行（产品 PRD §5.4）。 | connector 的 `internal` 模式只给 agent 一个能力 URL，服务端在每次调用时解密凭据（`O/infra/connectors/builder.py:80-93`）；共享 agent 上的 connector 绑定调用者（`O/api/routers/chat/turn.py:237-249`）。 | Octop 的能力 token 放在 query string 里，而且永不过期。 |
+| 凭据留在 broker：本地凭证代理把 refresh token 存在 OS 凭据库，agent 只看到逻辑 toolset id。待确认动作由 Host 用自己的凭据执行（产品 PRD §5.4）。 | connector 的 `internal` 模式只给 agent 一个能力 URL，服务端在每次调用时解密凭据（`O/infra/connectors/builder.py:80-93`）；共享 agent 上的 connector 绑定调用者（`O/api/routers/chat/turn.py:237-249`）。 | Octop 的能力 token 放在 query string 里，而且永不过期。 |
 | native interaction 的 requestId 按进程代际划分；一次性认领；不同答案报 `response_conflict`（`packages/client/src/native-interactions.ts:196-199, 254-266`）。 | HITL 待审批卡片只在内存里，TTL 30 分钟。 | byok-sdk 更强。 |
 | 有界 retention、持久 tombstone、防饿死游标（[#412 retention 调研](2026-10-14-cloud-retention.md)）。 | PostgreSQL 记忆清理按 namespace 取 advisory lock，用 `SKIP LOCKED` 分批，删除前先把要删的行写进 fsync 过的备份文件（`O/infra/agents/memory/postgres_storage.py:121-220`）。 | byok-sdk 更强。 |
 
@@ -278,7 +278,7 @@ byok-sdk 侧对照文件：
 - `packages/client/src/daemon/`：`task-runner.ts`、`owned-process-ledger.ts`、`create-daemon.ts`、`daemon-record.ts`
 - `packages/client/src/adapters/`：`process-tree.ts`，以及 `pi/`、`claude/`、`codex/` 的事件映射
 - `packages/client/src/lifecycle/systemd.ts`、`packages/client/src/native-interactions.ts`、`packages/protocol/src/messages.ts`
-- `examples/host-execution-core/`、`examples/bot-collaboration/`、`examples/salesko-connector-broker/`
+- `examples/host-execution-core/`、`examples/bot-collaboration/`
 
 ## 8. 方法、验证与残余风险
 

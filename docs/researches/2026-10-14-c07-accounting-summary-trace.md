@@ -101,7 +101,7 @@ AC 数字对应 #194 原 issue 的六条验收。每行同时给出源条件与*
 | 7：引用内容不能按年龄提前回收 | SDK preparation retention/pin 与 transport authorities 各自存在 | Host 快照、Summary、pending/unknown/replay/cancel 引用及授权擦除账本，不能由 SDK GC 测试代证 |
 | 8：完整关闭记录 | 此表只提供固定源码与本地测试证据 | 本次未提交 SDK packed sha、固定 Host revision、runtime/endpoint/model 的 native 证据，两个 issue 保持开放 |
 
-S3 未执行：没有发 paid-model/count-provider 请求，没有 reissue Host accounting ruling，也没有把 0.87.1 标定数值写成 1.2.0 的默认值。未读取或修改 aiphabee，未改变 Salesko production source，未打开 S2 的 legacy/flag 路径。
+S3 未执行：没有发 paid-model/count-provider 请求，没有 reissue Host accounting ruling，也没有把 0.87.1 标定数值写成 1.2.0 的默认值。未读取或修改 aiphabee，未改变下游 Host production source，未打开 S2 的 legacy/flag 路径。
 
 ## 本地验证
 
@@ -145,7 +145,7 @@ bun run --sequential \
   --filter '@byok-sdk/conformance' --filter '@byok-sdk/core' --filter '@byok-sdk/keys' \
   --filter '@byok-sdk/protocol' --filter '@byok-sdk/server' --filter '@byok-sdk/testkit' --filter '@byok-sdk/ui-runtime' \
   --filter '@byok-sdk/example-basic' --filter '@byok-sdk/example-codex-interaction-host' \
-  --filter '@byok-sdk/example-live-activity-host' --filter '@byok-sdk/example-salesko-connector-broker' \
+  --filter '@byok-sdk/example-live-activity-host' \
   --if-present test
 ```
 
