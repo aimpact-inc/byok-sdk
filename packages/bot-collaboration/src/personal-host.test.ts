@@ -25,11 +25,12 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
-/** Live child processes of this test worker (Linux `/proc`, via `ps`). */
+/** Live child processes of this test worker (`pgrep -P`, Linux and macOS). Windows has no such listing here. */
 function children(): string[] {
+  if (process.platform === 'win32') return [];
   try {
-    return execFileSync('ps', ['-o', 'pid=,comm=', '--ppid', String(process.pid)], { encoding: 'utf8' })
-      .split('\n').map(line => line.trim()).filter(line => line !== '' && !/\bps$/.test(line));
+    return execFileSync('pgrep', ['-l', '-P', String(process.pid)], { encoding: 'utf8' })
+      .split('\n').map(line => line.trim()).filter(line => line !== '');
   } catch { return []; }
 }
 
@@ -83,7 +84,8 @@ it('runs a Bot Turn, an approval, a restart readback and one routine occurrence,
   let host = await run.open();
   const firstDevice = host.deviceId;
   expect(new URL(host.serverUrl).hostname).toBe('127.0.0.1');
-  expect((await stat(host.paths.hostDir)).mode & 0o777).toBe(0o700);
+  // Windows keeps no POSIX mode bits; elsewhere the Host directory is the owner's alone.
+  if (process.platform !== 'win32') expect((await stat(host.paths.hostDir)).mode & 0o777).toBe(0o700);
 
   // A Bot Turn that proposes an external action: K8 stages a card for the owner.
   const threadId = await host.bot.openThread('main', { requestId: 'work', title: 'Work' });
