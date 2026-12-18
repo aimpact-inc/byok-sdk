@@ -1204,6 +1204,9 @@ test('release-publish workflow and c07 runtime-record rejection fixtures select 
   assert.deepEqual(selectImpact(['.github/workflows/release-publish.yml']), {
     dirs: [], files: ['.github/workflows/release-publish.yml'], families: [], reason: 'root-ci-scripts',
   });
+  assert.deepEqual(selectImpact(['plans/plan-20261014-399-retention.md']), {
+    dirs: [], files: ['plans/plan-20261014-399-retention.md'], families: [], reason: 'docs-only',
+  });
   const c07 = selectImpact(['tests/fixtures/c07-runtime-record/rejections.v1.json']);
   assert.ok(c07.dirs.includes('packages/client'));
 });

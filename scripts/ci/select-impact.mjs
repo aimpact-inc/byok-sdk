@@ -845,7 +845,7 @@ export function selectImpact(paths, context = {}) {
     if (archContextFiles.has(path)
       || /^\.archcontext\/model\/(?:nodes\/(?:capability|component|module)|relations\/relation|flows\/flow)\.(?:sdk|desktop)\.[a-z0-9-]+\.yaml$/.test(path)) continue;
     if (dshWakeEvidenceFiles.has(path) || mainChatDesignFiles.has(path)) continue;
-    if (path === '.gitignore' || rootDocs.has(path) || /^(docs|tasks|deploy\/runbooks)\/.+\.md$/.test(path)) continue;
+    if (path === '.gitignore' || rootDocs.has(path) || /^(docs|tasks|plans|deploy\/runbooks)\/.+\.md$/.test(path)) continue;
     // #2596: the harness publication policy is read by `rh` and by no build or
     // test input, so an exact-path change needs no job. The exact file only: any
     // other .ai/ path stays fail-closed here.
