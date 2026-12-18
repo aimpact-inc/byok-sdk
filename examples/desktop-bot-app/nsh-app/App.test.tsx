@@ -483,7 +483,7 @@ describe("BYOK NSH Foundations Gallery", () => {
               doctor: { generatedAt: "2026-11-28T00:00:00.000Z", worst: "pass", checks: [] },
             };
           }
-          if (method === "settings.get") return { dreaming: { enabled: false, models: [] } };
+          if (method === "settings.get") return { dreaming: { enabled: false, models: [] }, nextPrompt: { enabled: true } };
           if (method === "settings.loginItem") return { supported: true, enabled: false };
           if (method === "settings.toolsets") return { revision: "r1", toolsets: [] };
           if (method === "settings.skills") return { revision: "s1", skills: [] };
