@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-/** #3324: the HostLedger long-history benchmark, not part of `vitest run`. Run it from packages/bot-collaboration: `npx vitest run --config src/ledger-history-benchmark/vitest.config.ts`. */
+/** #3324: the HostLedger long-history benchmark, not part of `vitest run`. Run it from packages/bot-collaboration: `npx vitest run --config src/ledger-history-benchmark/ledger-history.vitest.ts`. */
 export default defineConfig({ test: {
   include: ['src/ledger-history-benchmark/**/*.measure.ts'],
   globalSetup: ['../../scripts/vitest/tmp-root.mjs'], maxWorkers: 1,

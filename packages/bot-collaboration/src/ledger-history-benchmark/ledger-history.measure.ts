@@ -1,7 +1,7 @@
 /**
  * #3324 (R1a): HostLedger read and write amplification under a real K8 long history.
  *
- * Run: `cd packages/bot-collaboration && npx vitest run --config src/ledger-history-benchmark/vitest.config.ts` (not part of `bun run test`; the K8 manifest scripts are a reviewed shape).
+ * Run: `cd packages/bot-collaboration && npx vitest run --config src/ledger-history-benchmark/ledger-history.vitest.ts` (not part of `bun run test`; the K8 manifest scripts are a reviewed shape).
  * Env: LEDGER_HISTORY_LEVELS (settled Turns, default `0,100,300,1000`), LEDGER_HISTORY_SAMPLES (default 20),
  * LEDGER_HISTORY_PLAN (JSON overrides of `DEFAULT_PLAN`), LEDGER_HISTORY_OUT (results JSON, default `<tmp>/ledger-history-3324/results.json`), LEDGER_HISTORY_SAMPLE_DIR
  * (when set, the recorded ledger and each level's ledger are saved there for reuse, for example by #3327).
