@@ -79,7 +79,7 @@ npm exec --no -- byok-agent start --config device.json
 | [`@byok-sdk/cloud`](packages/cloud/README.md) | 托管设备 HTTP 处理器、共享协调内核与时间线折叠 |
 | [`@byok-sdk/cloud-dataplane`](packages/cloud-dataplane/README.md) | Postgres 存储、R2/S3 对象存储和数据库迁移 |
 | [`@byok-sdk/market-data`](packages/market-data/README.md) | 设备本地只读行情数据工具与金融快照 |
-| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | K8 Bot 线程、连续追问、例行任务和监控协调 |
+| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | 多 Bot 协作（K8）线程、连续追问、例行任务和监控协调 |
 | [`@byok-sdk/watch-worker`](packages/watch-worker/README.md) | 在用户的 Cloudflare 账户中定时检查数值，并记录触发结果 |
 | [`@byok-sdk/keys`](packages/keys/README.md) | 在设备本地管理模型服务商配置和托管凭证 |
 | [`@byok-sdk/core`](packages/core/README.md) | 租户与设备类型、存储接口和共享基础组件 |
@@ -91,9 +91,9 @@ npm exec --no -- byok-agent start --config device.json
 
 | 场景 | 组合方式 |
 | --- | --- |
-| 自托管或桌面嵌入 | 在应用中嵌入 `@byok-sdk/server`，设备侧运行 `@byok-sdk/client`。在嵌入式桌面应用（Topology L）中，两者都在设备上运行。状态由 SQLite 持久化，设备通过经认证的 HTTP 长轮询通信。[桌面参考应用](examples/desktop-bot-app/README.md) |
+| 本地或嵌入式桌面（Topology L） | 在应用中嵌入 `@byok-sdk/server`，设备侧运行 `@byok-sdk/client`（或在自托管 Node.js 服务端下连接远端设备）。状态由 SQLite 持久化，设备通过经认证的 HTTP 长轮询通信。[桌面参考应用](examples/desktop-bot-app/README.md) |
 | 多租户托管（Topology H） | 在 Node.js VPS 上搭配 `@byok-sdk/cloud` 和 `@byok-sdk/cloud-dataplane`，接入 Postgres 和 R2。在 Cloudflare Workers 上，通过 Hyperdrive 使用 `@byok-sdk/cloud-dataplane/runtime` 并关闭查询缓存。Host 负责身份验证和运维。[部署指南](packages/cloud-dataplane/README.md#deployment-compositions) |
-| Bot 编排（K8） | 执行 Bot 用 `continue_thread` 继续当前线程。跨 Bot 协作使用显式转发或话题板。Topology L 的 Host 还可接收用户 Cloudflare Worker 发来的监控触发结果。[Bot 协作](packages/bot-collaboration/README.md) |
+| 多 Bot 协作（K8） | 执行 Bot 用 `continue_thread` 继续当前线程。跨 Bot 协作使用显式转发或话题板。本地桌面（Topology L）Host 还可接收用户 Cloudflare Worker 发来的监控触发结果。[Bot 协作](packages/bot-collaboration/README.md) |
 | 设备本地凭证托管 | 在本地启动器或连接器进程中使用 `@byok-sdk/keys` 管理模型服务商配置，并从设备存储中读取密钥。[Keys 指南](packages/keys/README.md) |
 
 ## 支持的运行时
@@ -128,14 +128,13 @@ npm exec --no -- byok-agent start --config device.json
 | --- | --- |
 | [基础示例](examples/basic/README.md) | 配对设备、派发任务并在浏览器中查看结果 |
 | [桌面 Bot 应用](examples/desktop-bot-app/README.md) | 将本地 BYOK Host 嵌入桌面外壳 |
-| [Host 执行核心](examples/host-execution-core/README.md) | 将 K4 Host 执行核心与 SQLite、真实守护进程组合使用 |
-| [托管 Bot 协作](examples/hosted-bot-collaboration/README.md) | 在 Node.js 和 Postgres 上运行托管 K8 参考实现 |
+| [Host 执行核心](examples/host-execution-core/README.md) | 将 Host 执行核心与 SQLite、真实守护进程组合使用 |
+| [托管 Bot 协作](examples/hosted-bot-collaboration/README.md) | 在 Node.js 和 Postgres 上运行托管多 Bot 协作（K8）参考实现 |
 | [Workers 上的托管 Bot 协作](examples/hosted-bot-collaboration-worker/README.md) | 用 Wrangler 在本地运行 Worker 组合 |
 | [外部 Bot MCP](examples/byok-mcp-server/README.md) | 组合 Host 侧授权及任务、例行任务、记忆工具 |
 | [Codex 交互 Host](examples/codex-interaction-host/README.md) | 用离线 app-server 测试夹具演示原生交互 |
 | [打包](examples/packaging/README.md) | 打包守护进程并验证外置 Pi sidecar 的边界 |
 | [服务升级](examples/service-upgrade/README.md) | 安装、升级和回滚后台守护进程 |
-| [Salesko 连接器代理](examples/salesko-connector-broker/README.md) | 将 SDK 工具集与独立的本地凭证代理组合使用 |
 
 - [设备配置](docs/device-setup.md)与[诊断集成](docs/agent-diagnostics-integration.md)
 - [托管 Host 契约](docs/hosted-host-contract.md)与[Host 执行核心](docs/host-execution-core.md)
@@ -143,7 +142,9 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 发布状态
 
-**0.56.0 已于 2026-12-17 发布。** 通信协议保持 wire v9，本地核心 SDK 存储格式与桌面 `HostStore` Schema 19 保持不变，托管 Postgres 新增向前兼容迁移 `0044_saas_host_store.sql` 以支持 `PostgresSaasHostStore`（无需重置库结构，`#3273` / `#3287`）。桌面参考 Host 与原生外壳需一同升级至 **Bridge 34**（新增企业微信 Stage A 企业机器人 Owner 推送及飞书/钉钉/企微三家统一 `needs_admin` 双引导，`#3223` / `#3286` / `#3295`），将钉死的 NSH 运行时与扩展升至稳定版 `v0.10.0`（`138a434`，`#3294`），对齐桌面与移动 Rust UI 栈（`nsh-extra` `0.10.0`、`nsh-design` `0.5.0`、`nsh-gen-ui` `0.6.0`、`fin-ui` `0.9.0`、`@aimpact-inc/gen-ui-host` `0.6.0`），并修复 ADR-0090 指标胶囊、手机线缆投影、自然高度与看板置顶问题（`#3285`）。
+**0.56.0 已于 2026-12-17 发布**，覆盖全部 10 个公开 `@byok-sdk/*` 软件包。Wire v9 通信协议与核心本地 SQLite 存储格式与 0.55.0 保持兼容，托管 Postgres 新增向前兼容迁移 `0044_saas_host_store.sql`（`PostgresSaasHostStore`，无需重置库结构）。
+
+- **兼容性与发布通道：** Wire v9（由 562 个信封和 46 个 HTTP golden 向量验证）及核心本地存储格式在 `v0.49.0–v0.56.0` 期间保持兼容。`latest` dist-tag 发布对齐的 SDK 正式版本，高频下游集成构建则通过预发布 dist-tag（`next`）分发。
 
 [发布说明](docs/releases/v0.56.0.md) · [Host 升级清单](docs/releases/host-upgrade-0.56.0.md) · [变更日志](CHANGELOG.md) · [历史版本](docs/releases/README.md)
 
@@ -167,4 +168,4 @@ bun run check:release-graph
 
 ## 入口依赖与体积预算
 
-[`api-surface/entries.json`](api-surface/entries.json) 记录公开导出、命令和私有导入的依赖策略与工作区静态依赖闭包体积预算。`bun run check:api-surface` 会验证构建产物和生成表。完整表格见[英文 README 的 Entry dependencies](README.md#entry-dependencies)。
+[`api-surface/entries.json`](api-surface/entries.json) 记录公开导出、命令和私有导入的依赖策略与工作区静态依赖闭包体积预算。`bun run check:api-surface` 校验的完整生成表与策略说明见 [`docs/api-surface.md`](docs/api-surface.md)。

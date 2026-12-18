@@ -20,7 +20,7 @@ WP3B 的 “fold `server` into cloud” 折叠的是协调语义与实现权威�
 当前仓库有 15 个 workspace manifest：10 个 public npm artifacts、private `@byok-sdk/conformance` 和 4 个 private examples。两个可能的减包目标并不等价：
 
 - `@byok-sdk/server` 有独立部署职责，并被 `examples/basic`、client real-server integration tests 与 umbrella 消费；它把 `@hono/node-server`、embedded storage、rate limiting、health/lifecycle 与 bounded live relay 留在 Node 边界。
-- `byok-sdk` 的生产源码只有 namespace re-exports；它依赖全部 7 个 dispatch ownership packages。已检查的 byok-sdk 与 Salesko 产品代码没有使用该入口；仓内引用仅是 README/package docs 与 pack/registry smoke。未检查的外部 npm consumers 仍为 unknown，不能声称不存在。
+- `byok-sdk` 的生产源码只有 namespace re-exports；它依赖全部 7 个 dispatch ownership packages。已检查的 byok-sdk 与下游 Host 产品代码没有使用该入口；仓内引用仅是 README/package docs 与 pack/registry smoke。未检查的外部 npm consumers 仍为 unknown，不能声称不存在。
 
 ## Decision
 
@@ -45,7 +45,7 @@ WP3B 的 “fold `server` into cloud” 折叠的是协调语义与实现权威�
 
 ## Status
 
-**Accepted (owner-approved 2026-09-05). Implemented in 0.21.0**: the Owner chose to stop publishing `byok-sdk` in that release; `packages/sdk` is deleted, and its lockfile record, release pack/readback inventory, README install import and version-authority wording are removed in the same change. `check:release-graph` rejects the name coming back. The same release also makes `@byok-sdk/testkit` private, because its only consumer is the private conformance suite, so the published set moved from 11 to 9 rather than the 10 → 9 this ADR counted before `@byok-sdk/implementation-identity` existed. Downstream exact-import inventory at implementation: Salesko and aip depend on neither package (Salesko's root `overrides` still pins `@byok-sdk/testkit` 0.20.0 with no workspace consumer).
+**Accepted (owner-approved 2026-09-05). Implemented in 0.21.0**: the Owner chose to stop publishing `byok-sdk` in that release; `packages/sdk` is deleted, and its lockfile record, release pack/readback inventory, README install import and version-authority wording are removed in the same change. `check:release-graph` rejects the name coming back. The same release also makes `@byok-sdk/testkit` private, because its only consumer is the private conformance suite, so the published set moved from 11 to 9 rather than the 10 → 9 this ADR counted before `@byok-sdk/implementation-identity` existed. Downstream exact-import inventory at implementation: both known downstream Hosts depend on neither package (one downstream Host's root `overrides` still pinned `@byok-sdk/testkit` 0.20.0 with no workspace consumer).
 
 ## 修订说明（2026-10-13）
 

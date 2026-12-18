@@ -26,7 +26,7 @@ Install the packages for your deployment. To try pairing and dispatch end to end
 
 ### Self-hosted
 
-Use it for a self-hosted deployment, such as Aiphabee: `server` is the
+Use it for a self-hosted deployment: `server` is the
 Hono/HTTP façade over the shared `cloud` kernel, `client` is the local
 daemon, and `keys` keeps provider credentials on the device.
 
@@ -87,7 +87,7 @@ All ten public packages in this release use **0.56.0**.
 | [`@byok-sdk/cloud`](packages/cloud/README.md) | Hosted device HTTP handlers, shared coordination kernel, and timeline folds |
 | [`@byok-sdk/cloud-dataplane`](packages/cloud-dataplane/README.md) | Postgres stores, R2/S3 blob storage, and database migrations |
 | [`@byok-sdk/market-data`](packages/market-data/README.md) | Device-local read-only market data tools and finance snapshots |
-| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | K8 Bot threads, follow-ups, routines, and watch coordination |
+| [`@byok-sdk/bot-collaboration`](packages/bot-collaboration/README.md) | Multi-Bot collaboration (K8) threads, follow-ups, routines, and watch coordination |
 | [`@byok-sdk/watch-worker`](packages/watch-worker/README.md) | Scheduled numeric watches and a hit inbox in the user's Cloudflare account |
 | [`@byok-sdk/keys`](packages/keys/README.md) | Device-local provider profiles and credential custody |
 | [`@byok-sdk/core`](packages/core/README.md) | Tenant and device types, store interfaces, and shared primitives |
@@ -99,9 +99,9 @@ See the retirement notes for [`byok-sdk`](docs/releases/v0.21.0.md#packages-no-l
 
 | Use case | Composition |
 | --- | --- |
-| Self-hosted or embedded desktop | Embed `@byok-sdk/server` and use `@byok-sdk/client` on the device. In an embedded desktop app (Topology L), both run on the device. Use SQLite for durable state and authenticated HTTP long polling for device traffic. [Desktop reference app](examples/desktop-bot-app/README.md) |
+| Local or embedded desktop (Topology L) | Embed `@byok-sdk/server` and run `@byok-sdk/client` on the device, or pair a self-hosted Node.js server with remote devices. Use SQLite for durable state and authenticated HTTP long polling for device traffic. [Desktop reference app](examples/desktop-bot-app/README.md) |
 | Hosted multi-tenant (Topology H) | On a Node.js VPS, pair `@byok-sdk/cloud` with `@byok-sdk/cloud-dataplane` for Postgres and R2. On Cloudflare Workers, use `@byok-sdk/cloud-dataplane/runtime` with Hyperdrive and query caching disabled. The Host owns authentication and operations. [Deployment guide](packages/cloud-dataplane/README.md#deployment-compositions) |
-| Bot orchestration (K8) | An executor can use `continue_thread` within its thread. Use explicit forwarding or topic boards to collaborate across Bots. A Topology L Host can also receive watch hits from the user's Cloudflare Worker. [Bot collaboration](packages/bot-collaboration/README.md) |
+| Multi-Bot collaboration (K8) | An executor can use `continue_thread` within its thread. Use explicit forwarding or topic boards to collaborate across Bots. A local desktop (Topology L) Host can also receive watch hits from the user's Cloudflare Worker. [Bot collaboration](packages/bot-collaboration/README.md) |
 | Device-local credential custody | Use `@byok-sdk/keys` in a local launcher or connector process to manage provider profiles and resolve secrets from device storage. [Keys guide](packages/keys/README.md) |
 
 ## Supported runtimes
@@ -136,14 +136,13 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 | --- | --- |
 | [Basic](examples/basic/README.md) | Pair a device, dispatch a task, and watch the result in a browser |
 | [Desktop Bot app](examples/desktop-bot-app/README.md) | Embed a local BYOK Host in a desktop shell |
-| [Host execution core](examples/host-execution-core/README.md) | Compose K4 Host execution with SQLite and a real daemon |
-| [Hosted Bot collaboration](examples/hosted-bot-collaboration/README.md) | Run the hosted K8 reference on Node.js and Postgres |
+| [Host execution core](examples/host-execution-core/README.md) | Compose the Host execution core with SQLite and a real daemon |
+| [Hosted Bot collaboration](examples/hosted-bot-collaboration/README.md) | Run the hosted multi-Bot collaboration (K8) reference on Node.js and Postgres |
 | [Hosted Bot collaboration on Workers](examples/hosted-bot-collaboration-worker/README.md) | Run the Worker composition locally with Wrangler |
 | [External Bot MCP](examples/byok-mcp-server/README.md) | Compose Host-side authorization and task, routine, and memory tools |
 | [Codex interaction Host](examples/codex-interaction-host/README.md) | Exercise native interactions with an offline app-server fixture |
 | [Packaging](examples/packaging/README.md) | Bundle a daemon and verify the external Pi sidecar boundary |
 | [Service upgrade](examples/service-upgrade/README.md) | Install, upgrade, and roll back a background daemon |
-| [Salesko connector broker](examples/salesko-connector-broker/README.md) | Compose an SDK toolset with a separate local credential broker |
 
 - [Device setup](docs/device-setup.md) and [diagnostics integration](docs/agent-diagnostics-integration.md)
 - [Hosted Host contract](docs/hosted-host-contract.md) and [Host execution core](docs/host-execution-core.md)
@@ -151,7 +150,9 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 
 ## Release status
 
-**0.56.0 was published on 2026-12-17.** Wire v9, local core SDK store formats, and desktop `HostStore` Schema 19 stay unchanged from 0.55.0 while hosted Postgres adds forward-only migration `0044_saas_host_store.sql` for `PostgresSaasHostStore` (`#3273`, `#3287`, no schema reset). The desktop reference Host and native shell move together to **Bridge 34** (Stage A WeCom enterprise robot Owner push routing and unified 3-vendor `needs_admin` dual guidance across Feishu, DingTalk, and WeCom, `#3223`, `#3286`, `#3295`), upgrade the pinned NSH runtime and Rust extensions to stable `v0.10.0` (`138a434`, `#3294`), align the desktop and mobile Rust UI stack (`nsh-extra` `0.10.0`, `nsh-design` `0.5.0`, `nsh-gen-ui` `0.6.0`, `fin-ui` `0.9.0`, `@aimpact-inc/gen-ui-host` `0.6.0`), and fix ADR-0090 figure chip, mobile wire, natural-height, and board pin bugs (`#3285`).
+**0.56.0 was published on 2026-12-17** across all ten `@byok-sdk/*` packages. Wire v9 and core local SQLite store formats stay unchanged from 0.55.0 while hosted Postgres adds forward-only migration `0044_saas_host_store.sql` (`PostgresSaasHostStore`, no schema reset).
+
+- **Compatibility & release channels:** Wire v9 (verified by 562 envelope and 46 HTTP golden vectors) and core local store schemas have remained compatible across `v0.49.0–v0.56.0`. The `latest` dist-tag carries aligned SDK train releases, while high-frequency downstream integration builds publish under prerelease dist-tags (`next`).
 
 [Release notes](docs/releases/v0.56.0.md) · [Host upgrade checklist](docs/releases/host-upgrade-0.56.0.md) · [Changelog](CHANGELOG.md) · [Release archive](docs/releases/README.md)
 
@@ -175,91 +176,4 @@ For integration bugs or requests, use the [downstream integration issue template
 
 ## Entry dependencies
 
-[`api-surface/entries.json`](api-surface/entries.json) records policies and workspace static closure budgets for published exports, bins, and private imports. `bun run check:api-surface` verifies the built entries and this generated table.
-
-<details>
-<summary>Generated entry dependency table & closure budgets (api-surface/entries.json)</summary>
-
-<!-- BEGIN generated: api-surface/entries.json -->
-
-Workspace static closure budgets exclude third-party bytes, sourcemaps and literal lazy imports.
-Budgets use normalized bytes: private top-level binding decimal suffixes cost one byte; all other source bytes are preserved. The check also reports raw bytes.
-Third-party dependencies and code-generation evidence follow static dependency edges; these are build facts, not a CSP sandbox guarantee.
-
-| Import / command | Purpose | Third-party dependencies | Zod | Normalized budget |
-| --- | --- | --- | --- | ---: |
-| `@byok-sdk/bot-collaboration` | K8 local Host: BotCollaboration, persona projection, compaction veto, team snapshot | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3887966 B |
-| `@byok-sdk/bot-collaboration/host-kit` | K8 modules a Host adapter composes; Worker-loadable, no @byok-sdk/client | `@cfworker/json-schema`, `zod` | allowed | 778992 B |
-| `@byok-sdk/bot-collaboration/package.json` | Package metadata | — | forbidden | 2229 B |
-| `@byok-sdk/bot-collaboration/rules` | K8 pure rules; Worker-safe, no node:sqlite | `@cfworker/json-schema`, `zod` | allowed | 405905 B |
-| `@byok-sdk/bot-collaboration/testing` | K8 shared vectors and L test Host | `@cfworker/json-schema`, `@hono/node-server`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `hono`, `pkce-challenge`, `zod` | allowed | 4379060 B |
-| `@byok-sdk/client` | Local daemon composition | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3342646 B |
-| `@byok-sdk/client/adapters` | Runtime adapters; private hosts load lazily | — | forbidden | 932033 B |
-| `@byok-sdk/client/agent-memory` | Embedded Agent memory service | — | forbidden | 96025 B |
-| `@byok-sdk/client/assertion-client` | Task/device assertions; core includes protected Zod probes | `zod` | allowed | 142380 B |
-| `@byok-sdk/client/host-layout` | Pure Host directory layout for shells and installers; no client daemon or runtime SDKs | — | forbidden | 4589 B |
-| `@byok-sdk/client/mcp-server` | Tools-only MCP server | — | forbidden | 14999 B |
-| `@byok-sdk/client/mcp-server/http` | Tools-only MCP Streamable HTTP framing | — | forbidden | 31861 B |
-| `@byok-sdk/client/package.json` | Package metadata | — | forbidden | 6160 B |
-| `@byok-sdk/client/packaging` | Single-file Host build: esbuild packaging plugin and SDK asset copy | — | forbidden | 38528 B |
-| `@byok-sdk/client/testing` | Runtime adapter and device credential test doubles and runtime-environment source setters | — | forbidden | 869656 B |
-| `@byok-sdk/client#byok-acp-runtime` | Private ACP runtime stack (Grok, agy, OpenCode, Cursor) | `@agentclientprotocol/sdk`, `zod` | allowed | 243320 B |
-| `@byok-sdk/client#byok-mcp-hub-runtime` | Private MCP hub runtime for SDK helper dispatch | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 79338 B |
-| `@byok-sdk/client#byok-mcp-server` | Private subpath sharing the tools-only MCP server core across root and gateway entries | — | forbidden | 14999 B |
-| `@byok-sdk/client#byok-mcp-server-http` | Private subpath sharing the MCP Streamable HTTP framing with the loopback gateway | — | forbidden | 31861 B |
-| `@byok-sdk/client#byok-oar-readers` | Private on-demand OAR runtime readers | — | forbidden | 110025 B |
-| `@byok-sdk/client#byok-pi-runtime-host` | Private Pi runtime host | `@cfworker/json-schema`, `@earendil-works/chord`, `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`, `@earendil-works/pi-codemode`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-durable`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, `@earendil-works/pi-telemetry`, `@earendil-works/pi-tui`, `@isaacs/nonrecursive-glob-match`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `balanced-match`, `brace-expansion`, `chalk`, `cross-spawn`, `diff`, `eventsource`, `eventsource-parser`, `get-east-asian-width`, `graceful-fs`, `highlight.js`, `hosted-git-info`, `ignore`, `isexe`, `lovely-mermaid`, `lru-cache`, `marked`, `marked-cjk-friendly`, `minimatch`, `openai`, `p-limit`, `partial-json`, `path-key`, `pi-web-access`, `pkce-challenge`, `proper-lockfile`, `retry`, `semver`, `shebang-command`, `shebang-regex`, `signal-exit`, `typebox`, `undici`, `which`, `yaml`, `yocto-queue`, `zod` | allowed | 701941 B |
-| `@byok-sdk/client#byok-pi-todo-runtime` | Private pure todo runtime | — | forbidden | 409847 B |
-| `@byok-sdk/client#byok-runtime-detection` | Private runtime detection state shared by every client entry | — | forbidden | 26625 B |
-| `@byok-sdk/client#byok-runtime-environment` | Private runtime environment caches and error identity shared by every client entry | — | forbidden | 22047 B |
-| `@byok-sdk/cloud` | Cloud coordination and HTTP handlers | `@cfworker/json-schema`, `hono`, `zod` | allowed | 669316 B |
-| `@byok-sdk/cloud-dataplane` | Postgres stores and Node operations | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 958592 B |
-| `@byok-sdk/cloud-dataplane/package.json` | Package metadata | — | forbidden | 1985 B |
-| `@byok-sdk/cloud-dataplane/runtime` | Worker online stores; pg requires nodejs_compat | `@cfworker/json-schema`, `@nodable/entities`, `anynum`, `aws4fetch`, `fast-xml-builder`, `fast-xml-parser`, `hono`, `is-unsafe`, `path-expression-matcher`, `pg`, `pg-connection-string`, `pg-int8`, `pg-native`, `pg-pool`, `pg-protocol`, `pg-types`, `postgres-array`, `postgres-bytea`, `postgres-date`, `postgres-interval`, `strnum`, `xml-naming`, `xtend`, `zod` | allowed | 924343 B |
-| `@byok-sdk/cloud/experimental/saas-host` | Experimental single-process Topology H SaaS Host test harness (read-only) | `@cfworker/json-schema`, `zod` | allowed | 368471 B |
-| `@byok-sdk/cloud/package.json` | Package metadata | — | forbidden | 1568 B |
-| `@byok-sdk/core` | Shared contracts and validation | `zod` | allowed | 111707 B |
-| `@byok-sdk/core/crypto` | Single portable WebCrypto entry: one-shot HPKE, Ed25519, P-256 ECDSA/ECDH, HMAC | — | forbidden | 19452 B |
-| `@byok-sdk/core/direct-channel` | Direct-channel E2EE pairing, handshake, activation, framed transport, and qr-pinned trust anchor | — | forbidden | 107881 B |
-| `@byok-sdk/core/package.json` | Package metadata | — | forbidden | 2357 B |
-| `@byok-sdk/core/provider-model` | Shared provider model validation and failure classification | — | forbidden | 1533 B |
-| `@byok-sdk/core/sealed-payload` | Sealed payload v1 byte rules | `zod` | allowed | 71636 B |
-| `@byok-sdk/core/sqlite-node` | Read-only SQLite format admission and private snapshots for Node stores | — | forbidden | 5648 B |
-| `@byok-sdk/core/system-tool` | Trusted system tools for Node hosts | — | forbidden | 2981 B |
-| `@byok-sdk/core#byok-core-errors` | Private error class identity shared across core entries without pulling zod into schema-free subpaths | — | forbidden | 3373 B |
-| `@byok-sdk/keys` | Local provider credential custody | `zod` | allowed | 321846 B |
-| `@byok-sdk/keys/model-route` | Headless Pi model route: choices, linkage, field errors and submission | `zod` | allowed | 367659 B |
-| `@byok-sdk/keys/package.json` | Package metadata | — | forbidden | 1779 B |
-| `@byok-sdk/keys/pi-catalog` | Pinned pi-ai catalog lookup for pi_model | `zod` | allowed | 336906 B |
-| `@byok-sdk/market-data` | Device-local market data tools and validated finance snapshots | `@aimpact-inc/fin-ui-spec`, `stock-sdk`, `zod` | allowed | 32768 B |
-| `@byok-sdk/market-data/package.json` | Package version metadata | — | forbidden | 2048 B |
-| `@byok-sdk/protocol` | Wire schemas and codecs; codegen negative control | `@cfworker/json-schema`, `zod` | allowed | 188402 B |
-| `@byok-sdk/protocol/agent-memory` | Agent memory Host contract; schema-free | — | forbidden | 1560 B |
-| `@byok-sdk/protocol/constants` | Schema-free protocol values | — | forbidden | 11118 B |
-| `@byok-sdk/protocol/extension-preview` | Host-neutral capability declaration and dry-run preview; schema-free | — | forbidden | 4499 B |
-| `@byok-sdk/protocol/package.json` | Package metadata | — | forbidden | 2229 B |
-| `@byok-sdk/protocol/report-layout` | Report layout layer (dynamic_report.v2): spec, limits, validator, element-id patches, retry, envelope | `zod` | allowed | 25776 B |
-| `@byok-sdk/protocol/report-layout/testing` | Test-only golden fixtures for dynamic_report.v2 (report-layout); never imported by runtime code | — | forbidden | 17746 B |
-| `@byok-sdk/protocol/watch` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 39724 B |
-| `@byok-sdk/server` | Resident Node server | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 878865 B |
-| `@byok-sdk/server/execution-core` | Host execution core: FIFO, ledger, routines, memory restore | `@cfworker/json-schema`, `zod` | allowed | 429451 B |
-| `@byok-sdk/server/execution-core/canonical` | Worker-safe canonical JSON hash | — | forbidden | 632 B |
-| `@byok-sdk/server/package.json` | Package metadata | — | forbidden | 2138 B |
-| `@byok-sdk/server#byok-embedded-blob-storage` | Private embedded blob store composition | `@cfworker/json-schema`, `zod` | allowed | 317496 B |
-| `@byok-sdk/watch-worker` | Watch Worker template for workerd: createWatchWorker, WatchHub, pull channels and signed vendor ingress | — | forbidden | 101140 B |
-| `@byok-sdk/watch-worker/custody` | Watch Worker admin-route operations for the custody role process | — | forbidden | 44867 B |
-| `@byok-sdk/watch-worker/inbox` | Host outbound watch-inbox.v1 reader | — | forbidden | 48714 B |
-| `@byok-sdk/watch-worker/package.json` | Package metadata | — | forbidden | 1776 B |
-| `bin:byok-agent` | Device daemon CLI | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3276766 B |
-| `bin:byok-agent-memory-mcp` | Agent memory MCP helper | — | forbidden | 49485 B |
-| `bin:byok-agent-message-mcp` | Agent message MCP helper | — | forbidden | 49489 B |
-| `bin:byok-agent-result-mcp` | Task-bound structured outcome MCP helper | — | forbidden | 49485 B |
-| `bin:byok-mcp-hub` | Task-bound MCP discovery and dispatch helper | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 79686 B |
-| `bin:byok-pi-durable` | Pi durable launcher; host loads lazily | — | forbidden | 446 B |
-| `bin:byok-pi-prepared` | Pi prepared launcher; host loads lazily | — | forbidden | 517 B |
-| `bin:byok-pi-provider-launcher` | Provider credential custody launcher | `zod` | allowed | 243265 B |
-| `bin:byok-pi-rpc` | Pi RPC launcher; host loads lazily | — | forbidden | 495 B |
-
-<!-- END generated: api-surface/entries.json -->
-
-</details>
+[`api-surface/entries.json`](api-surface/entries.json) records third-party dependency policies and workspace static closure budgets for published exports, bins, and private imports. See [`docs/api-surface.md`](docs/api-surface.md) for the generated entry dependency table and policy details verified by `bun run check:api-surface`.

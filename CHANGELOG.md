@@ -6740,7 +6740,7 @@ is created by this entry.
 - **Operational** — drain old work and rebuild records before coordinated upgrade.
   [Release notes](docs/releases/v0.22.0.md) cover OPENAI_LOG local logging,
   npm's 10-root dual-instance compat registry boundary and pi-tui's Win32 native
-  prebuild; [handoff](docs/releases/v0.22.0-handoff.md) covers Salesko ruling,
+  prebuild; [handoff](docs/releases/v0.22.0-handoff.md) covers downstream Host ruling,
   full prompt assembly and Owner-only publication/readback.
 
 
@@ -7772,7 +7772,7 @@ and the D2 version number belongs to a separate SDK release contract.
   admission probe, claim or adapter `start()`, and pi, codex and claude all
   receive only validated servers. Nothing is resolved, normalized or looked up
   on PATH; the command is rejected, and an operator whose configuration carries
-  a bare `salesko-agent` must give it an absolute path. An absolute path is not
+  a bare `acme-agent` must give it an absolute path. An absolute path is not
   executor attestation: it says the device named one file, not that the file is
   the product it claims to be. The SDK's own reserved helpers (agent-message,
   agent-memory, approval, mcp-env) are unaffected — they are built from
@@ -8072,7 +8072,7 @@ and the D2 version number belongs to a separate SDK release contract.
   message disposition, actual device terminal and embedded durable attempt
   observations independently of cancellation and resource release.
 - Host acceptance/replay/cancel and SQLite reconstruction are verified with
-  Salesko integration inputs; transcript, queue, Summary and business retry
+  downstream Host integration inputs; transcript, queue, Summary and business retry
   authority remain with the Host. Explicit session APIs remain distinct.
 - This pre-1.0 candidate supports the breaking recurring Host contract; it does
   not add private-receipt compatibility parsers, resume fallback or Conversation
@@ -8838,7 +8838,7 @@ toolset inventory advertisement, and the typed terminal read model.
 
 ## 0.3.0 — 2026-08-13
 
-Salesko integration and hosted correctness release.
+Downstream Host integration and hosted correctness release.
 
 - Added fail-closed host toolset selection through the distinct additive
   `task.offer_with_toolsets` message. Its selector carries logical ids only;
@@ -8846,8 +8846,8 @@ Salesko integration and hosted correctness release.
   runs them under a task-scoped `--strict-mcp-config`.
 - Added self-hosted `dispatch({ requiredToolsets })`, hosted
   `enqueueToolsetOffer()`, capability gating, persistence, protocol freeze
-  coverage, and a Salesko-style fake connector end-to-end test.
-- Added a private Salesko connector-broker reference with OS-backed OAuth
+  coverage, and a Host-style fake connector end-to-end test.
+- Added a private connector-broker reference with OS-backed OAuth
   custody, exact correspondent-domain policy, a read-only Gmail provider port,
   strict metadata-only projection, and stdio MCP end-to-end coverage.
 - Completed that reference with desktop Google OAuth over loopback + PKCE,

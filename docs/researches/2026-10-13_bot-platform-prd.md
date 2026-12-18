@@ -389,7 +389,7 @@ interface ByokServer {
 - `taskId`、`deviceId`、显式 `runtime`、AgentRef、`egressPolicy`、`terminalProjection` 仍然必填。`sessionRef` 和未知字段仍然拒绝。
 - 设备离线时照常入队，设备上线后投递。是否先查在线状态由 Host 决定。
 - 删除：`recurring.submit`、`submitRecurringExecution`、`RecurringExecutionInputSchema`、`dispatchFreshAgentEgress`、公开的 `enqueueFreshAgentEgressOffer`。exact resume 用的 `dispatch()` 和 prepared 提交不变。
-- 迁移：`scripts/release/recurring-smoke.mjs`、`scripts/integration/salesko-recurring.test.ts`、`scripts/integration/salesko-recovery-postgres.test.ts`、`examples/basic`、spec 的 [Recurring Host composition requirements](../spec.md#recurring-host-composition-requirements) 和相关段落、`docs/protocol.md`、`packages/server/README.md`、`api-surface/` 的 server 和 cloud golden。
+- 迁移：`scripts/release/recurring-smoke.mjs`、下游 Host recurring 与 Postgres 恢复集成测试、`examples/basic`、spec 的 [Recurring Host composition requirements](../spec.md#recurring-host-composition-requirements) 和相关段落、`docs/protocol.md`、`packages/server/README.md`、`api-surface/` 的 server 和 cloud golden。
 
 验收：
 
@@ -441,7 +441,7 @@ interface ByokServer {
 - 删除：`DaemonConfig.resultDocument`、`ResultDocumentExtractor`。`createDaemon` 遇到这个字段抛出带类型的错误。
 - prepared lane：SummaryJob 现在是零工具记录（spec「Explicit internal result projection under Agent egress」）。改为一个工具的记录，`submit_result` 计入冻结的工具面，按 prepared 记录现有的版本规则切一次。这次切换和 wire v3 在同一次升级里完成，共用一次排空。
 - 校验库：仓库里现在没有 JSON Schema 校验器。K7 的 issue 选定实现（第三方库或自写子集校验），并在 package.json 声明依赖。本节列出的子集和拒绝规则是规范。
-- 迁移：`examples/basic` 的 clarification 和 goal-btw（含测试和使用文档）、SummaryJob、durable Pi、spec 的 result projection 和 prepared lane 段落、下游 Salesko 的 SummaryJob（不在本仓库）。
+- 迁移：`examples/basic` 的 clarification 和 goal-btw（含测试和使用文档）、SummaryJob、durable Pi、spec 的 result projection 和 prepared lane 段落、外部下游 Host 的 SummaryJob（不在本仓库）。
 
 升级与排空（K7 发布时）：
 
@@ -866,7 +866,7 @@ K1 和 K3 的 dataplane 测试还需要 `docker compose -f docker-compose.test.y
 
 A1 和 A4 不依赖 SDK，可以提前。
 
-首个采用 Bot 协作的下游由 owner 另定。Salesko 的 recurring 测试随 K5 迁移，SummaryJob 随 K7 迁移。
+首个采用 Bot 协作的下游由 owner 另定。下游 Host 的 recurring 测试随 K5 迁移，SummaryJob 随 K7 迁移。
 
 ## 14. 端到端验收矩阵
 
@@ -960,7 +960,7 @@ K8 参考实现，Topology L 和 H 各跑一遍。群聊按 §9.5 的默认 `men
 - 模型不调用 `submit_result` 的比例因 runtime 而不同，现在没有测量数据。不调用会让执行 fail closed。K8 验收前按 runtime 测量。
 - Topology L 的跨设备委派经 Host 服务端同步。R3 限制了空闲调用，所以每一跳最多多等一个同步间隔。
 - 热门 Bot 在 terminal 到 home 释放之间可能反复被 busy 拒绝，每次消耗一个 `taskId` 代际和一行 mailbox。Host 保持每个 Agent 只有一个 writer 在途来限制它。
-- K5–K7 是破坏性变更。Salesko 的 recurring 测试和 SummaryJob、durable Pi、examples 都要在对应 PR 里迁移；下游升级没有兼容期。
+- K5–K7 是破坏性变更。下游 Host 的 recurring 测试和 SummaryJob、durable Pi、examples 都要在对应 PR 里迁移；下游升级没有兼容期。
 - K7 升 wire major。跳过排空直接升级时，server、cloud-dataplane 或 daemon 启动失败，要用旧 SDK 排空，或者换新的状态目录并重新 enrollment。离线设备上的 pending 行会拖住排空。
 - 两个 Bot 写同一个共享仓库没有保护（ADR-031 的 WorkspaceRef 没有实现）。
 

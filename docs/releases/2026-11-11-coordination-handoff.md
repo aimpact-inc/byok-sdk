@@ -54,7 +54,7 @@
 - **1756-5**：WouldDo 必填 turnId；迁移补不出的旧行归档并计数；没跑迁移的 store 在 retention 时拒绝（已合 train）。
 - **1757-5**：offer 组合规则移进 predicate。reader+commit 复用 `agent_memory_selection_invalid`，新增 `native_sessions_selection_invalid`（#1791，已合 train）。predicate 的顺序表以 `docs/protocol.md` 为唯一来源，新规则只能追加。
 - **scope-key v1**：open 和 read 路径删除 v1，不做迁移，升级前由 operator 跑 count=0 检查（#1790，已合 train）。
-- **A3-1（#1780-1）**：一次性迁移。已 terminal 的 agentless attempt 先做 redaction、board removal 和 object refs 清理，再退役；还有非 terminal 的就拒绝升级。原因是 Salesko 0.22.0 的 attempt 行 `agent_id` 全为 NULL（#1802，在途）。
+- **A3-1（#1780-1）**：一次性迁移。已 terminal 的 agentless attempt 先做 redaction、board removal 和 object refs 清理，再退役；还有非 terminal 的就拒绝升级。原因是早期外部 Host 0.22.0 的 attempt 行 `agent_id` 全为 NULL（#1802，在途）。
 - **1759-11**：方案 A（#1813，在途）。
 - **#1730**：不公开的 3000 ms 默认值，进 main，不进 MINOR（#1814）。
 - **#1499**：接受 R2（SEA Host 拒绝后台 Pi 子代理和 workflow，作为 v1 限制），拆成 #1803–#1812 后开工。
@@ -118,7 +118,7 @@ owner 定在今天做，只用 mac-pro；win-ci 的那几行改到下次部署�
 - **win-ci**：
   - 开着 NordVPN 时 hc 会断。连不上时停下 win-ci 的工作，报告一次。不做登录或重连，也不要求 owner 登录。
   - 交给 seat 前，先问 t8 有没有 AiphaBee 的 Actions run 在跑。
-- **下游消费方**：以 owner 当前的 Salesko checkout（salesko-new）为准，不用旧的 salesko 目录；只读。
+- **下游消费方**：以 owner 当前的下游托管 Host checkout 为准，不用旧目录；只读。
 
 ## 9. 未决事项
 

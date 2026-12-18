@@ -2,7 +2,7 @@
 
 `@byok-sdk/cloud-dataplane` owns the SDK product-data half of tenant erasure.
 This is an operator procedure, not an HTTP endpoint and not a retention-policy
-change. Salesko (or another host) owns authorization, product-owned records,
+change. The embedding Host owns authorization, product-owned records,
 audit policy, tenant write quiescence, and the decision to invoke this package.
 
 ## Preconditions

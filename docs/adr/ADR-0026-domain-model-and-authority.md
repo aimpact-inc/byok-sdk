@@ -161,7 +161,7 @@ appliesTo:
 - 结果提交必须由专门的 `SessionResultCommitter` 承担，在一个事务内依次校验当前 Attempt 与 epoch、读 winning terminal、校验 `expectedContextVersion`、插入不可变 `ResultEnvelope`、推进 Session context head、记幂等回执；结果只能是 `applied | idempotent | context-conflict | stale-attempt`。
 - 可以复用 TruthStore 的 canonicalization / CAS 原语，但 generic TruthStore 必须不成为结果事务权威。context 版本前进后禁止 last-write-wins 覆盖；SDK 不得自动合并自由文本 memory；原始 transcript 不得成为云端 context authority。
 
-**Consequences**　WP5 承担。`local-first-v1` 是 Salesko 今天已经在跑的形态（review §13；该审计是 grep 驱动的静态审计，Salesko 仍钉 0.11.0，运行时行为未验证，见 review §10），因此默认值在已核实范围内不构成下游 breaking。每次内容导出必须能读回 actor、policy revision、hash、size 与 receipt。ADR-009（云端不做语义推导）与 ADR-008 继续成立，本条给它们补上部署级可证明性与结果事务边界。
+**Consequences**　WP5 承担。`local-first-v1` 是首个外部下游 Host 今天已经在跑的形态（review §13；该审计是 grep 驱动的静态审计，该下游 Host 仍钉 0.11.0，运行时行为未验证，见 review §10），因此默认值在已核实范围内不构成下游 breaking。每次内容导出必须能读回 actor、policy revision、hash、size 与 receipt。ADR-009（云端不做语义推导）与 ADR-008 继续成立，本条给它们补上部署级可证明性与结果事务边界。
 
 **Status**　Accepted (owner-delegated 2026-09-03)
 
@@ -177,10 +177,10 @@ appliesTo:
 - 下列五项必须在同一次 v2 cutover release 中删除，不得分批保留：legacy `task.offer` 与 `task.offer_with_toolsets`；`strictAgentOnly` 配置项（v2 只有一条 Agent 路径，无需开关）；task-scoped `gitWorkspace` 作为与 AgentHome 并列互斥的 workspace authority，连同 `SessionWorkspaceStore` schema；ambient device selection（`packages/server/src/types.ts:131`）；fresh/resume 两种 offer 的分裂（并入 ADR-028 的 `session.mode`）。
 - 删除的是旧 authority 与旧 store schema，不是 Git worktree 能力本身——该能力必须以 Workspace backend 形式保留（ADR-031）。
 - 必须不存在 v1/v2 长期双读双写、字段别名、形状翻译或语义 fallback。v2 schema 整体 strict，未知字段拒绝整个 offer。
-- 迁移必须是一次性的：下游按 exact pin 升级（Salesko 今天钉 0.11.0，review §13），切换后 v1 路径不再接纳。
+- 迁移必须是一次性的：下游按 exact pin 升级（首个外部下游 Host 当时钉 0.11.0，review §13），切换后 v1 路径不再接纳。
 - v2 本身必须只在 ADR-032 收敛后的单一 kernel 上实现一次。
 
-**Consequences**　WP4 承担，内部拆 v2.1 身份与消息形状、v2.2 Attempt 与 fencing、v2.3 Session 本地绑定、v2.4 凭证分层（后置，不阻塞首发），但对外只有一个 cutover release。ADR-023（`workspaceHint` 维持 reserved）随 v1 一并退场，其能力由 v2 的 `workspaceRef` 承接。Salesko 的一次性迁移授权仍需 owner 单独点头（review §8 D2）。
+**Consequences**　WP4 承担，内部拆 v2.1 身份与消息形状、v2.2 Attempt 与 fencing、v2.3 Session 本地绑定、v2.4 凭证分层（后置，不阻塞首发），但对外只有一个 cutover release。ADR-023（`workspaceHint` 维持 reserved）随 v1 一并退场，其能力由 v2 的 `workspaceRef` 承接。下游 Host 的一次性迁移授权仍需 owner 单独点头（review §8 D2）。
 
 **Status**　Accepted (owner-delegated 2026-09-03)
 

@@ -300,9 +300,9 @@ decision. See [Host execution core](host-execution-core.md).
 
 ## Responsibility matrix
 
-| Concern | BYOK SDK | Salesko / embedding host |
+| Concern | BYOK SDK | Embedding Host |
 |---|---|---|
-| Branded root | Require one absolute `hostStorageRoot` | Select and provision it, for example `~/.salesko` |
+| Branded root | Require one absolute `hostStorageRoot` | Select and provision it, for example `~/.acme` |
 | Canonical path | Compose and own `<root>/agents/<agentId>` | Never compose or override the suffix |
 | Identity | Validate and transport exact `AgentRef` | Author stable `agentId` and `profileRevision` |
 | Profile | Keep content opaque; provide the canonical-home projection hook | Author versioned, redacted projection content; never include credential bytes |
@@ -373,7 +373,7 @@ row; the client stores it atomically in its device enrollment record. Agent
 egress, content receipts, acknowledgements and hosted journal rows consume that
 exact local projection after restart. Renewal changes only token/expiry, while
 re-pair atomically replaces the complete binding. A legacy or malformed record
-without the binding fails closed and requires re-pairing—Salesko must not fill
+without the binding fails closed and requires re-pairing—the embedding Host must not fill
 it from Profile, editable config, deviceId, JWT/access-token parsing or a shadow
 store.
 
@@ -385,7 +385,7 @@ SDK-supplied canonical cwd to the host hook. The SDK-owned local ordering file
 records only request identity, AgentRef and projection hash, and the optional
 Host-owned `hostRevision` when the applied payload carried it. The hook owns
 an atomic/idempotent product write such as `profile.json`; BYOK does not know
-that schema, create `.salesko`, accept credentials, or delete local product
+that schema, create a Host-branded root directory (such as `~/.acme`), accept credentials, or delete local product
 files. For a new request carrying the exact current revision and hash, BYOK
 re-runs that desired-state hook under the same writer lease before returning
 an `idempotent` receipt. This repairs locally lost derived bytes without
@@ -409,12 +409,12 @@ it is not an Agent-home input.
 
 Cutover is explicit and one-shot. Task directories and session workspace
 records an older daemon left are not adopted, copied, or searched. A
-Salesko migration may enable Agent dispatch only after the target daemon has
+Host migration may enable Agent dispatch only after the target daemon has
 the capability and the branded root has been selected. An old daemon, missing
 AgentRef, profile revision mismatch, session/cwd/runtime mismatch, or busy
 Agent home fails closed; none falls back to another directory.
 
-Egress enablement is a second explicit admission step. Salesko first authors
+Egress enablement is a second explicit admission step. The embedding Host first authors
 one exact policy revision, then waits for the daemon's durable
 `agent-egress-policy`/`agent-egress-reliable-ack` declaration before enqueuing
 the distinct egress-aware Agent offer. A workspace, transcript or artifact read
@@ -439,7 +439,7 @@ transcript, credential custody, or arbitrary Agent-home files into cloud
 authority. `MEMORY.md`, `notes/`, and opaque Agent files are not recursively
 mirrored.
 
-The typed Agent egress contract is additive to Agent-home admission. Salesko
+The typed Agent egress contract is additive to Agent-home admission. The embedding Host
 configures an exact `AgentEgressPolicy`. Agent events go to the Host as the
 runtime produced them; the SDK does not filter, redact or omit them. Reliable facts
 use the Agent-local `.byok/egress` spool and exact acknowledgements; latest
@@ -457,7 +457,7 @@ Profile, workspace-read, transcript-read, or artifact-upload records.
 Workspace, transcript and artifact reads are disabled independently unless
 the corresponding capability and local policy are configured. BYOK owns path
 containment, MIME/text/size checks, per-Agent audit persistence and transport
-fidelity. Salesko owns tenant/actor authorization and cloud retention. Neither
+fidelity. The embedding Host owns tenant/actor authorization and cloud retention. Neither
 side treats a full runtime transcript, `MEMORY.md`, `notes/`, or opaque Agent
 files as implicitly uploadable. The design rationale and acceptance boundary
 remain in [Agent local/cloud projection contract](researches/agent-local-cloud-projection-contract.md)

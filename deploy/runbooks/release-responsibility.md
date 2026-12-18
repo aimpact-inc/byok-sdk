@@ -298,7 +298,7 @@ Record their hashes and the downstream consumer lock digest, and
 exercise the Host's agreed runtime/UI/recovery scope in its authorized test
 environment. This does not require a stable npm release first. Fixtures and
 installed-package smoke are not live Host/provider acceptance. SDK npm gates,
-Salesko-specific Summary/admission/UI work and Host production rollout have
+downstream Host Summary/admission/UI work and Host production rollout have
 separate evidence and authorization; see the
 [gate split](../../docs/releases/v0.24.0.md#release-gates-and-downstream-acceptance).
 

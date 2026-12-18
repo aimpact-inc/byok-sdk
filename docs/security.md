@@ -1,6 +1,6 @@
 # Security: Threat Model
 
-Scope: the BYOK SDK as built through WP3B Step 4b (device auth, long-poll-only
+Scope: the BYOK SDK threat model (device auth, long-poll-only
 transport,
 local control socket, shared approval controls, rate limiting, service
 lifecycle, runtime environment inheritance, plaintext transport gating, runtime
@@ -219,25 +219,9 @@ injection, but it is not an OS sandbox: the configured MCP subprocess still
 runs as the daemon's user.
 Connector OAuth, cookie custody, token refresh, domain policy, and data
 redaction remain responsibilities of a host-owned local credential broker.
-
-The private `examples/salesko-connector-broker` composition is the bounded
-reference for that broker boundary. It stores the desktop OAuth client and
-refresh credential as separate macOS Keychain or Windows Credential Manager
-entries, uses a random loopback listener plus `state` and PKCE S256, requests
-exactly `gmail.readonly`, and keeps refreshed access tokens process-local. It
-rejects requested domains outside the exact local correspondent-domain
-allowlist before credential access and accepts only bounded metadata returned
-from Gmail `messages.get(format=metadata)`. Subjects, snippets, bodies,
-attachments, raw responses, and direct token echoes are not projected.
-
-There is no plaintext or Linux fallback. Upstream revocation must succeed
-before the normal `revoke` path deletes the local refresh credential; an
-explicit `forget` operation is local-only and claims no upstream effect. BYOK
-device/pairing revocation is a separate authority. The allowlist is a
-data-policy gate, not a network-egress or process sandbox, and the provider
-still runs as the daemon user. DPoP and Google's external restricted-scope
-verification/security assessment remain GA gates rather than implemented SDK
-guarantees.
+Upstream SaaS OAuth verification, sender-constrained upstream tokens (such as
+DPoP), and third-party API scope assessments belong to each Host's own
+credential broker outside the core BYOK dispatch protocol.
 
 ## Local Git checkpoint workspaces (removed)
 
@@ -789,8 +773,8 @@ is an explicit operator decision that adds a local authentication surface.
 3. `audience_denied` — the audience is not in the configured allowlist,
    compared with **exact string equality** (`Set.has`). There is deliberately
    no prefix, suffix, subdomain, or case-insensitive rule: an allowlist entry
-   of `salesko-api` under a `startsWith` rule would also admit
-   `salesko-api.evil.com`. The error message never echoes the allowlist —
+   of `acme-api` under a `startsWith` rule would also admit
+   `acme-api.evil.com`. The error message never echoes the allowlist —
    a refusal must not be an enumeration oracle.
 4. `shutting_down` — a shutdown has been requested. The flag is latched
    synchronously inside `performControlShutdown`, before the shutdown RPC's
