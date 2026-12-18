@@ -173,24 +173,6 @@
         "vitest": "^5.1.0",
       },
     },
-    "examples/salesko-connector-broker": {
-      "name": "@byok-sdk/example-salesko-connector-broker",
-      "version": "0.0.1",
-      "bin": {
-        "salesko-connector-mcp": "./dist/bin/salesko-connector-mcp.js",
-      },
-      "dependencies": {
-        "@byok-sdk/keys": "workspace:*",
-        "email-addresses": "5.0.0",
-        "zod": "^4.6.6",
-      },
-      "devDependencies": {
-        "@types/node": "^24",
-        "tsup": "^9.0.0",
-        "typescript": "^7.0.2",
-        "vitest": "^5.1.0",
-      },
-    },
     "examples/service-upgrade": {
       "name": "@byok-sdk/example-service-upgrade",
       "version": "0.0.1",
@@ -490,8 +472,6 @@
     "@byok-sdk/example-hosted-bot-collaboration-worker": ["@byok-sdk/example-hosted-bot-collaboration-worker@workspace:examples/hosted-bot-collaboration-worker"],
 
     "@byok-sdk/example-packaging": ["@byok-sdk/example-packaging@workspace:examples/packaging"],
-
-    "@byok-sdk/example-salesko-connector-broker": ["@byok-sdk/example-salesko-connector-broker@workspace:examples/salesko-connector-broker"],
 
     "@byok-sdk/example-service-upgrade": ["@byok-sdk/example-service-upgrade@workspace:examples/service-upgrade"],
 
@@ -1098,8 +1078,6 @@
     "ecdsa-sig-formatter": ["ecdsa-sig-formatter@1.0.11", "", { "dependencies": { "safe-buffer": "^5.0.1" } }, "sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ=="],
 
     "ee-first": ["ee-first@1.1.1", "", {}, "sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow=="],
-
-    "email-addresses": ["email-addresses@5.0.0", "", {}, "sha512-4OIPYlA6JXqtVn8zpHpGiI7vE6EQOAg16aGnDMIAlZVinnoZ8208tW1hAbjWydgN/4PLTT9q+O1K6AH/vALJGw=="],
 
     "encodeurl": ["encodeurl@2.0.1", "", {}, "sha512-Ev/hIyePLZtpL98x562lvPtenrUfGr0lfaf44HFZ+hDEwso7ccV9QAZrEVLg0hxNAzygaAFxy2dYaAKKM0G06A=="],
 
