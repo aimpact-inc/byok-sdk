@@ -21,6 +21,10 @@ daemon without a Personal Host. Connecting a product client to a user's
 desktop Host leaves that Host in charge. These terms introduce no wire field,
 new distribution, or automatic transfer of work between Hosts.
 
+The [phase two proposal and evidence](researches/2026-12-19-host-evolution.md)
+describe how to evaluate headless composition, recovery and long histories.
+The proposed package entry and storage changes are outside this contract.
+
 ## Device-local market data in Desktop Bot
 
 Desktop Bot offers Market data by default in each Bot's Tools settings. An
