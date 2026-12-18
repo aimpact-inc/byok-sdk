@@ -488,11 +488,10 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   const beforeText = execFileSync('git', ['show', `${base}:${path}`], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const afterText = readFileSync(resolve(cwd, path), 'utf8');
   if (path === '.gitattributes') {
-    const helperRoot = 'packages/client/native/agent-memory-fs/';
-    const rules = files => files.map(file => `${helperRoot}${file} text eol=lf\n`).join('');
-    const before = rules(['*.go', 'go.mod']);
-    const after = rules(['**/*.rs', '*.toml', 'Cargo.lock']);
-    if (!beforeText.includes(before) || beforeText.replace(before, after) !== afterText) {
+    const before = '/README.md text eol=lf\n';
+    const after = '/README.md text eol=lf\n/docs/api-surface.md text eol=lf\n';
+    const normalizedAfter = afterText.replace(/\r\n/g, '\n');
+    if (!beforeText.includes(before) || beforeText.replace(before, after) !== normalizedAfter) {
       throw new Error('Reviewed CI mapping required: .gitattributes changes need a new reviewed mapping');
     }
     return { dirs: [] };

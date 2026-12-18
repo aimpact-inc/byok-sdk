@@ -9,6 +9,7 @@ packages/client/src/adapters/pi/todo-locale-layout.json -text
 # Entry contracts compare canonical authored bytes on every checkout platform.
 api-surface/*.d.ts text eol=lf
 /README.md text eol=lf
+/docs/api-surface.md text eol=lf
 packages/*/package.json text eol=lf
 packages/client/src/util/agent-memory-helper-release-pin.ts text eol=lf
 packages/client/native/agent-memory-fs/**/*.rs text eol=lf

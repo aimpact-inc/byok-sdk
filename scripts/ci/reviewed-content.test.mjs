@@ -1174,3 +1174,14 @@ test('client admits moving bundled rpiv-i18n and rpiv-config together to devDepe
     assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
   }
 });
+
+test('.gitattributes admits pinning /docs/api-surface.md to LF and rejects other edits', t => {
+  const f = fixture(t);
+  const baseAttrs = '# Entry contracts\napi-surface/*.d.ts text eol=lf\n/README.md text eol=lf\npackages/*/package.json text eol=lf\n';
+  writeFileSync(join(f.cwd, '.gitattributes'), baseAttrs);
+  rebase(f, 'base gitattributes');
+  writeFileSync(join(f.cwd, '.gitattributes'), baseAttrs.replace('/README.md text eol=lf\n', '/README.md text eol=lf\n/docs/api-surface.md text eol=lf\n'));
+  assert.deepEqual(selectImpact(['.gitattributes'], f).dirs, []);
+  writeFileSync(join(f.cwd, '.gitattributes'), `${baseAttrs}*.md text eol=lf\n`);
+  assert.throws(() => selectImpact(['.gitattributes'], f), /\.gitattributes changes need a new reviewed mapping/);
+});
