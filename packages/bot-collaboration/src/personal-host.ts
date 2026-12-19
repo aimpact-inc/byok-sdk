@@ -6,7 +6,8 @@
 // vendor connectors and remote entry stay with the product, which passes them through the extension ports below. It
 // listens on loopback only and grants no tool by default: a product that wants auto-allowed tools says so in
 // `daemon.toolAuthorization`.
-import { mkdir, open, readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { link, mkdir, open, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   createDaemonWithAdapters, EmbeddedPairingError,
@@ -112,7 +113,11 @@ export interface PersonalHost {
 /** The pairing refusal, so a supervisor can tell "re-pair or start fresh" from a crash. */
 export { EmbeddedPairingError as PersonalHostPairingError };
 
-/** The loopback port file: claimed once, kept beside the stores; a damaged file stops the Host. */
+/**
+ * The loopback port file: claimed once, kept beside the stores; a damaged file stops the Host. A claim writes and syncs a
+ * private temp file, then publishes it with a hard link, which never replaces a published port; an interrupted claim
+ * leaves at most a temp file, never an empty port file (#3335).
+ */
 export function filePortStore(file: string): LoopbackPortStore {
   const read = async (): Promise<number | null> => {
     let text: string;
@@ -127,17 +132,30 @@ export function filePortStore(file: string): LoopbackPortStore {
   return {
     read,
     claim: async candidate => {
-      let handle;
-      try { handle = await open(file, 'wx', 0o600); } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-        const port = await read();
-        if (port === null) throw new Error(`Loopback port file ${file} vanished during claim`);
-        return port;
+      const temp = `${file}.${randomUUID()}.tmp`;
+      try {
+        const handle = await open(temp, 'wx', 0o600);
+        try { await handle.writeFile(String(candidate)); await handle.sync(); } finally { await handle.close(); }
+        try { await link(temp, file); } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+          const port = await read();
+          if (port === null) throw new Error(`Loopback port file ${file} vanished during claim`);
+          return port;
+        }
+        await syncDirectory(path.dirname(file));
+        return candidate;
+      } finally {
+        await rm(temp, { force: true });
       }
-      try { await handle.writeFile(String(candidate)); await handle.sync(); } finally { await handle.close(); }
-      return candidate;
     },
   };
+}
+
+/** Makes a new directory entry durable; Windows cannot open a directory for sync and needs none. */
+async function syncDirectory(directory: string): Promise<void> {
+  if (process.platform === 'win32') return;
+  const handle = await open(directory, 'r');
+  try { await handle.sync(); } finally { await handle.close(); }
 }
 
 /**
