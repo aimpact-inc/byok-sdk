@@ -803,7 +803,7 @@ async function folderTurn(spec: FolderTurnSpec) {
     } else {
       view ??= viewFileTool(request);
       const tool = view === undefined ? undefined : request.tools.find(candidate => candidate.name === view!.name);
-      if (tool !== undefined && view !== undefined) return { kind: 'tool', tool, args: { [view.parameter]: step.target, toolSummary: 'Read the marker' } };
+      if (tool !== undefined && view !== undefined) return { kind: 'tool', tool, args: { [view.parameter]: step.target } };
     }
     return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
   });
