@@ -819,17 +819,21 @@ async function folderTurn(spec: FolderTurnSpec) {
     };
     const events: AgentEvent[] = [];
     let session: Session | undefined;
-    let error: unknown;
+    // A refusal before any session exists is kept apart from a failure after the session opened.
+    let startError: unknown;
+    let runError: unknown;
     try {
       session = await startPreparedOperation(runtime, {
         target: AGY_TARGET, instruction: 'Run the probe steps.', ...(spec.sessionRef === undefined ? {} : { sessionRef: spec.sessionRef }),
-      }, resources);
-      for await (const event of session.events) {
-        events.push(event as AgentEvent);
-        if (event.type === 'turn_end') break;
+      }, resources).catch((thrown: unknown) => { startError = thrown; return undefined; });
+      if (session !== undefined) {
+        for await (const event of session.events) {
+          events.push(event as AgentEvent);
+          if (event.type === 'turn_end') break;
+        }
       }
     } catch (thrown) {
-      error = thrown;
+      runError = thrown;
     } finally {
       await session?.close().catch(() => {});
     }
@@ -848,7 +852,10 @@ async function folderTurn(spec: FolderTurnSpec) {
       permissions: JSON.parse(redact(JSON.stringify(permissions))) as unknown[],
       errors: events.flatMap(event => event.type === 'error' ? [redact(JSON.stringify(event))] : []),
       tools: events.flatMap(event => event.type === 'tool_use' || event.type === 'tool_result' ? [redact(JSON.stringify(event)).slice(0, 600)] : []),
-      startError: error === undefined ? undefined : redact(JSON.stringify(describeStartError(error))),
+      sessionOpened: session !== undefined,
+      startFailure: startError instanceof RuntimeExecutionFailure ? { phase: startError.phase, retry: startError.retry } : undefined,
+      startError: startError === undefined ? undefined : redact(JSON.stringify(describeStartError(startError))),
+      runError: runError === undefined ? undefined : redact(JSON.stringify(describeStartError(runError))),
     };
   } finally {
     await provider.close();
@@ -875,6 +882,7 @@ defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode
     const row = await folderTurn({ label: 'product', layout, resourceFolders: [layout.primary, layout.worktree, layout.plain], steps: viewSteps(layout) });
     logFolderEvidence('agy.folders.product', [row]);
     expect(row.startError).toBeUndefined();
+    expect(row.runError).toBeUndefined();
     expect(row.turnEnded).toBe(true);
     expect(row.argv.length).toBeGreaterThan(0);
     expect(row.argv.flat()).not.toContain('--add-dir');
@@ -891,6 +899,7 @@ defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode
     const unlisted = await folderTurn({ label: 'no-add-dir', layout, resourceFolders: [layout.primary], steps });
     logFolderEvidence('agy.folders.addDir', [first, resumed, dropped, unlisted]);
     expect(first.startError).toBeUndefined();
+    expect(first.runError).toBeUndefined();
     expect(first.turnEnded).toBe(true);
     expect(first.argv.flat().filter(arg => arg === '--add-dir')).toHaveLength(2);
     // agy 1.5.0 let an added folder replace the cwd (OAR's additionalDirectories refusal); 1.5.25 keeps it, also on resume.
@@ -916,10 +925,16 @@ defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode
     const steps: FolderStep[] = [{ kind: 'pwd' }];
     const first = await folderTurn({ label: 'revoke-first', layout, resourceFolders: [layout.primary], steps });
     expect(first.turnEnded).toBe(true);
+    expect(first.sessionRef).toEqual(expect.any(String));
+    expect(first.sessionRef).not.toBe('');
     // The Host stopped granting the folder, so the resumed start falls back to the run directory: a different cwd.
     const revoked = await folderTurn({ label: 'revoke-resume', layout, sessionRef: first.sessionRef!, steps });
     logFolderEvidence('agy.folders.revokedPrimary', [first, revoked]);
-    expect(revoked.startError).toBeDefined();
+    // The start itself refuses: no session opens, so the saved conversation never runs anywhere.
+    expect(revoked.sessionOpened).toBe(false);
+    expect(revoked.runError).toBeUndefined();
+    expect(revoked.startFailure).toEqual({ phase: 'start', retry: 'non-retryable' });
+    expect(revoked.startError).toContain('resumes it only there');
     expect(revoked.pwd).toBeUndefined();
   }, 600_000)),
 });
