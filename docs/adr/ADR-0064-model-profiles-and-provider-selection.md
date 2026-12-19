@@ -65,13 +65,13 @@ appliesTo:
 | `haiku` | `anthropic` | `claude` | `fast` | `coding`, `vision`, `tool_reliability` | `fast` / `low` | 快速检索、轻量问答、信息整理与简单只读探索 |
 | `carbon` | `google` | `agy_gemini` | `deep` | `coding`, `vision`, `long_context`, `reasoning`, `tool_reliability` | `medium` / `high` | 深度推理、跨文件审查与复杂方案权衡 |
 | `neon` | `google` | `agy_gemini` | `deep` | `coding`, `frontend`, `vision`, `long_context`, `reasoning`, `tool_reliability` | `medium` / `medium` | 综合研发、前端界面实现与长上下文任务 |
-| `hydrogen` | `google` | `agy_gemini` | `fast` | `coding`, `vision`, `long_context`, `tool_reliability` | `fast` / `low` | 高速并行子任务、轻量实现与大文本初筛 |
+| `helium` | `google` | `agy_gemini` | `fast` | `coding`, `vision`, `long_context`, `reasoning`, `tool_reliability` | `fast` / `low` | 高质量快速编码实现、推理、并行子任务与长文本初筛（默认 `xhigh`） |
 | `astra` | `openai` | `chatgpt` | `deep` | `coding`, `vision`, `long_context`, `reasoning`, `tool_reliability` | `slow` / `high` | 高复杂度系统设计、多维度审查与难题攻坚 |
 | `sol` | `openai` | `chatgpt` | `deep` | `coding`, `vision`, `reasoning`, `tool_reliability` | `medium` / `medium` | 主力代码实现、定位缺陷、测试验证与深度推理 |
 | `luna` | `openai` | `chatgpt` | `fast` | `coding`, `vision`, `tool_reliability` | `fast` / `low` | 快速代码探索、信息收集与轻量执行任务 |
 | `glm-5.3-flash` | `zhipu` | `api_key` | `fast` | `coding`, `tool_reliability` | `fast` / `low` | 低成本快速检索、常规整理与轻量并行任务 |
 | `glm-5.4` | `zhipu` | `api_key` | `fast` | `coding`, `reasoning`, `tool_reliability` | `fast` / `low` | 常规代码改动、复核检查与高性价比执行任务 |
-| `deepseek-v4.1-flash` | `deepseek` | `api_key` | `fast` | `coding`, `tool_reliability` | `fast` / `low` | 低成本高频探索、脚本处理与轻量校验任务 |
+| `deepseek-v4.1-flash` | `deepseek` | `api_key` | `fast` | `coding`, `long_context`, `reasoning`, `tool_reliability` | `fast` / `low` | 高质量快速编码、推理、复核校验与高频并行探索（1214，默认 `high`） |
 
 - **模板关联与档案外新模型**：
   - Host `models` 模板条目通过可选字段 `logicalModelId` 引用内置档案。
