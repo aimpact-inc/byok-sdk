@@ -1,4 +1,4 @@
-import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing';
+import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing/host';
 import { freezeRuntimeAdapterDescriptor, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult } from '@byok-sdk/client';
 import { stubRuntimeDescriptor } from '@byok-sdk/client/testing';
 

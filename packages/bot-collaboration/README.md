@@ -1257,6 +1257,7 @@ commitVectors({ describe, it, expect }, 'my store', openMyStore);
 
 Apply the same change to every shared vector call. The package no longer
 imports Vitest or declares it as a peer; the Host chooses its test runner.
+The local L test Host helpers (`openLTestHost`, `ResultStubAdapter`, `ResultStubSession`, and `type LTestHost`) live on `@byok-sdk/bot-collaboration/testing/host`, keeping `@byok-sdk/bot-collaboration/testing` pure-vector and Worker-loadable.
 
 ## Persona delivery failures
 

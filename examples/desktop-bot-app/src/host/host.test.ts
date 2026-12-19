@@ -12,7 +12,7 @@ import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } fro
 import { BotCollaboration, botLedgerOptions } from '@byok-sdk/bot-collaboration';
 import { stateOf } from '@byok-sdk/bot-collaboration/host-kit';
 import { lateServerConsumers, personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
-import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing';
+import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing/host';
 import * as runtimeAdapters from '@byok-sdk/client/adapters';
 import { requestDeviceAssertion, requestTaskAssertion } from '@byok-sdk/client/assertion-client';
 import * as client from '@byok-sdk/client';

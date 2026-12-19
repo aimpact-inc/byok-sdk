@@ -149,3 +149,7 @@ Every repository file referencing `@byok-sdk/bot-collaboration/testing` outside 
 5. Migrate the 3 `examples/desktop-bot-app` files (`src/host/host.test.ts`, `src/test/result-runtime.test-support.ts`, `src/host/im-adapter/channel-contract.test.ts`; keeping `template` on `@byok-sdk/bot-collaboration/testing` in `channel-contract.test.ts`) and update `packages/bot-collaboration/README.md` + `scripts/release/pack-and-smoke.mjs:292` comment.
 6. Record the breaking public entry split in the release upgrade manifest (`docs/releases/next/` / `scripts/release/upgrade-manifest/`) per release-train rules.
 7. Simplify `r10-testing-entry-closure.test.ts` to assert the real `manifestEntries(root)` invariants on `@byok-sdk/bot-collaboration/testing` and `@byok-sdk/bot-collaboration/testing/host`, and run full required checks (`bun run build`, `bun run typecheck`, `bun run test`, `bun run check:api-surface`, `bun run check:version-authority`).
+
+## Cutover Status (`#3381`)
+
+Executed on branch `feat/3381-testing-host-subpath`: `openLTestHost`, `ResultStubAdapter`, `ResultStubSession`, and `type LTestHost` moved exclusively to `@byok-sdk/bot-collaboration/testing/host` (`src/testing-host.ts`), `./testing` tightened to the `host-kit` Worker envelope (`budgetBytes: 796723`, `forbidden: ['fs', 'path']`), all 3 `examples/desktop-bot-app` test imports migrated, and `r10-testing-entry-closure.test.ts` updated to assert the shipped `manifestEntries(root)` closures and both subpath consumer boundaries directly.

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "bot-collaboration-testing-host-subpath",
+    "impact": "breaking",
+    "summary": "@byok-sdk/bot-collaboration/testing moves openLTestHost, ResultStubAdapter, ResultStubSession, and type LTestHost to the new @byok-sdk/bot-collaboration/testing/host subpath so @byok-sdk/bot-collaboration/testing carries only pure conformance vectors and K4 fixtures inside the Worker-loadable host-kit closure. Update imports of those four local-Host test helpers to @byok-sdk/bot-collaboration/testing/host.",
+    "migration": "docs/releases/next/3381-testing-host-subpath.md#split-byok-sdkbot-collaborationtestinghost-from-testing",
+    "items": [
+      "entry:@byok-sdk/bot-collaboration/testing/host",
+      "export:@byok-sdk/bot-collaboration/testing#LTestHost",
+      "export:@byok-sdk/bot-collaboration/testing#ResultStubAdapter",
+      "export:@byok-sdk/bot-collaboration/testing#ResultStubSession",
+      "export:@byok-sdk/bot-collaboration/testing#openLTestHost",
+      "export:@byok-sdk/bot-collaboration/testing/host#LTestHost",
+      "export:@byok-sdk/bot-collaboration/testing/host#ResultStubAdapter",
+      "export:@byok-sdk/bot-collaboration/testing/host#ResultStubSession",
+      "export:@byok-sdk/bot-collaboration/testing/host#openLTestHost"
+    ]
+  }
+]

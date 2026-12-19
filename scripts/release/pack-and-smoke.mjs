@@ -289,7 +289,7 @@ try {
     }
     // The smoke imports every entry, so it installs what a consumer of every entry
     // installs: the optional peers too (#1845: vitest and @hono/node-server for
-    // @byok-sdk/bot-collaboration/testing), at the spec each packed manifest declares.
+    // @byok-sdk/bot-collaboration/testing/host), at the spec each packed manifest declares.
     const dependencies = Object.fromEntries(
       tarballs.map((entry) => [entry.package, `file:./artifacts/${entry.file}`]),
     );

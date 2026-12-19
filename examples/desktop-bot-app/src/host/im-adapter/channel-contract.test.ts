@@ -5,7 +5,8 @@ import {
   type ChannelPort,
   type InboundMessage,
 } from '@byok-sdk/bot-collaboration/host-kit';
-import { openLTestHost, ResultStubAdapter, template, type LTestHost, type ResultStubSession } from '@byok-sdk/bot-collaboration/testing';
+import { template } from '@byok-sdk/bot-collaboration/testing';
+import { openLTestHost, ResultStubAdapter, type LTestHost, type ResultStubSession } from '@byok-sdk/bot-collaboration/testing/host';
 import { freezeRuntimeAdapterDescriptor } from '@byok-sdk/client';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import { HostLedger } from '@byok-sdk/server/execution-core';

@@ -470,11 +470,8 @@
 //   FINAL_BODY -> dist/delivery-vectors.test-support.d.ts
 //   HomeCalls -> dist/commit-vectors.test-support.d.ts
 //   HomeSubject -> dist/commit-vectors.test-support.d.ts
-//   LTestHost -> dist/l-test-host.test-support.d.ts
 //   OccurrenceRow -> dist/routine-vectors.test-support.d.ts
 //   RETENTION_NOW -> dist/retention-vectors.test-support.d.ts
-//   ResultStubAdapter -> dist/l-test-host.test-support.d.ts
-//   ResultStubSession -> dist/l-test-host.test-support.d.ts
 //   RetentionSubject -> dist/retention-vectors.test-support.d.ts
 //   RoutineSubject -> dist/routine-vectors.test-support.d.ts
 //   SYNC_OPTIONS -> dist/commit-vectors.test-support.d.ts
@@ -491,7 +488,6 @@
 //   commitVectors -> dist/commit-vectors.test-support.d.ts
 //   deliveryVectors -> dist/delivery-vectors.test-support.d.ts
 //   homeVectors -> dist/commit-vectors.test-support.d.ts
-//   openLTestHost -> dist/l-test-host.test-support.d.ts
 //   policy -> dist/k4-fixtures.test-support.d.ts
 //   replyToken -> dist/delivery-vectors.test-support.d.ts
 //   retentionVectors -> dist/retention-vectors.test-support.d.ts
@@ -500,6 +496,11 @@
 //   syncVectors -> dist/commit-vectors.test-support.d.ts
 //   template -> dist/k4-fixtures.test-support.d.ts
 //   threadLifecycleVectors -> dist/thread-lifecycle-vectors.test-support.d.ts
+// entry @byok-sdk/bot-collaboration/testing/host
+//   LTestHost -> dist/l-test-host.test-support.d.ts
+//   ResultStubAdapter -> dist/l-test-host.test-support.d.ts
+//   ResultStubSession -> dist/l-test-host.test-support.d.ts
+//   openLTestHost -> dist/l-test-host.test-support.d.ts
 // ==== @byok-sdk/bot-collaboration dist/adapter-steps.d.ts ====
 import type { RoutineCommands } from '@byok-sdk/server/execution-core';
 import { type CoalescePolicy } from './coalesce.js';
@@ -3682,12 +3683,13 @@ export declare function updateBot(state: CollaborationState, action: BotProfileU
 export declare function writeSnapshotBot(state: CollaborationState, row: TeamSnapshotBot, models: Record<string, ExecutionTemplate>, now: number): void;
 export declare function applyModels(state: CollaborationState, models: Readonly<Record<string, ExecutionTemplate>>): void;
 export declare function applyManagement(state: CollaborationState, actor: string, taskId: string, outcome: BotTurnOutcome, accept: (action: string, work: () => void) => void): void;
+// ==== @byok-sdk/bot-collaboration dist/testing-host.d.ts ====
+export { openLTestHost, ResultStubAdapter, ResultStubSession, type LTestHost } from './l-test-host.test-support.js';
 // ==== @byok-sdk/bot-collaboration dist/testing.d.ts ====
 export type { VectorTestApi, VectorMatchers } from './vector-test-api.js';
 export { cardCallVectors, cardVectors, coalesceVectors, commitVectors, homeVectors, seedCollaboration, SYNC_OPTIONS, syncVectors, VECTOR_NOW, type CardCallSubject, type CardSubject, type CoalesceSubject, type VectorCardStart, type CommitSubject, type HomeCalls, type HomeSubject, type SeedTeam, type SyncIntentRecord, type SyncSubject } from './commit-vectors.test-support.js';
 export { deliveryVectors, FINAL_BODY, replyToken, type DeliverySubject } from './delivery-vectors.test-support.js';
 export { policy, template } from './k4-fixtures.test-support.js';
-export { openLTestHost, ResultStubAdapter, ResultStubSession, type LTestHost } from './l-test-host.test-support.js';
 export { RETENTION_NOW, retentionVectors, type RetentionSubject } from './retention-vectors.test-support.js';
 export { routineVectors, type OccurrenceRow, type RoutineSubject } from './routine-vectors.test-support.js';
 export { threadLifecycleVectors } from './thread-lifecycle-vectors.test-support.js';
