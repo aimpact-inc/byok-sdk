@@ -5,7 +5,7 @@ import type { ByokServerEvent, CreateByokServerOptions } from '../types.js';
 import type { DueWake } from '../wakes/types.js';
 import { MemoryBlockedError, type HostMemoryPage, type MemoryBinding } from './memory.js';
 import { HostLedger, OutboxFullError, type ApplicationRows } from './ledger.js';
-import { canonical, frozenInput, hash, isSealed, project, taskId, time, validateJson, type HostJobHandler, type HostOccurrenceRun, type Attempt,
+import { canonical, frozenInput, hash, isSealed, project, taskId, time, validateJson, type FrozenExecutionInput, type HostJobHandler, type HostOccurrenceRun, type Attempt,
   type Intent, type IntentInput, type Json, type LedgerState, type Occurrence, type Routine, type RoutineDefinition, type SealedAgentExecutionInput, type Terminal } from './model.js';
 import { nextIntervalOccurrence, type NextOccurrence } from './schedule.js';
 import { applyPlan, auditCalendarError, auditIgnoredWake, deferSchedule, nextWake, occurrenceRun, promote, recordOccurrence, routineCommands, scheduleNext,
@@ -111,6 +111,39 @@ export interface HostOptions {
    * runs on. The intent gets no `cancelReason`, so a claim is never interrupted. Must be synchronous. Absent: nothing yields.
    */
   yieldUnclaimed?: (state: Readonly<LedgerState>, intent: Readonly<Intent>) => string | undefined;
+}
+
+function scanDue(
+  state: LedgerState,
+  readyAt: number,
+  notBefore: number,
+  now: number,
+  reconcileMs: number,
+  eventsActive: boolean,
+  liveTasks: ReadonlySet<string>,
+  admits: (intent: Intent, state: LedgerState) => boolean,
+): number | undefined {
+  const open = Object.values(state.intents).filter(intent => !intent.conclusion);
+  if (!open.length) return undefined;
+  const heads = new Set(fifoHeads(open));
+  // A held intent (#957) is not ready, so it arms the scan only for its expiry. A ready time would make every scan re-arm
+  // at `now + 1` while it stays held. An admission that throws counts as held: the begin records its error.
+  const held = (intent: Intent) => { try { return !admits(intent, state); } catch { return true; } };
+  const due = Math.max(now + 1, notBefore, Math.min(...open.map(intent => {
+    if (intent.phase === 'memory_blocked') return Math.min(intent.waitUntil, intent.retryUntil ?? Infinity);
+    if (intent.phase === 'queued' || intent.phase === 'backoff') {
+      const expiresAt = Math.min(intent.waitUntil, intent.retryUntil ?? Infinity);
+      if (!heads.has(intent) || held(intent)) return expiresAt;
+      return Math.min(expiresAt, intent.phase === 'backoff' ? intent.notBefore : readyAt);
+    }
+    if (eventsActive && liveTasks.has(intent.taskId)) return Infinity;
+    return Math.min(now + reconcileMs, state.executions[intent.taskId]!.started ? Infinity : intent.waitUntil);
+  })));
+  return Number.isFinite(due) ? due : undefined;
+}
+function scanWakeSatisfied(state: LedgerState, due: number | undefined, notBefore: number, now: number): boolean {
+  if (due === undefined) return state.scanWake === null;
+  return !!state.scanWake && state.scanWake.availableAt > now && state.scanWake.availableAt >= notBefore && state.scanWake.availableAt <= due;
 }
 
 /** One instance per embedded tenant. Only horizon retries use a process-local timer. */
@@ -343,16 +376,19 @@ export class HostExecutionCore {
     this.assertOpen();
     this.again = true;
     if (this.draining) return this.draining;
-    const concluded = this.concluded();
+    const initialState = this.options.onSettled ? this.ledger.snapshot() : undefined;
+    const concluded = this.concluded(initialState);
     this.draining = (async () => {
-      do { this.again = false; await this.scan(); } while (this.again && !this.stopped);
+      let nextState = initialState;
+      do { this.again = false; await this.scan(nextState); nextState = undefined; } while (this.again && !this.stopped);
     })().finally(() => {
       this.draining = undefined;
-      this.armScheduleRetry();
-      this.armWakeRetry();
-      this.armLiveScan();
-      this.armCancelProbe();
-      this.noticeSettled(concluded);
+      const finalState = this.stopped ? undefined : this.ledger.snapshot();
+      this.armScheduleRetry(finalState);
+      this.armWakeRetry(finalState);
+      this.armLiveScan(finalState);
+      this.armCancelProbe(finalState);
+      this.noticeSettled(concluded, finalState);
       if (this.again && !this.stopped) return this.drain();
     });
     return this.draining;
@@ -367,14 +403,14 @@ export class HostExecutionCore {
       ...(this.outboxContext.getStore() ? [] : [this.outboxNotifying])]);
   }
   /** The concluded intent ids before one drain cycle or one memory reconciliation. Only read when a Host takes `onSettled`. */
-  private concluded(): Set<string> | undefined {
+  private concluded(state?: LedgerState): Set<string> | undefined {
     if (!this.options.onSettled) return undefined;
-    return new Set(Object.values(this.ledger.snapshot().intents).flatMap(intent => intent.conclusion ? [intent.id] : []));
+    return new Set(Object.values((state ?? this.ledger.snapshot()).intents).flatMap(intent => intent.conclusion ? [intent.id] : []));
   }
-  private noticeSettled(before: Set<string> | undefined): void {
+  private noticeSettled(before: Set<string> | undefined, state?: LedgerState): void {
     if (!before || this.stopped) return;
     try {
-      if (Object.values(this.ledger.snapshot().intents).some(intent => intent.conclusion && !before.has(intent.id))) this.options.onSettled?.();
+      if (Object.values((state ?? this.ledger.snapshot()).intents).some(intent => intent.conclusion && !before.has(intent.id))) this.options.onSettled?.();
     } catch { /* A hint cannot change the drain result or roll back committed state. */ }
   }
   private notifyOutbox(): void {
@@ -413,14 +449,14 @@ export class HostExecutionCore {
       if (!this.stopped) void this.drain().catch(() => {});
     }
   }
-  private armLiveScan(): void {
+  private armLiveScan(state?: LedgerState): void {
     clearTimeout(this.liveScanTimer);
     if (this.stopped || !this.eventsActive) return;
-    const state = this.ledger.snapshot();
-    const current = new Map(Object.values(state.intents).filter(intent => !intent.conclusion && intent.phase === 'inflight').map(intent => [intent.taskId, intent]));
+    const currentState = state ?? this.ledger.snapshot();
+    const current = new Map(Object.values(currentState.intents).filter(intent => !intent.conclusion && intent.phase === 'inflight').map(intent => [intent.taskId, intent]));
     for (const taskId of this.liveTasks) if (!current.has(taskId)) this.liveTasks.delete(taskId);
     if (!this.liveTasks.size) return;
-    const due = Math.min(...[...this.liveTasks].map(taskId => state.executions[taskId]!.started ? Infinity : current.get(taskId)!.waitUntil));
+    const due = Math.min(...[...this.liveTasks].map(taskId => currentState.executions[taskId]!.started ? Infinity : current.get(taskId)!.waitUntil));
     // The notification feed is bounded, not lossless. Reconcile locally as a safety net;
     // recovered/uncertain tasks keep durable scans instead of trusting old relay state.
     this.liveScanTimer = setTimeout(() => { if (!this.stopped) void this.drain().catch(() => {}); }, Math.max(1, Math.min(this.reconcileMs, due - this.now(), 2_147_483_647)));
@@ -430,11 +466,11 @@ export class HostExecutionCore {
    * A cancelled inflight intent has had `tasks.cancel` and waits for its device terminal.
    * Probe that terminal with a backoff per task. A probe never writes the ledger; only a found terminal drains.
    */
-  private armCancelProbe(): void {
+  private armCancelProbe(state?: LedgerState): void {
     clearTimeout(this.cancelProbeTimer);
     if (this.stopped || this.cancelProbing) return;
-    const state = this.ledger.snapshot();
-    const waiting = new Set(Object.values(state.intents)
+    const currentState = state ?? this.ledger.snapshot();
+    const waiting = new Set(Object.values(currentState.intents)
       .filter(intent => !intent.conclusion && intent.cancelReason && intent.phase === 'inflight').map(intent => intent.taskId));
     for (const taskId of this.cancelProbes.keys()) if (!waiting.has(taskId)) this.cancelProbes.delete(taskId);
     for (const taskId of waiting) if (!this.cancelProbes.has(taskId)) this.cancelProbes.set(taskId, { used: 0, at: performance.now() + this.cancelProbeDelay(0) });
@@ -465,33 +501,55 @@ export class HostExecutionCore {
   }
   private assertOpen(): void { if (this.stopped) throw new Error('Host core is closed'); }
 
-  private async scan(): Promise<void> {
-    this.ledger.transaction(state => {
-      for (const routine of Object.values(state.routines)) {
-        if (routine.status === 'schedule_retrying' && (routine.scheduleRetryAt ?? 0) <= this.now()) scheduleNext(state, routine, this.now());
-      }
-    });
-    const first = await this.flushWakes();
-    const jobFailures = await this.runHostJobs();
+  private async scan(initialState?: LedgerState): Promise<void> {
+    let state = initialState ?? this.ledger.snapshot();
+    const retryNow = this.now();
+    if (Object.values(state.routines).some(routine => routine.status === 'schedule_retrying' && (routine.scheduleRetryAt ?? 0) <= retryNow)) {
+      this.ledger.transaction(draft => {
+        for (const routine of Object.values(draft.routines)) {
+          if (routine.status === 'schedule_retrying' && (routine.scheduleRetryAt ?? 0) <= this.now()) scheduleNext(draft, routine, this.now());
+        }
+      });
+      state = this.ledger.snapshot();
+    }
+    const first = await this.flushWakes(undefined, state);
+    if (first.mutated) state = this.ledger.snapshot();
+    const jobs = await this.runHostJobs(state);
+    if (jobs.mutated) state = this.ledger.snapshot();
     let capacityFailure: OutboxFullError | undefined;
+    let stateStale = false;
     try {
       for (let pass = 0; pass < 100 && !this.stopped; pass++) {
-        this.ledger.transaction(state => {
-          for (const intent of Object.values(state.intents)) {
-            if (intent.phase !== 'queued' && intent.phase !== 'memory_blocked' && intent.phase !== 'backoff') continue;
-            const conclusion = queuedExpiry(intent, this.now());
-            if (conclusion) settle(state, intent, conclusion);
-          }
-        });
-        const state = this.ledger.snapshot();
+        if (pass > 0 || stateStale) { state = this.ledger.snapshot(); stateStale = false; }
+        const expiryNow = this.now();
+        if (Object.values(state.intents).some(intent =>
+          (intent.phase === 'queued' || intent.phase === 'memory_blocked' || intent.phase === 'backoff')
+          && queuedExpiry(intent, expiryNow) !== undefined)) {
+          this.ledger.transaction(draft => {
+            for (const intent of Object.values(draft.intents)) {
+              if (intent.phase !== 'queued' && intent.phase !== 'memory_blocked' && intent.phase !== 'backoff') continue;
+              const conclusion = queuedExpiry(intent, this.now());
+              if (conclusion) settle(draft, intent, conclusion);
+            }
+          });
+          state = this.ledger.snapshot();
+        }
         const open: Intent[] = [];
         for (const row of Object.values(state.outbox)) {
           if (row.kind === 'intent') open.push(state.intents[row.intentId]!);
         }
         let changed = false;
         for (const intent of fifoHeads(open)) {
-          try { changed = await this.reconcile(intent) || changed; }
-          catch (error) { if (error instanceof OutboxFullError) throw error; this.error(`intent:${intent.id}`, error); }
+          if (stateStale) { state = this.ledger.snapshot(); stateStale = false; }
+          try {
+            const reconciled = await this.reconcile(intent, state);
+            changed = reconciled || changed;
+            stateStale = reconciled || intent.phase !== 'backoff' || this.now() >= intent.notBefore;
+          } catch (error) {
+            stateStale = true;
+            if (error instanceof OutboxFullError) throw error;
+            this.error(`intent:${intent.id}`, error);
+          }
         }
         if (!changed) break;
       }
@@ -499,26 +557,29 @@ export class HostExecutionCore {
       if (!(error instanceof OutboxFullError)) throw error;
       capacityFailure = error;
     }
-    this.switchVersions();
+    if (stateStale) state = this.ledger.snapshot();
+    if (this.switchVersions(state)) state = this.ledger.snapshot();
     // A rejected settlement must still restore the durable scan consumed by this hook.
-    this.armScan(undefined, capacityFailure ? this.now() + this.reconcileMs : 0);
-    const last = await this.flushWakes(first.failedKeys);
-    const failures = [...first.failures, ...jobFailures, ...last.failures];
+    if (this.armScan(undefined, capacityFailure ? this.now() + this.reconcileMs : 0, state)) state = this.ledger.snapshot();
+    const last = await this.flushWakes(first.failedKeys, state);
+    const failures = [...first.failures, ...jobs.failures, ...last.failures];
     if (capacityFailure) {
       if (!failures.length) throw capacityFailure;
       failures.unshift(capacityFailure);
     }
     // Reject after scheduling cleanup, so the SDK retains the hook retry.
     if (failures.length) {
-      if (!capacityFailure && !jobFailures.length) throw new WakeDispatchError(failures);
+      if (!capacityFailure && !jobs.failures.length) throw new WakeDispatchError(failures);
       throw new AggregateError(failures, 'Wake dispatch failed; durable outbox retained');
     }
   }
-  private async runHostJobs(): Promise<unknown[]> {
+  private async runHostJobs(snapshot?: LedgerState): Promise<{ failures: unknown[]; mutated: boolean }> {
     const failures: unknown[] = [];
-    for (const [key, row] of Object.entries(this.ledger.snapshot().outbox)) {
+    let mutated = false;
+    for (const [key, row] of Object.entries((snapshot ?? this.ledger.snapshot()).outbox)) {
       if (this.stopped) break;
       if (row.kind !== 'host-job') continue;
+      mutated = true;
       try {
         const run = this.ledger.transaction(state => {
           const occurrence = state.occurrences[row.occurrenceKey]!;
@@ -552,25 +613,26 @@ export class HostExecutionCore {
         this.error(key, error); failures.push(error);
       }
     }
-    return failures;
+    return { failures, mutated };
   }
   /**
    * A settlement can make a staged version due. Check after each settlement path: no wake
    * may follow the last settlement, because the old chain gets no refill while a version waits.
    */
-  private switchVersions(): void {
+  private switchVersions(snapshot?: LedgerState): boolean {
     const due = (state: LedgerState) => Object.values(state.routines)
       .filter(routine => versionSwitchDue(routine, Object.values(state.occurrences), this.now()));
-    if (!due(this.ledger.snapshot()).length) return;
+    if (!due(snapshot ?? this.ledger.snapshot()).length) return false;
     this.ledger.transaction(state => { for (const routine of due(state)) switchVersion(state, routine, this.now(), this.nextTime); });
+    return true;
   }
   /**
    * The outbox keeps a failed wake call with `lastError`. Each such row gets its own timer with backoff;
    * a timer runs one drain, which retries every failed row. A row at the limit waits for other drains.
    */
-  private armWakeRetry(): void {
+  private armWakeRetry(state?: LedgerState): void {
     if (this.stopped) return;
-    const failed = new Set(Object.entries(this.ledger.snapshot().outbox)
+    const failed = new Set(Object.entries((state ?? this.ledger.snapshot()).outbox)
       .filter(([, row]) => (row.kind === 'schedule' || row.kind === 'cancel-wake') && row.lastError !== undefined).map(([key]) => key));
     for (const [key, retry] of this.wakeRetries) if (!failed.has(key)) { clearTimeout(retry.timer); this.wakeRetries.delete(key); }
     for (const key of failed) {
@@ -584,10 +646,10 @@ export class HostExecutionCore {
       retry.timer.unref?.();
     }
   }
-  private armScheduleRetry(): void {
+  private armScheduleRetry(state?: LedgerState): void {
     clearTimeout(this.scheduleRetryTimer);
     if (this.stopped) return;
-    const retries = Object.values(this.ledger.snapshot().routines)
+    const retries = Object.values((state ?? this.ledger.snapshot()).routines)
       .filter(routine => routine.lifecycle === 'active' && routine.status === 'schedule_retrying' && routine.scheduleRetryAt !== undefined);
     if (!retries.length) return;
     const at = Math.min(...retries.map(routine => routine.scheduleRetryAt!));
@@ -601,11 +663,13 @@ export class HostExecutionCore {
       if (row) row.lastError = String(error instanceof Error ? error.message : error).slice(0, 1024);
     });
   }
-  private async flushWakes(skip = new Set<string>()): Promise<{ failures: unknown[]; failedKeys: Set<string> }> {
+  private async flushWakes(skip = new Set<string>(), snapshot?: LedgerState): Promise<{ failures: unknown[]; failedKeys: Set<string>; mutated: boolean }> {
     const failures: unknown[] = [];
     const failedKeys = new Set<string>();
-    for (const [key, row] of Object.entries(this.ledger.snapshot().outbox)) {
+    let mutated = false;
+    for (const [key, row] of Object.entries((snapshot ?? this.ledger.snapshot()).outbox)) {
       if (skip.has(key) || row.kind !== 'schedule' && row.kind !== 'cancel-wake') continue;
+      mutated = true;
       try {
         if (row.kind === 'schedule' && row.input.availableAt - this.now() > WAKE_HORIZON_MS) {
           const deferred = this.ledger.transaction(state => {
@@ -633,40 +697,28 @@ export class HostExecutionCore {
         this.error(key, error); failures.push(error); failedKeys.add(key);
       }
     }
-    return { failures, failedKeys };
+    return { failures, failedKeys, mutated };
   }
-  private armScan(readyAt = this.now() + 1, notBefore = 0): void {
+  private armScan(readyAt?: number, notBefore = 0, snapshot?: LedgerState): boolean {
+    const admits = (intent: Intent, state: LedgerState) => this.admits(intent, state);
+    const preview = snapshot ?? this.ledger.snapshot();
+    const previewNow = this.now();
+    const previewDue = scanDue(preview, readyAt ?? previewNow + 1, notBefore, previewNow, this.reconcileMs, this.eventsActive, this.liveTasks, admits);
+    if (scanWakeSatisfied(preview, previewDue, notBefore, previewNow)) return false;
     this.ledger.transaction(state => {
-      const open = Object.values(state.intents).filter(intent => !intent.conclusion);
-      if (!open.length) {
-        if (state.scanWake) cancelWake(state, state.scanWake.dedupKey);
-        state.scanWake = null; return;
-      }
       const now = this.now();
-      const heads = new Set(fifoHeads(open));
-      // A held intent (#957) is not ready, so it arms the scan only for its expiry. A ready time would make every scan re-arm
-      // at `now + 1` while it stays held. An admission that throws counts as held: the begin records its error.
-      const held = (intent: Intent) => { try { return !this.admits(intent, state); } catch { return true; } };
-      const due = Math.max(now + 1, notBefore, Math.min(...open.map(intent => {
-        if (intent.phase === 'memory_blocked') return Math.min(intent.waitUntil, intent.retryUntil ?? Infinity);
-        if (intent.phase === 'queued' || intent.phase === 'backoff') {
-          const expiresAt = Math.min(intent.waitUntil, intent.retryUntil ?? Infinity);
-          if (!heads.has(intent) || held(intent)) return expiresAt;
-          return Math.min(expiresAt, intent.phase === 'backoff' ? intent.notBefore : readyAt);
-        }
-        if (this.eventsActive && this.liveTasks.has(intent.taskId)) return Infinity;
-        return Math.min(now + this.reconcileMs, state.executions[intent.taskId]!.started ? Infinity : intent.waitUntil);
-      })));
-      if (!Number.isFinite(due)) {
+      const due = scanDue(state, readyAt ?? now + 1, notBefore, now, this.reconcileMs, this.eventsActive, this.liveTasks, admits);
+      if (due === undefined) {
         if (state.scanWake) cancelWake(state, state.scanWake.dedupKey);
         state.scanWake = null; return;
       }
-      if (state.scanWake && state.scanWake.availableAt > now && state.scanWake.availableAt >= notBefore && state.scanWake.availableAt <= due) return;
+      if (scanWakeSatisfied(state, due, notBefore, now)) return;
       if (state.scanWake) cancelWake(state, state.scanWake.dedupKey);
       const input = { dedupKey: `host-scan:${hash(this.ledger.tenant)}:${++state.scanSequence}`, availableAt: due };
       state.scanWake = input;
       state.outbox[`schedule:${input.dedupKey}`] = { kind: 'schedule', input };
     });
+    return true;
   }
   private verifyAttempt(intent: Intent, attempt: Attempt | undefined): void {
     if (attempt && (attempt.taskId !== intent.taskId || attempt.deviceId !== intent.execution.deviceId
@@ -689,8 +741,8 @@ export class HostExecutionCore {
       offer: taskId => this.server.tasks.offer(taskId),
     };
   }
-  private delivered(intent: Intent): Promise<boolean> {
-    return frozenDelivered({ offer: taskId => this.server.tasks.offer(taskId) }, this.ledger.snapshot().executions[intent.taskId]!.input);
+  private delivered(input: FrozenExecutionInput): Promise<boolean> {
+    return frozenDelivered({ offer: taskId => this.server.tasks.offer(taskId) }, input);
   }
   private admits(intent: Intent, state: LedgerState): boolean {
     if (!this.options.admitSubmit) return true;
@@ -725,7 +777,12 @@ export class HostExecutionCore {
   private assertMemoryDispatchable(intent: Intent): void {
     this.options.memory?.assertDispatchable({ deviceId: intent.execution.deviceId, agentRef: intent.execution.payload.agentRef });
   }
-  private resumeMemory(binding?: MemoryBinding): boolean {
+  private resumeMemory(binding?: MemoryBinding, snapshot?: LedgerState): boolean {
+    const current = snapshot ?? this.ledger.snapshot();
+    const hasBlocked = Object.values(current.intents).some(intent =>
+      intent.phase === 'memory_blocked' && (!binding || (intent.execution.deviceId === binding.deviceId
+        && canonical(intent.execution.payload.agentRef) === canonical(binding.agentRef))));
+    if (!hasBlocked) return false;
     return this.ledger.transaction(state => {
       let changed = false;
       for (const intent of Object.values(state.intents)) {
@@ -788,11 +845,12 @@ export class HostExecutionCore {
       return row;
     });
   }
-  private async reconcile(intent: Intent): Promise<boolean> {
+  private async reconcile(intent: Intent, snapshot?: LedgerState): Promise<boolean> {
     if (intent.phase === 'memory_blocked') {
-      if (!this.resumeMemory({ deviceId: intent.execution.deviceId, agentRef: intent.execution.payload.agentRef })) return false;
+      if (!this.resumeMemory({ deviceId: intent.execution.deviceId, agentRef: intent.execution.payload.agentRef }, snapshot)) return false;
       intent = this.intent(intent.key)!;
       if (intent.conclusion) return true;
+      snapshot = undefined;
     }
     if (intent.phase === 'backoff' && this.now() < intent.notBefore) return false;
     if (intent.phase === 'queued' || intent.phase === 'backoff') {
@@ -802,8 +860,8 @@ export class HostExecutionCore {
       await this.submit(intent);
       return true;
     }
-    const execution = this.ledger.snapshot().executions[intent.taskId]!;
-    await this.delivered(intent); // Verify the immutable input before accepting any later evidence.
+    const execution = (snapshot ?? this.ledger.snapshot()).executions[intent.taskId]!;
+    await this.delivered(execution.input); // Verify the immutable input before accepting any later evidence.
     let terminal = await this.server.tasks.deviceTerminal(intent.taskId);
     const imageRefused = intent.preparationError === 'coordination_input_invalid';
     // Only an earlier observed claim removes the waiting deadline. A claim racing
@@ -834,11 +892,15 @@ export class HostExecutionCore {
       }
       terminal = await this.server.tasks.deviceTerminal(intent.taskId);
     }
-    this.ledger.transaction(state => {
-      const row = state.executions[intent.taskId]!;
-      if (attempt) row.attempt = attempt;
-      if (attempt?.claimedExecutor || attempt?.ownerDeviceId) row.started = true;
-    });
+    const nextStarted = execution.started || !!(attempt?.claimedExecutor || attempt?.ownerDeviceId);
+    const attemptChanged = !!attempt && canonical(execution.attempt) !== canonical(attempt);
+    if (attemptChanged || nextStarted !== execution.started) {
+      this.ledger.transaction(state => {
+        const row = state.executions[intent.taskId]!;
+        if (attempt) row.attempt = attempt;
+        if (attempt?.claimedExecutor || attempt?.ownerDeviceId) row.started = true;
+      });
+    }
     // An attempt that cloud settled itself (device revoked or superseded, task abandoned) carries its `terminalCause` and gets
     // no device terminal, claimed or not (#2335). No device can report it any more, so it settles like an unclaimed cancel.
     // A device's own task.cancelled also sets `terminalCause`. Cloud stores its receipt before the attempt status, so read the
