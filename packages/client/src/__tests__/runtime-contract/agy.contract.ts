@@ -743,13 +743,13 @@ function declarations(request: ProviderRequest): Map<string, { readonly properti
 }
 
 /** agy's file-read tool and its path parameter, from the declarations themselves. */
-function viewFileTool(request: ProviderRequest): { readonly name: string; readonly parameter: string } | undefined {
+function viewFileTool(request: ProviderRequest): { readonly name: string; readonly parameter: string; readonly required: readonly string[] } | undefined {
   const declared = declarations(request);
   for (const name of ['view_file', 'read_file', 'view_file_outline']) {
     const declaration = declared.get(name);
     const parameter = declaration === undefined ? undefined
       : [...declaration.required, ...declaration.properties].find(property => /path|file/iu.test(property));
-    if (parameter !== undefined) return { name, parameter };
+    if (parameter !== undefined) return { name, parameter, required: declaration!.required };
   }
   return undefined;
 }
@@ -794,7 +794,7 @@ async function folderTurn(spec: FolderTurnSpec) {
   const provider = await startLoopbackProvider('gemini', request => {
     if (!request.model) return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
     base ??= request.toolResults;
-    offered ??= [...declarations(request).keys()].sort();
+    if (offered === undefined || offered.length === 0) offered = [...declarations(request).keys()].sort();
     const step = spec.steps[request.toolResults - base];
     if (step === undefined) return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
     if (step.kind === 'pwd') {
@@ -847,6 +847,7 @@ async function folderTurn(spec: FolderTurnSpec) {
       argv: argv.map(args => args.map(redact)),
       permissions: JSON.parse(redact(JSON.stringify(permissions))) as unknown[],
       errors: events.flatMap(event => event.type === 'error' ? [redact(JSON.stringify(event))] : []),
+      tools: events.flatMap(event => event.type === 'tool_use' || event.type === 'tool_result' ? [redact(JSON.stringify(event)).slice(0, 600)] : []),
       startError: error === undefined ? undefined : redact(JSON.stringify(describeStartError(error))),
     };
   } finally {
