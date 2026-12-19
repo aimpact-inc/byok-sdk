@@ -94,16 +94,36 @@ async function triggerDreamDue(): Promise<string> {
 }
 
 async function waitForClaim(key: string) {
-  await vi.waitFor(
-    async () => {
-      await bot!.drain();
-      const intent = bot!.core.intent(key);
-      expect(intent).toBeDefined();
-      expect(fixture!.ledger.snapshot().executions[intent!.taskId]?.started).toBe(true);
-      expect(fixture!.adapter.sessions.has(intent!.taskId)).toBe(true);
-    },
-    { timeout: 5000 },
-  );
+  try {
+    await vi.waitFor(
+      async () => {
+        await bot!.drain();
+        const intent = bot!.core.intent(key);
+        expect(intent).toBeDefined();
+        expect(fixture!.ledger.snapshot().executions[intent!.taskId]?.started).toBe(true);
+        expect(fixture!.adapter.sessions.has(intent!.taskId)).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+  } catch (error) {
+    const intent = bot!.core.intent(key);
+    const exec = intent ? fixture!.ledger.snapshot().executions[intent.taskId] : undefined;
+    const diag = {
+      key,
+      clock,
+      phase: intent?.phase,
+      attempts: intent?.attempts,
+      notBefore: intent?.notBefore,
+      waitUntil: intent?.waitUntil,
+      conclusion: intent?.conclusion,
+      submission: exec?.submission,
+      started: exec?.started,
+      terminal: exec?.terminal?.envelope.type,
+      hasSession: intent ? fixture!.adapter.sessions.has(intent.taskId) : false,
+      activeAttempts: fixture!.daemon.status().agentHomeExecution.activeAttempts,
+    };
+    throw new Error(`waitForClaim failed: ${JSON.stringify(diag)}`, { cause: error });
+  }
   const taskId = bot!.core.intent(key)!.taskId;
   return { taskId, session: fixture!.adapter.sessions.get(taskId)! };
 }
@@ -519,7 +539,32 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
     expect(queuedDreamHoldMs).toBe(0);
     await finishSession(activeTurn, {});
     await finishSession(overtakingUser, {});
-    await finishSession(queuedDreamKey, undefined);
+    await vi.waitFor(
+      async () => {
+        await bot!.drain();
+        expect(bot!.snapshot().turns[overtakingUser]?.status).toBe('succeeded');
+      },
+      { timeout: 5000 },
+    );
+    // ADR-049 D6 (#2334): between overtakingUser settling in K4 and K8 syncing it out of `processing`,
+    // the unclaimed queuedDreamKey may legitimately yield with reason `user_input` instead of starting.
+    let queuedDreamYielded = false;
+    await vi.waitFor(
+      async () => {
+        await bot!.drain();
+        const intent = bot!.core.intent(queuedDreamKey)!;
+        if (intent.conclusion === 'cancelled') {
+          queuedDreamYielded = true;
+          expect(fixture!.ledger.snapshot().executions[intent.taskId]?.started).toBe(false);
+          expect(dreamRecord()?.last).toMatchObject({ outcome: 'cancelled', reason: 'user_input' });
+          return;
+        }
+        expect(fixture!.ledger.snapshot().executions[intent.taskId]?.started).toBe(true);
+        expect(fixture!.adapter.sessions.has(intent.taskId)).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+    if (!queuedDreamYielded) await finishSession(queuedDreamKey, undefined);
 
     // Claimed dream with custom maxDurationMs (60_000 ms).
     await completedTurn('history-for-hold');
@@ -569,6 +614,7 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
     console.log(
       `[R8A_METRICS] claimedHold=${JSON.stringify({
         queuedDreamHoldMs,
+        queuedDreamYielded,
         customHoldMs,
         defaultHoldMs,
         interrupted: false,

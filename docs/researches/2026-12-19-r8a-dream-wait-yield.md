@@ -48,6 +48,8 @@ node scripts/ci/select-impact.mjs --base origin/main
 | 让路落定后新提交 `postYield` 的 `waitUntil` 附加 `dreamHold` | `0 ms` | `dreams.open` 已清除 |
 
 > **发现（非阻塞，本单不改产品代码）：** `dreamHolds(s)`（[dream.ts:106-113](../../packages/bot-collaboration/src/dream.ts#L106-L113)）按 `intent.phase === 'inflight'` 判定 hold，而不区分 `execution.started`。因此，如果用户 Turn 在未认领 dream 尚未完成 `yieldUnclaimed` 取消的同一 tick 被冻结，其 `waitUntil` 仍会加上 `maxDurationMs`（实测 `user2DeadlineHoldMs: 60000`）。这只放宽该瞬态 Turn 的 offer 等待截止时间，**不增加设备写入等待（仍为 `0 ms`）**；一旦 dream 被取消并从 `dreams.open` 移除，后续用户 Turn 的 `dreamHold` 回到 `0 ms`。
+>
+> **CI 实测复现 ADR-049 D6 窗口（非缺陷）：** 在 Linux 与 Windows CI 上，当 `overtakingUser` 越过排队中未提交的 `queuedDreamKey` 并刚在 K4 结算、K8 尚未将其从 `processing` 同步为 `succeeded` 时，`queuedDreamKey` 被提交且尚未认领，触发 `dreamYield` 并以 `outcome: 'cancelled', reason: 'user_input'` 让路（`started: false`）。这与 [ADR-049 D6](../adr/ADR-0049-host-owned-bot-dreaming.md) 文档记录的窗口一致；测试已改为接受该合法让路或继续运行至成功两种结局。
 
 ## 2. 已认领 Dream 争用与 `maxDurationMs` 边界
 
