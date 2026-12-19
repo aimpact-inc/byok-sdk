@@ -198,14 +198,17 @@ it('persists device credentials across restarts with an explicit filePath and re
   hosts.delete(second);
 }, 60_000);
 
-it('defaults to paths.deviceCredentials on linux when no credential backend or config is supplied', async () => {
+it.skipIf(process.platform === 'win32')('defaults to paths.deviceCredentials on linux when no credential backend or config is supplied', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'ph-linux-default-'));
   roots.push(root);
   const realPlatform = process.platform;
-  // On non-Linux hosts, Linux's abstract Unix domain socket path mutation gate fails with EINVAL.
-  const platformSpy = vi.spyOn(process, 'platform', 'get').mockImplementation(() =>
-    realPlatform !== 'linux' && new Error().stack?.includes('path-mutation-gate') ? realPlatform : 'linux',
-  );
+  // Linux runs with no spy. On macOS, keep the real platform only for path-mutation-gate
+  // because Linux abstract Unix domain sockets fail with EINVAL.
+  const platformSpy = realPlatform === 'linux'
+    ? undefined
+    : vi.spyOn(process, 'platform', 'get').mockImplementation(() =>
+        new Error().stack?.includes('path-mutation-gate') ? realPlatform : 'linux',
+      );
   const openDefault = () => openPersonalHost({
     productId: 'personal-host-linux-default-test', productName: 'Personal Host', releaseVersion: '0.0.0-test',
     storageRoot: root, adapters: [new ResultStubAdapter()], agentEgress: { policy },
@@ -228,6 +231,6 @@ it('defaults to paths.deviceCredentials on linux when no credential backend or c
     await second.close();
     hosts.delete(second);
   } finally {
-    platformSpy.mockRestore();
+    platformSpy?.mockRestore();
   }
 }, 60_000);
