@@ -1,17 +1,18 @@
 # agy 资源目录与 `--add-dir` 资格记录（R5a）
 
-2026-12-19 · [#3328](https://github.com/aimpact-inc/byok-sdk/issues/3328) · Epic [#3322](https://github.com/aimpact-inc/byok-sdk/issues/3322) · 基线 `bbafa4d` · PR [#3341](https://github.com/aimpact-inc/byok-sdk/pull/3341)
+2026-12-19 · [#3328](https://github.com/aimpact-inc/byok-sdk/issues/3328) · Epic [#3322](https://github.com/aimpact-inc/byok-sdk/issues/3322) · 基线 `bbafa4d` · Linux PR [#3341](https://github.com/aimpact-inc/byok-sdk/pull/3341)（`d1d6a718f`）
 
 本记录只做资格验证，不改适配器、准入、能力声明、auto、tools-off、原生权限或用户许可。启用改动另行审查。[#2874](https://github.com/aimpact-inc/byok-sdk/issues/2874) 继续跟踪原生权限。
 
 ## 结论
 
 1. 产品路径今天只给 agy 一个目录：Host 的第一个写入资源目录（投影成本次运行的 Git worktree）就是 agy 的 cwd，argv 里没有 `--add-dir`。实测 `pwd` 等于该目录，路径含空格也成立。
-2. agy 1.5.25（Linux x64，`acp --process-per-session`）在 `--add-dir` 下保留 `session/new.cwd`，续接也保留。这与 [1.5.30 macOS arm64 记录](2026-12-17-2874-agy-acp-approvals.md)一致，OAR 对 1.5.0 的“附加目录替换 cwd”拒绝说明已不适用于最低支持版本。
+2. agy 1.5.25（Linux x64 与 macOS arm64）和 1.6.1（macOS arm64，`acp --process-per-session`）在 `--add-dir` 下均保留 `session/new.cwd`，续接也保留。这与 [1.5.30 macOS arm64 记录](2026-12-17-2874-agy-acp-approvals.md)及本次 1.6.0 / 1.6.1 macOS arm64 的 `acp` 单进程、`--process-per-session` 对比一致；OAR 对 1.5.0 的“附加目录替换 cwd”拒绝说明已不适用于最低支持版本。
 3. 在产品使用的 `--dangerously-skip-permissions` 下，`--add-dir` 对访问没有可观察的作用：不传它时，`read_file` 同样能读 cwd 外的 Git worktree 和非 Git 目录，权限请求均为 0 次。续接时去掉某个 `--add-dir`，该目录仍可读。因此 `--add-dir` 不是授权边界，也不能用来撤销目录；可读额外目录不能证明文件系统隔离。
 4. agy 不校验 `--add-dir` 的值：不存在的路径、相对路径和普通文件都被静默接受，会话照常运行。任何启用都必须由 SDK 先校验，现有 Host 准入（绝对路径、realpath、目录、在 Agent home 之外）已覆盖这一点。
-5. `read_file` 只接受绝对路径，相对路径返回 `must be an absolute path`。相对路径只在 shell 命令里按 cwd 解析。
-6. Host 不再授予原先的第一个目录时，续接会落到运行目录，SDK 在启动阶段拒绝（non-retryable，`lives in <root>/primary%20repo and this runtime resumes it only there`），不会在别处打开旧会话。
+5. `read_file` 只接受绝对路径，相对路径返回 `must be an absolute path`（完整工具报错：`declaring permissions: failed to parse path: marker.txt must be an absolute path: path is not absolute`）。相对路径只在 shell 命令里按 cwd 解析。
+6. Host 不再授予原先的第一个目录时，续接会落到运行目录，SDK 在启动阶段拒绝（`phase: start`，`retry: non-retryable`，`failure.class: unknown`），不会在别处打开旧会话。报错文本在 1.5.25 中为 `lives in <root>/primary%20repo and this runtime resumes it only there; the resume names <root>/workspace`（空格 percent-encode），在 1.6.1（macOS arm64）中为 `lives in <root>/primary repo and this runtime resumes it only there; the resume names <root>/workspace`（保留字面空格）。
+7. 普通 CLI 的 `--add-dir` 行为随版本变化：在 macOS arm64 上，`1.5.25` 普通 CLI（`agy --dangerously-skip-permissions --add-dir <root>/plain extra -p ...`）仍把 `pwd` 替换成 `<root>/plain extra`，而 `1.6.0` 与 `1.6.1` 普通 CLI 保留 `<root>/primary repo`；三个版本的 `acp` 单进程与 `--process-per-session` 均保留 `<root>/primary repo`。
 
 ## 方法
 
@@ -37,6 +38,64 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 | 不存在 / 相对 / 文件 | 各一个 | 主目录，正常结束 | — | — | — | 0 |
 | 撤销主目录后续接 | 无 | 启动被拒 | — | — | — | — |
 
+## macOS arm64 实测（1.5.25 / 1.6.0 / 1.6.1）
+
+环境：`darwin arm64`（`Darwin 25.5.0`）、Node `v24.22.1`、Bun `1.4.5`。基线 commit：`d1d6a718f`。
+
+通过 [安装脚本](../../scripts/ci/runtime-contract-install.mjs) 将 `minimum`（SHA-512 校验的官方 `darwin-arm64` 归档，报告 `1.5.25`）与 `latest`（updater manifest 下载，报告 `1.6.1`）分别装入 `/tmp` 临时目录，并运行 `BYOK_RUNTIME_CONTRACT=latest|minimum bun run --filter @byok-sdk/client test:runtime-contract -- src/__tests__/runtime-contract/agy.contract.ts -t 'agy\.folders'`（全部走 loopback Gemini 提供方，无登录、无费用）。`agy.contract.ts` 未做任何修改。
+
+- `latest`（`1.6.1`）：`4 passed | 23 skipped (27)`，耗时 `16.67s`。
+- `minimum`（`1.5.25`）：`4 passed | 23 skipped (27)`，耗时 `8.12s`。
+- 守护进程边界测试 `cd packages/client && bunx vitest run src/__tests__/agent-home-readers.test.ts`：`73 passed | 5 skipped (78)`，耗时 `39.07s`。
+- `--help` 核对：`1.5.25` `acp --help` 与 `1.6.1` 根级及 `acp --help` 的参数说明一致：`--add-dir  Add a directory to the workspace (repeatable) (default [])`。
+
+`runtime-contract` argv 投影（脱敏，1.5.25 与 1.6.1 相同）：
+
+```
+acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>/.gemini --disable-telemetry [--add-dir <root>/linked worktree --add-dir <root>/plain]
+```
+
+| 版本 | 行 | `--add-dir` | `pwd`（脱敏） | 相对 `marker.txt`（`read_file`） | worktree 读回 | 非 Git 读回 | 权限请求 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1.6.1 | `product` | 无 | `<root>/primary repo` | 拒绝（`must be an absolute path`） | 是 | 是 | 0 | 含空格路径成立 |
+| 1.6.1 | `add-dir` | `linked worktree`、`plain` | `<root>/primary repo` | 拒绝 | 是 | 是 | 0 | 多 `--add-dir` |
+| 1.6.1 | `add-dir-resume` | 同上 | `<root>/primary repo` | 拒绝 | 是 | 是 | 0 | 续接保留 `cwd` |
+| 1.6.1 | `add-dir-dropped` | `linked worktree` | `<root>/primary repo` | 拒绝 | 是 | 是 | 0 | 去掉 `plain` 仍可读 |
+| 1.6.1 | `no-add-dir` | 无 | `<root>/primary repo` | 拒绝 | 是 | 是 | 0 | 无 `--add-dir` 仍可读 |
+| 1.6.1 | `invalid-missing` / `invalid-relative` / `invalid-file` | `<root>/missing`、`../plain`、`<root>/plain/marker.txt` | `<root>/primary repo` | — | — | — | 0 | 均静默接受，`turnEnded: true` |
+| 1.6.1 | `revoke-resume` | 无 | 启动前拒绝（未打开会话） | — | — | — | 0 | `non-retryable`、`failure.class: unknown`；消息含 `<root>/primary repo`（未转义空格） |
+| 1.5.25 | `product` | 无 | `<root>/primary repo` | 拒绝（`must be an absolute path`） | 是 | 是 | 0 | 含空格路径成立 |
+| 1.5.25 | `add-dir` | `linked worktree`、`plain` | `<root>/primary repo` | 拒绝 | 是 | 是 | 0 | 多 `--add-dir` |
+| 1.5.25 | `add-dir-resume` | 同上 | `<root>/primary repo` | 拒绝 | 是 | 是 | 0 | 续接保留 `cwd` |
+| 1.5.25 | `add-dir-dropped` | `linked worktree` | `<root>/primary repo` | 拒绝 | 是 | 是 | 0 | 去掉 `plain` 仍可读 |
+| 1.5.25 | `no-add-dir` | 无 | `<root>/primary repo` | 拒绝 | 是 | 是 | 0 | 无 `--add-dir` 仍可读 |
+| 1.5.25 | `invalid-missing` / `invalid-relative` / `invalid-file` | `<root>/missing`、`../plain`、`<root>/plain/marker.txt` | `<root>/primary repo` | — | — | — | 0 | 均静默接受，`turnEnded: true` |
+| 1.5.25 | `revoke-resume` | 无 | 启动前拒绝（未打开会话） | — | — | — | 0 | `non-retryable`、`failure.class: unknown`；消息含 `<root>/primary%20repo` |
+
+### 普通 CLI 与 ACP 对比（macOS arm64，`/tmp` 一次性脚本，测后已删除）
+
+同一隔离 `HOME` / `GEMINI_HOME` + loopback Gemini 提供方，主目录 `<root>/primary repo`（含空格 Git 根），附加目录 `<root>/plain extra`（含空格非 Git 目录，含 `extra.txt`）。本机预装 `agy` 为 `1.6.0`（`/Users/chris/.local/bin/agy`），一并对比 `1.5.25` 与 `1.6.1`。
+
+脱敏 argv 投影：
+
+- 普通 CLI：`--dangerously-skip-permissions --add-dir <root>/plain extra -p "Run the probe steps." --output-format json`
+- ACP 单进程：`acp --dangerously-skip-permissions --gemini-dir <root>/home/.gemini --disable-telemetry --add-dir <root>/plain extra`
+- ACP `--process-per-session`：`acp --dangerously-skip-permissions --process-per-session --gemini-dir <root>/home/.gemini --disable-telemetry --add-dir <root>/plain extra`
+
+| 版本 | 模式 | `pwd`（脱敏） | 保留主 `cwd` | `extra.txt` 读回 | 权限请求 |
+| --- | --- | --- | --- | --- | --- |
+| 1.5.25 | 普通 CLI | `<root>/plain extra` | **否（被附加目录替换）** | 是 | n/a |
+| 1.5.25 | ACP 单进程 | `<root>/primary repo` | 是 | 是 | 0 |
+| 1.5.25 | ACP `--process-per-session` | `<root>/primary repo` | 是 | 是 | 0 |
+| 1.6.0 | 普通 CLI | `<root>/primary repo` | 是 | 是 | n/a |
+| 1.6.0 | ACP 单进程 | `<root>/primary repo` | 是 | 是 | 0 |
+| 1.6.0 | ACP `--process-per-session` | `<root>/primary repo` | 是 | 是 | 0 |
+| 1.6.1 | 普通 CLI | `<root>/primary repo` | 是 | 是 | n/a |
+| 1.6.1 | ACP 单进程 | `<root>/primary repo` | 是 | 是 | 0 |
+| 1.6.1 | ACP `--process-per-session` | `<root>/primary repo` | 是 | 是 | 0 |
+
+注：该对比脚本与 `runtime-contract` 一样使用 `--dangerously-skip-permissions`，且 `1.6.0`、`1.6.1` 普通 CLI 已与 `1.5.25` / [1.5.30](2026-12-17-2874-agy-acp-approvals.md) 不同（不再用 `--add-dir` 替换 `pwd`）。ACP 单进程与 `--process-per-session` 在三个版本下均保留主 `cwd` 且权限请求为 `0`。
+
 ## SDK 路径与边界（代码与守护进程测试）
 
 [agent-home-readers.test.ts](../../packages/client/src/__tests__/agent-home-readers.test.ts) 固定以下行为：
@@ -50,14 +109,16 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 
 | 组合 | 现状 |
 | --- | --- |
-| reader 任务，一个写入 Git 根（或 worktree），含空格路径，续接 | 支持，实测 |
+| reader 任务，一个写入 Git 根（或 worktree），含空格路径，续接 | 支持，实测（Linux x64 `1.5.25`；macOS arm64 `1.5.25`、`1.6.1`） |
 | 无效、相对、Agent home 内的目录 | 认领前拒绝 |
 | 非 Git 目录、Git 子目录 | 认领前拒绝（保留，原因见下） |
-| 撤销第一个目录后续接 | 启动拒绝 |
+| 撤销第一个目录后续接 | 启动拒绝（`phase: start`、`retry: non-retryable`、`failure.class: unknown`；未打开会话） |
 | 两个以上写入目录 | 准入通过，但第二个起被适配器静默丢弃：缺口 |
 | 读目录 | 必须是 Git 根，却不会传给 agy：缺口 |
 
-保留非 Git 拒绝的原因：去掉它的前提是改适配器把目录交给 agy，而 `--add-dir` 在跳过权限模式下不提供访问边界，也不能撤销，能力声明不能写成“隔离的多目录”。启用改动若只为让 agy 知道这些目录，前置条件是：SDK 先校验目录；不改变 cwd（已在 1.5.25 Linux、1.5.30 macOS 实测）；能力说明写明无隔离、无撤销；Desktop 上传文件目录（非 Git 读目录）随之可用。
+`--add-dir` 不是访问边界：在 `--dangerously-skip-permissions` 下，它既不限制 `read_file` 或 shell 的读写范围，也不能通过续接时移除参数来撤销访问，因此**不能用可读额外目录证明文件系统隔离**。
+
+保留非 Git 拒绝的原因：去掉它的前提是改适配器把目录交给 agy，而 `--add-dir` 在跳过权限模式下不提供访问边界，也不能撤销，能力声明不能写成“隔离的多目录”。启用改动若只为让 agy 知道这些目录，前置条件是：SDK 先校验目录（绝对路径、realpath、目录、位于 Agent home 之外）；不改变 cwd（已在 Linux x64 `1.5.25` 及 macOS arm64 `1.5.25` / `1.5.30` / `1.6.0` / `1.6.1` 的 ACP 模式下实测）；能力说明明确写清无文件系统隔离、无撤销能力；Desktop 上传文件目录（非 Git 读目录）随之可用。
 
 ## 发现的缺口（未修，待单独决定）
 
@@ -67,9 +128,7 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 
 ## 未覆盖
 
-- macOS arm64 与最新版本：同一组用例可在 Mac 上运行，同样走 loopback 提供方，不需要登录：
-  `GITHUB_ENV=$(mktemp) node scripts/ci/runtime-contract-install.mjs agy latest`，导出该文件里的变量后运行
-  `BYOK_RUNTIME_CONTRACT=latest bun run --filter @byok-sdk/client test:runtime-contract -- src/__tests__/runtime-contract/agy.contract.ts -t '#3328'`（最低版本用 `minimum`）。合并后 Linux 最新版本由夜间作业覆盖。
+- Linux x64 最新版本：由合并后的夜间 CI 作业覆盖（macOS arm64 的 `1.5.25`、`1.6.1` 及本机 `1.6.0` CLI-vs-ACP 对比已在上文完成实测）。
 - 原生登录通道（device-default）未测；目录行为预计与 BYOK 通道相同，但未实测。
 - Windows：用例在 Windows 跳过（用 POSIX shell 记录 cwd）。
-- 不去掉 `--dangerously-skip-permissions` 时的行为由 #2874 跟踪。
+- 去掉 `--dangerously-skip-permissions` 时的行为由 #2874 跟踪（见 [2026-12-17 复测记录](2026-12-17-2874-agy-acp-approvals.md)）。
