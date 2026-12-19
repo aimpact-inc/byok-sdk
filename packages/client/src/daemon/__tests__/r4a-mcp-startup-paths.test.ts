@@ -516,43 +516,121 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
     30_000,
   );
 
-  it('contrasts unmediated plain stdio bypassing McpLoopbackGateway (2x spawns with observation)', async () => {
-    const logFile = newLogFile('gateway-bypass-plain');
+  it.each([false, true] as const)(
+    'routes unmediated plain stdio through McpLoopbackGateway only when observation warms it (requiresMcpToolsetToolObservation: %s)',
+    async (requiresObservation) => {
+      const logFile = newLogFile(`gateway-plain-obs-${requiresObservation}`);
+      const registry = new McpToolsetRegistry(
+        Object.fromEntries(SERVER_NAMES.map((name) => [name, makeServerConfig(logFile, name, 4)])),
+      );
+      const adapter = new ConfigurableAdapter('gateway-plain-runtime', { kind: 'available', version: '1.0.0' }, {
+        requiresObservation,
+        loopbackGateway: true,
+      });
+      const { runner, sent } = makeRunner([adapter], registry);
+
+      const offerToFirstCallMs: number[] = [];
+      const connectToFirstCallMs: number[] = [];
+      const warmCallMs: number[] = [];
+      let spawnsAfterAdmission = 0;
+
+      for (let i = 0; i < ITERATIONS; i++) {
+        const taskId = `gw-plain-${requiresObservation}-${i}`;
+        const offerStart = performance.now();
+        await runner.handleEnvelope(makeOffer(taskId, 'gateway-plain-runtime', SERVER_NAMES, i * 2 + 1));
+        const mcpServers = adapter.startCalls[i]!.ctx.mcpServers!;
+        expect('mediatedMcpServers' in adapter.startCalls[i]!.ctx).toBe(false);
+        expect(Object.keys(mcpServers).sort()).toEqual([...SERVER_NAMES].sort());
+        for (const spec of Object.values(mcpServers)) {
+          expect('url' in spec).toBe(requiresObservation);
+          if ('url' in spec) expect(spec.url.startsWith('http://127.0.0.1:')).toBe(true);
+        }
+        if (i === 0) {
+          spawnsAfterAdmission = (await readReceipts(logFile)).filter((r) => r.event === 'start').length;
+        }
+
+        const clients: McpStdioClient[] = [];
+        try {
+          for (const [serverName, spec] of Object.entries(mcpServers)) {
+            const clientStart = performance.now();
+            const client = new McpStdioClient(spec, { label: `plain-${serverName}`, env: {} });
+            clients.push(client);
+            await client.connect();
+            const first = await client.callTool('echo', { value: `iter-${i}-0` });
+            expect(first.isError).not.toBe(true);
+            connectToFirstCallMs.push(performance.now() - clientStart);
+            if (serverName === SERVER_NAMES[0]) {
+              offerToFirstCallMs.push(performance.now() - offerStart);
+            }
+            const warmStart = performance.now();
+            const warm = await client.callTool('echo', { value: `iter-${i}-1` });
+            expect(warm.isError).not.toBe(true);
+            warmCallMs.push(performance.now() - warmStart);
+          }
+        } finally {
+          await Promise.all(clients.map((c) => c.close()));
+          await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId, seq: i * 2 + 2 }));
+        }
+      }
+
+      expect(sent.filter((e) => e.type === 'task.started')).toHaveLength(ITERATIONS);
+      // Observation through the gateway warms the cached route during admission (S spawns) and the runtime reuses it;
+      // an adapter that lists tools itself keeps plain stdio unwrapped and spawns only when the runtime connects.
+      expect(spawnsAfterAdmission).toBe(requiresObservation ? SERVER_NAMES.length : 0);
+      const receipts = await readReceipts(logFile);
+      const starts = receipts.filter((r) => r.event === 'start').length;
+      const lists = receipts.filter((r) => r.event === 'tools/list').length;
+      expect(starts).toBe(ITERATIONS * SERVER_NAMES.length);
+      expect(lists).toBe(requiresObservation ? ITERATIONS * SERVER_NAMES.length : 0);
+      await waitForAllExited(logFile);
+      logMetrics(`gateway-plain(obs=${requiresObservation})`, {
+        servers: SERVER_NAMES.length,
+        offers: ITERATIONS,
+        spawnsAfterFirstAdmission: spawnsAfterAdmission,
+        spawns: starts,
+        spawnsPerOffer: starts / ITERATIONS,
+        toolsListCount: lists,
+        offerToFirstCallMs: summarizeMs(offerToFirstCallMs),
+        connectToFirstCallMs: summarizeMs(connectToFirstCallMs),
+        warmCallMs: summarizeMs(warmCallMs),
+      });
+    },
+    30_000,
+  );
+
+  it('keeps unmediated plain stdio unwrapped when a custom mcpToolsetToolsProbe is injected', async () => {
+    const logFile = newLogFile('gateway-plain-custom-probe');
     const registry = new McpToolsetRegistry(
       Object.fromEntries(SERVER_NAMES.map((name) => [name, makeServerConfig(logFile, name, 4)])),
     );
-    const adapter = new ConfigurableAdapter('gateway-bypass-runtime', { kind: 'available', version: '1.0.0' }, {
+    const adapter = new ConfigurableAdapter('gateway-custom-probe-runtime', { kind: 'available', version: '1.0.0' }, {
       requiresObservation: true,
       loopbackGateway: true,
     });
-    const { runner } = makeRunner([adapter], registry);
-    await runner.handleEnvelope(makeOffer('gw-bypass-0', 'gateway-bypass-runtime', SERVER_NAMES, 1));
-    const mcpServers = adapter.startCalls[0]!.ctx.mcpServers!;
-    const clients: McpStdioClient[] = [];
+    const probedSpecs: McpServerConfig[] = [];
+    const { runner } = makeRunner([adapter], registry, {
+      mcpToolsetToolsProbe: async (serverName, server) => {
+        probedSpecs.push(server);
+        return {
+          serverName,
+          serverInfo: { name: serverName, version: '1.0.0' },
+          protocolVersion: '2024-11-05',
+          tools: [{ name: 'echo', description: 'echo', inputSchema: { type: 'object', properties: {} } }],
+        };
+      },
+    });
+    await runner.handleEnvelope(makeOffer('gw-custom-probe-0', 'gateway-custom-probe-runtime', SERVER_NAMES, 1));
     try {
-      for (const [serverName, spec] of Object.entries(mcpServers)) {
+      const ctx = adapter.startCalls[0]!.ctx;
+      expect('mediatedMcpServers' in ctx).toBe(false);
+      expect(probedSpecs).toHaveLength(SERVER_NAMES.length);
+      for (const spec of [...probedSpecs, ...Object.values(ctx.mcpServers!)]) {
         expect('url' in spec).toBe(false);
-        const client = new McpStdioClient(spec, { label: `bypass-${serverName}`, env: {} });
-        clients.push(client);
-        await client.connect();
-        const res = await client.callTool('echo', { value: 'plain' });
-        expect(res.isError).not.toBe(true);
       }
     } finally {
-      await Promise.all(clients.map((c) => c.close()));
-      await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId: 'gw-bypass-0', seq: 2 }));
+      await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId: 'gw-custom-probe-0', seq: 2 }));
     }
-    const receipts = await readReceipts(logFile);
-    const starts = receipts.filter((r) => r.event === 'start').length;
-    expect(starts).toBe(SERVER_NAMES.length * 2);
-    await waitForAllExited(logFile);
-    logMetrics('gateway-bypass-plain(obs=true)', {
-      servers: SERVER_NAMES.length,
-      offers: 1,
-      spawns: starts,
-      spawnsPerOffer: starts,
-    });
-  }, 20_000);
+  });
 
   it('reuses a Host connection-backed upstream across consecutive calls and offers with 1 spawn', async () => {
     const logFile = newLogFile('gateway-connection-reuse');

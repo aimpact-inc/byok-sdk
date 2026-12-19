@@ -323,7 +323,10 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       } else {
         const server = gatewayServers[serverName];
         if (server === undefined) continue;
-        if (!policy && !isMcpHttpServerConfig(server) && !Object.keys(server.env ?? {}).length) continue;
+        // The observation below probes the gateway URL (same condition as the `gatewayWrapped` probe target),
+        // so the admission probe warms the route the runtime reuses instead of spawning a throwaway child.
+        const warmObservationViaGateway = needsToolsetObservation && this['deps'].mcpToolsetToolsProbe === undefined;
+        if (!policy && !warmObservationViaGateway && !isMcpHttpServerConfig(server) && !Object.keys(server.env ?? {}).length) continue;
         upstreams[serverName] = {
           spec: server,
           ...(privateSearchEnv !== undefined && searchNames.includes(serverName) ? { env: privateSearchEnv } : {}),
