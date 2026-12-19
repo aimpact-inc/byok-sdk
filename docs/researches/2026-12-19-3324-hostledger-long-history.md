@@ -12,7 +12,7 @@ cd packages/bot-collaboration && npx vitest run --config src/__tests__/ledger-hi
 
 可调环境变量：`LEDGER_HISTORY_LEVELS`（复制档位，默认 `0,100,300,1000`）、`LEDGER_HISTORY_SAMPLES`（采样数，默认 20）、`LEDGER_HISTORY_PLAN`（覆盖录制计划的 JSON）、`LEDGER_HISTORY_OUT`（结果 JSON，默认系统临时目录下 `ledger-history-3324/results.json`，进度写在同名 `.log`）、`LEDGER_HISTORY_SAMPLE_DIR`（保存样本库）。1000 档的 body 约 70 MB，需要 `NODE_OPTIONS=--max-old-space-size=8192`。本次全程约 34 分钟。
 
-代码在 [ledger-history-benchmark](../../packages/bot-collaboration/src/__tests__/ledger-history-benchmark/)：`fixture.ts` 录制与复制历史，`ledger-history.measure.ts` 测量，`fixture.test.ts` 随普通测试运行，保证 fixture 不腐坏。测量文件不在默认测试集里。
+代码在 [ledger-history-benchmark](../../packages/bot-collaboration/src/__tests__/ledger-history-benchmark/)：`fixture.ts` 录制与复制历史，`measure.ts` 测量耗时与事件循环延迟，`ledger-history.measure.ts` 运行基准，`fixture.test.ts` 与 `measure.test.ts` 随普通测试运行。测量文件不在默认测试集里。
 
 ## 历史怎么来的
 
@@ -35,7 +35,7 @@ cd packages/bot-collaboration && npx vitest run --config src/__tests__/ledger-hi
 | SQLite | WAL，`synchronous=FULL`，`busy_timeout=5000`，页 4,096 B，`wal_autocheckpoint=1000` 页 |
 | 采样 | 快照、`markThreadViewed`：预热 3 次、采样 20 次；重启：预热 1、采样 3；卡片决定：每档 1 张、无预热；Turn：预热 1，采样 5 / 5 / 3 / 2 |
 
-P50、P95 为升序样本的 50%、95% 分位。计数按单次操作平均。事件循环延迟用 `monitorEventLoopDelay` 取最大值，同步操作内部无法观察，记为 0。
+P50、P95 为升序样本的 50%、95% 分位。计数按单次操作平均。事件循环延迟用 `monitorEventLoopDelay` 取最大值；#3324 这次运行中，同步或极快行（`snapshot`、`markThreadViewed`、`restart`）记下的 `0` 是未采样（`null`），不是 `0 ms`。后续运行在 `count === 0` 时直接返回 `null`。
 
 ## 实际行数与字节
 
@@ -134,7 +134,7 @@ P50、P95 为升序样本的 50%、95% 分位。计数按单次操作平均。�
 
 **再做 R1c：每个 Pass 只读一次、无变化不写。** body 收住后，整份读写的单价下降，但每个 Turn 270 次读、109 次写的倍数仍在。可做的事：一个 Pass 内复用同一份快照；`armScan`、`syncWithHistory` 在状态未变时不开事务；`transaction` 在 `apply` 未改动时跳过 UPDATE。这些都不改格式。
 
-**停止条件：** R1b 之后，若稳态 body 低于 1 MB（单次 parse+stringify 约 3 ms），且 Turn 中整份读写的耗时低于 Turn 墙钟的 10%、事件循环单次阻塞低于 100 ms，就停下，不做 R1c 的结构改动，也不把高频实体拆行。若 R1b 后 body 仍超过 4 MB，或 `markThreadViewed` P50 超过 50 ms，再做 R1c 和高频实体拆行。
+**停止条件：** R1b 之后，若稳态 body 低于 1 MB（单次 parse+stringify 约 3 ms），且 Turn 中整份读写的耗时低于 Turn 墙钟的 10%、已采样的事件循环单次阻塞低于 100 ms（未采样的 `null` 不算通过），就停下，不做 R1c 的结构改动，也不把高频实体拆行。#3324 的 Turn 行均有采样（1.4–41.5 s），因此 R1b 与 R1c 的顺序不变。若 R1b 后 body 仍超过 4 MB，或 `markThreadViewed` P50 超过 50 ms，再做 R1c 和高频实体拆行。
 
 ## `host_application_row` 能否承接
 

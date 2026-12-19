@@ -11,11 +11,11 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { expect, it } from 'vitest';
 import { HostLedger, type LedgerState } from '@byok-sdk/server/execution-core';
 import { stateOf } from '../../model';
 import { DEFAULT_PLAN, expandHistory, openBench, recordHistory, saveSample, text, unitOf, type Bench } from './fixture';
+import { measure, round, stats, type LedgerOpCounter, type OpStats } from './measure';
 
 const levels = (process.env.LEDGER_HISTORY_LEVELS ?? '0,100,300,1000').split(',').map(Number);
 const samples = Number(process.env.LEDGER_HISTORY_SAMPLES ?? 20);
@@ -24,7 +24,7 @@ const sampleDir = process.env.LEDGER_HISTORY_SAMPLE_DIR;
 const plan = { ...DEFAULT_PLAN, ...JSON.parse(process.env.LEDGER_HISTORY_PLAN ?? '{}') as Partial<typeof DEFAULT_PLAN> };
 
 /** Counts K4 ledger reads and commits on every HostLedger, nested snapshots of a transaction excluded. */
-const counter = { snapshots: 0, snapshotMs: 0, transactions: 0, transactionMs: 0, applyMs: 0 };
+const counter: LedgerOpCounter = { snapshots: 0, snapshotMs: 0, transactions: 0, transactionMs: 0, applyMs: 0 };
 const proto = HostLedger.prototype as unknown as Record<'snapshot' | 'transaction', (...args: unknown[]) => unknown>;
 const snapshot = proto.snapshot, transaction = proto.transaction;
 let depth = 0;
@@ -39,26 +39,8 @@ proto.transaction = function (this: HostLedger, apply: unknown) {
   try { return transaction.call(this, timed); } finally { depth--; counter.transactions++; counter.transactionMs += performance.now() - started; }
 };
 
-interface OpStats { ms: Stats; snapshots: number; snapshotMs: number; transactions: number; transactionMs: number; applyMs: number; loopMaxMs: number }
-interface Stats { n: number; p50: number; p95: number; max: number; mean: number }
-function stats(values: number[]): Stats {
-  const sorted = [...values].sort((a, b) => a - b), at = (q: number) => sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)]!;
-  return { n: values.length, p50: at(0.5), p95: at(0.95), max: sorted[sorted.length - 1]!, mean: values.reduce((a, b) => a + b, 0) / values.length };
-}
-const round = (value: number) => Math.round(value * 100) / 100;
-
-/** Times `op` `n` times after `warmup` runs; the counters are per run. */
-async function measure(n: number, op: (i: number) => Promise<unknown> | unknown, warmup = 3): Promise<OpStats> {
-  for (let i = 0; i < warmup; i++) await op(-1 - i);
-  const ms: number[] = [];
-  Object.assign(counter, { snapshots: 0, snapshotMs: 0, transactions: 0, transactionMs: 0, applyMs: 0 });
-  const loop = monitorEventLoopDelay({ resolution: 1 }); loop.enable();
-  for (let i = 0; i < n; i++) { const started = performance.now(); await op(i); ms.push(performance.now() - started); }
-  loop.disable();
-  const per = (value: number) => round(value / n);
-  return { ms: stats(ms), snapshots: per(counter.snapshots), snapshotMs: per(counter.snapshotMs), transactions: per(counter.transactions),
-    transactionMs: per(counter.transactionMs), applyMs: per(counter.applyMs), loopMaxMs: round(loop.max / 1e6) };
-}
+const measureOp = (n: number, op: (i: number) => Promise<unknown> | unknown, warmup = 3): Promise<OpStats> =>
+  measure(n, op, warmup, { counter });
 
 /** The costs one K4 commit pays for this body, measured on a scratch copy with the Host's pragmas. */
 function components(body: string, scratchDir: string, n: number) {
@@ -119,24 +101,24 @@ it('measures HostLedger under a real K8 long history', { timeout: 6 * 60 * 60_00
     for (const level of levels) {
       log(`level ${level}`);
       expandHistory(bench.ledger, unit, copies, level); copies = Math.max(copies, level);
-      const restart = await measure(Math.min(samples, 3), () => bench.reopen(), 1);
+      const restart = await measureOp(Math.min(samples, 3), () => bench.reopen(), 1);
       log('snapshots');
       const state = bench.ledger.snapshot();
       const body = JSON.stringify(state);
-      const ledgerSnapshot = await measure(samples, () => bench.ledger.snapshot());
-      const botSnapshot = await measure(samples, () => bench.bot.snapshot());
+      const ledgerSnapshot = await measureOp(samples, () => bench.ledger.snapshot());
+      const botSnapshot = await measureOp(samples, () => bench.bot.snapshot());
       log('markThreadViewed');
       const viewed: number[] = [];
-      const markViewed = await measure(samples, async () => { viewed.push(await bench.bot.markThreadViewed(history.mainThreadId)); });
+      const markViewed = await measureOp(samples, async () => { viewed.push(await bench.bot.markThreadViewed(history.mainThreadId)); });
       log('decide');
       const levelCards = cards.splice(0, Math.max(1, Math.floor(history.pendingCardIds.length / levels.length)));
-      const decide = levelCards.length ? await measure(levelCards.length, async i => { if (i >= 0) await bench.bot.decide(levelCards[i]!, 'rejected'); }, 0) : undefined;
+      const decide = levelCards.length ? await measureOp(levelCards.length, async i => { if (i >= 0) await bench.bot.decide(levelCards[i]!, 'rejected'); }, 0) : undefined;
       log('turns');
       // A Turn costs hundreds of body reads, so the large levels take fewer.
       const turnSamples = Math.min(samples, level >= 1000 ? 2 : level >= 300 ? 3 : 5);
       // A Turn the runtime declines is a result at this size, not a benchmark error: keep its time and reason and go on.
       const turnFailures: { key: string; ms: number; error: string }[] = [];
-      const input = await measure(turnSamples, async () => {
+      const input = await measureOp(turnSamples, async () => {
         const key = `bench-turn-${turns++}`;
         const started = performance.now();
         try {
@@ -173,7 +155,7 @@ it('measures HostLedger under a real K8 long history', { timeout: 6 * 60 * 60_00
       const result = bench.ledger.compact({ acknowledgedIntentKeys: keys, now: bench.now(), tombstoneRetentionMs: 7 * 24 * 60 * 60 * 1000 });
       compaction = { keys: keys.length, ms: round(performance.now() - started), ...result };
     } catch (error) { compaction = { keys: keys.length, refused: String(error) }; }
-    const afterCompact = await measure(Math.min(samples, 5), () => bench.bot.markThreadViewed(history.mainThreadId));
+    const afterCompact = await measureOp(Math.min(samples, 5), () => bench.bot.markThreadViewed(history.mainThreadId));
     await writeFile(out, JSON.stringify({ plan, recordMs, templateRoot: history.templateRoot, templateRetained: history.templateRetained, retainedRoots: history.settledRoots.length, unitBytes, unitRows: unit.rows.length,
       recorded: breakdown(recorded), recordedTurns: history.turns, results, compaction: { ...(compaction as object), markThreadViewedAfter: afterCompact,
         bodyBytesAfter: Buffer.byteLength(JSON.stringify(bench.ledger.snapshot())) } }, null, 2));
