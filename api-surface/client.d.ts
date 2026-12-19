@@ -3274,6 +3274,7 @@ export interface DeviceCredentialBackend {
 }
 export interface DeviceCredentialConfig {
     readonly macosKeychainPath?: string;
+    readonly filePath?: string;
 }
 // ==== @byok-sdk/client dist/daemon/device-proof-signer.d.ts ====
 import { type DeviceProofEnvelopeV1 } from '@byok-sdk/core';

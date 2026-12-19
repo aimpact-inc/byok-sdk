@@ -10,7 +10,11 @@ import { StoragePressure } from '../retention/pressure.js';
 import type { RuntimeAdapter } from '../../types.js';
 import { createPreparedToolSurfaceAssembler } from '../prepared-tool-surface.js';
 import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';
-import { createDeviceCredentialStore, createDeviceMemberCustody } from '../device-credential-provider.js';
+import * as path from 'node:path';
+import { isWithin } from '../../agent-home-fs.js';
+import { foldNameAliases } from '../../util/fold-name-aliases.js';
+import { DeviceCredentialStoreError } from '../device-credential-store.js';
+import { createDeviceCredentialStore, createDeviceMemberCustody, readDeviceCredentialConfig } from '../device-credential-provider.js';
 import { DeviceMemberRecords } from '../device-member-custody.js';
 import type { DeviceMemberKeyring } from '../e2ee-keyring.js';
 import type { DaemonInputs } from './scope.js';
@@ -72,15 +76,34 @@ export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope
     ...(agentMemoryDescribeBin === undefined ? {} : { agentMemoryDescribe: agentMemoryDescribeBin }),
   });
 
+  const deviceCredentials = overrides.deviceCredentials === undefined && config.deviceCredentials !== undefined
+    ? readDeviceCredentialConfig(config.deviceCredentials)
+    : undefined;
+  if (
+    deviceCredentials?.filePath !== undefined &&
+    path.isAbsolute(deviceCredentials.filePath) &&
+    !/[\u0000\r\n]/u.test(deviceCredentials.filePath)
+  ) {
+    const resolvedCredentialFile = foldNameAliases(deviceCredentials.filePath);
+    if (
+      config.agentHome !== undefined &&
+      isWithin(foldNameAliases(path.join(config.agentHome.hostStorageRoot, 'agents')), resolvedCredentialFile)
+    ) {
+      throw new DeviceCredentialStoreError('deviceCredentials.filePath must not be located inside agentHome.hostStorageRoot/agents');
+    }
+    if (isWithin(foldNameAliases(storageConfig.scratchRoot), resolvedCredentialFile)) {
+      throw new DeviceCredentialStoreError('deviceCredentials.filePath must not be located inside storage.scratchRoot');
+    }
+  }
   const store = new DeviceStore(config.productId, storeDir, overrides.deviceCredentials === undefined ? createDeviceCredentialStore({
-    productId: config.productId, storeDir, deviceCredentials: config.deviceCredentials, nativeAssetRoot: config.nativeAssetRoot,
+    productId: config.productId, storeDir, deviceCredentials, nativeAssetRoot: config.nativeAssetRoot,
   }) : overrides.deviceCredentials);
   // #654 E2d-1: the member entries live in the same OS custody as the
   // enrollment. An injected enrollment backend has no member custody, so such
   // a daemon refuses an E2EE pairing rather than split one device's secrets
   // across two custodians.
   const memberRecords = overrides.deviceCredentials === undefined
-    ? new DeviceMemberRecords(createDeviceMemberCustody({ productId: config.productId, storeDir, deviceCredentials: config.deviceCredentials, nativeAssetRoot: config.nativeAssetRoot }))
+    ? new DeviceMemberRecords(createDeviceMemberCustody({ productId: config.productId, storeDir, deviceCredentials, nativeAssetRoot: config.nativeAssetRoot }))
     : undefined;
   const sealIdentityOf = (record: DeviceRecord, member: DeviceMemberKeyring | undefined): string | undefined => {
     const memberId = member?.session?.member.memberId;

@@ -12,6 +12,7 @@ import { signEd25519 } from '@byok-sdk/core/crypto';
 import { snapshotPlainData } from '../util/plain-data.js';
 import { importPrivateKeyPem } from './device-keys.js';
 import type { AuthManager } from './auth-manager.js';
+import { readDeviceCredentialConfig } from './device-credential-provider.js';
 import { enrollmentIdentityOf, readEnrollmentAuthority, type DeviceEnrollmentIdentity } from './store.js';
 
 export interface DeviceProofRequest {
@@ -304,15 +305,16 @@ function parseSignerOptions(value: unknown): SignerConfig {
     listed.some((operation) => typeof operation !== 'string' || operation.length === 0) ||
     (storeDir !== undefined && typeof storeDir !== 'string') ||
     (nativeAssetRoot !== undefined && typeof nativeAssetRoot !== 'string') ||
-    (clock !== undefined && typeof clock !== 'function') ||
-    (custody !== undefined && (typeof custody !== 'object' || custody === null || Array.isArray(custody) ||
-      (custody.macosKeychainPath !== undefined && typeof custody.macosKeychainPath !== 'string')))
+    (clock !== undefined && typeof clock !== 'function')
   ) {
     throw new DeviceProofSignerError('invalid_options');
   }
+  const deviceCredentials = custody === undefined
+    ? undefined
+    : readDeviceCredentialConfig(custody, () => new DeviceProofSignerError('invalid_options'), { rejectUnknownKeys: true });
   return {
     productId: options.productId,
-    deviceCredentials: custody === undefined ? undefined : { macosKeychainPath: custody.macosKeychainPath as string | undefined },
+    deviceCredentials,
     storeDir,
     nativeAssetRoot,
     expected: Object.freeze({

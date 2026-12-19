@@ -1,9 +1,13 @@
 import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/core/system-tool';
 import { runDeviceCommand, type DeviceCommandResult, type DeviceCommandRunner } from '../util/system-command.js';
+import { constants as fsConstants, promises as fs, type Stats } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { isTenantId } from '@byok-sdk/core';
 import { isPairingText, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH } from '@byok-sdk/protocol';
+import { atomicWriteFile } from '../util/atomic-write.js';
+import { ensureSecureDir, ensureSecureFile } from '../util/secure-dir.js';
 import { formatPkcs8Pem, parsePkcs8Pem, publicKeyOfPrivateKeyPem } from './device-keys.js';
 import {
   deleteWin32Credential,
@@ -170,8 +174,177 @@ export interface DeviceCredentialBackend {
 }
 
 export interface DeviceCredentialConfig {
-  /** Explicit macOS keychain file; omitted uses the operating system's default keychain. */
+  /** Explicit macOS keychain file; omitted uses the operating system's default keychain. Mutually exclusive with `filePath`. */
   readonly macosKeychainPath?: string;
+  /** Explicit absolute path to a private 0600 JSON credential file (for headless Linux). Mutually exclusive with `macosKeychainPath`. */
+  readonly filePath?: string;
+}
+
+const CREDENTIAL_FILE_VERSION = 1;
+const fileQueues = new Map<string, Promise<unknown>>();
+
+function throwIfFileAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new DeviceCredentialCommandAbortedError('cancelled');
+}
+
+function normalizeCredentialFilePath(filePath: unknown): string {
+  if (
+    typeof filePath !== 'string' ||
+    filePath.length === 0 ||
+    !path.isAbsolute(filePath) ||
+    /[\u0000\r\n]/u.test(filePath)
+  ) {
+    throw new DeviceCredentialStoreError('deviceCredentials.filePath must be an absolute single-line path');
+  }
+  return path.resolve(filePath);
+}
+
+/** Serialize every read/write/delete on one resolved file path within this process. */
+async function withCredentialFileLock<T>(
+  resolvedPath: string,
+  signal: AbortSignal | undefined,
+  operation: () => Promise<T>,
+): Promise<T> {
+  throwIfFileAborted(signal);
+  const previous = fileQueues.get(resolvedPath) ?? Promise.resolve();
+  const run = previous.then(async () => {
+    throwIfFileAborted(signal);
+    return operation();
+  });
+  const tail = run.catch(() => {});
+  fileQueues.set(resolvedPath, tail);
+  try {
+    return await run;
+  } finally {
+    if (fileQueues.get(resolvedPath) === tail) fileQueues.delete(resolvedPath);
+  }
+}
+
+async function assertParentNotSymlink(parentDir: string): Promise<'missing' | 'present'> {
+  let stat: Stats;
+  try {
+    stat = await fs.lstat(parentDir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
+    throw new DeviceCredentialStoreError('device credential file parent directory could not be inspected');
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new DeviceCredentialStoreError('device credential file parent directory must be a real directory, not a symlink');
+  }
+  return 'present';
+}
+
+function assertSafeCredentialFileStat(stat: Stats, platform: NodeJS.Platform): void {
+  if (stat.isSymbolicLink()) {
+    throw new DeviceCredentialStoreError('device credential file must not be a symlink');
+  }
+  if (!stat.isFile()) {
+    throw new DeviceCredentialStoreError('device credential file must be a regular file');
+  }
+  if (platform !== 'win32') {
+    const euid = process.geteuid?.();
+    if (euid !== undefined && stat.uid !== euid) {
+      throw new DeviceCredentialStoreError('device credential file must be owned by the current user');
+    }
+    if ((stat.mode & 0o077) !== 0) {
+      throw new DeviceCredentialStoreError('device credential file must not allow group or other access (expected mode 0600)');
+    }
+  }
+}
+
+function parseCredentialFile(raw: string): Map<string, string> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new DeviceCredentialStoreError('device credential file is not valid JSON');
+  }
+  if (
+    parsed === null ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    Object.getPrototypeOf(parsed) !== Object.prototype
+  ) {
+    throw new DeviceCredentialStoreError('device credential file has an invalid format');
+  }
+  const topKeys = Object.keys(parsed);
+  if (topKeys.length !== 2 || !Object.hasOwn(parsed, 'version') || !Object.hasOwn(parsed, 'entries')) {
+    throw new DeviceCredentialStoreError('device credential file has an invalid format');
+  }
+  const doc = parsed as { version: unknown; entries: unknown };
+  if (doc.version !== CREDENTIAL_FILE_VERSION) {
+    throw new DeviceCredentialStoreError('device credential file has an unsupported version');
+  }
+  if (
+    doc.entries === null ||
+    typeof doc.entries !== 'object' ||
+    Array.isArray(doc.entries) ||
+    Object.getPrototypeOf(doc.entries) !== Object.prototype
+  ) {
+    throw new DeviceCredentialStoreError('device credential file has an invalid format');
+  }
+  const entries = new Map<string, string>();
+  for (const key of Object.keys(doc.entries)) {
+    const descriptor = Object.getOwnPropertyDescriptor(doc.entries, key);
+    if (
+      key.length === 0 ||
+      /[\u0000\r\n]/u.test(key) ||
+      descriptor === undefined ||
+      !('value' in descriptor) ||
+      typeof descriptor.value !== 'string'
+    ) {
+      throw new DeviceCredentialStoreError('device credential file has an invalid format');
+    }
+    entries.set(key, descriptor.value);
+  }
+  return entries;
+}
+
+function serializeCredentialFile(entries: Map<string, string>): string {
+  const plain = Object.create(null) as Record<string, string>;
+  for (const key of [...entries.keys()].sort()) {
+    plain[key] = entries.get(key)!;
+  }
+  return `${JSON.stringify({ version: CREDENTIAL_FILE_VERSION, entries: plain }, null, 2)}\n`;
+}
+
+async function readCredentialFile(filePath: string, platform: NodeJS.Platform): Promise<Map<string, string> | undefined> {
+  if ((await assertParentNotSymlink(path.dirname(filePath))) === 'missing') return undefined;
+  let stat: Stats;
+  try {
+    stat = await fs.lstat(filePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw new DeviceCredentialStoreError('device credential file could not be inspected');
+  }
+  assertSafeCredentialFileStat(stat, platform);
+  let handle: FileHandle;
+  try {
+    // O_NOFOLLOW closes the lstat-to-open symlink swap window on POSIX.
+    handle = await fs.open(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return undefined;
+    if (code === 'ELOOP') throw new DeviceCredentialStoreError('device credential file must not be a symlink');
+    throw new DeviceCredentialStoreError('device credential file could not be opened');
+  }
+  let raw: string;
+  try {
+    assertSafeCredentialFileStat(await handle.stat(), platform);
+    raw = await handle.readFile('utf8');
+  } finally {
+    await handle.close();
+  }
+  return parseCredentialFile(raw);
+}
+
+async function writeCredentialFile(filePath: string, entries: Map<string, string>, signal: AbortSignal | undefined): Promise<void> {
+  throwIfFileAborted(signal);
+  const parentDir = path.dirname(filePath);
+  await ensureSecureDir(parentDir);
+  throwIfFileAborted(signal);
+  await atomicWriteFile(filePath, serializeCredentialFile(entries), { mode: 0o600, fsync: true });
+  await ensureSecureFile(filePath);
 }
 
 function assertRecord(value: unknown): asserts value is DeviceRecord {
@@ -406,14 +579,15 @@ export interface OsCredentialEntryOptions extends DeviceCredentialConfig {
 
 /**
  * One named entry of this product's OS credential provider: the macOS
- * keychain, the Windows Credential Manager or the Linux Secret Service. It
- * moves raw strings; each owner encodes and checks its own value. An explicit
- * macOS keychain selects custody within that provider, without a file
- * fallback.
+ * keychain, the Windows Credential Manager, the Linux Secret Service, or an
+ * explicit private 0600 JSON file (`filePath`, for headless Linux). It moves
+ * raw strings; each owner encodes and checks its own value. Selecting an OS
+ * keychain or default OS provider never falls back to a file.
  */
 export class OsCredentialEntry {
   readonly #service: string;
   readonly #account: string;
+  readonly #fileKey: string;
   readonly #windowsTarget: string;
   readonly #label: string;
   /** What the entry holds, for error messages. */
@@ -422,12 +596,14 @@ export class OsCredentialEntry {
   readonly #run: DeviceCommandRunner;
   readonly #commandDeadlineMs: number;
   readonly #macosKeychainPath: string | undefined;
+  readonly #filePath: string | undefined;
   readonly #nativeAssetRoot: string | undefined;
   readonly #windowsBindings: Win32CredentialBindings | undefined;
 
   constructor(options: OsCredentialEntryOptions & { readonly account: string; readonly label: string; readonly subject: string }) {
     this.#service = serviceFor(options.productId);
     this.#account = options.account;
+    this.#fileKey = `${this.#service}/${this.#account}`;
     // Windows keys a generic credential by its target name alone. The
     // enrollment keeps the service as its target; every other entry gets
     // its own target, or it would replace and delete the enrollment.
@@ -436,6 +612,9 @@ export class OsCredentialEntry {
     this.#subject = options.subject;
     this.#platform = options.platform ?? process.platform;
     const keychainPath = options.macosKeychainPath;
+    if (keychainPath !== undefined && options.filePath !== undefined) {
+      throw new DeviceCredentialStoreError('deviceCredentials.macosKeychainPath and deviceCredentials.filePath are mutually exclusive');
+    }
     if (keychainPath !== undefined && (
       this.#platform !== 'darwin' || typeof keychainPath !== 'string' ||
       !path.posix.isAbsolute(keychainPath) || /[\u0000\r\n]/u.test(keychainPath)
@@ -443,6 +622,7 @@ export class OsCredentialEntry {
       throw new DeviceCredentialStoreError('macosKeychainPath must be an absolute single-line macOS keychain path on darwin');
     }
     this.#macosKeychainPath = keychainPath;
+    this.#filePath = options.filePath === undefined ? undefined : normalizeCredentialFilePath(options.filePath);
     this.#run = options.commandRunner ?? runDeviceCommand;
     this.#commandDeadlineMs = options.commandDeadlineMs ?? OS_CREDENTIAL_COMMAND_DEADLINE_MS;
     this.#nativeAssetRoot = options.nativeAssetRoot;
@@ -451,6 +631,13 @@ export class OsCredentialEntry {
 
   /** The stored value, or `undefined` when the entry is absent. */
   async read(signal?: AbortSignal): Promise<string | undefined> {
+    if (this.#filePath !== undefined) {
+      const filePath = this.#filePath;
+      return withCredentialFileLock(filePath, signal, async () => {
+        const entries = await readCredentialFile(filePath, this.#platform);
+        return entries?.get(this.#fileKey);
+      });
+    }
     const result = await this.#invoke('read', undefined, signal);
     this.#checkInteraction(result);
     if (this.#absent(result)) return undefined;
@@ -463,6 +650,14 @@ export class OsCredentialEntry {
   }
 
   async replace(value: string, signal?: AbortSignal): Promise<void> {
+    if (this.#filePath !== undefined) {
+      const filePath = this.#filePath;
+      return withCredentialFileLock(filePath, signal, async () => {
+        const entries = (await readCredentialFile(filePath, this.#platform)) ?? new Map<string, string>();
+        entries.set(this.#fileKey, value);
+        await writeCredentialFile(filePath, entries, signal);
+      });
+    }
     const result = await this.#invoke('replace', value, signal);
     this.#checkInteraction(result);
     if (result.exitCode !== 0) {
@@ -474,6 +669,14 @@ export class OsCredentialEntry {
 
   /** Delete the entry. An absent entry is already deleted. */
   async delete(signal?: AbortSignal): Promise<void> {
+    if (this.#filePath !== undefined) {
+      const filePath = this.#filePath;
+      return withCredentialFileLock(filePath, signal, async () => {
+        const entries = await readCredentialFile(filePath, this.#platform);
+        if (entries === undefined || !entries.delete(this.#fileKey)) return;
+        await writeCredentialFile(filePath, entries, signal);
+      });
+    }
     const result = await this.#invoke('clear', undefined, signal);
     this.#checkInteraction(result);
     if (result.exitCode !== 0 && !this.#absent(result)) {

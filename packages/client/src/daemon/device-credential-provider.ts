@@ -9,15 +9,42 @@ interface CredentialProviderOptions {
   nativeAssetRoot?: string;
 }
 
-function macosKeychainPathOf(options: CredentialProviderOptions): string | undefined {
-  if (options.deviceCredentials === undefined) return undefined;
-  let configured: unknown;
-  try { configured = pickPlainDataProperties(options.deviceCredentials, ['macosKeychainPath']).macosKeychainPath; }
-  catch { throw new DeviceCredentialStoreError('deviceCredentials must be plain data with an optional macosKeychainPath string'); }
-  if (configured !== undefined && typeof configured !== 'string') {
-    throw new DeviceCredentialStoreError('deviceCredentials.macosKeychainPath must be a string');
+/** Read and validate device credential custody config once as plain data. */
+export function readDeviceCredentialConfig(
+  value: unknown,
+  onInvalid: (message: string) => Error = (message) => new DeviceCredentialStoreError(message),
+  options?: { readonly rejectUnknownKeys?: boolean },
+): DeviceCredentialConfig {
+  let picked: Record<'macosKeychainPath' | 'filePath', unknown>;
+  try {
+    picked = pickPlainDataProperties(value, ['macosKeychainPath', 'filePath']);
+  } catch {
+    throw onInvalid('deviceCredentials must be plain data with optional macosKeychainPath and filePath strings');
   }
-  return configured;
+  if (
+    options?.rejectUnknownKeys === true &&
+    Object.keys(value as object).some((key) => key !== 'macosKeychainPath' && key !== 'filePath')
+  ) {
+    throw onInvalid('deviceCredentials contains unknown properties');
+  }
+  const { macosKeychainPath, filePath } = picked;
+  if (macosKeychainPath !== undefined && typeof macosKeychainPath !== 'string') {
+    throw onInvalid('deviceCredentials.macosKeychainPath must be a string');
+  }
+  if (filePath !== undefined && typeof filePath !== 'string') {
+    throw onInvalid('deviceCredentials.filePath must be a string');
+  }
+  if (macosKeychainPath !== undefined && filePath !== undefined) {
+    throw onInvalid('deviceCredentials.macosKeychainPath and deviceCredentials.filePath are mutually exclusive');
+  }
+  return {
+    ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
+    ...(filePath === undefined ? {} : { filePath }),
+  };
+}
+
+function configuredCustody(options: CredentialProviderOptions): DeviceCredentialConfig {
+  return options.deviceCredentials === undefined ? {} : readDeviceCredentialConfig(options.deviceCredentials);
 }
 
 /** The default OS composition; tests inject their backend at this boundary. */
@@ -25,17 +52,17 @@ export function createDeviceCredentialStore(options: CredentialProviderOptions):
   return new DeviceCredentialStore({
     productId: options.productId,
     storeDir: options.storeDir,
-    macosKeychainPath: macosKeychainPathOf(options),
+    ...configuredCustody(options),
     nativeAssetRoot: options.nativeAssetRoot,
   });
 }
 
-/** The device member entries, in the same OS provider and keychain as the enrollment; tests inject theirs here too. */
+/** The device member entries, in the same OS provider, keychain, or private file as the enrollment; tests inject theirs here too. */
 export function createDeviceMemberCustody(options: CredentialProviderOptions): DeviceMemberCustodyBackend {
   return new OsDeviceMemberCustody({
     productId: options.productId,
     storeDir: options.storeDir,
-    macosKeychainPath: macosKeychainPathOf(options),
+    ...configuredCustody(options),
     nativeAssetRoot: options.nativeAssetRoot,
   });
 }

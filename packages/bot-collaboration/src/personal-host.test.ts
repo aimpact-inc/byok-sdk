@@ -11,7 +11,7 @@ import { testProviderOptions } from './provider-options.test-support';
 import { ResultStubAdapter } from './l-test-host.test-support';
 import { settlingConnector, type SettlingConnector } from './card-connector.test-support';
 import { stateOf } from './model';
-import { filePortStore, openPersonalHost, PersonalHostPairingError, type PersonalHost } from './personal-host';
+import { filePortStore, openPersonalHost, PersonalHostPairingError, personalHostPaths, type PersonalHost } from './personal-host';
 
 // #3323 R2: the headless Personal Host on Linux, with a stub runtime. One Bot Turn, one approval, a restart that reads
 // the work back, a routine whose one slot schedules one occurrence across restarts and a redelivered wake, and no
@@ -243,4 +243,72 @@ it('preserves caller-supplied onOutbox without invoking deliverProjection', asyn
   }, { timeout: 10_000 });
   expect(deliverProjection).not.toHaveBeenCalled();
   expect(host.ledger.snapshot().intents[hash(id)]).toBeDefined();
+}, 60_000);
+
+it('persists device credentials across restarts with an explicit filePath and rejects a missing file', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ph-file-cred-'));
+  roots.push(root);
+  const filePath = path.join(root, 'creds', 'device-credentials.json');
+  const openWithFile = (target: string) => openPersonalHost({
+    productId: 'personal-host-file-cred-test', productName: 'Personal Host', releaseVersion: '0.0.0-test',
+    storageRoot: root, adapters: [new ResultStubAdapter()], agentEgress: { policy },
+    daemon: { deviceCredentials: { filePath: target } },
+    bot: ({ deviceId }) => ({ providers, botId: 'main', execution: template(deviceId), connector: { start: () => {} }, dreaming: false }),
+  });
+
+  const first = await openWithFile(filePath);
+  hosts.add(first);
+  const firstDevice = first.deviceId;
+  if (process.platform !== 'win32') expect((await stat(filePath)).mode & 0o777).toBe(0o600);
+  await first.close();
+  hosts.delete(first);
+
+  const missing = await openWithFile(path.join(root, 'creds', 'missing.json')).then(
+    opened => { hosts.add(opened); return undefined; },
+    (error: unknown) => error,
+  );
+  expect(missing).toBeInstanceOf(PersonalHostPairingError);
+
+  const second = await openWithFile(filePath);
+  hosts.add(second);
+  expect(second.deviceId).toBe(firstDevice);
+  await second.close();
+  hosts.delete(second);
+}, 60_000);
+
+it.skipIf(process.platform === 'win32')('defaults to paths.deviceCredentials on linux when no credential backend or config is supplied', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ph-linux-default-'));
+  roots.push(root);
+  const realPlatform = process.platform;
+  // Linux runs with no spy. On macOS, keep the real platform only for path-mutation-gate
+  // because Linux abstract Unix domain sockets fail with EINVAL.
+  const platformSpy = realPlatform === 'linux'
+    ? undefined
+    : vi.spyOn(process, 'platform', 'get').mockImplementation(() =>
+        new Error().stack?.includes('path-mutation-gate') ? realPlatform : 'linux',
+      );
+  const openDefault = () => openPersonalHost({
+    productId: 'personal-host-linux-default-test', productName: 'Personal Host', releaseVersion: '0.0.0-test',
+    storageRoot: root, adapters: [new ResultStubAdapter()], agentEgress: { policy },
+    bot: ({ deviceId }) => ({ providers, botId: 'main', execution: template(deviceId), connector: { start: () => {} }, dreaming: false }),
+  });
+  try {
+    const paths = personalHostPaths(root);
+    expect(paths.deviceCredentials).toBe(path.join(paths.hostDir, 'device-credentials.json'));
+    const first = await openDefault();
+    hosts.add(first);
+    const firstDevice = first.deviceId;
+    expect(first.paths.deviceCredentials).toBe(paths.deviceCredentials);
+    if (realPlatform !== 'win32') expect((await stat(paths.deviceCredentials)).mode & 0o777).toBe(0o600);
+    await first.close();
+    hosts.delete(first);
+
+    const second = await openDefault();
+    hosts.add(second);
+    expect(second.deviceId).toBe(firstDevice);
+    await second.close();
+    hosts.delete(second);
+  } finally {
+    platformSpy?.mockRestore();
+  }
 }, 60_000);
