@@ -338,19 +338,70 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     }
   });
 
-  it('declines an agy reader with a non-Git resource folder before claim', async () => {
+  /** A repository with one empty commit, as a Host's linked project folder. */
+  function gitRepository(repo: string): (...args: string[]) => string {
+    const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+    git('init', '--quiet');
+    const tree = execFileSync('git', ['-C', repo, 'mktree'], { encoding: 'utf8', input: '' }).trim();
+    git('update-ref', 'HEAD', git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit-tree', tree, '-m', 'fixture'));
+    return git;
+  }
+
+  // #3328: agy's cwd is its only workspace root, so every agy resource folder must be a Git root (#2874).
+  it.each([
+    ['a non-Git write folder', 'write', false],
+    ['a non-Git read folder', 'read', false],
+    ['a write folder below a Git root', 'write', true],
+  ] as const)('declines an agy reader with %s before claim', async (_name, access, belowGitRoot) => {
     const agy = new StubRuntimeAdapter('agy');
     Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().descriptor });
-    const folder = await temp('byok-agy-resource-');
+    const root = await fs.realpath(await temp('byok-agy-resource-'));
     try {
-      await start({ resolveOfferOptions: () => ({ resourceFolders: [{ path: folder, access: 'write' }] }) }, undefined, [agy]);
+      let folder = root;
+      if (belowGitRoot) {
+        gitRepository(root);
+        folder = path.join(root, 'packages');
+        await fs.mkdir(folder);
+      }
+      await start({ resolveOfferOptions: () => ({ resourceFolders: [{ path: folder, access }] }) }, undefined, [agy]);
       offer('agy-resources', 'bounded', { reader: true, runtime: 'agy' });
       expect(await declined('agy-resources')).toEqual({
         reason: 'resource_folder_requires_git_on_agy', retryable: false, code: 'unsupported_input',
       });
       expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'agy-resources')).toBe(false);
+      expect(agy.startCalls).toHaveLength(0);
     } finally {
-      await fs.rmdir(folder);
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('starts agy on its write worktree, keeps spaces, and passes a read folder nowhere', async () => {
+    const agy = new StubRuntimeAdapter('agy');
+    Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().descriptor });
+    const root = await fs.realpath(await temp('byok-agy-resource-'));
+    const repo = path.join(root, 'source repo');
+    const reference = path.join(root, 'reference repo');
+    try {
+      await fs.mkdir(repo);
+      await fs.mkdir(reference);
+      const git = gitRepository(repo);
+      gitRepository(reference);
+      await start({ resolveOfferOptions: () => ({ resourceFolders: [{ path: repo, access: 'write' }, { path: reference, access: 'read' }] }) },
+        undefined, [agy]);
+      offer('agy-worktree', 'bounded', { reader: true, runtime: 'agy' });
+      await claimed('agy-worktree');
+      const { resourceFolders, workspaceDir, fileScope } = agy.startCalls[0]!.ctx;
+      const worktree = resourceFolders![0]!;
+      // The runtime sees one root: the run's linked worktree of the write folder. The read folder never reaches agy.
+      expect(resourceFolders).toEqual([worktree]);
+      expect(path.relative(workspaceDir, worktree).split(path.sep)[0]).toBe('.byok-resource-worktrees');
+      expect(git('worktree', 'list', '--porcelain')).toContain(`worktree ${worktree}`);
+      // The file-scope guard is Pi's alone, so the read folder reaches neither agy's argv nor an SDK guard.
+      expect(fileScope).toBeUndefined();
+      agy.sessions[0]!.emit({ type: 'turn_end' });
+      await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === 'agy-worktree');
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
     }
   });
 
