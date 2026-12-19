@@ -9,8 +9,10 @@ import {
   type SdkHosting, type SdkHostingOptions,
 } from '@byok-sdk/client';
 import { createRuntimeAdapters, delegateAdmissionDetection } from '@byok-sdk/client/adapters';
-import { createBotPersonaProjection, type BotRuntimeAccess } from '@byok-sdk/bot-collaboration';
-import { harnessSupportsTarget } from '@byok-sdk/protocol';
+import { createBotPersonaProjection } from '@byok-sdk/bot-collaboration';
+import {
+  daemonRuntimeAccess, filePortStore, lateServerConsumers, personalHostLedgerTenant,
+} from '@byok-sdk/bot-collaboration/personal-host';
 import { createByokServer, listenLoopback } from '@byok-sdk/server';
 import type { HostBridgeEvent, HostState } from '../bridge/protocol.ts';
 import { AGENT_EGRESS_POLICY } from './conversation/catalog.ts';
@@ -24,7 +26,7 @@ import type { ConnectOptions } from './connect/domain.ts';
 import { guardRemoteHandlers } from './connect/mobile-remote.ts';
 import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
 import { createRemoteBridge, scopeRemoteBridgeHost, type RemoteBridgeHost } from './connect/remote-bridge.ts';
-import { composeDomains, type ComposedDomains, type ServerConsumers } from './domains.ts';
+import { composeDomains, type ComposedDomains } from './domains.ts';
 import { EFFECTS_READER_TOOLSET_IDS, EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
 import { effectsMcpToolRules, effectsReservedToolsets } from './effects/mcp-endpoint.ts';
 import type { RunnerCommand } from './effects/runner-process.ts';
@@ -40,7 +42,7 @@ import { MicrosoftConnection } from './microsoft/service.ts';
 import { OneDriveArtifacts } from './onedrive/service.ts';
 import { ciMacosKeychainPath, platformSecretStore } from './keys/secret-store.ts';
 import { EffectsTools } from './effects/tools.ts';
-import { k8LedgerTenant, validateConfirmableExtensions, type ConfirmableExtension } from './k8/conversation.ts';
+import { validateConfirmableExtensions, type ConfirmableExtension } from './k8/conversation.ts';
 import { validateProductMethods, type ProductMethodsExtension } from './product/types.ts';
 import { keysDbPath, piByokLauncher } from './keys/launcher.ts';
 import { precheckHostStores } from './precheck.ts';
@@ -70,7 +72,6 @@ import { latePageRoute } from './pages/service.ts';
 import {
   READ_REPORT_TOOL, RENDER_WIDGET_TOOL, WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, widgetToolset, type WidgetServerCommand,
 } from './widgets/protocol.ts';
-import { filePortStore } from './loopback-port.ts';
 import { lateWidgetRoute } from './widgets/service.ts';
 import { localTool, remoteSecrets, ToolConnections } from './tools/connections.ts';
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
@@ -235,8 +236,6 @@ function withCatalogTools(adapter: RuntimeAdapter, toolsRoot: string): RuntimeAd
   return runtime;
 }
 
-type ServerOptions = Parameters<typeof createByokServer>[0];
-
 /** The Host's watches over the binding record it keeps. A damaged record does not stop the Host: Settings › Connectors shows it and a disconnect clears it. */
 async function watchService(
   watches: NonNullable<HostCompositionOptions['watches']>,
@@ -307,110 +306,6 @@ export function lateOfferOptions(
       if (k8Resolver !== undefined) throw new Error('Offer options resolver is already bound');
       k8Resolver = resolver;
     },
-  };
-}
-
-/**
- * `BotRuntimeAccess` backed by the daemon and runtime adapters `composeHost` already holds (ADR-064 D5/D6, ADR-057 D4).
- * Accounts and their quota come from the daemon's runtime accounts (ADR-066), the same reads its `runtime.usage`
- * control handler serves.
- */
-export function hostRuntimeAccess(
-  daemon: Pick<Daemon, 'status' | 'pinReaderSessions' | 'accounts'>,
-  adapters: readonly RuntimeAdapter[],
-  shutdownSignal?: AbortSignal,
-): BotRuntimeAccess {
-  const byId = new Map(adapters.map(adapter => [adapter.descriptor.id, adapter] as const));
-  const localDeviceId = () => daemon.status().deviceId;
-  return {
-    describe(deviceId, runtimeId) {
-      if (deviceId !== localDeviceId()) return undefined;
-      return byId.get(runtimeId)?.descriptor;
-    },
-    defaultAccountSubscription(deviceId, runtimeId) {
-      const status = daemon.status();
-      if (deviceId !== status.deviceId) return undefined;
-      return status.runtimes.find(runtime => runtime.id === runtimeId)?.subscriptionAuth;
-    },
-    turnAdmitted(template) {
-      const status = daemon.status();
-      if (template.deviceId !== status.deviceId) return false;
-      const { target } = template.payload;
-      if (target.lane !== 'harness') return false;
-      const adapter = byId.get(target.harnessId);
-      if (!adapter) return false;
-      const descriptor = adapter.descriptor;
-      if (!harnessSupportsTarget({
-        id: descriptor.id,
-        capabilities: {
-          selectionModes: descriptor.selectionModes,
-          defaultModelModes: descriptor.defaultModelModes,
-          effort: descriptor.supportsEffort === true,
-          serviceTier: descriptor.supportsServiceTier === true,
-          serviceTierFallback: descriptor.supportsServiceTierFallback === true,
-          byokProviderId: descriptor.byokProviderId,
-          accounts: descriptor.accounts !== undefined,
-        },
-      }, target)) return false;
-      if (template.payload.requiredToolsets?.length && descriptor.capabilities.mcpToolsets !== true) return false;
-      if (template.payload.requiredSkills?.length && descriptor.capabilities.skills !== true) return false;
-      const observed = status.runtimes.find(runtime => runtime.id === target.harnessId);
-      if (!observed || !observed.present || observed.outcome !== 'available') return false;
-      if (observed.versionVerdict?.state === 'block') return false;
-      if (observed.authPresent === false && target.selection.mode !== 'byok-profile') return false;
-      return true;
-    },
-    accounts(deviceId, runtimeId) {
-      if (deviceId !== localDeviceId()) return [];
-      return daemon.accounts.list(runtimeId).map(({ id, paused }) => ({ id, paused }));
-    },
-    async accountUsage(deviceId, runtimeId, account) {
-      if (deviceId !== localDeviceId()) throw new Error('device_mismatch');
-      const timeout = AbortSignal.timeout(10_000);
-      const signal = shutdownSignal ? AbortSignal.any([shutdownSignal, timeout]) : timeout;
-      return daemon.accounts.usage(runtimeId, account, signal);
-    },
-    pinReaderSessions(deviceId, agentRef, sessionRefs) {
-      if (deviceId !== localDeviceId()) return;
-      daemon.pinReaderSessions(agentRef, sessionRefs);
-    },
-  };
-}
-
-/**
- * The embedded server's wake and Agent message consumers, bound later. The server delivers wakes from its creation (a
- * wake left due by the last run, at once) and Agent messages once the daemon runs, both before the k8 domain binds its
- * consumers: a delivery waits for the binding, and one still waiting when the Host closes is refused, so the server
- * retries it on the next run.
- */
-export function lateServerConsumers(): {
-  readonly wake: NonNullable<ServerOptions['wake']>;
-  readonly agentMessage: NonNullable<ServerOptions['agentMessage']>;
-  bind(consumers: ServerConsumers): void;
-  refuse(reason: Error): void;
-} {
-  let bind!: (consumers: ServerConsumers) => void;
-  let refuse!: (reason: Error) => void;
-  const consumers = new Promise<ServerConsumers>((resolve, reject) => { bind = resolve; refuse = reject; });
-  // Every waiting delivery gets the refusal; with none waiting, it is not an unhandled rejection.
-  consumers.catch(() => {});
-  let bound = false;
-  return {
-    wake: {
-      consume: async (wake, signal) => {
-        const ready = await consumers;
-        // The server gave up on this delivery while it waited.
-        signal.throwIfAborted();
-        return ready.consume(wake, signal);
-      },
-    },
-    agentMessage: { consume: async input => (await consumers).consumeMessage(input) },
-    bind: next => {
-      if (bound) throw new Error('Server consumers are already bound');
-      bound = true;
-      bind(next);
-    },
-    refuse,
   };
 }
 
@@ -518,7 +413,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     keysDb: keysDbPath(options.hostStorageRoot),
     hostStoreDb,
     k8LedgerDb,
-    k8LedgerTenant: k8LedgerTenant(options.productId),
+    k8LedgerTenant: personalHostLedgerTenant(options.productId),
   });
   const toolsetStore = mcpToolsetsStore(mcpToolsetsFile(options.hostStorageRoot));
   const toolsets = await toolsetStore.read().catch((error: unknown) => {
@@ -745,7 +640,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ],
       productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults, toolConnections.disconnect);
     const skills = new SkillsController(started, skillStore, library, changed);
-    const runtime = hostRuntimeAccess(started, adapters, shutdown.signal);
+    const runtime = daemonRuntimeAccess(started, adapters, shutdown.signal);
     await started.pairEmbedded(server);
     await started.start();
     const { google: googleConfig, microsoft: microsoftConfig } = options;

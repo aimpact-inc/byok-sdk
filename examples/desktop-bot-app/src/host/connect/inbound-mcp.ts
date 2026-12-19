@@ -4,7 +4,7 @@ import { MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS, McpServerToolError } from '@byo
 import { createMcpHttpServer, type McpHttpServer } from '@byok-sdk/client/mcp-server/http';
 import { listenLoopback, type LoopbackListener } from '@byok-sdk/server';
 import { BridgeError } from '../../bridge/protocol.ts';
-import { filePortStore } from '../loopback-port.ts';
+import { filePortStore } from '@byok-sdk/bot-collaboration/personal-host';
 import type { HostStore } from '../store/store.ts';
 import { inboundMcpEndpoint, inboundMcpPortFile, inboundMcpPost } from './endpoint.ts';
 import { INBOUND_MCP_KEY_ENV, INBOUND_MCP_PATH, INBOUND_MCP_STDIO_PATH, type ConnectChange,

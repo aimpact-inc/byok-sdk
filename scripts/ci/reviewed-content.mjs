@@ -89,7 +89,7 @@ function repositoryMetadata(directory, owner = 'aimpact-inc') {
 }
 
 // #1845: K8 is the published package @byok-sdk/bot-collaboration. Its manifest
-// has one reviewed shape: the four built entries, the published files, and a
+// has one reviewed shape: the five built entries, the published files, and a
 // runtime closure of published packages only. A private example such as the K4
 // demo Host may be a devDependency, never a runtime or peer dependency, so an
 // install never needs a package that is not on npm.
@@ -106,6 +106,7 @@ const K8_PUBLISHED = Object.freeze({
 const K8_EXPORTS = Object.freeze({
   '.': { types: './dist/index.d.ts', import: './dist/index.js' },
   './host-kit': { types: './dist/host-kit.d.ts', import: './dist/host-kit.js' },
+  './personal-host': { types: './dist/personal-host.d.ts', import: './dist/personal-host.js' },
   './rules': { types: './dist/rules/index.d.ts', import: './dist/rules/index.js' },
   './testing': { types: './dist/testing.d.ts', import: './dist/testing.js' },
   './package.json': './package.json',

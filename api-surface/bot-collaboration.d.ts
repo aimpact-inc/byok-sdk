@@ -292,6 +292,18 @@
 //   watchThreadId -> dist/rules/watches.d.ts
 //   wouldDoRows -> dist/rules/autonomy.d.ts
 //   writeSnapshotBot -> dist/team.d.ts
+// entry @byok-sdk/bot-collaboration/personal-host
+//   PersonalHost -> dist/personal-host.d.ts
+//   PersonalHostBotContext -> dist/personal-host.d.ts
+//   PersonalHostOptions -> dist/personal-host.d.ts
+//   PersonalHostPairingError -> @byok-sdk/client#EmbeddedPairingError
+//   PersonalHostPaths -> dist/personal-host.d.ts
+//   daemonRuntimeAccess -> dist/personal-host.d.ts
+//   filePortStore -> dist/personal-host.d.ts
+//   lateServerConsumers -> dist/personal-host.d.ts
+//   openPersonalHost -> dist/personal-host.d.ts
+//   personalHostLedgerTenant -> dist/personal-host.d.ts
+//   personalHostPaths -> dist/personal-host.d.ts
 // entry @byok-sdk/bot-collaboration/rules
 //   ACTIVE_THREAD_STATUSES -> dist/rules/threads.d.ts
 //   ActiveBudgetRun -> dist/rules/turn.d.ts
@@ -1497,6 +1509,69 @@ export interface BotPersonaProjectionOptions {
     readonly afterWrite?: (input: BotPersonaProjectionContext) => void | Promise<void>;
 }
 export declare function createBotPersonaProjection(options?: BotPersonaProjectionOptions): import("@byok-sdk/client").AgentHomeProjection;
+// ==== @byok-sdk/bot-collaboration dist/personal-host.d.ts ====
+import { createDaemonWithAdapters, EmbeddedPairingError, type Daemon, type DaemonConfig, type DeviceCredentialBackend, type RuntimeAdapter } from '@byok-sdk/client';
+import { type ByokServer, type CreateByokServerOptions, type DueWake, type LoopbackPortStore } from '@byok-sdk/server';
+import { HostLedger } from '@byok-sdk/server/execution-core';
+import { BotCollaboration, type AgentMessageInput, type BotOptions } from './host.js';
+import type { BotRuntimeAccess } from './providers.js';
+export interface PersonalHostPaths {
+    readonly hostDir: string;
+    readonly serverDb: string;
+    readonly k8Ledger: string;
+    readonly loopbackPort: string;
+    readonly storeDir: string;
+    readonly agentHomes: string;
+}
+export declare const personalHostPaths: (storageRoot: string) => PersonalHostPaths;
+export declare const personalHostLedgerTenant: (productId: string) => string;
+export interface PersonalHostBotContext {
+    readonly deviceId: string;
+    readonly runtime: BotRuntimeAccess;
+    readonly bot: () => BotCollaboration;
+}
+// support
+type OwnedDaemonKeys = 'productId' | 'productName' | 'deviceName' | 'serverUrl' | 'storeDir' | 'localAgentRelease' | 'agentEgress';
+export interface PersonalHostOptions {
+    readonly productId: string;
+    readonly productName: string;
+    readonly releaseVersion: string;
+    readonly storageRoot: string;
+    readonly adapters: readonly RuntimeAdapter[];
+    readonly agentEgress: NonNullable<DaemonConfig['agentEgress']>;
+    readonly deviceCredentials?: DeviceCredentialBackend;
+    readonly portFileError?: (message: string) => Error;
+    readonly daemon?: Omit<Partial<DaemonConfig>, OwnedDaemonKeys>;
+    readonly daemonRuntime?: Omit<NonNullable<Parameters<typeof createDaemonWithAdapters>[2]>, 'deviceCredentials'>;
+    readonly server?: Pick<CreateByokServerOptions, 'longPollHoldMs' | 'hostMcpTaskContext'>;
+    readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
+    readonly bot: (context: PersonalHostBotContext) => BotOptions;
+}
+export interface PersonalHost {
+    readonly paths: PersonalHostPaths;
+    readonly server: ByokServer;
+    readonly daemon: Daemon;
+    readonly ledger: HostLedger;
+    readonly bot: BotCollaboration;
+    readonly serverUrl: string;
+    readonly deviceId: string;
+    close(): Promise<void>;
+}
+export { EmbeddedPairingError as PersonalHostPairingError };
+export declare function filePortStore(file: string, damaged?: (message: string) => Error): LoopbackPortStore;
+export declare function daemonRuntimeAccess(daemon: Pick<Daemon, 'status' | 'pinReaderSessions' | 'accounts'>, adapters: readonly RuntimeAdapter[], shutdownSignal?: AbortSignal): BotRuntimeAccess;
+// support
+interface WakeConsumer {
+    consume(wake: DueWake, signal: AbortSignal): Promise<void>;
+    consumeMessage(input: AgentMessageInput): ReturnType<BotCollaboration['consumeMessage']>;
+}
+export declare function lateServerConsumers(): {
+    readonly wake: NonNullable<CreateByokServerOptions['wake']>;
+    readonly agentMessage: NonNullable<CreateByokServerOptions['agentMessage']>;
+    bind(consumer: WakeConsumer): void;
+    refuse(reason: Error): void;
+};
+export declare function openPersonalHost(options: PersonalHostOptions): Promise<PersonalHost>;
 // ==== @byok-sdk/bot-collaboration dist/providers.d.ts ====
 import type { Daemon, RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/client';
 import { type EffectiveModelProfile, type ModelProfileOverlay, type RuntimeCapabilities } from '@byok-sdk/protocol';

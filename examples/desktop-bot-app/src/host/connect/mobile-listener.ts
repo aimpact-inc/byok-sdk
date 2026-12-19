@@ -16,7 +16,6 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import type { LoopbackPortStore } from '@byok-sdk/server';
-import { filePortStore } from '../loopback-port.ts';
 import type { MobileAdmissionLimiters } from './mobile-rate-limit.ts';
 import { MobileWebSocketConnection, validateWebSocketUpgradeHeaders } from './mobile-ws.ts';
 
@@ -517,5 +516,3 @@ export async function listenMobileRemote(options: MobileRemoteListenerOptions): 
     throw error;
   }
 }
-
-export { filePortStore };
