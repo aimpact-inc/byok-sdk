@@ -321,10 +321,15 @@ the committed budgets between releases.
 4. Stage rollout, read back signature verification and agent operational health, then promote. Roll back through the host channel; do not delete quarantine or durable local/cloud truth.
 5. npm publication is a separate registry action, driven by `scripts/release/publish.mjs` against the tarballs CI already accepted. Exact package names/versions, tarball contents, local npm session/2FA policy and registry readback are all verified before the release is tagged:
 
-   The current route uses the owner's local npm session with npm web
-   authentication on release day: set `npm_config_auth_type=web` and the owner
-   approves each write in the browser (since 0.49.0; no OTP is typed or
-   passed). Follow the local steps below. This route attaches no provenance.
+   Publication deliberately uses the owner's local npm session with
+   interactive browser web authentication (`npm_config_auth_type=web`,
+   `tfa.mode: auth-and-writes`) against CI-frozen tarballs: set
+   `npm_config_auth_type=web` and the owner approves each write in the browser
+   (since 0.49.0; no OTP is typed or passed). Keeping registry write
+   authorization bound to physical human presence rather than unattended
+   GitHub Actions OIDC runners is a deliberate security posture —
+   intentionally trading off npm's automatic cloud Sigstore provenance badge
+   in favor of human-in-the-loop write approval. Follow the local steps below.
 
    Ordinary pull requests and main pushes use impact-scoped checks. Full validation is a release acceptance action only: dispatch `gh workflow run ci.yml --ref release/<version> -f release_sha=<full-approved-sha>` on the release branch below. The workflow rejects a mismatched SHA and any ref other than `main` or a `release/*` candidate branch; its `CI required` gate must succeed before consuming the release artifact. A feature, fix or diagnosis branch never runs the complete matrix: if its plan fails on an unmapped path, add a reviewed mapping in `scripts/ci/select-impact.mjs`. Do not substitute ordinary main-push success or an earlier candidate's checks for this exact-SHA release evidence.
 

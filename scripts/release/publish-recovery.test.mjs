@@ -68,11 +68,11 @@ const plan = ['@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/cloud', '@byok-
 
 test('--dry-run and --execute parse into one explicit mode', () => {
   assert.deepEqual(parseArguments(['--dry-run', '--artifacts', 'ci-pack']), {
-    execute: false, provenance: false, otp: undefined, outDir: undefined, artifacts: 'ci-pack', tag: undefined,
+    execute: false, otp: undefined, outDir: undefined, artifacts: 'ci-pack', tag: undefined,
   });
   assert.deepEqual(parseArguments(['--execute', '--ci-run-id', '123',
     '--ci-artifact-id', '456', '--ci-artifact-digest', `sha256:${'a'.repeat(64)}`, '--tag', 'rc']), {
-    execute: true, provenance: false, otp: undefined, outDir: undefined, artifacts: undefined, tag: 'rc',
+    execute: true, otp: undefined, outDir: undefined, artifacts: undefined, tag: 'rc',
     ciRunId: '123', ciArtifactId: '456', ciArtifactDigest: `sha256:${'a'.repeat(64)}`,
   });
   assert.throws(() => parseArguments(['--dry-run', '--execute']), /--dry-run and --execute are mutually exclusive/);
@@ -308,12 +308,4 @@ test('the dry-run plan names every package, the auth mode, provenance, dist-tag,
   assert.ok(resume.includes('auth: the local npm session; tfa.mode auth-and-writes is required'));
   assert.ok(resume.includes('provenance: not attached (not a GitHub Actions run)'));
   assert.ok(resume.includes('dist-tag: rc'));
-
-  const oidcLines = describeReleasePlan({
-    entries, plan, registryState, tag: 'v0.14.0', distTag: undefined, provenance: true,
-  });
-  assert.ok(oidcLines.includes('auth: GitHub Actions OIDC trusted publisher'));
-  assert.ok(oidcLines.includes('provenance: attached (--provenance via GitHub Actions OIDC)'));
-  assert.ok(!oidcLines.some((line) => line.includes('local npm session')));
-  assert.ok(!oidcLines.some((line) => line.includes('not attached')));
 });

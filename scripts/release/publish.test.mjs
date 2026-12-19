@@ -8,13 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import {
-  assertOidcProvenanceEnvironment,
-  assertRegistryAccountPolicy,
-  npmPublishFlags,
-  parseArguments,
-  verifyFrozenArtifacts,
-} from './publish.mjs';
+import { assertRegistryAccountPolicy, parseArguments, verifyFrozenArtifacts } from './publish.mjs';
 
 const publishSource = fileURLToPath(new URL('./publish.mjs', import.meta.url));
 
@@ -55,7 +49,6 @@ const ciFlags = ['--ci-run-id', '123', '--ci-artifact-id', '456', '--ci-artifact
 test('dry-run artifact inputs remain separate from verified CI execution', () => {
   assert.deepEqual(parseArguments(['--artifacts', 'ci-pack']), {
     execute: false,
-    provenance: false,
     otp: undefined,
     outDir: undefined,
     artifacts: 'ci-pack',
@@ -63,7 +56,6 @@ test('dry-run artifact inputs remain separate from verified CI execution', () =>
   });
   assert.deepEqual(parseArguments(['--execute', '--otp', '123456', ...ciFlags]), {
     execute: true,
-    provenance: false,
     otp: '123456',
     outDir: undefined,
     artifacts: undefined,
@@ -72,26 +64,6 @@ test('dry-run artifact inputs remain separate from verified CI execution', () =>
     ciArtifactId: '456',
     ciArtifactDigest: `sha256:${'a'.repeat(64)}`,
   });
-  assert.deepEqual(parseArguments(['--provenance', '--execute', ...ciFlags]), {
-    execute: true,
-    provenance: true,
-    otp: undefined,
-    outDir: undefined,
-    artifacts: undefined,
-    tag: undefined,
-    ciRunId: '123',
-    ciArtifactId: '456',
-    ciArtifactDigest: `sha256:${'a'.repeat(64)}`,
-  });
-  assert.throws(
-    () => parseArguments(['--provenance', '--otp', '123456', ...ciFlags]),
-    /--provenance and --otp are mutually exclusive/,
-  );
-  assert.throws(
-    () => parseArguments(['--otp', '123456', '--provenance']),
-    /--provenance and --otp are mutually exclusive/,
-  );
-  assert.throws(() => parseArguments(['--provenance', '--provenance']), /--provenance may be provided only once/);
   assert.throws(
     () => parseArguments(['--artifacts', 'ci-pack', '--out-dir', 'fresh']),
     /--artifacts and --out-dir are mutually exclusive/,
@@ -107,7 +79,7 @@ test('dry-run artifact inputs remain separate from verified CI execution', () =>
 });
 
 test('all execute authentication modes require complete live CI evidence and refuse local artifacts', () => {
-  for (const auth of [[], ['--otp', '123456'], ['--provenance']]) {
+  for (const auth of [[], ['--otp', '123456']]) {
     for (const input of [[], ['--artifacts', 'forged-receipt-dir'], ['--out-dir', 'local-rebuild']]) {
       assert.throws(() => parseArguments(['--execute', ...auth, ...input]),
         error => error.code === 'RELEASE_CI_EVIDENCE_REQUIRED');
@@ -395,42 +367,4 @@ test('the execute path checks the tag precondition first and creates the tag las
   assert.ok(tagPrecondition < firstPublish, 'the tag-exists precondition must precede the first publish');
   assert.ok(firstPublish < readback, 'npm publish must precede the registry readback');
   assert.ok(readback < createTag, 'the registry readback must precede git tag -a');
-});
-
-test('OIDC provenance gate fails closed outside GitHub Actions OIDC and forwards --provenance to npm publish', () => {
-  assert.doesNotThrow(() => assertOidcProvenanceEnvironment({
-    GITHUB_ACTIONS: 'true',
-    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://pipelines.actions.githubusercontent.com/oidc',
-  }));
-  for (const env of [
-    {},
-    { GITHUB_ACTIONS: 'false', ACTIONS_ID_TOKEN_REQUEST_URL: 'https://example.invalid/oidc' },
-    { GITHUB_ACTIONS: 'true' },
-    { GITHUB_ACTIONS: 'true', ACTIONS_ID_TOKEN_REQUEST_URL: '' },
-    { GITHUB_ACTIONS: 'true', ACTIONS_ID_TOKEN_REQUEST_URL: '   ' },
-  ]) {
-    assert.throws(() => assertOidcProvenanceEnvironment(env), /--provenance --execute requires (?:a )?GitHub Actions/);
-  }
-
-  const cliOutsideGha = spawnSync(process.execPath, [publishSource, '--provenance', '--execute', ...ciFlags], {
-    encoding: 'utf8',
-    env: { ...process.env, GITHUB_ACTIONS: '', ACTIONS_ID_TOKEN_REQUEST_URL: '', PATH: '' },
-  });
-  assert.notEqual(cliOutsideGha.status, 0);
-  assert.match(cliOutsideGha.stderr, /--provenance --execute requires a GitHub Actions runner/);
-  assert.doesNotMatch(cliOutsideGha.stderr, /spawn.*ENOENT/);
-
-  assert.deepEqual(npmPublishFlags({ distTag: undefined, otp: undefined, provenance: true }), [
-    '--access', 'public', '--provenance',
-  ]);
-  assert.deepEqual(npmPublishFlags({ distTag: 'rc', otp: undefined, provenance: true }), [
-    '--access', 'public', '--tag', 'rc', '--provenance',
-  ]);
-  assert.deepEqual(npmPublishFlags({ distTag: undefined, otp: '123456', provenance: false }), [
-    '--access', 'public', '--otp', '123456',
-  ]);
-  assert.throws(
-    () => npmPublishFlags({ distTag: undefined, otp: '123456', provenance: true }),
-    /--provenance and --otp are mutually exclusive/,
-  );
 });
