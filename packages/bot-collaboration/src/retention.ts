@@ -1,9 +1,10 @@
 import { buildHandoffPack, type HandoffPackBudgets } from '@byok-sdk/protocol';
-import { hash, MIN_TOMBSTONE_RETENTION_MS, time, type Json } from '@byok-sdk/server/execution-core';
+import { hash, MIN_TOMBSTONE_RETENTION_MS, time, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
 import { DEFAULT_CONTEXT_TURN_LIMIT, handoffFrameBytes, handoffTurn, turnReactionNote } from './rules/context.js';
 import { reactionMessageKey, turnReactionRefs } from './rules/threads.js';
 import { latestThreadReport } from './rules/mailbox.js';
-import type { CollaborationState, Turn } from './model.js';
+import { intentFor, type CollaborationState, type Turn } from './model.js';
+import { routineOccurrence } from './routines.js';
 import { refuseUnmigratedWouldDo } from './rules/autonomy.js';
 import { supersededDeliveryIds } from './delivery-superseded.js';
 
@@ -158,6 +159,44 @@ function move<T>(store: RetentionStore, namespace: string, rows: Record<string, 
 }
 /** Bytes of the state, for the result. */
 const bytes = (state: CollaborationState) => Buffer.byteLength(JSON.stringify(state));
+
+/**
+ * Selects live roots outside the ContextPack window whose `protection(...)` is cleared
+ * and whose Turns have no pending `bot-turn:<id>` projection in `ledger.outbox`.
+ */
+export function retainableRoots(ledger: LedgerState, limits: RetentionLimits, now: number): string[] {
+  const state = ledger.application.collaboration as unknown as CollaborationState | undefined;
+  if (state === undefined || state.switchExport) return [];
+  const at = time(now);
+  if (!Number.isSafeInteger(limits.contextTurnLimit) || limits.contextTurnLimit < 1) throw new Error('Invalid ContextPack limits');
+  refuseUnmigratedWouldDo(state);
+  const pendingTurns = new Set<string>();
+  for (const row of Object.values(ledger.outbox)) {
+    if (row.kind === 'projection' && row.id.startsWith('bot-turn:')) pendingTurns.add(row.id.slice('bot-turn:'.length));
+  }
+  const roots = new Set<string>();
+  for (const turn of values(state.turns)) roots.add(turn.root);
+  for (const id of Object.keys(state.inputBatches ?? {})) roots.add(id);
+  for (const root of Object.keys(state.budgets ?? {})) roots.add(root);
+  if (roots.size === 0) return [];
+  const window = contextWindow(state, limits.contextTurnLimit, limits.handoff);
+  const superseded = supersededDeliveryIds(state.channel?.deliveries ?? {});
+  const facts: RetentionFacts = {
+    hasIntent: turnId => !!intentFor(ledger, turnId),
+    occurrenceOpen: turnId => {
+      const occurrence = ledger.occurrences[routineOccurrence({ id: turnId })];
+      return !!occurrence && !occurrence.conclusion;
+    },
+  };
+  const eligible: string[] = [];
+  for (const root of roots) {
+    const m = members(state, root);
+    if (m.turns.some(turn => pendingTurns.has(turn.id))) continue;
+    if (protection(state, m, facts, window, superseded, at) !== undefined) continue;
+    eligible.push(root);
+  }
+  return eligible.sort();
+}
 
 export function retainRoots(state: CollaborationState, input: RetentionInput, limits: RetentionLimits, facts: RetentionFacts,
   store: RetentionStore): RetentionResult {

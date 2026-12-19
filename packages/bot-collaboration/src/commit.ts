@@ -177,13 +177,28 @@ export interface CardStart { readonly id: string; readonly action: string; reado
  * did not. The effect ends with the Host's `settleCard`. `signal` aborts when the Host gives the run up.
  */
 export interface CardConnector { start(card: CardStart, signal: AbortSignal): Promise<void> | void }
+export function hasClaimableCardRun(
+  cards: CollaborationState['cards'],
+  live: (cardId: string) => boolean,
+): boolean {
+  return Object.values(cards).some(card => (cardRunning(card) && !live(card.id)) || cardCallDue(card));
+}
 /**
  * L's card claim step (ADR-058 D4). One transaction ends each running card that `live` does not own (a run from before a
  * Host restart: its effects process ended with the Host) as `restart`, and claims each due card's one `start` with the run
  * deadline of its branch in `offer`. A card whose branch the offer no longer has fails with no start. The caller starts the
  * returned cards after the commit, so a claim always precedes its call and a crash leaves a run that the next Host ends.
  */
-export function claimCardRuns(ledger: HostLedger, offer: CheckedOffer, now: number, live: (cardId: string) => boolean): CardStart[] {
+export function claimCardRuns(
+  ledger: HostLedger,
+  offer: CheckedOffer,
+  now: number,
+  live: (cardId: string) => boolean,
+  snapshot?: LedgerState,
+): CardStart[] {
+  const pre = snapshot ?? ledger.snapshot();
+  const cards = (pre.application.collaboration as unknown as CollaborationState | undefined)?.cards;
+  if (!cards || !hasClaimableCardRun(cards, live)) return [];
   return writeLedger(ledger, s => {
     const starts: CardStart[] = [];
     for (const card of Object.values(stateOf(s.application).cards)) {

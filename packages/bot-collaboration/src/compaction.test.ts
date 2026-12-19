@@ -1,12 +1,18 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { CompactVetoError, HostLedger, HostStoreFormatError, MIN_TOMBSTONE_RETENTION_MS, hash, occurrenceIntentKey, type ExecutionServer, type ExecutionTemplate, type LedgerState } from '@byok-sdk/server/execution-core';
+import { afterEach, expect, it, vi } from 'vitest';
+import { CompactVetoError, HostLedger, HostStoreFormatError, MIN_TOMBSTONE_RETENTION_MS, hash, occurrenceIntentKey, taskId, type ExecutionServer, type ExecutionTemplate, type LedgerState } from '@byok-sdk/server/execution-core';
 import { template as baseTemplate } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
-import { BotCollaboration } from './host';
-import { botCompactVeto, botLedgerOptions } from './compaction';
+import { BotCollaboration, type BotOptions } from './host';
+import { botCompactVeto, botLedgerOptions, settledCompactionTargets } from './compaction';
+import { retainableRoots } from './retention';
+import { BOT_DREAM, BOT_ROUTINE } from './routines';
+import { SwitchExportedError } from './migration';
+import { claimCardRuns } from './commit';
+import { deliverPendingTurnCancels } from './host-intents';
+import { flushHostDeliveries, reapCardRuns } from './host-flush';
 import { settleOutsideK8 } from './__tests__/team.test-support';
 import { stateOf, type Turn } from './model';
 import { archiveBot } from './rules/team';
@@ -26,10 +32,10 @@ afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-function open(now: () => number) {
+function open(now: () => number, extra: Partial<BotOptions> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'k8-compact-')); roots.push(root);
   const file = join(root, 'host.sqlite'), ledger = new HostLedger(file, 'tenant', botLedgerOptions);
-  const bot = new BotCollaboration(server as never, ledger, { ...testProviderOptions(), botId: 'main', execution: template, now, connector: { start: () => {} }, dreaming: false });
+  const bot = new BotCollaboration(server as never, ledger, { ...testProviderOptions(), botId: 'main', execution: template, now, connector: { start: () => {} }, dreaming: false, ...extra });
   closers.push(() => ledger.close(), () => bot.close());
   /** A maintenance writer that opens the same file without the veto. */
   const unguarded = () => {
@@ -156,4 +162,151 @@ it('refuses a dream intent until the sync closes its dream, and allows another o
   expect(botCompactVeto(ledger, occurrenceIntentKey(hash('other-slot')))).toBeUndefined();
   state.dreams.open = {};
   expect(botCompactVeto(ledger, intentKey)).toBeUndefined();
+});
+
+it('selects Turn derived intents atomically, includes closed dream and hook-only occurrences, and ignores hostIntents', () => {
+  const ledger = {
+    intents: {}, executions: {}, routines: {}, occurrences: {}, slots: {}, outbox: {}, applied: {}, application: {},
+  } as unknown as LedgerState;
+  const state = stateOf(ledger.application);
+  const thread = addMainThread(state, 'main', 0);
+  const addIntent = (key: string, fields: Partial<LedgerState['intents'][string]> = {}) => {
+    const id = hash(key);
+    (ledger.intents as Record<string, unknown>)[id] = {
+      id, key, phase: 'settled', conclusion: 'succeeded', generation: 0, taskId: taskId(key, 0),
+      retry: { maxAttempts: 3, delaysMs: [], retryFailures: false }, ...fields,
+    };
+    return id;
+  };
+  // Two-intent Turn (`resume_failed` -> `:fresh`) plus `:account-1`.
+  state.turns.t1 = {
+    id: 't1', root: 't1', botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal,
+    source: 'user', request: '', status: 'succeeded', conclusion: 'succeeded', reported: true,
+    sessionReset: 'resume_failed', accountRetries: 1,
+  };
+  addIntent('t1');
+  addIntent('t1:fresh');
+  addIntent('t1:fresh:account-1', { phase: 'inflight', conclusion: undefined });
+  // One unsettled derived intent blocks the whole Turn.
+  expect(settledCompactionTargets(ledger)).toEqual({ acknowledgedIntentKeys: [], acknowledgedOccurrenceKeys: [] });
+
+  // Once settled, a pending `bot-turn:` or `intent:` projection still blocks the whole Turn.
+  addIntent('t1:fresh:account-1');
+  ledger.outbox['p:turn'] = { kind: 'projection', id: 'bot-turn:t1', value: {} };
+  expect(settledCompactionTargets(ledger).acknowledgedIntentKeys).toEqual([]);
+  delete ledger.outbox['p:turn'];
+  ledger.outbox['p:intent'] = { kind: 'projection', id: 'intent:t1:fresh', value: {} };
+  expect(settledCompactionTargets(ledger).acknowledgedIntentKeys).toEqual([]);
+  delete ledger.outbox['p:intent'];
+
+  // An unsettled reply receipt blocks the whole Turn.
+  const freshTask = taskId('t1:fresh:account-1', 0);
+  state.replies[freshTask] = { turnId: 't1', messageId: 'm1', contentHash: 'h1', contentType: 'text/markdown', acceptedAt: 1 };
+  expect(settledCompactionTargets(ledger).acknowledgedIntentKeys).toEqual([]);
+  (ledger.executions as Record<string, unknown>)[freshTask] = { messageReceipt: { messageId: 'm1', contentHash: 'h1' } };
+
+  // Settled Host intent must never be selected or mutated.
+  state.hostIntents = { 'host:job': { handler: 'noop' } };
+  addIntent('host:job');
+
+  // Closed BOT_DREAM occurrence intent + hook-only BOT_DREAM / BOT_ROUTINE occurrences.
+  const dreamRoutineId = 'dream:main:1', routineId = 'r1';
+  ledger.routines[hash(dreamRoutineId)] = { definition: { id: dreamRoutineId, hostOccurrence: { type: BOT_DREAM, input: { owner: 'main' } } } } as never;
+  ledger.routines[hash(routineId)] = { definition: { id: routineId, hostOccurrence: { type: BOT_ROUTINE, input: { owner: 'main', authority: 'owner', prompt: 'p' } } } } as never;
+  const dreamSlot = hash('dream-closed'), dreamOpenSlot = hash('dream-open'), dreamHookSlot = hash('dream-hook'), routineHookSlot = hash('routine-hook');
+  const dreamIntentKey = occurrenceIntentKey(dreamSlot), dreamOpenIntentKey = occurrenceIntentKey(dreamOpenSlot);
+  const dreamIntentId = addIntent(dreamIntentKey, { occurrence: dreamSlot });
+  addIntent(dreamOpenIntentKey, { occurrence: dreamOpenSlot });
+  ledger.occurrences[dreamSlot] = { key: dreamSlot, routineId: dreamRoutineId, intentId: dreamIntentId, hook: {}, conclusion: 'succeeded' } as never;
+  ledger.occurrences[dreamOpenSlot] = { key: dreamOpenSlot, routineId: dreamRoutineId, intentId: hash(dreamOpenIntentKey), hook: {}, conclusion: 'succeeded' } as never;
+  ledger.occurrences[dreamHookSlot] = { key: dreamHookSlot, routineId: dreamRoutineId, hook: {}, conclusion: 'cancelled' } as never;
+  ledger.occurrences[routineHookSlot] = { key: routineHookSlot, routineId, hook: {}, conclusion: 'superseded' } as never;
+  state.dreams = { bots: {}, open: { [dreamOpenSlot]: { botId: 'main', windowEnd: 0 } } };
+  ledger.outbox['hj:blocked'] = { kind: 'host-job', occurrenceKey: dreamHookSlot };
+
+  expect(settledCompactionTargets(ledger)).toEqual({
+    acknowledgedIntentKeys: [dreamIntentKey, 't1', 't1:fresh', 't1:fresh:account-1'].sort(),
+    acknowledgedOccurrenceKeys: [routineHookSlot],
+  });
+
+  delete ledger.outbox['hj:blocked'];
+  expect(settledCompactionTargets(ledger).acknowledgedOccurrenceKeys).toEqual([dreamHookSlot, routineHookSlot].sort());
+  expect(state.hostIntents).toEqual({ 'host:job': { handler: 'noop' } });
+});
+
+it('runs BotCollaboration#compact and retainSettled with zero-write guards, hostIntent isolation, and export refusal', async () => {
+  let now = 1_000_000;
+  const { ledger, bot } = open(() => now, {
+    contextTurnLimit: 1,
+    handoff: { recentBytes: 0, earlyBytes: 0, totalBytes: 1024 },
+    hostIntents: { noop: () => {} },
+  });
+  const compactSpy = vi.spyOn(ledger, 'compact');
+  const txSpy = vi.spyOn(ledger, 'transaction');
+
+  // Empty ledger: zero writes.
+  expect(await bot.compact()).toMatchObject({ compactedIntents: 0, occurrences: 0, executions: 0 });
+  expect(await bot.retainSettled()).toMatchObject({ archivedRoots: 0, archivedRows: 0 });
+  expect(compactSpy).not.toHaveBeenCalled();
+  expect(txSpy).not.toHaveBeenCalled();
+
+  const hostIntent = await bot.enqueueHostIntent({
+    key: 'host:keep', source: 'bot', execution: base, waitUntil: now + 60_000,
+  }, 'noop');
+  // Settle host intent directly and flush projections.
+  ledger.transaction(s => { Object.assign(s.intents[hostIntent.id]!, { phase: 'settled', conclusion: 'cancelled' }); });
+  await bot.core.flushProjections(async () => {});
+
+  const t1 = await bot.input('k1', 'first', { threadId: bot.mainThreadId() });
+  await settleOutsideK8(bot, t1);
+  now += 1000;
+  await bot.drain();
+  // Still has pending `bot-turn:t1` projection in outbox, so neither compact nor retainSettled runs.
+  expect(await bot.compact()).toMatchObject({ compactedIntents: 0 });
+  expect(await bot.retainSettled()).toMatchObject({ archivedRoots: 0 });
+
+  await bot.core.flushProjections(async () => {});
+  expect(await bot.compact()).toMatchObject({ compactedIntents: 1, executions: 1 });
+  expect(ledger.snapshot().intents[hash(t1)]).toBeUndefined();
+  expect(ledger.snapshot().intents[hostIntent.id]).toBeDefined();
+  expect(bot.snapshot().hostIntents).toEqual({ 'host:keep': { handler: 'noop' } });
+
+  // Push t1 outside contextTurnLimit=1.
+  const t2 = await bot.input('k2', 'second', { threadId: bot.mainThreadId() });
+  await settleOutsideK8(bot, t2);
+  now += 1000;
+  await bot.drain();
+  expect(retainableRoots(ledger.snapshot(), { contextTurnLimit: 1, handoff: { recentBytes: 0, earlyBytes: 0, totalBytes: 1024 } }, now)).toEqual([t1]);
+  // Mark a synthetic pending `bot-turn:t1` outbox row: retainableRoots must exclude it.
+  ledger.transaction(s => { s.outbox['pending:t1'] = { kind: 'projection', id: `bot-turn:${t1}`, value: {} }; });
+  expect(retainableRoots(ledger.snapshot(), { contextTurnLimit: 1, handoff: { recentBytes: 0, earlyBytes: 0, totalBytes: 1024 } }, now)).toEqual([]);
+  ledger.transaction(s => { delete s.outbox['pending:t1']; });
+  expect(await bot.retainSettled()).toMatchObject({ archivedRoots: 1 });
+  expect(bot.snapshot().turns[t1]).toBeUndefined();
+
+  // Exported domain refuses both APIs.
+  ledger.transaction(s => { stateOf(s.application).switchExport = { digest: 'd', devices: [{ deviceId: 'device', frozenRevision: 0 }], exportedAt: now }; });
+  await expect(bot.compact()).rejects.toBeInstanceOf(SwitchExportedError);
+  await expect(bot.retainSettled()).rejects.toBeInstanceOf(SwitchExportedError);
+});
+
+it('skips redundant snapshots and write transactions on idle K8 pass helpers', async () => {
+  const now = 1_000_000;
+  const { ledger, bot } = open(() => now);
+  const snapSpy = vi.spyOn(ledger, 'snapshot');
+  const txSpy = vi.spyOn(ledger, 'transaction');
+
+  expect(await deliverPendingTurnCancels(ledger, bot.core, new Set())).toBe(false);
+  reapCardRuns(new Map(), () => bot.snapshot());
+  expect(claimCardRuns(ledger, {} as never, now, () => false, ledger.snapshot())).toEqual([]);
+  snapSpy.mockClear();
+  txSpy.mockClear();
+  expect(await flushHostDeliveries({ options: {} } as never)).toBe(false);
+  expect(snapSpy).not.toHaveBeenCalled();
+  expect(txSpy).not.toHaveBeenCalled();
+
+  vi.spyOn(bot.core, 'drain').mockResolvedValue(undefined);
+  await bot.drain();
+  // Only the two syncWithHistory() passes open K8 transactions; card claim, watch check, and delivery cleanup skip writes.
+  expect(txSpy).toHaveBeenCalledTimes(2);
 });

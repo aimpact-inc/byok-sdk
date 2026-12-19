@@ -949,7 +949,7 @@ import { type HandoffPackBudgets, type UpdateRoutineAction } from '@byok-sdk/pro
 import type { ByokServer, CreateByokServerOptions, DueWake } from '@byok-sdk/server';
 import { HostExecutionCore, type ExecutionServer, type HostOptions, type Intent, type IntentInput, type OutcomeTransaction, type MessageTransaction } from '@byok-sdk/server/execution-core';
 import type { HostJobHandler, Routine } from '@byok-sdk/server/execution-core';
-import { HostLedger, type Conclusion } from '@byok-sdk/server/execution-core';
+import { HostLedger, type CompactionResult, type Conclusion } from '@byok-sdk/server/execution-core';
 import { type CollaborationState, type MessageRef, type Thread, type ThreadCleanupIntent } from './model.js';
 import { type ThreadRuntimeFacts, type ThreadStatus } from './rules/threads.js';
 import { type ContextTurn, type DraftChoices, type OutcomeOffer } from './schema.js';
@@ -960,7 +960,7 @@ import type { MatchStandingRule } from './rules/standing-rules.js';
 import { type MessageDisposition } from './rules/message.js';
 import { type CardConnector } from './commit.js';
 import type { CardSettle, CardSettleResult } from './rules/cards.js';
-import type { RetentionInput, RetentionResult } from './retention.js';
+import { type RetentionInput, type RetentionResult } from './retention.js';
 import { type RoutineSummary } from './routines.js';
 import { type DreamingOptions } from './dream.js';
 import { type Autonomy, type WouldDo } from './rules/autonomy.js';
@@ -1195,6 +1195,14 @@ export declare class BotCollaboration {
         drainError?: unknown;
     }>;
     retain(input: RetentionInput): Promise<RetentionResult>;
+    retainSettled(options?: {
+        now?: number;
+        retentionMs?: number;
+    }): Promise<RetentionResult>;
+    compact(options?: {
+        now?: number;
+        tombstoneRetentionMs?: number;
+    }): Promise<CompactionResult>;
     recover(): Promise<void>;
     private schedulerFacts;
     private mayFreeze;
@@ -1512,7 +1520,7 @@ export declare function createBotPersonaProjection(options?: BotPersonaProjectio
 // ==== @byok-sdk/bot-collaboration dist/personal-host.d.ts ====
 import { createDaemonWithAdapters, EmbeddedPairingError, type Daemon, type DaemonConfig, type DeviceCredentialBackend, type RuntimeAdapter } from '@byok-sdk/client';
 import { type ByokServer, type CreateByokServerOptions, type DueWake, type LoopbackPortStore } from '@byok-sdk/server';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import { HostLedger, type Json } from '@byok-sdk/server/execution-core';
 import { BotCollaboration, type AgentMessageInput, type BotOptions } from './host.js';
 import type { BotRuntimeAccess } from './providers.js';
 export interface PersonalHostPaths {
@@ -1546,6 +1554,7 @@ export interface PersonalHostOptions {
     readonly daemonRuntime?: Omit<NonNullable<Parameters<typeof createDaemonWithAdapters>[2]>, 'deviceCredentials'>;
     readonly server?: Pick<CreateByokServerOptions, 'longPollHoldMs' | 'hostMcpTaskContext'>;
     readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
+    readonly deliverProjection?: (id: string, value: Json) => Promise<void> | void;
     readonly bot: (context: PersonalHostBotContext) => BotOptions;
 }
 export interface PersonalHost {
@@ -1689,7 +1698,7 @@ export declare function retentionVectors({ describe, it, expect }: VectorTestApi
 // ==== @byok-sdk/bot-collaboration dist/retention.d.ts ====
 import { type HandoffPackBudgets } from '@byok-sdk/protocol';
 import { type Json } from '@byok-sdk/server/execution-core';
-import type { CollaborationState } from './model.js';
+import { type CollaborationState } from './model.js';
 export interface RetentionInput {
     acknowledgedRoots: readonly string[];
     now: number;

@@ -167,6 +167,124 @@ it('uses the custom damaged error factory when the loopback port file is corrupt
   await expect(store.claim(45_678)).rejects.toThrow(CustomPortError);
 });
 
+it('wires a default onOutbox that flushes via deliverProjection, retains settled roots, and compacts settled intents', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ph-outbox-'));
+  roots.push(root);
+  const adapter = new ReaderStubAdapter();
+  const delivered: string[] = [];
+  const host = await openPersonalHost({
+    productId: 'personal-host-outbox', productName: 'Personal Host', releaseVersion: '0.0.0-test',
+    storageRoot: root, adapters: [adapter], agentEgress: { policy }, deviceCredentials: new InMemoryDeviceCredentialBackend(),
+    daemonRuntime: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } },
+    server: { longPollHoldMs: 100 },
+    deliverProjection: id => { delivered.push(id); },
+    bot: ({ deviceId }) => ({
+      providers, botId: 'main', execution: template(deviceId), connector: { start: () => {} }, dreaming: false,
+      contextTurnLimit: 1, handoff: { recentBytes: 0, earlyBytes: 0, totalBytes: 1024 },
+    }),
+  });
+  hosts.add(host);
+  const finishTurn = async (key: string) => {
+    const id = await host.bot.input(key, `msg-${key}`, { threadId: host.bot.mainThreadId() });
+    await vi.waitFor(async () => {
+      const intent = host.bot.core.intent(id);
+      if (!intent || !adapter.sessions.has(intent.taskId)) await host.bot.drain();
+      expect(intent && adapter.sessions.has(intent.taskId)).toBe(true);
+    }, { timeout: 10_000 });
+    await adapter.sessions.get(host.bot.core.intent(id)!.taskId)!.finish({});
+    await vi.waitFor(async () => {
+      await host.bot.drain();
+      expect(host.bot.snapshot().turns[id]?.status).toBe('succeeded');
+    }, { timeout: 10_000 });
+    return id;
+  };
+  const first = await finishTurn('k1');
+  await vi.waitFor(() => {
+    expect(delivered).toContain(`bot-turn:${first}`);
+    expect(host.ledger.snapshot().intents[hash(first)]).toBeUndefined();
+  }, { timeout: 10_000 });
+  const second = await finishTurn('k2');
+  await vi.waitFor(() => {
+    expect(delivered).toContain(`bot-turn:${second}`);
+    expect(host.ledger.snapshot().intents[hash(second)]).toBeUndefined();
+    expect(host.bot.snapshot().turns[first]).toBeUndefined();
+  }, { timeout: 10_000 });
+}, 60_000);
+
+it('preserves caller-supplied onOutbox without invoking deliverProjection', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ph-custom-outbox-'));
+  roots.push(root);
+  const adapter = new ReaderStubAdapter();
+  const deliverProjection = vi.fn();
+  const customOnOutbox = vi.fn(async () => {});
+  const host = await openPersonalHost({
+    productId: 'personal-host-custom-outbox', productName: 'Personal Host', releaseVersion: '0.0.0-test',
+    storageRoot: root, adapters: [adapter], agentEgress: { policy }, deviceCredentials: new InMemoryDeviceCredentialBackend(),
+    daemonRuntime: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } },
+    server: { longPollHoldMs: 100 },
+    deliverProjection,
+    bot: ({ deviceId }) => ({
+      providers, botId: 'main', execution: template(deviceId), connector: { start: () => {} }, dreaming: false,
+      onOutbox: customOnOutbox,
+    }),
+  });
+  hosts.add(host);
+  const id = await host.bot.input('k1', 'hello', { threadId: host.bot.mainThreadId() });
+  await vi.waitFor(async () => {
+    const intent = host.bot.core.intent(id);
+    if (!intent || !adapter.sessions.has(intent.taskId)) await host.bot.drain();
+    expect(intent && adapter.sessions.has(intent.taskId)).toBe(true);
+  }, { timeout: 10_000 });
+  await adapter.sessions.get(host.bot.core.intent(id)!.taskId)!.finish({});
+  await vi.waitFor(async () => {
+    await host.bot.drain();
+    expect(host.bot.snapshot().turns[id]?.status).toBe('succeeded');
+    expect(customOnOutbox).toHaveBeenCalled();
+  }, { timeout: 10_000 });
+  expect(deliverProjection).not.toHaveBeenCalled();
+  expect(host.ledger.snapshot().intents[hash(id)]).toBeDefined();
+}, 60_000);
+
+it('keeps projections pending and skips compaction across restarts when neither deliverProjection nor onOutbox is provided', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ph-no-outbox-'));
+  roots.push(root);
+  const credentials = new InMemoryDeviceCredentialBackend();
+  let adapter = new ReaderStubAdapter();
+  const open = async () => {
+    adapter = new ReaderStubAdapter();
+    const host = await openPersonalHost({
+      productId: 'personal-host-no-outbox', productName: 'Personal Host', releaseVersion: '0.0.0-test',
+      storageRoot: root, adapters: [adapter], agentEgress: { policy }, deviceCredentials: credentials,
+      daemonRuntime: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } },
+      server: { longPollHoldMs: 100 },
+      bot: ({ deviceId }) => ({ providers, botId: 'main', execution: template(deviceId), connector: { start: () => {} }, dreaming: false }),
+    });
+    hosts.add(host);
+    return host;
+  };
+  let host = await open();
+  const id = await host.bot.input('k1', 'keep pending', { threadId: host.bot.mainThreadId() });
+  await vi.waitFor(async () => {
+    const intent = host.bot.core.intent(id);
+    if (!intent || !adapter.sessions.has(intent.taskId)) await host.bot.drain();
+    expect(intent && adapter.sessions.has(intent.taskId)).toBe(true);
+  }, { timeout: 10_000 });
+  await adapter.sessions.get(host.bot.core.intent(id)!.taskId)!.finish({});
+  await vi.waitFor(async () => {
+    await host.bot.drain();
+    expect(host.bot.snapshot().turns[id]?.status).toBe('succeeded');
+  }, { timeout: 10_000 });
+
+  await host.close();
+  hosts.delete(host);
+  host = await open();
+  expect(host.ledger.snapshot().intents[hash(id)]).toBeDefined();
+  expect(Object.values(host.ledger.snapshot().outbox).some(row => row.kind === 'projection' && row.id === `bot-turn:${id}`)).toBe(true);
+  const delivered: string[] = [];
+  await host.bot.core.flushProjections(async projId => { delivered.push(projId); });
+  expect(delivered).toContain(`bot-turn:${id}`);
+}, 60_000);
+
 it('persists device credentials across restarts with an explicit filePath and rejects a missing file', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'ph-file-cred-'));
   roots.push(root);

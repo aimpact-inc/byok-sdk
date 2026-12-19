@@ -1,20 +1,29 @@
 import type { ByokServer } from '@byok-sdk/server';
-import { HostLedger, project } from '@byok-sdk/server/execution-core';
+import { HostLedger, project, type LedgerState } from '@byok-sdk/server/execution-core';
 import { stateOf } from './model.js';
 import { deviceRefusal, homeSent } from './topology.js';
 import { applyHomeTerminal, checkHomeReadback, failHomeFlush, homeEnqueued, homeHead, homeRequests, planHomeRetry, type HomeReadback } from './team.js';
 
 export type HomeServer = Partial<Pick<ByokServer, 'enqueueAgentHomeProjection' | 'readAgentHomeProjection'>>;
 
-/** Called only from the Host serial consumer. All delivery ids are durable. */
-export async function flushHomes(server: HomeServer, ledger: HostLedger, now: () => number): Promise<void> {
-  const busy = (botId: string) => Object.values(ledger.snapshot().intents).some(intent => !intent.conclusion
+/** Called only from the Host serial consumer. All delivery ids are durable. Returns true if any ledger write ran. */
+export async function flushHomes(
+  server: HomeServer,
+  ledger: HostLedger,
+  now: () => number,
+  currentLedger?: LedgerState,
+): Promise<boolean> {
+  // One snapshot of the team for the pass: each Bot flushes at most its oldest pending operation once.
+  const initial = currentLedger ?? ledger.snapshot();
+  const snapshot = stateOf(initial.application), team = snapshot.team;
+  const pendingOps = team.homeOperations.filter(o => o.status === 'pending').sort((a, b) => a.sequence - b.sequence);
+  if (pendingOps.length === 0) return false;
+  const busy = (botId: string) => Object.values(initial.intents).some(intent => !intent.conclusion
     && intent.execution.payload.agentRef.agentId === botId);
   const operation = (s: Parameters<Parameters<HostLedger['transaction']>[0]>[0], sequence: number) =>
     stateOf(s.application).team.homeOperations.find(o => o.sequence === sequence)!;
-  // One snapshot of the team for the pass: each Bot flushes at most its oldest pending operation once.
-  const snapshot = stateOf(ledger.snapshot().application), team = snapshot.team;
-  for (const pending of team.homeOperations.filter(o => o.status === 'pending').sort((a, b) => a.sequence - b.sequence)) {
+  let touched = false;
+  for (const pending of pendingOps) {
     const op = homeHead(team, pending.sequence, busy);
     if (!op) continue;
     // #957: a device frozen for a switch, or owned by H, gets no new home write. A write that was never sent has nothing to
@@ -38,14 +47,18 @@ export async function flushHomes(server: HomeServer, ledger: HostLedger, now: ()
           return planHomeRetry(row, now());
         });
         if (!request) continue;
+        touched = true;
         await server.enqueueAgentHomeProjection(request);
         ledger.transaction(s => homeEnqueued(operation(s, op.sequence), now()));
         continue;
       }
       const settled = terminal;
+      touched = true;
       ledger.transaction(s => applyHomeTerminal(stateOf(s.application), operation(s, op.sequence), settled, (id, value) => project(s, id, value)));
     } catch (error) {
+      touched = true;
       ledger.transaction(s => failHomeFlush(operation(s, op.sequence), error));
     }
   }
+  return touched;
 }

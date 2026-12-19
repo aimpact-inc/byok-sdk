@@ -48,13 +48,15 @@ function homeSubject(): HomeSubject {
     },
     concludeIntent: (id, conclusion) => { ledger.transaction(s => { Object.assign(s.intents[hash(id)]!, { phase: 'settled', conclusion }); }); },
     projection: id => Object.values(ledger.snapshot().outbox).flatMap(row => row.kind === 'projection' && row.id === id ? [row.value] : []),
-    flushHomes: (now, calls) => flushHomes({
-      readAgentHomeProjection: async (_deviceId, _agentRef, requestId) => {
-        const request = stateOf(ledger.snapshot().application).team.homeOperations.flatMap(homeRequests).find(row => row.payload.requestId === requestId)!;
-        return await calls.read(request) as never;
-      },
-      enqueueAgentHomeProjection: async request => await calls.enqueue(request) as never,
-    }, ledger, () => now),
+    flushHomes: async (now, calls) => {
+      await flushHomes({
+        readAgentHomeProjection: async (_deviceId, _agentRef, requestId) => {
+          const request = stateOf(ledger.snapshot().application).team.homeOperations.flatMap(homeRequests).find(row => row.payload.requestId === requestId)!;
+          return await calls.read(request) as never;
+        },
+        enqueueAgentHomeProjection: async request => await calls.enqueue(request) as never,
+      }, ledger, () => now);
+    },
   };
 }
 

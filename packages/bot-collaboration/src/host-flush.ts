@@ -22,7 +22,7 @@ import {
   type Command,
   type CommandPorts,
 } from './rules/commands.js';
-import { claimCardRuns, type CardStart, type CommitResult } from './commit.js';
+import { claimCardRuns, hasClaimableCardRun, type CardStart, type CommitResult } from './commit.js';
 import type { CardSettle, CardSettleResult } from './rules/cards.js';
 import type { IntentOutcomeError } from './adapter-steps.js';
 import { flushHomes, type HomeServer } from './home-projections.js';
@@ -81,9 +81,9 @@ export interface HostFlushContext {
   readonly unread: Set<string>;
   readonly intentFailures: Map<string, IntentOutcomeError>;
   readonly setApprovals: (next: Map<string, NonNullable<ThreadRuntimeFacts['toolApproval']>>) => void;
-  readonly deliverTurnCancels: () => Promise<void>;
-  readonly syncWithHistory: () => Promise<boolean>;
-  readonly pinThreadSessions: () => void;
+  readonly deliverTurnCancels: () => Promise<boolean>;
+  readonly syncWithHistory: (ledger?: LedgerState) => Promise<boolean>;
+  readonly pinThreadSessions: (ledger?: LedgerState) => void;
   readonly reportIntentFailures: () => IntentOutcomeError | undefined;
   readonly mayFreeze: (s: LedgerState, state: CollaborationState, turn: Turn) => boolean;
   readonly process: () => Promise<void>;
@@ -137,11 +137,12 @@ export async function refreshToolApprovals(ctx: HostFlushContext): Promise<void>
     ? [] : [[turnForIntent(state.turns, intent.key)!.id, { taskId: intent.taskId, approvalId }]])));
 }
 
-export async function refreshAccountQuota(ctx: HostFlushContext): Promise<void> {
+export async function refreshAccountQuota(ctx: HostFlushContext, ledger?: LedgerState): Promise<boolean> {
   const runtime = ctx.options.runtime;
-  if (!runtime?.accountUsage) return;
-  const now = ctx.now(), state = ctx.snapshot();
+  if (!runtime?.accountUsage) return false;
+  const now = ctx.now(), state = stateOf((ledger ?? ctx.ledger.snapshot()).application);
   const requests = [...dueQuotaReads(state, ctx.models(), runtime, now)].filter(([, target]) => deviceRefusal(state, target.deviceId) === undefined);
+  if (requests.length === 0) return false;
   const readings = await Promise.all(requests.map(async ([id, { deviceId, runtimeId, account }]) => ({
     id, usage: await runtime.accountUsage!(deviceId, runtimeId, account).catch(() => undefined),
   })));
@@ -149,9 +150,11 @@ export async function refreshAccountQuota(ctx: HostFlushContext): Promise<void> 
     const state = stateOf(s.application);
     for (const { id, usage } of readings) recordQuotaRead(state, id, usage, now);
   });
+  return true;
 }
 
 export function reapCardRuns(runs: Map<string, AbortController>, snapshot: () => CollaborationState): void {
+  if (runs.size === 0) return;
   const cards = snapshot().cards;
   for (const [id, controller] of runs) {
     const card = cards[id];
@@ -184,10 +187,14 @@ export function startHostCard(ctx: HostFlushContext, card: CardStart): void {
   }).catch(() => {});
 }
 
-export function flushHostCards(ctx: HostFlushContext): void {
-  reapCardRuns(ctx.runs, ctx.snapshot);
-  const starts = claimCardRuns(ctx.ledger, ctx.offer(), ctx.now(), id => ctx.runs.has(id));
+export function flushHostCards(ctx: HostFlushContext, ledger?: LedgerState): boolean {
+  const current = ledger ?? ctx.ledger.snapshot();
+  const state = stateOf(current.application);
+  reapCardRuns(ctx.runs, () => state);
+  if (!hasClaimableCardRun(state.cards, id => ctx.runs.has(id))) return false;
+  const starts = claimCardRuns(ctx.ledger, ctx.offer(), ctx.now(), id => ctx.runs.has(id), current);
   for (const card of starts) startHostCard(ctx, card);
+  return true;
 }
 
 export async function settleHostCard(ctx: HostFlushContext, cardId: string, outcome: CardSettle): Promise<CardSettleResult> {
@@ -205,11 +212,16 @@ export async function settleHostCard(ctx: HostFlushContext, cardId: string, outc
  * ADR-059 D9: each `watch_create` and `watch_update` proposal runs its dry run on the Worker outside any transaction, then
  * one transaction makes its card or records `watch_dry_run_failed:<code>` in the proposing thread.
  */
-export async function flushHostWatchChecks(ctx: HostFlushContext): Promise<boolean> {
+export async function flushHostWatchChecks(
+  ctx: HostFlushContext,
+  ledger?: LedgerState,
+): Promise<{ touched: boolean; autoConfirmed: boolean }> {
   const options = ctx.watch;
-  if (!options) return false;
+  if (!options) return { touched: false, autoConfirmed: false };
+  const checks = Object.values(stateOf((ledger ?? ctx.ledger.snapshot()).application).watches?.checks ?? {});
+  if (checks.length === 0) return { touched: false, autoConfirmed: false };
   let autoConfirmed = false;
-  for (const check of Object.values(ctx.snapshot().watches?.checks ?? {})) {
+  for (const check of checks) {
     let result: Parameters<typeof settleWatchCheck>[2];
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -234,23 +246,39 @@ export async function flushHostWatchChecks(ctx: HostFlushContext): Promise<boole
       if (card && card.state === 'pending') ctx.deliverPort(state, check.taskId).deliver?.(state.turns[card.turnId]!, `card:${card.id}`, card.action.summary, false);
     });
   }
-  return autoConfirmed;
+  return { touched: true, autoConfirmed };
 }
 
-export async function flushHostDeliveries(ctx: HostFlushContext): Promise<void> {
+function hasCleanableReplyToken(ledger: LedgerState, state: CollaborationState, now: number): boolean {
+  const inbounds = state.channel?.inbounds;
+  if (!inbounds) return false;
+  const tokenRows = Object.values(inbounds).filter(row => row.reply?.token && row.root !== undefined);
+  if (tokenRows.length === 0) return false;
+  // Clone only `inbounds` so `cleanReplyTokens` stays read-only on `ledger` and the rest of `state`.
+  const probe: CollaborationState = { ...state, channel: { ...state.channel!, inbounds: structuredClone(inbounds) } };
+  cleanReplyTokens(ledger, probe, now);
+  return tokenRows.some(row => !probe.channel!.inbounds[row.id]!.reply?.token);
+}
+
+export async function flushHostDeliveries(ctx: HostFlushContext, ledger?: LedgerState): Promise<boolean> {
   const port = ctx.options.channel?.port;
-  if (!port) return;
-  const deliveries = ctx.snapshot().channel?.deliveries ?? {}, superseded = supersededDeliveryIds(deliveries);
+  if (!port) return false;
+  let current = ledger ?? ctx.ledger.snapshot();
+  let touched = false;
+  const deliveries = stateOf(current.application).channel?.deliveries ?? {}, superseded = supersededDeliveryIds(deliveries);
   if (port.readback) for (const old of Object.values(deliveries).filter(row => row.state === 'unknown' && !superseded.has(row.id))) {
     try {
       const result = await port.readback(old.id);
       ctx.write(s => {
-        const current = stateOf(s.application).channel?.deliveries ?? {}, row = current[old.id];
-        if (row && !supersededDeliveryIds(current).has(row.id)) readbackDelivery(row, old.attempts, result, ctx.now());
+        const currentDeliveries = stateOf(s.application).channel?.deliveries ?? {}, row = currentDeliveries[old.id];
+        if (row && !supersededDeliveryIds(currentDeliveries).has(row.id)) readbackDelivery(row, old.attempts, result, ctx.now());
       });
+      touched = true;
     } catch { continue; } // Missing readback evidence leaves this row unknown.
   }
-  for (const old of Object.values(ctx.snapshot().channel?.deliveries ?? {})) {
+  if (touched) current = ctx.ledger.snapshot();
+  for (const old of Object.values(stateOf(current.application).channel?.deliveries ?? {})) {
+    if (old.state !== 'pending' || (old.nextAttemptAt ?? 0) > ctx.now()) continue;
     const claim = ctx.write(s => {
       const state = stateOf(s.application), row = state.channel!.deliveries[old.id]!;
       if (row.state !== 'pending' || (row.nextAttemptAt ?? 0) > ctx.now()) return;
@@ -258,6 +286,7 @@ export async function flushHostDeliveries(ctx: HostFlushContext): Promise<void> 
       if (!route) { refuseRoute(state, row); return; }
       if (startDelivery(row, ctx.now())) return { row, route };
     });
+    touched = true;
     if (!claim) continue;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -275,25 +304,33 @@ export async function flushHostDeliveries(ctx: HostFlushContext): Promise<void> 
         controller.signal.aborted ? 'send_timeout' : 'send_failed'));
     } finally { clearTimeout(timer); }
   }
-  ctx.write(s => cleanReplyTokens(s, stateOf(s.application), ctx.now()));
+  if (touched) current = ctx.ledger.snapshot();
+  if (hasCleanableReplyToken(current, stateOf(current.application), ctx.now())) {
+    ctx.write(s => cleanReplyTokens(s, stateOf(s.application), ctx.now()));
+    touched = true;
+  }
+  return touched;
 }
 
 /**
  * A failed K4 drain does not stop the rest of the pass, so deliveries still move their due times.
  * The pass does not repeat after it, and it rethrows the first drain error for the caller and the SDK hook.
+ * Returns the latest ledger snapshot observed in the pass so `armTimer` can reuse it.
  */
-export async function runHostPass(ctx: HostFlushContext): Promise<void> {
+export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState> {
+  let ledger = ctx.ledger.snapshot();
   // An exported domain runs nothing: no sync, send, expiry or K4 drain changes what it holds (#975).
-  if (ctx.snapshot().switchExport) return;
+  if (stateOf(ledger.application).switchExport) return ledger;
   ctx.unread.clear();
-  await refreshAccountQuota(ctx);
+  if (await refreshAccountQuota(ctx, ledger)) ledger = ctx.ledger.snapshot();
   let failure: { error: unknown } | undefined;
   let more: boolean;
   do {
-    await ctx.deliverTurnCancels().catch(() => {});
-    const admitted = await ctx.syncWithHistory();
-    ctx.pinThreadSessions();
-    await flushHomes(ctx.server, ctx.ledger, ctx.now);
+    const cancelledBefore = await ctx.deliverTurnCancels().catch(() => true);
+    const admitted = await ctx.syncWithHistory(cancelledBefore ? undefined : ledger);
+    ledger = ctx.ledger.snapshot();
+    ctx.pinThreadSessions(ledger);
+    if (await flushHomes(ctx.server, ctx.ledger, ctx.now, ledger)) ledger = ctx.ledger.snapshot();
     ctx.intentFailures.clear();
     try { await ctx.core.drain(); } catch (error) { failure ??= { error }; }
     await refreshToolApprovals(ctx);
@@ -302,12 +339,17 @@ export async function runHostPass(ctx: HostFlushContext): Promise<void> {
     // An idle auto-close cancel applied in this drain commits pending Turn cancels.
     await ctx.deliverTurnCancels().catch(() => {});
     let materialized = await ctx.syncWithHistory();
-    flushHostCards(ctx);
-    if (await flushHostWatchChecks(ctx)) flushHostCards(ctx);
-    materialized = await ctx.syncWithHistory() || materialized;
-    ctx.pinThreadSessions();
-    await flushHostDeliveries(ctx);
-    const ledger = ctx.ledger.snapshot();
+    ledger = ctx.ledger.snapshot();
+    let cardsTouched = flushHostCards(ctx, ledger);
+    if (cardsTouched) ledger = ctx.ledger.snapshot();
+    const watchResult = await flushHostWatchChecks(ctx, ledger);
+    if (watchResult.autoConfirmed) cardsTouched = flushHostCards(ctx) || cardsTouched;
+    if (cardsTouched || watchResult.touched) {
+      materialized = await ctx.syncWithHistory() || materialized;
+      ledger = ctx.ledger.snapshot();
+    }
+    ctx.pinThreadSessions(ledger);
+    if (await flushHostDeliveries(ctx, ledger)) ledger = ctx.ledger.snapshot();
     // An immediate runtime terminal can create another turn on any pass.
     // Drain to a fixed point, so no application-only turn can lose its wake.
     const state = stateOf(ledger.application);
@@ -315,4 +357,5 @@ export async function runHostPass(ctx: HostFlushContext): Promise<void> {
       || Object.values(state.turns).some(turn => turn.status !== 'blocked' && awaitsOffer(ledger, state, turn) && ctx.mayFreeze(ledger, state, turn) && !ctx.unread.has(turn.id));
   } while (more && !failure);
   if (failure) throw failure.error;
+  return ledger;
 }
