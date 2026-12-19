@@ -414,6 +414,56 @@ describe.skipIf(SKIP_DATAPLANE)(`SaaS Host terminal receipt and object reference
     }
   });
 
+  it('replaying a fully pinned terminal leaves references, counts and manifest rows untouched (#3334)', async () => {
+    const TENANT = tenantId('r3a-replay-quiet');
+    const substrate = await openSubstrate([TENANT]);
+    const { pool } = substrate.scope;
+    const start = clock.now();
+    const manifests = async () => (await pool.query<{ hash: string; ref_count: number; updated_at: string }>(
+      'SELECT hash, ref_count, updated_at FROM object_manifest WHERE tenant_id = $1 ORDER BY hash',
+      [TENANT],
+    )).rows;
+    try {
+      const store = substrate.store();
+      const artifacts: BlobRef[] = [];
+      for (let i = 0; i < 20; i += 1) artifacts.push(await committedArtifact(substrate, TENANT));
+      // A body over the inline limit, so the replay also covers the `saas_host_receipt` pin.
+      const terminal = receipt(TENANT, 'task-quiet', { artifacts, note: 'x'.repeat(2 * INLINE_LIMIT) });
+      expect((await store.settleReceipt(TENANT, terminal)).settled).toBe(true);
+      const pinned = await referencesOf(pool, TENANT, 'task-quiet');
+      expect(pinned).toHaveLength(21);
+      expect(pinned.filter((ref) => ref.ref_kind === 'saas_host_receipt')).toHaveLength(1);
+
+      // A legacy gap on one artifact and a drifted count on another.
+      const [gap, drift] = artifacts;
+      await pool.query(
+        "DELETE FROM object_reference WHERE tenant_id = $1 AND hash = $2 AND ref_id = 'task-quiet'",
+        [TENANT, gap!.contentHash],
+      );
+      await pool.query('UPDATE object_manifest SET ref_count = 0 WHERE tenant_id = $1 AND hash = $2', [TENANT, gap!.contentHash]);
+      await pool.query('UPDATE object_manifest SET ref_count = 5 WHERE tenant_id = $1 AND hash = $2', [TENANT, drift!.contentHash]);
+      const beforeRepair = await manifests();
+
+      // First replay repairs exactly those two rows.
+      clock.advance(60_000);
+      expect((await store.settleReceipt(TENANT, terminal)).settled).toBe(true);
+      expect(await referencesOf(pool, TENANT, 'task-quiet')).toEqual(pinned);
+      await expectCountsConsistent(pool);
+      const repaired = await manifests();
+      const touched = repaired.filter((row, i) => row.updated_at !== beforeRepair[i]!.updated_at).map((row) => row.hash);
+      expect(touched.sort()).toEqual([gap!.contentHash, drift!.contentHash].sort());
+
+      // Second replay: everything is pinned and counted, so nothing is written.
+      clock.advance(60_000);
+      expect((await store.settleReceipt(TENANT, terminal)).settled).toBe(true);
+      expect(await referencesOf(pool, TENANT, 'task-quiet')).toEqual(pinned);
+      expect(await manifests()).toEqual(repaired);
+    } finally {
+      clock.set(start);
+      await substrate.scope.dispose();
+    }
+  });
+
   it('pins committed artifacts even when the store has no objectStorage configured', async () => {
     const TENANT = tenantId('r3a-no-storage');
     const substrate = await openSubstrate([TENANT]);
