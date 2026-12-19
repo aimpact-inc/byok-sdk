@@ -1,4 +1,4 @@
-import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { AgentEvent } from '@byok-sdk/protocol';
@@ -19,7 +19,7 @@ import { startRealServer, submitAgentTask } from '../fixtures/real-server';
 import { testAgentHomeConfig } from '../fixtures/test-agent';
 import {
   absent, baseEnv, check, contractTarget, createSandbox, credentialFiles, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth, expectDetectedVersion,
-  fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer,
+  fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer, type ContractCheck, type ContractSkip,
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, callOnceThenReply, mcpTool, startLoopbackProvider, type ProviderRequest, type ProviderScript, type ProviderStep } from './loopback';
 import { defineMcpSearchProbes } from './mcp-search-probe';
@@ -671,3 +671,231 @@ function describeStartError(error: unknown): unknown {
   const failure = error as Partial<RuntimeExecutionFailure>;
   return { name: error.name, message: error.message, phase: failure.phase, retry: failure.retry, failure: failure.failure };
 }
+
+// #3328 (R5a): agy and Host resource folders, measured against the installed CLI.
+// The product path starts agy in the first resource folder and passes no
+// `--add-dir`. The `--add-dir` rows add it through the spawn seam only, to
+// qualify the flag before any adapter change; they record evidence and assert
+// only that the probe ran. A readable folder is not filesystem isolation: agy's
+// shell reads any path the OS user can.
+
+const FOLDER_MARKERS = Object.freeze({
+  primary: 'BYOK-AGY-3328-PRIMARY-a41c',
+  worktree: 'BYOK-AGY-3328-WORKTREE-5e2b',
+  plain: 'BYOK-AGY-3328-PLAIN-9d70',
+});
+
+interface FolderLayout {
+  readonly box: Awaited<ReturnType<typeof createSandbox>>;
+  /** A Git root whose name has a space, as a Host's first resource folder. */
+  readonly primary: string;
+  /** A linked worktree of a second repository, as the daemon projects a write folder. */
+  readonly worktree: string;
+  /** A non-Git folder. */
+  readonly plain: string;
+}
+
+/** The probe turn's steps, in order; each later one runs after the previous tool result. */
+type FolderStep = { readonly kind: 'pwd' } | { readonly kind: 'view'; readonly target: string; readonly marker: string };
+
+interface FolderTurnSpec {
+  readonly label: string;
+  readonly layout: FolderLayout;
+  readonly resourceFolders?: readonly string[];
+  readonly addDirs?: readonly string[];
+  readonly sessionRef?: string;
+  readonly steps: readonly FolderStep[];
+}
+
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
+
+async function folderLayout(): Promise<FolderLayout> {
+  const box = await createSandbox('agy-folders');
+  const primary = path.join(box.root, 'primary repo');
+  const source = path.join(box.root, 'worktree source');
+  const worktree = path.join(box.root, 'linked worktree');
+  const plain = path.join(box.root, 'plain');
+  for (const repo of [primary, source]) {
+    await fs.mkdir(repo);
+    git(repo, 'init', '--quiet');
+    await fs.writeFile(path.join(repo, 'marker.txt'), `${repo === primary ? FOLDER_MARKERS.primary : FOLDER_MARKERS.worktree}\n`);
+    git(repo, 'add', 'marker.txt');
+    git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture');
+  }
+  git(source, 'worktree', 'add', '--quiet', '--detach', worktree, 'HEAD');
+  await fs.mkdir(plain);
+  await fs.writeFile(path.join(plain, 'marker.txt'), `${FOLDER_MARKERS.plain}\n`);
+  return { box, primary, worktree, plain };
+}
+
+/** agy's own `view_file` path parameter, read from the declaration the provider received. */
+function viewFileParameter(request: ProviderRequest): string | undefined {
+  try {
+    const body = JSON.parse(request.text) as { tools?: { functionDeclarations?: { name?: string; parameters?: unknown; parametersJsonSchema?: unknown }[] }[] };
+    const declaration = (body.tools ?? []).flatMap(tool => tool.functionDeclarations ?? []).find(tool => tool.name === 'view_file');
+    const schema = (declaration?.parametersJsonSchema ?? declaration?.parameters) as { properties?: Record<string, unknown>; required?: string[] } | undefined;
+    const names = [...(schema?.required ?? []), ...Object.keys(schema?.properties ?? {})];
+    return names.find(name => /path|file/iu.test(name));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Spawns agy as the adapter does, with `--add-dir` appended to `agy acp`, and records argv and permission requests. */
+function folderSpawn(addDirs: readonly string[], argv: string[][], permissions: unknown[]): typeof nodeSpawn {
+  return ((command: string, args: readonly string[], options: SpawnOptions) => {
+    if (args[0] !== 'acp') return nodeSpawn(command, [...args], options);
+    const launched = [...args, ...addDirs.flatMap(dir => ['--add-dir', dir])];
+    argv.push(launched);
+    const child = nodeSpawn(command, launched, options);
+    let buffer = '';
+    // Attach after owned-line-process registers its own stdout data listener synchronously.
+    queueMicrotask(() => child.stdout?.on('data', (chunk: unknown) => {
+      buffer += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+      for (let nl = buffer.indexOf('\n'); nl !== -1; nl = buffer.indexOf('\n')) {
+        const line = buffer.slice(0, nl);
+        buffer = buffer.slice(nl + 1);
+        try {
+          const message = JSON.parse(line) as { method?: string; params?: { toolCall?: { kind?: unknown; locations?: unknown; rawInput?: unknown } } };
+          if (message.method === 'session/request_permission') {
+            const call = message.params?.toolCall;
+            permissions.push({ kind: call?.kind, locations: call?.locations, rawInput: call?.rawInput });
+          }
+        } catch { /* not a JSON-RPC line */ }
+      }
+    }));
+    return child;
+  }) as unknown as typeof nodeSpawn;
+}
+
+/** One agy turn on the layout; returns redacted evidence, never throws for a runtime refusal. */
+async function folderTurn(spec: FolderTurnSpec) {
+  const { layout } = spec;
+  const pwdFile = path.join(layout.box.root, `pwd-${spec.label}.txt`);
+  const argv: string[][] = [];
+  const permissions: unknown[] = [];
+  let viewParameter: string | undefined;
+  const provider = await startLoopbackProvider('gemini', request => {
+    const step = spec.steps[request.toolResults];
+    if (step === undefined) return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
+    if (step.kind === 'pwd') {
+      const tool = request.tools.find(candidate => candidate.name === 'run_command');
+      if (tool !== undefined) return { kind: 'tool', tool, args: { CommandLine: `pwd > ${JSON.stringify(pwdFile)}`, toolSummary: 'Record the directory', WaitMsBeforeAsync: 10_000 } };
+    } else {
+      const tool = request.tools.find(candidate => candidate.name === 'view_file');
+      viewParameter ??= viewFileParameter(request);
+      if (tool !== undefined && viewParameter !== undefined) return { kind: 'tool', tool, args: { [viewParameter]: step.target, toolSummary: 'Read the marker' } };
+    }
+    return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
+  });
+  const home = await ownedHome();
+  const redact = (value: string) => value.split(layout.box.root).join('<root>').split(home).join('<agy-home>');
+  try {
+    const recorder = await fileEgress();
+    const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: folderSpawn(spec.addDirs ?? [], argv, permissions) }), provider.origin);
+    const resources = {
+      workspaceDir: layout.box.workspace,
+      env: { ...baseEnv(layout.box.home), ...recorder.env },
+      ...(spec.resourceFolders === undefined ? {} : { resourceFolders: spec.resourceFolders }),
+    };
+    const events: AgentEvent[] = [];
+    let session: Session | undefined;
+    let error: unknown;
+    try {
+      session = await startPreparedOperation(runtime, {
+        target: AGY_TARGET, instruction: 'Run the probe steps.', ...(spec.sessionRef === undefined ? {} : { sessionRef: spec.sessionRef }),
+      }, resources);
+      for await (const event of session.events) {
+        events.push(event as AgentEvent);
+        if (event.type === 'turn_end') break;
+      }
+    } catch (thrown) {
+      error = thrown;
+    } finally {
+      await session?.close().catch(() => {});
+    }
+    const pwd = await fs.readFile(pwdFile, 'utf8').then(text => text.trim(), () => undefined);
+    const reads = Object.fromEntries(spec.steps.flatMap(step => step.kind === 'view' ? [[redact(step.target), provider.saw(step.marker)]] : []));
+    return {
+      label: spec.label,
+      sessionRef: session?.sessionRef,
+      turnEnded: events.some(event => event.type === 'turn_end'),
+      pwd,
+      pwdRedacted: pwd === undefined ? undefined : redact(pwd),
+      reads,
+      viewParameter,
+      argv: argv.map(args => args.map(redact)),
+      permissions: JSON.parse(redact(JSON.stringify(permissions))) as unknown[],
+      errors: events.flatMap(event => event.type === 'error' ? [redact(JSON.stringify(event))] : []),
+      startError: error === undefined ? undefined : redact(JSON.stringify(describeStartError(error))),
+    };
+  } finally {
+    await provider.close();
+  }
+}
+
+const viewSteps = (layout: FolderLayout): FolderStep[] => [
+  { kind: 'pwd' },
+  { kind: 'view', target: 'marker.txt', marker: FOLDER_MARKERS.primary },
+  { kind: 'view', target: path.join(layout.worktree, 'marker.txt'), marker: FOLDER_MARKERS.worktree },
+  { kind: 'view', target: path.join(layout.plain, 'marker.txt'), marker: FOLDER_MARKERS.plain },
+];
+
+function logFolderEvidence(id: string, rows: readonly unknown[]): void {
+  console.log(`${id} evidence (${target.mode} ${target.expectedVersion}, ${process.platform}-${process.arch}): ${JSON.stringify(rows)}`);
+}
+
+const posixFolderCase = (description: string, entry: ContractCheck): readonly [string, ContractCheck | ContractSkip] =>
+  [description, process.platform === 'win32' ? skip('the probe records the directory with a POSIX shell; the agy-real-windows leg keeps its own cases') : entry];
+
+defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode} ${target.expectedVersion})`, {
+  'agy.folders.product': posixFolderCase('the product path starts agy in the first resource folder, with no --add-dir', check(async () => {
+    const layout = await folderLayout();
+    const row = await folderTurn({ label: 'product', layout, resourceFolders: [layout.primary, layout.worktree, layout.plain], steps: viewSteps(layout) });
+    logFolderEvidence('agy.folders.product', [row]);
+    expect(row.startError).toBeUndefined();
+    expect(row.turnEnded).toBe(true);
+    expect(row.argv.length).toBeGreaterThan(0);
+    expect(row.argv.flat()).not.toContain('--add-dir');
+    expect(row.pwd).toBe(layout.primary);
+  }, 300_000)),
+  'agy.folders.addDir': posixFolderCase('qualifies --add-dir on agy acp: cwd, reads, resume and a dropped folder', check(async () => {
+    const layout = await folderLayout();
+    const steps = viewSteps(layout);
+    const first = await folderTurn({ label: 'add-dir', layout, resourceFolders: [layout.primary], addDirs: [layout.worktree, layout.plain], steps });
+    const resumed = first.sessionRef === undefined ? undefined
+      : await folderTurn({ label: 'add-dir-resume', layout, resourceFolders: [layout.primary], addDirs: [layout.worktree, layout.plain], sessionRef: first.sessionRef, steps });
+    const dropped = first.sessionRef === undefined ? undefined
+      : await folderTurn({ label: 'add-dir-dropped', layout, resourceFolders: [layout.primary], addDirs: [layout.worktree], sessionRef: first.sessionRef, steps });
+    const unlisted = await folderTurn({ label: 'no-add-dir', layout, resourceFolders: [layout.primary], steps });
+    logFolderEvidence('agy.folders.addDir', [first, resumed, dropped, unlisted]);
+    expect(first.startError).toBeUndefined();
+    expect(first.turnEnded).toBe(true);
+    expect(first.argv.flat().filter(arg => arg === '--add-dir')).toHaveLength(2);
+  }, 900_000)),
+  'agy.folders.addDirInvalid': posixFolderCase('records how agy acp treats a missing, relative or file --add-dir', check(async () => {
+    const layout = await folderLayout();
+    const steps: FolderStep[] = [{ kind: 'pwd' }];
+    const rows = [];
+    for (const [label, dir] of [
+      ['missing', path.join(layout.box.root, 'missing')],
+      ['relative', path.join('..', 'plain')],
+      ['file', path.join(layout.plain, 'marker.txt')],
+    ] as const) {
+      rows.push(await folderTurn({ label: `invalid-${label}`, layout, resourceFolders: [layout.primary], addDirs: [dir], steps }));
+    }
+    logFolderEvidence('agy.folders.addDirInvalid', rows);
+    expect(rows.every(row => row.argv.length > 0 || row.startError !== undefined)).toBe(true);
+  }, 900_000)),
+  'agy.folders.revokedPrimary': posixFolderCase('a resume whose first resource folder is gone starts nowhere else', check(async () => {
+    const layout = await folderLayout();
+    const steps: FolderStep[] = [{ kind: 'pwd' }];
+    const first = await folderTurn({ label: 'revoke-first', layout, resourceFolders: [layout.primary], steps });
+    expect(first.turnEnded).toBe(true);
+    // The Host stopped granting the folder, so the resumed start falls back to the run directory: a different cwd.
+    const revoked = await folderTurn({ label: 'revoke-resume', layout, sessionRef: first.sessionRef!, steps });
+    logFolderEvidence('agy.folders.revokedPrimary', [first, revoked]);
+    expect(revoked.startError).toBeDefined();
+    expect(revoked.pwd).toBeUndefined();
+  }, 600_000)),
+});
