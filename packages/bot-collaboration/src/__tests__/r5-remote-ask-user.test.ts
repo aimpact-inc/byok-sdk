@@ -247,6 +247,58 @@ describe('R5.4 expiry', () => {
     expect(answerTurns()).toHaveLength(1);
   });
 
+  it('materializes overdue expiry inside answer() at now === expiresAt without a prior pass, persists across SQLite reopen, and keeps default-option retries idempotent', async () => {
+    let now = Date.now();
+    const options = await setup({ now: () => now });
+    await bot.close();
+    const sqlitePath = `${fixture.root}/r5-expiry.sqlite`;
+    reopened = new HostLedger(sqlitePath, fixture.ledger.tenant, botLedgerOptions);
+    bot = new BotCollaboration(fixture.server, reopened, options);
+
+    const first = await ask('expiry-no-pass-conflict', { minutes: 5, default: 'opt_b' });
+    const secondThread = await workThread('expiry-no-pass-same');
+    const secondTurnId = await bot.input('expiry-no-pass-same-ask', 'Ask me', { threadId: secondThread }, REMOTE_OWNER);
+    await finish(secondTurnId, choice({ minutes: 10, default: 'opt_b' }));
+    const second = Object.values(bot.snapshot().questions).find(q => q.turnId === secondTurnId)!;
+
+    // Exact deadline boundary with no prior expiry pass: conflicting owner option is refused after committing expiry.
+    now = first.question.expiresAt!;
+    expect(bot.snapshot().questions[first.question.id]).not.toHaveProperty('answer');
+    await expect(bot.answer(first.question.id, 'opt_a', REMOTE_OWNER)).rejects.toThrow('Answer identity conflict');
+
+    await bot.close();
+    reopened.close();
+    reopened = undefined;
+    reopened = new HostLedger(sqlitePath, fixture.ledger.tenant, botLedgerOptions);
+    const persisted = stateOf(reopened.snapshot().application);
+    expect(persisted.questions[first.question.id]).toMatchObject({ answer: 'opt_b', answeredBy: 'expiry', answeredAt: first.question.expiresAt });
+    expect(persisted.questions[second.id]).not.toHaveProperty('answer');
+    const persistedAnswers = Object.values(persisted.turns).filter(turn => turn.source === 'answer');
+    expect(persistedAnswers).toHaveLength(1);
+    expect(JSON.parse(persistedAnswers[0]!.request)).toMatchObject({ answer: 'opt_b', answeredBy: 'expiry' });
+
+    bot = new BotCollaboration(fixture.server, reopened, options);
+    await bot.recover();
+    now = first.question.expiresAt! + 1_000;
+    await bot.answer(first.question.id, 'opt_b', REMOTE_OWNER);
+    expect(bot.snapshot().questions[first.question.id]).toMatchObject({ answer: 'opt_b', answeredBy: 'expiry', answeredAt: first.question.expiresAt });
+    expect(answerTurns()).toHaveLength(1);
+    await expect(bot.answer(first.question.id, 'opt_a', REMOTE_OWNER)).rejects.toThrow('Answer identity conflict');
+    expect(answerTurns()).toHaveLength(1);
+
+    // Exact deadline boundary with no prior expiry pass when the first call carries expires.default.
+    now = second.expiresAt!;
+    expect(bot.snapshot().questions[second.id]).not.toHaveProperty('answer');
+    await bot.answer(second.id, 'opt_b', REMOTE_OWNER);
+    expect(bot.snapshot().questions[second.id]).toMatchObject({ answer: 'opt_b', answeredBy: 'expiry', answeredAt: second.expiresAt });
+    expect(JSON.parse(bot.snapshot().turns[hash(['answer', second.id])]!.request)).toMatchObject({ answer: 'opt_b', answeredBy: 'expiry' });
+    expect(answerTurns()).toHaveLength(2);
+    now += 1_000;
+    await bot.answer(second.id, 'opt_b', REMOTE_OWNER);
+    expect(bot.snapshot().questions[second.id]).toMatchObject({ answer: 'opt_b', answeredBy: 'expiry', answeredAt: second.expiresAt });
+    expect(answerTurns()).toHaveLength(2);
+  });
+
   it('settles a NativeInteractionController prompt as timed-out/deadline and rejects a late answer without a native write', async () => {
     vi.useFakeTimers();
     const { controller, transport, request, resolved } = openNative({ timeoutMs: 1_000 });

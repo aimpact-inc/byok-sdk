@@ -42,6 +42,7 @@ import { availableProviders, clearQuotaFailure, type BotExecutionTemplate, type 
 import type { InboundDisposition } from './rules/inbound.js';
 import { bootstrapHostLedger, checkedHostOffer, checkHostModelInstructions, createHostExecutionCore, modelsOf, validateHostConfig } from './host-config.js';
 import {
+  answerHostQuestion,
   applyHostTeam,
   closeHostThread,
   decideHostCard,
@@ -727,7 +728,7 @@ export class BotCollaboration {
     return this.exclusive(async () => askFromTaskInHost(task, reason, this.now, apply => this.write(apply), (state, id) => this.deliverPort(state, id), () => this.schedulePass()));
   }
   async answer(id: string, answer: string, ...by: PrincipalArg): Promise<void> {
-    await this.exclusive(async () => { this.ownerOnly(by, 'answer', id); this.commitOwner(hash(['answer', id]), { kind: 'answer', questionId: id, answer }); await this.process(); });
+    await this.exclusive(() => { this.ownerOnly(by, 'answer', id); return answerHostQuestion(hostContexts.get(this)!.cmd, id, answer); });
   }
   /** For IM, call it only from a verified button callback, never for a text command (R2). */
   async decide(id: string, decision: 'confirmed' | 'rejected', ...by: PrincipalArg): Promise<void> {

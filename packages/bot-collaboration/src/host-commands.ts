@@ -174,6 +174,19 @@ export async function applyHostTeam(ctx: HostCommandContext, snapshot: TeamSnaps
   if (disposition.outcome === 'refused') throw new TeamModeError('stale_team', disposition.reason ?? 'stale_team');
 }
 
+export async function answerHostQuestion(ctx: HostCommandContext, id: string, answer: string): Promise<void> {
+  let error: string | undefined;
+  try {
+    const { disposition } = ctx.commitOwner(hash(['answer', id]), { kind: 'answer', questionId: id, answer });
+    if (disposition.outcome === 'refused') error = disposition.reason ?? 'Answer identity conflict';
+  } catch (cause) {
+    if (!(cause instanceof CommitConflict) || cause.code !== 'identity_conflict') throw cause;
+    error = cause.message;
+  }
+  await ctx.process();
+  if (error) throw new Error(error);
+}
+
 export async function decideHostCard(ctx: HostCommandContext, id: string, decision: 'confirmed' | 'rejected'): Promise<void> {
   let error: string | undefined;
   try {

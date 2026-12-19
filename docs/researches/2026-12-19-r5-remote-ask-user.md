@@ -1,7 +1,7 @@
 # R5 — remote `ask_user` answering invariants (#3370, parent #3367, Refs #3322)
 
 Deterministic, zero-network verification of the structured remote `ask_user` path. Evidence file:
-`packages/bot-collaboration/src/__tests__/r5-remote-ask-user.test.ts` (12 tests, all pass; no product file changed).
+`packages/bot-collaboration/src/__tests__/r5-remote-ask-user.test.ts` (13 tests, all pass; includes #3376 no-pass overdue `answer()` coverage).
 
 Two owners, deliberately not merged:
 
@@ -29,26 +29,32 @@ Names in the brief that do not exist in source, and what the source actually has
 | 2 | K8: unknown id → `Question not found`; option outside `single_choice`, blank, empty → `Invalid answer`; the ledger (with the audit trail excluded) is byte-identical afterwards. | R5.2 | `rules/commands.ts:319-327` |
 | 2 | Native: unknown option, two options on a single question, text when `allowText: false`, unknown question id, wrong answer count, wrong kind, unknown field → `invalid_response`; foreign id → `unknown_request`; `transport.respond/cancel` never called, request still pending, then a valid answer is written once. | R5.2 native | `native-interactions.ts:156-182` |
 | 3 | A `human` peer, a `bot` with the owner id and an unverified principal (empty id or explicit `undefined`) are refused (`not_owner` / `unverified_sender`), the ledger is unchanged except for one audit line each, no `answer` Turn. The authenticated owner records `answeredBy: 'owner'` and exactly one `answer` Turn with `authority: 'owner'` in the question's thread. | R5.3 | `host.ts:612-622`, `host.ts:729-731`, `rules/questions.ts:36-61` |
-| 4 | K8: `now = expiresAt - 1` leaves the question open; at `expiresAt` a pass records `answeredBy: 'expiry'` with `expires.default` and one `answer` Turn. A later owner answer with another option is `Answer identity conflict`, ledger unchanged; the same option is a no-op; `answeredBy`/`answeredAt` are not overwritten. | R5.4 | `rules/questions.ts:67-77`, `rules/commands.ts:322-325` |
+| 4 | K8: `now = expiresAt - 1` leaves the question open; at `expiresAt` either a pass or a direct `answer()` call with no prior pass (#3376) records `answeredBy: 'expiry'` with `expires.default` and one `answer` Turn. A late owner answer with another option rejects with `Answer identity conflict` while durably persisting the materialized expiry answer + Turn across SQLite reopen; the same option (`expires.default`, whether first at `expiresAt` or after a refused conflict) resolves idempotently without adding a Turn or overwriting `answeredBy`/`answeredAt`. | R5.4 (2 tests) | `rules/questions.ts:67-77`, `rules/commands.ts:319-345`, `host-commands.ts:177-188` |
 | 4 | Native: timeout settles `timed-out`/`deadline`, calls `transport.cancel('deadline')` once, and a late answer is `request_settled` with no native write. | R5.4 native | `native-interactions.ts:238`, `265` |
 | 5 | K8: after `bot.close()` + reopen of the same SQLite file, `recover()` expires the overdue question (`expiry`), keeps the unexpired one unanswered, and the remote owner can then answer it (a peer cannot) and its `answer` Turn runs to `succeeded`. | R5.5 | `host-commands.ts:231-236`, `rules/questions.ts:67`, `adapter-steps.ts:81` |
 | 5 | Native: `close('process-exited')` resolves pending prompts as `cancelled`/`process-exited` without any transport call; a successor controller has a new `generation`, no pending request, and rejects the old id as `unknown_request`. | R5.5 native | `native-interactions.ts:249-253` |
 | 6 | K8: `Promise.all` of identical phone and desktop answers yields one `answer` Turn; conflicting answers yield one fulfilled and one rejected with `Answer identity conflict`, the winner is whichever call `exclusive()` ran first, and exactly one `answer` Turn exists. | R5.6 | `host.ts:729-731` via `exclusive`; `rules/commands.ts:322-325` |
 | 6 | Native: identical concurrent responses give the same receipt with one `transport.respond`; the conflicting one rejects `NativeInteractionError('response_conflict')`; later conflicting or identical answers still conflict/replay the first receipt without a second write. | R5.6 native | `native-interactions.ts:259-264` |
 
-## Finding: an owner answer after `expiresAt` but before an expiry pass wins
+## Closed finding (#3376): overdue expiry materializes inside `answer()` before recording an owner answer
 
-`answer` (`rules/commands.ts:319-334`) never compares `ports.now()` with `question.expiresAt`; expiry only materialises in a
-pass (`expireQuestions` in `syncHead`, driven by the `questionDue` timer or `recover()`). Reproduction (not kept as a test,
-because it pins behaviour that contradicts the ADR): single_choice with `expires: { minutes: 5, default: 'opt_b' }`, set the
-Host clock to `expiresAt + 1`, call `bot.answer(id, 'opt_a', owner)` without a pass. Observed:
-`{ answer: 'opt_a', answeredBy: 'owner', answeredAt: expiresAt + 1 }`.
+Previously, `answer` (`rules/commands.ts`) never compared `ports.now()` with `question.expiresAt`, so an owner answer arriving at
+`now >= expiresAt` before an `expireQuestions` pass (timer latency or resume from Host sleep) won as `answeredBy: 'owner'`,
+contradicting ADR-0082 ("owner wins only before expiry").
 
-ADR-0082 says an owner answer wins only "before expiry". In production the window is the timer latency, but it is unbounded when
-the Host process was suspended past the deadline (laptop sleep) and a remote answer arrives before the first pass. This is not an
-authorization bypass (the principal check still runs) and it is not changed here (this work package owns no product file).
-Whether the late owner answer or the default should win is a product decision; if the ADR rule is kept, the `answer` case would
-need the same `now >= expiresAt` check as `expirableQuestion`.
+Closed in #3376 across K8 rules and both Host command entries:
+
+- `decideCommand` (`case 'answer'`, `rules/commands.ts`) checks `questionDue` for the target question and, when
+  `now >= dueAt`, materializes `recordQuestionAnswer(..., defaultOption, 'expiry', now, publish)` before comparing
+  `question.answer` with `command.answer`. A conflicting late answer returns `{ outcome: 'refused', reasonCode: 'answer_conflict', reason: 'Answer identity conflict' }`
+  so the ledger transaction commits the materialized expiry state, `answer` Turn, and projection outbox rather than rolling them back.
+- `commitCommand` (`rules/commands.ts`) sets `keep` for `answer` commands to `disposition.outcome === 'accepted'`, preventing a
+  refused conflicting late answer from poisoning `hash(['answer', questionId])` and preserving idempotent acceptance for a
+  subsequent retry carrying `expires.default`.
+- `answerHostQuestion` (`host-commands.ts` / `BotCollaboration.answer` in `host.ts`) and `HostedCommandEntry.answer`
+  (`examples/hosted-bot-collaboration/src/entry.ts`) mirror `decideHostCard` / `HostedCommandEntry.decide`: run `process()` /
+  `sync()` so committed expiry work flushes, then throw `Error('Answer identity conflict')` on `refused` or
+  `CommitConflict('identity_conflict')`.
 
 ## Residual boundaries
 
