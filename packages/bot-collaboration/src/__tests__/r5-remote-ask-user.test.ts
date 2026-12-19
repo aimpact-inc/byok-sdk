@@ -265,6 +265,7 @@ describe('R5.4 expiry', () => {
 describe('R5.5 restart recovery', () => {
   async function reopen(options: BotOptions): Promise<void> {
     await bot.close();
+    reopened?.close();
     reopened = new HostLedger(`${fixture.root}/host.sqlite`, fixture.ledger.tenant, botLedgerOptions);
     bot = new BotCollaboration(fixture.server, reopened, options);
     await bot.recover();
