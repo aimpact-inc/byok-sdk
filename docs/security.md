@@ -1257,6 +1257,14 @@ The #654 design gives the digest rules for sealed categories (§9.3).
   single test pins all three control-socket-specific paths' modes
   together. Worth a follow-up test, not a code fix — see
   `docs/security-review-m4.md`'s checklist section.
+- **npm publication prioritizes human-present WebAuthn approval over cloud OIDC provenance.**
+  Release tarballs are built and frozen in GitHub Actions and verified by
+  `sourceGitSha`, SHA-256, SHA-512, and dependency metadata before upload,
+  while registry writes intentionally require the owner's interactive browser
+  web authentication (`npm_config_auth_type=web`, `tfa.mode: auth-and-writes`)
+  rather than unattended GitHub Actions OIDC publishing; consequently npm
+  registry entries do not carry GitHub Actions Sigstore provenance
+  attestations (see `deploy/runbooks/release-responsibility.md`).
 
 ## Workspace confinement is a convention, not a sandbox
 
