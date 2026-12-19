@@ -163,6 +163,81 @@ describe.skipIf(POSTGRES_URL === undefined)('H authenticated command entry on re
     expect((await store().read(scope)).cards.c1).toMatchObject({ state: 'rejected' });
   });
 
+  it('materializes overdue question expiry on a conflicting answer, syncs its Turn and outbox before throwing, and keeps default-option retries idempotent (#3378)', async () => {
+    const { scope, entry, as, synced, commandKeys } = await scoped();
+    const expiringChoice = {
+      question: 'Ship today?',
+      answerKind: 'single_choice' as const,
+      options: [{ id: 'opt_a', label: 'Ship' }, { id: 'opt_b', label: 'Wait' }],
+      recommended: 'opt_a',
+      undoable: false,
+      expires: { minutes: 5, default: 'opt_b' },
+    };
+    await store().seed(scope, state => {
+      Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
+      state.questions.q1 = { id: 'q1', turnId: 't1', value: expiringChoice, expiresAt: VECTOR_NOW };
+    });
+    const firstTurnId = hash(['answer', 'q1']);
+
+    await expect(entry.answer(as(), 'q1', 'opt_a')).rejects.toThrow('Answer identity conflict');
+    expect(synced).toEqual([scope]);
+    expect(await commandKeys()).toEqual([]);
+
+    const afterConflict = await store().read(scope);
+    expect(afterConflict.questions.q1).toMatchObject({
+      answer: 'opt_b',
+      answeredBy: 'expiry',
+      answeredAt: VECTOR_NOW,
+    });
+    expect(Object.values(afterConflict.turns).filter(turn => turn.source === 'answer').map(turn => turn.id)).toEqual([firstTurnId]);
+    expect(JSON.parse(afterConflict.turns[firstTurnId]!.request)).toMatchObject({
+      answer: 'opt_b',
+      answeredBy: 'expiry',
+    });
+    const frozenIntent = await opened!.pool.query(
+      `SELECT 1 FROM "${store().schema}".intent WHERE scope = $1 AND key = $2`,
+      [storedKey(scope), storedKey(firstTurnId)],
+    );
+    expect(frozenIntent.rows).toHaveLength(1);
+    const projections = await opened!.pool.query<{ body: unknown }>(
+      `SELECT body FROM "${store().schema}".outbox WHERE scope = $1 AND key = $2 AND kind = 'projection'`,
+      [storedKey(scope), storedKey('question:q1:answered')],
+    );
+    expect(projections.rows).toEqual([{
+      body: expect.objectContaining({ id: 'q1', answer: 'opt_b', answeredBy: 'expiry', answeredAt: VECTOR_NOW }),
+    }]);
+
+    await expect(entry.answer(as(), 'q1', 'opt_b')).resolves.toBeUndefined();
+    expect(synced).toEqual([scope, scope]);
+    expect(await commandKeys()).toEqual([hash(['answer', 'q1'])]);
+    const afterSame = await store().read(scope);
+    expect(afterSame.questions.q1).toMatchObject({
+      answer: 'opt_b',
+      answeredBy: 'expiry',
+      answeredAt: VECTOR_NOW,
+    });
+    expect(Object.values(afterSame.turns).filter(turn => turn.source === 'answer').map(turn => turn.id)).toEqual([firstTurnId]);
+
+    // Seed a second overdue question after the first syncs so no prior sync pass has touched q2 before entry.answer.
+    await store().seed(scope, state => {
+      state.questions.q2 = { id: 'q2', turnId: 't1', value: expiringChoice, expiresAt: VECTOR_NOW };
+    });
+    const secondTurnId = hash(['answer', 'q2']);
+    await expect(entry.answer(as(), 'q2', 'opt_b')).resolves.toBeUndefined();
+    const afterDirectDefault = await store().read(scope);
+    expect(afterDirectDefault.questions.q2).toMatchObject({
+      answer: 'opt_b',
+      answeredBy: 'expiry',
+      answeredAt: VECTOR_NOW,
+    });
+    expect(JSON.parse(afterDirectDefault.turns[secondTurnId]!.request)).toMatchObject({
+      answer: 'opt_b',
+      answeredBy: 'expiry',
+    });
+    expect(Object.values(afterDirectDefault.turns).filter(turn => turn.source === 'answer').map(turn => turn.id).sort())
+      .toEqual([firstTurnId, secondTurnId].sort());
+  });
+
   it('runs keyless owner commands with a new command id at each call', async () => {
     const { scope, entry, as, commandKeys } = await scoped();
     await entry.setMainBot(as(), 'main', true);
