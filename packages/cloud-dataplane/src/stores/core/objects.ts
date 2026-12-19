@@ -113,6 +113,36 @@ async function recountReferences(client: PoolClient, tenant: TenantId, hash: Con
   return result.rows[0];
 }
 
+/** Whether the locked manifest's `ref_count` already equals its reference rows. */
+async function refCountMatches(client: PoolClient, tenant: TenantId, hash: ContentHash, refCount: number): Promise<boolean> {
+  const counted = await client.query<{n: string}>(
+    'SELECT count(*) AS n FROM object_reference WHERE tenant_id = $1 AND hash = $2',
+    [tenant, hash],
+  );
+  return Number(counted.rows[0]?.n) === Number(refCount);
+}
+
+/** Writes reference rows idempotently and returns how many were new. The caller holds the manifest row locked. */
+async function insertReferenceRows(
+  client: PoolClient,
+  tenant: TenantId,
+  hash: ContentHash,
+  refs: readonly Pick<ObjectReferenceInput, 'refKind' | 'refId'>[],
+  now: string,
+): Promise<number> {
+  let inserted = 0;
+  for (const ref of refs) {
+    const result = await client.query(
+      `INSERT INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (tenant_id, hash, ref_kind, ref_id) DO NOTHING`,
+      [tenant, hash, ref.refKind, ref.refId, now],
+    );
+    inserted += result.rowCount ?? 0;
+  }
+  return inserted;
+}
+
 /** Writes references to one manifest row the caller already holds committed and locked, then recounts it. */
 async function insertLockedReferences(
   client: PoolClient,
@@ -121,14 +151,7 @@ async function insertLockedReferences(
   refs: readonly Pick<ObjectReferenceInput, 'refKind' | 'refId'>[],
   now: string,
 ): Promise<ManifestRow> {
-  for (const ref of refs) {
-    await client.query(
-      `INSERT INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (tenant_id, hash, ref_kind, ref_id) DO NOTHING`,
-      [tenant, hash, ref.refKind, ref.refId, now],
-    );
-  }
+  await insertReferenceRows(client, tenant, hash, refs, now);
   const row = await recountReferences(client, tenant, hash, now);
   if (row === undefined) throw new ByokCoreError('object_not_found', `Object ${hash} has no manifest row in this tenant.`);
   return row;
@@ -151,7 +174,10 @@ export interface ReferencePinOutcome {
  * client instead of a second connection: each manifest row is locked
  * `FOR UPDATE` before its state is judged, only `committed` objects take a
  * reference, the reference write is idempotent on its primary key, and
- * `ref_count` is recomputed rather than incremented. Distinct hashes are locked
+ * `ref_count` is recomputed rather than incremented. When every requested
+ * reference already exists and `ref_count` already matches, the manifest row
+ * is left untouched, so replaying a fully pinned truth row writes nothing
+ * (#3334); {@link PostgresObjectStore.addReference} keeps its own semantics. Distinct hashes are locked
  * in ascending order so two transactions pinning overlapping sets cannot
  * deadlock. A hash that is not committed (missing, `pending`, `delete_pending`
  * or `deleted`) is reported unpinned and nothing is written for it — a
@@ -177,7 +203,14 @@ export async function pinReferencesInTransaction(
     const row = await lockManifestRow(client, tenant, hash);
     const state: ObjectState | 'missing' = row === undefined ? 'missing' : (row.state as ObjectState);
     const pinned = state === 'committed';
-    if (pinned) await insertLockedReferences(client, tenant, hash, wanted, now);
+    if (pinned) {
+      const inserted = await insertReferenceRows(client, tenant, hash, wanted, now);
+      // A replay whose references are all present and whose count already
+      // matches writes nothing, so it does not rewrite the manifest row (#3334).
+      if (inserted > 0 || !(await refCountMatches(client, tenant, hash, row!.ref_count))) {
+        await recountReferences(client, tenant, hash, now);
+      }
+    }
     for (const ref of wanted) outcomes.push(Object.freeze({ hash, refKind: ref.refKind, state, pinned }));
   }
   return Object.freeze(outcomes);
