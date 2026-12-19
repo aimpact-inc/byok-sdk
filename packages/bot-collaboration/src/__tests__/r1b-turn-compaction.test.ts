@@ -125,6 +125,7 @@ function breakdown(state: LedgerState, ledgerPath: string) {
       applied: Object.keys(state.applied).length,
       outbox: Object.keys(state.outbox).length,
       turns: Object.keys(stateOf(state.application).turns).length,
+      schemas: Object.keys(stateOf(state.application).schemas).length,
       replies: Object.keys(stateOf(state.application).replies).length,
       tombstones,
       appRows,
@@ -408,7 +409,7 @@ it('keeps HostLedger body and latency bounded with post-report compact() vs unco
 
     if (!skipCompacted) {
       const lastCompacted = compacted.at(-1) as {
-        counts: { settledIntents: number; intents: number; executions: number };
+        counts: { settledIntents: number; intents: number; executions: number; schemas: number };
         bodyBytes: number;
         totalCompacted: number;
         turnFailures: unknown[];
@@ -420,6 +421,8 @@ it('keeps HostLedger body and latency bounded with post-report compact() vs unco
       expect(lastCompacted.counts.settledIntents).toBe(0);
       expect(lastCompacted.counts.intents).toBe(0);
       expect(lastCompacted.counts.executions).toBe(0);
+      // `bot.compact()` moves each settled Turn's schema to the `schemas` rows; a direct K4 compaction keeps it.
+      expect(lastCompacted.counts.schemas).toBe(retainAfterTurn ? 0 : checkpoints.at(-1)!);
       if (lastCompacted.markThreadViewed.loopMaxMs !== null) {
         expect(lastCompacted.markThreadViewed.loopMaxMs).toBeGreaterThanOrEqual(0);
       }
@@ -762,6 +765,12 @@ it('preserves ContextPack continuation, Switch v2 round-trip, recovery, format c
     }).toThrow(RetiredIntentIdentityError);
     expect(turnIntentRetired(bench.ledger, bench.ledger.snapshot(), routineTurn, after7d)).toBe(true);
 
+    // `bot.compact()` moves the schemas of the compacted Turns to the `schemas` rows, and the export carries them there.
+    expect(bench.bot.snapshot().schemas[turn3Id]).toBeDefined();
+    await bench.bot.compact();
+    expect(bench.bot.snapshot().schemas[turn3Id]).toBeUndefined();
+    expect(bench.bot.snapshot().schemas[routineTurn.id]).toBeUndefined();
+
     // Freeze & exportForSwitch on the compacted domain stays verifiable and keeps intent tombstones.
     await bench.bot.freezeForSwitch(deviceId, 0);
     await bench.bot.drain();
@@ -769,6 +778,8 @@ it('preserves ContextPack continuation, Switch v2 round-trip, recovery, format c
     const exported = await bench.bot.exportForSwitch([{ deviceId, expectedRevision: 1 }], after7d);
     expect(verifySwitchExport(exported).digest).toBe(exported.manifest.digest);
     expect(exported.tombstones.some(row => row.kind === 'intent' && row.digest === hash(turn3Id) && row.expiresAt === undefined)).toBe(true);
+    expect(exported.collaboration.schemas[turn3Id]).toBeUndefined();
+    expect(exported.archived.some(row => row.namespace === 'schemas' && row.id === turn3Id)).toBe(true);
     expect(DAY_MS).toBe(MIN_TOMBSTONE_RETENTION_MS / 7);
   } finally {
     await bench.close();

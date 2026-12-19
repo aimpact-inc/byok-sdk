@@ -4,9 +4,12 @@ import {
   occurrenceIntentKey,
   occurrenceOfIntentKey,
   taskId,
+  type ApplicationRows,
+  type CompactionResult,
   type CompactVeto,
   type HostLedger,
   type HostLedgerOptions,
+  type Json,
   type LedgerState,
 } from '@byok-sdk/server/execution-core';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
@@ -131,4 +134,57 @@ export function settledCompactionTargets(ledger: LedgerState): {
     acknowledgedIntentKeys: acknowledgedIntentKeys.sort(),
     acknowledgedOccurrenceKeys: acknowledgedOccurrenceKeys.sort(),
   };
+}
+
+/**
+ * Selects Turns whose frozen outcome schema no K8 rule can read again: the Turn is concluded, reported and
+ * projection-flushed, no Host intent maps to it, and every K4 intent of it is gone or in `compactedIntentKeys`.
+ * Only `applyTurnOutcome` reads `schemas[turnId]`, on a K4 terminal, and a compacted intent's tombstone refuses any
+ * further terminal of that Turn.
+ */
+export function settledSchemaTurnIds(ledger: LedgerState, compactedIntentKeys: ReadonlySet<string>): string[] {
+  const state = ledger.application.collaboration as unknown as CollaborationState | undefined;
+  if (state === undefined || state.switchExport) return [];
+  const blocked = new Set<string>();
+  for (const key of Object.keys(state.hostIntents ?? {})) {
+    const turn = turnForIntent(state.turns, key);
+    if (turn) blocked.add(turn.id);
+  }
+  for (const intent of Object.values(ledger.intents)) {
+    if (compactedIntentKeys.has(intent.key)) continue;
+    const turn = turnForIntent(state.turns, intent.key);
+    if (turn) blocked.add(turn.id);
+  }
+  for (const row of Object.values(ledger.outbox)) {
+    if (row.kind === 'projection' && row.id.startsWith('bot-turn:')) blocked.add(row.id.slice('bot-turn:'.length));
+  }
+  const turnIds: string[] = [];
+  for (const turn of Object.values(state.turns)) {
+    if (turn.conclusion === undefined || turn.reported !== true || blocked.has(turn.id)) continue;
+    if (Object.hasOwn(state.schemas, turn.id)) turnIds.push(turn.id);
+  }
+  return turnIds.sort();
+}
+
+/** The result of a `compact` that has nothing to compact. */
+export function unchangedCompaction(ledger: LedgerState): CompactionResult {
+  const bytes = Buffer.byteLength(JSON.stringify(ledger));
+  return { compactedIntents: 0, alreadyCompactedIntents: 0, executions: 0, occurrences: 0, memoryIntents: 0,
+    alreadyCompactedMemoryIntents: 0, expiredTombstones: 0, beforeBytes: bytes, afterBytes: bytes };
+}
+
+/**
+ * Moves every schema that `settledSchemaTurnIds` selects on the transaction state, after K4 compaction, to the
+ * `schemas` application rows, where retention also puts them. Returns the ledger body bytes after the move.
+ */
+export function archiveSettledSchemas(s: LedgerState, rows: ApplicationRows): number {
+  const turnIds = settledSchemaTurnIds(s, new Set());
+  if (turnIds.length) {
+    const schemas = (s.application.collaboration as unknown as CollaborationState).schemas;
+    for (const turnId of turnIds) {
+      rows.put('schemas', turnId, schemas[turnId] as unknown as Json);
+      delete schemas[turnId];
+    }
+  }
+  return Buffer.byteLength(JSON.stringify(s));
 }

@@ -6,7 +6,7 @@ import { HostExecutionCore, type ExecutionServer, type HostOptions, type Intent,
 import type { HostJobHandler, Routine } from '@byok-sdk/server/execution-core';
 import { HostLedger, MIN_TOMBSTONE_RETENTION_MS, time, type CompactionResult, type Conclusion } from '@byok-sdk/server/execution-core';
 import { canonical, hash, type ApplicationRows, type LedgerState } from '@byok-sdk/server/execution-core';
-import { settledCompactionTargets } from './compaction.js';
+import { archiveSettledSchemas, settledCompactionTargets, settledSchemaTurnIds, unchangedCompaction } from './compaction.js';
 import { stateOf, type Budget, type CollaborationState, type MessageRef, type Thread, type ThreadCleanupIntent, type Turn } from './model.js';
 import { newBudget } from './rules/turn.js';
 import { mainThreadId, threadOf, threadStatus, type ThreadRuntimeFacts, type ThreadStatus } from './rules/threads.js';
@@ -811,7 +811,10 @@ export class BotCollaboration {
       return retainInLedger(this.ledger, { acknowledgedRoots, now, retentionMs }, limits);
     });
   }
-  /** Compacts all settled, reported, projection-flushed K4 intents (atomically per Turn) and hook-only occurrences. */
+  /**
+   * Compacts all settled, reported, projection-flushed K4 intents (atomically per Turn) and hook-only occurrences, then
+   * moves the outcome schema of each such Turn to the `schemas` application rows. A compact veto throws before any move.
+   */
   compact(options: { now?: number; tombstoneRetentionMs?: number } = {}): Promise<CompactionResult> {
     return this.exclusive(async () => {
       const ledger = this.ledger.snapshot();
@@ -820,15 +823,11 @@ export class BotCollaboration {
       const tombstoneRetentionMs = time(options.tombstoneRetentionMs ?? MIN_TOMBSTONE_RETENTION_MS);
       if (tombstoneRetentionMs < MIN_TOMBSTONE_RETENTION_MS) throw new Error('Tombstone retention must be at least seven days');
       const targets = settledCompactionTargets(ledger);
-      if (!targets.acknowledgedIntentKeys.length && !targets.acknowledgedOccurrenceKeys.length) {
-        const bytes = Buffer.byteLength(JSON.stringify(ledger));
-        return {
-          compactedIntents: 0, alreadyCompactedIntents: 0, executions: 0, occurrences: 0,
-          memoryIntents: 0, alreadyCompactedMemoryIntents: 0, expiredTombstones: 0,
-          beforeBytes: bytes, afterBytes: bytes,
-        };
-      }
-      return this.ledger.compact({ ...targets, now, tombstoneRetentionMs });
+      const hasTargets = targets.acknowledgedIntentKeys.length > 0 || targets.acknowledgedOccurrenceKeys.length > 0;
+      const hasSchemas = settledSchemaTurnIds(ledger, new Set(targets.acknowledgedIntentKeys)).length > 0;
+      const result = hasTargets ? this.ledger.compact({ ...targets, now, tombstoneRetentionMs }) : unchangedCompaction(ledger);
+      if (hasSchemas) result.afterBytes = this.write((s, rows) => archiveSettledSchemas(s, rows));
+      return result;
     });
   }
   recover(): Promise<void> { return this.exclusive(() => recoverHost(hostContexts.get(this)!.cmd)); }

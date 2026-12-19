@@ -6,7 +6,7 @@ import { CompactVetoError, HostLedger, HostStoreFormatError, MIN_TOMBSTONE_RETEN
 import { template as baseTemplate } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { BotCollaboration, type BotOptions } from './host';
-import { botCompactVeto, botLedgerOptions, settledCompactionTargets } from './compaction';
+import { botCompactVeto, botLedgerOptions, settledCompactionTargets, settledSchemaTurnIds } from './compaction';
 import { retainableRoots } from './retention';
 import { BOT_DREAM, BOT_ROUTINE } from './routines';
 import { SwitchExportedError } from './migration';
@@ -234,6 +234,29 @@ it('selects Turn derived intents atomically, includes closed dream and hook-only
   expect(state.hostIntents).toEqual({ 'host:job': { handler: 'noop' } });
 });
 
+it('selects the schema of a Turn only when it is concluded, reported, flushed, outside hostIntents and its intents compact', () => {
+  const ledger = { intents: {}, outbox: {}, application: {} } as unknown as LedgerState;
+  const state = stateOf(ledger.application);
+  const thread = addMainThread(state, 'main', 0);
+  const turn = (id: string, fields: Partial<Turn> = {}) => {
+    state.turns[id] = { id, root: id, botId: 'main', threadId: thread.id, ordinal: ++thread.lastTurnOrdinal, source: 'user', request: '', status: 'succeeded', conclusion: 'succeeded', reported: true, ...fields };
+    state.schemas[id] = { type: 'object' } as never;
+  };
+  const intent = (key: string) => { (ledger.intents as Record<string, unknown>)[hash(key)] = { id: hash(key), key }; };
+  turn('open', { status: 'processing', conclusion: undefined });
+  turn('unreported', { reported: undefined });
+  turn('pending'); ledger.outbox.p = { kind: 'projection', id: 'bot-turn:pending', value: {} };
+  turn('host'); state.hostIntents = { host: { handler: 'noop' } };
+  turn('live', { sessionReset: 'resume_failed' }); intent('live'); intent('live:fresh');
+  turn('done');
+  state.turns.noschema = { ...state.turns.done!, id: 'noschema', root: 'noschema' };
+  expect(settledSchemaTurnIds(ledger, new Set())).toEqual(['done']);
+  expect(settledSchemaTurnIds(ledger, new Set(['live']))).toEqual(['done']);
+  expect(settledSchemaTurnIds(ledger, new Set(['live', 'live:fresh']))).toEqual(['done', 'live']);
+  state.switchExport = { digest: 'd', devices: [], exportedAt: 0 };
+  expect(settledSchemaTurnIds(ledger, new Set(['live', 'live:fresh']))).toEqual([]);
+});
+
 it('runs BotCollaboration#compact and retainSettled with zero-write guards, hostIntent isolation, and export refusal', async () => {
   let now = 1_000_000;
   const { ledger, bot } = open(() => now, {
@@ -264,12 +287,28 @@ it('runs BotCollaboration#compact and retainSettled with zero-write guards, host
   // Still has pending `bot-turn:t1` projection in outbox, so neither compact nor retainSettled runs.
   expect(await bot.compact()).toMatchObject({ compactedIntents: 0 });
   expect(await bot.retainSettled()).toMatchObject({ archivedRoots: 0 });
+  expect(bot.snapshot().schemas[t1]).toBeDefined();
 
   await bot.core.flushProjections(async () => {});
-  expect(await bot.compact()).toMatchObject({ compactedIntents: 1, executions: 1 });
+  // A veto of the K4 compaction moves no schema.
+  const schema = bot.snapshot().schemas[t1];
+  compactSpy.mockImplementationOnce(() => { throw new CompactVetoError(t1, 'vetoed'); });
+  await expect(bot.compact()).rejects.toBeInstanceOf(CompactVetoError);
+  expect(bot.snapshot().schemas[t1]).toEqual(schema);
+  const before = Buffer.byteLength(JSON.stringify(ledger.snapshot()));
+  const compacted = await bot.compact();
+  expect(compacted).toMatchObject({ compactedIntents: 1, executions: 1, beforeBytes: before });
+  expect(compacted.afterBytes).toBe(Buffer.byteLength(JSON.stringify(ledger.snapshot())));
   expect(ledger.snapshot().intents[hash(t1)]).toBeUndefined();
   expect(ledger.snapshot().intents[hostIntent.id]).toBeDefined();
   expect(bot.snapshot().hostIntents).toEqual({ 'host:keep': { handler: 'noop' } });
+  // The settled Turn's schema moves to the `schemas` rows, once.
+  const archivedSchema = () => ledger.transaction((_, rows) => rows.get('schemas', t1));
+  expect(bot.snapshot().schemas[t1]).toBeUndefined();
+  expect(archivedSchema()).toEqual(schema);
+  txSpy.mockClear();
+  expect(await bot.compact()).toMatchObject({ compactedIntents: 0, afterBytes: compacted.afterBytes });
+  expect(txSpy).not.toHaveBeenCalled();
 
   // Push t1 outside contextTurnLimit=1.
   const t2 = await bot.input('k2', 'second', { threadId: bot.mainThreadId() });
@@ -283,6 +322,7 @@ it('runs BotCollaboration#compact and retainSettled with zero-write guards, host
   ledger.transaction(s => { delete s.outbox['pending:t1']; });
   expect(await bot.retainSettled()).toMatchObject({ archivedRoots: 1 });
   expect(bot.snapshot().turns[t1]).toBeUndefined();
+  expect(archivedSchema()).toEqual(schema);
 
   // Exported domain refuses both APIs.
   ledger.transaction(s => { stateOf(s.application).switchExport = { digest: 'd', devices: [{ deviceId: 'device', frozenRevision: 0 }], exportedAt: now }; });
