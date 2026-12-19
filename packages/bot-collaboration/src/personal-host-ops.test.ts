@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -11,7 +11,13 @@ import { testProviderOptions } from './provider-options.test-support';
 import { ResultStubAdapter } from './l-test-host.test-support';
 import { settlingConnector, type SettlingConnector } from './card-connector.test-support';
 import { stateOf } from './model';
-import { openPersonalHost, personalHostPaths, type PersonalHost, type PersonalHostOptions } from './personal-host';
+import {
+  openPersonalHost,
+  personalHostPaths,
+  PersonalHostPairingError,
+  type PersonalHost,
+  type PersonalHostOptions,
+} from './personal-host';
 
 const roots: string[] = [];
 const hosts = new Set<PersonalHost>();
@@ -38,8 +44,8 @@ function vacuumInto(sourcePath: string, destinationPath: string): void {
 
 async function openTestHost(
   storageRoot: string,
-  credentials: InMemoryDeviceCredentialBackend,
-  options: { now?: () => number; routes?: PersonalHostOptions['routes'] } = {},
+  credentials: InMemoryDeviceCredentialBackend | undefined,
+  options: { now?: () => number; routes?: PersonalHostOptions['routes']; daemon?: PersonalHostOptions['daemon'] } = {},
 ) {
   const adapter = new ReaderStubAdapter();
   let connector: SettlingConnector | undefined;
@@ -50,7 +56,8 @@ async function openTestHost(
     storageRoot,
     adapters: [adapter],
     agentEgress: { policy },
-    deviceCredentials: credentials,
+    ...(credentials === undefined ? {} : { deviceCredentials: credentials }),
+    ...(options.daemon === undefined ? {} : { daemon: options.daemon }),
     daemonRuntime: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } },
     server: { longPollHoldMs: 100 },
     ...(options.routes ? { routes: options.routes } : {}),
@@ -165,4 +172,63 @@ it('backs up SQLite stores with VACUUM INTO and restores identity, Turn snapshot
   await restored.bot.consume({ ...wake, delivery: 2 }, new AbortController().signal);
   expect(Object.values(restored.ledger.snapshot().occurrences).filter(row => row.routineId === routineId)).toHaveLength(1);
   expect(Object.values(restored.bot.snapshot().turns).filter(turn => turn.source === 'routine')).toHaveLength(1);
+}, 120_000);
+
+it('backs up and restores file-mode device-credentials.json and fails closed when omitted', async () => {
+  const sourceRoot = await mkdtemp(path.join(tmpdir(), 'ph-ops-file-src-'));
+  const restoredRoot = await mkdtemp(path.join(tmpdir(), 'ph-ops-file-dst-'));
+  roots.push(sourceRoot, restoredRoot);
+  const srcPaths = personalHostPaths(sourceRoot);
+  const dstPaths = personalHostPaths(restoredRoot);
+
+  const opened = await openTestHost(sourceRoot, undefined, {
+    daemon: { deviceCredentials: { filePath: srcPaths.deviceCredentials } },
+  });
+  const source = opened.host;
+  const credStat = await stat(source.paths.deviceCredentials);
+  expect(credStat.isFile()).toBe(true);
+  if (process.platform !== 'win32') {
+    expect(credStat.mode & 0o077).toBe(0);
+  }
+
+  const deviceId = source.deviceId;
+  const serverUrl = source.serverUrl;
+  const threadId = await source.bot.openThread('main', { requestId: 'ops-file-work', title: 'Ops File Work' });
+  const turnId = await source.bot.input('ops-file-turn', 'Record file-mode turn', { threadId });
+  await opened.finish(turnId, {});
+
+  await source.close();
+  hosts.delete(source);
+
+  await mkdir(dstPaths.hostDir, { recursive: true, mode: 0o700 });
+  await mkdir(dstPaths.storeDir, { recursive: true, mode: 0o700 });
+  vacuumInto(srcPaths.k8Ledger, dstPaths.k8Ledger);
+  vacuumInto(path.join(srcPaths.storeDir, 'daemon.db'), path.join(dstPaths.storeDir, 'daemon.db'));
+  vacuumInto(srcPaths.serverDb, dstPaths.serverDb);
+  await cp(srcPaths.loopbackPort, dstPaths.loopbackPort);
+  await cp(path.join(srcPaths.storeDir, 'device.json'), path.join(dstPaths.storeDir, 'device.json'));
+  await cp(path.join(srcPaths.agentHomes, 'agents'), path.join(dstPaths.agentHomes, 'agents'), { recursive: true });
+
+  const missingCredentialError = await openTestHost(restoredRoot, undefined, {
+    daemon: { deviceCredentials: { filePath: dstPaths.deviceCredentials } },
+  }).catch((error: unknown) => error);
+  expect(missingCredentialError).toBeInstanceOf(PersonalHostPairingError);
+  expect(missingCredentialError).toMatchObject({ reason: 're_pair_required' });
+
+  await cp(srcPaths.deviceCredentials, dstPaths.deviceCredentials);
+  await chmod(dstPaths.deviceCredentials, 0o600);
+
+  const reopened = await openTestHost(restoredRoot, undefined, {
+    daemon: { deviceCredentials: { filePath: dstPaths.deviceCredentials } },
+  });
+  const restored = reopened.host;
+  expect(restored.deviceId).toBe(deviceId);
+  expect(restored.serverUrl).toBe(serverUrl);
+  expect(restored.bot.snapshot().turns[turnId]).toMatchObject({ status: 'succeeded' });
+
+  // Open a fresh thread because restoring into a different storageRoot path leaves
+  // prior reader-session handoff cwds bound to sourceRoot.
+  const postThreadId = await restored.bot.openThread('main', { requestId: 'ops-file-post-work', title: 'Ops File Post Work' });
+  const postTurnId = await restored.bot.input('ops-file-post-turn', 'Verify post-restore turn', { threadId: postThreadId });
+  await reopened.finish(postTurnId, {});
 }, 120_000);

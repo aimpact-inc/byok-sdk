@@ -73,11 +73,25 @@ Key contract details on `origin/main`:
   interactive prompt, prefer `{ default: 'auto', onAsk: 'refuse' }` (plus
   explicit `rules` where needed) rather than leaving authorization unset.
 - **Credential custody (`deviceCredentials`).** `openPersonalHost` accepts an
-  optional `deviceCredentials?: DeviceCredentialBackend`; when omitted, the
-  daemon uses the product's OS credential store. On Linux `origin/main`, that
-  requires an unlocked Secret Service session unless you pass a
-  `DeviceCredentialBackend`. See [device setup](device-setup.md) and
-  [pairing boundary](#pairing-boundary) for custody rules.
+  optional `options.deviceCredentials?: DeviceCredentialBackend` and
+  `options.daemon?.deviceCredentials?: DeviceCredentialConfig`:
+  - On Linux, when neither `options.deviceCredentials` nor
+    `options.daemon?.deviceCredentials` is supplied, `openPersonalHost` defaults
+    to `daemon: { deviceCredentials: { filePath: paths.deviceCredentials } }`
+    (`<storageRoot>/host/device-credentials.json`, mode `0600`). On macOS and
+    Windows, omitting both uses the OS credential store.
+  - Any platform may opt into `0600` private file custody via
+    `daemon: { deviceCredentials: { filePath: '<abs-path>' } }` (kept outside
+    `<storageRoot>/agents/` and `scratchRoot`).
+  - Linux operators who explicitly want OS keyring (Secret Service) custody
+    instead of `paths.deviceCredentials` — including keeping keyring custody on
+    an existing Secret Service setup — pass `daemon: { deviceCredentials: {} }`
+    (or inject `options.deviceCredentials`). When an OS keyring is selected and
+    locked or unavailable, the daemon fails closed with no silent fallback to a
+    file.
+
+  See [device setup](device-setup.md) and [pairing boundary](#pairing-boundary)
+  for custody rules.
 - **Graceful shutdown.** `host.close()` is idempotent and closes in fixed order:
   abort the shutdown signal, refuse unbound late server consumers,
   `bot.close()`, `daemon.stop()`, `listener.close()`, `server.close()`, and
@@ -97,7 +111,7 @@ Key contract details on `origin/main`:
 
 | Path | Owner | Contents |
 | --- | --- | --- |
-| `<storageRoot>/host/` (`0700` on POSIX) | SDK | `server.sqlite` (WAL, `locking_mode = EXCLUSIVE`), `k8.sqlite` (WAL, tenant `product:<productId>`), `loopback-port` (atomic temp + `fsync` + hard-link claim). |
+| `<storageRoot>/host/` (`0700` on POSIX) | SDK | `server.sqlite` (WAL, `locking_mode = EXCLUSIVE`), `k8.sqlite` (WAL, tenant `product:<productId>`), `loopback-port` (atomic temp + `fsync` + hard-link claim), `device-credentials.json` (`0600` private device credential file; default on Linux when no credential backend or `daemon.deviceCredentials` is supplied). |
 | `<storageRoot>/sdk/` | Daemon (`storeDir`) | `daemon.db` (WAL), `device.json` (`0600` non-secret enrollment projection), `audit.jsonl` (`0600`), `owned-processes/`, `tmp/`, `service-logs/`. |
 | `<storageRoot>/agents/` | Daemon (`agentHome.hostStorageRoot = storageRoot`) | One directory per Bot Agent (`MEMORY.md`, `notes/`, opaque files, `.byok/`). |
 
@@ -175,9 +189,10 @@ authentication or public E2EE framing. For remote phone or web access:
 
 ### What to back up
 
-1. **`<storageRoot>/host/`:** `server.sqlite`, `k8.sqlite`, and
-   `loopback-port` (keeping `loopback-port` preserves the device's loopback
-   `serverUrl` across restores).
+1. **`<storageRoot>/host/`:** `server.sqlite`, `k8.sqlite`, `loopback-port`
+   (keeping `loopback-port` preserves the device's loopback `serverUrl` across
+   restores), and `device-credentials.json` (`0600`) when using the default
+   Linux file custody.
 2. **`<storageRoot>/sdk/`:** `daemon.db`, `device.json` (`0600`), and
    `audit.jsonl`. Do not carry stale runtime scratch (`tmp/exec/`) or live
    process records (`owned-processes/`) into a restore; a stale
@@ -185,9 +200,12 @@ authentication or public E2EE framing. For remote phone or web access:
    removed (see [storage layout](host-local-storage-layout.md)).
 3. **`<storageRoot>/agents/`:** each Bot's Agent home (`MEMORY.md`, `notes/`,
    opaque files, and `.byok/`).
-4. **Device credential entry:** the enrollment credential held in the
-   configured `DeviceCredentialBackend` or OS credential store (stored outside
-   `<storageRoot>/agents/` and `scratchRoot`; see [device setup](device-setup.md)).
+4. **Device credential entry:** `host/device-credentials.json` (`0600`), a
+   custom `daemon.deviceCredentials.filePath` (outside `<storageRoot>/agents/`
+   and `scratchRoot`), or the enrollment entry in the configured
+   `DeviceCredentialBackend` / OS credential store (see
+   [device setup](device-setup.md)). On POSIX, preserve the owning UID and
+   `0600` mode (`(mode & 0o077) === 0`).
 
 ### Consistent snapshots (`VACUUM INTO`)
 
@@ -224,16 +242,28 @@ function snapshotSqlite(sourcePath, destPath) {
    owned by the non-root service user.
 3. Restore `server.sqlite`, `k8.sqlite`, `loopback-port`, `sdk/daemon.db`,
    `sdk/device.json` (`0600`), and `agents/` from the same backup generation.
-4. Ensure the matching enrollment credential entry is present in the configured
-   credential store. (`assertStoreBound` matches `deviceId`, `tenantId`, and
-   `devicePublicKey` between `sdk/device.json` and the credential entry, not the
-   literal `storageRoot` path.)
+4. Restore the matching enrollment credential from the same backup generation:
+   for file mode, place `host/device-credentials.json` (or the custom
+   `daemon.deviceCredentials.filePath`, outside `<storageRoot>/agents/` and
+   `scratchRoot`) owned by the service UID with mode `0600`
+   (`(mode & 0o077) === 0` on POSIX); otherwise ensure the matching entry is
+   present in the configured `DeviceCredentialBackend` or OS credential store.
+   (`assertStoreBound` matches `deviceId`, `tenantId`, and `devicePublicKey`
+   between `sdk/device.json` and the credential entry, not the literal
+   `storageRoot` path.) Copying only SQLite snapshots and `sdk/device.json`
+   without the matching `0600` credential file fails closed with
+   `PersonalHostPairingError` (`re_pair_required`), and restoring the
+   credential file with group or world permissions (e.g., `0644`) is refused
+   on POSIX.
 5. Start the Host and confirm `/healthz` returns `200`, `host.deviceId` matches
    the pre-backup identity, and threads/Turns/Routines read back cleanly.
 
 `packages/bot-collaboration/src/personal-host-ops.test.ts` covers `VACUUM INTO`
 backup and restore into a fresh `storageRoot`, preserving `deviceId`,
-thread/Turn snapshots, and a single-occurrence Routine.
+thread/Turn snapshots, and a single-occurrence Routine, as well as file-mode
+`0600` `device-credentials.json` backup/restore verification (failing closed
+with `PersonalHostPairingError` `re_pair_required` when omitted, then
+reopening and completing a post-restore Turn once restored with mode `0600`).
 
 ### `PersonalHostPairingError` on restore divergence
 
