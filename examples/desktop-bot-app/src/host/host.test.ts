@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
 import { BotCollaboration, botLedgerOptions } from '@byok-sdk/bot-collaboration';
 import { stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import { lateServerConsumers, personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
 import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing';
 import * as runtimeAdapters from '@byok-sdk/client/adapters';
 import { requestDeviceAssertion, requestTaskAssertion } from '@byok-sdk/client/assertion-client';
@@ -28,8 +29,8 @@ import { serveBridge } from '../bridge/server.ts';
 import { DesktopResultRuntime } from '../test/result-runtime.test-support.ts';
 import { widgetTestLaunch, widgetTestServer } from '../test/widget-server.test-support.ts';
 import * as composition from './compose.ts';
-import { composeHost, lateOfferOptions, lateServerConsumers, stoppedDaemonConfig, type HostCompositionOptions } from './compose.ts';
-import { k8LedgerTenant, type ConfirmableExtension } from './k8/conversation.ts';
+import { composeHost, lateOfferOptions, stoppedDaemonConfig, type HostCompositionOptions } from './compose.ts';
+import type { ConfirmableExtension } from './k8/conversation.ts';
 import { reportMarkdown } from '../widgets/report-markdown.ts';
 import { hostStoreOutlet } from './reports/defaults.ts';
 import type { ReportExtensions } from './reports/extensions.ts';
@@ -1839,7 +1840,7 @@ describe('desktop Host composition', () => {
       keysDb: keysDb(),
       hostStoreDb: path.join(root, 'home', 'host', 'store.sqlite'),
       k8LedgerDb: path.join(root, 'home', 'host', 'k8.sqlite'),
-      k8LedgerTenant: k8LedgerTenant('byok-desktop-test'),
+      k8LedgerTenant: personalHostLedgerTenant('byok-desktop-test'),
     })).rejects.toMatchObject({ store: { verdict: 'new-path-repair', code: 'PROVIDER_STORE_SCHEMA_STALE' } });
     expect(await readFile(keysDb())).toEqual(before);
   });
@@ -1996,7 +1997,7 @@ describe('desktop Host composition', () => {
     const k8LedgerDb = path.join(hostDir, 'k8.sqlite');
     await mkdir(hostDir, { recursive: true });
     HostStore.open(hostStoreDb).close();
-    new HostLedger(k8LedgerDb, k8LedgerTenant(config.productId), { ...botLedgerOptions, expectedFormats: { k8: 6 } }).close();
+    new HostLedger(k8LedgerDb, personalHostLedgerTenant(config.productId), { ...botLedgerOptions, expectedFormats: { k8: 6 } }).close();
     const before = await hostFiles(hostDir);
 
     const installCloudflareCli = vi.fn();
@@ -2011,7 +2012,7 @@ describe('desktop Host composition', () => {
 
     // Tenant-scoped K8 ledger refusals use the same tenant the Host opens the ledger under.
     await rm(k8LedgerDb);
-    const imported = new HostLedger(k8LedgerDb, k8LedgerTenant(config.productId), botLedgerOptions);
+    const imported = new HostLedger(k8LedgerDb, personalHostLedgerTenant(config.productId), botLedgerOptions);
     try {
       imported.transaction(s => { s.application.collaboration = { switchImport: { digest: 'pending', devices: ['device'] } }; });
     } finally {
@@ -2093,7 +2094,7 @@ describe('desktop Host composition', () => {
     } finally { old.close(); }
     const permissions = JSON.stringify({ schemaVersion: 2, revision: 4, tools: { 'agent-browser/click': 'deny' } });
     await writeFile(path.join(host, 'permissions.json'), permissions);
-    new HostLedger(path.join(host, 'k8.sqlite'), k8LedgerTenant(config.productId), { ...botLedgerOptions, expectedFormats: { k8: 10 } }).close();
+    new HostLedger(path.join(host, 'k8.sqlite'), personalHostLedgerTenant(config.productId), { ...botLedgerOptions, expectedFormats: { k8: 10 } }).close();
     const original = await hostFiles(host);
     expect(await stoppedState(config)).toMatchObject({
       state: 'stopped', storeRefused: true, reason: expect.stringMatching(/schema 15;.*Start fresh.*snapshot/),

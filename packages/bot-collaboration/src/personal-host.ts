@@ -1,11 +1,8 @@
-// #3323 (R2): the internal experiment of a headless Personal Host. Not a package entry: `package.json` exports and
-// `tsup` entries leave it out until a consumer deletes its own copy and the export passes its own review (#3322).
-//
-// It composes only the SDK side of one personal Host: the embedded server on loopback, the daemon paired to it, the K8
-// L Host on its ledger, and the order in which they open and close. Windows, tray, PDF, browser, product accounts,
-// vendor connectors and remote entry stay with the product, which passes them through the extension ports below. It
-// listens on loopback only and grants no tool by default: a product that wants auto-allowed tools says so in
-// `daemon.toolAuthorization`.
+// Headless Personal Host composition (`@byok-sdk/bot-collaboration/personal-host`): composes only the SDK side of one
+// personal Host — the embedded server on loopback, the daemon paired to it, the K8 L Host on its ledger, and the order
+// in which they open and close. Windows, tray, PDF, browser, product accounts, vendor connectors and remote entry stay
+// with the product, which passes them through the extension ports below. It listens on loopback only and grants no tool
+// by default: a product that wants auto-allowed tools says so in `daemon.toolAuthorization`.
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -79,6 +76,8 @@ export interface PersonalHostOptions {
   readonly agentEgress: NonNullable<DaemonConfig['agentEgress']>;
   /** Enrollment custody; omitted, the daemon uses this product's OS credential store. */
   readonly deviceCredentials?: DeviceCredentialBackend;
+  /** Optional error factory invoked when the loopback port file is damaged or vanishes during claim. */
+  readonly portFileError?: (message: string) => Error;
   /**
    * Extension port: the rest of the daemon configuration (toolsets, tool authorization, skills, device assertion, SDK
    * hosting). `agentHome.projection` defaults to the Bot persona projection. `resolveOfferOptions` runs after K8's and
@@ -118,7 +117,10 @@ export { EmbeddedPairingError as PersonalHostPairingError };
  * private temp file, then publishes it with a hard link, which never replaces a published port; an interrupted claim
  * leaves at most a temp file, never an empty port file (#3335).
  */
-export function filePortStore(file: string): LoopbackPortStore {
+export function filePortStore(
+  file: string,
+  damaged: (message: string) => Error = message => new Error(message),
+): LoopbackPortStore {
   const read = async (): Promise<number | null> => {
     let text: string;
     try { text = await readFile(file, 'utf8'); } catch (error) {
@@ -126,7 +128,7 @@ export function filePortStore(file: string): LoopbackPortStore {
       throw error;
     }
     const port = Number(text);
-    if (!Number.isInteger(port) || port <= 0 || port > 65_535) throw new Error(`Loopback port file ${file} is damaged`);
+    if (!Number.isInteger(port) || port <= 0 || port > 65_535) throw damaged(`Loopback port file ${file} is damaged`);
     return port;
   };
   return {
@@ -139,7 +141,7 @@ export function filePortStore(file: string): LoopbackPortStore {
         try { await link(temp, file); } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
           const port = await read();
-          if (port === null) throw new Error(`Loopback port file ${file} vanished during claim`);
+          if (port === null) throw damaged(`Loopback port file ${file} vanished during claim`);
           return port;
         }
         await syncDirectory(path.dirname(file));
@@ -301,7 +303,7 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
   })();
   try {
     listener = await listenLoopback({
-      portStore: filePortStore(paths.loopbackPort),
+      portStore: filePortStore(paths.loopbackPort, options.portFileError),
       createHandler: serverUrl => {
         const routes = options.routes?.(serverUrl);
         return async request => (await routes?.(request)) ?? server.hono.fetch(request);

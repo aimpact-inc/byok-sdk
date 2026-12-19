@@ -1,0 +1,22 @@
+[
+  {
+    "id": "personal-host-subpath",
+    "impact": "additive",
+    "summary": "@byok-sdk/bot-collaboration publishes the ./personal-host subpath export for headless Personal Host composition (loopback server, paired daemon, K8 HostLedger, atomic filePortStore with optional damaged error factory, daemonRuntimeAccess, lateServerConsumers, and lifecycle helpers).",
+    "migration": "docs/releases/next/3332-personal-host-subpath.md#personal-host-subpath-export",
+    "items": [
+      "entry:@byok-sdk/bot-collaboration/personal-host",
+      "export:@byok-sdk/bot-collaboration/personal-host#PersonalHost",
+      "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostBotContext",
+      "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostOptions",
+      "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostPairingError",
+      "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostPaths",
+      "export:@byok-sdk/bot-collaboration/personal-host#daemonRuntimeAccess",
+      "export:@byok-sdk/bot-collaboration/personal-host#filePortStore",
+      "export:@byok-sdk/bot-collaboration/personal-host#lateServerConsumers",
+      "export:@byok-sdk/bot-collaboration/personal-host#openPersonalHost",
+      "export:@byok-sdk/bot-collaboration/personal-host#personalHostLedgerTenant",
+      "export:@byok-sdk/bot-collaboration/personal-host#personalHostPaths"
+    ]
+  }
+]

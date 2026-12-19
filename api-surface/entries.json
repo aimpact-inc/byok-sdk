@@ -258,6 +258,183 @@
       "codegen": []
     }
   },
+  "@byok-sdk/bot-collaboration/personal-host": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Headless Personal Host composition: loopback server, paired daemon, K8 HostLedger and lifecycle",
+      "budgetBytes": 4460000,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "@hono/node-server",
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "hono",
+        "pkce-challenge",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/bot-collaboration/dist/personal-host.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/bot-collaboration/dist/personal-host.d.ts"
+      ],
+      "bareImports": [
+        "#byok-core-errors",
+        "#byok-embedded-blob-storage",
+        "#byok-mcp-server",
+        "#byok-mcp-server-http",
+        "#byok-runtime-detection",
+        "#byok-runtime-environment",
+        "@byok-sdk/client",
+        "@byok-sdk/cloud",
+        "@byok-sdk/core",
+        "@byok-sdk/core/crypto",
+        "@byok-sdk/core/provider-model",
+        "@byok-sdk/core/sealed-payload",
+        "@byok-sdk/core/sqlite-node",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol",
+        "@byok-sdk/protocol/agent-memory",
+        "@byok-sdk/protocol/constants",
+        "@byok-sdk/protocol/watch",
+        "@byok-sdk/server",
+        "@byok-sdk/server/execution-core",
+        "@byok-sdk/server/execution-core/canonical",
+        "@cfworker/json-schema",
+        "@hono/node-server",
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/client/validators/cf-worker",
+        "async_hooks",
+        "child_process",
+        "crypto",
+        "fs",
+        "fs/promises",
+        "hono",
+        "http",
+        "node:async_hooks",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:http",
+        "node:https",
+        "node:module",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:stream",
+        "node:string_decoder",
+        "node:timers/promises",
+        "node:url",
+        "node:util",
+        "node:worker_threads",
+        "node:zlib",
+        "os",
+        "path",
+        "util",
+        "zod"
+      ],
+      "lazyImports": [
+        "#byok-acp-runtime",
+        "#byok-mcp-hub-runtime",
+        "#byok-oar-readers",
+        "#byok-pi-runtime-host",
+        "./input-image-upload.js",
+        "@earendil-works/chord/context",
+        "@earendil-works/pi-ai",
+        "@earendil-works/pi-ai/api/openai-completions",
+        "@earendil-works/pi-ai/providers/model-schema",
+        "@earendil-works/pi-coding-agent",
+        "@earendil-works/pi-durable/storage/sqlite",
+        "@earendil-works/pi-durable/storage/sqlite/node",
+        "koffi",
+        "node:http"
+      ],
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "@hono/node-server",
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
+        "eventsource",
+        "eventsource-parser",
+        "hono",
+        "pkce-challenge",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "async_hooks",
+          "child_process",
+          "crypto",
+          "fs",
+          "fs/promises",
+          "http",
+          "node:async_hooks",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:http",
+          "node:https",
+          "node:module",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:timers/promises",
+          "node:url",
+          "node:util",
+          "node:worker_threads",
+          "node:zlib",
+          "os",
+          "path",
+          "util"
+        ],
+        "thirdParty": [
+          "node:crypto",
+          "node:http",
+          "node:http2",
+          "node:stream"
+        ]
+      },
+      "codegen": [
+        {
+          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
+          "line": 2594,
+          "rule": "Function constructor"
+        },
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
   "@byok-sdk/bot-collaboration/rules": {
     "kind": "exports",
     "policy": {

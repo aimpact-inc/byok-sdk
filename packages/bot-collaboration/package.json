@@ -29,6 +29,10 @@
       "types": "./dist/host-kit.d.ts",
       "import": "./dist/host-kit.js"
     },
+    "./personal-host": {
+      "types": "./dist/personal-host.d.ts",
+      "import": "./dist/personal-host.js"
+    },
     "./rules": {
       "types": "./dist/rules/index.d.ts",
       "import": "./dist/rules/index.js"

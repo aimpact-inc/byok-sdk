@@ -6,6 +6,7 @@ import {
 } from '@byok-sdk/bot-collaboration';
 import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, ThreadError, turnForIntent, type Autonomy, type Card, type CardStart,
   type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
+import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
 import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
 import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
@@ -42,9 +43,6 @@ type BotServer = ConstructorParameters<typeof BotCollaboration>[0] & MessageServ
 
 /** The principal of every owner command of this Host: the one person at this device. Its last viewed positions decide `ready_for_review`. */
 export const OWNER_PRINCIPAL = 'owner';
-
-/** The HostLedger tenant this Host opens its K8 ledger under. */
-export const k8LedgerTenant = (productId: string): string => `product:${productId}`;
 
 /** All Bot Turn actions offered on this Host (K8 places `confirmable_action` on executor thread Turns only). */
 const TURN_ACTIONS = [
@@ -372,7 +370,7 @@ export class Conversation {
     };
     const offer = hostOffer(options);
     const rules = options.standingRules ?? new StandingRulesService(options.store, options.changed ?? (() => {}));
-    const ledger = new HostLedger(options.ledgerFile, k8LedgerTenant(options.productId), botLedgerOptions);
+    const ledger = new HostLedger(options.ledgerFile, personalHostLedgerTenant(options.productId), botLedgerOptions);
     const rawLedgerTransaction = ledger.transaction.bind(ledger);
     ledger.transaction = ((work, ...rest) => guardPhoneLedgerTransaction(() => rawLedgerTransaction(work, ...rest))) as typeof ledger.transaction;
     let bot: BotCollaboration;

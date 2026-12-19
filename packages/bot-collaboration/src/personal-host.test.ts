@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ import { testProviderOptions } from './provider-options.test-support';
 import { ResultStubAdapter } from './l-test-host.test-support';
 import { settlingConnector, type SettlingConnector } from './card-connector.test-support';
 import { stateOf } from './model';
-import { openPersonalHost, PersonalHostPairingError, type PersonalHost } from './personal-host';
+import { filePortStore, openPersonalHost, PersonalHostPairingError, type PersonalHost } from './personal-host';
 
 // #3323 R2: the headless Personal Host on Linux, with a stub runtime. One Bot Turn, one approval, a restart that reads
 // the work back, a routine whose one slot schedules one occurrence across restarts and a redelivered wake, and no
@@ -153,3 +153,16 @@ it('stops with a pairing refusal when the stored enrollment lost its credential,
   const again = await run.open();
   expect(again.serverUrl).toBe(host.serverUrl);
 }, 60_000);
+
+it('uses the custom damaged error factory when the loopback port file is corrupted', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ph-port-'));
+  roots.push(root);
+  const file = path.join(root, 'loopback-port');
+  await writeFile(file, 'not-a-port');
+  class CustomPortError extends Error {
+    override readonly name = 'CustomPortError';
+  }
+  const store = filePortStore(file, message => new CustomPortError(message));
+  await expect(store.read()).rejects.toThrow(CustomPortError);
+  await expect(store.claim(45_678)).rejects.toThrow(CustomPortError);
+});

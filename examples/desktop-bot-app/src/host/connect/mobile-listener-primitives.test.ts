@@ -2,13 +2,13 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from '
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { filePortStore } from '@byok-sdk/bot-collaboration/personal-host';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HostStore } from '../store/store.ts';
 import { PhoneCommitCoordinator, PhoneRevokedError, assertPhoneCommitAuthorized, runLocalCommitUnderPhoneFence } from './commit-fence.ts';
 import {
   MOBILE_REMOTE_PAIR_PATH,
   MOBILE_REMOTE_WS_PATH,
-  filePortStore,
   listenMobileRemote,
   remotePortFile,
 } from './mobile-listener.ts';

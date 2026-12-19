@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { filePortStore } from '@byok-sdk/bot-collaboration/personal-host';
 import {
   DIRECT_CHANNEL_MAX_WIRE_FRAME_BYTES,
   createHostDirectChannelSession,
@@ -27,7 +28,7 @@ import { BridgeError, bridgeCallFailure } from '../../bridge/protocol.ts';
 import type { HostStore } from '../store/store.ts';
 import { PhoneCommitCoordinator, PhoneRevokedError, assertPhoneCommitAuthorized } from './commit-fence.ts';
 import { remoteHostKeyIdFile, remoteHostSecretName } from './mobile-custody.ts';
-import { filePortStore, listenMobileRemote, remotePortFile, type MobileRemoteListener } from './mobile-listener.ts';
+import { listenMobileRemote, remotePortFile, type MobileRemoteListener } from './mobile-listener.ts';
 import { MobileAdmissionLimiters, type MobileAdmissionLimiterOptions } from './mobile-rate-limit.ts';
 import { RevocationLedger, RevocationLedgerDamagedError, revocationsFile } from './mobile-revocations.ts';
 import type { MobileWebSocketConnection, WebSocketMessage } from './mobile-ws.ts';

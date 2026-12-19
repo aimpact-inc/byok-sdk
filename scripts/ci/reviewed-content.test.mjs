@@ -418,6 +418,7 @@ function k8Fixture(t) {
     bugs: { url: 'https://github.com/aimpact-inc/byok-sdk/issues' }, homepage: 'https://github.com/aimpact-inc/byok-sdk#readme',
     engines: { node: '>=24.22.3' }, sideEffects: false, main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
     exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './host-kit': { types: './dist/host-kit.d.ts', import: './dist/host-kit.js' },
+      './personal-host': { types: './dist/personal-host.d.ts', import: './dist/personal-host.js' },
       './rules': { types: './dist/rules/index.d.ts', import: './dist/rules/index.js' },
       './testing': { types: './dist/testing.d.ts', import: './dist/testing.js' }, './package.json': './package.json' },
     files: ['dist', 'README.md', 'LICENSE'], publishConfig: { access: 'public' },
