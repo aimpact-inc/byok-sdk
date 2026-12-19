@@ -62,9 +62,21 @@ export class HostedCommandEntry<C> {
     const { scope, principal } = await this.owned(credential, 'input', threadId);
     return turnOf(await this.commit(scope, hash(['input', threadId, key]), { kind: 'input', threadId, key, request, sender: principal.id }));
   }
+  /** A refused post-expiry conflicting answer, or another answer for an answered question, throws after the sync. */
   async answer(credential: C, questionId: string, answer: string): Promise<void> {
     const { scope } = await this.owned(credential, 'answer', questionId);
-    await this.commit(scope, hash(['answer', questionId]), { kind: 'answer', questionId, answer });
+    let error: string | undefined;
+    try {
+      const { disposition } = await this.store.commit(scope,
+        { scope, commandId: hash(['answer', questionId]), command: { kind: 'answer', questionId, answer } },
+        this.now, { requireBinding: true });
+      if (disposition.outcome === 'refused') error = disposition.reason ?? 'Answer identity conflict';
+    } catch (cause) {
+      if (!(cause instanceof CommitConflict) || cause.code !== 'identity_conflict') throw cause;
+      error = cause.message;
+    }
+    await this.options.sync(scope, this.now());
+    if (error) throw new Error(error);
   }
   /** A refused decision, or another decision for a decided card, throws after the sync. */
   async decide(credential: C, cardId: string, decision: 'confirmed' | 'rejected'): Promise<void> {

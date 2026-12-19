@@ -7,7 +7,7 @@ import { releaseRootBudget } from './budget.js';
 import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './outcome.js';
 import { acceptMessage, type MessageDisposition, type MessageFields } from './message.js';
 import { cancelCardRun, expireCard } from './cards.js';
-import { recordQuestionAnswer } from './questions.js';
+import { questionDue, recordQuestionAnswer } from './questions.js';
 import { admitWatchDecision, applyWatchWrite, WatchError } from './watches.js';
 import type { Autonomy } from './autonomy.js';
 import { mainThreadId, openThreadOf, ThreadError } from './threads.js';
@@ -319,9 +319,15 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
     case 'answer': {
       const question = state.questions[command.questionId];
       if (!question) throw new Error('Question not found');
+      const now = ports.now();
+      const [dueAt] = questionDue({ ...state, questions: { [question.id]: question } });
+      const defaultOption = question.value.answerKind === 'single_choice' ? question.value.expires?.default : undefined;
+      const expiredNow = dueAt !== undefined && defaultOption !== undefined && now >= dueAt
+        && recordQuestionAnswer(state, question, defaultOption, 'expiry', now, publish);
       if (question.answer !== undefined) {
-        if (question.answer !== command.answer) throw new Error('Answer identity conflict');
-        return accepted();
+        if (question.answer === command.answer) return accepted();
+        if (expiredNow) return { outcome: 'refused', reasonCode: 'answer_conflict', reason: 'Answer identity conflict' };
+        throw new Error('Answer identity conflict');
       }
       const answer = command.answer;
       if (!answer.trim() || question.value.answerKind === 'single_choice' && !question.value.options.some(o => o.id === answer)) throw new Error('Invalid answer');
@@ -329,7 +335,7 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       if (question.closed) throw new ThreadError('thread_closed', 'The question\'s thread is closed');
       const { botId } = state.turns[question.turnId]!;
       refuseSuspended(state.team, botId);
-      recordQuestionAnswer(state, question, answer, 'owner', ports.now(), publish);
+      recordQuestionAnswer(state, question, answer, 'owner', now, publish);
       return accepted();
     }
     case 'decide': {
@@ -560,7 +566,14 @@ export function commitCommand(state: CommandState, request: CommitRequest<Comman
   if (isKeyless(command)) return commit(state, request, { scope: store.scope }, decide);
   const deduplicated = !store.recordCallbacks && CALLBACKS.has(command.kind);
   // K4 writes a message receipt only for an acceptance, so a refused message keeps its record here.
+  // A refused post-expiry answer commits the materialized expiry state without recording the losing command key,
+  // so a subsequent retry carrying the default option can still resolve idempotently.
+  const keep = deduplicated
+    ? (disposition: Disposition) => disposition.outcome === 'refused'
+    : command.kind === 'answer'
+      ? (disposition: Disposition) => disposition.outcome === 'accepted'
+      : undefined;
   const record = !deduplicated || command.kind === 'message' ? { evidence: commandEvidence(command), conflict: () => conflictMessage(state, command),
-    root: () => root, ...(deduplicated ? { keep: (disposition: Disposition) => disposition.outcome === 'refused' } : {}) } : undefined;
+    root: () => root, ...(keep ? { keep } : {}) } : undefined;
   return commit(state, request, { scope: store.scope, ...(record ? { record } : {}), archived: store.archived }, decide);
 }
