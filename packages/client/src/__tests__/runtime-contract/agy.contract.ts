@@ -728,17 +728,30 @@ async function folderLayout(): Promise<FolderLayout> {
   return { box, primary, worktree, plain };
 }
 
-/** agy's own `view_file` path parameter, read from the declaration the provider received. */
-function viewFileParameter(request: ProviderRequest): string | undefined {
+/** The function declarations the provider received, by name. */
+function declarations(request: ProviderRequest): Map<string, { readonly properties: readonly string[]; readonly required: readonly string[] }> {
+  const found = new Map<string, { properties: string[]; required: string[] }>();
   try {
     const body = JSON.parse(request.text) as { tools?: { functionDeclarations?: { name?: string; parameters?: unknown; parametersJsonSchema?: unknown }[] }[] };
-    const declaration = (body.tools ?? []).flatMap(tool => tool.functionDeclarations ?? []).find(tool => tool.name === 'view_file');
-    const schema = (declaration?.parametersJsonSchema ?? declaration?.parameters) as { properties?: Record<string, unknown>; required?: string[] } | undefined;
-    const names = [...(schema?.required ?? []), ...Object.keys(schema?.properties ?? {})];
-    return names.find(name => /path|file/iu.test(name));
-  } catch {
-    return undefined;
+    for (const declaration of (body.tools ?? []).flatMap(tool => tool.functionDeclarations ?? [])) {
+      if (typeof declaration.name !== 'string') continue;
+      const schema = (declaration.parametersJsonSchema ?? declaration.parameters) as { properties?: Record<string, unknown>; required?: string[] } | undefined;
+      found.set(declaration.name, { properties: Object.keys(schema?.properties ?? {}), required: schema?.required ?? [] });
+    }
+  } catch { /* not a JSON body */ }
+  return found;
+}
+
+/** agy's file-read tool and its path parameter, from the declarations themselves. */
+function viewFileTool(request: ProviderRequest): { readonly name: string; readonly parameter: string } | undefined {
+  const declared = declarations(request);
+  for (const name of ['view_file', 'read_file', 'view_file_outline']) {
+    const declaration = declared.get(name);
+    const parameter = declaration === undefined ? undefined
+      : [...declaration.required, ...declaration.properties].find(property => /path|file/iu.test(property));
+    if (parameter !== undefined) return { name, parameter };
   }
+  return undefined;
 }
 
 /** Spawns agy as the adapter does, with `--add-dir` appended to `agy acp`, and records argv and permission requests. */
@@ -774,17 +787,23 @@ async function folderTurn(spec: FolderTurnSpec) {
   const pwdFile = path.join(layout.box.root, `pwd-${spec.label}.txt`);
   const argv: string[][] = [];
   const permissions: unknown[] = [];
-  let viewParameter: string | undefined;
+  let view: ReturnType<typeof viewFileTool>;
+  let offered: string[] | undefined;
+  // A resumed conversation already holds the earlier turn's tool results, so steps count from this turn's first request.
+  let base: number | undefined;
   const provider = await startLoopbackProvider('gemini', request => {
-    const step = spec.steps[request.toolResults];
+    if (!request.model) return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
+    base ??= request.toolResults;
+    offered ??= [...declarations(request).keys()].sort();
+    const step = spec.steps[request.toolResults - base];
     if (step === undefined) return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
     if (step.kind === 'pwd') {
       const tool = request.tools.find(candidate => candidate.name === 'run_command');
       if (tool !== undefined) return { kind: 'tool', tool, args: { CommandLine: `pwd > ${JSON.stringify(pwdFile)}`, toolSummary: 'Record the directory', WaitMsBeforeAsync: 10_000 } };
     } else {
-      const tool = request.tools.find(candidate => candidate.name === 'view_file');
-      viewParameter ??= viewFileParameter(request);
-      if (tool !== undefined && viewParameter !== undefined) return { kind: 'tool', tool, args: { [viewParameter]: step.target, toolSummary: 'Read the marker' } };
+      view ??= viewFileTool(request);
+      const tool = view === undefined ? undefined : request.tools.find(candidate => candidate.name === view!.name);
+      if (tool !== undefined && view !== undefined) return { kind: 'tool', tool, args: { [view.parameter]: step.target, toolSummary: 'Read the marker' } };
     }
     return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
   });
@@ -823,7 +842,8 @@ async function folderTurn(spec: FolderTurnSpec) {
       pwd,
       pwdRedacted: pwd === undefined ? undefined : redact(pwd),
       reads,
-      viewParameter,
+      view,
+      offered,
       argv: argv.map(args => args.map(redact)),
       permissions: JSON.parse(redact(JSON.stringify(permissions))) as unknown[],
       errors: events.flatMap(event => event.type === 'error' ? [redact(JSON.stringify(event))] : []),
