@@ -444,8 +444,8 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.56.0`, published on 2026-12-17. All ten public
-packages continue from 0.55.0. The packed
+The current aligned release is `0.57.0`, in preparation. All ten public
+packages continue from 0.56.0. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
 
 The owner's 2026-10-22 decision puts keys on the release train version from
@@ -455,6 +455,29 @@ version alignment, not a breaking change. The keys changes in this train are
 in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
+
+0.57.0 is the candidate MINOR after 0.56.0. All ten public packages move
+together and keep wire v9 and all local core SDK and hosted Postgres store
+schemas (K8 ledger format 11, hosted collaboration store version 10, switch
+export version 6, server SQLite, daemon journal requiring `journal_envelope_task`
+from `0.43.0+`, keys profile store, and Postgres migrations) unchanged from
+0.56.0. `@byok-sdk/protocol` replaces `hydrogen` with `helium` (`xhigh`) and
+sets `deepseek-v4.1-flash` to `high` (`#3380`); `@byok-sdk/bot-collaboration`
+publishes `./personal-host` with Linux `0600` private file device credential
+custody (`#3332`), adds post-report `compact()` / `retainSettled()` and settled
+`schemas` archival (`#3359`, `#3369`), splits local test Host fixtures into
+`./testing/host` (`#3381`), and materializes overdue question expiry inside
+`answer()` (`#3377`); `@byok-sdk/client` adds 8 per-runtime adapter subpaths,
+routes observed plain stdio MCP servers through `McpLoopbackGateway` (`#3374`),
+upgrades vendored OAR to `0.155.2`, and removes pre-0.43.0 daemon journal and
+pre-writer Agent-home lease compatibility paths; `@byok-sdk/cloud-dataplane`
+commits experimental SaaS terminal receipts and `object_reference` pins on one
+Postgres transaction (`#3325`, `#3334`). The desktop reference Host and Rust
+shell move together to **HostStore Schema 20** (`#3361`, explicit **Start
+fresh**) and **Bridge 35** (`#3290`, `#3291`, `mcp-toolsets.json` v1 removal,
+and next-message suggestions), and upgrade `nsh-design` to `0.5.1` (`#3317`).
+[0.57.0 release notes](releases/v0.57.0.md) ·
+[Host upgrade checklist](releases/host-upgrade-0.57.0.md)
 
 0.56.0 is the published MINOR after 0.55.0. All ten public packages move
 together and keep wire v9, local core SDK store formats (K8 ledger format 11,
@@ -774,9 +797,9 @@ included additive public APIs and new public behavior. See the
 its additive APIs and persistence changes. See the
 [0.28.1 release notes](releases/v0.28.1.md).
 
-The registry read of 2026-12-16 (UTC) reports `latest` 0.55.0 for all ten
-packages in the 0.55.0 release, and cloud-do remains archived at 0.42.0. The
-earlier published versions include 0.54.0, 0.53.0, 0.52.0, 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
+The registry read of 2026-12-17 (UTC) reports `latest` 0.56.0 for all ten
+packages in the 0.56.0 release, and cloud-do remains archived at 0.42.0. The
+earlier published versions include 0.55.0, 0.54.0, 0.53.0, 0.52.0, 0.51.0, 0.50.0, 0.49.0, 0.48.0, 0.42.0 (2026-11-13, UTC), 0.41.0, 0.40.0, 0.39.0, 0.38.0, 0.37.0, 0.36.0, 0.35.0, 0.34.0, 0.33.0, 0.32.0, 0.31.0, 0.30.2, 0.30.1,
 0.30.0, 0.29.0, 0.28.3, 0.28.2, 0.28.1 / keys 0.13.1 and 0.28.0 / keys 0.13.0. The registry publication times are 2026-10-20 (UTC) for
 0.28.0 / keys 0.13.0, 2026-10-21 (UTC) for 0.28.1 / keys 0.13.1, 2026-10-22
 (UTC) for 0.28.2 and 0.28.3, 2026-10-23 (UTC) for 0.29.0, 2026-10-24 (UTC)

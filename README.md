@@ -4,7 +4,7 @@ Connect your app to coding agents already authenticated on your users' devices.
 
 English | [简体中文](README.zh-CN.md)
 
-`v0.56.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache License 2.0](LICENSE)
+`v0.57.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache License 2.0](LICENSE)
 
 ## Overview
 
@@ -18,7 +18,7 @@ Host app ⇄ Server / Cloud kernel ⇄ Local device daemon (byok-agent)
 
 ## Quick start
 
-Existing Hosts should first read the [upgrade checklist](docs/releases/host-upgrade-0.56.0.md).
+Existing Hosts should first read the [upgrade checklist](docs/releases/host-upgrade-0.57.0.md).
 
 Install the packages for your deployment. To try pairing and dispatch end to end, start with the [basic example](examples/basic/README.md).
 
@@ -31,7 +31,7 @@ Hono/HTTP façade over the shared `cloud` kernel, `client` is the local
 daemon, and `keys` keeps provider credentials on the device.
 
 ```sh
-npm install @byok-sdk/client@0.56.0 @byok-sdk/server@0.56.0 @byok-sdk/keys@0.56.0
+npm install @byok-sdk/client@0.57.0 @byok-sdk/server@0.57.0 @byok-sdk/keys@0.57.0
 ```
 
 Also installed: `@byok-sdk/cloud`, `@byok-sdk/core`, `@byok-sdk/protocol`.
@@ -47,7 +47,7 @@ for the Postgres + R2 data plane (`@byok-sdk/cloud-dataplane/runtime` on
 Workers through Hyperdrive).
 
 ```sh
-npm install @byok-sdk/cloud@0.56.0 @byok-sdk/cloud-dataplane@0.56.0
+npm install @byok-sdk/cloud@0.57.0 @byok-sdk/cloud-dataplane@0.57.0
 ```
 
 Also installed: `@byok-sdk/core`, `@byok-sdk/protocol`.
@@ -57,9 +57,9 @@ Also installed: `@byok-sdk/core`, `@byok-sdk/protocol`.
 Install add-ons as needed. `keys` is already part of the self-hosted install set.
 
 ```sh
-npm install @byok-sdk/bot-collaboration@0.56.0
-npm install @byok-sdk/watch-worker@0.56.0
-npm install @byok-sdk/keys@0.56.0
+npm install @byok-sdk/bot-collaboration@0.57.0
+npm install @byok-sdk/watch-worker@0.57.0
+npm install @byok-sdk/keys@0.57.0
 ```
 
 ### Pair a device and dispatch a task
@@ -78,7 +78,7 @@ In a second terminal, run `npm exec --no -- byok-agent status --config device.js
 
 ## Packages
 
-All ten public packages in this release use **0.56.0**.
+All ten public packages in this release use **0.57.0**.
 
 | Package | Role |
 | --- | --- |
@@ -150,11 +150,11 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 
 ## Release status
 
-**0.56.0 was published on 2026-12-17** across all ten `@byok-sdk/*` packages. Wire v9 and core local SQLite store formats stay unchanged from 0.55.0 while hosted Postgres adds forward-only migration `0044_saas_host_store.sql` (`PostgresSaasHostStore`, no schema reset).
+**0.57.0 is a release candidate** across all ten `@byok-sdk/*` packages. Wire v9 and all core local SQLite and hosted Postgres store schemas stay unchanged from 0.56.0. `@byok-sdk/protocol` replaces `hydrogen` with `helium` (`xhigh`) (`#3380`); `@byok-sdk/bot-collaboration` publishes `./personal-host` (`#3332`), adds post-report compaction and `schemas` archival (`#3359`, `#3369`), and splits `./testing/host` (`#3381`); `@byok-sdk/client` adds per-runtime adapter subpaths, `0600` file device credential custody (`#3332`), loopback MCP gateway reuse (`#3374`), and OAR `0.155.2`; Desktop moves to **HostStore Schema 20** (`Start fresh`, `#3361`) and **Bridge 35**.
 
-- **Compatibility & release channels:** Wire v9 (verified by 562 envelope and 46 HTTP golden vectors) and core local store schemas have remained compatible across `v0.49.0–v0.56.0`. The `latest` dist-tag carries aligned SDK train releases, while high-frequency downstream integration builds publish under prerelease dist-tags (`next`).
+- **Compatibility & release channels:** Wire v9 (verified by 562 envelope and 46 HTTP golden vectors) and core local store schemas have remained compatible across `v0.49.0–v0.57.0`. The `latest` dist-tag carries aligned SDK train releases, while high-frequency downstream integration builds publish under prerelease dist-tags (`next`).
 
-[Release notes](docs/releases/v0.56.0.md) · [Host upgrade checklist](docs/releases/host-upgrade-0.56.0.md) · [Changelog](CHANGELOG.md) · [Release archive](docs/releases/README.md)
+[Release notes](docs/releases/v0.57.0.md) · [Host upgrade checklist](docs/releases/host-upgrade-0.57.0.md) · [Changelog](CHANGELOG.md) · [Release archive](docs/releases/README.md)
 
 ## Development and issues
 

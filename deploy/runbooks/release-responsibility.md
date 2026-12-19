@@ -77,6 +77,22 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
+0.57.0 is the candidate MINOR for all ten public packages. Confirm the
+[Host upgrade checklist](../../docs/releases/host-upgrade-0.57.0.md) and known
+issues (including `@experimental` `@byok-sdk/cloud/experimental/saas-host` /
+`PostgresSaasHostStore`, `#3166` Feishu `21001` live write-recovery gate,
+`#3223` IM robot Stage A physical-device push and Stage B, and `#2874` `agy`
+native tool approvals). Wire v9 and all core SDK local and Postgres store
+schemas stay unchanged from 0.56.0; `@byok-sdk/protocol` replaces `hydrogen`
+with `helium` (`xhigh`) (`#3380`), `@byok-sdk/bot-collaboration` publishes
+`./personal-host` (`#3332`), adds compaction and settled `schemas` archival
+(`#3359`, `#3369`), and splits `./testing/host` (`#3381`), `@byok-sdk/client`
+adds per-runtime adapter subpaths, `0600` file device credential custody
+(`#3332`), loopback MCP gateway reuse (`#3374`), and OAR `0.155.2`, and desktop
+moves to **HostStore Schema 20** (`Start fresh`, `#3361`) and **Bridge 35**.
+[Release notes](../../docs/releases/v0.57.0.md) ·
+[Host upgrade checklist](../../docs/releases/host-upgrade-0.57.0.md)
+
 0.56.0 is the published MINOR for all ten public packages. Confirm the
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.56.0.md) and known
 issues (including `@experimental` `@byok-sdk/cloud/experimental/saas-host` /
@@ -256,12 +272,11 @@ A release set contains nine aligned packages plus keys: ten packages, with
 `@byok-sdk/watch-worker` first published in 0.49.0. From 0.28.2 all
 of them carry one version; `check:release-graph` fails when keys
 differs from the train. `@byok-sdk/implementation-identity` remains retired. Every public package targets
-the dist-tag `latest`. The
-[reviewed registry baseline](../../scripts/release/registry-expectations.json)
-for 0.56.0 records all ten returning packages with `priorPublication: "existing"`
-and `previousLatest: "0.55.0"`. On 2026-12-16 (UTC), all ten packages shipped
-to npm `latest` `0.55.0` (`11:45:26Z`–`11:53:14Z`) and passed full registry
-readback against frozen CI artifact `16985089972`.
+the dist-tag `latest`. The [reviewed registry baseline](../../scripts/release/registry-expectations.json)
+for 0.57.0 records all ten returning packages with `priorPublication: "existing"`
+and `previousLatest: "0.56.0"`. On 2026-12-17 (UTC), all ten packages shipped
+to npm `latest` `0.56.0` (`07:39:00Z`–`07:45:33Z`) and passed full registry
+readback against frozen CI artifact `17086540488`.
 Recheck registry state before the next publication.
 The [implemented contract](../../scripts/release/registry-contract.mjs) verifies
 package-document absence before a declared first publication, then exact-version

@@ -1,1 +1,0 @@
-- **Breaking (desktop, #3290, #3291).** Bumped Desktop Bridge (`BRIDGE_VERSION` / `EXPECTED_BRIDGE_VERSION`) from 34 to **35** for `thread.prepare`, `product.call` and the `thread.prepared` push event; rebuild and ship the JavaScript Host and the Rust shell together ([Host steps](docs/releases/next/bridge-35.md#desktop-bridge-35)).

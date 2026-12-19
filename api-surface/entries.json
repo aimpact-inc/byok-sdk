@@ -3,7 +3,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local Host: BotCollaboration, persona projection, compaction veto, team snapshot",
-      "budgetBytes": 3887966,
+      "budgetBytes": 3922362,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -157,7 +157,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 modules a Host adapter composes; Worker-loadable, no @byok-sdk/client",
-      "budgetBytes": 778992,
+      "budgetBytes": 789936,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -262,7 +262,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Headless Personal Host composition: loopback server, paired daemon, K8 HostLedger and lifecycle",
-      "budgetBytes": 4460000,
+      "budgetBytes": 4484750,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -439,7 +439,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 pure rules; Worker-safe, no node:sqlite",
-      "budgetBytes": 405905,
+      "budgetBytes": 406542,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -503,7 +503,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 shared conformance vectors and K4 fixtures; Worker-loadable, no @byok-sdk/client",
-      "budgetBytes": 796723,
+      "budgetBytes": 797361,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -579,7 +579,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local L test Host and result-document stub runtime adapter",
-      "budgetBytes": 4039335,
+      "budgetBytes": 4039550,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -756,7 +756,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Local daemon composition",
-      "budgetBytes": 3342646,
+      "budgetBytes": 3360764,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -902,7 +902,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapters; private hosts load lazily",
-      "budgetBytes": 932033,
+      "budgetBytes": 943399,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1849,7 +1849,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapter and device credential test doubles and runtime-environment source setters",
-      "budgetBytes": 869656,
+      "budgetBytes": 880039,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1931,7 +1931,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private ACP runtime stack (Grok, agy, OpenCode, Cursor)",
-      "budgetBytes": 243320,
+      "budgetBytes": 258393,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2229,7 +2229,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private Pi runtime host",
-      "budgetBytes": 701941,
+      "budgetBytes": 701998,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2714,7 +2714,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Cloud coordination and HTTP handlers",
-      "budgetBytes": 669316,
+      "budgetBytes": 669374,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2780,7 +2780,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Postgres stores and Node operations",
-      "budgetBytes": 958592,
+      "budgetBytes": 960919,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2941,7 +2941,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Worker online stores; pg requires nodejs_compat",
-      "budgetBytes": 924343,
+      "budgetBytes": 926669,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3064,7 +3064,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Experimental single-process Topology H SaaS Host test harness (read-only)",
-      "budgetBytes": 368471,
+      "budgetBytes": 368947,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -3816,7 +3816,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Wire schemas and codecs; codegen negative control",
-      "budgetBytes": 188402,
+      "budgetBytes": 188459,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4128,7 +4128,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Resident Node server",
-      "budgetBytes": 878865,
+      "budgetBytes": 878922,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4223,7 +4223,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Host execution core: FIFO, ledger, routines, memory restore",
-      "budgetBytes": 429451,
+      "budgetBytes": 432914,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4358,7 +4358,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private embedded blob store composition",
-      "budgetBytes": 317496,
+      "budgetBytes": 317553,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4555,7 +4555,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Device daemon CLI",
-      "budgetBytes": 3276766,
+      "budgetBytes": 3294650,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
