@@ -85,11 +85,11 @@ Key contract details on `origin/main`:
   and waits for every already-dispatched handler to settle with no timeout, so
   custom route handlers must not wait on resources closed after
   `listener.close()`.
-- **Adapter options.** Pass `runtimeAllowlist`, `runtimes`, `codexSandbox`,
-  `runtimeEnvironment`, `nativeAssetRoot`, `sdkHelperHost`, and
-  `piByokLauncher` to `createRuntimeAdapters`, not to `daemon` (the
-  `createDaemonWithAdapters` config rejects `runtimes`, `codexSandbox`, and
-  `runtimeEnvironment`).
+- **Adapter options.** Pass `runtimeAllowlist`, `runtimes`,
+  `runtimeInstallRoot`, `codexSandbox`, `runtimeEnvironment`, `nativeAssetRoot`,
+  `sdkHelperHost`, and `piByokLauncher` to `createRuntimeAdapters`, not to
+  `daemon` (the `createDaemonWithAdapters` config rejects `runtimes`,
+  `runtimeInstallRoot`, `codexSandbox`, and `runtimeEnvironment`).
 
 ## Directory layout
 
@@ -131,7 +131,8 @@ WantedBy=multi-user.target
 
 For user-scoped `systemd --user` services (which require
 `loginctl enable-linger <user>` on headless hosts without an active login
-session), `createSystemdLifecycle` in `@byok-sdk/client` generates
+session), `createServiceLifecycle` (platform-dispatched) and
+`generateSystemdUnit` in `@byok-sdk/client` produce
 `~/.config/systemd/user/<name>.service` with `Restart=always`,
 `RestartPreventExitStatus=0`, and `RestartSec=10`, matching the `byok-agent`
 exit-code contract (exit `0` stays stopped; non-zero restarts).
