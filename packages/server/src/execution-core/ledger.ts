@@ -209,6 +209,20 @@ function empty(): LedgerState {
     occurrences: {}, slots: {}, outbox: {}, applied: {}, application: {}, scanWake: null };
 }
 
+interface LedgerStatements {
+  selectBody: StatementSync;
+  updateBody: StatementSync;
+  retiredIntent: StatementSync;
+}
+// Cached per ledger connection outside class fields so generated `.d.ts` stays unchanged.
+const ledgerStatements = new WeakMap<DatabaseSync, LedgerStatements>();
+function readLedgerBody(db: DatabaseSync, selectBody: StatementSync, tenant: string): string {
+  if (!db.isOpen) db.prepare('SELECT body FROM host_ledger WHERE tenant=?');
+  const row = selectBody.get(tenant);
+  if (typeof row?.body !== 'string') throw new Error('Missing Host ledger');
+  return row.body;
+}
+
 /** Small single-owner reference. Keep this database separate from the SDK and Agent home. */
 export class HostLedger {
   private readonly db: DatabaseSync;
@@ -264,12 +278,15 @@ export class HostLedger {
       // journal_mode cannot change inside a transaction. A new ledger committed its schema to the main file in rollback
       // mode, so the next open decides it before any write.
       this.db.exec('PRAGMA journal_mode=WAL');
+      ledgerStatements.set(this.db, {
+        selectBody: this.db.prepare('SELECT body FROM host_ledger WHERE tenant=?'),
+        updateBody: this.db.prepare('UPDATE host_ledger SET body=? WHERE tenant=?'),
+        retiredIntent: this.db.prepare("SELECT 1 FROM host_retired_identity WHERE tenant=? AND kind='intent' AND identity=?"),
+      });
     } catch (error) { this.db.close(); throw error; }
   }
   snapshot(): LedgerState {
-    const row = this.db.prepare('SELECT body FROM host_ledger WHERE tenant=?').get(this.tenant);
-    if (typeof row?.body !== 'string') throw new Error('Missing Host ledger');
-    return JSON.parse(row.body) as LedgerState;
+    return JSON.parse(readLedgerBody(this.db, ledgerStatements.get(this.db)!.selectBody, this.tenant)) as LedgerState;
   }
   projectionOutboxUsage(): ProjectionOutboxUsage { return projectionUsage(this.snapshot()); }
   transaction<T>(apply: (state: LedgerState, rows: ApplicationRows) => T): T {
@@ -277,7 +294,9 @@ export class HostLedger {
     let result: T;
     let added = false;
     try {
-      const state = this.snapshot();
+      const sql = ledgerStatements.get(this.db)!;
+      const rawBefore = readLedgerBody(this.db, sql.selectBody, this.tenant);
+      const state = JSON.parse(rawBefore) as LedgerState;
       const existing = new Set(Object.keys(state.intents));
       const prior = new Set(Object.keys(state.outbox));
       const before = this.projectionLimits && projectionUsage(state);
@@ -285,11 +304,10 @@ export class HostLedger {
       try { result = apply(state, port.rows); } finally { port.close(); }
       if (result && typeof (result as { then?: unknown }).then === 'function') throw new Error('Host transactions must be synchronous');
       // Also covers callers of the exported pure enqueue/recordOccurrence transitions.
-      const retired = this.db.prepare("SELECT 1 FROM host_retired_identity WHERE tenant=? AND kind='intent' AND identity=?");
       for (const [id, intent] of Object.entries(state.intents)) {
         if (existing.has(id)) continue;
         // A derived routine key enters only with its own occurrence, so an expired routine row cannot reopen work.
-        if (retired.get(this.tenant, id) || isOccurrenceIntentKey(intent.key) && (intent.key !== occurrenceIntentKey(intent.occurrence!)
+        if (sql.retiredIntent.get(this.tenant, id) || isOccurrenceIntentKey(intent.key) && (intent.key !== occurrenceIntentKey(intent.occurrence!)
           || state.occurrences[intent.occurrence!]?.intentId !== id)) throw new RetiredIntentIdentityError();
       }
       if (this.projectionLimits && before) {
@@ -300,8 +318,11 @@ export class HostLedger {
         if (recovering ? after.count > before.count || after.bytes > before.bytes
           : after.count > countLimit || after.bytes > byteLimit) throw new OutboxFullError();
       }
-      this.db.prepare('UPDATE host_ledger SET body=? WHERE tenant=?').run(JSON.stringify(state), this.tenant);
-      added = Object.entries(state.outbox).some(([key, row]) => row.kind === 'projection' && !prior.has(key));
+      const rawAfter = JSON.stringify(state);
+      if (rawAfter !== rawBefore) {
+        sql.updateBody.run(rawAfter, this.tenant);
+        added = Object.entries(state.outbox).some(([key, row]) => row.kind === 'projection' && !prior.has(key));
+      }
       result = structuredClone(result);
       this.db.exec('COMMIT');
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
@@ -572,7 +593,7 @@ export class HostLedger {
     try {
       if (hash(this.snapshot()) !== hash(empty()) || TENANT_TABLES.slice(1).some(table =>
         this.db.prepare(`SELECT 1 FROM ${table} WHERE tenant=? LIMIT 1`).get(this.tenant))) throw new Error('A switch dump loads only into an empty tenant');
-      this.db.prepare('UPDATE host_ledger SET body=? WHERE tenant=?').run(state, this.tenant);
+      ledgerStatements.get(this.db)!.updateBody.run(state, this.tenant);
       const tombstone = this.db.prepare('INSERT INTO host_retired_identity (tenant,kind,identity,expires_at) VALUES (?,?,?,?)');
       for (const row of tombstones) tombstone.run(this.tenant, ...row);
       const put = this.db.prepare('INSERT INTO host_application_row (tenant,namespace,id,body,expires_at) VALUES (?,?,?,?,?)');
