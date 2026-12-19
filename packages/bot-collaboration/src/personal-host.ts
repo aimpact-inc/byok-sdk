@@ -23,7 +23,7 @@ import type { BotRuntimeAccess } from './providers.js';
 
 /** The store files one Personal Host owns. The SDK writes these; product tables live beside them, written only by the product. */
 export interface PersonalHostPaths {
-  /** The Host's own directory (0700): `server.sqlite`, `k8.sqlite` and `loopback-port`. */
+  /** The Host's own directory (0700): `server.sqlite`, `k8.sqlite`, `loopback-port` and `device-credentials.json`. */
   readonly hostDir: string;
   /** The embedded server's SQLite store (tasks, wakes, devices). */
   readonly serverDb: string;
@@ -31,6 +31,8 @@ export interface PersonalHostPaths {
   readonly k8Ledger: string;
   /** The loopback port, claimed once and kept, so the device's server URL survives a restart. */
   readonly loopbackPort: string;
+  /** The private device credential file (0600), used by default on Linux when no credential backend or config is supplied. */
+  readonly deviceCredentials: string;
   /** The daemon's `storeDir`: enrollment, journal and runtime state. */
   readonly storeDir: string;
   /** The daemon's `agentHome.hostStorageRoot`: each Bot's Agent home. */
@@ -44,6 +46,7 @@ export const personalHostPaths = (storageRoot: string): PersonalHostPaths => {
     serverDb: path.join(hostDir, 'server.sqlite'),
     k8Ledger: path.join(hostDir, 'k8.sqlite'),
     loopbackPort: path.join(hostDir, 'loopback-port'),
+    deviceCredentials: path.join(hostDir, 'device-credentials.json'),
     storeDir: path.join(storageRoot, 'sdk'),
     agentHomes: storageRoot,
   };
@@ -311,8 +314,13 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
     });
     const serverUrl = listener.serverUrl;
     const productOffer = options.daemon?.resolveOfferOptions;
+    const deviceCredentials = options.daemon?.deviceCredentials
+      ?? (process.platform === 'linux' && options.deviceCredentials === undefined
+        ? { filePath: paths.deviceCredentials }
+        : undefined);
     const config: DaemonConfig = {
       ...options.daemon,
+      ...(deviceCredentials === undefined ? {} : { deviceCredentials }),
       productId: options.productId,
       productName: options.productName,
       // The daemon pairs only with its own embedded server, so the product name identifies the device.

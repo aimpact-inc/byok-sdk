@@ -156,11 +156,15 @@
       "properties": {
         "macosKeychainPath": {
           "type": "string",
-          "description": "Explicit macOS keychain file; omitted uses the operating system's default keychain."
+          "description": "Explicit macOS keychain file; omitted uses the operating system's default keychain. Mutually exclusive with `filePath`."
+        },
+        "filePath": {
+          "type": "string",
+          "description": "Explicit absolute path to a private 0600 JSON credential file (for headless Linux). Mutually exclusive with `macosKeychainPath`."
         }
       },
       "additionalProperties": false,
-      "description": "Select an explicit macOS keychain for device enrollment custody."
+      "description": "Select an explicit macOS keychain or private 0600 JSON file for device enrollment custody."
     },
     "storage": {
       "type": "object",
