@@ -98,8 +98,9 @@ export interface PersonalHostOptions {
    */
   readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
   /**
-   * Optional projection sink invoked by the default `onOutbox` handler when `bot(...).onOutbox` is omitted.
-   * Each flushed projection is delivered before settled roots are retained and compacted.
+   * Optional projection sink. When provided and `bot(...).onOutbox` is omitted, a default `onOutbox` flushes each
+   * durable projection through this sink before running `retainSettled()` and `compact()`. When neither is provided,
+   * `onOutbox` stays unset so durable projections remain pending in `outbox`.
    */
   readonly deliverProjection?: (id: string, value: Json) => Promise<void> | void;
   /** The K8 Host's options. `runtime` defaults to the daemon-backed access. */
@@ -356,31 +357,33 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
       bot: () => { if (bot === undefined) throw new Error('K8 is not open yet'); return bot; },
     });
     const deliverProjection = options.deliverProjection;
-    const onOutbox: NonNullable<BotOptions['onOutbox']> = async signal => {
-      const current = bot;
-      if (!current || shutdown.signal.aborted || signal.aborted) return;
-      try {
-        await current.core.flushProjections(async (id, value) => {
-          await deliverProjection?.(id, value);
-        });
-        if (shutdown.signal.aborted || signal.aborted) return;
-        await current.retainSettled();
-        if (shutdown.signal.aborted || signal.aborted) return;
-        await current.compact();
-      } catch (error) {
-        if (
-          shutdown.signal.aborted
-          || signal.aborted
-          || error instanceof SwitchExportedError
-          || (error instanceof Error && error.message === 'Bot Host is closed')
-        ) return;
-        throw error;
+    const onOutbox: NonNullable<BotOptions['onOutbox']> | undefined = deliverProjection !== undefined && botOptions.onOutbox === undefined
+      ? async signal => {
+        const current = bot;
+        if (!current || shutdown.signal.aborted || signal.aborted) return;
+        try {
+          await current.core.flushProjections(async (id, value) => {
+            await deliverProjection(id, value);
+          });
+          if (shutdown.signal.aborted || signal.aborted) return;
+          await current.retainSettled();
+          if (shutdown.signal.aborted || signal.aborted) return;
+          await current.compact();
+        } catch (error) {
+          if (
+            shutdown.signal.aborted
+            || signal.aborted
+            || error instanceof SwitchExportedError
+            || (error instanceof Error && error.message === 'Bot Host is closed')
+          ) return;
+          throw error;
+        }
       }
-    };
+      : undefined;
     bot = new BotCollaboration(server, ledger, {
       runtime,
       ...botOptions,
-      ...(botOptions.onOutbox === undefined ? { onOutbox } : {}),
+      ...(onOutbox === undefined ? {} : { onOutbox }),
     });
     late.bind(bot);
     // Work left open by the last run: running cards end as `restart`, intents and deliveries resume.

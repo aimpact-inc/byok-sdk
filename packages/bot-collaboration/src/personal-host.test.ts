@@ -245,6 +245,46 @@ it('preserves caller-supplied onOutbox without invoking deliverProjection', asyn
   expect(host.ledger.snapshot().intents[hash(id)]).toBeDefined();
 }, 60_000);
 
+it('keeps projections pending and skips compaction across restarts when neither deliverProjection nor onOutbox is provided', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'ph-no-outbox-'));
+  roots.push(root);
+  const credentials = new InMemoryDeviceCredentialBackend();
+  let adapter = new ReaderStubAdapter();
+  const open = async () => {
+    adapter = new ReaderStubAdapter();
+    const host = await openPersonalHost({
+      productId: 'personal-host-no-outbox', productName: 'Personal Host', releaseVersion: '0.0.0-test',
+      storageRoot: root, adapters: [adapter], agentEgress: { policy }, deviceCredentials: credentials,
+      daemonRuntime: { longPoll: { retryDelayMs: 20, idleDelayMs: 10 } },
+      server: { longPollHoldMs: 100 },
+      bot: ({ deviceId }) => ({ providers, botId: 'main', execution: template(deviceId), connector: { start: () => {} }, dreaming: false }),
+    });
+    hosts.add(host);
+    return host;
+  };
+  let host = await open();
+  const id = await host.bot.input('k1', 'keep pending', { threadId: host.bot.mainThreadId() });
+  await vi.waitFor(async () => {
+    const intent = host.bot.core.intent(id);
+    if (!intent || !adapter.sessions.has(intent.taskId)) await host.bot.drain();
+    expect(intent && adapter.sessions.has(intent.taskId)).toBe(true);
+  }, { timeout: 10_000 });
+  await adapter.sessions.get(host.bot.core.intent(id)!.taskId)!.finish({});
+  await vi.waitFor(async () => {
+    await host.bot.drain();
+    expect(host.bot.snapshot().turns[id]?.status).toBe('succeeded');
+  }, { timeout: 10_000 });
+
+  await host.close();
+  hosts.delete(host);
+  host = await open();
+  expect(host.ledger.snapshot().intents[hash(id)]).toBeDefined();
+  expect(Object.values(host.ledger.snapshot().outbox).some(row => row.kind === 'projection' && row.id === `bot-turn:${id}`)).toBe(true);
+  const delivered: string[] = [];
+  await host.bot.core.flushProjections(async projId => { delivered.push(projId); });
+  expect(delivered).toContain(`bot-turn:${id}`);
+}, 60_000);
+
 it('persists device credentials across restarts with an explicit filePath and rejects a missing file', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'ph-file-cred-'));
   roots.push(root);

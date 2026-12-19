@@ -35,7 +35,7 @@ R1B_LEVELS=25,50 R1B_SKIP_COMPACTED=1 R1B_TURN_SAMPLES=5 R1B_VIEWED_SAMPLES=20 \
 | 运行时 | Node `v24.22.1`（内置 SQLite），Bun `1.4.5` |
 | 存储格式 | `K8_FORMAT = 11`、`K4_FORMAT = 1`（均未修改） |
 | 夹具与采样 | `DEFAULT_PLAN`（`requestBytes: 600`、`replyBytes: 2500`）；`markThreadViewed`、`ledger.snapshot()` 预热 3 次采样 20 次；`turn` 末尾连续采样 5 次；全部经 `#3343` `measure.ts` 校准（`loop.reset()` 后重新武装 `RecordDelta()`，无样本记 `null`） |
-| 联合序列动作 | 每轮 `bench.turn(...)` 完成后依次执行 `bot.core.flushProjections(...)` → `bot.retainSettled()` → `bot.compact()`（与 `openPersonalHost` 默认 `onOutbox` 顺序一致） |
+| 联合序列动作 | 每轮 `bench.turn(...)` 完成后依次执行 `bot.core.flushProjections(...)` → `bot.retainSettled()` → `bot.compact()`（与 `openPersonalHost` 在提供 `deliverProjection` 时的默认 `onOutbox` 顺序一致；未提供 `deliverProjection` 且未传 `onOutbox` 时不安装该默认，保留待送投影） |
 
 ## 1. 联合 R1b+R1c 25/50/100/200 轮稳态曲线
 
