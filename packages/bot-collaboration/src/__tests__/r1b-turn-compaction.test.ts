@@ -155,7 +155,23 @@ function settledTurnIntentKeys(state: LedgerState, turn: Turn): string[] {
   return [...new Set(candidates)].filter(key => state.intents[hash(key)]?.phase === 'settled');
 }
 
-async function flushAndCompactReportedTurns(bench: Bench): Promise<{ result?: CompactionResult; compactMs: number; keys: string[] }> {
+async function flushAndCompactReportedTurns(bench: Bench, retain = false): Promise<{
+  result?: CompactionResult;
+  compactMs: number;
+  retainMs: number;
+  archivedRoots: number;
+  keys: string[];
+}> {
+  if (retain) {
+    await bench.bot.core.flushProjections(async () => {});
+    const retainStarted = performance.now();
+    const retained = await bench.bot.retainSettled({ now: bench.now(), retentionMs: MIN_TOMBSTONE_RETENTION_MS });
+    const retainMs = round(performance.now() - retainStarted);
+    const compactStarted = performance.now();
+    const result = await bench.bot.compact({ now: bench.now(), tombstoneRetentionMs: MIN_TOMBSTONE_RETENTION_MS });
+    const compactMs = round(performance.now() - compactStarted);
+    return { result, compactMs, retainMs, archivedRoots: retained.archivedRoots, keys: [] };
+  }
   const ackedTurnIds = new Set<string>();
   await bench.bot.core.flushProjections(async id => {
     if (id.startsWith('bot-turn:')) ackedTurnIds.add(id.slice('bot-turn:'.length));
@@ -168,14 +184,14 @@ async function flushAndCompactReportedTurns(bench: Bench): Promise<{ result?: Co
       ? settledTurnIntentKeys(state, turn)
       : [];
   });
-  if (keys.length === 0) return { compactMs: 0, keys };
+  if (keys.length === 0) return { compactMs: 0, retainMs: 0, archivedRoots: 0, keys };
   const started = performance.now();
   const result = bench.ledger.compact({
     acknowledgedIntentKeys: keys,
     now: bench.now(),
     tombstoneRetentionMs: MIN_TOMBSTONE_RETENTION_MS,
   });
-  return { result, compactMs: round(performance.now() - started), keys };
+  return { result, compactMs: round(performance.now() - started), retainMs: 0, archivedRoots: 0, keys };
 }
 
 function makeMessage(
@@ -220,6 +236,7 @@ async function runSeries(
   io: ReturnType<typeof patchLedgerIo>,
   checkpoints: number[],
   compactAfterTurn: boolean,
+  retainAfterTurn: boolean,
   sampleTurns: number,
   viewedSamples: number,
   log?: (line: string) => void,
@@ -233,7 +250,9 @@ async function runSeries(
     const records: unknown[] = [];
     const turnFailures: { turn: number; ms: number; error: string }[] = [];
     let totalCompacted = 0;
+    let totalRetained = 0;
     let lastCompactMs = 0;
+    let lastRetainMs = 0;
     let cursor = 0;
 
     for (const checkpoint of checkpoints) {
@@ -245,18 +264,20 @@ async function runSeries(
         try {
           await bench.turn(threadId, `r1b-${i}`, text(`request ${i}`, DEFAULT_PLAN.requestBytes), text(`reply ${i}`, DEFAULT_PLAN.replyBytes));
           if (compactAfterTurn) {
-            const compacted = await flushAndCompactReportedTurns(bench);
+            const compacted = await flushAndCompactReportedTurns(bench, retainAfterTurn);
             totalCompacted += compacted.result?.compactedIntents ?? 0;
+            totalRetained += compacted.archivedRoots;
             lastCompactMs = compacted.compactMs;
+            lastRetainMs = compacted.retainMs;
           }
           if (log && (i < 5 || (i + 1) % 10 === 0)) {
             const snap = bench.ledger.snapshot();
             const collab = stateOf(snap.application);
-            log(`compact=${compactAfterTurn} turn=${i + 1} ms=${round(performance.now() - t0)} body=${Buffer.byteLength(JSON.stringify(snap))} intents=${Object.keys(snap.intents).length} turns=${Object.keys(collab.turns).length} compactMs=${lastCompactMs}`);
+            log(`compact=${compactAfterTurn} retain=${retainAfterTurn} turn=${i + 1} ms=${round(performance.now() - t0)} body=${Buffer.byteLength(JSON.stringify(snap))} intents=${Object.keys(snap.intents).length} turns=${Object.keys(collab.turns).length} compactMs=${lastCompactMs} retainMs=${lastRetainMs}`);
           }
         } catch (error) {
           turnFailures.push({ turn: i, ms: round(performance.now() - t0), error: String(error).slice(0, 400) });
-          log?.(`compact=${compactAfterTurn} turn=${i + 1} FAILED ms=${round(performance.now() - t0)} err=${String(error).slice(0, 200)}`);
+          log?.(`compact=${compactAfterTurn} retain=${retainAfterTurn} turn=${i + 1} FAILED ms=${round(performance.now() - t0)} err=${String(error).slice(0, 200)}`);
           break;
         }
       }
@@ -266,8 +287,10 @@ async function runSeries(
         records.push({
           checkpoint,
           compactAfterTurn,
+          retainAfterTurn,
           completedTurns: cursor,
           totalCompacted,
+          totalRetained,
           ...breakdown(bench.ledger.snapshot(), ledgerPath),
           walBytes: await walBytes(ledgerPath),
           turnFailures,
@@ -277,6 +300,7 @@ async function runSeries(
 
       const toMeasure = Math.max(1, checkpoint - cursor);
       const compactSamplesMs: number[] = [];
+      const retainSamplesMs: number[] = [];
       const turnStats = await measureOp(
         io,
         toMeasure,
@@ -287,10 +311,13 @@ async function runSeries(
           try {
             await bench.turn(threadId, `r1b-${i}`, text(`request ${i}`, DEFAULT_PLAN.requestBytes), text(`reply ${i}`, DEFAULT_PLAN.replyBytes));
             if (compactAfterTurn) {
-              const compacted = await flushAndCompactReportedTurns(bench);
+              const compacted = await flushAndCompactReportedTurns(bench, retainAfterTurn);
               totalCompacted += compacted.result?.compactedIntents ?? 0;
+              totalRetained += compacted.archivedRoots;
               lastCompactMs = compacted.compactMs;
+              lastRetainMs = compacted.retainMs;
               compactSamplesMs.push(compacted.compactMs);
+              if (retainAfterTurn) retainSamplesMs.push(compacted.retainMs);
             }
           } catch (error) {
             turnFailures.push({ turn: i, ms: round(performance.now() - started), error: String(error).slice(0, 400) });
@@ -305,10 +332,14 @@ async function runSeries(
       records.push({
         checkpoint,
         compactAfterTurn,
+        retainAfterTurn,
         completedTurns: cursor,
         totalCompacted,
+        totalRetained,
         lastCompactMs,
+        lastRetainMs,
         compactMs: compactSamplesMs.length > 0 ? summarize(compactSamplesMs) : null,
+        retainMs: retainSamplesMs.length > 0 ? summarize(retainSamplesMs) : null,
         ...breakdown(bench.ledger.snapshot(), ledgerPath),
         walBytes: await walBytes(ledgerPath),
         markThreadViewed: viewedStats,
@@ -317,7 +348,7 @@ async function runSeries(
         turnFailures: [...turnFailures],
       });
       await onCheckpoint?.(records);
-      log?.(`compact=${compactAfterTurn} checkpoint=${checkpoint} done`);
+      log?.(`compact=${compactAfterTurn} retain=${retainAfterTurn} checkpoint=${checkpoint} done`);
       if (turnFailures.length > 0) break;
     }
 
@@ -351,6 +382,7 @@ it('keeps HostLedger body and latency bounded with post-report compact() vs unco
   const viewedSamples = Number(process.env.R1B_VIEWED_SAMPLES ?? (levelsEnv ? 20 : 5));
   const skipBaseline = process.env.R1B_SKIP_BASELINE === '1';
   const skipCompacted = process.env.R1B_SKIP_COMPACTED === '1';
+  const retainAfterTurn = process.env.R1B_RETAIN === '1';
   const outPath = process.env.R1B_OUT;
 
   const io = patchLedgerIo();
@@ -360,15 +392,15 @@ it('keeps HostLedger body and latency bounded with post-report compact() vs unco
   const flushOut = outPath
     ? async () => {
       await mkdir(dirname(outPath), { recursive: true });
-      await writeFile(outPath, JSON.stringify({ checkpoints, plan: DEFAULT_PLAN, compacted, baseline }, null, 2));
+      await writeFile(outPath, JSON.stringify({ checkpoints, retainAfterTurn, plan: DEFAULT_PLAN, compacted, baseline }, null, 2));
     }
     : undefined;
   try {
-    compacted = skipCompacted ? [] : await runSeries(io, checkpoints, true, sampleTurns, viewedSamples, log, async records => {
+    compacted = skipCompacted ? [] : await runSeries(io, checkpoints, true, retainAfterTurn, sampleTurns, viewedSamples, log, async records => {
       compacted = records;
       await flushOut?.();
     });
-    baseline = skipBaseline ? [] : await runSeries(io, checkpoints, false, sampleTurns, viewedSamples, log, async records => {
+    baseline = skipBaseline ? [] : await runSeries(io, checkpoints, false, false, sampleTurns, viewedSamples, log, async records => {
       baseline = records;
       await flushOut?.();
     });

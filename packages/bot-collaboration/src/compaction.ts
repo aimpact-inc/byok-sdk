@@ -1,7 +1,16 @@
-import { turnIntentKey } from './rules/turn.js';
-import { type CompactVeto, type HostLedger, type HostLedgerOptions, type LedgerState } from '@byok-sdk/server/execution-core';
+import { turnForIntent, turnIntentKey } from './rules/turn.js';
+import {
+  hash,
+  occurrenceIntentKey,
+  occurrenceOfIntentKey,
+  taskId,
+  type CompactVeto,
+  type HostLedger,
+  type HostLedgerOptions,
+  type LedgerState,
+} from '@byok-sdk/server/execution-core';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
-import { routineOccurrence } from './routines.js';
+import { BOT_DREAM, BOT_ROUTINE, routineOccurrence } from './routines.js';
 import { compactVeto } from './rules/commands.js';
 
 /**
@@ -36,3 +45,90 @@ export const K8_FORMAT = 11;
 export const botLedgerOptions: Readonly<HostLedgerOptions> = Object.freeze({
   compactVeto: botCompactVeto, expectedFormats: Object.freeze({ k8: K8_FORMAT }),
 });
+
+function occurrenceHookType(ledger: LedgerState, occurrenceKey: string): string | undefined {
+  const occurrence = ledger.occurrences[occurrenceKey];
+  if (!occurrence) return undefined;
+  return ledger.routines[hash(occurrence.routineId)]?.definition.hostOccurrence?.type;
+}
+
+/**
+ * Selects settled K4 intent keys and hook-only occurrence keys that K8 has finished reporting
+ * and can pass atomically to `ledger.compact(...)`. Derived keys of a Turn (`:fresh`, `:account-N`)
+ * are included together iff every intent of that Turn is settled, flushed, and passes `botCompactVeto`.
+ * Never inspects or mutates caller `hostIntents` ownership.
+ */
+export function settledCompactionTargets(ledger: LedgerState): {
+  acknowledgedIntentKeys: string[];
+  acknowledgedOccurrenceKeys: string[];
+} {
+  const state = ledger.application.collaboration as unknown as CollaborationState | undefined;
+  if (state === undefined || state.switchExport) {
+    return { acknowledgedIntentKeys: [], acknowledgedOccurrenceKeys: [] };
+  }
+  const hostIntents = state.hostIntents;
+  const pendingIntents = new Set<string>();
+  const pendingProjections = new Set<string>();
+  const pendingHostJobs = new Set<string>();
+  for (const row of Object.values(ledger.outbox)) {
+    if (row.kind === 'intent') pendingIntents.add(row.intentId);
+    else if (row.kind === 'projection') pendingProjections.add(row.id);
+    else if (row.kind === 'host-job') pendingHostJobs.add(row.occurrenceKey);
+  }
+  const occurrenceOwners = new Map<string, number>();
+  const byTurn = new Map<string, { turn: Turn; intents: LedgerState['intents'][string][] }>();
+  const dreamIntents: LedgerState['intents'][string][] = [];
+  for (const intent of Object.values(ledger.intents)) {
+    if (intent.occurrence) {
+      occurrenceOwners.set(intent.occurrence, (occurrenceOwners.get(intent.occurrence) ?? 0) + 1);
+    }
+    if (hostIntents && Object.hasOwn(hostIntents, intent.key)) continue;
+    const turn = turnForIntent(state.turns, intent.key);
+    if (turn) {
+      let group = byTurn.get(turn.id);
+      if (!group) byTurn.set(turn.id, group = { turn, intents: [] });
+      group.intents.push(intent);
+      continue;
+    }
+    const occKey = occurrenceOfIntentKey(intent.key);
+    if (occKey !== undefined && occurrenceHookType(ledger, occKey) === BOT_DREAM) {
+      dreamIntents.push(intent);
+    }
+  }
+  const intentReady = (intent: LedgerState['intents'][string]): boolean => {
+    if (intent.phase !== 'settled' || !intent.conclusion) return false;
+    if (pendingIntents.has(intent.id) || pendingProjections.has(`intent:${intent.key}`)) return false;
+    if (!Number.isSafeInteger(intent.generation) || intent.generation < 0 || intent.generation >= intent.retry.maxAttempts
+      || intent.taskId !== taskId(intent.key, intent.generation)) return false;
+    if (intent.occurrence !== undefined) {
+      const occ = ledger.occurrences[intent.occurrence];
+      if (!occ || occ.key !== intent.occurrence || occ.intentId !== intent.id || !occ.conclusion
+        || occurrenceOwners.get(intent.occurrence) !== 1) return false;
+    }
+    return botCompactVeto(ledger, intent.key) === undefined;
+  };
+  const acknowledgedIntentKeys: string[] = [];
+  for (const { turn, intents } of byTurn.values()) {
+    if (turn.conclusion === undefined || turn.reported !== true) continue;
+    if (pendingProjections.has(`bot-turn:${turn.id}`)) continue;
+    if (!intents.every(intentReady)) continue;
+    for (const intent of intents) acknowledgedIntentKeys.push(intent.key);
+  }
+  for (const intent of dreamIntents) {
+    if (!intent.occurrence || intent.key !== occurrenceIntentKey(intent.occurrence)) continue;
+    if (intentReady(intent)) acknowledgedIntentKeys.push(intent.key);
+  }
+  const acknowledgedOccurrenceKeys: string[] = [];
+  for (const occurrence of Object.values(ledger.occurrences)) {
+    if (!occurrence.hook || occurrence.intentId || !occurrence.conclusion) continue;
+    if (pendingHostJobs.has(occurrence.key) || occurrenceOwners.has(occurrence.key)) continue;
+    const type = occurrenceHookType(ledger, occurrence.key);
+    if (type !== BOT_DREAM && type !== BOT_ROUTINE) continue;
+    if (botCompactVeto(ledger, occurrenceIntentKey(occurrence.key)) !== undefined) continue;
+    acknowledgedOccurrenceKeys.push(occurrence.key);
+  }
+  return {
+    acknowledgedIntentKeys: acknowledgedIntentKeys.sort(),
+    acknowledgedOccurrenceKeys: acknowledgedOccurrenceKeys.sort(),
+  };
+}

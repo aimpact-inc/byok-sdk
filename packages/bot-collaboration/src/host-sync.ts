@@ -190,16 +190,16 @@ export function observeThreadTerminalInHost(
   });
 }
 
-export function pinBotThreadSessions(ctx: HostSyncContext): void {
+export function pinBotThreadSessions(ctx: HostSyncContext, ledger?: LedgerState): void {
   const runtime = ctx.options.runtime;
   if (!runtime?.pinReaderSessions) return;
-  const ledger = ctx.ledger.snapshot(), state = stateOf(ledger.application);
-  const routines = botRoutines(Object.values(ledger.routines));
+  const current = ledger ?? ctx.ledger.snapshot(), state = stateOf(current.application);
+  const routines = botRoutines(Object.values(current.routines));
   for (const bot of Object.values(state.team.bots)) {
     const threads = Object.values(state.threads).filter(thread => thread.botId === bot.id && thread.origin !== 'main');
     const sessions = threads.flatMap(thread => {
       if (!thread.session || thread.state !== 'open' || thread.review?.kind === 'park') return [];
-      const facts = threadFacts(ledger, thread.id, ctx.owner.id, routines, ctx.watch?.facts(), schedulerFactsForThread(ctx, ledger, thread));
+      const facts = threadFacts(current, thread.id, ctx.owner.id, routines, ctx.watch?.facts(), schedulerFactsForThread(ctx, current, thread));
       const status = threadStatus(thread, facts).status;
       const open = status === 'working' || status === 'needs_you' || status === 'waiting';
       const recent = facts.turns.reduce((last, turn) => Math.max(last, turn.endedAt ?? 0), thread.createdAt);
@@ -221,16 +221,16 @@ export function pinBotThreadSessions(ctx: HostSyncContext): void {
   }
 }
 
-export async function readExternalHistory(ctx: HostSyncContext): Promise<InjectedHistory | undefined> {
+export async function readExternalHistory(ctx: HostSyncContext, ledger?: LedgerState): Promise<InjectedHistory | undefined> {
   const read = ctx.options.history;
   if (!read) return undefined;
-  const ledger = ctx.ledger.snapshot(), state = stateOf(ledger.application);
+  const current = ledger ?? ctx.ledger.snapshot(), state = stateOf(current.application);
   const injected = {
     turns: new Map<string, { rows: ContextTurn[]; background?: ContextTurn[]; digest: string }>(),
     dreams: new Map<string, readonly ContextTurn[] | null>(),
   };
   for (const turn of Object.values(state.turns)) {
-    if (!awaitsOffer(ledger, state, turn) || !mayFreezeTurn(ctx, ledger, state, turn) || ctx.unread.has(turn.id)) continue;
+    if (!awaitsOffer(current, state, turn) || !mayFreezeTurn(ctx, current, state, turn) || ctx.unread.has(turn.id)) continue;
     if (rootBudgetExhausted(state, turn.root, ctx.rootBudget(), ctx.now())) continue;
     try {
       // ADR-057 D4: the read names the Turn's thread, and a row of another thread refuses the whole history. A `bot`
@@ -378,11 +378,11 @@ export function syncCollaborationLedger(
   return expiredQuestions || terminalSync || materialized || dreamed || flushedBefore.length > 0 || flushedAfter.length > 0 || autoClosed.cancel.length > 0;
 }
 
-export function computeNextTimerDelayMs(ctx: HostSyncContext): number | undefined {
+export function computeNextTimerDelayMs(ctx: HostSyncContext, ledger?: LedgerState): number | undefined {
   // Durable state is authority. The timer only retries outbox work, expires cards and seals input batches at their window end.
-  const ledger = ctx.ledger.snapshot(), state = stateOf(ledger.application);
-  const routines = botRoutines(Object.values(ledger.routines)), watchFacts = ctx.watch?.facts();
-  const statusOfThread = (thread: Thread) => threadStatus(thread, threadFacts(ledger, thread.id, ctx.owner.id, routines, watchFacts, schedulerFactsForThread(ctx, ledger, thread)));
+  const current = ledger ?? ctx.ledger.snapshot(), state = stateOf(current.application);
+  const routines = botRoutines(Object.values(current.routines)), watchFacts = ctx.watch?.facts();
+  const statusOfThread = (thread: Thread) => threadStatus(thread, threadFacts(current, thread.id, ctx.owner.id, routines, watchFacts, schedulerFactsForThread(ctx, current, thread)));
   const canDispatch = (botId: string, root: string) =>
     !inactive(state.team.bots[botId]) && botDeviceRefusal(state, botId) === undefined
     && !rootBudgetExhausted(state, root, ctx.rootBudget(), ctx.now());
@@ -392,7 +392,7 @@ export function computeNextTimerDelayMs(ctx: HostSyncContext): number | undefine
     ...Object.values(state.channel?.inbounds ?? {}).filter(row => row.reply?.token).map(row => row.reply!.expiresAt),
     ...collaborationDue(state, statusOfThread, canDispatch),
     ...quotaDue(state, ctx.now()),
-    ...(ctx.server.tasks.get && Object.values(ledger.intents).some(intent =>
+    ...(ctx.server.tasks.get && Object.values(current.intents).some(intent =>
       intent.phase === 'inflight' && intent.execution.payload.homeAccess === 'memory-reader' && turnForIntent(state.turns, intent.key) !== undefined) ? [ctx.now() + 1000] : []),
     // #957: a refused device waits only for the readback of a sent write; it never gets a new one.
     ...state.team.homeOperations.filter(op => op.status === 'pending' && (homeSent(op) || !deviceRefusal(state, op.request.deviceId)))

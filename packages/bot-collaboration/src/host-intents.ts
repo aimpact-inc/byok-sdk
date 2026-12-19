@@ -392,12 +392,19 @@ export async function deliverPendingTurnCancels(
   ledger: HostLedger,
   core: HostExecutionCore,
   pendingTurnCancels: Set<string>,
-): Promise<void> {
+): Promise<boolean> {
+  if (pendingTurnCancels.size === 0) return false;
+  const snapshot = ledger.snapshot();
+  let cancelled = false;
   for (const key of [...pendingTurnCancels]) {
-    const target = intentFor(ledger.snapshot(), key);
-    if (target && !target.conclusion) await core.cancel(target.key);
+    const target = intentFor(snapshot, key);
+    if (target && !target.conclusion) {
+      await core.cancel(target.key);
+      cancelled = true;
+    }
     pendingTurnCancels.delete(key);
   }
+  return cancelled;
 }
 
 export async function cancelOneTurnInHost(

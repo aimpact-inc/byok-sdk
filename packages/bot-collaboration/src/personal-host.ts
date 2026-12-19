@@ -15,9 +15,10 @@ import {
   createByokServer, listenLoopback,
   type ByokServer, type CreateByokServerOptions, type DueWake, type LoopbackListener, type LoopbackPortStore,
 } from '@byok-sdk/server';
-import { HostLedger } from '@byok-sdk/server/execution-core';
+import { HostLedger, type Json } from '@byok-sdk/server/execution-core';
 import { botLedgerOptions } from './compaction.js';
 import { BotCollaboration, type AgentMessageInput, type BotOptions } from './host.js';
+import { SwitchExportedError } from './migration.js';
 import { createBotPersonaProjection } from './persona.js';
 import type { BotRuntimeAccess } from './providers.js';
 
@@ -93,6 +94,11 @@ export interface PersonalHostOptions {
    * request first and returns `undefined` to pass it to the SDK server.
    */
   readonly routes?: (serverUrl: string) => (request: Request) => Response | Promise<Response> | undefined;
+  /**
+   * Optional projection sink invoked by the default `onOutbox` handler when `bot(...).onOutbox` is omitted.
+   * Each flushed projection is delivered before settled roots are retained and compacted.
+   */
+  readonly deliverProjection?: (id: string, value: Json) => Promise<void> | void;
   /** The K8 Host's options. `runtime` defaults to the daemon-backed access. */
   readonly bot: (context: PersonalHostBotContext) => BotOptions;
 }
@@ -341,7 +347,33 @@ export async function openPersonalHost(options: PersonalHostOptions): Promise<Pe
       deviceId, runtime,
       bot: () => { if (bot === undefined) throw new Error('K8 is not open yet'); return bot; },
     });
-    bot = new BotCollaboration(server, ledger, { runtime, ...botOptions });
+    const deliverProjection = options.deliverProjection;
+    const onOutbox: NonNullable<BotOptions['onOutbox']> = async signal => {
+      const current = bot;
+      if (!current || shutdown.signal.aborted || signal.aborted) return;
+      try {
+        await current.core.flushProjections(async (id, value) => {
+          await deliverProjection?.(id, value);
+        });
+        if (shutdown.signal.aborted || signal.aborted) return;
+        await current.retainSettled();
+        if (shutdown.signal.aborted || signal.aborted) return;
+        await current.compact();
+      } catch (error) {
+        if (
+          shutdown.signal.aborted
+          || signal.aborted
+          || error instanceof SwitchExportedError
+          || (error instanceof Error && error.message === 'Bot Host is closed')
+        ) return;
+        throw error;
+      }
+    };
+    bot = new BotCollaboration(server, ledger, {
+      runtime,
+      ...botOptions,
+      ...(botOptions.onOutbox === undefined ? { onOutbox } : {}),
+    });
     late.bind(bot);
     // Work left open by the last run: running cards end as `restart`, intents and deliveries resume.
     await bot.recover();

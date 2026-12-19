@@ -1,0 +1,11 @@
+[
+  {
+    "id": "host-turn-compaction",
+    "impact": "additive",
+    "summary": "@byok-sdk/bot-collaboration adds BotCollaboration#compact() and BotCollaboration#retainSettled() for post-report Host compaction and retention, adds optional PersonalHostOptions.deliverProjection with a default onOutbox handler that flushes, retains settled roots, and compacts settled intents, and deduplicates per-pass K8 reads and no-op writes without changing K8_FORMAT. Desktop Conversation#settle compaction wiring is deferred to #3361.",
+    "migration": "docs/releases/next/3359-host-turn-compaction.md#host-turn-compaction-and-retention",
+    "items": [
+      "export:@byok-sdk/bot-collaboration#BotCollaboration"
+    ]
+  }
+]

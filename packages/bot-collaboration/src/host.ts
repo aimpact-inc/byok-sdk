@@ -4,8 +4,9 @@ import type { ByokServer, CreateByokServerOptions, DueWake } from '@byok-sdk/ser
 import { HostExecutionCore, type ExecutionServer, type HostOptions, type Intent, type IntentInput, type OutcomeTransaction,
   type MessageTransaction } from '@byok-sdk/server/execution-core';
 import type { HostJobHandler, Routine } from '@byok-sdk/server/execution-core';
-import { HostLedger, type Conclusion } from '@byok-sdk/server/execution-core';
+import { HostLedger, MIN_TOMBSTONE_RETENTION_MS, time, type CompactionResult, type Conclusion } from '@byok-sdk/server/execution-core';
 import { canonical, hash, type ApplicationRows, type LedgerState } from '@byok-sdk/server/execution-core';
+import { settledCompactionTargets } from './compaction.js';
 import { stateOf, type Budget, type CollaborationState, type MessageRef, type Thread, type ThreadCleanupIntent, type Turn } from './model.js';
 import { newBudget } from './rules/turn.js';
 import { mainThreadId, threadOf, threadStatus, type ThreadRuntimeFacts, type ThreadStatus } from './rules/threads.js';
@@ -20,7 +21,7 @@ import type { MatchStandingRule } from './rules/standing-rules.js';
 import { type MessageDisposition } from './rules/message.js';
 import { commitInRows, retainInLedger, writeLedger, type CardConnector, type CardStart, type CommitResult } from './commit.js';
 import type { CardSettle, CardSettleResult } from './rules/cards.js';
-import type { RetentionInput, RetentionResult } from './retention.js';
+import { retainableRoots, type RetentionInput, type RetentionResult } from './retention.js';
 import { botRoutines, type RoutineSummary } from './routines.js';
 import { nextDreamAt, type DreamPolicy, type DreamingOptions } from './dream.js';
 import { autonomyOf, wouldDoRows, type Autonomy, type WouldDo } from './rules/autonomy.js';
@@ -349,7 +350,7 @@ export class BotCollaboration {
     const watchContextFn = () => this.watchContext();
     const providersFor = (l: LedgerState, st: CollaborationState, botId: string, now?: number, limit?: number) => this.providersFor(l, st, botId, now, limit);
     const commitOwner = (id: string, cmd: Command, extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>) => this.commitOwner(id, cmd, extra);
-    const pinThreadSessions = () => this.pinThreadSessions();
+    const pinThreadSessions = (ledger?: LedgerState) => this.pinThreadSessions(ledger);
     hostContexts.set(this, {
       cmd: {
         ledger, core: this.core, options: this.options, now: this.now, models, offer, snapshot, write,
@@ -374,7 +375,7 @@ export class BotCollaboration {
         offer, connectorStartTimeoutMs: this.connectorStartTimeoutMs,
         deliveryTimeoutMs: this.deliveryTimeoutMs, runs: this.runs, unread: this.unread, intentFailures: this.intentFailures,
         setApprovals: next => { this.approvals = next; },
-        deliverTurnCancels: () => this.deliverTurnCancels(), syncWithHistory: () => this.syncWithHistory(),
+        deliverTurnCancels: () => this.deliverTurnCancels(), syncWithHistory: ledger => this.syncWithHistory(ledger),
         pinThreadSessions, reportIntentFailures: () => this.reportIntentFailures(),
         mayFreeze: (s, st, turn) => this.mayFreeze(s, st, turn), process,
       },
@@ -686,7 +687,7 @@ export class BotCollaboration {
   }
   private admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean { return admitsThreadSubmit(intent, ledger); }
   private admitsDeviceSlot(intent: Intent, state: LedgerState): boolean { return admitsDeviceSlot(intent, state, this.deviceConcurrency); }
-  private async deliverTurnCancels(): Promise<void> { await deliverPendingTurnCancels(this.ledger, this.core, this.pendingTurnCancels); }
+  private async deliverTurnCancels(): Promise<boolean> { return deliverPendingTurnCancels(this.ledger, this.core, this.pendingTurnCancels); }
   /** Host persona mode (#879): records an applied persona revision. */
   async personaReady(botId: string, revision: string): Promise<void> {
     await this.exclusive(async () => { this.commitKeyless({ kind: 'persona_ready', botId, revision }); await this.process(); });
@@ -789,13 +790,54 @@ export class BotCollaboration {
   retain(input: RetentionInput): Promise<RetentionResult> {
     return this.exclusive(async () => retainInLedger(this.ledger, input, { contextTurnLimit: this.contextTurnLimit, handoff: this.handoff }));
   }
+  /** Retains every live root outside the ContextPack window whose Turns are settled and projection-flushed. */
+  retainSettled(options: { now?: number; retentionMs?: number } = {}): Promise<RetentionResult> {
+    return this.exclusive(async () => {
+      const ledger = this.ledger.snapshot();
+      const state = stateOf(ledger.application);
+      refuseExported(state);
+      const now = time(options.now ?? this.now());
+      const retentionMs = time(options.retentionMs ?? MIN_TOMBSTONE_RETENTION_MS);
+      if (retentionMs < MIN_TOMBSTONE_RETENTION_MS) throw new Error('Retention must be at least seven days');
+      const limits = { contextTurnLimit: this.contextTurnLimit, handoff: this.handoff };
+      const acknowledgedRoots = retainableRoots(ledger, limits, now);
+      if (!acknowledgedRoots.length) {
+        const bytes = Buffer.byteLength(JSON.stringify(state));
+        return {
+          archivedRoots: 0, alreadyArchivedRoots: 0, archivedRows: 0, archivedCommands: 0,
+          expiredCommands: 0, beforeBytes: bytes, afterBytes: bytes,
+        };
+      }
+      return retainInLedger(this.ledger, { acknowledgedRoots, now, retentionMs }, limits);
+    });
+  }
+  /** Compacts all settled, reported, projection-flushed K4 intents (atomically per Turn) and hook-only occurrences. */
+  compact(options: { now?: number; tombstoneRetentionMs?: number } = {}): Promise<CompactionResult> {
+    return this.exclusive(async () => {
+      const ledger = this.ledger.snapshot();
+      refuseExported(stateOf(ledger.application));
+      const now = time(options.now ?? this.now());
+      const tombstoneRetentionMs = time(options.tombstoneRetentionMs ?? MIN_TOMBSTONE_RETENTION_MS);
+      if (tombstoneRetentionMs < MIN_TOMBSTONE_RETENTION_MS) throw new Error('Tombstone retention must be at least seven days');
+      const targets = settledCompactionTargets(ledger);
+      if (!targets.acknowledgedIntentKeys.length && !targets.acknowledgedOccurrenceKeys.length) {
+        const bytes = Buffer.byteLength(JSON.stringify(ledger));
+        return {
+          compactedIntents: 0, alreadyCompactedIntents: 0, executions: 0, occurrences: 0,
+          memoryIntents: 0, alreadyCompactedMemoryIntents: 0, expiredTombstones: 0,
+          beforeBytes: bytes, afterBytes: bytes,
+        };
+      }
+      return this.ledger.compact({ ...targets, now, tombstoneRetentionMs });
+    });
+  }
   recover(): Promise<void> { return this.exclusive(() => recoverHost(hostContexts.get(this)!.cmd)); }
   private schedulerFacts(s: LedgerState, thread: Thread): ThreadRuntimeFacts { return schedulerFactsForThread(hostContexts.get(this)!.sync, s, thread); }
   private mayFreeze(s: LedgerState, state: CollaborationState, turn: Turn): boolean { return mayFreezeTurn(hostContexts.get(this)!.sync, s, state, turn); }
   private observeThreadTerminal(s: LedgerState, state: CollaborationState, turn: Turn, now: number): void { observeThreadTerminalInHost(hostContexts.get(this)!.sync, s, state, turn, now); }
   private async refreshApprovals(): Promise<void> { await refreshToolApprovals(hostContexts.get(this)!.flush); }
   private async refreshQuota(): Promise<void> { await refreshAccountQuota(hostContexts.get(this)!.flush); }
-  private pinThreadSessions(): void { pinBotThreadSessions(hostContexts.get(this)!.sync); }
+  private pinThreadSessions(ledger?: LedgerState): void { pinBotThreadSessions(hostContexts.get(this)!.sync, ledger); }
   private sync(s: LedgerState, rows: ApplicationRows, injected?: InjectedHistory): boolean { return syncCollaborationLedger(hostContexts.get(this)!.sync, s, rows, injected); }
   private flushCards(): void { flushHostCards(hostContexts.get(this)!.flush); }
   private reapRuns(): void { reapCardRuns(this.runs, () => this.snapshot()); }
@@ -810,14 +852,23 @@ export class BotCollaboration {
   }
   private async flushWatchChecks(): Promise<void> { await flushHostWatchChecks(hostContexts.get(this)!.flush); }
   private async flushDeliveries(): Promise<void> { await flushHostDeliveries(hostContexts.get(this)!.flush); }
-  private async syncWithHistory(): Promise<boolean> { const injected = await this.readHistory(); return this.write((s, rows) => this.sync(s, rows, injected)); }
-  private async readHistory(): Promise<InjectedHistory | undefined> { return readExternalHistory(hostContexts.get(this)!.sync); }
-  private async process(): Promise<void> { try { await this.pass(); } finally { this.armTimer(); } }
-  private async pass(): Promise<void> { await runHostPass(hostContexts.get(this)!.flush); }
-  private armTimer(): void {
+  private async syncWithHistory(ledger?: LedgerState): Promise<boolean> { const injected = await this.readHistory(ledger); return this.write((s, rows) => this.sync(s, rows, injected)); }
+  private async readHistory(ledger?: LedgerState): Promise<InjectedHistory | undefined> { return readExternalHistory(hostContexts.get(this)!.sync, ledger); }
+  private async process(): Promise<void> {
+    let lastLedger: LedgerState | undefined;
+    try {
+      lastLedger = await this.pass();
+    } finally {
+      this.armTimer(lastLedger);
+    }
+  }
+  private async pass(): Promise<LedgerState> { return runHostPass(hostContexts.get(this)!.flush); }
+  private armTimer(ledger?: LedgerState): void {
     clearTimeout(this.timer);
-    if (!this.closed && !this.snapshot().switchExport) {
-      const delay = computeNextTimerDelayMs(hostContexts.get(this)!.sync);
+    if (this.closed) return;
+    const current = ledger ?? this.ledger.snapshot();
+    if (!stateOf(current.application).switchExport) {
+      const delay = computeNextTimerDelayMs(hostContexts.get(this)!.sync, current);
       if (delay !== undefined) {
         this.timer = setTimeout(() => { void this.drain().catch(() => {}); }, delay);
         this.timer.unref?.();
