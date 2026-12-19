@@ -6,6 +6,9 @@ dist/
 # examples/basic BYOK_STORE=sqlite persisted data (M3)
 examples/basic/data/
 
+# Local generated image assets
+/generated_images/
+
 # BEGIN: repo-harness generated-runtime
 # Dependencies
 node_modules/
