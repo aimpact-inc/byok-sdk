@@ -145,6 +145,9 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       "properties": {
         "macosKeychainPath": {
           "type": "string"
+        },
+        "filePath": {
+          "type": "string"
         }
       },
       "additionalProperties": false

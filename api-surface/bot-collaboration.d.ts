@@ -1520,6 +1520,7 @@ export interface PersonalHostPaths {
     readonly serverDb: string;
     readonly k8Ledger: string;
     readonly loopbackPort: string;
+    readonly deviceCredentials: string;
     readonly storeDir: string;
     readonly agentHomes: string;
 }

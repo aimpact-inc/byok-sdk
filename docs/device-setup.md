@@ -14,8 +14,13 @@ Use the Node version required by the installed `@byok-sdk/client/package.json`
 runtime as the OS user who will run the daemon. For a source checkout, run
 `bun ci` and `bun run build`; substitute
 `node packages/client/dist/bin/byok-agent.js` for `byok-agent` below.
-On Linux, the daemon needs the user's unlocked Secret Service session for
-pairing. Device credentials belong in OS credential storage, never this JSON.
+On Linux, the daemon uses the user's unlocked Secret Service session by
+default for pairing. For headless Linux deployments without Secret Service, set
+`deviceCredentials.filePath` to an absolute path outside
+`<hostStorageRoot>/agents/` and `storage.scratchRoot` to store device
+credentials in a private `0600` JSON file (never embed the secrets themselves in
+config JSON; selecting an OS keyring never falls back to a file if it fails or
+locks).
 
 To enable OpenCode on a qualified macOS or Windows device, list `opencode` in
 `runtimeAllowlist`. Supply `runtimes.opencode.models` to let the device use
@@ -1036,7 +1041,14 @@ keychain may be locked or waiting for a prompt. Authentication fails until it
 is unlocked. The daemon keeps running and retrying, and `stop` still returns on
 time because shutdown cancels the command. Unlock the login keychain, or set
 `deviceCredentials.macosKeychainPath` to a keychain that stays unlocked without
-interaction; the next renewal then succeeds. Do not re-pair for this: the
+interaction; the next renewal then succeeds. On headless Linux (where no Secret
+Service session is running), configure `deviceCredentials.filePath` to an
+absolute path outside `<hostStorageRoot>/agents/` and `scratchRoot` to store
+enrollment, staged pairing attempts, and E2EE device member entries in a
+private `0600` JSON file (`openPersonalHost` defaults to
+`<storageRoot>/host/device-credentials.json` on Linux when no credential
+backend or `deviceCredentials` config is supplied). Selecting an OS keyring
+never falls back to a file if the keyring fails or locks. Do not re-pair for this: the
 device record is intact. Only a `device_revoked` halt means the server
 confirmed the device is no longer registered.
 
@@ -1170,6 +1182,7 @@ linked JSON schema for full array/union shapes and descriptions.
 | `localToolApproval` | common | "allow" |
 | `deviceCredentials` | advanced | object |
 | `deviceCredentials.macosKeychainPath` | advanced | string |
+| `deviceCredentials.filePath` | advanced | string |
 | `storage` | advanced | object |
 | `storage.scratchRoot` | advanced | string |
 | `storage.budget` | advanced | object |

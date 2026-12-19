@@ -178,7 +178,7 @@ export interface DaemonConfig {
    * affected. See `docs/security.md`.
    */
   localToolApproval?: LocalToolApprovalPolicy;
-  /** Select an explicit macOS keychain for device enrollment custody. */
+  /** Select an explicit macOS keychain or private 0600 JSON file for device enrollment custody. */
   deviceCredentials?: import('./device-credential-store.js').DeviceCredentialConfig;
   storage?: StorageConfig;
   /** Distribution-owned application release; observability only, never a protocol/capability gate. */

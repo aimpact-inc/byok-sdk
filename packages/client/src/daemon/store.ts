@@ -20,7 +20,7 @@ import {
   type DeviceMetadata,
   type DeviceRecord,
 } from './device-credential-store.js';
-import { createDeviceCredentialStore } from './device-credential-provider.js';
+import { createDeviceCredentialStore, readDeviceCredentialConfig } from './device-credential-provider.js';
 import { DeviceStoreBindingMismatchError } from './daemon-errors.js';
 import { foldNameAliases } from '../util/fold-name-aliases.js';
 import { defaultStoreDir } from './host-layout.js';
@@ -444,14 +444,9 @@ export function readEnrollmentOptions(options: unknown): { productId: string; st
     || (nativeAssetRoot !== undefined && typeof nativeAssetRoot !== 'string')) {
     throw invalid();
   }
-  let deviceCredentials: DeviceCredentialConfig | undefined;
-  if (picked.deviceCredentials !== undefined) {
-    let config: Record<'macosKeychainPath', unknown>;
-    try { config = pickPlainDataProperties(picked.deviceCredentials, ['macosKeychainPath']); }
-    catch { throw invalid(); }
-    if (config.macosKeychainPath !== undefined && typeof config.macosKeychainPath !== 'string') throw invalid();
-    deviceCredentials = { macosKeychainPath: config.macosKeychainPath };
-  }
+  const deviceCredentials = picked.deviceCredentials === undefined
+    ? undefined
+    : readDeviceCredentialConfig(picked.deviceCredentials, invalid);
   return { productId, storeDir, deviceCredentials, nativeAssetRoot };
 }
 

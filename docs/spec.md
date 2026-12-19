@@ -5036,9 +5036,13 @@ an operator salvages or deletes them by hand.
 `@byok-sdk/client` has one internal `DeviceCredentialStore` authority for the
 complete paired enrollment: authenticated device/tenant/public-key metadata,
 access token, expiry, and device private key. It uses macOS Keychain, Windows
-Credential Manager, or Linux Secret Service; provider unavailability is typed
-and fail-closed, and there is no file or `@byok-sdk/keys`
-fallback. On Windows the client calls advapi32 through koffi inside the daemon
+Credential Manager, Linux Secret Service, or an explicitly configured private
+`0600` JSON file (`deviceCredentials.filePath`, intended for headless Linux;
+`openPersonalHost` defaults to `<storageRoot>/host/device-credentials.json` on
+Linux when neither `options.deviceCredentials` nor `options.daemon.deviceCredentials`
+is supplied). Selecting an OS keyring (explicitly or by default) never falls
+back to a file or `@byok-sdk/keys` when the provider is unavailable, fails, or
+locks; provider unavailability is typed and fail-closed. On Windows the client calls advapi32 through koffi inside the daemon
 process, on a worker thread. Every native credential call joins one FIFO: it
 starts only after the previous call really returned, and the wait counts toward
 its own 15 s deadline. A call past its deadline has an unknown outcome and is
@@ -5073,9 +5077,17 @@ Injected credential backends must preserve these semantics. The existing
 clients fail closed while a replacement attempt is staged.
 
 macOS custody may select an explicit absolute keychain file through
-`deviceCredentials.macosKeychainPath`; the daemon, cold enrollment reads,
-stored proof signer and repair use the same selection. Without it the OS
-default applies. Exit 36 is a typed `DeviceCredentialInteractionRequiredError`,
+`deviceCredentials.macosKeychainPath`; headless deployments (notably Linux
+without a Secret Service session) may instead select an explicit absolute
+private `0600` JSON file through `deviceCredentials.filePath` (mutually
+exclusive with `macosKeychainPath`). The file stores enrollment, staged pairing
+attempts, and E2EE device member entries under `{ version: 1, entries }`,
+refuses symlinks, non-regular files, non-owner uid, group/other permissions,
+malformed JSON, and paths inside `<hostStorageRoot>/agents/` or
+`scratchRoot`, hardens its parent directory to `0700`, and writes atomically
+with `0600` + `fsync`. The daemon, cold enrollment reads,
+stored proof signer and repair use the same selection. Without either option
+the OS default applies. Exit 36 is a typed `DeviceCredentialInteractionRequiredError`,
 with no automatic unlock, retry or fallback. Real-OS tests use per-test
 temporary keychains, including every child of a crash-recovery scenario.
 `DeviceStore` requires an injected custody backend. Embedded daemon composition
