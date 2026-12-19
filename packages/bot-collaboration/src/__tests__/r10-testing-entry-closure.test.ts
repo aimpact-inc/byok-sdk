@@ -1,20 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { builtinModules, isBuiltin } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tokenizer } from 'acorn';
 import { transformSync } from 'esbuild';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 /**
- * R10: where do the bytes of `@byok-sdk/bot-collaboration/testing` come from, and what would splitting the pure conformance
- * vectors from the local Host (`openLTestHost`) buy? Closures are measured with the release checker's own walker
- * (`scripts/api-surface/entry-closure.mjs`), so every number is the number `check:api-surface` would enforce for an entry with
- * that file layout. Candidate entries are built with the package's tsup settings next to the other four entries, because
- * `splitting: true` makes the testing closure include every shared chunk.
+ * R10 (#3371 / #3381): enforces the split between pure conformance vectors (`@byok-sdk/bot-collaboration/testing`) and
+ * the local L test Host (`@byok-sdk/bot-collaboration/testing/host`). Closures are measured with the release checker's
+ * own walker (`scripts/api-surface/entry-closure.mjs`) directly against the built package entries.
  */
 
 interface Closure {
@@ -51,50 +47,34 @@ interface Scanner {
   normalizedModuleBytes(source: string, program: unknown): number;
 }
 interface WorkerdProbe {
-  /** Node builtins the workerd-condition esbuild graph imports, with the packages that import each. */
   builtins: Record<string, string[]>;
-  /** Specifiers rejected under `conditions: ['workerd']` because their package exports omit `workerd`/`default`. */
   unmatchedConditions: string[];
 }
 interface Measurement extends Closure {
-  /** Normalized bytes per workspace package; sums to `normalizedBytes`. */
   byPackage: Record<string, number>;
   workerdBuiltins: Record<string, string[]>;
   workerdConditionBoundaries: string[];
 }
 interface ConsumerRecord {
   file: string;
+  specifier: string;
   names: string[];
   wholeSurface: string[];
-  host: boolean;
 }
 
 const root = path.resolve(import.meta.dirname, '../../../..');
 const packageDirectory = path.join(root, 'packages/bot-collaboration');
-const sourceDirectory = path.join(packageDirectory, 'src');
-const manifest = JSON.parse(readFileSync(path.join(packageDirectory, 'package.json'), 'utf8')) as Record<string, any>;
 const TESTING_ID = '@byok-sdk/bot-collaboration/testing';
+const TESTING_HOST_ID = '@byok-sdk/bot-collaboration/testing/host';
 const HOST_KIT_ID = '@byok-sdk/bot-collaboration/host-kit';
 const DESKTOP_CONSUMER_PREFIX = 'examples/desktop-bot-app/';
 
-/** Exports that need the local Host; everything else on `./testing` is a pure vector, fixture or type. */
 const HOST_EXPORTS = ['LTestHost', 'ResultStubAdapter', 'ResultStubSession', 'openLTestHost'];
-/** Builtins with no workerd implementation under `nodejs_compat`: a closure that reaches one cannot load there. */
 const WORKERD_BLOCKERS = ['child_process', 'readline', 'worker_threads'];
-const VECTOR_SOURCES: [string, string][] = [
-  ['commit-vectors.test-support', 'cardCallVectors, cardVectors, coalesceVectors, commitVectors, homeVectors, seedCollaboration, SYNC_OPTIONS, syncVectors, VECTOR_NOW'],
-  ['delivery-vectors.test-support', 'deliveryVectors, FINAL_BODY, replyToken'],
-  ['k4-fixtures.test-support', 'policy, template'],
-  ['retention-vectors.test-support', 'RETENTION_NOW, retentionVectors'],
-  ['routine-vectors.test-support', 'routineVectors'],
-  ['thread-lifecycle-vectors.test-support', 'threadLifecycleVectors'],
-];
-const PACKAGE_ENTRIES = { index: 'index.ts', 'host-kit': 'host-kit.ts', 'personal-host': 'personal-host.ts', 'rules/index': 'rules/index.ts' };
 
 const strip = (name: string) => name.replace(/^node:/, '');
 const sortedKeys = (record: Record<string, number>) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
 
-const temporaryDirectories: string[] = [];
 let checker: Checker;
 let scanner: Scanner;
 let walk: ReturnType<Checker['createWalker']>;
@@ -110,7 +90,6 @@ async function ensureScanner(): Promise<Scanner> {
   return scanner;
 }
 
-/** Same module graph as the checker, tracked per file so the bytes can be attributed to a package. */
 function attribute(entryFile: string, entryPackage: WorkspacePackage): Record<string, number> {
   const workspace = new Map(checker.publicPackages(root).map(pkg => [pkg.manifest.name as string, pkg]));
   const select = (value: any): string | undefined => {
@@ -159,7 +138,6 @@ function attribute(entryFile: string, entryPackage: WorkspacePackage): Record<st
   return bytes;
 }
 
-/** esbuild with the `workerd` condition, as `runtimeSmokeImports` does; reports builtins and unmatched export conditions. */
 async function probeWorkerd(entryFile: string): Promise<WorkerdProbe> {
   const { build } = await import('esbuild');
   const ownerOf = (input: string) => {
@@ -203,30 +181,11 @@ async function probeWorkerd(entryFile: string): Promise<WorkerdProbe> {
   }
 }
 
-/** Builds the package's entries (plus `extra`) into a temporary package directory laid out like a workspace package. */
-async function buildLayout(name: string, extra: Record<string, string>, entryDirectory: string): Promise<string> {
-  const { build } = await import('tsup');
-  const directory = path.join(entryDirectory, name);
-  await mkdir(path.join(directory, 'dist'), { recursive: true });
-  await writeFile(path.join(directory, 'package.json'), JSON.stringify(manifest));
-  await symlink(path.join(packageDirectory, 'node_modules'), path.join(directory, 'node_modules'));
-  const external = [...Object.keys(manifest.dependencies), ...Object.keys(manifest.peerDependencies)]
-    .map(dependency => new RegExp(`^${dependency.replaceAll('/', '\\/')}(\\/|$)`));
-  await build({
-    config: false, silent: true, tsconfig: path.join(packageDirectory, 'tsconfig.json'),
-    entry: { ...Object.fromEntries(Object.entries(PACKAGE_ENTRIES).map(([key, file]) => [key, path.join(sourceDirectory, file)])), ...extra },
-    outDir: path.join(directory, 'dist'), external,
-    format: ['esm'], target: 'es2022', platform: 'node', dts: false, sourcemap: true, clean: false, splitting: true,
-    treeshake: { moduleSideEffects: id => !/^\.\/chunk-[^/]+\.js$/.test(id) }, minifyWhitespace: true,
-    esbuildOptions(options) { options.legalComments = 'inline'; },
-  });
-  return directory;
-}
-
-async function measure(label: string, entryFile: string, pkg: WorkspacePackage, entry: { target: string; pkg: WorkspacePackage }) {
+async function measure(label: string, entry: ManifestEntry) {
+  expect(existsSync(entry.target), `build the package first: ${entry.target}`).toBe(true);
   const closure = walk(entry);
-  const byPackage = attribute(entryFile, pkg);
-  const workerd = await probeWorkerd(entryFile);
+  const byPackage = attribute(entry.target, entry.pkg);
+  const workerd = await probeWorkerd(entry.target);
   measurements[label] = {
     ...closure,
     codegen: [...new Set(closure.codegen.map(hit => hit.rule))].sort().map(rule => ({ rule })),
@@ -241,108 +200,54 @@ async function ensureMeasured() {
   checker = await importMjs<Checker>('scripts/api-surface/entry-closure.mjs');
   await ensureScanner();
   walk = checker.createWalker(root);
-  const currentDist = path.join(packageDirectory, 'dist/testing.js');
-  expect(existsSync(currentDist), 'build the package first: bun run --filter @byok-sdk/bot-collaboration build').toBe(true);
-
-  const entry = checker.manifestEntries(root).find(candidate => candidate.id === TESTING_ID)!;
-  await measure('current', entry.target, entry.pkg, entry);
-
-  const scratch = await mkdtemp(path.join(tmpdir(), 'r10-testing-closure-'));
-  temporaryDirectories.push(scratch);
-  await mkdir(path.join(scratch, 'entries'));
-  const exportFrom = (module: string, names: string) => `export { ${names} } from ${JSON.stringify(path.join(sourceDirectory, `${module}.ts`))};\n`;
-  const entries = {
-    testing: path.join(sourceDirectory, 'testing.ts'),
-    vectors: path.join(scratch, 'entries/vectors.ts'),
-    host: path.join(scratch, 'entries/host.ts'),
-    fixtures: path.join(scratch, 'entries/fixtures.ts'),
-  };
-  await writeFile(entries.vectors, VECTOR_SOURCES.map(([module, names]) => exportFrom(module, names)).join(''));
-  await writeFile(entries.fixtures, exportFrom('k4-fixtures.test-support', 'policy, template'));
-  await writeFile(entries.host, exportFrom('l-test-host.test-support', 'openLTestHost, ResultStubAdapter, ResultStubSession'));
-
-  // Control: today's five entries rebuilt here must reproduce the shipped dist closure, or the split layout below proves nothing.
-  const control = await buildLayout('control', { testing: entries.testing }, scratch);
-  const split = await buildLayout('split', { vectors: entries.vectors, host: entries.host, fixtures: entries.fixtures }, scratch);
-  for (const [label, directory, file] of [
-    ['control', control, path.join(control, 'dist/testing.js')],
-    ['vectors', split, path.join(split, 'dist/vectors.js')],
-    ['host', split, path.join(split, 'dist/host.js')],
-    ['fixtures', split, path.join(split, 'dist/fixtures.js')],
-  ] as const) {
-    const pkg: WorkspacePackage = { directory, manifest, workspace: true };
-    await measure(label, file, pkg, { target: file, pkg });
-  }
-  if (process.env.R10_MEASUREMENTS) await writeFile(process.env.R10_MEASUREMENTS, JSON.stringify(measurements, null, 1));
+  const all = checker.manifestEntries(root);
+  const vectors = all.find(candidate => candidate.id === TESTING_ID);
+  const host = all.find(candidate => candidate.id === TESTING_HOST_ID);
+  expect(vectors, `${TESTING_ID} missing from manifestEntries`).toBeDefined();
+  expect(host, `${TESTING_HOST_ID} missing from manifestEntries`).toBeDefined();
+  await measure('vectors', vectors!);
+  await measure('host', host!);
   measured = true;
 }
 
-async function cleanupTemporaryDirectories() {
-  for (const directory of temporaryDirectories.splice(0)) await rm(directory, { recursive: true, force: true });
-}
-
-afterEach(cleanupTemporaryDirectories);
-afterAll(cleanupTemporaryDirectories);
-
-describe('@byok-sdk/bot-collaboration/testing entry closure', () => {
-  it('measures the shipped entry exactly as the checker records it', async () => {
+describe('@byok-sdk/bot-collaboration/testing and ./testing/host entry closures', () => {
+  it('matches api-surface/entries.json facts and budgets for both shipped entries', async () => {
     await ensureMeasured();
-    const current = measurements.current!;
-    const contract = JSON.parse(readFileSync(path.join(root, 'api-surface/entries.json'), 'utf8'))[TESTING_ID];
-    expect(current.bareImports).toEqual(contract.facts.bareImports);
-    expect(current.lazyImports).toEqual(contract.facts.lazyImports);
-    expect(current.thirdParty).toEqual(contract.facts.thirdParty);
-    expect(current.nodeBuiltins).toEqual(contract.facts.nodeBuiltins);
-    expect(current.normalizedBytes).toBeLessThanOrEqual(contract.policy.budgetBytes);
-    expect(Object.values(current.byPackage).reduce((sum, bytes) => sum + bytes, 0)).toBe(current.normalizedBytes);
+    const entries = JSON.parse(readFileSync(path.join(root, 'api-surface/entries.json'), 'utf8'));
+    for (const [label, id] of [['vectors', TESTING_ID], ['host', TESTING_HOST_ID]] as const) {
+      const measuredEntry = measurements[label]!;
+      const contract = entries[id];
+      expect(measuredEntry.bareImports).toEqual(contract.facts.bareImports);
+      expect(measuredEntry.lazyImports).toEqual(contract.facts.lazyImports);
+      expect(measuredEntry.thirdParty).toEqual(contract.facts.thirdParty);
+      expect(measuredEntry.nodeBuiltins).toEqual(contract.facts.nodeBuiltins);
+      expect(measuredEntry.normalizedBytes).toBeLessThanOrEqual(contract.policy.budgetBytes);
+      expect(Object.values(measuredEntry.byPackage).reduce((sum, bytes) => sum + bytes, 0)).toBe(measuredEntry.normalizedBytes);
+    }
   });
 
-  it('reproduces the shipped closure when the five entries are rebuilt, so the split layout is comparable', async () => {
-    await ensureMeasured();
-    const { '@byok-sdk/bot-collaboration': rebuilt, ...rebuiltDependencies } = measurements.control!.byPackage;
-    const { '@byok-sdk/bot-collaboration': shipped, ...shippedDependencies } = measurements.current!.byPackage;
-    expect(rebuiltDependencies).toEqual(shippedDependencies);
-    expect(Math.abs(rebuilt! - shipped!)).toBeLessThanOrEqual(8);
-    expect(measurements.control!.bareImports).toEqual(measurements.current!.bareImports);
-  });
-
-  it('keeps the vectors inside the host-kit Worker envelope: no HTTP server, child process, client closure or Node-only condition', async () => {
+  it('keeps ./testing inside the host-kit Worker envelope and isolates local Host deps on ./testing/host', async () => {
     await ensureMeasured();
     const vectors = measurements.vectors!, host = measurements.host!;
     const hostKit = JSON.parse(readFileSync(path.join(root, 'api-surface/entries.json'), 'utf8'))[HOST_KIT_ID];
-    expect(vectors.normalizedBytes).toBeLessThan(measurements.current!.normalizedBytes);
+    expect(vectors.normalizedBytes).toBeLessThan(host.normalizedBytes);
     expect(vectors.bareImports).toEqual(hostKit.facts.bareImports);
     expect(vectors.thirdParty).toEqual(hostKit.facts.thirdParty);
     expect(vectors.nodeBuiltins).toEqual(hostKit.facts.nodeBuiltins);
     expect(vectors.lazyImports).toEqual([]);
     expect(vectors.workerdConditionBoundaries).toEqual([]);
     expect(Object.keys(vectors.workerdBuiltins).filter(name => WORKERD_BLOCKERS.includes(name))).toEqual([]);
+    expect(Object.keys(vectors.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/server']);
+    expect(Object.keys(host.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/client', '@byok-sdk/cloud', '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/server']);
     expect(host.thirdParty).toContain('@hono/node-server');
     expect(host.nodeBuiltins.workspace.map(strip)).toContain('child_process');
     expect(host.workerdConditionBoundaries).toEqual(['@byok-sdk/core/system-tool', 'pkce-challenge']);
     expect(Object.keys(host.workerdBuiltins)).toContain('child_process');
   });
-
-  it('attributes the closure to the packages the split would move', async () => {
-    await ensureMeasured();
-    const vectors = measurements.vectors!, host = measurements.host!, current = measurements.current!;
-    expect(Object.keys(vectors.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/server']);
-    expect(Object.keys(host.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/client', '@byok-sdk/cloud', '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/server']);
-    expect(Object.keys(current.byPackage)).toEqual(expect.arrayContaining(Object.keys(vectors.byPackage)));
-    expect(host.normalizedBytes).toBeGreaterThan(vectors.normalizedBytes);
-  });
-
-  it('shows that isolating the K4 fixtures does not change the vectors closure', async () => {
-    await ensureMeasured();
-    const fixtures = measurements.fixtures!;
-    expect(fixtures.normalizedBytes).toBeLessThan(2048);
-    expect(fixtures.bareImports).toEqual([]);
-    expect(fixtures.thirdParty).toEqual([]);
-  });
 });
 
-describe('repository consumers of @byok-sdk/bot-collaboration/testing', () => {
-  const generated = /^(CHANGELOG\.md|api-surface\/|docs\/api-surface\.md|docs\/researches\/|packages\/client\/upgrade-history\/|scripts\/release\/upgrade-manifest\/)/;
+describe('repository consumers of @byok-sdk/bot-collaboration/testing and ./testing/host', () => {
+  const generated = /^(CHANGELOG\.md|api-surface\/|docs\/api-surface\.md|docs\/changelog\.d\/|docs\/releases\/next\/|docs\/researches\/|packages\/client\/upgrade-history\/|scripts\/release\/upgrade-manifest\/)/;
   const codeExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
   interface AcornToken {
@@ -377,12 +282,8 @@ describe('repository consumers of @byok-sdk/bot-collaboration/testing', () => {
     return exported;
   }
 
-  /**
-   * Scans static, type-only, namespace, re-export, dynamic `import()`, and `require()` edges using
-   * `esbuild` (`verbatimModuleSyntax`) + `scripts/api-surface/module-scan.mjs` plus Acorn tokenization for erased TS types.
-   */
-  function scanCodeConsumer(code: string, moduleScanner: Scanner, loader: 'ts' | 'tsx' = 'ts') {
-    const lastMention = code.lastIndexOf(TESTING_ID);
+  function scanCodeConsumer(code: string, specifier: string, moduleScanner: Scanner, loader: 'ts' | 'tsx' = 'ts') {
+    const lastMention = code.lastIndexOf(specifier);
     if (lastMention < 0) return { names: [] as string[], wholeSurface: [] as string[] };
 
     const names = new Set<string>();
@@ -393,18 +294,18 @@ describe('repository consumers of @byok-sdk/bot-collaboration/testing', () => {
     });
     const scan = moduleScanner.scanModule(compiled, { sourceType: 'module' });
     for (const statement of scan.program.body) {
-      if (statement.source?.value !== TESTING_ID) continue;
+      if (statement.source?.value !== specifier) continue;
       if (statement.type === 'ImportDeclaration') {
-        for (const specifier of statement.specifiers ?? []) {
-          if (specifier.type === 'ImportSpecifier') names.add(String(specifier.imported?.name ?? specifier.imported?.value));
-          else if (specifier.type === 'ImportNamespaceSpecifier') wholeSurface.add('namespace import');
-          else if (specifier.type === 'ImportDefaultSpecifier') names.add('default');
+        for (const item of statement.specifiers ?? []) {
+          if (item.type === 'ImportSpecifier') names.add(String(item.imported?.name ?? item.imported?.value));
+          else if (item.type === 'ImportNamespaceSpecifier') wholeSurface.add('namespace import');
+          else if (item.type === 'ImportDefaultSpecifier') names.add('default');
         }
       } else if (statement.type === 'ExportNamedDeclaration') {
-        const specifiers = statement.specifiers ?? [];
-        if (!specifiers.length) wholeSurface.add('empty re-export');
-        for (const specifier of specifiers) {
-          if (specifier.type === 'ExportSpecifier') names.add(String(specifier.local?.name ?? specifier.local?.value));
+        const items = statement.specifiers ?? [];
+        if (!items.length) wholeSurface.add('empty re-export');
+        for (const item of items) {
+          if (item.type === 'ExportSpecifier') names.add(String(item.local?.name ?? item.local?.value));
           else wholeSurface.add('namespace re-export');
         }
       } else if (statement.type === 'ExportAllDeclaration') {
@@ -412,29 +313,27 @@ describe('repository consumers of @byok-sdk/bot-collaboration/testing', () => {
       }
     }
     for (const edge of scan.lazyImports) {
-      if (edge.specifier === TESTING_ID) wholeSurface.add(edge.require ? 'require()' : 'dynamic import()');
+      if (edge.specifier === specifier) wholeSurface.add(edge.require ? 'require()' : 'dynamic import()');
     }
     for (const edge of scan.imports) {
-      if (edge.require && edge.specifier === TESTING_ID) wholeSurface.add('require()');
+      if (edge.require && edge.specifier === specifier) wholeSurface.add('require()');
     }
 
-    // Tokenize up to the end of the last line mentioning `TESTING_ID` so erased TS `import type` / `export type`
-    // and `import('...').Type` edges are captured without tripping Acorn on JSX later in `.tsx` bodies.
-    const lineEnd = code.indexOf('\n', lastMention + TESTING_ID.length);
+    const lineEnd = code.indexOf('\n', lastMention + specifier.length);
     const prefix = lineEnd < 0 ? code : code.slice(0, lineEnd);
     const tokens = tokensOf(prefix);
     for (let index = 0; index < tokens.length; index++) {
       const token = tokens[index]!;
       const bare = tokens[index - 1]?.type.label !== '.' && tokens[index - 1]?.type.label !== '?.';
-      if (token.type.label === 'import' && bare && tokens[index + 1]?.type.label === 'string' && tokens[index + 1]?.value === TESTING_ID) {
+      if (token.type.label === 'import' && bare && tokens[index + 1]?.type.label === 'string' && tokens[index + 1]?.value === specifier) {
         wholeSurface.add('side-effect import');
       }
       if (token.type.label === 'import' && bare && tokens[index + 1]?.type.label === '('
-        && tokens[index + 2]?.type.label === 'string' && tokens[index + 2]?.value === TESTING_ID && tokens[index + 3]?.type.label === ')') {
+        && tokens[index + 2]?.type.label === 'string' && tokens[index + 2]?.value === specifier && tokens[index + 3]?.type.label === ')') {
         if (tokens[index + 4]?.type.label === '.' && tokens[index + 5]?.value) names.add(String(tokens[index + 5]!.value));
         else wholeSurface.add('dynamic import()');
       }
-      if (token.value === 'from' && tokens[index + 1]?.type.label === 'string' && tokens[index + 1]?.value === TESTING_ID) {
+      if (token.value === 'from' && tokens[index + 1]?.type.label === 'string' && tokens[index + 1]?.value === specifier) {
         let start = index - 1;
         while (start >= 0 && tokens[start]!.type.label !== 'import' && tokens[start]!.type.label !== 'export') start--;
         if (start < 0) continue;
@@ -462,114 +361,112 @@ describe('repository consumers of @byok-sdk/bot-collaboration/testing', () => {
     return { names: [...names].sort(), wholeSurface: [...wholeSurface].sort() };
   }
 
-  function scanConsumerFile(file: string, source: string, moduleScanner: Scanner): ConsumerRecord {
+  function scanConsumerFile(file: string, source: string, specifier: string, moduleScanner: Scanner): ConsumerRecord {
     const names = new Set<string>();
     const wholeSurface = new Set<string>();
     if (file.endsWith('.md')) {
       for (const [, language = '', body = ''] of source.matchAll(/```([^\n]*)\n([\s\S]*?)```/g)) {
-        if (!body.includes(TESTING_ID)) continue;
+        if (!body.includes(specifier)) continue;
         if (/^(?:ts|tsx|js|mjs|cjs|typescript|javascript)\b/i.test(language.trim())) {
-          const scanned = scanCodeConsumer(body, moduleScanner, language.trim().startsWith('tsx') ? 'tsx' : 'ts');
+          const scanned = scanCodeConsumer(body, specifier, moduleScanner, language.trim().startsWith('tsx') ? 'tsx' : 'ts');
           for (const name of scanned.names) names.add(name);
           for (const kind of scanned.wholeSurface) wholeSurface.add(kind);
         } else {
           let matched = false;
           for (const [, , heredoc = ''] of body.matchAll(/<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?[^\n]*\n([\s\S]*?)\n\1\b/g)) {
-            if (!heredoc.includes(TESTING_ID)) continue;
+            if (!heredoc.includes(specifier)) continue;
             matched = true;
-            const scanned = scanCodeConsumer(heredoc, moduleScanner);
+            const scanned = scanCodeConsumer(heredoc, specifier, moduleScanner);
             for (const name of scanned.names) names.add(name);
             for (const kind of scanned.wholeSurface) wholeSurface.add(kind);
           }
-          if (!matched) throw new Error(`${file}: fenced block references ${TESTING_ID} without a parseable JS/TS snippet`);
+          if (!matched) throw new Error(`${file}: fenced block references ${specifier} without a parseable JS/TS snippet`);
         }
       }
     } else if (codeExtension.test(file)) {
-      const scanned = scanCodeConsumer(source, moduleScanner, file.endsWith('x') ? 'tsx' : 'ts');
+      const scanned = scanCodeConsumer(source, specifier, moduleScanner, file.endsWith('x') ? 'tsx' : 'ts');
       for (const name of scanned.names) names.add(name);
       for (const kind of scanned.wholeSurface) wholeSurface.add(kind);
     } else {
-      throw new Error(`${file}: unsupported consumer file kind referencing ${TESTING_ID}`);
+      throw new Error(`${file}: unsupported consumer file kind referencing ${specifier}`);
     }
-    const sortedNames = [...names].sort();
-    const sortedWhole = [...wholeSurface].sort();
     return {
       file,
-      names: sortedNames,
-      wholeSurface: sortedWhole,
-      host: sortedWhole.length > 0 || sortedNames.some(name => HOST_EXPORTS.includes(name)),
+      specifier,
+      names: [...names].sort(),
+      wholeSurface: [...wholeSurface].sort(),
     };
   }
 
-  function validateConsumers(records: ConsumerRecord[], exported: ReadonlySet<string>) {
+  function validateConsumers(
+    records: ConsumerRecord[],
+    exportedByEntry: Readonly<Record<string, ReadonlySet<string>>>,
+  ) {
     for (const record of records) {
+      const exported = exportedByEntry[record.specifier]!;
       for (const name of record.names) {
-        if (!exported.has(name)) throw new Error(`${record.file}: unexported symbol ${name}`);
+        if (!exported.has(name)) throw new Error(`${record.file}: unexported symbol ${name} from ${record.specifier}`);
       }
-      if (!record.file.startsWith(DESKTOP_CONSUMER_PREFIX)) {
-        if (record.wholeSurface.length) {
-          throw new Error(`${record.file}: whole-surface ${record.wholeSurface.join(', ')} reaches local Host exports outside ${DESKTOP_CONSUMER_PREFIX}`);
-        }
-        const leaked = record.names.filter(name => HOST_EXPORTS.includes(name));
-        if (leaked.length) {
-          throw new Error(`${record.file}: local Host symbol(s) ${leaked.join(', ')} imported outside ${DESKTOP_CONSUMER_PREFIX}`);
-        }
+      if (record.specifier === TESTING_HOST_ID && !record.file.startsWith(DESKTOP_CONSUMER_PREFIX)) {
+        throw new Error(`${record.file}: ${TESTING_HOST_ID} imported outside ${DESKTOP_CONSUMER_PREFIX}`);
       }
     }
   }
 
-  function repositoryConsumers(moduleScanner: Scanner): ConsumerRecord[] {
-    const listed = execFileSync('git', ['grep', '-l', TESTING_ID], { cwd: root, encoding: 'utf8' }).trim().split('\n');
+  function repositoryConsumers(specifier: string, moduleScanner: Scanner): ConsumerRecord[] {
+    const listed = execFileSync('git', ['grep', '-l', specifier], { cwd: root, encoding: 'utf8' }).trim().split('\n');
     return listed
       .filter(file => Boolean(file) && !generated.test(file))
       .sort()
-      .map(file => scanConsumerFile(file, readFileSync(path.join(root, file), 'utf8'), moduleScanner))
+      .map(file => scanConsumerFile(file, readFileSync(path.join(root, file), 'utf8'), specifier, moduleScanner))
       .filter(record => record.names.length > 0 || record.wholeSurface.length > 0);
   }
 
-  it('enforces exported-symbol completeness and confines local Host exports to desktop-bot-app', async () => {
+  it('removes local Host exports from ./testing, exposes them on ./testing/host, and confines ./testing/host consumers to desktop-bot-app', async () => {
     const moduleScanner = await ensureScanner();
-    const exported = exportedSymbols(readFileSync(path.join(packageDirectory, 'dist/testing.d.ts'), 'utf8'));
-    const active = repositoryConsumers(moduleScanner);
-    validateConsumers(active, exported);
+    const testingExports = exportedSymbols(readFileSync(path.join(packageDirectory, 'dist/testing.d.ts'), 'utf8'));
+    const hostExports = exportedSymbols(readFileSync(path.join(packageDirectory, 'dist/testing-host.d.ts'), 'utf8'));
+    for (const name of HOST_EXPORTS) {
+      expect(testingExports.has(name), `${name} must not remain on ${TESTING_ID}`).toBe(false);
+      expect(hostExports.has(name), `${name} must be exported on ${TESTING_HOST_ID}`).toBe(true);
+    }
 
-    expect(active.some(record => record.file.startsWith('examples/hosted-bot-collaboration/'))).toBe(true);
-    expect(active.some(record => record.file.startsWith('examples/hosted-bot-collaboration-worker/'))).toBe(true);
-    const hostConsumers = active.filter(record => record.host);
-    expect(hostConsumers.length).toBeGreaterThan(0);
-    expect(hostConsumers.every(record => record.file.startsWith(DESKTOP_CONSUMER_PREFIX))).toBe(true);
+    const activeVectors = repositoryConsumers(TESTING_ID, moduleScanner);
+    const activeHost = repositoryConsumers(TESTING_HOST_ID, moduleScanner);
+    validateConsumers([...activeVectors, ...activeHost], { [TESTING_ID]: testingExports, [TESTING_HOST_ID]: hostExports });
+
+    expect(activeVectors.some(record => record.file.startsWith('examples/hosted-bot-collaboration/'))).toBe(true);
+    expect(activeVectors.some(record => record.file.startsWith('examples/hosted-bot-collaboration-worker/'))).toBe(true);
+    expect(activeHost.length).toBeGreaterThan(0);
+    expect(activeHost.every(record => record.file.startsWith(DESKTOP_CONSUMER_PREFIX))).toBe(true);
   });
 
-  it('accepts added pure-vector consumers and rejects non-Desktop Host or whole-surface imports', async () => {
+  it('accepts added pure-vector consumers and rejects removed Host symbols on ./testing or non-Desktop ./testing/host imports', async () => {
     const moduleScanner = await ensureScanner();
-    const exported = exportedSymbols(readFileSync(path.join(packageDirectory, 'dist/testing.d.ts'), 'utf8'));
-    const base = repositoryConsumers(moduleScanner);
+    const exportedByEntry = {
+      [TESTING_ID]: exportedSymbols(readFileSync(path.join(packageDirectory, 'dist/testing.d.ts'), 'utf8')),
+      [TESTING_HOST_ID]: exportedSymbols(readFileSync(path.join(packageDirectory, 'dist/testing-host.d.ts'), 'utf8')),
+    };
 
     const addedPure = scanConsumerFile(
       'examples/hosted-bot-collaboration/src/added-pure-vector.test.ts',
       `import { commitVectors as cv, seedCollaboration } from '${TESTING_ID}';\nimport { type CommitSubject as Subject } from '${TESTING_ID}';\nexport const check = [cv, seedCollaboration];\nexport type Checked = Subject;\n`,
+      TESTING_ID,
       moduleScanner,
     );
     expect(addedPure.names).toEqual(['CommitSubject', 'commitVectors', 'seedCollaboration']);
-    expect(() => validateConsumers([...base, addedPure], exported)).not.toThrow();
+    expect(() => validateConsumers([addedPure], exportedByEntry)).not.toThrow();
 
-    const commentOnly = scanConsumerFile('scripts/comment-only.mjs', `// Mentions ${TESTING_ID} in a comment only.\nexport const ok = true;\n`, moduleScanner);
-    expect(commentOnly.names).toEqual([]);
-    expect(commentOnly.wholeSurface).toEqual([]);
-
-    const invalidCases: [string, string, RegExp][] = [
-      ['examples/hosted-bot-collaboration/src/host-leak.test.ts', `import { openLTestHost } from '${TESTING_ID}';\n`, /local Host symbol/],
-      ['examples/hosted-bot-collaboration-worker/src/type-leak.test.ts', `import { type LTestHost as Host } from '${TESTING_ID}';\nexport type T = Host;\n`, /local Host symbol/],
-      ['examples/hosted-bot-collaboration/src/reexport-leak.ts', `export { ResultStubAdapter } from '${TESTING_ID}';\n`, /local Host symbol/],
-      ['examples/hosted-bot-collaboration/src/side-effect-leak.test.ts', `import '${TESTING_ID}';\n`, /whole-surface/],
-      ['examples/hosted-bot-collaboration/src/namespace-leak.test.ts', `import * as testing from '${TESTING_ID}';\nexport const value = testing;\n`, /whole-surface/],
-      ['examples/hosted-bot-collaboration/src/dynamic-leak.test.ts', `export const load = () => import('${TESTING_ID}');\n`, /whole-surface/],
-      ['examples/hosted-bot-collaboration/src/export-all-leak.ts', `export * from '${TESTING_ID}';\n`, /whole-surface/],
-      ['examples/desktop-bot-app/src/host/missing-symbol.test.ts', `import { doesNotExist } from '${TESTING_ID}';\n`, /unexported symbol doesNotExist/],
+    const invalidCases: [string, string, string, RegExp][] = [
+      ['examples/hosted-bot-collaboration/src/host-leak.test.ts', TESTING_ID, `import { openLTestHost } from '${TESTING_ID}';\n`, /unexported symbol openLTestHost/],
+      ['examples/hosted-bot-collaboration-worker/src/type-leak.test.ts', TESTING_ID, `import { type LTestHost as Host } from '${TESTING_ID}';\nexport type T = Host;\n`, /unexported symbol LTestHost/],
+      ['examples/hosted-bot-collaboration/src/reexport-leak.ts', TESTING_HOST_ID, `export { ResultStubAdapter } from '${TESTING_HOST_ID}';\n`, /outside examples\/desktop-bot-app\//],
+      ['examples/hosted-bot-collaboration/src/dynamic-leak.test.ts', TESTING_HOST_ID, `export const load = () => import('${TESTING_HOST_ID}');\n`, /outside examples\/desktop-bot-app\//],
+      ['examples/desktop-bot-app/src/host/missing-symbol.test.ts', TESTING_HOST_ID, `import { doesNotExist } from '${TESTING_HOST_ID}';\n`, /unexported symbol doesNotExist/],
     ];
-    for (const [file, source, expectedError] of invalidCases) {
-      const scanned = scanConsumerFile(file, source, moduleScanner);
-      expect(() => validateConsumers([...base, scanned], exported), file).toThrow(expectedError);
+    for (const [file, specifier, source, expectedError] of invalidCases) {
+      const scanned = scanConsumerFile(file, source, specifier, moduleScanner);
+      expect(() => validateConsumers([scanned], exportedByEntry), file).toThrow(expectedError);
     }
   });
 });

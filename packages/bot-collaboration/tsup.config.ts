@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/host-kit.ts', 'src/personal-host.ts', 'src/rules/index.ts', 'src/testing.ts'],
+  entry: ['src/index.ts', 'src/host-kit.ts', 'src/personal-host.ts', 'src/rules/index.ts', 'src/testing.ts', 'src/testing-host.ts'],
   format: ['esm'],
   target: 'es2022',
   platform: 'node',

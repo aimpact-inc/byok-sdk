@@ -233,7 +233,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 2229,
+      "budgetBytes": 2485,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -502,8 +502,84 @@
   "@byok-sdk/bot-collaboration/testing": {
     "kind": "exports",
     "policy": {
-      "purpose": "K8 shared vectors and L test Host",
-      "budgetBytes": 4379060,
+      "purpose": "K8 shared conformance vectors and K4 fixtures; Worker-loadable, no @byok-sdk/client",
+      "budgetBytes": 796723,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false,
+        "forbidden": [
+          "fs",
+          "path"
+        ]
+      },
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/bot-collaboration/dist/testing.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/bot-collaboration/dist/testing.d.ts"
+      ],
+      "bareImports": [
+        "#byok-core-errors",
+        "@byok-sdk/core",
+        "@byok-sdk/core/sqlite-node",
+        "@byok-sdk/protocol",
+        "@byok-sdk/protocol/agent-memory",
+        "@byok-sdk/protocol/constants",
+        "@byok-sdk/protocol/watch",
+        "@byok-sdk/server/execution-core",
+        "@byok-sdk/server/execution-core/canonical",
+        "@cfworker/json-schema",
+        "async_hooks",
+        "crypto",
+        "zod"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "async_hooks",
+          "crypto"
+        ],
+        "thirdParty": []
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/bot-collaboration/testing/host": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "K8 local L test Host and result-document stub runtime adapter",
+      "budgetBytes": 4039335,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -515,25 +591,20 @@
         "@hono/node-server",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/core",
-        "chai",
         "eventsource",
         "eventsource-parser",
-        "expect-type",
         "hono",
         "pkce-challenge",
-        "tinybench",
-        "vite",
-        "vitest",
         "zod"
       ]
     },
     "facts": {
-      "target": "packages/bot-collaboration/dist/testing.js",
+      "target": "packages/bot-collaboration/dist/testing-host.js",
       "conditions": [
         "import"
       ],
       "types": [
-        "packages/bot-collaboration/dist/testing.d.ts"
+        "packages/bot-collaboration/dist/testing-host.d.ts"
       ],
       "bareImports": [
         "#byok-core-errors",
@@ -553,10 +624,8 @@
         "@byok-sdk/protocol",
         "@byok-sdk/protocol/agent-memory",
         "@byok-sdk/protocol/constants",
-        "@byok-sdk/protocol/watch",
         "@byok-sdk/server",
         "@byok-sdk/server/execution-core",
-        "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
         "@hono/node-server",
         "@modelcontextprotocol/client",

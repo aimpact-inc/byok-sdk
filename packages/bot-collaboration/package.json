@@ -41,6 +41,10 @@
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
     },
+    "./testing/host": {
+      "types": "./dist/testing-host.d.ts",
+      "import": "./dist/testing-host.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

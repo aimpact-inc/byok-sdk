@@ -109,6 +109,7 @@ const K8_EXPORTS = Object.freeze({
   './personal-host': { types: './dist/personal-host.d.ts', import: './dist/personal-host.js' },
   './rules': { types: './dist/rules/index.d.ts', import: './dist/rules/index.js' },
   './testing': { types: './dist/testing.d.ts', import: './dist/testing.js' },
+  './testing/host': { types: './dist/testing-host.d.ts', import: './dist/testing-host.js' },
   './package.json': './package.json',
 });
 const K8_SCRIPTS = Object.freeze({ build: 'tsup && tsc -p tsconfig.build.json', typecheck: 'tsc --noEmit', test: 'vitest run', clean: 'rm -rf dist' });
