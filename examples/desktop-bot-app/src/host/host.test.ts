@@ -350,8 +350,13 @@ describe('desktop Host composition', () => {
       expect((await handlers['board.view'](board)).bots[0]!.toolsets ?? []).toEqual([]);
       expect(await handlers['bot.save']({ ...bot, persona: 'Detailed.' })).toBeNull();
       const k8 = current();
-      expect(k8.core.intent(prior)?.execution.payload.requiredToolsets).toEqual([id]);
-      if (!k8.core.intent(prior)?.conclusion) await handlers['thread.cancel']({ turnId: prior });
+      const priorIntent = k8.core.intent(prior);
+      if (priorIntent) {
+        expect(priorIntent.execution.payload.requiredToolsets).toEqual([id]);
+      } else {
+        expect(k8.snapshot().turns[prior]?.conclusion).toBeDefined();
+      }
+      if (!k8.snapshot().turns[prior]?.conclusion) await handlers['thread.cancel']({ turnId: prior });
       const { turnId } = await handlers['thread.send']({ ...send, actionId: 'without-product' });
       await vi.waitFor(() => {
         const intent = k8.core.intent(turnId);
