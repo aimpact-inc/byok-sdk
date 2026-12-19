@@ -10,7 +10,7 @@ cd packages/bot-collaboration && R10_MEASUREMENTS=/tmp/r10-measurements.json bun
 bun run check:api-surface && bun run check:version-authority
 ```
 
-[`packages/bot-collaboration/src/__tests__/r10-testing-entry-closure.test.ts`](../../packages/bot-collaboration/src/__tests__/r10-testing-entry-closure.test.ts) (~12 s, 6 tests) invokes `scripts/api-surface/entry-closure.mjs` `createWalker` and `scripts/api-surface/module-scan.mjs` directly, cleans temporary build directories in `afterEach`, and writes the full measurement JSON when `R10_MEASUREMENTS` is set.
+[`packages/bot-collaboration/src/__tests__/r10-testing-entry-closure.test.ts`](../../packages/bot-collaboration/src/__tests__/r10-testing-entry-closure.test.ts) (~12 s, 7 tests) invokes `scripts/api-surface/entry-closure.mjs` `createWalker` and `scripts/api-surface/module-scan.mjs` directly, cleans temporary build directories in `afterEach`, and writes the full measurement JSON when `R10_MEASUREMENTS` is set.
 
 ## Executive Verdict
 
@@ -88,9 +88,9 @@ Probing each built entry with `esbuild` (`platform: 'neutral'`, `conditions: ['w
 
 Today `examples/hosted-bot-collaboration-worker` runs its Vitest suite on Node, while bundling `@byok-sdk/bot-collaboration/host-kit` and `./rules` into the Worker. Splitting `./testing` brings the conformance vectors into the exact same `workerd`-bundleable tier as `./host-kit`.
 
-## Repository Consumer Audit
+## Repository Consumer Audit (Point-in-Time Snapshot @ `1e34771bf`)
 
-Every repository file referencing `@byok-sdk/bot-collaboration/testing` outside generated/historical ledgers (`CHANGELOG.md`, `api-surface/*`, `docs/api-surface.md`, `docs/researches/*`, `packages/client/upgrade-history/*`, `scripts/release/upgrade-manifest/*`):
+Every repository file referencing `@byok-sdk/bot-collaboration/testing` outside generated/historical ledgers (`CHANGELOG.md`, `api-surface/*`, `docs/api-surface.md`, `docs/researches/*`, `packages/client/upgrade-history/*`, `scripts/release/upgrade-manifest/*`), scanned via `esbuild` (`verbatimModuleSyntax`) + `scripts/api-surface/module-scan.mjs` (`scanModule`) + `acorn.tokenizer` across static, type-only, namespace, re-export, dynamic `import()`, `require()`, and fenced Markdown / shell-heredoc JS snippets:
 
 | Consumer Path | Imported Value / Type Symbols | Classification |
 | --- | --- | --- |
@@ -131,7 +131,7 @@ Every repository file referencing `@byok-sdk/bot-collaboration/testing` outside 
 | `examples/desktop-bot-app/src/host/im-adapter/channel-contract.test.ts` | `openLTestHost`, `ResultStubAdapter`, `template`, `LTestHost`, `ResultStubSession` | **Local Host + pure (`template`)** |
 | `scripts/release/pack-and-smoke.mjs:292` | *(comment only; runtime smoke reads `api-surface/entries.json`)* | Release smoke comment |
 
-**Summary:** 35 active import sites = **32 pure-only** + **3 local-Host** (100% confined to `examples/desktop-bot-app`). Notably, `policy` and `threadLifecycleVectors` have zero external repo consumers outside `packages/bot-collaboration` itself (`policy` is consumed internally by `l-test-host.test-support.ts`).
+**Snapshot summary (`1e34771bf`):** 35 active import sites = **32 pure-only** + **3 local-Host** (100% confined to `examples/desktop-bot-app`). Notably, `policy` and `threadLifecycleVectors` have zero external repo consumers outside `packages/bot-collaboration` itself (`policy` is consumed internally by `l-test-host.test-support.ts`). Rather than pinning the `35 / 32 / 3` snapshot file count, `r10-testing-entry-closure.test.ts` enforces the durable invariants: every imported/re-exported symbol must exist on `dist/testing.d.ts`, and local Host symbols or whole-surface (`import * as`, `export * from`, `import()`, `require()`) edges are rejected outside `examples/desktop-bot-app/`.
 
 ## Concrete Recommendation & Cutover Checklist
 
