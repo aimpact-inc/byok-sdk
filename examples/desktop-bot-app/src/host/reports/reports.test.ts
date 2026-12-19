@@ -1090,7 +1090,7 @@ describe('the store\'s reports table', () => {
     old.exec(`UPDATE meta SET value = 15 WHERE key = 'schema';`);
     old.close();
     expect(() => HostStore.open(file)).toThrow(StoreFormatError);
-    expect(() => HostStore.open(file)).toThrow(/schema 15; this Host reads schema 19\. Start fresh/);
+    expect(() => HostStore.open(file)).toThrow(/schema 15; this Host reads schema 20\. Start fresh/);
   });
 
   it('refuses a stored report whose spec or record is not its own', async () => {

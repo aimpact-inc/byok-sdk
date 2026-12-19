@@ -4,13 +4,13 @@ import {
   type AgentMessageInput, type BotExecutionTemplate, type BotOptions, type BotRuntimeAccess, type MessageServer,
   type ProviderConfiguration, type RoutineSummary, type TeamSnapshot, type WatchOptions,
 } from '@byok-sdk/bot-collaboration';
-import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, ThreadError, turnForIntent, type Autonomy, type Card, type CardStart,
+import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, SwitchExportedError, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CardStart,
   type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
 import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
 import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
-import type { ByokServer, DueWake } from '@byok-sdk/server';
+import { todoProgress, type ByokServer, type DueWake } from '@byok-sdk/server';
 import { HostLedger, taskId as k4TaskId, type Json } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { CliConnectors } from '../cli-connectors/domain.ts';
@@ -26,7 +26,7 @@ import { standingRuleConnector, StandingRulesService } from '../rules/service.ts
 import type { HostStore } from '../store/store.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
 import type { ResolvedToolApproval, TaskOwner } from '../task-links.ts';
-import type { BotProfile, HiddenRootKind, InputEntry, Roster, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
+import type { BotProfile, HiddenRootKind, InputEntry, Roster, TurnExecutionFacts, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
 import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 
 /** K8's side of a card connector (watch and Cloudflare cards), bound after K8 exists. */
@@ -38,7 +38,7 @@ export interface CardPort {
 }
 
 type BotServer = ConstructorParameters<typeof BotCollaboration>[0] & MessageServer & {
-  readonly tasks: MessageServer['tasks'] & Pick<ByokServer['tasks'], 'approvals'> & Partial<Pick<ByokServer['tasks'], 'deviceTerminal'>>;
+  readonly tasks: MessageServer['tasks'] & Pick<ByokServer['tasks'], 'approvals'> & Partial<Pick<ByokServer['tasks'], 'deviceTerminal' | 'get' | 'timeline'>>;
 };
 
 /** The principal of every owner command of this Host: the one person at this device. Its last viewed positions decide `ready_for_review`. */
@@ -606,7 +606,8 @@ export class Conversation {
   taskOwners(): Map<string, TaskOwner> {
     const ledger = this.bot.ledger.snapshot();
     const { turns } = stateOf(ledger.application);
-    const owners = new Map<string, TaskOwner>();
+    // Start from persisted Turn owners so compacted K4 intents stay attributed, then overlay live intents.
+    const owners = this.options.store.turnTaskOwners();
     for (const intent of Object.values(ledger.intents)) {
       const turn = turns[intent.key];
       owners.set(intent.taskId, turn
@@ -815,6 +816,7 @@ export class Conversation {
       }
       if (turnId !== undefined) break;
     }
+    if (turnId === undefined) turnId = this.options.store.turnByTaskId(taskId)?.turnId;
     if (turnId === undefined) return undefined;
     return this.topicOfTurn(turnId, state);
   }
@@ -893,7 +895,7 @@ export class Conversation {
     await run;
   }
 
-  /** Drains projections, completes ready thread cleanups after daemon unpin, and retains ended roots. */
+  /** Drains projections, completes ready thread cleanups after daemon unpin, retains ended roots, and compacts settled K4 intents. */
   private async settle(signal?: AbortSignal): Promise<void> {
     await this.flushProjections();
     await this.settleThreadCleanups(signal);
@@ -908,6 +910,18 @@ export class Conversation {
         throw error;
       }
       this.options.store.markRetained(root);
+    }
+    if (signal?.aborted || this.closed) return;
+    try {
+      await this.bot.compact({ now: (this.options.now ?? Date.now)(), tombstoneRetentionMs: RETENTION_MS });
+    } catch (error) {
+      if (
+        signal?.aborted
+        || this.closed
+        || error instanceof SwitchExportedError
+        || (error instanceof Error && error.message === 'Bot Host is closed')
+      ) return;
+      throw error;
     }
   }
 
@@ -977,7 +991,31 @@ export class Conversation {
     }
     const conclusion = turn.conclusion;
     const terminalState = conclusion === 'succeeded' ? 'complete' : conclusion === 'failed' || conclusion === 'cancelled' ? conclusion : undefined;
-    const intent = terminalState === undefined ? undefined : this.bot.core.intent(turn.id);
+    const ledger = this.bot.ledger.snapshot();
+    const liveTurn = stateOf(ledger.application).turns[turn.id] ?? turn;
+    const intent = ledger.intents[hash(turnIntentKey(liveTurn))] ?? this.bot.core.intent(turn.id);
+    let facts: TurnExecutionFacts | undefined;
+    if (intent) {
+      if (turn.conclusion === undefined) {
+        facts = { taskId: intent.taskId };
+      } else {
+        const [task, timeline] = await Promise.all([
+          this.options.server.tasks.get?.(intent.taskId),
+          this.options.server.tasks.timeline?.(intent.taskId),
+        ]);
+        const terminal = ledger.executions[intent.taskId]?.terminal?.envelope;
+        const declineReason = terminal?.type === 'task.decline' && terminal.payload.sealed === undefined ? terminal.payload.reason : undefined;
+        const hasTerminal = task?.result !== undefined && task.terminalAt !== undefined;
+        const progress = timeline === undefined ? undefined : todoProgress(timeline);
+        facts = {
+          taskId: intent.taskId,
+          ...(hasTerminal ? { terminalAt: Date.parse(task.terminalAt!) } : {}),
+          ...(hasTerminal && task.result!.reason !== undefined ? { terminalReason: task.result!.reason } : {}),
+          ...(declineReason === undefined ? {} : { declineReason }),
+          ...(progress === undefined ? {} : { todoProgress: progress }),
+        };
+      }
+    }
     if (intent && terminalState && this.options.turnUsageSink) {
       const read = this.options.server.tasks.deviceTerminal;
       if (!read) throw new Error('Turn usage requires the server device terminal reader');
@@ -990,7 +1028,7 @@ export class Conversation {
     }
     const accepted = intent?.conclusion === 'succeeded' ? this.bot.snapshot().replies[intent.taskId] : undefined;
     if (!intent || !accepted || accepted.turnId !== turn.id) {
-      this.options.store.recordTurn(turn);
+      this.options.store.recordTurn(turn, undefined, facts);
       return;
     }
     const message = await this.options.server.tasks.agentMessage?.(intent.taskId, intent.execution.deviceId, intent.execution.payload.agentRef);
@@ -1001,6 +1039,6 @@ export class Conversation {
     if (payload.messageId !== accepted.messageId || payload.contentHash !== accepted.contentHash || sha256(payload.body) !== accepted.contentHash) {
       throw new ReplyReadbackError(turn.id, 'the message does not match the accepted reply');
     }
-    this.options.store.recordTurn(turn, { taskId: intent.taskId, text: payload.body });
+    this.options.store.recordTurn(turn, { taskId: intent.taskId, text: payload.body }, facts);
   }
 }

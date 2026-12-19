@@ -367,7 +367,7 @@ describe('group topic budget lifecycle (#3049 item 9)', () => {
       await topics.recover();
 
       // K8's own per-root budget stopped the chain on writerTurn2 without blocking a sibling topic on the same Bot.
-      const writerTask2 = fx.conversation.bot.core.intent(writerTurn2)!.taskId;
+      const writerTask2 = fx.store.turn(writerTurn2)!.taskId!;
       expect(fx.conversation.bot.snapshot().rejected).toEqual(expect.arrayContaining([
         expect.objectContaining({ taskId: writerTask2, botId: WRITER.id, action: 'open_thread', reason: 'budget_exhausted' }),
       ]));

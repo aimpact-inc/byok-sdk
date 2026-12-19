@@ -22,12 +22,13 @@ import type { WidgetActionTable } from '../../widgets/translate.ts';
 import { CLI_ARTIFACT_FORMATS, CLI_CONNECTORS, type CliConnectorId, type CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { SavedRemote } from '../cli-connectors/vendors.ts';
 import { splitReply } from '../conversation/next-prompt.ts';
+import type { TaskOwner } from '../task-links.ts';
 import type {
   AdmittedReport, AdmittedWidget, BotConnector, BotProfile, BotResource, BotRow, EffectShot, EffectShotOwner, HiddenRootKind, InputEntry,
   PageCaller, PageRecord, ReportItemId, ReportRecord, GroupProfile, GroupRow, Roster, RoutineGrantRecord, RoutineGrantStatus,
   TopicDecision, TopicDecisionBy, TopicDecisionKind,
   TopicDecisionRecord, TopicFileRow, TopicForwardKind, TopicForwardRow, TopicPostKind,
-  TopicPostRecord, TopicRow, TopicBotRow, StandingRule, TranscriptEntry, TurnProjection, TurnRecord, WidgetActionSubmission,
+  TopicPostRecord, TopicRow, TopicBotRow, StandingRule, TranscriptEntry, TurnExecutionFacts, TurnProjection, TurnRecord, WidgetActionSubmission,
   ReportWriteResult, WidgetCaller, WidgetRecord, WidgetSource,
 } from './types.ts';
 
@@ -75,8 +76,8 @@ export interface WechatAccount {
 
 const sqlEnum = (values: readonly string[]) => values.map(value => `'${value}'`).join(', ');
 
-// Schema 19 is opened directly; earlier stores (including schema 18) use explicit Start fresh (ADR-0057 D11).
-export const HOST_STORE_SCHEMA_VERSION = 19;
+// Schema 20 is opened directly; earlier stores (including schema 19) use explicit Start fresh (ADR-0057 D11).
+export const HOST_STORE_SCHEMA_VERSION = 20;
 const SCHEMA_VERSION = HOST_STORE_SCHEMA_VERSION;
 const CONFLICT_TOPIC_PREFIX = 'conflict_check_topic:';
 /**
@@ -109,8 +110,13 @@ CREATE TABLE entries (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL 
   at INTEGER NOT NULL, CHECK (refused IS NULL OR (kind = 'input' AND turn_id IS NULL))) STRICT;
 CREATE INDEX entries_thread ON entries (thread_id, seq);
 CREATE TABLE turns (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT, root TEXT NOT NULL, seq INTEGER NOT NULL, projection TEXT NOT NULL,
-  concluded INTEGER NOT NULL DEFAULT 0, retained INTEGER NOT NULL DEFAULT 0) STRICT;
+  concluded INTEGER NOT NULL DEFAULT 0, retained INTEGER NOT NULL DEFAULT 0,
+  task_id TEXT CHECK (task_id IS NULL OR task_id <> ''), terminal_at INTEGER, terminal_reason TEXT, decline_reason TEXT,
+  todo_done INTEGER CHECK (todo_done IS NULL OR todo_done >= 0),
+  todo_total INTEGER CHECK (todo_total IS NULL OR (todo_total >= 0 AND todo_done IS NOT NULL AND todo_done <= todo_total)),
+  CHECK ((todo_done IS NULL) = (todo_total IS NULL))) STRICT;
 CREATE INDEX turns_bot ON turns (bot_id, seq);
+CREATE INDEX turns_task ON turns (task_id);
 INSERT INTO meta (key, value) VALUES ('schema', ${SCHEMA_VERSION}), ('team_revision', 0), ('widget_seq', 0), ('report_seq', 0), ('page_seq', 0), ('inbound_mcp_enabled', 0), ('mobile_remote_enabled', 0), ('conflict_check_at', 0);
 CREATE TABLE widgets (id INTEGER PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL,
   anchor INTEGER NOT NULL CHECK (anchor >= 0), component TEXT NOT NULL, record TEXT NOT NULL, actions TEXT NOT NULL, request TEXT) STRICT;
@@ -261,7 +267,7 @@ CREATE TABLE routine_grants (
 CREATE INDEX routine_grants_routine ON routine_grants (bot_id, routine_id);
 `;
 
-const SCHEMA_19_TABLES = new Set([
+const SCHEMA_20_TABLES = new Set([
   'meta',
   'bots',
   'entries',
@@ -303,7 +309,7 @@ const SCHEMA_19_TABLES = new Set([
   'routine_grants',
 ]);
 
-const SCHEMA_19_REQUIRED_META_KEYS = [
+const SCHEMA_20_REQUIRED_META_KEYS = [
   'schema',
   'team_revision',
   'widget_seq',
@@ -314,10 +320,26 @@ const SCHEMA_19_REQUIRED_META_KEYS = [
   'conflict_check_at',
 ] as const;
 
-const SCHEMA_19_TABLE_COLUMNS: Readonly<Record<string, readonly { readonly name: string; readonly type: string; readonly notnull: number; readonly pk: number }[]>> = {
+const SCHEMA_20_TABLE_COLUMNS: Readonly<Record<string, readonly { readonly name: string; readonly type: string; readonly notnull: number; readonly pk: number }[]>> = {
   meta: [
     { name: 'key', type: 'TEXT', notnull: 1, pk: 1 },
     { name: 'value', type: 'INTEGER', notnull: 1, pk: 0 },
+  ],
+  turns: [
+    { name: 'turn_id', type: 'TEXT', notnull: 1, pk: 1 },
+    { name: 'bot_id', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'thread_id', type: 'TEXT', notnull: 0, pk: 0 },
+    { name: 'root', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'seq', type: 'INTEGER', notnull: 1, pk: 0 },
+    { name: 'projection', type: 'TEXT', notnull: 1, pk: 0 },
+    { name: 'concluded', type: 'INTEGER', notnull: 1, pk: 0 },
+    { name: 'retained', type: 'INTEGER', notnull: 1, pk: 0 },
+    { name: 'task_id', type: 'TEXT', notnull: 0, pk: 0 },
+    { name: 'terminal_at', type: 'INTEGER', notnull: 0, pk: 0 },
+    { name: 'terminal_reason', type: 'TEXT', notnull: 0, pk: 0 },
+    { name: 'decline_reason', type: 'TEXT', notnull: 0, pk: 0 },
+    { name: 'todo_done', type: 'INTEGER', notnull: 0, pk: 0 },
+    { name: 'todo_total', type: 'INTEGER', notnull: 0, pk: 0 },
   ],
   remote_phones: [
     { name: 'phone_id', type: 'TEXT', notnull: 1, pk: 1 },
@@ -400,11 +422,11 @@ function requiresFreshStore(version: unknown): boolean {
   return typeof version === 'number' && Number.isInteger(version) && version >= 0 && version < SCHEMA_VERSION;
 }
 
-function assertSchema19Structure(db: DatabaseSync, file: string): void {
+function assertSchema20Structure(db: DatabaseSync, file: string): void {
   const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND ${SQLITE_USER_OBJECT}`).all() as { name: string }[];
   const tableNames = new Set(tables.map(row => row.name));
-  const missingTables = [...SCHEMA_19_TABLES].filter(name => !tableNames.has(name)).sort();
-  const unexpectedTables = [...tableNames].filter(name => !SCHEMA_19_TABLES.has(name)).sort();
+  const missingTables = [...SCHEMA_20_TABLES].filter(name => !tableNames.has(name)).sort();
+  const unexpectedTables = [...tableNames].filter(name => !SCHEMA_20_TABLES.has(name)).sort();
   if (missingTables.length > 0 || unexpectedTables.length > 0) {
     const details = [
       ...(missingTables.length > 0 ? [`missing tables: ${missingTables.join(', ')}`] : []),
@@ -414,7 +436,7 @@ function assertSchema19Structure(db: DatabaseSync, file: string): void {
       code: 'host_store_schema_invalid',
     });
   }
-  for (const [table, expected] of Object.entries(SCHEMA_19_TABLE_COLUMNS)) {
+  for (const [table, expected] of Object.entries(SCHEMA_20_TABLE_COLUMNS)) {
     const actual = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; type: string; notnull: number; pk: number }[];
     const matches = actual.length === expected.length && expected.every((col, index) => {
       const got = actual[index];
@@ -430,13 +452,15 @@ function assertSchema19Structure(db: DatabaseSync, file: string): void {
       });
     }
   }
-  const index = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'routine_grants_routine'`).get();
-  if (index === undefined) {
-    throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} without routine_grants_routine index`, {
-      code: 'host_store_schema_invalid',
-    });
+  for (const indexName of ['routine_grants_routine', 'turns_task'] as const) {
+    const index = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?`).get(indexName);
+    if (index === undefined) {
+      throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} without ${indexName} index`, {
+        code: 'host_store_schema_invalid',
+      });
+    }
   }
-  for (const key of SCHEMA_19_REQUIRED_META_KEYS) {
+  for (const key of SCHEMA_20_REQUIRED_META_KEYS) {
     const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: unknown } | undefined;
     if (row === undefined || typeof row.value !== 'number' || !Number.isInteger(row.value)) {
       throw new StoreFormatError(`Host store ${file} claims schema ${SCHEMA_VERSION} without required meta key ${key}`, {
@@ -446,7 +470,7 @@ function assertSchema19Structure(db: DatabaseSync, file: string): void {
   }
 }
 
-/** Only an empty file or a structurally valid schema-19 store can be opened. */
+/** Only an empty file or a structurally valid schema-20 store can be opened. */
 function assertSupportedStore(db: DatabaseSync, file: string): 'empty' | typeof SCHEMA_VERSION {
   const objects = db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE ${SQLITE_USER_OBJECT}`).get() as { n: number };
   if (objects.n === 0) return 'empty';
@@ -454,7 +478,7 @@ function assertSupportedStore(db: DatabaseSync, file: string): 'empty' | typeof 
   if (meta === undefined) throw new StoreFormatError(`Host store ${file} holds tables but no schema version`, { code: 'host_store_schema_invalid' });
   const version = (db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get() as { value: unknown } | undefined)?.value;
   if (version === SCHEMA_VERSION) {
-    assertSchema19Structure(db, file);
+    assertSchema20Structure(db, file);
     return version;
   }
   const action = requiresFreshStore(version)
@@ -660,7 +684,21 @@ interface EntryRow {
   seq: number; kind: string; bot_id: string; thread_id: string; action_id: string | null; text: string | null; turn_id: string | null; task_id: string | null;
   refused: string | null; at: number;
 }
-interface TurnRow { turn_id: string; bot_id: string; thread_id: string | null; root: string; seq: number; projection: string; reply: string | null }
+interface TurnRow {
+  turn_id: string;
+  bot_id: string;
+  thread_id: string | null;
+  root: string;
+  seq: number;
+  projection: string;
+  reply: string | null;
+  task_id: string | null;
+  terminal_at: number | null;
+  terminal_reason: string | null;
+  decline_reason: string | null;
+  todo_done: number | null;
+  todo_total: number | null;
+}
 
 function entryOf(row: EntryRow): TranscriptEntry {
   const base = { seq: row.seq, botId: row.bot_id, threadId: row.thread_id, at: row.at };
@@ -672,9 +710,23 @@ function entryOf(row: EntryRow): TranscriptEntry {
   return { ...base, kind: 'clear', actionId: row.action_id! };
 }
 function turnOf(row: TurnRow): TurnRecord {
-  return { turnId: row.turn_id, botId: row.bot_id, ...(row.thread_id === null ? {} : { threadId: row.thread_id }), root: row.root, seq: row.seq,
+  const todoProgress = row.todo_done !== null && row.todo_total !== null
+    ? { done: row.todo_done, total: row.todo_total }
+    : undefined;
+  return {
+    turnId: row.turn_id,
+    botId: row.bot_id,
+    ...(row.thread_id === null ? {} : { threadId: row.thread_id }),
+    root: row.root,
+    seq: row.seq,
     projection: JSON.parse(row.projection) as TurnProjection,
-    ...(row.reply === null ? {} : { reply: splitReply(row.reply).text }) };
+    ...(row.reply === null ? {} : { reply: splitReply(row.reply).text }),
+    ...(row.task_id === null ? {} : { taskId: row.task_id }),
+    ...(row.terminal_at === null ? {} : { terminalAt: row.terminal_at }),
+    ...(row.terminal_reason === null ? {} : { terminalReason: row.terminal_reason }),
+    ...(row.decline_reason === null ? {} : { declineReason: row.decline_reason }),
+    ...(todoProgress === undefined ? {} : { todoProgress }),
+  };
 }
 
 interface WidgetRow { id: number; bot_id: string; thread_id: string; turn_id: string; anchor: number; component: string; record: string; actions: string; request: string | null }
@@ -1169,13 +1221,46 @@ export class HostStore {
    * Writes the latest projection of a Turn and, when given, its accepted reply in one transaction. A Turn first seen here
    * (not an input Turn) is placed after every entry so far. The reply is keyed by task id, so a replay writes it once.
    */
-  recordTurn(projection: TurnProjection, reply?: { taskId: string; text: string }): void {
+  recordTurn(projection: TurnProjection, reply?: { taskId: string; text: string }, facts?: TurnExecutionFacts): void {
+    if (reply && facts?.taskId !== undefined && facts.taskId !== reply.taskId) {
+      throw new StoreConflictError(`Turn ${projection.id} reply task ${reply.taskId} conflicts with fact task ${facts.taskId}`);
+    }
     this.transaction(() => {
       const seq = (this.db.prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM entries`).get() as { seq: number }).seq;
-      this.db.prepare(`INSERT INTO turns (turn_id, bot_id, thread_id, root, seq, projection, concluded) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (turn_id) DO UPDATE SET projection = excluded.projection, concluded = excluded.concluded`)
-        .run(projection.id, projection.botId, projection.threadId ?? null, projection.root, this.boundSeq(projection.id) ?? seq, JSON.stringify(projection),
-          projection.conclusion === undefined ? 0 : 1);
+      const taskId = facts?.taskId ?? reply?.taskId ?? null;
+      const terminalAt = facts?.terminalAt ?? null;
+      const terminalReason = facts?.terminalReason ?? null;
+      const declineReason = facts?.declineReason ?? null;
+      const todoDone = facts?.todoProgress?.done ?? null;
+      const todoTotal = facts?.todoProgress?.total ?? null;
+      this.db.prepare(`INSERT INTO turns (
+          turn_id, bot_id, thread_id, root, seq, projection, concluded,
+          task_id, terminal_at, terminal_reason, decline_reason, todo_done, todo_total
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (turn_id) DO UPDATE SET
+          projection = excluded.projection,
+          concluded = excluded.concluded,
+          task_id = COALESCE(excluded.task_id, turns.task_id),
+          terminal_at = COALESCE(excluded.terminal_at, turns.terminal_at),
+          terminal_reason = COALESCE(excluded.terminal_reason, turns.terminal_reason),
+          decline_reason = COALESCE(excluded.decline_reason, turns.decline_reason),
+          todo_done = COALESCE(excluded.todo_done, turns.todo_done),
+          todo_total = COALESCE(excluded.todo_total, turns.todo_total)`)
+        .run(
+          projection.id,
+          projection.botId,
+          projection.threadId ?? null,
+          projection.root,
+          this.boundSeq(projection.id) ?? seq,
+          JSON.stringify(projection),
+          projection.conclusion === undefined ? 0 : 1,
+          taskId,
+          terminalAt,
+          terminalReason,
+          declineReason,
+          todoDone,
+          todoTotal,
+        );
       if (!reply) return;
       if (projection.threadId === undefined) throw new StoreConflictError(`Turn ${projection.id} has a reply but no thread`);
       const prior = this.db.prepare(`SELECT turn_id, text FROM entries WHERE task_id = ?`).get(reply.taskId) as { turn_id: string; text: string } | undefined;
@@ -1550,6 +1635,29 @@ export class HostStore {
     const row = this.db.prepare(`SELECT t.*, e.text AS reply FROM turns t LEFT JOIN entries e ON e.kind = 'reply' AND e.turn_id = t.turn_id
       WHERE t.turn_id = ?`).get(turnId) as TurnRow | undefined;
     return row && turnOf(row);
+  }
+
+  /** The newest recorded Turn associated with `taskId`, or undefined. */
+  turnByTaskId(taskId: string): TurnRecord | undefined {
+    const row = this.db.prepare(`SELECT t.*, e.text AS reply FROM turns t LEFT JOIN entries e ON e.kind = 'reply' AND e.turn_id = t.turn_id
+      WHERE t.task_id = ? ORDER BY t.seq DESC, t.turn_id DESC LIMIT 1`).get(taskId) as TurnRow | undefined;
+    return row && turnOf(row);
+  }
+
+  /** Task-to-Turn ownership persisted in `turns`, ordered oldest first so later Turns win on collision. */
+  turnTaskOwners(): Map<string, TaskOwner> {
+    const owners = new Map<string, TaskOwner>();
+    const rows = this.db.prepare(`SELECT turn_id, bot_id, projection, task_id FROM turns WHERE task_id IS NOT NULL ORDER BY seq ASC, turn_id ASC`)
+      .all() as unknown as Array<{ turn_id: string; bot_id: string; projection: string; task_id: string }>;
+    for (const row of rows) {
+      const projection = JSON.parse(row.projection) as TurnProjection;
+      owners.set(row.task_id, {
+        botId: row.bot_id,
+        turnId: row.turn_id,
+        ...(projection.ordinal === undefined ? {} : { turnOrdinal: projection.ordinal }),
+      });
+    }
+    return owners;
   }
 
   /** The `seq` of the thread's latest clear, or 0. Its rows below it are folded. */

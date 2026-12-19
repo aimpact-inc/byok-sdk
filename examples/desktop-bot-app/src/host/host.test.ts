@@ -298,7 +298,7 @@ describe('desktop Host composition', () => {
       expect(k8.snapshot().cards[unknownCardId]?.state).toBe('pending');
       expect(k8.core.intent(turnId)!.execution.payload.requiredToolsets ?? []).not.toContain('market-data');
       await handlers['thread.cancel']({ turnId });
-      await vi.waitFor(() => expect(k8.core.intent(turnId)?.conclusion).toBeDefined());
+      await vi.waitFor(() => expect(k8.snapshot().turns[turnId]?.conclusion).toBeDefined());
     } finally {
       await host.close();
     }
@@ -1440,7 +1440,7 @@ describe('desktop Host composition', () => {
       adapters.mockRestore();
       input.mockRestore();
     }
-    expect(readSqliteFileUnchanged(store, db => db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()?.value)).toBe(19);
+    expect(readSqliteFileUnchanged(store, db => db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()?.value)).toBe(20);
   });
 
   it('reopens a retained transcript and carries only the selected Bot toolsets into frozen executions', { timeout: 60_000 }, async () => {
@@ -1469,7 +1469,7 @@ describe('desktop Host composition', () => {
       expect(readSqliteFileUnchanged(file, db => ({
         schema: db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).get()?.value,
         bots: db.prepare(`SELECT toolsets, skills FROM bots ORDER BY id`).all(),
-      }))).toEqual({ schema: 19, bots: [{ toolsets: '[]', skills: '[]' }, { toolsets: '[]', skills: '[]' }] });
+      }))).toEqual({ schema: 20, bots: [{ toolsets: '[]', skills: '[]' }, { toolsets: '[]', skills: '[]' }] });
 
       const toolset = { mcpServers: { docs: exitingServer } };
       const empty = await first['settings.toolsets'](undefined);
@@ -1522,7 +1522,7 @@ describe('desktop Host composition', () => {
       }, { timeout: 10_000 });
       const cancel = async (turnId: string) => {
         await handlers['thread.cancel']({ turnId });
-        await vi.waitFor(() => expect(k8.core.intent(turnId)?.conclusion).toBeDefined());
+        await vi.waitFor(() => expect(k8.snapshot().turns[turnId]?.conclusion).toBeDefined());
       };
       const frozen = (await intent(firstTurn)).execution;
       expect(frozen.payload.requiredToolsets).toEqual(selection);
@@ -1588,7 +1588,7 @@ describe('desktop Host composition', () => {
       expect(view.bots.find(bot => bot.id === writer.id)).toMatchObject(writer);
       transcript = view.thread!.items;
       expect(transcript).toMatchObject([{ kind: 'input', text: 'A question from the seeded transcript.' }, { kind: 'reply', text: 'An answer from the seeded transcript.' }]);
-      expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(19);
+      expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(20);
       const { revision } = await first.client.call('settings.skills', undefined);
       const added = await first.client.call('settings.addSkillFolder', { id: 'review', path: folder, expectedRevision: revision });
       if (!added.ok) throw new Error(added.message);
@@ -1648,10 +1648,10 @@ describe('desktop Host composition', () => {
       await expect(client.call('settings.removeSkill', { id: 'review', expectedRevision: revision }))
         .resolves.toMatchObject({ ok: false, code: 'skill_in_use', bots: usedByBots });
       await client.call('thread.cancel', { turnId });
-      await vi.waitFor(() => expect(k8.core.intent(turnId)?.conclusion).toBeDefined());
+      await vi.waitFor(() => expect(k8.snapshot().turns[turnId]?.conclusion).toBe('cancelled'));
+      await vi.waitFor(() => expect(k8.core.intent(turnId)).toBeUndefined());
       const next = await client.call('thread.send', { actionId: 'without-skills', botId: writer.id, threadId: mainThreadId(writer.id), text: 'Without skills' });
       expect((await intent(next.turnId)).execution.payload).not.toHaveProperty('requiredSkills');
-      expect((await intent(turnId)).execution).toEqual(frozen);
       expect((await client.call('board.view', { botId: writer.id, threadId: null })).thread?.items.slice(0, transcript.length)).toEqual(transcript);
     } finally { await reopened.close(); }
   });
@@ -1770,12 +1770,14 @@ describe('desktop Host composition', () => {
       if (!(k8 instanceof BotCollaboration)) throw new Error('The user send did not reach K8');
       await vi.waitFor(async () => {
         await k8.drain();
-        const intent = k8.core.intent(turnId);
-        expect(intent).toMatchObject({ conclusion: 'declined', execution: { payload: { requiredSkills: ['review'] } } });
-        expect(k8.ledger.snapshot().executions[intent!.taskId]).toMatchObject({ started: false, terminal: { envelope: {
-          type: 'task.decline', payload: { retryable: false },
-        } } });
+        expect(k8.snapshot().turns[turnId]?.conclusion).toBe('declined');
+        expect(k8.core.intent(turnId)).toBeUndefined();
       }, { timeout: 10_000 });
+      const declinedView = await client.call('board.view', { botId: writer.id, threadId: null });
+      expect(declinedView.thread?.thread).toMatchObject({
+        status: 'needs_you',
+        reason: { kind: 'blocked', code: expect.any(String) },
+      });
       expect(runtime.starts).toEqual([]);
     } finally { await close(); }
   });
@@ -1865,7 +1867,7 @@ describe('desktop Host composition', () => {
     const olderBefore = await hostFiles(dir);
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 6; this Host reads schema 19\. Start fresh/),
+      reason: expect.stringMatching(/schema 6; this Host reads schema 20\. Start fresh/),
     });
     expect(await hostFiles(dir)).toEqual(olderBefore);
 
@@ -1874,7 +1876,7 @@ describe('desktop Host composition', () => {
     v13.close();
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 13; this Host reads schema 19\. Start fresh/),
+      reason: expect.stringMatching(/schema 13; this Host reads schema 20\. Start fresh/),
     });
 
     const v15 = new DatabaseSync(file);
@@ -1882,7 +1884,7 @@ describe('desktop Host composition', () => {
     v15.close();
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 15; this Host reads schema 19\. Start fresh/),
+      reason: expect.stringMatching(/schema 15; this Host reads schema 20\. Start fresh/),
     });
 
     // Pre-release schema 16 stores (main base a5f1d593: google_account + drive_saves, no artifact_saves/pages)
@@ -1899,9 +1901,9 @@ describe('desktop Host composition', () => {
     const v16Before = await readFile(v16File);
     expect(inspectHostStore(v16File)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 16; this Host reads schema 19\. Start fresh/),
+      reason: expect.stringMatching(/schema 16; this Host reads schema 20\. Start fresh/),
     });
-    expect(() => HostStore.open(v16File)).toThrow(/schema 16; this Host reads schema 19\. Start fresh/);
+    expect(() => HostStore.open(v16File)).toThrow(/schema 16; this Host reads schema 20\. Start fresh/);
     expect(await readFile(v16File)).toEqual(v16Before);
 
     const v18 = new DatabaseSync(file);
@@ -1910,10 +1912,21 @@ describe('desktop Host composition', () => {
     const v18Before = await readFile(file);
     expect(inspectHostStore(file)).toMatchObject({
       store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 18; this Host reads schema 19\. Start fresh/),
+      reason: expect.stringMatching(/schema 18; this Host reads schema 20\. Start fresh/),
     });
-    expect(() => HostStore.open(file)).toThrow(/schema 18; this Host reads schema 19\. Start fresh/);
+    expect(() => HostStore.open(file)).toThrow(/schema 18; this Host reads schema 20\. Start fresh/);
     expect(await readFile(file)).toEqual(v18Before);
+
+    const v19 = new DatabaseSync(file);
+    v19.exec(`PRAGMA journal_mode = DELETE; UPDATE meta SET value = 19 WHERE key = 'schema';`);
+    v19.close();
+    const v19Before = await readFile(file);
+    expect(inspectHostStore(file)).toMatchObject({
+      store: 'host-store', verdict: 'new-path-repair', code: 'host_store_schema_unsupported',
+      reason: expect.stringMatching(/schema 19; this Host reads schema 20\. Start fresh/),
+    });
+    expect(() => HostStore.open(file)).toThrow(/schema 19; this Host reads schema 20\. Start fresh/);
+    expect(await readFile(file)).toEqual(v19Before);
 
     const walDir = path.join(root, 'inspect-wal');
     await mkdir(walDir, { recursive: true });
@@ -1922,19 +1935,19 @@ describe('desktop Host composition', () => {
     execFileSync(process.execPath, ['-e', `
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(process.argv[1]);
-      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 20 WHERE key = 'schema'; COMMIT;");
+      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 21 WHERE key = 'schema'; COMMIT;");
       process.exit(0);
     `, walFile]);
-    expect(readSqliteFileUnchanged(walFile, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(19);
+    expect(readSqliteFileUnchanged(walFile, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(20);
     const walBefore = await hostFiles(walDir);
     expect(inspectHostStore(walFile)).toMatchObject({
       store: 'host-store', verdict: 'rejected', code: 'host_store_schema_unsupported',
-      reason: expect.stringMatching(/schema 20; this Host reads schema 19/),
+      reason: expect.stringMatching(/schema 21; this Host reads schema 20/),
     });
     expect(await hostFiles(walDir)).toEqual(walBefore);
 
-    // Heterogeneous schema 19 (e.g. #3172 with deliveries table) is refused unchanged as host_store_schema_invalid.
-    const hetero = path.join(dir, 'hetero-19.sqlite');
+    // Heterogeneous schema 20 (e.g. #3172 with deliveries table) is refused unchanged as host_store_schema_invalid.
+    const hetero = path.join(dir, 'hetero-20.sqlite');
     HostStore.open(hetero).close();
     const hDb = new DatabaseSync(hetero);
     hDb.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; CREATE TABLE deliveries (id TEXT PRIMARY KEY) STRICT;`);
@@ -1974,7 +1987,7 @@ describe('desktop Host composition', () => {
     const stopped = await stoppedState(options());
     expect(stopped).toMatchObject({
       state: 'stopped', pid: process.pid, storeRefused: true,
-      reason: expect.stringMatching(/^Store host-store at .* is new-path-repair \(host_store_schema_unsupported\): Host store .* has schema 6; this Host reads schema 19\. Start fresh/),
+      reason: expect.stringMatching(/^Store host-store at .* is new-path-repair \(host_store_schema_unsupported\): Host store .* has schema 6; this Host reads schema 20\. Start fresh/),
     });
     expect(await hostFiles(hostDir)).toEqual(before);
     await expect(stat(path.join(root, 'store'))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -2107,7 +2120,7 @@ describe('desktop Host composition', () => {
     try {
       expect(restarted.daemon.status().lifecycle.phase).toBe('running');
     } finally { await restarted.close(); }
-    expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(19);
+    expect(readSqliteFileUnchanged(file, db => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value)).toBe(20);
     const aside = `${host}.aside-upgrade`;
     const retained = path.join(aside, 'snapshots', '0.52.0', 'host');
     for (const dir of [aside, retained]) {

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import {
-  botRoutines, PROPOSE_RULE_ACTION, stateOf, threadFacts, ThreadError, type Autonomy, type Card, type CollaborationState,
+  botRoutines, PROPOSE_RULE_ACTION, stateOf, threadFacts, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CollaborationState,
   type ConfirmableSpec, type MessageRef, type ProposeRuleDraft, type Turn, type TurnCancelResult, type WatchFacts,
 } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
@@ -10,6 +10,7 @@ import { reportView, widgetView } from '../genui/project.ts';
 import { widgetIdOf } from '../reports/defaults.ts';
 import { todoProgress, type ByokServer, type TodoProgress } from '@byok-sdk/server';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
+import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
 import { isRemoteBridgeCaller, RemoteMethodForbiddenError } from '../connect/caller-origin.ts';
@@ -214,8 +215,8 @@ export class ConversationService {
       skills: this.#skillLabels(),
     };
     const rows = this.#store.bots();
-    const progressByTurn = await this.#progressByTurn(ledger, state, rows.map(row => row.id));
     const records = new Map(rows.map(row => [row.id, this.#store.turns(row.id)] as const));
+    const progressByTurn = await this.#progressByTurn(ledger, state, rows.map(row => row.id), records);
     const resolveExtension = (card: Card) => this.#resolveExtensionCard(card, state);
     const index = new ThreadIndex({
       bots: rows, ledger, state, viewer: OWNER_PRINCIPAL, records, times: this.#store.threadTimes(),
@@ -293,9 +294,9 @@ export class ConversationService {
         })()
         : undefined;
       const taskReasons = new Map<string, string>();
-      for (const { turnId } of ended.filter(turn => turn.projection.conclusion !== 'succeeded')) {
-        const reason = (await this.#terminal(turnId))?.reason;
-        if (reason !== undefined) taskReasons.set(turnId, reason);
+      for (const record of ended.filter(turn => turn.projection.conclusion !== 'succeeded')) {
+        const reason = (await this.#terminal(record.turnId, record))?.reason;
+        if (reason !== undefined) taskReasons.set(record.turnId, reason);
       }
       const tasks = new Map<string, WorkingTask>();
       for (const { turn, intent } of intents) {
@@ -837,7 +838,7 @@ export class ConversationService {
     const previews = new Map<string, BotPreview>();
     for (const botId of new Set([...latest.keys(), ...ended.keys()])) {
       const record = ended.get(botId);
-      const at = record && (await this.#terminal(record.turnId))?.at;
+      const at = record && (await this.#terminal(record.turnId, record))?.at;
       const preview = botPreview(latest.get(botId), record && at !== undefined ? { conclusion: turnEnd(record, undefined).conclusion, at } : undefined);
       if (preview) previews.set(botId, preview);
     }
@@ -845,35 +846,61 @@ export class ConversationService {
   }
 
   /**
-   * Todo progress of each listed Bot's threads: the fold of `progressTurn`'s activity timeline, one read per thread.
+   * Todo progress of each listed Bot's threads: stored counts once settled, else the fold of `progressTurn`'s activity timeline.
    */
-  async #progressByTurn(ledger: LedgerState, state: CollaborationState, botIds: readonly string[]): Promise<Map<string, TodoProgress>> {
+  async #progressByTurn(
+    ledger: LedgerState,
+    state: CollaborationState,
+    botIds: readonly string[],
+    records: ReadonlyMap<string, readonly TurnRecord[]>,
+  ): Promise<Map<string, TodoProgress>> {
+    const storedByTurn = new Map<string, TurnRecord>();
+    for (const list of records.values()) for (const row of list) storedByTurn.set(row.turnId, row);
     const taskByTurn = new Map<string, string>();
-    for (const intent of Object.values(ledger.intents)) taskByTurn.set(intent.key, intent.taskId);
+    for (const intent of Object.values(ledger.intents)) {
+      taskByTurn.set(turnForIntent(state.turns, intent.key)?.id ?? intent.key, intent.taskId);
+    }
     const listed = new Set(botIds);
     const routines = botRoutines(Object.values(ledger.routines));
     const progress = new Map<string, TodoProgress>();
     await Promise.all(Object.values(state.threads).filter(thread => listed.has(thread.botId)).map(async thread => {
-      const turnId = progressTurn(threadFacts(ledger, thread.id, OWNER_PRINCIPAL, routines));
-      const taskId = turnId === undefined ? undefined : taskByTurn.get(turnId);
+      const facts = threadFacts(ledger, thread.id, OWNER_PRINCIPAL, routines);
+      const turnId = progressTurn(facts);
+      if (turnId === undefined) return;
+      const stored = storedByTurn.get(turnId);
+      if (facts.running === undefined && stored?.projection.conclusion !== undefined) {
+        if (stored.todoProgress !== undefined) progress.set(turnId, stored.todoProgress);
+        return;
+      }
+      const taskId = taskByTurn.get(turnId) ?? stored?.taskId;
       if (taskId === undefined) return;
       const timeline = await this.#server.tasks.timeline(taskId);
       const found = timeline === undefined ? undefined : todoProgress(timeline);
-      if (found !== undefined) progress.set(turnId!, found);
+      if (found !== undefined) progress.set(turnId, found);
     }));
     return progress;
   }
 
   /**
-   * The server's terminal of an ended Turn's task: its display reason and when it ended (epoch ms). Kept once the task
-   * has its result; `undefined` while it has none or K8 no longer holds the Turn's intent.
+   * The terminal display reason and end time (epoch ms) of an ended Turn: stored facts first so compacted K4 intents
+   * stay readable, else the live K4 intent or stored task id against the server.
    */
-  async #terminal(turnId: string): Promise<{ readonly reason?: string; readonly at: number } | undefined> {
+  async #terminal(turnId: string, stored?: TurnRecord): Promise<{ readonly reason?: string; readonly at: number } | undefined> {
     const known = this.#terminals.get(turnId);
     if (known) return known;
-    const intent = this.#conversation.bot.core.intent(turnId);
-    if (!intent) return undefined;
-    const task = await this.#server.tasks.get(intent.taskId);
+    const record = stored ?? this.#store.turn(turnId);
+    if (record?.terminalAt !== undefined) {
+      const terminal = { ...(record.terminalReason === undefined ? {} : { reason: record.terminalReason }), at: record.terminalAt };
+      this.#terminals.set(turnId, terminal);
+      return terminal;
+    }
+    const ledger = this.#conversation.bot.ledger.snapshot();
+    const turn = stateOf(ledger.application).turns[turnId];
+    const taskId = (turn && ledger.intents[hash(turnIntentKey(turn))]?.taskId)
+      ?? this.#conversation.bot.core.intent(turnId)?.taskId
+      ?? record?.taskId;
+    if (taskId === undefined) return undefined;
+    const task = await this.#server.tasks.get(taskId);
     if (task?.result === undefined || task.terminalAt === undefined) return undefined;
     const terminal = { ...(task.result.reason === undefined ? {} : { reason: task.result.reason }), at: Date.parse(task.terminalAt) };
     this.#terminals.set(turnId, terminal);

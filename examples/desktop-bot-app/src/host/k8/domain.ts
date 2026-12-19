@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import type { ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { autonomyOf, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
+import { autonomyOf, stateOf, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
 import type { RuntimeModelEntry } from '@byok-sdk/client/adapters';
 import { mergeModelProfile } from '@byok-sdk/protocol';
 import { occurrenceIntentKey } from '@byok-sdk/server/execution-core';
@@ -550,9 +550,8 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     },
     taskIdForTurn: turnId => {
       const ledger = conversation.bot.ledger.snapshot();
-      const turn = conversation.bot.snapshot().turns[turnId];
-      if (!turn) return undefined;
-      return ledger.intents[hash(turnIntentKey(turn))]?.taskId;
+      const turn = stateOf(ledger.application).turns[turnId];
+      return (turn && ledger.intents[hash(turnIntentKey(turn))]?.taskId) ?? context.store.turn(turnId)?.taskId;
     },
     turnConcluded: turnId => conversation.bot.snapshot().turns[turnId]?.conclusion !== undefined,
   });

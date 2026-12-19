@@ -540,15 +540,18 @@ export async function runTurn({ handlers, daemon, botId, threadId, turn, prompt,
   let items: readonly ConversationItem[] = [];
   let timedOut = false;
   try {
-    for (let cancelAt = started + timeoutMs, giveUpAt = cancelAt + 60_000; ;) {
+    for (let cancelAt = started + timeoutMs, giveUpAt = cancelAt + 60_000, endedAt: number | undefined; ;) {
       items = await itemsOf();
       const working = workingOf(items, turnId);
       if (working?.taskId !== undefined && !followers.has(working.taskId)) followers.set(working.taskId, followObservations(daemon, working.taskId, stop.signal));
-      // K8 records the Turn before `thread.send` returns it, and the view keeps a `working` row for every Turn K8 has not
-      // concluded. So no row for this Turn means it ended, even one that finished before the first read: a succeeded
-      // Turn shows its reply, not an `ended` row (`showsEnd`).
-      if (working === undefined) break;
-      if (!timedOut && Date.now() > cancelAt) {
+      // K8 removes `working` when the Turn concludes, before `onOutbox` finishes writing its `reply` or `ended` row
+      // into HostStore; wait briefly for that projection so a fast poll does not record `unknown`.
+      if (working === undefined) {
+        const landed = items.some(item => !before.has(item.key) && (item.kind === 'reply' || (item.kind === 'ended' && item.end.turnId === turnId)));
+        if (landed) break;
+        endedAt ??= Date.now();
+        if (Date.now() - endedAt > 5_000) break;
+      } else if (!timedOut && Date.now() > cancelAt) {
         timedOut = true;
         await handlers['thread.cancel']({ turnId });
       }

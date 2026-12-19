@@ -1,5 +1,6 @@
 import { CLI_CONNECTORS } from '../../bridge/domains/cli-connectors.ts';
 import type { Turn } from '@byok-sdk/bot-collaboration/host-kit';
+import type { TodoProgress } from '@byok-sdk/server';
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/core';
 import type { ReportLayoutSpec } from '@byok-sdk/protocol/report-layout';
@@ -201,7 +202,16 @@ export interface WidgetActionSubmission {
 /** A `bot-turn:<id>` projection value, as K8 publishes it. */
 export type TurnProjection = Turn & { readonly owner: string; readonly reason?: string };
 
-/** The Host's record of one Turn: its latest projection and, once accepted, the reply that the user saw. */
+/** Execution and terminal facts persisted alongside a Turn so post-settlement views survive K4 intent compaction. */
+export interface TurnExecutionFacts {
+  readonly taskId?: string;
+  readonly terminalAt?: number;
+  readonly terminalReason?: string;
+  readonly declineReason?: string;
+  readonly todoProgress?: TodoProgress;
+}
+
+/** The Host's record of one Turn: its latest projection, execution facts, and, once accepted, the reply that the user saw. */
 export interface TurnRecord {
   readonly turnId: string;
   readonly botId: string;
@@ -213,6 +223,11 @@ export interface TurnRecord {
   readonly projection: TurnProjection;
   /** The reply body written to the transcript; absent for a Turn that ended without a visible reply. */
   readonly reply?: string;
+  readonly taskId?: string;
+  readonly terminalAt?: number;
+  readonly terminalReason?: string;
+  readonly declineReason?: string;
+  readonly todoProgress?: TodoProgress;
 }
 
 /** What a widget write stores: gen-ui's record of the item and the app's facts of the actions it sends. */
