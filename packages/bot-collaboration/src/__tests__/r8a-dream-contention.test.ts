@@ -119,6 +119,7 @@ async function waitForClaim(key: string) {
       submission: exec?.submission,
       started: exec?.started,
       terminal: exec?.terminal?.envelope.type,
+      terminalPayload: exec?.terminal?.envelope.payload,
       hasSession: intent ? fixture!.adapter.sessions.has(intent.taskId) : false,
       activeAttempts: fixture!.daemon.status().agentHomeExecution.activeAttempts,
     };
@@ -128,7 +129,18 @@ async function waitForClaim(key: string) {
   return { taskId, session: fixture!.adapter.sessions.get(taskId)! };
 }
 
-async function finishSession(key: string, document: unknown = {}) {
+async function waitForHomeIdle() {
+  if (!fixture || fixture.daemon.status().lifecycle.phase !== 'running') return;
+  await vi.waitFor(
+    () => {
+      expect(fixture!.daemon.status().activeTaskCount).toBe(0);
+      expect(fixture!.daemon.status().agentHomeExecution.activeAttempts).toBe(0);
+    },
+    { timeout: 5000, interval: 10 },
+  );
+}
+
+async function finishSession(key: string, document: unknown = {}, { waitIdle = true }: { waitIdle?: boolean } = {}) {
   const { session } = await waitForClaim(key);
   await session.finish(document);
   await vi.waitFor(
@@ -138,6 +150,9 @@ async function finishSession(key: string, document: unknown = {}) {
     },
     { timeout: 5000 },
   );
+  // Wait for Session.close() and writer-lease release when no successor writer is already queued in K4.
+  await vi.waitFor(() => expect(session.closed).toBe(true), { timeout: 5000, interval: 10 });
+  if (waitIdle) await waitForHomeIdle();
 }
 
 async function completedTurn(text: string): Promise<string> {
@@ -416,7 +431,7 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
     expect(dreamRecord()?.userInputCancels).toBeUndefined();
 
     await fixture!.online();
-    await finishSession(dreamKey, undefined);
+    await finishSession(dreamKey, undefined, { waitIdle: false });
     expect(dreamRecord()?.last).toMatchObject({ outcome: 'succeeded' });
     expect(dreamRecord()?.userInputCancels).toBeUndefined();
   });
@@ -537,8 +552,8 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
     expect(bot!.core.intent(overtakingUser)!.sequence).toBeLessThan(bot!.core.intent(queuedDreamKey)!.sequence);
     const queuedDreamHoldMs = bot!.core.intent(overtakingUser)!.waitUntil - clock - OFFER_WAIT_MS;
     expect(queuedDreamHoldMs).toBe(0);
-    await finishSession(activeTurn, {});
-    await finishSession(overtakingUser, {});
+    await finishSession(activeTurn, {}, { waitIdle: false });
+    await finishSession(overtakingUser, {}, { waitIdle: false });
     await vi.waitFor(
       async () => {
         await bot!.drain();
@@ -565,6 +580,7 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
       { timeout: 5000 },
     );
     if (!queuedDreamYielded) await finishSession(queuedDreamKey, undefined);
+    await waitForHomeIdle();
 
     // Claimed dream with custom maxDurationMs (60_000 ms).
     await completedTurn('history-for-hold');
@@ -592,7 +608,7 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
     expect(fixture!.adapter.sessions.has(fgTaskId)).toBe(false);
     expect(fixture!.daemon.status().agentHomeExecution.activeAttempts).toBe(1);
 
-    await finishSession(claimedDreamKey, undefined);
+    await finishSession(claimedDreamKey, undefined, { waitIdle: false });
     await waitForClaim(fgTurn);
     expect(cancelSpy).not.toHaveBeenCalled();
     await finishSession(fgTurn, {});
@@ -600,15 +616,17 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
     expect(dreamRecord()?.userInputCancels).toBeUndefined();
 
     // Default maxDurationMs (DEFAULT_DREAM_MAX_DURATION_MS = 900_000 ms) hold bound check.
+    await waitForHomeIdle();
     await bot!.close();
     await open({ dreaming: { timeZone: ZONE } });
+    await waitForHomeIdle();
     await completedTurn('history-for-default-hold');
     const defaultDreamKey = await triggerDreamDue();
     await waitForClaim(defaultDreamKey);
     const defaultFg = await bot!.input('fg-default', 'fg-default', { threadId: bot!.mainThreadId() });
     const defaultHoldMs = bot!.core.intent(defaultFg)!.waitUntil - clock - OFFER_WAIT_MS;
     expect(defaultHoldMs).toBe(DEFAULT_DREAM_MAX_DURATION_MS);
-    await finishSession(defaultDreamKey, undefined);
+    await finishSession(defaultDreamKey, undefined, { waitIdle: false });
     await finishSession(defaultFg, {});
 
     console.log(
@@ -688,6 +706,7 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
       },
       { timeout: 5000 },
     );
+    await waitForHomeIdle();
 
     expect(dreamRecord()?.throughTurn).toBe(stableThrough);
     expect(dreamRecord()?.since).toBe(stableSince);
@@ -723,6 +742,7 @@ describe('R8a Dream wait/yield and R8b file-authoritative rebuild (#3349)', () =
       },
       { timeout: 5000 },
     );
+    await waitForHomeIdle();
     expect(dreamRecord()?.last?.reason).toBeUndefined();
     expect(dreamRecord()?.throughTurn).toBe(stableThrough);
     expect(dreamRecord()?.since).toBe(stableSince);
