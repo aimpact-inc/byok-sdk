@@ -785,7 +785,13 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         ]));
       }, { timeout: 10_000 });
       await afterUnpairTask.session.finish({}, true, 'Local work succeeded unpaired.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId })).busy).toBe(false), { timeout: 10_000 });
+      await vi.waitFor(async () => {
+        const view = await handlers['board.view']({ botId: 'writer', threadId });
+        expect(view.busy).toBe(false);
+        expect(view.thread?.items).toEqual(expect.arrayContaining([
+          expect.objectContaining({ kind: 'reply', text: 'Private local draft while unpaired. Local work succeeded unpaired.' }),
+        ]));
+      }, { timeout: 10_000 });
       expect(remoteEvents).toHaveLength(eventsAfterUnpair);
 
       // 2. reauth_required similarly fails closed on adapterHost (calls & pushed events) while Desktop continues, and restores once connected.
@@ -838,7 +844,13 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         ]));
       }, { timeout: 10_000 });
       await reauthTask.session.finish({}, true, 'Local work finished during reauth.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId })).busy).toBe(false), { timeout: 10_000 });
+      await vi.waitFor(async () => {
+        const view = await handlers['board.view']({ botId: 'writer', threadId });
+        expect(view.busy).toBe(false);
+        expect(view.thread?.items).toEqual(expect.arrayContaining([
+          expect.objectContaining({ kind: 'reply', text: 'Private local draft during reauth. Local work finished during reauth.' }),
+        ]));
+      }, { timeout: 10_000 });
       expect(remoteEvents).toHaveLength(eventsAfterReauth);
 
       // Restoring connected state re-enables Web readback and live push events on the existing subscription.
