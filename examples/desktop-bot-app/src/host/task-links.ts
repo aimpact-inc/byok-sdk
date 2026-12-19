@@ -46,15 +46,15 @@ export interface ResolvedToolApproval {
 const NO_APPROVALS: PendingApprovals = { byBot: new Map(), byTask: new Map() };
 
 export class TaskLinks {
-  #owners: () => ReadonlyMap<string, TaskOwner> = () => new Map();
+  #owners: (taskIds: Iterable<string>) => ReadonlyMap<string, TaskOwner> = () => new Map();
   #approvals: () => Promise<PendingApprovals> = async () => NO_APPROVALS;
   #approvalResolved: (decision: ResolvedToolApproval) => void = () => {};
   #ownersBound = false;
   #approvalsBound = false;
   #approvalResolvedBound = false;
 
-  /** The k8 domain: the owner of every task K8's ledger holds, by task id. */
-  bindOwners(owners: () => ReadonlyMap<string, TaskOwner>): void {
+  /** The k8 domain: the owner of each requested task id from K8's live intents or persisted Turn records. */
+  bindOwners(owners: (taskIds: Iterable<string>) => ReadonlyMap<string, TaskOwner>): void {
     if (this.#ownersBound) throw new Error('Task owners are already bound');
     this.#ownersBound = true;
     this.#owners = owners;
@@ -74,8 +74,8 @@ export class TaskLinks {
     this.#approvalResolved = handler;
   }
 
-  owners(): ReadonlyMap<string, TaskOwner> {
-    return this.#owners();
+  owners(taskIds: Iterable<string>): ReadonlyMap<string, TaskOwner> {
+    return this.#owners(taskIds);
   }
 
   approvals(): Promise<PendingApprovals> {

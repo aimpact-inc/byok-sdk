@@ -81,7 +81,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
     }
   })().catch(fail);
 
-  const card = async (taskId: string, owners = tasks.owners()) => {
+  const card = async (taskId: string, owners = tasks.owners([taskId])) => {
     const [timeline, approvals, record] = await Promise.all([
       server.tasks.timeline(taskId), server.tasks.approvals(taskId), server.tasks.get(taskId),
     ]);
@@ -89,10 +89,11 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
   };
   // The per-Bot counts read the tracked tasks, the same set `activity.cards` lists, and apply the cards' rule.
   tasks.bindApprovals(async (): Promise<PendingApprovals> => {
-    const owners = tasks.owners();
+    const taskIds = [...tracked.keys()];
+    const owners = tasks.owners(taskIds);
     const byBot = new Map<string, number>();
     const byTask = new Map<string, readonly InlineApproval[]>();
-    await Promise.all([...tracked.keys()].map(async taskId => {
+    await Promise.all(taskIds.map(async taskId => {
       const owner = owners.get(taskId);
       if (owner === undefined) return;
       const approvals = (await server.tasks.approvals(taskId)) ?? null;
@@ -144,8 +145,9 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
     handlers: {
       'activity.cards': async () => {
         if (broken !== undefined) throw broken;
-        const owners = tasks.owners();
-        return Promise.all([...tracked.keys()].reverse().map(taskId => card(taskId, owners)));
+        const taskIds = [...tracked.keys()];
+        const owners = tasks.owners(taskIds);
+        return Promise.all(taskIds.reverse().map(taskId => card(taskId, owners)));
       },
       'activity.card': async params => {
         const taskId = (params as { taskId?: unknown } | null)?.taskId;

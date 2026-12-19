@@ -16,13 +16,14 @@ import {
   inspectHostStore,
   RoutineGrantRevisionConflictError,
   StoreFormatError,
+  StoreConflictError,
 } from './store.ts';
 
 const storeV2Fixture = new URL('./fixtures/store-v2.sqlite', import.meta.url);
 
 let root: string | undefined;
 async function makeRoot(): Promise<string> {
-  root = await mkdtemp(path.join(os.tmpdir(), 'byok-schema19-'));
+  root = await mkdtemp(path.join(os.tmpdir(), 'byok-schema20-'));
   return root;
 }
 
@@ -43,8 +44,8 @@ async function dirFingerprint(dir: string): Promise<Record<string, string>> {
   return map;
 }
 
-describe('HostStore Schema 19 (#3215)', () => {
-  it('creates formal Schema 19 with routine_grants, remote_phones, mobile_remote_enabled, and excludes #3172 deliveries', async () => {
+describe('HostStore Schema 20 (#3361)', () => {
+  it('creates formal Schema 20 with turns execution facts, turns_task index, routine_grants, remote_phones, mobile_remote_enabled, and excludes #3172 deliveries', async () => {
     const dir = await makeRoot();
     const file = path.join(dir, 'store.sqlite');
     let now = 1_700_000_000_000;
@@ -83,6 +84,42 @@ describe('HostStore Schema 19 (#3215)', () => {
       status: 'granted',
       revision: 1,
     });
+    const turnProjection = {
+      id: 'turn-1',
+      root: 'turn-1',
+      botId: 'bot-a',
+      threadId: 'main:bot-a',
+      ordinal: 1,
+      owner: 'bot-a',
+      source: 'user' as const,
+      request: 'Plan steps',
+      status: 'failed' as const,
+      conclusion: 'failed' as const,
+    };
+    store.recordTurn(turnProjection, undefined, {
+      taskId: 'task-1',
+      terminalAt: 1_700_000_001_000,
+      terminalReason: 'runtime refused',
+      declineReason: 'skill_missing',
+      todoProgress: { done: 2, total: 3 },
+    });
+    // Subsequent projection updates without facts preserve persisted execution facts via COALESCE.
+    store.recordTurn({ ...turnProjection, status: 'failed' });
+    expect(() => store.recordTurn(
+      { ...turnProjection, status: 'succeeded', conclusion: 'succeeded' },
+      { taskId: 'task-other', text: 'Mismatch' },
+      { taskId: 'task-1' },
+    )).toThrow(StoreConflictError);
+    expect(store.turn('turn-1')).toMatchObject({
+      taskId: 'task-1',
+      terminalAt: 1_700_000_001_000,
+      terminalReason: 'runtime refused',
+      declineReason: 'skill_missing',
+      todoProgress: { done: 2, total: 3 },
+    });
+    expect(store.turnByTaskId('task-1')?.turnId).toBe('turn-1');
+    expect(store.turnTaskOwners(['task-1']).get('task-1')).toEqual({ botId: 'bot-a', turnId: 'turn-1', turnOrdinal: 1 });
+    expect(store.turnTaskOwners([])).toEqual(new Map());
     store.close();
 
     expect(inspectHostStore(file)).toMatchObject({ store: 'host-store', verdict: 'accepted' });
@@ -97,6 +134,14 @@ describe('HostStore Schema 19 (#3215)', () => {
       expect(tables).toContain('remote_phones');
       expect(tables).not.toContain('deliveries');
       expect(tables).not.toContain('connector_accounts');
+      const indexes = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as { name: string }[]).map(row => row.name);
+      expect(indexes).toContain('turns_task');
+      expect(indexes).toContain('routine_grants_routine');
+      const turnCols = (raw.prepare('PRAGMA table_info(turns)').all() as { name: string }[]).map(row => row.name);
+      expect(turnCols).toEqual([
+        'turn_id', 'bot_id', 'thread_id', 'root', 'seq', 'projection', 'concluded', 'retained',
+        'task_id', 'terminal_at', 'terminal_reason', 'decline_reason', 'todo_done', 'todo_total',
+      ]);
     } finally {
       raw.close();
     }
@@ -164,7 +209,7 @@ describe('HostStore Schema 19 (#3215)', () => {
     }
   });
 
-  it('refuses schema 18, 17, 15, v2, future schema 20, and heterogeneous schema 19 without mutating source files', async () => {
+  it('refuses schema 19, 18, 17, 15, v2, future schema 21, and heterogeneous schema 20 without mutating source files', async () => {
     const dir = await makeRoot();
 
     // 1. Real v2 fixture refused unchanged.
@@ -177,26 +222,29 @@ describe('HostStore Schema 19 (#3215)', () => {
     expect(() => HostStore.open(v2File)).toThrow(StoreFormatError);
     expect(await dirFingerprint(v2Dir)).toEqual(v2Before);
 
-    // 2. Schema 18 and 17 refused unchanged (no 17->18 or 18->19 converter).
-    for (const oldVersion of [15, 17, 18]) {
+    // 2. Schema 19, 18, 17, and 15 refused unchanged (no automatic converter).
+    for (const oldVersion of [15, 17, 18, 19]) {
       const sub = path.join(dir, `v${oldVersion}`);
       await mkdir(sub);
       const file = path.join(sub, 'store.sqlite');
       HostStore.open(file).close();
       const db = new DatabaseSync(file);
-      db.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; UPDATE meta SET value = ${oldVersion} WHERE key = 'schema';`);
+      const ddl = oldVersion === 19
+        ? `DROP INDEX turns_task; DROP TABLE turns; CREATE TABLE turns (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT, root TEXT NOT NULL, seq INTEGER NOT NULL, projection TEXT NOT NULL, concluded INTEGER NOT NULL DEFAULT 0, retained INTEGER NOT NULL DEFAULT 0) STRICT; CREATE INDEX turns_bot ON turns (bot_id, seq);`
+        : 'DROP TABLE routine_grants;';
+      db.exec(`PRAGMA journal_mode = DELETE; ${ddl} UPDATE meta SET value = ${oldVersion} WHERE key = 'schema';`);
       db.close();
       const before = await dirFingerprint(sub);
       expect(inspectHostStore(file)).toMatchObject({
         verdict: 'new-path-repair',
         code: 'host_store_schema_unsupported',
-        reason: expect.stringContaining(`schema ${oldVersion}; this Host reads schema 19. Start fresh`),
+        reason: expect.stringContaining(`schema ${oldVersion}; this Host reads schema 20. Start fresh`),
       });
       expect(() => HostStore.open(file)).toThrow(StoreFormatError);
       expect(await dirFingerprint(sub)).toEqual(before);
     }
 
-    // 3. Heterogeneous schema 19 variants refused unchanged as host_store_schema_invalid.
+    // 3. Heterogeneous schema 20 variants refused unchanged as host_store_schema_invalid.
     const heterogeneousCases: Array<[string, string]> = [
       ['#3172 deliveries table without routine_grants', 'DROP TABLE routine_grants; CREATE TABLE deliveries (id TEXT PRIMARY KEY) STRICT;'],
       ['#3172 extra deliveries table alongside routine_grants', 'CREATE TABLE deliveries (id TEXT PRIMARY KEY) STRICT;'],
@@ -204,6 +252,8 @@ describe('HostStore Schema 19 (#3215)', () => {
       ['missing mobile_remote_enabled meta key', "DELETE FROM meta WHERE key = 'mobile_remote_enabled';"],
       ['missing routine_grants_routine index', 'DROP INDEX routine_grants_routine;'],
       ['wrong routine_grants columns', 'DROP TABLE routine_grants; CREATE TABLE routine_grants (id TEXT PRIMARY KEY) STRICT; CREATE INDEX routine_grants_routine ON routine_grants (id);'],
+      ['old schema-19 turns columns', 'DROP INDEX turns_task; DROP TABLE turns; CREATE TABLE turns (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT, root TEXT NOT NULL, seq INTEGER NOT NULL, projection TEXT NOT NULL, concluded INTEGER NOT NULL DEFAULT 0, retained INTEGER NOT NULL DEFAULT 0) STRICT; CREATE INDEX turns_bot ON turns (bot_id, seq); CREATE INDEX turns_task ON turns (turn_id);'],
+      ['missing turns_task index', 'DROP INDEX turns_task;'],
     ];
     for (const [label, sql] of heterogeneousCases) {
       const sub = path.join(dir, `hetero-${label.replace(/[^a-z0-9]+/gi, '-')}`);
@@ -219,15 +269,15 @@ describe('HostStore Schema 19 (#3215)', () => {
       expect(await dirFingerprint(sub), label).toEqual(before);
     }
 
-    // 4. Future schema 20 in uncheckpointed WAL refused without checkpointing or modifying files.
-    const walSub = path.join(dir, 'wal-v20');
+    // 4. Future schema 21 in uncheckpointed WAL refused without checkpointing or modifying files.
+    const walSub = path.join(dir, 'wal-v21');
     await mkdir(walSub);
     const walFile = path.join(walSub, 'store.sqlite');
     HostStore.open(walFile).close();
     execFileSync(process.execPath, ['-e', `
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(process.argv[1]);
-      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 20 WHERE key = 'schema'; COMMIT;");
+      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 21 WHERE key = 'schema'; COMMIT;");
       process.exit(0);
     `, walFile]);
     const walBefore = await dirFingerprint(walSub);
@@ -246,7 +296,7 @@ describe('HostStore Schema 19 (#3215)', () => {
     expect(await dirFingerprint(corruptSub)).toEqual(corruptBefore);
   });
 
-  it('supports snapshot/restore and explicit Start fresh from schema 18 while refusing retired v2 permissions.json', async () => {
+  it('supports snapshot/restore and explicit Start fresh from schema 19 while refusing retired v2 permissions.json', async () => {
     const dir = await makeRoot();
     const layout: StoreLayout = {
       storeDir: path.join(dir, 'store'),
@@ -257,12 +307,12 @@ describe('HostStore Schema 19 (#3215)', () => {
     await mkdir(hostDir, { recursive: true });
     await mkdir(layout.storeDir, { recursive: true });
 
-    // Seed a schema-18 store + retired v2 permissions.json.
+    // Seed a schema-19 store + retired v2 permissions.json.
     const storePath = path.join(hostDir, 'store.sqlite');
     HostStore.open(storePath).close();
-    const v18 = new DatabaseSync(storePath);
-    v18.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; UPDATE meta SET value = 18 WHERE key = 'schema';`);
-    v18.close();
+    const v19 = new DatabaseSync(storePath);
+    v19.exec(`PRAGMA journal_mode = DELETE; DROP INDEX turns_task; DROP TABLE turns; CREATE TABLE turns (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT, root TEXT NOT NULL, seq INTEGER NOT NULL, projection TEXT NOT NULL, concluded INTEGER NOT NULL DEFAULT 0, retained INTEGER NOT NULL DEFAULT 0) STRICT; CREATE INDEX turns_bot ON turns (bot_id, seq); UPDATE meta SET value = 19 WHERE key = 'schema';`);
+    v19.close();
     const oldStoreBytes = await readFile(storePath);
 
     // Retired v2 permissions.json is refused untouched; Start fresh still moves the old directory aside cleanly.
@@ -276,11 +326,11 @@ describe('HostStore Schema 19 (#3215)', () => {
     await expect(readPermissions(permPath)).rejects.toBeInstanceOf(PermissionsDamagedError);
     expect(await readFile(permPath, 'utf8')).toBe(v2Raw);
 
-    // Old store is refused; Start fresh moves original aside untouched and creates a fresh Schema 19 store.
+    // Old store is refused; Start fresh moves original aside untouched and creates a fresh Schema 20 store.
     expect(inspectHostStore(storePath)).toMatchObject({ verdict: 'new-path-repair', code: 'host_store_schema_unsupported' });
     await startFresh({
       layout,
-      productId: 'byok-schema19-test',
+      productId: 'byok-schema20-test',
       stamp: '20261214T000000Z',
       deviceCredentials: new InMemoryDeviceCredentialBackend(),
       remoteSecrets: new InMemorySecretStore<string>(),
@@ -289,7 +339,7 @@ describe('HostStore Schema 19 (#3215)', () => {
     expect(await readFile(asideStore)).toEqual(oldStoreBytes);
     expect(inspectHostStore(storePath)).toMatchObject({ verdict: 'absent' });
 
-    // Open fresh Schema 19, seed a grant, snapshot, modify, and restore to verify rollback restores exact Schema 19 state.
+    // Open fresh Schema 20, seed a grant, snapshot, modify, and restore to verify rollback restores exact Schema 20 state.
     await mkdir(hostDir, { recursive: true });
     await mkdir(layout.storeDir, { recursive: true });
     const fresh = HostStore.open(storePath);

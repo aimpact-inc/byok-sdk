@@ -303,7 +303,7 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
     const late = await first.mint();
     await first.session.finish({}, true, 'Done');
     await waitForTurnEnd(conversation.bot, first.turnId, signal);
-    expect(conversation.bot.core.intent(first.turnId)?.conclusion).toBe('succeeded');
+    expect(conversation.bot.snapshot().turns[first.turnId]?.conclusion).toBe('succeeded');
     expect(await render(late, progress(1))).toMatchObject(inactive);
 
     expect(await handlers['bot.save']({ ...WRITER, toolsets: ['own'], toolsetsRevision: saved.registry.revision })).toBeNull();
@@ -625,7 +625,7 @@ describe('compose_report through the real Host and child', { timeout: 60_000 }, 
     const late = await first.mint();
     await first.session.finish({}, true, 'Done');
     await waitForTurnEnd(conversation.bot, first.turnId, signal);
-    expect(conversation.bot.core.intent(first.turnId)?.conclusion).toBe('succeeded');
+    expect(conversation.bot.snapshot().turns[first.turnId]?.conclusion).toBe('succeeded');
     const answer = await fetch(new URL(REPORT_ROUTE, serverUrl), { method: 'POST', body: JSON.stringify({ assertion: late, arguments: JSON.parse(progressReport('w1', 'w1')) }) });
     expect(await answer.json()).toMatchObject({ ok: false, failure: { error: 'WIDGET_TASK_INACTIVE' } });
     expect(store.reports(WRITER.id)).toEqual([]);

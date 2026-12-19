@@ -191,12 +191,18 @@ export class ThreadIndex {
   readonly #summaries = new Map<string, ThreadSummary>();
   /** Every Turn the Host knows by id: the store's records, then K8's live Turns over them. */
   readonly #turns = new Map<string, Pick<Turn, 'id' | 'botId' | 'threadId' | 'root' | 'source'>>();
+  readonly #recordsByTurn = new Map<string, TurnRecord>();
   readonly #sources: ThreadSources;
 
   constructor(sources: ThreadSources) {
     this.#sources = sources;
     const { state, ledger, bots, records } = sources;
-    for (const list of records.values()) for (const record of list) this.#turns.set(record.turnId, record.projection);
+    for (const list of records.values()) {
+      for (const record of list) {
+        this.#turns.set(record.turnId, record.projection);
+        this.#recordsByTurn.set(record.turnId, record);
+      }
+    }
     for (const turn of Object.values(state.turns)) this.#turns.set(turn.id, turn);
 
     const listed = new Set(bots.map(bot => bot.id));
@@ -267,7 +273,8 @@ export class ThreadIndex {
         const turn = state.turns[reason.turnId];
         const intent = turn && ledger.intents[hash(turnIntentKey(turn))];
         const terminal = intent && ledger.executions[intent.taskId]?.terminal?.envelope;
-        const detail = terminal?.type === 'task.decline' && terminal.payload.sealed === undefined ? terminal.payload.reason : undefined;
+        const liveDetail = terminal?.type === 'task.decline' && terminal.payload.sealed === undefined ? terminal.payload.reason : undefined;
+        const detail = liveDetail ?? this.#recordsByTurn.get(reason.turnId)?.declineReason;
         return detail ? { kind: 'blocked', code: detail } : reason;
       }
       case 'tool_approval': case 'provider_exhausted': case 'concurrency_full': return reason;

@@ -353,6 +353,22 @@ async function waitForTask(host: ComposedHost, runtime: DesktopResultRuntime, ta
   }, { timeout: 20_000 });
 }
 
+async function waitForReply(
+  handlers: ComposedHost['domains']['handlers'],
+  botId: string,
+  threadId: string,
+  text: string,
+) {
+  return await vi.waitFor(async () => {
+    const view = await handlers['board.view']({ botId, threadId });
+    expect(view.busy).toBe(false);
+    expect(view.thread?.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'reply', text }),
+    ]));
+    return view;
+  }, { timeout: 10_000 });
+}
+
 describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance', () => {
   it('Case 1: verifies shared starter.ts renewals declaration, mounts selectable stdio MCP toolset, allows connected Web relay RPCs, and forbids privileged desktop methods', { timeout: 60_000 }, async () => {
     await makeRoot();
@@ -615,6 +631,9 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         const localView = await handlers['board.view']({ botId: 'writer', threadId });
         expect(localView.busy).toBe(false);
         expect(localView.thread?.artifacts).toContain(reportId);
+        expect(localView.thread?.items).toEqual(expect.arrayContaining([
+          expect.objectContaining({ kind: 'reply', text: 'Offline report complete.' }),
+        ]));
         expect(recordedTurnUsage).toHaveLength(1);
       }, { timeout: 10_000 });
       const startsAfterLocal = runtime.starts.length;
@@ -724,7 +743,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       const seedTask = await waitForTask(host, runtime, 0);
       const { reportId } = await createReportInTurn(seedTask.start, 'Personal Report');
       await seedTask.session.finish({}, true, 'Seeded personal report.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', threadId, 'Seeded personal report.');
       expect(remoteEvents.some(event => event.kind === 'changed')).toBe(true);
 
       const viewSpy = vi.spyOn(ConversationService.prototype, 'view');
@@ -785,7 +804,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         ]));
       }, { timeout: 10_000 });
       await afterUnpairTask.session.finish({}, true, 'Local work succeeded unpaired.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', threadId, 'Private local draft while unpaired. Local work succeeded unpaired.');
       expect(remoteEvents).toHaveLength(eventsAfterUnpair);
 
       // 2. reauth_required similarly fails closed on adapterHost (calls & pushed events) while Desktop continues, and restores once connected.
@@ -838,7 +857,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
         ]));
       }, { timeout: 10_000 });
       await reauthTask.session.finish({}, true, 'Local work finished during reauth.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', threadId, 'Private local draft during reauth. Local work finished during reauth.');
       expect(remoteEvents).toHaveLength(eventsAfterReauth);
 
       // Restoring connected state re-enables Web readback and live push events on the existing subscription.
@@ -895,7 +914,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       await handlers['thread.send']({ actionId: 'case3-local-after-mcp-revoke', botId: 'writer', threadId, text: 'After MCP revoke' });
       const finalTask = await waitForTask(host, runtime, 3);
       await finalTask.session.finish({}, true, 'Healthy after MCP revoke.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', threadId, 'Healthy after MCP revoke.');
     } finally {
       await host.close();
     }
@@ -986,7 +1005,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       expect(webCards1.result.find(c => c.taskId === t1.taskId)?.approvals?.items[0]?.status).toBe('approved');
       expect(desktopCards1.find(c => c.taskId === t1.taskId)?.approvals?.items[0]?.status).toBe('approved');
       await t1.session.finish({}, true, 'Seq done.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId: mainId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', mainId, 'Seq done.');
 
       // A2. Concurrent same-decision race on activity.approve: executes once.
       const s2 = await handlers['thread.send']({ actionId: 'case4-race-same', botId: 'writer', threadId: mainId, text: 'Concurrent approve' });
@@ -1008,7 +1027,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       await expect(raceSameAuth).resolves.toEqual({ approved: true });
       expect(raceSameExecutions).toBe(1);
       await t2.session.finish({}, true, 'Concurrent same done.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId: mainId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', mainId, 'Concurrent same done.');
 
       // A3. Concurrent conflicting race (Web approve vs Desktop reject): winner succeeds, loser fails closed, views match.
       const s3 = await handlers['thread.send']({ actionId: 'case4-race-conflict', botId: 'writer', threadId: mainId, text: 'Conflict race' });
@@ -1047,7 +1066,7 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       expect(webCard3.result.approvals?.items[0]?.status).toBe(expectedStatus);
       expect(deskCard3.approvals?.items[0]?.status).toBe(expectedStatus);
       await t3.session.finish({}, true, 'Conflict done.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId: mainId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', mainId, 'Conflict done.');
 
       // B. Single-execution thread.decideCard (sequential duplicate + concurrent conflict) on real create_bot cards
       // using a dedicated builder Bot so executor-to-main thread_report debouncing stays isolated from writer.
@@ -1294,13 +1313,13 @@ describe('W11 Personal Host + AiphaBee SaaS coexistence hardening & acceptance',
       const t1 = await waitForTask(host1, runtime1, 0);
       r1Key = (await createReportInTurn(t1.start, 'Quarterly Backfill')).reportId;
       await t1.session.finish({}, true, 'Report r1 ready.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', threadId, 'Report r1 ready.');
 
       turn2Id = (await handlers['thread.send']({ actionId: 'case5-t2', botId: 'writer', threadId, text: 'Build r2' })).turnId;
       const t2 = await waitForTask(host1, runtime1, 1);
       r2Key = (await createReportInTurn(t2.start, 'Shared Title Report')).reportId;
       await t2.session.finish({}, true, 'Report r2 ready.');
-      await vi.waitFor(async () => expect((await handlers['board.view']({ botId: 'writer', threadId })).busy).toBe(false), { timeout: 10_000 });
+      await waitForReply(handlers, 'writer', threadId, 'Report r2 ready.');
 
       const savedR1 = await handlers['feishu.save']({
         artifactId: `writer/${r1Key}`,

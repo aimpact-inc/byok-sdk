@@ -610,7 +610,7 @@ export class TopicService {
       const ofTopic = (turnId: string) => topicMainTurnIds.has(turnId);
       const mainReason = conversation.bot.threadStatus(main, OWNER_PRINCIPAL).reason;
       const toolApproval = mainReason?.kind === 'tool_approval'
-        && ofTopic(conversation.taskOwners().get(mainReason.taskId)?.turnId ?? '')
+        && ofTopic(conversation.taskOwners([mainReason.taskId], ledger).get(mainReason.taskId)?.turnId ?? '')
         ? { taskId: mainReason.taskId, approvalId: mainReason.approvalId } : undefined;
       const providerExhausted = mainReason?.kind === 'provider_exhausted'
         && mainReason.turnId !== undefined && ofTopic(mainReason.turnId)

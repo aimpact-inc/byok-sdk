@@ -561,7 +561,7 @@ it('shows a failed Turn with the server\'s task reason, and marks a Pi backgroun
   session.emit({ type: 'error', message: 'runtime refused' });
   await session.close();
   const record = await ended(fx, turnId);
-  const { result } = (await fx.server.tasks.get(fx.conversation.bot.core.intent(turnId)!.taskId))!;
+  const { result } = (await fx.server.tasks.get(record.taskId!))!;
   const view = await service.view({ botId: WRITER.id, threadId: null });
   expect(view.bots).toMatchObject([{ id: WRITER.id, state: 'idle' }]);
   expect(view.deviceName).toBe('test-mac');
@@ -634,7 +634,7 @@ it('projects the rail preview, pending approvals and the working Turn\'s task, d
     const intent = fx.conversation.bot.core.intent(turnId)!;
     // D3: the Turn id and the task id are different ids; the activity methods take the task id.
     expect(intent.taskId).not.toBe(turnId);
-    expect(fx.conversation.taskOwners().get(intent.taskId)).toEqual({ botId: WRITER.id, turnId, turnOrdinal: 1 });
+    expect(fx.conversation.taskOwners([intent.taskId]).get(intent.taskId)).toEqual({ botId: WRITER.id, turnId, turnOrdinal: 1 });
     approvals = { byBot: new Map([[WRITER.id, 2]]), byTask: new Map([[intent.taskId, [{ approvalId: 'ap-1', undoability: 'unknown' as const, summary: 'Merge #7?' }]]]) };
 
     const view = await service.view({ botId: WRITER.id, threadId: null });
@@ -670,12 +670,201 @@ it('projects the rail preview, pending approvals and the working Turn\'s task, d
       if (bot.last?.kind !== 'ended') throw new Error('The ended Turn has no end time yet');
       return bot.last;
     }, { timeout: 10_000 });
-    const task = (await fx.server.tasks.get(fx.conversation.bot.core.intent(second)!.taskId))!;
+    const task = (await fx.server.tasks.get(fx.store.turn(second)!.taskId!))!;
     expect(last).toEqual({ kind: 'ended', conclusion: 'cancelled', at: Date.parse(task.terminalAt!) });
 
     fx.conversation.clear('c1', WRITER.id, mainThreadId(WRITER.id));
     expect((await service.view({ botId: null, threadId: null })).bots.find(row => row.id === WRITER.id)!.last).toEqual({ kind: 'clear', at: expect.any(Number) });
   } finally { service.close(); }
+}, 30_000);
+
+it('preserves terminal facts, progress, decline reason, taskOwners, and topicOfTask across K4 compaction and restart (#3361)', async () => {
+  const fx = await open();
+  const makeService = () => new ConversationService({ deviceName: 'test-mac', pendingApprovals: noApprovals, hasResources: () => false, archived: noArchive, toolLabels: noLabels, skillLabels: noLabels, checkToolsets, conversation: fx.conversation, store: fx.store, server: fx.server,
+    brand: { roles: [] }, agentHomes: agentHomesDir({ hostStorageRoot: fx.root }), models: () => [{ id: 'default', label: 'Default', runtime: 'pi', mcpToolsets: false, skills: false, resources: false, keyProfile: false }], changed: () => {} });
+  let service = makeService();
+  const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
+  const main = mainThreadId(WRITER.id);
+  const declineReason = 'Policy blocked this turn';
+  try {
+    await service.saveBot({ ...WRITER, autonomy: 'auto' }, checkSkills);
+
+    // 1. Topic Turn on `main` emits Pi todo progress (2/3) and succeeds.
+    topics.saveGroup(groupProfile({ id: 'ops', name: 'Ops', announcement: '' }));
+    const topicId = await topics.post({ actionId: 'compact-topic', groupId: 'ops', text: 'Track rollout', mentions: [WRITER.id] });
+    const todoTurn = fx.store.transcript(main).find(entry => entry.kind === 'input' && entry.turnId !== undefined);
+    if (!todoTurn || todoTurn.kind !== 'input' || todoTurn.turnId === undefined) throw new Error('Topic Turn was not recorded');
+    const todoTurnId = todoTurn.turnId;
+    const todoSession = await running(fx, todoTurnId);
+    const todoTaskId = fx.conversation.bot.core.intent(todoTurnId)!.taskId;
+    todoSession.emit({ type: 'tool_use', tool: 'todo', toolCallId: 'todo-compact', input: { action: 'update' } });
+    todoSession.emit({
+      type: 'tool_result',
+      tool: 'todo',
+      toolCallId: 'todo-compact',
+      isError: false,
+      output: { result: { content: [{ type: 'text', text: 'Updated' }], details: { action: 'update', params: {}, tasks: [
+        { id: 1, subject: 'Draft', status: 'completed' },
+        { id: 2, subject: 'Verify', status: 'completed' },
+        { id: 3, subject: 'Ship', status: 'in_progress' },
+      ], nextId: 4 } } },
+    });
+    await todoSession.finish({}, true, 'Two of three steps done.');
+    await ended(fx, todoTurnId);
+
+    // 2. Failed Turn on its own thread keeps server task reason.
+    const failedThread = (await service.openThread({ botId: WRITER.id, requestId: 'req-failed', title: 'Failed' })).threadId;
+    const failedTurn = (await service.send({ actionId: 'compact-fail', botId: WRITER.id, threadId: failedThread, text: 'Fail this' })).turnId;
+    const failedSession = await running(fx, failedTurn);
+    const failedTaskId = fx.conversation.bot.core.intent(failedTurn)!.taskId;
+    failedSession.emit({ type: 'error', message: 'runtime exploded' });
+    await failedSession.close();
+    await ended(fx, failedTurn);
+    const failedTaskReason = (await fx.server.tasks.get(failedTaskId))!.result!.reason!;
+
+    // 3. Declined Turn on its own thread keeps K4 `task.decline` reason.
+    const declinedThread = (await service.openThread({ botId: WRITER.id, requestId: 'req-declined', title: 'Declined' })).threadId;
+    const originalPrepare = fx.adapter.prepare.bind(fx.adapter);
+    const declinePrepare = vi.spyOn(fx.adapter, 'prepare').mockImplementation(async input => {
+      if (typeof input.offer.instruction === 'string' && input.offer.instruction.includes('Decline this')) {
+        return { kind: 'reject', reason: declineReason, retryable: false };
+      }
+      return originalPrepare(input);
+    });
+    let declinedTurn: string;
+    let declinedTaskId: string;
+    try {
+      declinedTurn = (await service.send({ actionId: 'compact-decline', botId: WRITER.id, threadId: declinedThread, text: 'Decline this' })).turnId;
+      declinedTaskId = await vi.waitFor(async () => {
+        await fx.conversation.bot.drain();
+        const found = fx.conversation.bot.core.intent(declinedTurn)?.taskId ?? fx.store.turn(declinedTurn)?.taskId;
+        if (!found) throw new Error('Declined task id not recorded');
+        return found;
+      }, { timeout: 10_000 });
+      await ended(fx, declinedTurn);
+    } finally {
+      declinePrepare.mockRestore();
+    }
+
+    // 4. Cancelled Turn ends last without a reply so `bot.last` uses its stored terminal timestamp.
+    const cancelledThread = (await service.openThread({ botId: WRITER.id, requestId: 'req-cancelled', title: 'Cancelled' })).threadId;
+    const cancelledTurn = (await service.send({ actionId: 'compact-cancel', botId: WRITER.id, threadId: cancelledThread, text: 'Cancel this' })).turnId;
+    await running(fx, cancelledTurn);
+    const cancelledTaskId = fx.conversation.bot.core.intent(cancelledTurn)!.taskId;
+    await service.cancel({ turnId: cancelledTurn });
+    await ended(fx, cancelledTurn);
+    const cancelledTerminalAt = Date.parse((await fx.server.tasks.get(cancelledTaskId))!.terminalAt!);
+
+    // Settled intents are compacted out of K4 by `Conversation#settle()`.
+    await vi.waitFor(async () => {
+      await fx.conversation.bot.drain();
+      for (const turnId of [todoTurnId, failedTurn, declinedTurn, cancelledTurn]) {
+        expect(fx.conversation.bot.core.intent(turnId)).toBeUndefined();
+      }
+    }, { timeout: 10_000 });
+
+    // Close and reopen Conversation, HostStore, and ConversationService.
+    service.close();
+    await fx.conversation.close();
+    fx.store.close();
+    fx.store = HostStore.open(path.join(fx.root, 'host', 'store.sqlite'));
+    fx.conversation = await openConversation(fx);
+    service = makeService();
+
+    for (const turnId of [todoTurnId, failedTurn, declinedTurn, cancelledTurn]) {
+      expect(fx.conversation.bot.core.intent(turnId)).toBeUndefined();
+    }
+
+    const timelineSpy = vi.spyOn(fx.server.tasks, 'timeline');
+    try {
+      const todoView = await service.view({ botId: WRITER.id, threadId: main });
+      expect(todoView.thread!.thread.progress).toEqual({ done: 2, total: 3 });
+      expect(todoView.bots.find(bot => bot.id === WRITER.id)?.last).toEqual({
+        kind: 'ended',
+        conclusion: 'cancelled',
+        at: cancelledTerminalAt,
+      });
+
+      const failedView = await service.view({ botId: WRITER.id, threadId: failedThread });
+      expect(failedView.thread!.items.find(item => item.kind === 'ended')).toMatchObject({
+        kind: 'ended',
+        end: { turnId: failedTurn, conclusion: 'failed', reason: failedTaskReason },
+      });
+
+      const declinedView = await service.view({ botId: WRITER.id, threadId: declinedThread });
+      expect(declinedView.thread!.thread).toMatchObject({
+        status: 'needs_you',
+        reason: { kind: 'blocked', code: declineReason },
+      });
+
+      expect(timelineSpy).not.toHaveBeenCalledWith(todoTaskId);
+    } finally {
+      timelineSpy.mockRestore();
+    }
+
+    const owners = fx.conversation.taskOwners([todoTaskId, failedTaskId, declinedTaskId, cancelledTaskId]);
+    expect(owners.get(todoTaskId)).toMatchObject({ botId: WRITER.id, turnId: todoTurnId });
+    expect(owners.get(failedTaskId)).toMatchObject({ botId: WRITER.id, turnId: failedTurn });
+    expect(owners.get(declinedTaskId)).toMatchObject({ botId: WRITER.id, turnId: declinedTurn });
+    expect(owners.get(cancelledTaskId)).toMatchObject({ botId: WRITER.id, turnId: cancelledTurn });
+
+    // `topicOfTask` resolves the compacted topic Turn from `turns.task_id`.
+    expect(fx.conversation.recordToolApprovalDecision({
+      taskId: todoTaskId,
+      approvalId: 'ap-post-compact',
+      kind: 'approve',
+      question: 'Ship compacted topic turn?',
+      at: cancelledTerminalAt,
+    })).toBe(true);
+    expect(fx.store.topicDecisions(topicId)).toEqual([
+      { at: cancelledTerminalAt, botId: WRITER.id, kind: 'approve', question: 'Ship compacted topic turn?', answer: 'approve', by: 'owner' },
+    ]);
+  } finally {
+    service.close();
+  }
+}, 60_000);
+
+it('scopes board.view task ownership lookups to pending approval task IDs across retained history (#3361)', async () => {
+  const fx = await open();
+  let approvals: PendingApprovals = { byBot: new Map(), byTask: new Map() };
+  const service = new ConversationService({ deviceName: 'test-mac', pendingApprovals: async () => approvals, hasResources: () => false, archived: noArchive, toolLabels: noLabels, skillLabels: noLabels, checkToolsets, conversation: fx.conversation, store: fx.store, server: fx.server,
+    brand: { roles: [] }, agentHomes: agentHomesDir({ hostStorageRoot: fx.root }), models: () => [{ id: 'default', label: 'Default', runtime: 'pi', mcpToolsets: false, skills: false, resources: false, keyProfile: false }], changed: () => {} });
+  try {
+    await service.saveBot({ ...WRITER, autonomy: 'auto' }, checkSkills);
+    for (let i = 0; i < 120; i += 1) {
+      const turnId = `retained-turn-${i}`;
+      fx.store.recordTurn({
+        id: turnId, root: turnId, botId: WRITER.id, threadId: mainThreadId(WRITER.id), ordinal: i + 1,
+        owner: WRITER.id, source: 'user', request: `Historical ${i}`, status: 'succeeded', conclusion: 'succeeded',
+      }, undefined, { taskId: `retained-task-${i}` });
+      fx.store.markRetained(turnId);
+    }
+
+    const turnTaskOwnersSpy = vi.spyOn(fx.store, 'turnTaskOwners');
+    try {
+      // Zero pending approvals: HostStore ownership lookup is skipped completely.
+      await service.view({ botId: WRITER.id, threadId: null });
+      expect(turnTaskOwnersSpy).not.toHaveBeenCalled();
+
+      // One pending approval on a retained/compacted task: queries only that task ID and preserves attribution.
+      approvals = {
+        byBot: new Map([[WRITER.id, 1]]),
+        byTask: new Map([['retained-task-7', [{ approvalId: 'ap-7', undoability: 'unknown', summary: 'Approve?' }]]]),
+      };
+      await service.view({ botId: WRITER.id, threadId: null });
+      expect(turnTaskOwnersSpy).toHaveBeenCalledTimes(1);
+      expect(turnTaskOwnersSpy).toHaveBeenCalledWith(['retained-task-7']);
+      expect(fx.conversation.taskOwners(['retained-task-7']).get('retained-task-7')).toEqual({
+        botId: WRITER.id,
+        turnId: 'retained-turn-7',
+        turnOrdinal: 8,
+      });
+    } finally {
+      turnTaskOwnersSpy.mockRestore();
+    }
+  } finally {
+    service.close();
+  }
 }, 30_000);
 
 it('reads a Bot\'s memory files, last dream and next dream slot, and marks a MEMORY.md over the SDK limit', async () => {
@@ -991,13 +1180,19 @@ it.each([
     old.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; UPDATE meta SET value = 18 WHERE key = 'schema';`);
     old.close();
   }],
+  ['a v19 store without turns execution columns', async (file: string) => {
+    HostStore.open(file).close();
+    const old = new DatabaseSync(file);
+    old.exec(`PRAGMA journal_mode = DELETE; DROP INDEX turns_task; DROP TABLE turns; CREATE TABLE turns (turn_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, thread_id TEXT, root TEXT NOT NULL, seq INTEGER NOT NULL, projection TEXT NOT NULL, concluded INTEGER NOT NULL DEFAULT 0, retained INTEGER NOT NULL DEFAULT 0) STRICT; CREATE INDEX turns_bot ON turns (bot_id, seq); UPDATE meta SET value = 19 WHERE key = 'schema';`);
+    old.close();
+  }],
 ])('refuses %s with a start-fresh reason and leaves it unchanged', async (_label, write) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-old-'));
   try {
     const file = path.join(root, 'store.sqlite');
     await write(file);
     const before = await readFile(file);
-    expect(() => HostStore.open(file)).toThrow(/reads schema 19\. Start fresh/);
+    expect(() => HostStore.open(file)).toThrow(/reads schema 20\. Start fresh/);
     expect(await readFile(file)).toEqual(before);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -1013,15 +1208,15 @@ it('refuses a newer committed WAL schema without checkpointing it', async () => 
     execFileSync(process.execPath, ['-e', `
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(process.argv[1]);
-      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 20 WHERE key = 'schema'; COMMIT;");
+      db.exec("PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE; UPDATE meta SET value = 21 WHERE key = 'schema'; COMMIT;");
       process.exit(0);
     `, file]);
     const version = (db: DatabaseSync) => db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value;
-    expect(readSqliteFileUnchanged(file, version)).toBe(19);
+    expect(readSqliteFileUnchanged(file, version)).toBe(20);
     const wal = `${file}-wal`;
     const mainBefore = await readFile(file);
     const walBefore = await readFile(wal);
-    expect(() => HostStore.open(file)).toThrow(/schema 20/);
+    expect(() => HostStore.open(file)).toThrow(/schema 21/);
     expect(await readFile(file)).toEqual(mainBefore);
     expect(await readFile(wal)).toEqual(walBefore);
   } finally {
@@ -1039,10 +1234,10 @@ it.each([
   ['a future Host store', (file: string) => {
     HostStore.open(file).close();
     const next = new DatabaseSync(file);
-    next.exec(`PRAGMA journal_mode = DELETE; UPDATE meta SET value = 20 WHERE key = 'schema';`);
+    next.exec(`PRAGMA journal_mode = DELETE; UPDATE meta SET value = 21 WHERE key = 'schema';`);
     next.close();
   }],
-  ['a heterogeneous schema-19 store (#3172 deliveries shape)', (file: string) => {
+  ['a heterogeneous schema-20 store (#3172 deliveries shape)', (file: string) => {
     HostStore.open(file).close();
     const next = new DatabaseSync(file);
     next.exec(`PRAGMA journal_mode = DELETE; DROP TABLE routine_grants; CREATE TABLE deliveries (id TEXT PRIMARY KEY) STRICT;`);
