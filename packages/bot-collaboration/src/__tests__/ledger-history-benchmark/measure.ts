@@ -54,8 +54,8 @@ export function stats(values: number[]): Stats {
   };
 }
 
-export function loopMaxMsOf(loop: Pick<EventLoopHistogram, 'count' | 'max'>): number | null {
-  return loop.count === 0 ? null : round(loop.max / 1e6);
+export function loopMaxMsOf(loop: Pick<EventLoopHistogram, 'count' | 'max'>, preCount = 0): number | null {
+  return loop.count <= preCount ? null : round(loop.max / 1e6);
 }
 
 export function meetsEventLoopStopCondition(loopMaxMs: number | null, thresholdMs = 100): boolean {
@@ -78,13 +78,15 @@ export async function measure(
   Object.assign(counter, { snapshots: 0, snapshotMs: 0, transactions: 0, transactionMs: 0, applyMs: 0 });
   const loop = (options.createLoop ?? (() => monitorEventLoopDelay({ resolution: 1 })))();
   const settleMs = options.settleMs ?? 5;
+  let loopMaxMs: number | null;
   loop.enable();
   try {
-    // Let the 1 ms probe timer arm across real loop turns before clearing pre-op ticks.
-    await waitMs(settleMs);
     loop.reset();
-    // Node 24 drops a sync stall run in the same turn as reset(); yield to check phase while count stays 0.
+    // Histogram::Reset() zeroes prev_; wait past the 1 ms timer plus check phase so RecordDelta() is armed before op(0).
+    await waitMs(settleMs);
     await nextImmediate();
+    // Baseline count after arming so pre-op ticks never fake a sampled op window.
+    const preCount = loop.count;
     for (let i = 0; i < n; i++) {
       const started = performance.now();
       await op(i);
@@ -92,6 +94,7 @@ export async function measure(
     }
     // Yield past the timers phase so a delayed probe tick from the final op lands before disable().
     await waitMs(settleMs);
+    loopMaxMs = loopMaxMsOf(loop, preCount);
   } finally {
     loop.disable();
   }
@@ -103,6 +106,6 @@ export async function measure(
     transactions: per(counter.transactions),
     transactionMs: per(counter.transactionMs),
     applyMs: per(counter.applyMs),
-    loopMaxMs: loopMaxMsOf(loop),
+    loopMaxMs,
   };
 }

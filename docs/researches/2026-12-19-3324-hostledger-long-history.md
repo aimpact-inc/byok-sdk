@@ -35,7 +35,7 @@ cd packages/bot-collaboration && npx vitest run --config src/__tests__/ledger-hi
 | SQLite | WAL，`synchronous=FULL`，`busy_timeout=5000`，页 4,096 B，`wal_autocheckpoint=1000` 页 |
 | 采样 | 快照、`markThreadViewed`：预热 3 次、采样 20 次；重启：预热 1、采样 3；卡片决定：每档 1 张、无预热；Turn：预热 1，采样 5 / 5 / 3 / 2 |
 
-P50、P95 为升序样本的 50%、95% 分位。计数按单次操作平均。事件循环延迟用 `monitorEventLoopDelay` 取最大值；#3324 这次运行中，同步或极快行（`snapshot`、`markThreadViewed`、`restart`）记下的 `0` 是未采样（`null`），不是 `0 ms`。后续运行在 `count === 0` 时直接返回 `null`。
+P50、P95 为升序样本的 50%、95% 分位。计数按单次操作平均。事件循环延迟用 `monitorEventLoopDelay` 取最大值；#3324 这次运行中，同步或极快行（`snapshot`、`markThreadViewed`、`restart`）记下的 `0` 是未采样（`null`），不是 `0 ms`。后续运行在测量窗口无新增采样时直接返回 `null`。
 
 ## 实际行数与字节
 
