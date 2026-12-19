@@ -21,7 +21,7 @@ describe('MODEL_PROFILES built-in catalog (ADR-064 D2)', () => {
       'haiku',
       'carbon',
       'neon',
-      'hydrogen',
+      'helium',
       'astra',
       'sol',
       'luna',
@@ -84,10 +84,30 @@ describe('MODEL_PROFILES built-in catalog (ADR-064 D2)', () => {
       { runtimeId: 'codex', model: 'gpt-6.2-sol', effort: 'high' },
       { runtimeId: 'pi', model: 'magpie/codex/gpt-6.2-sol', effort: 'high' },
     ]);
+    expect(MODEL_PROFILES.helium).toMatchObject({
+      id: 'helium',
+      family: 'google',
+      quotaAccount: 'agy_gemini',
+      tier: 'fast',
+      relativeSpeed: 'fast',
+      relativeCost: 'low',
+      capabilities: ['coding', 'vision', 'long_context', 'reasoning', 'tool_reliability'],
+      routes: [
+        { runtimeId: 'agy', model: 'gemini-helium', effort: 'xhigh' },
+        { runtimeId: 'pi', model: 'google-ai-ultra/gemini-helium', effort: 'xhigh' },
+      ],
+    });
+    expect(MODEL_PROFILES['deepseek-v4.1-flash']).toMatchObject({
+      tier: 'fast',
+      capabilities: ['coding', 'long_context', 'reasoning', 'tool_reliability'],
+      routes: [{ runtimeId: 'pi', model: 'magpie/group/deepseek-v4.1-flash', effort: 'high' }],
+    });
   });
 
   it('guards built-in lookup against unknown and prototype property names', () => {
     expect(isLogicalModelId('opus')).toBe(true);
+    expect(isLogicalModelId('helium')).toBe(true);
+    expect(isLogicalModelId('hydrogen')).toBe(false);
     expect(isLogicalModelId('unknown-model')).toBe(false);
     expect(isLogicalModelId('toString')).toBe(false);
     expect(isLogicalModelId('__proto__')).toBe(false);

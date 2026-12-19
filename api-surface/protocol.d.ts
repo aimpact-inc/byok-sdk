@@ -7398,7 +7398,7 @@ export declare const MODEL_RELATIVE_SPEEDS: readonly ["fast", "medium", "slow"];
 export type ModelRelativeSpeed = (typeof MODEL_RELATIVE_SPEEDS)[number];
 export declare const MODEL_RELATIVE_COSTS: readonly ["low", "medium", "high"];
 export type ModelRelativeCost = (typeof MODEL_RELATIVE_COSTS)[number];
-export declare const LOGICAL_MODEL_IDS: readonly ["opus", "sonnet", "agy-opus", "fable", "haiku", "carbon", "neon", "hydrogen", "astra", "sol", "luna", "glm-5.3-flash", "glm-5.4", "deepseek-v4.1-flash"];
+export declare const LOGICAL_MODEL_IDS: readonly ["opus", "sonnet", "agy-opus", "fable", "haiku", "carbon", "neon", "helium", "astra", "sol", "luna", "glm-5.3-flash", "glm-5.4", "deepseek-v4.1-flash"];
 export type LogicalModelId = (typeof LOGICAL_MODEL_IDS)[number];
 export interface ModelRoute {
     readonly runtimeId: RuntimeId;
