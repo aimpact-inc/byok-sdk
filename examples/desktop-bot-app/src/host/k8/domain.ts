@@ -371,7 +371,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       return providersView();
     },
   });
-  context.tasks.bindOwners(() => conversation.taskOwners());
+  context.tasks.bindOwners(taskIds => conversation.taskOwners(taskIds));
   context.tasks.bindApprovalResolved(decision => {
     if (conversation.recordToolApprovalDecision(decision)) context.changed();
   });

@@ -1644,11 +1644,20 @@ export class HostStore {
     return row && turnOf(row);
   }
 
-  /** Task-to-Turn ownership persisted in `turns`, ordered oldest first so later Turns win on collision. */
-  turnTaskOwners(): Map<string, TaskOwner> {
+  /** Task-to-Turn ownership persisted in `turns` for `taskIds`, ordered oldest first so later Turns win on collision. */
+  turnTaskOwners(taskIds: Iterable<string>): Map<string, TaskOwner> {
+    const ids = [...new Set(taskIds)];
     const owners = new Map<string, TaskOwner>();
-    const rows = this.db.prepare(`SELECT turn_id, bot_id, projection, task_id FROM turns WHERE task_id IS NOT NULL ORDER BY seq ASC, turn_id ASC`)
-      .all() as unknown as Array<{ turn_id: string; bot_id: string; projection: string; task_id: string }>;
+    if (ids.length === 0) return owners;
+    const rows: Array<{ seq: number; turn_id: string; bot_id: string; projection: string; task_id: string }> = [];
+    for (let offset = 0; offset < ids.length; offset += 500) {
+      const chunk = ids.slice(offset, offset + 500);
+      const placeholders = chunk.map(() => '?').join(', ');
+      rows.push(...(this.db.prepare(
+        `SELECT seq, turn_id, bot_id, projection, task_id FROM turns WHERE task_id IN (${placeholders})`,
+      ).all(...chunk) as unknown as typeof rows));
+    }
+    rows.sort((a, b) => a.seq - b.seq || a.turn_id.localeCompare(b.turn_id));
     for (const row of rows) {
       const projection = JSON.parse(row.projection) as TurnProjection;
       owners.set(row.task_id, {

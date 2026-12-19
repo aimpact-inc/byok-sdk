@@ -203,7 +203,7 @@ export class ConversationService {
     const state = stateOf(ledger.application);
     const statuses = new Map(Object.keys(state.threads).map(id => [id, this.#conversation.bot.threadStatus(id, OWNER_PRINCIPAL)] as const));
     const asked = new Set(Object.values(state.questions).map(question => question.turnId));
-    const owners = this.#conversation.taskOwners();
+    const owners = this.#conversation.taskOwners(approvals.byTask.keys(), ledger);
     const approvalsByTurn = new Map<string, ThreadApproval[]>();
     for (const [taskId, list] of approvals.byTask) {
       const turnId = owners.get(taskId)?.turnId;
@@ -491,7 +491,7 @@ export class ConversationService {
     const id = text(threadId, 'threadId');
     if (action !== 'resume') {
       const approvals = await this.#pendingApprovals();
-      const owners = this.#conversation.taskOwners(), state = this.#conversation.bot.snapshot();
+      const owners = this.#conversation.taskOwners(approvals.byTask.keys()), state = this.#conversation.bot.snapshot();
       for (const [taskId, pending] of approvals.byTask) {
         const turn = owners.get(taskId)?.turnId;
         if (pending.length && turn && state.turns[turn]?.threadId === id) return false;

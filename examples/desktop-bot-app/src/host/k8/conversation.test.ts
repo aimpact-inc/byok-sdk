@@ -634,7 +634,7 @@ it('projects the rail preview, pending approvals and the working Turn\'s task, d
     const intent = fx.conversation.bot.core.intent(turnId)!;
     // D3: the Turn id and the task id are different ids; the activity methods take the task id.
     expect(intent.taskId).not.toBe(turnId);
-    expect(fx.conversation.taskOwners().get(intent.taskId)).toEqual({ botId: WRITER.id, turnId, turnOrdinal: 1 });
+    expect(fx.conversation.taskOwners([intent.taskId]).get(intent.taskId)).toEqual({ botId: WRITER.id, turnId, turnOrdinal: 1 });
     approvals = { byBot: new Map([[WRITER.id, 2]]), byTask: new Map([[intent.taskId, [{ approvalId: 'ap-1', undoability: 'unknown' as const, summary: 'Merge #7?' }]]]) };
 
     const view = await service.view({ botId: WRITER.id, threadId: null });
@@ -802,7 +802,7 @@ it('preserves terminal facts, progress, decline reason, taskOwners, and topicOfT
       timelineSpy.mockRestore();
     }
 
-    const owners = fx.conversation.taskOwners();
+    const owners = fx.conversation.taskOwners([todoTaskId, failedTaskId, declinedTaskId, cancelledTaskId]);
     expect(owners.get(todoTaskId)).toMatchObject({ botId: WRITER.id, turnId: todoTurnId });
     expect(owners.get(failedTaskId)).toMatchObject({ botId: WRITER.id, turnId: failedTurn });
     expect(owners.get(declinedTaskId)).toMatchObject({ botId: WRITER.id, turnId: declinedTurn });
@@ -823,6 +823,49 @@ it('preserves terminal facts, progress, decline reason, taskOwners, and topicOfT
     service.close();
   }
 }, 60_000);
+
+it('scopes board.view task ownership lookups to pending approval task IDs across retained history (#3361)', async () => {
+  const fx = await open();
+  let approvals: PendingApprovals = { byBot: new Map(), byTask: new Map() };
+  const service = new ConversationService({ deviceName: 'test-mac', pendingApprovals: async () => approvals, hasResources: () => false, archived: noArchive, toolLabels: noLabels, skillLabels: noLabels, checkToolsets, conversation: fx.conversation, store: fx.store, server: fx.server,
+    brand: { roles: [] }, agentHomes: agentHomesDir({ hostStorageRoot: fx.root }), models: () => [{ id: 'default', label: 'Default', runtime: 'pi', mcpToolsets: false, skills: false, resources: false, keyProfile: false }], changed: () => {} });
+  try {
+    await service.saveBot({ ...WRITER, autonomy: 'auto' }, checkSkills);
+    for (let i = 0; i < 120; i += 1) {
+      const turnId = `retained-turn-${i}`;
+      fx.store.recordTurn({
+        id: turnId, root: turnId, botId: WRITER.id, threadId: mainThreadId(WRITER.id), ordinal: i + 1,
+        owner: WRITER.id, source: 'user', request: `Historical ${i}`, status: 'succeeded', conclusion: 'succeeded',
+      }, undefined, { taskId: `retained-task-${i}` });
+      fx.store.markRetained(turnId);
+    }
+
+    const turnTaskOwnersSpy = vi.spyOn(fx.store, 'turnTaskOwners');
+    try {
+      // Zero pending approvals: HostStore ownership lookup is skipped completely.
+      await service.view({ botId: WRITER.id, threadId: null });
+      expect(turnTaskOwnersSpy).not.toHaveBeenCalled();
+
+      // One pending approval on a retained/compacted task: queries only that task ID and preserves attribution.
+      approvals = {
+        byBot: new Map([[WRITER.id, 1]]),
+        byTask: new Map([['retained-task-7', [{ approvalId: 'ap-7', undoability: 'unknown', summary: 'Approve?' }]]]),
+      };
+      await service.view({ botId: WRITER.id, threadId: null });
+      expect(turnTaskOwnersSpy).toHaveBeenCalledTimes(1);
+      expect(turnTaskOwnersSpy).toHaveBeenCalledWith(['retained-task-7']);
+      expect(fx.conversation.taskOwners(['retained-task-7']).get('retained-task-7')).toEqual({
+        botId: WRITER.id,
+        turnId: 'retained-turn-7',
+        turnOrdinal: 8,
+      });
+    } finally {
+      turnTaskOwnersSpy.mockRestore();
+    }
+  } finally {
+    service.close();
+  }
+}, 30_000);
 
 it('reads a Bot\'s memory files, last dream and next dream slot, and marks a MEMORY.md over the SDK limit', async () => {
   const fx = await open({ models: [] }), homes = path.join(fx.root, 'homes'), home = path.join(homes, WRITER.id);

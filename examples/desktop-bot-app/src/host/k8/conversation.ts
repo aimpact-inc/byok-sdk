@@ -11,7 +11,7 @@ import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type 
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
 import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
 import { todoProgress, type ByokServer, type DueWake } from '@byok-sdk/server';
-import { HostLedger, taskId as k4TaskId, type Json } from '@byok-sdk/server/execution-core';
+import { HostLedger, taskId as k4TaskId, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { CliConnectors } from '../cli-connectors/domain.ts';
 import { guardPhoneLedgerTransaction, assertPhoneCommitAuthorized } from '../connect/commit-fence.ts';
@@ -600,19 +600,27 @@ export class Conversation {
   }
 
   /**
-   * The Bot and Turn of each task K8's ledger holds, by task id. An intent's key is its Turn's id; its task id is the
-   * current execution generation's, so a Turn that K8 runs again gets a new task id and the earlier one has no owner here.
+   * The Bot and Turn of each requested `taskId`: prefers live K4 intents on `snapshot` (or the current ledger),
+   * and reads only missing ids from `HostStore` via `turns_task` so compacted intents stay attributed without scanning history.
    */
-  taskOwners(): Map<string, TaskOwner> {
-    const ledger = this.bot.ledger.snapshot();
+  taskOwners(taskIds: Iterable<string>, snapshot?: LedgerState): Map<string, TaskOwner> {
+    const wanted = new Set(taskIds);
+    const owners = new Map<string, TaskOwner>();
+    if (wanted.size === 0) return owners;
+    const ledger = snapshot ?? this.bot.ledger.snapshot();
     const { turns } = stateOf(ledger.application);
-    // Start from persisted Turn owners so compacted K4 intents stay attributed, then overlay live intents.
-    const owners = this.options.store.turnTaskOwners();
     for (const intent of Object.values(ledger.intents)) {
+      if (!wanted.has(intent.taskId)) continue;
       const turn = turns[intent.key];
       owners.set(intent.taskId, turn
         ? { botId: turn.botId, turnId: turn.id, ...(turn.ordinal === undefined ? {} : { turnOrdinal: turn.ordinal }) }
         : { botId: intent.execution.payload.agentRef.agentId });
+    }
+    const missing = [...wanted].filter(id => !owners.has(id));
+    if (missing.length > 0) {
+      for (const [taskId, owner] of this.options.store.turnTaskOwners(missing)) {
+        owners.set(taskId, owner);
+      }
     }
     return owners;
   }

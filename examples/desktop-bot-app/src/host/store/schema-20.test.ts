@@ -118,7 +118,8 @@ describe('HostStore Schema 20 (#3361)', () => {
       todoProgress: { done: 2, total: 3 },
     });
     expect(store.turnByTaskId('task-1')?.turnId).toBe('turn-1');
-    expect(store.turnTaskOwners().get('task-1')).toEqual({ botId: 'bot-a', turnId: 'turn-1', turnOrdinal: 1 });
+    expect(store.turnTaskOwners(['task-1']).get('task-1')).toEqual({ botId: 'bot-a', turnId: 'turn-1', turnOrdinal: 1 });
+    expect(store.turnTaskOwners([])).toEqual(new Map());
     store.close();
 
     expect(inspectHostStore(file)).toMatchObject({ store: 'host-store', verdict: 'accepted' });
