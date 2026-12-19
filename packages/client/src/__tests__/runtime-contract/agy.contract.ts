@@ -893,6 +893,9 @@ defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode
     expect(first.startError).toBeUndefined();
     expect(first.turnEnded).toBe(true);
     expect(first.argv.flat().filter(arg => arg === '--add-dir')).toHaveLength(2);
+    // agy 1.5.0 let an added folder replace the cwd (OAR's additionalDirectories refusal); 1.5.25 keeps it, also on resume.
+    expect(first.pwd).toBe(layout.primary);
+    expect(resumed?.pwd).toBe(layout.primary);
   }, 900_000)),
   'agy.folders.addDirInvalid': posixFolderCase('records how agy acp treats a missing, relative or file --add-dir', check(async () => {
     const layout = await folderLayout();

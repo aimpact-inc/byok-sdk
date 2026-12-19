@@ -62,7 +62,7 @@ R1b/c 可评估现有同事务 `host_application_row` 的适用性，先核对�
 
 **R7a · 研究历史。** [Host 配置](../../packages/bot-collaboration/src/host-config.ts) 分开设置指令、上下文、条数和 handoff 预算。[ContextPack](../../packages/bot-collaboration/src/rules/context.ts) 已有 fresh 摘要和 resume 增量。用同一任务分别比较未缓存输入、缓存命中、检索往返、总输入和早期证据准确率。先测同线程只读检索，按 [ADR-0057 D7](../adr/ADR-0057-bot-threads.md) 保留隔离。父线程背景、转发和报告只能沿用已获准的内容，同 Root 不授予兄弟线程原文读取权。
 
-**R5a · agy 多目录。** [1.5.30 实测](2026-12-17-2874-agy-acp-approvals.md) 在 macOS arm64 上确认两种 ACP 进程模式均保留主 cwd 并读取附加目录，普通 CLI 改变了 cwd。五组审批探测均收到零次权限请求。单独核对 SDK 启动路径、最低支持版本和非 Git 目录。原生工具拦截仍由 [#2874](https://github.com/aimpact-inc/byok-sdk/issues/2874) 跟踪。
+**R5a · agy 多目录。** [1.5.30 实测](2026-12-17-2874-agy-acp-approvals.md) 在 macOS arm64 上确认两种 ACP 进程模式均保留主 cwd 并读取附加目录，普通 CLI 改变了 cwd。五组审批探测均收到零次权限请求。[SDK 启动路径与 1.5.25 实测](2026-12-19-3328-agy-resource-folders.md)确认最低版本同样保留 cwd，但跳过权限模式下 `--add-dir` 不改变可读范围，也不能撤销目录。原生工具拦截仍由 [#2874](https://github.com/aimpact-inc/byok-sdk/issues/2874) 跟踪。
 
 ## 哪些证据会改变后续顺序？
 
