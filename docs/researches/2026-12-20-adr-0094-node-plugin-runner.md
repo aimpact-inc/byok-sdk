@@ -1,6 +1,6 @@
 # ADR-0094：受管插件脚本 Runner、三端沙箱与受限 MCP 执行规格
 
-**Phase A3 设计草稿，待评审。** 关联 [#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161)。依据 [byok-sdk@a4ee89f](https://github.com/aimpact-inc/byok-sdk/tree/a4ee89f7b893ed97dacdd1e7838309025472b566)、PRD v1.0.2 §4、§6、§7、§8 及 ADR-0092 D2–D5（含第二轮勘误）。本文提出实现与验收条件，尚未发布插件 API，三个平台均未通过本规格的实机验收。
+**Phase A3 设计草稿，待评审。** 关联 [#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161)。依据 [byok-sdk@a4ee89f](https://github.com/aimpact-inc/byok-sdk/tree/a4ee89f7b893ed97dacdd1e7838309025472b566)、PRD v1.0.2 §4、§6、§7、§8 及 [ADR-0092](2026-12-20-adr-0092-plugin-manifest-loader.md) D2–D5（含第二轮勘误）。本文提出实现与验收条件，尚未发布插件 API，三个平台均未通过本规格的实机验收。
 
 **权威文本。** 本文件是 ADR-0094 的唯一权威文本。Google Docs 中的同名文档只作参考，二者冲突时以本文为准，修订只在本仓库进行。
 
