@@ -70,6 +70,8 @@ export default defineConfig({
   minifyWhitespace: true,
   esbuildOptions(options) {
     options.legalComments = 'inline';
+    // Keep npm source maps relative to the workspace package link, independent of Bun's peer-specific store path.
+    options.preserveSymlinks = true;
   },
   // Let our plugin annotate these external edges before tsup short-circuits them.
   noExternal: [/^@byok-sdk\//, '@botiverse/oar/suggested-versions'],
