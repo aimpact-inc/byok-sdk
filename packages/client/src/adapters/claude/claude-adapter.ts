@@ -40,7 +40,7 @@ import { ClaudeToolAuthorizationBridge } from './tool-authorization.js';
 import { ClaudeNativeInteractionBridge, CLAUDE_NATIVE_INTERACTION_CAPABILITIES } from './native-interactions.js';
 import { snapshotNativeInteractionHostOptions, type NativeInteractionHostOptions, type NativeInteractionChannel } from '../../native-interactions.js';
 import {
-  CLAUDE_ARTIFACT_ENV, CLAUDE_ARTIFACT_TOOL, CLAUDE_TYPED_ARTIFACT_TOOLS, ClaudeNativeArtifacts,
+  CLAUDE_ARTIFACT_ENV, CLAUDE_ARTIFACT_TOOL, ClaudeNativeArtifacts, deniedArtifactTools,
 } from './native-artifacts.js';
 import { AssistantMessageTracker, mapClaudeMessageToAgentEvents, type ClaudeFrame, type ClaudeStreamMessage, type ToolUseCorrelation } from './projection.js';
 import { ClaudeFailureEvidence } from './failure-evidence.js';
@@ -638,9 +638,11 @@ export class ClaudeAdapter implements RuntimeAdapter {
         ...(effort === undefined ? [] : ['--effort', effort]),
         ...(resumeSessionId ? ['--resume', resumeSessionId] : []),
         // Claude stores plan-mode files in its config home, outside the Execution's file scope.
-        '--disallowedTools', startInput.disableNativeWriteTools
-          ? 'EnterPlanMode,ExitPlanMode,Write,Edit,MultiEdit,NotebookEdit,Bash,PowerShell,Task,Agent'
-          : ['EnterPlanMode', 'ExitPlanMode', ...(artifacts === undefined ? [] : CLAUDE_TYPED_ARTIFACT_TOOLS)].join(','),
+        '--disallowedTools', [
+          startInput.disableNativeWriteTools
+            ? 'EnterPlanMode,ExitPlanMode,Write,Edit,MultiEdit,NotebookEdit,Bash,PowerShell,Task,Agent' : 'EnterPlanMode,ExitPlanMode',
+          ...deniedArtifactTools(startInput.nativeArtifacts, artifacts),
+        ].join(','),
         ...(startInput.resourceFolders?.length ? ['--add-dir', ...startInput.resourceFolders] : []),
         // YOLO by default, as in OAR (`runtimes/claude/session.ts`). Native
         // interactions need the stdio prompt tool to relay AskUserQuestion;

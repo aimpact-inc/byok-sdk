@@ -17,14 +17,23 @@ export const CLAUDE_ARTIFACT_ENV = {
   CLAUDE_CODE_ARTIFACT_PUBLISH_EDITS: '0',
 } as const;
 
-/** They serve typed artifacts, whose content never exists as a local HTML file. */
-export const CLAUDE_TYPED_ARTIFACT_TOOLS = ['ArtifactComments', 'ArtifactData'] as const;
+/** The other artifact tools serve typed artifacts, whose content never exists as a local HTML file. */
+const CLAUDE_TYPED_ARTIFACT_TOOLS = ['ArtifactComments', 'ArtifactData', 'ArtifactCheck'] as const;
+
+/**
+ * The artifact tools a task is denied. A Host that keeps published pages must see every publish, so a task it cannot
+ * serve loses `Artifact` too, even when the user's own Claude settings turn it on.
+ */
+export function deniedArtifactTools(host: NativeArtifactHost | undefined, artifacts: ClaudeNativeArtifacts | undefined): readonly string[] {
+  if (host === undefined) return [];
+  return artifacts === undefined ? [CLAUDE_ARTIFACT_TOOL, ...CLAUDE_TYPED_ARTIFACT_TOOLS] : CLAUDE_TYPED_ARTIFACT_TOOLS;
+}
 
 /** Claude's own limit for a published page. */
 const MAX_PAGE_BYTES = 16 * 1024 * 1024;
 const ADMISSION_TIMEOUT_MS = 30_000;
 const ONE_FILE = 'Write one self-contained page to a local .html file and publish it with file_path (add url to update an existing artifact).'
-  + ' Quickstart, artifact types, extra files and edits are not available here.';
+  + ' Artifact types, extra files and edits are not available here.';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 const deny = (reason: string): ToolAuthorizationVerdict => ({ decision: 'deny', code: 'tool_authorization_denied', reason });
@@ -57,7 +66,8 @@ export class ClaudeNativeArtifacts {
     this.gate = {
       timeoutMs: taskGate?.timeoutMs ?? ADMISSION_TIMEOUT_MS,
       authorize: async (call, resolveMcpIdentity) => {
-        const page = call.toolName === CLAUDE_ARTIFACT_TOOL ? await this.#admit(call) : undefined;
+        // `quickstart` publishes nothing: it returns Claude's own page rules.
+        const page = call.toolName === CLAUDE_ARTIFACT_TOOL && call.input.action !== 'quickstart' ? await this.#admit(call) : undefined;
         if (page !== undefined && 'decision' in page) return page;
         const verdict = await taskGate?.authorize(call, resolveMcpIdentity) ?? { decision: 'allow' };
         if (page !== undefined && verdict.decision === 'allow') this.#publishing.set(call.toolCallId, page);

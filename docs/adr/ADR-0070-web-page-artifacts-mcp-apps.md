@@ -128,6 +128,7 @@ type PageRef = { botId: string; pageId: number; version?: number };
 - 线程里的 Turn 由 Claude 执行、且用 claude.ai 登录（`subscription`）时，适配器打开 Claude Code 自带的 `Artifact` 工具。页面先发布到用户自己的 claude.ai 账号（默认仅本人可见），Host 再把同一份 HTML 存成 D4 的页面版本。存下之后，任何模型都能用 D3 的工具继续改。
 - 只收单个自包含的 `.html` 文件。官方模板（Dashboard、Slides、Whiteboard）没有本地文件，存不下来，发布前就拒绝，并告诉 Claude 改写成普通网页。
 - 先问后发：发布前 Host 检查 D2 的上限、每个 Turn 的写入次数和外部脚本。作品库存不下的页面不会发布。Host 保存的就是检查过的那份内容。
+- 用不了原生模式的 Claude 任务（其他登录方式，或 Bot 的 `main`）会被禁用 `Artifact`，即使用户自己的 Claude 设置打开了它。这样每次发布都经过 Host。
 - 同一网址再次发布，存成同一页面的新版本。网址写在版本文件旁边的 `claude-artifact-url`，不进 `store.sqlite`：加一列会让所有用户重新开始。`read_page` 返回 `artifactUrl`。
 - `update_page` 只改本地页面，claude.ai 上的那份不变。要两边一致，由 Claude 用该网址再发布一次。
 - D5 的外壳与 CSP 不变。Claude 页面常用的 Google Fonts 在本地被拦，退回系统字体。

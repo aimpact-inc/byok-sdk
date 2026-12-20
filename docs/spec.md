@@ -7017,7 +7017,9 @@ stay on widgets and reports.
   saves the same HTML as a page version, so every model can edit it with the
   toolset above.
   - Only one self-contained `.html` file per publish. Artifact types, extra
-    files and `quickstart` are refused.
+    files and one-step edits are refused.
+  - Where the mode does not apply (another login, or the Bot's `main`), Claude
+    is denied `Artifact`, so no page reaches claude.ai without the Host.
   - The Host decides before the publish: a page over the limits below, or one
     that loads an external script, is refused and never leaves the device.
   - A publish to an address the Bot already has adds a version to that page.

@@ -104,13 +104,12 @@ describe('Claude native artifacts (#3384)', () => {
     expect(host.published).toHaveBeenCalledExactlyOnceWith({ html: '<title>Page</title>', url: URL, title: 'Page' });
     expect(await fs.readFile(page, 'utf8')).not.toBe('<title>Page</title>');
     expect(launch.env.CLAUDE_CODE_ARTIFACT).toBe('1');
-    expect(launch.args).toContain('EnterPlanMode,ExitPlanMode,ArtifactComments,ArtifactData');
+    expect(launch.args).toContain('EnterPlanMode,ExitPlanMode,ArtifactComments,ArtifactData,ArtifactCheck');
   });
 
   it.each([
     ['the Host refuses the page', { refusal: 'too many pages' }, 'too many pages'],
     ['it is a typed artifact', { input: { type_url: 'https://claude.ai/artifact/type' } }, 'self-contained page'],
-    ['it is the template lookup', { input: { action: 'quickstart', intent: 'other' } }, 'self-contained page'],
     ['the task gate denies the call', { toolAuthorization: { timeoutMs: 1_000,
       authorize: async () => ({ decision: 'deny', code: 'tool_authorization_denied', reason: 'owner said no' }) } satisfies ToolAuthorizationGate }, 'owner said no'],
   ] as const)('publishes nothing when %s', async (_name, options, reason) => {
@@ -119,9 +118,16 @@ describe('Claude native artifacts (#3384)', () => {
     expect(host.published).not.toHaveBeenCalled();
   });
 
-  it('leaves the tool off without a claude.ai subscription selection', async () => {
+  it('lets Claude read its page rules without asking the Host', async () => {
+    const { host, events } = await publish({ input: { action: 'quickstart', intent: 'other' } });
+    expect(events).toContain('Written; finished.');
+    expect(host.admit).not.toHaveBeenCalled();
+    expect(host.published).not.toHaveBeenCalled();
+  });
+
+  it('denies the tool without a claude.ai subscription selection', async () => {
     const { host, launch } = await publish({ mode: 'device-default' });
-    expect(launch.env.CLAUDE_CODE_ARTIFACT).toBe(process.env.CLAUDE_CODE_ARTIFACT);
+    expect(launch.args).toContain('EnterPlanMode,ExitPlanMode,Artifact,ArtifactComments,ArtifactData,ArtifactCheck');
     expect(host.admit).not.toHaveBeenCalled();
   });
 });
