@@ -443,8 +443,8 @@ describe('no local listener for provisioning', () => {
     ]);
   });
 
-  it('confines the single-use private pipe to the Grok ACP transport', () => {
-    expect(matchingSources(/\bopenPrivatePipe\s*\(/u)).toEqual(['client/src/adapters/grok/transport.ts', 'client/src/util/private-unix-socket.ts']);
+  it('confines the single-use private pipe to the owned ACP transport', () => {
+    expect(matchingSources(/\bopenPrivatePipe\s*\(/u)).toEqual(['client/src/adapters/npm-acp/transport.ts', 'client/src/util/private-unix-socket.ts']);
   });
 
   it('keeps the provisioning seam itself free of any listener or byok route', () => {

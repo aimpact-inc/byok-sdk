@@ -1040,6 +1040,14 @@ describe('AgyAdapter', () => {
     expect(rest).toEqual([{ type: 'progress', text: 'echo:streamed' }, { type: 'turn_end' }]);
   });
 
+  it('distinguishes an agy auth refusal from a rate limit mentioned only in prompt error text', async () => {
+    const runtime = agy(await agyVersion('1.5.25'));
+    const auth = await failureOf(await open(runtime, { target: AGY_TARGET, instruction: 'agy-auth-required' }, await agyCtx()));
+    expect(auth).toMatchObject({ phase: 'run', retry: 'non-retryable', failure: { class: 'auth' } });
+    const failure = await failureOf(await open(runtime, { target: AGY_TARGET, instruction: 'fail-text:429 rate limit' }, await agyCtx()));
+    expect(failure).toMatchObject({ phase: 'run', retry: 'non-retryable', failure: { class: 'unknown' } });
+  });
+
   it('projects the native Antigravity quota reset into the runtime failure', async () => {
     const adapter = agy(await agyVersion('1.5.25'));
     const before = Date.now();
@@ -1121,6 +1129,14 @@ describe('AgyAdapter', () => {
     const target = { ...AGY_TARGET, selection: { ...AGY_TARGET.selection, modelId: 'task-model' } };
     await turn(await open(runtime, { target, instruction: 'hello', effort: 'high', sessionRef }, resources));
     expect(facts(resources.log).filter(row => row.kind === 'config').map(row => row.params.value)).toEqual(['task-model', 'high']);
+  });
+
+  it('reports a refused agy effort before sending the prompt', async () => {
+    const runtime = agy(await agyVersion('1.5.25'));
+    const resources = await agyCtx({ FAKE_ACP_EFFORT_MENU: '1' });
+    await expect(open(runtime, { target: AGY_TARGET, instruction: 'hello', effort: 'refused' }, resources))
+      .rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' } });
+    expect(facts(resources.log).some(row => row.kind === 'prompt')).toBe(false);
   });
 
   it('resumes only on a listed saved cwd', async () => {
@@ -1301,6 +1317,24 @@ describe('AgyAdapter', () => {
     const failure = await failureOf(await open(agy(home), { target: AGY_TARGET, instruction: `agy-ask:edit:${path.join(agentHome, 'MEMORY.md')}` }, reader(write)));
     expect(failure).toMatchObject({ retry: 'non-retryable', message: expect.stringContaining('refused write') });
     expect(facts(write.log).find(fact => fact.kind === 'permission')?.answer).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } });
+  });
+
+  it('observes the owned agy tree before cancelling and closes its proxy before turn_end', async () => {
+    const runtime = agy(await agyVersion('1.5.25'));
+    const resources = await agyCtx();
+    const session = await open(runtime, { target: AGY_TARGET, instruction: 'hold' }, resources);
+    await vi.waitFor(() => expect(facts(resources.log).some(row => row.kind === 'prompt')).toBe(true));
+    const remember = processTree.rememberOwnedDescendants;
+    let observedBeforeCancel = false;
+    vi.spyOn(processTree, 'rememberOwnedDescendants').mockImplementationOnce(child => {
+      observedBeforeCancel = !facts(resources.log).some(row => row.kind === 'cancel');
+      return remember(child);
+    });
+    await session.interrupt();
+    expect(observedBeforeCancel).toBe(true);
+    expect(facts(resources.log).some(row => row.kind === 'cancel')).toBe(true);
+    expect((await turn(session)).at(-1)).toEqual({ type: 'turn_end' });
+    await expect(fetch(facts(resources.log).find(row => row.kind === 'start')!.env.GOOGLE_GEMINI_BASE_URL)).rejects.toThrow();
   });
 
   it('steers the active turn through ACP', async () => {

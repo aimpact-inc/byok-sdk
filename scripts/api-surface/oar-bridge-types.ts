@@ -174,7 +174,7 @@ type AcpBridgeSession = {
   dispose: Session['dispose'];
 };
 
-export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'antigravitySession' | 'antigravitySessionCapabilities' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
+export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
 import type { cursorSession as CursorSessionImplementation } from '../../packages/client/src/runtime/cursor-acp-profile.js';
 import type { cursorListModels as CursorListModelsImplementation } from '../../packages/client/src/runtime/cursor-list-models.js';
 export type CheckCursorSessionBridge = Assert<Assignable<typeof CursorSessionImplementation, AcpBridge.StartAcpSession>>;
@@ -185,7 +185,7 @@ export type CheckAcpUnsupportedOption = Assert<Assignable<VendorUnsupportedOptio
 export type CheckAcpUnsupportedOptionName = Assert<Equal<Pick<VendorUnsupportedOptionError, 'name'>, Pick<AcpBridge.UnsupportedOptionError, 'name'>>>;
 export type CheckGrokVendor = Assert<Equal<typeof vendorGrokSession, StartSession>>;
 export type CheckAntigravityVendor = Assert<Equal<typeof vendorAntigravitySession, StartSession>>;
-export type CheckAntigravityBridge = Assert<Equal<typeof AcpBridge.antigravitySession, AcpBridge.StartAcpSession>>;
+export type CheckAntigravityBridge = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.session>>, AcpBridge.RawAcpSession>>;
 export type CheckAcpNotFound = Assert<Equal<AcpBridge.SessionNotFoundError, VendorSessionNotFoundError>>;
 export type CheckAcpNotFoundConstructor = Assert<Equal<
   ConstructorParameters<typeof AcpBridge.SessionNotFoundError>,
@@ -322,7 +322,7 @@ import type { codexListModels as V_codexListModels } from '../../packages/client
 export type Check_codexListModels = Assert<Assignable<typeof V_codexListModels, typeof Readers.codexListModels>>;
 import type { codexAccountUsage as V_codexAccountUsage } from '../../packages/client/vendor/oar/runtimes/codex/account-usage.js';
 export type Check_codexAccountUsage = Assert<Assignable<typeof V_codexAccountUsage, typeof Readers.codexAccountUsage>>;
-import type { claudeRuntime, grokRuntime, PublishedSuggestions } from '../../packages/client/src/__tests__/support/oar-npm-types.js';
+import type { antigravityRuntime, claudeRuntime, grokRuntime, PublishedSuggestions } from '../../packages/client/src/__tests__/support/oar-npm-types.js';
 export type CheckClaudeListModels = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.listModels>>, RuntimeModelCatalog>>;
 import type { claudeAccountUsage as V_claudeAccountUsage } from '../../packages/client/vendor/oar/runtimes/claude/account-usage.js';
 export type Check_claudeAccountUsage = Assert<Assignable<typeof V_claudeAccountUsage, typeof Readers.claudeAccountUsage>>;

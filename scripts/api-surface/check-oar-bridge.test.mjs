@@ -100,9 +100,7 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
     s.source.value,
     s.specifiers.map(({ imported, local }) => [imported.name, local.name]),
   ]);
-  assert.deepEqual(imports, [
-    ['../../vendor/oar/runtimes/antigravity/session.js', [['antigravityAcpProfile', 'antigravityAcpProfile']]],
-  ]);
+  assert.deepEqual(imports, []);
   const reexports = body.filter(s => s.type === 'ExportNamedDeclaration' && s.source !== null).map((statement) => [
     statement.source.value,
     statement.specifiers.map(({ local, exported }) => [local.name, exported.name]),
@@ -113,7 +111,6 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
     ['../../vendor/oar/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
     ['../../vendor/oar/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
     ['../../vendor/oar/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
-    ['../../vendor/oar/runtimes/antigravity/session.js', [['antigravitySession', 'antigravitySession']]],
     ['./cursor-acp-profile.js', [['cursorSession', 'cursorSession']]],
     ['./cursor-list-models.js', [['cursorListModels', 'cursorListModels']]],
     ['../../vendor/oar/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
@@ -121,7 +118,7 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
   ]);
   const localExports = body.filter(s => s.type === 'ExportNamedDeclaration' && s.source === null)
     .flatMap(s => s.declaration.declarations.map(d => d.id.name));
-  assert.deepEqual(localExports, ['antigravitySessionCapabilities']);
+  assert.deepEqual(localExports, []);
 });
 
 test('OAR dsh JS bridge re-exports the checked vendored values', () => {

@@ -6,7 +6,7 @@ import { antigravityVersionRefusal } from '../../runtime/oar-version-floors.js';
 import type { spawn as nodeSpawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
+import { acpCapabilities, NpmAcpTransport } from '../npm-acp/transport.js';
 import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/protocol';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import type { McpEventIdentities } from '../../mcp/event-identity.js';
@@ -34,9 +34,8 @@ import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
-import { haltGate } from '../session-kit.js';
 import { AcpBaseSession, startSessionWithCleanup, verifyAdapterDetection } from '../acp-dialect.js';
-import { toOarMcpServers } from '../shared-rules.js';
+import { objectRecord, toOarMcpServers } from '../shared-rules.js';
 import { comparablePath } from '../../util/comparable-path.js';
 import { agentPersona } from '../agent-persona.js';
 import { agyEndpointOf } from './agy-endpoint.js';
@@ -114,7 +113,7 @@ const refused = (body: AcpControl['response']['body'] | undefined, fallback: str
 /**
  * The Antigravity CLI over its native ACP
  * (`agy acp --dangerously-skip-permissions --process-per-session`), through
- * the vendored OAR Antigravity profile. By default it runs on the user's own
+ * the public OAR Antigravity profile. By default it runs on the user's own
  * Google sign-in under native `~/.gemini` (`device-default`, `subscription`).
  * Configuring `home` and `resolveKey` adds the keyed Gemini (`byok`) lane in an
  * SDK-owned home behind a loopback key proxy. The SDK owns the process, record
@@ -249,7 +248,7 @@ export class AgyAdapter implements RuntimeAdapter {
       const authPresent = checkAuth ? await this.#signedIn(command, token, env, timeouts.authStatus, signal) : undefined;
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities: (await import('#byok-acp-runtime')).antigravitySessionCapabilities(),
+        sessionCapabilities: acpCapabilities('antigravity', command),
         version: token,
         ...(authPresent === undefined ? {} : { authPresent }),
         ...runtimeExecutableFields(resolved, command),
@@ -372,7 +371,6 @@ export class AgyAdapter implements RuntimeAdapter {
     const persona = input.manifest.homeAccess === 'memory-reader'
       ? await agentPersona('agy', input.manifest, { reappliesOnResume: true })
       : undefined;
-    const acp = await import('#byok-acp-runtime');
     const skills = workspaceTaskSkills(input, cwd);
     const session = new AgySession(skills.scratch, this.interruptTimeoutMs, agyMcpEventIdentities(input.mcpToolsetTools), resume, readerScope(input.manifest, cwd));
     return startSessionWithCleanup(session, async () => {
@@ -397,34 +395,29 @@ export class AgyAdapter implements RuntimeAdapter {
       const redactor = sessionCredentialRedactor({ env, mcpServers });
       for (const value of credentials) redactor.addExplicit(value);
       const spawnAgent = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'agy acp', stderrRedactor: redactor });
-      const raw = await runWithByokOarHost({
-        spawnLineProcess: (bin, args, options) => {
-          const child = spawnAgent(bin, args, options);
+      await session.transport.start({
+        cwd, env, redact: redactor.redactValue,
+        spawnAgent(args) {
+          const child = spawnAgent(command, args, { cwd, env });
           session.own(child);
-          void child.exited.then(() => session.exited(), (error) => session.fail(redactor.redactValue(error)));
-          return haltGate(child, () => session.halted !== undefined);
+          void child.exited.then(() => session.exited(), error => session.fail(redactor.redactValue(error)));
+          return child;
         },
         spawnTerminal: createOwnedTerminalSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn }),
-        explicitCredentials: credentials,
-        onReady: id => session.ready(id),
-        onRecord: record => session.record(record),
-        onAcpPermission: request => session.permission(request),
-      }, () => acp.antigravitySession(
-        { kind: 'available', via: 'executable', command },
-        {
-          cwd, env, retainedBytes: this.maxRetainedBytes, launchArgs: ['--disable-telemetry'],
-          ...(persona === undefined ? {} : { appendSystemPrompt: persona }),
-          ...(selection.modelId === undefined ? {} : { model: selection.modelId }),
-          ...(effort === undefined ? {} : { effort }),
-          ...(mcpServers.length === 0 ? {} : { mcpServers }),
-          ...(resume === undefined ? {} : { resume }),
-        },
-      ));
-      session.bind(raw);
+        permission: request => session.permission(request),
+        failed: error => session.fail(redactor.redactValue(error)),
+      }, {
+        retainedBytes: this.maxRetainedBytes, launchArgs: ['--disable-telemetry'],
+        ...(persona === undefined ? {} : { appendSystemPrompt: persona }),
+        ...(selection.modelId === undefined ? {} : { model: selection.modelId }),
+        ...(effort === undefined ? {} : { effort }),
+        ...(mcpServers.length === 0 ? {} : { mcpServers }),
+        ...(resume === undefined ? {} : { resume }),
+      }, session);
       if (input.signal?.aborted) throw infrastructure('agy start was aborted');
       await session.prompt(input.instruction, input.images);
     }, thrown => {
-      throw runtimeStartFailure(session.halted ?? thrown, { classify: oarStartClassifier(acp), exitedOnItsOwn: session.exitedOnItsOwn, runtime: 'agy' });
+      throw session.transport.startFailure(session.halted ?? thrown, session.exitedOnItsOwn);
     });
   }
 }
@@ -437,6 +430,7 @@ function readerScope(manifest: RuntimeOperationManifest, cwd: string): AgyReader
 }
 
 class AgySession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
+  readonly transport = new NpmAcpTransport('antigravity');
   private proxy?: AgyGeminiProxy;
   private refused?: { readonly toolCallId: string; readonly reason: string };
   private projection?: AgyProjection;
@@ -452,8 +446,11 @@ class AgySession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
   useProxy(proxy: AgyGeminiProxy): void { this.proxy = proxy; }
 
   protected override async afterChildDispose(): Promise<void> {
-    await this.proxy?.close();
-    this.proxy = undefined;
+    try { await this.transport.dispose(); }
+    finally {
+      await this.proxy?.close();
+      this.proxy = undefined;
+    }
   }
 
   protected override onCloseReset(): void { this.projection = undefined; }
@@ -466,7 +463,7 @@ class AgySession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
 
   record(record: AcpRecord): void {
     if (this.halted !== undefined) return;
-    try { this.projection?.consume(record, event => this.emit(event), turn => this.turnEnded(turn)); }
+    try { this.projection?.consume(record, event => this.emit(event), turn => this.turnEnded(turn, record)); }
     catch (error) { this.fail(error); this.halted = this.failure; throw error; }
   }
 
@@ -488,18 +485,18 @@ class AgySession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     this.queue.push(event);
   }
 
-  private turnEnded(turn: AgyTurnOutcome): void {
+  private turnEnded(turn: AgyTurnOutcome, record: AcpRecord): void {
     this.active = false;
     const refused = this.refused;
     void this.stopRuntime().then(() => {
       if (turn.kind === 'failed') {
-        this.fail(new RuntimeExecutionFailure({
-          phase: 'run',
-          retry: !turn.fromText && turn.failure === 'rate_limited' ? 'retryable' : 'non-retryable',
-          reason: turn.reason,
-          failure: !turn.fromText && turn.failure === 'quota' && turn.resetsAt !== undefined
-            ? { class: 'quota', resetsAt: turn.resetsAt } : { class: turn.fromText ? 'unknown' : turn.failure },
-        }));
+        // agy reports auth through ACP and quota through a timed native notice. OAR's
+        // text-only classifications cannot authorize retries or change the account state.
+        const native = objectRecord(objectRecord(record.body)?.native);
+        const failure: TaskFailure = turn.failure === 'quota' && turn.resetsAt !== undefined
+          ? { class: 'quota', resetsAt: turn.resetsAt }
+          : { class: turn.failure === 'auth' && native?.code === -32000 ? 'auth' : 'unknown' };
+        this.fail(this.runError(turn.reason, failure));
       } else if (turn.kind === 'completed' && refused !== undefined) {
         this.fail(this.runError(refused.reason));
       } else {
@@ -528,5 +525,10 @@ class AgySession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     const result = await this.raw?.steer?.(text, options);
     if (result?.response.body.kind !== 'accepted') throw refused(result?.response.body, 'agy steer refused');
   }
-  interrupt(): Promise<void> { return this.interruptActive(); }
+  async interrupt(): Promise<void> {
+    if (!this.active) return;
+    try { this.child?.observeDescendants?.(); }
+    catch (error) { this.fail(error); throw error; }
+    await this.interruptActive();
+  }
 }
