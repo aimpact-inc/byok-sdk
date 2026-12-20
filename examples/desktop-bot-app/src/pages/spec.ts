@@ -72,6 +72,15 @@ function zodFailure(error: z.ZodError): { readonly ok: false; readonly failure: 
   };
 }
 
+/** The page shell runs inline scripts only, so a page with any script `src` would be broken in the local library. */
+const EXTERNAL_SCRIPT = /<script\b[^>]*[\s"'/]src\s*=/i;
+
+export function checkSelfContainedScripts(html: string): PageOutcome<undefined> {
+  return EXTERNAL_SCRIPT.test(html)
+    ? refusePage('PAGE_INVALID', 'external-script', '/html', 'The page loads a script through src; put that script inline in the HTML')
+    : { ok: true, value: undefined };
+}
+
 export function checkPageHtmlBytes(html: string, pointer = '/html'): PageOutcome<number> {
   const bytes = utf8ByteLength(html);
   if (bytes > PAGE_LIMITS.htmlMaxBytes) {

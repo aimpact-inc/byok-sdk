@@ -793,6 +793,14 @@ export interface RuntimeLaunchResources {
   release(): Promise<void>;
 }
 
+/** Keeps the web pages a runtime publishes with its own artifact tool. */
+export interface NativeArtifactHost {
+  /** Decides on a page before it leaves the device. A returned text refuses it, and the model reads that text. */
+  admit(page: { readonly html: string; readonly url?: string }): string | undefined | Promise<string | undefined>;
+  /** Receives exactly the HTML that was admitted, once the runtime reports its address and, when it has one, its title. */
+  published(page: { readonly html: string; readonly url: string; readonly title?: string }): void | Promise<void>;
+}
+
 /** Runtime resources shared by every start variant. */
 interface RuntimeOperationStartBase {
   /** Device-owned memory grant; never sourced from the offer. */
@@ -811,6 +819,8 @@ interface RuntimeOperationStartBase {
   readonly resourceFolders?: readonly string[];
   /** Apply the runtime's coordinator restriction for this ordinary writer. */
   readonly disableNativeWriteTools?: boolean;
+  /** Offer the runtime's own artifact tool, where it has one that writes local HTML. */
+  readonly nativeArtifacts?: NativeArtifactHost;
   /** Startup cancellation only; rejection must preserve unresolved process ownership. */
   readonly signal?: AbortSignal;
   readonly manifest: RuntimeOperationManifest;

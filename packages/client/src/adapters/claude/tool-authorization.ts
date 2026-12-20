@@ -44,13 +44,15 @@ export class ClaudeToolAuthorizationBridge {
   readonly hooks: Readonly<Record<string, unknown>>;
 
   constructor(private readonly gate: ToolAuthorizationGate, private readonly onFatal: (error: Error) => void,
-    private readonly resolveMcpIdentity?: (name: string) => Promise<{ readonly server: string; readonly tool: string } | undefined>) {
+    private readonly resolveMcpIdentity?: (name: string) => Promise<{ readonly server: string; readonly tool: string } | undefined>,
+    /** Claude's tool-name matcher; absent, every tool call passes the gate. */
+    matcher?: string) {
     // The gate settles within `timeoutMs` of receipt, queue wait included.
     // A hook timeout lets Claude continue the tool call, so a verdict not
     // delivered DELIVERY_GRACE_MS later disposes the process strictly before
     // the native timeout (at least NATIVE_MARGIN_MS after the gate) fires.
     this.deliveryDeadlineMs = gate.timeoutMs + DELIVERY_GRACE_MS;
-    this.hooks = { PreToolUse: [{ hookCallbackIds: [this.callbackId], timeout: Math.ceil((gate.timeoutMs + NATIVE_MARGIN_MS) / 1_000) }] };
+    this.hooks = { PreToolUse: [{ ...(matcher === undefined ? {} : { matcher }), hookCallbackIds: [this.callbackId], timeout: Math.ceil((gate.timeoutMs + NATIVE_MARGIN_MS) / 1_000) }] };
   }
 
   close(): void {

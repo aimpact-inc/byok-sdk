@@ -7010,6 +7010,26 @@ stay on widgets and reports.
     Bot's pages (`pageId`, `title`, `version`) when omitted.
   - The model channel refuses unknown properties (including `_meta.ui.csp` and
     `_meta.ui.permissions`); every page runs under the Host's fixed shell CSP.
+- **Claude's native mode (#3384, ADR-0070 D8).** In a thread Turn that Claude
+  runs on a claude.ai subscription, the Host passes
+  `DaemonOfferOptions.nativeArtifacts` and Claude publishes with its own
+  `Artifact` tool. The page goes to the user's claude.ai account, and the Host
+  saves the same HTML as a page version, so every model can edit it with the
+  toolset above.
+  - Only one self-contained `.html` file per publish. Artifact types, extra
+    files, custom thumbnails and one-step edits are refused.
+  - Where the mode does not apply (another login, or the Bot's `main`), Claude
+    is denied the built-in artifact tools. Connectors and MCP servers that the
+    user adds to Claude are outside this rule.
+  - The Host decides before the publish: a page over the limits below, or one
+    with a script `src`, is refused and never leaves the device. A task
+    publishes one page at a time, so each decision counts the previous save. The
+    task's own tool authorization decides first. Claude uploads the file itself
+    right after the decision; a change in that moment is not seen by the Host.
+  - A publish to an address the Bot already has adds a version to that page, or
+    starts a new page when that one has 50 versions.
+    The address is kept beside the version files, and `read_page` returns it as
+    `artifactUrl`. `update_page` changes only the local page.
 - **Limits (fail closed with distinct error codes).**
   - Single version HTML: at most **512 KiB** UTF-8 (`PAGE_TOO_LARGE`), leaving
     JSON-escaping headroom under the 1 MiB MCP stdio frame limit.

@@ -290,6 +290,43 @@ describe('pages Host toolset, storage, transcript, library, and bot.pageFile', {
   });
 });
 
+describe('pages Claude publishes with its own Artifact tool (#3384)', { timeout: 60_000 }, () => {
+  it('keeps each publish as a page version, and refuses beforehand what the library could not keep', async () => {
+    const { handlers, hostStorageRoot, threadId, changed, daemonConfig, sendTurn } = await openHost();
+    const turn = await sendTurn('turn-artifact');
+    const { taskId, agentRef } = turn.start.manifest;
+    const artifacts = daemonConfig.resolveOfferOptions!({ taskId, agentRef: agentRef! })!.nativeArtifacts!;
+    const url = 'https://claude.ai/artifact/synthetic';
+
+    expect(await artifacts.admit({ html: '<p>v1</p>' })).toBeUndefined();
+    changed.mockClear();
+    await artifacts.published({ html: '<p>v1</p>', url, title: 'Rates' });
+    expect(changed).toHaveBeenCalled();
+    expect(extractPageHtmlFromShell(await readFile(pageVersionFilePath(hostStorageRoot, WRITER.id, 1, 1), 'utf8'))).toBe('<p>v1</p>');
+    expect((await turn.call(READ_PAGE_TOOL, { pageId: 1 })).result?.structuredContent)
+      .toMatchObject({ title: 'Rates', version: 1, html: '<p>v1</p>', artifactUrl: url });
+
+    // Another model edits the saved page; the next publish to the same address goes on from there.
+    expect((await turn.call(UPDATE_PAGE_TOOL, { pageId: 1, baseVersion: 1, html: '<p>v2</p>' })).result?.structuredContent)
+      .toEqual({ pageId: 1, version: 2 });
+    await artifacts.published({ html: '<p>v3</p>', url, title: 'Rates' });
+    const view = await handlers['board.view']({ botId: WRITER.id, threadId });
+    expect(view.thread!.items.filter(item => item.kind === 'page')).toMatchObject([{ pageId: 1, title: 'Rates', version: 3 }]);
+
+    for (const src of ['https://cdn.example/x.js', 'app.js', 'https&#58;//cdn.example/x.js']) {
+      expect(await artifacts.admit({ html: `<script defer src="${src}"></script>` })).toMatch(/inline/);
+    }
+    expect(await artifacts.admit({ html: 'x'.repeat(PAGE_LIMITS.htmlMaxBytes + 1) })).toMatch(/limit/);
+    const db = new DatabaseSync(path.join(hostStorageRoot, 'host', 'store.sqlite'));
+    db.prepare('UPDATE pages SET current_version = ? WHERE id = 1').run(PAGE_LIMITS.versionsPerPage);
+    db.close();
+    await artifacts.published({ html: '<p>v4</p>', url });
+    expect((await turn.call(READ_PAGE_TOOL, {})).result?.structuredContent)
+      .toMatchObject({ pages: expect.arrayContaining([{ pageId: 2, title: 'Claude Artifact', version: 1 }]) });
+    expect(await artifacts.admit({ html: '<p>v5</p>', url })).toMatch(/limit of 4 page writes/);
+  });
+});
+
 describe('HostStore page quotas (versionsPerPage, pagesPerBot, botTotalBytes)', () => {
   const callerFor = (turnId: string, botId = 'b1', threadId = mainThreadId(botId)): PageCaller => ({
     activeTurn: () => ({ id: turnId, botId, threadId, source: 'user' }),

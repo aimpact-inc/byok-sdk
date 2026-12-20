@@ -225,6 +225,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       mcpToolsetTools?: RuntimeOperationStartInput['mcpToolsetTools'];
       mcpToolApprovals?: RuntimeOperationStartInput['mcpToolApprovals'];
       approvalChannel?: RuntimeOperationStartInput['approvalChannel'];
+      nativeArtifacts?: RuntimeOperationStartInput['nativeArtifacts'];
     };
   }> = [];
   /**
@@ -357,6 +358,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
         ...(startInput.mcpToolsetTools === undefined ? {} : { mcpToolsetTools: startInput.mcpToolsetTools }),
         ...(startInput.mcpToolApprovals === undefined ? {} : { mcpToolApprovals: startInput.mcpToolApprovals }),
         ...(startInput.approvalChannel === undefined ? {} : { approvalChannel: startInput.approvalChannel }),
+        ...(startInput.nativeArtifacts === undefined ? {} : { nativeArtifacts: startInput.nativeArtifacts }),
       },
     });
     void prepared;

@@ -479,6 +479,13 @@ outside the task workspace and Execution scratch. With native interactions,
 the SDK automatically allows the `ExitPlanMode` permission request because it
 is a non-question request, so it adds no Host approval gate.
 
+With `DaemonOfferOptions.nativeArtifacts`, a `subscription` selection that may
+write files also gets Claude Code's `Artifact` tool (`CLAUDE_CODE_ARTIFACT=1`).
+A PreToolUse hook asks the Host about each page first, and the Host receives the
+published HTML and its claude.ai address. The other artifact tools are denied
+there. A Claude task that cannot use the mode (another selection, or no write
+tools) is denied all of them. Other runtimes ignore the option.
+
 Tool authorization `all` needs no adapter support: the daemon reminds from the
 normalized `tool_use` stream for every runtime. Local task rules share the same
 classifier in both modes: Always Ask upgrades a call to approval (`auto`) or a

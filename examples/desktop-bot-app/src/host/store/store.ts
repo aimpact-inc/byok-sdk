@@ -10,7 +10,7 @@ import { RequiredSkillsSchema, RequiredToolsetsSchema } from '@byok-sdk/protocol
 import type { HostItemRecord } from '@aimpact-inc/gen-ui-host';
 import { reportLayoutSpec } from '@byok-sdk/protocol/report-layout';
 import { PAGE_LIMITS } from '../../pages/limits.ts';
-import { pageTaskInactive, refusePage, type PageOutcome, type PageVersionSummary, type PageWriteResult } from '../../pages/types.ts';
+import { pageTaskInactive, refusePage, type PageFailure, type PageOutcome, type PageVersionSummary, type PageWriteResult } from '../../pages/types.ts';
 import { DRIVE_SAVE_KINDS, type DrivePending, type DriveSaved, type DriveView } from '../../bridge/domains/drive.ts';
 import { ONEDRIVE_SAVE_KINDS, type OneDrivePending, type OneDriveSaved } from '../../bridge/domains/onedrive.ts';
 import type { AccountStore, OAuthAccount } from '../oauth/connection.ts';
@@ -1481,6 +1481,33 @@ export class HostStore {
     return (this.db.prepare(`SELECT * FROM reports WHERE bot_id = ? ORDER BY id`).all(botId) as unknown as ReportRow[]).map(reportOf);
   }
 
+  /** The count limits one more page write would break: `page` when it adds a version, none when it creates a page. */
+  private pageCountRefusal(turn: { readonly id: string; readonly botId: string }, page?: PageRecord): { readonly ok: false; readonly failure: PageFailure } | undefined {
+    const { n: turnWrites } = this.db.prepare(`SELECT count(*) AS n FROM page_versions WHERE turn_id = ?`).get(turn.id) as { n: number };
+    if (turnWrites >= PAGE_LIMITS.writesPerTurn) {
+      return refusePage('PAGE_TURN_LIMIT', 'writes-per-turn', '', `This turn already reached the limit of ${PAGE_LIMITS.writesPerTurn} page writes`);
+    }
+    if (page !== undefined) {
+      return page.version < PAGE_LIMITS.versionsPerPage ? undefined
+        : refusePage('PAGE_VERSION_LIMIT', 'versions-per-page', '/pageId', `Page ${page.pageId} has reached the limit of ${PAGE_LIMITS.versionsPerPage} versions; create a new page instead`);
+    }
+    const { n: botPages } = this.db.prepare(`SELECT count(*) AS n FROM pages WHERE bot_id = ?`).get(turn.botId) as { n: number };
+    return botPages < PAGE_LIMITS.pagesPerBot ? undefined
+      : refusePage('PAGE_COUNT_LIMIT', 'pages-per-bot', '', `This Bot already has the maximum of ${PAGE_LIMITS.pagesPerBot} pages`);
+  }
+
+  private pageStorageRefusal(botId: string, bytes: number): { readonly ok: false; readonly failure: PageFailure } | undefined {
+    const { total } = this.db.prepare(`SELECT COALESCE(SUM(v.bytes), 0) AS total FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.bot_id = ?`)
+      .get(botId) as { total: number };
+    return total + bytes <= PAGE_LIMITS.botTotalBytes ? undefined
+      : refusePage('PAGE_STORAGE_LIMIT', 'bot-total-bytes', '', `This page would exceed the ${PAGE_LIMITS.botTotalBytes}-byte per-Bot page storage limit`);
+  }
+
+  /** Why {@link createPage}, or {@link updatePage} of `page`, would refuse `bytes` now. Writes nothing. */
+  pageWriteRefusal(turn: { readonly id: string; readonly botId: string }, bytes: number, page?: PageRecord) {
+    return this.pageCountRefusal(turn, page) ?? this.pageStorageRefusal(turn.botId, bytes);
+  }
+
   /**
    * Creates one web page artifact (ADR-0070 D2–D4): checks active Turn, per-Turn write cap, per-Bot page count, and
    * per-Bot total bytes in one transaction, allocates `pageId`, writes `v1.html` once, and commits metadata only.
@@ -1494,19 +1521,8 @@ export class HostStore {
     return this.transaction(() => {
       const turn = caller.activeTurn();
       if (!turn) return pageTaskInactive();
-      const { n: turnWrites } = this.db.prepare(`SELECT count(*) AS n FROM page_versions WHERE turn_id = ?`).get(turn.id) as { n: number };
-      if (turnWrites >= PAGE_LIMITS.writesPerTurn) {
-        return refusePage('PAGE_TURN_LIMIT', 'writes-per-turn', '', `This turn already reached the limit of ${PAGE_LIMITS.writesPerTurn} page writes`);
-      }
-      const { n: botPages } = this.db.prepare(`SELECT count(*) AS n FROM pages WHERE bot_id = ?`).get(turn.botId) as { n: number };
-      if (botPages >= PAGE_LIMITS.pagesPerBot) {
-        return refusePage('PAGE_COUNT_LIMIT', 'pages-per-bot', '', `This Bot already has the maximum of ${PAGE_LIMITS.pagesPerBot} pages`);
-      }
-      const { total } = this.db.prepare(`SELECT COALESCE(SUM(v.bytes), 0) AS total FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.bot_id = ?`)
-        .get(turn.botId) as { total: number };
-      if (total + input.bytes > PAGE_LIMITS.botTotalBytes) {
-        return refusePage('PAGE_STORAGE_LIMIT', 'bot-total-bytes', '', `This page would exceed the ${PAGE_LIMITS.botTotalBytes}-byte per-Bot page storage limit`);
-      }
+      const refusal = this.pageWriteRefusal(turn, input.bytes);
+      if (refusal) return refusal;
       const { value } = this.db.prepare(`SELECT value FROM meta WHERE key = 'page_seq'`).get() as { value: number };
       const pageId = value + 1;
       const rollback = writeVersion(turn.botId, pageId);
@@ -1549,20 +1565,12 @@ export class HostStore {
           { currentVersion: page.version },
         );
       }
-      const { n: turnWrites } = this.db.prepare(`SELECT count(*) AS n FROM page_versions WHERE turn_id = ?`).get(turn.id) as { n: number };
-      if (turnWrites >= PAGE_LIMITS.writesPerTurn) {
-        return refusePage('PAGE_TURN_LIMIT', 'writes-per-turn', '', `This turn already reached the limit of ${PAGE_LIMITS.writesPerTurn} page writes`);
-      }
-      if (page.version >= PAGE_LIMITS.versionsPerPage) {
-        return refusePage('PAGE_VERSION_LIMIT', 'versions-per-page', '/pageId', `Page ${page.pageId} has reached the limit of ${PAGE_LIMITS.versionsPerPage} versions; create a new page instead`);
-      }
+      const countRefusal = this.pageCountRefusal(turn, page);
+      if (countRefusal) return countRefusal;
       const prepared = prepare(page);
       if (!prepared.ok) return prepared;
-      const { total } = this.db.prepare(`SELECT COALESCE(SUM(v.bytes), 0) AS total FROM page_versions v JOIN pages p ON p.id = v.page_id WHERE p.bot_id = ?`)
-        .get(turn.botId) as { total: number };
-      if (total + prepared.value.bytes > PAGE_LIMITS.botTotalBytes) {
-        return refusePage('PAGE_STORAGE_LIMIT', 'bot-total-bytes', '', `This version would exceed the ${PAGE_LIMITS.botTotalBytes}-byte per-Bot page storage limit`);
-      }
+      const storageRefusal = this.pageStorageRefusal(turn.botId, prepared.value.bytes);
+      if (storageRefusal) return storageRefusal;
       const nextVersion = page.version + 1;
       const rollback = prepared.value.write();
       try {

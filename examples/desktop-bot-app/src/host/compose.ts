@@ -588,7 +588,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       },
       readerToolsetDefaults: [...EFFECTS_READER_TOOLSET_IDS],
       resolveOfferOptions: offer => {
-        const resolved = offerOptions.resolve(offer);
+        // Claude publishes pages with its own tool and the Host keeps the HTML (ADR-0070 D8).
+        const resolved = { ...offerOptions.resolve(offer), ...(pages ? { nativeArtifacts: pages.nativeArtifacts(offer) } : {}) };
         const cf = options.cloudflareCli?.state;
         if (cf?.status !== 'ready') return resolved;
         const { binDir, skillId, skillDir } = cf.installation;

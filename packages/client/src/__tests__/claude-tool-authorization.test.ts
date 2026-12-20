@@ -1,9 +1,11 @@
+import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
+import { ClaudeNativeArtifacts } from '../adapters/claude/native-artifacts';
 import { ClaudeToolAuthorizationBridge } from '../adapters/claude/tool-authorization';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/claude-session-runtime';
@@ -16,7 +18,7 @@ import {
   AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME, SDK_RESERVED_MCP_TOOL_NAMES,
 } from '../sdk-reserved-mcp';
 import type { AgentEvent } from '@byok-sdk/protocol';
-import type { McpStdioServerConfig, MessageDraftDelta, Session } from '../types';
+import type { McpStdioServerConfig, MessageDraftDelta, RuntimeTaskInput, Session } from '../types';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';
 
@@ -62,6 +64,95 @@ function recordingGate(approved: boolean, workspace: string) {
   const gate: ToolAuthorizationGate = { timeoutMs: inner.timeoutMs, authorize: call => { calls.push(call); return inner.authorize(call); } };
   return { gate, summaries, calls };
 }
+
+describe('Claude native artifacts (#3384)', () => {
+  const URL = 'https://claude.ai/artifact/synthetic';
+  async function publish(options: {
+    readonly input?: Record<string, unknown>;
+    readonly refusal?: string;
+    readonly html?: string;
+    readonly mode?: 'subscription' | 'device-default';
+    readonly toolAuthorization?: ToolAuthorizationGate;
+  } = {}) {
+    const workspace = await tempRoot();
+    const page = path.join(workspace, 'page.html');
+    await fs.writeFile(page, options.html ?? '<title>Page</title>');
+    const host = { admit: vi.fn(() => options.refusal), published: vi.fn() };
+    const launches: { args: string[]; env: NodeJS.ProcessEnv }[] = [];
+    const adapter = new ClaudeAdapter({
+      resolveBin: () => ({ command: fixture, source: 'env' }),
+      spawnFn: ((command: string, args: string[], spawnOptions: { env: NodeJS.ProcessEnv }) => {
+        launches.push({ args, env: spawnOptions.env });
+        return spawn(command, args, spawnOptions);
+      }) as never,
+    });
+    const selection = options.mode === 'device-default' ? { mode: 'device-default' as const } : { mode: 'subscription' as const, modelId: 'opus' };
+    const target: RuntimeTaskInput['target'] = { lane: 'harness', harnessId: 'claude', selection };
+    const session = await startPreparedOperation(adapter, { target, instruction: 'publish' }, {
+      workspaceDir: workspace, agentHome: workspace, nativeArtifacts: host,
+      ...(options.toolAuthorization === undefined ? {} : { toolAuthorization: options.toolAuthorization }),
+      env: { ...process.env, FAKE_TOOL_NAME: 'Artifact', FAKE_TOOL_FILE: page,
+        FAKE_TOOL_INPUT: JSON.stringify(options.input ?? { file_path: page }),
+        FAKE_TOOL_USE_RESULT: JSON.stringify({ url: URL, title: 'Page', path: page }) },
+    });
+    sessions.push(session);
+    const events = JSON.stringify(await takeTurn(session));
+    return { host, events, launch: launches.at(-1)!, page };
+  }
+
+  it('hands the Host the HTML it admitted, not what the file holds after the publish', async () => {
+    const { host, launch, page } = await publish();
+    expect(host.admit).toHaveBeenCalledWith({ html: '<title>Page</title>' });
+    expect(host.published).toHaveBeenCalledExactlyOnceWith({ html: '<title>Page</title>', url: URL, title: 'Page' });
+    expect(await fs.readFile(page, 'utf8')).not.toBe('<title>Page</title>');
+    expect(launch.env.CLAUDE_CODE_ARTIFACT).toBe('1');
+    expect(launch.args).toContain('EnterPlanMode,ExitPlanMode,ArtifactComments,ArtifactData,ArtifactCheck');
+  });
+
+  it.each([
+    ['the Host refuses the page', { refusal: 'too many pages' }, 'too many pages'],
+    ['it is a typed artifact', { input: { type_url: 'https://claude.ai/artifact/type' } }, 'self-contained page'],
+    ['it uploads a file to the asset store', { input: { file_path: 'page.html', asset: true } }, 'self-contained page'],
+    ['the page names a local thumbnail image', { html: '<link rel="artifact-thumbnail" href="thumb.png">' }, 'custom thumbnail'],
+    ['the task gate denies the call', { toolAuthorization: { timeoutMs: 1_000,
+      authorize: async () => ({ decision: 'deny', code: 'tool_authorization_denied', reason: 'owner said no' }) } satisfies ToolAuthorizationGate }, 'owner said no'],
+  ] as const)('publishes nothing when %s', async (_name, options, reason) => {
+    const { host, events } = await publish(options);
+    expect(events).toContain(reason);
+    expect(host.admit).toHaveBeenCalledTimes('refusal' in options ? 1 : 0);
+    expect(host.published).not.toHaveBeenCalled();
+  });
+
+  it('asks the Host about the next page only after the previous one is saved', async () => {
+    const workspace = await tempRoot();
+    await fs.writeFile(path.join(workspace, 'page.html'), 'page');
+    const order: string[] = [];
+    const artifacts = new ClaudeNativeArtifacts({
+      admit: ({ url }) => { order.push(`admit ${url}`); return undefined; },
+      published: ({ title }) => { order.push(`published ${title}`); },
+    });
+    const ask = (toolCallId: string) => artifacts.gate.authorize({ toolCallId, toolName: 'Artifact', input: { file_path: 'page.html' }, cwd: workspace });
+    const first = ask('one');
+    const second = ask('two');
+    await expect(first).resolves.toEqual({ decision: 'allow' });
+    await artifacts.observe({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'one' }] }, tool_use_result: { url: URL } });
+    await expect(second).resolves.toEqual({ decision: 'allow' });
+    expect(order).toEqual(['admit undefined', 'published undefined', `admit ${URL}`]);
+  });
+
+  it('lets Claude read its page rules without asking the Host', async () => {
+    const { host, events } = await publish({ input: { action: 'quickstart', intent: 'other' } });
+    expect(events).toContain('Written; finished.');
+    expect(host.admit).not.toHaveBeenCalled();
+    expect(host.published).not.toHaveBeenCalled();
+  });
+
+  it('denies the tool without a claude.ai subscription selection', async () => {
+    const { host, launch } = await publish({ mode: 'device-default' });
+    expect(launch.args).toContain('EnterPlanMode,ExitPlanMode,Artifact,ArtifactComments,ArtifactData,ArtifactCheck');
+    expect(host.admit).not.toHaveBeenCalled();
+  });
+});
 
 describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)', () => {
   it('applies MCP Always Ask before event iteration using one trusted runtime observation', async () => {

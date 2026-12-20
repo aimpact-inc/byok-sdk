@@ -1,7 +1,7 @@
 # Host upgrade to 0.57.0
 
 This checklist covers the upgrade from 0.56.0 to 0.57.0 (seven breaking entries
-and five additive entries in `packages/client/upgrade-manifest.json`). Hosts on
+and six additive entries in `packages/client/upgrade-manifest.json`). Hosts on
 an earlier release first follow the [0.56.0 checklist](host-upgrade-0.56.0.md)
 and its predecessors.
 
@@ -146,3 +146,12 @@ The compatibility path for Agent-home lease markers and temp files written by SD
 - `@byok-sdk/client` removes `'legacy-marker'` from `AgentHomeLeaseBlock` (via `AgentHomeLeaseWriterBlock`) and removes `LEGACY_LEASE_TEMP` handling for `agent-home.lease.<pid>-<seq>.tmp` files.
 - A lease marker without a `writer` field is now rejected as corrupt (`AgentHomeLeaseCorruptError`), and `releaseAgentHomeLeases` / `doctor` no longer classify or automatically remove it as reclaimable.
 - **Host steps:** Remove any branch handling `'legacy-marker'` on `AgentHomeLeaseBlock` (`AgentHomeLeaseHeldError.blockedBy` or `DeviceOperatorError.blockedBy`). If an Agent home still holds a pre-writer-record `agent-home.lease` file, confirm no process uses that home and delete the marker file (or remove it by name with `releaseAgentHomeLeases`).
+
+## Claude native artifacts
+
+`DaemonOfferOptions.nativeArtifacts` is optional, and a Host that does not set it sees no change. To use it, return `{ admit, published }` (`NativeArtifactHost`) from `resolveOfferOptions`:
+
+- `admit({ html, url? })` runs before Claude publishes a page. Return a text to refuse it; Claude reads that text.
+- `published({ html, url, title? })` receives the admitted HTML after the publish. Save it there.
+
+It applies to Claude Code with a `subscription` selection on a task that may write files. Published pages are stored in the signed-in user's claude.ai account, so tell your users before you turn it on.

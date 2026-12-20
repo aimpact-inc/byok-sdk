@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.57.0",
-    "snapshotSha256": "0455099804be31ae5c2b5245960ff7ca98ef26aa16fdfb951460021452934cb1"
+    "snapshotSha256": "b640f8b956abadb13ad35b40d8cf4d6ac5f1906e38b7c3a9abf364e0c2fde8b8"
   },
   "configFields": {
     "status": "tracked",
@@ -177,6 +177,18 @@
       "items": [
         "export:@byok-sdk/client#BlobClient",
         "export:@byok-sdk/client#InstallSkillPacksOptions"
+      ]
+    },
+    {
+      "id": "claude-native-artifacts",
+      "impact": "additive",
+      "summary": "@byok-sdk/client adds DaemonOfferOptions.nativeArtifacts (NativeArtifactHost): Claude Code on a claude.ai subscription may publish web pages with its own Artifact tool, and the Host decides on each page first and receives the published HTML and address.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#claude-native-artifacts",
+      "items": [
+        "export:@byok-sdk/client#NativeArtifactHost",
+        "export:@byok-sdk/client#DaemonOfferOptions",
+        "export:@byok-sdk/client#RuntimeOperationStartInput",
+        "export:@byok-sdk/client/adapters#RuntimeOperationStartInput"
       ]
     }
   ],
@@ -354,6 +366,11 @@
       "entry": "client-adapter-subpaths"
     },
     {
+      "item": "export:@byok-sdk/client#DaemonOfferOptions",
+      "change": "changed",
+      "entry": "claude-native-artifacts"
+    },
+    {
       "item": "export:@byok-sdk/client#DeviceCredentialConfig",
       "change": "changed",
       "entry": "file-device-credentials"
@@ -364,9 +381,19 @@
       "entry": "unknown-os-credential-entry"
     },
     {
+      "item": "export:@byok-sdk/client#NativeArtifactHost",
+      "change": "added",
+      "entry": "claude-native-artifacts"
+    },
+    {
       "item": "export:@byok-sdk/client#OpenCodeAdapterOptions",
       "change": "changed",
       "entry": "opencode-npm-runtime"
+    },
+    {
+      "item": "export:@byok-sdk/client#RuntimeOperationStartInput",
+      "change": "changed",
+      "entry": "claude-native-artifacts"
     },
     {
       "item": "export:@byok-sdk/client/adapters#ClaudeAdapterOptions",
@@ -377,6 +404,11 @@
       "item": "export:@byok-sdk/client/adapters#OpenCodeAdapterOptions",
       "change": "changed",
       "entry": "opencode-npm-runtime"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters#RuntimeOperationStartInput",
+      "change": "changed",
+      "entry": "claude-native-artifacts"
     },
     {
       "item": "export:@byok-sdk/client/adapters/agy#AgyAdapter",

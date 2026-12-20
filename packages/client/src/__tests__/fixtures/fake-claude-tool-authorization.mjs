@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 if (process.argv.includes('--version')) { process.stdout.write('2.1.336\n'); process.exit(0); }
+if (process.argv[2] === 'auth') { process.stdout.write('{"loggedIn":true,"authMethod":"claude.ai"}\n'); process.exit(0); }
 if (!process.argv.includes('--dangerously-skip-permissions')) throw new Error('fixture requires unchanged bypass mode');
 const emit = value => process.stdout.write(JSON.stringify(value) + '\n');
 const pending = new Map();
@@ -55,7 +56,8 @@ async function handle(frame) {
   const denied = decision?.permissionDecision === 'deny';
   if (!denied) writeFileSync(filePath, 'actual fixture write');
   emit({ type: 'user', session_id: sessionId, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolId,
-    content: denied ? decision.permissionDecisionReason : 'written', is_error: denied }] } });
+    content: denied ? decision.permissionDecisionReason : 'written', is_error: denied }] },
+    ...(denied || !process.env.FAKE_TOOL_USE_RESULT ? {} : { tool_use_result: JSON.parse(process.env.FAKE_TOOL_USE_RESULT) }) });
   emit({ type: 'assistant', session_id: sessionId, message: { id: `final-${turn}`, role: 'assistant', model: 'claude-test', content: [{ type: 'text', text: denied ? 'Blocked; finished.' : 'Written; finished.' }] } });
   emit({ type: 'result', subtype: 'success', session_id: sessionId, is_error: false, result: 'finished', usage: {} });
 }
