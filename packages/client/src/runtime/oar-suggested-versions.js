@@ -3,4 +3,4 @@ export {
   suggestedVersions as suggestedRuntimeVersions,
   parseSuggestedVersions as parseSuggestedRuntimeVersions,
   checkSuggestedVersion,
-} from '../../vendor/oar/suggested-versions.js';
+} from '@botiverse/oar/suggested-versions';

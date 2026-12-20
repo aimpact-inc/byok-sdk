@@ -548,6 +548,17 @@ function runProbeOrTurnFlow() {
     } catch {
       return;
     }
+    if (msg.type === 'control_request' && msg.request?.subtype === 'list_models') {
+      const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
+      const mcp = JSON.parse(argv[argv.indexOf('--mcp-config') + 1]);
+      if (settings.disableAllHooks !== true || !argv.includes('--strict-mcp-config') || Object.keys(mcp.mcpServers).length
+        || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_USE_BEDROCK) process.exit(2);
+      send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {
+        models: [{ value: 'sonnet', resolvedModel: 'fixture-model', supportedEffortLevels: ['low', 'high'], supportsFastMode: true },
+          { value: 'blocked', disabled: true, description: 'Update required' }],
+      } } });
+      return;
+    }
     if (msg.type === 'control_request' && msg.request?.subtype === 'initialize' && argv.includes('--settings')) {
       const { fastMode } = JSON.parse(readFileSync(argv[argv.indexOf('--settings') + 1], 'utf8'));
       if (typeof fastMode === 'boolean') {

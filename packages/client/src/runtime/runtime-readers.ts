@@ -6,7 +6,7 @@ import { sessionCredentialRedactor } from './claude-session-runtime.js';
 import { runWithByokOarHost } from './oar-host.js';
 import { withQueryDeadline, type OwnQueryProcess } from './oar-process-tree.js';
 import { createOwnedLineProcessSpawn } from './owned-line-process.js';
-import type { ModelReader, OwnedReaderOptions, ReaderCommandOptions, ReaderCommandResult, UsageReader, VersionRefusal } from './oar-reader-contract.js';
+import type { OwnedReaderOptions, ReaderCommandOptions, ReaderCommandResult, ReaderInstallation, VersionRefusal } from './oar-reader-contract.js';
 import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions } from './runtime-reader-types.js';
 import { modelCatalogCache, RUNTIME_READ_TIMEOUT_MS, MAX_READER_BYTES } from './model-catalog.js';
 
@@ -58,8 +58,10 @@ interface ReaderConfig {
 
 type ActiveReader = OwnedReaderOptions & { readonly signal: AbortSignal };
 type AuthenticateReader = <T>(env: ReaderEnv, signal: AbortSignal, use: (authenticated: ReaderEnv) => Promise<T>) => Promise<T>;
+type UsageQuery = (installation: ReaderInstallation, reader: ReaderCommandOptions) => Promise<RuntimeAccountUsage>;
 type AuthenticatedModelReader = (
-  ...args: [...Parameters<ModelReader>, withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>]
+  installation: ReaderInstallation, reader: ActiveReader,
+  withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>,
 ) => Promise<RuntimeModelCatalog>;
 
 /**
@@ -78,7 +80,7 @@ export function accountEnvironment(adapter: RuntimeAdapter, env: Record<string, 
 export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConfig) {
   const catalog = modelCatalogCache();
   const read = <T>(options: RuntimeAccountUsageOptions, query: (
-    installation: Parameters<ModelReader>[0], reader: ActiveReader, key: string | undefined,
+    installation: ReaderInstallation, reader: ActiveReader, key: string | undefined,
     redactValue: <Value>(value: Value) => Value, authenticate: AuthenticateReader,
   ) => Promise<T>, unsupported: (refusal?: VersionRefusal) => T) => boundRuntimeRead(options.signal, async (signal, stopped, own) => {
     const { env: runtimeEnv } = await adapter.runtimeEnvironment();
@@ -178,7 +180,7 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
         return result;
       }), refusal => refusal ?? { kind: 'unsupported', reason: 'runtime installation unavailable' });
     },
-    accountUsage(options: RuntimeAccountUsageOptions, reader: UsageReader): Promise<RuntimeAccountUsage> {
+    accountUsage(options: RuntimeAccountUsageOptions, reader: UsageQuery): Promise<RuntimeAccountUsage> {
       return read(options, async (installation, owned, _key, redactValue, authenticate) => {
         if (config.authenticate === undefined) {
           return redactValue(await reader(installation, owned));

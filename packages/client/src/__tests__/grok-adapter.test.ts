@@ -191,6 +191,47 @@ describe('GrokAdapter detect signal and prepare reuse (#2469)', () => {
   });
 });
 
+describe('GrokAdapter public OAR reads', () => {
+  async function reader(extra: Record<string, string> = {}) {
+    const log = path.join(await tempDir(), 'catalog.jsonl');
+    vi.stubEnv('FAKE_ACP_LOG', log);
+    for (const [name, value] of Object.entries(extra)) vi.stubEnv(name, value);
+    return { log, client: adapter({ runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] } }) };
+  }
+
+  it('reads the selected model and billing in separate filtered processes and reuses the catalog', async () => {
+    vi.stubEnv('BYOK_GROK_AMBIENT_SECRET', 'fixture-only');
+    const { client, log } = await reader();
+    const catalog = await client.listModels();
+    expect(catalog).toEqual({ kind: 'ok', models: [{ id: 'grok-check', displayName: 'Check', default: true }] });
+    expect(await client.listModels()).toEqual(catalog);
+    expect(await client.accountUsage()).toMatchObject({
+      kind: 'available', email: 'fixture@example.invalid', plan: 'Test', rateLimited: false,
+      windows: [{ usedRatio: 0.25 }],
+    });
+    const starts = facts(log).filter(row => row.kind === 'start');
+    expect(starts).toHaveLength(2);
+    for (const start of starts) {
+      expect(start.env).not.toHaveProperty('BYOK_GROK_AMBIENT_SECRET');
+      expect(start.env.GROK_DISABLE_AUTOUPDATER).toBe('1');
+      expectProcessNotLive(start.pid);
+    }
+    expect(facts(log).some(row => row.kind === 'open')).toBe(false);
+  });
+
+  it('cancels a pending Grok catalog read and reaps the CLI', async () => {
+    const { client, log } = await reader({ FAKE_ACP_INITIALIZE_GATE: path.join(await tempDir(), 'held') });
+    const controller = new AbortController();
+    const rejected = expect(client.listModels({ signal: controller.signal })).rejects.toThrow('runtime read cancelled');
+    try {
+      await vi.waitFor(() => expect(facts(log).some(row => row.kind === 'initialize')).toBe(true), { timeout: 5000 });
+    } finally { controller.abort(); }
+    await rejected;
+    const pid = facts(log).find(row => row.kind === 'start')!.pid;
+    await vi.waitFor(() => expectProcessNotLive(pid), { timeout: 5000 });
+  });
+});
+
 describe('GrokAdapter sessions', () => {
   it('declares resume and MCP toolsets, no steer, no approvals and no dispatch selection', async () => {
     const a = adapter();

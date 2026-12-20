@@ -9,7 +9,7 @@ bash packages/client/src/__tests__/runtime-contract/opencode-npm/verify.sh "$(co
 
 ## Built adapter
 
-Use `verify.sh --adapter-only` with a scripted ACP executable. The probe loads the public client and OpenCode entries from the workspace build. The [driver](../../../adapters/opencode/npm-driver.mjs), relay and catalog worker ship under `dist/adapters/opencode`. The client build checks their source maps and the public adapter for vendored OAR inputs.
+Use `verify.sh --adapter-only` with a scripted ACP executable. The probe loads the public client and OpenCode entries from the workspace build. The [driver](../../../adapters/opencode/npm-driver.mjs) and relay ship under `dist/adapters/opencode`. Model discovery uses the shared `dist/adapters/npm-reader-worker.js`. The client build checks their source maps and the public adapter for vendored OAR inputs.
 
 The [record observer](../../../adapters/opencode/npm-records.mjs) accepts a prompt failure class only when the same frame supplies native evidence. ACP auth-required, a process exit, and the recognized OpenCode provider quota and rate-limit names retain their classes. A message alone yields `unknown` and cannot trigger a model switch. The relay records whether a matching prompt had any text, reasoning or tool activity before its error. A switch requires explicit evidence that the error preceded all such activity. The adapter still drains pending updates during disposal and applies the remaining switch conditions.
 
@@ -26,7 +26,7 @@ SEA_NODE=/path/to/node26 node packages/client/src/__tests__/runtime-contract/ope
 
 The probe checks SHA-256 against the release manifest and installs the client, server, cloud, core and protocol tarballs into a temporary Host. It loads the installed packaging plugin, compiles the Host outside the checkout and runs with a fresh home. An in-memory embedded server pairs a daemon and checks the final answer after dispatch to a real CLI using a loopback model. The client root, adapter factory and OpenCode subpath then exercise a fresh turn, history on resume, refusal of an unanswered permission request and interruption of a pending model request. The probe checks that the model-fetch opt-out prevents requests to the model catalog.
 
-Keep the installed client and its dependencies on disk alongside the Host bundle. The lazy ESM driver owns the npm imports, relay and catalog worker. The SEA recipe ships a regular Node executable beside the Host and puts that directory on the relay's PATH. Set `SEA_NODE` to a Node build with `--build-sea` support. The Node running the verification script supplies the sidecar. Bun 1.5.0 builds the workspace. Its standalone runtime lacks the Node worker locks used by queue admission.
+Keep the installed client and its dependencies on disk alongside the Host bundle. The ESM driver and reader worker load OAR from the installed client. The SEA recipe ships a regular Node executable beside the Host and puts that directory on the relay's PATH. Set `SEA_NODE` to a Node build with `--build-sea` support. The Node running the verification script supplies the sidecar. Bun 1.5.0 builds the workspace. Its standalone runtime lacks the Node worker locks used by queue admission.
 
 ## Cancelling a queued start
 
