@@ -149,6 +149,15 @@ test('shared device credential fixtures select client consumers and native smoke
   ]);
   assert.deepEqual(marketFixtures.dirs, ['examples/desktop-bot-app']);
   assert.deepEqual(marketFixtures.families, ['desktop']);
+  const pilots = selectImpact([
+    'examples/desktop-bot-app/plugins/contract-renewals/byok.plugin.json',
+    'examples/desktop-bot-app/plugins/contract-renewals/skills/renewal-summary/SKILL.md',
+    'examples/desktop-bot-app/plugins/contract-renewals/fixtures/tools/renewals/renewals_due.json',
+    'examples/desktop-bot-app/plugins/cn-equity-research/tools/server.mjs',
+  ]);
+  assert.deepEqual(pilots.dirs, ['examples/desktop-bot-app']);
+  assert.deepEqual(pilots.families, ['desktop']);
+  assert.throws(() => selectImpact(['examples/desktop-bot-app/plugins/contract-renewals/ui/panel/Panel.tsx']), /Reviewed CI mapping required/);
   assert.deepEqual(selectImpact(['scripts/testing/desktop/notion.test.ts']), {
     dirs: ['examples/desktop-bot-app'], files: ['scripts/testing/desktop/notion.test.ts'], families: ['desktop'], reason: 'impacted',
   });

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.0",
+  "id": "local.creator.contract-renewals",
+  "name": "Contract renewals",
+  "version": "0.1.0",
+  "description": "Lists contracts due for renewal and summarizes them each weekday morning.",
+  "engines": {
+    "byok": ">=0.57.0 <1.0.0",
+    "nshRuntime": ">=0.10.1"
+  },
+  "requires": ["mcpHub", "skillSelection", "routines", "genUi"],
+  "toolsets": [
+    {
+      "id": "renewals",
+      "label": "Renewal demo",
+      "transport": "http",
+      "url": "http://127.0.0.1:43180/mcp",
+      "auth": { "kind": "none" }
+    }
+  ],
+  "operations": [
+    {
+      "id": "renewals-due",
+      "toolset": "renewals",
+      "tool": "renewals_due",
+      "description": "List sample contracts due for renewal within the next 1 to 90 days.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["days"],
+        "properties": {
+          "days": { "type": "integer", "minimum": 1, "maximum": 90, "description": "How many days ahead to look, from 1 to 90." }
+        }
+      },
+      "effect": "read",
+      "label": "Contracts due for renewal",
+      "scopeSummary": "Reads contract references and days left; changes nothing."
+    }
+  ],
+  "skills": [
+    { "id": "renewal-summary", "path": "./skills/renewal-summary/SKILL.md" }
+  ],
+  "routines": [
+    {
+      "id": "weekday-renewals",
+      "title": "Weekday renewal check",
+      "schedule": { "minute": 30, "hour": 9, "daysOfWeek": ["mon", "tue", "wed", "thu", "fri"], "tz": "Asia/Shanghai" },
+      "prompt": "List contracts due for renewal in the next 30 days and summarize what needs attention.",
+      "requiredSkills": ["renewal-summary"]
+    }
+  ],
+  "ui": {
+    "slots": [
+      {
+        "id": "renewals-card",
+        "slot": "chat.toolview",
+        "mode": "a2ui",
+        "whenOperation": "renewals-due",
+        "catalogId": "aimpact-inc/nsh-dev-ui/dev/v1",
+        "component": "StructuredDetails",
+        "propsPointer": "/widgetSpec"
+      }
+    ]
+  }
+}

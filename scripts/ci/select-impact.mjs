@@ -959,6 +959,8 @@ export function selectImpact(paths, context = {}) {
     if (path === 'examples/desktop-bot-app/scripts/keys-submit.browser.mjs') { dirs.add(dir); continue; }
     // #2704 D13 slice 4: the real-model report-check harness; its test runs in the desktop app's own suite.
     if (/^examples\/desktop-bot-app\/scripts\/report-checks\/(?:[a-z-]+(?:\.test)?\.(?:ts|mjs)|scenarios\.json)$/.test(path)) { dirs.add(dir); continue; }
+    // #3407: the pilot plugin packages; src/host/plugins/pilots.test.ts in the desktop suite loads them.
+    if (/^examples\/desktop-bot-app\/plugins\/[a-z0-9-]+\/(?:byok\.plugin\.json|skills\/[a-z0-9-]+\/SKILL\.md|fixtures\/tools\/[a-z0-9-]+\/[a-z0-9_]+\.json|tools\/[a-z0-9-]+\.mjs)$/.test(path)) { dirs.add(dir); continue; }
     if (/^examples\/service-upgrade\/(?:app-installer(?:\.test)?\.ts|upgrade-smoke\.mjs)$/.test(path)) { dirs.add(dir); continue; }
     if (path === 'examples/desktop-bot-app/scripts/package/appimage-runtime-notice.txt') { dirs.add(dir); continue; }
     // The hosted example loads the same declaration and starter operation (#3167).

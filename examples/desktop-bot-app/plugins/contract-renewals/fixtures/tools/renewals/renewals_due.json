@@ -1,0 +1,152 @@
+{
+  "cases": [
+    {
+      "input": { "days": 1 },
+      "result": {
+        "content": [{ "type": "text", "text": "{\"contracts\":[]}" }],
+        "structuredContent": {
+          "contracts": [],
+          "widgetSpec": {
+            "component": "StructuredDetails",
+            "title": "Contracts due for renewal",
+            "sections": [
+              { "id": "due", "label": "Due within 1 day", "rows": [{ "id": "none", "label": "No contracts due" }] }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": { "days": 4 },
+      "result": {
+        "content": [{ "type": "text", "text": "{\"contracts\":[]}" }],
+        "structuredContent": {
+          "contracts": [],
+          "widgetSpec": {
+            "component": "StructuredDetails",
+            "title": "Contracts due for renewal",
+            "sections": [
+              { "id": "due", "label": "Due within 4 days", "rows": [{ "id": "none", "label": "No contracts due" }] }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": { "days": 5 },
+      "result": {
+        "content": [{ "type": "text", "text": "{\"contracts\":[{\"reference\":\"DEMO-01\",\"daysLeft\":5}]}" }],
+        "structuredContent": {
+          "contracts": [{ "reference": "DEMO-01", "daysLeft": 5 }],
+          "widgetSpec": {
+            "component": "StructuredDetails",
+            "title": "Contracts due for renewal",
+            "sections": [
+              {
+                "id": "due",
+                "label": "Due within 5 days",
+                "rows": [{ "id": "DEMO-01", "label": "DEMO-01", "value": "5 days left", "tags": ["Due this week"] }]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": { "days": 30 },
+      "result": {
+        "content": [{ "type": "text", "text": "{\"contracts\":[{\"reference\":\"DEMO-01\",\"daysLeft\":5}]}" }],
+        "structuredContent": {
+          "contracts": [{ "reference": "DEMO-01", "daysLeft": 5 }],
+          "widgetSpec": {
+            "component": "StructuredDetails",
+            "title": "Contracts due for renewal",
+            "sections": [
+              {
+                "id": "due",
+                "label": "Due within 30 days",
+                "rows": [{ "id": "DEMO-01", "label": "DEMO-01", "value": "5 days left", "tags": ["Due this week"] }]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": { "days": 34 },
+      "result": {
+        "content": [{ "type": "text", "text": "{\"contracts\":[{\"reference\":\"DEMO-01\",\"daysLeft\":5}]}" }],
+        "structuredContent": {
+          "contracts": [{ "reference": "DEMO-01", "daysLeft": 5 }],
+          "widgetSpec": {
+            "component": "StructuredDetails",
+            "title": "Contracts due for renewal",
+            "sections": [
+              {
+                "id": "due",
+                "label": "Due within 34 days",
+                "rows": [{ "id": "DEMO-01", "label": "DEMO-01", "value": "5 days left", "tags": ["Due this week"] }]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": { "days": 35 },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"contracts\":[{\"reference\":\"DEMO-01\",\"daysLeft\":5},{\"reference\":\"DEMO-02\",\"daysLeft\":35}]}"
+          }
+        ],
+        "structuredContent": {
+          "contracts": [{ "reference": "DEMO-01", "daysLeft": 5 }, { "reference": "DEMO-02", "daysLeft": 35 }],
+          "widgetSpec": {
+            "component": "StructuredDetails",
+            "title": "Contracts due for renewal",
+            "sections": [
+              {
+                "id": "due",
+                "label": "Due within 35 days",
+                "rows": [
+                  { "id": "DEMO-01", "label": "DEMO-01", "value": "5 days left", "tags": ["Due this week"] },
+                  { "id": "DEMO-02", "label": "DEMO-02", "value": "35 days left", "tags": ["Due later"] }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": { "days": 90 },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"contracts\":[{\"reference\":\"DEMO-01\",\"daysLeft\":5},{\"reference\":\"DEMO-02\",\"daysLeft\":35}]}"
+          }
+        ],
+        "structuredContent": {
+          "contracts": [{ "reference": "DEMO-01", "daysLeft": 5 }, { "reference": "DEMO-02", "daysLeft": 35 }],
+          "widgetSpec": {
+            "component": "StructuredDetails",
+            "title": "Contracts due for renewal",
+            "sections": [
+              {
+                "id": "due",
+                "label": "Due within 90 days",
+                "rows": [
+                  { "id": "DEMO-01", "label": "DEMO-01", "value": "5 days left", "tags": ["Due this week"] },
+                  { "id": "DEMO-02", "label": "DEMO-02", "value": "35 days left", "tags": ["Due later"] }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

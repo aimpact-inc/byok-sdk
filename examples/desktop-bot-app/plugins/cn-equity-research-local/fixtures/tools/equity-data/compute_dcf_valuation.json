@@ -1,0 +1,70 @@
+{
+  "cases": [
+    {
+      "input": { "tsCode": "600519.SH" },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "贵州茅台（600519.SH）5 年两阶段 DCF：折现率 8%、永续增长 3% 时每股内在价值 ¥1,751.04，区间 ¥1,284.50 至 ¥2,835.80。"
+          }
+        ],
+        "structuredContent": {
+          "widgetSpec": {
+            "component": "MetricCards",
+            "compare": "贵州茅台（600519.SH）· 5 年两阶段 DCF",
+            "stats": [
+              { "id": "intrinsic-value", "label": "每股内在价值", "value": "¥1,751.04", "detail": "折现率 8%，永续增长 3%" },
+              { "id": "last-close", "label": "最新收盘价", "value": "¥1,426.50" },
+              { "id": "upside", "label": "相对收盘价", "value": "+22.75%", "trend": "up" },
+              { "id": "range", "label": "敏感性区间", "value": "¥1,284.50 – ¥2,835.80", "detail": "折现率 7%–9%，永续增长 2%–4%" }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": { "tsCode": "600519.SH", "years": 10, "discountRate": 0.09 },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "贵州茅台（600519.SH）10 年两阶段 DCF：折现率 9%、永续增长 3% 时每股内在价值 ¥1,721.23，区间 ¥1,345.10 至 ¥2,462.40。"
+          }
+        ],
+        "structuredContent": {
+          "widgetSpec": {
+            "component": "MetricCards",
+            "compare": "贵州茅台（600519.SH）· 10 年两阶段 DCF",
+            "stats": [
+              { "id": "intrinsic-value", "label": "每股内在价值", "value": "¥1,721.23", "detail": "折现率 9%，永续增长 3%" },
+              { "id": "last-close", "label": "最新收盘价", "value": "¥1,426.50" },
+              { "id": "upside", "label": "相对收盘价", "value": "+20.66%", "trend": "up" },
+              { "id": "range", "label": "敏感性区间", "value": "¥1,345.10 – ¥2,462.40", "detail": "折现率 8%–10%，永续增长 2%–4%" }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": { "tsCode": "000858.SZ", "years": 5, "discountRate": 0.1 },
+      "result": {
+        "content": [
+          { "type": "text", "text": "五粮液（000858.SZ）5 年两阶段 DCF：折现率 10%、永续增长 3% 时每股内在价值 ¥131.98，区间 ¥105.58 至 ¥179.27。" }
+        ],
+        "structuredContent": {
+          "widgetSpec": {
+            "component": "MetricCards",
+            "compare": "五粮液（000858.SZ）· 5 年两阶段 DCF",
+            "stats": [
+              { "id": "intrinsic-value", "label": "每股内在价值", "value": "¥131.98", "detail": "折现率 10%，永续增长 3%" },
+              { "id": "last-close", "label": "最新收盘价", "value": "¥118.30" },
+              { "id": "upside", "label": "相对收盘价", "value": "+11.56%", "trend": "up" },
+              { "id": "range", "label": "敏感性区间", "value": "¥105.58 – ¥179.27", "detail": "折现率 9%–11%，永续增长 2%–4%" }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

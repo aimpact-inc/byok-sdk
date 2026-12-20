@@ -1,0 +1,23 @@
+{
+  "cases": [
+    {
+      "input": { "noteId": "note-600519-2026q3" },
+      "result": {
+        "content": [{ "type": "text", "text": "已发布：贵州茅台 2026 年三季报三表勾稽核验（2026-10-31 18:20，北京时间）。" }],
+        "structuredContent": {
+          "noteId": "note-600519-2026q3",
+          "status": "published",
+          "title": "贵州茅台 2026 年三季报三表勾稽核验",
+          "publishedAt": "2026-10-31T10:20:00Z"
+        }
+      }
+    },
+    {
+      "input": { "noteId": "note-000000-draft" },
+      "result": {
+        "content": [{ "type": "text", "text": "没有找到这个编号的已发布笔记。" }],
+        "structuredContent": { "noteId": "note-000000-draft", "status": "not-found" }
+      }
+    }
+  ]
+}

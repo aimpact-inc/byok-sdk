@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.0",
+  "id": "local.creator.cn-equity-research",
+  "name": "A股财报核验与估值工作台",
+  "version": "0.1.0",
+  "engines": {
+    "byok": ">=0.57.0 <1.0.0",
+    "nshRuntime": ">=0.10.1"
+  },
+  "requires": ["mcpHub", "skillSelection", "routines", "genUi"],
+  "toolsets": [
+    {
+      "id": "equity-data",
+      "label": "估值数据",
+      "transport": "http",
+      "url": "http://127.0.0.1:43181/mcp",
+      "auth": { "kind": "none" }
+    }
+  ],
+  "skills": [
+    { "id": "statement-audit", "path": "./skills/statement-audit/SKILL.md" }
+  ],
+  "routines": [
+    {
+      "id": "daily-filing-scan",
+      "schedule": { "minute": 0, "hour": 18, "daysOfWeek": ["mon", "tue", "wed", "thu", "fri"], "tz": "Asia/Shanghai" },
+      "prompt": "扫描自选池今日新披露财报并生成三表勾稽摘要",
+      "title": "工作日财报扫描",
+      "requiredSkills": ["statement-audit"]
+    }
+  ],
+  "ui": {
+    "slots": [
+      {
+        "id": "dcf-card",
+        "slot": "chat.toolview",
+        "mode": "a2ui",
+        "whenOperation": "compute-dcf",
+        "catalogId": "aimpact-inc/nsh-dev-ui/dev/v1",
+        "component": "MetricCards",
+        "propsPointer": "/widgetSpec"
+      }
+    ]
+  },
+  "operations": [
+    {
+      "id": "compute-dcf",
+      "toolset": "equity-data",
+      "tool": "compute_dcf_valuation",
+      "description": "用财报数据计算一只 A 股的 DCF 估值与折现率敏感性区间",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tsCode"],
+        "properties": {
+          "tsCode": { "type": "string", "minLength": 9, "maxLength": 9, "description": "股票代码，如 600519.SH" },
+          "years": { "type": "integer", "minimum": 3, "maximum": 10 },
+          "discountRate": { "type": "number", "minimum": 0.01, "maximum": 0.3 }
+        }
+      },
+      "effect": "read",
+      "scopeSummary": "读取财报数据并计算估值；不修改任何内容。"
+    }
+  ]
+}
