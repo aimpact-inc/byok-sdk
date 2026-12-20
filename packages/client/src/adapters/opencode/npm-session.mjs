@@ -3,8 +3,14 @@ import { userInfo } from 'node:os';
 import path from 'node:path';
 import { locks } from 'node:worker_threads';
 import { resolveExistingAncestor } from '../../util/existing-ancestor.ts';
+import { openCodeRecord } from './child-order.mjs';
 
 const queueTimeoutMs = 60_000;
+
+/** Use the same wire-order rule for opening replay and live records. */
+export function observeOpenCodeRecords(session, receive) {
+  return session.rawEvents(record => receive(openCodeRecord(record)), { sessionId: session.id, afterSeq: -1 });
+}
 
 // Match OpenCode's data store even when its final directories have not been created yet.
 async function startupKey(cwd, env = {}) {

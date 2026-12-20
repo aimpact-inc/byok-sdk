@@ -1,9 +1,38 @@
 import { locks } from 'node:worker_threads';
 import { expect, it, vi } from 'vitest';
+import { openCodePromptOrder, openCodeRecord } from '../adapters/opencode/child-order.mjs';
 import { openOpenCodeSession } from '../adapters/opencode/npm-session.mjs';
 
 const options = { cwd: process.cwd(), env: { XDG_DATA_HOME: 'queue-fixture' } };
 const open = (session, signal) => openOpenCodeSession({ session }, {}, options, signal);
+
+it('uses the matching root prompt response, including an error, as the child output boundary', () => {
+  const order = openCodePromptOrder();
+  const prompt = id => ({ method: 'session/prompt', id, params: { sessionId: 'root' } });
+  const child = {
+    method: 'opencode/session/child_update',
+    params: { type: 'update', rootSessionId: 'root', childSessionId: 'child', update: { sessionUpdate: 'tool_call' } },
+  };
+  const event = { kind: 'tool_call_started', callId: 'read' };
+  const project = frame => openCodeRecord({
+    kind: 'frame', seq: 8, sessionId: 'child',
+    body: { type: frame.method, native: frame.params, events: [event] },
+  });
+  order.outgoing(prompt(0));
+  order.incoming({ id: 0, method: 'session/request_permission', params: {} });
+  order.incoming({ id: '0', result: {} });
+  expect(order.incoming(child)).toBe(child);
+  order.incoming({ id: 0, error: { code: -32603, message: 'failed' } });
+  const late = order.incoming(child);
+  const status = { method: child.method, params: { ...child.params, type: 'status', status: 'completed' } };
+  expect(order.incoming(status)).toBe(status);
+  order.outgoing(prompt('next'));
+  expect(project(late)).toMatchObject({
+    seq: 8, sessionId: 'child',
+    body: { type: 'opencode/session/child_update/after_answer', events: [], native: { update: child.params.update } },
+  });
+  expect(project(order.incoming(child)).body.events).toEqual([event]);
+});
 
 it('withdraws the queued open before dispatch and releases the next one when initialization fails', async () => {
   const held = Promise.withResolvers();
