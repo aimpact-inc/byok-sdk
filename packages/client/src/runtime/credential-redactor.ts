@@ -157,7 +157,7 @@ export function sessionCredentialRedactor(options: CredentialSource): Credential
       if (authorization) { authorizationToken(authSchemeToken(value)); }
     }
   }
-  const byLength = (values: Iterable<string>): readonly string[] => [...values].toSorted((left, right) => right.length - left.length);
+  const byLength = (values: Iterable<string>): readonly string[] => [...values].sort((left, right) => right.length - left.length);
   const refresh = (): void => {
     orderedCredentials = byLength(credentials);
     orderedValues = byLength(known);
