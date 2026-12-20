@@ -1,10 +1,7 @@
 import { compareCodeUnits } from '../util/compare-code-units.js';
 import { McpAuthorityError } from './authority-error.js';
-import {
-  GRANTABLE_MCP_SERVER_NAME,
-  type McpServerObservation,
-  type McpToolsetServerObservation,
-} from './observation.js';
+import { GRANTABLE_MCP_SERVER_NAME } from '../mcp-names.js';
+import type { McpServerObservation, McpToolsetServerObservation } from './observation.js';
 
 /**
  * One model-visible MCP tool, in vocabulary no runtime owns.

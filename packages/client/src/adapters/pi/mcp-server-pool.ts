@@ -1,11 +1,8 @@
 import { parsePiMcpEnvironment } from './mcp-environment.js';
 import { isAbsolute } from 'node:path';
 import { McpAuthorityError, type McpServerSpec } from '../../mcp/client.js';
-import {
-  GRANTABLE_TOOL_NAME,
-  type McpToolDescriptor,
-  type McpToolsetServerObservation,
-} from '../../mcp/observation.js';
+import { GRANTABLE_TOOL_NAME } from '../../mcp-names.js';
+import type { McpToolDescriptor, McpToolsetServerObservation } from '../../mcp/observation.js';
 import { McpServerPool as SharedMcpServerPool } from '../../mcp/server-pool.js';
 import type { McpToolProjection } from '../../mcp/projection.js';
 import type { McpToolCallHost } from './mcp-tools.js';

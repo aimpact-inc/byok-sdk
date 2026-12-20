@@ -4,8 +4,8 @@ import { copyBundle, grantFor, issuesOf, policyFor, snapshotOf, tempRoot, type T
 
 // A daemon whose MCP server-name rule refuses hyphens. Compile reads the daemon's own rule, so it refuses the derived
 // key here rather than emit one the daemon would refuse when the generation is published.
-vi.mock('../mcp/observation.js', async importOriginal => ({
-  ...await importOriginal<typeof import('../mcp/observation.js')>(),
+vi.mock('../mcp-names.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../mcp-names.js')>(),
   GRANTABLE_MCP_SERVER_NAME: /^[A-Za-z0-9_]{1,64}$/u,
 }));
 

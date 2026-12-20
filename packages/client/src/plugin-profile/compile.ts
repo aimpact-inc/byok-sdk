@@ -13,7 +13,7 @@ import {
   validateHostCompositionExtensions, type HostConfirmableActionDeclaration, type HostReadOperationDeclaration,
   type HostReportDeclaration, type SnapshotSource,
 } from '../host-extensions.js';
-import { GRANTABLE_MCP_SERVER_NAME } from '../mcp/observation.js';
+import { GRANTABLE_MCP_SERVER_NAME } from '../mcp-names.js';
 import type { HostMcpToolRule } from '../tool-authorization.js';
 import type { SkillSource } from '../types.js';
 import { PluginIssueSink, pointerOf } from './issues.js';

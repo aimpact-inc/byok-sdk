@@ -20,11 +20,8 @@ import {
   type McpToolsetReloadReceipt,
   type McpToolsetStatus,
 } from '../types.js';
-import {
-  GRANTABLE_MCP_SERVER_NAME,
-  GRANTABLE_TOOL_NAME,
-  type McpToolsetServerObservation,
-} from '../mcp/observation.js';
+import { GRANTABLE_MCP_SERVER_NAME, GRANTABLE_TOOL_NAME } from '../mcp-names.js';
+import type { McpToolsetServerObservation } from '../mcp/observation.js';
 import { isReservedMcpServerName } from '../sdk-reserved-mcp.js';
 import { compareCodeUnits } from '../util/compare-code-units.js';
 

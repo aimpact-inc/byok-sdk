@@ -4,7 +4,8 @@ import { link, open, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { compareCodeUnits } from '../../util/compare-code-units.js';
 import type { McpServerSpec } from '../client.js';
-import { GRANTABLE_MCP_SERVER_NAME, parseMcpToolDescriptors, type McpServerObservation } from '../observation.js';
+import { GRANTABLE_MCP_SERVER_NAME } from '../../mcp-names.js';
+import { parseMcpToolDescriptors, type McpServerObservation } from '../observation.js';
 import { assertUniqueQualifiedNames } from '../projection.js';
 import { isJsonObject } from './protocol.js';
 

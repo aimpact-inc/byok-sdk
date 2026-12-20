@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GRANTABLE_MCP_SERVER_NAME } from '../mcp/observation.js';
+import { GRANTABLE_MCP_SERVER_NAME } from '../mcp-names.js';
 import {
   compilePluginProfile, pluginCapabilityDigest, pluginSnapshotDigest, PLUGIN_BUNDLE_FILE_MAX_BYTES,
   snapshotPluginBundle, type CompiledPluginProfile, type HostPluginPolicy,
