@@ -14,6 +14,7 @@ import {
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderScript } from './loopback';
 import { defineMcpSearchProbes } from './mcp-search-probe';
+import { openCodeFixtureConfig } from './opencode-fixture';
 
 const OPENCODE_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } } as const;
 
@@ -36,15 +37,12 @@ export function openCodeContract(
   const adapter = () => new OpenCodeAdapter({ resolveBin, models: [`loopback/${MODEL}`] });
   const identifies = (version: string, expected: string) => version === expected;
 
-  async function openCodeEnv(label: string, baseURL: string, bash: 'allow' | 'ask' = 'allow', sandbox?: Sandbox, denyMcp = false) {
+  async function openCodeEnv(label: string, baseURL: string, bash: 'allow' | 'ask' | 'deny' = 'allow', sandbox?: Sandbox, denyMcp = false) {
     const box = sandbox ?? await createSandbox(label);
     // PowerShell, which OpenCode 2.x runs shell tools in on Windows, exits 0 without running the command when PATHEXT is unset (#1696); the
     // runtime environment the SDK builds for win32 always carries it (runtime/environment.ts), so the contract's environment does too.
     const env: NodeJS.ProcessEnv = { ...baseEnv(box.home), ...(process.platform === 'win32' && process.env.PATHEXT !== undefined ? { PATHEXT: process.env.PATHEXT } : {}) };
-    const config = {
-      $schema: 'https://opencode.ai/config.json', autoupdate: false, permission: { bash, edit: bash, ...(denyMcp ? { alpha_submit_result: 'deny', 'alpha.submit_result': 'deny' } : {}) }, share: 'disabled', model: `loopback/${MODEL}`, small_model: `loopback/${MODEL}`,
-      provider: { loopback: { npm: '@ai-sdk/openai-compatible', name: 'Loopback', options: { baseURL, apiKey: 'runtime-contract-placeholder' }, models: { [MODEL]: { name: 'Contract', tool_call: true, limit: { context: 32_000, output: 4096 } } } } },
-    };
+    const config = openCodeFixtureConfig(baseURL, MODEL, bash, denyMcp);
     await fs.mkdir(path.join(env.XDG_CONFIG_HOME!, 'opencode'), { recursive: true });
     await fs.writeFile(path.join(env.XDG_CONFIG_HOME!, 'opencode', 'opencode.json'), JSON.stringify(config));
     return { box, env: { ...env, OPENCODE_DISABLE_MODELS_FETCH: '1', OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1' } };
