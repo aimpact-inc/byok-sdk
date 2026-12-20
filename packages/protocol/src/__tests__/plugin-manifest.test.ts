@@ -463,6 +463,20 @@ describe('write recovery', () => {
     expect(refusedWith(draft, 'manifest_invalid_recovery', '/operations/2/confirmable/idempotencyKeyField').detail)
       .toBe('"noteId" must be a required top-level property of the read-back\'s inputSchema (/operations/1/inputSchema)');
   });
+
+  it('requires the read-back to accept every idempotency key the write accepts', () => {
+    const integer = research();
+    integer.operations[1].inputSchema.properties.noteId = { type: 'integer', minimum: 1, maximum: 1000 };
+    expect(refusedWith(integer, 'manifest_invalid_recovery', '/operations/2/confirmable/idempotencyKeyField').detail)
+      .toBe('"noteId" must have the same schema in the read-back\'s inputSchema (/operations/1/inputSchema/properties/noteId)');
+    const shorter = research();
+    shorter.operations[1].inputSchema.properties.noteId = { type: 'string', minLength: 1, maxLength: 8 };
+    refusedWith(shorter, 'manifest_invalid_recovery', '/operations/2/confirmable/idempotencyKeyField');
+
+    const described = research();
+    described.operations[1].inputSchema.properties.noteId = { maxLength: 64, description: 'The published note', minLength: 1, type: 'string' };
+    expect(parsePluginManifest(described, { trustDomain: 'official-index' }).ok).toBe(true);
+  });
 });
 
 describe('issue bounds', () => {

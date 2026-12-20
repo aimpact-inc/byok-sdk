@@ -40,7 +40,7 @@ export type BoundedPlainJsonCheck =
  * populated `Map` — gets its own explicit rejection in the object branch
  * below.
  */
-function isSameJsonData(a: unknown, b: unknown): boolean {
+export function isSameJsonData(a: unknown, b: unknown): boolean {
   if (a === null || b === null) return a === b;
 
   const typeOfA = typeof a;

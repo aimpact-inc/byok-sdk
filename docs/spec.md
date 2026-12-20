@@ -4254,9 +4254,10 @@ its types and `parsePluginManifest(raw, { trustDomain })`. The parser checks
 that a manifest is plain JSON data within 1 MiB and matches the schema. It
 checks that the plugin ID suits the trust domain and that each local ID is
 declared once and every reference resolves. Each operation needs a bounded
-input schema and each write a valid read-back. It returns the frozen
-manifest or at most 64 issues, each with a code and a JSON Pointer. It reads
-no files and starts nothing. The design is under review in
+input schema. A write's read-back declares the write's idempotency key with
+the same schema, so it accepts every key the write accepted. It returns the
+frozen manifest or at most 64 issues, each with a code and a JSON Pointer.
+It reads no files and starts nothing. The design is under review in
 [#3392](https://github.com/aimpact-inc/byok-sdk/pull/3392).
 
 **Plugin loader ([#3402](https://github.com/aimpact-inc/byok-sdk/issues/3402)).**

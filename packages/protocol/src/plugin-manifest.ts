@@ -18,7 +18,7 @@
  */
 import { Validator, type OutputUnit } from '@cfworker/json-schema';
 import type { RoutineScheduleFields } from './bot-turn-outcome.js';
-import { LONE_SURROGATE, canonicalizePlainJson, withoutPrototypes } from './plain-json.js';
+import { LONE_SURROGATE, canonicalizePlainJson, isSameJsonData, withoutPrototypes } from './plain-json.js';
 import { PLUGIN_MANIFEST_SCHEMA } from './plugin-manifest-schema.js';
 import { checkResultSchema, type ResultSchema } from './result-schema.js';
 import { checkRoutineSchedule } from './routine-schedule.js';
@@ -698,6 +698,42 @@ function requiresTopLevel(schema: ResultSchema, property: string): boolean {
     && schema.properties !== undefined && Object.hasOwn(schema.properties, property);
 }
 
+/**
+ * Whether two admitted input schemas accept the same values: the same
+ * keywords with the same values, descriptions aside. `required` and `enum`
+ * are compared as sets.
+ */
+function sameConstraint(a: unknown, b: unknown): boolean {
+  if (!isObject(a) || !isObject(b)) return isSameJsonData(a, b);
+  const keywords = (node: JsonObject) => Object.keys(node).filter((keyword) => keyword !== 'description').sort();
+  const left = keywords(a);
+  const right = keywords(b);
+  if (left.length !== right.length || left.some((keyword, index) => keyword !== right[index])) return false;
+  return left.every((keyword) => {
+    const x = a[keyword];
+    const y = b[keyword];
+    switch (keyword) {
+      case 'items':
+        return sameConstraint(x, y);
+      case 'oneOf':
+        return Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((branch, index) => sameConstraint(branch, y[index]));
+      case 'properties': {
+        if (!isObject(x) || !isObject(y)) return isSameJsonData(x, y);
+        const names = Object.keys(x).sort();
+        const others = Object.keys(y).sort();
+        return names.length === others.length && names.every((name, index) => name === others[index] && sameConstraint(x[name], y[name]));
+      }
+      case 'required':
+      case 'enum':
+        return Array.isArray(x) && Array.isArray(y) && x.length === y.length
+          && x.every((value) => y.some((other) => isSameJsonData(value, other)))
+          && y.every((value) => x.some((other) => isSameJsonData(value, other)));
+      default:
+        return isSameJsonData(x, y);
+    }
+  });
+}
+
 function indexById<T>(items: readonly T[] | undefined, key: (item: T) => string, path: readonly string[], field: string, sink: IssueSink): Map<string, { item: T; index: number }> {
   const index = new Map<string, { item: T; index: number }>();
   (items ?? []).forEach((item, position) => {
@@ -777,8 +813,13 @@ function checkDeclarations(manifest: ByokPluginManifest, trustDomain: PluginTrus
     if (admittedSchemas.has(index) && !requiresTopLevel(operation.inputSchema, key)) {
       sink.add('manifest_invalid_recovery', `${base}/idempotencyKeyField`, `"${key}" must be a required top-level property of this operation's inputSchema`);
     }
-    if (target && target.index !== index && target.item.effect === 'read' && admittedSchemas.has(target.index) && !requiresTopLevel(target.item.inputSchema, key)) {
+    if (!target || target.index === index || target.item.effect !== 'read' || !admittedSchemas.has(target.index)) return;
+    if (!requiresTopLevel(target.item.inputSchema, key)) {
       sink.add('manifest_invalid_recovery', `${base}/idempotencyKeyField`, `"${key}" must be a required top-level property of the read-back's inputSchema (${pointerOf('operations', target.index, 'inputSchema')})`);
+    } else if (admittedSchemas.has(index) && requiresTopLevel(operation.inputSchema, key)
+      && !sameConstraint(operation.inputSchema.properties![key], target.item.inputSchema.properties![key])) {
+      // The read-back must accept every key the write accepted, or an unknown outcome cannot be checked.
+      sink.add('manifest_invalid_recovery', `${base}/idempotencyKeyField`, `"${key}" must have the same schema in the read-back's inputSchema (${pointerOf('operations', target.index, 'inputSchema', 'properties', key)})`);
     }
   });
 
