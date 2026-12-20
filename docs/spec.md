@@ -4301,6 +4301,16 @@ Skills together stay within 64. The daemon's Skills switch with the
 generation in one reload, only after every check passed; a failed reload
 keeps the previous Skills.
 
+**Plugin http toolsets (#3404).** On the desktop, a plugin's http toolsets
+are selectable user connections named `<plugin.id>.tool.<toolset.id>` and
+keyed by the compiled connection ID; they start on no Bot. The Host checks
+that the server offers every declared tool, shows the model only the
+manifest's definitions, and validates arguments against the declared schema
+before it forwards a call. Reads the Host reviewed run as reads; every other
+plugin tool asks. A write's read-back uses the write's own connection and
+idempotency key. A new approval opens new connections, and revocation ends
+calls in flight.
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop
