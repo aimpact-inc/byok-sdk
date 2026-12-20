@@ -114,7 +114,6 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
     ['./cursor-acp-profile.js', [['cursorSession', 'cursorSession']]],
     ['./cursor-list-models.js', [['cursorListModels', 'cursorListModels']]],
     ['../../vendor/oar/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
-    ['../../vendor/oar/runtimes/antigravity/list-models.js', [['antigravityListModels', 'antigravityListModels']]],
   ]);
   const localExports = body.filter(s => s.type === 'ExportNamedDeclaration' && s.source === null)
     .flatMap(s => s.declaration.declarations.map(d => d.id.name));

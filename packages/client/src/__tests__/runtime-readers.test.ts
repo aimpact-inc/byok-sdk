@@ -11,10 +11,10 @@ import { unmeasuredRetentionSnapshot } from '../daemon/retention/sweeper.js';
 import { formatLiveStatusLines } from '../diagnostics/format.js';
 import { parseRuntimeObservations } from '../runtime-detection.js';
 import { createRuntimeReaders } from '../runtime/runtime-readers.js';
-import { requireByokHost, runWithByokOarHost } from '../runtime/oar-host.js';
+import { requireByokHost } from '../runtime/oar-host.js';
 import { npmNodeShim } from './fixtures/npm-node-shim.js';
 import { expectProcessNotLive } from './support/process-liveness.js';
-import { createOwnedLineProcessSpawn } from '../runtime/owned-line-process.js';
+import { agyModels } from '../adapters/antigravity/readers.js';
 import * as processTree from '../adapters/process-tree.js';
 import { agyAdapterWithEndpoint } from '../adapters/antigravity/agy-endpoint.js';
 import { startLoopbackProvider, CONTRACT_REPLY_CHUNKS } from './runtime-contract/loopback.js';
@@ -433,25 +433,47 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   await expect(olderAdapter.listModels()).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
   expect(olderArgs.map(entry => entry[0])).toEqual(['--version', 'acp']);
 
-  const { antigravityListModels } = await import('#byok-acp-runtime');
   const runArgs: string[][] = [];
-  await expect(runWithByokOarHost({
-    redact: text => text,
-    spawnLineProcess: createOwnedLineProcessSpawn({
-      label: 'agy reader',
-      spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) =>
-        spawn(process.execPath, ['-e', script, '--', '1.5.25', ...args], options)) as typeof spawn,
-    }),
-    runExecutable: async (_command, args) => {
+  const divergent = createRuntimeReaders(defaultAdapter, {
+    command: () => process.execPath, version: text => text.trim(),
+    environment: () => ({ env: { HOME: '/native/home', USERPROFILE: '/native/home', GEMINI_HOME: '/divergent/gemini' } }),
+    spawnFn: (_command, args, options) => {
       runArgs.push([...args]);
-      if (args[0] === '--version') return { ok: true, exitCode: 0, stdout: '1.5.25\n', stderr: '' };
-      return { ok: true, exitCode: 0, stdout: '', stderr: '' };
+      return spawn(process.execPath, ['-e', script, '--', '1.5.25', ...args], options);
     },
-  }, () => antigravityListModels({ kind: 'available', via: 'executable', command: process.execPath }, {
-    env: { HOME: '/native/home', USERPROFILE: '/native/home', GEMINI_HOME: '/divergent/gemini' },
-    timeoutMs: 5_000,
-  }))).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
-  expect(runArgs).toEqual([['--version']]);
+  });
+  await expect(divergent.listModels({}, agyModels)).resolves.toMatchObject({ kind: 'ok', models: [{ id: 'gemini-4-neon' }] });
+  expect(runArgs).toEqual([['--version'], ['acp', '--dangerously-skip-permissions', '--process-per-session', '--gemini-dir', '/divergent/gemini']]);
+});
+
+it.each(['models', 'usage'] as const)('cancels an agy %s read and releases the native child and proxy', async query => {
+  const controller = new AbortController();
+  let pid: number | undefined;
+  let proxy: string | undefined;
+  const adapter = new AgyAdapter({
+    home: await tempDir(), resolveKey: async () => credential,
+    resolveBin: () => ({ command: process.execPath, source: 'env' }),
+    runtimeEnvironment: { base: 'allowlist' },
+    spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
+      const code = args[0] === '--version' ? "console.log('1.5.25')" : 'setInterval(() => {}, 1000)';
+      const child = spawn(process.execPath, ['-e', code], options);
+      if (args[0] !== '--version') {
+        proxy = options.env?.GOOGLE_GEMINI_BASE_URL;
+        pid = child.pid;
+      }
+      return child;
+    }) as typeof spawn,
+  });
+  const options = { signal: controller.signal };
+  const pending = query === 'models' ? adapter.listModels(options) : adapter.accountUsage(options);
+  const rejected = expect(pending).rejects.toThrow('runtime read cancelled');
+  try {
+    await vi.waitFor(() => expect(pid).toBeGreaterThan(0), { timeout: 5000 });
+  } finally { controller.abort(); }
+  await rejected;
+  await vi.waitFor(() => expectProcessNotLive(pid!), { timeout: 5000 });
+  expect(proxy).toMatch(/^http:\/\/127\.0\.0\.1:/);
+  await vi.waitFor(async () => { await expect(fetch(proxy!)).rejects.toThrow(); });
 });
 
 it.each([false, true])('resolves a fresh agy key per quota command (exhausted=%s)', async exhausted => {

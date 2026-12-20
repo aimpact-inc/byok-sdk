@@ -443,8 +443,9 @@ describe('no local listener for provisioning', () => {
     ]);
   });
 
-  it('confines the single-use private pipe to the owned ACP transport', () => {
+  it('confines the single-use private pipe to owned ACP sessions and agy reads', () => {
     expect(matchingSources(/\bopenPrivatePipe\s*\(/u)).toEqual(['client/src/adapters/npm-acp/transport.ts', 'client/src/util/private-unix-socket.ts']);
+    expect(matchingSources(/\bopenCommandPipe\s*\(/u)).toEqual(['client/src/adapters/antigravity/readers.ts', 'client/src/adapters/npm-acp/transport.ts']);
   });
 
   it('keeps the provisioning seam itself free of any listener or byok route', () => {

@@ -1035,8 +1035,6 @@
         "path"
       ],
       "lazyImports": [
-        "#byok-acp-runtime",
-        "#byok-oar-readers",
         "koffi"
       ],
       "thirdParty": [],
@@ -1902,7 +1900,6 @@
         "path"
       ],
       "lazyImports": [
-        "#byok-acp-runtime",
         "#byok-oar-readers",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",

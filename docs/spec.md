@@ -1905,8 +1905,8 @@ default (`device-default` and `subscription`): it keeps the user's login-shell
 `GEMINI_HOME`, so no `--gemini-dir` is passed), and sets
 `AGY_CLI_DISABLE_AUTO_UPDATE=true`. agy is in the default runtime set (#2738)
 and participates in default auto-selection ahead of Pi (`claude`, `codex`,
-`agy`, `pi`). Installation detection (`detect()`) checks native login via OAR
-`readAntigravityAuthStatus` (`agy models`) and reports `authPresent` without
+`agy`, `pi`). Installation detection (`detect()`) checks native login via the public OAR
+`authStatus` reader (`agy models`) and reports `authPresent` without
 calling any BYOK `resolveKey`, while task admission (`checkAuth: false`) skips
 the auth check and omits `authPresent`. `agy models` is a remote call that also
 sends agy's own telemetry to `play.googleapis.com` (only `agy acp` takes

@@ -58,7 +58,7 @@ interface ReaderConfig {
 
 type ActiveReader = OwnedReaderOptions & { readonly signal: AbortSignal };
 type AuthenticateReader = <T>(env: ReaderEnv, signal: AbortSignal, use: (authenticated: ReaderEnv) => Promise<T>) => Promise<T>;
-type UsageQuery = (installation: ReaderInstallation, reader: ReaderCommandOptions) => Promise<RuntimeAccountUsage>;
+type UsageQuery = (installation: ReaderInstallation, reader: ActiveReader) => Promise<RuntimeAccountUsage>;
 type AuthenticatedModelReader = (
   installation: ReaderInstallation, reader: ActiveReader,
   withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>,
@@ -190,7 +190,7 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
             ? owned.signal : AbortSignal.any([owned.signal, commandOptions.signal]);
           return authenticate(commandOptions.env, signal, env => owned.run(command, args, { ...commandOptions, env, signal }));
         };
-        return redactValue(await runWithByokOarHost({ runExecutable: run }, () => reader(installation, { env: owned.env, timeoutMs: owned.timeoutMs })));
+        return redactValue(await reader(installation, { ...owned, run }));
       }, refusal => refusal === undefined
         ? { kind: 'unsupported', reason: 'unsupported_installation' }
         : { kind: 'unsupported', reason: 'version_unsupported', requiredVersion: refusal.requiredVersion,

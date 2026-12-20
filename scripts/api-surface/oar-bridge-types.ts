@@ -174,7 +174,7 @@ type AcpBridgeSession = {
   dispose: Session['dispose'];
 };
 
-export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
+export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'cursorSession' | 'cursorListModels'>>;
 import type { cursorSession as CursorSessionImplementation } from '../../packages/client/src/runtime/cursor-acp-profile.js';
 import type { cursorListModels as CursorListModelsImplementation } from '../../packages/client/src/runtime/cursor-list-models.js';
 export type CheckCursorSessionBridge = Assert<Assignable<typeof CursorSessionImplementation, AcpBridge.StartAcpSession>>;
@@ -328,21 +328,17 @@ import type { claudeAccountUsage as V_claudeAccountUsage } from '../../packages/
 export type Check_claudeAccountUsage = Assert<Assignable<typeof V_claudeAccountUsage, typeof Readers.claudeAccountUsage>>;
 import type { dshListModels as V_dshListModels } from '../../packages/client/vendor/oar/runtimes/dsh/list-models.js';
 export type Check_dshListModels = Assert<Assignable<typeof V_dshListModels, typeof Readers.dshListModels>>;
-import type { antigravityAccountUsage as V_antigravityAccountUsage } from '../../packages/client/vendor/oar/runtimes/antigravity/account-usage.js';
-export type Check_antigravityAccountUsage = Assert<Assignable<typeof V_antigravityAccountUsage, typeof Readers.antigravityAccountUsage>>;
-import type { readAntigravityAuthStatus as V_readAntigravityAuthStatus } from '../../packages/client/vendor/oar/runtimes/antigravity/auth-status.js';
-export type Check_readAntigravityAuthStatus = Assert<Assignable<typeof V_readAntigravityAuthStatus, typeof Readers.readAntigravityAuthStatus>>;
-import type { antigravityVersionRefusal as V_antigravityVersionRefusal } from '../../packages/client/vendor/oar/runtimes/antigravity/version.js';
-export type Check_antigravityVersionRefusal = Assert<Assignable<typeof V_antigravityVersionRefusal, typeof VersionFloors.antigravityVersionRefusal>>;
 import type { compareSemver as V_compareSemver } from '../../packages/client/vendor/oar/shared/semver.js';
 import type { dshVersionUnsupported as V_dshVersionUnsupported } from '../../packages/client/vendor/oar/runtimes/dsh/version.js';
 export type Check_compareSemver = Assert<Assignable<typeof V_compareSemver, typeof VersionFloors.compareSemver>>;
 export type Check_dshVersionUnsupported = Assert<Assignable<typeof V_dshVersionUnsupported, typeof VersionFloors.dshVersionUnsupported>>;
-import type { antigravityListModels as V_antigravityListModels } from '../../packages/client/vendor/oar/runtimes/antigravity/list-models.js';
+export type CheckAntigravityListModels = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.listModels>>, RuntimeModelCatalog>>;
+import type { ReaderResults } from '../../packages/client/src/adapters/npm-reader.js';
+export type CheckAntigravityAuth = Assert<Equal<Awaited<ReturnType<typeof antigravityRuntime.authStatus>>['kind'], ReaderResults['agy.auth']>>;
+export type CheckAntigravityUsage = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.accountUsage>>, RuntimeAccountUsage>>;
 export type CheckGrokSession = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.session>>, AcpBridge.RawAcpSession>>;
 export type CheckGrokListModels = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.listModels>>, RuntimeModelCatalog>>;
 export type CheckGrokAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.accountUsage>>, RuntimeAccountUsage>>;
-export type CheckAntigravityListModels = Assert<Assignable<typeof V_antigravityListModels, typeof AcpBridge.antigravityListModels>>;
 export type CheckModelCatalog = Assert<Equal<RuntimeModelCatalog, ListModelsResult>>;
 export type CheckUsageSnapshot = Assert<Assignable<AccountUsageSnapshot, RuntimeAccountUsage>>;
 export type CheckUsageKinds = Assert<Equal<AccountUsageSnapshot['kind'], RuntimeAccountUsage['kind']>>;

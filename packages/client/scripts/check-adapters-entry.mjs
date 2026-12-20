@@ -193,10 +193,9 @@ for (const name of ['opencode/opencode-adapter', 'opencode/npm-driver', 'npm-rea
   assert.deepEqual(sources.filter(source => source.replaceAll('\\', '/').includes('vendor/oar/')), [], file);
 }
 // Grok and Antigravity still use the shared process, terminal and redaction helpers.
-for (const entry of ['adapters/grok/grok-adapter', 'adapters/antigravity/agy-adapter', 'runtime/acp-session-runtime', 'runtime/acp-terminal']) {
+for (const entry of ['adapters/grok/grok-adapter', 'adapters/antigravity/agy-adapter', 'runtime/acp-session-runtime', 'runtime/acp-terminal', 'runtime/oar-readers']) {
   const { sources } = readJson(path.join(distRoot, entry + '.js.map'));
-  // The separate model reader in acp-session-runtime imports antigravityAcpArgs from session.ts.
-  const forbidden = entry === 'runtime/acp-session-runtime' ? /vendor\/oar\/runtimes\/grok\// : /vendor\/oar\/runtimes\/(?:grok\/|antigravity\/session\.ts$)/;
+  const forbidden = /vendor\/oar\/runtimes\/(?:grok|antigravity)\//;
   assert.deepEqual(sources.filter(source => forbidden.test(source.replaceAll('\\', '/'))), [], entry);
 }
 const runtimeDetectionCopies = readdirSync(distRoot, { recursive: true })

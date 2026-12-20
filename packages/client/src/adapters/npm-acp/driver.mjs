@@ -9,7 +9,7 @@ const command = fileURLToPath(new URL('./relay-entry.js', import.meta.url));
 function driver(profile) {
   const runtime = profile.withPlacement('isolated');
   return {
-    errors,
+    errors, minVersion: runtime.minVersion,
     sessionCapabilities(command) {
       return runtime.sessionCapabilities({ kind: 'available', via: 'executable', command });
     },

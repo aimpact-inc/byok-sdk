@@ -13,6 +13,7 @@ import { objectRecord as record } from '../shared-rules.js';
 type Profile = 'grok' | 'antigravity';
 
 interface Driver {
+  minVersion: string;
   errors: OarStartErrorClasses;
   sessionCapabilities(command: string): { images?: boolean; steer?: boolean };
   openSession(endpoint: { pipe: string; nonce: string; geminiHome?: string }, options: Omit<Parameters<StartAcpSession>[1], 'env'>): Promise<RawAcpSession>;
@@ -28,6 +29,8 @@ function loadClientEntry(entry: string) {
 function driver(profile: Profile): Driver {
   return loadClientEntry('adapters/npm-acp/driver')[profile];
 }
+
+export function agyMinimumVersion(): string { return driver('antigravity').minVersion; }
 
 export function acpCapabilities(profile: Profile, command: string) {
   const { steer, images } = driver(profile).sessionCapabilities(command);
@@ -49,14 +52,41 @@ interface AcpHost {
   redact<T>(value: T): T;
 }
 
+/** Authenticate the SDK's relay before accepting a command or forwarding any protocol data. */
+export async function openCommandPipe(
+  accept: (socket: Socket, args: string[]) => ((line: string) => void) | undefined,
+  failed: (error: unknown) => void,
+) {
+  const nonce = randomUUID();
+  const endpoint = await openPrivatePipe(socket => {
+    const fail = (error: unknown) => { socket.destroy(); failed(error); };
+    socket.on('error', fail);
+    let receive: ((line: string) => void) | undefined;
+    const decoder = createJsonlLineDecoder({
+      onLine(line) {
+        if (receive) return receive(line);
+        const frame = record(JSON.parse(line));
+        if (frame?.nonce !== nonce || !Array.isArray(frame.args) || !frame.args.every(arg => typeof arg === 'string')) {
+          throw new Error('Invalid runtime transport handshake');
+        }
+        receive = accept(socket, frame.args);
+        if (!receive) decoder.stop();
+      },
+    });
+    socket.on('data', chunk => {
+      try { decoder.push(chunk); } catch (error) { fail(error); }
+    });
+  });
+  return { ...endpoint, nonce };
+}
+
 /** A private, single-use stdio connection keeps the real CLI under the SDK's process owner. */
 export class NpmAcpTransport {
   constructor(private readonly profile: Profile) {}
   private effortOption?: string;
   private effortId?: unknown;
   private refusedEffort = false;
-  private readonly nonce = randomUUID();
-  private endpoint?: Awaited<ReturnType<typeof openPrivatePipe>>;
+  private endpoint?: Awaited<ReturnType<typeof openCommandPipe>>;
   private client?: ReturnType<typeof acpClientRequests>;
   private closed = false;
 
@@ -68,9 +98,14 @@ export class NpmAcpTransport {
     halted?: Error;
   }) {
     const runtime = driver(this.profile);
-    this.endpoint = await openPrivatePipe(socket => this.connect(socket, host));
+    this.endpoint = await openCommandPipe((socket, args) => {
+      const child = host.spawnAgent(args);
+      const fail = (error: unknown) => { socket.destroy(); if (!this.closed) host.failed(error); };
+      this.attach(child, socket, host, fail);
+      return line => this.send(child, line, host, fail);
+    }, error => { if (!this.closed) host.failed(error); });
     const raw = await runtime.openSession({
-      pipe: this.endpoint.pipe, nonce: this.nonce,
+      pipe: this.endpoint.pipe, nonce: this.endpoint.nonce,
       geminiHome: this.profile === 'antigravity' ? host.env.GEMINI_HOME : undefined,
     }, { cwd: host.cwd, ...options });
     session.bind(raw);
@@ -88,38 +123,16 @@ export class NpmAcpTransport {
     });
   }
 
-  private connect(socket: Socket, host: AcpHost) {
-    const fail = (error: unknown) => {
-      socket.destroy();
-      if (!this.closed) host.failed(error);
-    };
-    socket.on('error', fail);
-    let agent: Agent | undefined;
-    const decoder = createJsonlLineDecoder({
-      onLine: line => {
-        const frame = record(JSON.parse(line));
-        if (!frame) throw new Error('Invalid ACP transport frame');
-        if (!agent) {
-          if (frame.nonce !== this.nonce || !Array.isArray(frame.args) || !frame.args.every(arg => typeof arg === 'string')) {
-            throw new Error('Invalid ACP transport handshake');
-          }
-          agent = host.spawnAgent(frame.args);
-          this.attach(agent, socket, host, fail);
-          return;
-        }
-        // The public open error drops the native option id. Correlate the refusal on the wire.
-        if (this.effortOption && frame.method === 'session/set_config_option' && record(frame.params)?.configId === this.effortOption) {
-          this.effortId = frame.id;
-        }
-        const changed = host.requests?.sent(frame);
-        if (changed) line = JSON.stringify(changed);
-        const child = agent;
-        void child.spawned.then(() => child.write(line + '\n')).catch(fail);
-      },
-    });
-    socket.on('data', chunk => {
-      try { decoder.push(chunk); } catch (error) { fail(error); }
-    });
+  private send(child: Agent, line: string, host: AcpHost, fail: (error: unknown) => void) {
+    const frame = record(JSON.parse(line));
+    if (!frame) throw new Error('Invalid ACP transport frame');
+    // The public open error drops the native option id. Correlate the refusal on the wire.
+    if (this.effortOption && frame.method === 'session/set_config_option' && record(frame.params)?.configId === this.effortOption) {
+      this.effortId = frame.id;
+    }
+    const changed = host.requests?.sent(frame);
+    if (changed) line = JSON.stringify(changed);
+    void child.spawned.then(() => child.write(line + '\n')).catch(fail);
   }
 
   private attach(child: Agent, socket: Socket, host: AcpHost, fail: (error: unknown) => void) {
