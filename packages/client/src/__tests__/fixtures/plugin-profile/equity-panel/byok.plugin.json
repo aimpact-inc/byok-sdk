@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.aimpact.ext.equity-panel",
+  "name": "估值工作台扩展面板",
+  "version": "0.1.0",
+  "engines": {
+    "byok": ">=0.57.0 <1.0.0",
+    "nshRuntime": ">=0.10.1"
+  },
+  "requires": [
+    "dynamicNshpkgUi"
+  ],
+  "ui": {
+    "slots": [
+      {
+        "id": "equity-workbench",
+        "slot": "workspace.panel",
+        "title": "估值监控分栏",
+        "mode": "nshpkg",
+        "entry": "./ui/panel/Panel.tsx",
+        "entryView": "Panel",
+        "capabilities": {
+          "host": [
+            "byok.slot.readState",
+            "byok.slot.dispatchIntent"
+          ]
+        }
+      }
+    ]
+  }
+}

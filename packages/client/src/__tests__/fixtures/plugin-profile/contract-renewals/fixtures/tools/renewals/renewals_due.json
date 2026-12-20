@@ -1,0 +1,16 @@
+{
+  "cases": [
+    {
+      "input": { "days": 30 },
+      "result": {
+        "content": [{ "type": "text", "text": "2 contracts are due within 30 days." }],
+        "structuredContent": {
+          "contracts": [
+            { "reference": "C-1042", "counterparty": "Northwind Traders", "renewsOn": "2027-01-08", "daysLeft": 19 },
+            { "reference": "C-1077", "counterparty": "Contoso Logistics", "renewsOn": "2027-01-15", "daysLeft": 26 }
+          ]
+        }
+      }
+    }
+  ]
+}

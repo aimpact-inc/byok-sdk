@@ -34,6 +34,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/client/mcp-server/http` | Tools-only MCP Streamable HTTP framing | — | forbidden | 31861 B |
 | `@byok-sdk/client/package.json` | Package metadata | — | forbidden | 7473 B |
 | `@byok-sdk/client/packaging` | Single-file Host build: esbuild packaging plugin and SDK asset copy | — | forbidden | 38528 B |
+| `@byok-sdk/client/plugin-profile` | Vertical plugin loader: bundle snapshots, profile compile and atomic generation publish | `@cfworker/json-schema`, `zod` | allowed | 420340 B |
 | `@byok-sdk/client/testing` | Runtime adapter and device credential test doubles and runtime-environment source setters | — | forbidden | 880039 B |
 | `@byok-sdk/client#byok-acp-runtime` | Private ACP runtime stack (Grok, agy, OpenCode, Cursor) | `@agentclientprotocol/sdk`, `zod` | allowed | 258393 B |
 | `@byok-sdk/client#byok-mcp-hub-runtime` | Private MCP hub runtime for SDK helper dispatch | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 79338 B |

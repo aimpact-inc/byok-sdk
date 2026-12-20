@@ -1,0 +1,215 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.aimpact.ext.cn-equity-research",
+  "name": "A股财报核验与估值工作台",
+  "version": "0.1.0",
+  "engines": {
+    "byok": ">=0.57.0 <1.0.0",
+    "nshRuntime": ">=0.10.1"
+  },
+  "requires": [
+    "secretStore",
+    "mcpHub",
+    "runtime.byokNode",
+    "skillSelection",
+    "routines",
+    "genUi"
+  ],
+  "optionalRequires": [
+    "officeEditors.excel"
+  ],
+  "secrets": [
+    {
+      "key": "TUSHARE_TOKEN",
+      "title": "财报与行情数据源 Token",
+      "required": true
+    }
+  ],
+  "toolsets": [
+    {
+      "id": "equity-data",
+      "transport": "stdio",
+      "runtime": "byok-node",
+      "entry": "./tools/server.mjs",
+      "permissions": {
+        "network": {
+          "hosts": [
+            "api.tushare.pro"
+          ]
+        }
+      },
+      "credentials": [
+        {
+          "secret": "TUSHARE_TOKEN",
+          "host": "api.tushare.pro",
+          "placement": {
+            "in": "json-body",
+            "pointer": "/token"
+          }
+        }
+      ]
+    },
+    {
+      "id": "research-notes",
+      "transport": "http",
+      "url": "https://notes.example.com/mcp",
+      "auth": {
+        "kind": "oauth-dcr"
+      }
+    }
+  ],
+  "skills": [
+    {
+      "id": "statement-audit",
+      "path": "./skills/statement-audit/SKILL.md"
+    }
+  ],
+  "routines": [
+    {
+      "id": "daily-filing-scan",
+      "schedule": {
+        "minute": 0,
+        "hour": 18,
+        "daysOfWeek": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "tz": "Asia/Shanghai"
+      },
+      "prompt": "扫描自选池今日新披露财报并生成三表勾稽摘要",
+      "title": "工作日财报扫描",
+      "requiredSkills": [
+        "statement-audit"
+      ]
+    }
+  ],
+  "ui": {
+    "activationWizard": true,
+    "slots": [
+      {
+        "id": "dcf-card",
+        "slot": "chat.toolview",
+        "mode": "a2ui",
+        "whenOperation": "compute-dcf",
+        "catalogId": "aimpact-inc/fin-ui/finance/v1",
+        "component": "ValuationSensitivity",
+        "propsPointer": "/widgetSpec"
+      },
+      {
+        "slot": "workspace.panel",
+        "whenArtifactMime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "mode": "builtin",
+        "widget": "officers/excelrs-nsh",
+        "id": "excel-viewer"
+      }
+    ]
+  },
+  "operations": [
+    {
+      "id": "compute-dcf",
+      "toolset": "equity-data",
+      "tool": "compute_dcf_valuation",
+      "description": "用财报数据计算一只 A 股的 DCF 估值与折现率敏感性表",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tsCode"
+        ],
+        "properties": {
+          "tsCode": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 9,
+            "description": "股票代码，如 600519.SH"
+          },
+          "years": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 10
+          },
+          "discountRate": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 0.3
+          }
+        }
+      },
+      "effect": "read",
+      "snapshotSource": true,
+      "requests": [
+        {
+          "host": "api.tushare.pro",
+          "methods": [
+            "POST"
+          ],
+          "pathPrefix": "/"
+        }
+      ]
+    },
+    {
+      "id": "verify-note",
+      "toolset": "research-notes",
+      "tool": "verify_published_note",
+      "description": "按 noteId 读取已发布的研究笔记，用于核对发布结果",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "noteId"
+        ],
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "effect": "read"
+    },
+    {
+      "id": "publish-note",
+      "toolset": "research-notes",
+      "tool": "publish_research_note",
+      "description": "发布一篇研究笔记；noteId 用作幂等键",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "noteId",
+          "title",
+          "body"
+        ],
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          }
+        }
+      },
+      "effect": "write",
+      "confirmable": {
+        "title": "发布研究笔记",
+        "risk": "high",
+        "recovery": "read-back",
+        "idempotencyKeyField": "noteId",
+        "readbackOperationId": "verify-note"
+      }
+    }
+  ]
+}

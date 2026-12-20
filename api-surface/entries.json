@@ -1852,6 +1852,76 @@
       "codegen": []
     }
   },
+  "@byok-sdk/client/plugin-profile": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Vertical plugin loader: bundle snapshots, profile compile and atomic generation publish",
+      "budgetBytes": 420340,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/plugin-profile/index.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/client/dist/plugin-profile/index.d.ts"
+      ],
+      "bareImports": [
+        "#byok-core-errors",
+        "@byok-sdk/core",
+        "@byok-sdk/protocol",
+        "@byok-sdk/protocol/extension-preview",
+        "@byok-sdk/protocol/plugin-manifest",
+        "@cfworker/json-schema",
+        "node:crypto",
+        "node:fs",
+        "node:path",
+        "zod"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@cfworker/json-schema",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:crypto",
+          "node:fs",
+          "node:path"
+        ],
+        "thirdParty": []
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
   "@byok-sdk/client/testing": {
     "kind": "exports",
     "policy": {

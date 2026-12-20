@@ -39,6 +39,7 @@ export default defineConfig({
     'src/mcp-server/http.ts',
     'src/testing/index.ts',
     'src/adapters/packaging.ts',
+    'src/plugin-profile/index.ts',
     'src/adapters/pi/mcp-extension.ts',
     'src/bin/byok-agent.ts',
     'src/bin/byok-pi-prepared.ts',

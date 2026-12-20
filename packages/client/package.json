@@ -98,6 +98,10 @@
       "types": "./dist/adapters/packaging.d.ts",
       "import": "./dist/adapters/packaging.js"
     },
+    "./plugin-profile": {
+      "types": "./dist/plugin-profile/index.d.ts",
+      "import": "./dist/plugin-profile/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"

@@ -4256,9 +4256,26 @@ checks that the plugin ID suits the trust domain and that each local ID is
 declared once and every reference resolves. Each operation needs a bounded
 input schema and each write a valid read-back. It returns the frozen
 manifest or at most 64 issues, each with a code and a JSON Pointer. It reads
-no files and starts nothing. The SDK has no loader yet, so no Host can
-install a plugin. The design is under review in
+no files and starts nothing. The design is under review in
 [#3392](https://github.com/aimpact-inc/byok-sdk/pull/3392).
+
+**Plugin loader ([#3402](https://github.com/aimpact-inc/byok-sdk/issues/3402)).**
+`@byok-sdk/client/plugin-profile` turns approved plugin bundles into one Host
+generation. `snapshotPluginBundle` reads a bundle's manifest and the files
+the Host uses once, inside the bundle and without following links, and
+digests them. Every later step uses those bytes, never the folder again.
+`compilePluginProfile` reads no files and starts nothing. It checks, in
+order, the snapshot and manifest; the trust domain, engines, the Phase gate,
+required and implied capabilities and runtime proof; tool fixtures and A2UI
+content; derived keys and conflicts across the Profile; and the person's
+approval. Under the Phase A1 policy a stdio toolset is blocked until a
+plugin script runner is verified, and a dynamic panel is blocked until
+Phase B. An approval carries over while the access a plugin asks for stays
+the same, but new bytes open new connections and need a new Host review of
+their read operations. `CompositionGenerationPublisher` switches every
+participant to a new generation together or keeps the previous one. Running
+tasks keep the generation they started on; a revoked plugin's connections
+stop at once. No Host wires the loader yet, so no Host can install a plugin.
 
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists

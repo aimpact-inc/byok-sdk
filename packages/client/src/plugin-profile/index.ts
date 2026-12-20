@@ -1,0 +1,50 @@
+// Host Manifest Loader for vertical plugins (#3402): Stage 3 capture, Stages
+// 2–5 compile and whole-generation publish. Stage 1 is
+// `@byok-sdk/protocol/plugin-manifest`.
+export {
+  PLUGIN_BUNDLE_FILE_MAX_BYTES,
+  PLUGIN_BUNDLE_MAX_BYTES,
+  PLUGIN_BUNDLE_MAX_FILES,
+  PLUGIN_MANIFEST_FILE,
+  PLUGIN_TOOL_FIXTURES_DIR,
+  pluginSnapshotDigest,
+  pluginSnapshotIntact,
+  snapshotPluginBundle,
+  type PluginBundleSnapshot,
+  type PluginSnapshotFile,
+  type PluginSnapshotResult,
+} from './snapshot.js';
+export {
+  compilePluginProfile,
+  pluginCapabilityDigest,
+  pluginOperationReviewKey,
+  PLUGIN_TOOL_FIXTURE_MAX_CASES,
+} from './compile.js';
+export {
+  CompositionGenerationPublisher,
+  pluginSnapshotStoreParticipant,
+  PluginSnapshotStoreError,
+  verifyPluginSnapshotDirectory,
+  type CompositionGeneration,
+  type CompositionGenerationLease,
+  type CompositionGenerationParticipant,
+  type PreparedGenerationChange,
+  type PublishGenerationResult,
+} from './generation.js';
+export type {
+  CompiledPluginProfile,
+  CompiledPluginRoutine,
+  CompiledPluginSlot,
+  CompiledPluginSummary,
+  CompiledPluginTool,
+  CompiledPluginWriteBinding,
+  CompiledUserPluginToolset,
+  CompilePluginProfileResult,
+  HostPluginPolicy,
+  PluginActivationStatus,
+  PluginBundleInput,
+  PluginDegradedNotice,
+  PluginGenUiValidator,
+  PluginHostKind,
+  UserPluginApprovalGrant,
+} from './types.js';

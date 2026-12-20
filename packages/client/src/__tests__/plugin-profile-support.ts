@@ -1,0 +1,133 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { ByokPluginManifest, HostCapabilityDependency, PluginTrustDomain } from '@byok-sdk/protocol/plugin-manifest';
+import {
+  pluginCapabilityDigest, pluginOperationReviewKey, snapshotPluginBundle,
+  type HostPluginPolicy, type PluginBundleSnapshot, type PluginGenUiValidator, type UserPluginApprovalGrant,
+} from '../plugin-profile/index.js';
+
+export const FIXTURES = fileURLToPath(new URL('./fixtures/plugin-profile/', import.meta.url));
+
+export const EVERY_CAPABILITY: readonly HostCapabilityDependency[] = [
+  'secretStore', 'mcpHub', 'skillSelection', 'routines', 'genUi', 'dynamicNshpkgUi',
+  'runtime.byokNode', 'runtime.byokNodeTs', 'runtime.uvPython',
+  'officeEditors.excel', 'officeEditors.word', 'officeEditors.pdf',
+];
+
+/** The Personal Host desktop in Phase A1: no verified script runner, no dynamic panels. */
+export const A1_DESKTOP_CAPABILITIES: readonly HostCapabilityDependency[] = [
+  'secretStore', 'mcpHub', 'skillSelection', 'routines', 'genUi',
+  'officeEditors.excel', 'officeEditors.word', 'officeEditors.pdf',
+];
+
+export const genUi: PluginGenUiValidator = {
+  catalogs: new Map([
+    ['aimpact-inc/nsh-dev-ui/dev/v1', new Set(['StructuredDetails', 'MetricCards'])],
+    ['aimpact-inc/fin-ui/finance/v1', new Set(['ValuationSensitivity'])],
+  ]),
+  checkSurfaces(document) {
+    const surfaces = (document as { surfaces?: unknown }).surfaces;
+    if (!Array.isArray(surfaces)) return { ok: false, detail: 'has no surfaces list' };
+    return { ok: true, surfaceIds: surfaces.map(surface => String((surface as { id?: unknown }).id)) };
+  },
+  checkLeafProps(_catalogId, component, props) {
+    if (component === 'StructuredDetails' && !Array.isArray(props)) return 'must be a list of rows';
+    return undefined;
+  },
+};
+
+export interface TempRoot {
+  readonly root: string;
+  cleanup(): void;
+}
+
+export function tempRoot(): TempRoot {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'plugin-profile-'));
+  return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+/** Copy a fixture bundle into `into` and optionally edit its manifest. */
+export function copyBundle(name: string, into: string, edit?: (manifest: Record<string, any>) => void): string {
+  const target = path.join(into, `${name}-${Math.random().toString(16).slice(2)}`);
+  cpSync(path.join(FIXTURES, name), target, { recursive: true });
+  if (edit !== undefined) {
+    const file = path.join(target, 'byok.plugin.json');
+    const manifest = JSON.parse(readFileSync(file, 'utf8')) as Record<string, any>;
+    edit(manifest);
+    writeFileSync(file, JSON.stringify(manifest, null, 2));
+  }
+  return target;
+}
+
+export async function snapshotOf(directory: string, trustDomain: PluginTrustDomain): Promise<PluginBundleSnapshot> {
+  const result = await snapshotPluginBundle(directory, { trustDomain });
+  if (!result.ok) throw new Error(`snapshot failed: ${JSON.stringify(result.issues)}`);
+  return result.snapshot;
+}
+
+export function manifestOf(snapshot: PluginBundleSnapshot): ByokPluginManifest {
+  const bytes = snapshot.files.find(file => file.path === 'byok.plugin.json')!.bytes;
+  return JSON.parse(new TextDecoder().decode(bytes)) as ByokPluginManifest;
+}
+
+/** Review keys of every read operation in the snapshots. */
+export function reviewKeys(...snapshots: readonly PluginBundleSnapshot[]): Set<string> {
+  return new Set(snapshots.flatMap(snapshot => (manifestOf(snapshot).operations ?? [])
+    .filter(operation => operation.effect === 'read')
+    .map(operation => pluginOperationReviewKey(snapshot, operation))));
+}
+
+export function policyFor(storeRoot: string, overrides: Partial<HostPluginPolicy> = {}): HostPluginPolicy {
+  return {
+    hostKind: 'personal-desktop',
+    productId: 'desktop-bot-app',
+    profileId: 'profile-1',
+    hostByokVersion: '0.57.0',
+    nshRuntimeVersion: '0.10.1',
+    availableCapabilities: new Set(EVERY_CAPABILITY),
+    verifiedPluginScriptRunner: true,
+    reviewedReadBindings: new Set(),
+    reviewedSnapshotBindings: new Set(),
+    reservedHostSkillIds: new Set(),
+    reservedToolsetIds: new Set(),
+    reservedReportKinds: new Set(),
+    snapshotStoreRoot: path.join(storeRoot, 'snapshots'),
+    genUi,
+    ...overrides,
+  };
+}
+
+export const A1_DEFAULT = (storeRoot: string, overrides: Partial<HostPluginPolicy> = {}): HostPluginPolicy => policyFor(storeRoot, {
+  availableCapabilities: new Set(A1_DESKTOP_CAPABILITIES),
+  verifiedPluginScriptRunner: false,
+  ...overrides,
+});
+
+/** Approve everything a snapshot asks for. */
+export function grantFor(snapshot: PluginBundleSnapshot, overrides: Partial<UserPluginApprovalGrant> = {}): UserPluginApprovalGrant {
+  const manifest = manifestOf(snapshot);
+  const toolsets = manifest.toolsets ?? [];
+  const hosts = toolsets.flatMap(toolset => (toolset.transport === 'http'
+    ? [new URL(toolset.url).hostname]
+    : [...(toolset.permissions?.network?.hosts ?? [])]));
+  const secrets = Object.fromEntries(toolsets.map(toolset => [toolset.id, toolset.transport === 'http'
+    ? (toolset.auth.secretKey === undefined ? [] : [toolset.auth.secretKey])
+    : (toolset.credentials ?? []).map(credential => credential.secret)]));
+  return {
+    pluginId: manifest.id,
+    approvedVersion: manifest.version,
+    approvedContentDigest: snapshot.contentDigest,
+    approvedCapabilityDigest: pluginCapabilityDigest(manifest),
+    ...(manifest.author?.publicKeyFingerprint === undefined ? {} : { authorPublicKeyFingerprint: manifest.author.publicKeyFingerprint }),
+    approvedNetworkHosts: hosts,
+    approvedSecretRefsByToolset: secrets,
+    approvedSlotIds: (manifest.ui?.slots ?? []).map(slot => slot.id),
+    approvalRevision: 'revision-1',
+    approvedFilesystem: { pluginData: 'read-write', taskWorkspace: 'read-write' },
+    approvedBotsByToolset: Object.fromEntries(toolsets.map(toolset => [toolset.id, ['bot-research']])),
+    enabledRoutineIds: (manifest.routines ?? []).map(routine => routine.id),
+    ...overrides,
+  };
+}

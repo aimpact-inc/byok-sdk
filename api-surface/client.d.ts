@@ -901,6 +901,46 @@
 //   loadSdkKoffiAsset -> dist/sdk-native-assets-runtime.d.ts
 //   sdkBundleImportMetaExemptions -> dist/adapters/packaging.d.ts
 //   writeServicePayloadManifest -> dist/service-payload-manifest.d.ts
+// entry @byok-sdk/client/plugin-profile
+//   CompilePluginProfileResult -> dist/plugin-profile/types.d.ts
+//   CompiledPluginProfile -> dist/plugin-profile/types.d.ts
+//   CompiledPluginRoutine -> dist/plugin-profile/types.d.ts
+//   CompiledPluginSlot -> dist/plugin-profile/types.d.ts
+//   CompiledPluginSummary -> dist/plugin-profile/types.d.ts
+//   CompiledPluginTool -> dist/plugin-profile/types.d.ts
+//   CompiledPluginWriteBinding -> dist/plugin-profile/types.d.ts
+//   CompiledUserPluginToolset -> dist/plugin-profile/types.d.ts
+//   CompositionGeneration -> dist/plugin-profile/generation.d.ts
+//   CompositionGenerationLease -> dist/plugin-profile/generation.d.ts
+//   CompositionGenerationParticipant -> dist/plugin-profile/generation.d.ts
+//   CompositionGenerationPublisher -> dist/plugin-profile/generation.d.ts
+//   HostPluginPolicy -> dist/plugin-profile/types.d.ts
+//   PLUGIN_BUNDLE_FILE_MAX_BYTES -> dist/plugin-profile/snapshot.d.ts
+//   PLUGIN_BUNDLE_MAX_BYTES -> dist/plugin-profile/snapshot.d.ts
+//   PLUGIN_BUNDLE_MAX_FILES -> dist/plugin-profile/snapshot.d.ts
+//   PLUGIN_MANIFEST_FILE -> dist/plugin-profile/snapshot.d.ts
+//   PLUGIN_TOOL_FIXTURES_DIR -> dist/plugin-profile/snapshot.d.ts
+//   PLUGIN_TOOL_FIXTURE_MAX_CASES -> dist/plugin-profile/compile.d.ts
+//   PluginActivationStatus -> dist/plugin-profile/types.d.ts
+//   PluginBundleInput -> dist/plugin-profile/types.d.ts
+//   PluginBundleSnapshot -> dist/plugin-profile/snapshot.d.ts
+//   PluginDegradedNotice -> dist/plugin-profile/types.d.ts
+//   PluginGenUiValidator -> dist/plugin-profile/types.d.ts
+//   PluginHostKind -> dist/plugin-profile/types.d.ts
+//   PluginSnapshotFile -> dist/plugin-profile/snapshot.d.ts
+//   PluginSnapshotResult -> dist/plugin-profile/snapshot.d.ts
+//   PluginSnapshotStoreError -> dist/plugin-profile/generation.d.ts
+//   PreparedGenerationChange -> dist/plugin-profile/generation.d.ts
+//   PublishGenerationResult -> dist/plugin-profile/generation.d.ts
+//   UserPluginApprovalGrant -> dist/plugin-profile/types.d.ts
+//   compilePluginProfile -> dist/plugin-profile/compile.d.ts
+//   pluginCapabilityDigest -> dist/plugin-profile/compile.d.ts
+//   pluginOperationReviewKey -> dist/plugin-profile/compile.d.ts
+//   pluginSnapshotDigest -> dist/plugin-profile/snapshot.d.ts
+//   pluginSnapshotIntact -> dist/plugin-profile/snapshot.d.ts
+//   pluginSnapshotStoreParticipant -> dist/plugin-profile/generation.d.ts
+//   snapshotPluginBundle -> dist/plugin-profile/snapshot.d.ts
+//   verifyPluginSnapshotDirectory -> dist/plugin-profile/generation.d.ts
 // entry @byok-sdk/client/testing
 //   FakeRuntimeAdapterBehavior -> dist/testing/index.d.ts
 //   FakeRuntimeAdapterId -> dist/testing/index.d.ts
@@ -6057,6 +6097,279 @@ export declare class NativeInteractionController {
     private write;
     private settle;
 }
+// ==== @byok-sdk/client dist/plugin-profile/compile.d.ts ====
+import type { ByokPluginManifest, PluginOperationDeclaration } from '@byok-sdk/protocol/plugin-manifest';
+import { type PluginBundleSnapshot } from './snapshot.js';
+import type { CompilePluginProfileResult, HostPluginPolicy, PluginBundleInput } from './types.js';
+export declare const PLUGIN_TOOL_FIXTURE_MAX_CASES = 32;
+export declare function pluginCapabilityDigest(manifest: ByokPluginManifest): string;
+export declare function pluginOperationReviewKey(snapshot: Pick<PluginBundleSnapshot, 'pluginId' | 'contentDigest'>, operation: Pick<PluginOperationDeclaration, 'toolset' | 'tool'>): string;
+export declare function compilePluginProfile(bundles: readonly PluginBundleInput[], policy: HostPluginPolicy): CompilePluginProfileResult;
+// ==== @byok-sdk/client dist/plugin-profile/generation.d.ts ====
+import type { CompiledPluginProfile } from './types.js';
+export interface CompositionGeneration {
+    readonly sequence: number;
+    readonly profile: CompiledPluginProfile;
+    connectionSignal(connectionId: string): AbortSignal | undefined;
+}
+export interface PreparedGenerationChange {
+    commit(): Promise<void>;
+    rollback(): Promise<void>;
+    discard(): Promise<void>;
+}
+export interface CompositionGenerationParticipant {
+    readonly name: string;
+    prepare(next: CompositionGeneration, previous: CompositionGeneration | undefined): Promise<PreparedGenerationChange>;
+}
+export interface CompositionGenerationLease {
+    readonly generation: CompositionGeneration;
+    release(): void;
+}
+export type PublishGenerationResult = {
+    readonly ok: true;
+    readonly generation: CompositionGeneration;
+}
+ | {
+    readonly ok: false;
+    readonly reason: 'snapshot-mismatch';
+    readonly pluginId: string;
+}
+ | {
+    readonly ok: false;
+    readonly reason: 'prepare-failed' | 'commit-failed';
+    readonly participant: string;
+    readonly error: unknown;
+}
+ | {
+    readonly ok: false;
+    readonly reason: 'rollback-failed';
+    readonly participant: string;
+    readonly error: unknown;
+};
+export declare class PluginSnapshotStoreError extends Error {
+    readonly code: 'manifest_snapshot_mismatch';
+    constructor(code: 'manifest_snapshot_mismatch', message: string);
+}
+export declare class CompositionGenerationPublisher {
+    #private;
+    constructor(participants: readonly CompositionGenerationParticipant[]);
+    get current(): CompositionGeneration | undefined;
+    acquire(): CompositionGenerationLease;
+    publish(profile: CompiledPluginProfile, options?: {
+        readonly revokedPluginIds?: readonly string[];
+    }): Promise<PublishGenerationResult>;
+}
+export declare function verifyPluginSnapshotDirectory(directory: string, contentDigest: string): Promise<boolean>;
+export declare function pluginSnapshotStoreParticipant(): CompositionGenerationParticipant;
+// ==== @byok-sdk/client dist/plugin-profile/index.d.ts ====
+export { PLUGIN_BUNDLE_FILE_MAX_BYTES, PLUGIN_BUNDLE_MAX_BYTES, PLUGIN_BUNDLE_MAX_FILES, PLUGIN_MANIFEST_FILE, PLUGIN_TOOL_FIXTURES_DIR, pluginSnapshotDigest, pluginSnapshotIntact, snapshotPluginBundle, type PluginBundleSnapshot, type PluginSnapshotFile, type PluginSnapshotResult, } from './snapshot.js';
+export { compilePluginProfile, pluginCapabilityDigest, pluginOperationReviewKey, PLUGIN_TOOL_FIXTURE_MAX_CASES, } from './compile.js';
+export { CompositionGenerationPublisher, pluginSnapshotStoreParticipant, PluginSnapshotStoreError, verifyPluginSnapshotDirectory, type CompositionGeneration, type CompositionGenerationLease, type CompositionGenerationParticipant, type PreparedGenerationChange, type PublishGenerationResult, } from './generation.js';
+export type { CompiledPluginProfile, CompiledPluginRoutine, CompiledPluginSlot, CompiledPluginSummary, CompiledPluginTool, CompiledPluginWriteBinding, CompiledUserPluginToolset, CompilePluginProfileResult, HostPluginPolicy, PluginActivationStatus, PluginBundleInput, PluginDegradedNotice, PluginGenUiValidator, PluginHostKind, UserPluginApprovalGrant, } from './types.js';
+// ==== @byok-sdk/client dist/plugin-profile/snapshot.d.ts ====
+import { type PluginManifestIssue, type PluginTrustDomain } from '@byok-sdk/protocol/plugin-manifest';
+export declare const PLUGIN_MANIFEST_FILE = "byok.plugin.json";
+export declare const PLUGIN_TOOL_FIXTURES_DIR = "fixtures/tools";
+export declare const PLUGIN_BUNDLE_MAX_FILES = 512;
+export declare const PLUGIN_BUNDLE_MAX_BYTES: number;
+export declare const PLUGIN_BUNDLE_FILE_MAX_BYTES = 1048576;
+export interface PluginSnapshotFile {
+    readonly path: string;
+    readonly bytes: Uint8Array;
+}
+export interface PluginBundleSnapshot {
+    readonly pluginId: string;
+    readonly trustDomain: PluginTrustDomain;
+    readonly contentDigest: string;
+    readonly files: readonly PluginSnapshotFile[];
+}
+export type PluginSnapshotResult = {
+    readonly ok: true;
+    readonly snapshot: PluginBundleSnapshot;
+} | {
+    readonly ok: false;
+    readonly issues: readonly PluginManifestIssue[];
+};
+export declare function pluginSnapshotDigest(files: readonly PluginSnapshotFile[]): string;
+export declare function pluginSnapshotIntact(snapshot: PluginBundleSnapshot): boolean;
+export declare function snapshotPluginBundle(root: string, options: {
+    readonly trustDomain: PluginTrustDomain;
+}): Promise<PluginSnapshotResult>;
+// ==== @byok-sdk/client dist/plugin-profile/types.d.ts ====
+import type { Operation } from '@byok-sdk/protocol/extension-preview';
+import type { HostCapabilityDependency, PluginCredentialBinding, PluginLogicalRuntime, PluginManifestIssue, PluginRequestShape, PluginRoutineDeclaration, PluginSlotBinding, PluginStdioPermissions, PluginToolInputSchema, PluginTrustDomain } from '@byok-sdk/protocol/plugin-manifest';
+import type { HostConfirmableActionDeclaration, HostReadOperationDeclaration, HostReportDeclaration, SnapshotSource } from '../host-extensions.js';
+import type { HostMcpToolRule } from '../tool-authorization.js';
+import type { SkillSource } from '../types.js';
+import type { PluginBundleSnapshot } from './snapshot.js';
+export type PluginHostKind = 'personal-desktop' | 'saas';
+export interface PluginGenUiValidator {
+    readonly catalogs: ReadonlyMap<string, ReadonlySet<string>>;
+    checkSurfaces(document: unknown): {
+        readonly ok: true;
+        readonly surfaceIds: readonly string[];
+    } | {
+        readonly ok: false;
+        readonly detail: string;
+    };
+    checkLeafProps(catalogId: string, component: string, props: unknown): string | undefined;
+}
+export interface HostPluginPolicy {
+    readonly hostKind: PluginHostKind;
+    readonly productId: string;
+    readonly profileId: string;
+    readonly hostByokVersion: string;
+    readonly nshRuntimeVersion?: string;
+    readonly availableCapabilities: ReadonlySet<HostCapabilityDependency>;
+    readonly verifiedPluginScriptRunner: boolean;
+    readonly reviewedReadBindings: ReadonlySet<string>;
+    readonly reviewedSnapshotBindings: ReadonlySet<string>;
+    readonly reservedHostSkillIds: ReadonlySet<string>;
+    readonly reservedToolsetIds: ReadonlySet<string>;
+    readonly reservedReportKinds: ReadonlySet<string>;
+    readonly snapshotStoreRoot: string;
+    readonly genUi?: PluginGenUiValidator;
+}
+export interface UserPluginApprovalGrant {
+    readonly pluginId: string;
+    readonly approvedVersion: string;
+    readonly approvedContentDigest: string;
+    readonly approvedCapabilityDigest: string;
+    readonly authorPublicKeyFingerprint?: string;
+    readonly approvedNetworkHosts: readonly string[];
+    readonly approvedSecretRefsByToolset: Readonly<Record<string, readonly string[]>>;
+    readonly approvedSlotIds: readonly string[];
+    readonly approvalRevision: string;
+    readonly approvedFilesystem: {
+        readonly pluginData: 'none' | 'read' | 'read-write';
+        readonly taskWorkspace: 'none' | 'read' | 'read-write';
+    };
+    readonly approvedBotsByToolset: Readonly<Record<string, readonly string[]>>;
+    readonly enabledRoutineIds: readonly string[];
+}
+export interface PluginBundleInput {
+    readonly snapshot: PluginBundleSnapshot;
+    readonly approvalGrant?: UserPluginApprovalGrant;
+    readonly priority: number;
+}
+export interface CompiledPluginTool {
+    readonly operationId: string;
+    readonly tool: string;
+    readonly description: string;
+    readonly inputSchema: PluginToolInputSchema;
+    readonly effect: 'read' | 'write';
+    readonly reviewKey: string;
+    readonly requests?: readonly PluginRequestShape[];
+}
+export interface CompiledUserPluginToolset {
+    readonly connectionId: string;
+    readonly toolsetId: string;
+    readonly serverName: string;
+    readonly pluginId: string;
+    readonly localToolsetId: string;
+    readonly contentDigest: string;
+    readonly attachment: 'selectable';
+    readonly bots: readonly string[];
+    readonly tools: readonly CompiledPluginTool[];
+    readonly launchSpec: {
+        readonly transport: 'stdio';
+        readonly runtime: PluginLogicalRuntime;
+        readonly immutableSnapshotId: string;
+        readonly entryRelativePath: string;
+        readonly sandboxPermissions: PluginStdioPermissions;
+        readonly credentialBindings: readonly PluginCredentialBinding[];
+    } | {
+        readonly transport: 'http';
+        readonly url: string;
+        readonly auth: {
+            readonly kind: 'none' | 'oauth-dcr' | 'bearer-secret';
+            readonly secretKey?: string;
+        };
+    };
+}
+export interface CompiledPluginWriteBinding {
+    readonly action: string;
+    readonly pluginId: string;
+    readonly connectionId: string;
+    readonly toolsetId: string;
+    readonly tool: string;
+    readonly recovery: 'confirm' | 'read-back';
+    readonly idempotencyKeyField?: string;
+    readonly readback?: {
+        readonly operationId: string;
+        readonly tool: string;
+    };
+}
+export interface CompiledPluginRoutine {
+    readonly routineId: string;
+    readonly pluginId: string;
+    readonly title: string;
+    readonly schedule: PluginRoutineDeclaration['schedule'];
+    readonly prompt: string;
+    readonly requiredSkills?: readonly string[];
+}
+export interface CompiledPluginSlot {
+    readonly slotBindingId: string;
+    readonly pluginId: string;
+    readonly priority: number;
+    readonly binding: PluginSlotBinding;
+    readonly trigger?: {
+        readonly kind: 'operation';
+        readonly toolsetId: string;
+        readonly tool: string;
+    } | {
+        readonly kind: 'mime';
+        readonly mime: string;
+    };
+}
+export type PluginDegradedNotice = {
+    readonly reason: 'capability-unavailable';
+    readonly pluginId: string;
+    readonly capability: HostCapabilityDependency;
+    readonly skippedTarget: string;
+} | {
+    readonly reason: 'readback-unreviewed' | 'dependency-skipped';
+    readonly pluginId: string;
+    readonly skippedTarget: string;
+};
+export interface CompiledPluginSummary {
+    readonly pluginId: string;
+    readonly version: string;
+    readonly trustDomain: PluginTrustDomain;
+    readonly contentDigest: string;
+    readonly capabilityDigest: string;
+    readonly priority: number;
+}
+export interface CompiledPluginProfile {
+    readonly plugins: readonly CompiledPluginSummary[];
+    readonly snapshots: readonly PluginBundleSnapshot[];
+    readonly snapshotStoreRoot: string;
+    readonly previewOperations: readonly Operation[];
+    readonly hostDeclarations: {
+        readonly snapshotSources: readonly SnapshotSource[];
+        readonly mcpToolRules: readonly HostMcpToolRule[];
+        readonly readOperations: readonly HostReadOperationDeclaration[];
+        readonly reportDeclarations: readonly HostReportDeclaration[];
+        readonly confirmableActions: readonly HostConfirmableActionDeclaration[];
+    };
+    readonly connectedToolsets: readonly CompiledUserPluginToolset[];
+    readonly writeBindings: readonly CompiledPluginWriteBinding[];
+    readonly daemonSkills: Readonly<Record<string, SkillSource>>;
+    readonly routines: readonly CompiledPluginRoutine[];
+    readonly activeUiSlots: readonly CompiledPluginSlot[];
+    readonly degradedNotices: readonly PluginDegradedNotice[];
+}
+export type PluginActivationStatus = 'ready' | 'degraded' | 'needs_approval' | 'needs_reapproval' | 'blocked' | 'incompatible' | 'invalid';
+export type CompilePluginProfileResult = {
+    readonly ok: true;
+    readonly status: 'ready' | 'degraded';
+    readonly profile: CompiledPluginProfile;
+} | {
+    readonly ok: false;
+    readonly status: Exclude<PluginActivationStatus, 'ready' | 'degraded'>;
+    readonly failedPluginId?: string;
+    readonly issues: readonly PluginManifestIssue[];
+};
 // ==== @byok-sdk/client dist/release-identity.d.ts ====
 export interface LocalAgentReleaseIdentity {
     version: string;

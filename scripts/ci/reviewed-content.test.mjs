@@ -786,6 +786,27 @@ test('#3401: protocol admits only the exact plugin-manifest entry', t => {
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
+test('#3402: client admits only the exact plugin-profile entry', t => {
+  const f = fixture(t), path = 'packages/client/package.json';
+  const manifest = { ...f.manifest, exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
+  f.write(path, manifest); rebase(f, 'client before plugin-profile');
+  const entry = { types: './dist/plugin-profile/index.d.ts', import: './dist/plugin-profile/index.js' };
+  const write = (extra) => f.write(path, { ...manifest, exports: { ...manifest.exports, ...extra } });
+  write({ './plugin-profile': entry });
+  assert.ok(selectImpact([path], f).dirs.includes('packages/client'));
+  for (const invalid of [
+    { './plugin-profile': { ...entry, import: './dist/other.js' } },
+    { './plugin-profile': { ...entry, default: entry.import } },
+    { './plugin-profile': entry, './plugin-profile/testing': './dist/plugin-profile/testing.js' },
+  ]) {
+    write(invalid);
+    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  }
+  write({ './plugin-profile': { ...entry, import: './dist/other.js' } }); rebase(f, 'client with a different plugin-profile entry');
+  write({ './plugin-profile': entry });
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+});
+
 test('#3218: cloud admits only the exact experimental/saas-host export shape', t => {
   const f = fixture(t);
   const cloudPath = 'packages/cloud/package.json';

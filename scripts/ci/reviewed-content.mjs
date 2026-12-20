@@ -664,8 +664,9 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       if (before.dependencies === undefined && Object.keys(after.dependencies).length === 0) delete after.dependencies;
       qualify.push('packages/client');
     }
-    // Admit per-runtime client adapter subpaths until the release containing them becomes the comparison base.
-    const newClientAdapterEntries = {
+    // Admit per-runtime client adapter subpaths, and #3402 its plugin-profile entry, until the release
+    // containing them becomes the comparison base.
+    const newClientEntries = {
       './adapters/claude': { types: './dist/adapters/claude/claude-adapter.d.ts', import: './dist/adapters/claude/claude-adapter.js' },
       './adapters/codex': { types: './dist/adapters/codex/codex-adapter.d.ts', import: './dist/adapters/codex/codex-adapter.js' },
       './adapters/pi': { types: './dist/adapters/pi/pi-adapter.d.ts', import: './dist/adapters/pi/pi-adapter.js' },
@@ -674,10 +675,11 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
       './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
       './adapters/cursor': { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' },
+      './plugin-profile': { types: './dist/plugin-profile/index.d.ts', import: './dist/plugin-profile/index.js' },
     };
     if (path === 'packages/client/package.json') {
       let admitted = false;
-      for (const [key, entry] of Object.entries(newClientAdapterEntries)) {
+      for (const [key, entry] of Object.entries(newClientEntries)) {
         if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
           delete after.exports[key];
           admitted = true;
