@@ -1,7 +1,7 @@
 # Host upgrade to 0.57.0
 
 This checklist covers the upgrade from 0.56.0 to 0.57.0 (seven breaking entries
-and six additive entries in `packages/client/upgrade-manifest.json`). Hosts on
+and seven additive entries in `packages/client/upgrade-manifest.json`). Hosts on
 an earlier release first follow the [0.56.0 checklist](host-upgrade-0.56.0.md)
 and its predecessors.
 
@@ -23,13 +23,22 @@ OpenCode now uses the published `@botiverse/oar` package. Remove `spawnFn` and
 `nativeAssetRoot` from direct `OpenCodeAdapter` construction. Use `resolveBin`
 or the runtime's `executable` setting to choose the CLI. OAR owns the process
 tree. A custom spawn hook cannot intercept it. Other adapters retain their
-existing native asset settings.
+existing native asset settings. OpenCode on Windows accepts a native executable
+or a recognized global npm launcher; the launcher needs Node on the runtime PATH.
 
-Keep the installed `@byok-sdk/client` package and its dependencies beside a
-bundled Host. The OpenCode driver loads its relay and model worker from that
-installation. Include Node 24.22.3 or later on the runtime PATH. A Node SEA
-also needs a regular `node` or `node.exe` beside the Host for model discovery.
-Windows accepts a native executable or a recognized global npm launcher.
+## Runtime processes in a packaged Host
+
+OpenCode, Grok and Antigravity sessions, their model and usage reads and the
+Claude model list use the published OAR package. The SDK starts its relays and
+its model reader as processes of their own:
+
+- **A Node SEA or a Bun standalone executable** runs them in its own executable
+  and needs no other file and no `node` beside it. Build it with
+  `byokSdkPackaging` and call `runSdkReservedHelperCommand()` first in the
+  entry, before the Host reads its arguments or its environment. Hosts that
+  already follow the Pi packaging rules change nothing.
+- **A bundle that Node runs** starts them from the installed
+  `@byok-sdk/client`. Keep that package and its dependencies beside the bundle.
 
 ## Private file device credential custody
 

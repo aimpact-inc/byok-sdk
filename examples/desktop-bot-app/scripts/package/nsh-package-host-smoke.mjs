@@ -3,12 +3,18 @@
 // (smoke-host.ts) run from inside resources/host/ completes a Pi dispatch with memory_recall and
 // gets pi_background_unavailable for a background subagent (#1499 R2).
 //
-// Both keep a device credential in the OS credential store, so this runs as its own CI step only
+// The packaged Host must also answer as the relay that OAR starts for a Grok or Antigravity session.
+//
+// The first two keep a device credential in the OS credential store, so this runs as its own CI step only
 // (CI=true); on Linux it needs the D0 Secret Service session. nsh-package-smoke.mjs checks the
 // deliverables without a credential and also serves a physical baseline.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHostExecutable, hostFile } from './bundle-host.mjs';
@@ -28,6 +34,27 @@ const MARKER = 'BYOK_DESKTOP_SMOKE ';
 
 // The packaged SEA Host through the bridge, with the widget check.
 run(process.execPath, [fileURLToPath(new URL('./host-smoke.mjs', import.meta.url)), '--widget-check', path.join(host, hostFile('sea'))]);
+
+// The relay role: the Host re-enters itself with only these variables and connects OAR's stdio to the SDK's pipe.
+const pipe = platform === 'win32' ? `\\\\.\\pipe\\byok-relay-${randomUUID()}` : path.join(tmpdir(), `byok-relay-${randomUUID().slice(0, 8)}.sock`);
+const sdk = createServer().listen(pipe);
+await once(sdk, 'listening');
+const relay = spawn(path.join(host, hostFile('sea')), ['agent', 'stdio'], { cwd: host, timeout: 60_000, windowsHide: true,
+  env: { BYOK_SDK_NPM_CHILD: 'acp-relay', BYOK_ACP_PIPE: pipe, BYOK_ACP_NONCE: 'smoke' }, stdio: ['pipe', 'pipe', 'inherit'] });
+const relayed = once(relay, 'close');
+let answer = '';
+relay.stdout.on('data', chunk => { answer += chunk; });
+const connected = await Promise.race([once(sdk, 'connection'), relayed.then(([code]) => { throw new Error(`the packaged Host did not run as the relay (exit ${code})`); })]);
+let request = '';
+connected[0].on('data', chunk => {
+  request += chunk;
+  if (request.endsWith('ping\n')) connected[0].end('pong\n');
+});
+relay.stdin.write('ping\n');
+assert.deepEqual(await relayed, [0, null]);
+assert.equal(request, `${JSON.stringify({ nonce: 'smoke', args: ['agent', 'stdio'] })}\nping\n`);
+assert.equal(answer, 'pong\n');
+sdk.close();
 
 // Pi, memory and R2 from inside resources/host/.
 const smoke = path.join(host, platform === 'win32' ? 'smoke-host.exe' : 'smoke-host');

@@ -174,6 +174,18 @@
       "types": "./dist/mcp-server/http.d.ts",
       "default": "./dist/mcp-server/http.js"
     },
+    "#byok-npm-acp": {
+      "types": "./dist/adapters/npm-acp/driver.d.ts",
+      "default": "./dist/adapters/npm-acp/driver.js"
+    },
+    "#byok-npm-child": {
+      "types": "./dist/adapters/npm-child-roles.d.ts",
+      "default": "./dist/adapters/npm-child-roles.js"
+    },
+    "#byok-npm-opencode": {
+      "types": "./dist/adapters/opencode/npm-driver.d.ts",
+      "default": "./dist/adapters/opencode/npm-driver.js"
+    },
     "#byok-oar-readers": {
       "types": "./dist/runtime/oar-readers.d.ts",
       "default": "./dist/runtime/oar-readers.js"

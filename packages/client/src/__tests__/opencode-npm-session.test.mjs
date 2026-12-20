@@ -1,8 +1,7 @@
-import { locks } from 'node:worker_threads';
 import { expect, it, vi } from 'vitest';
 import { indexOpenCodeRecords, openCodeRecord } from '../adapters/opencode/npm-records.mjs';
 import { openCodePromptOrder } from '../adapters/opencode/child-order.mjs';
-import { openOpenCodeSession } from '../adapters/opencode/npm-session.mjs';
+import { openOpenCodeSession, waitingOpenCodeStarts } from '../adapters/opencode/npm-session.mjs';
 
 const options = { cwd: process.cwd(), env: { XDG_DATA_HOME: 'queue-fixture' } };
 const open = (session, signal) => openOpenCodeSession({ session }, {}, options, signal);
@@ -63,17 +62,22 @@ it('withdraws the queued open before dispatch and releases the next one when ini
   const cancel = new AbortController();
   const dispatch = vi.fn();
   const waiting = open(dispatch, cancel.signal);
+  const next = {};
+  const dispatchLater = vi.fn(async () => next);
+  let later;
   try {
-    await vi.waitFor(async () => expect((await locks.query()).pending.some(lock => lock.name.endsWith('queue-fixture/opencode')
-      || lock.name.endsWith('queue-fixture\\opencode'))).toBe(true));
+    await vi.waitFor(() => expect(waitingOpenCodeStarts()).toBe(1));
     cancel.abort();
     await expect(waiting).rejects.toBe(cancel.signal.reason);
+    // The start that left must not let a later one pass the start that still runs.
+    later = open(dispatchLater);
+    await vi.waitFor(() => expect(waitingOpenCodeStarts()).toBe(1));
+    expect(dispatchLater).not.toHaveBeenCalled();
   } finally {
     held.reject(new Error('initialization failed'));
     await expect(first).rejects.toThrow('initialization failed');
   }
-  const next = {};
-  await expect(open(async () => next)).resolves.toBe(next);
+  await expect(later).resolves.toBe(next);
   expect(dispatch).not.toHaveBeenCalled();
 });
 

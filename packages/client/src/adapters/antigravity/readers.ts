@@ -111,8 +111,8 @@ export async function agySignIn(installation: ReaderInstallation, env: Record<st
 }
 
 /** The native CLI must report a bare stable release, including when a Host lowers the SDK floor. */
-export function agyVersionRefusal(version: string | undefined): VersionRefusal | null {
-  const requiredVersion = agyMinimumVersion();
+export async function agyVersionRefusal(version: string | undefined): Promise<VersionRefusal | null> {
+  const requiredVersion = await agyMinimumVersion();
   if (version && /^\d+\.\d+\.\d+$/.test(version) && (compareRuntimeSemver(version, requiredVersion) ?? -1) >= 0) return null;
   const installedVersion = version && /^\d+\.\d+\.\d+(?:-[A-Za-z\d.-]+)?$/.test(version) ? version : undefined;
   return {

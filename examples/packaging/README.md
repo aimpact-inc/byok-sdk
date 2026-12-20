@@ -45,6 +45,10 @@ it. The run pairs, starts Pi through the SDK helper re-entry and completes one
 dispatch against an in-process model endpoint, with no network and no OS
 credential store (the provider profile has `auth_mode: 'none'`).
 
+The SEA also plays the OpenCode and Antigravity CLIs (`fake-acp-cli.ts`). It reads
+the Antigravity models and, on macOS and Windows, completes one OpenCode dispatch,
+so the SDK's relays and model reader run inside the product executable.
+
 ```sh
 node examples/packaging/embedded-host-smoke.mjs --format esm   # or cjs, sea
 ```

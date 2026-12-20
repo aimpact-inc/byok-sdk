@@ -46,15 +46,15 @@ const infrastructure = (reason: string) => new RuntimeExecutionFailure({ phase: 
 
 /** Native OpenCode ACP, addressed through harnessId `opencode`; never touches user configuration or login storage. */
 export class OpenCodeAdapter implements RuntimeAdapter {
-  #runtimeReaders?: ReturnType<ReturnType<typeof openCodeDriver>['createModelReader']>;
+  #runtimeReaders?: Promise<(options: RuntimeListModelsOptions) => Promise<RuntimeModelCatalog>>;
 
   private get readers() {
-    return this.#runtimeReaders ??= openCodeDriver().createModelReader(this, env =>
-      resolveRuntimeCommand(this.options.resolveBin, () => resolveOpenCodeBin(env), () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'opencode')).bin.command);
+    return this.#runtimeReaders ??= openCodeDriver().then(driver => driver.createModelReader(this, env =>
+      resolveRuntimeCommand(this.options.resolveBin, () => resolveOpenCodeBin(env), () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'opencode')).bin.command));
   }
 
-  listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers(options);
+  async listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
+    return (await this.readers)(options);
   }
 
   private readonly options: OpenCodeAdapterOptions & { maxRetainedBytes: number; interruptTimeoutMs: number };
@@ -101,7 +101,7 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       const command = resolved.bin.command;
       return { command, version: token, detected: bindVerifiedDetection(this, {
         kind: 'available' as const, version: token, rawVersion: version.stdout,
-        sessionCapabilities: openCodeDriver().sessionCapabilities({ kind: 'available', via: 'executable', command: resolved.bin.command, version: token }),
+        sessionCapabilities: (await openCodeDriver()).sessionCapabilities({ kind: 'available', via: 'executable', command: resolved.bin.command, version: token }),
         ...runtimeExecutableFields(resolved, invocation.executable), ...runtimeVersionDetectionFields(this.policy, token),
       }, { command, version: token }) };
     } catch (error) {
@@ -166,7 +166,7 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       ? await agentPersona('opencode', input.manifest, { reappliesOnResume: true }) : undefined;
     const mcpServers = toOarMcpServers(input.mcpServers);
     const session = new OpenCodeSession(input, command, version, models, effort, mcpServers, this.options.maxRetainedBytes, this.options.interruptTimeoutMs, persona);
-    const failure = openCodeDriver().startFailureMapper();
+    const failure = (await openCodeDriver()).startFailureMapper();
     return startSessionWithCleanup(session, () => session.start(), error => {
       throw failure(error);
     });
@@ -219,7 +219,7 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
     this.outcome = new Promise(resolve => { this.settle = resolve; });
     const env = withoutProviderCredentials({ ...this.input.env, ...this.input.scratch.env });
     const expected = this.sessionRef || this.input.manifest.sessionRef;
-    const driver = openCodeDriver();
+    const driver = await openCodeDriver();
     const raw = this.raw = await driver.openSession(
       { kind: 'available', via: 'executable', command: this.command, version: this.version },
       {
