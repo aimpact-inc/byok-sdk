@@ -4,7 +4,7 @@ import {
   type AgentMessageInput, type BotExecutionTemplate, type BotOptions, type BotRuntimeAccess, type MessageServer,
   type ProviderConfiguration, type RoutineSummary, type TeamSnapshot, type WatchOptions,
 } from '@byok-sdk/bot-collaboration';
-import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, SwitchExportedError, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CardStart,
+import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, SwitchExportedError, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CardConfirmer, type CardStart,
   type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
 import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
@@ -20,6 +20,7 @@ import { REMOTE_SETUP_ACTION } from '../connect/remote-onboarding-guidance.ts';
 import type { ExtensionCardPreview } from '../conversation/cards.ts';
 import { CREATE_BOT_BRANCH } from '../conversation/create-bot.ts';
 import { CREATE_BOT_ACTION } from '../conversation/create-bot-guidance.ts';
+import { CREATOR_PREVIEW_READ_ACTION } from '../creator/preview-card.ts';
 import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
 import type { NotionService } from '../notion/service.ts';
 import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
@@ -35,6 +36,28 @@ export interface CardPort {
   owner(cardId: string): { readonly botId: string; readonly turnId: string } | undefined;
   /** K8 `settleCard`. A refusal (`card_not_running`: cancelled, past its deadline) needs nothing more. */
   settle(cardId: string, outcome: { result: Json } | { error: string }): Promise<unknown>;
+}
+
+/** The thread a card was proposed in, and who confirmed it. */
+export interface CardThread {
+  readonly botId: string;
+  readonly threadId: string;
+  readonly confirmedBy: CardConfirmer | undefined;
+}
+
+/** Creator's side of K8 (#3410): the session preview's live-read card, and what a closed thread's session held. */
+export interface ConversationCreator {
+  /** The live-read card's branch, offered on every Turn like `create_bot`. Never a standing rule's to confirm. */
+  readonly branch: ConfirmableSpec;
+  /** Checks a proposed live-read draft in the Turn's outcome transaction; a string refuses the card. */
+  validateDraft(draft: Json): string | undefined;
+  /** Takes over a started live-read card and returns true; returns false for any other card. */
+  connector(port: CardPort, cardThread: (cardId: string) => CardThread | undefined): (card: CardStart, signal: AbortSignal) => boolean;
+  /**
+   * Reclaims what a closed thread's Creator session holds. A thread's cleanup completes only after it resolves, so a
+   * failure or a restart reclaims it again at the next settle.
+   */
+  reclaimThread(thread: { readonly botId: string; readonly threadId: string }): Promise<void>;
 }
 
 type BotServer = ConstructorParameters<typeof BotCollaboration>[0] & MessageServer & {
@@ -101,6 +124,8 @@ export interface ConversationOptions {
   readonly remoteOnboarding?: () => RemoteOnboardingService | undefined;
   /** Optional product-supplied K8 `confirmable_action` branches and their isolated connectors. */
   readonly confirmableExtensions?: readonly ConversationConfirmable[];
+  /** Creator's live-read card and session reclaim (#3410), when this Host runs Creator. */
+  readonly creator?: ConversationCreator;
   /** Standing auto-confirm rules service (ADR-0084); defaults to a service over `store`. */
   readonly standingRules?: StandingRulesService;
   /** Signalled after outbox projections reach the store, so views reading it refresh. */
@@ -114,6 +139,7 @@ export const RESERVED_CONFIRMABLE_ACTIONS: ReadonlySet<string> = new Set([
   REMOTE_SETUP_ACTION,
   PROPOSE_RULE_ACTION,
   CLOUDFLARE_PUT_SECRET,
+  CREATOR_PREVIEW_READ_ACTION,
   ...WATCH_ACTIONS,
 ]);
 
@@ -321,11 +347,12 @@ function teamSnapshot(roster: Roster): TeamSnapshot {
  * K8's `watch_*` branches and the Host's Cloudflare branches still join only while watches are connected (ADR-059 D9).
  * Browser and desktop tools run as MCP tools on reader Turns (ADR-058 D1).
  */
-export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding' | 'confirmableExtensions'>): OutcomeOffer {
+export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding' | 'confirmableExtensions' | 'creator'>): OutcomeOffer {
   const watching = options.watches?.connected() === true;
   const confirmable: ConfirmableSpec[] = [
     CREATE_BOT_BRANCH,
     ...(options.remoteOnboarding === undefined ? [] : [REMOTE_SETUP_BRANCH]),
+    ...(options.creator === undefined ? [] : [options.creator.branch]),
     ...(watching ? options.watches!.confirmable() : []),
     ...validateConfirmableExtensions(options.confirmableExtensions),
   ];
@@ -338,6 +365,14 @@ function cardOwner(bot: BotCollaboration, cardId: string): { botId: string; turn
   const turn = card && turns[card.turnId];
   if (!turn || team.bots[turn.botId]?.archived) return undefined;
   return { botId: turn.botId, turnId: turn.id };
+}
+/** The thread of a card's Turn and who confirmed the card, while its Bot is not archived. */
+function cardThread(bot: BotCollaboration, cardId: string): CardThread | undefined {
+  const { cards, turns, team } = bot.snapshot();
+  const card = cards[cardId];
+  const turn = card && turns[card.turnId];
+  if (!card || !turn || team.bots[turn.botId]?.archived) return undefined;
+  return { botId: turn.botId, threadId: turn.threadId, confirmedBy: card.confirmedBy };
 }
 function sha256(text: string): string {
   return `sha256:${createHash('sha256').update(text).digest('hex')}`;
@@ -412,6 +447,7 @@ export class Conversation {
           const chain = [
             ...(options.watches ? [options.watches.connector(port)] : []),
             options.botCreator(port, bound),
+            ...(options.creator ? [options.creator.connector(port, cardId => cardThread(bound().bot, cardId))] : []),
             ...(options.remoteOnboarding
               ? [createRemoteSetupConnector(options.remoteOnboarding, port, () => conversation?.closed ?? true)]
               : []),
@@ -430,6 +466,7 @@ export class Conversation {
               throw new Error(`This Host has no connector for ${card.action}`);
             },
             validateDraft: (action, draft) => {
+              if (options.creator !== undefined && action === options.creator.branch.action) return options.creator.validateDraft(draft);
               const entry = extensionByAction.get(action);
               if (entry === undefined) return undefined;
               if (!isPlainSchemaObject(draft)) {
@@ -941,6 +978,13 @@ export class Conversation {
     for (const cleanup of this.bot.readyThreadCleanups()) {
       if (signal?.aborted) return;
       this.syncBotReaderPins(cleanup.botId);
+      try {
+        await this.options.creator?.reclaimThread({ botId: cleanup.botId, threadId: cleanup.threadId });
+      } catch (error) {
+        // The cleanup stays ready, so the next settle, or the next start, reclaims the session again.
+        console.error(`Creator could not reclaim the session of thread ${cleanup.threadId}:`, error);
+        continue;
+      }
       await this.bot.completeThreadCleanup(cleanup.id);
     }
   }

@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { actionReasonText, cardErrorText, cardTitle } from "./copy.ts";
+import { actionReasonText, cardErrorText, cardTitle, previewReadText } from "./copy.ts";
 
 test("a card command's refusal reads the Host's leading code; any other failure reads its bridge code (#2714)", () => {
   expect(cardErrorText({ code: "invalid_params", message: "card_expired: Card expired" })).toBe("This card expired before your answer.");
@@ -20,6 +20,7 @@ test("a thread running a confirmed card says what runs (ADR-058 D2)", () => {
   expect(actionReasonText({ kind: "action", subject: "bot", target: "Researcher" })).toBe("Running: creating “Researcher”");
   expect(actionReasonText({ kind: "action", subject: "extension", target: "r1-rev2.md" })).toBe("Running: r1-rev2.md");
   expect(actionReasonText({ kind: "action", subject: "unknown", target: "legacy/action" })).toBe("Running: legacy/action");
+  expect(actionReasonText({ kind: "action", subject: "preview_read", target: "Contract renewals" })).toBe("Running: allowing live reads for “Contract renewals”");
   expect(cardTitle({
     kind: "bot", name: "Researcher", role: "Reads", persona: "Short.",
     model: { id: "pi", label: "Pi" }, tools: [], skills: [], autonomy: "observe",
@@ -29,4 +30,12 @@ test("a thread running a confirmed card says what runs (ADR-058 D2)", () => {
     title: "Save renewal report locally", target: "r1-rev2.md", fields: [], risk: "medium",
   })).toBe("Save renewal report locally");
   expect(cardTitle({ kind: "unknown", action: "removed/action" })).toBe("Unsupported action (removed/action)");
+});
+
+test("a Creator preview's live-read card says in one sentence what, from where and how long (#3410)", () => {
+  const subject = { kind: "preview_read", plugin: "Contract renewals", reads: ["List renewals"], host: "api.example.com", minutes: 1 } as const;
+  expect(cardTitle(subject)).toBe("Read live data in a preview");
+  expect(previewReadText(subject)).toBe("Let the “Contract renewals” preview read List renewals from api.example.com for 1 min.");
+  expect(previewReadText({ ...subject, reads: ["List renewals", "Get renewal"], minutes: 60 }))
+    .toBe("Let the “Contract renewals” preview read List renewals, Get renewal from api.example.com for 60 min.");
 });

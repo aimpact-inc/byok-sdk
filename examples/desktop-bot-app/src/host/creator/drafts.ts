@@ -3,8 +3,8 @@
  * `<data root>/creator-staging/<session>/`, with one folder per draft named by its plugin ID. The agent writes only
  * inside a draft folder, through the path rules below. The Host keeps each draft's lineage ID beside those folders in
  * `lineage.json`, a name no plugin ID can take, so no draft write reaches it. After every change the Host checks the
- * whole draft with Stages 1–4 of the plugin loader and computes both digests itself. Removing a workspace when its
- * session ends belongs to preview and discard (#3410).
+ * whole draft with Stages 1–4 of the plugin loader and computes both digests itself, then tells the session preview
+ * (#3410). The workspace goes when its conversation's thread closes ({@link CreatorDrafts.discard}).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, promises as fsp, type Dirent, type Stats } from 'node:fs';
@@ -290,11 +290,27 @@ function pathOf(value: unknown): DraftPath {
 
 // --- The drafts of every conversation --------------------------------------------------------------
 
+/** One draft of one conversation as the Host captures it from disk. */
+export interface DraftState {
+  readonly session: string;
+  readonly pluginId: string;
+  readonly lineageId: string;
+  /** Absent while the loader cannot capture the draft. */
+  readonly snapshot?: PluginBundleSnapshot;
+  /** `pluginCapabilityDigest` of the manifest; absent while the manifest fails Stage 1. */
+  readonly capabilityDigest?: string;
+}
+
 export interface CreatorDraftsOptions {
   /** Absolute Host data folder. */
   readonly hostStorageRoot: string;
   /** The desktop plugin policy as it stands at the call, with the Host's GenUI checks. */
   readonly policy: () => HostPluginPolicy;
+  /**
+   * Told of each draft after a write or a delete, inside the conversation's queue and before the agent's answer, so a
+   * preview never answers from a draft older than the one the agent just wrote. It must not call back into the drafts.
+   */
+  readonly changed?: (draft: DraftState) => void;
 }
 
 /**
@@ -311,7 +327,7 @@ export class CreatorDrafts {
 
   /** Answers one drafts tool for the conversation `session` (see {@link creatorSessionId}). */
   call(session: string, tool: string, args: unknown): Promise<CreatorOutcome> {
-    return this.#serial(session, async () => {
+    return this.exclusive(session, async () => {
       try {
         return { ok: true, value: await this.#run(session, tool, args) };
       } catch (error) {
@@ -321,7 +337,8 @@ export class CreatorDrafts {
     });
   }
 
-  #serial<T>(session: string, run: () => Promise<T>): Promise<T> {
+  /** Runs `run` between the conversation's other draft calls, so no write lands while it reads the drafts. */
+  exclusive<T>(session: string, run: () => Promise<T>): Promise<T> {
     const result = (this.#queues.get(session) ?? Promise.resolve()).then(run);
     const settled = result.then(() => undefined, () => undefined);
     this.#queues.set(session, settled);
@@ -349,7 +366,7 @@ export class CreatorDrafts {
       case 'check_draft': {
         const { pluginId } = argumentsOf(args, ['pluginId']);
         const draft = await this.#draft(session, pluginIdOf(pluginId));
-        return this.#check(draft.root, draft.pluginId, draft.lineageId);
+        return (await this.#check(draft.root, draft.pluginId, draft.lineageId)).answer;
       }
       case 'list_drafts': {
         argumentsOf(args, []);
@@ -394,7 +411,7 @@ export class CreatorDrafts {
     if (current !== undefined && !current.isFile()) throw new DraftRefusal('invalid_arguments', `${file.relative} is not a file`);
     const lineageId = await this.#lineage(workspace, pluginId);
     await writeFileAtomically(target, bytes);
-    return this.#check(root, pluginId, lineageId);
+    return this.#changed(session, root, pluginId, lineageId);
   }
 
   async #delete(session: string, pluginId: string, file: DraftPath): Promise<DraftAnswer> {
@@ -413,7 +430,18 @@ export class CreatorDrafts {
         throw error;
       }
     }
-    return this.#check(draft.root, pluginId, draft.lineageId);
+    return this.#changed(session, draft.root, pluginId, draft.lineageId);
+  }
+
+  /** Checks a draft the agent just changed and tells the preview what it is now. */
+  async #changed(session: string, root: string, pluginId: string, lineageId: string): Promise<DraftAnswer> {
+    const { answer, snapshot, capabilityDigest } = await this.#check(root, pluginId, lineageId);
+    this.#options.changed?.({
+      session, pluginId, lineageId,
+      ...(snapshot === undefined ? {} : { snapshot }),
+      ...(capabilityDigest === undefined ? {} : { capabilityDigest }),
+    });
+    return answer;
   }
 
   async #read(session: string, pluginId: string, file: DraftPath): Promise<DraftFileText> {
@@ -428,8 +456,10 @@ export class CreatorDrafts {
     }
   }
 
-  /** Stages 1–4 over the draft as it stands; Stage 5 (the person's approval) is for preview and install, not a draft. */
-  async #check(root: string, pluginId: string, lineageId: string): Promise<DraftAnswer> {
+  /** Stages 1–4 over the draft as it stands; Stage 5 (the person's approval) is for install, not a draft. */
+  async #check(root: string, pluginId: string, lineageId: string): Promise<{
+    readonly answer: DraftAnswer; readonly snapshot?: PluginBundleSnapshot; readonly capabilityDigest?: string;
+  }> {
     const files = await draftFiles(root);
     const manifest = await parsedManifest(root);
     const captured = await snapshotPluginBundle(root, { trustDomain: 'local-creator' });
@@ -440,15 +470,47 @@ export class CreatorDrafts {
     if (captured.ok) issues.push(...this.#compileIssues(captured.snapshot));
     else issues.push(...captured.issues);
     const used = captured.ok ? new Set(captured.snapshot.files.map(entry => entry.path)) : undefined;
+    const capabilityDigest = manifest === undefined ? undefined : pluginCapabilityDigest(manifest);
     return {
-      pluginId,
-      lineageId,
-      ...(captured.ok ? { contentDigest: captured.snapshot.contentDigest } : {}),
-      ...(manifest === undefined ? {} : { capabilityDigest: pluginCapabilityDigest(manifest) }),
-      files,
-      ...(used === undefined ? {} : { unusedFiles: files.map(entry => entry.path).filter(entry => !used.has(entry)) }),
-      diagnostics: issues.map(diagnosticOf),
+      answer: {
+        pluginId,
+        lineageId,
+        ...(captured.ok ? { contentDigest: captured.snapshot.contentDigest } : {}),
+        ...(capabilityDigest === undefined ? {} : { capabilityDigest }),
+        files,
+        ...(used === undefined ? {} : { unusedFiles: files.map(entry => entry.path).filter(entry => !used.has(entry)) }),
+        diagnostics: issues.map(diagnosticOf),
+      },
+      ...(captured.ok ? { snapshot: captured.snapshot } : {}),
+      ...(capabilityDigest === undefined ? {} : { capabilityDigest }),
     };
+  }
+
+  /**
+   * The draft as it stands on disk now, captured as the loader would; `undefined` when this conversation has no draft by
+   * that ID. Call it inside {@link exclusive}, so no write lands between the capture and its use.
+   */
+  async capture(session: string, pluginId: string): Promise<DraftState | undefined> {
+    if (draftPluginId(pluginId) === undefined) return undefined;
+    const workspace = await this.#workspace(session, false);
+    const lineageId = workspace === undefined ? undefined : (await readLineage(workspace)).get(pluginId);
+    if (workspace === undefined || lineageId === undefined) return undefined;
+    const root = path.join(workspace, pluginId);
+    const manifest = await parsedManifest(root);
+    const captured = await snapshotPluginBundle(root, { trustDomain: 'local-creator' });
+    return {
+      session, pluginId, lineageId,
+      ...(captured.ok ? { snapshot: captured.snapshot } : {}),
+      ...(manifest === undefined ? {} : { capabilityDigest: pluginCapabilityDigest(manifest) }),
+    };
+  }
+
+  /**
+   * Removes the conversation's workspace with every draft in it: its session has ended. Safe to repeat. A link in the
+   * workspace's place is removed, never followed.
+   */
+  discard(session: string): Promise<void> {
+    return this.exclusive(session, () => fsp.rm(path.join(this.#options.hostStorageRoot, CREATOR_STAGING_DIR, session), { recursive: true, force: true }));
   }
 
   #compileIssues(snapshot: PluginBundleSnapshot): readonly PluginManifestIssue[] {

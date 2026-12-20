@@ -2005,5 +2005,10 @@
   "plugins.refusal.install_failed": "无法切换到它。之前的版本仍在使用。",
   "plugins.refusal.damaged": "应用读不了已安装插件的列表，所以这里无法更改。",
   "plugins.refusal.not_saved": "无法保存这次更改，所以没有任何变化。",
-  "plugins.refusal.not_saved_off": "无法保存这次更改。插件暂时已关闭，但应用重启后可能会恢复。"
+  "plugins.refusal.not_saved_off": "无法保存这次更改。插件暂时已关闭，但应用重启后可能会恢复。",
+  "effects.card.title.preview_read": "在预览中读取实时数据",
+  "effects.previewRead.sentence": "允许「%{plugin}」预览在 %{minutes} 分钟内从 %{host} 读取%{reads}。",
+  "effects.previewRead.secret": "会发送你保存的「%{secret}」。",
+  "effects.previewRead.listSeparator": "、",
+  "effects.reason.preview_read": "正在执行：允许「%{target}」读取实时数据"
 }

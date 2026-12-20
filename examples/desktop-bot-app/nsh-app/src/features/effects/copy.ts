@@ -1,6 +1,6 @@
 import { formatDate, formatNumber, t } from "../../i18n.ts";
 import { errorText } from "../../statusCopy.ts";
-import type { CardItem, CardPhase, CardSubject, WatchSubject } from "../../../../src/host/conversation/view.ts";
+import type { CardItem, CardPhase, CardSubject, PreviewReadSubject, WatchSubject } from "../../../../src/host/conversation/view.ts";
 import type { ThreadReason } from "../../../../src/host/threads/project.ts";
 
 /**
@@ -33,6 +33,8 @@ export function cardTitle(subject: CardSubject): string {
       return t("effects.card.title.rule_proposal");
     case "remote_setup":
       return t(`effects.card.title.remote_setup.${subject.operation}`);
+    case "preview_read":
+      return t("effects.card.title.preview_read");
     case "secret":
       return t("effects.card.title.secret");
     case "extension":
@@ -40,6 +42,16 @@ export function cardTitle(subject: CardSubject): string {
     case "unknown":
       return t("effects.card.title.unknown", { action: subject.action });
   }
+}
+
+/** What a preview's live reads would do, in one sentence: which reads, from where, for how long. */
+export function previewReadText(subject: PreviewReadSubject): string {
+  return t("effects.previewRead.sentence", {
+    plugin: subject.plugin,
+    reads: subject.reads.join(t("effects.previewRead.listSeparator")),
+    host: subject.host,
+    minutes: formatNumber(subject.minutes),
+  });
 }
 
 /** Whether a phase is past the owner's decision and the run: nothing more will happen to the card. */

@@ -18,7 +18,7 @@ export interface CreatorTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;
-  /** `read` tools change nothing; `write` tools change only the calling conversation's Creator drafts. */
+  /** `read` tools change nothing; `write` tools change only the calling conversation's Creator drafts and previews. */
   readonly access: 'read' | 'write';
 }
 
@@ -138,15 +138,87 @@ export const CREATOR_DRAFTS_ROLE: CreatorRole = {
   }],
 };
 
+/** The longest a preview may read live data on one permission, in minutes. */
+export const PREVIEW_LIVE_MINUTES_MAX = 60;
+
+/** The most read operations one permission names: its card stays short enough to read, and fits K8's draft bound. */
+export const PREVIEW_LIVE_OPERATIONS_MAX = 8;
+
+const PREVIEW_PLUGIN = { type: 'object', additionalProperties: false, required: ['pluginId'], properties: { pluginId: DRAFT_PLUGIN_ID } } as const;
+const PREVIEW_ANSWER = 'Returns each toolset\'s read tools with how many fixture cases each has, the live reads the person allows now and until when, the write operations and routines a preview never runs, and when the preview ends.';
+
+/**
+ * Session preview (`byok_creator_preview`, PRD §6.2 steps 3–4): runs a draft of this conversation for this conversation
+ * only. Reads answer from the draft's fixtures unless the person allows live reads for a while; writes and routines
+ * never run, and nothing a preview returns is kept as evidence.
+ */
+export const CREATOR_PREVIEW_ROLE: CreatorRole = {
+  server: 'byok_creator_preview',
+  audience: 'byok-creator-preview',
+  command: 'byok-creator-preview-mcp',
+  route: '/desktop/creator/preview',
+  tools: [{
+    name: 'start_preview',
+    description: `Starts, or starts again, a preview of a plugin draft in this conversation. The draft must pass check_draft. The preview answers the draft's read tools from fixtures/tools/<toolset>/<tool>.json and reaches nothing outside this device until the person allows live reads. Later edits that keep the draft's hosts, secrets, operations, routines and slots keep the preview and its live reads; any other edit ends both. ${PREVIEW_ANSWER}`,
+    inputSchema: PREVIEW_PLUGIN,
+    access: 'write',
+  }, {
+    name: 'call_draft_tool',
+    description: 'Calls one read tool of a previewed draft and says where the answer came from. By default the answer is simulated: the fixture case whose input equals arguments exactly, in any key order. With live: true it is read from the real service, only while the person\'s permission covers this tool. A write tool never runs in a preview. Nothing a preview returns is kept: it never becomes report evidence or a tool card.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['pluginId', 'toolset', 'tool', 'arguments'],
+      properties: {
+        pluginId: DRAFT_PLUGIN_ID,
+        toolset: { type: 'string', minLength: 1, maxLength: 64, description: 'The toolset\'s id in the manifest.' },
+        tool: { type: 'string', minLength: 1, maxLength: 128, description: 'The tool\'s name in the manifest (operations[].tool).' },
+        arguments: { type: 'object', description: 'The tool\'s input, matching its inputSchema.' },
+        live: { type: 'boolean', description: 'Read from the real service instead of the fixtures. Needs the person\'s permission first (request_live_reads).' },
+      },
+    },
+    access: 'read',
+  }, {
+    name: 'request_live_reads',
+    description: `Prepares the person's permission for the preview to read live data: the named read operations of one toolset, for 1 to ${PREVIEW_LIVE_MINUTES_MAX} minutes. Returns the action and draft of a confirmable_action: end this Turn with exactly that card, and the person decides on it. Nothing is allowed until they confirm, and only in this conversation. Not available on the main thread: open a thread first.`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['pluginId', 'operations', 'minutes'],
+      properties: {
+        pluginId: DRAFT_PLUGIN_ID,
+        operations: {
+          type: 'array', minItems: 1, maxItems: PREVIEW_LIVE_OPERATIONS_MAX,
+          items: { type: 'string', minLength: 1, maxLength: 32 },
+          description: 'Ids of read operations (operations[].id) of one toolset.',
+        },
+        minutes: { type: 'integer', minimum: 1, maximum: PREVIEW_LIVE_MINUTES_MAX, description: 'How long the live reads may run once the person allows them.' },
+      },
+    },
+    access: 'read',
+  }, {
+    name: 'preview_status',
+    description: `Shows the preview of a plugin draft in this conversation without changing it. ${PREVIEW_ANSWER}`,
+    inputSchema: PREVIEW_PLUGIN,
+    access: 'read',
+  }, {
+    name: 'end_preview',
+    description: 'Ends the preview of a plugin draft in this conversation, with any live reads the person allowed. The draft stays.',
+    inputSchema: PREVIEW_PLUGIN,
+    access: 'write',
+  }],
+};
+
 /** Every Creator role this Host runs. */
-export const CREATOR_ROLES: readonly CreatorRole[] = [CREATOR_INSPECT_ROLE, CREATOR_DRAFTS_ROLE];
+export const CREATOR_ROLES: readonly CreatorRole[] = [CREATOR_INSPECT_ROLE, CREATOR_DRAFTS_ROLE, CREATOR_PREVIEW_ROLE];
 
 /** What the Host answers one Creator call with. A failure's message reaches the model; it never carries a secret. */
 export type CreatorOutcome<T = unknown> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly failure: { readonly code: CreatorFailureCode; readonly message: string } };
 
-export type CreatorFailureCode = 'invalid_arguments' | 'not_found' | 'limit_exceeded' | 'task_inactive';
+/** `not_allowed`: the preview never does this, or the person has not allowed it now. `unavailable`: a live service failed. */
+export type CreatorFailureCode = 'invalid_arguments' | 'not_found' | 'limit_exceeded' | 'task_inactive' | 'not_allowed' | 'unavailable';
 
 /** How the daemon starts this Host's executable for a Creator role, before the role's command. */
 export interface CreatorServerCommand {

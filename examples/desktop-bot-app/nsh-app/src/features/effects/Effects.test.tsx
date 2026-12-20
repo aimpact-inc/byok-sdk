@@ -132,6 +132,28 @@ describe("Confirmation cards and external operations (#2714, #2856, ADR-058, DES
     expect(sent(calls, "thread.decideCard")).toEqual([{ cardId: "c1", decision: "confirmed" }]);
   });
 
+  test("a live-read card for a Creator preview says what it reads, from where, for how long, and which saved key it sends (#3410)", async () => {
+    const calls: Call[] = [];
+    const subject = {
+      kind: "preview_read", plugin: "Contract renewals", reads: ["List renewals", "Get renewal"], host: "api.example.com",
+      secret: "Renewals API key", minutes: 15,
+    } as const;
+    const host: Host = {
+      items: [reply, card({ subject, summary: "Try the draft on real renewals" })], effects: EMPTY_EFFECTS,
+      summary: mainSummary("w", { status: "needs_you", reason: { kind: "card", cardId: "c1", summary: "Try the draft on real renewals", undoability: "not-undoable" } }),
+    };
+    const app = await openBot(calls, host);
+    await app.waitFor("id:conv-card-c1-preview-read");
+    expect(app.shows("text:Read live data in a preview")).toBe(true);
+    expect(app.shows("id:conv-card-c1-preview-read >> text:Let the “Contract renewals” preview read List renewals, Get renewal from api.example.com for 15 min.")).toBe(true);
+    expect(app.shows("id:conv-card-c1-preview-read >> text:It sends your saved “Renewals API key”.")).toBe(true);
+    // A standing rule never allows live reads: only this card's Confirm does.
+    expect(app.shows("id:conv-card-c1-always")).toBe(false);
+    await app.press("id:conv-card-c1-confirm");
+    await app.waitUntil(() => sent(calls, "thread.decideCard").length === 1);
+    expect(sent(calls, "thread.decideCard")).toEqual([{ cardId: "c1", decision: "confirmed" }]);
+  });
+
   test("a refused decision shows an alert; Decline sends rejected", async () => {
     const calls: Call[] = [];
     const host: Host = {

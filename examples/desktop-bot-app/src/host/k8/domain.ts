@@ -110,6 +110,28 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     context.changed();
     if (topicsLive) topics.scan();
   };
+  const reportExtensions = context.reportExtensions;
+  const genui = genUiRuntimeOf(reportExtensions);
+  // #3408: the Creator answers from the same gen-ui runtime this conversation renders with, and checks drafts with the
+  // plugin GenUI checks the plugin loader uses; #3409: a task's drafts
+  // belong to its Turn's thread. #3410: it exists before K8 opens, so a thread that closed before a restart still has its
+  // Creator session reclaimed when K8 settles at open; live preview reads go through the installed toolsets' gateway.
+  const creator = new CreatorService({
+    authorize: serverCreatorAuthorizer(context.server, context.daemonConfig.serverUrl),
+    callerOf: ({ taskId, agentRef }) => conversation.widgetCaller(taskId, agentRef),
+    genui,
+    genUi: context.pluginGenUi,
+    facts: {
+      productId: context.daemonConfig.productId,
+      hostStorageRoot: context.hostStorageRoot,
+      reservedSkillIds: () => skills.verifiedSkills().map(skill => skill.id),
+      reservedToolsetIds: () => toolsets.reservedPluginToolsetNames(),
+      reservedReportKinds: (context.reportDeclarations ?? []).map(declaration => declaration.kind),
+    },
+    connectLive: (toolset, signal) => context.plugins.toolsets.connectPreview(toolset, signal),
+    now,
+    shutdownSignal: context.shutdownSignal,
+  });
   try {
     // The dreaming setting applies from this start on; a damaged settings file stops the Host here.
     const settings = await settingsStore(settingsFile(context.hostStorageRoot)).read();
@@ -157,6 +179,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         newBotId: randomUUID,
       }, port, live),
       standingRules: context.standingRules,
+      creator: creator.conversation,
       ...(context.remoteOnboarding === undefined ? {} : { remoteOnboarding: context.remoteOnboarding }),
       ...(confirmableExtensions.length === 0 ? {} : {
         confirmableExtensions: confirmableExtensions.map(extension => ({
@@ -208,6 +231,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     await watches?.close();
     await effects.close();
     await opened?.close();
+    await creator.close();
     throw error;
   }
   await topics.recover();
@@ -223,8 +247,6 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     bots: () => store.bots(),
     active: () => conversation.activeSkillUses(),
   });
-  const reportExtensions = context.reportExtensions;
-  const genui = genUiRuntimeOf(reportExtensions);
   const service = new ConversationService({
     conversation, store, server: context.server, brand, models: () => catalog.choices, providers: () => catalog.providers, changed: context.changed,
     onDraft: context.onDraft,
@@ -471,22 +493,6 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     [PAGE_UPDATE_ROUTE]: pages.update,
     [PAGE_READ_ROUTE]: pages.read,
   }, pages.nativeArtifacts);
-  // #3408: the Creator answers from the same gen-ui runtime this conversation renders with, and checks drafts with the
-  // plugin GenUI checks the plugin loader uses; #3409: a task's drafts belong to its Turn's thread.
-  const creator = new CreatorService({
-    authorize: serverCreatorAuthorizer(context.server, context.daemonConfig.serverUrl),
-    callerOf: ({ taskId, agentRef }) => conversation.widgetCaller(taskId, agentRef),
-    genui,
-    genUi: context.pluginGenUi,
-    facts: {
-      productId: context.daemonConfig.productId,
-      hostStorageRoot: context.hostStorageRoot,
-      reservedSkillIds: () => skills.verifiedSkills().map(skill => skill.id),
-      reservedToolsetIds: () => toolsets.reservedPluginToolsetNames(),
-      reservedReportKinds: (context.reportDeclarations ?? []).map(declaration => declaration.kind),
-    },
-    shutdownSignal: context.shutdownSignal,
-  });
   context.creator?.bind(creator.handlers);
   const outlookService = new OutlookService({
     server: context.server,

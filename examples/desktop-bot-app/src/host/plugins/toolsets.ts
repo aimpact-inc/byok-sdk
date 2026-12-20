@@ -181,6 +181,24 @@ export class PluginHttpToolsets {
     }
   }
 
+  /**
+   * A checked client for a Creator preview's live reads (#3410): the same opener and gateway an installed toolset's
+   * binding uses, outside any generation. The toolset holds only reads the person allowed for now, so nothing is
+   * journaled, and no Bot can reach the connection: `resolve` never knows it. `signal` ends every call it forwards.
+   */
+  async connectPreview(toolset: CompiledUserPluginToolset, signal: AbortSignal): Promise<McpRemoteClient> {
+    if (!isHttp(toolset) || toolset.bots.length > 0 || toolset.tools.some(tool => tool.effect !== 'read')) {
+      throw new TypeError('A preview connects only an http toolset of reads that no Bot holds');
+    }
+    const upstream = await this.#open(toolset, signal);
+    try {
+      return await bindPluginToolset(toolset, upstream, signal);
+    } catch (error) {
+      await upstream.close().catch(() => {});
+      throw error;
+    }
+  }
+
   async #open(toolset: HttpToolset, signal: AbortSignal): Promise<McpRemoteClient> {
     const { url, auth } = toolset.launchSpec;
     if (auth.kind === 'oauth-dcr') {

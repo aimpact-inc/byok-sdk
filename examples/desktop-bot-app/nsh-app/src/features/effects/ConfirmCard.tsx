@@ -9,7 +9,8 @@ import {
 } from "../../store.ts";
 import { createCommand } from "../conversation/command.ts";
 import {
-  cardErrorText, cardTitle, conditionText, everyText, expiresText, phaseGlyph, phaseText, sourceText, windowText,
+  cardErrorText, cardTitle, conditionText, everyText, expiresText, phaseGlyph, phaseText, previewReadText, sourceText,
+  windowText,
 } from "./copy.ts";
 import { Button, Card, Icon } from "../../ui/index.ts";
 
@@ -166,6 +167,16 @@ function Subject(props: { subject: CardSubject; testID: string }) {
                 ? t(`effects.remoteSetup.operation.${subject().operation}`)
                 : `${t(`effects.remoteSetup.operation.${subject().operation}`)} · ${t(`mobileRemote.provider.${subject().provider}`)}`}
             </Text>
+          </View>
+        )}
+      </If>
+      <If when={props.subject.kind === "preview_read" ? props.subject : undefined}>
+        {(subject) => (
+          <View testID={`${props.testID}-preview-read`} class="gap-1">
+            <Text class="text-sm text-foreground">{previewReadText(subject())}</Text>
+            <If when={subject().secret}>
+              {(secret) => <Text class="text-xs text-muted-foreground">{t("effects.previewRead.secret", { secret: secret() })}</Text>}
+            </If>
           </View>
         )}
       </If>

@@ -60,6 +60,22 @@ export interface RemoteSetupSubject {
   readonly hostname?: string;
 }
 
+/**
+ * A Creator preview's ask to read live data for a while (#3410): which draft, what it reads, from which host, with
+ * which saved key, and for how many minutes. Reading changes nothing; the owner can still only confirm it one by one.
+ */
+export interface PreviewReadSubject {
+  readonly kind: 'preview_read';
+  /** The draft's name. */
+  readonly plugin: string;
+  /** What each read is, in the draft's own words. */
+  readonly reads: readonly string[];
+  readonly host: string;
+  /** The saved key's title, when the reads send one. */
+  readonly secret?: string;
+  readonly minutes: number;
+}
+
 /** Risk level displayed on a registered extension confirmation card (#3217). */
 export type ExtensionCardRisk = 'low' | 'medium' | 'high';
 
@@ -100,6 +116,7 @@ export type CardSubject =
   | BotSubject
   | RuleProposalSubject
   | RemoteSetupSubject
+  | PreviewReadSubject
   /** `cloudflare_put_secret`: the data key's name, never its value (ADR-058 D5). */
   | { readonly kind: 'secret'; readonly name: string }
   | ExtensionCardSubject

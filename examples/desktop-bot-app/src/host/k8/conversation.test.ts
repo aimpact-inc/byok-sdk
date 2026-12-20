@@ -35,8 +35,11 @@ import { groupProfile, hashtags, similarParams, topicTitle } from '../groups/vie
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
 import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, watchThreadId, wouldDoRows, type ConfirmableSpec, type Watch, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
-import { StandingRulesService } from '../rules/service.ts';
-import { Conversation, hostOffer, validateConfirmableExtensions, type ConversationWatches } from './conversation.ts';
+import { isStandingRuleAllowedAction, StandingRulesService } from '../rules/service.ts';
+import { CREATOR_PREVIEW_READ_ACTION, CREATOR_PREVIEW_READ_BRANCH } from '../creator/preview-card.ts';
+import {
+  Conversation, hostOffer, RESERVED_CONFIRMABLE_ACTIONS, validateConfirmableExtensions, type ConversationCreator, type ConversationWatches,
+} from './conversation.ts';
 import { waitForTurnEnd } from '../../test/host-turn.test-support.ts';
 
 const productId = 'desktop-k8-test';
@@ -102,7 +105,7 @@ function newDaemon(fx: Pick<Fixture, 'root' | 'listener' | 'adapter' | 'deviceCr
   }, [fx.adapter], { deviceCredentials: fx.deviceCredentials });
 }
 const openConversation = (fx: Pick<Fixture, 'root' | 'server' | 'store' | 'execution' | 'runtime'>, dreaming: { models: string[] } | false = false,
-  extra?: Partial<Pick<Parameters<typeof Conversation.open>[0], 'models' | 'providers' | 'runtime' | 'resourceFolders' | 'turnUsageSink' | 'draftChoices' | 'botCreator' | 'watches'>>) => {
+  extra?: Partial<Pick<Parameters<typeof Conversation.open>[0], 'models' | 'providers' | 'runtime' | 'resourceFolders' | 'turnUsageSink' | 'draftChoices' | 'botCreator' | 'watches' | 'creator'>>) => {
   const models = extra?.models ?? { default: fx.execution };
   const modelIds = Object.keys(models);
   return Conversation.open({ server: fx.server, productId, ledgerFile: path.join(fx.root, 'host', 'k8.sqlite'), store: fx.store, execution: fx.execution,
@@ -111,6 +114,7 @@ const openConversation = (fx: Pick<Fixture, 'root' | 'server' | 'store' | 'execu
     draftChoices: extra?.draftChoices ?? (() => createBotDraftChoices({ models: modelIds, tools: [], skills: [] })),
     botCreator: extra?.botCreator ?? defaultBotCreator(fx.store, modelIds),
     ...(extra?.watches ? { watches: extra.watches } : {}),
+    ...(extra?.creator ? { creator: extra.creator } : {}),
     turnUsageSink: extra?.turnUsageSink, dreaming, timeZones: ['UTC'] });
 };
 const openDreams = (fx: Fixture) => Object.values(fx.conversation.bot.ledger.snapshot().routines)
@@ -126,6 +130,7 @@ async function open(dreaming: { models: string[] } | false = false,
     draftChoices?: Parameters<typeof Conversation.open>[0]['draftChoices'];
     botCreator?: (store: HostStore) => NonNullable<Parameters<typeof Conversation.open>[0]['botCreator']>;
     watches?: ConversationWatches;
+    creator?: ConversationCreator;
     storeNow?: () => number;
   }): Promise<Fixture> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-k8-'));
@@ -154,6 +159,7 @@ async function open(dreaming: { models: string[] } | false = false,
     ...(extra?.draftChoices ? { draftChoices: extra.draftChoices } : {}),
     ...(extra?.botCreator ? { botCreator: extra.botCreator(store) } : {}),
     ...(extra?.watches ? { watches: extra.watches } : {}),
+    ...(extra?.creator ? { creator: extra.creator } : {}),
     turnUsageSink: extra?.turnUsageSink,
   });
   f = { root, server, listener, daemon, adapter, store, conversation, execution, deviceCredentials, runtime };
@@ -300,6 +306,36 @@ it('shows the plugin tool results of each Turn\'s task under its status row, run
   await ended(fx, turn);
   expect((await items()).map(item => item.kind)).toEqual(['input', 'toolview', 'reply']);
   expect((await items())[1]).toEqual(result);
+}, 30_000);
+
+it('reclaims a closed thread\'s Creator session before completing its cleanup, and again after a failure (#3410)', async () => {
+  const reclaimed: string[] = [];
+  let failing = true;
+  const creator: ConversationCreator = {
+    branch: CREATOR_PREVIEW_READ_BRANCH, validateDraft: () => undefined, connector: () => () => false,
+    reclaimThread: async ({ botId, threadId }) => {
+      reclaimed.push(`${botId}/${threadId}`);
+      if (failing) throw new Error('The workspace is busy');
+    },
+  };
+  const fx = await open(false, { creator });
+  await fx.conversation.saveBot(WRITER);
+  const first = await fx.conversation.openThread(WRITER.id, 'open-first', 'First');
+  const second = await fx.conversation.openThread(WRITER.id, 'open-second', 'Second');
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => logged.mockRestore());
+
+  // The outbox's settle can run beside closeThread's own, so a session may be reclaimed more than once; reclaiming is idempotent.
+  await fx.conversation.closeThread(first);
+  expect(new Set(reclaimed)).toEqual(new Set([`${WRITER.id}/${first}`]));
+  expect(fx.conversation.bot.readyThreadCleanups().map(cleanup => cleanup.threadId)).toEqual([first]);
+  expect(logged).toHaveBeenCalled();
+
+  failing = false;
+  const before = reclaimed.length;
+  await fx.conversation.closeThread(second);
+  expect(new Set(reclaimed.slice(before))).toEqual(new Set([`${WRITER.id}/${first}`, `${WRITER.id}/${second}`]));
+  expect(fx.conversation.bot.readyThreadCleanups()).toEqual([]);
 }, 30_000);
 
 it('finishes sends at reopen: inputRoot for one K8 committed, input for one it never saw', async () => {
@@ -2784,6 +2820,15 @@ describe('hostOffer', () => {
 
     const withRemote = hostOffer({ timeZones: ['UTC'], remoteOnboarding: () => undefined });
     expect(withRemote.confirmable).toEqual([CREATE_BOT_BRANCH, REMOTE_SETUP_BRANCH]);
+  });
+
+  it('offers the Creator preview\'s live-read card when Creator runs, and no extension or standing rule can take it (#3410)', () => {
+    const creator: ConversationCreator = {
+      branch: CREATOR_PREVIEW_READ_BRANCH, validateDraft: () => undefined, connector: () => () => false, reclaimThread: async () => {},
+    };
+    expect(hostOffer({ timeZones: ['UTC'], creator }).confirmable).toEqual([CREATE_BOT_BRANCH, CREATOR_PREVIEW_READ_BRANCH]);
+    expect(RESERVED_CONFIRMABLE_ACTIONS.has(CREATOR_PREVIEW_READ_ACTION)).toBe(true);
+    expect(isStandingRuleAllowedAction(CREATOR_PREVIEW_READ_ACTION)).toBe(false);
   });
 });
 

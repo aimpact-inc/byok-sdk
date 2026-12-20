@@ -9,6 +9,7 @@ import { logicalId } from '@byok-sdk/protocol/extension-preview';
 import { WATCH_ACTIONS, type WatchAction } from '@byok-sdk/protocol/watch';
 import { WATCH_CATALOG } from '../../watch/sources.ts';
 import { REMOTE_SETUP_ACTION, type RemoteSetupDraft } from '../connect/remote-onboarding-guidance.ts';
+import { CREATOR_PREVIEW_READ_ACTION, type PreviewReadDraft } from '../creator/preview-card.ts';
 import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 import type {
   CardActivity, CardItem, CardLabelledId, CardPhase, CardSubject, ExtensionCardField, ExtensionCardReportRef,
@@ -257,6 +258,17 @@ export function cardSubject(card: Card, labels: CardCatalogLabels, resolveExtens
       ...(parsed.hostname === undefined ? {} : { hostname: parsed.hostname }),
     };
   }
+  if (action === CREATOR_PREVIEW_READ_ACTION) {
+    const parsed = draft as unknown as PreviewReadDraft;
+    return {
+      kind: 'preview_read',
+      plugin: parsed.plugin,
+      reads: parsed.operations.map(operation => operation.label),
+      host: parsed.host,
+      ...(parsed.secret === undefined ? {} : { secret: parsed.secret.title }),
+      minutes: parsed.minutes,
+    };
+  }
   if (action === CLOUDFLARE_PUT_SECRET && isRecord(draft) && typeof draft.name === 'string') return { kind: 'secret', name: draft.name };
   const resolved = resolveExtension?.(card);
   if (resolved?.ok === true) return resolved.card.subject;
@@ -275,7 +287,8 @@ export function cardPhase(card: Card): CardPhase {
 }
 
 function undoability(subject: CardSubject, extensionUndoability?: Undoability): Undoability {
-  if (subject.kind === 'secret') return 'not-undoable';
+  // A live read cannot be taken back once made, so the owner decides on it alone, never in a batch.
+  if (subject.kind === 'secret' || subject.kind === 'preview_read') return 'not-undoable';
   // A created Bot can be archived afterwards; a standing rule can be removed; remote access can be turned off.
   if (subject.kind === 'bot' || subject.kind === 'rule_proposal' || subject.kind === 'remote_setup') return 'undoable';
   if (subject.kind === 'extension') return extensionUndoability ?? 'not-undoable';
@@ -333,6 +346,7 @@ export function cardActivity(card: Card, resolveExtension?: ExtensionCardResolve
     const parsed = draft as unknown as RemoteSetupDraft;
     return { subject: 'remote_setup', target: parsed.provider ?? parsed.operation };
   }
+  if (action === CREATOR_PREVIEW_READ_ACTION) return { subject: 'preview_read', target: (draft as unknown as PreviewReadDraft).plugin };
   if (action === CLOUDFLARE_PUT_SECRET && isRecord(draft) && typeof draft.name === 'string') return { subject: 'secret', target: draft.name };
   const resolved = resolveExtension?.(card);
   if (resolved?.ok === true) return { subject: 'extension', target: resolved.card.subject.target };

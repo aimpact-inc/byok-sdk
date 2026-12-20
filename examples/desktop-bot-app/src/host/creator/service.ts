@@ -1,14 +1,18 @@
+import type { McpRemoteClient } from '@byok-sdk/client';
 import clientPackage from '@byok-sdk/client/package.json' with { type: 'json' };
-import type { HostPluginPolicy, PluginGenUiValidator } from '@byok-sdk/client/plugin-profile';
+import type { CompiledUserPluginToolset, HostPluginPolicy, PluginGenUiValidator } from '@byok-sdk/client/plugin-profile';
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
+import type { ConversationCreator } from '../k8/conversation.ts';
 import { desktopPluginPolicy } from '../plugins/policy.ts';
 import { CreatorDrafts, creatorSessionId } from './drafts.ts';
 import type { PluginGenUiSource } from './genui.ts';
 import {
   catalogQueryWords, describeToolRuntime, inspectRuntimeCapabilities, listUiSlots, searchNshCatalog,
 } from './inspect.ts';
+import { CreatorPreviews, previewReadConnector } from './preview.ts';
+import { CREATOR_PREVIEW_READ_BRANCH } from './preview-card.ts';
 import {
-  CATALOG_QUERY_MAX_LENGTH, CREATOR_DRAFTS_ROLE, CREATOR_INSPECT_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID,
+  CATALOG_QUERY_MAX_LENGTH, CREATOR_DRAFTS_ROLE, CREATOR_INSPECT_ROLE, CREATOR_PREVIEW_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID,
   type CreatorOutcome, type CreatorRole,
 } from './protocol.ts';
 
@@ -91,8 +95,17 @@ export interface CreatorServiceOptions {
   /** The Host's plugin GenUI checks, built from that runtime: the same ones its plugin loader and plugin cards use. */
   readonly genUi: PluginGenUiValidator;
   readonly facts: CreatorHostFacts;
+  /**
+   * Opens a preview's live reads through the installed plugin toolsets' opener and gateway (#3404). Absent: previews
+   * replay fixtures only.
+   */
+  readonly connectLive?: (toolset: CompiledUserPluginToolset, signal: AbortSignal) => Promise<McpRemoteClient>;
+  readonly now?: () => number;
   readonly shutdownSignal?: AbortSignal | undefined;
 }
+
+/** One part of a Creator session that its thread's end reclaims. Each must be safe to run again. */
+type SessionReclaimer = (session: string) => Promise<void>;
 
 interface Envelope {
   readonly assertion: unknown;
@@ -128,22 +141,58 @@ type CreatorRun = (envelope: Envelope, task: CreatorTask) => Promise<CreatorOutc
 export class CreatorService {
   readonly #options: CreatorServiceOptions;
   readonly #drafts: CreatorDrafts;
+  readonly #previews: CreatorPreviews;
+  /**
+   * What a session's end reclaims, in order: its previews with their permissions, then its workspace folder. A later
+   * part (a preview's tool processes) joins here.
+   */
+  readonly #reclaimers: readonly SessionReclaimer[];
   readonly #calls = new Set<Promise<Response>>();
   #closing = false;
 
   constructor(options: CreatorServiceOptions) {
     this.#options = options;
-    this.#drafts = new CreatorDrafts({ hostStorageRoot: options.facts.hostStorageRoot, policy: () => this.policy() });
+    this.#drafts = new CreatorDrafts({
+      hostStorageRoot: options.facts.hostStorageRoot,
+      policy: () => this.policy(),
+      changed: draft => this.#previews.draftChanged(draft),
+    });
+    this.#previews = new CreatorPreviews({
+      drafts: this.#drafts,
+      policy: () => this.policy(),
+      ...(options.connectLive === undefined ? {} : { connectLive: options.connectLive }),
+      now: options.now ?? Date.now,
+    });
+    this.#reclaimers = [
+      async session => this.#previews.discard(session),
+      session => this.#drafts.discard(session),
+    ];
   }
 
   /** The route handlers, keyed by each role's route. */
   readonly handlers: Readonly<Record<string, CreatorHandler>> = {
     [CREATOR_INSPECT_ROLE.route]: request => this.#admit(request, CREATOR_INSPECT_ROLE, envelope => this.#inspect(envelope)),
     [CREATOR_DRAFTS_ROLE.route]: request => this.#admit(request, CREATOR_DRAFTS_ROLE, (envelope, task) => this.#draft(envelope, task)),
+    [CREATOR_PREVIEW_ROLE.route]: request => this.#admit(request, CREATOR_PREVIEW_ROLE, (envelope, task) => this.#preview(envelope, task)),
   };
+
+  /** K8's side of Creator: the preview's live-read card, and the reclaim of a closed thread's session. */
+  readonly conversation: ConversationCreator = {
+    branch: CREATOR_PREVIEW_READ_BRANCH,
+    validateDraft: draft => this.#previews.validateDraft(draft),
+    connector: (port, cardThread) => previewReadConnector(this.#previews, port, cardThread),
+    reclaimThread: thread => this.reclaimThread(thread),
+  };
+
+  /** Reclaims everything the Creator session of a closed thread holds. Safe to repeat. */
+  async reclaimThread({ botId, threadId }: { readonly botId: string; readonly threadId: string }): Promise<void> {
+    const session = creatorSessionId(botId, threadId);
+    for (const reclaim of this.#reclaimers) await reclaim(session);
+  }
 
   async close(): Promise<void> {
     this.#closing = true;
+    this.#previews.close();
     await Promise.all(this.#calls);
   }
 
@@ -191,6 +240,13 @@ export class CreatorService {
     const turn = this.#options.callerOf(task).activeTurn();
     if (turn === undefined) return taskInactive();
     return this.#drafts.call(creatorSessionId(turn.botId, turn.threadId), tool, args);
+  }
+
+  /** A preview call runs the calling conversation's own drafts, for that conversation only. */
+  async #preview({ tool, arguments: args }: Envelope, task: CreatorTask): Promise<CreatorOutcome> {
+    const turn = this.#options.callerOf(task).activeTurn();
+    if (turn === undefined) return taskInactive();
+    return this.#previews.call(turn, creatorSessionId(turn.botId, turn.threadId), tool, args);
   }
 
   async #inspect({ tool, arguments: args }: Envelope): Promise<CreatorOutcome> {

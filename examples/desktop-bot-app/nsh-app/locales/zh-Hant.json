@@ -2005,5 +2005,10 @@
   "plugins.refusal.install_failed": "無法切換到它。之前的版本仍在使用。",
   "plugins.refusal.damaged": "應用程式讀不了已安裝外掛程式的清單，所以這裡無法變更。",
   "plugins.refusal.not_saved": "無法儲存這次變更，所以沒有任何變化。",
-  "plugins.refusal.not_saved_off": "無法儲存這次變更。外掛程式暫時已關閉，但應用程式重新啟動後可能會恢復。"
+  "plugins.refusal.not_saved_off": "無法儲存這次變更。外掛程式暫時已關閉，但應用程式重新啟動後可能會恢復。",
+  "effects.card.title.preview_read": "在預覽中讀取即時資料",
+  "effects.previewRead.sentence": "允許「%{plugin}」預覽在 %{minutes} 分鐘內從 %{host} 讀取%{reads}。",
+  "effects.previewRead.secret": "會傳送你儲存的「%{secret}」。",
+  "effects.previewRead.listSeparator": "、",
+  "effects.reason.preview_read": "正在執行：允許「%{target}」讀取即時資料"
 }

@@ -16,7 +16,8 @@ export type { InlineApproval };
 export type { BriefKey, UpdateKey, WidgetShown } from './presentation.ts';
 export type {
   BotSubject, CardItem, CardLabelledId, CardPhase, CardSubject, ExtensionCardField, ExtensionCardReportRef,
-  ExtensionCardRisk, ExtensionCardSubject, RemoteSetupSubject, RuleProposalSubject, UnknownCardSubject, WatchSubject,
+  ExtensionCardRisk, ExtensionCardSubject, PreviewReadSubject, RemoteSetupSubject, RuleProposalSubject, UnknownCardSubject,
+  WatchSubject,
 } from './card-types.ts';
 
 /**

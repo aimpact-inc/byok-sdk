@@ -14,7 +14,7 @@ import { Conversation } from '../k8/conversation.ts';
 import { defaultReportExtensions } from '../reports/defaults.ts';
 import { CREATOR_STAGING_DIR, creatorSessionId, type DraftAnswer } from './drafts.ts';
 import type { UiSlotsAnswer } from './inspect.ts';
-import { CREATOR_DRAFTS_ROLE, CREATOR_INSPECT_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID } from './protocol.ts';
+import { CREATOR_DRAFTS_ROLE, CREATOR_INSPECT_ROLE, CREATOR_PREVIEW_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID } from './protocol.ts';
 
 const MAKER = { id: 'maker', name: 'Maker', role: 'Builds plugins', persona: 'Concise.', model: 'pi' };
 const PILOT_MANIFEST = new URL('../../../plugins/contract-renewals/byok.plugin.json', import.meta.url);
@@ -76,13 +76,17 @@ describe('Creator toolset in the composed Host', { timeout: 60_000 }, () => {
 
     expect(daemonConfig.deviceAssertion?.audiences).toEqual(expect.arrayContaining(CREATOR_ROLES.map(role => role.audience)));
     expect(Object.keys(daemonConfig.hostReservedToolsets?.[CREATOR_TOOLSET_ID]?.mcpServers ?? {}))
-      .toEqual([CREATOR_INSPECT_ROLE.server, CREATOR_DRAFTS_ROLE.server]);
+      .toEqual([CREATOR_INSPECT_ROLE.server, CREATOR_DRAFTS_ROLE.server, CREATOR_PREVIEW_ROLE.server]);
     const rules = daemonConfig.resolveOfferOptions?.({} as never)?.mcpToolRules ?? [];
     expect(rules.filter(rule => rule.server === CREATOR_INSPECT_ROLE.server)).toEqual(
       CREATOR_INSPECT_ROLE.tools.map(tool => ({ server: CREATOR_INSPECT_ROLE.server, tool: tool.name, access: 'read', decision: 'allow' })),
     );
     expect(rules.filter(rule => rule.server === CREATOR_DRAFTS_ROLE.server).map(rule => [rule.tool, rule.access])).toEqual([
       ['write_draft_file', 'write'], ['delete_draft_file', 'write'], ['read_draft_file', 'read'], ['check_draft', 'read'], ['list_drafts', 'read'],
+    ]);
+    expect(rules.filter(rule => rule.server === CREATOR_PREVIEW_ROLE.server).map(rule => [rule.tool, rule.access, rule.decision])).toEqual([
+      ['start_preview', 'write', 'allow'], ['call_draft_tool', 'read', 'allow'], ['request_live_reads', 'read', 'allow'],
+      ['preview_status', 'read', 'allow'], ['end_preview', 'write', 'allow'],
     ]);
 
     await handlers['settings.setProviders']({
@@ -131,5 +135,12 @@ describe('Creator toolset in the composed Host', { timeout: 60_000 }, () => {
     expect(draft.diagnostics.map(diagnostic => diagnostic.pointer)).toEqual(['/skills/0/path']);
     const staged = path.join(root, 'home', CREATOR_STAGING_DIR, creatorSessionId(MAKER.id, threadId), 'local.creator.contract-renewals', 'byok.plugin.json');
     expect(await readFile(staged, 'utf8')).toBe(manifest);
+
+    // The preview role reaches the same thread's drafts, and runs only a draft that passes its checks.
+    const preview = await connectTestMcp(start, CREATOR_PREVIEW_ROLE.server);
+    expect((await preview<McpReply>('tools/list')).result?.tools?.map(tool => tool.name)).toEqual(CREATOR_PREVIEW_ROLE.tools.map(tool => tool.name));
+    const unchecked = await preview<McpReply>('tools/call', { name: 'start_preview', arguments: { pluginId: 'local.creator.contract-renewals' } });
+    expect(unchecked.result?.isError).toBe(true);
+    expect(JSON.stringify(unchecked.result?.content)).toContain('does not pass check_draft yet');
   });
 });
