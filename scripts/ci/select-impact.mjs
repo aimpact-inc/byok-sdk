@@ -969,6 +969,10 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/client/src/__tests__/fixtures/native-sessions/pi-1.5.0.jsonl') {
       dirs.add('packages/client'); continue;
     }
+    // #3403: plugin Skill fixtures may carry .csv reference files; plugin-profile tests in the client suite load them.
+    if (/^packages\/client\/src\/__tests__\/fixtures\/plugin-profile\/[a-z0-9-]+\/skills\/[a-z0-9-]+\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.csv$/.test(path)) {
+      dirs.add('packages/client'); continue;
+    }
     if (dir === 'examples/desktop-bot-app' && /^src\/host\/store\/fixtures\/store-v\d+\.sqlite$/.test(relative)) {
       dirs.add(dir); continue;
     }

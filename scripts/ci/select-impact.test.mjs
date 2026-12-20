@@ -158,6 +158,11 @@ test('shared device credential fixtures select client consumers and native smoke
   assert.deepEqual(pilots.dirs, ['examples/desktop-bot-app']);
   assert.deepEqual(pilots.families, ['desktop']);
   assert.throws(() => selectImpact(['examples/desktop-bot-app/plugins/contract-renewals/ui/panel/Panel.tsx']), /Reviewed CI mapping required/);
+  // A plugin Skill's .csv reference file selects what its sibling .json does.
+  const { files: _csv, ...skillCsv } = selectImpact(['packages/client/src/__tests__/fixtures/plugin-profile/skill-library/skills/playbook/rates.csv']);
+  const { files: _json, ...skillJson } = selectImpact(['packages/client/src/__tests__/fixtures/plugin-profile/skill-library/skills/playbook/clauses.json']);
+  assert.deepEqual(skillCsv, skillJson);
+  assert.throws(() => selectImpact(['packages/client/src/__tests__/fixtures/other/rates.csv']), /Reviewed CI mapping required/);
   assert.deepEqual(selectImpact(['scripts/testing/desktop/notion.test.ts']), {
     dirs: ['examples/desktop-bot-app'], files: ['scripts/testing/desktop/notion.test.ts'], families: ['desktop'], reason: 'impacted',
   });
