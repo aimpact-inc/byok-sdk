@@ -21,7 +21,7 @@ import {
 import { disposeDurableShellGroups } from '../adapters/pi-durable/process-groups';
 import { isLiveProcessState, processSignalState, readProcessGroupRows } from '../util/process-signal-state';
 import { OWNED_PROCESSES_DIRECTORY, OwnedProcessLedger, OwnedProcessResidueError } from '../daemon/owned-process-ledger';
-import { readProcessTable, type ProcessEntry } from '../runtime/oar-process-tree.js';
+import { readProcessTable, type ProcessEntry } from '../runtime/process-table.js';
 
 vi.mock('node:child_process', { spy: true });
 

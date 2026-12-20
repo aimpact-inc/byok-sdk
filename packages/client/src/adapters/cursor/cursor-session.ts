@@ -1,7 +1,7 @@
 import type { AgentEvent } from '@byok-sdk/protocol';
 import { mcpEventIdentities } from '../../mcp/event-identity.js';
 import type { AcpRecord, StartAcpSession } from '../../runtime/acp-session-runtime.js';
-import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { RuntimeExecutionFailure, runtimeFailureClassOf } from '../../runtime-failure.js';

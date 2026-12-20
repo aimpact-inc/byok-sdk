@@ -1,4 +1,4 @@
-import { mkdtemp, rmdir } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { OwnedReaderOptions, ReaderInstallation, VersionRefusal } from '../../runtime/oar-reader-contract.js';
@@ -17,6 +17,9 @@ type Query = keyof typeof operations;
 type Reader = Pick<OwnedReaderOptions, 'env' | 'timeoutMs' | 'signal' | 'run'> & Partial<Pick<OwnedReaderOptions, 'spawn'>>;
 type Agent = ReturnType<OwnedReaderOptions['spawn']>;
 
+/** The relay closed its end. `EOF` is the write error of a closed pipe on Windows. */
+const relayHungUp = (error: unknown): boolean => ['EPIPE', 'ECONNRESET', 'EOF'].includes((error as NodeJS.ErrnoException | undefined)?.code ?? '');
+
 /**
  * OAR owns model menus, conversation cleanup, sign-in and quota interpretation.
  * Only BYOK launches the CLI, with a fresh proxy for each keyed quota command.
@@ -30,6 +33,8 @@ async function read<K extends Query>(query: K, installation: ReaderInstallation,
   const tasks: Promise<void>[] = [];
   let agent: Agent | undefined;
   const failed = (error: unknown) => stop.abort(error);
+  // OAR hangs up once it has its answer, and agy can still be sending. The worker reports a read that really broke.
+  const channelFailed = (error: unknown) => { if (!relayHungUp(error)) failed(error); };
   const isolated = query === 'agy.models' ? undefined : await mkdtemp(path.join(tmpdir(), 'byok-agy-read-'));
   try {
     for (const operation of operations[query]) {
@@ -40,7 +45,7 @@ async function read<K extends Query>(query: K, installation: ReaderInstallation,
         if (operation === 'acp') {
           if (!reader.spawn) throw new Error('Missing agy model reader');
           const child = agent = reader.spawn(installation.command, args, { cwd: process.cwd(), env: reader.env });
-          child.onLine(line => { if (!socket.destroyed) socket.write(line + '\n'); });
+          child.onLine(line => { if (socket.writable) socket.write(line + '\n'); });
           child.onExit(() => socket.end());
           socket.once('close', child.kill);
           return line => { void child.spawned.then(() => child.write(line + '\n')).catch(failed); };
@@ -53,7 +58,7 @@ async function read<K extends Query>(query: K, installation: ReaderInstallation,
           if (!socket.destroyed) socket.end(JSON.stringify(result));
         })().catch(failed));
         return undefined;
-      }, failed);
+      }, channelFailed);
     }
     const env: Record<string, string> = { BYOK_AGY_READS: JSON.stringify(channels) };
     if (process.platform === 'win32' && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
@@ -77,7 +82,7 @@ async function read<K extends Query>(query: K, installation: ReaderInstallation,
     try { await agent?.dispose(); }
     finally {
       try { await Promise.all(Object.values(channels).map(channel => channel.dispose())); }
-      finally { if (isolated) await rmdir(isolated); }
+      finally { if (isolated) await rm(isolated, { recursive: true, force: true }); }
     }
   }
 }

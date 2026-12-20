@@ -250,7 +250,7 @@ it('accounts for every vendored file and the maintained source deltas', () => {
   });
   expect(manifest.packageVersion).toBe(manifest.release.version);
   expect(manifest.commit).toBe(manifest.release.gitCommit);
-  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.155.2', commit: 'e36818d43cbfd720734f71d8c4092843adf5b3ca' });
+  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.155.2', commit: 'd42e872203fbd5f1e5826e06cf8cd080297a9f12' });
   expect(manifest.files.filter(row => row.delta).map(row => row.path).sort()).toEqual([
     'contracts/failure.ts',
     'contracts/records.ts',
@@ -302,13 +302,13 @@ it('accounts for every vendored file and the maintained source deltas', () => {
     'shared/credential-redactor.ts',
     'shared/environment.ts',
     'shared/executable/isolated.ts',
-    'shared/executable/pipe-close.ts',
     'shared/executable/process-tree.ts',
     'shared/executable/process.ts',
     'shared/executable/query.ts',
     'shared/executable/resolve.ts',
     'shared/executable/run.ts',
     'shared/executable/version.ts',
+    'shared/executable/windows-process-table.ts',
     'shared/executable/windows-shim.ts',
     'shared/failure-class.ts',
     'shared/login.ts',

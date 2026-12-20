@@ -77,22 +77,6 @@ test('OAR suggested-versions bridge re-exports the public npm API', () => {
   ]);
 });
 
-test('OAR process-tree JS bridge re-exports the checked vendored functions', () => {
-  const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/oar-process-tree.js'), 'utf8');
-  const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  assert.deepEqual(body.map(statement => {
-    assert.equal(statement.type, 'ExportNamedDeclaration');
-    return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
-  }), [
-    ['../../vendor/oar/shared/executable/process-tree.js', [
-      ['descendantsOf', 'descendantsOf'], ['killEntries', 'killEntries'], ['observeProcessTable', 'observeProcessTable'],
-      ['parseProcessPs', 'parseProcessPs'], ['readProcessTable', 'readProcessTable'],
-    ]],
-    ['../../vendor/oar/shared/executable/pipe-close.js', [['PIPE_CLOSE_MS', 'PIPE_CLOSE_MS'], ['closePipesAfterExit', 'closePipesAfterExit']]],
-    ['../../vendor/oar/shared/executable/query.js', [['withQueryDeadline', 'withQueryDeadline']]],
-  ]);
-});
-
 test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
   const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/acp-session-runtime.js'), 'utf8');
   const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
@@ -169,7 +153,6 @@ test('OAR Claude JS bridge re-exports the checked stream-json session and Claude
     ['../../vendor/oar/runtimes/claude/projection.js', [
       ['claudeProjectionProfile', 'claudeProjectionProfile'], ['initialClaudeProjection', 'initialClaudeProjection'], ['resumedClaudeProjection', 'resumedClaudeProjection'],
     ]],
-    ['../../vendor/oar/shared/credential-redactor.js', [['sessionCredentialRedactor', 'sessionCredentialRedactor']]],
     ['../../vendor/oar/shared/stream-json/session.js', [['claudeSessionCapabilities', 'claudeSessionCapabilities']]],
     ['../../vendor/oar/runtimes/claude/service-tier.js', [
       ['claudeServiceTierSettings', 'claudeServiceTierSettings'],

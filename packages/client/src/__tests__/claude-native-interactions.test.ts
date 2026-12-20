@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
-import { sessionCredentialRedactor } from '../runtime/claude-session-runtime';
+import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { ClaudeNativeInteractionBridge } from '../adapters/claude/native-interactions';
 import type { NativeInteractionHostOptions, NativeInteractionReceipt, NativeInteractionRequest } from '../native-interactions';
 import type { Session } from '../types';

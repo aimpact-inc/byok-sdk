@@ -7,7 +7,7 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import type { MessageDraftDelta } from '../types';
 import { CodexProjection } from '../adapters/codex/projection';
 import { createSessionKernel } from '../../vendor/oar/shared/session-kernel';
-import { sessionCredentialRedactor } from '../../vendor/oar/shared/credential-redactor';
+import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { redactCodexRecord } from '../../vendor/oar/runtimes/codex/session';
 import { RuntimeExecutionFailure } from '../runtime-failure';
 function setup() {

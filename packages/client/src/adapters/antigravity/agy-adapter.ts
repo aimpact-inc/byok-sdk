@@ -29,7 +29,7 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEn
 import type { RuntimeInputImage, RuntimeInputOptions } from '../../types.js';
 import type { AcpControl, AcpPermissionRequest, AcpPermissionResponse, AcpRecord } from '../../runtime/acp-session-runtime.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
-import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';

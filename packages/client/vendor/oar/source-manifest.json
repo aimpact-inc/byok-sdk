@@ -8,7 +8,7 @@
   "fork": {
     "repository": "https://github.com/Ancienttwo/oar",
     "branch": "byok/0.155.2",
-    "commit": "e36818d43cbfd720734f71d8c4092843adf5b3ca"
+    "commit": "d42e872203fbd5f1e5826e06cf8cd080297a9f12"
   },
   "release": {
     "ecosystem": "npm",
@@ -3775,8 +3775,8 @@
       "path": "shared/acp/terminal.ts",
       "sourcePath": "packages/oar/src/shared/acp/terminal.ts",
       "upstreamSha256": "f14f1ac1e3c429a8122b30ad3f0d5185d677cd68368c8019905ebf3f840cbbc5",
-      "vendoredSha256": "05e868be7e4325fbf31f25cc7c839dcc103805d8ed497f8be518f3d1a524125a",
-      "delta": "Route hosted terminals through fail-closed byok-host seam with retryable disposal"
+      "vendoredSha256": "4fed0754ee337132217e2fb2e0da0be6b0dfd868d3280ca9b59702a4899197e3",
+      "delta": "Forward to the SDK's ACP terminal host with the fail-closed byok-host terminal spawn"
     },
     {
       "path": "shared/acp/token-usage.ts",
@@ -3839,8 +3839,8 @@
       "path": "shared/credential-redactor.ts",
       "sourcePath": "packages/oar/src/shared/credential-redactor.ts",
       "upstreamSha256": "8cddbdf7c22ef5be2e2b7a38ffe14945cf218b31f870437aa039f3b89b1278e9",
-      "vendoredSha256": "c7c3c7c686a61830cbb0f40d3b695197e78d03e2ff4339373da31bb3e3cead5a",
-      "delta": "Add explicit credentials, image protection, streaming chunk redaction, and protocol-aware record sanitization"
+      "vendoredSha256": "8dcb33678117cca4cd140e08345ee9d34a9b8de9acf0b96017b002dcd0ddd3e9",
+      "delta": "Forward to the SDK's credential redactor, adding host explicit credentials and OAR record rules"
     },
     {
       "path": "shared/deadline.ts",
@@ -3944,8 +3944,7 @@
       "path": "shared/executable/pipe-close.ts",
       "sourcePath": "packages/oar/src/shared/executable/pipe-close.ts",
       "upstreamSha256": "5a190494ab38dbefe2163cc1bc62bc0067364e32658d4762f81c1ce880eebd9d",
-      "vendoredSha256": "5edf2a5615c3cdf6627ce8c7b3f4ea797bffb2fa349a79b6fc2c754c6493ecfd",
-      "delta": "Accept retainHolders flag for turn-process cleanup"
+      "vendoredSha256": "5a190494ab38dbefe2163cc1bc62bc0067364e32658d4762f81c1ce880eebd9d"
     },
     {
       "path": "shared/executable/probe-cleanup.ts",
@@ -4023,8 +4022,8 @@
       "path": "shared/executable/process-tree.ts",
       "sourcePath": "packages/oar/src/shared/executable/process-tree.ts",
       "upstreamSha256": "369ffa62acd346a11e458cc56b2ec5698d449b804bd94a02bc7ae4c8b92aca7a",
-      "vendoredSha256": "b9262592d660e4cf9fc5e73ad6bb7e02ccc5f64f04ab21704921cf39785bbc6f",
-      "delta": "Use /bin/ps and readonly ProcessTableFailure reason"
+      "vendoredSha256": "75f1662bf53bf0f1968b5f9f4884271bf40188abf64af2f50e277e0a2f8898e1",
+      "delta": "Forward to the SDK's process table"
     },
     {
       "path": "shared/executable/process-turn-scope.ts",
@@ -4043,8 +4042,8 @@
       "path": "shared/executable/query.ts",
       "sourcePath": "packages/oar/src/shared/executable/query.ts",
       "upstreamSha256": "3ce3af865d0ac63f476b5fcc8c65d888d5e2e17c6f353a13f18cf769598189bd",
-      "vendoredSha256": "dc995e26e063dd94471c6b7ce103c41e9c6ad87583d052c8f72d7bfc1dbe9735",
-      "delta": "Merge host cancellation signal into withQueryDeadline"
+      "vendoredSha256": "cf1426f103a0954e6112699416e3e6a435a48fda1f3cfcfc7360f66b27ff373e",
+      "delta": "Forward to the SDK's query deadline, merging the host cancellation signal"
     },
     {
       "path": "shared/executable/reported-stderr.ts",
@@ -4089,7 +4088,8 @@
       "path": "shared/executable/windows-process-table.ts",
       "sourcePath": "packages/oar/src/shared/executable/windows-process-table.ts",
       "upstreamSha256": "6d9d912577fa3179f9dd7084ec2fc37dd7f3815644cf1e845aea598f6e0017f5",
-      "vendoredSha256": "6d9d912577fa3179f9dd7084ec2fc37dd7f3815644cf1e845aea598f6e0017f5"
+      "vendoredSha256": "7ac40229253e3361b2dbf214d27063c7579d56f334b0af3d406148e52ed0fddf",
+      "delta": "Forward to the SDK's process table"
     },
     {
       "path": "shared/executable/windows-shim.ts",
@@ -4303,8 +4303,8 @@
       "path": "shared/redact-text.ts",
       "sourcePath": "packages/oar/src/shared/redact-text.ts",
       "upstreamSha256": "30fe17becb13c6439e251752b8fad2b74f71d66c284a66751e9e49d3d70de966",
-      "vendoredSha256": "14cc164ea4ab67fcf48def9df163996b4b5d439127e80cbcc8e4b5d33d740000",
-      "delta": "Add streaming/joined-text credential redaction helpers"
+      "vendoredSha256": "c0340e16d9108b8cea691ecbf97299ec0bbb82835d1809eca7e55fe38fd473db",
+      "delta": "Forward to the SDK's text redaction"
     },
     {
       "path": "shared/refuse-environment.ts",

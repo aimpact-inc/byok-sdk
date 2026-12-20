@@ -8,7 +8,7 @@ import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { ClaudeNativeArtifacts } from '../adapters/claude/native-artifacts';
 import { ClaudeToolAuthorizationBridge } from '../adapters/claude/tool-authorization';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
-import { sessionCredentialRedactor } from '../runtime/claude-session-runtime';
+import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { createAutoToolAuthorizationGate, type ToolAuthorizationGate, type ToolCall } from '../tool-authorization';
 import { bindMcpHubAuthorization } from '../mcp/hub-authorization';
 import { publishMcpHubCatalog } from '../mcp/hub/catalog';

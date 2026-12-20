@@ -31,7 +31,7 @@ import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
 import { bindVerifiedDetection } from '../../runtime-detection.js';
-import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { GrokRequests } from './requests.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';

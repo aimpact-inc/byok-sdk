@@ -2,6 +2,7 @@ import type { spawn as nodeSpawn } from 'node:child_process';
 import { bindVerifiedDetection, registerAdmissionDetect } from '../../runtime-detection.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { withOarReaderHost } from '../../runtime/oar-reader-host.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
 import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
@@ -109,7 +110,10 @@ export class CursorAdapter implements RuntimeAdapter {
       version: cursorVersionToken,
       environment: env => createCursorReaderEnvironment(env),
     });
-    return this.#runtimeReaders.listModels(options, async (installation, reader) => (await import('#byok-acp-runtime')).cursorListModels(installation, reader));
+    return this.#runtimeReaders.listModels(options, async (installation, reader) => {
+      const { cursorListModels } = await import('#byok-acp-runtime');
+      return withOarReaderHost(reader, () => cursorListModels(installation, reader));
+    });
   }
 
   detect(signal?: AbortSignal): Promise<RuntimeDetectResult> { return this.probe(true, signal); }

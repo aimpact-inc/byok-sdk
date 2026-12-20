@@ -9,7 +9,7 @@ import { raceDeadline } from '../../adapters/session-kit.js';
 import { objectRecord } from '../../adapters/shared-rules.js';
 import { createExecutionScratch } from '../../daemon/retention/scratch.js';
 import { isRuntimeExecutionFailure } from '../../runtime-failure.js';
-import { descendantsOf } from '../../runtime/oar-process-tree.js';
+import { descendantsOf } from '../../runtime/process-table.js';
 import { sealRuntimeOperationManifest, type RuntimeAdapterPreparedOperation, type RuntimeOperationInstructionStartInput, type Session } from '../../types.js';
 import { createJsonlLineDecoder } from '../../util/jsonl-lines.js';
 import { setPosixGateRootForTests } from '../../util/path-mutation-gate.js';

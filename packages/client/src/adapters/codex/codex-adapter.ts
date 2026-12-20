@@ -42,11 +42,12 @@ import {
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
 import { bindVerifiedDetection, registerAdmissionDetect, takeVerifiedDetection } from '../../runtime-detection.js';
-import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { runWithByokOarHost } from '../../runtime/oar-host.js';
+import { withOarReaderHost } from '../../runtime/oar-reader-host.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
-import { readProcessTable } from '../../runtime/oar-process-tree.js';
+import { readProcessTable } from '../../runtime/process-table.js';
 import { objectRecord as recordOf, toOarMcpServers } from '../shared-rules.js';
 import { CodexProjection, type CodexRecord } from './projection.js';
 import { AsyncQueue } from '../../util/async-queue.js';
@@ -184,14 +185,14 @@ export class CodexAdapter implements RuntimeAdapter {
   listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
     return this.readers.listModels(options, async (installation, reader) => {
       const { codexListModels } = await import('#byok-oar-readers');
-      return codexListModels(installation, reader);
+      return withOarReaderHost(reader, () => codexListModels(installation, reader));
     });
   }
 
   accountUsage(options: RuntimeAccountUsageOptions = {}): Promise<RuntimeAccountUsage> {
     return this.readers.accountUsage(options, async (installation, reader) => {
       const { codexAccountUsage } = await import('#byok-oar-readers');
-      return codexAccountUsage(installation, reader);
+      return withOarReaderHost(reader, () => codexAccountUsage(installation, reader));
     });
   }
 

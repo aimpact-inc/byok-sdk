@@ -191,6 +191,10 @@ export const knownFamilies = Object.freeze([
   'release-pack-migrate', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit',
   'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop',
 ]);
+// The process, terminal, redaction and query helpers every runtime shares (ADR-051 D5). The vendored
+// runtimes import them, so a family that the vendored shared sources select also owns these.
+const sharedRuntimeHelpers = /^packages\/client\/src\/runtime\/(?:acp-terminal(?:-host)?|credential-redactor|json-record|oar-reader-host|pipe-close|process-table|query-deadline|redact-text)\.ts$/;
+
 // A routine PR selects a platform family only when it changes a path that the
 // family owns: its tests, smoke scripts and the source they qualify. Package
 // membership alone never selects a platform family; the Linux targeted job
@@ -232,6 +236,7 @@ export const familyOwners = Object.freeze({
     // feed the compiled execution-recovery job, so changing them selects it too.
     /^packages\/client\/src\/__tests__\/(?:fixtures\/(?:execution-recovery-daemon|execution-recovery-cloud|lifecycle-barrier|runtime-env|execution-scratch)|support\/cleanup-retry)\.ts$/,
     /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
+    sharedRuntimeHelpers,
   ],
   'adapter-lifecycle-smoke': [
     /^packages\/client\/src\/(?:adapters|runtime)\//,
@@ -274,6 +279,7 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/runtime\/acp-session-runtime\.(?:js|d\.ts)$/,
     /^packages\/client\/src\/__tests__\/runtime-contract\/(?:agy\.contract|contract|loopback)\.ts$/,
     /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes\/antigravity|shared\/acp)\//,
+    sharedRuntimeHelpers,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
   ],
   // #1593: the OpenCode runtime contract on Windows, its lifecycle cases and the code it qualifies.
@@ -283,7 +289,7 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/runtime\/acp-session-runtime\.(?:js|d\.ts)$/,
     // The shared spawn, environment, ownership and cleanup code the adapter runs on.
     /^packages\/client\/src\/runtime\/(?:environment|owned-line-process|owned-terminal-process)\.ts$/,
-    /^packages\/client\/src\/runtime\/oar-process-tree\.(?:js|d\.ts)$/,
+    sharedRuntimeHelpers,
     /^packages\/client\/src\/adapters\/(?:runtime-invocation|runtime-executable|detect-outcome)\.ts$/,
     /^packages\/client\/src\/(?:runtime-failure|runtime-version-policy|login-shell-environment|windows-logon-registry)\.ts$/,
     /^packages\/client\/src\/util\/(?:async-queue|jsonl-lines)\.ts$/,
@@ -363,6 +369,7 @@ export const familyOwners = Object.freeze({
   'credential-isolation-audit': [
     /^packages\/client\/src\/adapters\//,
     /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
+    sharedRuntimeHelpers,
     /^packages\/client\/scripts\/(?:credential-audit-core|credential-audit-positive-control|linux-credential-audit|adapter-task-smoke)\.mjs$/,
     /^packages\/keys\/src\//,
     // The reserved helpers' context file: their entries, argv and reader.
