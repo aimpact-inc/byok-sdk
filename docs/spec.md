@@ -4288,8 +4288,9 @@ Phase B. An approval carries over while the access a plugin asks for stays
 the same, but new bytes open new connections and need a new Host review of
 their read operations. `CompositionGenerationPublisher` switches every
 participant to a new generation together or keeps the previous one. Running
-tasks keep the generation they started on; a revoked plugin's connections
-stop at once. No Host wires the loader yet, so no Host can install a plugin.
+tasks keep the generation they started on. Revoking a plugin closes its
+connections at once, without waiting for a publish, and they never open
+again; the next publish removes the plugin's other parts. No Host wires the loader yet, so no Host can install a plugin.
 
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists

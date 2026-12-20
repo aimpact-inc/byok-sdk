@@ -202,15 +202,86 @@ describe('CompositionGenerationPublisher', () => {
     const id = first.generation.profile.connectedToolsets[0]!.connectionId;
     const lease = publisher.acquire();
 
-    await expect(publisher.publish(compile([snapshot]), { revokedPluginIds: [RENEWALS] })).rejects.toThrow(TypeError);
-    expect(lease.generation.connectionSignal(id)?.aborted).toBe(false);
-
-    const revoked = await publisher.publish(compile([]), { revokedPluginIds: [RENEWALS] });
-    expect(revoked).toMatchObject({ ok: true, generation: { sequence: 2 } });
+    expect(publisher.revoke(RENEWALS)).toEqual([id]);
     expect(lease.generation.connectionSignal(id)?.aborted).toBe(true);
+    expect(publisher.revoke(RENEWALS)).toEqual([]);
+    expect(await publisher.publish(compile([snapshot]))).toEqual({
+      ok: false, reason: 'connection-revoked', pluginId: RENEWALS, connectionId: id,
+    });
+
+    expect(await publisher.publish(compile([]))).toMatchObject({ ok: true, generation: { sequence: 2 } });
+    // A new approval opens a new connection; the revoked one never comes back.
+    const reapproved = await publisher.publish(compile([snapshot], 'revision-2'));
+    if (!reapproved.ok) throw new Error('re-approval publish failed');
+    const newId = reapproved.generation.profile.connectedToolsets[0]!.connectionId;
+    expect(newId).not.toBe(id);
+    expect(reapproved.generation.connectionSignal(newId)?.aborted).toBe(false);
     lease.release();
     lease.release();
   });
+
+  it.each(['commits', 'fails'] as const)(
+    'aborts a revoked plugin before a publish that is still committing %s',
+    async (outcome) => {
+      const snapshot = await renewals();
+      let entered!: () => void;
+      const committing = new Promise<void>(resolve => {
+        entered = resolve;
+      });
+      let finish!: () => void;
+      const gate = new Promise<void>(resolve => {
+        finish = resolve;
+      });
+      const slow: CompositionGenerationParticipant = {
+        name: 'slots',
+        async prepare(next) {
+          return {
+            commit: async () => {
+              if (next.sequence === 1) return;
+              entered();
+              await gate;
+              if (outcome === 'fails') throw new Error('slots cannot commit');
+            },
+            rollback: async () => {},
+            discard: async () => {},
+          };
+        },
+      };
+      const publisher = new CompositionGenerationPublisher([slow]);
+      const first = await publisher.publish(compile([snapshot]));
+      if (!first.ok) throw new Error('first publish failed');
+      const oldId = first.generation.profile.connectedToolsets[0]!.connectionId;
+      const oldSignal = first.generation.connectionSignal(oldId)!;
+
+      // An upgrade with a new approval is committing when the person revokes the plugin.
+      const upgrade = publisher.publish(compile([snapshot], 'revision-2'));
+      await committing;
+      const closed = publisher.revoke(RENEWALS);
+      expect(oldSignal.aborted).toBe(true);
+      expect(closed).toHaveLength(2);
+      expect(closed).toContain(oldId);
+      const candidateId = closed.find(id => id !== oldId)!;
+
+      finish();
+      const result = await upgrade;
+      if (outcome === 'commits') {
+        if (!result.ok) throw new Error('upgrade failed');
+        expect(result.generation.connectionSignal(candidateId)?.aborted).toBe(true);
+      } else {
+        expect(result).toMatchObject({ ok: false, reason: 'commit-failed', participant: 'slots' });
+        expect(publisher.current).toBe(first.generation);
+      }
+      // Whichever generation is current, the connection a new task gets is closed.
+      const lease = publisher.acquire();
+      expect(lease.generation.connectionSignal(outcome === 'commits' ? candidateId : oldId)?.aborted).toBe(true);
+      lease.release();
+      for (const [revision, connectionId] of [['revision-1', oldId], ['revision-2', candidateId]] as const) {
+        expect(await publisher.publish(compile([snapshot], revision))).toEqual({
+          ok: false, reason: 'connection-revoked', pluginId: RENEWALS, connectionId,
+        });
+      }
+    },
+  );
 
   it('publishes one generation at a time', async () => {
     const snapshot = await renewals();

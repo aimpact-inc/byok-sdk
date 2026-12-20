@@ -6136,6 +6136,12 @@ export type PublishGenerationResult = {
 }
  | {
     readonly ok: false;
+    readonly reason: 'connection-revoked';
+    readonly pluginId: string;
+    readonly connectionId: string;
+}
+ | {
+    readonly ok: false;
     readonly reason: 'prepare-failed' | 'commit-failed';
     readonly participant: string;
     readonly error: unknown;
@@ -6155,9 +6161,8 @@ export declare class CompositionGenerationPublisher {
     constructor(participants: readonly CompositionGenerationParticipant[]);
     get current(): CompositionGeneration | undefined;
     acquire(): CompositionGenerationLease;
-    publish(profile: CompiledPluginProfile, options?: {
-        readonly revokedPluginIds?: readonly string[];
-    }): Promise<PublishGenerationResult>;
+    publish(profile: CompiledPluginProfile): Promise<PublishGenerationResult>;
+    revoke(pluginId: string): readonly string[];
 }
 export declare function verifyPluginSnapshotDirectory(directory: string, contentDigest: string): Promise<boolean>;
 export declare function pluginSnapshotStoreParticipant(): CompositionGenerationParticipant;

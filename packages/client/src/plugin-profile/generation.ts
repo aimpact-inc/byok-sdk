@@ -43,6 +43,8 @@ export type PublishGenerationResult =
   | { readonly ok: true; readonly generation: CompositionGeneration }
   /** A snapshot's bytes changed after compile. Nothing was prepared. */
   | { readonly ok: false; readonly reason: 'snapshot-mismatch'; readonly pluginId: string }
+  /** The profile still uses a connection {@link CompositionGenerationPublisher.revoke} closed. Nothing was prepared. */
+  | { readonly ok: false; readonly reason: 'connection-revoked'; readonly pluginId: string; readonly connectionId: string }
   /** Every prepared or committed change was undone; the previous generation is still current. */
   | { readonly ok: false; readonly reason: 'prepare-failed' | 'commit-failed'; readonly participant: string; readonly error: unknown }
   /**
@@ -80,7 +82,8 @@ export class PluginSnapshotStoreError extends Error {
  *
  * Connections: a toolset whose connection ID is unchanged keeps its signal. A
  * dropped connection aborts once the last task on the old generation
- * releases it, or at once when its plugin is in `revokedPluginIds`.
+ * releases it. {@link revoke} aborts a plugin's connections at once instead,
+ * without waiting for any publish.
  */
 export class CompositionGenerationPublisher {
   readonly #participants: readonly CompositionGenerationParticipant[];
@@ -88,6 +91,10 @@ export class CompositionGenerationPublisher {
   #sequence = 0;
   #queue: Promise<unknown> = Promise.resolve();
   readonly #retiring = new Set<Generation>();
+  /** The candidate a publish is preparing or committing, so a revocation reaches it too. */
+  #pending: Generation | undefined;
+  /** Connections {@link revoke} closed. No generation may use them again; a new approval opens new ones. */
+  readonly #revoked = new Set<string>();
 
   constructor(participants: readonly CompositionGenerationParticipant[]) {
     const names = participants.map(participant => participant.name);
@@ -116,18 +123,43 @@ export class CompositionGenerationPublisher {
     };
   }
 
-  publish(
-    profile: CompiledPluginProfile,
-    options: { readonly revokedPluginIds?: readonly string[] } = {},
-  ): Promise<PublishGenerationResult> {
-    const run = this.#queue.then(() => this.#publish(profile, new Set(options.revokedPluginIds ?? [])));
+  publish(profile: CompiledPluginProfile): Promise<PublishGenerationResult> {
+    const run = this.#queue.then(() => this.#publish(profile));
     this.#queue = run.catch(() => undefined);
     return run;
   }
 
-  async #publish(profile: CompiledPluginProfile, revoked: ReadonlySet<string>): Promise<PublishGenerationResult> {
+  /**
+   * Close every connection of one plugin now: in the current generation,
+   * in generations running tasks still hold, and in a candidate being
+   * published. It neither queues behind nor waits for a publish, and no
+   * later generation may use these connections again. The plugin's Skills,
+   * slots and routines stay until the Host publishes a Profile without it.
+   * Returns the connection IDs it closed.
+   */
+  revoke(pluginId: string): readonly string[] {
+    const closed: string[] = [];
+    const generations = [this.#current, this.#pending, ...this.#retiring];
+    for (const generation of generations) {
+      if (generation === undefined) continue;
+      for (const toolset of generation.profile.connectedToolsets) {
+        if (toolset.pluginId !== pluginId) continue;
+        if (!this.#revoked.has(toolset.connectionId)) {
+          this.#revoked.add(toolset.connectionId);
+          closed.push(toolset.connectionId);
+        }
+        const controller = generation.controllers.get(toolset.connectionId)!;
+        if (!controller.signal.aborted) controller.abort(new Error(`plugin ${pluginId} was revoked`));
+      }
+    }
+    return closed;
+  }
+
+  async #publish(profile: CompiledPluginProfile): Promise<PublishGenerationResult> {
     for (const toolset of profile.connectedToolsets) {
-      if (revoked.has(toolset.pluginId)) throw new TypeError(`revoked plugin ${toolset.pluginId} is still in the profile`);
+      if (this.#revoked.has(toolset.connectionId)) {
+        return { ok: false, reason: 'connection-revoked', pluginId: toolset.pluginId, connectionId: toolset.connectionId };
+      }
     }
     for (const snapshot of profile.snapshots) {
       if (!pluginSnapshotIntact(snapshot)) return { ok: false, reason: 'snapshot-mismatch', pluginId: snapshot.pluginId };
@@ -138,6 +170,16 @@ export class CompositionGenerationPublisher {
       controllers.set(toolset.connectionId, previous?.controllers.get(toolset.connectionId) ?? new AbortController());
     }
     const candidate = new Generation(this.#sequence + 1, Object.freeze(profile), controllers);
+    this.#pending = candidate;
+    try {
+      return await this.#switchTo(candidate, previous);
+    } finally {
+      this.#pending = undefined;
+    }
+  }
+
+  async #switchTo(candidate: Generation, previous: Generation | undefined): Promise<PublishGenerationResult> {
+    const controllers = candidate.controllers;
     const abortNew = () => {
       for (const [id, controller] of controllers) {
         if (previous?.controllers.get(id) !== controller) controller.abort(new Error('plugin generation was not published'));
@@ -175,15 +217,6 @@ export class CompositionGenerationPublisher {
     this.#sequence = candidate.sequence;
     this.#current = candidate;
     if (previous !== undefined) this.#retiring.add(previous);
-    // Revocation does not wait for running tasks: abort every older connection of a revoked plugin now.
-    for (const generation of this.#retiring) {
-      for (const toolset of generation.profile.connectedToolsets) {
-        const controller = generation.controllers.get(toolset.connectionId)!;
-        if (revoked.has(toolset.pluginId) && controllers.get(toolset.connectionId) !== controller) {
-          controller.abort(new Error(`plugin ${toolset.pluginId} was revoked`));
-        }
-      }
-    }
     this.#sweep();
     return { ok: true, generation: candidate };
   }
