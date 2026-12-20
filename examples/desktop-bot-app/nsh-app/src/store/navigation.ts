@@ -15,7 +15,7 @@ export type BotSettingsSection = "profile" | "tools" | "memory" | "files";
  */
 export type InspectorPane = InspectorTab | "document" | "page";
 export type SettingsPage =
-  | "general" | "agents" | "agents/pi" | "skills" | "connectors" | "abilities" | "updates"
+  | "general" | "agents" | "agents/pi" | "skills" | "plugins" | "connectors" | "abilities" | "updates"
   | "device" | "mcp" | "apps";
 /**
  * The window's one route (DESIGN.md §16). `page` is a fork's own sidebar page from `brand/ui.ts` `pages` (ADR-0091 D2).
@@ -35,7 +35,7 @@ export type Route =
  */
 export const SETTINGS_NAV: readonly { readonly advanced: boolean; readonly pages: readonly SettingsPage[] }[] = [
   { advanced: false, pages: ["general", "agents"] },
-  { advanced: false, pages: ["skills", "connectors", "abilities"] },
+  { advanced: false, pages: ["skills", "plugins", "connectors", "abilities"] },
   { advanced: false, pages: ["updates"] },
   { advanced: true, pages: ["device", "mcp", "apps"] },
 ];

@@ -2311,3 +2311,77 @@ describe("runtimeStatus shared vocabulary (#2543)", () => {
     }
   });
 });
+
+describe("Settings › Plugins (#3411)", () => {
+  const EMPTY = { state: "ready", plugins: [], writes: [], bundled: [] };
+  const RENEWALS = { pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false, status: "on", bots: ["bot-1"] };
+  const CARD = {
+    pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false,
+    consequences: [{ kind: "reads", source: "Contracts" }],
+    details: { hosts: ["contracts.example.com"], skills: [], slots: [] }, choosesBots: true, chosenBots: [], partial: false,
+  };
+
+  /** App.tsx on Settings › Plugins, with `answer` taking the plugins methods and the folder picker; every call lands in `calls`. */
+  async function openPlugins(calls: Call[], answer: (method: string, params: any) => unknown) {
+    const base = settingsShell(calls)["byok-nsh-adapter"];
+    const app = await open("../../../App.tsx", {
+      platform: "macos", width: 1280, height: 1600, locale: "en-US",
+      modules: {
+        "byok-nsh-adapter": {
+          ...base,
+          "ByokShell.call": (method: string, params: any) => {
+            if (!method.startsWith("plugins.") && method !== "shell.pickFolder") return base["ByokShell.call"](method, params);
+            calls.push({ method, params });
+            return answer(method, params);
+          },
+        },
+      },
+    });
+    await app.keyboard.press("mod+,");
+    await app.press("id:settings-nav-plugins");
+    await app.waitFor("id:settings-plugins");
+    return app;
+  }
+  const params = (calls: Call[], method: string) => calls.filter((call) => call.method === method).map((call) => call.params);
+
+  test("Install from folder shows the folder's card, and Install approves exactly that card with the Bots ticked", async () => {
+    const calls: Call[] = [];
+    let view: unknown = EMPTY;
+    const app = await openPlugins(calls, (method) => {
+      if (method === "plugins.list") return view;
+      if (method === "shell.pickFolder") return { path: "/Users/me/renewals" };
+      if (method === "plugins.install") return { ok: true, reviewId: "6a0f6a43-5d8f-4a4f-9a51-3c1b8d0d5e11", card: CARD };
+      if (method === "plugins.approve") {
+        view = { ...EMPTY, plugins: [RENEWALS] };
+        return { ok: true, view };
+      }
+      return null;
+    });
+    await app.waitUntil(() => app.shows("id:plugins-installed >> text:No plugins installed yet"));
+    await app.press("id:plugins-install-folder");
+    await app.waitFor("id:plugins-card");
+    expect(app.shows("id:plugins-card-consequence-0 >> text:It reads your data in Contracts.")).toBe(true);
+    await app.press("id:plugins-card-bot-bot-1");
+    await app.press("id:plugins-card-confirm");
+    await app.waitFor("id:plugins-card", { state: "gone" });
+    await app.waitUntil(() => app.shows("id:plugin-local.creator.renewals >> text:Used by Writer"));
+    expect(params(calls, "plugins.install")).toEqual([{ kind: "folder", path: "/Users/me/renewals" }]);
+    expect(params(calls, "plugins.approve")).toEqual([{ reviewId: "6a0f6a43-5d8f-4a4f-9a51-3c1b8d0d5e11", bots: ["bot-1"] }]);
+  });
+
+  test("a turn-off that could not be saved says so in plain words and reads the list again", async () => {
+    const calls: Call[] = [];
+    const app = await openPlugins(calls, (method) => {
+      if (method === "plugins.list") return { ...EMPTY, plugins: [RENEWALS] };
+      if (method === "plugins.revoke") return { ok: false, code: "not_saved" };
+      return null;
+    });
+    await app.waitFor("id:plugin-local.creator.renewals-off");
+    const reads = count(calls, "plugins.list");
+    await app.press("id:plugin-local.creator.renewals-off");
+    await app.waitFor("id:plugins-error");
+    expect(app.shows("id:plugins-error >> text:Couldn’t save this change. The plugin is off for now, but it may be back after the app restarts.")).toBe(true);
+    expect(params(calls, "plugins.revoke")).toEqual([{ pluginId: "local.creator.renewals" }]);
+    await app.waitUntil(() => count(calls, "plugins.list") > reads);
+  });
+});

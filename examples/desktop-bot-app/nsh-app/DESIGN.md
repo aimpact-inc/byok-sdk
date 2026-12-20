@@ -348,7 +348,7 @@ Written before the P1 shell (`App.tsx`, `src/features/shell/`, `src/store.ts`, `
   `inspector()` then reads `document`. The All entry, threads, the activity pill and thread cards are §23.
 - **Settings mode** (plain-app redesign, owner 2026-12-07, after the Claude app's settings): the sidebar becomes the
   settings navigation: Back to Bots, a search field that filters the pages by name, then icon rows in groups split by
-  a hairline (`SETTINGS_NAV`): General · AI accounts | Skills · Connections · What Bots can do |
+  a hairline (`SETTINGS_NAV`): General · AI accounts | Skills · Plugins · Connections · What Bots can do |
   Updates | **Advanced**: Device and diagnostics · Custom tools · Use from other apps (only when the
   build serves an MCP server to other apps), and the Host status. Connections holds the connectors and the product
   account. Each page follows its Settings board (§21). AI accounts links to
@@ -659,6 +659,15 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   use Bot skills yet (none when every AI can). Statuses: Found / Verified quiet `✓`; Folder missing danger `▲`; Can't be used
   danger `✕` (a broken skill blocks the Bots that use it, so it is coloured). There is no Locate action: the library has
   no call to repoint a folder, so a missing folder is removed and added again.
+- **Plugins** (#3411): Install from folder… in the action bar; then Not confirmed (only when a plugin's write could not
+  be confirmed: "We couldn’t confirm whether “X” finished", Check again reads it back and never sends it again, the
+  service's answer shown as written, Dismiss); Installed (each plugin's name, an Official badge, the Bots that use it or
+  what it needs, its status, and the actions its status allows: Update and Turn off while on, Turn on… while off, Remove…
+  always); Included with the app (each shipped plugin with Install…). Statuses: On quiet `✓`; Partly on warning `▲`;
+  Off secondary `○`; Can't be used danger `✕`. Install, Update with something new, and Turn on open the install card:
+  who made it, one plain sentence for each thing it will do (an update: only what changed), each scheduled run's request
+  exactly as written, the Bots that may use its tools, and Details (versions, the services it connects to, its Skills,
+  where it shows in the app). No ID, digest or error code shows. Remove asks whether to delete its keys and records too.
 - **MCP**: master/detail. Toolsets list with status, then the selected toolset's exposure, preapproved tools,
   availability to Bots, users, Edit and Remove (no servers, commands or revisions). Add and Edit
   replace the detail pane with the editor. Statuses: Ready quiet `●`; Not checked yet quiet `?`; Starting quiet `◐`;

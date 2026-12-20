@@ -34,6 +34,7 @@ import { NotificationSetting } from "./NotificationSetting.tsx";
 import { PriceConventionSetting } from "./PriceConventionSetting.tsx";
 import { ProvidersSection } from "./ProvidersSection.tsx";
 import { PageIntro, Row, Section } from "./SettingsLayout.tsx";
+import { PluginsSettings } from "./PluginsSettings.tsx";
 import { loadSkillsTranslations } from "./skillsLabels.ts";
 import { SkillsSettings } from "./SkillsSettings.tsx";
 import { UpdateSettings } from "./UpdateSettings.tsx";
@@ -300,6 +301,14 @@ export function SettingsScreen(props: SettingsScreenProps) {
         <View testID="settings-page-skills" class="gap-6">
           <If when={ready()} else={<Text class="text-xs text-muted-foreground">{t("settings.wait")}</Text>}>
             <SkillsSettings />
+          </If>
+        </View>
+      </If>
+
+      <If when={props.page === "plugins"}>
+        <View testID="settings-page-plugins" class="gap-6">
+          <If when={ready()} else={<Text class="text-xs text-muted-foreground">{t("settings.wait")}</Text>}>
+            <PluginsSettings />
           </If>
         </View>
       </If>

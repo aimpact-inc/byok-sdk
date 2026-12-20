@@ -209,6 +209,18 @@ export {
 } from "./store/routines.ts";
 
 export {
+  approvePlugin,
+  checkPluginWrite,
+  dismissPluginWrite,
+  inspectPlugin,
+  installPlugin,
+  readPlugins,
+  revokePlugin,
+  uninstallPlugin,
+  upgradePlugin,
+} from "./store/plugins.ts";
+
+export {
   archiveBot,
   botAutonomy,
   botLibrary,
