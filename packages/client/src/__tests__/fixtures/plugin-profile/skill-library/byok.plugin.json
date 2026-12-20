@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "1.0",
+  "id": "local.creator.renewal-playbook",
+  "name": "Renewal playbook",
+  "version": "0.1.0",
+  "description": "Plain-text guidance for reviewing contract renewals.",
+  "engines": {
+    "byok": ">=0.57.0 <1.0.0"
+  },
+  "requires": ["skillSelection", "routines"],
+  "skills": [
+    { "id": "playbook", "path": "./skills/playbook" },
+    { "id": "tone", "path": "./skills/tone/SKILL.md", "defaultForPluginRoutines": false },
+    { "id": "glossary", "path": "./skills/glossary" }
+  ],
+  "routines": [
+    {
+      "id": "weekly-review",
+      "title": "Weekly renewal review",
+      "schedule": { "minute": 0, "hour": 9, "daysOfWeek": ["mon"], "tz": "Asia/Shanghai" },
+      "prompt": "Review the contracts that renew this month and draft a reply for each counterparty.",
+      "requiredSkills": ["tone", "playbook"]
+    },
+    {
+      "id": "monthly-digest",
+      "title": "Monthly renewal digest",
+      "schedule": { "minute": 0, "hour": 9, "dayOfMonth": 1, "tz": "Asia/Shanghai" },
+      "prompt": "Summarize last month's renewals and the terms that changed."
+    }
+  ]
+}

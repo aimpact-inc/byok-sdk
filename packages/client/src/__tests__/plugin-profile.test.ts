@@ -3,12 +3,12 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   compilePluginProfile, pluginCapabilityDigest, pluginSnapshotDigest, PLUGIN_BUNDLE_FILE_MAX_BYTES,
-  snapshotPluginBundle, type CompilePluginProfileResult, type CompiledPluginProfile, type HostPluginPolicy,
+  snapshotPluginBundle, type CompiledPluginProfile, type HostPluginPolicy,
   type PluginBundleInput,
 } from '../plugin-profile/index.js';
 import {
-  A1_DEFAULT, copyBundle, EVERY_CAPABILITY, FIXTURES, grantFor, manifestOf, policyFor, reviewKeys, snapshotOf,
-  tempRoot, type TempRoot,
+  A1_DEFAULT, copyBundle, EVERY_CAPABILITY, FIXTURES, grantFor, issuesOf, manifestOf, policyFor, profileOf, reviewKeys,
+  snapshotOf, tempRoot, type TempRoot,
 } from './plugin-profile-support.js';
 
 const RESEARCH = 'com.aimpact.ext.cn-equity-research';
@@ -22,16 +22,6 @@ beforeEach(() => {
 afterEach(() => {
   tmp.cleanup();
 });
-
-function profileOf(result: CompilePluginProfileResult): CompiledPluginProfile {
-  if (!result.ok) throw new Error(`compile failed: ${result.status} ${JSON.stringify(result.issues)}`);
-  return result.profile;
-}
-
-function issuesOf(result: CompilePluginProfileResult) {
-  if (result.ok) throw new Error('compile unexpectedly succeeded');
-  return result.issues.map(issue => ({ code: issue.code, pointer: issue.pointer }));
-}
 
 async function research(edit?: (manifest: Record<string, any>) => void) {
   return snapshotOf(edit === undefined ? path.join(FIXTURES, 'equity-research') : copyBundle('equity-research', tmp.root, edit), 'official-index');

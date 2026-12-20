@@ -21,6 +21,11 @@ export {
   PLUGIN_TOOL_FIXTURE_MAX_CASES,
 } from './compile.js';
 export {
+  pluginDaemonSkillsParticipant,
+  PluginDaemonSkillsError,
+  type PluginSkillsDaemon,
+} from './daemon-skills.js';
+export {
   CompositionGenerationPublisher,
   pluginSnapshotStoreParticipant,
   PluginSnapshotStoreError,

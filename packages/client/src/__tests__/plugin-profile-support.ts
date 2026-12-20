@@ -1,11 +1,13 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ByokPluginManifest, HostCapabilityDependency, PluginTrustDomain } from '@byok-sdk/protocol/plugin-manifest';
+import type { SkillRegistry } from '../daemon/skill-registry.js';
 import {
   pluginCapabilityDigest, pluginOperationReviewKey, snapshotPluginBundle,
-  type HostPluginPolicy, type PluginBundleSnapshot, type PluginGenUiValidator, type UserPluginApprovalGrant,
+  type CompiledPluginProfile, type CompilePluginProfileResult, type HostPluginPolicy, type PluginBundleSnapshot,
+  type PluginGenUiValidator, type PluginSkillsDaemon, type UserPluginApprovalGrant,
 } from '../plugin-profile/index.js';
 
 export const FIXTURES = fileURLToPath(new URL('./fixtures/plugin-profile/', import.meta.url));
@@ -65,6 +67,16 @@ export async function snapshotOf(directory: string, trustDomain: PluginTrustDoma
   const result = await snapshotPluginBundle(directory, { trustDomain });
   if (!result.ok) throw new Error(`snapshot failed: ${JSON.stringify(result.issues)}`);
   return result.snapshot;
+}
+
+export function profileOf(result: CompilePluginProfileResult): CompiledPluginProfile {
+  if (!result.ok) throw new Error(`compile failed: ${result.status} ${JSON.stringify(result.issues)}`);
+  return result.profile;
+}
+
+export function issuesOf(result: CompilePluginProfileResult): { readonly code: string; readonly pointer: string }[] {
+  if (result.ok) throw new Error('compile unexpectedly succeeded');
+  return result.issues.map(issue => ({ code: issue.code, pointer: issue.pointer }));
 }
 
 export function manifestOf(snapshot: PluginBundleSnapshot): ByokPluginManifest {
@@ -129,5 +141,28 @@ export function grantFor(snapshot: PluginBundleSnapshot, overrides: Partial<User
     approvedBotsByToolset: Object.fromEntries(toolsets.map(toolset => [toolset.id, ['bot-research']])),
     enabledRoutineIds: (manifest.routines ?? []).map(routine => routine.id),
     ...overrides,
+  };
+}
+
+/** Write a SKILL.md into `folder`, creating it. `extraFrontmatter` lines go before the closing `---`. */
+export function writeSkill(folder: string, name: string, extraFrontmatter: readonly string[] = []): void {
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(path.join(folder, 'SKILL.md'), [
+    '---', `name: ${name}`, `description: How to use ${name}.`, ...extraFrontmatter, '---', '', `# ${name}`, '',
+  ].join('\n'));
+}
+
+/** A daemon backed by a real Skill registry that records the revision each reload expected. */
+export function registryDaemon(registry: SkillRegistry): { readonly daemon: PluginSkillsDaemon; readonly reloads: string[] } {
+  const reloads: string[] = [];
+  return {
+    reloads,
+    daemon: {
+      status: () => ({ skills: registry.status() }),
+      reloadSkills(skills, expectedRevision) {
+        reloads.push(expectedRevision);
+        return registry.reload(skills, expectedRevision);
+      },
+    },
   };
 }

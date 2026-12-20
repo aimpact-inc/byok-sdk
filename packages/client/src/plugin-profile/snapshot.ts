@@ -176,8 +176,13 @@ async function resolveDeclared(
   return undefined;
 }
 
+/**
+ * Read one regular file inside the root. `skillPointer` marks a Skill's file:
+ * a Skill is plain text, so a file marked executable is refused there. The
+ * mode is only visible here; the snapshot keeps paths and bytes.
+ */
 async function readContained(
-  capture: Capture, absolute: string, relative: string, maxBytes: number, pointer: string,
+  capture: Capture, absolute: string, relative: string, maxBytes: number, pointer: string, skillPointer?: string,
 ): Promise<Uint8Array | undefined> {
   let handle: fsp.FileHandle;
   try {
@@ -193,6 +198,10 @@ async function readContained(
     const stats = await handle.stat();
     if (!stats.isFile()) {
       capture.sink.add('manifest_path_escape', pointer, `${relative} is not a regular file`);
+      return undefined;
+    }
+    if (skillPointer !== undefined && (stats.mode & 0o111) !== 0) {
+      capture.sink.add('skill_executable_forbidden', skillPointer, `${relative} is marked executable`);
       return undefined;
     }
     // Read to EOF even if the file grew after fstat; stop one byte past the cap.
@@ -227,15 +236,15 @@ async function readContained(
 }
 
 async function captureFile(
-  capture: Capture, absolute: string, relative: string, maxBytes: number, pointer: string,
+  capture: Capture, absolute: string, relative: string, maxBytes: number, pointer: string, skillPointer?: string,
 ): Promise<boolean> {
-  const bytes = await readContained(capture, absolute, relative, maxBytes, pointer);
+  const bytes = await readContained(capture, absolute, relative, maxBytes, pointer, skillPointer);
   return bytes !== undefined && capture.add(relative, bytes, pointer);
 }
 
 /** Capture every non-hidden file under a directory; hidden entries are never captured. */
 async function captureDirectory(
-  capture: Capture, absolute: string, relative: string, limits: Limits, pointer: string,
+  capture: Capture, absolute: string, relative: string, limits: Limits, pointer: string, skillPointer?: string,
 ): Promise<boolean> {
   let files = 0;
   let bytes = 0;
@@ -271,7 +280,7 @@ async function captureDirectory(
           ok = false;
         }
       } else if (entry.isFile()) {
-        const content = await readContained(capture, path.join(directory, entry.name), child, limits.fileMaxBytes, pointer);
+        const content = await readContained(capture, path.join(directory, entry.name), child, limits.fileMaxBytes, pointer, skillPointer);
         if (content === undefined) {
           ok = false;
           continue;
@@ -300,7 +309,9 @@ async function captureDirectory(
 const FILE_LIMITS = { fileMaxBytes: PLUGIN_BUNDLE_FILE_MAX_BYTES, maxFiles: PLUGIN_BUNDLE_MAX_FILES, maxBytes: PLUGIN_BUNDLE_MAX_BYTES };
 const SKILL_LIMITS = { fileMaxBytes: SKILL_PACK_FILE_MAX_BYTES, maxFiles: SKILL_PACK_MAX_FILES, maxBytes: SKILL_PACK_MAX_BYTES };
 
-async function captureSkill(capture: Capture, declared: string, pointer: string): Promise<void> {
+async function captureSkill(capture: Capture, declared: string, index: number): Promise<void> {
+  const pointer = pointerOf('skills', index, 'path');
+  const skillPointer = pointerOf('skills', index);
   const resolved = await resolveDeclared(capture, declared, pointer);
   if (resolved === undefined) return;
   if (resolved.stats.isFile()) {
@@ -308,14 +319,14 @@ async function captureSkill(capture: Capture, declared: string, pointer: string)
       capture.sink.add('manifest_unresolved_reference', pointer, `must name a ${SKILL_PACK_ENTRY_PATH} file or a Skill folder`);
       return;
     }
-    await captureFile(capture, resolved.absolute, resolved.relative, SKILL_PACK_FILE_MAX_BYTES, pointer);
+    await captureFile(capture, resolved.absolute, resolved.relative, SKILL_PACK_FILE_MAX_BYTES, pointer, skillPointer);
     return;
   }
   if (!resolved.stats.isDirectory()) {
     capture.sink.add('manifest_path_escape', pointer, `${resolved.relative} is not a regular file or folder`);
     return;
   }
-  if (await captureDirectory(capture, resolved.absolute, resolved.relative, SKILL_LIMITS, pointer)
+  if (await captureDirectory(capture, resolved.absolute, resolved.relative, SKILL_LIMITS, pointer, skillPointer)
     && !capture.files.has(`${resolved.relative}/${SKILL_PACK_ENTRY_PATH}`)) {
     capture.sink.add('manifest_unresolved_reference', pointer, `${resolved.relative} has no ${SKILL_PACK_ENTRY_PATH}`);
   }
@@ -342,7 +353,9 @@ const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
  * never pass through a symbolic link. Names must be portable: no Windows
  * device names in any letter case, no trailing dots, and no two paths that
  * differ only in letter case. Hidden entries inside captured folders are
- * skipped.
+ * skipped. A Skill's file marked executable is refused
+ * (`skill_executable_forbidden`); `compilePluginProfile` checks the rest of
+ * a Skill's content from the bytes.
  */
 export async function snapshotPluginBundle(
   root: string,
@@ -379,7 +392,7 @@ export async function snapshotPluginBundle(
     if (toolset.transport === 'stdio') await captureDeclaredFile(capture, toolset.entry, pointerOf('toolsets', index, 'entry'));
   }
   for (const [index, skill] of (manifest.skills ?? []).entries()) {
-    await captureSkill(capture, skill.path, pointerOf('skills', index, 'path'));
+    await captureSkill(capture, skill.path, index);
   }
   if (manifest.ui?.surfacesPath !== undefined) {
     await captureDeclaredFile(capture, manifest.ui.surfacesPath, pointerOf('ui', 'surfacesPath'));

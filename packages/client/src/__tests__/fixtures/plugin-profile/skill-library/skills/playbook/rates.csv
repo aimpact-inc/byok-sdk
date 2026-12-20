@@ -1,0 +1,3 @@
+service,unit,max_increase_percent
+hosting,month,5
+support,hour,3

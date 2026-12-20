@@ -175,6 +175,7 @@ export type { CapabilityDeclaration } from './capabilities.js';
 // channel a deployment declares as `skills.pack` (ADR-010) and a paired device
 // installs. Schema, limits, and the evaluation point for every one of them.
 export {
+  SKILL_FRONTMATTER_FIELDS,
   SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
   SKILL_PACK_FILE_PATH_PATTERN,

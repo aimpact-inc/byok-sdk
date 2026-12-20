@@ -7,7 +7,7 @@ import {
 import { readOperation, type Operation } from '@byok-sdk/protocol/extension-preview';
 import type {
   ByokPluginManifest, HostCapabilityDependency, PluginA2UiSlotBinding, PluginManifestIssue, PluginOperationDeclaration,
-  PluginSlotBinding, PluginToolsetDeclaration,
+  PluginRoutineDeclaration, PluginSlotBinding, PluginToolsetDeclaration,
 } from '@byok-sdk/protocol/plugin-manifest';
 import {
   validateHostCompositionExtensions, type HostConfirmableActionDeclaration, type HostReadOperationDeclaration,
@@ -17,6 +17,7 @@ import type { HostMcpToolRule } from '../tool-authorization.js';
 import type { SkillSource } from '../types.js';
 import { PluginIssueSink, pointerOf } from './issues.js';
 import { satisfiesRange } from './semver-range.js';
+import { checkPluginSkill } from './skill-content.js';
 import {
   parseManifestBytes, pluginSnapshotIntact, PLUGIN_TOOL_FIXTURES_DIR, type PluginBundleSnapshot,
 } from './snapshot.js';
@@ -166,6 +167,12 @@ interface Plan {
 type Failure = Extract<CompilePluginProfileResult, { ok: false }>;
 const fail = (status: Failure['status'], pluginId: string | undefined, issues: readonly PluginManifestIssue[]): Failure =>
   ({ ok: false, status, ...(pluginId === undefined ? {} : { failedPluginId: pluginId }), issues });
+
+/** A routine's Skills as global IDs: its own, then the plugin's defaults, each once. */
+function routineSkillIds(manifest: ByokPluginManifest, routine: PluginRoutineDeclaration): string[] {
+  const defaults = (manifest.skills ?? []).filter(skill => skill.defaultForPluginRoutines ?? true).map(skill => skill.id);
+  return [...new Set([...(routine.requiredSkills ?? []), ...defaults])].map(skill => pluginSkillId(manifest.id, skill));
+}
 
 function operationIndex(manifest: ByokPluginManifest): Map<string, { readonly index: number; readonly operation: PluginOperationDeclaration }> {
   return new Map((manifest.operations ?? []).map((operation, index) => [operation.id, { index, operation }]));
@@ -329,11 +336,12 @@ function cascade(plan: Plan, policy: HostPluginPolicy): void {
       skip(pointerOf('ui', 'slots', index), 'dependency-skipped');
     }
   });
-  const skills = manifest.skills ?? [];
-  const skippedSkills = new Set(skills.filter((_, index) => skipped.has(pointerOf('skills', index))).map(skill => skill.id));
-  const defaults = skills.filter(skill => skill.defaultForPluginRoutines ?? true).map(skill => skill.id);
+  // A routine whose Skill is left out is left out too, never run without it.
+  const skippedSkills = new Set((manifest.skills ?? [])
+    .filter((_, index) => skipped.has(pointerOf('skills', index)))
+    .map(skill => pluginSkillId(manifest.id, skill.id)));
   (manifest.routines ?? []).forEach((routine, index) => {
-    if ([...(routine.requiredSkills ?? []), ...defaults].some(skill => skippedSkills.has(skill))) {
+    if (routineSkillIds(manifest, routine).some(skill => skippedSkills.has(skill))) {
       skip(pointerOf('routines', index), 'dependency-skipped');
     }
   });
@@ -398,6 +406,9 @@ function stageThree(plan: Plan, policy: HostPluginPolicy): Failure | undefined {
       && slot.catalogId !== undefined && slot.component !== undefined && slot.propsPointer !== undefined);
     checkFixture(sink, file, bytes, match.operation, pointer, leafSlots, genUi);
   }
+
+  // Every declared Skill, left out or not: whether a plugin is valid does not depend on the Host.
+  (manifest.skills ?? []).forEach((skill, index) => checkPluginSkill(sink, files, skill, index));
 
   // A read-back runs through the write's own connection: same account, same target.
   (manifest.operations ?? []).forEach((operation, index) => {
@@ -545,11 +556,10 @@ function stageFour(plans: readonly Plan[], policy: HostPluginPolicy): Failure | 
       const pointer = pointerOf('reports', index);
       if (!skipped.has(pointer)) claim('report', pluginReportKind(id, report.kind), { pluginId: id, pointer }, policy.reservedReportKinds);
     });
-    const defaults = (manifest.skills ?? []).filter(skill => skill.defaultForPluginRoutines ?? true).map(skill => pluginSkillId(id, skill.id));
     (manifest.routines ?? []).forEach((routine, index) => {
       const pointer = pointerOf('routines', index);
       if (skipped.has(pointer)) return;
-      const merged = [...new Set([...(routine.requiredSkills ?? []).map(skill => pluginSkillId(id, skill)), ...defaults])];
+      const merged = routineSkillIds(manifest, routine);
       if (merged.length > 0 && !RequiredSkillsSchema.safeParse(merged).success) {
         add(id, 'skill_registry_capacity_exceeded', `${pointer}/requiredSkills`, `a routine can require at most 16 Skills; with the plugin's defaults it needs ${merged.length}`);
       }
@@ -741,10 +751,9 @@ function emit(plans: readonly Plan[], policy: HostPluginPolicy, winners: SlotWin
       }));
     });
     const enabled = new Set(grant.enabledRoutineIds);
-    const defaults = (manifest.skills ?? []).filter(skill => skill.defaultForPluginRoutines ?? true).map(skill => pluginSkillId(id, skill.id));
     (manifest.routines ?? []).forEach((routine, index) => {
       if (skipped.has(pointerOf('routines', index)) || !enabled.has(routine.id)) return;
-      const required = [...new Set([...(routine.requiredSkills ?? []).map(skill => pluginSkillId(id, skill)), ...defaults])];
+      const required = routineSkillIds(manifest, routine);
       routines.push(Object.freeze({
         routineId: pluginRoutineId(id, routine.id), pluginId: id, title: routine.title, schedule: routine.schedule,
         prompt: routine.prompt, ...(required.length === 0 ? {} : { requiredSkills: Object.freeze(required) }),
@@ -806,7 +815,8 @@ function checkPolicy(policy: HostPluginPolicy): void {
  *    implied dependencies and runtime proof (`blocked`); a missing optional
  *    capability leaves out what needs it and is reported in `degradedNotices`;
  * 3. snapshot content: tool fixtures against each `inputSchema`, A2UI surfaces
- *    and leaf props through the Host's GenUI checks (`invalid`);
+ *    and leaf props through the Host's GenUI checks, and each Skill's files
+ *    and `SKILL.md` frontmatter (`invalid`);
  * 4. derived keys, Host reserved names, Skill quota, slot triggers (`invalid`);
  * 5. the person's approval (`needs_approval`, `needs_reapproval`).
  *

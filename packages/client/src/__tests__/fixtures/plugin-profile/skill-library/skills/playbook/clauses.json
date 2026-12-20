@@ -1,0 +1,6 @@
+{
+  "clauses": [
+    { "id": "auto-renewal", "accepted": true },
+    { "id": "exclusivity", "accepted": false }
+  ]
+}
