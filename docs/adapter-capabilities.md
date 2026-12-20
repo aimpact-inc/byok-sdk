@@ -261,8 +261,8 @@ and uses the first ID when the offer omits the model. An explicit model must
 be on the configured list. Without a list, OpenCode advertises `adapter-model`
 only and the runtime validates the offer's explicit ID. The adapter applies
 the chosen model through ACP and checks the native readback before prompting.
-For the configured default path, on an OAR-classified
-rate limit before text, reasoning or tool output, it retries once with the next
+For the configured default path, on an OAR rate limit confirmed by
+OpenCode's native `provider.rate-limit` before text, reasoning or tool output, it retries once with the next
 candidate after reaping the first process tree, resuming the same admitted native
 session and verifying its model readback. It never creates a replacement
 session; an unsupported resume or model switch preserves the rate-limit failure.
@@ -281,8 +281,22 @@ persistent OpenCode transcript directory, so no SDK retention store is created.
 
 OpenCode v1 declares steering at detection. OpenCode v2 exposes steering on
 an opened session only if its ACP initialization advertises `_session/steering`.
-The daemon gates incoming steers on the claim's pre-open declaration. The ACP
-boundary cancels permission requests. V1 retains OAR's session-local appended
+The daemon gates incoming steers on the claim's pre-open declaration.
+OpenCode enforces its own allow and deny rules. When it explicitly asks the
+client for permission, the unattended ACP client cancels that request.
+The daemon's `all` mode adds no preflight and conveys no new native grant.
+The [npm OAR qualification probe](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md)
+checks this boundary on fresh and resumed sessions. The shipping adapter loads
+the public npm OAR runtime on demand. See the [Host upgrade notes](releases/host-upgrade-0.57.0.md#opencode-runtime).
+Its [built adapter check](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#built-adapter)
+also exercises error classification, model switching and catalog cleanup without
+vendored OAR inputs. Only a native provider rate limit can trigger a switch.
+The [installed package check](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#installed-package-and-windows)
+installs the actual SDK tarballs and pairs a daemon in ESM, CommonJS and Node SEA Hosts.
+An OpenCode interrupt bounds the wait for the native turn to end. It still
+waits for process cleanup before returning. A timely cancellation stays
+successful even when the Windows process tree takes longer to exit.
+V1 retains OAR's session-local appended
 persona overlay and cleanup; v2 refuses Agent-memory readers before execution
 because that appended instruction channel is unavailable. Task-scoped Host MCP
 servers are passed through ACP on each open, including resume and model fallback.
@@ -301,16 +315,18 @@ On 2.3.0 the observed Host ID is `childSession:childSession:call`: OpenCode
 prefixes the native ID and the SDK adds the record's child session ID again.
 The ID remains opaque and unique, with the same value on use and result;
 consumers correlate those events by ID equality.
-Child-session text is excluded from root answer progress. The SDK's flat event
-schema has no parent-graph field; no spawning-tool edge is invented. On 2.3 and
+Child text remains visible as progress with an `agentPath`. Only unattributed
+progress contributes to the root summary and final answer. On 2.3 and
 later, OAR declares OpenCode's child-session-updates capability, so a `task`
 subagent's updates arrive on `opencode/session/child_update`; the adapter reads
 them under the child's session id as above. A child update read after the root
 prompt's answer delivers no event on either channel: the standard channel stops
-sending the child then, and OAR records a `child_update` read then as
+sending the child then, and BYOK projects a `child_update` read then as
 `opencode/session/child_update/after_answer` with no events, which the adapter
 reports with a `console.warn` diagnostic (#2188). The turn stops reading at the
 root `turn_ended`, and the process tree is disposed. The
+[BYOK record observer](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#child-updates-at-the-prompt-boundary)
+tracks that boundary in the BYOK relay before asynchronous event delivery. The
 [SDK live child-update run](researches/2026-11-14-opencode-2.3.0-live-child-update.md)
 (#2182) drove the real OpenCode 2.3.0 binary through `OpenCodeAdapter` on macOS
 arm64 with the local loopback OpenAI Chat provider. It observed successful child

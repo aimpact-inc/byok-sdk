@@ -10,6 +10,7 @@
   },
   "include": [
     "vendor/rpiv-todo/2.15.0/**/*.ts",
+    "vendor/oar/runtimes/opencode/session.ts",
     "vendor/oar/shared/byok-host.ts",
     "vendor/oar/shared/executable/**/*.ts",
     "vendor/oar/shared/login.ts",

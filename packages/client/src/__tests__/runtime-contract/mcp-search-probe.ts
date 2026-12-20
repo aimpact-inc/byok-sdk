@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import { arch, platform, release } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { observeOpenCodeRelay } from '../../../../../scripts/qualification/opencode-native-canary';
 import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -63,16 +64,19 @@ export const spawnContractPi: typeof spawn = ((command: string, args: string[], 
   return spawn('/usr/bin/sandbox-exec', ['-f', sandboxProfile, command, ...args], options);
 }) as typeof spawn;
 
+function captureFrames(child: ChildProcess, frames: unknown[]) {
+  if (!child.stdout) return;
+  const lines = createInterface({ input: child.stdout });
+  lines.on('line', line => {
+    if (frames.length >= 48 || !/byoktools|tool_execution_start|tool_execution_end/.test(line)) return;
+    try { frames.push(JSON.parse(line)); } catch { /* native diagnostics may be plain text */ }
+  });
+}
+
 function captureRuntime(frames: unknown[], useSpawn: typeof spawn): typeof spawn {
   return ((command: string, args: string[], options: Parameters<typeof spawn>[2]): ChildProcess => {
     const child = useSpawn(command, args, options);
-    if (child.stdout !== null) {
-      const lines = createInterface({ input: child.stdout });
-      lines.on('line', line => {
-        if (frames.length >= 48 || !/byoktools|tool_execution_start|tool_execution_end/.test(line)) return;
-        try { frames.push(JSON.parse(line)); } catch { /* native diagnostics may be plain text */ }
-      });
-    }
+    captureFrames(child, frames);
     return child;
   }) as typeof spawn;
 }
@@ -248,6 +252,8 @@ async function probe(options: ProbeOptions, scenario: Scenario) {
     return selected;
   }, options.model);
 
+  const stopObserving = options.runtime.startsWith('opencode')
+    ? observeOpenCodeRelay(child => captureFrames(child, nativeFrames)) : undefined;
   try {
     const { adapter, env } = await options.configure(box, provider, captureRuntime(nativeFrames, options.runtime === 'pi' ? spawnContractPi : spawn), scenario);
     await withProcessEnv({ ...env, ...recorder.env, HUB_CONTRACT_MARKER: 'loopback' }, async () => {
@@ -410,7 +416,7 @@ async function probe(options: ProbeOptions, scenario: Scenario) {
       }
     });
   } catch (cause) { error = String(cause); }
-  finally { await provider.close(); }
+  finally { stopObserving?.(); await provider.close(); }
 
   const receipts = await Promise.all([...receiptPaths].map(async ([server, file]) => [server, await readReceipt(file)] as const));
   const hub = await readReceipt(hubReceipt);

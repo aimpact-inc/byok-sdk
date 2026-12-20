@@ -2054,8 +2054,8 @@ are enforced locally before claim and produce `task.decline.code:
 runtime_unavailable`, `runtimeUnavailable.cause: version_blocked` and
 `retryable: false`.
 
-Vendored OAR native compatibility floors (AGY 1.5.0, DSH 0.2.1-rc.5, OpenCode
-1.18.35 on v1 / 2.0.26 on v2) stay inside OAR and apply even if a Host lowers
+The native compatibility floors (AGY 1.5.0, DSH 0.2.1-rc.5, OpenCode
+1.18.35 on v1 / 2.0.26 on v2) apply even if a Host lowers
 `versionPolicy.minimumVersion`; under the default policy, each SDK minimum is at
 or above the OAR floor, so the SDK `minimumVersion` is the single floor a Host
 sees. Codex also requires 0.48.0 for toolset selection and 0.107.0 for
@@ -2944,7 +2944,7 @@ outside the dispatch dependency graph and delivers credentials through its exist
 separately installed launcher boundary.
 
 The package manager is not the runtime authority. This repository uses Bun
-1.4.5 with its isolated workspace linker and one committed `bun.lock`.
+1.5.0 with its isolated workspace linker and one committed `bun.lock`.
 Downstreams install the standard npm registry artifacts with their chosen npm
 client; published library/CLI execution requires Node.js 24.22.3 or newer.
 The device daemon may also be shipped as a Bun-compiled single-file launcher;

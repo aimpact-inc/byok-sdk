@@ -1351,7 +1351,6 @@ export type { OwnedTreeJob } from './win32-job-object.js';
 // ==== @byok-sdk/client dist/adapters/managed-runtime-path.d.ts ====
 export type ManagedRuntimeId = 'claude' | 'codex' | 'dsh' | 'opencode';
 // ==== @byok-sdk/client dist/adapters/opencode/opencode-adapter.d.ts ====
-import type { spawn as nodeSpawn } from 'node:child_process';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
 import { type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '../../types.js';
@@ -1362,8 +1361,6 @@ export interface OpenCodeAdapterOptions {
     runtimeEnvironment?: RuntimeEnvironmentPolicy;
     versionPolicy?: RuntimeVersionPolicy;
     resolveBin?: () => ResolvedBin;
-    nativeAssetRoot?: string;
-    spawnFn?: typeof nodeSpawn;
     maxRetainedBytes?: number;
     interruptTimeoutMs?: number;
 }

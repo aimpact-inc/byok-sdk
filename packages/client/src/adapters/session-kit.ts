@@ -33,12 +33,16 @@ export async function raceDeadline<T>(work: Promise<T>, ms: number, onTimeout: (
   }
 }
 
-export async function oarCancelSettled(abort: ReturnType<RawAcpSession['abort']>, settled: Promise<void>, runtime: string): Promise<void> {
+export async function oarCancelAccepted(abort: ReturnType<RawAcpSession['abort']>, runtime: string): Promise<boolean> {
   const { response: { body } } = await abort;
-  // session/cancel is a notification; the cancelled prompt answer carries final usage and outcome.
-  if (body.kind === 'accepted') await settled;
-  // A turn that already ended is a normal race; any other refusal sent no cancel.
-  else if (body.kind === 'rejected' && body.code !== 'no_active_turn') throw failure(`${runtime} interrupt refused: ${body.reason}`);
+  // A turn that already ended is a normal race. Any other refusal sent no cancel.
+  if (body.kind === 'rejected' && body.code !== 'no_active_turn') throw failure(`${runtime} interrupt refused: ${body.reason}`);
+  return body.kind === 'accepted';
+}
+
+export async function oarCancelSettled(abort: ReturnType<RawAcpSession['abort']>, settled: Promise<void>, runtime: string): Promise<void> {
+  // session/cancel is a notification. The prompt answer carries final usage and outcome.
+  if (await oarCancelAccepted(abort, runtime)) await settled;
 }
 
 export class RetryableOnce {

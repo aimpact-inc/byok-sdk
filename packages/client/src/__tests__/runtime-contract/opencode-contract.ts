@@ -1,10 +1,10 @@
-import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
 import { captureProcessIdentity, isProcessLive } from '../support/process-liveness';
 // Sharing the canary predicate also includes the observer in the client typecheck.
-import { isCwdRefusal } from '../../../../../scripts/qualification/opencode-native-canary';
+import { isCwdRefusal, recordPermissions } from '../../../../../scripts/qualification/opencode-native-canary';
 import { startPreparedOperation } from '../fixtures/prepared-operation';
 import { OpenCodeAdapter } from '../../adapters/opencode/opencode-adapter';
 import { MINIMUM_OPENCODE_VERSION } from '../../adapters/opencode/opencode-version';
@@ -14,6 +14,7 @@ import {
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderScript } from './loopback';
 import { defineMcpSearchProbes } from './mcp-search-probe';
+import { openCodeFixtureConfig } from './opencode-fixture';
 
 const OPENCODE_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } } as const;
 
@@ -36,15 +37,12 @@ export function openCodeContract(
   const adapter = () => new OpenCodeAdapter({ resolveBin, models: [`loopback/${MODEL}`] });
   const identifies = (version: string, expected: string) => version === expected;
 
-  async function openCodeEnv(label: string, baseURL: string, bash: 'allow' | 'ask' = 'allow', sandbox?: Sandbox, denyMcp = false) {
+  async function openCodeEnv(label: string, baseURL: string, bash: 'allow' | 'ask' | 'deny' = 'allow', sandbox?: Sandbox, denyMcp = false) {
     const box = sandbox ?? await createSandbox(label);
     // PowerShell, which OpenCode 2.x runs shell tools in on Windows, exits 0 without running the command when PATHEXT is unset (#1696); the
     // runtime environment the SDK builds for win32 always carries it (runtime/environment.ts), so the contract's environment does too.
     const env: NodeJS.ProcessEnv = { ...baseEnv(box.home), ...(process.platform === 'win32' && process.env.PATHEXT !== undefined ? { PATHEXT: process.env.PATHEXT } : {}) };
-    const config = {
-      $schema: 'https://opencode.ai/config.json', autoupdate: false, permission: { bash, edit: bash, ...(denyMcp ? { alpha_submit_result: 'deny', 'alpha.submit_result': 'deny' } : {}) }, share: 'disabled', model: `loopback/${MODEL}`, small_model: `loopback/${MODEL}`,
-      provider: { loopback: { npm: '@ai-sdk/openai-compatible', name: 'Loopback', options: { baseURL, apiKey: 'runtime-contract-placeholder' }, models: { [MODEL]: { name: 'Contract', tool_call: true, limit: { context: 32_000, output: 4096 } } } } },
-    };
+    const config = openCodeFixtureConfig(baseURL, MODEL, bash, denyMcp);
     await fs.mkdir(path.join(env.XDG_CONFIG_HOME!, 'opencode'), { recursive: true });
     await fs.writeFile(path.join(env.XDG_CONFIG_HOME!, 'opencode', 'opencode.json'), JSON.stringify(config));
     return { box, env: { ...env, OPENCODE_DISABLE_MODELS_FETCH: '1', OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1' } };
@@ -140,9 +138,9 @@ export function openCodeContract(
 
   defineMcpSearchProbes({
     runtime, variant: '', wire: 'openai-chat', model: MODEL,
-    async configure(box, provider, spawnFn, scenario) {
+    async configure(box, provider, _capture, scenario) {
       const { env } = await openCodeEnv(`${runtime}-search`, provider.baseUrl, 'allow', box, scenario.startsWith('native-deny'));
-      return { adapter: new OpenCodeAdapter({ resolveBin, spawnFn, models: [`loopback/${MODEL}`] }), env };
+      return { adapter: new OpenCodeAdapter({ resolveBin, models: [`loopback/${MODEL}`] }), env };
     },
   });
 
@@ -200,50 +198,13 @@ function openCodeProcesses(): string[] {
 }
 
 /**
- * Records the ACP frames of the OpenCode processes an adapter starts: the
- * permission requests OpenCode sends and the replies the adapter writes back.
- */
-function acpSpy() {
-  const requests: Array<{ id: unknown; params: unknown }> = [];
-  const replies: Array<{ id: unknown; result: unknown }> = [];
-  const spawnFn = ((command: string, args: readonly string[], options: SpawnOptions) => {
-    const child: ChildProcess = spawn(command, [...args], options);
-    let buffer = '';
-    child.stdout?.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString();
-      for (let end = buffer.indexOf('\n'); end >= 0; end = buffer.indexOf('\n')) {
-        const line = buffer.slice(0, end);
-        buffer = buffer.slice(end + 1);
-        try {
-          const frame = JSON.parse(line) as { id?: unknown; method?: string; params?: unknown };
-          if (frame.method === 'session/request_permission') requests.push({ id: frame.id, params: frame.params });
-        } catch { /* not a JSON frame */ }
-      }
-    });
-    const write = child.stdin?.write.bind(child.stdin);
-    if (child.stdin && write) {
-      child.stdin.write = ((chunk: string | Buffer, ...rest: unknown[]) => {
-        try {
-          const frame = JSON.parse(chunk.toString()) as { id?: unknown; method?: string; result?: unknown };
-          if (frame.id !== undefined && frame.method === undefined && frame.result !== undefined) replies.push({ id: frame.id, result: frame.result });
-        } catch { /* not a JSON frame */ }
-        return (write as (...args: unknown[]) => boolean)(chunk, ...rest);
-      }) as typeof child.stdin.write;
-    }
-    return child;
-  }) as typeof spawn;
-  return { spawnFn, requests, replies };
-}
-
-/**
  * The lifecycle cases the qualification rule requires on every advertised OS and
  * line (docs/adapter-capabilities.md): resume with cwd refusal, permission
  * refusal, cancellation and disposal. Each is an OpenCode case of its own, in the
  * way `dsh.close` is dsh's.
  */
 export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' | 'opencode2'>, target: { bin: string; mode: string; expectedVersion: string }, openCodeEnv: (label: string, baseURL: string, bash?: 'allow' | 'ask') => Promise<{ box: { root: string; workspace: string }; env: NodeJS.ProcessEnv }>) {
-  const resolveBin = () => ({ command: target.bin, source: 'env' as const });
-  const adapter = (spawnFn?: typeof spawn) => new OpenCodeAdapter({ resolveBin, models: [`loopback/${MODEL}`], ...(spawnFn === undefined ? {} : { spawnFn }) });
+  const adapter = (executable = target.bin) => new OpenCodeAdapter({ resolveBin: () => ({ command: executable, source: 'env' }), models: [`loopback/${MODEL}`] });
   const HELD = 'BYOK-CONTRACT-OPENCODE-RESUME-1d7c';
 
   /** Turn 1, a resumed turn 2 in the same workspace, and a resume from another workspace. */
@@ -288,10 +249,13 @@ export function openCodeLifecycle(runtime: Extract<ContractRuntime, 'opencode1' 
     const provider = await startLoopbackProvider('openai-chat', script, MODEL);
     try {
       const { box, env } = await openCodeEnv(`${runtime}-permission`, provider.baseUrl, 'ask');
-      const spy = acpSpy();
-      const events = await runTurn(adapter(spy.spawnFn), 'Run the shell command.', { workspaceDir: box.workspace, agentHome: box.workspace, env: { ...env, ...recorder.env } });
+      const { executable, receipt } = await recordPermissions(box.root, target.bin, env);
+      const events = await runTurn(adapter(executable), 'Run the shell command.', { workspaceDir: box.workspace, agentHome: box.workspace, env: { ...env, ...recorder.env } });
       const written = await fs.access(path.join(box.workspace, 'refused.txt')).then(() => true, () => false);
-      return { events, written, issued, requests: spy.requests, replies: spy.replies };
+      const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+      const requests = frames.filter(frame => frame.method === 'session/request_permission');
+      const replies = frames.filter(frame => frame.result).map(({ id, result }) => ({ id, result }));
+      return { events, written, issued, requests, replies };
     } finally { await provider.close(); }
   });
 

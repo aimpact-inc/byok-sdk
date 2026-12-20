@@ -648,6 +648,14 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       if (before.devDependencies === undefined && Object.keys(after.devDependencies).length === 0) delete after.devDependencies;
       qualify.push('packages/client');
     }
+    // The first published OpenCode driver dependency qualifies the client and its consumers.
+    // Subsequent upgrades use the existing external dependency version rule.
+    if (path === 'packages/client/package.json' && before.dependencies
+      && !Object.hasOwn(before.dependencies, '@botiverse/oar')
+      && after.dependencies?.['@botiverse/oar'] === '0.155.4') {
+      delete after.dependencies['@botiverse/oar'];
+      qualify.push('packages/client');
+    }
     // #3166: admit adding @types/node to client dependencies so published .d.ts files resolve standalone.
     if (path === 'packages/client/package.json'
       && !Object.hasOwn(before.dependencies ?? {}, '@types/node')

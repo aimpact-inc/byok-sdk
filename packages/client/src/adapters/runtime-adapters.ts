@@ -353,7 +353,7 @@ function buildAdapter(id: SdkBuiltRuntimeId, config: DaemonRuntimeAdaptersConfig
     case 'opencode': {
       const options = config.runtimes?.opencode ?? {};
       try {
-        return new OpenCodeAdapter({ models: options.models, nativeAssetRoot: config.nativeAssetRoot, runtimeInstallRoot: config.runtimeInstallRoot, ...environment,
+        return new OpenCodeAdapter({ models: options.models, runtimeInstallRoot: config.runtimeInstallRoot, ...environment,
           ...(options.executable === undefined ? {} : { resolveBin: () => ({ command: options.executable!, source: 'env' as const }) }),
           ...(options.versionPolicy === undefined ? {} : { versionPolicy: options.versionPolicy }),
         });

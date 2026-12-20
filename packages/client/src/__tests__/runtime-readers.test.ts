@@ -12,7 +12,8 @@ import { formatLiveStatusLines } from '../diagnostics/format.js';
 import { parseRuntimeObservations } from '../runtime-detection.js';
 import { createRuntimeReaders } from '../runtime/runtime-readers.js';
 import { requireByokHost, runWithByokOarHost } from '../runtime/oar-host.js';
-import { opencodeListModels } from '../runtime/oar-readers.js';
+import { npmNodeShim } from './fixtures/npm-node-shim.js';
+import { expectProcessNotLive } from './support/process-liveness.js';
 import { createOwnedLineProcessSpawn } from '../runtime/owned-line-process.js';
 import * as processTree from '../adapters/process-tree.js';
 import { agyAdapterWithEndpoint } from '../adapters/antigravity/agy-endpoint.js';
@@ -500,13 +501,17 @@ fetch(process.env.GOOGLE_GEMINI_BASE_URL + '/v1beta/models', { headers: { 'x-goo
 
 const opencodeFixture = String.raw`
 const http = require('node:http');
-const [version, mode, ...args] = process.argv.slice(1);
+const args = process.argv.slice(2);
 if (args[0] === '--version') { console.log(version); process.exit(0); }
 if (args[0] === 'models' && args[1] === '--verbose') {
   process.stdout.write('openai/gpt-x\n{\n  "name": "GPT X",\n  "providerID": "openai",\n  "variants": { "default": {}, "low": {}, "high": {} }\n}\n');
   process.exit(0);
 }
 if (args.join(' ') !== 'serve --stdio --hostname 127.0.0.1 --port 0') process.exit(2);
+// OpenCode serve --stdio owns the server until the parent closes its input.
+process.stdin.resume();
+process.stdin.on('end', () => process.exit(0));
+require('node:fs').writeFileSync(receipt, String(process.pid));
 const auth = 'Basic ' + Buffer.from('opencode:' + process.env.OPENCODE_PASSWORD).toString('base64');
 let pluginReads = 0;
 const server = http.createServer((request, response) => {
@@ -521,72 +526,57 @@ const server = http.createServer((request, response) => {
 });
 server.listen(0, '127.0.0.1', () => console.log(JSON.stringify({ url: 'http://127.0.0.1:' + server.address().port })));`;
 
-function opencodeSpawn(version: string, mode: string, servers: Array<ReturnType<typeof spawn>>) {
-  return ((_command: string, args: readonly string[], options: SpawnOptions) => {
-    const child = spawn(process.execPath, ['-e', opencodeFixture, '--', version, mode, ...args], options);
-    if (args[0] === 'serve') servers.push(child);
-    return child;
-  }) as typeof spawn;
-}
-
-const exited = (child: ReturnType<typeof spawn>) => new Promise<void>(resolve => {
-  if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once('exit', () => resolve());
-});
-
-function opencodeAdapter(version: string, mode: string, servers: Array<ReturnType<typeof spawn>>) {
+async function opencodeAdapter(version: string, mode: string) {
+  const dir = await tempDir();
+  const receipt = path.join(dir, 'server.pid');
+  const script = path.join(dir, 'reader.cjs');
+  await fs.writeFile(script, '#!/usr/bin/env node\nconst { version, mode, receipt } = '
+    + JSON.stringify({ version, mode, receipt }) + ';\n' + opencodeFixture, { mode: 0o700 });
+  const command = process.platform === 'win32' ? path.join(dir, 'reader.cmd') : script;
+  if (process.platform === 'win32') await fs.writeFile(command, npmNodeShim('reader.cjs'));
   vi.stubEnv('READER_API_KEY', credential);
-  return new OpenCodeAdapter({
-    resolveBin: () => ({ command: process.execPath, source: 'env' }),
+  const adapter = new OpenCodeAdapter({
+    resolveBin: () => ({ command, source: 'env' }),
     runtimeEnvironment: { base: 'allowlist', allow: ['READER_API_KEY'] },
-    spawnFn: opencodeSpawn(version, mode, servers),
   });
+  return { adapter, pid: async () => Number(await fs.readFile(receipt, 'utf8')) };
 }
 
 it('lists OpenCode v1 models without the native "default" variant', async () => {
-  await expect(opencodeAdapter('1.18.30', 'ok', []).listModels()).resolves.toEqual({ kind: 'ok', models: [
+  const { adapter } = await opencodeAdapter('1.18.30', 'ok');
+  await expect(adapter.listModels()).resolves.toEqual({ kind: 'ok', models: [
     { id: 'openai/gpt-x', displayName: 'GPT X', effortLevels: ['low', 'high'], provider: { id: 'openai' } },
   ] });
 });
 
 it('lists OpenCode v2 models from its loopback catalog and stops the server', async () => {
-  const servers: Array<ReturnType<typeof spawn>> = [];
-  await expect(opencodeAdapter('2.4.0', 'ok', servers).listModels()).resolves.toEqual({ kind: 'ok', models: [
+  const { adapter, pid } = await opencodeAdapter('2.4.0', 'ok');
+  await expect(adapter.listModels()).resolves.toEqual({ kind: 'ok', models: [
     { id: 'anthropic/claude-y', provider: { id: 'anthropic' } },
     { id: 'openai/gpt-x', provider: { id: 'openai' }, displayName: 'GPT X', effortLevels: ['low', 'high'] },
   ] });
-  expect(servers).toHaveLength(1);
-  expect(servers[0]!.exitCode !== null || servers[0]!.signalCode !== null).toBe(true);
+  expectProcessNotLive(await pid());
 });
 
 it('redacts an OpenCode v2 catalog failure and stops the server', async () => {
-  const servers: Array<ReturnType<typeof spawn>> = [];
-  const failure = await opencodeAdapter('2.4.0', 'error', servers).listModels().catch((error: unknown) => error);
+  const { adapter, pid } = await opencodeAdapter('2.4.0', 'error');
+  const failure = await adapter.listModels().catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(Error);
   expect(String((failure as Error).message)).not.toContain(credential);
-  await exited(servers[0]!);
+  expectProcessNotLive(await pid());
 });
 
-it('stops the OpenCode v2 server when the caller cancels the listing', async () => {
-  const servers: Array<ReturnType<typeof spawn>> = [];
+it.each(['cancelled', 'timed out'])('stops the OpenCode v2 server when the listing is %s', async reason => {
+  const { adapter, pid } = await opencodeAdapter('2.4.0', 'hang');
   const controller = new AbortController();
-  const listing = opencodeAdapter('2.4.0', 'hang', servers).listModels({ signal: controller.signal });
-  await vi.waitFor(() => expect(servers).toHaveLength(1));
-  controller.abort();
-  await expect(listing).rejects.toThrow('runtime read cancelled');
-  await exited(servers[0]!);
-});
-
-it('stops the OpenCode v2 server when the listing reaches its deadline', async () => {
-  const servers: Array<ReturnType<typeof spawn>> = [];
-  const listing = runWithByokOarHost({
-    redact: text => text,
-    spawnLineProcess: createOwnedLineProcessSpawn({ spawnFn: opencodeSpawn('2.4.0', 'hang', servers), label: 'opencode reader' }),
-    runExecutable: () => Promise.reject(new Error('v2 listing runs no command')),
-  }, () => opencodeListModels({ kind: 'available', via: 'executable', command: process.execPath, version: '2.4.0' }, {
-    env: {}, timeoutMs: 500,
-  }));
-  await expect(listing).rejects.toThrow('OpenCode model listing timed out');
-  await exited(servers[0]!);
+  if (reason === 'timed out') vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(controller.signal);
+  const listing = adapter.listModels(reason === 'cancelled' ? { signal: controller.signal } : {});
+  const rejected = expect(listing).rejects.toThrow('runtime read ' + reason);
+  try {
+    await vi.waitFor(async () => expect(await pid()).toBeGreaterThan(0), { timeout: 5000 });
+  } finally { controller.abort(); }
+  await rejected;
+  expectProcessNotLive(await pid());
 });
 
 it.skipIf(process.platform === 'win32')('keeps native version floor evidence local to status and doctor', async () => {

@@ -8,7 +8,7 @@
   "engines": {
     "node": ">=24.22.3"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "packages/*",
     "examples/*"
@@ -42,7 +42,7 @@
     "vitest": "5.1.0",
     "sigstore": "5.0.1",
     "acorn": "8.19.0",
-    "esbuild": "0.28.1",
+    "esbuild": "0.28.2",
     "eslint-scope": "9.1.2"
   },
   "overrides": {
