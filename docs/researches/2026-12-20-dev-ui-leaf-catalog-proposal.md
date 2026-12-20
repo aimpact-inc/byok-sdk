@@ -102,6 +102,8 @@ export declare function devCatalog(options: DevCatalogOptions): TsxLeafCatalogIm
 
 ## 5. 附录：dev-ui.catalog.json（Draft 2020-12 权威定义）
 
+组件顶层属性若与 gen-ui 标准目录同名，必须沿用标准目录的 schema，否则 gen-ui 的 `checkPropNames` 拒绝整份目录。因此顶层的 `title` 与 `label` 只要求 `minLength: 1`，不再设 128 字符上限；嵌套在 `$defs` 内的同名字段不受此约束。dev-ui 0.8.0（aimpact-inc/nsh-dev-ui#21）已按此发布 StructuredDetails。TerminalLog.entries 以及 StageProgress 的 state、value、message 与标准目录同名但 schema 不同，这些组件上线前须改名。
+
 ```json
 {
 "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -124,7 +126,7 @@ export declare function devCatalog(options: DevCatalogOptions): TsxLeafCatalogIm
 "additionalProperties": false,
 "properties": {
 "component": { "const": "TraceSummary" },
-"title": { "type": "string", "minLength": 1, "maxLength": 128 },
+"title": { "type": "string", "minLength": 1 },
 "slowAfterSeconds": { "type": "number", "minimum": 0.1, "maximum": 300 },
 "spans": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/TraceSpan" } }
 },
@@ -135,7 +137,7 @@ export declare function devCatalog(options: DevCatalogOptions): TsxLeafCatalogIm
 "additionalProperties": false,
 "properties": {
 "component": { "const": "ExecutionSteps" },
-"label": { "type": "string", "minLength": 1, "maxLength": 128 },
+"label": { "type": "string", "minLength": 1 },
 "steps": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/$defs/StepItem" } }
 },
 "required": ["component", "label", "steps"]
@@ -182,7 +184,7 @@ export declare function devCatalog(options: DevCatalogOptions): TsxLeafCatalogIm
 "additionalProperties": false,
 "properties": {
 "component": { "const": "ReviewChecklist" },
-"title": { "type": "string", "minLength": 1, "maxLength": 128 },
+"title": { "type": "string", "minLength": 1 },
 "phase": { "type": "string", "enum": ["review", "running", "done"], "default": "done" },
 "note": { "type": "string", "maxLength": 512 },
 "items": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/$defs/ChecklistItem" } }
@@ -205,7 +207,7 @@ export declare function devCatalog(options: DevCatalogOptions): TsxLeafCatalogIm
 "properties": {
 "component": { "const": "AuditScore" },
 "score": { "type": "number", "minimum": 0, "maximum": 100 },
-"label": { "type": "string", "minLength": 1, "maxLength": 128 },
+"label": { "type": "string", "minLength": 1 },
 "change": { "type": "string", "maxLength": 64 },
 "verdict": { "type": "string", "maxLength": 256 },
 "factors": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "$ref": "#/$defs/ScoreFactorItem" } }
@@ -217,7 +219,7 @@ export declare function devCatalog(options: DevCatalogOptions): TsxLeafCatalogIm
 "additionalProperties": false,
 "properties": {
 "component": { "const": "StageProgress" },
-"title": { "type": "string", "minLength": 1, "maxLength": 128 },
+"title": { "type": "string", "minLength": 1 },
 "state": { "type": "string", "enum": ["indeterminate", "running", "paused", "error", "complete"] },
 "step": { "type": "integer", "minimum": 0, "maximum": 31 },
 "value": { "type": "number", "minimum": 0 },
@@ -261,7 +263,7 @@ export declare function devCatalog(options: DevCatalogOptions): TsxLeafCatalogIm
 "additionalProperties": false,
 "properties": {
 "component": { "const": "StructuredDetails" },
-"title": { "type": "string", "minLength": 1, "maxLength": 128 },
+"title": { "type": "string", "minLength": 1 },
 "kind": { "type": "string", "maxLength": 64 },
 "sections": {
 "type": "array",
