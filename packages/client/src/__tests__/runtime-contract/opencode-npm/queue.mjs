@@ -5,9 +5,8 @@ import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { locks } from 'node:worker_threads';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
-import { openOpenCodeSession } from '../../../adapters/opencode/npm-session.mjs';
+import { openOpenCodeSession, waitingOpenCodeStarts } from '../../../adapters/opencode/npm-session.mjs';
 
 const runtime = opencodeRuntime.withPlacement('isolated');
 const cwd = await mkdtemp(path.join(tmpdir(), 'oc-queue-'));
@@ -49,9 +48,9 @@ try {
   const cancel = new AbortController();
   const waiting = start('cancelled', { XDG_DATA_HOME: alias }, cancel.signal);
   const rejected = assert.rejects(waiting, error => error === cancel.signal.reason);
-  await waitFor(async () => (await locks.query()).pending.length === 1);
+  await waitFor(() => waitingOpenCodeStarts() === 1);
   const next = start('next', { XDG_DATA_HOME: data });
-  await waitFor(async () => (await locks.query()).pending.length === 2);
+  await waitFor(() => waitingOpenCodeStarts() === 2);
   cancel.abort();
   await Promise.race([rejected, delay(1000, null, { ref: false }).then(() => assert.fail('queued abort did not settle'))]);
   const other = await start('independent', { XDG_DATA_HOME: path.join(cwd, 'other') });

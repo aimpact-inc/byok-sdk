@@ -1015,12 +1015,13 @@ test('native asset packaging fixtures select their real platform smoke without b
 
 // #1104: the packaging consistency lane runs on the paths it bundles and qualifies, and nowhere else.
 test('the embedded Host packaging paths select the packaging consistency lane', () => {
-  for (const path of ['examples/packaging/embedded-host-fixture.ts', 'examples/packaging/embedded-host-smoke.mjs', 'examples/packaging/bundle-import-meta.test.ts']) {
+  for (const path of ['examples/packaging/embedded-host-fixture.ts', 'examples/packaging/embedded-host-smoke.mjs', 'examples/packaging/fake-acp-cli.ts', 'examples/packaging/bundle-import-meta.test.ts']) {
     const impact = selectImpact([path]);
     assert.ok(impact.families.includes('packaging-consistency') && impact.dirs.includes('examples/packaging'), path);
   }
   assert.deepEqual(selectImpact(['examples/packaging/vitest.config.ts']).families, ['packageability-smoke']);
-  for (const path of ['packages/client/src/adapters/packaging.ts', 'packages/client/src/sdk-distribution-bins.json', 'packages/client/src/adapters/pi/runtime-assets.ts',
+  for (const path of ['packages/client/src/adapters/packaging.ts', 'packages/client/src/adapters/npm-child.ts', 'packages/client/src/adapters/npm-acp/driver.ts',
+    'packages/client/src/adapters/opencode/relay.mjs', 'packages/client/src/sdk-distribution-bins.json', 'packages/client/src/adapters/pi/runtime-assets.ts',
     'packages/client/src/adapters/pi/jiti-seed.mjs', 'packages/keys/src/pi-provider-launcher-core.ts']) assert.ok(selectImpact([path]).families.includes('packaging-consistency'), path);
   // #1927: the seed generator is a reviewed client build input that also gates the release pack.
   const seed = selectImpact(['packages/client/scripts/build-pi-jiti-seed.mjs']);

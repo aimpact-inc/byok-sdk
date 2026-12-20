@@ -1,11 +1,36 @@
 import { stat } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import path from 'node:path';
-import { locks } from 'node:worker_threads';
 import { resolveExistingAncestor } from '../../util/existing-ancestor.ts';
 import { indexOpenCodeRecords, openCodeRecord } from './npm-records.mjs';
 
 const queueTimeoutMs = 60_000;
+
+/** The last start of each data store, and how many starts wait for an earlier one. */
+const lastStart = new Map();
+let waiting = 0;
+export const waitingOpenCodeStarts = () => waiting;
+
+/** Runs `work` after every earlier start of `key` has ended. A start that still waits leaves with the reason of `signal`. */
+async function inTurn(key, signal, work) {
+  const earlier = lastStart.get(key);
+  const turn = Promise.withResolvers();
+  const ended = Promise.all([earlier, turn.promise]).then(() => { if (lastStart.get(key) === ended) lastStart.delete(key); });
+  lastStart.set(key, ended);
+  const left = Promise.withResolvers();
+  const leave = () => left.reject(signal.reason);
+  try {
+    if (earlier) {
+      waiting += 1;
+      signal.addEventListener('abort', leave, { once: true });
+      try { await Promise.race([earlier, left.promise]); }
+      finally { waiting -= 1; signal.removeEventListener('abort', leave); }
+    }
+    await work();
+  } finally {
+    turn.resolve();
+  }
+}
 
 /** Use the same wire-order rule for opening replay and live records. */
 export function observeOpenCodeRecords(session, receive) {
@@ -46,7 +71,7 @@ export async function openOpenCodeSession(runtime, installation, options, signal
   })), queueTimeoutMs);
   let opening;
   try {
-    await locks.request(key, { signal: pending }, async () => {
+    await inTurn(key, pending, async () => {
       clearTimeout(timer);
       pending.throwIfAborted();
       const initialized = Promise.withResolvers();

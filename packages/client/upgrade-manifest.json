@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.57.0",
-    "snapshotSha256": "b640f8b956abadb13ad35b40d8cf4d6ac5f1906e38b7c3a9abf364e0c2fde8b8"
+    "snapshotSha256": "1b2afade12ee19155a947847e0caf7cf4682ccf665bdfdc791ad821415a949c3"
   },
   "configFields": {
     "status": "tracked",
@@ -18,7 +18,7 @@
     {
       "id": "opencode-npm-runtime",
       "impact": "breaking",
-      "summary": "OpenCode uses the published OAR runtime. Remove OpenCodeAdapterOptions.spawnFn and nativeAssetRoot, supply the CLI with resolveBin and ship the installed client with its dependencies.",
+      "summary": "OpenCode uses the published OAR runtime. Remove OpenCodeAdapterOptions.spawnFn and nativeAssetRoot and supply the CLI with resolveBin. A bundle that Node runs keeps the installed client with its dependencies beside it; a compiled Host needs nothing extra.",
       "migration": "docs/releases/host-upgrade-0.57.0.md#opencode-runtime",
       "items": [
         "export:@byok-sdk/client#OpenCodeAdapterOptions",
@@ -189,6 +189,15 @@
         "export:@byok-sdk/client#DaemonOfferOptions",
         "export:@byok-sdk/client#RuntimeOperationStartInput",
         "export:@byok-sdk/client/adapters#RuntimeOperationStartInput"
+      ]
+    },
+    {
+      "id": "compiled-host-npm-runtimes",
+      "impact": "additive",
+      "summary": "A compiled Host (Node SEA or Bun standalone) runs the SDK's relays and model reader for OpenCode, Grok, Antigravity and Claude in its own executable through runSdkReservedHelperCommand. byokSdkPackaging also resolves jsonc-parser to its ESM build, so SdkPackagingBuild names the esbuild onResolve and resolve methods it uses.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#runtime-processes-in-a-packaged-host",
+      "items": [
+        "export:@byok-sdk/client/packaging#SdkPackagingBuild"
       ]
     }
   ],
@@ -534,6 +543,11 @@
       "item": "export:@byok-sdk/client/adapters/pi#PiByokLauncherConfig",
       "change": "added",
       "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/packaging#SdkPackagingBuild",
+      "change": "changed",
+      "entry": "compiled-host-npm-runtimes"
     },
     {
       "item": "export:@byok-sdk/protocol#LOGICAL_MODEL_IDS",

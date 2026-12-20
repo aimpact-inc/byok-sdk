@@ -78,6 +78,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
@@ -351,6 +354,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
@@ -669,6 +675,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
@@ -831,6 +840,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
@@ -955,6 +967,8 @@
       ],
       "lazyImports": [
         "#byok-acp-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
@@ -1034,6 +1048,7 @@
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-acp",
         "koffi"
       ],
       "thirdParty": [],
@@ -1371,6 +1386,7 @@
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-acp",
         "koffi"
       ],
       "thirdParty": [],
@@ -1426,13 +1442,14 @@
         "node:child_process",
         "node:crypto",
         "node:fs",
-        "node:module",
         "node:os",
         "node:path",
         "node:util",
         "path"
       ],
-      "lazyImports": [],
+      "lazyImports": [
+        "#byok-npm-opencode"
+      ],
       "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
@@ -1442,7 +1459,6 @@
           "node:child_process",
           "node:crypto",
           "node:fs",
-          "node:module",
           "node:os",
           "node:path",
           "node:util",
@@ -1878,6 +1894,7 @@
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-acp",
         "#byok-oar-readers",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
@@ -2152,6 +2169,290 @@
       "codegen": []
     }
   },
+  "@byok-sdk/client#byok-npm-acp": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions for Grok and Antigravity, loaded on first use",
+      "budgetBytes": 9030,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/npm-acp/driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/npm-acp/driver.d.ts"
+      ],
+      "bareImports": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/antigravity",
+        "@botiverse/oar/runtimes/grok",
+        "node:crypto",
+        "node:fs",
+        "node:module",
+        "node:path",
+        "node:string_decoder"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:crypto",
+          "node:fs",
+          "node:module",
+          "node:path",
+          "node:string_decoder"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "path"
+        ]
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/client#byok-npm-child": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private relays and model reader that a compiled Host runs in its own executable",
+      "budgetBytes": 12547,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/npm-child-roles.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/npm-child-roles.d.ts"
+      ],
+      "bareImports": [
+        "@agentclientprotocol/sdk",
+        "node:child_process",
+        "node:events",
+        "node:fs",
+        "node:module",
+        "node:net",
+        "node:path",
+        "node:stream"
+      ],
+      "lazyImports": [
+        "@botiverse/oar/runtimes/antigravity",
+        "@botiverse/oar/runtimes/claude",
+        "@botiverse/oar/runtimes/grok",
+        "@botiverse/oar/runtimes/opencode"
+      ],
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:child_process",
+          "node:events",
+          "node:fs",
+          "node:module",
+          "node:net",
+          "node:path",
+          "node:stream"
+        ],
+        "thirdParty": []
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/client#byok-npm-opencode": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions and model reads for OpenCode, loaded on first use",
+      "budgetBytes": 58332,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/opencode/npm-driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/opencode/npm-driver.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-environment",
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/opencode",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:module",
+        "node:os",
+        "node:path",
+        "path"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "path"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:timers/promises",
+          "path"
+        ]
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
   "@byok-sdk/client#byok-oar-readers": {
     "kind": "imports",
     "policy": {
@@ -2317,6 +2618,7 @@
       ],
       "lazyImports": [
         "#byok-mcp-hub-runtime",
+        "#byok-npm-child",
         "#byok-pi-runtime-host",
         "#byok-pi-todo-runtime",
         "@earendil-works/pi-ai",
@@ -4597,6 +4899,8 @@
       ],
       "lazyImports": [
         "#byok-acp-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",

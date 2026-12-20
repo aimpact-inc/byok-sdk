@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
-import path from 'node:path';
+import { npmChild } from './npm-child.js';
 import type { ReaderInstallation, ReaderCommandOptions } from '../runtime/oar-reader-contract.js';
 import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../runtime/runtime-reader-types.js';
 
@@ -26,14 +25,10 @@ export interface ReaderRequest {
 export function readNpmRuntime<K extends keyof ReaderResults>(query: K, installation: ReaderInstallation,
   { env, signal, timeoutMs }: ReaderCommandOptions, launch: typeof spawn = spawn): Promise<ReaderResults[K]> {
   signal?.throwIfAborted();
-  const root = path.dirname(createRequire(import.meta.url).resolve('@byok-sdk/client/package.json'));
-  // Compiled Hosts would re-enter their own application on process.execPath.
-  const standalone = process.versions.bun ? Reflect.get(globalThis, 'Bun').isStandaloneExecutable
-    : process.getBuiltinModule('node:sea').isSea();
-  const execPath = standalone ? path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'node.exe' : 'node') : process.execPath;
+  const { script, env: role } = npmChild('reader');
   return new Promise((resolve, reject) => {
-    const child = launch(execPath, [path.join(root, 'dist/adapters/npm-reader-worker.js')], {
-      env: {}, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    const child = launch(process.execPath, script === undefined ? [] : [script], {
+      env: role, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
     let result: ReaderResults[K] | undefined;
     const stop = () => { if (child.connected) child.disconnect(); };

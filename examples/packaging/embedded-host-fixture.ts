@@ -2,10 +2,13 @@
 // packaging consistency lane bundles as single-file ESM, single-file CJS and a
 // Node SEA, relocates next to only the manifest's files, and runs.
 //
-// One executable, three roles, decided by argv before anything else runs:
-//   __byok_sdk_helper <kind>  the SDK-reserved helpers (Pi host lanes, MCP helpers)
+// One executable, its role decided before anything else runs:
+//   __byok_sdk_helper <kind>  the SDK-reserved helpers (Pi host lanes, MCP helpers); the SDK's
+//                             relays and model reader arrive the same way, named in the environment
 //   pi-provider-launcher ...  the keys custody launcher, re-entered as the Host's own command
-//   host                      pairEmbedded, start, whenOpen, dispatch one Pi task to an offline model, report
+//   acp, --version ...        the fake OpenCode and Antigravity CLI (fake-acp-cli.ts)
+//   host                      pairEmbedded, start, whenOpen, dispatch one Pi task to an offline model, report;
+//                             a SEA also reads the Antigravity models and dispatches one OpenCode task
 //
 // The SDK assets ship beside the bundle or executable, as copySdkPackagingAssets
 // writes them. The model is an OpenAI-compatible endpoint inside this process.
@@ -17,8 +20,10 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createByokServer, listenLoopback } from '@byok-sdk/server';
 import { bundledSdkHelperHost, createDaemon, resolveSdkHosting, runSdkReservedHelperCommand } from '@byok-sdk/client';
+import { AgyAdapter } from '@byok-sdk/client/adapters/agy';
 import { InMemorySecretStore, exactProviderProfileBinding, parseModelProviderProfile, parsePiProviderLauncherOptions, runPiProviderLauncher, SqliteProviderProfileStore } from '@byok-sdk/keys';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
+import { FAKE_CLI_MODEL, FAKE_CLI_REPLY, runFakeAcpCli } from './fake-acp-cli.js';
 
 const MARKER = 'BYOK_EMBEDDED_HOST';
 const PRODUCT_ID = 'byok-packaging-embedded';
@@ -66,6 +71,9 @@ function assetRoot(): string {
 
 async function host(): Promise<void> {
   const helperHost = bundledSdkHelperHost();
+  // A bundle that Node runs takes the relays and the reader from an installed client, which this directory has not.
+  const compiled = helperHost.entry === undefined;
+  const openCode = compiled && process.platform !== 'linux';
   const hosting = resolveSdkHosting({ assetRoot: assetRoot(), helperHost });
   const root = await realpath(await mkdtemp(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-emb-')));
   const requests: string[] = [];
@@ -97,7 +105,8 @@ async function host(): Promise<void> {
     localAgentRelease: { version: '0.0.0-packaging' }, productName: 'BYOK Packaging', productId: PRODUCT_ID, deviceName: 'packaging-host', serverUrl,
     storeDir: path.join(root, 'store'), storage: { scratchRoot: path.join(root, 'scratch') },
     agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
-    runtimeAllowlist: ['pi'], ...hosting.daemon, runtimes: hosting.adapters.runtimes,
+    runtimeAllowlist: openCode ? ['pi', 'opencode'] : ['pi'], ...hosting.daemon,
+    runtimes: { ...hosting.adapters.runtimes, ...(openCode ? { opencode: { executable: process.execPath, models: [FAKE_CLI_MODEL] } } : {}) },
     piByokLauncher: { command: helperHost.executable, args: [...(helperHost.entry === undefined ? [] : [helperHost.entry]), LAUNCHER_COMMAND],
       profileDbPath, sessionDir: path.join(root, 'sessions') },
   }, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
@@ -105,20 +114,27 @@ async function host(): Promise<void> {
     const { deviceId } = await daemon.pairEmbedded(byok);
     await daemon.start();
     await daemon.whenOpen({ signal: AbortSignal.timeout(60_000) });
-    const { taskId } = await byok.executions.submit({
-      taskId: randomUUID(), deviceId,
-      payload: { instruction: 'reply once', session: { mode: 'fresh' }, agentRef: AGENT, egressPolicy: EGRESS_POLICY,
-        terminalProjection: { mode: 'none' }, target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile } } },
-    });
-    const task = await until(async () => {
-      const snapshot = await byok.tasks.get(taskId);
-      return snapshot && ['Complete', 'Failed', 'Cancelled'].includes(snapshot.state) ? snapshot : undefined;
-    }, 'task terminal state');
-    const reply = task.result && 'finalMessage' in task.result ? task.result.finalMessage : undefined;
-    console.log(`${MARKER} ${JSON.stringify({ ok: task.state === 'Complete' && reply === MODEL_REPLY, state: task.state, result: task.result,
-      modelRequests: requests, helperHost: helperHost.entry === undefined ? 'executable' : 'node-entry',
+    const run = async (target: Parameters<typeof byok.executions.submit>[0]['payload']['target'], expected: string) => {
+      const { taskId } = await byok.executions.submit({
+        taskId: randomUUID(), deviceId,
+        payload: { instruction: 'reply once', session: { mode: 'fresh' }, agentRef: AGENT, egressPolicy: EGRESS_POLICY,
+          terminalProjection: { mode: 'none' }, target },
+      });
+      const task = await until(async () => {
+        const snapshot = await byok.tasks.get(taskId);
+        return snapshot && ['Complete', 'Failed', 'Cancelled'].includes(snapshot.state) ? snapshot : undefined;
+      }, 'task terminal state');
+      const reply = task.result && 'finalMessage' in task.result ? task.result.finalMessage : undefined;
+      return { ok: task.state === 'Complete' && reply === expected, state: task.state, result: task.result };
+    };
+    const pi = await run({ lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile } }, MODEL_REPLY);
+    const agyModels = compiled ? await new AgyAdapter({ resolveBin: () => ({ command: process.execPath, source: 'env' }) }).listModels() : undefined;
+    const openCodeTask = openCode ? await run({ lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } }, FAKE_CLI_REPLY) : undefined;
+    const ok = pi.ok && (openCodeTask?.ok ?? true);
+    console.log(`${MARKER} ${JSON.stringify({ ok, pi, agyModels, openCode: openCodeTask,
+      modelRequests: requests, helperHost: compiled ? 'executable' : 'node-entry',
       agentMemoryMcp: daemon.status().agentMemoryMcp })}`);
-    if (task.state !== 'Complete' || reply !== MODEL_REPLY) process.exitCode = 1;
+    if (!ok) process.exitCode = 1;
   } finally {
     await daemon.stop();
     await listener.close();
@@ -137,6 +153,7 @@ async function main(): Promise<void> {
     return;
   }
   if (args[0] === 'host') return host();
+  if (await runFakeAcpCli(args)) return;
   throw new Error(`unknown command ${JSON.stringify(args[0])}`);
 }
 

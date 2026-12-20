@@ -25,10 +25,16 @@ catalogs and cancels the worker on an interrupted read. Usage is always read
 afresh. A custom Grok or Claude spawn hook sees the version probe and the
 reader worker. The worker starts the native query using OAR.
 
-Bundled Hosts must keep the installed client, its dependencies and
-`dist/adapters/npm-reader-worker.js` on disk. A compiled Host needs an ordinary
-Node executable alongside it to run the worker. Grok and Claude sessions
-retain the existing permission and process ownership paths.
+Antigravity model, usage and sign-in reads use the same worker.
+
+A compiled Host
+(a Node SEA or a Bun standalone executable) runs the worker, and the relays of
+the OpenCode, Grok and Antigravity sessions, in its own executable. Its entry
+must call `runSdkReservedHelperCommand()` before it does anything else; it needs
+no other file and no Node beside it. A bundle that Node runs starts them from
+the installed `@byok-sdk/client`, so it keeps that package and its dependencies
+on disk. Grok and Claude sessions retain the existing permission and process
+ownership paths.
 
 ## Capability matrix
 

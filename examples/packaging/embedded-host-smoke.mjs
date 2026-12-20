@@ -67,6 +67,9 @@ try {
   assert.deepEqual(report.modelRequests, ['POST /v1/chat/completions']);
   assert.equal(report.helperHost, format === 'sea' ? 'executable' : 'node-entry');
   assert.equal(report.agentMemoryMcp, 'admitted');
+  // The relays and the model reader of a compiled Host run in its own executable.
+  assert.deepEqual(report.agyModels, format === 'sea' ? { kind: 'ok', models: [{ id: 'fixture/model', default: true }] } : undefined, line);
+  assert.equal(report.openCode !== undefined, format === 'sea' && process.platform !== 'linux', line);
   // Windows ran Pi under a Job Object through the shipped koffi; macOS and Windows admitted memory through the shipped helper.
   assert.equal(assets.files.includes('native/win32-x64/koffi.node'), process.platform === 'win32');
   assert.equal(assets.agentMemoryHelperAssetRoot !== undefined, process.platform !== 'linux');

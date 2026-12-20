@@ -224,7 +224,7 @@ export class GrokAdapter implements RuntimeAdapter {
       if (help.kind !== 'ok') return { kind: 'refused', reason: 'acp_unavailable' };
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities: { ...acpCapabilities('grok', command), steer: this.descriptor.capabilities.steer },
+        sessionCapabilities: { ...await acpCapabilities('grok', command), steer: this.descriptor.capabilities.steer },
         version: text,
         authPresent: grokAuthPresent(env),
         ...runtimeExecutableFields(resolved, command),

@@ -308,8 +308,8 @@ export const familyOwners = Object.freeze({
   ],
   // #1104: the embedded Host bundled as ESM, CJS and SEA on each OS, and the SDK bundle and asset code it qualifies.
   'packaging-consistency': [
-    /^examples\/packaging\/(?:embedded-host-(?:fixture\.ts|smoke\.mjs)|bundle-import-meta\.test\.ts)$/,
-    /^packages\/client\/src\/(?:adapters\/packaging|sdk-native-assets|sdk-reserved-helper-host|sdk-distribution-bins|lifecycle\/sdk-reserved-helper-command)\b/,
+    /^examples\/packaging\/(?:embedded-host-(?:fixture\.ts|smoke\.mjs)|fake-acp-cli\.ts|bundle-import-meta\.test\.ts)$/,
+    /^packages\/client\/src\/(?:adapters\/(?:packaging|npm-[^/]+|npm-acp\/[^/]+|opencode\/(?:npm-[^/]+|opencode-driver|relay[^/]*))|sdk-native-assets|sdk-reserved-helper-host|sdk-distribution-bins|lifecycle\/sdk-reserved-helper-command)\b/,
     /^packages\/client\/src\/adapters\/pi\/(?:(?:runtime-assets|todo-locale-assets|client-manifest)\.ts|jiti-seed\.mjs)$/,
     /^packages\/keys\/src\/pi-provider-launcher-core\.ts$/,
   ],
@@ -655,7 +655,7 @@ export function selectImpact(paths, context = {}) {
       dirs.add('examples/packaging'); families.add('packageability-smoke'); continue;
     }
     // #1104: the packaging consistency lane bundles and runs this fixture; its bundle test runs in the example suite.
-    if (/^examples\/packaging\/(?:embedded-host-(?:fixture\.ts|smoke\.mjs)|bundle-import-meta\.test\.ts|vitest\.config\.ts)$/.test(path)) {
+    if (/^examples\/packaging\/(?:embedded-host-(?:fixture\.ts|smoke\.mjs)|fake-acp-cli\.ts|bundle-import-meta\.test\.ts|vitest\.config\.ts)$/.test(path)) {
       dirs.add('examples/packaging'); continue;
     }
     // Both packaging recipes compile this launcher; the packageability smoke runs it.
