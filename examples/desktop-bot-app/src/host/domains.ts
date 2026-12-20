@@ -18,6 +18,7 @@ import { createActivityDomain } from './activity/domain.ts';
 import { createAgentsDomain } from './agents/domain.ts';
 import type { ToolConnections } from './tools/connections.ts';
 import { createToolsDomain } from './tools/domain.ts';
+import { createPluginsDomain } from './plugins/domain.ts';
 import { createEffectsDomain } from './effects/domain.ts';
 import { createConnectDomain, type ConnectOptions } from './connect/domain.ts';
 import type { RemoteBridgeHost } from './connect/remote-bridge.ts';
@@ -161,9 +162,9 @@ export interface HostContext {
   readonly sdkHelperHost?: SdkHelperHostConfig;
   readonly toolConnections?: ToolConnections;
   /** The daemon's connection resolver: the person's own connections, then the installed plugins' (#3411). */
-  readonly resolveMcpConnection?: McpToolsetConnectionResolver;
+  readonly resolveMcpConnection: McpToolsetConnectionResolver;
   /** The installed plugins (#3411), started before the domains open. */
-  readonly plugins?: PluginService;
+  readonly plugins: PluginService;
   readonly daemonConfig: DaemonConfig;
   /** The runtime adapters `composeHost` built for `createDaemonWithAdapters`, reused by on-demand auth probes. */
   readonly adapters: readonly RuntimeAdapter[];
@@ -398,6 +399,7 @@ export async function composeDomains(
       await open(createRulesDomain),
       await open(createAgentsDomain),
       await open(createToolsDomain),
+      await open(createPluginsDomain),
       await open(createBrowserDomain),
       await open(createProductDomain),
       await open(async ({ notion }) => createNotionDomain(notion)),

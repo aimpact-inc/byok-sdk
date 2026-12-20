@@ -19,6 +19,7 @@ import { BOT_DOMAIN, type BotMethods } from './domains/bot.ts';
 import { BROWSER_DOMAIN, type BrowserMethods } from './domains/browser.ts';
 import { AGENTS_DOMAIN, type AgentsMethods } from './domains/agents.ts';
 import { TOOLS_DOMAIN, type ToolsMethods } from './domains/tools.ts';
+import { PLUGINS_DOMAIN, type PluginsMethods } from './domains/plugins.ts';
 import { CONNECT_DOMAIN, type ConnectMethods } from './domains/connect.ts';
 import { EFFECTS_DOMAIN, type EffectsMethods } from './domains/effects.ts';
 import { EXTENSION_DOMAIN, type ExtensionMethods } from './domains/extension.ts';
@@ -100,10 +101,10 @@ export interface BridgeMethods extends CoreMethods, CliConnectorMethods, Prefixe
   Prefixed<SettingsMethods, 'settings'>, Prefixed<KeysMethods, 'keys'>, Prefixed<ShellMethods, 'shell'>,
   Prefixed<EffectsMethods, 'effects'>, Prefixed<ExtensionMethods, 'extension'>,
   Prefixed<WatchMethods, 'watch'>, Prefixed<GoogleMethods, 'google'>, Prefixed<DriveMethods, 'drive'>, Prefixed<ConnectMethods, 'connect'>, Prefixed<UsageMethods, 'usage'>, Prefixed<PermissionsMethods, 'permissions'>, Prefixed<RulesMethods, 'rules'>, Prefixed<AgentsMethods, 'agents'>, Prefixed<ToolsMethods, 'tools'>,
-  Prefixed<BrowserMethods, 'browser'>, Prefixed<MicrosoftMethods, 'microsoft'>, Prefixed<OneDriveMethods, 'onedrive'>, Prefixed<NotionMethods, 'notion'>, Prefixed<WechatMethods, 'wechat'>, Prefixed<DingtalkRobotMethods, 'dingtalkRobot'>, Prefixed<WecomRobotMethods, 'wecomRobot'>, Prefixed<ImPushMethods, 'imPush'>, Prefixed<ProductMethods, 'product'> {}
+  Prefixed<PluginsMethods, 'plugins'>, Prefixed<BrowserMethods, 'browser'>, Prefixed<MicrosoftMethods, 'microsoft'>, Prefixed<OneDriveMethods, 'onedrive'>, Prefixed<NotionMethods, 'notion'>, Prefixed<WechatMethods, 'wechat'>, Prefixed<DingtalkRobotMethods, 'dingtalkRobot'>, Prefixed<WecomRobotMethods, 'wecomRobot'>, Prefixed<ImPushMethods, 'imPush'>, Prefixed<ProductMethods, 'product'> {}
 export type BridgeMethod = keyof BridgeMethods;
 
-const DOMAINS = [BOARD_DOMAIN, BOT_DOMAIN, THREAD_DOMAIN, ROUTINE_DOMAIN, GROUP_DOMAIN, TOPIC_DOMAIN, ACTIVITY_DOMAIN, SETTINGS_DOMAIN, KEYS_DOMAIN, SHELL_DOMAIN, EFFECTS_DOMAIN, EXTENSION_DOMAIN, WATCH_DOMAIN, GOOGLE_DOMAIN, DRIVE_DOMAIN, CONNECT_DOMAIN, USAGE_DOMAIN, PERMISSIONS_DOMAIN, RULES_DOMAIN, AGENTS_DOMAIN, TOOLS_DOMAIN, BROWSER_DOMAIN, MICROSOFT_DOMAIN, ONEDRIVE_DOMAIN, FEISHU_DOMAIN, DINGTALK_DOMAIN, NOTION_DOMAIN, WECHAT_DOMAIN, DINGTALK_ROBOT_DOMAIN, WECOM_ROBOT_DOMAIN, IM_PUSH_DOMAIN, PRODUCT_DOMAIN] as const;
+const DOMAINS = [BOARD_DOMAIN, BOT_DOMAIN, THREAD_DOMAIN, ROUTINE_DOMAIN, GROUP_DOMAIN, TOPIC_DOMAIN, ACTIVITY_DOMAIN, SETTINGS_DOMAIN, KEYS_DOMAIN, SHELL_DOMAIN, EFFECTS_DOMAIN, EXTENSION_DOMAIN, WATCH_DOMAIN, GOOGLE_DOMAIN, DRIVE_DOMAIN, CONNECT_DOMAIN, USAGE_DOMAIN, PERMISSIONS_DOMAIN, RULES_DOMAIN, AGENTS_DOMAIN, TOOLS_DOMAIN, PLUGINS_DOMAIN, BROWSER_DOMAIN, MICROSOFT_DOMAIN, ONEDRIVE_DOMAIN, FEISHU_DOMAIN, DINGTALK_DOMAIN, NOTION_DOMAIN, WECHAT_DOMAIN, DINGTALK_ROBOT_DOMAIN, WECOM_ROBOT_DOMAIN, IM_PUSH_DOMAIN, PRODUCT_DOMAIN] as const;
 
 /** The methods the UI (renderer) may call. The shell answers {@link MAIN_METHODS} itself and forwards the rest to the Host. */
 export const RENDERER_METHODS = ['status', ...DOMAINS.flatMap(domain => domain.renderer), ...DOMAINS.flatMap(domain => domain.main)] as const satisfies readonly BridgeMethod[];

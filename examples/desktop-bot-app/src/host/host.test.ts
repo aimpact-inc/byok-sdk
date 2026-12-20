@@ -732,6 +732,55 @@ describe('desktop Host composition', () => {
     expect(await stoppedState(config)).toEqual({ state: 'stopped', pid: process.pid, storeRefused: true, reason: 'Pairing with the embedded server refused: device_unknown' });
   });
 
+  it('installs a plugin, loads it again at the next start, and keeps it revoked after another (#3411)', { timeout: 120_000 }, async () => {
+    await makeRoot();
+    useFakeRuntimeAdapters();
+    // A plugin with one Skill. A plugin http toolset cannot join the daemon's registry yet: its compiled server name
+    // has dots, which the registry refuses as a runtime MCP server name.
+    const folder = path.join(root, 'notes');
+    await mkdir(path.join(folder, 'skills', 'summary'), { recursive: true });
+    await writeFile(path.join(folder, 'byok.plugin.json'), JSON.stringify({
+      schemaVersion: '1.0', id: 'local.creator.notes', name: 'Notes', version: '0.1.0', engines: { byok: '>=0.57.0 <1.0.0' },
+      requires: ['skillSelection'], skills: [{ id: 'summary', path: './skills/summary/SKILL.md' }],
+    }));
+    await writeFile(path.join(folder, 'skills', 'summary', 'SKILL.md'), '---\nname: summary\ndescription: Summarize notes.\n---\n\nSummarize the notes.\n');
+    const config = options();
+    const skill = 'local.creator.notes.summary';
+    const plugged = (host: Awaited<ReturnType<typeof composeHost>>) => host.daemon.status().skills.configuredSkills.includes(skill);
+
+    const first = await composeHost(config);
+    try {
+      const { handlers } = first.domains;
+      expect(await handlers['plugins.list'](undefined)).toMatchObject({ state: 'ready', plugins: [], writes: [] });
+      const card = await handlers['plugins.install']({ kind: 'folder', path: folder });
+      if (!card.ok) throw new Error(`install refused: ${card.code}`);
+      expect(card.card).toMatchObject({ pluginId: 'local.creator.notes', choosesBots: false, details: { skills: ['summary'] } });
+      expect(plugged(first)).toBe(false);
+      await expect(handlers['plugins.approve']({ reviewId: card.reviewId, bots: [] }))
+        .resolves.toMatchObject({ ok: true, view: { plugins: [{ pluginId: 'local.creator.notes', status: 'on' }] } });
+      expect(plugged(first)).toBe(true);
+      await expect(handlers['plugins.install']({ kind: 'folder', path: 'notes' })).rejects.toMatchObject({ code: 'invalid_params' });
+    } finally {
+      await first.close();
+    }
+    const second = await composeHost(config);
+    try {
+      expect(plugged(second)).toBe(true);
+      await expect(second.domains.handlers['plugins.revoke']({ pluginId: 'local.creator.notes' }))
+        .resolves.toMatchObject({ ok: true, view: { plugins: [{ pluginId: 'local.creator.notes', status: 'off' }] } });
+      expect(plugged(second)).toBe(false);
+    } finally {
+      await second.close();
+    }
+    const third = await composeHost(config);
+    try {
+      expect(plugged(third)).toBe(false);
+      expect(await third.domains.handlers['plugins.list'](undefined)).toMatchObject({ plugins: [{ pluginId: 'local.creator.notes', status: 'off' }] });
+    } finally {
+      await third.close();
+    }
+  });
+
   it('persists MCP changes after SDK validation, rolls back failed writes, and reloads the Host file', { timeout: 120_000 }, async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
