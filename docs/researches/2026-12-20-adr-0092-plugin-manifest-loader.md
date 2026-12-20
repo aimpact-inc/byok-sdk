@@ -3,7 +3,7 @@
 - **Schema Version**：archcontext.adr/v1
 - 2026-12-20 已批准 Phase A1 基线。本次实施勘误修正 ID、证据和快照约束，新增的接口与验收条件随 [ADR-0094](2026-12-20-adr-0094-node-plugin-runner.md) 评审。第二轮勘误（派生 ID 预算、凭据位置、定时格式、只读强制、本机地址与 Skill 内容）同样待评审，因此按仓库规则全文暂存研究目录；已批准部分与勘误评审通过后迁入 `docs/adr/`。本文件是 ADR-0092 的唯一权威文本。Google Docs 中的同名文档只作参考，二者冲突时以本文为准，修订只在本仓库进行。
 - **适用范围**：capability.sdk.sdk-root、component.sdk.protocol、component.sdk.client-execution、capability.desktop.desktop-bot-app、component.desktop.host、component.desktop.nsh-app
-- 关联文档包括 PRD v1.0.2 §4、[ADR-0093](2026-12-20-adr-0093-dev-ui-leaf-catalog.md) 叶子目录草稿及 [ADR-0052](../adr/ADR-0052-desktop-native-ui-nsh-mixed.md)、[0081](../adr/ADR-0081-connected-user-toolsets.md)、[0088](../adr/ADR-0088-sdk-capability-extensions.md)、[0089](../adr/ADR-0089-gen-ui-rust-core-and-native-renderer.md)、[0091](../adr/ADR-0091-fork-pages-and-prepared-conversations.md)。
+- 关联文档包括 [PRD v1.0.2](2026-12-20-vertical-plugin-creator-mode-prd.md) §4、[ADR-0093](2026-12-20-adr-0093-dev-ui-leaf-catalog.md) 叶子目录草稿及 [ADR-0052](../adr/ADR-0052-desktop-native-ui-nsh-mixed.md)、[0081](../adr/ADR-0081-connected-user-toolsets.md)、[0088](../adr/ADR-0088-sdk-capability-extensions.md)、[0089](../adr/ADR-0089-gen-ui-rust-core-and-native-renderer.md)、[0091](../adr/ADR-0091-fork-pages-and-prepared-conversations.md)。
 
 ## 1. 背景与要解决的工程问题
 

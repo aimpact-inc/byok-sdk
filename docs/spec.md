@@ -4226,7 +4226,8 @@ no general plugin loader, composition function or plugin lifecycle hook.
 The skill seam per runtime is in the
 [adapter capability document](adapter-capabilities.md#host-provided-skills-by-runtime-1846).
 
-Three proposals under review describe a declarative plugin layer on top of these
+The [vertical plugin and Creator Mode PRD](researches/2026-12-20-vertical-plugin-creator-mode-prd.md) and three ADR
+proposals, all under review, describe a declarative plugin layer on top of these
 seams. None of it is released:
 
 - The [plugin manifest and Loader proposal](researches/2026-12-20-adr-0092-plugin-manifest-loader.md)

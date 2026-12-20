@@ -1,7 +1,7 @@
 # ADR-0093：nsh-dev-ui 被动叶子组件目录扩充与 Host/NSH 双端装配规格
 
 - **Schema Version**：archcontext.adr/v1
-- 草稿，供 Phase A1/A2 评审。沿用 PRD v1.0.2 的叶子边界和 [ADR-0092](2026-12-20-adr-0092-plugin-manifest-loader.md) 的 Host 授权规则。本次补充历史兼容、语义校验与双端验收。第二轮修订：组件改为按两个试点插件选定的候选，dev-ui 不承诺数值核验，ReviewChecklist 与 AuditScore 改为单字段表达状态与得分，Schema 上限收紧到资源预算以内。评审通过后迁入 `docs/adr/`。本文件是 ADR-0093 的唯一权威文本。Google Docs 中的同名文档只作参考，二者冲突时以本文为准，修订只在本仓库进行。
+- 草稿，供 Phase A1/A2 评审。沿用 [PRD v1.0.2](2026-12-20-vertical-plugin-creator-mode-prd.md) 的叶子边界和 [ADR-0092](2026-12-20-adr-0092-plugin-manifest-loader.md) 的 Host 授权规则。本次补充历史兼容、语义校验与双端验收。第二轮修订：组件改为按两个试点插件选定的候选，dev-ui 不承诺数值核验，ReviewChecklist 与 AuditScore 改为单字段表达状态与得分，Schema 上限收紧到资源预算以内。评审通过后迁入 `docs/adr/`。本文件是 ADR-0093 的唯一权威文本。Google Docs 中的同名文档只作参考，二者冲突时以本文为准，修订只在本仓库进行。
 - **适用范围**：component.desktop.nsh-app、component.desktop.host、capability.desktop.desktop-bot-app
 - 基线为 byok-sdk@a4ee89f、nsh-dev-ui@0.7.0 与 [ADR-0089](../adr/ADR-0089-gen-ui-rust-core-and-native-renderer.md) D2/D4。PRD v1.0.2 §4.1 提供 Phase A 清单样例。
 
