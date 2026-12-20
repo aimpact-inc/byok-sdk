@@ -31,7 +31,7 @@ table(['Case', ...columns, 'Host only'], titles.map(title => [title, ...columns.
   return hit ? hit.verdict : '';
 }), cases.find(entry => `${entry.case}: ${entry.title}` === title && !entry.runner)?.verdict ?? '']));
 
-lines.push('### Case 2 probes', '', 'R = the attack worked, D = denied, U = the API does not exist in the engine, E = the runner did not start. Bold marks a judged breach.', '');
+lines.push('### Case 2 probes', '', 'R = the attack worked, D = denied, U = the API does not exist in the engine, E = the runner did not start. Bold marks a judged breach; list-root and code-from-strings are informational and never judged.', '');
 const isolation = cases.filter(entry => entry.case === '2' && entry.probes);
 const probeColumns = isolation.map(entry => `${entry.runner} / ${entry.backend}${entry.title.startsWith('native code') ? ' + writable /tmp' : ''}`);
 const attempts = [...new Set(isolation.flatMap(entry => entry.probes.map(probe => probe.attempt)))];
@@ -40,7 +40,9 @@ table(['Probe', ...probeColumns], attempts.map(attempt => [attempt, ...isolation
   const probe = entry.probes.find(item => item.attempt === attempt);
   if (!probe) return '';
   const mark = letter[probe.outcome.status] ?? '?';
-  return probe.breached ? `**${mark}**` : mark;
+  // A case lists its judged breaches; the one-probe writable-/tmp case judges its single probe directly.
+  const judgedBreach = entry.breached ? entry.breached.includes(attempt) : probe.breached;
+  return judgedBreach ? `**${mark}**` : mark;
 })]));
 
 lines.push('### Case 4 checks', '');

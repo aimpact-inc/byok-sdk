@@ -1,0 +1,12 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./scripts/journal-worker-source" without a file extension (vitest.config.ts:3:37). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.0 /tmp/claude-0/s/586866436218/scratchpad/agents/3413/clean/packages/client
+
+
+ Test Files  3 passed (3)
+      Tests  84 passed (84)
+   Start at  21:36:06
+   Duration  4.50s (transform 48%, tests 34%, import 13%, setup 4%)
+

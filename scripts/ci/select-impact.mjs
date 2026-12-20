@@ -552,6 +552,20 @@ const dshWakeEvidenceFiles = new Set([
 const mainChatDesignFiles = new Set(['index.html', 'now-receipt-light.png',
   ...['desktop-main', 'desktop-thread', 'phone-main', 'phone-thread'].flatMap(shot => [`${shot}-light.png`, `${shot}-dark.png`]),
 ].map(name => `docs/researches/2026-12-12-main-chat-claude-style/${name}`));
+// #3413: the A3 runner prototypes, evidence procedures and raw results are research evidence that a person
+// runs by hand (run.sh and platform/*); no build or test reads them.
+const a3RunnerEvidenceFiles = new Set([
+  'run.sh', 'engine-qjs/Cargo.lock', 'engine-qjs/Cargo.toml', 'engine-qjs/src/main.rs',
+  ...['adversarial', 'perf', 'plugin'].map(fixture => `fixtures/${fixture}/byok.plugin.json`),
+  'fixtures/adversarial/tools/probe.mjs', 'fixtures/perf/tools/bench.mjs', 'fixtures/plugin/tools/server.mjs',
+  'fixtures/plugin/fixtures/network/equity-data.json', 'fixtures/plugin/fixtures/tools/equity-data/compute_dcf_valuation.json',
+  ...['build-sea', 'crash-child', 'host', 'platform', 'probe-once', 'run', 'seccomp', 'summarize'].map(name => `harness/${name}.mjs`),
+  'nsh-compat/App.tsx', 'nsh-compat/compat.test.ts', 'nsh-compat/nsh.json', 'nsh-compat/package.json',
+  'platform/linux-desktop/collect-evidence.sh', 'platform/macos/collect-evidence.sh', 'platform/macos/jetsam-limit.c',
+  'platform/windows/appcontainer-launch.cs', 'platform/windows/collect-evidence.ps1',
+  ...['compat.txt', 'nsh-compat.txt', 'results-1.json', 'results-2-3-4-8.json', 'results-7.json', 'sizes.txt'].map(name => `results/${name}`),
+  'runner/core.js', 'runner/node-main.js', 'runner/qjs-main.js', 'sandbox/landlock-exec.c',
+].map(name => `docs/researches/2026-12-20-plugin-runner-a3/${name}`));
 const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'packages/AGENTS.md', 'packages/CLAUDE.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md']);
 // #605 W5: w5-runner-probe.yml is workflow_dispatch only and reads no repo
 // file, so it selects only the CI script checks.
@@ -852,7 +866,7 @@ export function selectImpact(paths, context = {}) {
     // so a new model kind, domain or generated file still fails here.
     if (archContextFiles.has(path)
       || /^\.archcontext\/model\/(?:nodes\/(?:capability|component|module)|relations\/relation|flows\/flow)\.(?:sdk|desktop)\.[a-z0-9-]+\.yaml$/.test(path)) continue;
-    if (dshWakeEvidenceFiles.has(path) || mainChatDesignFiles.has(path)) continue;
+    if (dshWakeEvidenceFiles.has(path) || mainChatDesignFiles.has(path) || a3RunnerEvidenceFiles.has(path)) continue;
     if (path === '.gitignore' || rootDocs.has(path) || /^(docs|tasks|plans|deploy\/runbooks)\/.+\.md$/.test(path)) continue;
     // #2596: the harness publication policy is read by `rh` and by no build or
     // test input, so an exact-path change needs no job. The exact file only: any

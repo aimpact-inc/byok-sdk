@@ -405,3 +405,12 @@ A3 用同一组验收用例比较两条路线。选型依据是隔离强度、�
 - 失败降级的录屏或日志。
 
 **写入 ADR 目录的时机。** 获得批准之前，本文保留为研究稿，不写入已决 ADR 目录。批准后迁入 `docs/adr/`，并在同一提交中移除本研究稿或回链到新位置。
+
+**A3 research outcome (Linux), 2026-12-20.**
+- Engine choice: Route B, a QuickJS-ng engine process (`byok-js`), with the OS sandbox kept as defense in depth.
+- On Linux x86_64 the engine alone let 0 of 21 judged attack probes through. The Node SEA let 15 through.
+- The engine enforced the memory and call-time budgets itself. It is 1.2 MB with a cold start of 7.7–15 ms; the Node SEA is 127 MB and takes about 75 ms.
+- Linux x86_64 is open for Route B under the report's conditions L1–L5. L5, a run on a stock Ubuntu 24.04 desktop, is still outstanding.
+- macOS and Windows stay closed until their evidence procedures have run.
+- The D9 follow-ups for Route B are not applied above; they wait for the owner's approval.
+- Evidence, procedures and the proposed deadline: [A3 Linux evidence](2026-12-20-plugin-runner-a3-linux-evidence.md).

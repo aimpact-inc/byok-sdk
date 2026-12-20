@@ -1,0 +1,134 @@
+{
+  "generatedAt": "2026-12-20T21:36:04.781Z",
+  "platform": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.18.44-fc-v3140",
+    "arch": "x64",
+    "machine": "x86_64",
+    "harnessUid": 0,
+    "sandboxUid": 65534,
+    "container": "Firecracker microVM session sandbox, not a signed desktop install",
+    "pid1": "process_api",
+    "lsm": "securityfs not mounted",
+    "kernelConfig": [
+      "# CONFIG_SECURITY_APPARMOR is not set",
+      "CONFIG_SECURITY_LANDLOCK=y",
+      "CONFIG_LSM=\"landlock,lockdown,loadpin,safesetid,integrity,smack,tomoyo,apparmor,bpf\""
+    ],
+    "apparmorRestrictUnprivilegedUserns": "absent",
+    "maxUserNamespaces": "64258",
+    "seccomp": {
+      "actions": "kill_process kill_thread trap errno user_notif trace log allow",
+      "selfMode": "2",
+      "noNewPrivs": "1"
+    },
+    "landlockAbi": -1,
+    "unprivilegedUserns": {
+      "ok": false,
+      "detail": "unshare: unshare failed: Operation not permitted"
+    },
+    "bwrap": {
+      "path": "/usr/bin/bwrap",
+      "version": "bubblewrap 0.9.0",
+      "unprivilegedRun": {
+        "ok": false,
+        "detail": "bwrap: No permissions to create new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>."
+      }
+    },
+    "cgroup": {
+      "mode": "v1-root",
+      "root": "/sys/fs/cgroup",
+      "controllers": [
+        "memory",
+        "pids",
+        "cpu",
+        "cpuacct"
+      ]
+    }
+  },
+  "policy": {
+    "version": "a3-prototype-1",
+    "limits": {
+      "memoryBytes": 268435456,
+      "pids": 64,
+      "cpuQuotaPercent": 100,
+      "callTimeoutMs": 30000
+    },
+    "startupMs": 10000,
+    "privateTmpBytes": 0,
+    "engineHeadroomBytes": 33554432,
+    "seccompSha256": "cb38276b28ab77ab442ba9bf3f0df97eef6056943f320f07ab2432838262df8b",
+    "digest": "70ed5eddddd29266cf6c163c28717755d0b2e5101b9dee0c47adf8026ab6e88f"
+  },
+  "runners": [
+    {
+      "name": "a-node24",
+      "file": "/var/tmp/byok-a3-final/bin/byok-runner-node24",
+      "route": "A",
+      "sizeBytes": 127012032,
+      "sha256": "93e53c1b3683185a66f3e36d824b4d46f79e290e0a6e37b5975c027eda005266",
+      "startup": {
+        "debuggerFromNodeOptions": false,
+        "scriptArgument": "ignored",
+        "exitWithClosedStdin": 0
+      }
+    },
+    {
+      "name": "a-node26-host-chain",
+      "file": "/var/tmp/byok-a3-final/bin/byok-runner-node26-host-chain",
+      "route": "A",
+      "sizeBytes": 153691912,
+      "sha256": "5a2157dd80172f86beb296924d93a3d292dfb42b9f3d7898e009df8d883f3f27",
+      "startup": {
+        "debuggerFromNodeOptions": true,
+        "scriptArgument": "ignored",
+        "exitWithClosedStdin": 0
+      }
+    },
+    {
+      "name": "b-qjs",
+      "file": "/var/tmp/byok-a3-final/bin/byok-js-engine",
+      "route": "B",
+      "sizeBytes": 1201112,
+      "sha256": "8878afdc6507e3dbbaec362993292242e9d7b3822e4e8feabc57c148e210520d",
+      "startup": {
+        "debuggerFromNodeOptions": false,
+        "scriptArgument": "refused",
+        "exitWithClosedStdin": 0
+      }
+    }
+  ],
+  "backends": [],
+  "olderKernelBackends": [],
+  "cases": [
+    {
+      "case": "7",
+      "title": "no usable sandbox backend: refuse to launch, keep tool fixtures",
+      "verdict": "pass",
+      "probe": {
+        "unprivilegedUserns": {
+          "ok": false,
+          "detail": "unshare: unshare failed: Operation not permitted"
+        },
+        "bwrap": {
+          "ok": false,
+          "detail": "bwrap: No permissions to create new namespace, likely because the kernel does not allow non-privileged user namespaces. See <https://deb.li/bubblewrap> or <file:///usr/share/doc/bubblewrap/README.Debian.gz>."
+        },
+        "landlockAbi": -1,
+        "cgroup": "v1-root"
+      },
+      "describeToolRuntime": {
+        "scripts": "unsupported",
+        "reason": "This device cannot run plugin scripts yet. Tool previews from recorded examples still work."
+      },
+      "launches": 0,
+      "toolFixturePreview": true
+    }
+  ],
+  "fixtures": {
+    "plugin": "41ba67431b746b8e7e78ecb19f3c81b8bcc34986011680ec561f29673a6ee914",
+    "adversarial": "e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137",
+    "perf": "2b653f2663346ab3dcc85be63a211b1dfab921bd244a633fe8ea922c06c2f930"
+  },
+  "hostSignalsReceived": []
+}

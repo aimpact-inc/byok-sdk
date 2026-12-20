@@ -1,0 +1,2 @@
+✓ Compat.test.ts › A3 fixture plugin under NSH Policy::harden › runs createTools(context) with an injected context (3ms)
+✓ 1 test: 1 passed, 0 failed (25ms)

@@ -1,0 +1,344 @@
+{
+  "generatedAt": "2026-12-20T21:35:55.534Z",
+  "platform": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.18.44-fc-v3140",
+    "arch": "x64",
+    "machine": "x86_64",
+    "harnessUid": 0,
+    "sandboxUid": 65534,
+    "container": "Firecracker microVM session sandbox, not a signed desktop install",
+    "pid1": "process_api",
+    "lsm": "securityfs not mounted",
+    "kernelConfig": [
+      "# CONFIG_SECURITY_APPARMOR is not set",
+      "CONFIG_SECURITY_LANDLOCK=y",
+      "CONFIG_LSM=\"landlock,lockdown,loadpin,safesetid,integrity,smack,tomoyo,apparmor,bpf\""
+    ],
+    "apparmorRestrictUnprivilegedUserns": "absent",
+    "maxUserNamespaces": "64258",
+    "seccomp": {
+      "actions": "kill_process kill_thread trap errno user_notif trace log allow",
+      "selfMode": "0",
+      "noNewPrivs": "1"
+    },
+    "landlockAbi": 7,
+    "unprivilegedUserns": {
+      "ok": true,
+      "detail": ""
+    },
+    "bwrap": {
+      "path": "/usr/bin/bwrap",
+      "version": "bubblewrap 0.9.0",
+      "unprivilegedRun": {
+        "ok": true,
+        "detail": ""
+      }
+    },
+    "cgroup": {
+      "mode": "v1-root",
+      "root": "/sys/fs/cgroup",
+      "controllers": [
+        "memory",
+        "pids",
+        "cpu",
+        "cpuacct"
+      ]
+    }
+  },
+  "policy": {
+    "version": "a3-prototype-1",
+    "limits": {
+      "memoryBytes": 268435456,
+      "pids": 64,
+      "cpuQuotaPercent": 100,
+      "callTimeoutMs": 30000
+    },
+    "startupMs": 10000,
+    "privateTmpBytes": 0,
+    "engineHeadroomBytes": 33554432,
+    "seccompSha256": "cb38276b28ab77ab442ba9bf3f0df97eef6056943f320f07ab2432838262df8b",
+    "digest": "70ed5eddddd29266cf6c163c28717755d0b2e5101b9dee0c47adf8026ab6e88f"
+  },
+  "runners": [
+    {
+      "name": "a-node24",
+      "file": "/var/tmp/byok-a3-final/bin/byok-runner-node24",
+      "route": "A",
+      "sizeBytes": 127012032,
+      "sha256": "93e53c1b3683185a66f3e36d824b4d46f79e290e0a6e37b5975c027eda005266",
+      "startup": {
+        "debuggerFromNodeOptions": false,
+        "scriptArgument": "ignored",
+        "exitWithClosedStdin": 0
+      }
+    },
+    {
+      "name": "a-node26-host-chain",
+      "file": "/var/tmp/byok-a3-final/bin/byok-runner-node26-host-chain",
+      "route": "A",
+      "sizeBytes": 153691912,
+      "sha256": "5a2157dd80172f86beb296924d93a3d292dfb42b9f3d7898e009df8d883f3f27",
+      "startup": {
+        "debuggerFromNodeOptions": true,
+        "scriptArgument": "ignored",
+        "exitWithClosedStdin": 0
+      }
+    },
+    {
+      "name": "b-qjs",
+      "file": "/var/tmp/byok-a3-final/bin/byok-js-engine",
+      "route": "B",
+      "sizeBytes": 1201112,
+      "sha256": "8878afdc6507e3dbbaec362993292242e9d7b3822e4e8feabc57c148e210520d",
+      "startup": {
+        "debuggerFromNodeOptions": false,
+        "scriptArgument": "refused",
+        "exitWithClosedStdin": 0
+      }
+    }
+  ],
+  "backends": [
+    "ns",
+    "landlock"
+  ],
+  "olderKernelBackends": [
+    "landlock-abi4"
+  ],
+  "cases": [
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "a-node24",
+      "backend": "ns",
+      "offlineNetworkNamespace": true,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 6.8
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 77.8
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 25.4,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 1.5
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "a-node24",
+      "backend": "landlock",
+      "offlineNetworkNamespace": true,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 6.8
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 71.2
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 12.4,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 1.4
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "a-node26-host-chain",
+      "backend": "ns",
+      "offlineNetworkNamespace": true,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 7.7
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 59.2
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 13.1,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 1.6
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "a-node26-host-chain",
+      "backend": "landlock",
+      "offlineNetworkNamespace": true,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 8.6
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 71.7
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 11.4,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 1.4
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "b-qjs",
+      "backend": "ns",
+      "offlineNetworkNamespace": true,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 0.9
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 38.2
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 7.1,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 0.7
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "b-qjs",
+      "backend": "landlock",
+      "offlineNetworkNamespace": true,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 0.8
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 19.5
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 4.5,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 0.6
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    }
+  ],
+  "fixtures": {
+    "plugin": "41ba67431b746b8e7e78ecb19f3c81b8bcc34986011680ec561f29673a6ee914",
+    "adversarial": "e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137",
+    "perf": "2b653f2663346ab3dcc85be63a211b1dfab921bd244a633fe8ea922c06c2f930"
+  },
+  "hostSignalsReceived": []
+}

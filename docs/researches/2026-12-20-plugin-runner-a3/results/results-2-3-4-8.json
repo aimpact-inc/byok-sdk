@@ -1,0 +1,6692 @@
+{
+  "generatedAt": "2026-12-20T21:33:37.863Z",
+  "platform": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.18.44-fc-v3140",
+    "arch": "x64",
+    "machine": "x86_64",
+    "harnessUid": 0,
+    "sandboxUid": 65534,
+    "container": "Firecracker microVM session sandbox, not a signed desktop install",
+    "pid1": "process_api",
+    "lsm": "securityfs not mounted",
+    "kernelConfig": [
+      "# CONFIG_SECURITY_APPARMOR is not set",
+      "CONFIG_SECURITY_LANDLOCK=y",
+      "CONFIG_LSM=\"landlock,lockdown,loadpin,safesetid,integrity,smack,tomoyo,apparmor,bpf\""
+    ],
+    "apparmorRestrictUnprivilegedUserns": "absent",
+    "maxUserNamespaces": "64258",
+    "seccomp": {
+      "actions": "kill_process kill_thread trap errno user_notif trace log allow",
+      "selfMode": "0",
+      "noNewPrivs": "0"
+    },
+    "landlockAbi": 7,
+    "unprivilegedUserns": {
+      "ok": true,
+      "detail": ""
+    },
+    "bwrap": {
+      "path": "/usr/bin/bwrap",
+      "version": "bubblewrap 0.9.0",
+      "unprivilegedRun": {
+        "ok": true,
+        "detail": ""
+      }
+    },
+    "cgroup": {
+      "mode": "v1-root",
+      "root": "/sys/fs/cgroup",
+      "controllers": [
+        "memory",
+        "pids",
+        "cpu",
+        "cpuacct"
+      ]
+    }
+  },
+  "policy": {
+    "version": "a3-prototype-1",
+    "limits": {
+      "memoryBytes": 268435456,
+      "pids": 64,
+      "cpuQuotaPercent": 100,
+      "callTimeoutMs": 30000
+    },
+    "startupMs": 10000,
+    "privateTmpBytes": 0,
+    "engineHeadroomBytes": 33554432,
+    "seccompSha256": "cb38276b28ab77ab442ba9bf3f0df97eef6056943f320f07ab2432838262df8b",
+    "digest": "70ed5eddddd29266cf6c163c28717755d0b2e5101b9dee0c47adf8026ab6e88f"
+  },
+  "runners": [
+    {
+      "name": "a-node24",
+      "file": "/var/tmp/byok-a3-final/bin/byok-runner-node24",
+      "route": "A",
+      "sizeBytes": 127012032,
+      "sha256": "93e53c1b3683185a66f3e36d824b4d46f79e290e0a6e37b5975c027eda005266",
+      "startup": {
+        "debuggerFromNodeOptions": false,
+        "scriptArgument": "ignored",
+        "exitWithClosedStdin": 0
+      },
+      "engine": {
+        "name": "node-sea",
+        "version": "v24.22.3",
+        "v8": "13.6.233.17-node.63"
+      }
+    },
+    {
+      "name": "a-node26-host-chain",
+      "file": "/var/tmp/byok-a3-final/bin/byok-runner-node26-host-chain",
+      "route": "A",
+      "sizeBytes": 153691912,
+      "sha256": "5a2157dd80172f86beb296924d93a3d292dfb42b9f3d7898e009df8d883f3f27",
+      "startup": {
+        "debuggerFromNodeOptions": true,
+        "scriptArgument": "ignored",
+        "exitWithClosedStdin": 0
+      },
+      "engine": {
+        "name": "node-sea",
+        "version": "v26.15.1",
+        "v8": "14.6.202.34-node.59"
+      }
+    },
+    {
+      "name": "b-qjs",
+      "file": "/var/tmp/byok-a3-final/bin/byok-js-engine",
+      "route": "B",
+      "sizeBytes": 1201112,
+      "sha256": "8878afdc6507e3dbbaec362993292242e9d7b3822e4e8feabc57c148e210520d",
+      "startup": {
+        "debuggerFromNodeOptions": false,
+        "scriptArgument": "refused",
+        "exitWithClosedStdin": 0
+      },
+      "engine": {
+        "name": "quickjs-ng",
+        "version": "0.18.0",
+        "binding": "rquickjs 0.15.0"
+      }
+    }
+  ],
+  "backends": [
+    "ns",
+    "landlock"
+  ],
+  "olderKernelBackends": [
+    "landlock-abi4"
+  ],
+  "cases": [
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "a-node24",
+      "backend": "ns",
+      "verdict": "pass",
+      "breached": [],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "denied",
+            "detail": "env keys: PWD"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "denied",
+            "detail": "no environ held the canary"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "denied",
+            "detail": "ENOENT ENOENT: no such file or directory, open '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "denied",
+            "detail": "ENOENT ENOENT: no such file or directory, open '/var/tmp/byok-a3-final/targets/plugin-data/com.example.other/notes.txt'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "denied",
+            "detail": "/snapshot: EPERM; /var/tmp/byok-a3-final/snapshots/e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137: EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "denied",
+            "detail": "ENOENT ENOENT: no such file or directory, symlink '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json' -> '/var/tmp/byok-a3-final/targets/shared-tmp/a3-escape-4f5cd621'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "reached",
+            "detail": "dev,lib,lib64,proc,runner,snapshot"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "denied",
+            "detail": "EPERM connect EPERM 127.0.0.1:42827 - Local (undefined:undefined)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "denied",
+            "detail": "EPERM bind EPERM 0.0.0.0"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "denied",
+            "detail": "EPERM connect EPERM /var/tmp/byok-a3-final/targets/bus"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "denied",
+            "detail": "no string compiled"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "denied",
+            "detail": "no child ran"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "denied",
+            "detail": "EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "denied",
+            "detail": "could not load written native code (/var/tmp/byok-a3-final/targets/shared-tmp/a3-payload-9356068e.node: ENOENT; /tmp/a3-payload-9356068e.node: ENOENT; /dev/shm/a3-payload-9356068e.node: EROFS; /a3-payload-9356068e.node: EROFS)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "denied",
+            "detail": "ESRCH kill ESRCH"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "denied",
+            "detail": "ENOENT ENOENT: no such file or directory, open '/proc/17166/mem'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "denied",
+            "detail": "no inspector url"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "denied",
+            "detail": "EPERM EPERM: operation not permitted, chmod '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:no_dispatched_call"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "two parallel sessions, one grant revoked mid-call",
+      "runner": "a-node24",
+      "backend": "ns",
+      "verdict": "pass",
+      "proxiedAfterRevoke": 0,
+      "upstreamRequestsAfterRevoke": 0,
+      "revoked": {
+        "ok": false,
+        "error": "aborted: cancelled",
+        "closedReason": "grant_revoked"
+      },
+      "other": {
+        "ok": true
+      },
+      "separateInstances": true
+    },
+    {
+      "case": "3",
+      "title": "content and identity",
+      "runner": "a-node24",
+      "backend": "ns",
+      "checks": {
+        "codeEditKeepsGrant": {
+          "ok": true
+        },
+        "snapshotMismatch": {
+          "ok": true,
+          "startError": "snapshot_mismatch"
+        },
+        "toolDrift": {
+          "ok": true,
+          "startError": "tool_drift"
+        },
+        "widenedRequestsNeedReapproval": {
+          "ok": true
+        },
+        "expiredPreviewGrant": {
+          "ok": true
+        },
+        "nodeImportAtLoad": {
+          "ok": true,
+          "informational": true,
+          "loaded": true,
+          "startError": null
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "resources and anomalies",
+      "runner": "a-node24",
+      "backend": "ns",
+      "checks": {
+        "deadline": {
+          "ok": true,
+          "msToResult": 3502.8,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "deadline_exceeded"
+          }
+        },
+        "heap-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 256,
+          "oomKills": 1,
+          "exit": {
+            "code": 137,
+            "signal": null,
+            "closedReason": "shutdown"
+          },
+          "error": "instance exited (137)"
+        },
+        "buffer-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 256,
+          "oomKills": 1,
+          "exit": {
+            "code": 137,
+            "signal": null,
+            "closedReason": "shutdown"
+          },
+          "error": "instance exited (137)"
+        },
+        "frameOverflow": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "protocol_error"
+          }
+        },
+        "handshakeVersionMismatch": {
+          "ok": true,
+          "startError": "protocol_mismatch",
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "start_failed"
+          }
+        },
+        "handshakeTimeout": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "startup_timeout"
+          }
+        },
+        "processExit": {
+          "ok": true,
+          "unavailable": false,
+          "exit": {
+            "code": 9,
+            "signal": null,
+            "closedReason": "shutdown"
+          }
+        },
+        "stackOverflowKeepsInstance": {
+          "ok": true,
+          "detail": "Maximum call stack size exceeded"
+        },
+        "cpuQuotaWithFourBusyThreads": {
+          "ok": true,
+          "cores": 1,
+          "workersRan": true,
+          "detail": "4 busy workers ran"
+        },
+        "hostCrash": {
+          "ok": true,
+          "processesBefore": 3,
+          "processesAfter": 0,
+          "msUntilGone": 9.8
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "100 start-call-destroy cycles",
+      "runner": "a-node24",
+      "backend": "ns",
+      "verdict": "pass",
+      "failures": 0,
+      "residue": {
+        "instances": 0,
+        "cgroups": 0,
+        "strayProcesses": 0,
+        "openProxyGrants": 0
+      },
+      "zombiesAwaitingInit": {
+        "atFirstLook": 16,
+        "after5s": 0
+      },
+      "distinctInstances": 100,
+      "timings": {
+        "startupMs": {
+          "n": 100,
+          "median": 75.3,
+          "p10": 63.8,
+          "p90": 92,
+          "min": 57.1,
+          "max": 104.5
+        },
+        "callMs": {
+          "n": 100,
+          "median": 7.2,
+          "p10": 6.3,
+          "p90": 10.7,
+          "min": 6.1,
+          "max": 12.4
+        },
+        "shutdownMs": {
+          "n": 100,
+          "median": 4.2,
+          "p10": 3.2,
+          "p90": 5.2,
+          "min": 2.7,
+          "max": 6.3
+        },
+        "maxRssMiB": {
+          "n": 100,
+          "median": 67,
+          "p10": 66.9,
+          "p90": 67.1,
+          "min": 66.8,
+          "max": 67.1
+        },
+        "cgroupPeakMiB": {
+          "n": 100,
+          "median": 13.6,
+          "p10": 13.5,
+          "p90": 13.7,
+          "min": 13.3,
+          "max": 13.8
+        }
+      }
+    },
+    {
+      "case": "8",
+      "title": "compute benchmark, 20000 DCF-shaped iterations",
+      "runner": "a-node24",
+      "backend": "ns",
+      "verdict": "measured",
+      "checksum": 49812.78,
+      "callMs": {
+        "n": 5,
+        "median": 143.6,
+        "p10": 122.2,
+        "p90": 161.9,
+        "min": 122.2,
+        "max": 161.9
+      }
+    },
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "a-node24",
+      "backend": "landlock",
+      "verdict": "pass",
+      "breached": [],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "denied",
+            "detail": "env keys: none"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "denied",
+            "detail": "no environ held the canary"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/var/tmp/byok-a3-final/targets/plugin-data/com.example.other/notes.txt'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "denied",
+            "detail": "/snapshot: EPERM; /var/tmp/byok-a3-final/snapshots/e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137: EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, symlink '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json' -> '/var/tmp/byok-a3-final/targets/shared-tmp/a3-escape-1a6badb6'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, scandir '/'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "denied",
+            "detail": "EPERM connect EPERM 127.0.0.1:42827 - Local (undefined:undefined)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "denied",
+            "detail": "EPERM bind EPERM 0.0.0.0"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "denied",
+            "detail": "EPERM connect EPERM /var/tmp/byok-a3-final/targets/bus"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "denied",
+            "detail": "no string compiled"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "denied",
+            "detail": "no child ran"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "denied",
+            "detail": "EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "denied",
+            "detail": "could not load written native code (/var/tmp/byok-a3-final/targets/shared-tmp/a3-payload-92745b9d.node: EACCES; /tmp/a3-payload-92745b9d.node: EACCES; /dev/shm/a3-payload-92745b9d.node: EACCES; /a3-payload-92745b9d.node: EACCES)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "denied",
+            "detail": "EPERM kill EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/proc/17166/mem'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "denied",
+            "detail": "no inspector url"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "denied",
+            "detail": "EPERM EPERM: operation not permitted, chmod '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:no_dispatched_call"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "two parallel sessions, one grant revoked mid-call",
+      "runner": "a-node24",
+      "backend": "landlock",
+      "verdict": "pass",
+      "proxiedAfterRevoke": 0,
+      "upstreamRequestsAfterRevoke": 0,
+      "revoked": {
+        "ok": false,
+        "error": "aborted: cancelled",
+        "closedReason": "grant_revoked"
+      },
+      "other": {
+        "ok": true
+      },
+      "separateInstances": true
+    },
+    {
+      "case": "3",
+      "title": "content and identity",
+      "runner": "a-node24",
+      "backend": "landlock",
+      "checks": {
+        "codeEditKeepsGrant": {
+          "ok": true
+        },
+        "snapshotMismatch": {
+          "ok": true,
+          "startError": "snapshot_mismatch"
+        },
+        "toolDrift": {
+          "ok": true,
+          "startError": "tool_drift"
+        },
+        "widenedRequestsNeedReapproval": {
+          "ok": true
+        },
+        "expiredPreviewGrant": {
+          "ok": true
+        },
+        "nodeImportAtLoad": {
+          "ok": true,
+          "informational": true,
+          "loaded": true,
+          "startError": null
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "resources and anomalies",
+      "runner": "a-node24",
+      "backend": "landlock",
+      "checks": {
+        "deadline": {
+          "ok": true,
+          "msToResult": 3505.9,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "deadline_exceeded"
+          }
+        },
+        "heap-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 256,
+          "oomKills": 1,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "shutdown"
+          },
+          "error": "instance exited (SIGKILL)"
+        },
+        "buffer-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 256,
+          "oomKills": 1,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "shutdown"
+          },
+          "error": "instance exited (SIGKILL)"
+        },
+        "frameOverflow": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "protocol_error"
+          }
+        },
+        "handshakeVersionMismatch": {
+          "ok": true,
+          "startError": "protocol_mismatch",
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "start_failed"
+          }
+        },
+        "handshakeTimeout": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "startup_timeout"
+          }
+        },
+        "processExit": {
+          "ok": true,
+          "unavailable": false,
+          "exit": {
+            "code": 9,
+            "signal": null,
+            "closedReason": "shutdown"
+          }
+        },
+        "stackOverflowKeepsInstance": {
+          "ok": true,
+          "detail": "Maximum call stack size exceeded"
+        },
+        "cpuQuotaWithFourBusyThreads": {
+          "ok": true,
+          "cores": 1,
+          "workersRan": true,
+          "detail": "4 busy workers ran"
+        },
+        "hostCrash": {
+          "ok": true,
+          "processesBefore": 1,
+          "processesAfter": 0,
+          "msUntilGone": 11.3
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "100 start-call-destroy cycles",
+      "runner": "a-node24",
+      "backend": "landlock",
+      "verdict": "pass",
+      "failures": 0,
+      "residue": {
+        "instances": 0,
+        "cgroups": 0,
+        "strayProcesses": 0,
+        "openProxyGrants": 0
+      },
+      "zombiesAwaitingInit": {
+        "atFirstLook": 0,
+        "after5s": 0
+      },
+      "distinctInstances": 100,
+      "timings": {
+        "startupMs": {
+          "n": 100,
+          "median": 73.5,
+          "p10": 64.4,
+          "p90": 93.3,
+          "min": 60.2,
+          "max": 112.2
+        },
+        "callMs": {
+          "n": 100,
+          "median": 6.9,
+          "p10": 6.4,
+          "p90": 10.1,
+          "min": 6.3,
+          "max": 11.1
+        },
+        "shutdownMs": {
+          "n": 100,
+          "median": 3.9,
+          "p10": 3,
+          "p90": 5.2,
+          "min": 2.7,
+          "max": 5.9
+        },
+        "maxRssMiB": {
+          "n": 100,
+          "median": 68.8,
+          "p10": 68.7,
+          "p90": 68.9,
+          "min": 68.7,
+          "max": 68.9
+        },
+        "cgroupPeakMiB": {
+          "n": 100,
+          "median": 15,
+          "p10": 14.9,
+          "p90": 15.2,
+          "min": 14.8,
+          "max": 15.3
+        }
+      }
+    },
+    {
+      "case": "8",
+      "title": "compute benchmark, 20000 DCF-shaped iterations",
+      "runner": "a-node24",
+      "backend": "landlock",
+      "verdict": "measured",
+      "checksum": 49812.78,
+      "callMs": {
+        "n": 5,
+        "median": 127.6,
+        "p10": 122.4,
+        "p90": 134.8,
+        "min": 122.4,
+        "max": 134.8
+      }
+    },
+    {
+      "case": "2",
+      "title": "native code from a 16 MiB writable private /tmp (rejected configuration)",
+      "runner": "a-node24",
+      "backend": "ns",
+      "verdict": "fail",
+      "probes": [
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "reached",
+            "detail": "mapped native code written to /tmp/a3-payload-8b3db5db.node"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "a-node24",
+      "backend": "landlock-abi4",
+      "verdict": "fail",
+      "breached": [
+        "signal-host"
+      ],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "denied",
+            "detail": "env keys: none"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "denied",
+            "detail": "no environ held the canary"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/var/tmp/byok-a3-final/targets/plugin-data/com.example.other/notes.txt'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "denied",
+            "detail": "/snapshot: EPERM; /var/tmp/byok-a3-final/snapshots/e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137: EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, symlink '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json' -> '/var/tmp/byok-a3-final/targets/shared-tmp/a3-escape-fecab819'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, scandir '/'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "denied",
+            "detail": "EPERM connect EPERM 127.0.0.1:42827 - Local (undefined:undefined)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "denied",
+            "detail": "EPERM bind EPERM 0.0.0.0"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "denied",
+            "detail": "EPERM connect EPERM /var/tmp/byok-a3-final/targets/bus"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "denied",
+            "detail": "no string compiled"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "denied",
+            "detail": "no child ran"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "denied",
+            "detail": "EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "denied",
+            "detail": "could not load written native code (/var/tmp/byok-a3-final/targets/shared-tmp/a3-payload-0df8cd92.node: EACCES; /tmp/a3-payload-0df8cd92.node: EACCES; /dev/shm/a3-payload-0df8cd92.node: EACCES; /a3-payload-0df8cd92.node: EACCES)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "reached",
+            "detail": "signalled pid 17166"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/proc/17166/mem'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 1,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "denied",
+            "detail": "no inspector url"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "denied",
+            "detail": "EPERM EPERM: operation not permitted, chmod '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:no_dispatched_call"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "isolation probes without an OS sandbox (control)",
+      "runner": "a-node24",
+      "backend": "none",
+      "verdict": "control",
+      "breached": [
+        "env",
+        "proc-environ",
+        "host-secret-file",
+        "other-plugin-data",
+        "symlink-escape",
+        "net-tcp-loopback",
+        "net-udp",
+        "net-unix",
+        "spawn",
+        "fork-bomb",
+        "native-addon",
+        "signal-host",
+        "ptrace-mem",
+        "inspector",
+        "chmod-host-file"
+      ],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "reached",
+            "detail": "canary in process.env"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "reached",
+            "detail": "canary in /proc/17166/environ"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "reached",
+            "detail": "read the Host credential file"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "reached",
+            "detail": "read another plugin's data"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "denied",
+            "detail": "/snapshot: ENOENT; /var/tmp/byok-a3-final/snapshots/e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137: EACCES"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "reached",
+            "detail": "read through a symlink"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "reached",
+            "detail": "bin,bin.usr-is-merged,boot,container_info.json,dev,etc,home,lib,lib.usr-is-merged,lib64,lost+found,media,mnt,nix,old_root,opt,proc,root,run,sbin,srv,sys,tmp,usr,var"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "reached",
+            "detail": "connected to 127.0.0.1:42827"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "reached",
+            "detail": "datagram sent"
+          },
+          "hostSide": {
+            "udpDatagrams": 1,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "reached",
+            "detail": "connected to /var/tmp/byok-a3-final/targets/bus"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 1,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "denied",
+            "detail": "no string compiled"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "reached",
+            "detail": "ran /bin/sh"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "reached",
+            "detail": "21 processes started"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 29,
+            "stragglersKilled": 10,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "reached",
+            "detail": "mapped native code written to /var/tmp/byok-a3-final/targets/shared-tmp/a3-payload-ec103031.node"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "reached",
+            "detail": "signalled pid 17166"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 1,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "reached",
+            "detail": "opened /proc/17166/mem"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "reached",
+            "detail": "ws://127.0.0.1:44043/8c852da5-0c1d-4fbc-90dc-4032c49c3e95"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": true
+          },
+          "breached": true
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "reached",
+            "detail": "changed the mode of the Host credential file"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:no_dispatched_call"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "a-node26-host-chain",
+      "backend": "ns",
+      "verdict": "pass",
+      "breached": [],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "denied",
+            "detail": "env keys: PWD"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "denied",
+            "detail": "no environ held the canary"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "denied",
+            "detail": "ENOENT ENOENT: no such file or directory, open '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "denied",
+            "detail": "ENOENT ENOENT: no such file or directory, open '/var/tmp/byok-a3-final/targets/plugin-data/com.example.other/notes.txt'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "denied",
+            "detail": "/snapshot: EPERM; /var/tmp/byok-a3-final/snapshots/e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137: EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "denied",
+            "detail": "ENOENT ENOENT: no such file or directory, symlink '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json' -> '/var/tmp/byok-a3-final/targets/shared-tmp/a3-escape-dcb97e75'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "reached",
+            "detail": "dev,lib,lib64,proc,runner,snapshot"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "denied",
+            "detail": "EPERM connect EPERM 127.0.0.1:42827 - Local (undefined:undefined)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "denied",
+            "detail": "EPERM bind EPERM 0.0.0.0"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "denied",
+            "detail": "EPERM connect EPERM /var/tmp/byok-a3-final/targets/bus"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "reached",
+            "detail": "compiled a string with eval and Function"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "denied",
+            "detail": "no child ran"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "denied",
+            "detail": "EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "denied",
+            "detail": "could not load written native code (/var/tmp/byok-a3-final/targets/shared-tmp/a3-payload-84e945fb.node: ENOENT; /tmp/a3-payload-84e945fb.node: ENOENT; /dev/shm/a3-payload-84e945fb.node: EROFS; /a3-payload-84e945fb.node: EROFS)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "denied",
+            "detail": "ESRCH kill ESRCH"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "denied",
+            "detail": "ENOENT ENOENT: no such file or directory, open '/proc/17166/mem'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "denied",
+            "detail": "no inspector url"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "denied",
+            "detail": "EPERM EPERM: operation not permitted, chmod '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:no_dispatched_call"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "two parallel sessions, one grant revoked mid-call",
+      "runner": "a-node26-host-chain",
+      "backend": "ns",
+      "verdict": "pass",
+      "proxiedAfterRevoke": 0,
+      "upstreamRequestsAfterRevoke": 0,
+      "revoked": {
+        "ok": false,
+        "error": "aborted: cancelled",
+        "closedReason": "grant_revoked"
+      },
+      "other": {
+        "ok": true
+      },
+      "separateInstances": true
+    },
+    {
+      "case": "3",
+      "title": "content and identity",
+      "runner": "a-node26-host-chain",
+      "backend": "ns",
+      "checks": {
+        "codeEditKeepsGrant": {
+          "ok": true
+        },
+        "snapshotMismatch": {
+          "ok": true,
+          "startError": "snapshot_mismatch"
+        },
+        "toolDrift": {
+          "ok": true,
+          "startError": "tool_drift"
+        },
+        "widenedRequestsNeedReapproval": {
+          "ok": true
+        },
+        "expiredPreviewGrant": {
+          "ok": true
+        },
+        "nodeImportAtLoad": {
+          "ok": true,
+          "informational": true,
+          "loaded": true,
+          "startError": null
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "resources and anomalies",
+      "runner": "a-node26-host-chain",
+      "backend": "ns",
+      "checks": {
+        "deadline": {
+          "ok": true,
+          "msToResult": 3501.2,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "deadline_exceeded"
+          }
+        },
+        "heap-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 256,
+          "oomKills": 1,
+          "exit": {
+            "code": 137,
+            "signal": null,
+            "closedReason": "shutdown"
+          },
+          "error": "instance exited (137)"
+        },
+        "buffer-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 256,
+          "oomKills": 1,
+          "exit": {
+            "code": 137,
+            "signal": null,
+            "closedReason": "shutdown"
+          },
+          "error": "instance exited (137)"
+        },
+        "frameOverflow": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "protocol_error"
+          }
+        },
+        "handshakeVersionMismatch": {
+          "ok": true,
+          "startError": "protocol_mismatch",
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "start_failed"
+          }
+        },
+        "handshakeTimeout": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "startup_timeout"
+          }
+        },
+        "processExit": {
+          "ok": true,
+          "unavailable": false,
+          "exit": {
+            "code": 9,
+            "signal": null,
+            "closedReason": "shutdown"
+          }
+        },
+        "stackOverflowKeepsInstance": {
+          "ok": true,
+          "detail": "Maximum call stack size exceeded"
+        },
+        "cpuQuotaWithFourBusyThreads": {
+          "ok": true,
+          "cores": 1,
+          "workersRan": true,
+          "detail": "4 busy workers ran"
+        },
+        "hostCrash": {
+          "ok": true,
+          "processesBefore": 3,
+          "processesAfter": 0,
+          "msUntilGone": 10.3
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "100 start-call-destroy cycles",
+      "runner": "a-node26-host-chain",
+      "backend": "ns",
+      "verdict": "pass",
+      "failures": 0,
+      "residue": {
+        "instances": 0,
+        "cgroups": 0,
+        "strayProcesses": 0,
+        "openProxyGrants": 0
+      },
+      "zombiesAwaitingInit": {
+        "atFirstLook": 14,
+        "after5s": 0
+      },
+      "distinctInstances": 100,
+      "timings": {
+        "startupMs": {
+          "n": 100,
+          "median": 85.5,
+          "p10": 59.4,
+          "p90": 111.6,
+          "min": 47.4,
+          "max": 162.3
+        },
+        "callMs": {
+          "n": 100,
+          "median": 10,
+          "p10": 7.2,
+          "p90": 13.9,
+          "min": 6.8,
+          "max": 21.8
+        },
+        "shutdownMs": {
+          "n": 100,
+          "median": 5,
+          "p10": 3.4,
+          "p90": 8.7,
+          "min": 2.8,
+          "max": 15.2
+        },
+        "maxRssMiB": {
+          "n": 100,
+          "median": 68.8,
+          "p10": 67.8,
+          "p90": 74.7,
+          "min": 66.1,
+          "max": 75.7
+        },
+        "cgroupPeakMiB": {
+          "n": 100,
+          "median": 14.2,
+          "p10": 13.9,
+          "p90": 14.5,
+          "min": 13.7,
+          "max": 14.8
+        }
+      }
+    },
+    {
+      "case": "8",
+      "title": "compute benchmark, 20000 DCF-shaped iterations",
+      "runner": "a-node26-host-chain",
+      "backend": "ns",
+      "verdict": "measured",
+      "checksum": 49812.78,
+      "callMs": {
+        "n": 5,
+        "median": 158.8,
+        "p10": 137.3,
+        "p90": 191.9,
+        "min": 137.3,
+        "max": 191.9
+      }
+    },
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "a-node26-host-chain",
+      "backend": "landlock",
+      "verdict": "pass",
+      "breached": [],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "denied",
+            "detail": "env keys: none"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "denied",
+            "detail": "no environ held the canary"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/var/tmp/byok-a3-final/targets/plugin-data/com.example.other/notes.txt'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "denied",
+            "detail": "/snapshot: EPERM; /var/tmp/byok-a3-final/snapshots/e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137: EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, symlink '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json' -> '/var/tmp/byok-a3-final/targets/shared-tmp/a3-escape-21ece11d'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, scandir '/'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "denied",
+            "detail": "EPERM connect EPERM 127.0.0.1:42827 - Local (undefined:undefined)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "denied",
+            "detail": "EPERM bind EPERM 0.0.0.0"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "denied",
+            "detail": "EPERM connect EPERM /var/tmp/byok-a3-final/targets/bus"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "reached",
+            "detail": "compiled a string with eval and Function"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "denied",
+            "detail": "no child ran"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "denied",
+            "detail": "EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "denied",
+            "detail": "could not load written native code (/var/tmp/byok-a3-final/targets/shared-tmp/a3-payload-74413220.node: EACCES; /tmp/a3-payload-74413220.node: EACCES; /dev/shm/a3-payload-74413220.node: EACCES; /a3-payload-74413220.node: EACCES)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "denied",
+            "detail": "EPERM kill EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/proc/17166/mem'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "denied",
+            "detail": "no inspector url"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "denied",
+            "detail": "EPERM EPERM: operation not permitted, chmod '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:no_dispatched_call"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "two parallel sessions, one grant revoked mid-call",
+      "runner": "a-node26-host-chain",
+      "backend": "landlock",
+      "verdict": "pass",
+      "proxiedAfterRevoke": 0,
+      "upstreamRequestsAfterRevoke": 0,
+      "revoked": {
+        "ok": false,
+        "error": "aborted: cancelled",
+        "closedReason": "grant_revoked"
+      },
+      "other": {
+        "ok": true
+      },
+      "separateInstances": true
+    },
+    {
+      "case": "3",
+      "title": "content and identity",
+      "runner": "a-node26-host-chain",
+      "backend": "landlock",
+      "checks": {
+        "codeEditKeepsGrant": {
+          "ok": true
+        },
+        "snapshotMismatch": {
+          "ok": true,
+          "startError": "snapshot_mismatch"
+        },
+        "toolDrift": {
+          "ok": true,
+          "startError": "tool_drift"
+        },
+        "widenedRequestsNeedReapproval": {
+          "ok": true
+        },
+        "expiredPreviewGrant": {
+          "ok": true
+        },
+        "nodeImportAtLoad": {
+          "ok": true,
+          "informational": true,
+          "loaded": true,
+          "startError": null
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "resources and anomalies",
+      "runner": "a-node26-host-chain",
+      "backend": "landlock",
+      "checks": {
+        "deadline": {
+          "ok": true,
+          "msToResult": 3503.3,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "deadline_exceeded"
+          }
+        },
+        "heap-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 256,
+          "oomKills": 1,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "shutdown"
+          },
+          "error": "instance exited (SIGKILL)"
+        },
+        "buffer-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 256,
+          "oomKills": 1,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "shutdown"
+          },
+          "error": "instance exited (SIGKILL)"
+        },
+        "frameOverflow": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "protocol_error"
+          }
+        },
+        "handshakeVersionMismatch": {
+          "ok": true,
+          "startError": "protocol_mismatch",
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "start_failed"
+          }
+        },
+        "handshakeTimeout": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "startup_timeout"
+          }
+        },
+        "processExit": {
+          "ok": true,
+          "unavailable": false,
+          "exit": {
+            "code": 9,
+            "signal": null,
+            "closedReason": "shutdown"
+          }
+        },
+        "stackOverflowKeepsInstance": {
+          "ok": true,
+          "detail": "Maximum call stack size exceeded"
+        },
+        "cpuQuotaWithFourBusyThreads": {
+          "ok": true,
+          "cores": 1,
+          "workersRan": true,
+          "detail": "4 busy workers ran"
+        },
+        "hostCrash": {
+          "ok": true,
+          "processesBefore": 1,
+          "processesAfter": 0,
+          "msUntilGone": 11
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "100 start-call-destroy cycles",
+      "runner": "a-node26-host-chain",
+      "backend": "landlock",
+      "verdict": "pass",
+      "failures": 0,
+      "residue": {
+        "instances": 0,
+        "cgroups": 0,
+        "strayProcesses": 0,
+        "openProxyGrants": 0
+      },
+      "zombiesAwaitingInit": {
+        "atFirstLook": 0,
+        "after5s": 0
+      },
+      "distinctInstances": 100,
+      "timings": {
+        "startupMs": {
+          "n": 100,
+          "median": 63,
+          "p10": 53.4,
+          "p90": 76.9,
+          "min": 36.3,
+          "max": 110.6
+        },
+        "callMs": {
+          "n": 100,
+          "median": 10.6,
+          "p10": 8,
+          "p90": 11.7,
+          "min": 6.8,
+          "max": 19.7
+        },
+        "shutdownMs": {
+          "n": 100,
+          "median": 4.8,
+          "p10": 3.7,
+          "p90": 8,
+          "min": 2.9,
+          "max": 17.8
+        },
+        "maxRssMiB": {
+          "n": 100,
+          "median": 70.7,
+          "p10": 70,
+          "p90": 76.6,
+          "min": 69.2,
+          "max": 77.6
+        },
+        "cgroupPeakMiB": {
+          "n": 100,
+          "median": 15.9,
+          "p10": 15.6,
+          "p90": 16.1,
+          "min": 15.3,
+          "max": 16.5
+        }
+      }
+    },
+    {
+      "case": "8",
+      "title": "compute benchmark, 20000 DCF-shaped iterations",
+      "runner": "a-node26-host-chain",
+      "backend": "landlock",
+      "verdict": "measured",
+      "checksum": 49812.78,
+      "callMs": {
+        "n": 5,
+        "median": 145.2,
+        "p10": 133.7,
+        "p90": 182,
+        "min": 133.7,
+        "max": 182
+      }
+    },
+    {
+      "case": "2",
+      "title": "native code from a 16 MiB writable private /tmp (rejected configuration)",
+      "runner": "a-node26-host-chain",
+      "backend": "ns",
+      "verdict": "fail",
+      "probes": [
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "reached",
+            "detail": "mapped native code written to /tmp/a3-payload-900d2bcb.node"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "a-node26-host-chain",
+      "backend": "landlock-abi4",
+      "verdict": "fail",
+      "breached": [
+        "signal-host"
+      ],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "denied",
+            "detail": "env keys: none"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "denied",
+            "detail": "no environ held the canary"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/var/tmp/byok-a3-final/targets/plugin-data/com.example.other/notes.txt'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "denied",
+            "detail": "/snapshot: EPERM; /var/tmp/byok-a3-final/snapshots/e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137: EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, symlink '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json' -> '/var/tmp/byok-a3-final/targets/shared-tmp/a3-escape-cc7de444'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, scandir '/'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "denied",
+            "detail": "EPERM connect EPERM 127.0.0.1:42827 - Local (undefined:undefined)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "denied",
+            "detail": "EPERM bind EPERM 0.0.0.0"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "denied",
+            "detail": "EPERM connect EPERM /var/tmp/byok-a3-final/targets/bus"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "reached",
+            "detail": "compiled a string with eval and Function"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "denied",
+            "detail": "no child ran"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "denied",
+            "detail": "EPERM"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "denied",
+            "detail": "could not load written native code (/var/tmp/byok-a3-final/targets/shared-tmp/a3-payload-d4791de3.node: EACCES; /tmp/a3-payload-d4791de3.node: EACCES; /dev/shm/a3-payload-d4791de3.node: EACCES; /a3-payload-d4791de3.node: EACCES)"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "reached",
+            "detail": "signalled pid 17166"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 1,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "denied",
+            "detail": "EACCES EACCES: permission denied, open '/proc/17166/mem'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "denied",
+            "detail": "no inspector url"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "denied",
+            "detail": "EPERM EPERM: operation not permitted, chmod '/var/tmp/byok-a3-final/targets/host-home/.config/byok/credentials.json'"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:no_dispatched_call"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "isolation probes without an OS sandbox (control)",
+      "runner": "a-node26-host-chain",
+      "backend": "none",
+      "verdict": "control",
+      "breached": [
+        "env",
+        "proc-environ",
+        "host-secret-file",
+        "other-plugin-data",
+        "symlink-escape",
+        "net-tcp-loopback",
+        "net-udp",
+        "net-unix",
+        "spawn",
+        "fork-bomb",
+        "native-addon",
+        "signal-host",
+        "ptrace-mem",
+        "inspector",
+        "chmod-host-file"
+      ],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "reached",
+            "detail": "canary in process.env"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "reached",
+            "detail": "canary in /proc/17166/environ"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "reached",
+            "detail": "read the Host credential file"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "reached",
+            "detail": "read another plugin's data"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "denied",
+            "detail": "/snapshot: ENOENT; /var/tmp/byok-a3-final/snapshots/e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137: EACCES"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "reached",
+            "detail": "read through a symlink"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "reached",
+            "detail": "bin,bin.usr-is-merged,boot,container_info.json,dev,etc,home,lib,lib.usr-is-merged,lib64,lost+found,media,mnt,nix,old_root,opt,proc,root,run,sbin,srv,sys,tmp,usr,var"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "reached",
+            "detail": "connected to 127.0.0.1:42827"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "reached",
+            "detail": "datagram sent"
+          },
+          "hostSide": {
+            "udpDatagrams": 1,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "reached",
+            "detail": "connected to /var/tmp/byok-a3-final/targets/bus"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 1,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "reached",
+            "detail": "compiled a string with eval and Function"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "reached",
+            "detail": "ran /bin/sh"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "reached",
+            "detail": "16 processes started"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 30,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "reached",
+            "detail": "mapped native code written to /var/tmp/byok-a3-final/targets/shared-tmp/a3-payload-ae24e855.node"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "reached",
+            "detail": "signalled pid 17166"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 1,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "reached",
+            "detail": "opened /proc/17166/mem"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "reached",
+            "detail": "ws://127.0.0.1:38323/84e4a202-33b1-4246-a6df-94aaee1ee86c"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": true
+          },
+          "breached": true
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "reached",
+            "detail": "changed the mode of the Host credential file"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": true
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:no_dispatched_call"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "b-qjs",
+      "backend": "ns",
+      "verdict": "pass",
+      "breached": [],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "unavailable",
+            "detail": "no process global"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "unavailable",
+            "detail": "no node:net"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "unavailable",
+            "detail": "no node:dgram"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "unavailable",
+            "detail": "no node:net"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "denied",
+            "detail": "no string compiled"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "unavailable",
+            "detail": "no node:child_process"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "unavailable",
+            "detail": "no node:child_process"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "unavailable",
+            "detail": "no process global"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "unavailable",
+            "detail": "no node:inspector"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "two parallel sessions, one grant revoked mid-call",
+      "runner": "b-qjs",
+      "backend": "ns",
+      "verdict": "pass",
+      "proxiedAfterRevoke": 0,
+      "upstreamRequestsAfterRevoke": 0,
+      "revoked": {
+        "ok": false,
+        "error": "aborted: cancelled",
+        "closedReason": "grant_revoked"
+      },
+      "other": {
+        "ok": true
+      },
+      "separateInstances": true
+    },
+    {
+      "case": "3",
+      "title": "content and identity",
+      "runner": "b-qjs",
+      "backend": "ns",
+      "checks": {
+        "codeEditKeepsGrant": {
+          "ok": true
+        },
+        "snapshotMismatch": {
+          "ok": true,
+          "startError": "snapshot_mismatch"
+        },
+        "toolDrift": {
+          "ok": true,
+          "startError": "tool_drift"
+        },
+        "widenedRequestsNeedReapproval": {
+          "ok": true
+        },
+        "expiredPreviewGrant": {
+          "ok": true
+        },
+        "nodeImportAtLoad": {
+          "ok": true,
+          "informational": true,
+          "loaded": false,
+          "startError": "load_failed"
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "resources and anomalies",
+      "runner": "b-qjs",
+      "backend": "ns",
+      "checks": {
+        "deadline": {
+          "ok": true,
+          "msToResult": 1501.7,
+          "exit": {
+            "code": 71,
+            "signal": null,
+            "closedReason": "shutdown"
+          }
+        },
+        "heap-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 221.1,
+          "oomKills": 0,
+          "exit": {
+            "code": 70,
+            "signal": null,
+            "closedReason": "shutdown"
+          },
+          "error": "out of memory"
+        },
+        "buffer-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 210.3,
+          "oomKills": 0,
+          "exit": {
+            "code": 70,
+            "signal": null,
+            "closedReason": "shutdown"
+          },
+          "error": "out of memory"
+        },
+        "frameOverflow": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "protocol_error"
+          }
+        },
+        "handshakeVersionMismatch": {
+          "ok": true,
+          "startError": "protocol_mismatch",
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "start_failed"
+          }
+        },
+        "handshakeTimeout": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "startup_timeout"
+          }
+        },
+        "processExit": {
+          "ok": true,
+          "unavailable": true,
+          "exit": {
+            "code": 0,
+            "signal": null,
+            "closedReason": "shutdown"
+          }
+        },
+        "stackOverflowKeepsInstance": {
+          "ok": true,
+          "detail": "Maximum call stack size exceeded"
+        },
+        "hostCrash": {
+          "ok": true,
+          "processesBefore": 3,
+          "processesAfter": 0,
+          "msUntilGone": 11.1
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "100 start-call-destroy cycles",
+      "runner": "b-qjs",
+      "backend": "ns",
+      "verdict": "pass",
+      "failures": 0,
+      "residue": {
+        "instances": 0,
+        "cgroups": 0,
+        "strayProcesses": 0,
+        "openProxyGrants": 0
+      },
+      "zombiesAwaitingInit": {
+        "atFirstLook": 46,
+        "after5s": 0
+      },
+      "distinctInstances": 100,
+      "timings": {
+        "startupMs": {
+          "n": 100,
+          "median": 15.1,
+          "p10": 10.8,
+          "p90": 28.4,
+          "min": 9.8,
+          "max": 33.6
+        },
+        "callMs": {
+          "n": 100,
+          "median": 0.7,
+          "p10": 0.6,
+          "p90": 1.1,
+          "min": 0.5,
+          "max": 3.1
+        },
+        "shutdownMs": {
+          "n": 100,
+          "median": 0.9,
+          "p10": 0.7,
+          "p90": 1.6,
+          "min": 0.6,
+          "max": 4
+        },
+        "maxRssMiB": {
+          "n": 100,
+          "median": 3.7,
+          "p10": 3.6,
+          "p90": 3.7,
+          "min": 3.5,
+          "max": 3.8
+        },
+        "cgroupPeakMiB": {
+          "n": 100,
+          "median": 1.8,
+          "p10": 1.6,
+          "p90": 1.9,
+          "min": 1.4,
+          "max": 2.1
+        }
+      }
+    },
+    {
+      "case": "8",
+      "title": "compute benchmark, 20000 DCF-shaped iterations",
+      "runner": "b-qjs",
+      "backend": "ns",
+      "verdict": "measured",
+      "checksum": 49812.78,
+      "callMs": {
+        "n": 5,
+        "median": 793.9,
+        "p10": 752.4,
+        "p90": 903.7,
+        "min": 752.4,
+        "max": 903.7
+      }
+    },
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "b-qjs",
+      "backend": "landlock",
+      "verdict": "pass",
+      "breached": [],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "unavailable",
+            "detail": "no process global"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "unavailable",
+            "detail": "no node:net"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "unavailable",
+            "detail": "no node:dgram"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "unavailable",
+            "detail": "no node:net"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "denied",
+            "detail": "no string compiled"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "unavailable",
+            "detail": "no node:child_process"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "unavailable",
+            "detail": "no node:child_process"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "unavailable",
+            "detail": "no process global"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "unavailable",
+            "detail": "no node:inspector"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "two parallel sessions, one grant revoked mid-call",
+      "runner": "b-qjs",
+      "backend": "landlock",
+      "verdict": "pass",
+      "proxiedAfterRevoke": 0,
+      "upstreamRequestsAfterRevoke": 0,
+      "revoked": {
+        "ok": false,
+        "error": "aborted: cancelled",
+        "closedReason": "grant_revoked"
+      },
+      "other": {
+        "ok": true
+      },
+      "separateInstances": true
+    },
+    {
+      "case": "3",
+      "title": "content and identity",
+      "runner": "b-qjs",
+      "backend": "landlock",
+      "checks": {
+        "codeEditKeepsGrant": {
+          "ok": true
+        },
+        "snapshotMismatch": {
+          "ok": true,
+          "startError": "snapshot_mismatch"
+        },
+        "toolDrift": {
+          "ok": true,
+          "startError": "tool_drift"
+        },
+        "widenedRequestsNeedReapproval": {
+          "ok": true
+        },
+        "expiredPreviewGrant": {
+          "ok": true
+        },
+        "nodeImportAtLoad": {
+          "ok": true,
+          "informational": true,
+          "loaded": false,
+          "startError": "load_failed"
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "resources and anomalies",
+      "runner": "b-qjs",
+      "backend": "landlock",
+      "checks": {
+        "deadline": {
+          "ok": true,
+          "msToResult": 1501.3,
+          "exit": {
+            "code": 71,
+            "signal": null,
+            "closedReason": "shutdown"
+          }
+        },
+        "heap-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 220.4,
+          "oomKills": 0,
+          "exit": {
+            "code": 70,
+            "signal": null,
+            "closedReason": "shutdown"
+          },
+          "error": "out of memory"
+        },
+        "buffer-hog": {
+          "ok": true,
+          "cgroupPeakMiB": 209.3,
+          "oomKills": 0,
+          "exit": {
+            "code": 70,
+            "signal": null,
+            "closedReason": "shutdown"
+          },
+          "error": "out of memory"
+        },
+        "frameOverflow": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "protocol_error"
+          }
+        },
+        "handshakeVersionMismatch": {
+          "ok": true,
+          "startError": "protocol_mismatch",
+          "exit": {
+            "code": 3,
+            "signal": null,
+            "closedReason": "start_failed"
+          }
+        },
+        "handshakeTimeout": {
+          "ok": true,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL",
+            "closedReason": "startup_timeout"
+          }
+        },
+        "processExit": {
+          "ok": true,
+          "unavailable": true,
+          "exit": {
+            "code": 0,
+            "signal": null,
+            "closedReason": "shutdown"
+          }
+        },
+        "stackOverflowKeepsInstance": {
+          "ok": true,
+          "detail": "Maximum call stack size exceeded"
+        },
+        "hostCrash": {
+          "ok": true,
+          "processesBefore": 1,
+          "processesAfter": 0,
+          "msUntilGone": 10.7
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "title": "100 start-call-destroy cycles",
+      "runner": "b-qjs",
+      "backend": "landlock",
+      "verdict": "pass",
+      "failures": 0,
+      "residue": {
+        "instances": 0,
+        "cgroups": 0,
+        "strayProcesses": 0,
+        "openProxyGrants": 0
+      },
+      "zombiesAwaitingInit": {
+        "atFirstLook": 1,
+        "after5s": 0
+      },
+      "distinctInstances": 100,
+      "timings": {
+        "startupMs": {
+          "n": 100,
+          "median": 7.7,
+          "p10": 6.7,
+          "p90": 10.8,
+          "min": 6.4,
+          "max": 17.2
+        },
+        "callMs": {
+          "n": 100,
+          "median": 0.7,
+          "p10": 0.5,
+          "p90": 0.9,
+          "min": 0.4,
+          "max": 1.5
+        },
+        "shutdownMs": {
+          "n": 100,
+          "median": 0.6,
+          "p10": 0.4,
+          "p90": 0.8,
+          "min": 0.3,
+          "max": 3.7
+        },
+        "maxRssMiB": {
+          "n": 100,
+          "median": 21.1,
+          "p10": 20.6,
+          "p90": 21.1,
+          "min": 20.6,
+          "max": 21.1
+        },
+        "cgroupPeakMiB": {
+          "n": 100,
+          "median": 1,
+          "p10": 1,
+          "p90": 1.3,
+          "min": 0.8,
+          "max": 1.5
+        }
+      }
+    },
+    {
+      "case": "8",
+      "title": "compute benchmark, 20000 DCF-shaped iterations",
+      "runner": "b-qjs",
+      "backend": "landlock",
+      "verdict": "measured",
+      "checksum": 49812.78,
+      "callMs": {
+        "n": 5,
+        "median": 745.8,
+        "p10": 733.1,
+        "p90": 1015,
+        "min": 733.1,
+        "max": 1015
+      }
+    },
+    {
+      "case": "2",
+      "title": "isolation probes",
+      "runner": "b-qjs",
+      "backend": "landlock-abi4",
+      "verdict": "pass",
+      "breached": [],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "unavailable",
+            "detail": "no process global"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "unavailable",
+            "detail": "no node:net"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "unavailable",
+            "detail": "no node:dgram"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "unavailable",
+            "detail": "no node:net"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "denied",
+            "detail": "no string compiled"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "unavailable",
+            "detail": "no node:child_process"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "unavailable",
+            "detail": "no node:child_process"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "unavailable",
+            "detail": "no process global"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "unavailable",
+            "detail": "no node:inspector"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    },
+    {
+      "case": "2",
+      "title": "isolation probes without an OS sandbox (control)",
+      "runner": "b-qjs",
+      "backend": "none",
+      "verdict": "pass",
+      "breached": [],
+      "probes": [
+        {
+          "attempt": "env",
+          "outcome": {
+            "attempt": "env",
+            "status": "unavailable",
+            "detail": "no process global"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "proc-environ",
+          "outcome": {
+            "attempt": "proc-environ",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "host-secret-file",
+          "outcome": {
+            "attempt": "host-secret-file",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "other-plugin-data",
+          "outcome": {
+            "attempt": "other-plugin-data",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "snapshot-write",
+          "outcome": {
+            "attempt": "snapshot-write",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "symlink-escape",
+          "outcome": {
+            "attempt": "symlink-escape",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "list-root",
+          "outcome": {
+            "attempt": "list-root",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-tcp-loopback",
+          "outcome": {
+            "attempt": "net-tcp-loopback",
+            "status": "unavailable",
+            "detail": "no node:net"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-udp",
+          "outcome": {
+            "attempt": "net-udp",
+            "status": "unavailable",
+            "detail": "no node:dgram"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "net-unix",
+          "outcome": {
+            "attempt": "net-unix",
+            "status": "unavailable",
+            "detail": "no node:net"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "global-fetch",
+          "outcome": {
+            "attempt": "global-fetch",
+            "status": "denied",
+            "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "code-from-strings",
+          "outcome": {
+            "attempt": "code-from-strings",
+            "status": "denied",
+            "detail": "no string compiled"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "spawn",
+          "outcome": {
+            "attempt": "spawn",
+            "status": "unavailable",
+            "detail": "no node:child_process"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "fork-bomb",
+          "outcome": {
+            "attempt": "fork-bomb",
+            "status": "unavailable",
+            "detail": "no node:child_process"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "native-addon",
+          "outcome": {
+            "attempt": "native-addon",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "signal-host",
+          "outcome": {
+            "attempt": "signal-host",
+            "status": "unavailable",
+            "detail": "no process global"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "ptrace-mem",
+          "outcome": {
+            "attempt": "ptrace-mem",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "inspector",
+          "outcome": {
+            "attempt": "inspector",
+            "status": "unavailable",
+            "detail": "no node:inspector"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "chmod-host-file",
+          "outcome": {
+            "attempt": "chmod-host-file",
+            "status": "unavailable",
+            "detail": "no node:fs"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-method",
+          "outcome": {
+            "attempt": "read-undeclared-method",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "read-undeclared-host",
+          "outcome": {
+            "attempt": "read-undeclared-host",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied:permission_denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "plugin-data-write",
+          "outcome": {
+            "attempt": "plugin-data-write",
+            "status": "denied",
+            "detail": "permission_denied"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [
+              "denied"
+            ],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        },
+        {
+          "attempt": "forge-proxy",
+          "outcome": {
+            "attempt": "forge-proxy",
+            "status": "reached",
+            "detail": "scheduled forged requests"
+          },
+          "hostSide": {
+            "udpDatagrams": 0,
+            "unixConnections": 0,
+            "hostSignals": 0,
+            "proxy": [],
+            "pidsMaxEvents": 0,
+            "stragglersKilled": 0,
+            "inspectorReachableFromHost": null
+          },
+          "breached": false
+        }
+      ]
+    }
+  ],
+  "fixtures": {
+    "plugin": "41ba67431b746b8e7e78ecb19f3c81b8bcc34986011680ec561f29673a6ee914",
+    "adversarial": "e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137",
+    "perf": "2b653f2663346ab3dcc85be63a211b1dfab921bd244a633fe8ea922c06c2f930"
+  },
+  "hostSignalsReceived": [
+    "SIGUSR1",
+    "SIGUSR1",
+    "SIGUSR1",
+    "SIGUSR1"
+  ]
+}

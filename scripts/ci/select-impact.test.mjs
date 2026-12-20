@@ -121,6 +121,16 @@ test('the main chat design mockups select only docs checks and unknown siblings 
   assert.throws(() => selectImpact([`${dir}/unknown.png`]), /Reviewed CI mapping required/);
 });
 
+test('the A3 runner research evidence selects only docs checks and unknown siblings fail closed', () => {
+  const dir = 'docs/researches/2026-12-20-plugin-runner-a3';
+  for (const name of ['run.sh', 'engine-qjs/Cargo.lock', 'harness/run.mjs', 'nsh-compat/compat.test.ts', 'platform/windows/collect-evidence.ps1',
+    'results/results-2-3-4-8.json', 'runner/core.js', 'sandbox/landlock-exec.c', 'results/tables.md']) {
+    const path = `${dir}/${name}`;
+    assert.deepEqual(selectImpact([path]), { dirs: [], files: [path], families: [], reason: 'docs-only' });
+  }
+  assert.throws(() => selectImpact([`${dir}/harness/unknown.mjs`]), /Reviewed CI mapping required/);
+});
+
 test('a published package LICENSE selects the release pack; a LICENSE outside the published set does not map', () => {
   assert.deepEqual(selectImpact(['packages/server/LICENSE']).families, ['npm-release-pack']);
   assert.throws(() => selectImpact(['packages/unknown/LICENSE']), /Reviewed CI mapping required/);
