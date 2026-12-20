@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import { expect, vi } from 'vitest';
 import { ClaudeAdapter, type ClaudeAdapterOptions } from '../../adapters/claude/claude-adapter';
 import { ClaudeStreamSession } from '../../adapters/claude/stream-session';
-import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime';
+import { sessionCredentialRedactor } from '../../runtime/credential-redactor';
 import { memoryClaude } from '../fixtures/memory-claude';
 import { MINIMUM_CLAUDE_VERSION } from '../../adapters/claude/claude-version';
 import { CLAUDE_ABSENT_ISOLATION_SOURCES } from '../../adapters/claude/claude-capabilities';

@@ -1,4 +1,4 @@
-import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { AsyncQueue } from '../../util/async-queue.js';
 import { createJsonlLineDecoder } from '../../util/jsonl-lines.js';

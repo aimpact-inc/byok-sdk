@@ -14,8 +14,6 @@ import type { buildRuntimeEnvironment } from '../../packages/client/src/runtime/
 import type { CodexProjection, CodexRecord } from '../../packages/client/src/adapters/codex/projection.js';
 import type { SessionNotFoundError as VendorSessionNotFoundError } from '../../packages/client/vendor/oar/contracts/session-not-found-error.js';
 import type { SessionUnavailableError as VendorSessionUnavailableError } from '../../packages/client/vendor/oar/contracts/session-unavailable-error.js';
-import type * as TreeBridge from '../../packages/client/src/runtime/oar-process-tree.js';
-import type * as VendorTree from '../../packages/client/vendor/oar/shared/executable/process-tree.js';
 
 type Assert<T extends true> = T;
 type Equal<A, B> =
@@ -131,25 +129,6 @@ export type CheckVendorEnv = Assert<Assignable<Awaited<ReturnType<typeof buildRu
 export type CheckProjectionRecord = Assert<Equal<Parameters<CodexProjection['consume']>[1], CodexRecord>>;
 export type CheckProjectionInput = Assert<Assignable<RawEvent, Parameters<CodexProjection['consume']>[1]>>;
 export type CheckHookRecord = Assert<Assignable<RawEvent, Parameters<NonNullable<NonNullable<BridgeArgs[3]>['onRecord']>>[0]>>;
-
-// The process-tree bridge re-exports the vendored OAR functions with their exact types.
-import type * as VendorPipes from '../../packages/client/vendor/oar/shared/executable/pipe-close.js';
-import type * as VendorQuery from '../../packages/client/vendor/oar/shared/executable/query.js';
-export type CheckTreeExports = Assert<Equal<keyof typeof TreeBridge, 'descendantsOf' | 'killEntries' | 'observeProcessTable' | 'parseProcessPs' | 'readProcessTable' | 'PIPE_CLOSE_MS' | 'closePipesAfterExit' | 'withQueryDeadline'>>;
-export type CheckTreeVendorExports = Assert<Equal<Exclude<keyof typeof VendorTree, 'ProcessEntry' | 'ProcessTable' | 'ProcessTableRead' | 'ProcessTableSource' | 'ProcessTableFailureReason' | 'ProcessTableFailure' | 'ProcessTableObservation' | 'InvalidProcessTableError' | 'parseProcessStat' | 'parseProcessWindows' | 'processTableFailure' | 'signalEntries'>, Exclude<keyof typeof TreeBridge, 'PIPE_CLOSE_MS' | 'closePipesAfterExit' | 'withQueryDeadline'>>>;
-export type CheckPipeDeadline = Assert<Equal<typeof TreeBridge.PIPE_CLOSE_MS, typeof VendorPipes.PIPE_CLOSE_MS>>;
-export type CheckPipeClose = Assert<Assignable<typeof VendorPipes.closePipesAfterExit, typeof TreeBridge.closePipesAfterExit>>;
-export type CheckQueryDeadline = Assert<Equal<typeof TreeBridge.withQueryDeadline, typeof VendorQuery.withQueryDeadline>>;
-export type CheckTreeEntry = Assert<Equal<TreeBridge.ProcessEntry, VendorTree.ProcessEntry>>;
-export type CheckTreeTable = Assert<Equal<TreeBridge.ProcessTable, VendorTree.ProcessTable>>;
-export type CheckTreeRead = Assert<Equal<typeof TreeBridge.readProcessTable, typeof VendorTree.readProcessTable>>;
-export type CheckTreeObservation = Assert<Equal<TreeBridge.ProcessTableObservation, VendorTree.ProcessTableObservation>>;
-export type CheckTreeFailure = Assert<Equal<TreeBridge.ProcessTableFailure, VendorTree.ProcessTableFailure>>;
-export type CheckTreeFailureReason = Assert<Equal<TreeBridge.ProcessTableFailureReason, VendorTree.ProcessTableFailureReason>>;
-export type CheckTreeObserve = Assert<Equal<typeof TreeBridge.observeProcessTable, typeof VendorTree.observeProcessTable>>;
-export type CheckTreeWalk = Assert<Equal<typeof TreeBridge.descendantsOf, typeof VendorTree.descendantsOf>>;
-export type CheckTreeKill = Assert<Equal<typeof TreeBridge.killEntries, typeof VendorTree.killEntries>>;
-export type CheckTreeParsePs = Assert<Equal<typeof TreeBridge.parseProcessPs, typeof VendorTree.parseProcessPs>>;
 
 // The ACP bridge: upstream StartSession signature over runWithByokOarHost.
 import type * as AcpBridge from '../../packages/client/src/runtime/acp-session-runtime.js';
@@ -273,7 +252,6 @@ export type CheckClaudeExecutionOptions = Assert<Equal<Pick<ClaudeStreamSessionO
 import type { streamJsonSession as vendorStreamJsonSession, StreamJsonSessionHooks } from '../../packages/client/vendor/oar/shared/stream-json/session.js';
 import type { StreamJsonSessionProfile } from '../../packages/client/vendor/oar/shared/stream-json/profile.js';
 import type { claudeProjectionProfile as vendorClaudeProfile, ClaudeProjectionState as VendorClaudeState } from '../../packages/client/vendor/oar/runtimes/claude/projection.js';
-import type { sessionCredentialRedactor as vendorRedactor, CredentialRedactor } from '../../packages/client/vendor/oar/shared/credential-redactor.js';
 
 type ClaudeVendorArgs = Parameters<typeof vendorStreamJsonSession<VendorClaudeState>>;
 type ClaudeVendorProfile = StreamJsonSessionProfile<VendorClaudeState>;
@@ -291,7 +269,7 @@ type ClaudeBridgeSession = {
 };
 type ClaudeSharedProfileKeys = 'capabilities' | 'steer' | 'consume' | 'open' | 'exited' | 'disposing';
 export type CheckClaudeExports = Assert<Equal<keyof typeof ClaudeBridge,
-  'streamJsonSession' | 'claudeSessionCapabilities' | 'claudeProjectionProfile' | 'initialClaudeProjection' | 'resumedClaudeProjection' | 'sessionCredentialRedactor'
+  'streamJsonSession' | 'claudeSessionCapabilities' | 'claudeProjectionProfile' | 'initialClaudeProjection' | 'resumedClaudeProjection'
   | keyof typeof ClaudeTier>>;
 import type * as ClaudeTier from '../../packages/client/vendor/oar/runtimes/claude/service-tier.js';
 export type CheckClaudeTierHelpers = Assert<Assignable<typeof ClaudeTier, Pick<typeof ClaudeBridge, keyof typeof ClaudeTier>>>;
@@ -300,8 +278,6 @@ export type CheckClaudeRecord = Assert<Equal<ClaudeBridge.ClaudeRecord, Flatten<
 export type CheckClaudeSession = Assert<Equal<ClaudeBridge.RawClaudeSession, ClaudeBridgeSession>>;
 export type CheckClaudeVendorSession = Assert<Assignable<ClaudeVendorSession, ClaudeBridge.RawClaudeSession>>;
 export type CheckClaudeSpawn = Assert<Assignable<ClaudeBridgeArgs[0], ClaudeVendorArgs[0]>>;
-export type CheckClaudeRedactor = Assert<Equal<ClaudeBridge.ClaudeCredentialRedactor, CredentialRedactor>>;
-export type CheckClaudeRedactorFactory = Assert<Assignable<Parameters<typeof ClaudeBridge.sessionCredentialRedactor>[0], Parameters<typeof vendorRedactor>[0]>>;
 export type CheckClaudeProfileValue = Assert<Assignable<typeof vendorClaudeProfile, ClaudeBridge.ClaudeProjectionProfile>>;
 export type CheckClaudeStateValue = Assert<Assignable<VendorClaudeState, ClaudeBridge.ClaudeProjectionState>>;
 export type CheckClaudeProfile = Assert<Assignable<Pick<ClaudeBridge.ClaudeSessionProfile, ClaudeSharedProfileKeys>, Pick<ClaudeVendorProfile, ClaudeSharedProfileKeys>>>;
@@ -328,9 +304,7 @@ import type { claudeAccountUsage as V_claudeAccountUsage } from '../../packages/
 export type Check_claudeAccountUsage = Assert<Assignable<typeof V_claudeAccountUsage, typeof Readers.claudeAccountUsage>>;
 import type { dshListModels as V_dshListModels } from '../../packages/client/vendor/oar/runtimes/dsh/list-models.js';
 export type Check_dshListModels = Assert<Assignable<typeof V_dshListModels, typeof Readers.dshListModels>>;
-import type { compareSemver as V_compareSemver } from '../../packages/client/vendor/oar/shared/semver.js';
 import type { dshVersionUnsupported as V_dshVersionUnsupported } from '../../packages/client/vendor/oar/runtimes/dsh/version.js';
-export type Check_compareSemver = Assert<Assignable<typeof V_compareSemver, typeof VersionFloors.compareSemver>>;
 export type Check_dshVersionUnsupported = Assert<Assignable<typeof V_dshVersionUnsupported, typeof VersionFloors.dshVersionUnsupported>>;
 export type CheckAntigravityListModels = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.listModels>>, RuntimeModelCatalog>>;
 import type { ReaderResults } from '../../packages/client/src/adapters/npm-reader.js';

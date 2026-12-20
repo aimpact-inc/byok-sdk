@@ -13,6 +13,7 @@ appliesTo:
 > **例外的依据**：Pi 见 [#1855 的 decision 评论](https://github.com/Ancienttwo/byok-sdk/issues/1855#issuecomment-6799690796)；Hermes 见 [#1854](https://github.com/Ancienttwo/byok-sdk/issues/1854) 的第一条评论和 body。
 > **关联**：`packages/client/vendor/oar/PROVENANCE.md`（改动清单、bump 流程）、`scripts/ci/oar-sync.mjs`。
 > **修订（2026-12-16）**：在 `0.155.2` bump 中改为固定路径全量投影 `packages/client/vendor/oar/` 与单一 fail-closed 执行漏斗 `shared/byok-host.ts`（`runWithByokOarHost`），不再手工挑选脱水文件清单，也不在每个 runtime/reader 签名上透传注入参数。
+> **修订（2026-12-21，[#3397](https://github.com/aimpact-inc/byok-sdk/issues/3397)）**：各 runtime 共用的进程表、终端、脱敏和查询期限工具归 SDK，fork 里的对应文件转接到 SDK 模块（D5）。fork 分支从此只在 SDK 的 vendor 目录里能编译。
 
 本 ADR 随 #1852 合入；Claude 驱动的迁移（#1853）和 Hermes adapter 的封存（#1854）各自落地。
 
@@ -53,12 +54,23 @@ SDK 的 runtime 驱动有两种来源：Codex、Grok、OpenCode、Antigravity、
 - **Pi 和 pi-durable 留在 SDK**，没有退出条件。SDK 自己就是 Pi 的 host：把 Pi 当库嵌进自己的进程，在 `packages/client/src/bin/pi-rpc-host.ts` 装 extension；上游 OAR 的 pi 做的是同一层的事，没有调用方注入 extension 的口子，凭证从 Pi 的 agent dir 读，子进程环境从 `process.env` 起算，也没有 prepared lane。这个例外保护的不变量：provider key 只经一次性私有 IPC 进 host 的内存，子进程只看到显式环境；每次工具调用过 SDK 的授权 hook，文件范围和 subagent 闸门作为 SDK extension 装入；prepared 和 durable 两条 lane（按 execution 的副本、和 lease 绑定的写锁、重启预算）。
 - **Hermes 不搬到 fork，runtime adapter 封存**（#1854）。删除前在 main 最后一个带 adapter 的 commit 上打 tag `archive/hermes-runtime-adapter`（2026-11-12 起只有 main 一条 lane）。重启条件：上游 OAR 提供 hermes runtime，或者有产品要用 Hermes runtime。恢复时从 tag 取代码，按本 ADR 的规则走 fork。
 
+### D5. 共用工具归 SDK
+
+用公开 npm 包的 runtime（OpenCode、Grok、Antigravity）和 Pi 也需要进程表、持有管道的关闭、ACP 终端宿主、凭证脱敏和查询期限。这些工具只有一份实现，在 `packages/client/src/runtime/`，是 SDK 的普通 TypeScript 模块：
+
+- `process-table.ts`、`pipe-close.ts`、`query-deadline.ts`、`acp-terminal-host.ts`、`credential-redactor.ts`、`redact-text.ts`。它们不读 `runWithByokOarHost` 的作用域，调用方把 `spawnTerminal`、取消信号和显式凭证作为参数传入。
+- fork 里的对应文件只做转接，从宿主作用域取出这些值再传给 SDK 模块。转接文件在 `source-manifest.json` 里照常登记 `delta`。
+- OpenCode、Grok、Antigravity、Pi 和 ACP 终端的构建入口不含任何 `vendor/oar` 源码，由 `packages/client/scripts/check-adapters-entry.mjs` 在每次构建时检查。
+
+`shared/byok-host.ts` 留在 fork，它是 SDK 和剩余 fork runtime 之间的边界，随最后一个 fork runtime 一起删除。
+
 ## 3. 对下游的约束
 
 | 约束 | 保护的不变量 | 下游怎么在约束内做同一件事 |
 |---|---|---|
 | vendor 目录里清单列出的文件和 manifest 的 hash 不手改 | 一个改动只有一个编写处，vendor 字节能追到 fork 上的某个 commit | 在 fork 的 `byok/*` 分支上加或改 commit，再跑 `oar-sync.mjs` |
 | fork 里新增的代码放新文件；上游文件只为 `source-manifest.json` 的 `delta` 列出的不变量而改，且进程/环境/权限隔离统一走 `shared/byok-host.ts` | 每处改动能单独 rebase、单独丢掉，bump 的冲突落在一条具体的不变量上，且不向每个 runtime/reader 散落注入参数 | 新行为写成新文件或通过 `runWithByokOarHost` 提供宿主能力，由 SDK adapter 组合上游的函数；确需改上游文件时，先在 `source-manifest.json` 登记 `delta` 不变量说明 |
+| 共用工具只在 `packages/client/src/runtime/` 改，fork 里的转接文件不加规则 | 脱敏规则和进程归属只有一份，所有 runtime 同时得到同一个修正 | 改 SDK 模块；只对某个 fork runtime 成立的规则写在该 runtime 自己的文件里 |
 | 已发布的 `byok/*` 分支不 force-push | 旧的 pin 仍能复现 | 修正写成新 commit，或在下一个 `byok/*` 分支里改 |
 | 新 runtime 的驱动不在 SDK 里另写 | 驱动只有一个来源，换上游版本时一起 bump | 把上游的 runtime 选进 fork；上游没有的，先向上游提 issue，或者按 D4 的写法由 owner 定一个带不变量的例外 |
 | 搬驱动不放宽凭证隔离和 approval 完整性，不改 `*_RUNTIME_CAPABILITIES` 的值和 runtime-contract 的断言 | 现有 Host 看到的行为和能力不变 | 保不住的能力作为 boundary question 回到 #1851 |

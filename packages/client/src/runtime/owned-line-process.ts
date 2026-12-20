@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
-import type { ClaudeCredentialRedactor } from './claude-session-runtime.js';
+import type { CredentialRedactor } from './credential-redactor.js';
 import {
   adoptOwnedProcessTree, disposeOwnedProcessTree, rememberOwnedDescendants, withOwnedProcessTree,
 } from '../adapters/process-tree.js';
@@ -11,7 +11,7 @@ const MAX_LINE_BYTES = 1024 * 1024;
 const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 const MAX_STDERR_BYTES = 64 * 1024;
 
-type StderrRedactor = Pick<ClaudeCredentialRedactor, 'redactChunk' | 'finishRedaction'>;
+type StderrRedactor = Pick<CredentialRedactor, 'redactChunk' | 'finishRedaction'>;
 
 // Keep the same patterns and replacement order as OAR's redactTokenShapes.
 const TOKEN_CHARACTER = /[\w-]/u;

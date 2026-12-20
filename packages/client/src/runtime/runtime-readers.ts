@@ -2,10 +2,9 @@ import path from 'node:path';
 import { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHost } from '../adapters/runtime-invocation.js';
 import type { RuntimeAdapter } from '../types.js';
 import { isRuntimeExecutionFailure } from '../runtime-failure.js';
-import { sessionCredentialRedactor } from './claude-session-runtime.js';
-import { runWithByokOarHost } from './oar-host.js';
-import { withQueryDeadline, type OwnQueryProcess } from './oar-process-tree.js';
+import { sessionCredentialRedactor } from './credential-redactor.js';
 import { createOwnedLineProcessSpawn } from './owned-line-process.js';
+import { withQueryDeadline, type OwnQueryProcess } from './query-deadline.js';
 import type { OwnedReaderOptions, ReaderCommandOptions, ReaderCommandResult, ReaderInstallation, VersionRefusal } from './oar-reader-contract.js';
 import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions } from './runtime-reader-types.js';
 import { modelCatalogCache, RUNTIME_READ_TIMEOUT_MS, MAX_READER_BYTES } from './model-catalog.js';
@@ -126,6 +125,9 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
       return own(child);
     };
     async function run(command: string, args: readonly string[], commandOptions: ReaderCommandOptions): Promise<ReaderCommandResult> {
+      // A reader may pass its own signal. The read's cancellation stops its commands either way.
+      const caller = commandOptions.signal === undefined || commandOptions.signal === signal
+        ? signal : AbortSignal.any([signal, commandOptions.signal]);
       return withQueryDeadline('runtime reader command', commandOptions.timeoutMs, async (_signal, ownCommand) => {
         const chunks = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
         let bytes = 0;
@@ -140,7 +142,7 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
         if (overflow) throw new Error('runtime reader output exceeded its byte limit');
         if (!child.exitedOnItsOwn) throw new Error('runtime reader command did not complete');
         return { ok: exitCode === 0, exitCode, stdout: Buffer.concat(chunks.stdout).toString(), stderr: Buffer.concat(chunks.stderr).toString() };
-      }, undefined, commandOptions.signal);
+      }, undefined, caller);
     }
     try {
       const command = config.command(base);
@@ -156,13 +158,7 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
       const installation = { kind: 'available', via: 'executable', command: executable, ...(version === undefined ? {} : { version }) } as const;
       const key = version === undefined ? undefined : `${adapter.descriptor.id}\0${executable}\0${version}`;
       // Cancellation must also unwind the resource scope if the reader has not settled.
-      return await Promise.race([
-        stopped,
-        runWithByokOarHost(
-          { spawnLineProcess: ownedSpawn, runExecutable: run, signal, redact: redactor.redact },
-          () => query(installation, reader, key, redactor.redactValue, authenticate),
-        ),
-      ]);
+      return await Promise.race([stopped, query(installation, reader, key, redactor.redactValue, authenticate)]);
     } catch (error) {
       if (signal.aborted || isRuntimeExecutionFailure(error)) throw error;
       // Native exception text/causes can also contain credentials from a runtime's own store.

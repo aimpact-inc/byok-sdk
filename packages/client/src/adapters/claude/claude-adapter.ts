@@ -46,7 +46,9 @@ import {
 import { AssistantMessageTracker, mapClaudeMessageToAgentEvents, type ClaudeFrame, type ClaudeStreamMessage, type ToolUseCorrelation } from './projection.js';
 import { ClaudeFailureEvidence } from './failure-evidence.js';
 import { requireImageInput } from '../input-images.js';
-import { claudeServiceTierSettings, claudeSessionCapabilities, sessionCredentialRedactor, type ClaudeCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { claudeServiceTierSettings, claudeSessionCapabilities } from '../../runtime/claude-session-runtime.js';
+import { sessionCredentialRedactor, type CredentialRedactor } from '../../runtime/credential-redactor.js';
+import { withOarReaderHost } from '../../runtime/oar-reader-host.js';
 import { ClaudeStreamSession } from './stream-session.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import type { spawn } from 'node:child_process';
@@ -106,7 +108,7 @@ function claudeCredentialEnvironment(base: Readonly<Record<string, string>>): Re
 
 export type SpawnFn = typeof spawn;
 
-function redactClaudeFailure(error: unknown, credentials: ClaudeCredentialRedactor): Error {
+function redactClaudeFailure(error: unknown, credentials: CredentialRedactor): Error {
   const safe = credentials.redactValue(error);
   if (safe === error && safe instanceof Error) return safe;
   // OAR copies Error diagnostics when redaction changes them. Rebuild the SDK
@@ -123,7 +125,7 @@ function redactClaudeFailure(error: unknown, credentials: ClaudeCredentialRedact
 }
 
 /** One owner covers process teardown and task config on every failed start. */
-async function rejectOwnedStartup(cause: unknown, credentials: ClaudeCredentialRedactor, stream: ClaudeStreamSession | undefined, scratch: ExecutionScratch, retainPendingDisposal = false): Promise<never> {
+async function rejectOwnedStartup(cause: unknown, credentials: CredentialRedactor, stream: ClaudeStreamSession | undefined, scratch: ExecutionScratch, retainPendingDisposal = false): Promise<never> {
   const safe = redactClaudeFailure(cause, credentials);
   const failure = isRuntimeExecutionFailure(safe) ? safe : new RuntimeExecutionFailure({
     phase: 'start', retry: 'retryable',
@@ -265,7 +267,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
   accountUsage(options: RuntimeAccountUsageOptions = {}): Promise<RuntimeAccountUsage> {
     return this.readers.accountUsage(options, async (installation, reader) => {
       const { claudeAccountUsage } = await import('#byok-oar-readers');
-      return claudeAccountUsage(installation, reader);
+      return withOarReaderHost(reader, () => claudeAccountUsage(installation, reader));
     });
   }
 

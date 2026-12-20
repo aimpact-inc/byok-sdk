@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { RuntimeDisposalFailure } from '../runtime-failure.js';
 import { resolveSystemTool } from '@byok-sdk/core/system-tool';
 import { walkTaskkillPidSet } from './taskkill-pid-set.js';
-import { closePipesAfterExit, descendantsOf, killEntries, observeProcessTable, parseProcessPs, PIPE_CLOSE_MS, type ProcessEntry, type ProcessTable, type ProcessTableRead, type ProcessTableSource } from '../runtime/oar-process-tree.js';
+import { closePipesAfterExit, PIPE_CLOSE_MS } from '../runtime/pipe-close.js';
+import { descendantsOf, killEntries, observeProcessTable, parseProcessPs, type ProcessEntry, type ProcessTable, type ProcessTableRead, type ProcessTableSource } from '../runtime/process-table.js';
 import { killProcessGroupsUntilGone, processSignalState } from '../util/process-signal-state.js';
 
 const DEFAULT_TERM_GRACE_MS = 750;
@@ -416,9 +417,7 @@ export async function adoptOwnedProcessTree(options: AdoptOwnedProcessTreeOption
       const state = stateFor(child);
       state.boundOutputPipes = true;
       child.once('exit', () => {
-        void closePipesAfterExit(child, [
-          { name: 'stdout', stream: child.stdout }, { name: 'stderr', stream: child.stderr },
-        ], undefined, undefined, undefined, (_root, holders) => {
+        void closePipesAfterExit(child, readOwnedProcessTable, holders => {
           state.descendants = [...state.descendants, ...holders];
         });
       });
@@ -699,7 +698,7 @@ export function readOwnedProcessTable(source?: ProcessTableSource, command?: str
  * The process table now, synchronously, including unreadable identities.
  * Give SDK-owned `ps` a SIGKILL deadline no longer than
  * {@link PROCESS_COMMAND_TIMEOUT_MS}. A timeout throws. Procfs and Windows
- * use the vendored observation. `command` is a test seam.
+ * use the process table module's observation. `command` is a test seam.
  */
 export function observeOwnedProcessTable(
   source: ProcessTableSource = process.platform === 'linux' ? 'procfs' : (process.platform === 'win32' ? 'windows' : 'ps'),
@@ -714,7 +713,7 @@ export function observeOwnedProcessTable(
   const timeout = Math.max(1, Math.min(PROCESS_COMMAND_TIMEOUT_MS, Math.floor(timeoutMs)));
   let output: string;
   try {
-    // By absolute path, as the vendored read does: the host's PATH may not name /bin.
+    // By absolute path, as the process table module does: the host's PATH may not name /bin.
     output = execFileSync(command, ['-A', '-o', 'pid=,ppid=,pgid=,stat=,lstart='], {
       encoding: 'utf8',
       env: { ...process.env, LC_ALL: 'C' },

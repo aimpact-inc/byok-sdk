@@ -11,7 +11,6 @@ import { unmeasuredRetentionSnapshot } from '../daemon/retention/sweeper.js';
 import { formatLiveStatusLines } from '../diagnostics/format.js';
 import { parseRuntimeObservations } from '../runtime-detection.js';
 import { createRuntimeReaders } from '../runtime/runtime-readers.js';
-import { requireByokHost } from '../runtime/oar-host.js';
 import { npmNodeShim } from './fixtures/npm-node-shim.js';
 import { expectProcessNotLive } from './support/process-liveness.js';
 import { agyModels } from '../adapters/antigravity/readers.js';
@@ -204,10 +203,8 @@ it('waits for spawned reader children to exit before closing reader environment 
     expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
     events.push('env-closed');
   });
-  const cleanEnv = (env: Readonly<Record<string, string | null>> | undefined): Record<string, string> =>
-    Object.fromEntries(Object.entries(env ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   await expect(okReaders.listModels({}, async (_inst, owned) => {
-    const child = requireByokHost('test reader').spawnLineProcess!(process.execPath, ['catalog'], { env: cleanEnv(owned?.env) });
+    const child = owned.spawn(process.execPath, ['catalog'], { env: owned.env });
     await child.spawned;
     return { kind: 'ok', models: [{ id: 'm1' }] };
   })).resolves.toEqual({ kind: 'ok', models: [{ id: 'm1' }] });
@@ -221,7 +218,7 @@ it('waits for spawned reader children to exit before closing reader environment 
     events.push('env-closed');
   });
   const reading = cancelReaders.listModels({ signal: controller.signal }, async (_inst, owned) => {
-    const child = requireByokHost('test reader').spawnLineProcess!(process.execPath, ['catalog'], { env: cleanEnv(owned?.env) });
+    const child = owned.spawn(process.execPath, ['catalog'], { env: owned.env });
     await child.spawned;
     return await new Promise<never>(() => {});
   });
@@ -250,7 +247,7 @@ it('waits for spawned reader children to exit before closing reader environment 
     }) as typeof spawn,
   });
   await expect(failReaders.listModels({}, async (_inst, owned) => {
-    const child = requireByokHost('test reader').spawnLineProcess!(process.execPath, ['catalog'], { env: cleanEnv(owned?.env) });
+    const child = owned.spawn(process.execPath, ['catalog'], { env: owned.env });
     await child.spawned;
     return { kind: 'ok', models: [{ id: 'm1' }] };
   })).rejects.toThrow('descendant exit unconfirmed');
@@ -388,6 +385,10 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   const request = JSON.parse(line);
   const result = request.method === 'initialize' ? { protocolVersion: 1 } : { sessionId: ${JSON.stringify(sessionId)}, configOptions: options() };
   console.log(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }));
+  // agy can still be sending when OAR has its answer and hangs up.
+  if (request.method === 'session/new') setInterval(() => console.log(JSON.stringify({
+    jsonrpc: '2.0', method: 'session/update', params: { sessionId: ${JSON.stringify(sessionId)}, update: { sessionUpdate: 'available_commands_update', availableCommands: [] } },
+  })), 1);
 });`;
 
   const defaultArgs: string[][] = [];

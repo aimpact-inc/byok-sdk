@@ -13,7 +13,7 @@ import {
 } from '../adapters/claude/projection';
 import { RuntimeExecutionFailure } from '../runtime-failure';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
-import { sessionCredentialRedactor } from '../runtime/claude-session-runtime';
+import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { memoryClaude } from './fixtures/memory-claude';
 import { foldStreamJsonStdout } from '../../vendor/oar/shared/stream-json/projection';
 import { claudeProjectionProfile, initialClaudeProjection } from '../../vendor/oar/runtimes/claude/projection';

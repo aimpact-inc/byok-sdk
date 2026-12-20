@@ -1,7 +1,7 @@
 import type { RuntimeInputOptions } from '../types';
 import type { OarFailureClass } from './oar-failure-runtime';
 import type { CodexRecord } from '../adapters/codex/projection';
-import type { ProcessTable } from './oar-process-tree';
+import type { ProcessTable } from './process-table.js';
 export interface CodexControl {
   // ControlResult also permits an exit response with a numeric or null code.
   response: { body: { kind: string; code?: string | number | null; reason?: string } };

@@ -1,6 +1,6 @@
 import { isReservedMcpServerName, SDK_RESERVED_MCP_TOOL_NAMES } from '../../sdk-reserved-mcp.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
-import { compareSemver } from '../../runtime/oar-version-floors.js';
+import { compareRuntimeSemver } from '../../runtime/compare-runtime-semver.js';
 import { codexVersionToken } from './codex-version.js';
 
 type JsonRecord = Record<string, unknown>;
@@ -11,7 +11,7 @@ export const CODEX_MCP_TOOL_ALLOWLIST_REFUSAL = `codex_mcp_tool_allowlist_unsupp
 
 export function supportsCodexMcpToolAllowlist(version: string | undefined): boolean {
   if (version === undefined) return false;
-  const order = compareSemver(codexVersionToken(version), CODEX_MCP_TOOL_ALLOWLIST_MINIMUM);
+  const order = compareRuntimeSemver(codexVersionToken(version), CODEX_MCP_TOOL_ALLOWLIST_MINIMUM);
   return order !== null && order >= 0;
 }
 

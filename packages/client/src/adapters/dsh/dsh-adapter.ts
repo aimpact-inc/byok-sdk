@@ -27,8 +27,9 @@ import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import { dshMcpConfigs, dshSession, type DshRecord, type RawDshSession } from '../../runtime/dsh-session-runtime.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
-import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
+import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { runWithByokOarHost } from '../../runtime/oar-host.js';
+import { withOarReaderHost } from '../../runtime/oar-reader-host.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 import { comparablePath } from '../../util/comparable-path.js';
@@ -170,10 +171,10 @@ export class DshAdapter implements RuntimeAdapter {
         const patch = path.join(directory, PATCH_FILE);
         await fs.writeFile(patch, dshPatch(this.options.model), { mode: 0o600 });
         const { dshListModels } = await import('#byok-oar-readers');
-        return await withAuthentication(reader => runWithByokOarHost(
+        return await withAuthentication(reader => withOarReaderHost(reader, () => runWithByokOarHost(
           { dshLaunch: { directory, patches: [patch] } },
           () => dshListModels(installation, { env: reader.env, timeoutMs: reader.timeoutMs }),
-        ));
+        )));
       } finally {
         await fs.rm(directory, { recursive: true, force: true });
       }
