@@ -634,6 +634,7 @@
   "permissions.tools.decision.allow": "允许",
   "permissions.tools.decision.ask": "每次问我",
   "permissions.tools.decision.deny": "不允许",
+  "plugins.slotConflict": "无法添加「%{second}」：「%{first}」已在显示相同的结果。",
   "preview.empty": "暂无预览",
   "priceConvention.greenUp": "绿涨红跌",
   "priceConvention.label": "涨跌颜色",

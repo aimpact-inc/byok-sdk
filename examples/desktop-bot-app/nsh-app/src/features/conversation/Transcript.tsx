@@ -17,6 +17,7 @@ import { BriefChip } from "./genui/Brief.tsx";
 import { FigureChip, UpdateLine } from "./genui/FigureChip.tsx";
 import { ReportChip } from "./genui/ReportChip.tsx";
 import { panelTabs, type PanelTab } from "./genui/surface.ts";
+import { ToolviewRow } from "./genui/Toolview.tsx";
 import { AcceptedLine, WidgetCard, type RestoreFocus } from "./genui/WidgetCard.tsx";
 import { PageCard } from "./pages/PageCard.tsx";
 import { WorkingRow } from "./WorkCard.tsx";
@@ -638,6 +639,8 @@ function RowFor(props: {
       return <PageCard botId={props.botId} item={(props.item as () => Item<"page">)()} />;
     case "card":
       return <ConfirmCard item={props.item as () => Item<"card">} />;
+    case "toolview":
+      return <ToolviewRow botId={props.botId} item={props.item as () => Item<"toolview">} />;
   }
 }
 

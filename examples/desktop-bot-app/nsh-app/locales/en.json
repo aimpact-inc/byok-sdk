@@ -634,6 +634,7 @@
   "permissions.tools.decision.allow": "Allow",
   "permissions.tools.decision.ask": "Ask me each time",
   "permissions.tools.decision.deny": "Don't allow",
+  "plugins.slotConflict": "%{second} can't be added: %{first} already shows the same results.",
   "preview.empty": "Nothing to preview",
   "priceConvention.greenUp": "Green up, red down",
   "priceConvention.label": "Up and down colors",

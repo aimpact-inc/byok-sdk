@@ -8,6 +8,9 @@ import { findGenUiDomainPlugin } from "./domain-plugin.ts";
 export type WidgetShape = Omit<WidgetViewItem, "folded">;
 export type ReportShape = Omit<ReportViewItem, "folded">;
 
+/** What a mounted surface reads of its item: a widget, or a plugin tool result's card (#3406). */
+export type SurfaceShape = Pick<WidgetShape, "rev" | "surface" | "acceptedActions"> & { readonly key: string };
+
 /** The detail panel's tabs: a chart-bearing domain widget's chart and every widget's Data; a report's Report and Data. */
 export type PanelTab = "chart" | "data" | "report";
 

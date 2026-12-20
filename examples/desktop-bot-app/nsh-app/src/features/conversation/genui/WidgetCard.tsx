@@ -1,6 +1,7 @@
-import { cleanup, computed, Scroll, Text, View, type ViewRef } from "nsh";
-import { GenUiSurface, type ItemProjection, type SurfaceActionEvent } from "nsh-gen-ui";
+import { cleanup, computed, Scroll, Text, View, type JSX, type ViewRef } from "nsh";
+import { GenUiSurface, type ComponentFallbackProps, type ItemProjection, type SurfaceActionEvent } from "nsh-gen-ui";
 import type { SelectComponent } from "nsh-gen-ui/select";
+import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
 import { appLocale, priceConventionOverride, t } from "../../../i18n.ts";
 import { errorText } from "../../../statusCopy.ts";
 import { itemActionDraft } from "../../../store.ts";
@@ -25,6 +26,7 @@ import {
   upgradeRequiredOf,
   type PanelTab,
   type SurfaceContent,
+  type SurfaceShape,
   type WidgetShape,
 } from "./surface.ts";
 
@@ -109,20 +111,27 @@ export function widgetKind(item: WidgetShape): string {
 }
 
 /** The projection gen-ui follows: the rev, and the accepted actions named by the components that send them. */
-export const widgetProjection = (item: () => WidgetShape) =>
+export const widgetProjection = (item: () => SurfaceShape) =>
   computed<ItemProjection>(() => ({ rev: item().rev, acceptedActions: acceptedActionsOf(contentOf(item().surface), item().acceptedActions) }));
 
 /**
  * A widget mounted through Rust `<GenUiSurface>` (pure data-in / events-out), rebuilt when the language or the price
- * convention changes while external `readerState` survives across remounts and `List` recycling.
+ * convention changes while external `readerState` survives across remounts and `List` recycling. `renderFallback`
+ * replaces the app's fallback of a block that cannot be drawn; it receives the app's own to build on.
  */
 export function WidgetSurface(props: {
   botId: string;
-  item: () => WidgetShape;
+  item: () => SurfaceShape;
   onAction?: (event: SurfaceActionEvent) => void;
+  renderFallback?: (payload: ComponentFallbackProps, appFallback: (payload: ComponentFallbackProps) => JSX.Element) => JSX.Element;
   testID: string;
 }) {
   const projection = widgetProjection(props.item);
+  const fallbackOf = (locale: RoleLocale) => {
+    const appFallback = renderSurfaceFallback(locale);
+    const own = props.renderFallback;
+    return own === undefined ? appFallback : (payload: ComponentFallbackProps) => own(payload, appFallback);
+  };
   const surface = () => surfaceMessageOf(props.item().surface);
   const upgradeRequired = () => upgradeRequiredOf(props.item().surface);
   return (
@@ -138,7 +147,7 @@ export function WidgetSurface(props: {
           catalogRegistry={catalogRegistry(each().locale, each().convention)}
           profile
           strings={standardStrings()}
-          renderFallback={renderSurfaceFallback(each().locale)}
+          renderFallback={fallbackOf(each().locale)}
           renderUpgradeRequired={() => <UpgradeRequired testID={`${props.testID}-upgrade`} />}
           onAction={props.onAction}
           onDiagnostic={logSurfaceDiagnostic}
