@@ -75,7 +75,7 @@ it('publishes the closing Grok reply on the message lane when Grok never called 
   expect(complete.payload.finalMessage).toBe('Found a.txt.');
 });
 
-// The frames are real Grok 1.0.52 under a user `ask` rule, answered `cancelled` by the SDK's vendored client.
+// The frames are real Grok 1.0.52 under a user `ask` rule, answered `cancelled` by the SDK's ACP client.
 it('fails the task when Grok stops on a permission request, and sends no task.complete', async () => {
   const log = path.join(await temporary('byok-grok-egress-log-'), 'agent.log');
   vi.stubEnv('FAKE_ACP_LOG', log);

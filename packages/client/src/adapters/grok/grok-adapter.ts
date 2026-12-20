@@ -32,11 +32,11 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEn
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
 import { bindVerifiedDetection } from '../../runtime-detection.js';
 import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
-import { runWithByokOarHost } from '../../runtime/oar-host.js';
+import { grokDriver, GrokTransport } from './transport.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
 import type { AcpRecord, RawAcpSession } from '../../runtime/acp-session-runtime.js';
-import { haltGate, oarCancelSettled } from '../session-kit.js';
+import { oarCancelSettled } from '../session-kit.js';
 import { AcpBaseSession, startSessionWithCleanup, verifyAdapterDetection } from '../acp-dialect.js';
 import { toOarMcpServers } from '../shared-rules.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
@@ -130,7 +130,7 @@ export interface GrokAdapterOptions {
 
 /**
  * Grok Build over ACP (`grok agent --always-approve --no-leader stdio`),
- * through the vendored OAR Grok profile. The SDK owns the agent process,
+ * through the public OAR Grok profile. The SDK owns the agent process,
  * every terminal command Grok asks the client to run, the environment, the
  * record budget and the permission policy (requests are cancelled, and a
  * turn that ends on one fails).
@@ -224,7 +224,7 @@ export class GrokAdapter implements RuntimeAdapter {
       if (help.kind !== 'ok') return { kind: 'refused', reason: 'acp_unavailable' };
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities: { ...(await import('#byok-acp-runtime')).grokSessionCapabilities(), steer: this.descriptor.capabilities.steer },
+        sessionCapabilities: { ...grokDriver().sessionCapabilities(command), steer: this.descriptor.capabilities.steer },
         version: text,
         authPresent: grokAuthPresent(env),
         ...runtimeExecutableFields(resolved, command),
@@ -295,35 +295,39 @@ export class GrokAdapter implements RuntimeAdapter {
     const redactor = sessionCredentialRedactor({ env: { ...env, ...agentEnv }, mcpServers });
     const spawnAgent = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'grok agent', stderrRedactor: redactor });
     const spawnTerminal = createOwnedTerminalSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn });
-    const acp = await import('#byok-acp-runtime');
+    const driver = grokDriver();
     const session = new GrokSession(input.scratch, model, effort, this.interruptTimeoutMs, input.manifest.sessionRef, input.mcpToolsetTools, input.mcpServers);
     return startSessionWithCleanup(session, async () => {
-      const raw = await runWithByokOarHost({
-        spawnLineProcess: (bin, args, options) => {
-          const child = spawnAgent(bin, args, { ...options, env: { ...options.env, ...agentEnv } });
+      const endpoint = await session.transport.open({
+        cwd, env, persona, spawnTerminal, redact: redactor.redactValue,
+        failed: error => session.fail(error),
+        spawnAgent(args) {
+          const child = spawnAgent(command, args, { cwd, env: { ...env, ...agentEnv } });
           session.own(child);
-          void child.exited.then(() => session.exited('grok agent exited'), (error) => session.fail(error));
-          return haltGate(child, () => session.halted !== undefined);
+          void child.exited.then(() => session.exited('grok agent exited'), error => session.fail(error));
+          return child;
         },
-        spawnTerminal,
-        onReady: (id) => session.ready(id),
-        onRecord: (record) => session.record(record),
-      }, () => acp.grokSession(
-        { kind: 'available', via: 'executable', command },
-        {
-          cwd, env, retainedBytes: this.maxRetainedBytes,
-          ...(persona === undefined ? {} : { appendSystemPrompt: persona }),
-          ...(model === undefined ? {} : { model }),
-          ...(effort === undefined ? {} : { effort }),
-          ...(mcpServers.length === 0 ? {} : { mcpServers }),
-          ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
-        },
-      ));
+      });
+      const raw = await driver.openSession(endpoint, {
+        cwd, retainedBytes: this.maxRetainedBytes,
+        ...(model === undefined ? {} : { model }),
+        ...(effort === undefined ? {} : { effort }),
+        ...(mcpServers.length === 0 ? {} : { mcpServers }),
+        ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
+      });
       session.bind(raw);
+      session.ready(raw.id);
+      driver.observe(raw, record => session.record(record), () => session.exited('grok ACP transport exited'));
+      if (session.halted) throw session.halted;
       if (input.signal?.aborted) throw infrastructure('grok start was aborted');
       await session.prompt(input.instruction, input.images);
     }, thrown => {
-      throw runtimeStartFailure(session.halted ?? thrown, { classify: oarStartClassifier(acp), exitedOnItsOwn: session.exitedOnItsOwn, runtime: 'grok' });
+      throw runtimeStartFailure(session.halted ?? thrown, {
+        classify: session.transport.requests.refusedEffort
+          ? () => ({ retry: 'non-retryable', failure: { class: 'invalid_request' } })
+          : oarStartClassifier(driver.errors),
+        exitedOnItsOwn: session.exitedOnItsOwn, runtime: 'grok',
+      });
     });
   }
 }
@@ -339,6 +343,8 @@ const infrastructure = (reason: string, failure?: TaskFailure) =>
   new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, failure });
 
 class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
+  readonly transport = new GrokTransport();
+  protected override afterChildDispose() { return this.transport.dispose(); }
   private projection?: GrokProjection;
   private held?: string;
   private sending?: Promise<void>;
@@ -375,6 +381,7 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
 
   private turnEnded(turn: GrokTurnOutcome): void {
     if (!this.active) { this.fail(infrastructure('grok reported a turn end with no turn open')); return; }
+    turn = this.transport.requests.classify(turn);
     this.held = undefined;
     this.projection?.endSdkTurn();
     const cancelledBySdk = this.interruptRequested || this.stopping;
@@ -447,7 +454,16 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
     }
     const waiter = this.turnWaiters.wait();
     try {
-      const ended = this.projection?.sdkPromptSuperseded === true ? waiter.settled : oarCancelSettled(this.raw.abort(), waiter.settled, 'grok');
+      const superseded = this.projection?.sdkPromptSuperseded === true;
+      if (!superseded) {
+        try { this.child?.observeDescendants?.(); }
+        catch (error) {
+          const refusal = infrastructure('grok interrupt refused: ' + (error instanceof Error ? error.message : 'cannot observe descendants'));
+          this.fail(refusal);
+          throw refusal;
+        }
+      }
+      const ended = superseded ? waiter.settled : oarCancelSettled(this.raw.abort(), waiter.settled, 'grok');
       await this.interruptActive(ended);
     } finally { waiter.release(); }
   }

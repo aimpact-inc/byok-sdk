@@ -255,6 +255,12 @@ export class AcpTurnBuffer {
     return this.agentPath.length === 0 ? {} : { agentPath: [...this.agentPath] };
   }
 
+  /** A child completion reports this turn alone, independently of cumulative context updates. */
+  addTurnTokens(tokens: Record<string, unknown>): void {
+    const next: Usage = { ...(this.pending ?? { type: 'usage' }) };
+    if (accumulateUsage(next, tokens, undefined)) this.pending = { ...next, ...this.attribution };
+  }
+
   private usage(report: Record<string, unknown> | undefined): void {
     if (report === undefined) return;
     const next: Usage = { ...(this.pending ?? { type: 'usage' }) };

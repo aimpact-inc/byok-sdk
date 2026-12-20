@@ -550,14 +550,15 @@ describe('GrokAdapter sessions', () => {
     expect(limited).toMatchObject({ phase: 'run', retry: 'retryable' });
   });
 
-  it('passes the vendored OAR failure class through, with the reason unchanged (#869)', async () => {
+  it('uses structured Grok failure evidence, with the reason unchanged (#869)', async () => {
     const classOf = async (instruction: string) => {
       const failed = await failureOf(await open(adapter(), { target: GROK_TARGET, instruction }, await ctx()));
       return { failure: (failed as RuntimeExecutionFailure).failure, message: (failed as RuntimeExecutionFailure).message };
     };
-    // -32003 covers every 429, a usage limit included: Grok cannot show quota.
+    // Without a more specific provider code, Grok's -32003 represents a rate limit.
     expect(await classOf('rate-limited')).toEqual({ failure: { class: 'rate_limited' }, message: 'Rate limited' });
     expect(await classOf('retry-failed:auth')).toEqual({ failure: { class: 'auth' }, message: 'Internal error' });
+    expect(await classOf('retry-failed-one-write:auth')).toEqual({ failure: { class: 'auth' }, message: 'Internal error' });
     expect(await classOf('retry-failed:context_length')).toEqual({ failure: { class: 'input_too_large' }, message: 'Internal error' });
     // A failed prompt that is not a process exit, -32000 or -32003, and whose last ended retry_state is missing or
     // has an error_type outside Grok's table, names no cause: OAR's text rule reads "Internal error" as `provider`,

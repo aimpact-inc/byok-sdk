@@ -422,12 +422,15 @@ describe('no local listener for provisioning', () => {
     );
   }
 
-  it('limits listeners to local control, ownership, and the token-authenticated tool-authorization IPC, loopback MCP gateway, one-shot loopback MCP OAuth redirect, and agy Gemini proxy', () => {
-    const offenders = [...productionSources(clientSrc), ...productionSources(keysSrc)]
-      .filter((file) => LISTENER.test(readFileSync(file, 'utf8')))
-      .map((file) => path.relative(path.resolve(here, '../../..'), file).split(path.sep).join('/'))
+  function matchingSources(pattern: RegExp) {
+    return [...productionSources(clientSrc), ...productionSources(keysSrc)]
+      .filter(file => pattern.test(readFileSync(file, 'utf8')))
+      .map(file => path.relative(path.resolve(here, '../../..'), file).split(path.sep).join('/'))
       .sort();
-    expect(offenders).toEqual([
+  }
+
+  it('limits listeners to local control, ownership, private IPC, loopback MCP, OAuth redirect and the agy Gemini proxy', () => {
+    expect(matchingSources(LISTENER)).toEqual([
       'client/src/adapters/antigravity/agy-gemini-proxy.ts',
       'client/src/daemon/control-server.ts',
       'client/src/mcp/loopback-fronts.ts',
@@ -438,6 +441,10 @@ describe('no local listener for provisioning', () => {
       'client/src/util/path-mutation-gate.ts',
       'client/src/util/private-unix-socket.ts',
     ]);
+  });
+
+  it('confines the single-use private pipe to the Grok ACP transport', () => {
+    expect(matchingSources(/\bopenPrivatePipe\s*\(/u)).toEqual(['client/src/adapters/grok/transport.ts', 'client/src/util/private-unix-socket.ts']);
   });
 
   it('keeps the provisioning seam itself free of any listener or byok route', () => {

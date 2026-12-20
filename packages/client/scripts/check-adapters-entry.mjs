@@ -185,12 +185,17 @@ for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js']) {
 // delegations a Host declared through the adapters entry to a root-entry
 // daemon, so only the private entry may carry the source.
 const distRoot = fileURLToPath(new URL('../dist/', import.meta.url));
-// Keep the OpenCode adapter, its relay and the shared npm reader independent of the fork.
-for (const name of ['opencode/opencode-adapter', 'opencode/npm-driver', 'npm-reader-worker', 'opencode/relay-entry']) {
+// The public runtime drivers and relays are independent of the fork.
+for (const name of ['opencode/opencode-adapter', 'opencode/npm-driver', 'npm-reader-worker', 'opencode/relay-entry', 'grok/npm-driver', 'grok/relay-entry']) {
   const file = path.join(distRoot, 'adapters', name + '.js');
   const { sources } = readJson(file + '.map');
   assert.ok(sources.length > 0);
   assert.deepEqual(sources.filter(source => source.replaceAll('\\', '/').includes('vendor/oar/')), [], file);
+}
+// Grok still uses the shared process, terminal and redaction helpers.
+for (const entry of ['adapters/grok/grok-adapter', 'runtime/acp-session-runtime', 'runtime/acp-terminal']) {
+  const { sources } = readJson(path.join(distRoot, entry + '.js.map'));
+  assert.deepEqual(sources.filter(source => source.replaceAll('\\', '/').includes('vendor/oar/runtimes/grok/')), [], entry);
 }
 const runtimeDetectionCopies = readdirSync(distRoot, { recursive: true })
   .map(file => String(file).split(path.sep).join('/'))
