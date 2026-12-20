@@ -4226,6 +4226,10 @@ no general plugin loader, composition function or plugin lifecycle hook.
 The skill seam per runtime is in the
 [adapter capability document](adapter-capabilities.md#host-provided-skills-by-runtime-1846).
 
+The [Node plugin runner proposal](researches/2026-12-20-adr-0094-node-plugin-runner.md)
+describes the platform checks required before a desktop Host could run
+user-authored MCP scripts. This capability is still under review.
+
 **Desktop composition today.** The example starts with a product-owned
 [`extensions/host.ts`](../examples/desktop-bot-app/extensions/host.ts). Its
 [launcher](../examples/desktop-bot-app/src/host/launch.ts) checks built-in
