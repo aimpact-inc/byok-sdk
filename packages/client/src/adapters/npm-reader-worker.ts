@@ -9,7 +9,8 @@ async function read({ query, installation, env, timeoutMs }: ReaderRequest): Pro
     case 'agy.usage':
     case 'agy.auth': {
       const { antigravityRuntime } = await import('@botiverse/oar/runtimes/antigravity');
-      const relay = { ...installation, command: path.join(import.meta.dirname, 'npm-acp', 'relay-entry.js') };
+      const entry = process.platform === 'win32' ? 'relay-entry.cmd' : 'relay-entry.js';
+      const relay = { ...installation, command: path.join(import.meta.dirname, 'npm-acp', entry) };
       const isolated = { timeoutMs, env: { ...env, PATH: path.dirname(process.execPath) } };
       if (query === 'agy.models') return antigravityRuntime.listModels(relay, isolated);
       if (query === 'agy.usage') return antigravityRuntime.accountUsage(relay, isolated);

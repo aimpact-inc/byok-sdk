@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'tsup';
@@ -67,6 +68,10 @@ export default defineConfig({
   dts: false,
   sourcemap: true,
   clean: true,
+  // OAR resolves npm-style Windows shims to Node. Plain spawn cannot execute a .js shebang on Windows.
+  async onSuccess() {
+    await writeFile(new URL('./dist/adapters/npm-acp/relay-entry.cmd', import.meta.url), '@node "%~dp0relay-entry.js" %*\r\n');
+  },
   splitting: false,
   treeshake: true,
   // Strip source comments and formatting without renaming symbols or rewriting syntax.
