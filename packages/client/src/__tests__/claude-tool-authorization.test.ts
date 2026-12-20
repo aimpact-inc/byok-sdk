@@ -70,12 +70,13 @@ describe('Claude native artifacts (#3384)', () => {
   async function publish(options: {
     readonly input?: Record<string, unknown>;
     readonly refusal?: string;
+    readonly html?: string;
     readonly mode?: 'subscription' | 'device-default';
     readonly toolAuthorization?: ToolAuthorizationGate;
   } = {}) {
     const workspace = await tempRoot();
     const page = path.join(workspace, 'page.html');
-    await fs.writeFile(page, '<title>Page</title>');
+    await fs.writeFile(page, options.html ?? '<title>Page</title>');
     const host = { admit: vi.fn(() => options.refusal), published: vi.fn() };
     const launches: { args: string[]; env: NodeJS.ProcessEnv }[] = [];
     const adapter = new ClaudeAdapter({
@@ -112,6 +113,7 @@ describe('Claude native artifacts (#3384)', () => {
     ['the Host refuses the page', { refusal: 'too many pages' }, 'too many pages'],
     ['it is a typed artifact', { input: { type_url: 'https://claude.ai/artifact/type' } }, 'self-contained page'],
     ['it uploads a file to the asset store', { input: { file_path: 'page.html', asset: true } }, 'self-contained page'],
+    ['the page names a local thumbnail image', { html: '<link rel="artifact-thumbnail" href="thumb.png">' }, 'custom thumbnail'],
     ['the task gate denies the call', { toolAuthorization: { timeoutMs: 1_000,
       authorize: async () => ({ decision: 'deny', code: 'tool_authorization_denied', reason: 'owner said no' }) } satisfies ToolAuthorizationGate }, 'owner said no'],
   ] as const)('publishes nothing when %s', async (_name, options, reason) => {

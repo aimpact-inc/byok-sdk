@@ -7017,7 +7017,7 @@ stay on widgets and reports.
   saves the same HTML as a page version, so every model can edit it with the
   toolset above.
   - Only one self-contained `.html` file per publish. Artifact types, extra
-    files and one-step edits are refused.
+    files, custom thumbnails and one-step edits are refused.
   - Where the mode does not apply (another login, or the Bot's `main`), Claude
     is denied the built-in artifact tools. Connectors and MCP servers that the
     user adds to Claude are outside this rule.

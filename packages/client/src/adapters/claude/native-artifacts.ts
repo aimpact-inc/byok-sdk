@@ -37,6 +37,9 @@ const PUBLISH_WAIT_MS = 10_000;
 const ONE_FILE = 'Write one self-contained page to a local .html file and publish it with file_path (add url to update an existing artifact).'
   + ' Artifact types, extra files and edits are not available here.';
 
+/** Claude Code also uploads the local image that this `<link rel>` names, and the Host never sees that image. */
+const THUMBNAIL_REL = /artifact-thumbnail/i;
+
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 /** They send no page to claude.ai; `quickstart` returns Claude's own page rules. Any other action, known or not, must be one page. */
 const READ_ACTIONS: ReadonlySet<unknown> = new Set([
@@ -126,6 +129,7 @@ export class ClaudeNativeArtifacts {
     } catch (error) {
       return deny(`The page could not be read: ${errorMessage(error)}`);
     }
+    if (THUMBNAIL_REL.test(html)) return deny('A custom thumbnail is an extra file. Remove the artifact-thumbnail link from the page and publish it again.');
     const url = typeof input.url === 'string' ? input.url : this.#urls.get(file);
     const refusal = await this.#host.admit({ html, ...(url === undefined ? {} : { url }) });
     return refusal === undefined ? { file, html } : deny(refusal);

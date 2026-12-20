@@ -32,7 +32,7 @@ manifest from these files and deletes them
 ## Upgrade manifest
 
 The [0.57.0 candidate](v0.57.0.md) carries the 0.56.0 → 0.57.0 manifest
-with six breaking entries and six additive entries. Read the
+with seven breaking entries and six additive entries. Read the
 [Host upgrade checklist](host-upgrade-0.57.0.md) before updating logical model
 profiles (`helium`), `@byok-sdk/bot-collaboration/testing/host` imports,
 pre-0.43.0 daemon journals, legacy Agent-home lease markers, or desktop
