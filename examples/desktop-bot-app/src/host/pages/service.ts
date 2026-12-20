@@ -281,7 +281,7 @@ export class PageService {
     if (!turn || this.#closing || this.#options.shutdownSignal?.aborted) return pageTaskInactive().failure;
     for (const checked of [checkPageHtmlBytes(html), checkSelfContainedScripts(html)]) if (!checked.ok) return checked.failure;
     // Claude reports the title only after the publish, so count the longest escaped one.
-    const bytes = Buffer.byteLength(this.#shellFor('&'.repeat(PAGE_LIMITS.titleMaxChars), PAGE_LIMITS.versionsPerPage, html), 'utf8');
+    const bytes = Buffer.byteLength(this.#shellFor('"'.repeat(PAGE_LIMITS.titleMaxChars), PAGE_LIMITS.versionsPerPage, html), 'utf8');
     return this.#options.store.pageWriteRefusal(turn, bytes, this.#publishedPage(turn.botId, url))?.failure;
   }
 

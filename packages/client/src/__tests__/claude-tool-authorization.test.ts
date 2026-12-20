@@ -111,6 +111,7 @@ describe('Claude native artifacts (#3384)', () => {
   it.each([
     ['the Host refuses the page', { refusal: 'too many pages' }, 'too many pages'],
     ['it is a typed artifact', { input: { type_url: 'https://claude.ai/artifact/type' } }, 'self-contained page'],
+    ['it uploads a file to the asset store', { input: { file_path: 'page.html', asset: true } }, 'self-contained page'],
     ['the task gate denies the call', { toolAuthorization: { timeoutMs: 1_000,
       authorize: async () => ({ decision: 'deny', code: 'tool_authorization_denied', reason: 'owner said no' }) } satisfies ToolAuthorizationGate }, 'owner said no'],
   ] as const)('publishes nothing when %s', async (_name, options, reason) => {

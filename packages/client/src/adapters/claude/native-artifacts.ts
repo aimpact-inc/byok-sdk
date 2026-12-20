@@ -31,15 +31,17 @@ export function deniedArtifactTools(host: NativeArtifactHost | undefined, artifa
 
 /** Claude's own limit for a published page. */
 const MAX_PAGE_BYTES = 16 * 1024 * 1024;
-/** Time the artifact rules may add before the task's own gate decides. */
+/** Time the artifact rules may add after the task's own gate has decided. */
 const ADMISSION_TIMEOUT_MS = 30_000;
 const PUBLISH_WAIT_MS = 10_000;
 const ONE_FILE = 'Write one self-contained page to a local .html file and publish it with file_path (add url to update an existing artifact).'
   + ' Artifact types, extra files and edits are not available here.';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
-/** They only return content to Claude; `quickstart` holds its own page rules. Every other action changes claude.ai. */
-const READ_ACTIONS: ReadonlySet<unknown> = new Set(['quickstart', 'list', 'list_types', 'list_assets', 'read', 'read_asset', 'status']);
+/** They send no page to claude.ai; `quickstart` returns Claude's own page rules. Any other action, known or not, must be one page. */
+const READ_ACTIONS: ReadonlySet<unknown> = new Set([
+  'quickstart', 'list', 'list_types', 'list_files', 'list_assets', 'describe_type', 'read', 'read_file', 'read_asset', 'status',
+]);
 
 const deny = (reason: string): ToolAuthorizationVerdict => ({ decision: 'deny', code: 'tool_authorization_denied', reason });
 
@@ -116,7 +118,7 @@ export class ClaudeNativeArtifacts {
   async #admit({ input, cwd }: ToolCall): Promise<{ readonly file: string; readonly html: string } | ToolAuthorizationVerdict> {
     const { action, file_path: target } = input;
     if ((action !== undefined && action !== 'publish') || typeof target !== 'string' || !/\.html?$/i.test(target)
-      || ['type_url', 'files', 'edits'].some(key => input[key] !== undefined)) return deny(ONE_FILE);
+      || ['type_url', 'files', 'edits', 'asset', 'from_url'].some(key => input[key] !== undefined)) return deny(ONE_FILE);
     const file = path.resolve(cwd, target);
     let html: string;
     try {
