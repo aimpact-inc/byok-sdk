@@ -490,7 +490,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     ...(context.confirmableActions === undefined ? {} : { confirmableActions: context.confirmableActions }),
     userToolsets: () => toolsets.savedToolsets(),
     isConnectionAvailable: (toolsetId, serverName, connectionId) => {
-      const resolved = context.toolConnections?.resolve({ toolsetId, serverName, connectionId });
+      const resolved = context.resolveMcpConnection?.({ toolsetId, serverName, connectionId });
       return resolved !== undefined && !resolved.signal.aborted;
     },
     ...(context.resolveReadOperationEvidence === undefined ? {} : { resolveReadOperationEvidence: context.resolveReadOperationEvidence }),

@@ -5,21 +5,26 @@ import {
   connectMcpHttp, createDaemonWithAdapters, DaemonConfigInvalidError, DaemonHaltError, EmbeddedPairingError, McpRemoteOAuth, McpToolsetValidationError,
   resolveSdkHosting, SdkHostingAssetsMissingError, validateHostCompositionExtensions,
   type Daemon, type DaemonConfig, type DeviceCredentialBackend, type HostCompositionExtensions as SdkHostCompositionExtensions,
-  type HostMcpToolAuthorizer, type HostReadOperationDeclaration, type RuntimeAdapter, type RuntimeEnvironmentPolicy,
-  type SdkHosting, type SdkHostingOptions,
+  type HostMcpToolAuthorizer, type HostReadOperationDeclaration, type McpToolsetConnectionResolver, type RuntimeAdapter,
+  type RuntimeEnvironmentPolicy, type SdkHosting, type SdkHostingOptions,
 } from '@byok-sdk/client';
+import clientPackage from '@byok-sdk/client/package.json' with { type: 'json' };
 import { createRuntimeAdapters, delegateAdmissionDetection } from '@byok-sdk/client/adapters';
 import { createBotPersonaProjection } from '@byok-sdk/bot-collaboration';
 import {
   daemonRuntimeAccess, filePortStore, lateServerConsumers, personalHostLedgerTenant,
 } from '@byok-sdk/bot-collaboration/personal-host';
 import { createByokServer, listenLoopback } from '@byok-sdk/server';
+import nshPin from '../../scripts/nsh-pin.json' with { type: 'json' };
 import type { HostBridgeEvent, HostState } from '../bridge/protocol.ts';
 import { AGENT_EGRESS_POLICY } from './conversation/catalog.ts';
 import { openNotionUrl } from './notion/browser.ts';
 import { NOTION_MCP_URL, type ReadNotionPageArtifact } from './notion/service.ts';
 import type { UsageOptions } from './usage/types.ts';
 import { permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
+import { desktopPluginPolicy } from './plugins/policy.ts';
+import { PluginService } from './plugins/service.ts';
+import { installedPluginsFile, installedPluginsStore } from './plugins/store.ts';
 import { productToolsetPolicy } from './permissions/product-toolsets.ts';
 import { productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
 import type { ConnectOptions } from './connect/domain.ts';
@@ -158,6 +163,8 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   readonly readNotionPageArtifact?: ReadNotionPageArtifact;
   /** CI-only macOS keychain override (defaults to `BYOK_CI_MACOS_KEYCHAIN_PATH` when `CI=true` on macOS). */
   readonly macosKeychainPath?: string;
+  /** Absolute folder of the plugins this app ships, one folder each (#3411). Unset, the app ships none. */
+  readonly bundledPlugins?: string;
   /** Called when a bridge domain's views changed (`HostContext.changed`). */
   readonly onChanged: () => void;
   /** Called when a domain emits a structured Host bridge push event (e.g. `watch.auth`). */
@@ -218,6 +225,8 @@ export class HostEnrollmentRefusedError extends HostStoppedError {
  * the SDK sets that from `runtimes.pi.packageDir` (the asset root's) alone.
  */
 const LOGIN_SHELL: RuntimeEnvironmentPolicy = { base: 'login-shell' };
+/** The one plugin Profile of this Personal Host desktop; plugin connection IDs are derived under it. */
+const DESKTOP_PLUGIN_PROFILE = 'personal-desktop';
 
 function withCatalogTools(adapter: RuntimeAdapter, toolsRoot: string): RuntimeAdapter {
   const runtime: RuntimeAdapter = {
@@ -491,6 +500,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
   });
   let daemon: Daemon | undefined;
   let domains: ComposedDomains | undefined;
+  let plugins: PluginService | undefined;
   let relay: Promise<void> | undefined;
   const close = async () => {
     shutdown.abort();
@@ -501,6 +511,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       await remote?.drain();
       if (domains) await domains.close();
       else await effects.close();
+      await plugins?.close();
     } finally {
       await stopDaemon();
     }
@@ -561,6 +572,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       return Object.freeze([
         ...widgetRules, ...pageRules, ...outlookRules, ...effectsMcpToolRules(overrides),
         ...productToolRules(productToolsets.mcpToolRules, overrides), ...(options.mcpToolRules ?? []),
+        // #3411: the published plugin generation's rules; none allows without asking.
+        ...(plugins?.toolsets.mcpToolRules() ?? []),
       ]);
     };
     let boundMcpToolAuthorizer: HostMcpToolAuthorizer | undefined;
@@ -571,6 +584,9 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       },
     };
     const offerOptions = lateOfferOptions(offerMcpToolRules, () => call => {
+      // #3411: a plugin tool answers only the Bots the person chose for it.
+      const pluginVerdict = plugins?.toolsets.authorizeMcpToolCall(call);
+      if (pluginVerdict !== undefined) return pluginVerdict;
       if (boundMcpToolAuthorizer === undefined) {
         return { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Host MCP tool authorizer is not bound yet' };
       }
@@ -612,7 +628,31 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       })),
       local: localTool(options.secretServicePrefix, baseConfig.sdkHelperHost, baseConfig.nativeAssetRoot),
     }, toolsets);
-    const daemonConfig = { ...baseConfig, resolveMcpConnection: toolConnections.resolve };
+    const secrets = platformSecretStore<string>({
+      secretServicePrefix: options.secretServicePrefix,
+      nativeAssetRoot: hosting?.daemon.nativeAssetRoot,
+      ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
+    });
+    const pluginService = new PluginService({
+      store: installedPluginsStore(installedPluginsFile(options.hostStorageRoot)),
+      // Read at every compile: the person's Skills and toolsets reserve their names as they change.
+      policy: () => desktopPluginPolicy({
+        productId: options.productId, profileId: DESKTOP_PLUGIN_PROFILE, hostByokVersion: clientPackage.version,
+        nshRuntimeVersion: nshPin.version, hostStorageRoot: options.hostStorageRoot,
+        // No plugin read operation or evidence source has been reviewed on this desktop yet.
+        reviewedReadBindings: [], reviewedSnapshotBindings: [],
+        reservedSkillIds: skills.hostSkillIds(), reservedToolsetIds: mcpToolsets.reservedPluginToolsetNames(),
+        reservedReportKinds: (options.reportDeclarations ?? []).map(declaration => declaration.kind),
+      }),
+      ...(options.bundledPlugins === undefined ? {} : { bundledRoot: options.bundledPlugins }),
+      productId: options.productId, secretStore: secrets, oauth, connectHttp: connectMcpHttp, shutdown: shutdown.signal,
+      log: message => console.error(message), changed,
+    });
+    plugins = pluginService;
+    // The person's own connections first, then the published plugin generation's: the daemon, the task gateway and
+    // the routine checks all resolve a connection reference here.
+    const resolveMcpConnection: McpToolsetConnectionResolver = ref => toolConnections.resolve(ref) ?? pluginService.toolsets.resolve(ref);
+    const daemonConfig = { ...baseConfig, resolveMcpConnection };
     try {
       daemon = createDaemonWithAdapters(daemonConfig, adapters, options.deviceCredentials ? { deviceCredentials: options.deviceCredentials } : {});
     } catch (error) {
@@ -644,13 +684,10 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     const runtime = daemonRuntimeAccess(started, adapters, shutdown.signal);
     await started.pairEmbedded(server);
     await started.start();
+    // Publish the installed plugins once the daemon runs: their toolsets join its registry and their Skills its own.
+    await pluginService.start({ registry: mcpToolsets, skills: skills.pluginSkillsParticipant() });
     const { google: googleConfig, microsoft: microsoftConfig } = options;
     const productHash = createHash('sha256').update(options.productId).digest('hex');
-    const secrets = platformSecretStore<string>({
-      secretServicePrefix: options.secretServicePrefix,
-      nativeAssetRoot: hosting?.daemon.nativeAssetRoot,
-      ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
-    });
     let startMobileRemote: ((bridge: RemoteBridgeHost) => Promise<void>) | undefined;
     let remoteOnboardingService: RemoteOnboardingService | undefined;
     let headlessRoutineHost: HeadlessRoutineHostHandle | undefined;
@@ -684,7 +721,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(options.confirmableExtensions === undefined ? {} : { confirmableExtensions: options.confirmableExtensions }),
       ...(options.productMethods === undefined ? {} : { productMethods: options.productMethods }),
       ...(options.now === undefined ? {} : { now: options.now }),
-      mcpToolsets, skills, toolConnections,
+      mcpToolsets, skills, toolConnections, resolveMcpConnection, plugins: pluginService,
       effects,
       ...(watches ? { watches } : {}),
       changed,

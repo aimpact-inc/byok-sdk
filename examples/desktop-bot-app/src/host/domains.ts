@@ -7,7 +7,7 @@
 import path from 'node:path';
 import type {
   Daemon, DaemonConfig, HostConfirmableActionDeclaration, HostMcpToolAuthorizer, HostMcpToolRule,
-  HostReadOperationDeclaration, HostReportDeclaration, RuntimeAdapter, SdkHelperHostConfig,
+  HostReadOperationDeclaration, HostReportDeclaration, McpToolsetConnectionResolver, RuntimeAdapter, SdkHelperHostConfig,
 } from '@byok-sdk/client';
 import type { SecretStore } from '@byok-sdk/keys';
 import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
@@ -30,6 +30,7 @@ import { createPermissionsController, createPermissionsDomain, type PermissionsC
 import type { ProductToolsetPolicy } from './permissions/product-toolsets.ts';
 import type { ToolDecisionStore } from './permissions/tool-rules.ts';
 import type { ProductReservedToolsetSpec } from './permissions/types.ts';
+import type { PluginService } from './plugins/service.ts';
 import type { HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
 import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
 import { createRulesDomain } from './rules/domain.ts';
@@ -159,6 +160,10 @@ export interface HostContext {
   readonly toolDecisions: ToolDecisionStore;
   readonly sdkHelperHost?: SdkHelperHostConfig;
   readonly toolConnections?: ToolConnections;
+  /** The daemon's connection resolver: the person's own connections, then the installed plugins' (#3411). */
+  readonly resolveMcpConnection?: McpToolsetConnectionResolver;
+  /** The installed plugins (#3411), started before the domains open. */
+  readonly plugins?: PluginService;
   readonly daemonConfig: DaemonConfig;
   /** The runtime adapters `composeHost` built for `createDaemonWithAdapters`, reused by on-demand auth probes. */
   readonly adapters: readonly RuntimeAdapter[];
