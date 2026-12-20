@@ -15,8 +15,8 @@ version 6, and Postgres migrations require no schema reset.
 native Rust shell (`byok-shell`) together at **Bridge 35** (`#3290`, `#3291`,
 `mcp-toolsets.json` v1 removal, next-message suggestion). Desktop `HostStore`
 moves to **Schema 20** (`#3361`) with no automatic `19 -> 20` converter: back up
-your 0.56.0 store before using **Start fresh**, which also clears the store's device
-enrollment, so the device pairs again. Packaging the Host SEA now needs an
+your 0.56.0 store before using **Start fresh**, which also clears the SDK store's device
+enrollment and the phone pairings, so the device and phones pair again. Packaging the Host SEA now needs an
 official Node >= 25.5 (`SEA_NODE`, `#3301`).
 
 ## OpenCode runtime
@@ -88,7 +88,7 @@ Desktop `HostStore` moves to schema **20** with no automatic `19 -> 20` converte
 
 Fork test note (AiphaBee): `examples/desktop-bot-app/src/host/widgets/widgets.test.ts` updates only lines 306 and 628 from `conversation.bot.core.intent(first.turnId)?.conclusion` to `conversation.bot.snapshot().turns[first.turnId]?.conclusion`, because settled Turns are now compacted out of K4 `intents`. The other five AiphaBee paths (`connect/domain.ts`, `connect/view-types.ts`, `tools/catalog-skills.ts`, `tools/catalog.ts`, `connect/remote-bridge.test.ts`) are untouched and unaffected.
 
-**Host steps:** Take a snapshot with the 0.56.0 app and keep that app and its stores for rollback. Then confirm **Start fresh**: it moves the Host stores and Agent homes aside and clears the moved store's device enrollment, so the device pairs again.
+**Host steps:** Take a snapshot with the 0.56.0 app and keep that app and its stores for rollback. Then confirm **Start fresh**: it moves the SDK store, the Host stores and the Agent homes aside, clears the moved SDK store's device enrollment so the device pairs again, and deletes the remote-control keys so paired phones pair again.
 
 ## Desktop Host SEA packaging (#3301)
 

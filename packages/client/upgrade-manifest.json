@@ -154,7 +154,7 @@
     {
       "id": "desktop-host-store-v20",
       "impact": "breaking",
-      "summary": "The desktop example Host moves HostStore to SQLite schema 20, adding Turn execution and terminal facts to turns (task_id, terminal_at, terminal_reason, decline_reason, todo_done, todo_total) and index turns_task, with no 19 -> 20 converter. Stores at schema <= 19, heterogeneous schema-20 stores and future schemas are refused unchanged (new-path-repair). Take a snapshot with the previous app, then confirm explicit Start fresh: it moves the Host stores and Agent homes aside and clears the moved store's device enrollment, so the device pairs again. Keep the previous app and stores for rollback; schema 20 has no downgrade to 19.",
+      "summary": "The desktop example Host moves HostStore to SQLite schema 20, adding Turn execution and terminal facts to turns (task_id, terminal_at, terminal_reason, decline_reason, todo_done, todo_total) and index turns_task, with no 19 -> 20 converter. Stores at schema <= 19 are refused unchanged (new-path-repair) and need Start fresh; heterogeneous schema-20 stores and future schemas are refused unchanged (rejected). Take a snapshot with the previous app, then confirm explicit Start fresh: it moves the SDK store, the Host stores and the Agent homes aside, clears the moved SDK store's device enrollment so the device pairs again, and deletes the remote-control keys so paired phones pair again. Keep the previous app and stores for rollback; schema 20 has no downgrade to 19.",
       "migration": "docs/releases/host-upgrade-0.57.0.md#desktop-hoststore-schema-20-and-post-settlement-k4-compaction-3361",
       "items": [
         "behavior:desktop-host-store-v20"
