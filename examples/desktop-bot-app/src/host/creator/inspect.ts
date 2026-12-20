@@ -15,6 +15,7 @@ import {
   PLUGIN_MANIFEST_JSON_SCHEMA, type HostCapabilityDependency, type PluginLogicalRuntime, type PluginUiSlotName,
 } from '@byok-sdk/protocol/plugin-manifest';
 import { withReferencedDefs } from '../genui/catalogs.ts';
+import { DESKTOP_MOUNTED_PLUGIN_SLOTS } from '../plugins/slots.ts';
 import { catalogComponentDescriptions, type CatalogComponentDescription, type PluginGenUiSource } from './genui.ts';
 
 // --- The manifest schema, read once ------------------------------------------------
@@ -86,12 +87,6 @@ const BINDINGS: readonly BindingDefinition[] = (() => {
 })();
 
 // --- list_ui_slots -------------------------------------------------------------------
-
-/**
- * The slots the desktop shows plugin content in now: plugin cards under a tool call in the conversation (#3406). The
- * other slots have no mount on this Host yet.
- */
-export const DESKTOP_MOUNTED_PLUGIN_SLOTS: ReadonlySet<PluginUiSlotName> = new Set(['chat.toolview']);
 
 /** Whether Stage 2 loads a binding mode on this Host, and why not. */
 function modeLoads(mode: string, policy: HostPluginPolicy): { readonly loads: boolean; readonly why?: string } {

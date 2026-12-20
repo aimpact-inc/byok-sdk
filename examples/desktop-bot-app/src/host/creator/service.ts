@@ -3,7 +3,7 @@ import type { HostPluginPolicy, PluginGenUiValidator } from '@byok-sdk/client/pl
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
 import { desktopPluginPolicy } from '../plugins/policy.ts';
 import { CreatorDrafts, creatorSessionId } from './drafts.ts';
-import { pluginGenUiValidator, type PluginGenUiSource } from './genui.ts';
+import type { PluginGenUiSource } from './genui.ts';
 import {
   catalogQueryWords, describeToolRuntime, inspectRuntimeCapabilities, listUiSlots, searchNshCatalog,
 } from './inspect.ts';
@@ -86,8 +86,10 @@ export interface CreatorHostFacts {
 export interface CreatorServiceOptions {
   readonly authorize: CreatorAuthorizer;
   readonly callerOf: (task: CreatorTask) => CreatorCaller;
-  /** The gen-ui runtime the Host renders with: the plugin GenUI checks and the catalog search read it. */
+  /** The gen-ui runtime the Host renders with: the catalog search reads it. */
   readonly genui: PluginGenUiSource;
+  /** The Host's plugin GenUI checks, built from that runtime: the same ones its plugin loader and plugin cards use. */
+  readonly genUi: PluginGenUiValidator;
   readonly facts: CreatorHostFacts;
   readonly shutdownSignal?: AbortSignal | undefined;
 }
@@ -125,14 +127,12 @@ type CreatorRun = (envelope: Envelope, task: CreatorTask) => Promise<CreatorOutc
  */
 export class CreatorService {
   readonly #options: CreatorServiceOptions;
-  readonly #genUi: PluginGenUiValidator;
   readonly #drafts: CreatorDrafts;
   readonly #calls = new Set<Promise<Response>>();
   #closing = false;
 
   constructor(options: CreatorServiceOptions) {
     this.#options = options;
-    this.#genUi = pluginGenUiValidator(options.genui);
     this.#drafts = new CreatorDrafts({ hostStorageRoot: options.facts.hostStorageRoot, policy: () => this.policy() });
   }
 
@@ -161,7 +161,7 @@ export class CreatorService {
       reservedSkillIds: facts.reservedSkillIds(),
       reservedToolsetIds: facts.reservedToolsetIds(),
       reservedReportKinds: facts.reservedReportKinds,
-      genUi: this.#genUi,
+      genUi: this.#options.genUi,
     });
   }
 

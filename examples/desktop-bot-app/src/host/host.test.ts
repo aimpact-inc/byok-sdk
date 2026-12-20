@@ -45,6 +45,9 @@ import { defaultReportExtensions } from './reports/defaults.ts';
 import { PermissionsDamagedError, readPermissions } from './permissions/domain.ts';
 import { pluginToolsetKey } from './plugins/http-toolsets.test-support.ts';
 import { McpToolsetsController } from './settings/domain.ts';
+import type { ToolviewItem } from './conversation/view.ts';
+import { withDevAssembly } from './genui/dev-assembly.ts';
+import { installPilot, PILOTS_ROOT, snapshotPilot, startPilotMcpServer } from './plugins/pilot-server.test-support.ts';
 import { mcpToolsetsFile } from './settings/mcp-store.ts';
 import { SkillsDamagedError, skillsFile, skillsStore } from './settings/skills-store.ts';
 import { HostStore, inspectHostStore } from './store/store.ts';
@@ -794,6 +797,73 @@ describe('desktop Host composition', () => {
       expect(await third.domains.handlers['plugins.list'](undefined)).toMatchObject({ plugins: [{ pluginId: 'local.creator.notes', status: 'off' }] });
     } finally {
       await third.close();
+    }
+  });
+
+  it('draws a plugin tool result as the plugin\'s card, and as text once the plugin is removed (#3406)', { timeout: 120_000 }, async () => {
+    await makeRoot();
+    const runtime = new DesktopResultRuntime('pi');
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    // The daemon's registry refuses the dotted server names compile derives today, which a separate change replaces;
+    // until then this case accepts the plugin toolsets in the registry's place. Either way it reads what it was given.
+    const registry = vi.spyOn(McpToolsetsController.prototype, 'replacePluginToolsets').mockResolvedValue();
+    onTestFinished(() => { adapters.mockRestore(); registry.mockRestore(); });
+    const pilots = await startPilotMcpServer([await snapshotPilot('contract-renewals')]);
+    onTestFinished(() => pilots.close());
+    const folder = installPilot('contract-renewals', root, pilots);
+    const onChanged = vi.fn();
+    const host = await composeHost({ ...options(), onChanged, reportExtensions: withDevAssembly(defaultReportExtensions) });
+    try {
+      await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      const { handlers } = host.domains;
+      const pluginId = 'local.creator.contract-renewals';
+      // The composed plugin policy offers GenUI, so the pilot's card slot loads.
+      const card = await handlers['plugins.install']({ kind: 'folder', path: folder });
+      if (!card.ok) throw new Error(`install refused: ${card.code}`);
+      expect(card.card).toMatchObject({ pluginId, partial: false, details: { slots: ['renewals-card'] } });
+      expect(card.card.blocked).toBeUndefined();
+      await expect(handlers['plugins.approve']({ reviewId: card.reviewId, bots: [] }))
+        .resolves.toMatchObject({ ok: true, view: { plugins: [{ pluginId, status: 'on' }] } });
+      // The server the pilot's tool answers from, as the published generation connects it.
+      const servers = Object.values(registry.mock.lastCall?.[0] ?? {}).flatMap(config => Object.keys(config.mcpServers));
+      expect(servers).toHaveLength(1);
+      const [server] = servers as [string];
+
+      await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
+      const bot = { id: 'clerk', name: 'Clerk', role: 'Tracks renewals', persona: 'Brief.', model: 'pi', autonomy: 'auto' as const };
+      expect(await handlers['bot.save'](bot)).toBeNull();
+      const threadId = mainThreadId(bot.id);
+      await handlers['thread.send']({ actionId: 'renewals-1', botId: bot.id, threadId, text: 'Which contracts renew soon?' });
+      const taskId = await vi.waitFor(() => {
+        const started = runtime.starts[0]?.manifest.taskId;
+        if (started === undefined) throw new Error('The task has not started');
+        return started;
+      }, { timeout: 10_000 });
+      const session = runtime.sessions.get(taskId);
+      if (session === undefined) throw new Error('The task has no session');
+      const fixture = JSON.parse(await readFile(path.join(PILOTS_ROOT, 'contract-renewals', 'fixtures', 'tools', 'renewals', 'renewals_due.json'), 'utf8')) as {
+        cases: { result: unknown }[];
+      };
+      const output = fixture.cases[0]?.result;
+      onChanged.mockClear();
+      session.emit({ type: 'tool_result', tool: `mcp__${server}__renewals_due`, mcp: { server, tool: 'renewals_due' }, output, toolCallId: 'call-1' });
+
+      const toolview = async () => (await handlers['board.view']({ botId: bot.id, threadId })).thread?.items
+        .find((item): item is ToolviewItem => item.kind === 'toolview');
+      const drawn = await vi.waitFor(async () => {
+        const item = await toolview();
+        if (item?.card === undefined) throw new Error('The plugin card is not on the board');
+        return item;
+      }, { timeout: 10_000 });
+      expect(drawn).toMatchObject({ source: 'Contract renewals', card: { component: 'StructuredDetails' } });
+      expect(onChanged).toHaveBeenCalled();
+
+      await expect(handlers['plugins.uninstall']({ pluginId, deleteData: false }))
+        .resolves.toMatchObject({ ok: true, view: { plugins: [] } });
+      const { card: _card, ...text } = drawn;
+      expect(await toolview()).toEqual(text);
+    } finally {
+      await host.close();
     }
   });
 

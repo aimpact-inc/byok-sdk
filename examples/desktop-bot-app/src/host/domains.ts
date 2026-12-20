@@ -9,6 +9,7 @@ import type {
   Daemon, DaemonConfig, HostConfirmableActionDeclaration, HostMcpToolAuthorizer, HostMcpToolRule,
   HostReadOperationDeclaration, HostReportDeclaration, McpToolsetConnectionResolver, RuntimeAdapter, SdkHelperHostConfig,
 } from '@byok-sdk/client';
+import type { PluginGenUiValidator } from '@byok-sdk/client/plugin-profile';
 import type { SecretStore } from '@byok-sdk/keys';
 import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
@@ -32,6 +33,7 @@ import type { ProductToolsetPolicy } from './permissions/product-toolsets.ts';
 import type { ToolDecisionStore } from './permissions/tool-rules.ts';
 import type { ProductReservedToolsetSpec } from './permissions/types.ts';
 import type { PluginService } from './plugins/service.ts';
+import type { PluginUiSlots } from './plugins/slots.ts';
 import type { HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
 import type { ReadOperationRuntimeEvidence } from './routines/types.ts';
 import { createRulesDomain } from './rules/domain.ts';
@@ -74,6 +76,8 @@ import type { TaskFileRecorder } from './groups/touched-files.ts';
 import type { lateCreatorRoute } from './creator/service.ts';
 import type { latePageRoute } from './pages/service.ts';
 import type { ReportExtensions, ReportExtensionsFactory } from './reports/extensions.ts';
+import { genUiRuntimeOf } from './reports/service.ts';
+import type { GenUiRuntime } from './genui/config.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
 import type { SnapshotSource } from './widgets/snapshot.ts';
 import { createProductDomain } from './product/domain.ts';
@@ -166,6 +170,13 @@ export interface HostContext {
   readonly resolveMcpConnection: McpToolsetConnectionResolver;
   /** The installed plugins (#3411), started before the domains open. */
   readonly plugins: PluginService;
+  /**
+   * The Host's plugin GenUI checks (#3406), built once from the gen-ui runtime this Host renders with: the plugin
+   * loader, Creator's drafts and the plugin cards all read these.
+   */
+  readonly pluginGenUi: PluginGenUiValidator;
+  /** The published plugin generation's `chat.toolview` bindings and the tool results they opened (#3406). */
+  readonly pluginSlots: PluginUiSlots;
   readonly daemonConfig: DaemonConfig;
   /** The runtime adapters `composeHost` built for `createDaemonWithAdapters`, reused by on-demand auth probes. */
   readonly adapters: readonly RuntimeAdapter[];
@@ -280,8 +291,15 @@ async function closeAll(domains: readonly { close?(): Promise<void> }[]): Promis
 type OAuthConnectors = Pick<HostContext, 'google' | 'drive' | 'microsoft' | 'onedrive' | 'outlook'>;
 
 export async function composeDomains(
-  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | 'conversationPrepare' | 'nextPrompt' | keyof OAuthConnectors>
-    & { readonly reportExtensions: ReportExtensionsFactory },
+  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | 'pluginGenUi' | 'conversationPrepare' | 'nextPrompt' | keyof OAuthConnectors>
+    & {
+      readonly reportExtensions: ReportExtensionsFactory;
+      /**
+       * Starts the installed plugins with the plugin GenUI checks built from `genui`, and returns those checks. Called
+       * once the report extensions resolve, before any domain opens.
+       */
+      startPlugins(genui: GenUiRuntime): Promise<PluginGenUiValidator>;
+    },
   notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected' | 'renderBlockMarkdown'>,
   wechatOptions: Omit<ConstructorParameters<typeof WechatService>[0], 'store' | 'changed' | 'shutdownSignal'>,
   dingtalkRobotOptions: Omit<ConstructorParameters<typeof DingtalkRobotService>[0], 'stateFile' | 'outbox' | 'changed' | 'shutdownSignal' | 'now'>,
@@ -301,6 +319,9 @@ export async function composeDomains(
   let autoSave: ReportAutoSave | undefined;
   try {
     const reportExtensions = host.reportExtensions(store);
+    // #3406: the plugins check their GenUI against the gen-ui runtime this Host renders with, which these extensions
+    // give. They start here, before any domain opens.
+    const pluginGenUi = await host.startPlugins(genUiRuntimeOf(reportExtensions));
     const imPush = new ImPushOutbox({
       file: path.join(host.hostStorageRoot, 'host', 'im-push-outbox.json'),
       changed: host.changed,
@@ -357,6 +378,7 @@ export async function composeDomains(
       ...host,
       ...createConnectors(store),
       reportExtensions,
+      pluginGenUi,
       store,
       cliConnectors,
       notion,

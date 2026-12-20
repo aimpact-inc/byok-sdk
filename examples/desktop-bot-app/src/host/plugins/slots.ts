@@ -21,12 +21,18 @@ import {
   type PluginBundleSnapshot, type PluginGenUiValidator,
 } from '@byok-sdk/client/plugin-profile';
 import type { AgentEvent } from '@byok-sdk/protocol';
-import { parsePluginManifest } from '@byok-sdk/protocol/plugin-manifest';
+import { parsePluginManifest, type PluginUiSlotName } from '@byok-sdk/protocol/plugin-manifest';
 import { selectPointer } from '../../widgets/validate.ts';
 import type { ToolviewItem, ToolviewKey } from '../conversation/view.ts';
 import type { GenUiRuntime } from '../genui/config.ts';
 
 export const PLUGIN_UI_SLOTS_PARTICIPANT = 'plugin-ui-slots';
+
+/**
+ * The slots this desktop shows plugin content in: plugin cards under a tool call in the conversation, which
+ * {@link PluginUiSlots} opens. The other slots have no mount here yet.
+ */
+export const DESKTOP_MOUNTED_PLUGIN_SLOTS: ReadonlySet<PluginUiSlotName> = new Set(['chat.toolview']);
 
 /** How many plugin tool results the Host keeps, oldest dropped first. */
 export const TOOLVIEW_KEPT_RESULTS = 256;
@@ -127,7 +133,7 @@ function tableOf(profile: CompiledPluginProfile): Table {
     const leaf = binding.mode === 'a2ui' && binding.catalogId !== undefined && binding.component !== undefined && binding.propsPointer !== undefined
       ? { catalogId: binding.catalogId, component: binding.component, propsPointer: binding.propsPointer }
       : undefined;
-    if (binding.slot !== 'chat.toolview' || leaf === undefined || trigger?.kind !== 'operation') {
+    if (!DESKTOP_MOUNTED_PLUGIN_SLOTS.has(binding.slot) || leaf === undefined || trigger?.kind !== 'operation') {
       throw new PluginSlotsError('slot_unsupported', pluginId, slotBindingId,
         `${slotBindingId} opens ${binding.slot} as ${binding.mode}; this desktop opens only chat.toolview cards of one catalog component after a tool result`);
     }

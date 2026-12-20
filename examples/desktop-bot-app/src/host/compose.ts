@@ -10,6 +10,7 @@ import {
 } from '@byok-sdk/client';
 import clientPackage from '@byok-sdk/client/package.json' with { type: 'json' };
 import { createRuntimeAdapters, delegateAdmissionDetection } from '@byok-sdk/client/adapters';
+import type { PluginGenUiValidator } from '@byok-sdk/client/plugin-profile';
 import { createBotPersonaProjection } from '@byok-sdk/bot-collaboration';
 import {
   daemonRuntimeAccess, filePortStore, lateServerConsumers, personalHostLedgerTenant,
@@ -22,8 +23,10 @@ import { openNotionUrl } from './notion/browser.ts';
 import { NOTION_MCP_URL, type ReadNotionPageArtifact } from './notion/service.ts';
 import type { UsageOptions } from './usage/types.ts';
 import { permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
+import { pluginGenUiValidator } from './creator/genui.ts';
 import { desktopPluginPolicy } from './plugins/policy.ts';
 import { PluginService } from './plugins/service.ts';
+import { PluginUiSlots } from './plugins/slots.ts';
 import { installedPluginsFile, installedPluginsStore } from './plugins/store.ts';
 import { productToolsetPolicy } from './permissions/product-toolsets.ts';
 import { productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
@@ -83,6 +86,7 @@ import { lateWidgetRoute } from './widgets/service.ts';
 import { localTool, remoteSecrets, ToolConnections } from './tools/connections.ts';
 import { catalogRuntimePath, catalogToolsRoot } from './tools/dependency-plan.ts';
 import { lateTaskFileSink, observeAdapterFiles } from './groups/touched-files.ts';
+import { observeAdapterEvents } from './adapter-events.ts';
 
 export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   /** `HostIdentity.storageProductId`: the device enrollment and local stores. */
@@ -542,6 +546,16 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     const launcher = launcherOf(hosting, options.hostStorageRoot, options.secretServicePrefix, macosKeychainPath);
     const toolsRoot = catalogToolsRoot(options.hostStorageRoot);
     const touchedFiles = lateTaskFileSink();
+    // #3406: the Host's plugin GenUI checks come from the gen-ui runtime it renders with, which the report extensions
+    // give once the Host store opens; they are built then, before the plugins start, and nothing reads them earlier.
+    let builtPluginGenUi: PluginGenUiValidator | undefined;
+    const pluginGenUi = (): PluginGenUiValidator => {
+      if (builtPluginGenUi === undefined) throw new Error('The plugin GenUI checks are read before the plugins start');
+      return builtPluginGenUi;
+    };
+    const pluginSlots = new PluginUiSlots({
+      checkLeafProps: (catalogId, component, props) => pluginGenUi().checkLeafProps(catalogId, component, props),
+    });
     const rawAdapters = options.adapters ?? createRuntimeAdapters({
       ...hosting?.adapters,
       ...launcher,
@@ -552,7 +566,10 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         agy: { runtimeEnvironment: LOGIN_SHELL },
       },
     });
-    const adapters = rawAdapters.map(adapter => observeAdapterFiles(withCatalogTools(adapter, toolsRoot), touchedFiles.record));
+    const adapters = rawAdapters.map(adapter => observeAdapterEvents(
+      observeAdapterFiles(withCatalogTools(adapter, toolsRoot), touchedFiles.record),
+      (taskId, event) => pluginSlots.observe(taskId, event),
+    ));
     // ADR-057 D2: `main` answers with widgets, so render_widget counts as a read there (it only shows the
     // reply in this conversation). Report mutations stay writes.
     const widgetRules = options.widgetServer
@@ -662,6 +679,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         reviewedReadBindings: [], reviewedSnapshotBindings: [],
         reservedSkillIds: skills.hostSkillIds(), reservedToolsetIds: mcpToolsets.reservedPluginToolsetNames(),
         reservedReportKinds: (options.reportDeclarations ?? []).map(declaration => declaration.kind),
+        genUi: pluginGenUi(),
       }),
       ...(options.bundledPlugins === undefined ? {} : { bundledRoot: options.bundledPlugins }),
       productId: options.productId, secretStore: secrets, oauth, connectHttp: connectMcpHttp, shutdown: shutdown.signal,
@@ -708,8 +726,6 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     const runtime = daemonRuntimeAccess(started, adapters, shutdown.signal);
     await started.pairEmbedded(server);
     await started.start();
-    // Publish the installed plugins once the daemon runs: their toolsets join its registry and their Skills its own.
-    await pluginService.start({ registry: mcpToolsets, skills: skills.pluginSkillsParticipant() });
     const { google: googleConfig, microsoft: microsoftConfig } = options;
     const productHash = createHash('sha256').update(options.productId).digest('hex');
     let startMobileRemote: ((bridge: RemoteBridgeHost) => Promise<void>) | undefined;
@@ -746,7 +762,14 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(options.confirmableExtensions === undefined ? {} : { confirmableExtensions: options.confirmableExtensions }),
       ...(options.productMethods === undefined ? {} : { productMethods: options.productMethods }),
       ...(options.now === undefined ? {} : { now: options.now }),
-      mcpToolsets, skills, toolConnections, resolveMcpConnection, plugins: pluginService,
+      mcpToolsets, skills, toolConnections, resolveMcpConnection, plugins: pluginService, pluginSlots,
+      // Publish the installed plugins once the daemon runs: their toolsets join its registry, their Skills its own and
+      // their cards the conversation's slots.
+      startPlugins: async genui => {
+        builtPluginGenUi = pluginGenUiValidator(genui);
+        await pluginService.start({ registry: mcpToolsets, skills: skills.pluginSkillsParticipant(), slots: pluginSlots.participant() });
+        return builtPluginGenUi;
+      },
       effects,
       ...(watches ? { watches } : {}),
       changed,

@@ -9,6 +9,7 @@ import { createGenUiRuntime, type GenUiRuntime } from '../genui/config.ts';
 import { DEV_GENUI_CATALOG } from '../genui/dev-assembly.ts';
 import { createFinanceGenUiConfig } from '../genui/finance-assembly.ts';
 import { CREATOR_STAGING_DIR, creatorSessionId, type DraftAnswer, type DraftFileText, type DraftList } from './drafts.ts';
+import { pluginGenUiValidator } from './genui.ts';
 import { CREATOR_DRAFTS_ROLE, type CreatorOutcome } from './protocol.ts';
 import { CreatorService, type CreatorCaller } from './service.ts';
 
@@ -43,10 +44,12 @@ const TURNS: Readonly<Record<string, ReturnType<CreatorCaller['activeTurn']>>> =
 };
 
 function service(root: string): CreatorService {
+  const genui = productRuntime();
   const creator = new CreatorService({
     authorize: async assertion => ({ taskId: String(assertion), agentRef: { agentId: 'maker', profileRevision: 'r1' } }),
     callerOf: ({ taskId }) => ({ activeTurn: () => TURNS[taskId] }),
-    genui: productRuntime(),
+    genui,
+    genUi: pluginGenUiValidator(genui),
     facts: {
       productId: 'creator-test', hostStorageRoot: root, reservedSkillIds: () => [], reservedToolsetIds: () => [], reservedReportKinds: [],
     },

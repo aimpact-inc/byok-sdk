@@ -241,10 +241,13 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     ]),
     skillLabels: () => new Map(skills.verifiedSkills().map(skill => [skill.id, skill.label] as const)),
     genui,
+    pluginToolviews: context.pluginSlots,
     topicNeedsYou: () => topics.needsYou(),
     standingRules: context.standingRules,
     ...(confirmableExtensions.length === 0 ? {} : { confirmableExtensions }),
   });
+  // #3406: a plugin tool result came in, or a publish switched the plugin cards.
+  const unwatchPluginSlots = context.pluginSlots.onChange(() => service.changed());
   // ADR-064 D6: each composer's model gets its facts from the runtime's own model list, read in the background
   // (the adapter caches it); until then a model shows no listed facts. A read that fails or finds the runtime signed
   // out is tried again on a later view, at most once a minute, so signing in brings the choices without a Host
@@ -468,12 +471,13 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     [PAGE_UPDATE_ROUTE]: pages.update,
     [PAGE_READ_ROUTE]: pages.read,
   }, pages.nativeArtifacts);
-  // #3408: the Creator answers from the same gen-ui runtime this conversation renders with; #3409: a task's drafts
-  // belong to its Turn's thread.
+  // #3408: the Creator answers from the same gen-ui runtime this conversation renders with, and checks drafts with the
+  // plugin GenUI checks the plugin loader uses; #3409: a task's drafts belong to its Turn's thread.
   const creator = new CreatorService({
     authorize: serverCreatorAuthorizer(context.server, context.daemonConfig.serverUrl),
     callerOf: ({ taskId, agentRef }) => conversation.widgetCaller(taskId, agentRef),
     genui,
+    genUi: context.pluginGenUi,
     facts: {
       productId: context.daemonConfig.productId,
       hostStorageRoot: context.hostStorageRoot,
@@ -726,6 +730,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       await conflicts.stop();
       await topics.settled();
       unsubscribe();
+      unwatchPluginSlots();
       service.close();
       await widgets.close();
       await pages.close();
