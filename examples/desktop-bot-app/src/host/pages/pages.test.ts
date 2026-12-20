@@ -313,7 +313,9 @@ describe('pages Claude publishes with its own Artifact tool (#3384)', { timeout:
     const view = await handlers['board.view']({ botId: WRITER.id, threadId });
     expect(view.thread!.items.filter(item => item.kind === 'page')).toMatchObject([{ pageId: 1, title: 'Rates', version: 3 }]);
 
-    expect(await artifacts.admit({ html: '<script src="https://cdn.example/x.js"></script>' })).toMatch(/inline/);
+    for (const src of ['https://cdn.example/x.js', 'app.js', 'https&#58;//cdn.example/x.js']) {
+      expect(await artifacts.admit({ html: `<script defer src="${src}"></script>` })).toMatch(/inline/);
+    }
     expect(await artifacts.admit({ html: 'x'.repeat(PAGE_LIMITS.htmlMaxBytes + 1) })).toMatch(/limit/);
     await artifacts.published({ html: '<p>v4</p>', url, title: 'Rates' });
     expect(await artifacts.admit({ html: '<p>v5</p>', url })).toMatch(/limit of 4 page writes/);

@@ -31,7 +31,9 @@ export function deniedArtifactTools(host: NativeArtifactHost | undefined, artifa
 
 /** Claude's own limit for a published page. */
 const MAX_PAGE_BYTES = 16 * 1024 * 1024;
+/** Time the artifact rules may add before the task's own gate decides. */
 const ADMISSION_TIMEOUT_MS = 30_000;
+const PUBLISH_WAIT_MS = 10_000;
 const ONE_FILE = 'Write one self-contained page to a local .html file and publish it with file_path (add url to update an existing artifact).'
   + ' Artifact types, extra files and edits are not available here.';
 
@@ -58,22 +60,55 @@ export class ClaudeNativeArtifacts {
   readonly #publishing = new Map<string, { readonly file: string; readonly html: string }>();
   /** Claude republishes a file to the same address without naming it, so the Host is told which page that is. */
   readonly #urls = new Map<string, string>();
+  /** The publish between its admission and its save. The next one waits, so the Host never admits two for one free slot. */
+  #current: { readonly id: string; readonly settled: Promise<void>; readonly settle: () => void } | undefined;
   /** The task's own gate, when it has one, with the artifact rules in front of it. */
   readonly gate: ToolAuthorizationGate;
 
   constructor(host: NativeArtifactHost, taskGate?: ToolAuthorizationGate) {
     this.#host = host;
     this.gate = {
-      timeoutMs: taskGate?.timeoutMs ?? ADMISSION_TIMEOUT_MS,
+      timeoutMs: ADMISSION_TIMEOUT_MS + (taskGate?.timeoutMs ?? 0),
       authorize: async (call, resolveMcpIdentity) => {
         // `quickstart` publishes nothing: it returns Claude's own page rules.
-        const page = call.toolName === CLAUDE_ARTIFACT_TOOL && call.input.action !== 'quickstart' ? await this.#admit(call) : undefined;
-        if (page !== undefined && 'decision' in page) return page;
-        const verdict = await taskGate?.authorize(call, resolveMcpIdentity) ?? { decision: 'allow' };
-        if (page !== undefined && verdict.decision === 'allow') this.#publishing.set(call.toolCallId, page);
-        return verdict;
+        if (call.toolName !== CLAUDE_ARTIFACT_TOOL || call.input.action === 'quickstart') {
+          return await taskGate?.authorize(call, resolveMcpIdentity) ?? { decision: 'allow' };
+        }
+        if (!await this.#claim(call.toolCallId)) return deny('Another page is still being published. Publish one page at a time.');
+        let allowed = false;
+        try {
+          const page = await this.#admit(call);
+          if ('decision' in page) return page;
+          const verdict = await taskGate?.authorize(call, resolveMcpIdentity) ?? { decision: 'allow' };
+          allowed = verdict.decision === 'allow';
+          if (allowed) this.#publishing.set(call.toolCallId, page);
+          return verdict;
+        } finally {
+          if (!allowed) this.#release(call.toolCallId);
+        }
       },
     };
+  }
+
+  async #claim(id: string): Promise<boolean> {
+    const deadline = Date.now() + PUBLISH_WAIT_MS;
+    while (this.#current !== undefined) {
+      let timer: NodeJS.Timeout | undefined;
+      const expired = new Promise<true>(resolve => { timer = setTimeout(resolve, deadline - Date.now(), true); });
+      const late = await Promise.race([this.#current.settled, expired]);
+      clearTimeout(timer);
+      if (late) return false;
+    }
+    const { promise: settled, resolve: settle } = Promise.withResolvers<void>();
+    this.#current = { id, settled, settle };
+    return true;
+  }
+
+  /** Without an id, releases whatever publish the Turn left behind. */
+  #release(id?: string): void {
+    if (this.#current === undefined || (id !== undefined && this.#current.id !== id)) return;
+    this.#current.settle();
+    this.#current = undefined;
   }
 
   /** The page Claude may publish, or the refusal it reads. */
@@ -95,6 +130,7 @@ export class ClaudeNativeArtifacts {
 
   /** Reports a finished publish. A Host failure leaves the Turn running: the page is already on claude.ai. */
   async observe(message: ClaudeStreamMessage): Promise<void> {
+    if (message.type === 'result') this.#release();
     const content = message.type === 'user' ? (message.message as { content?: unknown } | undefined)?.content : undefined;
     if (!Array.isArray(content)) return;
     for (const block of content) {
@@ -102,9 +138,9 @@ export class ClaudeNativeArtifacts {
       const page = this.#publishing.get(block.tool_use_id);
       if (page === undefined) continue;
       this.#publishing.delete(block.tool_use_id);
-      if (block.is_error === true) continue;
       const result = message.tool_use_result;
       try {
+        if (block.is_error === true) continue;
         if (!record(result) || typeof result.url !== 'string' || typeof result.title !== 'string') {
           throw new Error('Claude reported no artifact URL');
         }
@@ -112,6 +148,8 @@ export class ClaudeNativeArtifacts {
         await this.#host.published({ html: page.html, url: result.url, title: result.title });
       } catch (error) {
         console.error(`[byok/client] a published Claude artifact was not handed to the Host: ${errorMessage(error)}`);
+      } finally {
+        this.#release(block.tool_use_id);
       }
     }
   }

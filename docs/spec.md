@@ -7021,7 +7021,8 @@ stay on widgets and reports.
   - Where the mode does not apply (another login, or the Bot's `main`), Claude
     is denied `Artifact`, so no page reaches claude.ai without the Host.
   - The Host decides before the publish: a page over the limits below, or one
-    that loads an external script, is refused and never leaves the device.
+    with a script `src`, is refused and never leaves the device. A task
+    publishes one page at a time, so each decision counts the previous save.
   - A publish to an address the Bot already has adds a version to that page.
     The address is kept beside the version files, and `read_page` returns it as
     `artifactUrl`. `update_page` changes only the local page.
