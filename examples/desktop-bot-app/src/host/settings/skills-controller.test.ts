@@ -3,9 +3,16 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SkillRegistry, SkillRegistryError } from '@byok-sdk/client';
+import clientPackage from '@byok-sdk/client/package.json' with { type: 'json' };
+import {
+  compilePluginProfile, CompositionGenerationPublisher, pluginCapabilityDigest, pluginSnapshotStoreParticipant,
+  snapshotPluginBundle, type CompiledPluginProfile,
+} from '@byok-sdk/client/plugin-profile';
+import type { ByokPluginManifest } from '@byok-sdk/protocol/plugin-manifest';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { CLOUDFLARE_CLI_SKILL_ID } from '../../watch/cf-cli.ts';
+import { desktopPluginPolicy } from '../plugins/policy.ts';
 import { readSkillsLibrary, SkillsController, type SkillsDaemon, type SkillsUsePolicy } from './skills-controller.ts';
 import { SkillsDamagedError, skillsFile, skillsStore, type SkillsFile } from './skills-store.ts';
 
@@ -43,6 +50,36 @@ async function start(store: ReturnType<typeof skillsStore>, dataDir: string, pol
   const controller = new SkillsController(daemon, store, library, changed);
   controller.bindPolicy(policy);
   return { library, registry, controller, changed };
+}
+
+/** A local plugin with one Skill, compiled as approved: the generation a plugin publish hands the Skills controller. */
+async function pluginWithSkill(root: string, hostSkillIds: readonly string[]): Promise<{ readonly profile: CompiledPluginProfile; readonly empty: CompiledPluginProfile }> {
+  const bundle = path.join(root, 'plugin');
+  await mkdir(path.join(bundle, 'skills', 'summary'), { recursive: true });
+  const manifest = {
+    schemaVersion: '1.0', id: 'local.creator.notes', name: 'Notes', version: '0.1.0', engines: { byok: '>=0.57.0 <1.0.0' },
+    requires: ['skillSelection'], skills: [{ id: 'summary', path: './skills/summary/SKILL.md' }],
+  } as unknown as ByokPluginManifest;
+  await writeFile(path.join(bundle, 'byok.plugin.json'), JSON.stringify(manifest));
+  await writeFile(path.join(bundle, 'skills', 'summary', 'SKILL.md'), '---\nname: summary\ndescription: Summarize notes.\n---\n\nSummarize the notes.\n');
+  const captured = await snapshotPluginBundle(bundle, { trustDomain: 'local-creator' });
+  if (!captured.ok) throw new Error(`snapshot failed: ${JSON.stringify(captured.issues)}`);
+  const policy = desktopPluginPolicy({
+    productId: 'desktop-test', profileId: 'profile-1', hostByokVersion: clientPackage.version, hostStorageRoot: root,
+    reviewedReadBindings: [], reviewedSnapshotBindings: [], reservedSkillIds: hostSkillIds, reservedToolsetIds: [], reservedReportKinds: [],
+  });
+  const compiled = compilePluginProfile([{
+    snapshot: captured.snapshot, priority: 0,
+    approvalGrant: {
+      pluginId: manifest.id, approvedVersion: manifest.version, approvedContentDigest: captured.snapshot.contentDigest,
+      approvedCapabilityDigest: pluginCapabilityDigest(manifest), approvedNetworkHosts: [], approvedSecretRefsByToolset: {},
+      approvedSlotIds: [], approvalRevision: 'approval-1', approvedFilesystem: { pluginData: 'none', taskWorkspace: 'none' },
+      approvedBotsByToolset: {}, enabledRoutineIds: [],
+    },
+  }], policy);
+  const empty = compilePluginProfile([], policy);
+  if (!compiled.ok || !empty.ok) throw new Error('compile failed');
+  return { profile: compiled.profile, empty: empty.profile };
 }
 
 const pack = { pack: 'uninstalled-pack' };
@@ -357,6 +394,33 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
     bots[0]!.archived = true;
     await expect(controller.reload()).resolves.toMatchObject({ ok: true, library: { skills: [] } });
     expect(await readFile(store.file, 'utf8')).toBe(edited);
+  });
+
+  it('keeps the plugin Skills when the person edits the library, and the library Skills when plugins switch (#3411)', async () => {
+    const { root, store, dataDir } = await fixture();
+    const { controller, registry, changed } = await start(store, dataDir);
+    const { profile, empty } = await pluginWithSkill(root, controller.hostSkillIds());
+    const publisher = new CompositionGenerationPublisher([pluginSnapshotStoreParticipant(), controller.pluginSkillsParticipant()]);
+    expect(await publisher.publish(profile)).toMatchObject({ ok: true });
+    expect(registry.status().configuredSkills).toEqual(['local.creator.notes.summary']);
+    expect(changed).toHaveBeenCalled();
+
+    const ready = await folder(root, 'ready');
+    const { revision } = await controller.list();
+    await expect(controller.add({ id: 'ready', path: ready, expectedRevision: revision })).resolves.toMatchObject({ ok: true });
+    expect([...registry.status().configuredSkills].sort()).toEqual(['local.creator.notes.summary', 'ready']);
+    // The library lists only the person's own Skills.
+    expect((await controller.list()).skills.map(skill => skill.id)).toEqual(['ready']);
+    // A plugin Skill's name cannot be saved to the library.
+    const taken = await folder(root, 'taken');
+    await expect(controller.add({ id: 'local.creator.notes.summary', path: taken, expectedRevision: (await controller.list()).revision }))
+      .resolves.toMatchObject({ ok: false, code: 'skill_already_saved' });
+
+    expect(await publisher.publish(empty)).toMatchObject({ ok: true });
+    expect(registry.status().configuredSkills).toEqual(['ready']);
+    const { revision: next } = await controller.list();
+    await expect(controller.remove({ id: 'ready', expectedRevision: next })).resolves.toMatchObject({ ok: true });
+    expect(registry.status().configuredSkills).toEqual([]);
   });
 
   it.each([false, true])('keeps the committed state when write fails with rollback failure = %s', async rollbackFails => {

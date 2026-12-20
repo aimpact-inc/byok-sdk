@@ -21,6 +21,7 @@ import type {
 import type { SecretStore } from '@byok-sdk/keys';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import { bindPluginToolset, PluginBindingError, pluginToolRules, readBackRequest, type PluginBindingBlock } from './gateway.ts';
+import { journaledClient, type PluginWriteJournal } from './reconcile.ts';
 
 type CallToolResult = Awaited<ReturnType<McpRemoteClient['callTool']>>;
 type HttpLaunch = Extract<CompiledUserPluginToolset['launchSpec'], { readonly transport: 'http' }>;
@@ -59,6 +60,13 @@ export interface PluginToolsetPorts {
   readonly connectHttp: typeof connectMcpHttp;
   readonly secrets: PluginSecrets;
   readonly shutdown: AbortSignal;
+  /** Records each write before it is sent, so one whose outcome is unknown is read back, never sent again. */
+  readonly journal: PluginWriteJournal;
+  /**
+   * Holds the generation a bound client belongs to until the task gateway closes the client, so a publish drains the
+   * task instead of cutting its connection. Returns the release.
+   */
+  readonly pin: (connectionId: string, generationSignal: AbortSignal) => () => void;
 }
 
 class Binding {
@@ -70,22 +78,33 @@ class Binding {
     readonly writes: readonly CompiledPluginWriteBinding[],
     /** The generation's signal for this connection; the publisher aborts it on retirement or revocation. */
     readonly generationSignal: AbortSignal,
-    shutdown: AbortSignal,
+    private readonly ports: Pick<PluginToolsetPorts, 'shutdown' | 'journal' | 'pin'>,
     private readonly open: (toolset: HttpToolset, signal: AbortSignal) => Promise<McpRemoteClient>,
   ) {
-    const signal = AbortSignal.any([shutdown, generationSignal]);
+    const signal = AbortSignal.any([ports.shutdown, generationSignal]);
     this.connection = { signal, connect: task => this.bind(AbortSignal.any([task, signal])) };
   }
 
-  /** Open the server and check it against the manifest; the status records the outcome. */
+  /**
+   * Open the server and check it against the manifest; the status records the outcome. The client records its writes
+   * and holds its generation until it is closed.
+   */
   async bind(signal: AbortSignal): Promise<McpRemoteClient> {
     let upstream: McpRemoteClient | undefined;
     try {
       signal.throwIfAborted();
       upstream = await this.open(this.toolset, signal);
-      const client = await bindPluginToolset(this.toolset, upstream, signal);
+      const client = journaledClient(await bindPluginToolset(this.toolset, upstream, signal), this.writes, this.ports.journal);
       this.status = { state: 'ready' };
-      return client;
+      let release: (() => void) | undefined = this.ports.pin(this.toolset.connectionId, this.generationSignal);
+      return {
+        ...client,
+        close: () => {
+          release?.();
+          release = undefined;
+          return client.close();
+        },
+      };
     } catch (error) {
       await upstream?.close().catch(() => {});
       if (signal.aborted) throw error;
@@ -209,7 +228,7 @@ export class PluginHttpToolsets {
           const live = this.#bindings.get(toolset.connectionId);
           const binding = live?.generationSignal === signal ? live : new Binding(
             toolset, next.profile.writeBindings.filter(write => write.connectionId === toolset.connectionId),
-            signal, this.ports.shutdown, (target, opened) => this.#open(target, opened),
+            signal, this.ports, (target, opened) => this.#open(target, opened),
           );
           if (binding !== live) staged.set(toolset.connectionId, binding);
           toolsets.set(toolset.toolsetId, binding);

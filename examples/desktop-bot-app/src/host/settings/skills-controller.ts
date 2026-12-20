@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import {
   SkillRegistry, SkillRegistryError, SkillRevisionConflictError,
-  type Daemon, type SkillEntryStatus, type SkillRegistryErrorCode, type SkillRegistryStatus,
+  type Daemon, type SkillEntryStatus, type SkillRegistryErrorCode, type SkillRegistryStatus, type SkillSource,
 } from '@byok-sdk/client';
+import {
+  pluginDaemonSkillsParticipant, type CompositionGenerationParticipant, type PluginSkillsDaemon,
+} from '@byok-sdk/client/plugin-profile';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
 import { CLOUDFLARE_CLI_SKILL_ID } from '../../watch/cf-cli.ts';
 import { isRecord } from './mcp-store.ts';
@@ -115,11 +118,17 @@ export async function readSkillsLibrary(store: SkillsStore): Promise<SkillsLibra
 
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 
-/** Serializes library changes and Bot selections that depend on the committed registry. */
+/**
+ * Serializes library changes and Bot selections that depend on the committed registry. It is the one owner of the
+ * daemon's Skills: every reload, a library change or a plugin generation's publish, gives the daemon the library's
+ * verified Skills and the published plugin Skills together, so neither change drops the other's.
+ */
 export class SkillsController {
   private pending: Promise<void> = Promise.resolve();
   private committedStatus: SkillRegistryStatus;
   private policy?: SkillsUsePolicy;
+  /** The Skills of the published plugin generation (#3411). They point into the snapshot store and are never saved here. */
+  private pluginSkills: Readonly<Record<string, SkillSource>> = {};
 
   constructor(
     private readonly daemon: SkillsDaemon,
@@ -146,6 +155,47 @@ export class SkillsController {
     this.pending = result.then(() => {}, () => {});
     return result;
   }
+
+  /** The ids of every saved skill, verified or not: a plugin Skill may not take one (`reservedHostSkillIds`). */
+  hostSkillIds(): readonly string[] {
+    return Object.keys(this.current.saved.skills);
+  }
+
+  /**
+   * The plugin generation's daemon Skills participant. `prepare` and `commit` hold this controller's lock, so a
+   * library change never runs between them; a library change made before the commit makes the commit fail on the
+   * daemon's revision, and the publish keeps the previous generation.
+   */
+  pluginSkillsParticipant(): CompositionGenerationParticipant {
+    const inner = pluginDaemonSkillsParticipant({ daemon: this.pluginDaemon, hostSkills: () => this.current.verified });
+    return {
+      name: inner.name,
+      prepare: (next, previous) => this.exclusive(async () => {
+        const change = await inner.prepare(next, previous);
+        return {
+          commit: () => this.exclusive(() => change.commit()),
+          rollback: () => this.exclusive(() => change.rollback()),
+          discard: () => change.discard(),
+        };
+      }),
+    };
+  }
+
+  /**
+   * The daemon as the plugin participant sees it. A reload through it keeps the library's Skills, which the
+   * participant always includes, and records everything else as the plugin layer.
+   */
+  private readonly pluginDaemon: PluginSkillsDaemon = {
+    status: () => ({ skills: this.daemon.status().skills }),
+    reloadSkills: (skills, expectedRevision) => {
+      const receipt = this.daemon.reloadSkills(skills, expectedRevision);
+      this.pluginSkills = Object.fromEntries(Object.entries(skills).filter(([id]) => !Object.hasOwn(this.current.verified, id)));
+      const previousRevision = this.revision();
+      this.committedStatus = receipt;
+      if (this.revision() !== previousRevision) this.changed();
+      return receipt;
+    },
+  };
 
   /** Verified skills currently committed for Bots, sorted by id, with their display names. */
   verifiedSkills(): readonly { readonly id: string; readonly label: string }[] {
@@ -256,6 +306,10 @@ export class SkillsController {
   }
 
   private async install(next: SkillsFile, sdkRevision: string, operation: InstallOperation): Promise<SkillsMutationResult> {
+    const taken = Object.keys(next.skills).find(id => Object.hasOwn(this.pluginSkills, id));
+    if (taken !== undefined) {
+      return { ok: false, code: 'skill_already_saved', message: `An installed plugin already uses the skill name ${JSON.stringify(taken)}` };
+    }
     let candidate: SkillsLibrary;
     try {
       candidate = probeLibrary(this.store.file, next, 'id' in operation ? operation.id : undefined);
@@ -271,7 +325,7 @@ export class SkillsController {
 
     let receipt: ReturnType<SkillsDaemon['reloadSkills']>;
     try {
-      receipt = this.daemon.reloadSkills(candidate.verified, sdkRevision);
+      receipt = this.daemon.reloadSkills({ ...candidate.verified, ...this.pluginSkills }, sdkRevision);
     } catch (error) {
       if (error instanceof SkillRevisionConflictError) return revisionConflict;
       if ('id' in operation && error instanceof SkillRegistryError && error.skillId === operation.id) {
@@ -284,7 +338,7 @@ export class SkillsController {
         await this.store.write(next);
       } catch (writeError) {
         try {
-          this.daemon.reloadSkills(this.current.verified, receipt.revision);
+          this.daemon.reloadSkills({ ...this.current.verified, ...this.pluginSkills }, receipt.revision);
         } catch (rollbackError) {
           throw new AggregateError([writeError, rollbackError],
             `Skills library write failed: ${errorMessage(writeError)}. Rollback failed: ${errorMessage(rollbackError)}`);

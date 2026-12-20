@@ -1,0 +1,163 @@
+/**
+ * What the plugins bridge domain sends and answers (#3411). Pure data with no Node imports, so the NSH app reads the
+ * same types. Every field is something the person reads or chooses: no digest, issue code or schema word reaches
+ * here; those go to the Host log.
+ */
+import type { RoutineScheduleFields } from '@byok-sdk/protocol';
+
+/** Where a plugin is installed from: a folder the person chose, or one of the plugins this app ships. */
+export type PluginSourceParams =
+  | { readonly kind: 'folder'; readonly path: string }
+  | { readonly kind: 'bundled'; readonly name: string };
+
+/** One consequence of installing, which the card says in one plain sentence. */
+export type PluginConsequence =
+  /** It reads data from this service. */
+  | { readonly kind: 'reads'; readonly source: string }
+  /** It asks the person each time before this write. */
+  | { readonly kind: 'asks'; readonly action: string }
+  /** It needs the person to sign in to this service. */
+  | { readonly kind: 'signIn'; readonly source: string }
+  /** It needs a key the person enters in Settings. */
+  | { readonly kind: 'secret'; readonly title: string }
+  /**
+   * It has a scheduled run. `prompt` is shown exactly as written. `on` is false while this desktop cannot schedule a
+   * plugin's runs.
+   */
+  | { readonly kind: 'runs'; readonly title: string; readonly schedule: RoutineScheduleFields; readonly prompt: string; readonly on: boolean }
+  /** An update: the plugin is signed by someone else now. */
+  | { readonly kind: 'author' }
+  /** An update: something else it may do changed; Details lists it. */
+  | { readonly kind: 'other' };
+
+/** Why a plugin cannot be installed, in the words the card uses. The precise reason goes to the Host log. */
+export type PluginBlock =
+  /** It needs something this computer does not offer yet. */
+  | 'unsupported'
+  /** It needs a newer or older app. */
+  | 'incompatible'
+  /** Its files are not a working plugin. */
+  | 'broken'
+  /** It takes a name another plugin or the app already uses. */
+  | 'conflict';
+
+/** The install card (PRD §6.2 step 4). */
+export interface PluginCard {
+  readonly pluginId: string;
+  readonly name: string;
+  readonly version: string;
+  /** Set on an update: the version installed now. */
+  readonly previousVersion?: string;
+  readonly description?: string;
+  /** A plugin from the official index, as opposed to one made on this computer. */
+  readonly official: boolean;
+  /** One sentence each, in order. An update lists only what changed. */
+  readonly consequences: readonly PluginConsequence[];
+  /** Folded under Details. */
+  readonly details: {
+    readonly hosts: readonly string[];
+    readonly skills: readonly string[];
+    readonly slots: readonly string[];
+  };
+  /** It has tools a Bot calls, so the card asks which Bots may use them. */
+  readonly choosesBots: boolean;
+  /** The Bots chosen for it now, on an update or a new approval; empty for a new plugin. */
+  readonly chosenBots: readonly string[];
+  /** Part of it cannot run on this computer; the rest works. */
+  readonly partial: boolean;
+  /** Set when it cannot be installed. */
+  readonly blocked?: PluginBlock;
+}
+
+/** A card waiting for the person's answer. `reviewId` names exactly the files the card describes. */
+export type PluginReviewResult =
+  | { readonly ok: true; readonly reviewId: string; readonly card: PluginCard }
+  | { readonly ok: false; readonly code: PluginRefusal };
+
+export type PluginRefusal =
+  /** The folder is not a plugin, or its files cannot be read. */
+  | 'unreadable'
+  /** The card is no longer current: look at it again. */
+  | 'review_expired'
+  /** No installed plugin has this ID. */
+  | 'not_installed'
+  /** The plugin cannot be installed; the card says why. */
+  | 'blocked'
+  /** Switching to it failed; the previous version is still in use. */
+  | 'install_failed'
+  /** The saved plugin record is damaged; nothing is changed until it is repaired. */
+  | 'damaged'
+  /** The change could not be saved. Its connections are closed; it may be back after a restart. */
+  | 'not_saved';
+
+export type PluginStatus =
+  /** Approved and in use. */
+  | 'on'
+  /** In use, but part of it cannot run on this computer. */
+  | 'partial'
+  /** The person revoked it: listed, but unused until approved again. */
+  | 'off'
+  /** Its saved files no longer match what was approved, or it no longer fits this app. */
+  | 'unavailable';
+
+/**
+ * What one of the plugin's connections needs before it works: a sign-in, a key, a service that answers, the tools it
+ * promised, or a service that is not one a plugin may use.
+ */
+export type PluginAttention = 'sign_in' | 'secret' | 'unreachable' | 'tools_missing' | 'refused';
+
+/** A write whose outcome is not known yet. */
+export interface PluginWriteView {
+  readonly id: string;
+  /** The name of the plugin that made it, while that plugin is installed. */
+  readonly plugin?: string;
+  readonly title: string;
+  readonly at: number;
+  /** `unknown`: no one could confirm it finished. `answered`: the service's read-back, in its own words, to read. */
+  readonly state: 'sending' | 'unknown' | 'answered';
+  readonly answer?: string;
+}
+
+export interface InstalledPluginView {
+  readonly pluginId: string;
+  readonly name: string;
+  readonly version: string;
+  readonly official: boolean;
+  readonly status: PluginStatus;
+  readonly attention?: PluginAttention;
+  /** The Bots the person chose for its tools. */
+  readonly bots: readonly string[];
+}
+
+export interface PluginsView {
+  /** `damaged`: the saved record could not be read, so no plugin runs and nothing can change. */
+  readonly state: 'ready' | 'damaged';
+  readonly plugins: readonly InstalledPluginView[];
+  /** Writes whose outcome is not known yet, newest first, including those of plugins since removed. */
+  readonly writes: readonly PluginWriteView[];
+  /** The plugins this app ships that can be installed. */
+  readonly bundled: readonly { readonly name: string; readonly title: string; readonly installed: boolean }[];
+}
+
+export type PluginsMutationResult =
+  | { readonly ok: true; readonly view: PluginsView }
+  | { readonly ok: false; readonly code: PluginRefusal };
+
+export type PluginUpgradeResult =
+  /** `current`: nothing new. `upgraded`: the update asked for nothing new and is in use. */
+  | { readonly ok: true; readonly outcome: 'current' | 'upgraded'; readonly view: PluginsView }
+  /** The update asks for something new: the card shows only that. */
+  | { readonly ok: true; readonly outcome: 'review'; readonly reviewId: string; readonly card: PluginCard }
+  | { readonly ok: false; readonly code: PluginRefusal };
+
+export interface PluginApproveParams {
+  readonly reviewId: string;
+  /** The Bots that may call the plugin's tools. */
+  readonly bots: readonly string[];
+}
+
+export interface PluginUninstallParams {
+  readonly pluginId: string;
+  /** Also delete the keys entered for it and the records of its unconfirmed writes. */
+  readonly deleteData: boolean;
+}

@@ -40,6 +40,8 @@ function host(options: { oauth?: PluginToolsetPorts['oauth']; secrets?: InMemory
   const toolsets = new PluginHttpToolsets({
     oauth: options.oauth ?? { status: async () => 'none', connect: () => Promise.reject(new Error('no grant')) },
     connectHttp, secrets: pluginSecrets(options.secrets ?? new InMemorySecretStore<string>(), PRODUCT), shutdown: shutdown.signal,
+    journal: { begin: async () => crypto.randomUUID(), answered: async () => {}, unanswered: async () => {} },
+    pin: () => () => {},
   });
   const { controller, store, configs } = registry(f.root, toolsets.resolve);
   const publisher = new CompositionGenerationPublisher([toolsets.participant(controller)]);
