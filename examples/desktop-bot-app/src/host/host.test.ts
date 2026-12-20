@@ -51,7 +51,7 @@ import { EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
 import { effectsMcpToolRules } from './effects/mcp-endpoint.ts';
 import { OUTLOOK_TOOLSET_AUDIENCE } from './outlook/protocol.ts';
 import { PAGE_TOOLSET_AUDIENCE } from './pages/protocol.ts';
-import { CREATOR_INSPECT_ROLE } from './creator/protocol.ts';
+import { CREATOR_DRAFTS_ROLE, CREATOR_INSPECT_ROLE } from './creator/protocol.ts';
 import { REPORT_ROUTE, WIDGET_ROUTE, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID } from './widgets/protocol.ts';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { cfInstallLayout, CLOUDFLARE_CLI_SKILL_ID, type CloudflareCliInstallation } from '../watch/cf-cli.ts';
@@ -684,8 +684,10 @@ describe('desktop Host composition', () => {
     expect(PAGE_TOOLSET_AUDIENCE).toBe('byok-desktop-pages');
     expect(OUTLOOK_TOOLSET_AUDIENCE).toBe('byok-desktop-outlook');
     expect(CREATOR_INSPECT_ROLE.audience).toBe('byok-creator-inspect');
+    expect(CREATOR_DRAFTS_ROLE.audience).toBe('byok-creator-drafts');
     expect(daemonConfig.deviceAssertion).toEqual({
-      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE, CREATOR_INSPECT_ROLE.audience],
+      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE, CREATOR_INSPECT_ROLE.audience,
+        CREATOR_DRAFTS_ROLE.audience],
     });
     expect(daemonConfig.toolAuthorization?.rules?.allowWithoutAsking).toContainEqual({
       id: 'pi-todo',

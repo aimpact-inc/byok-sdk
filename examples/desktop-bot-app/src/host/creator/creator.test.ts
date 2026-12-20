@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,10 +12,12 @@ import { offlineFetch } from '../effects/fake-tools.ts';
 import { withDevAssembly } from '../genui/dev-assembly.ts';
 import { Conversation } from '../k8/conversation.ts';
 import { defaultReportExtensions } from '../reports/defaults.ts';
+import { CREATOR_STAGING_DIR, creatorSessionId, type DraftAnswer } from './drafts.ts';
 import type { UiSlotsAnswer } from './inspect.ts';
-import { CREATOR_INSPECT_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID } from './protocol.ts';
+import { CREATOR_DRAFTS_ROLE, CREATOR_INSPECT_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID } from './protocol.ts';
 
 const MAKER = { id: 'maker', name: 'Maker', role: 'Builds plugins', persona: 'Concise.', model: 'pi' };
+const PILOT_MANIFEST = new URL('../../../plugins/contract-renewals/byok.plugin.json', import.meta.url);
 
 /** The Host executable stand-in: each Creator role's argv command selects its server, as `launch.ts` does. */
 function creatorTestServer() {
@@ -73,11 +75,15 @@ describe('Creator toolset in the composed Host', { timeout: 60_000 }, () => {
     const daemonConfig = createDaemon.mock.calls[0]![0];
 
     expect(daemonConfig.deviceAssertion?.audiences).toEqual(expect.arrayContaining(CREATOR_ROLES.map(role => role.audience)));
-    expect(Object.keys(daemonConfig.hostReservedToolsets?.[CREATOR_TOOLSET_ID]?.mcpServers ?? {})).toEqual([CREATOR_INSPECT_ROLE.server]);
+    expect(Object.keys(daemonConfig.hostReservedToolsets?.[CREATOR_TOOLSET_ID]?.mcpServers ?? {}))
+      .toEqual([CREATOR_INSPECT_ROLE.server, CREATOR_DRAFTS_ROLE.server]);
     const rules = daemonConfig.resolveOfferOptions?.({} as never)?.mcpToolRules ?? [];
     expect(rules.filter(rule => rule.server === CREATOR_INSPECT_ROLE.server)).toEqual(
       CREATOR_INSPECT_ROLE.tools.map(tool => ({ server: CREATOR_INSPECT_ROLE.server, tool: tool.name, access: 'read', decision: 'allow' })),
     );
+    expect(rules.filter(rule => rule.server === CREATOR_DRAFTS_ROLE.server).map(rule => [rule.tool, rule.access])).toEqual([
+      ['write_draft_file', 'write'], ['delete_draft_file', 'write'], ['read_draft_file', 'read'], ['check_draft', 'read'], ['list_drafts', 'read'],
+    ]);
 
     await handlers['settings.setProviders']({
       configuration: { coordinator: 'pi', overlays: { pi: { classification: { tier: 'fast', capabilities: ['coding'] } } } },
@@ -112,5 +118,18 @@ describe('Creator toolset in the composed Host', { timeout: 60_000 }, () => {
     });
     const refused = await request<McpReply>('tools/call', { name: 'describe_tool_runtime', arguments: { path: '/tmp' } });
     expect(refused.result?.isError).toBe(true);
+
+    // The drafts role writes into the workspace of this Turn's own thread.
+    const drafts = await connectTestMcp(start, CREATOR_DRAFTS_ROLE.server);
+    expect((await drafts<McpReply>('tools/list')).result?.tools?.map(tool => tool.name)).toEqual(CREATOR_DRAFTS_ROLE.tools.map(tool => tool.name));
+    const manifest = await readFile(PILOT_MANIFEST, 'utf8');
+    const written = await drafts<McpReply>('tools/call', {
+      name: 'write_draft_file', arguments: { pluginId: 'local.creator.contract-renewals', path: 'byok.plugin.json', content: manifest },
+    });
+    expect(written.result?.isError).toBeUndefined();
+    const draft = written.result?.structuredContent as DraftAnswer;
+    expect(draft.diagnostics.map(diagnostic => diagnostic.pointer)).toEqual(['/skills/0/path']);
+    const staged = path.join(root, 'home', CREATOR_STAGING_DIR, creatorSessionId(MAKER.id, threadId), 'local.creator.contract-renewals', 'byok.plugin.json');
+    expect(await readFile(staged, 'utf8')).toBe(manifest);
   });
 });

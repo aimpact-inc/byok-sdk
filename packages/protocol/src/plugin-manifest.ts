@@ -39,7 +39,7 @@ export const PLUGIN_RESERVED_ID_PREFIXES = Object.freeze(['byok', 'host', 'syste
 /** Plugin-ID prefixes that only `official-index` packages may use. */
 export const PLUGIN_OFFICIAL_ID_PREFIXES = Object.freeze(['com.aimpact.'] as const);
 /** The only `local.*` namespace: Creator drafts on this device. */
-const LOCAL_CREATOR_ID_PREFIX = 'local.creator.';
+export const PLUGIN_LOCAL_CREATOR_ID_PREFIX = 'local.creator.';
 
 /**
  * Maximum canonical JSON UTF-8 size of a manifest. Every operation's input
@@ -748,8 +748,8 @@ function indexById<T>(items: readonly T[] | undefined, key: (item: T) => string,
 /** Cross-references, recovery and trust rules on a manifest the schema accepted. */
 function checkDeclarations(manifest: ByokPluginManifest, trustDomain: PluginTrustDomain, sink: IssueSink): void {
   const local = trustDomain === 'local-creator';
-  if (manifest.id.startsWith('local.') && !(local && manifest.id.startsWith(LOCAL_CREATOR_ID_PREFIX))) {
-    sink.add('manifest_trust_domain_mismatch', '/id', `only local-creator plugins use local.*, and only as ${LOCAL_CREATOR_ID_PREFIX}*`);
+  if (manifest.id.startsWith('local.') && !(local && manifest.id.startsWith(PLUGIN_LOCAL_CREATOR_ID_PREFIX))) {
+    sink.add('manifest_trust_domain_mismatch', '/id', `only local-creator plugins use local.*, and only as ${PLUGIN_LOCAL_CREATOR_ID_PREFIX}*`);
   }
   for (const prefix of PLUGIN_OFFICIAL_ID_PREFIXES) {
     if (manifest.id.startsWith(prefix) && trustDomain !== 'official-index') sink.add('manifest_trust_domain_mismatch', '/id', `${prefix}* is reserved for official-index plugins`);

@@ -38,6 +38,9 @@ function stringsAt(value: unknown, ...keys: readonly string[]): readonly string[
 }
 
 const DEFS = nodeAt(PLUGIN_MANIFEST_JSON_SCHEMA, '$defs');
+
+/** One `$defs` entry of the plugin manifest schema; throws when the schema has none by that name. */
+export const manifestSchemaDefinition = (name: string): SchemaNode => nodeAt(DEFS, name);
 const DEF_REF = '#/$defs/';
 const defNameOf = (ref: unknown): string => {
   if (typeof ref !== 'string' || !ref.startsWith(DEF_REF)) throw new Error('A plugin manifest schema reference is not local');

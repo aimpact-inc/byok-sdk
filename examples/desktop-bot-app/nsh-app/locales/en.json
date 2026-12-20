@@ -651,7 +651,7 @@
   "profile.keep": "Keep Bot",
   "profile.keySet": "key set",
   "productToolset.byok_creator.label": "Creator",
-  "productToolset.byok_creator.description": "Lets this Bot look up what plugins can use in this app.",
+  "productToolset.byok_creator.description": "Lets this Bot look up what plugins can use in this app and draft plugins in the conversation.",
   "productToolset.market-data.label": "Market data",
   "productToolset.market-data.description": "Look up stock and fund prices, price history, and market indexes.",
   "profile.manageMcp": "Manage tools",

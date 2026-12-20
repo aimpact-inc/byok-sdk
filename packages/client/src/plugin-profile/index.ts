@@ -10,6 +10,7 @@ export {
   pluginSnapshotDigest,
   pluginSnapshotIntact,
   snapshotPluginBundle,
+  unsafePathSegment,
   type PluginBundleSnapshot,
   type PluginSnapshotFile,
   type PluginSnapshotResult,

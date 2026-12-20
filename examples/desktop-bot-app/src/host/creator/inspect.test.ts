@@ -42,6 +42,7 @@ const allow: CreatorAuthorizer = async () => ({ taskId: 'task-1', agentRef: { ag
 function service(root: string, options: { genui?: GenUiRuntime; authorize?: CreatorAuthorizer } = {}) {
   const creator = new CreatorService({
     authorize: options.authorize ?? allow,
+    callerOf: () => ({ activeTurn: () => ({ botId: 'bot-1', threadId: 'thread-1' }) }),
     genui: options.genui ?? productRuntime(),
     facts: {
       productId: 'creator-test', hostStorageRoot: root, reservedSkillIds: () => [], reservedToolsetIds: () => [], reservedReportKinds: [],

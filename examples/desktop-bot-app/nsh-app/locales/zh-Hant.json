@@ -651,7 +651,7 @@
   "profile.keep": "保留 Bot",
   "profile.keySet": "已設定 key",
   "productToolset.byok_creator.label": "外掛程式創作",
-  "productToolset.byok_creator.description": "讓這個 Bot 查詢外掛程式在本應用中可以使用哪些功能。",
+  "productToolset.byok_creator.description": "讓這個 Bot 查詢外掛程式在本應用中可以使用哪些功能，並在對話中起草外掛程式。",
   "productToolset.market-data.label": "行情資料",
   "productToolset.market-data.description": "查詢股票和基金的價格、歷史走勢以及市場指數。",
   "profile.manageMcp": "管理工具",

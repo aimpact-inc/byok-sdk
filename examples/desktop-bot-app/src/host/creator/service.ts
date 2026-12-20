@@ -2,12 +2,13 @@ import clientPackage from '@byok-sdk/client/package.json' with { type: 'json' };
 import type { HostPluginPolicy, PluginGenUiValidator } from '@byok-sdk/client/plugin-profile';
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
 import { desktopPluginPolicy } from '../plugins/policy.ts';
+import { CreatorDrafts, creatorSessionId } from './drafts.ts';
 import { pluginGenUiValidator, type PluginGenUiSource } from './genui.ts';
 import {
   catalogQueryWords, describeToolRuntime, inspectRuntimeCapabilities, listUiSlots, searchNshCatalog,
 } from './inspect.ts';
 import {
-  CATALOG_QUERY_MAX_LENGTH, CREATOR_INSPECT_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID,
+  CATALOG_QUERY_MAX_LENGTH, CREATOR_DRAFTS_ROLE, CREATOR_INSPECT_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID,
   type CreatorOutcome, type CreatorRole,
 } from './protocol.ts';
 
@@ -42,6 +43,11 @@ export function lateCreatorRoute(): {
 export interface CreatorTask {
   readonly taskId: string;
   readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
+}
+
+/** K8's side of a Creator call: the task's Turn while it runs. Its Bot and thread name the conversation's drafts. */
+export interface CreatorCaller {
+  activeTurn(): { readonly botId: string; readonly threadId: string } | undefined;
 }
 
 /**
@@ -79,6 +85,7 @@ export interface CreatorHostFacts {
 
 export interface CreatorServiceOptions {
   readonly authorize: CreatorAuthorizer;
+  readonly callerOf: (task: CreatorTask) => CreatorCaller;
   /** The gen-ui runtime the Host renders with: the plugin GenUI checks and the catalog search read it. */
   readonly genui: PluginGenUiSource;
   readonly facts: CreatorHostFacts;
@@ -100,6 +107,7 @@ async function envelopeOf(request: Request, role: CreatorRole): Promise<Envelope
 }
 
 const invalid = (message: string): CreatorOutcome => ({ ok: false, failure: { code: 'invalid_arguments', message } });
+const taskInactive = (): CreatorOutcome => ({ ok: false, failure: { code: 'task_inactive', message: 'This task is no longer running' } });
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -108,24 +116,30 @@ function noArguments(args: unknown): CreatorOutcome | undefined {
   return isRecord(args) && Object.keys(args).length === 0 ? undefined : invalid('This tool takes no arguments');
 }
 
+type CreatorRun = (envelope: Envelope, task: CreatorTask) => Promise<CreatorOutcome>;
+
 /**
- * Authorizes and answers the Creator tools (#3408): each call carries a single-use task assertion for its role, and
- * every answer is read from the Host's own definitions as they stand at the call.
+ * Authorizes and answers the Creator tools (#3408, #3409): each call carries a single-use task assertion for its role.
+ * Inspect answers are read from the Host's own definitions as they stand at the call; drafts change only the calling
+ * conversation's workspace.
  */
 export class CreatorService {
   readonly #options: CreatorServiceOptions;
   readonly #genUi: PluginGenUiValidator;
+  readonly #drafts: CreatorDrafts;
   readonly #calls = new Set<Promise<Response>>();
   #closing = false;
 
   constructor(options: CreatorServiceOptions) {
     this.#options = options;
     this.#genUi = pluginGenUiValidator(options.genui);
+    this.#drafts = new CreatorDrafts({ hostStorageRoot: options.facts.hostStorageRoot, policy: () => this.policy() });
   }
 
   /** The route handlers, keyed by each role's route. */
   readonly handlers: Readonly<Record<string, CreatorHandler>> = {
     [CREATOR_INSPECT_ROLE.route]: request => this.#admit(request, CREATOR_INSPECT_ROLE, envelope => this.#inspect(envelope)),
+    [CREATOR_DRAFTS_ROLE.route]: request => this.#admit(request, CREATOR_DRAFTS_ROLE, (envelope, task) => this.#draft(envelope, task)),
   };
 
   async close(): Promise<void> {
@@ -151,24 +165,32 @@ export class CreatorService {
     });
   }
 
-  #admit(request: Request, role: CreatorRole, run: (envelope: Envelope) => Promise<CreatorOutcome>): Promise<Response> {
+  #admit(request: Request, role: CreatorRole, run: CreatorRun): Promise<Response> {
     if (this.#closing || this.#options.shutdownSignal?.aborted) return Promise.resolve(refused(503, 'unavailable'));
     const call = this.#answer(request, role, run).catch(() => refused(500, 'internal'));
     this.#calls.add(call);
     return call.finally(() => this.#calls.delete(call));
   }
 
-  async #answer(request: Request, role: CreatorRole, run: (envelope: Envelope) => Promise<CreatorOutcome>): Promise<Response> {
+  async #answer(request: Request, role: CreatorRole, run: CreatorRun): Promise<Response> {
     const envelope = await envelopeOf(request, role);
     if (!envelope) return refused(400, 'bad_envelope');
+    let task: CreatorTask;
     try {
-      await this.#options.authorize(envelope.assertion, role);
+      task = await this.#options.authorize(envelope.assertion, role);
     } catch (error) {
       if (!(error instanceof HostMcpTaskAssertionError)) throw error;
       if (error.code !== 'task_inactive' && error.code !== 'toolset_not_offered') return refused(401, 'unauthorized');
-      return Response.json({ ok: false, failure: { code: 'task_inactive', message: 'This task is no longer running' } } satisfies CreatorOutcome);
+      return Response.json(taskInactive());
     }
-    return Response.json(await run(envelope));
+    return Response.json(await run(envelope, task));
+  }
+
+  /** A drafts call works in the workspace of the conversation whose Turn runs the task. */
+  async #draft({ tool, arguments: args }: Envelope, task: CreatorTask): Promise<CreatorOutcome> {
+    const turn = this.#options.callerOf(task).activeTurn();
+    if (turn === undefined) return taskInactive();
+    return this.#drafts.call(creatorSessionId(turn.botId, turn.threadId), tool, args);
   }
 
   async #inspect({ tool, arguments: args }: Envelope): Promise<CreatorOutcome> {

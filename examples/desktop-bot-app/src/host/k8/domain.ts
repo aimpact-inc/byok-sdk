@@ -468,9 +468,11 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     [PAGE_UPDATE_ROUTE]: pages.update,
     [PAGE_READ_ROUTE]: pages.read,
   }, pages.nativeArtifacts);
-  // #3408: the Creator answers from the same gen-ui runtime this conversation renders with.
+  // #3408: the Creator answers from the same gen-ui runtime this conversation renders with; #3409: a task's drafts
+  // belong to its Turn's thread.
   const creator = new CreatorService({
     authorize: serverCreatorAuthorizer(context.server, context.daemonConfig.serverUrl),
+    callerOf: ({ taskId, agentRef }) => conversation.widgetCaller(taskId, agentRef),
     genui,
     facts: {
       productId: context.daemonConfig.productId,

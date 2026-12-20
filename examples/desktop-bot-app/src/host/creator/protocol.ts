@@ -1,6 +1,6 @@
 /**
- * Shared contract between the Host and its Creator MCP children (#3408). Plain Node loads the children in tests, so
- * neither this file nor `mcp-server.ts` imports Host composition code.
+ * Shared contract between the Host and its Creator MCP children (#3408, #3409). Plain Node loads the children in
+ * tests, so neither this file nor `mcp-server.ts` imports Host composition code.
  *
  * Each role is a thin stdio child of the Host executable: it takes a single-use task assertion for its own audience and
  * posts one call to its Host loopback route, which answers from the Host's own definitions.
@@ -18,7 +18,7 @@ export interface CreatorTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;
-  /** `read` tools change nothing; `write` tools change only the Creator's own Host-kept files. */
+  /** `read` tools change nothing; `write` tools change only the calling conversation's Creator drafts. */
   readonly access: 'read' | 'write';
 }
 
@@ -77,15 +77,76 @@ export const CREATOR_INSPECT_ROLE: CreatorRole = {
   }],
 };
 
+/** The most characters a draft file path takes. */
+export const DRAFT_PATH_MAX_LENGTH = 256;
+
+const DRAFT_PLUGIN_ID = {
+  type: 'string',
+  description: 'The draft\'s plugin ID: local.creator.<name>, the same as the "id" in its byok.plugin.json.',
+} as const;
+const DRAFT_PATH = {
+  type: 'string',
+  minLength: 1,
+  maxLength: DRAFT_PATH_MAX_LENGTH,
+  description: 'The file inside the draft: byok.plugin.json, ui/surfaces.a2ui.json, a file under skills/, or fixtures/tools/<toolset>/<tool>.json.',
+} as const;
+const DRAFT_ANSWER = 'Returns the draft\'s lineageId (kept across every edit), the contentDigest and capabilityDigest the Host computes, its files, the files no manifest entry uses, and every problem as { code, pointer, reason }. No diagnostics means the draft passes the static checks.';
+
+/**
+ * Creator drafts (`byok_creator_drafts`, PRD §6.2 steps 1–2): writes plugin drafts in this conversation's own
+ * workspace and checks each one as the plugin loader would. Its tools change only that workspace.
+ */
+export const CREATOR_DRAFTS_ROLE: CreatorRole = {
+  server: 'byok_creator_drafts',
+  audience: 'byok-creator-drafts',
+  command: 'byok-creator-drafts-mcp',
+  route: '/desktop/creator/drafts',
+  tools: [{
+    name: 'write_draft_file',
+    description: `Writes one file of a plugin draft in this conversation's Creator workspace, replacing the file at that path, then checks the whole draft as this Host's plugin loader would (manifest, Skills, A2UI surfaces, leaf props and fixtures). A draft holds byok.plugin.json, ui/surfaces.a2ui.json, files under skills/ and fixtures/tools/<toolset>/<tool>.json. Toolsets are http only: this Host runs no plugin scripts. ${DRAFT_ANSWER}`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['pluginId', 'path', 'content'],
+      properties: { pluginId: DRAFT_PLUGIN_ID, path: DRAFT_PATH, content: { type: 'string', description: 'The whole file as UTF-8 text.' } },
+    },
+    access: 'write',
+  }, {
+    name: 'delete_draft_file',
+    description: `Deletes one file of a plugin draft in this conversation, then checks the draft again. ${DRAFT_ANSWER}`,
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['pluginId', 'path'], properties: { pluginId: DRAFT_PLUGIN_ID, path: DRAFT_PATH },
+    },
+    access: 'write',
+  }, {
+    name: 'read_draft_file',
+    description: 'Returns the text of one file of a plugin draft in this conversation.',
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['pluginId', 'path'], properties: { pluginId: DRAFT_PLUGIN_ID, path: DRAFT_PATH },
+    },
+    access: 'read',
+  }, {
+    name: 'check_draft',
+    description: `Checks a plugin draft in this conversation without changing it. ${DRAFT_ANSWER}`,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['pluginId'], properties: { pluginId: DRAFT_PLUGIN_ID } },
+    access: 'read',
+  }, {
+    name: 'list_drafts',
+    description: 'Lists the plugin drafts in this conversation with their lineage IDs.',
+    inputSchema: NO_ARGUMENTS,
+    access: 'read',
+  }],
+};
+
 /** Every Creator role this Host runs. */
-export const CREATOR_ROLES: readonly CreatorRole[] = [CREATOR_INSPECT_ROLE];
+export const CREATOR_ROLES: readonly CreatorRole[] = [CREATOR_INSPECT_ROLE, CREATOR_DRAFTS_ROLE];
 
 /** What the Host answers one Creator call with. A failure's message reaches the model; it never carries a secret. */
 export type CreatorOutcome<T = unknown> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly failure: { readonly code: CreatorFailureCode; readonly message: string } };
 
-export type CreatorFailureCode = 'invalid_arguments' | 'task_inactive';
+export type CreatorFailureCode = 'invalid_arguments' | 'not_found' | 'limit_exceeded' | 'task_inactive';
 
 /** How the daemon starts this Host's executable for a Creator role, before the role's command. */
 export interface CreatorServerCommand {

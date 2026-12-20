@@ -581,7 +581,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
           decision: 'allow' as const,
         }))
       : [];
-    // #3408: the Creator's inspect tools are reads; its other tools change only the Creator's own Host-kept files.
+    // #3408, #3409: the Creator's tools read Host definitions or change only the calling conversation's drafts.
     const creatorRules = options.creatorServer
       ? CREATOR_ROLES.flatMap(role => role.tools.map(tool => ({ server: role.server, tool: tool.name, access: tool.access, decision: 'allow' as const })))
       : [];
@@ -701,7 +701,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       [
         ...productToolsets.rows.filter(row => row.attachment === 'selectable'),
         // Creator has no home of its own yet: a person selects it on a Bot, and it starts on none.
-        ...(options.creatorServer ? [{ id: CREATOR_TOOLSET_ID, label: 'Creator', description: 'Lets this Bot look up what plugins can use in this app.' }] : []),
+        ...(options.creatorServer ? [{ id: CREATOR_TOOLSET_ID, label: 'Creator', description: 'Lets this Bot look up what plugins can use in this app and draft plugins in the conversation.' }] : []),
       ],
       productToolsets.names, productToolsets.defaults, toolConnections.disconnect);
     const skills = new SkillsController(started, skillStore, library, changed);
