@@ -25,26 +25,7 @@ export function openCodePromptOrder() {
   };
 }
 
-function isLate(record) {
+export function isLateChild(record) {
   return record.kind === 'frame' && record.body.type === childUpdate
     && record.body.native?.type === 'update' && record.body.native._meta?.[afterAnswer] === true;
-}
-
-// OAR elides native payloads after live delivery but preserves sequence numbers and event kinds.
-// Index only late sequence numbers, including when no BYOK consumer is currently subscribed.
-const lateSequences = new WeakMap();
-export function indexOpenCodeChildOrder(session) {
-  const late = new Set();
-  lateSequences.set(session, late);
-  session.rawEvents(record => {
-    if (isLate(record)) late.add(record.seq);
-  }, { sessionId: session.id, afterSeq: -1 });
-}
-
-/** Preserve the redacted native evidence but never project late output into a BYOK turn. */
-export function openCodeRecord(record, session) {
-  if (record.kind !== 'frame' || record.body.type !== childUpdate) return record;
-  const late = record.body.elided ? lateSequences.get(session)?.has(record.seq) : isLate(record);
-  if (!late) return record;
-  return { ...record, body: { ...record.body, type: childUpdate + '/after_answer', events: [] } };
 }

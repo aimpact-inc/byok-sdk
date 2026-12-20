@@ -52,7 +52,7 @@ test('OAR JS bridge re-exports the checked vendored codexSession and SessionNotF
   ]);
 });
 
-test('the OAR SemVer bridge loads in strip-only Node', () => {
+test('the runtime SemVer comparator loads in strip-only Node', () => {
   const result = spawnSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e',
     "import { compareRuntimeSemver } from './packages/client/src/runtime/compare-runtime-semver.js'; " +
     "if (!(compareRuntimeSemver('0.2.1-rc.5', '0.2.1') < 0)) process.exitCode = 1;",

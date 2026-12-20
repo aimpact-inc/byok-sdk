@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promptAndWait } from '@botiverse/oar';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
 import { openOpenCodeSession } from '../../../adapters/opencode/npm-session.mjs';
+import { OpenCodeAdapter } from '../../../../adapter/adapter.mjs';
 import { openCodeFixtureConfig } from './opencode-fixture.ts';
 import { startEgressRecorder, startLoopbackProvider } from './loopback.ts';
 
@@ -48,6 +49,15 @@ async function check(policy, proxy) {
         XDG_CACHE_HOME: path.join(home, '.cache'), OPENCODE_DISABLE_MODELS_FETCH: '1',
         OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1',
         BYOK_OC_BIN: bin, BYOK_OC_TEST_RECEIPT: receipt };
+      if (phase === 'fresh' && policy === 'allow') {
+        const reader = new OpenCodeAdapter({ resolveBin: () => ({ command: bin, source: 'env' }) });
+        reader.runtimeEnvironment = async () => ({ env: { ...env, PATH: process.env.PATH } });
+        const catalog = await reader.listModels({ refresh: true });
+        assert.equal(catalog.kind, 'ok');
+        assert.ok(catalog.models.some(item => item.id === model));
+        assert.deepEqual(await reader.listModels(), catalog);
+        console.log('PASS standalone model reader and cache', version);
+      }
       const session = await openOpenCodeSession(runtime, installation, { cwd, model, env, ...(resume ? { resume } : {}) });
       try {
         if (phase === 'resume') assert.equal(session.id, resume);
