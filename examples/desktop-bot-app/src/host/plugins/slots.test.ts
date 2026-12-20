@@ -17,7 +17,7 @@ import { checkLeafProps, DEV_CATALOG_ID, DEV_COMPONENTS, DEV_GENUI_CATALOG } fro
 import { approvePilot, PILOTS_ROOT, snapshotPilot, type PilotName } from './pilot-server.test-support.ts';
 import { desktopPluginPolicy } from './policy.ts';
 import {
-  PLUGIN_UI_SLOTS_PARTICIPANT, pluginSlotConflict, PluginSlotsError, PluginUiSlots, TOOLVIEW_KEPT_RESULTS, TOOLVIEW_STRUCTURED_MAX_BYTES,
+  PLUGIN_UI_SLOTS_PARTICIPANT, PluginSlotsError, PluginUiSlots, TOOLVIEW_KEPT_RESULTS, TOOLVIEW_STRUCTURED_MAX_BYTES,
   TOOLVIEW_TEXT_MAX_CHARACTERS, type PluginToolviewSlot,
 } from './slots.ts';
 
@@ -218,29 +218,6 @@ describe('plugin UI slots: the generation participant', () => {
     const slots = new PluginUiSlots({ checkLeafProps: FINANCE_GEN_UI.checkLeafProps });
     expect(await new CompositionGenerationPublisher([slots.participant()]).publish(profile)).toMatchObject({ ok: true });
     expect(slots.toolviews()).toEqual([]);
-  });
-});
-
-describe('plugin UI slots: a slot conflict', () => {
-  it('reaches the person as the Loader\'s refusal, naming both plugins by ID and by name', async () => {
-    const first = await sheetsPlugin('local.creator.sheets', 'Sheets');
-    const second = await sheetsPlugin('local.creator.grid', 'Grid viewer');
-    const refused = compile([first, second], withOfficeEditors(policy([])), [0, 0]);
-    expect(refused).toMatchObject({ ok: false, status: 'invalid', failedPluginId: 'local.creator.grid' });
-    expect(pluginSlotConflict(refused, [first, second])).toEqual({
-      first: { pluginId: 'local.creator.sheets', name: 'Sheets' },
-      second: { pluginId: 'local.creator.grid', name: 'Grid viewer' },
-    });
-
-    // At different priorities the higher one wins the trigger, and nothing conflicts.
-    const ordered = compile([first, second], withOfficeEditors(policy([])), [0, 1]);
-    expect(pluginSlotConflict(ordered, [first, second])).toBeUndefined();
-    expect(profileOf(ordered).activeUiSlots.map(slot => slot.slotBindingId)).toEqual(['local.creator.grid/sheet']);
-
-    // Any other refusal is not a slot conflict.
-    const office = compile([first], policy([]));
-    expect(office).toMatchObject({ ok: false, status: 'blocked' });
-    expect(pluginSlotConflict(office, [first])).toBeUndefined();
   });
 });
 

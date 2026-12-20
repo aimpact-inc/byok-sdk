@@ -804,9 +804,8 @@ describe('desktop Host composition', () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime('pi');
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
-    // The daemon's registry refuses the dotted server names compile derives today, which a separate change replaces;
-    // until then this case accepts the plugin toolsets in the registry's place. Either way it reads what it was given.
-    const registry = vi.spyOn(McpToolsetsController.prototype, 'replacePluginToolsets').mockResolvedValue();
+    // The real registry takes the plugin toolsets; the spy only reads the server name the published generation gave it.
+    const registry = vi.spyOn(McpToolsetsController.prototype, 'replacePluginToolsets');
     onTestFinished(() => { adapters.mockRestore(); registry.mockRestore(); });
     const pilots = await startPilotMcpServer([await snapshotPilot('contract-renewals')]);
     onTestFinished(() => pilots.close());

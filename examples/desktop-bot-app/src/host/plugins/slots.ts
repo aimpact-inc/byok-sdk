@@ -11,13 +11,13 @@
  * `workspace.panel` opens built-in office editors, which this desktop does not have: `desktopPluginPolicy` leaves
  * `officeEditors.*` unavailable, so the Loader skips those bindings with a degraded notice and none reaches here.
  *
- * Slot conflicts are the Loader's: its Stage 4 refuses two bindings on one trigger at one priority and names both
- * plugins. {@link pluginSlotConflict} reads both out of that refusal for the person's copy.
+ * Two plugins never share a `chat.toolview` trigger, which names the plugin's own tool. Shared triggers come only with
+ * `workspace.panel`, where the Loader's Stage 4 refuses two bindings at one priority and names both plugins.
  */
 import { HostSurfaceItem } from '@aimpact-inc/gen-ui-host';
 import {
   PLUGIN_MANIFEST_FILE,
-  type CompiledPluginProfile, type CompilePluginProfileResult, type CompositionGenerationParticipant,
+  type CompiledPluginProfile, type CompositionGenerationParticipant,
   type PluginBundleSnapshot, type PluginGenUiValidator,
 } from '@byok-sdk/client/plugin-profile';
 import type { AgentEvent } from '@byok-sdk/protocol';
@@ -68,12 +68,6 @@ export class PluginSlotsError extends Error {
   ) {
     super(message);
   }
-}
-
-/** The two plugins a slot conflict names. */
-export interface PluginSlotConflict {
-  readonly first: { readonly pluginId: string; readonly name: string };
-  readonly second: { readonly pluginId: string; readonly name: string };
 }
 
 interface Kept {
@@ -283,24 +277,4 @@ export class PluginUiSlots {
   #notify(): void {
     for (const listener of this.#listeners) listener();
   }
-}
-
-/** The Loader's Stage 4 detail of a slot conflict, which names the plugin that holds the trigger first. */
-const CONFLICT_DETAIL = /^opens on the same trigger as (\S+) at \//u;
-
-/**
- * The two plugins of a refused compile's slot conflict: the one holding the trigger and the one the Loader refused,
- * each with its manifest name. `undefined` when the refusal is not a slot conflict.
- */
-export function pluginSlotConflict(
-  result: CompilePluginProfileResult,
-  snapshots: readonly PluginBundleSnapshot[],
-): PluginSlotConflict | undefined {
-  if (result.ok || result.failedPluginId === undefined) return undefined;
-  const issue = result.issues.find(each => each.code === 'manifest_cross_plugin_conflict' && each.pointer.startsWith('/ui/slots/'));
-  const first = issue === undefined ? undefined : CONFLICT_DETAIL.exec(issue.detail)?.[1];
-  if (first === undefined) return undefined;
-  const names = pluginNames(snapshots.filter(snapshot => snapshot.pluginId === first || snapshot.pluginId === result.failedPluginId));
-  const named = (pluginId: string) => ({ pluginId, name: nameOf(names, pluginId) });
-  return { first: named(first), second: named(result.failedPluginId) };
 }

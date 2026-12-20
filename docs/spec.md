@@ -4344,9 +4344,10 @@ plugin tool result that matches a `chat.toolview` binding is drawn as that
 plugin's card, after the Turn's input, once the Host's GenUI validator accepts
 the props at the binding's pointer; otherwise, and after the plugin is
 removed, the result shows as text. The Host keeps the newest 256 matched
-results in memory only. `workspace.panel` office-editor bindings are skipped
-with a degraded notice until the officers editors ship. A same-priority slot
-conflict refuses the install and names both plugins.
+results in memory only. One plugin GenUI validator, built from the runtime the
+conversation renders with, serves the loader, the Creator and the slots.
+`workspace.panel` office-editor bindings are skipped with a degraded notice
+until the officers editors ship.
 
 **Creator inspect and drafts (#3408, #3409).** The Creator toolset
 (`byok_creator`) starts on no Bot. Its inspect server answers from the
