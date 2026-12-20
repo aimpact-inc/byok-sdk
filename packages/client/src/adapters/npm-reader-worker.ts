@@ -1,10 +1,20 @@
 import { MAX_READER_BYTES } from '../runtime/model-catalog.js';
-import type { ReaderRequest } from './npm-reader.js';
-import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../runtime/runtime-reader-types.js';
+import path from 'node:path';
+import type { ReaderRequest, ReaderResults } from './npm-reader.js';
 
-async function read({ query, installation, env, timeoutMs }: ReaderRequest): Promise<RuntimeModelCatalog | RuntimeAccountUsage> {
+async function read({ query, installation, env, timeoutMs }: ReaderRequest): Promise<ReaderResults[keyof ReaderResults]> {
   const options = { env, timeoutMs };
   switch (query) {
+    case 'agy.models':
+    case 'agy.usage':
+    case 'agy.auth': {
+      const { antigravityRuntime } = await import('@botiverse/oar/runtimes/antigravity');
+      const relay = { ...installation, command: path.join(import.meta.dirname, 'npm-acp', 'relay-entry.js') };
+      const isolated = { timeoutMs, env: { ...env, PATH: path.dirname(process.execPath) } };
+      if (query === 'agy.models') return antigravityRuntime.listModels(relay, isolated);
+      if (query === 'agy.usage') return antigravityRuntime.accountUsage(relay, isolated);
+      return (await antigravityRuntime.authStatus(relay, isolated)).kind;
+    }
     case 'claude.models': {
       const { claudeRuntime } = await import('@botiverse/oar/runtimes/claude');
       return claudeRuntime.listModels(installation, options);

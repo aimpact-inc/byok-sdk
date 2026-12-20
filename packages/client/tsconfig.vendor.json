@@ -12,6 +12,7 @@
     "vendor/rpiv-todo/2.15.0/**/*.ts",
     "vendor/oar/runtimes/opencode/session.ts",
     "vendor/oar/runtimes/grok/session.ts",
+    "vendor/oar/runtimes/antigravity/account-usage.ts",
     "src/runtime/acp-terminal.js",
     "vendor/oar/shared/byok-host.ts",
     "vendor/oar/shared/executable/**/*.ts",

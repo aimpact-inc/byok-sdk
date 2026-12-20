@@ -1658,24 +1658,26 @@ constructor.
   (`MINIMUM_AGY_VERSION`, currently `1.5.25`, and the OAR native ACP floor
   `1.5.0`); lower versions are refused as `version_unsupported`. When the caller
   asks for an auth check (`detect()`), the adapter probes native Google sign-in
-  via OAR `readAntigravityAuthStatus` (`agy models`) without calling any BYOK
+  via the public OAR `authStatus` reader (`agy models`) without calling any BYOK
   `resolveKey`, reporting `authPresent: true` on `logged_in`, `authPresent: false`
   on `logged_out`, and omitting `authPresent` on `unknown` or a probe timeout
   (the installation stays available). A confirmed sign-in is reused for ten
   minutes per installation, so the daemon's periodic scan does not run the remote
   `agy models` every minute; a signed-out or unknown answer is never reused.
   Task admission (`checkAuth: false`) skips `agy models` and omits `authPresent`.
-- Model listing and account usage: without `home` + `resolveKey`, `listModels()`
-  and `accountUsage()` run in the user's native state (which OAR
-  `antigravityAccountUsage` requires); with `home` + `resolveKey`, both continue
-  to run against the SDK-owned BYOK home and proxy. Account usage checks login
-  through `agy models` and runs `/usage` only after a confirmed login; a
-  signed-out account returns `reauth_required`.
+- Model listing and account usage use the public OAR readers. BYOK runs the CLI
+  in the user's native state by default. With `home` and `resolveKey`, it runs
+  against the SDK-owned home and proxy. OAR restores the model selection and
+  requests cleanup of the catalog probe's conversation on supported versions.
+  Login and usage readers get an empty home for optional account metadata probes.
+  Only the CLI consults the selected account. Usage checks login through
+  `agy models`, runs `/usage` after a confirmed login, and checks `/credits`
+  when every model group is exhausted. A signed-out account returns `reauth_required`.
 - Message drafts: `messageDraft: true`, backed by ACP `agent_message_chunk`
   (`text_delta`) updates emitted as `message_draft_delta` before the turn
   flushes its final `progress` event.
-- Failures: a failed turn takes its class from the vendored OAR outcome, and a
-  class taken from error text stays `unknown`. Resume needs `session/list` to
+- Failures: the SDK preserves ACP authentication refusals and timed OAR quota
+  notices. A class inferred from prose stays `unknown`. Resume needs `session/list` to
   confirm the saved cwd, else it fails as `authority`.
 - Steering redirects the active turn through native ACP. agy reports no usage events.
 - Egress: `--disable-telemetry` stops the session's calls to `play.googleapis.com`,

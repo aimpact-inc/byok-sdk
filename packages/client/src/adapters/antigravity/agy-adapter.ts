@@ -2,7 +2,7 @@ import { workspaceTaskSkills } from '../workspace-task-skills.js';
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions, RuntimeAccountUsage } from '../../runtime/runtime-reader-types.js';
-import { antigravityVersionRefusal } from '../../runtime/oar-version-floors.js';
+import { agyModels, agySignIn, agyUsage, agyVersionRefusal } from './readers.js';
 import type { spawn as nodeSpawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,7 +30,6 @@ import type { RuntimeInputImage, RuntimeInputOptions } from '../../types.js';
 import type { AcpControl, AcpPermissionRequest, AcpPermissionResponse, AcpRecord } from '../../runtime/acp-session-runtime.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
-import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
@@ -42,7 +41,7 @@ import { agyEndpointOf } from './agy-endpoint.js';
 import { startAgyGeminiProxy, type AgyGeminiProxy } from './agy-gemini-proxy.js';
 import { agyPermissionDecision, type AgyReaderScope } from './permissions.js';
 import { acquireAgySessionRetention, brandAgySessionStore } from '../../util/agy-session-retention.js';
-import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
+import { classifyDetectError, probeRuntimeVersion, probeTimeouts } from '../detect-outcome.js';
 import { bindVerifiedDetection, registerAdmissionDetect } from '../../runtime-detection.js';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
@@ -131,7 +130,7 @@ export class AgyAdapter implements RuntimeAdapter {
       spawnFn: this.options.spawnFn,
       command: (env) => resolveRuntimeCommand(this.options.resolveBin, () => resolveAgyBin(env)).bin.command,
       version: agyVersionToken,
-      versionRefusal: antigravityVersionRefusal,
+      versionRefusal: agyVersionRefusal,
       environment: env => ({ env: keyed === undefined ? agyNativeEnvironment(env) : agyEnvironment(env, keyed.root) }),
       ...(keyed === undefined ? {} : {
         authenticate: async (env, signal) => {
@@ -144,17 +143,12 @@ export class AgyAdapter implements RuntimeAdapter {
   }
 
   listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers.listModels(options, async (installation, _reader, withAuthentication) => {
-      const { antigravityListModels } = await import('#byok-acp-runtime');
-      return withAuthentication(reader => antigravityListModels(installation, reader));
-    });
+    return this.readers.listModels(options, (installation, _reader, withAuthentication) =>
+      withAuthentication(reader => agyModels(installation, reader)));
   }
 
   accountUsage(options: RuntimeReadOptions = {}): Promise<RuntimeAccountUsage> {
-    return this.readers.accountUsage(options, async (installation, reader) => {
-      const { antigravityAccountUsage } = await import('#byok-oar-readers');
-      return antigravityAccountUsage(installation, reader);
-    });
+    return this.readers.accountUsage(options, agyUsage);
   }
 
   /** The optional SDK-owned home and key resolver for the Gemini `byok` lane. */
@@ -243,7 +237,7 @@ export class AgyAdapter implements RuntimeAdapter {
       const token = agyVersionToken(version.stdout);
       const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) return floorRefusal;
-      const unsupported = antigravityVersionRefusal(token);
+      const unsupported = agyVersionRefusal(token);
       if (unsupported !== null) return runtimeNativeVersionRefusal(this.effectiveVersionPolicy, unsupported);
       const authPresent = checkAuth ? await this.#signedIn(command, token, env, timeouts.authStatus, signal) : undefined;
       return bindVerifiedDetection(this, {
@@ -261,7 +255,7 @@ export class AgyAdapter implements RuntimeAdapter {
   }
 
   /**
-   * Native Google sign-in through `agy models` (OAR `readAntigravityAuthStatus`).
+   * Native Google sign-in through `agy models` (OAR `authStatus`).
    * Unlike Claude's and Codex's local login reads, it is a remote call that also
    * sends agy's own telemetry (measured on agy 1.5.25, which has no switch for it
    * outside `agy acp`), so a signed-in answer is kept for {@link AGY_SIGNED_IN_TTL_MS}
@@ -274,29 +268,14 @@ export class AgyAdapter implements RuntimeAdapter {
     const key = `${command}\0${version}`;
     const cached = this.#signedInAt;
     if (cached?.key === key && Date.now() - cached.at < AGY_SIGNED_IN_TTL_MS) return true;
-    const { readAntigravityAuthStatus } = await import('#byok-oar-readers');
-    const status = await runWithByokOarHost({
-      redact: text => text,
-      runExecutable: async (cmd, args, opts) => {
-        const outcome = await runDetectCommand(cmd, args, {
-          timeoutMs: Math.max(1, Math.ceil(opts.timeoutMs)), env: opts.env, cwd: opts.cwd, signal: opts.signal,
-        });
-        if (outcome.kind === 'aborted') throw outcome.reason;
-        if (outcome.kind === 'ok') return { ok: true, exitCode: 0, stdout: outcome.stdout, stderr: outcome.stderr };
-        if (outcome.kind === 'timeout' || outcome.kind === 'failed') return { ok: false, exitCode: null, stdout: '', stderr: '' };
-        return { ok: false, exitCode: outcome.exitCode, stdout: outcome.stdout, stderr: outcome.stderr };
-      },
-    }, () => readAntigravityAuthStatus(
-      { kind: 'available', via: 'executable', command, version },
-      { env, timeoutMs, ...(signal === undefined ? {} : { signal }) },
-    ));
+    const status = await agySignIn({ kind: 'available', via: 'executable', command, version }, env, timeoutMs, signal);
     signal?.throwIfAborted();
-    if (status.kind === 'logged_in') {
+    if (status === 'logged_in') {
       this.#signedInAt = { key, at: Date.now() };
       return true;
     }
     this.#signedInAt = undefined;
-    return status.kind === 'logged_out' ? false : undefined;
+    return status === 'logged_out' ? false : undefined;
   }
 
   private executionSelection(input: HarnessSelection | undefined): AgySelection {

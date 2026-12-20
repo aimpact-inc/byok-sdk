@@ -1,6 +1,5 @@
 import type { RuntimeInputOptions } from '../types';
 import type { ModelReader } from './oar-reader-contract.js';
-export declare const antigravityListModels: ModelReader;
 export declare const cursorListModels: ModelReader;
 // Self-contained: the build copies this declaration to dist for the private `#byok-acp-runtime` import.
 export declare class AcpError extends Error {

@@ -4,7 +4,10 @@ import path from 'node:path';
 import type { ReaderInstallation, ReaderCommandOptions } from '../runtime/oar-reader-contract.js';
 import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../runtime/runtime-reader-types.js';
 
-interface Results {
+export interface ReaderResults {
+  'agy.models': RuntimeModelCatalog;
+  'agy.usage': RuntimeAccountUsage;
+  'agy.auth': 'logged_in' | 'logged_out' | 'unknown';
   'claude.models': RuntimeModelCatalog;
   'opencode.models': RuntimeModelCatalog;
   'grok.models': RuntimeModelCatalog;
@@ -12,7 +15,7 @@ interface Results {
 }
 
 export interface ReaderRequest {
-  query: keyof Results;
+  query: keyof ReaderResults;
   installation: ReaderInstallation;
   env: ReaderCommandOptions['env'];
   timeoutMs: number;
@@ -20,8 +23,8 @@ export interface ReaderRequest {
 
 // Public OAR reads accept a deadline but no caller signal. Closing the IPC
 // channel lets OAR synchronously reclaim native children on worker exit.
-export function readNpmRuntime<K extends keyof Results>(query: K, installation: ReaderInstallation,
-  { env, signal, timeoutMs }: ReaderCommandOptions, launch: typeof spawn = spawn): Promise<Results[K]> {
+export function readNpmRuntime<K extends keyof ReaderResults>(query: K, installation: ReaderInstallation,
+  { env, signal, timeoutMs }: ReaderCommandOptions, launch: typeof spawn = spawn): Promise<ReaderResults[K]> {
   signal?.throwIfAborted();
   const root = path.dirname(createRequire(import.meta.url).resolve('@byok-sdk/client/package.json'));
   // Compiled Hosts would re-enter their own application on process.execPath.
@@ -32,10 +35,10 @@ export function readNpmRuntime<K extends keyof Results>(query: K, installation: 
     const child = launch(execPath, [path.join(root, 'dist/adapters/npm-reader-worker.js')], {
       env: {}, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
-    let result: Results[K] | undefined;
+    let result: ReaderResults[K] | undefined;
     const stop = () => { if (child.connected) child.disconnect(); };
     signal?.addEventListener('abort', stop, { once: true });
-    child.once('message', (message: Results[K]) => { result = message; });
+    child.once('message', (message: ReaderResults[K]) => { result = message; });
     child.once('error', error => {
       if (child.pid) stop();
       else {
