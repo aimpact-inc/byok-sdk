@@ -150,7 +150,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 开发与问题反馈
 
-请使用 **Node.js 24.22.3 或更高版本**和 **Bun 1.4.5**。
+请使用 **Node.js 24.22.3 或更高版本**和 **Bun 1.5.0**。
 
 ```sh
 bun install --frozen-lockfile

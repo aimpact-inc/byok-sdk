@@ -281,8 +281,13 @@ persistent OpenCode transcript directory, so no SDK retention store is created.
 
 OpenCode v1 declares steering at detection. OpenCode v2 exposes steering on
 an opened session only if its ACP initialization advertises `_session/steering`.
-The daemon gates incoming steers on the claim's pre-open declaration. The ACP
-boundary cancels permission requests. V1 retains OAR's session-local appended
+The daemon gates incoming steers on the claim's pre-open declaration.
+OpenCode enforces its own allow and deny rules. When it explicitly asks the
+client for permission, the unattended ACP client cancels that request.
+The daemon's `all` mode adds no preflight and conveys no new native grant.
+The [npm OAR qualification probe](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md)
+checks this boundary on fresh and resumed sessions outside the shipped driver.
+V1 retains OAR's session-local appended
 persona overlay and cleanup; v2 refuses Agent-memory readers before execution
 because that appended instruction channel is unavailable. Task-scoped Host MCP
 servers are passed through ACP on each open, including resume and model fallback.

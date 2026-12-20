@@ -158,7 +158,7 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 
 ## Development and issues
 
-Use Node.js **24.22.3 or newer** and Bun **1.4.5**.
+Use Node.js **24.22.3 or newer** and Bun **1.5.0**.
 
 ```sh
 bun install --frozen-lockfile

@@ -10,7 +10,7 @@ release pipeline.
 
 ## Prerequisites
 
-- [bun](https://bun.com) 1.4.5 or newer (`curl -fsSL https://bun.com/install | bash`,
+- [bun](https://bun.com) 1.5.0 or newer (`curl -fsSL https://bun.com/install | bash`,
   or see bun's own install docs for your platform). Bun 1.4.2 keeps closed
   SQLite files open on Windows, so deleting a store after closing it fails
   with `EBUSY` (#2347).
