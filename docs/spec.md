@@ -4248,6 +4248,18 @@ recovery, configuration source and independent decisions for a person,
 Bot and routine. The dry run cannot install a tool, grant access or confirm
 a remote write. The Host checks the caller and target again on each call.
 
+**Plugin manifest ([#3401](https://github.com/aimpact-inc/byok-sdk/issues/3401)).**
+`@byok-sdk/protocol/plugin-manifest` exports the `byok.plugin.json` schema,
+its types and `parsePluginManifest(raw, { trustDomain })`. The parser checks
+that a manifest is plain JSON data within 1 MiB and matches the schema. It
+checks that the plugin ID suits the trust domain and that each local ID is
+declared once and every reference resolves. Each operation needs a bounded
+input schema and each write a valid read-back. It returns the frozen
+manifest or at most 64 issues, each with a code and a JSON Pointer. It reads
+no files and starts nothing. The SDK has no loader yet, so no Host can
+install a plugin. The design is under review in
+[#3392](https://github.com/aimpact-inc/byok-sdk/pull/3392).
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop

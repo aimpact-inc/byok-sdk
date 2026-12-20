@@ -4001,6 +4001,46 @@
       "codegen": []
     }
   },
+  "@byok-sdk/protocol/plugin-manifest": {
+    "kind": "exports",
+    "policy": {
+      "portableQuickJS": true,
+      "purpose": "Vertical plugin manifest (byok.plugin.json): schema, types and Stage 1 parse",
+      "budgetBytes": 49203,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": [
+        "@cfworker/json-schema"
+      ]
+    },
+    "facts": {
+      "target": "packages/protocol/dist/plugin-manifest.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/protocol/dist/plugin-manifest.d.ts"
+      ],
+      "bareImports": [
+        "@cfworker/json-schema"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@cfworker/json-schema"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
   "@byok-sdk/protocol/report-layout": {
     "kind": "exports",
     "policy": {

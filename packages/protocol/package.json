@@ -38,6 +38,10 @@
       "types": "./dist/extension-preview.d.ts",
       "import": "./dist/extension-preview.js"
     },
+    "./plugin-manifest": {
+      "types": "./dist/plugin-manifest.d.ts",
+      "import": "./dist/plugin-manifest.js"
+    },
     "./report-layout": {
       "types": "./dist/report-layout.d.ts",
       "import": "./dist/report-layout.js"

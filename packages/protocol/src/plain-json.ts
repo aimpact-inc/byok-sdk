@@ -154,3 +154,44 @@ export function canonicalizePlainJson(value: unknown, maxBytes: number, maxDepth
 
   return { ok: true, bytes, canonical };
 }
+
+export const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+
+/**
+ * True when any string or property name in pure JSON data is not well-formed
+ * Unicode. A lone surrogate has no UTF-8 encoding, so the measured canonical
+ * size would not describe it, and the library cannot build a pointer to it.
+ * Iterative; the caller has already bounded the nesting depth.
+ */
+export function hasLoneSurrogate(value: unknown): boolean {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (typeof node === 'string') {
+      if (LONE_SURROGATE.test(node)) return true;
+    } else if (Array.isArray(node)) {
+      for (const member of node) stack.push(member);
+    } else if (node !== null && typeof node === 'object') {
+      for (const [key, member] of Object.entries(node)) {
+        if (LONE_SURROGATE.test(key)) return true;
+        stack.push(member);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Deep copy of pure JSON data with null-prototype objects. The library tests
+ * property presence with `in`, so a prototype would make `required:
+ * ['constructor']` pass on `{}`; a null prototype makes presence own-only.
+ */
+export function withoutPrototypes(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(withoutPrototypes);
+  const copy = Object.create(null) as Record<string, unknown>;
+  for (const [key, member] of Object.entries(value)) {
+    Object.defineProperty(copy, key, { value: withoutPrototypes(member), enumerable: true, writable: true, configurable: true });
+  }
+  return copy;
+}

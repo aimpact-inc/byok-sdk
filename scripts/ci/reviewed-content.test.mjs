@@ -765,6 +765,27 @@ test('#3166: protocol extension-preview, client @types/node, and hosted protocol
   assert.throws(() => selectImpact([hostedPath], f), /changes more than the reviewed fields/);
 });
 
+test('#3401: protocol admits only the exact plugin-manifest entry', t => {
+  const f = fixture(t), path = 'packages/protocol/package.json';
+  const manifest = { name: '@byok-sdk/protocol', version: '0.56.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
+  f.write(path, manifest); rebase(f, 'protocol before plugin-manifest');
+  const entry = { types: './dist/plugin-manifest.d.ts', import: './dist/plugin-manifest.js' };
+  const write = (extra) => f.write(path, { ...manifest, exports: { ...manifest.exports, ...extra } });
+  write({ './plugin-manifest': entry });
+  assert.ok(selectImpact([path], f).dirs.includes('packages/protocol'));
+  for (const invalid of [
+    { './plugin-manifest': { ...entry, import: './dist/other.js' } },
+    { './plugin-manifest': { ...entry, default: entry.import } },
+    { './plugin-manifest': entry, './plugin-manifest/testing': './dist/plugin-manifest-testing.js' },
+  ]) {
+    write(invalid);
+    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  }
+  write({ './plugin-manifest': { ...entry, import: './dist/other.js' } }); rebase(f, 'protocol with a different plugin-manifest entry');
+  write({ './plugin-manifest': entry });
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+});
+
 test('#3218: cloud admits only the exact experimental/saas-host export shape', t => {
   const f = fixture(t);
   const cloudPath = 'packages/cloud/package.json';

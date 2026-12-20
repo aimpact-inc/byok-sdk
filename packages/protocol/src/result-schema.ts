@@ -24,7 +24,7 @@
  * Zod-free and free of node builtins.
  */
 import { Validator, type OutputUnit } from '@cfworker/json-schema';
-import { canonicalizePlainJson, type BoundedPlainJsonCheck } from './plain-json.js';
+import { canonicalizePlainJson, hasLoneSurrogate, withoutPrototypes, type BoundedPlainJsonCheck } from './plain-json.js';
 import { BOT_TURN_OUTCOME_CONTRACT, botTurnOutcomeRuleIssues, unknownSdkResultContract } from './bot-turn-outcome-contract.js';
 
 /** Maximum canonical JSON UTF-8 size of a result-document schema. */
@@ -181,32 +181,6 @@ function isNonNegativeInteger(value: unknown): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
-
-/**
- * True when any string or property name in pure JSON data is not well-formed
- * Unicode. A lone surrogate has no UTF-8 encoding, so the measured canonical
- * size would not describe it, and the library cannot build a pointer to it.
- * Iterative; the caller has already bounded the nesting depth.
- */
-function hasLoneSurrogate(value: unknown): boolean {
-  const stack: unknown[] = [value];
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (typeof node === 'string') {
-      if (LONE_SURROGATE.test(node)) return true;
-    } else if (Array.isArray(node)) {
-      for (const member of node) stack.push(member);
-    } else if (node !== null && typeof node === 'object') {
-      for (const [key, member] of Object.entries(node)) {
-        if (LONE_SURROGATE.test(key)) return true;
-        stack.push(member);
-      }
-    }
-  }
-  return false;
-}
-
 /** Canonical plain JSON within the byte and depth caps, in well-formed Unicode. */
 function canonicalDocument(value: unknown, maxBytes: number): BoundedPlainJsonCheck {
   const check = canonicalizePlainJson(value, maxBytes, RESULT_JSON_MAX_DEPTH);
@@ -318,21 +292,6 @@ export function checkResultSchema(schema: unknown): ResultSchemaCheck {
   checkSubschema(document.canonical, '', 0, sink);
   if (!sink.empty) return { ok: false, reason: 'not-subset', bytes: document.bytes, issues: sink.issues, truncated: sink.truncated };
   return { ok: true, bytes: document.bytes, canonical: document.canonical as ResultSchema };
-}
-
-/**
- * Deep copy of pure JSON data with null-prototype objects. The library tests
- * property presence with `in`, so a prototype would make `required:
- * ['constructor']` pass on `{}`; a null prototype makes presence own-only.
- */
-function withoutPrototypes(value: unknown): unknown {
-  if (value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map(withoutPrototypes);
-  const copy = Object.create(null) as Record<string, unknown>;
-  for (const [key, member] of Object.entries(value)) {
-    Object.defineProperty(copy, key, { value: withoutPrototypes(member), enumerable: true, writable: true, configurable: true });
-  }
-  return copy;
 }
 
 /** `#/a~1b/0` (the library's URI-encoded fragment) to the RFC 6901 pointer `/a~1b/0`. */

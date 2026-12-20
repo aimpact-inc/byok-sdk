@@ -654,6 +654,44 @@
 //   inspectOperation -> dist/extension-preview.d.ts
 //   logicalId -> dist/extension-preview.d.ts
 //   readOperation -> dist/extension-preview.d.ts
+// entry @byok-sdk/protocol/plugin-manifest
+//   ByokPluginManifest -> dist/plugin-manifest.d.ts
+//   HostCapabilityDependency -> dist/plugin-manifest.d.ts
+//   PLUGIN_MANIFEST_ERROR_CODES -> dist/plugin-manifest.d.ts
+//   PLUGIN_MANIFEST_JSON_SCHEMA -> dist/plugin-manifest.d.ts
+//   PLUGIN_MANIFEST_MAX_BYTES -> dist/plugin-manifest.d.ts
+//   PLUGIN_MANIFEST_MAX_ISSUES -> dist/plugin-manifest.d.ts
+//   PLUGIN_OFFICIAL_ID_PREFIXES -> dist/plugin-manifest.d.ts
+//   PLUGIN_RESERVED_ID_PREFIXES -> dist/plugin-manifest.d.ts
+//   PLUGIN_TRUST_DOMAINS -> dist/plugin-manifest.d.ts
+//   ParsedPluginManifestResult -> dist/plugin-manifest.d.ts
+//   PluginA2UiSlotBinding -> dist/plugin-manifest.d.ts
+//   PluginBuiltinSlotBinding -> dist/plugin-manifest.d.ts
+//   PluginCredentialBinding -> dist/plugin-manifest.d.ts
+//   PluginHttpToolsetDeclaration -> dist/plugin-manifest.d.ts
+//   PluginLogicalRuntime -> dist/plugin-manifest.d.ts
+//   PluginManifestErrorCode -> dist/plugin-manifest.d.ts
+//   PluginManifestIssue -> dist/plugin-manifest.d.ts
+//   PluginManifestJsonSchema -> dist/plugin-manifest.d.ts
+//   PluginNshpkgSlotBinding -> dist/plugin-manifest.d.ts
+//   PluginOperationDeclaration -> dist/plugin-manifest.d.ts
+//   PluginReadOperationDeclaration -> dist/plugin-manifest.d.ts
+//   PluginReportDeclaration -> dist/plugin-manifest.d.ts
+//   PluginRequestShape -> dist/plugin-manifest.d.ts
+//   PluginRoutineDeclaration -> dist/plugin-manifest.d.ts
+//   PluginSchemaVersion -> dist/plugin-manifest.d.ts
+//   PluginSecretDeclaration -> dist/plugin-manifest.d.ts
+//   PluginSkillDeclaration -> dist/plugin-manifest.d.ts
+//   PluginSlotBinding -> dist/plugin-manifest.d.ts
+//   PluginStdioPermissions -> dist/plugin-manifest.d.ts
+//   PluginStdioToolsetDeclaration -> dist/plugin-manifest.d.ts
+//   PluginToolInputSchema -> dist/plugin-manifest.d.ts
+//   PluginToolsetDeclaration -> dist/plugin-manifest.d.ts
+//   PluginTrustDomain -> dist/plugin-manifest.d.ts
+//   PluginUiSlotName -> dist/plugin-manifest.d.ts
+//   PluginWriteOperationDeclaration -> dist/plugin-manifest.d.ts
+//   SupportedGenUiCatalogId -> dist/plugin-manifest.d.ts
+//   parsePluginManifest -> dist/plugin-manifest.d.ts
 // entry @byok-sdk/protocol/report-layout
 //   REPORT_ERROR_CODES -> dist/report-layout.d.ts
 //   REPORT_LAYOUT_SCHEMA_VERSION -> dist/report-layout.d.ts
@@ -7496,6 +7534,207 @@ export type PlainJsonCheck = {
     readonly ok: false;
     readonly reason: 'not-plain-json';
 };
+// ==== @byok-sdk/protocol dist/plugin-manifest.d.ts ====
+import type { RoutineScheduleFields } from './bot-turn-outcome.js';
+import { type ResultSchema } from './result-schema.js';
+export type PluginSchemaVersion = '1.0';
+export type PluginLogicalRuntime = 'byok-node' | 'byok-node-ts' | 'uv-python';
+export declare const PLUGIN_TRUST_DOMAINS: readonly ["local-creator", "peer-tofu", "official-index"];
+export type PluginTrustDomain = (typeof PLUGIN_TRUST_DOMAINS)[number];
+export declare const PLUGIN_RESERVED_ID_PREFIXES: readonly ["byok", "host", "system", "watch", "k8", "rule", "bot", "remote"];
+export declare const PLUGIN_OFFICIAL_ID_PREFIXES: readonly ["com.aimpact."];
+export declare const PLUGIN_MANIFEST_MAX_BYTES = 1048576;
+export declare const PLUGIN_MANIFEST_MAX_ISSUES = 64;
+export type HostCapabilityDependency = 'secretStore' | 'mcpHub' | 'skillSelection' | 'routines' | 'genUi' | 'dynamicNshpkgUi' | 'runtime.byokNode' | 'runtime.byokNodeTs' | 'runtime.uvPython' | 'officeEditors.excel' | 'officeEditors.word' | 'officeEditors.pdf';
+export type PluginUiSlotName = 'plugin.settings' | 'session.header.actions' | 'composer.toolbar' | 'chat.toolview' | 'workspace.panel' | 'sidebar.nav' | 'shell.overlay';
+export type SupportedGenUiCatalogId = 'aimpact-inc/gen-ui/standard/v1' | 'aimpact-inc/byok/data/v1' | 'aimpact-inc/fin-ui/finance/v1' | 'aimpact-inc/nsh-dev-ui/dev/v1';
+export interface PluginStdioPermissions {
+    readonly network?: {
+        readonly hosts?: readonly string[];
+    };
+    readonly filesystem?: {
+        readonly pluginData?: 'none' | 'read' | 'read-write';
+        readonly taskWorkspace?: 'none' | 'read' | 'read-write';
+    };
+    readonly limits?: {
+        readonly maxMemoryMb?: number;
+        readonly callTimeoutMs?: number;
+    };
+}
+export interface PluginCredentialBinding {
+    readonly secret: string;
+    readonly host: string;
+    readonly placement: {
+        readonly in: 'header';
+        readonly name: string;
+        readonly prefix?: string;
+    } | {
+        readonly in: 'query';
+        readonly name: string;
+    } | {
+        readonly in: 'json-body';
+        readonly pointer: string;
+    };
+}
+export interface PluginRequestShape {
+    readonly host: string;
+    readonly methods: readonly ('GET' | 'HEAD' | 'POST')[];
+    readonly pathPrefix: string;
+}
+export interface PluginStdioToolsetDeclaration {
+    readonly id: string;
+    readonly label?: string;
+    readonly transport: 'stdio';
+    readonly runtime: PluginLogicalRuntime;
+    readonly entry: string;
+    readonly permissions?: PluginStdioPermissions;
+    readonly credentials?: readonly PluginCredentialBinding[];
+}
+export interface PluginHttpToolsetDeclaration {
+    readonly id: string;
+    readonly label?: string;
+    readonly transport: 'http';
+    readonly url: string;
+    readonly auth: {
+        readonly kind: 'none' | 'oauth-dcr' | 'bearer-secret';
+        readonly secretKey?: string;
+    };
+}
+export type PluginToolsetDeclaration = PluginStdioToolsetDeclaration | PluginHttpToolsetDeclaration;
+export type PluginToolInputSchema = ResultSchema;
+// support
+interface PluginToolDeclaration {
+    readonly id: string;
+    readonly toolset: string;
+    readonly tool: string;
+    readonly description: string;
+    readonly inputSchema: PluginToolInputSchema;
+}
+export interface PluginReadOperationDeclaration extends PluginToolDeclaration {
+    readonly effect: 'read';
+    readonly label?: string;
+    readonly scopeSummary?: string;
+    readonly snapshotSource?: boolean;
+    readonly requests?: readonly PluginRequestShape[];
+}
+export interface PluginWriteOperationDeclaration extends PluginToolDeclaration {
+    readonly effect: 'write';
+    readonly confirmable: {
+        readonly title: string;
+        readonly risk: 'low' | 'medium' | 'high';
+        readonly recovery: 'confirm' | 'read-back';
+        readonly idempotencyKeyField?: string;
+        readonly readbackOperationId?: string;
+    };
+}
+export type PluginOperationDeclaration = PluginReadOperationDeclaration | PluginWriteOperationDeclaration;
+export interface PluginSkillDeclaration {
+    readonly id: string;
+    readonly path: string;
+    readonly defaultForPluginRoutines?: boolean;
+}
+export interface PluginReportDeclaration {
+    readonly kind: string;
+    readonly catalogId: SupportedGenUiCatalogId;
+    readonly component: string;
+    readonly label?: string;
+}
+export interface PluginRoutineDeclaration {
+    readonly id: string;
+    readonly title: string;
+    readonly schedule: RoutineScheduleFields;
+    readonly prompt: string;
+    readonly requiredSkills?: readonly string[];
+}
+export interface PluginA2UiSlotBinding {
+    readonly id: string;
+    readonly slot: PluginUiSlotName;
+    readonly title?: string;
+    readonly mode: 'a2ui';
+    readonly whenOperation?: string;
+    readonly surfaceId?: string;
+    readonly catalogId?: SupportedGenUiCatalogId;
+    readonly component?: string;
+    readonly propsPointer?: string;
+}
+export interface PluginBuiltinSlotBinding {
+    readonly id: string;
+    readonly slot: 'workspace.panel';
+    readonly title?: string;
+    readonly mode: 'builtin';
+    readonly whenArtifactMime: string;
+    readonly widget: 'officers/excelrs-nsh' | 'officers/wordrs-nsh' | 'officers/pdfrs-nsh';
+}
+export interface PluginNshpkgSlotBinding {
+    readonly id: string;
+    readonly slot: 'workspace.panel' | 'sidebar.nav';
+    readonly title: string;
+    readonly mode: 'nshpkg';
+    readonly entry: string;
+    readonly entryView: string;
+    readonly capabilities?: {
+        readonly host?: readonly ('byok.slot.readState' | 'byok.slot.dispatchIntent' | 'byok.artifact.open')[];
+    };
+}
+export type PluginSlotBinding = PluginA2UiSlotBinding | PluginBuiltinSlotBinding | PluginNshpkgSlotBinding;
+export interface PluginSecretDeclaration {
+    readonly key: string;
+    readonly title: string;
+    readonly description?: string;
+    readonly required?: boolean;
+}
+export interface ByokPluginManifest {
+    readonly $schema?: string;
+    readonly schemaVersion: PluginSchemaVersion;
+    readonly id: string;
+    readonly name: string;
+    readonly version: string;
+    readonly description?: string;
+    readonly author?: {
+        readonly name: string;
+        readonly url?: string;
+        readonly publicKeyFingerprint?: string;
+    };
+    readonly engines: {
+        readonly byok: string;
+        readonly nshRuntime?: string;
+    };
+    readonly requires?: readonly HostCapabilityDependency[];
+    readonly optionalRequires?: readonly HostCapabilityDependency[];
+    readonly secrets?: readonly PluginSecretDeclaration[];
+    readonly toolsets?: readonly PluginToolsetDeclaration[];
+    readonly operations?: readonly PluginOperationDeclaration[];
+    readonly skills?: readonly PluginSkillDeclaration[];
+    readonly reports?: readonly PluginReportDeclaration[];
+    readonly routines?: readonly PluginRoutineDeclaration[];
+    readonly ui?: {
+        readonly activationWizard?: boolean;
+        readonly surfacesPath?: string;
+        readonly slots?: readonly PluginSlotBinding[];
+    };
+}
+export declare const PLUGIN_MANIFEST_ERROR_CODES: readonly ["manifest_invalid_schema", "manifest_prototype_polluted", "manifest_namespace_reserved", "manifest_trust_domain_mismatch", "manifest_duplicate_local_id", "manifest_unresolved_reference", "manifest_engine_incompatible", "manifest_missing_required_capability", "phase_b_dynamic_ui_disabled", "manifest_path_escape", "skill_frontmatter_forbidden_field", "skill_registry_capacity_exceeded", "genui_surface_invalid", "manifest_cross_plugin_conflict", "manifest_invalid_derived_id", "manifest_snapshot_mismatch", "manifest_invalid_tool_schema", "manifest_invalid_recovery", "manifest_runtime_unavailable", "manifest_approval_required", "manifest_reapproval_required", "skill_executable_forbidden"];
+export type PluginManifestErrorCode = (typeof PLUGIN_MANIFEST_ERROR_CODES)[number];
+export interface PluginManifestIssue {
+    readonly code: PluginManifestErrorCode;
+    readonly pointer: string;
+    readonly detail: string;
+}
+export type ParsedPluginManifestResult = {
+    readonly ok: true;
+    readonly manifest: Readonly<ByokPluginManifest>;
+    readonly declaredOperations: readonly PluginOperationDeclaration[];
+} | {
+    readonly ok: false;
+    readonly issues: readonly PluginManifestIssue[];
+};
+export type PluginManifestJsonSchema = {
+    readonly [keyword: string]: unknown;
+};
+export declare const PLUGIN_MANIFEST_JSON_SCHEMA: PluginManifestJsonSchema;
+export declare function parsePluginManifest(raw: unknown, options: {
+    readonly trustDomain: PluginTrustDomain;
+}): ParsedPluginManifestResult;
 // ==== @byok-sdk/protocol dist/provider-profile-binding.d.ts ====
 import { z } from 'zod';
 export declare const ProviderProfileRefSchema: z.ZodString;

@@ -70,6 +70,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/protocol/constants` | Schema-free protocol values | — | forbidden | 11118 B |
 | `@byok-sdk/protocol/extension-preview` | Host-neutral capability declaration and dry-run preview; schema-free | — | forbidden | 4499 B |
 | `@byok-sdk/protocol/package.json` | Package metadata | — | forbidden | 2229 B |
+| `@byok-sdk/protocol/plugin-manifest` | Vertical plugin manifest (byok.plugin.json): schema, types and Stage 1 parse | `@cfworker/json-schema` | forbidden | 49203 B |
 | `@byok-sdk/protocol/report-layout` | Report layout layer (dynamic_report.v2): spec, limits, validator, element-id patches, retry, envelope | `zod` | allowed | 25776 B |
 | `@byok-sdk/protocol/report-layout/testing` | Test-only golden fixtures for dynamic_report.v2 (report-layout); never imported by runtime code | — | forbidden | 17746 B |
 | `@byok-sdk/protocol/watch` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 39724 B |

@@ -713,10 +713,12 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       delete after.dependencies['@byok-sdk/core'];
       qualify.push('packages/watch-worker');
     }
-    // #2704: admit exactly protocol's report-layout entry and its test-only fixtures entry, and
-    // ADR-059 D12 its watch entry, until the release containing them becomes the base.
+    // #2704: admit exactly protocol's report-layout entry and its test-only fixtures entry,
+    // ADR-059 D12 its watch entry, and #3401 its plugin-manifest entry, until the release
+    // containing them becomes the base.
     const newProtocolEntries = {
       './extension-preview': { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' },
+      './plugin-manifest': { types: './dist/plugin-manifest.d.ts', import: './dist/plugin-manifest.js' },
       './report-layout': { types: './dist/report-layout.d.ts', import: './dist/report-layout.js' },
       './report-layout/testing': { types: './dist/report-layout-testing.d.ts', import: './dist/report-layout-testing.js' },
       './watch': { types: './dist/watch.d.ts', import: './dist/watch.js' },
