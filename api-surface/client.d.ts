@@ -915,10 +915,12 @@
 //   CompositionGenerationParticipant -> dist/plugin-profile/generation.d.ts
 //   CompositionGenerationPublisher -> dist/plugin-profile/generation.d.ts
 //   HostPluginPolicy -> dist/plugin-profile/types.d.ts
+//   PLUGIN_BUILTIN_WIDGET_CAPABILITIES -> dist/plugin-profile/compile.d.ts
 //   PLUGIN_BUNDLE_FILE_MAX_BYTES -> dist/plugin-profile/snapshot.d.ts
 //   PLUGIN_BUNDLE_MAX_BYTES -> dist/plugin-profile/snapshot.d.ts
 //   PLUGIN_BUNDLE_MAX_FILES -> dist/plugin-profile/snapshot.d.ts
 //   PLUGIN_MANIFEST_FILE -> dist/plugin-profile/snapshot.d.ts
+//   PLUGIN_RUNTIME_CAPABILITIES -> dist/plugin-profile/compile.d.ts
 //   PLUGIN_TOOL_FIXTURES_DIR -> dist/plugin-profile/snapshot.d.ts
 //   PLUGIN_TOOL_FIXTURE_MAX_CASES -> dist/plugin-profile/compile.d.ts
 //   PluginActivationStatus -> dist/plugin-profile/types.d.ts
@@ -936,6 +938,7 @@
 //   PublishGenerationResult -> dist/plugin-profile/generation.d.ts
 //   UserPluginApprovalGrant -> dist/plugin-profile/types.d.ts
 //   compilePluginProfile -> dist/plugin-profile/compile.d.ts
+//   pluginCapabilityAvailable -> dist/plugin-profile/compile.d.ts
 //   pluginCapabilityDigest -> dist/plugin-profile/compile.d.ts
 //   pluginDaemonSkillsParticipant -> dist/plugin-profile/daemon-skills.d.ts
 //   pluginOperationReviewKey -> dist/plugin-profile/compile.d.ts
@@ -943,6 +946,7 @@
 //   pluginSnapshotIntact -> dist/plugin-profile/snapshot.d.ts
 //   pluginSnapshotStoreParticipant -> dist/plugin-profile/generation.d.ts
 //   snapshotPluginBundle -> dist/plugin-profile/snapshot.d.ts
+//   unsafePathSegment -> dist/plugin-profile/snapshot.d.ts
 //   verifyPluginSnapshotDirectory -> dist/plugin-profile/generation.d.ts
 // entry @byok-sdk/client/testing
 //   FakeRuntimeAdapterBehavior -> dist/testing/index.d.ts
@@ -6118,12 +6122,15 @@ export declare class NativeInteractionController {
     private settle;
 }
 // ==== @byok-sdk/client dist/plugin-profile/compile.d.ts ====
-import type { ByokPluginManifest, PluginOperationDeclaration } from '@byok-sdk/protocol/plugin-manifest';
+import type { ByokPluginManifest, HostCapabilityDependency, PluginBuiltinSlotBinding, PluginLogicalRuntime, PluginOperationDeclaration } from '@byok-sdk/protocol/plugin-manifest';
 import { type PluginBundleSnapshot } from './snapshot.js';
 import type { CompilePluginProfileResult, HostPluginPolicy, PluginBundleInput } from './types.js';
 export declare const PLUGIN_TOOL_FIXTURE_MAX_CASES = 32;
+export declare const PLUGIN_BUILTIN_WIDGET_CAPABILITIES: Readonly<Record<PluginBuiltinSlotBinding['widget'], HostCapabilityDependency>>;
+export declare const PLUGIN_RUNTIME_CAPABILITIES: Readonly<Record<PluginLogicalRuntime, HostCapabilityDependency>>;
 export declare function pluginCapabilityDigest(manifest: ByokPluginManifest): string;
 export declare function pluginOperationReviewKey(snapshot: Pick<PluginBundleSnapshot, 'pluginId' | 'contentDigest'>, operation: Pick<PluginOperationDeclaration, 'toolset' | 'tool'>): string;
+export declare function pluginCapabilityAvailable(policy: HostPluginPolicy, capability: HostCapabilityDependency): boolean;
 export declare function compilePluginProfile(bundles: readonly PluginBundleInput[], policy: HostPluginPolicy): CompilePluginProfileResult;
 // ==== @byok-sdk/client dist/plugin-profile/daemon-skills.d.ts ====
 import type { SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '../types.js';
@@ -6204,8 +6211,8 @@ export declare class CompositionGenerationPublisher {
 export declare function verifyPluginSnapshotDirectory(directory: string, contentDigest: string): Promise<boolean>;
 export declare function pluginSnapshotStoreParticipant(): CompositionGenerationParticipant;
 // ==== @byok-sdk/client dist/plugin-profile/index.d.ts ====
-export { PLUGIN_BUNDLE_FILE_MAX_BYTES, PLUGIN_BUNDLE_MAX_BYTES, PLUGIN_BUNDLE_MAX_FILES, PLUGIN_MANIFEST_FILE, PLUGIN_TOOL_FIXTURES_DIR, pluginSnapshotDigest, pluginSnapshotIntact, snapshotPluginBundle, type PluginBundleSnapshot, type PluginSnapshotFile, type PluginSnapshotResult, } from './snapshot.js';
-export { compilePluginProfile, pluginCapabilityDigest, pluginOperationReviewKey, PLUGIN_TOOL_FIXTURE_MAX_CASES, } from './compile.js';
+export { PLUGIN_BUNDLE_FILE_MAX_BYTES, PLUGIN_BUNDLE_MAX_BYTES, PLUGIN_BUNDLE_MAX_FILES, PLUGIN_MANIFEST_FILE, PLUGIN_TOOL_FIXTURES_DIR, pluginSnapshotDigest, pluginSnapshotIntact, snapshotPluginBundle, unsafePathSegment, type PluginBundleSnapshot, type PluginSnapshotFile, type PluginSnapshotResult, } from './snapshot.js';
+export { compilePluginProfile, PLUGIN_BUILTIN_WIDGET_CAPABILITIES, PLUGIN_RUNTIME_CAPABILITIES, PLUGIN_TOOL_FIXTURE_MAX_CASES, pluginCapabilityAvailable, pluginCapabilityDigest, pluginOperationReviewKey, } from './compile.js';
 export { pluginDaemonSkillsParticipant, PluginDaemonSkillsError, type PluginSkillsDaemon, } from './daemon-skills.js';
 export { CompositionGenerationPublisher, pluginSnapshotStoreParticipant, PluginSnapshotStoreError, verifyPluginSnapshotDirectory, type CompositionGeneration, type CompositionGenerationLease, type CompositionGenerationParticipant, type PreparedGenerationChange, type PublishGenerationResult, } from './generation.js';
 export type { CompiledPluginProfile, CompiledPluginRoutine, CompiledPluginSlot, CompiledPluginSummary, CompiledPluginTool, CompiledPluginWriteBinding, CompiledUserPluginToolset, CompilePluginProfileResult, HostPluginPolicy, PluginActivationStatus, PluginBundleInput, PluginDegradedNotice, PluginGenUiValidator, PluginHostKind, UserPluginApprovalGrant, } from './types.js';
@@ -6235,6 +6242,7 @@ export type PluginSnapshotResult = {
 };
 export declare function pluginSnapshotDigest(files: readonly PluginSnapshotFile[]): string;
 export declare function pluginSnapshotIntact(snapshot: PluginBundleSnapshot): boolean;
+export declare function unsafePathSegment(segment: string): string | undefined;
 export declare function snapshotPluginBundle(root: string, options: {
     readonly trustDomain: PluginTrustDomain;
 }): Promise<PluginSnapshotResult>;

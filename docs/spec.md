@@ -4339,6 +4339,25 @@ readable; the person chooses whether to delete its keys and records. Plugin
 routines stay off until the routine store can change several routines at
 once.
 
+**Plugin tool results in the conversation (#3406).** On the desktop, a
+plugin tool result that matches a `chat.toolview` binding is drawn as that
+plugin's card, after the Turn's input, once the Host's GenUI validator accepts
+the props at the binding's pointer; otherwise, and after the plugin is
+removed, the result shows as text. The Host keeps the newest 256 matched
+results in memory only. `workspace.panel` office-editor bindings are skipped
+with a degraded notice until the officers editors ship. A same-priority slot
+conflict refuses the install and names both plugins.
+
+**Creator inspect and drafts (#3408, #3409).** The Creator toolset
+(`byok_creator`) starts on no Bot. Its inspect server answers from the
+definitions the plugin loader enforces; its drafts server writes only a
+draft's manifest, `ui/surfaces.a2ui.json`, `skills/**` and
+`fixtures/tools/<toolset>/<tool>.json`, under
+`$BYOK_HOME/creator-staging/<session>/<local.creator.id>/`, where the session
+is a hash of the Turn's Bot and thread. The Host owns the lineage ID, computes
+the content and capability digests, and returns loader Stage 1–4 issues as
+`{code, pointer, reason}` with credential shapes redacted.
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop

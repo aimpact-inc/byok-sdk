@@ -657,6 +657,7 @@
 // entry @byok-sdk/protocol/plugin-manifest
 //   ByokPluginManifest -> dist/plugin-manifest.d.ts
 //   HostCapabilityDependency -> dist/plugin-manifest.d.ts
+//   PLUGIN_LOCAL_CREATOR_ID_PREFIX -> dist/plugin-manifest.d.ts
 //   PLUGIN_MANIFEST_ERROR_CODES -> dist/plugin-manifest.d.ts
 //   PLUGIN_MANIFEST_JSON_SCHEMA -> dist/plugin-manifest.d.ts
 //   PLUGIN_MANIFEST_MAX_BYTES -> dist/plugin-manifest.d.ts
@@ -7543,6 +7544,7 @@ export declare const PLUGIN_TRUST_DOMAINS: readonly ["local-creator", "peer-tofu
 export type PluginTrustDomain = (typeof PLUGIN_TRUST_DOMAINS)[number];
 export declare const PLUGIN_RESERVED_ID_PREFIXES: readonly ["byok", "host", "system", "watch", "k8", "rule", "bot", "remote"];
 export declare const PLUGIN_OFFICIAL_ID_PREFIXES: readonly ["com.aimpact."];
+export declare const PLUGIN_LOCAL_CREATOR_ID_PREFIX = "local.creator.";
 export declare const PLUGIN_MANIFEST_MAX_BYTES = 1048576;
 export declare const PLUGIN_MANIFEST_MAX_ISSUES = 64;
 export type HostCapabilityDependency = 'secretStore' | 'mcpHub' | 'skillSelection' | 'routines' | 'genUi' | 'dynamicNshpkgUi' | 'runtime.byokNode' | 'runtime.byokNodeTs' | 'runtime.uvPython' | 'officeEditors.excel' | 'officeEditors.word' | 'officeEditors.pdf';

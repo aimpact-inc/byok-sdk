@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.57.0",
-    "snapshotSha256": "3c24a88e661f864753f71952984a675c6e9376301ba2f3ea036e3d786a00aa8a"
+    "snapshotSha256": "51fbf449ac423483e3dbed1a2bf253d2df28d2ea721c06ea839ad3264c922c72"
   },
   "configFields": {
     "status": "tracked",
@@ -200,6 +200,7 @@
         "entry:@byok-sdk/protocol/plugin-manifest",
         "export:@byok-sdk/protocol/plugin-manifest#ByokPluginManifest",
         "export:@byok-sdk/protocol/plugin-manifest#HostCapabilityDependency",
+        "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_LOCAL_CREATOR_ID_PREFIX",
         "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_ERROR_CODES",
         "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_JSON_SCHEMA",
         "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_MAX_BYTES",
@@ -257,10 +258,12 @@
         "export:@byok-sdk/client/plugin-profile#CompositionGenerationParticipant",
         "export:@byok-sdk/client/plugin-profile#CompositionGenerationPublisher",
         "export:@byok-sdk/client/plugin-profile#HostPluginPolicy",
+        "export:@byok-sdk/client/plugin-profile#PLUGIN_BUILTIN_WIDGET_CAPABILITIES",
         "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_FILE_MAX_BYTES",
         "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_MAX_BYTES",
         "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_MAX_FILES",
         "export:@byok-sdk/client/plugin-profile#PLUGIN_MANIFEST_FILE",
+        "export:@byok-sdk/client/plugin-profile#PLUGIN_RUNTIME_CAPABILITIES",
         "export:@byok-sdk/client/plugin-profile#PLUGIN_TOOL_FIXTURES_DIR",
         "export:@byok-sdk/client/plugin-profile#PLUGIN_TOOL_FIXTURE_MAX_CASES",
         "export:@byok-sdk/client/plugin-profile#PluginActivationStatus",
@@ -278,6 +281,7 @@
         "export:@byok-sdk/client/plugin-profile#PublishGenerationResult",
         "export:@byok-sdk/client/plugin-profile#UserPluginApprovalGrant",
         "export:@byok-sdk/client/plugin-profile#compilePluginProfile",
+        "export:@byok-sdk/client/plugin-profile#pluginCapabilityAvailable",
         "export:@byok-sdk/client/plugin-profile#pluginCapabilityDigest",
         "export:@byok-sdk/client/plugin-profile#pluginDaemonSkillsParticipant",
         "export:@byok-sdk/client/plugin-profile#pluginOperationReviewKey",
@@ -285,6 +289,7 @@
         "export:@byok-sdk/client/plugin-profile#pluginSnapshotIntact",
         "export:@byok-sdk/client/plugin-profile#pluginSnapshotStoreParticipant",
         "export:@byok-sdk/client/plugin-profile#snapshotPluginBundle",
+        "export:@byok-sdk/client/plugin-profile#unsafePathSegment",
         "export:@byok-sdk/client/plugin-profile#verifyPluginSnapshotDirectory"
       ]
     },
@@ -731,6 +736,11 @@
       "entry": "client-plugin-profile"
     },
     {
+      "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_BUILTIN_WIDGET_CAPABILITIES",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
       "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_FILE_MAX_BYTES",
       "change": "added",
       "entry": "client-plugin-profile"
@@ -747,6 +757,11 @@
     },
     {
       "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_MANIFEST_FILE",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_RUNTIME_CAPABILITIES",
       "change": "added",
       "entry": "client-plugin-profile"
     },
@@ -836,6 +851,11 @@
       "entry": "client-plugin-profile"
     },
     {
+      "item": "export:@byok-sdk/client/plugin-profile#pluginCapabilityAvailable",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
       "item": "export:@byok-sdk/client/plugin-profile#pluginCapabilityDigest",
       "change": "added",
       "entry": "client-plugin-profile"
@@ -871,6 +891,11 @@
       "entry": "client-plugin-profile"
     },
     {
+      "item": "export:@byok-sdk/client/plugin-profile#unsafePathSegment",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
       "item": "export:@byok-sdk/client/plugin-profile#verifyPluginSnapshotDirectory",
       "change": "added",
       "entry": "client-plugin-profile"
@@ -892,6 +917,11 @@
     },
     {
       "item": "export:@byok-sdk/protocol/plugin-manifest#HostCapabilityDependency",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_LOCAL_CREATOR_ID_PREFIX",
       "change": "added",
       "entry": "protocol-plugin-manifest"
     },
