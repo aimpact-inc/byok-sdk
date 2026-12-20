@@ -196,9 +196,12 @@ export function admitOfferLimits(
     if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options))) {
       throw new TypeError('invalid Host offer options');
     }
-    const { resourceFolders, mcpToolRules, authorizeMcpToolCall, cloudflareCli } = options ?? {};
+    const { resourceFolders, mcpToolRules, authorizeMcpToolCall, cloudflareCli, nativeArtifacts } = options ?? {};
     if (authorizeMcpToolCall !== undefined && typeof authorizeMcpToolCall !== 'function') {
       throw new TypeError('invalid MCP tool authorizer');
+    }
+    if (nativeArtifacts !== undefined && (typeof nativeArtifacts?.admit !== 'function' || typeof nativeArtifacts.published !== 'function')) {
+      throw new TypeError('invalid native artifact Host');
     }
     const ordinaryReader = payload.homeAccess === 'memory-reader' && offeredPreparation(payload) === undefined;
     if (resourceFolders !== undefined && (!Array.isArray(resourceFolders) || resourceFolders.length > 32)) {
@@ -226,7 +229,7 @@ export function admitOfferLimits(
       if (ordinaryReader) cf = Object.freeze({ binDir, skillId, skillDir });
     }
     localOptions = Object.freeze({
-      resourceFolders: Object.freeze(folders), mcpToolRules, authorizeMcpToolCall, cloudflareCli: cf, ordinaryReader,
+      resourceFolders: Object.freeze(folders), mcpToolRules, authorizeMcpToolCall, cloudflareCli: cf, nativeArtifacts, ordinaryReader,
     });
   } catch {
     decline({ reason: 'Host offer options are invalid or unavailable', retryable: false, code: 'invalid_request' });

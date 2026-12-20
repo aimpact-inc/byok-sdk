@@ -19,6 +19,8 @@ appliesTo:
 > **被 [ADR-0073](./ADR-0073-desktop-in-app-browser.md) 修订（2026-12-11，Owner 同日要求网页作品也在内置浏览器里看）**：卡片与 Library 的主按钮「打开」改为在右侧面板的网页页签里打开，在不带任何登录的干净会话里，页面由 Host 回环路由加一次性令牌提供（本 ADR O1 (b)）；「用默认浏览器打开」保留为第二个按钮。浏览器页签落地之前仍只在默认浏览器中打开。见 ADR-0073 D7。
 > **一期收口裁定（[#3129](https://github.com/aimpact-inc/byok-sdk/issues/3129) 2026-12-12、[#3039](https://github.com/aimpact-inc/byok-sdk/issues/3039) 2026-12-15）**：Mac 真实打包验收通过；Owner 裁定将 ADR-0073 D7（在右侧面板无登录干净浏览器页签打开网页作品，取代系统默认浏览器）延后出一期，当前 `openPage` 维持在系统默认浏览器中打开。
 >
+> **D8 新增（Owner 2026-12-20，[#3384](https://github.com/aimpact-inc/byok-sdk/issues/3384)）**：网页 Artifact 分两种模式。用 claude.ai 登录的 Claude 用它自带的 `Artifact` 工具，完成后 Host 把 HTML 存进同一个作品库；其他模型仍用 D3 的三个工具。
+>
 > **承接**：ADR-052 D2（禁止 `webview`）、[ADR-056](./ADR-0056-desktop-dynamic-reports.md) D18（把自带样式的 HTML 交给浏览器）、[ADR-058](./ADR-0058-external-effect-tools.md)（截图在执行进程内重编码）、[ADR-068](./ADR-0068-gen-ui-a2ui.md)（A2UI 生成式 UI；§5 回链本 ADR）。
 >
 > 本文对现有实现的陈述以 `main @ af9f2eb` 为基线，与代码不一致时以代码为准。
@@ -121,6 +123,17 @@ type PageRef = { botId: string; pageId: number; version?: number };
 - 导出：「存为文件…」走 `shell.savePage`，存下 D5 的外壳文件，单个 `.html`，任何浏览器都能打开，不依赖网络。
 - 发布到网址见 O4。
 
+### D8. Claude 的原生模式（Owner 2026-12-20 裁定）
+
+- 线程里的 Turn 由 Claude 执行、且用 claude.ai 登录（`subscription`）时，适配器打开 Claude Code 自带的 `Artifact` 工具。页面先发布到用户自己的 claude.ai 账号（默认仅本人可见），Host 再把同一份 HTML 存成 D4 的页面版本。存下之后，任何模型都能用 D3 的工具继续改。
+- 只收单个自包含的 `.html` 文件。官方模板（Dashboard、Slides、Whiteboard）没有本地文件，存不下来，发布前就拒绝，并告诉 Claude 改写成普通网页。
+- 先问后发：发布前 Host 检查 D2 的上限、每个 Turn 的写入次数和外部脚本。作品库存不下的页面不会发布。Host 保存的就是检查过的那份内容。
+- 同一网址再次发布，存成同一页面的新版本。网址写在版本文件旁边的 `claude-artifact-url`，不进 `store.sqlite`：加一列会让所有用户重新开始。`read_page` 返回 `artifactUrl`。
+- `update_page` 只改本地页面，claude.ai 上的那份不变。要两边一致，由 Claude 用该网址再发布一次。
+- D5 的外壳与 CSP 不变。Claude 页面常用的 Google Fonts 在本地被拦，退回系统字体。
+- 512 KiB 上限不变：再大的页面，`read_page` 一次传不回来，其他模型就改不了。
+- `CLAUDE_CODE_ARTIFACT=1` 没有写进 Claude Code 的公开文档（2.1.353 实测有效）。以后失效时工具不再出现，Claude 改用 D3 的工具。
+
 ## 3. 对现有决定的处置
 
 - ADR-052 D2：不变。
@@ -134,6 +147,8 @@ type PageRef = { botId: string; pageId: number; version?: number };
 | 模型写的 HTML 不进 NSH 进程，只在浏览器的不透明源 iframe 里运行 | NSH 的能力边界（ADR-052 D2）；Host 与凭据不暴露给模型代码 | 要在 App 里显示，用 A2UI 组件；要交互页面，用网页 Artifact |
 | 页面没有外部来源与额外权限，渲染层不传 HTML | 页面拉不到远程脚本，常规网络请求发不出去；导出的内容只来自 Host | 需要的库与数据直接内联进 HTML；需要实时数据时用 A2UI 或等 O1 (b) |
 | 带「AI 生成，数据未核实」提示，不能引用研报块 | 用户能分清已核实数据与模型写的数字 | 已核实数据走 A2UI 与 Host 绑定 |
+
+D8 的页面会离开设备，进入用户自己的 claude.ai 账号；只有 Claude 自己写的那一页会发布，其他模型的页面与 D3 的页面不会。
 
 残余风险，如实说明：浏览器没有统一的开关能关掉 WebRTC 与 DNS 预取。D5 删去了 `RTCPeerConnection`，但不能证明所有浏览器里都没有其他取回途径。页面里用户自己输入的内容，理论上仍可能经 DNS 查询带出。页面里没有凭据，也读不到本地文件。
 

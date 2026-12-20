@@ -321,6 +321,7 @@ export async function handleOffer(
       preparedLaunch, runtimeLaunch, resolvedInstruction, images, taskMcpServers, blobAbort, startupDeadline, toolAuthorization,
       disableNativeWriteTools: runtime.disableNativeWriteTools, mediatedMcpServers: runtime.mediatedMcpServers,
       bindMcpPermissionContext: runtime.bindMcpPermissionContext, resourceFolders: workspace.resourceFolders,
+      nativeArtifacts: localOptions.nativeArtifacts,
       projectedSkills: sealed.projectedSkills, projectedSkillsRoot: sealed.projectedSkillsRoot, scopedReader: sealed.scopedReader,
     }, {
       agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation, toolAuthorization,

@@ -18,6 +18,7 @@ export interface PreparedOperationResources {
   skills?: readonly ProjectedSkill[];
   disableNativeWriteTools?: boolean;
   resourceFolders?: readonly string[];
+  nativeArtifacts?: import('../../types').NativeArtifactHost;
   scratch?: import('../../daemon/retention/scratch').ExecutionScratch;
   env: NodeJS.ProcessEnv;
   mcpServers?: Readonly<Record<string, McpStdioServerConfig>>;
@@ -101,6 +102,7 @@ export async function startPreparedOperation(
       ...(resources.skills === undefined ? {} : { skills: resources.skills }),
       ...(resources.disableNativeWriteTools === undefined ? {} : { disableNativeWriteTools: resources.disableNativeWriteTools }),
       ...(resources.resourceFolders === undefined ? {} : { resourceFolders: resources.resourceFolders }),
+      ...(resources.nativeArtifacts === undefined ? {} : { nativeArtifacts: resources.nativeArtifacts }),
       mcpEnv: projectPiMcpEnvironment(resources.env),
       manifest,
       instruction: offer.instruction,

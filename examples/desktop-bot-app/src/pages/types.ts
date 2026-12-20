@@ -28,6 +28,8 @@ export type PageReadResult =
     readonly version: number;
     readonly mimeType: typeof PAGE_MIME_TYPE;
     readonly html: string;
+    /** The page's address on claude.ai, when Claude published it with its own Artifact tool. */
+    readonly artifactUrl?: string;
   }
   | {
     readonly pages: readonly PageListItem[];

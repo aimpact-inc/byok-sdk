@@ -13,6 +13,7 @@ export type {
   RuntimeSessionLease,
   RuntimeOperationManifest,
   RuntimeOperationStartInput,
+  NativeArtifactHost,
   RuntimeLaunchResources,
   RuntimeCapabilities,
   RuntimeIsolationCapabilities,

@@ -16,7 +16,7 @@ import { materializeInputImages } from './input-images.js';
 import path from 'node:path';
 import { createEnvelope, type AgentMemoryStartRefusal, type TaskDeclineCode, type TaskFailure } from '@byok-sdk/protocol';
 import { readResidentMemory } from '../../resident-memory.js';
-import { isMcpHttpServerConfig, offerSelection, sealRuntimeOperationManifest, type RuntimeLaunchResources, type RuntimeOperationStartInput, type RuntimePreparedLaunchV1, type Session } from '../../types.js';
+import { isMcpHttpServerConfig, offerSelection, sealRuntimeOperationManifest, type NativeArtifactHost, type RuntimeLaunchResources, type RuntimeOperationStartInput, type RuntimePreparedLaunchV1, type Session } from '../../types.js';
 import { admitPreparedOffer, type PreparedOfferServerProjection } from '../prepared-offer-admission.js';
 import type { InputPreparationStore } from '../input-preparation-store.js';
 import { inputPreparationDigest } from '../../input-preparation.js';
@@ -535,6 +535,7 @@ export interface OfferStartInput
     Pick<OfferClaim, 'resolvedInstruction' | 'taskMcpServers' | 'images'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
   readonly sessionLease: OfferWorkspace['sessionLease'];
+  readonly nativeArtifacts: NativeArtifactHost | undefined;
   readonly blobAbort: AbortController;
   readonly startupDeadline: number;
 }
@@ -734,6 +735,7 @@ async function startAndActivateRuntime(
     } }),
     mcpEnv,
     ...(input.disableNativeWriteTools ? { disableNativeWriteTools: true } : {}),
+    ...(input.nativeArtifacts === undefined ? {} : { nativeArtifacts: input.nativeArtifacts }),
     ...(writableResourcePaths.length === 0 ? {} : { resourceFolders: Object.freeze(writableResourcePaths) }),
     ...(memoryGrant === undefined ? {} : { memoryLane: memoryGrant }),
     ...(runtimeLaunch === undefined ? {} : { runtimeLaunch }),

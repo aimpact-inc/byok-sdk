@@ -1,17 +1,18 @@
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { DaemonOfferOptions, NativeArtifactHost } from '@byok-sdk/client';
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
 import { BridgeError } from '../../bridge/protocol.ts';
-import { PAGE_MIME_TYPE } from '../../pages/limits.ts';
+import { PAGE_LIMITS, PAGE_MIME_TYPE } from '../../pages/limits.ts';
 import {
-  applyPageEdits, validateCreatePageInput, validateReadPageInput, validateUpdatePageInput,
+  applyPageEdits, checkPageHtmlBytes, checkSelfContainedScripts, validateCreatePageInput, validateReadPageInput, validateUpdatePageInput,
 } from '../../pages/spec.ts';
 import {
   buildPageShellHtml, extractPageHtmlFromShell, suggestedPageFileName, type PageShellHostInfo,
 } from '../../pages/shell.ts';
-import { pageTaskInactive, refusePage, type PageOutcome, type PageReadResult, type PageWriteResult } from '../../pages/types.ts';
+import { pageTaskInactive, refusePage, type PageFailure, type PageOutcome, type PageReadResult, type PageWriteResult } from '../../pages/types.ts';
 import { StoreConflictError, type HostStore } from '../store/store.ts';
-import type { PageCaller } from '../store/types.ts';
+import type { PageCaller, PageRecord } from '../store/types.ts';
 import { PAGE_TOOL_ROUTES, PAGE_TOOLSET_AUDIENCE, PAGE_TOOLSET_ID, type PageToolRoute } from './protocol.ts';
 
 export type PageHandler = (request: Request) => Promise<Response>;
@@ -20,23 +21,36 @@ const refused = (status: number, error: string): Response => Response.json({ err
 
 export type PageToolsetHandlers = Readonly<Record<PageToolRoute, PageHandler>>;
 
+/** The task whose runtime publishes a page with its own artifact tool. */
+export interface PageTask {
+  readonly taskId: string;
+  readonly agentRef: { readonly agentId: string; readonly profileRevision: string };
+}
+
 /**
- * The pages toolset's routes on the loopback listener. Bound once the k8 domain opens; until then they answer 503
- * immediately so a waiting request cannot stall shutdown after a failed start.
+ * The pages toolset's routes on the loopback listener, and the save of pages a runtime publishes itself. Bound once the
+ * k8 domain opens; until then routes answer 503 immediately so a waiting request cannot stall shutdown after a failed
+ * start, and no page is admitted.
  */
 export function latePageRoute(): {
   readonly matches: (request: Request) => boolean;
   readonly handle: PageHandler;
-  bind(handlers: PageToolsetHandlers): void;
+  readonly nativeArtifacts: (task: PageTask) => NonNullable<DaemonOfferOptions['nativeArtifacts']>;
+  bind(handlers: PageToolsetHandlers, nativeArtifacts: (task: PageTask) => NativeArtifactHost): void;
 } {
   const unavailable: PageHandler = async () => refused(503, 'unavailable');
   const routes: ReadonlySet<string> = new Set(Object.values(PAGE_TOOL_ROUTES));
   let bound: PageToolsetHandlers | undefined;
+  let artifacts: ((task: PageTask) => NativeArtifactHost) | undefined;
   const pathOf = (request: Request) => new URL(request.url).pathname as PageToolRoute;
   return {
     matches: request => request.method === 'POST' && routes.has(pathOf(request)),
     handle: request => (bound?.[pathOf(request)] ?? unavailable)(request),
-    bind: handlers => { bound = handlers; },
+    nativeArtifacts: task => ({
+      admit: page => artifacts === undefined ? 'The page library is not ready yet' : artifacts(task).admit(page),
+      published: page => artifacts?.(task).published(page),
+    }),
+    bind: (handlers, nativeArtifacts) => { bound = handlers; artifacts = nativeArtifacts; },
   };
 }
 
@@ -54,6 +68,14 @@ async function envelopeOf(request: Request): Promise<Envelope | undefined> {
 /** Immutable shell file path for one stored page version: `<hostStorageRoot>/host/pages/<botId>/<pageId>/v<N>.html`. */
 export function pageVersionFilePath(hostStorageRoot: string, botId: string, pageId: number, version: number): string {
   return path.resolve(hostStorageRoot, 'host', 'pages', botId, String(pageId), `v${version}.html`);
+}
+
+/**
+ * The claude.ai address of a page Claude published, beside its versions. It is not in `store.sqlite`: the store has no
+ * in-place migration, so a new column would make every user start fresh.
+ */
+function artifactUrlFilePath(hostStorageRoot: string, botId: string, pageId: number): string {
+  return path.resolve(hostStorageRoot, 'host', 'pages', botId, String(pageId), 'claude-artifact-url');
 }
 
 function writeVersionFileOnce(filePath: string, content: Buffer): () => void {
@@ -80,7 +102,7 @@ export interface PageServiceOptions {
   readonly hostInfo: PageShellHostInfo;
   readonly locale?: () => string;
   readonly callerOf: (taskId: string, agentRef: { readonly agentId: string; readonly profileRevision: string }) => PageCaller;
-  readonly store: Pick<HostStore, 'bots' | 'createPage' | 'updatePage' | 'pages' | 'page'>;
+  readonly store: Pick<HostStore, 'bots' | 'createPage' | 'updatePage' | 'pages' | 'page' | 'pageWriteRefusal'>;
   readonly changed: () => void;
   readonly shutdownSignal?: AbortSignal | undefined;
 }
@@ -223,6 +245,72 @@ export class PageService {
     });
   }
 
+  #artifactUrl({ botId, pageId }: PageRecord): string | undefined {
+    try {
+      return readFileSync(artifactUrlFilePath(this.#options.hostStorageRoot, botId, pageId), 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw error;
+    }
+  }
+
+  #publishedPage(botId: string, url: string | undefined): PageRecord | undefined {
+    return url === undefined ? undefined : this.#options.store.pages(botId).find(page => this.#artifactUrl(page) === url);
+  }
+
+  /** Saves the pages one task's runtime publishes with its own artifact tool (ADR-0070 D8). */
+  readonly nativeArtifacts = ({ taskId, agentRef }: PageTask): NativeArtifactHost => {
+    const caller = this.#options.callerOf(taskId, agentRef);
+    return {
+      admit: ({ html, url }) => {
+        const refusal = this.#artifactRefusal(caller, html, url);
+        return refusal && (refusal.issues[0]?.message ?? refusal.reason);
+      },
+      published: ({ html, url, title }) => {
+        const saved = this.#saveArtifact(caller, { html, url, title });
+        if (!saved.ok) throw new Error(saved.failure.issues[0]?.message ?? saved.failure.reason);
+        this.#options.changed();
+      },
+    };
+  };
+
+  #artifactRefusal(caller: PageCaller, html: string, url: string | undefined): PageFailure | undefined {
+    const turn = caller.activeTurn();
+    if (!turn || this.#closing) return pageTaskInactive().failure;
+    for (const checked of [checkPageHtmlBytes(html), checkSelfContainedScripts(html)]) if (!checked.ok) return checked.failure;
+    const bytes = Buffer.byteLength(this.#shellFor('', 1, html), 'utf8');
+    return this.#options.store.pageWriteRefusal(turn, bytes, this.#publishedPage(turn.botId, url))?.failure;
+  }
+
+  #saveArtifact(caller: PageCaller, { html, url, title }: { readonly html: string; readonly url: string; readonly title: string }): PageOutcome<PageWriteResult> {
+    const { hostStorageRoot, store } = this.#options;
+    const turn = caller.activeTurn();
+    if (!turn) return pageTaskInactive();
+    const known = this.#publishedPage(turn.botId, url);
+    if (known) {
+      return store.updatePage(caller, { pageId: known.pageId, baseVersion: known.version }, page => {
+        const version = page.version + 1;
+        const shellHtml = Buffer.from(this.#shellFor(page.title, version, html), 'utf8');
+        return { ok: true, value: {
+          bytes: shellHtml.byteLength,
+          write: () => writeVersionFileOnce(pageVersionFilePath(hostStorageRoot, page.botId, page.pageId, version), shellHtml),
+        } };
+      });
+    }
+    const pageTitle = [...title.trim()].slice(0, PAGE_LIMITS.titleMaxChars).join('') || 'Claude Artifact';
+    const shellHtml = Buffer.from(this.#shellFor(pageTitle, 1, html), 'utf8');
+    return store.createPage(caller, { title: pageTitle, bytes: shellHtml.byteLength }, (botId, pageId) => {
+      const removeVersion = writeVersionFileOnce(pageVersionFilePath(hostStorageRoot, botId, pageId, 1), shellHtml);
+      try {
+        const removeUrl = writeVersionFileOnce(artifactUrlFilePath(hostStorageRoot, botId, pageId), Buffer.from(url, 'utf8'));
+        return () => { removeUrl(); removeVersion(); };
+      } catch (error) {
+        removeVersion();
+        throw error;
+      }
+    });
+  }
+
   async #read(envelope: Envelope): Promise<PageOutcome<PageReadResult>> {
     const caller = await this.#authorize(envelope);
     if (!caller) return pageTaskInactive();
@@ -242,6 +330,7 @@ export class PageService {
     }
     const filePath = pageVersionFilePath(this.#options.hostStorageRoot, page.botId, page.pageId, page.version);
     const html = extractPageHtmlFromShell(readFileSync(filePath, 'utf8'));
+    const artifactUrl = this.#artifactUrl(page);
     return {
       ok: true,
       value: {
@@ -250,6 +339,7 @@ export class PageService {
         version: page.version,
         mimeType: PAGE_MIME_TYPE,
         html,
+        ...(artifactUrl === undefined ? {} : { artifactUrl }),
       },
     };
   }

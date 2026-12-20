@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +17,7 @@ import {
   AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME, SDK_RESERVED_MCP_TOOL_NAMES,
 } from '../sdk-reserved-mcp';
 import type { AgentEvent } from '@byok-sdk/protocol';
-import type { McpStdioServerConfig, MessageDraftDelta, Session } from '../types';
+import type { McpStdioServerConfig, MessageDraftDelta, RuntimeTaskInput, Session } from '../types';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { memoryClaude } from './fixtures/memory-claude';
 
@@ -62,6 +63,68 @@ function recordingGate(approved: boolean, workspace: string) {
   const gate: ToolAuthorizationGate = { timeoutMs: inner.timeoutMs, authorize: call => { calls.push(call); return inner.authorize(call); } };
   return { gate, summaries, calls };
 }
+
+describe('Claude native artifacts (#3384)', () => {
+  const URL = 'https://claude.ai/artifact/synthetic';
+  async function publish(options: {
+    readonly input?: Record<string, unknown>;
+    readonly refusal?: string;
+    readonly mode?: 'subscription' | 'device-default';
+    readonly toolAuthorization?: ToolAuthorizationGate;
+  } = {}) {
+    const workspace = await tempRoot();
+    const page = path.join(workspace, 'page.html');
+    await fs.writeFile(page, '<title>Page</title>');
+    const host = { admit: vi.fn(() => options.refusal), published: vi.fn() };
+    const launches: { args: string[]; env: NodeJS.ProcessEnv }[] = [];
+    const adapter = new ClaudeAdapter({
+      resolveBin: () => ({ command: fixture, source: 'env' }),
+      spawnFn: ((command: string, args: string[], spawnOptions: { env: NodeJS.ProcessEnv }) => {
+        launches.push({ args, env: spawnOptions.env });
+        return spawn(command, args, spawnOptions);
+      }) as never,
+    });
+    const selection = options.mode === 'device-default' ? { mode: 'device-default' as const } : { mode: 'subscription' as const, modelId: 'opus' };
+    const target: RuntimeTaskInput['target'] = { lane: 'harness', harnessId: 'claude', selection };
+    const session = await startPreparedOperation(adapter, { target, instruction: 'publish' }, {
+      workspaceDir: workspace, agentHome: workspace, nativeArtifacts: host,
+      ...(options.toolAuthorization === undefined ? {} : { toolAuthorization: options.toolAuthorization }),
+      env: { ...process.env, FAKE_TOOL_NAME: 'Artifact', FAKE_TOOL_FILE: page,
+        FAKE_TOOL_INPUT: JSON.stringify(options.input ?? { file_path: page }),
+        FAKE_TOOL_USE_RESULT: JSON.stringify({ url: URL, title: 'Page', path: page }) },
+    });
+    sessions.push(session);
+    const events = JSON.stringify(await takeTurn(session));
+    return { host, events, launch: launches.at(-1)!, page };
+  }
+
+  it('hands the Host the HTML it admitted, not what the file holds after the publish', async () => {
+    const { host, launch, page } = await publish();
+    expect(host.admit).toHaveBeenCalledWith({ html: '<title>Page</title>' });
+    expect(host.published).toHaveBeenCalledExactlyOnceWith({ html: '<title>Page</title>', url: URL, title: 'Page' });
+    expect(await fs.readFile(page, 'utf8')).not.toBe('<title>Page</title>');
+    expect(launch.env.CLAUDE_CODE_ARTIFACT).toBe('1');
+    expect(launch.args).toContain('EnterPlanMode,ExitPlanMode,ArtifactComments,ArtifactData');
+  });
+
+  it.each([
+    ['the Host refuses the page', { refusal: 'too many pages' }, 'too many pages'],
+    ['it is a typed artifact', { input: { type_url: 'https://claude.ai/artifact/type' } }, 'self-contained page'],
+    ['it is the template lookup', { input: { action: 'quickstart', intent: 'other' } }, 'self-contained page'],
+    ['the task gate denies the call', { toolAuthorization: { timeoutMs: 1_000,
+      authorize: async () => ({ decision: 'deny', code: 'tool_authorization_denied', reason: 'owner said no' }) } satisfies ToolAuthorizationGate }, 'owner said no'],
+  ] as const)('publishes nothing when %s', async (_name, options, reason) => {
+    const { host, events } = await publish(options);
+    expect(events).toContain(reason);
+    expect(host.published).not.toHaveBeenCalled();
+  });
+
+  it('leaves the tool off without a claude.ai subscription selection', async () => {
+    const { host, launch } = await publish({ mode: 'device-default' });
+    expect(launch.env.CLAUDE_CODE_ARTIFACT).toBe(process.env.CLAUDE_CODE_ARTIFACT);
+    expect(host.admit).not.toHaveBeenCalled();
+  });
+});
 
 describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)', () => {
   it('applies MCP Always Ask before event iteration using one trusted runtime observation', async () => {

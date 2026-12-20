@@ -466,7 +466,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     [PAGE_CREATE_ROUTE]: pages.create,
     [PAGE_UPDATE_ROUTE]: pages.update,
     [PAGE_READ_ROUTE]: pages.read,
-  });
+  }, pages.nativeArtifacts);
   const outlookService = new OutlookService({
     server: context.server,
     serverUrl: context.daemonConfig.serverUrl,

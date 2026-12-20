@@ -139,6 +139,12 @@ export interface DaemonOfferOptions {
   readonly authorizeMcpToolCall?: HostMcpToolAuthorizer;
   /** Host-installed cf binary and usage skill directories for ordinary local reader offers. */
   readonly cloudflareCli?: { readonly binDir: string; readonly skillId: string; readonly skillDir: string };
+  /**
+   * Lets the runtime publish web pages with its own artifact tool and hands each page to this Host. Today that is
+   * Claude Code signed in with claude.ai, for a task that may write files; other runtimes ignore it. Publishing sends
+   * the page to the runtime's vendor, private to the signed-in account.
+   */
+  readonly nativeArtifacts?: import('../types.js').NativeArtifactHost;
 }
 
 export interface DaemonConfig {

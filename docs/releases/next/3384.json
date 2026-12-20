@@ -1,0 +1,14 @@
+[
+  {
+    "id": "claude-native-artifacts",
+    "impact": "additive",
+    "summary": "@byok-sdk/client adds DaemonOfferOptions.nativeArtifacts (NativeArtifactHost): Claude Code on a claude.ai subscription may publish web pages with its own Artifact tool, and the Host decides on each page first and receives the published HTML and address.",
+    "migration": "docs/releases/next/3384.md#claude-native-artifacts",
+    "items": [
+      "export:@byok-sdk/client#NativeArtifactHost",
+      "export:@byok-sdk/client#DaemonOfferOptions",
+      "export:@byok-sdk/client#RuntimeOperationStartInput",
+      "export:@byok-sdk/client/adapters#RuntimeOperationStartInput"
+    ]
+  }
+]

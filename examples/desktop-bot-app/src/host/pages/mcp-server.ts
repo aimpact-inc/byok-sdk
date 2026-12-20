@@ -87,7 +87,7 @@ export async function runPageMcpServer(args: readonly string[]): Promise<number>
       serverInfo: { name: PAGE_TOOLSET_ID, version: '1' },
       tools: [{
         name: CREATE_PAGE_TOOL,
-        description: `Creates a new self-contained HTML web page or interactive mini-app (such as a calculator, diagram, slide deck, demo, or game) saved by the Host and opened in the user's browser sandbox. Use pages for free-form pages and apps only — pages are marked AI-generated and unverified. For verified market, financial, or data-backed figures, always use widgets and reports instead. HTML must be self-contained (inline CSS, JS, and SVG; no external scripts or network calls) and at most ${PAGE_LIMITS.htmlMaxBytes} UTF-8 bytes. Returns { pageId, version: 1 }.`,
+        description: `Creates a new self-contained HTML web page or interactive mini-app (such as a calculator, diagram, slide deck, demo, or game) saved by the Host and opened in the user's browser sandbox. If you have a native Artifact tool, publish new pages with that instead; the Host then saves the page here by itself. Use pages for free-form pages and apps only — pages are marked AI-generated and unverified. For verified market, financial, or data-backed figures, always use widgets and reports instead. HTML must be self-contained (inline CSS, JS, and SVG; no external scripts or network calls) and at most ${PAGE_LIMITS.htmlMaxBytes} UTF-8 bytes. Returns { pageId, version: 1 }.`,
         inputSchema: CREATE_PAGE_INPUT_SCHEMA,
       }, {
         name: UPDATE_PAGE_TOOL,
@@ -95,7 +95,7 @@ export async function runPageMcpServer(args: readonly string[]): Promise<number>
         inputSchema: UPDATE_PAGE_INPUT_SCHEMA,
       }, {
         name: READ_PAGE_TOOL,
-        description: 'Reads the current HTML and version of one web page by pageId (so you can construct exact find strings for update_page), or omits pageId to list this Bot\'s pages (pageId, title, version). Pages are for free-form pages and apps only; verified data must use widgets and reports.',
+        description: 'Reads the current HTML and version of one web page by pageId (so you can construct exact find strings for update_page), or omits pageId to list this Bot\'s pages (pageId, title, version). A page with artifactUrl is also on claude.ai: update_page changes only the local page, and publishing the current HTML with a native Artifact tool and that url updates both. Pages are for free-form pages and apps only; verified data must use widgets and reports.',
         inputSchema: READ_PAGE_INPUT_SCHEMA,
       }],
       callTool: async call => {

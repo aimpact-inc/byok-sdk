@@ -39,6 +39,9 @@ import { resolveManagedRuntime } from '../managed-runtime-path.js';
 import { ClaudeToolAuthorizationBridge } from './tool-authorization.js';
 import { ClaudeNativeInteractionBridge, CLAUDE_NATIVE_INTERACTION_CAPABILITIES } from './native-interactions.js';
 import { snapshotNativeInteractionHostOptions, type NativeInteractionHostOptions, type NativeInteractionChannel } from '../../native-interactions.js';
+import {
+  CLAUDE_ARTIFACT_ENV, CLAUDE_ARTIFACT_TOOL, CLAUDE_TYPED_ARTIFACT_TOOLS, ClaudeNativeArtifacts,
+} from './native-artifacts.js';
 import { AssistantMessageTracker, mapClaudeMessageToAgentEvents, type ClaudeFrame, type ClaudeStreamMessage, type ToolUseCorrelation } from './projection.js';
 import { ClaudeFailureEvidence } from './failure-evidence.js';
 import { requireImageInput } from '../input-images.js';
@@ -613,6 +616,10 @@ export class ClaudeAdapter implements RuntimeAdapter {
         // Pin the model whose menu admitted the effort, including on resume.
         launchModel ??= model.resolvedId ?? model.id;
       }
+      // Only a claude.ai login can publish, and the tool takes a file the model wrote.
+      const artifacts = startInput.nativeArtifacts === undefined || selection.mode !== 'subscription' || startInput.disableNativeWriteTools
+        ? undefined : new ClaudeNativeArtifacts(startInput.nativeArtifacts, startInput.toolAuthorization);
+      if (artifacts !== undefined) Object.assign(env, CLAUDE_ARTIFACT_ENV);
       const args = [
         '-p',
         '--input-format',
@@ -632,7 +639,8 @@ export class ClaudeAdapter implements RuntimeAdapter {
         ...(resumeSessionId ? ['--resume', resumeSessionId] : []),
         // Claude stores plan-mode files in its config home, outside the Execution's file scope.
         '--disallowedTools', startInput.disableNativeWriteTools
-          ? 'EnterPlanMode,ExitPlanMode,Write,Edit,MultiEdit,NotebookEdit,Bash,PowerShell,Task,Agent' : 'EnterPlanMode,ExitPlanMode',
+          ? 'EnterPlanMode,ExitPlanMode,Write,Edit,MultiEdit,NotebookEdit,Bash,PowerShell,Task,Agent'
+          : ['EnterPlanMode', 'ExitPlanMode', ...(artifacts === undefined ? [] : CLAUDE_TYPED_ARTIFACT_TOOLS)].join(','),
         ...(startInput.resourceFolders?.length ? ['--add-dir', ...startInput.resourceFolders] : []),
         // YOLO by default, as in OAR (`runtimes/claude/session.ts`). Native
         // interactions need the stdio prompt tool to relay AskUserQuestion;
@@ -645,8 +653,10 @@ export class ClaudeAdapter implements RuntimeAdapter {
 
       throwIfCancelled();
       const mcpIdentity = createClaudeMcpIdentityResolver(() => stream?.mcpStatus() ?? Promise.resolve(undefined), new Map(Object.entries(taskMcpServers)));
-      gate = startInput.toolAuthorization === undefined ? undefined
-        : new ClaudeToolAuthorizationBridge(startInput.toolAuthorization, error => { closeBridges(); stream?.fail(error); }, mcpIdentity.resolve);
+      const toolGate = artifacts?.gate ?? startInput.toolAuthorization;
+      gate = toolGate === undefined ? undefined
+        : new ClaudeToolAuthorizationBridge(toolGate, error => { closeBridges(); stream?.fail(error); }, mcpIdentity.resolve,
+          startInput.toolAuthorization === undefined ? CLAUDE_ARTIFACT_TOOL : undefined);
       native = this.nativeOptions === undefined ? undefined : new ClaudeNativeInteractionBridge({
         ...this.nativeOptions,
         // The adapter, never the host callback, owns fatal process termination.
@@ -750,6 +760,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
         manifestSelection,
         native,
         gate,
+        artifacts,
       );
     } catch (cause) {
       gate?.close();
@@ -856,6 +867,7 @@ class ClaudeSession implements Session {
     private readonly selection: ClaudeSelection,
     private readonly native?: ClaudeNativeInteractionBridge,
     private readonly gate?: ClaudeToolAuthorizationBridge,
+    private readonly artifacts?: ClaudeNativeArtifacts,
   ) { this.correlation = { toolNameByUseId: new Map(), mcpIdentities: this.mcpIdentity.identities }; if (native !== undefined) this.interactions = native.channel; }
 
   get events(): AsyncIterable<AgentEvent | MessageDraftDelta> {
@@ -866,6 +878,7 @@ class ClaudeSession implements Session {
     const failureEvidence = this.failureEvidence;
     const workspaceDir = this.workspaceDir;
     const mcpIdentity = this.mcpIdentity;
+    const artifacts = this.artifacts;
     const redactFailure = (error: unknown): never => { throw redactClaudeFailure(error, stream.credentials); };
     return {
       [Symbol.asyncIterator](): AsyncIterator<AgentEvent | MessageDraftDelta> {
@@ -948,6 +961,7 @@ class ClaudeSession implements Session {
                 // tools. One lookup per process; a failure leaves `mcp` absent.
                 await mcpIdentity.observe();
               }
+              await artifacts?.observe(value);
               const mapped = mapClaudeMessageToAgentEvents(value, correlation, {
                 workspaceDir, agentPath, context, initModel: root ? stream.initModel : undefined, redactDiagnostic: stream.redactDiagnostic,
               });

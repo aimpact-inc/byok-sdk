@@ -355,6 +355,7 @@
 //   McpToolsetValidationErrorCode -> dist/daemon/toolset-registry.d.ts
 //   MessageDraftDelta -> dist/types.d.ts
 //   NativeApprovalDecision -> dist/native-interactions.d.ts
+//   NativeArtifactHost -> dist/types.d.ts
 //   NativeInteractionCapabilities -> dist/native-interactions.d.ts
 //   NativeInteractionChannel -> dist/native-interactions.d.ts
 //   NativeInteractionController -> dist/native-interactions.d.ts
@@ -2732,6 +2733,7 @@ export interface DaemonOfferOptions {
         readonly skillId: string;
         readonly skillDir: string;
     };
+    readonly nativeArtifacts?: import('../types.js').NativeArtifactHost;
 }
 export interface DaemonConfig {
     resolveOfferOptions?: (offer: {
@@ -4770,7 +4772,7 @@ export declare function validateDesktopHostExtensions<TComposition extends HostC
 export { HostLayoutInputError, resolveHostLayout, type HostLayout, type HostLayoutOptions, type HostLayoutPlatform, } from './daemon/host-layout.js';
 // ==== @byok-sdk/client dist/index.d.ts ====
 export type { StoreCompatibility } from '@byok-sdk/core';
-export type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeTaskInput, RuntimeInputImage, RuntimeInputOptions, RuntimeAdapterPrepareResult, RuntimeAdapterRejectedOperation, RuntimeAdapterPreparedOperation, PreparedRuntimeOperation, RuntimeSessionLease, RuntimeOperationManifest, RuntimeOperationStartInput, RuntimeLaunchResources, RuntimeCapabilities, RuntimeIsolationCapabilities, RuntimeVersionPolicy, RuntimeVersionSpec, RuntimeVersionVerdict, RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, Session, MessageDraftDelta, SessionEvidence, McpHttpServerConfig, McpServerConfig, McpStdioServerConfig, HostReservedToolsetServerConfig, HostReservedToolsetConfig, McpToolsetConfig, McpRemoteClient, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetStatus, McpToolsetRegistryStatus, McpToolsetReloadReceipt, SkillSource, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, ControlSkillEntryStatus, ControlSkillRegistryStatus, ControlSkillReloadReceipt, ProjectedSkill, AgentEgressPolicy, } from './types.js';
+export type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeTaskInput, RuntimeInputImage, RuntimeInputOptions, RuntimeAdapterPrepareResult, RuntimeAdapterRejectedOperation, RuntimeAdapterPreparedOperation, PreparedRuntimeOperation, RuntimeSessionLease, RuntimeOperationManifest, RuntimeOperationStartInput, NativeArtifactHost, RuntimeLaunchResources, RuntimeCapabilities, RuntimeIsolationCapabilities, RuntimeVersionPolicy, RuntimeVersionSpec, RuntimeVersionVerdict, RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, Session, MessageDraftDelta, SessionEvidence, McpHttpServerConfig, McpServerConfig, McpStdioServerConfig, HostReservedToolsetServerConfig, HostReservedToolsetConfig, McpToolsetConfig, McpRemoteClient, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetStatus, McpToolsetRegistryStatus, McpToolsetReloadReceipt, SkillSource, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, ControlSkillEntryStatus, ControlSkillRegistryStatus, ControlSkillReloadReceipt, ProjectedSkill, AgentEgressPolicy, } from './types.js';
 export type { AgentRef } from './agent-home.js';
 export { AgentHomeError, AgentRefValidationError, AgentHomeResolutionError, AgentHomeCollisionError, AgentHomeBusyError, AgentHomeLeaseHeldError, AgentHomeForeignLeaseError, AgentHomeLeaseMarkerMismatchError, AgentHomeLeaseCorruptError, AgentHomeReaderRunMissingError, AgentHomeLayout, AgentHomeLeaseManager, AgentHomeManager, createAgentHomeProjectionConsumer, AGENT_HOME_PROJECTION_STATE_FILE, stableAgentHomeOwnerId, validateAgentRef, } from './agent-home.js';
 export { AgentSessionHandoffStore, AgentSessionHandoffStoreError, AgentSessionHandoffCorruptError, AgentSessionHandoffMismatchError, } from './daemon/agent-session-handoff-store.js';
@@ -7082,6 +7084,17 @@ export interface RuntimeLaunchResources {
     readonly scratch: ExecutionScratch;
     release(): Promise<void>;
 }
+export interface NativeArtifactHost {
+    admit(page: {
+        readonly html: string;
+        readonly url?: string;
+    }): string | undefined | Promise<string | undefined>;
+    published(page: {
+        readonly html: string;
+        readonly url: string;
+        readonly title: string;
+    }): void | Promise<void>;
+}
 // support
 interface RuntimeOperationStartBase {
     readonly memoryLane?: import('./file-scope-guard.js').FileScopeGrant;
@@ -7096,6 +7109,7 @@ interface RuntimeOperationStartBase {
     readonly mcpEnv?: Readonly<Record<string, string>>;
     readonly resourceFolders?: readonly string[];
     readonly disableNativeWriteTools?: boolean;
+    readonly nativeArtifacts?: NativeArtifactHost;
     readonly signal?: AbortSignal;
     readonly manifest: RuntimeOperationManifest;
     readonly env: NodeJS.ProcessEnv;
