@@ -120,6 +120,7 @@
 //   ProviderProvisioningRequestV1 -> dist/sealed-provider-secret.d.ts
 //   QuotaCollectExpiredInput -> dist/quota.d.ts
 //   QuotaStore -> dist/quota.d.ts
+//   SKILL_FRONTMATTER_FIELDS -> dist/skill-pack.d.ts
 //   SKILL_PACK_ENTRY_PATH -> dist/skill-pack.d.ts
 //   SKILL_PACK_FILE_MAX_BYTES -> dist/skill-pack.d.ts
 //   SKILL_PACK_FILE_PATH_PATTERN -> dist/skill-pack.d.ts
@@ -1574,7 +1575,7 @@ export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS, } from './quota.js';
 export type { QuotaStore, StorageErrorCode, StorageFinalizeInput, StorageFinalizeResult, StorageReservation, StorageReservationInput, StorageReservationState, StorageStatus, StorageWriteKind, StorageWritePosture, TenantStorageEntitlement, TenantStorageEntitlementInput, TenantStorageUsage, } from './quota.js';
 export { CAPABILITY_NAME_PATTERN, CapabilityDeclarationSchema, assertCapability, hasCapability, parseCapabilityDeclaration, } from './capabilities.js';
 export type { CapabilityDeclaration } from './capabilities.js';
-export { SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_FILE_PATH_PATTERN, SKILL_PACK_FORBIDDEN_FIELDS, SKILL_PACK_MANIFEST_SCHEMA_ID, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES, checkSkillPackEntry, checkSkillPackFileContent, checkSkillPackManifest, isSkillPackPathSafe, parseSkillFrontmatter, parseSkillPackManifest, skillPackContentHashInput, } from './skill-pack.js';
+export { SKILL_FRONTMATTER_FIELDS, SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_FILE_PATH_PATTERN, SKILL_PACK_FORBIDDEN_FIELDS, SKILL_PACK_MANIFEST_SCHEMA_ID, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES, checkSkillPackEntry, checkSkillPackFileContent, checkSkillPackManifest, isSkillPackPathSafe, parseSkillFrontmatter, parseSkillPackManifest, skillPackContentHashInput, } from './skill-pack.js';
 export type { SkillPackCheck, SkillPackFile, SkillPackFileContent, SkillPackListQuery, SkillPackManifest, SkillPackPublishInput, SkillPackStore, } from './skill-pack.js';
 export { CORE_STORE_NAMES } from './stores.js';
 export type { Clock, CoreStoreName, CoreStores, MutableClock } from './stores.js';
@@ -2557,6 +2558,7 @@ export interface SkillFrontmatter {
     readonly description: string;
     readonly license?: string;
 }
+export declare const SKILL_FRONTMATTER_FIELDS: readonly ['name', 'description', 'license'];
 export declare function parseSkillFrontmatter(text: string): SkillFrontmatter;
 export declare function checkSkillPackEntry(manifest: SkillPackManifest, entryText: string): SkillPackCheck;
 export interface SkillPackFileContent {

@@ -4292,6 +4292,15 @@ tasks keep the generation they started on. Revoking a plugin closes its
 connections at once, without waiting for a publish, and they never open
 again; the next publish removes the plugin's other parts. No Host wires the loader yet, so no Host can install a plugin.
 
+**Plugin Skills (#3403).** Plugin Skills are plain text. A Skill holds only
+`SKILL.md` and `.md`, `.txt`, `.csv` or `.json` files, none marked
+executable or starting with `#!`, and its frontmatter declares only name,
+description and license. A routine requires its own Skills and then the
+plugin's defaults, as global IDs, at most 16; the Host's and the plugins'
+Skills together stay within 64. The daemon's Skills switch with the
+generation in one reload, only after every check passed; a failed reload
+keeps the previous Skills.
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop

@@ -924,9 +924,11 @@
 //   PluginActivationStatus -> dist/plugin-profile/types.d.ts
 //   PluginBundleInput -> dist/plugin-profile/types.d.ts
 //   PluginBundleSnapshot -> dist/plugin-profile/snapshot.d.ts
+//   PluginDaemonSkillsError -> dist/plugin-profile/daemon-skills.d.ts
 //   PluginDegradedNotice -> dist/plugin-profile/types.d.ts
 //   PluginGenUiValidator -> dist/plugin-profile/types.d.ts
 //   PluginHostKind -> dist/plugin-profile/types.d.ts
+//   PluginSkillsDaemon -> dist/plugin-profile/daemon-skills.d.ts
 //   PluginSnapshotFile -> dist/plugin-profile/snapshot.d.ts
 //   PluginSnapshotResult -> dist/plugin-profile/snapshot.d.ts
 //   PluginSnapshotStoreError -> dist/plugin-profile/generation.d.ts
@@ -935,6 +937,7 @@
 //   UserPluginApprovalGrant -> dist/plugin-profile/types.d.ts
 //   compilePluginProfile -> dist/plugin-profile/compile.d.ts
 //   pluginCapabilityDigest -> dist/plugin-profile/compile.d.ts
+//   pluginDaemonSkillsParticipant -> dist/plugin-profile/daemon-skills.d.ts
 //   pluginOperationReviewKey -> dist/plugin-profile/compile.d.ts
 //   pluginSnapshotDigest -> dist/plugin-profile/snapshot.d.ts
 //   pluginSnapshotIntact -> dist/plugin-profile/snapshot.d.ts
@@ -6105,6 +6108,23 @@ export declare const PLUGIN_TOOL_FIXTURE_MAX_CASES = 32;
 export declare function pluginCapabilityDigest(manifest: ByokPluginManifest): string;
 export declare function pluginOperationReviewKey(snapshot: Pick<PluginBundleSnapshot, 'pluginId' | 'contentDigest'>, operation: Pick<PluginOperationDeclaration, 'toolset' | 'tool'>): string;
 export declare function compilePluginProfile(bundles: readonly PluginBundleInput[], policy: HostPluginPolicy): CompilePluginProfileResult;
+// ==== @byok-sdk/client dist/plugin-profile/daemon-skills.d.ts ====
+import type { SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '../types.js';
+import type { CompositionGenerationParticipant } from './generation.js';
+export interface PluginSkillsDaemon {
+    status(): {
+        readonly skills: SkillRegistryStatus;
+    };
+    reloadSkills(skills: Record<string, SkillSource>, expectedRevision: string): SkillReloadReceipt;
+}
+export declare class PluginDaemonSkillsError extends Error {
+    readonly code: 'manifest_cross_plugin_conflict' | 'skill_registry_capacity_exceeded';
+    constructor(code: 'manifest_cross_plugin_conflict' | 'skill_registry_capacity_exceeded', message: string);
+}
+export declare function pluginDaemonSkillsParticipant(options: {
+    readonly daemon: PluginSkillsDaemon;
+    readonly hostSkills: () => Readonly<Record<string, SkillSource>>;
+}): CompositionGenerationParticipant;
 // ==== @byok-sdk/client dist/plugin-profile/generation.d.ts ====
 import type { CompiledPluginProfile } from './types.js';
 export interface CompositionGeneration {
@@ -6169,6 +6189,7 @@ export declare function pluginSnapshotStoreParticipant(): CompositionGenerationP
 // ==== @byok-sdk/client dist/plugin-profile/index.d.ts ====
 export { PLUGIN_BUNDLE_FILE_MAX_BYTES, PLUGIN_BUNDLE_MAX_BYTES, PLUGIN_BUNDLE_MAX_FILES, PLUGIN_MANIFEST_FILE, PLUGIN_TOOL_FIXTURES_DIR, pluginSnapshotDigest, pluginSnapshotIntact, snapshotPluginBundle, type PluginBundleSnapshot, type PluginSnapshotFile, type PluginSnapshotResult, } from './snapshot.js';
 export { compilePluginProfile, pluginCapabilityDigest, pluginOperationReviewKey, PLUGIN_TOOL_FIXTURE_MAX_CASES, } from './compile.js';
+export { pluginDaemonSkillsParticipant, PluginDaemonSkillsError, type PluginSkillsDaemon, } from './daemon-skills.js';
 export { CompositionGenerationPublisher, pluginSnapshotStoreParticipant, PluginSnapshotStoreError, verifyPluginSnapshotDirectory, type CompositionGeneration, type CompositionGenerationLease, type CompositionGenerationParticipant, type PreparedGenerationChange, type PublishGenerationResult, } from './generation.js';
 export type { CompiledPluginProfile, CompiledPluginRoutine, CompiledPluginSlot, CompiledPluginSummary, CompiledPluginTool, CompiledPluginWriteBinding, CompiledUserPluginToolset, CompilePluginProfileResult, HostPluginPolicy, PluginActivationStatus, PluginBundleInput, PluginDegradedNotice, PluginGenUiValidator, PluginHostKind, UserPluginApprovalGrant, } from './types.js';
 // ==== @byok-sdk/client dist/plugin-profile/snapshot.d.ts ====

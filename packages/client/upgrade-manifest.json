@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.57.0",
-    "snapshotSha256": "43aff562543d78d7e9d339c5a0704df81974140d7eb5e0e131b63068ec32d5fe"
+    "snapshotSha256": "5cf21369b52becbbf4205a85aef7ba49212b9731b09a61fa180ee48e8340be3e"
   },
   "configFields": {
     "status": "tracked",
@@ -240,7 +240,7 @@
     {
       "id": "client-plugin-profile",
       "impact": "additive",
-      "summary": "@byok-sdk/client adds the plugin-profile subpath, the plugin loader Hosts share: snapshotPluginBundle, compilePluginProfile, and CompositionGenerationPublisher with pluginSnapshotStoreParticipant. No Host action; nothing loads a plugin until a Host wires the loader.",
+      "summary": "@byok-sdk/client adds the plugin-profile subpath, the plugin loader Hosts share: snapshotPluginBundle, compilePluginProfile, and CompositionGenerationPublisher with pluginSnapshotStoreParticipant and pluginDaemonSkillsParticipant. No Host action; nothing loads a plugin until a Host wires the loader.",
       "migration": "docs/releases/host-upgrade-0.57.0.md#plugin-manifest-and-loader",
       "items": [
         "entry:@byok-sdk/client/plugin-profile",
@@ -266,9 +266,11 @@
         "export:@byok-sdk/client/plugin-profile#PluginActivationStatus",
         "export:@byok-sdk/client/plugin-profile#PluginBundleInput",
         "export:@byok-sdk/client/plugin-profile#PluginBundleSnapshot",
+        "export:@byok-sdk/client/plugin-profile#PluginDaemonSkillsError",
         "export:@byok-sdk/client/plugin-profile#PluginDegradedNotice",
         "export:@byok-sdk/client/plugin-profile#PluginGenUiValidator",
         "export:@byok-sdk/client/plugin-profile#PluginHostKind",
+        "export:@byok-sdk/client/plugin-profile#PluginSkillsDaemon",
         "export:@byok-sdk/client/plugin-profile#PluginSnapshotFile",
         "export:@byok-sdk/client/plugin-profile#PluginSnapshotResult",
         "export:@byok-sdk/client/plugin-profile#PluginSnapshotStoreError",
@@ -277,12 +279,22 @@
         "export:@byok-sdk/client/plugin-profile#UserPluginApprovalGrant",
         "export:@byok-sdk/client/plugin-profile#compilePluginProfile",
         "export:@byok-sdk/client/plugin-profile#pluginCapabilityDigest",
+        "export:@byok-sdk/client/plugin-profile#pluginDaemonSkillsParticipant",
         "export:@byok-sdk/client/plugin-profile#pluginOperationReviewKey",
         "export:@byok-sdk/client/plugin-profile#pluginSnapshotDigest",
         "export:@byok-sdk/client/plugin-profile#pluginSnapshotIntact",
         "export:@byok-sdk/client/plugin-profile#pluginSnapshotStoreParticipant",
         "export:@byok-sdk/client/plugin-profile#snapshotPluginBundle",
         "export:@byok-sdk/client/plugin-profile#verifyPluginSnapshotDirectory"
+      ]
+    },
+    {
+      "id": "core-skill-frontmatter-fields",
+      "impact": "additive",
+      "summary": "@byok-sdk/core exports SKILL_FRONTMATTER_FIELDS again, the frontmatter keys a Skill may declare, so the plugin loader checks plugin Skills against the same list as the daemon. No Host action.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#plugin-manifest-and-loader",
+      "items": [
+        "export:@byok-sdk/core#SKILL_FRONTMATTER_FIELDS"
       ]
     }
   ],
@@ -750,6 +762,11 @@
       "entry": "client-plugin-profile"
     },
     {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginDaemonSkillsError",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
       "item": "export:@byok-sdk/client/plugin-profile#PluginDegradedNotice",
       "change": "added",
       "entry": "client-plugin-profile"
@@ -761,6 +778,11 @@
     },
     {
       "item": "export:@byok-sdk/client/plugin-profile#PluginHostKind",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginSkillsDaemon",
       "change": "added",
       "entry": "client-plugin-profile"
     },
@@ -805,6 +827,11 @@
       "entry": "client-plugin-profile"
     },
     {
+      "item": "export:@byok-sdk/client/plugin-profile#pluginDaemonSkillsParticipant",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
       "item": "export:@byok-sdk/client/plugin-profile#pluginOperationReviewKey",
       "change": "added",
       "entry": "client-plugin-profile"
@@ -833,6 +860,11 @@
       "item": "export:@byok-sdk/client/plugin-profile#verifyPluginSnapshotDirectory",
       "change": "added",
       "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/core#SKILL_FRONTMATTER_FIELDS",
+      "change": "added",
+      "entry": "core-skill-frontmatter-fields"
     },
     {
       "item": "export:@byok-sdk/protocol#LOGICAL_MODEL_IDS",
