@@ -80,8 +80,8 @@ function SourceNote(props: { testID: string; locale: RoleLocale }): JSX.Element 
 function CodeSummary(props: { ctx: TsxLeafComponentContext; excerpt: string; characters: number; locale: RoleLocale }): JSX.Element {
   const { ctx, locale } = props;
   return (
-    <View testID={`${ctx.testID}-summary`} class="gap-2 rounded-lg bg-ai-narrative p-3">
-      <Text class="text-xs font-medium text-ai-narrative-foreground">{say(locale, "genui.dev.sample")}</Text>
+    <View testID={`${ctx.testID}-summary`} class="gap-2 rounded-xl border border-border bg-card p-4">
+      <Text class={`text-xs font-medium ${MUTED_TEXT}`}>{say(locale, "genui.dev.sample")}</Text>
       <Text testID={`${ctx.testID}-excerpt`} class={`font-mono text-xs ${MODEL_TEXT}`}>
         {props.excerpt}
       </Text>
