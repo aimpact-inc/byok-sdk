@@ -88,8 +88,10 @@ with `helium` (`xhigh`) (`#3380`), `@byok-sdk/bot-collaboration` publishes
 `./personal-host` (`#3332`), adds compaction and settled `schemas` archival
 (`#3359`, `#3369`), and splits `./testing/host` (`#3381`), `@byok-sdk/client`
 adds per-runtime adapter subpaths, `0600` file device credential custody
-(`#3332`), loopback MCP gateway reuse (`#3374`), and OAR `0.155.2`, and desktop
-moves to **HostStore Schema 20** (`Start fresh`, `#3361`) and **Bridge 35**.
+(`#3332`), loopback MCP gateway reuse (`#3374`), the published
+`@botiverse/oar` `0.155.4` for OpenCode, Grok and Antigravity, also inside a
+compiled Host (`#3399`), and vendored OAR `0.155.2` for the other runtimes, and
+desktop moves to **HostStore Schema 20** (`Start fresh`, `#3361`) and **Bridge 35**.
 [Release notes](../../docs/releases/v0.57.0.md) ·
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.57.0.md)
 

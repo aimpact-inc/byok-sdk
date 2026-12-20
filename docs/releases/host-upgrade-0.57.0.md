@@ -35,8 +35,9 @@ its model reader as processes of their own:
 - **A Node SEA or a Bun standalone executable** runs them in its own executable
   and needs no other file and no `node` beside it. Build it with
   `byokSdkPackaging` and call `runSdkReservedHelperCommand()` first in the
-  entry, before the Host reads its arguments or its environment. Hosts that
-  already follow the Pi packaging rules change nothing.
+  entry, before the Host reads its arguments or its environment. Without
+  that call each read would start the Host again. Hosts that already follow the
+  Pi packaging rules change nothing.
 - **A bundle that Node runs** starts them from the installed
   `@byok-sdk/client`. Keep that package and its dependencies beside the bundle.
 
