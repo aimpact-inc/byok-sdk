@@ -1,9 +1,14 @@
-# ADR-0092：垂直插件纯数据清单契约、独立 Manifest Loader 与宿主授权策略边界
+# 垂直插件纯数据清单契约、独立 Manifest Loader 与宿主授权策略边界（提案）
 
 - **Schema Version**：archcontext.adr/v1
-- 2026-12-20 已批准 Phase A1 基线。本次实施勘误修正 ID、证据和快照约束，新增的接口与验收条件随 [ADR-0094](2026-12-20-adr-0094-node-plugin-runner.md) 评审。第二轮勘误（派生 ID 预算、凭据位置、定时格式、只读强制、本机地址与 Skill 内容）同样待评审，因此按仓库规则全文暂存研究目录；已批准部分与勘误评审通过后迁入 `docs/adr/`。本文件是 ADR-0092 的唯一权威文本。Google Docs 中的同名文档只作参考，二者冲突时以本文为准，修订只在本仓库进行。
+- **状态：待评审的开放契约，未裁定。** Google Docs 中的对应文档题为 ADR-0092，记载 2026-12-20 批准了 Phase A1 基线。此后三轮修订都改动了基线契约，仓库中也没有裁定记录，因此全文按开放契约评审：
+  - 实施勘误：ID、证据和快照约束，新增的接口与验收条件随 [Runner 提案](2026-12-20-plugin-script-runner-proposal.md) 评审；
+  - 第二轮：派生 ID 预算、凭据位置、定时格式、只读强制、本机地址与 Skill 内容；
+  - 第三轮（回应 PR 评审）：工具定义写入清单，每个操作声明 `description` 与 `inputSchema`（D3、§4）。
+- **权威文本与编号**：本文件是本提案的唯一权威文本。Google Docs 只作参考，二者冲突时以本文为准，修订只在本仓库进行。评审期间不占用 ADR 编号，裁定后迁入 `docs/adr/` 时再分配。
+- **与 #3161 的关系**：见 [PRD](2026-12-20-vertical-plugin-creator-mode-prd.md) 文首。本文是前期设计，不改变 [#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161) 本季度的范围。
 - **适用范围**：capability.sdk.sdk-root、component.sdk.protocol、component.sdk.client-execution、capability.desktop.desktop-bot-app、component.desktop.host、component.desktop.nsh-app
-- 关联文档包括 [PRD v1.0.2](2026-12-20-vertical-plugin-creator-mode-prd.md) §4、[ADR-0093](2026-12-20-adr-0093-dev-ui-leaf-catalog.md) 叶子目录草稿及 [ADR-0052](../adr/ADR-0052-desktop-native-ui-nsh-mixed.md)、[0081](../adr/ADR-0081-connected-user-toolsets.md)、[0088](../adr/ADR-0088-sdk-capability-extensions.md)、[0089](../adr/ADR-0089-gen-ui-rust-core-and-native-renderer.md)、[0091](../adr/ADR-0091-fork-pages-and-prepared-conversations.md)。
+- 关联文档包括 [PRD v1.0.2](2026-12-20-vertical-plugin-creator-mode-prd.md) §4、[叶子目录提案](2026-12-20-dev-ui-leaf-catalog-proposal.md)及 [ADR-0052](../adr/ADR-0052-desktop-native-ui-nsh-mixed.md)、[0081](../adr/ADR-0081-connected-user-toolsets.md)、[0088](../adr/ADR-0088-sdk-capability-extensions.md)、[0089](../adr/ADR-0089-gen-ui-rust-core-and-native-renderer.md)、[0091](../adr/ADR-0091-fork-pages-and-prepared-conversations.md)。
 
 ## 1. 背景与要解决的工程问题
 
@@ -63,7 +68,11 @@ Manifest Loader 编译 `byok.plugin.json` 时，不生成 HostCompositionExtensi
    - 初始状态固定为 `attachment: 'selectable'`、默认不自动挂载到已有 Bot，必须经用户在安装审批卡或 Bot 工具面板显式勾选后，才通过任务级 loopback MCP 网关暴露给该 Bot。
    - 候选版本不得复用旧连接。仅内容或版本变化、能力集不扩大且作者不变时，Host 沿用原授权签发新连接；作者、连接目标或密钥绑定变化，或请求范围扩大，先进入 needs_reapproval。用户确认后签发新连接，失败保持旧版本。正常升级排空旧任务，显式撤权立即取消旧连接与在途调用。
 2. **MCP 工具效果分类与默认写保护（对齐 tool-authorization.ts）**：
-   - 未声明工具按 write / ask 保护，默认不投影给任务。只有与批准清单及工具定义快照一致的工具才可调用。新增、改名或输入定义漂移时阻断该绑定，重新核验。
+   - 工具定义只来自清单。每个操作声明 `description` 与 `inputSchema`，这就是该工具的已批准定义，随内容摘要固化，不在运行时采集。网关只向模型投影清单中的定义，并按声明的 `inputSchema` 校验实参；未声明的工具不投影给任务。
+     - stdio：脚本只提供按工具名索引的处理器，引导程序按快照应答 tools/list。处理器与声明的操作不一致即为 `tool_drift`，实例不接受调用（Runner 提案 D3）。
+     - http：连接时远端 tools/list 必须包含每个声明的工具，缺少即阻断该绑定并要求重新核验。远端多出的工具不投影，远端返回的描述不转发给模型。网关先按声明的 `inputSchema` 校验实参再转发，远端输入定义的变化因此不能扩大已批准的输入范围。
+     - 修改描述或 `inputSchema` 会产生新的内容摘要，能力集不变，沿用授权。
+     - 静态自省与工具级夹具预演因此都不需要启动脚本或连接远端。
    - effect: 'read' 是作者申请。Host 根据已审查的工具定义、实际账号、目标和执行环境独立分类。只有通过核验才生成 access: 'read'，不写免审决策。无法核实时保持写保护，未满足写入契约则阻断该操作。安装、选择 Bot 和逐次授权分别核对。只读调用只获得只读能力：不签发 pluginData 写句柄，网络代理只放行该操作 requests 声明的主机、方法与路径前缀；未声明时只放行工具集主机上的 GET 与 HEAD。以 POST 查询的接口标为作者声明只读，默认询问，用户可在工具面板逐个改为允许。
    - 写操作必须有 confirmable，映射为 write 或 high-risk，强制 ask。Host 在派发前持久化操作标识和尝试记录。read-back 必须引用已核验的只读操作，复用原账号、目标与幂等键。回执缺失时先回读，仍未知则转人工核对，禁止自动重发。confirm 仅支持人工核对。停用或卸载后保留待核对记录，不能恢复已撤销权限。
 3. snapshotSource 仅申请成为证据源。Host 独立审查来源、只读分类和授权范围后，才为已获准的插槽生成 SnapshotSource。展示时匹配任务、账号、工具、输入、快照与数值。snapshotRef 只证明结果出处，不能保证第三方数据真实。缺证据时降级，禁止展示已核验标识。local-creator 与 peer-tofu 插件不生成 SnapshotSource，结果只标注插件来源。official-index 插件须由官方审核记录写入 reviewedSnapshotBindings 后才生效。fin-ui 金融组件全部绑定快照，因此前两类插件不能绑定金融目录组件，同类展示改用 dev-ui 组件。
@@ -88,6 +97,7 @@ Manifest Loader 编译 `byok.plugin.json` 时，不生成 HostCompositionExtensi
 ```ts
 // Pure declarations. Host bindings are resolved after policy checks.
 import type { RoutineScheduleFields } from './bot-turn-outcome.js';
+import type { ResultSchema } from './result-schema.js';
 
 export type PluginSchemaVersion = '1.0';
 export type PluginLogicalRuntime = 'byok-node' | 'byok-node-ts' | 'uv-python';
@@ -170,11 +180,16 @@ export type PluginToolsetDeclaration =
       };
     };
 
+// Root must be type 'object'; same subset and 32 KiB cap as result-document schemas (checkResultSchema).
+export type PluginToolInputSchema = ResultSchema;
+
 export type PluginOperationDeclaration =
   | {
       readonly id: string;
       readonly toolset: string;
       readonly tool: string;
+      readonly description: string;
+      readonly inputSchema: PluginToolInputSchema;
       readonly effect: 'read';
       readonly label?: string;
       readonly scopeSummary?: string;
@@ -185,6 +200,8 @@ export type PluginOperationDeclaration =
       readonly id: string;
       readonly toolset: string;
       readonly tool: string;
+      readonly description: string;
+      readonly inputSchema: PluginToolInputSchema;
       readonly effect: 'write';
       readonly confirmable: {
         readonly title: string;
@@ -301,6 +318,7 @@ export type PluginManifestErrorCode =
   | 'manifest_cross_plugin_conflict'
   | 'manifest_invalid_derived_id'
   | 'manifest_snapshot_mismatch'
+  | 'manifest_invalid_tool_schema'
   | 'manifest_invalid_recovery'
   | 'manifest_runtime_unavailable'
   | 'manifest_approval_required'
@@ -480,9 +498,9 @@ export declare function compileSessionPreview(
 
 编译阶段不注册工具、不启动脚本、不读取凭据。parsePluginManifest 只返回作者声明。Host 解析实际位置、协议、凭据归属及恢复方式后，才构造 Operation 供 inspectOperation 预检。编译成功的 Profile 与原子发布分离。
 
-1. Stage 1　解析 JSON，分别处理标量、数组与普通对象。拒绝非数据属性、非法原型、重复局部 ID、未知字段和未解析引用。校验工具、Secret、回读、Skill、Slot 与 Surface 之间的引用。read-back 不得自指或引用写操作。校验前缀、保留名与授权模式，保留可定位的 JSON Pointer。局部 ID 含点号或派生键超出预算时，在此阶段报告 manifest_invalid_derived_id。
+1. Stage 1　解析 JSON，分别处理标量、数组与普通对象。拒绝非数据属性、非法原型、重复局部 ID、未知字段和未解析引用。校验工具、Secret、回读、Skill、Slot 与 Surface 之间的引用。read-back 不得自指或引用写操作。校验前缀、保留名与授权模式，保留可定位的 JSON Pointer。局部 ID 含点号或派生键超出预算时，在此阶段报告 manifest_invalid_derived_id。用 `@byok-sdk/protocol` 的 `checkResultSchema` 校验每个操作的 `inputSchema`：沿用结果文档 Schema 的受限子集与 32 KiB 上限，根必须为 `type: 'object'`，不合格时报告 manifest_invalid_tool_schema。写操作的 idempotencyKeyField 必须是其 `inputSchema` 的顶层必填属性，所引用回读操作的 `inputSchema` 也须以同名必填属性接收该键。
 2. Stage 2　检查信任域、byok 与适用的 nshRuntime 版本范围、显式及隐含依赖、运行时证明与 Phase 门禁。硬依赖缺失时阻断。软依赖缺失只跳过关联贡献并返回 degradedNotices，禁止改用其他账号或运行时。
-3. Stage 3　检查入口、Skill、Surface、夹具、导入模块与资源的真实路径和大小，将实际使用的全部字节固化到 Host 管理的不可变快照。按规范化路径顺序和带长度的文件内容计算摘要，核对输入 contentDigest。校验 Skill 文本、A2UI 及叶子语义。预演、授权和执行使用同一快照，启动前复核，变化即拒绝。
+3. Stage 3　检查入口、Skill、Surface、夹具、导入模块与资源的真实路径和大小，将实际使用的全部字节固化到 Host 管理的不可变快照。按规范化路径顺序和带长度的文件内容计算摘要，核对输入 contentDigest。校验 Skill 文本、A2UI 及叶子语义。工具级夹具的输入须通过对应操作的 `inputSchema`。预演、授权和执行使用同一快照，启动前复核，变化即拒绝。
 4. Stage 4　对所有派生键应用协议正则与长度限制，逐一比对保留表和已安装项。禁止截断或通过覆盖消解冲突。检查 Skill 配额、重复工具绑定、报告类型和同优先级槽位。toolsetId 与 serverName 必须通过桌面连接解析器的相等性检查。
 5. Stage 5　Host 将声明与本机策略、授权、Bot、任务及入口范围取交集。只读与证据源的审核集合分别按内容摘要、工具集、工具定义摘要和账号范围索引。validateHostCompositionExtensions 仅作最后断言。无授权返回 needs_approval，绑定变化返回 needs_reapproval，能力不足返回 blocked，版本不符返回 incompatible，结构与冲突错误返回 invalid。仅 ready 和 degraded 返回候选 Profile。
 6. compileSessionPreview 只产生会话叠加层，忽略持久授权。默认使用夹具。临时许可由 Host 签发，绑定当前会话、草稿谱系、能力集摘要、获准操作、来源、密钥引用及截止时间，每次调用核对当前内容摘要。网络、文件、Secret、Bot 和插槽按每个工具集的声明与批准范围取交集，不得合并后跨工具集复用。每次调用重新核验。能力扩大、取消或超时销毁叠加层；只改代码时重建叠加层并沿用许可。安装须重新正式编译。
@@ -707,11 +725,13 @@ export declare function compileSessionPreview(
     "ReadOperationDeclaration": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "toolset", "tool", "effect"],
+      "required": ["id", "toolset", "tool", "description", "inputSchema", "effect"],
       "properties": {
         "id": { "$ref": "#/$defs/LogicalId" },
         "toolset": { "$ref": "#/$defs/LogicalId" },
         "tool": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "inputSchema": { "$ref": "#/$defs/ToolInputSchema" },
         "effect": { "const": "read" },
         "label": { "type": "string", "minLength": 1, "maxLength": 128 },
         "scopeSummary": { "type": "string", "maxLength": 512 },
@@ -722,11 +742,13 @@ export declare function compileSessionPreview(
     "WriteOperationDeclaration": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "toolset", "tool", "effect", "confirmable"],
+      "required": ["id", "toolset", "tool", "description", "inputSchema", "effect", "confirmable"],
       "properties": {
         "id": { "$ref": "#/$defs/LogicalId" },
         "toolset": { "$ref": "#/$defs/LogicalId" },
         "tool": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "inputSchema": { "$ref": "#/$defs/ToolInputSchema" },
         "effect": { "const": "write" },
         "confirmable": {
           "type": "object",
@@ -743,6 +765,12 @@ export declare function compileSessionPreview(
           "then": { "required": ["idempotencyKeyField", "readbackOperationId"] }
         }
       }
+    },
+    "ToolInputSchema": {
+      "description": "Root of an MCP tool input schema. Stage 1 checks the full document with checkResultSchema.",
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "const": "object" } }
     },
     "OperationDeclaration": {
       "oneOf": [{ "$ref": "#/$defs/ReadOperationDeclaration" }, { "$ref": "#/$defs/WriteOperationDeclaration" }]

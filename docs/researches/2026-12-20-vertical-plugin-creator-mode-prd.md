@@ -6,9 +6,14 @@
 
 **关联项目**：[aimpact-inc](https://github.com/aimpact-inc)（`byok-sdk` v0.56.0+、`nsh-design`、`gen-ui`、`fin-ui`、`nsh-dev-ui`、`officers`、`AiphaBee`）
 
-第 8 节 v1.0 架构决议已批准。本次校正 Phase A 清单与目录契约，细化预演、撤权和验收条件。[ADR-0092](2026-12-20-adr-0092-plugin-manifest-loader.md)、[ADR-0093](2026-12-20-adr-0093-dev-ui-leaf-catalog.md) 与 [ADR-0094](2026-12-20-adr-0094-node-plugin-runner.md) 草稿以仓库文本为准，三端正式包尚待验证。v1.0.2 把 Phase A 拆为 A1、A2、A3：A2 交付不运行插件脚本的 Creator（http 工具集、Skill、A2UI 与夹具预演），插件脚本在 A3 按平台验收后开放。本版同时补充凭据位置、只读强制、派生 ID 预算、试点指标与升级授权规则，接口细节见 ADR-0092 第二轮勘误。本文与上述 ADR 冲突时按 ADR 修订。
+第 8 节 v1.0 架构决议已批准。本次校正 Phase A 清单与目录契约，细化预演、撤权和验收条件。[清单提案](2026-12-20-plugin-manifest-loader-proposal.md)、[叶子目录提案](2026-12-20-dev-ui-leaf-catalog-proposal.md) 与 [Runner 提案](2026-12-20-plugin-script-runner-proposal.md) 以仓库文本为准，三端正式包尚待验证。v1.0.2 把 Phase A 拆为 A1、A2、A3：A2 交付不运行插件脚本的 Creator（http 工具集、Skill、A2UI 与夹具预演），插件脚本在 A3 按平台验收后开放。本版同时补充凭据位置、只读强制、派生 ID 预算、试点指标与升级授权规则，接口细节见清单提案的第二、三轮修订。本文与上述提案冲突时按提案修订。三份提案在 Google Docs 中分别题为 ADR-0092、ADR-0093 与 ADR-0094；评审期间不占用 ADR 编号，裁定后迁入 `docs/adr/` 时再分配。
 
 本文件是 PRD v1.0.2 的唯一权威文本。Google Docs 中的同名文档只作参考，二者冲突时以本文为准，修订只在本仓库进行。
+
+**与 #3161 的关系。** 本 PRD 与三份提案是 [#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161) 延后目标的前期设计，不改变该路线图本季度的范围，也不在 [13 周计划](../sdk-refactor-13-weeks.zh-CN.md) 内排期，任何阶段开工前都须由 owner 在 #3161 的后续 issue 中排期。各阶段与 #3161 延后项的对应如下：
+- A1、A2 只安装声明式内容（http 工具集、Skill、A2UI 视图、插槽绑定与定时任务），不运行插件代码。但运行期加载 A2UI 视图与插槽绑定，超出了 #3161 所说“配置重载限于 `reloadMcpToolsets` 与 Skills 快照”的范围。
+- A3 运行插件脚本，正是延后的“运行期热加载任意第三方代码”。
+- Phase C 的社区索引对应延后的“公开插件市场”。
 
 ## 1. 背景与产品目标
 
@@ -93,9 +98,9 @@ cn-equity-research/
         └── Panel.test.tsx  # 供无头 nsh test 自动验收的冒烟用例
 ```
 
-`fixtures/` 存放预演夹具，分两种格式：`fixtures/tools/<toolset>/<tool>.json` 是该工具的若干组输入与结果，会话预演按输入匹配回放，不启动插件脚本，A2 即可使用；`fixtures/network/<toolset>.json` 记录可信代理的请求与响应，只在 A3 由 Runner 离线回放。夹具只放合成或脱敏数据，不得含密钥，Stage 3 校验其格式和引用的工具。`skills/` 只允许纯文本文件，需要计算的步骤写成工具集操作。
+`fixtures/` 存放预演夹具，分两种格式：`fixtures/tools/<toolset>/<tool>.json` 是该工具的若干组输入与结果，会话预演按输入匹配回放，不启动插件脚本，A2 即可使用；`fixtures/network/<toolset>.json` 记录可信代理的请求与响应，只在 A3 由 Runner 离线回放。夹具只放合成或脱敏数据，不得含密钥，Stage 3 校验其格式、引用的工具，以及工具级夹具的输入是否符合清单中该操作的 inputSchema。`skills/` 只允许纯文本文件，需要计算的步骤写成工具集操作。
 
-清单使用逻辑运行时与相对路径。Host 根据本机能力和用户授权组装启动参数。下例为 official-index 插件，遵循 [ADR-0092](2026-12-20-adr-0092-plugin-manifest-loader.md) 附录，展示同任务估值证据、可选 Excel 页签、按任务选择的 Skill 和需要确认的研究笔记发布。估值卡片使用 fin-ui 快照组件，经官方审核写入快照绑定后才生效；Creator 在本机生成的插件改用 dev-ui 的 MetricCards 等组件展示同类结果，并标注“来源：插件”。研究笔记服务地址仅为示意。运行前仍须提供对应文件、账号和工具。
+清单使用逻辑运行时与相对路径。Host 根据本机能力和用户授权组装启动参数。每个操作同时声明工具的描述与 inputSchema，预演和运行都以清单中的定义为准，Host 不启动脚本也能把工具提供给模型。下例为 official-index 插件，遵循[清单提案](2026-12-20-plugin-manifest-loader-proposal.md)附录，展示同任务估值证据、可选 Excel 页签、按任务选择的 Skill 和需要确认的研究笔记发布。估值卡片使用 fin-ui 快照组件，经官方审核写入快照绑定后才生效；Creator 在本机生成的插件改用 dev-ui 的 MetricCards 等组件展示同类结果，并标注“来源：插件”。研究笔记服务地址仅为示意。运行前仍须提供对应文件、账号和工具。
 
 ### 4.1 Phase A　财报核验与估值工作台清单
 
@@ -203,6 +208,17 @@ cn-equity-research/
       "id": "compute-dcf",
       "toolset": "equity-data",
       "tool": "compute_dcf_valuation",
+      "description": "用财报数据计算一只 A 股的 DCF 估值与折现率敏感性表",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tsCode"],
+        "properties": {
+          "tsCode": { "type": "string", "minLength": 9, "maxLength": 9, "description": "股票代码，如 600519.SH" },
+          "years": { "type": "integer", "minimum": 3, "maximum": 10 },
+          "discountRate": { "type": "number", "minimum": 0.01, "maximum": 0.3 }
+        }
+      },
       "effect": "read",
       "snapshotSource": true,
       "requests": [
@@ -213,12 +229,32 @@ cn-equity-research/
       "id": "verify-note",
       "toolset": "research-notes",
       "tool": "verify_published_note",
+      "description": "按 noteId 读取已发布的研究笔记，用于核对发布结果",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteId"],
+        "properties": {
+          "noteId": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      },
       "effect": "read"
     },
     {
       "id": "publish-note",
       "toolset": "research-notes",
       "tool": "publish_research_note",
+      "description": "发布一篇研究笔记；noteId 用作幂等键",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteId", "title", "body"],
+        "properties": {
+          "noteId": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "body": { "type": "string", "minLength": 1, "maxLength": 20000 }
+        }
+      },
       "effect": "write",
       "confirmable": {
         "title": "发布研究笔记",
@@ -288,7 +324,7 @@ cn-equity-research/
 | **L3 垂直金融与办公套件** | `fin-ui` (`^0.9.0`) + `@aimpact-inc/fin-ui-spec` + `officers` (`excelrs-nsh` / `wordrs-nsh` / `pdfrs-nsh`) | Rust `nshm` + Host Spec 校验层 | 金融组件通过唯一可选装配点 `src/host/genui/finance-assembly.ts`（Host 侧 `ReportExtensions` / `FINANCE_WIDGET_ASSEMBLY`）与 `nsh-app/src/features/conversation/genui/finance-assembly.tsx`（前端 `GenUiDomainUiPlugin`）接入；无金融构建时零加载。 |
 | **L4 动态自定义插件视图** | 垂直插件 `.nshpkg` | QuickJS 字节码签名包（子 `AppView` 沙盒） | 仅打包插件胶水 TSX 与 Tree-shake 后的 `dev-ui` 无状态组件；所有 `nsh`、`nsh/base`、`nsh-design`、`fin-ui`、`nsh-gen-ui` 导入均保留为外部原生绑定。 |
 
-dev-ui@0.7.0 目前只提供 CodeSample。ADR-0093 列出 10 个候选被动叶子组件，A1 只实现两个试点插件实际用到的组件，其余按需求进入后续批次。每个组件都要交付 Schema、跨字段语义校验、运行时守卫、单块降级和测试夹具。历史卡片兼容、导出与证据要求见 [ADR-0093](2026-12-20-adr-0093-dev-ui-leaf-catalog.md)。
+dev-ui@0.7.0 目前只提供 CodeSample。叶子目录提案列出 10 个候选被动叶子组件，A1 只实现两个试点插件实际用到的组件，其余按需求进入后续批次。每个组件都要交付 Schema、跨字段语义校验、运行时守卫、单块降级和测试夹具。历史卡片兼容、导出与证据要求见[叶子目录提案](2026-12-20-dev-ui-leaf-catalog-proposal.md)。
 
 | 优先级 | 组件扩充方向 | 典型垂直场景 |
 |---|---|---|
@@ -397,7 +433,7 @@ accept_package()（正式推进已接受 build 水位）
 |---|---|---|
 | **Phase A1：声明式插件底座与叶子目录扩充** | 1. Manifest 与授权层：定义 byok.plugin.json Schema，实现独立 Manifest Loader + Policy（全局命名空间、白名单、路径、依赖、跨插件冲突及宿主强制授权边界，不向第三方开放免审策略）。 2. Skill 与 http 工具集：打通 DaemonConfig.skills / requiredSkills 快照校验与纯文本 Skill 校验；接入 http 工具集、凭据位置声明与只读请求范围，受限 Runner 移至 A3。 3. GenUI 叶子扩充与声明式 Slot：在 nsh-dev-ui 扩充两个试点插件用到的候选叶子组件（从执行日志/Trace、Diff/审阅、指标/告警中选定，配齐 Schema、语义校验、运行时守卫、回退与夹具），接入 nsh-app 7 类声明式插槽。 | Manifest Loader 五个阶段、派生 ID 预算、凭据声明与 Skill 纯文本规则均有正反夹具测试；两个试点插件的清单与夹具通过校验。通过 check:api-surface 与 Gate P4 D2，保持主壳权限集不变。 |
 | **Phase A2：用户可用的声明式 Creator Mode 闭环** | 交付只读自省、受控草稿管理、静态诊断、会话预演、版本差异、批准安装和一键丢弃。验收覆盖两个并发会话隔离、能力扩大后旧预演失效、只改代码时沿用授权、安装失败恢复旧版、卸载后历史可读。升级按 CompositionGeneration 排空在途任务后切换版本。以两个试点插件（投研与一个非金融场景）验收，统计从对话到可预演的成功率、预演到安装的转化率和安装 7 天后仍在使用的比例，这些数据同时作为 Phase B 门禁证据。 | **里程碑交付**：普通终端用户无需安装任何外部工具链，即可通过对话创建、预演、修改、安装与卸载包含 http 工具集 + Skill + A2UI 视图的垂直插件；两个试点的三项指标达到 A2 启动时约定的门槛。 |
-| **Phase A3：受管脚本按平台开放** | 1. 受限执行：按 ADR-0094 实现插件脚本运行时（单文件 ESM，context 提供经可信代理的 fetch、pluginData、取消信号与日志，进程实例不跨任务、Bot 或账号复用）。 2. 引擎选型：用同一组验收用例比较 Node SEA 加系统沙盒与能力安全的 JS 引擎（QuickJS 或 Wasm）。 3. Creator 开放脚本生成：`describe_tool_runtime()` 与 `fixtures/network` 夹具回放。 4. Node TS 和 Python uv 分别验证运行时及隔离能力后才开放。 | 在 macOS、Windows、Linux 正式安装包上，移除全局工具链后验证 .mjs 启动、资源边界、撤权回收与异常退出。每个平台分别留证、分别开放。原型设固定期限，A3 启动时写入本表；到期没有证据的平台关闭脚本执行，按 A2 的无脚本 Creator 发布。 |
+| **Phase A3：受管脚本按平台开放** | 1. 受限执行：按 [Runner 提案](2026-12-20-plugin-script-runner-proposal.md) 实现插件脚本运行时（单文件 ESM，context 提供经可信代理的 fetch、pluginData、取消信号与日志，进程实例不跨任务、Bot 或账号复用）。 2. 引擎选型：用同一组验收用例比较 Node SEA 加系统沙盒与能力安全的 JS 引擎（QuickJS 或 Wasm）。 3. Creator 开放脚本生成：`describe_tool_runtime()` 与 `fixtures/network` 夹具回放。 4. Node TS 和 Python uv 分别验证运行时及隔离能力后才开放。 | 在 macOS、Windows、Linux 正式安装包上，移除全局工具链后验证 .mjs 启动、资源边界、撤权回收与异常退出。每个平台分别留证、分别开放。原型设固定期限，A3 启动时写入本表；到期没有证据的平台关闭脚本执行，按 A2 的无脚本 Creator 发布。 |
 | **Phase B：动态 TSX、nsh_bundler、签名 .nshpkg 与独立子 AppView** | 1. **本地构建与无头测试**：集成 Workspace Staging、`nsh check`、`nsh_bundler`（Tree-shake `dev-ui`、外置原生模块）、5 秒硬化无头 `nsh test` 与 `local.creator.*` 证书构建。 2. **子视图沙盒与延迟提交预演**：在 `native/byok-shell` 与 `Inspector.tsx` / `ShellSidebar.tsx` 支持独立子 `AppView`（`inline_root: true`），落地 `verify_package()` → 会话预演 → `accept_package()` 流程。 | **三重启动前置条件**：(1) 三端正式 NSH 宿主稳定；(2) ≥2 个真实垂直场景证明声明式方案无法满足；(3) 子 `AppView` 权限/资源限制/焦点/销毁/异常隔离原型通过 + 同 OS 进程 QuickJS 独立架构安全评审通过。 |
 | **Phase C：团队分享、社区索引、多端消费与升级治理** | 1. **.byokpkg 分发与信任治理**：交付源码优先 `.byokpkg` 打包/验签工具、作者签名 TOFU 指纹确认、作者换钥/权限扩大重审机制及官方社区静态索引（S7）。 2. **多端投影**：支持桌面与移动端（[ADR-0079](../adr/ADR-0079-mobile-remote-control.md)）消费同一视图投影。 | 独立第三方开发者不读 SDK 内部源码即可发布跨端垂直插件；升级新增权限或作者换钥强制重新确认；回退版本不重放已结算 R6 外部写入。 |
 

@@ -1,7 +1,8 @@
-# ADR-0093：nsh-dev-ui 被动叶子组件目录扩充与 Host/NSH 双端装配规格
+# nsh-dev-ui 被动叶子组件目录扩充与 Host/NSH 双端装配规格（提案）
 
 - **Schema Version**：archcontext.adr/v1
-- 草稿，供 Phase A1/A2 评审。沿用 [PRD v1.0.2](2026-12-20-vertical-plugin-creator-mode-prd.md) 的叶子边界和 [ADR-0092](2026-12-20-adr-0092-plugin-manifest-loader.md) 的 Host 授权规则。本次补充历史兼容、语义校验与双端验收。第二轮修订：组件改为按两个试点插件选定的候选，dev-ui 不承诺数值核验，ReviewChecklist 与 AuditScore 改为单字段表达状态与得分，Schema 上限收紧到资源预算以内。评审通过后迁入 `docs/adr/`。本文件是 ADR-0093 的唯一权威文本。Google Docs 中的同名文档只作参考，二者冲突时以本文为准，修订只在本仓库进行。
+- **状态：待评审，未裁定。** 供 Phase A1/A2 评审。沿用 [PRD v1.0.2](2026-12-20-vertical-plugin-creator-mode-prd.md) 的叶子边界和[清单提案](2026-12-20-plugin-manifest-loader-proposal.md)的 Host 授权规则。本次补充历史兼容、语义校验与双端验收。第二轮修订：组件改为按两个试点插件选定的候选，dev-ui 不承诺数值核验，ReviewChecklist 与 AuditScore 改为单字段表达状态与得分，Schema 上限收紧到资源预算以内。评审通过后迁入 `docs/adr/`。
+- **权威文本与编号**：本文件是本提案的唯一权威文本。Google Docs 中的对应文档题为 ADR-0093，只作参考，二者冲突时以本文为准，修订只在本仓库进行。评审期间不占用 ADR 编号，裁定后迁入 `docs/adr/` 时再分配。与 [#3161](https://github.com/aimpact-inc/byok-sdk/issues/3161) 的关系见 PRD 文首。
 - **适用范围**：component.desktop.nsh-app、component.desktop.host、capability.desktop.desktop-bot-app
 - 基线为 byok-sdk@a4ee89f、nsh-dev-ui@0.7.0 与 [ADR-0089](../adr/ADR-0089-gen-ui-rust-core-and-native-renderer.md) D2/D4。PRD v1.0.2 §4.1 提供 Phase A 清单样例。
 
@@ -71,7 +72,7 @@ export declare function devCatalog(options: DevCatalogOptions): TsxLeafCatalogIm
 ### 3.2 byok-sdk Host 侧（src/host/genui/dev-assembly.ts）
 
 1. Host 从同一份目录定义生成注册数据，供 render_widget、dynamic_report.v2 和 Creator 离线自省使用。拆分组件 Schema 时保留根 $defs 和引用上下文。先根据 component 分派，再校验对应子 Schema，禁止将整个目录当作 Props 校验器。校验失败返回组件名、JSON Pointer 和原因，不复制原始内容。
-2. dev-ui 组件不承诺数值核验：MetricCards 的 value 是展示字符串，无法与快照数值可靠比对，因此 MetricCards 和 AuditScore 只显示数据来源说明（插件结果标注“来源：插件”），不显示已核验标识。需要核验的数值改用 fin-ui 快照组件，由 Host 按 ADR-0092 绑定同任务 snapshotRef。模拟预演必须标示为样例，不能进入正式证据链。
+2. dev-ui 组件不承诺数值核验：MetricCards 的 value 是展示字符串，无法与快照数值可靠比对，因此 MetricCards 和 AuditScore 只显示数据来源说明（插件结果标注“来源：插件”），不显示已核验标识。需要核验的数值改用 fin-ui 快照组件，由 Host 按清单提案 D3 绑定同任务 snapshotRef。模拟预演必须标示为样例，不能进入正式证据链。
 
 ### 3.3 byok-sdk NSH 桌面端（nsh-app/src/features/conversation/genui/dev-assembly.tsx）
 

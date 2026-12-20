@@ -120,9 +120,9 @@ Thumbs.db
 !/docs/researches/2026-09-09_conversation-turn-fresh-mvp-prd.md
 !/docs/researches/2026-10-13_bot-platform-prd.md
 !/docs/researches/2026-12-12-main-chat-claude-style/**
-!/docs/researches/2026-12-20-adr-0092-plugin-manifest-loader.md
-!/docs/researches/2026-12-20-adr-0093-dev-ui-leaf-catalog.md
-!/docs/researches/2026-12-20-adr-0094-node-plugin-runner.md
+!/docs/researches/2026-12-20-plugin-manifest-loader-proposal.md
+!/docs/researches/2026-12-20-dev-ui-leaf-catalog-proposal.md
+!/docs/researches/2026-12-20-plugin-script-runner-proposal.md
 !/docs/researches/2026-12-20-vertical-plugin-creator-mode-prd.md
 # Process output anywhere
 *.jsonl

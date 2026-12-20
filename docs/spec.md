@@ -4226,15 +4226,16 @@ no general plugin loader, composition function or plugin lifecycle hook.
 The skill seam per runtime is in the
 [adapter capability document](adapter-capabilities.md#host-provided-skills-by-runtime-1846).
 
-The [vertical plugin and Creator Mode PRD](researches/2026-12-20-vertical-plugin-creator-mode-prd.md) and three ADR
-proposals, all under review, describe a declarative plugin layer on top of these
-seams. None of it is released:
+The [vertical plugin and Creator Mode PRD](researches/2026-12-20-vertical-plugin-creator-mode-prd.md) and three
+proposals, all under review and none decided, describe a declarative plugin
+layer on top of these seams. They are early design for goals that #3161 defers
+this quarter and do not change its scope. None of it is scheduled or released:
 
-- The [plugin manifest and Loader proposal](researches/2026-12-20-adr-0092-plugin-manifest-loader.md)
+- The [plugin manifest and Loader proposal](researches/2026-12-20-plugin-manifest-loader-proposal.md)
   defines `byok.plugin.json`, the fail-closed Loader and the Host policy projection.
-- The [dev-ui leaf catalog proposal](researches/2026-12-20-adr-0093-dev-ui-leaf-catalog.md)
+- The [dev-ui leaf catalog proposal](researches/2026-12-20-dev-ui-leaf-catalog-proposal.md)
   defines the passive components that plugin results can render.
-- The [plugin script runner proposal](researches/2026-12-20-adr-0094-node-plugin-runner.md)
+- The [plugin script runner proposal](researches/2026-12-20-plugin-script-runner-proposal.md)
   describes the per-platform checks required before a desktop Host could run
   user-authored MCP scripts in Phase A3.
 
