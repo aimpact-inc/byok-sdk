@@ -45,9 +45,8 @@ export interface AcpRecord {
   readonly kind: string;
   readonly body: unknown;
 }
-/** The vendored ACP Session, narrowed to what the SDK calls. */
-export declare function antigravitySessionCapabilities(): { readonly steer: boolean };
 
+/** Common ACP surface consumed by both published and vendored sessions. */
 export interface RawAcpSession {
   readonly id: string;
   readonly capabilities: { readonly images: boolean };
@@ -97,8 +96,6 @@ export type StartAcpSession = (
     )[];
   },
 ) => Promise<RawAcpSession>;
-/** OAR's Antigravity profile: `agy acp --dangerously-skip-permissions --process-per-session`. */
-export declare const antigravitySession: StartAcpSession;
 /** BYOK's Cursor profile uses existing CLI login and refuses hosted terminals. */
 export declare const cursorSession: StartAcpSession;
 

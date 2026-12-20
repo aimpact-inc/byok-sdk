@@ -10,7 +10,7 @@ import { offerSelection, type RuntimeTaskInput } from '../../types.js';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
+import { acpCapabilities, NpmAcpTransport } from '../npm-acp/transport.js';
 import type { AgentEvent, TaskFailure } from '@byok-sdk/protocol';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import { HELD_LOGIN_RESOLUTION, heldLogins } from './held-login.js';
@@ -32,7 +32,7 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEn
 import { classifyDetectError, probeRuntimeVersion, runDetectCommand } from '../detect-outcome.js';
 import { bindVerifiedDetection } from '../../runtime-detection.js';
 import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
-import { grokDriver, GrokTransport } from './transport.js';
+import { GrokRequests } from './requests.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
 import type { AcpRecord, RawAcpSession } from '../../runtime/acp-session-runtime.js';
@@ -224,7 +224,7 @@ export class GrokAdapter implements RuntimeAdapter {
       if (help.kind !== 'ok') return { kind: 'refused', reason: 'acp_unavailable' };
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities: { ...grokDriver().sessionCapabilities(command), steer: this.descriptor.capabilities.steer },
+        sessionCapabilities: { ...acpCapabilities('grok', command), steer: this.descriptor.capabilities.steer },
         version: text,
         authPresent: grokAuthPresent(env),
         ...runtimeExecutableFields(resolved, command),
@@ -295,11 +295,11 @@ export class GrokAdapter implements RuntimeAdapter {
     const redactor = sessionCredentialRedactor({ env: { ...env, ...agentEnv }, mcpServers });
     const spawnAgent = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'grok agent', stderrRedactor: redactor });
     const spawnTerminal = createOwnedTerminalSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn });
-    const driver = grokDriver();
-    const session = new GrokSession(input.scratch, model, effort, this.interruptTimeoutMs, input.manifest.sessionRef, input.mcpToolsetTools, input.mcpServers);
+    const session = new GrokSession(input.scratch, new GrokRequests(persona), model, effort, this.interruptTimeoutMs, input.manifest.sessionRef, input.mcpToolsetTools, input.mcpServers);
     return startSessionWithCleanup(session, async () => {
-      const endpoint = await session.transport.open({
-        cwd, env, persona, spawnTerminal, redact: redactor.redactValue,
+      await session.transport.start({
+        cwd, env, requests: session.requests, spawnTerminal, redact: redactor.redactValue,
+        permission: () => ({ outcome: { outcome: 'cancelled' } }),
         failed: error => session.fail(error),
         spawnAgent(args) {
           const child = spawnAgent(command, args, { cwd, env: { ...env, ...agentEnv } });
@@ -307,27 +307,17 @@ export class GrokAdapter implements RuntimeAdapter {
           void child.exited.then(() => session.exited('grok agent exited'), error => session.fail(error));
           return child;
         },
-      });
-      const raw = await driver.openSession(endpoint, {
-        cwd, retainedBytes: this.maxRetainedBytes,
+      }, {
+        retainedBytes: this.maxRetainedBytes,
         ...(model === undefined ? {} : { model }),
         ...(effort === undefined ? {} : { effort }),
         ...(mcpServers.length === 0 ? {} : { mcpServers }),
         ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
-      });
-      session.bind(raw);
-      session.ready(raw.id);
-      driver.observe(raw, record => session.record(record), () => session.exited('grok ACP transport exited'));
-      if (session.halted) throw session.halted;
+      }, session);
       if (input.signal?.aborted) throw infrastructure('grok start was aborted');
       await session.prompt(input.instruction, input.images);
     }, thrown => {
-      throw runtimeStartFailure(session.halted ?? thrown, {
-        classify: session.transport.requests.refusedEffort
-          ? () => ({ retry: 'non-retryable', failure: { class: 'invalid_request' } })
-          : oarStartClassifier(driver.errors),
-        exitedOnItsOwn: session.exitedOnItsOwn, runtime: 'grok',
-      });
+      throw session.transport.startFailure(session.halted ?? thrown, session.exitedOnItsOwn);
     });
   }
 }
@@ -343,7 +333,7 @@ const infrastructure = (reason: string, failure?: TaskFailure) =>
   new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason, failure });
 
 class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
-  readonly transport = new GrokTransport();
+  readonly transport = new NpmAcpTransport('grok');
   protected override afterChildDispose() { return this.transport.dispose(); }
   private projection?: GrokProjection;
   private held?: string;
@@ -352,6 +342,7 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
 
   constructor(
     scratch: ExecutionScratch,
+    readonly requests: GrokRequests,
     private readonly model: string | undefined,
     private readonly effort: string | undefined,
     interruptMs: number,
@@ -381,7 +372,7 @@ class GrokSession extends AcpBaseSession<AgentEvent | MessageDraftDelta> {
 
   private turnEnded(turn: GrokTurnOutcome): void {
     if (!this.active) { this.fail(infrastructure('grok reported a turn end with no turn open')); return; }
-    turn = this.transport.requests.classify(turn);
+    turn = this.requests.classify(turn);
     this.held = undefined;
     this.projection?.endSdkTurn();
     const cancelledBySdk = this.interruptRequested || this.stopping;
