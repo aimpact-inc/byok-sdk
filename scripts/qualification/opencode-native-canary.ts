@@ -1,14 +1,14 @@
 import { execFileSync, type ChildProcess } from 'node:child_process';
 import { channel } from 'node:diagnostics_channel';
 import { mkdirSync, mkdtempSync, promises as fs, writeFileSync } from 'node:fs';
-import { npmNodeShim } from '../../packages/client/src/__tests__/fixtures/npm-node-shim';
-import { resolveRuntimeInvocation, runtimeInvocationHost } from '../../packages/client/src/adapters/runtime-invocation';
 import path from 'node:path';
 import os from 'node:os';
 
 // Record the native side of the real relay. OAR never receives a request
 // which BYOK has already declined, so its session log cannot prove refusal.
 export async function recordPermissions(root: string, bin: string, env: NodeJS.ProcessEnv) {
+  const { npmNodeShim } = await import('../../packages/client/src/__tests__/fixtures/npm-node-shim');
+  const { resolveRuntimeInvocation, runtimeInvocationHost } = await import('../../packages/client/src/adapters/runtime-invocation');
   const { command, args } = resolveRuntimeInvocation(bin, runtimeInvocationHost(env));
   const receipt = path.join(root, 'permission.jsonl');
   const script = path.join(root, 'record.cjs');
