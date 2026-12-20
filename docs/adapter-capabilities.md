@@ -306,8 +306,8 @@ On 2.3.0 the observed Host ID is `childSession:childSession:call`: OpenCode
 prefixes the native ID and the SDK adds the record's child session ID again.
 The ID remains opaque and unique, with the same value on use and result;
 consumers correlate those events by ID equality.
-Child-session text is excluded from root answer progress. The SDK's flat event
-schema has no parent-graph field; no spawning-tool edge is invented. On 2.3 and
+Child text remains visible as progress with an `agentPath`. Only unattributed
+progress contributes to the root summary and final answer. On 2.3 and
 later, OAR declares OpenCode's child-session-updates capability, so a `task`
 subagent's updates arrive on `opencode/session/child_update`; the adapter reads
 them under the child's session id as above. A child update read after the root
@@ -316,6 +316,8 @@ sending the child then, and OAR records a `child_update` read then as
 `opencode/session/child_update/after_answer` with no events, which the adapter
 reports with a `console.warn` diagnostic (#2188). The turn stops reading at the
 root `turn_ended`, and the process tree is disposed. The
+[npm candidate](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#child-updates-at-the-prompt-boundary)
+tracks that boundary in the BYOK relay before asynchronous event delivery. The
 [SDK live child-update run](researches/2026-11-14-opencode-2.3.0-live-child-update.md)
 (#2182) drove the real OpenCode 2.3.0 binary through `OpenCodeAdapter` on macOS
 arm64 with the local loopback OpenAI Chat provider. It observed successful child

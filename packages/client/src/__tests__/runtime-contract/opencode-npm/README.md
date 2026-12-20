@@ -1,4 +1,4 @@
-# OpenCode startup and permission qualification with npm OAR
+# OpenCode startup, child updates and permissions with npm OAR
 
 Run on macOS with Node 24.22.3 or later and one or more installed OpenCode CLIs.
 
@@ -13,6 +13,14 @@ Use `verify.sh --queue-only` to run the offline handshake fixture without an ins
 The [BYOK session opener](../../../adapters/opencode/npm-session.mjs) admits isolated starts before calling npm OAR. It keys a process-local Node lock by the resolved OpenCode data directory, including any missing tail. The queue wait is limited to 60 seconds. A pending abort withdraws the request before dispatch. Once dispatched, OAR owns the native initialize timeout and process tree. A successful initialize releases the lock without waiting for the turn. An open failure also releases it. A session returned after caller cancellation is disposed before the caller receives the cancellation.
 
 All candidate sessions sharing a store must enter through the opener. A direct call to npm OAR's session method would bypass admission. The shipping vendored driver already forwards the startup signal to its own queue.
+
+## Child updates at the prompt boundary
+
+Use `verify.sh --child-only` to reproduce the ordering case. The fixture sends a valid tool call and result, then writes the root answer and two more child updates in one stdout write. The npm observer can see both late updates before its turn end. A timer or a check of the last delivered event cannot recover the original order.
+
+The relay tracks unanswered ACP prompt IDs by root session. A matching response, including an error, closes that request. The relay marks out-of-turn child updates in ACP metadata. Status notifications, root output and valid child calls continue through the normal path. Consume the session through `observeOpenCodeRecords` for the BYOK view. Both replay and live delivery retain late native evidence as `opencode/session/child_update/after_answer` with an empty event list. The npm package's own event timeline remains unchanged.
+
+With bounded retention, OAR can remove a frame's native payload while keeping its event kinds. BYOK remembers only the late sequence numbers for that session. The probe uses a one-byte retention limit to verify replay after elision.
 
 ## Native permissions
 

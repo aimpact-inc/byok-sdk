@@ -150,7 +150,11 @@ export function openCodeChildCases(contract: ReturnType<typeof openCodeContract>
             expect(result).not.toHaveProperty('isError', true);
             expect(JSON.stringify(result)).toContain('BYOK_CHILD_READ_RESULT_2182');
             expect(updates.some(params => params.update?.content?.text === CHILD_TEXT)).toBe(true);
-            expect(events.filter(event => event.type === 'progress').map(event => event.text).join('')).toBe(ROOT_TEXT);
+            const progress = events.filter(event => event.type === 'progress');
+            expect(progress.filter(event => event.agentPath === undefined).map(event => event.text).join('')).toBe(ROOT_TEXT);
+            const childProgress = progress.filter(event => event.agentPath !== undefined);
+            expect(childProgress.map(event => event.text).join('')).toBe(CHILD_TEXT);
+            for (const event of childProgress) expect(event.agentPath).toEqual([read.childSessionId]);
             expect(events.filter(event => event.type === 'turn_end')).toHaveLength(1);
             expect(events.at(-1)?.type).toBe('turn_end');
             expect(turns.filter(turn => turn.sessionId === session!.sessionRef)).toEqual([{ sessionId: session.sessionRef, agentPath: [] }]);

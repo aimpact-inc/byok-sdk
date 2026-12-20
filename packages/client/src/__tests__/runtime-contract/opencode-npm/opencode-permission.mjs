@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { methods, ndJsonStream } from '@agentclientprotocol/sdk';
+import { openCodePromptOrder } from '../../../adapters/opencode/child-order.mjs';
 
 function peer(input, output) {
   const wire = ndJsonStream(Writable.toWeb(output), Readable.toWeb(input));
@@ -20,15 +21,19 @@ export async function runOpenCode(command, args, observe) {
   // Stay in the process group managed by OAR. One writer serializes client traffic and local replies.
   const app = peer(process.stdin, process.stdout);
   const agent = peer(child.stdout, child.stdin);
+  const order = openCodePromptOrder();
   const input = async () => {
-    for await (const frame of app.messages) await agent.send(frame);
+    for await (const frame of app.messages) {
+      order.outgoing(frame);
+      await agent.send(frame);
+    }
     child.stdin.end();
   };
   const output = async () => {
     for await (const frame of agent.messages) {
       if (Array.isArray(frame)) throw new Error('Expected an individual ACP message');
       if (frame.method !== methods.client.session.requestPermission) {
-        await app.send(frame);
+        await app.send(order.incoming(frame));
         continue;
       }
       if (typeof frame.id !== 'string' && !Number.isSafeInteger(frame.id)) throw new Error('Missing ACP request id');
