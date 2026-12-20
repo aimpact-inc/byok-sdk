@@ -16,9 +16,12 @@ export {
 } from './snapshot.js';
 export {
   compilePluginProfile,
+  PLUGIN_BUILTIN_WIDGET_CAPABILITIES,
+  PLUGIN_RUNTIME_CAPABILITIES,
+  PLUGIN_TOOL_FIXTURE_MAX_CASES,
+  pluginCapabilityAvailable,
   pluginCapabilityDigest,
   pluginOperationReviewKey,
-  PLUGIN_TOOL_FIXTURE_MAX_CASES,
 } from './compile.js';
 export {
   pluginDaemonSkillsParticipant,

@@ -37,6 +37,8 @@ import { runOutlookMcpServer } from './outlook/mcp-server.ts';
 import { OUTLOOK_MCP_COMMAND } from './outlook/protocol.ts';
 import { runPageMcpServer } from './pages/mcp-server.ts';
 import { PAGE_MCP_COMMAND } from './pages/protocol.ts';
+import { runCreatorMcpServer } from './creator/mcp-server.ts';
+import { CREATOR_ROLES } from './creator/protocol.ts';
 import { runWidgetMcpServer } from './widgets/mcp-server.ts';
 import { WIDGET_MCP_COMMAND } from './widgets/protocol.ts';
 import { runEffectsRunner } from '../effects/runner/main.ts';
@@ -249,6 +251,11 @@ export async function runDesktopHost(
     exit(await runPageMcpServer(args.slice(1)));
     return;
   }
+  const creatorRole = CREATOR_ROLES.find(role => role.command === args[0]);
+  if (creatorRole !== undefined) {
+    exit(await runCreatorMcpServer(creatorRole, args.slice(1)));
+    return;
+  }
   if (args[0] === OUTLOOK_MCP_COMMAND) {
     exit(await runOutlookMcpServer(args.slice(1)));
     return;
@@ -335,6 +342,7 @@ export async function runDesktopHost(
     sdkHosting,
     widgetServer: { command: executable, args: [...(entry === undefined ? [] : [entry]), WIDGET_MCP_COMMAND] },
     pageServer: { command: executable, args: [...(entry === undefined ? [] : [entry]), PAGE_MCP_COMMAND] },
+    creatorServer: { command: executable, args: entry === undefined ? [] : [entry] },
     outlookServer: { command: executable, args: [...(entry === undefined ? [] : [entry]), OUTLOOK_MCP_COMMAND] },
     effectsRunner: { command: executable, args: [...(entry === undefined ? [] : [entry]), EFFECTS_RUNNER_COMMAND] },
     effectsToolsFetch: fetch,

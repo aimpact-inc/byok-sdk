@@ -2,9 +2,9 @@ import { validateValueAgainstSchema, type AdmissionError, type CatalogDefinition
 import type { PluginGenUiValidator } from '@byok-sdk/client/plugin-profile';
 import { crossFieldIssues, DEV_CATALOG_ID, verificationIssues, type DevLeafIssue } from '../../widgets/dev-leaf.ts';
 import { isPlainObject } from '../../widgets/spec.ts';
-import type { ReportDomainCatalog, ReportExtensions, ReportExtensionsFactory } from '../reports/extensions.ts';
+import type { PluginLeafDescription, ReportDomainCatalog, ReportExtensions, ReportExtensionsFactory } from '../reports/extensions.ts';
 import type { HostStore } from '../store/store.ts';
-import { registerDesktopCatalog } from './catalogs.ts';
+import { registerDesktopCatalog, withReferencedDefs } from './catalogs.ts';
 import catalogDocument from './dev-ui.catalog.json' with { type: 'json' };
 import pin from './dev-ui.catalog.pin.json' with { type: 'json' };
 
@@ -48,69 +48,10 @@ export const DEV_COMPONENTS: ReadonlySet<string> = new Set(registered.components
 
 const schemaOf = (component: string): JsonSchema | undefined => registered.components.get(component)?.schema;
 
-/**
- * The registration data for `render_widget` and `dynamic_report.v2`: one gen-ui runtime draws both, so the catalog
- * registers once. Cards admit its components; reports refuse them (gen-ui's report presentation takes no plugin leaf),
- * so a dev-ui card never backs a report source or its number checks. No adapters: nothing is bound to a snapshot.
- */
-export const DEV_GENUI_CATALOG: ReportDomainCatalog = {
-  catalog: DEV_UI_CATALOG,
-  adapters: {},
-  rendererSupported: true,
-  cardSupported: true,
-};
-
-/** Adds the dev-ui catalog to a product's report extensions, keeping its registry, outlet and widget assembly. */
-export function withDevAssembly(factory: ReportExtensionsFactory): ReportExtensionsFactory {
-  const composed = (store: HostStore): ReportExtensions => {
-    const base = factory(store);
-    return { ...base, genui: { ...base.genui, catalogs: [...(base.genui?.catalogs ?? []), DEV_GENUI_CATALOG] } };
-  };
-  return factory.widgetAssembly === undefined ? composed : Object.assign(composed, { widgetAssembly: factory.widgetAssembly });
-}
-
-/** The `$defs` a schema references, directly or through each other, by name. */
-function referencedDefs(schema: unknown, defs: Readonly<Record<string, JsonSchema>>, into = new Map<string, JsonSchema>()): Map<string, JsonSchema> {
-  if (Array.isArray(schema)) {
-    for (const item of schema) referencedDefs(item, defs, into);
-  } else if (isPlainObject(schema)) {
-    for (const [key, member] of Object.entries(schema)) {
-      const name = key === '$ref' && typeof member === 'string' && member.startsWith('#/$defs/') ? member.slice('#/$defs/'.length) : undefined;
-      const def = name !== undefined && Object.hasOwn(defs, name) ? defs[name] : undefined;
-      if (name !== undefined && def !== undefined) {
-        if (!into.has(name)) {
-          into.set(name, def);
-          referencedDefs(def, defs, into);
-        }
-      } else {
-        referencedDefs(member, defs, into);
-      }
-    }
-  }
-  return into;
-}
-
-/** One dev-ui component as Creator introspection returns it: a self-contained JSON Schema of its props. */
-export interface DevLeafDescription {
-  readonly catalogId: typeof DEV_CATALOG_ID;
-  readonly component: string;
-  /** The dev-ui release the schema comes from. */
-  readonly version: string;
-  /** The component's schema with the root `$defs` it references, so its `$ref`s resolve inside it. */
-  readonly schema: JsonSchema;
-}
-
 /** Read-only descriptions of every dev-ui component, from the same catalog the checks below enforce. */
-export const DEV_LEAF_DESCRIPTIONS: readonly DevLeafDescription[] = deepFreeze(
+export const DEV_LEAF_DESCRIPTIONS: readonly PluginLeafDescription[] = deepFreeze(
   [...registered.components.values()].map(({ name, schema: own }) => {
-    const schema = structuredClone(own);
-    const defs = referencedDefs(schema, DEV_UI_CATALOG.$defs ?? {});
-    return {
-      catalogId: DEV_CATALOG_ID,
-      component: name,
-      version: DEV_UI_VERSION,
-      schema: defs.size === 0 ? schema : { ...schema, $defs: Object.fromEntries([...defs].map(([name, def]) => [name, structuredClone(def)])) },
-    };
+    return { catalogId: DEV_CATALOG_ID, component: name, version: DEV_UI_VERSION, schema: withReferencedDefs(own, DEV_UI_CATALOG.$defs ?? {}) };
   }),
 );
 
@@ -184,3 +125,26 @@ export const checkLeafProps: PluginGenUiValidator['checkLeafProps'] = (catalogId
   const [first, ...rest] = checked.issues;
   return `is invalid at ${first.pointer === '' ? '/' : first.pointer}: ${first.reason}${rest.length === 0 ? '' : ` (and ${rest.length} more)`}`;
 };
+
+/**
+ * The registration data for `render_widget` and `dynamic_report.v2`: one gen-ui runtime draws both, so the catalog
+ * registers once. Cards admit its components; reports refuse them (gen-ui's report presentation takes no plugin leaf),
+ * so a dev-ui card never backs a report source or its number checks. No adapters: nothing is bound to a snapshot. Every
+ * component is a plugin leaf, checked by `checkLeafProps` above.
+ */
+export const DEV_GENUI_CATALOG: ReportDomainCatalog = {
+  catalog: DEV_UI_CATALOG,
+  adapters: {},
+  rendererSupported: true,
+  cardSupported: true,
+  pluginLeaves: { descriptions: DEV_LEAF_DESCRIPTIONS, checkLeafProps },
+};
+
+/** Adds the dev-ui catalog to a product's report extensions, keeping its registry, outlet and widget assembly. */
+export function withDevAssembly(factory: ReportExtensionsFactory): ReportExtensionsFactory {
+  const composed = (store: HostStore): ReportExtensions => {
+    const base = factory(store);
+    return { ...base, genui: { ...base.genui, catalogs: [...(base.genui?.catalogs ?? []), DEV_GENUI_CATALOG] } };
+  };
+  return factory.widgetAssembly === undefined ? composed : Object.assign(composed, { widgetAssembly: factory.widgetAssembly });
+}

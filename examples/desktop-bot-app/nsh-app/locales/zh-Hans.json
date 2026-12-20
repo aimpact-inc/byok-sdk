@@ -650,6 +650,8 @@
   "profile.edit": "编辑 %{name}",
   "profile.keep": "保留 Bot",
   "profile.keySet": "已设置 key",
+  "productToolset.byok_creator.label": "插件创作",
+  "productToolset.byok_creator.description": "让这个 Bot 查询插件在本应用中可以使用哪些功能。",
   "productToolset.market-data.label": "行情数据",
   "productToolset.market-data.description": "查询股票和基金的价格、历史走势以及市场指数。",
   "profile.manageMcp": "管理工具",

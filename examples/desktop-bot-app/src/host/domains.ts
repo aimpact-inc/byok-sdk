@@ -71,6 +71,7 @@ import type { SkillsController } from './settings/skills-controller.ts';
 import type { ProvidersView } from './settings/types.ts';
 import { TaskLinks } from './task-links.ts';
 import type { TaskFileRecorder } from './groups/touched-files.ts';
+import type { lateCreatorRoute } from './creator/service.ts';
 import type { latePageRoute } from './pages/service.ts';
 import type { ReportExtensions, ReportExtensionsFactory } from './reports/extensions.ts';
 import type { WidgetToolsetHandlers } from './widgets/service.ts';
@@ -187,6 +188,8 @@ export interface HostContext {
   readonly widgets?: { bind(handlers: WidgetToolsetHandlers): void };
   /** The pages toolset's routes, when this Host has the toolset. They answer 503 until the k8 domain binds them. */
   readonly pages?: Pick<ReturnType<typeof latePageRoute>, 'bind'>;
+  /** The Creator toolset's routes, when this Host has the toolset. They answer 503 until the k8 domain binds them. */
+  readonly creator?: Pick<ReturnType<typeof lateCreatorRoute>, 'bind'>;
   /** The Outlook toolset's routes, when this Host has the toolset. They answer 503 until the k8 domain binds them. */
   readonly outlookTools?: { bind(handlers: OutlookToolsetHandlers): void };
   /** The report extension points (ADR-056 D12), resolved once after `composeDomains` opens the Host store. */

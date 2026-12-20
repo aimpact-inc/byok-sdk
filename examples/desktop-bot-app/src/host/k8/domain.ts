@@ -50,6 +50,7 @@ import { OUTLOOK_AGENDA_ROUTE, OUTLOOK_CREATE_DRAFT_ROUTE } from '../outlook/pro
 import { OutlookService } from '../outlook/service.ts';
 import { PAGE_CREATE_ROUTE, PAGE_READ_ROUTE, PAGE_UPDATE_ROUTE } from '../pages/protocol.ts';
 import { PageService } from '../pages/service.ts';
+import { CreatorService, serverCreatorAuthorizer } from '../creator/service.ts';
 import { REPORT_PATCH_ROUTE, REPORT_READ_ROUTE, REPORT_ROUTE, WIDGET_ROUTE } from '../widgets/protocol.ts';
 import { WidgetService } from '../widgets/service.ts';
 import { Conversation, routineTimeZones, validateConfirmableExtensions } from './conversation.ts';
@@ -467,6 +468,20 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     [PAGE_UPDATE_ROUTE]: pages.update,
     [PAGE_READ_ROUTE]: pages.read,
   }, pages.nativeArtifacts);
+  // #3408: the Creator answers from the same gen-ui runtime this conversation renders with.
+  const creator = new CreatorService({
+    authorize: serverCreatorAuthorizer(context.server, context.daemonConfig.serverUrl),
+    genui,
+    facts: {
+      productId: context.daemonConfig.productId,
+      hostStorageRoot: context.hostStorageRoot,
+      reservedSkillIds: () => skills.verifiedSkills().map(skill => skill.id),
+      reservedToolsetIds: () => toolsets.reservedPluginToolsetNames(),
+      reservedReportKinds: (context.reportDeclarations ?? []).map(declaration => declaration.kind),
+    },
+    shutdownSignal: context.shutdownSignal,
+  });
+  context.creator?.bind(creator.handlers);
   const outlookService = new OutlookService({
     server: context.server,
     serverUrl: context.daemonConfig.serverUrl,
@@ -712,6 +727,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       service.close();
       await widgets.close();
       await pages.close();
+      await creator.close();
       await outlookService.close();
       // Every runner ends before K8 closes; a card cut by it ends unknown at the next start (ADR-058 D4). The inbox reader
       // stops first: an unacked page is read again at the next start and deduped (ADR-059 D6).

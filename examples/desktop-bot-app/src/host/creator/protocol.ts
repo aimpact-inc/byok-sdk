@@ -1,0 +1,107 @@
+/**
+ * Shared contract between the Host and its Creator MCP children (#3408). Plain Node loads the children in tests, so
+ * neither this file nor `mcp-server.ts` imports Host composition code.
+ *
+ * Each role is a thin stdio child of the Host executable: it takes a single-use task assertion for its own audience and
+ * posts one call to its Host loopback route, which answers from the Host's own definitions.
+ */
+import type { HostReservedToolsetConfig } from '@byok-sdk/client';
+
+/**
+ * The Host toolset that gives a Bot the Creator tools. Creator has no home of its own yet, so a person selects it on
+ * a Bot; it starts on no Bot. No user, product or plugin toolset may take this id or a role's server name.
+ */
+export const CREATOR_TOOLSET_ID = 'byok_creator';
+
+/** One Creator tool as the model sees it, with the access class the Host's tool rules give it. */
+export interface CreatorTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Readonly<Record<string, unknown>>;
+  /** `read` tools change nothing; `write` tools change only the Creator's own Host-kept files. */
+  readonly access: 'read' | 'write';
+}
+
+/** One Creator MCP server: its own process, audience, route and tools. */
+export interface CreatorRole {
+  /** The server name in the Creator toolset. */
+  readonly server: string;
+  /** The single task-assertion audience the Host mints and verifies for this server. */
+  readonly audience: string;
+  /** Argv command under which the Host executable re-enters as this server. */
+  readonly command: string;
+  /** The Host loopback route that answers this server's calls. */
+  readonly route: string;
+  readonly tools: readonly CreatorTool[];
+}
+
+const NO_ARGUMENTS = { type: 'object', additionalProperties: false, properties: {} } as const;
+
+/** The most characters a catalog search takes. */
+export const CATALOG_QUERY_MAX_LENGTH = 128;
+
+/**
+ * Read-only introspection (`byok_creator_inspect`, PRD §6.1): what this Host mounts, renders and runs, from the same
+ * definitions its plugin loader enforces. Its tools take no file path and write nothing.
+ */
+export const CREATOR_INSPECT_ROLE: CreatorRole = {
+  server: 'byok_creator_inspect',
+  audience: 'byok-creator-inspect',
+  command: 'byok-creator-inspect-mcp',
+  route: '/desktop/creator/inspect',
+  tools: [{
+    name: 'list_ui_slots',
+    description: 'Lists every UI slot a plugin manifest can bind (ui.slots[].slot): whether this Host shows it now, which binding modes it takes and whether this Host can load each, the binding fields as JSON Schema, and the field that triggers it. Call it before writing ui.slots.',
+    inputSchema: NO_ARGUMENTS,
+    access: 'read',
+  }, {
+    name: 'search_nsh_catalog',
+    description: 'Searches the UI components this Host renders (the gen-ui standard catalog, the data catalog, the dev-ui leaf catalog and, when this build has it, the fin-ui finance catalog) by words in their catalog, name or description. Returns each match with its props JSON Schema, exactly as the Host checks it, and whether a plugin can show it from its own tool result (a leaf) or only inside ui/surfaces.a2ui.json. Results are capped; refine the query to see more schemas.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['query'],
+      properties: { query: { type: 'string', minLength: 1, maxLength: CATALOG_QUERY_MAX_LENGTH, description: 'Words to look for, such as "metric cards" or "table".' } },
+    },
+    access: 'read',
+  }, {
+    name: 'inspect_runtime_capabilities',
+    description: 'Lists the Host capabilities a plugin manifest can require and whether this Host offers each, then pre-checks offline how a plugin tool would run here for each toolset kind (an http toolset, and a stdio toolset per logical runtime), with what blocks it. Nothing runs and nothing is contacted.',
+    inputSchema: NO_ARGUMENTS,
+    access: 'read',
+  }, {
+    name: 'describe_tool_runtime',
+    description: 'Says whether this Host can run plugin tool scripts (stdio toolsets) and, when it cannot, what to use instead.',
+    inputSchema: NO_ARGUMENTS,
+    access: 'read',
+  }],
+};
+
+/** Every Creator role this Host runs. */
+export const CREATOR_ROLES: readonly CreatorRole[] = [CREATOR_INSPECT_ROLE];
+
+/** What the Host answers one Creator call with. A failure's message reaches the model; it never carries a secret. */
+export type CreatorOutcome<T = unknown> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly failure: { readonly code: CreatorFailureCode; readonly message: string } };
+
+export type CreatorFailureCode = 'invalid_arguments' | 'task_inactive';
+
+/** How the daemon starts this Host's executable for a Creator role, before the role's command. */
+export interface CreatorServerCommand {
+  readonly command: string;
+  readonly args: readonly string[];
+}
+
+/**
+ * The Creator toolset definition: one server per role. The daemon appends each task's context path after `serverUrl`
+ * because of `taskContext`.
+ */
+export function creatorToolset({ command, args }: CreatorServerCommand, serverUrl: string): HostReservedToolsetConfig {
+  return {
+    exposure: 'direct',
+    mcpServers: Object.fromEntries(CREATOR_ROLES.map(role => [role.server, {
+      command, args: [...args, role.command, serverUrl], taskContext: true, approveTools: role.tools.map(tool => tool.name),
+    }])),
+  };
+}

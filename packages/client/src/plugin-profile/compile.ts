@@ -6,8 +6,8 @@ import {
 } from '@byok-sdk/protocol';
 import { readOperation, type Operation } from '@byok-sdk/protocol/extension-preview';
 import type {
-  ByokPluginManifest, HostCapabilityDependency, PluginA2UiSlotBinding, PluginManifestIssue, PluginOperationDeclaration,
-  PluginRoutineDeclaration, PluginSlotBinding, PluginToolsetDeclaration,
+  ByokPluginManifest, HostCapabilityDependency, PluginA2UiSlotBinding, PluginBuiltinSlotBinding, PluginLogicalRuntime,
+  PluginManifestIssue, PluginOperationDeclaration, PluginRoutineDeclaration, PluginSlotBinding, PluginToolsetDeclaration,
 } from '@byok-sdk/protocol/plugin-manifest';
 import {
   validateHostCompositionExtensions, type HostConfirmableActionDeclaration, type HostReadOperationDeclaration,
@@ -32,16 +32,18 @@ export const PLUGIN_TOOL_FIXTURE_MAX_CASES = 32;
 
 const FIN_UI_CATALOG = 'aimpact-inc/fin-ui/finance/v1';
 const FIXTURE_CONTRACT = 'plugin.tool-input';
-const OFFICE_WIDGETS: Readonly<Record<string, HostCapabilityDependency>> = {
+/** The Host capability each `builtin` slot widget needs (Stage 2). */
+export const PLUGIN_BUILTIN_WIDGET_CAPABILITIES: Readonly<Record<PluginBuiltinSlotBinding['widget'], HostCapabilityDependency>> = Object.freeze({
   'officers/excelrs-nsh': 'officeEditors.excel',
   'officers/wordrs-nsh': 'officeEditors.word',
   'officers/pdfrs-nsh': 'officeEditors.pdf',
-};
-const RUNTIME_CAPABILITY: Readonly<Record<string, HostCapabilityDependency>> = {
+});
+/** The Host capability each logical runtime of a stdio toolset needs (Stage 2). */
+export const PLUGIN_RUNTIME_CAPABILITIES: Readonly<Record<PluginLogicalRuntime, HostCapabilityDependency>> = Object.freeze({
   'byok-node': 'runtime.byokNode',
   'byok-node-ts': 'runtime.byokNodeTs',
   'uv-python': 'runtime.uvPython',
-};
+});
 const FILESYSTEM_ORDER = { none: 0, read: 1, 'read-write': 2 } as const;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -206,7 +208,11 @@ function stageOne(input: PluginBundleInput): Plan | Failure {
 
 // --- Stage 2: trust, engines, phase, dependencies, runtimes -------------------
 
-function capabilityAvailable(policy: HostPluginPolicy, capability: HostCapabilityDependency): boolean {
+/**
+ * Whether a Host offers a capability, as Stage 2 decides it: a `runtime.*` capability counts only with a verified
+ * plugin script runner on the Personal Host desktop.
+ */
+export function pluginCapabilityAvailable(policy: HostPluginPolicy, capability: HostCapabilityDependency): boolean {
   if (!policy.availableCapabilities.has(capability)) return false;
   if (!capability.startsWith('runtime.')) return true;
   return policy.verifiedPluginScriptRunner && policy.hostKind === 'personal-desktop';
@@ -223,7 +229,7 @@ function contributions(manifest: ByokPluginManifest): Contribution[] {
     pointer: pointerOf('toolsets', index),
     needs: [
       'mcpHub',
-      ...(toolset.transport === 'stdio' ? [RUNTIME_CAPABILITY[toolset.runtime]!] : []),
+      ...(toolset.transport === 'stdio' ? [PLUGIN_RUNTIME_CAPABILITIES[toolset.runtime]] : []),
       ...(needsSecret(toolset) ? ['secretStore' as const] : []),
     ],
   }));
@@ -233,7 +239,7 @@ function contributions(manifest: ByokPluginManifest): Contribution[] {
   if (manifest.ui?.surfacesPath !== undefined) list.push({ pointer: pointerOf('ui', 'surfacesPath'), needs: ['genUi'] });
   (manifest.ui?.slots ?? []).forEach((slot, index) => {
     if (slot.mode === 'a2ui') list.push({ pointer: pointerOf('ui', 'slots', index), needs: ['genUi'] });
-    if (slot.mode === 'builtin') list.push({ pointer: pointerOf('ui', 'slots', index), needs: [OFFICE_WIDGETS[slot.widget]!] });
+    if (slot.mode === 'builtin') list.push({ pointer: pointerOf('ui', 'slots', index), needs: [PLUGIN_BUILTIN_WIDGET_CAPABILITIES[slot.widget]] });
   });
   return list;
 }
@@ -286,11 +292,11 @@ function stageTwo(plan: Plan, policy: HostPluginPolicy): Failure | undefined {
   });
   (manifest.requires ?? []).forEach((capability, index) => {
     if (capability === 'dynamicNshpkgUi') blocked.add('phase_b_dynamic_ui_disabled', pointerOf('requires', index), 'dynamic panels open in Phase B');
-    else if (!capabilityAvailable(policy, capability)) blocked.add(codeFor(capability), pointerOf('requires', index), missingDetail(capability));
+    else if (!pluginCapabilityAvailable(policy, capability)) blocked.add(codeFor(capability), pointerOf('requires', index), missingDetail(capability));
   });
   for (const contribution of contributions(manifest)) {
     for (const capability of contribution.needs) {
-      if (capabilityAvailable(policy, capability)) continue;
+      if (pluginCapabilityAvailable(policy, capability)) continue;
       if (soft.has(capability)) {
         if (!plan.skipped.has(contribution.pointer)) {
           plan.skipped.add(contribution.pointer);
@@ -352,7 +358,7 @@ function cascade(plan: Plan, policy: HostPluginPolicy): void {
 function stageThree(plan: Plan, policy: HostPluginPolicy): Failure | undefined {
   const { manifest, files } = plan;
   const sink = new PluginIssueSink();
-  const genUi = policy.genUi !== undefined && capabilityAvailable(policy, 'genUi') ? policy.genUi : undefined;
+  const genUi = policy.genUi !== undefined && pluginCapabilityAvailable(policy, 'genUi') ? policy.genUi : undefined;
   const operations = operationIndex(manifest);
   const slots = manifest.ui?.slots ?? [];
 

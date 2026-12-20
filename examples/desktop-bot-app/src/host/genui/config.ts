@@ -7,7 +7,7 @@ import {
 import { redactSecrets } from '@byok-sdk/protocol';
 import { REPORT_LIMITS } from '@byok-sdk/protocol/report-layout';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
-import type { ReportGenUiConfig } from '../reports/extensions.ts';
+import type { PluginLeafCatalog, ReportGenUiConfig } from '../reports/extensions.ts';
 import { CORE_DESKTOP_CATALOGS, STANDARD_CATALOG_ID } from './catalogs.ts';
 import { DATA_CATALOG_ID, DATA_TABLE_ADAPTER, DATA_TABLE_COMPONENT } from './data-catalog.ts';
 import { CORE_RENDERER_CATALOG_IDS } from './wire.ts';
@@ -129,6 +129,10 @@ export interface ItemConfigOptions {
 export interface GenUiRuntime {
   readonly comparator: NumberComparator;
   readonly rendererCatalogIds: ReadonlySet<string>;
+  /** Every catalog this runtime registered, by catalog id: the one registration items and plugin checks read. */
+  readonly catalogs: ReadonlyMap<string, RegisteredCatalog>;
+  /** The catalogs that offer plugins leaf components, by catalog id. */
+  readonly pluginLeaves: ReadonlyMap<string, PluginLeafCatalog>;
   subjectCodes(catalogId: string, component: string, snapshot: unknown): readonly string[];
   boundIdentifiers(catalogId: string, component: string, snapshot: unknown): readonly string[];
   /** The bound snapshot's one headline figure, if its domain adapter gives one (ADR-0090 D5). */
@@ -150,6 +154,7 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
   const cardComponents = new Set<string>(CORE_CARD_COMPONENTS);
   const subjectExemptionBuilders: { readonly catalogId: string; readonly build: (subjects: readonly string[]) => NumberExemptionPredicate }[] = [];
   const scopeExemptionHooks: ((scope: NumberCheckScope) => NumberExemptionPredicate | undefined)[] = [];
+  const pluginLeaves = new Map<string, PluginLeafCatalog>();
 
   for (const entry of config?.catalogs ?? []) {
     const registered = registerCatalog(entry.catalog, { profileEnabled: true });
@@ -168,6 +173,7 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
     if (entry.scopeExemption !== undefined) {
       scopeExemptionHooks.push(entry.scopeExemption);
     }
+    if (entry.pluginLeaves !== undefined) pluginLeaves.set(catalog.catalogId, entry.pluginLeaves);
     // Every component of a card-supported catalog, also a leaf without an adapter (dev-ui's plugin cards bind no snapshot).
     if (entry.cardSupported === true) {
       for (const component of catalog.components.keys()) cardComponents.add(`${catalog.catalogId}#${component}`);
@@ -234,6 +240,8 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
   return {
     comparator,
     rendererCatalogIds,
+    catalogs,
+    pluginLeaves,
     subjectCodes,
     boundIdentifiers,
     headline,

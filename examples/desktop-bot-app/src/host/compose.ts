@@ -74,6 +74,8 @@ import {
   PAGE_TOOL_ROUTES, PAGE_TOOLSET_AUDIENCE, PAGE_TOOLSET_ID, pageToolset, READ_PAGE_TOOL, type PageServerCommand,
 } from './pages/protocol.ts';
 import { latePageRoute } from './pages/service.ts';
+import { CREATOR_ROLES, CREATOR_TOOLSET_ID, creatorToolset, type CreatorServerCommand } from './creator/protocol.ts';
+import { lateCreatorRoute } from './creator/service.ts';
 import {
   READ_REPORT_TOOL, RENDER_WIDGET_TOOL, WIDGET_TOOL_ROUTES, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID, widgetToolset, type WidgetServerCommand,
 } from './widgets/protocol.ts';
@@ -115,6 +117,11 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
    * How to start the pages MCP server (ADR-0070 D3). Omitted, the Host has no pages toolset and its routes do not exist.
    */
   readonly pageServer?: PageServerCommand;
+  /**
+   * How to start this Host's executable for the Creator MCP roles (#3408); each role appends its own command. Omitted,
+   * the Host has no Creator toolset and its routes do not exist.
+   */
+  readonly creatorServer?: CreatorServerCommand;
   /**
    * How to start the Outlook MCP server (ADR-0087). Omitted, the Host has no Outlook toolset and its routes do not exist.
    */
@@ -369,11 +376,14 @@ function hostDaemonConfig(
           { id: 'desktop-widgets', match: { mcpServer: WIDGET_TOOLSET_ID } },
           { id: 'desktop-pages', match: { mcpServer: PAGE_TOOLSET_ID } },
           { id: 'desktop-outlook', match: { mcpServer: OUTLOOK_TOOLSET_ID } },
+          ...CREATOR_ROLES.map(role => ({ id: `desktop-${role.server}`, match: { mcpServer: role.server } })),
           { id: 'pi-todo', match: { toolName: 'todo' } },
         ],
       },
     },
-    deviceAssertion: { audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE] },
+    deviceAssertion: {
+      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE, ...CREATOR_ROLES.map(role => role.audience)],
+    },
     localAgentRelease: { version: options.releaseVersion },
     ...hosting?.daemon,
     ...deviceCredentials,
@@ -429,8 +439,10 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     if (error instanceof McpToolsetsDamagedError) throw new HostStoppedError(error.message, { cause: error });
     throw error;
   });
-  // Product toolsets may not take the id or server name of the Host's own widget, pages, outlook, and external-operations toolsets.
-  const productToolsets = productToolsetPolicy(options.productToolsets ?? [], [WIDGET_TOOLSET_ID, PAGE_TOOLSET_ID, OUTLOOK_TOOLSET_ID, ...EFFECTS_READER_TOOLSET_IDS]);
+  // Product toolsets may not take the id or server name of the Host's own widget, pages, outlook, Creator and external-operations toolsets.
+  const productToolsets = productToolsetPolicy(options.productToolsets ?? [], [
+    WIDGET_TOOLSET_ID, PAGE_TOOLSET_ID, OUTLOOK_TOOLSET_ID, CREATOR_TOOLSET_ID, ...CREATOR_ROLES.map(role => role.server), ...EFFECTS_READER_TOOLSET_IDS,
+  ]);
   const conflict = reservedToolsetConflict(toolsets, productToolsets.names);
   if (conflict !== undefined) {
     throw new HostStoppedError(`MCP toolset ${JSON.stringify(conflict)} in ${toolsetStore.file} uses an id or a server name that this app reserves`);
@@ -479,6 +491,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
 
   const widgets = options.widgetServer && lateWidgetRoute();
   const pages = options.pageServer && latePageRoute();
+  const creator = options.creatorServer && lateCreatorRoute();
   const outlookTools = options.outlookServer && lateOutlookRoute();
   const late = lateServerConsumers();
   const server = createByokServer({
@@ -491,9 +504,10 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     createHandler: () => request =>
       widgets?.matches(request) ? widgets.handle(request)
         : pages?.matches(request) ? pages.handle(request)
-          : outlookTools?.matches(request) ? outlookTools.handle(request)
-            : effects.matchesRoute(request) ? effects.handleRoute(request)
-              : server.hono.fetch(request),
+          : creator?.matches(request) ? creator.handle(request)
+            : outlookTools?.matches(request) ? outlookTools.handle(request)
+              : effects.matchesRoute(request) ? effects.handleRoute(request)
+                : server.hono.fetch(request),
   }).catch(async (error: unknown) => {
     await server.close();
     throw error;
@@ -567,10 +581,14 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
           decision: 'allow' as const,
         }))
       : [];
+    // #3408: the Creator's inspect tools are reads; its other tools change only the Creator's own Host-kept files.
+    const creatorRules = options.creatorServer
+      ? CREATOR_ROLES.flatMap(role => role.tools.map(tool => ({ server: role.server, tool: tool.name, access: tool.access, decision: 'allow' as const })))
+      : [];
     const offerMcpToolRules = () => {
       const overrides = toolDecisions.current();
       return Object.freeze([
-        ...widgetRules, ...pageRules, ...outlookRules, ...effectsMcpToolRules(overrides),
+        ...widgetRules, ...pageRules, ...outlookRules, ...creatorRules, ...effectsMcpToolRules(overrides),
         ...productToolRules(productToolsets.mcpToolRules, overrides), ...(options.mcpToolRules ?? []),
         // #3411: the published plugin generation's rules; none allows without asking.
         ...(plugins?.toolsets.mcpToolRules() ?? []),
@@ -599,6 +617,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...productToolsets.configs,
         ...(options.widgetServer ? { [WIDGET_TOOLSET_ID]: widgetToolset(options.widgetServer, listener.serverUrl) } : {}),
         ...(options.pageServer ? { [PAGE_TOOLSET_ID]: pageToolset(options.pageServer, listener.serverUrl) } : {}),
+        ...(options.creatorServer ? { [CREATOR_TOOLSET_ID]: creatorToolset(options.creatorServer, listener.serverUrl) } : {}),
         ...(options.outlookServer ? { [OUTLOOK_TOOLSET_ID]: outlookToolset(options.outlookServer, listener.serverUrl) } : {}),
         ...effectsReservedToolsets(options.effectsRunner, listener.serverUrl),
       },
@@ -679,7 +698,12 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...EFFECTS_READER_TOOLSET_IDS,
         ...productToolsets.requiredIds,
       ],
-      productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults, toolConnections.disconnect);
+      [
+        ...productToolsets.rows.filter(row => row.attachment === 'selectable'),
+        // Creator has no home of its own yet: a person selects it on a Bot, and it starts on none.
+        ...(options.creatorServer ? [{ id: CREATOR_TOOLSET_ID, label: 'Creator', description: 'Lets this Bot look up what plugins can use in this app.' }] : []),
+      ],
+      productToolsets.names, productToolsets.defaults, toolConnections.disconnect);
     const skills = new SkillsController(started, skillStore, library, changed);
     const runtime = daemonRuntimeAccess(started, adapters, shutdown.signal);
     await started.pairEmbedded(server);
@@ -713,6 +737,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(widgets ? { widgets } : {}),
       snapshotSources: options.snapshotSources ?? [],
       ...(pages ? { pages } : {}),
+      ...(creator ? { creator } : {}),
       ...(outlookTools ? { outlookTools } : {}),
       reportExtensions: options.reportExtensions ?? defaultReportExtensions,
       ...(options.readOperations === undefined ? {} : { readOperations: options.readOperations }),

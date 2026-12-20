@@ -4,10 +4,11 @@
  * Markdown source renderer. Zero `fin-ui` imports.
  */
 import type {
-  DomainComponentAdapter, NumberCheckScope, NumberComparatorConfig, NumberExemptionPredicate, RerunBlockContext,
-  RerunResult,
+  DomainComponentAdapter, JsonSchema, NumberCheckScope, NumberComparatorConfig, NumberExemptionPredicate,
+  RerunBlockContext, RerunResult,
 } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/core';
+import type { PluginGenUiValidator } from '@byok-sdk/client/plugin-profile';
 import type { ReportSourceSpec } from '@byok-sdk/protocol/report-layout';
 import type { ReportBlockMarkdownRenderer } from '../../widgets/report-markdown.ts';
 import type { ReportToolOutcome } from '../../widgets/types.ts';
@@ -134,6 +135,28 @@ export interface ReportDomainCatalog {
   readonly subjectExemption?: (subjects: readonly string[]) => NumberExemptionPredicate;
   /** Optional per-scope exemption hook (e.g. `#3148` bound finance series period count in own_binding titles). */
   readonly scopeExemption?: (scope: NumberCheckScope) => NumberExemptionPredicate | undefined;
+  /**
+   * Optional: the components of this catalog a plugin may show from its own tool result (passive leaves that bind no
+   * snapshot), with the check their props must pass. A catalog without it offers plugins no leaf.
+   */
+  readonly pluginLeaves?: PluginLeafCatalog;
+}
+
+/** One plugin leaf component as Creator introspection describes it: a self-contained JSON Schema of its props. */
+export interface PluginLeafDescription {
+  readonly catalogId: string;
+  readonly component: string;
+  /** The release the schema comes from. */
+  readonly version: string;
+  /** The component's schema with the root `$defs` it references, so its `$ref`s resolve inside it. */
+  readonly schema: JsonSchema;
+}
+
+/** The plugin leaves of one catalog: their descriptions and the one check of their props. */
+export interface PluginLeafCatalog {
+  readonly descriptions: readonly PluginLeafDescription[];
+  /** `undefined` when the props are valid, otherwise where and why, completing "result for <component> …". */
+  readonly checkLeafProps: PluginGenUiValidator['checkLeafProps'];
 }
 
 /** Optional gen-ui report configuration supplied by a product assembly (optional finance or custom domain catalogs). */
