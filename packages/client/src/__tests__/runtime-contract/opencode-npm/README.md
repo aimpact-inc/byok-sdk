@@ -1,10 +1,20 @@
-# OpenCode permission qualification with npm OAR
+# OpenCode startup and permission qualification with npm OAR
 
 Run on macOS with Node 24.22.3 or later and one or more installed OpenCode CLIs.
 
 ```sh
 bash packages/client/src/__tests__/runtime-contract/opencode-npm/verify.sh "$(command -v opencode)"
 ```
+
+## Cancelling a queued start
+
+Use `verify.sh --queue-only` to run the offline handshake fixture without an installed CLI. The runner still installs the pinned npm packages. The fixture holds one initialize request, cancels a waiter using a symlink to the same store, and leaves its successor queued. An independent store must open while the first is held. After release, the successor must open and the cancelled process must have no start record.
+
+The [BYOK session opener](../../../adapters/opencode/npm-session.mjs) admits isolated starts before calling npm OAR. It keys a process-local Node lock by the resolved OpenCode data directory, including any missing tail. The queue wait is limited to 60 seconds. A pending abort withdraws the request before dispatch. Once dispatched, OAR owns the native initialize timeout and process tree. A successful initialize releases the lock without waiting for the turn. An open failure also releases it. A session returned after caller cancellation is disposed before the caller receives the cancellation.
+
+All candidate sessions sharing a store must enter through the opener. A direct call to npm OAR's session method would bypass admission. The shipping vendored driver already forwards the startup signal to its own queue.
+
+## Native permissions
 
 The runner installs pinned npm OAR and the ACP SDK in a temporary directory. Each CLI runs in its own disposable home. A loopback provider scripts the same shell operation in a fresh session and after resume. No provider account is needed. The test checks the marker file, the request ID and reply, and the original fixture configuration bytes.
 
