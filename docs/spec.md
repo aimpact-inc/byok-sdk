@@ -4321,6 +4321,23 @@ own component schema and the cross-field rules; a failed card falls back
 alone, and its neighbours and the Inspector stay usable. A fork can drop dev-ui
 as it drops fin-ui.
 
+**Desktop plugin lifecycle (#3411).** Settings › Plugins installs a plugin
+from a folder or the app's bundled plugins through an install card: one plain
+sentence per consequence (what it reads, when it would run, that it asks
+before writing), routine prompts verbatim, and versions, hosts and slots
+folded into details; error codes go to logs only. Install approval, Bot
+choices and write confirmations are recorded separately. Approval switches to
+the approved snapshot as one generation, and a failure keeps the previous
+version. An update with nothing new applies without a card; a new host,
+secret, write or author key shows the card with only what changed. Turning a
+plugin off closes its connections and cancels its calls at once, and the
+change is saved before success is reported, so it holds after a restart. A
+write with an unknown outcome is reconciled by read-back under the original
+connection and target, never resent. Removing a plugin keeps conversations
+readable; the person chooses whether to delete its keys and records. Plugin
+routines stay off until the routine store can change several routines at
+once.
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop
