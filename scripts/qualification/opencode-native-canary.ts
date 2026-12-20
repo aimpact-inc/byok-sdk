@@ -1,7 +1,56 @@
-import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync, type ChildProcess } from 'node:child_process';
+import { channel } from 'node:diagnostics_channel';
+import { mkdirSync, mkdtempSync, promises as fs, writeFileSync } from 'node:fs';
+import { npmNodeShim } from '../../packages/client/src/__tests__/fixtures/npm-node-shim';
+import { resolveRuntimeInvocation, runtimeInvocationHost } from '../../packages/client/src/adapters/runtime-invocation';
 import path from 'node:path';
 import os from 'node:os';
+
+// Record the native side of the real relay. OAR never receives a request
+// which BYOK has already declined, so its session log cannot prove refusal.
+export async function recordPermissions(root: string, bin: string, env: NodeJS.ProcessEnv) {
+  const { command, args } = resolveRuntimeInvocation(bin, runtimeInvocationHost(env));
+  const receipt = path.join(root, 'permission.jsonl');
+  const script = path.join(root, 'record.cjs');
+  await fs.writeFile(script, `#!/usr/bin/env node
+const { spawn } = require('node:child_process');
+const { appendFileSync } = require('node:fs');
+const { createInterface } = require('node:readline');
+const child = spawn(${JSON.stringify(command)}, [...${JSON.stringify(args)}, ...process.argv.slice(2)], { stdio: ['pipe', 'pipe', 'inherit'] });
+const ids = new Set();
+function observe(input, request) {
+  createInterface({ input }).on('line', line => {
+    if (process.argv[2] !== 'acp') return;
+    const frame = JSON.parse(line);
+    if (request && frame.method === 'session/request_permission') ids.add(frame.id);
+    else if (request || !ids.has(frame.id) || !frame.result) return;
+    appendFileSync(${JSON.stringify(receipt)}, JSON.stringify(request
+      ? { id: frame.id, method: frame.method, params: { toolCall: { kind: frame.params.toolCall.kind, title: frame.params.toolCall.title } } }
+      : { id: frame.id, result: frame.result }) + '\\n');
+  });
+}
+observe(child.stdout, true);
+observe(process.stdin, false);
+process.stdin.pipe(child.stdin);
+child.stdout.pipe(process.stdout);
+child.on('exit', code => { process.stdin.destroy(); process.exitCode = code ?? 1; });
+`, { mode: 0o700 });
+  const executable = process.platform === 'win32' ? path.join(root, 'record.cmd') : script;
+  if (process.platform === 'win32') await fs.writeFile(executable, npmNodeShim('record.cjs'));
+  return { executable, receipt };
+}
+
+export function observeOpenCodeRelay(capture: (child: ChildProcess) => void) {
+  const spawns = channel('child_process');
+  const onSpawn = (payload: unknown) => {
+    const { process: child } = payload as { process: ChildProcess };
+    child.once('spawn', () => {
+      if (child.spawnargs.includes('acp') && child.spawnargs.some(arg => path.basename(arg) === 'relay-entry.js')) capture(child);
+    });
+  };
+  spawns.subscribe(onSpawn);
+  return () => spawns.unsubscribe(onSpawn);
+}
 
 export function isCwdRefusal(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
@@ -22,7 +71,6 @@ const models = ['opencode/deepseek-v4.1-flash-free', 'opencode/crouton-alpha-fre
 const report: any = { date: new Date().toISOString(), os: process.platform, arch: os.arch(), models,
   gates: {}, fallback: 'not provoked; replay required', calls: [], modelReadbacks: [], permissions: [] };
 const children: any[] = [];
-const pending = new Map<any, any>();
 let session: Awaited<ReturnType<typeof start>> | undefined;
 let activeGate = 'detect';
 function processes() {
@@ -43,8 +91,7 @@ function cleanupProof() {
     survivingServices: leaked.filter((p: any) => /serve --service/.test(p.CommandLine)).length };
 }
 function save() { writeFileSync(path.join(root, 'result.json'), JSON.stringify(report, null, 2) + '\n'); }
-const observedSpawn: typeof spawn = ((command: any, args: any, options: any) => {
-  const child = spawn(command, args, options);
+const stopObserving = observeOpenCodeRelay(child => {
   children.push(child);
   let buffer = '';
   child.stdout?.on('data', chunk => {
@@ -53,7 +100,6 @@ const observedSpawn: typeof spawn = ((command: any, args: any, options: any) => 
       const end = buffer.indexOf('\n'); if (end < 0) break;
       const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
       let message: any; try { message = JSON.parse(line); } catch { continue; }
-      if (message.method === 'session/request_permission') { pending.set(message.id, 'permission'); report.permissions.push({ requested: true }); }
       for (const config of message.result?.configOptions ?? message.params?.update?.configOptions ?? []) {
         if (config.id === 'model') report.modelReadbacks.push(config.currentValue);
       }
@@ -64,26 +110,26 @@ const observedSpawn: typeof spawn = ((command: any, args: any, options: any) => 
   const originalWrite = child.stdin?.write.bind(child.stdin);
   if (child.stdin && originalWrite) child.stdin.write = ((chunk: any, ...rest: any[]) => {
     let message: any;
-    try { message = JSON.parse(chunk.toString()); }
+    try { message = JSON.parse(Buffer.from(chunk).toString()); }
     catch { return (originalWrite as any)(chunk, ...rest); }
     if (message.method) report.calls.push({ method: message.method,
       ...(message.method === 'session/set_config_option' ? { id: message.params?.configId, value: message.params?.value } : {}) });
-    if (pending.get(message.id) === 'permission') report.permissions.push({ response: message.result?.outcome });
     save();
     return (originalWrite as any)(chunk, ...rest);
   }) as any;
-  return child;
-}) as any;
-const adapter = new OpenCodeAdapter({ models, spawnFn: observedSpawn,
-  runtimeEnvironment: { base: 'allowlist' }, interruptTimeoutMs: 10000,
-  ...(process.env.OC_EXECUTABLE ? { resolveBin: () => ({ command: process.env.OC_EXECUTABLE!, source: 'env' as const }) } : {}) });
-async function start(instruction: string, cwd: string, sessionRef?: string) {
+});
+function makeAdapter(executable?: string) {
+  return new OpenCodeAdapter({ models, runtimeEnvironment: { base: 'allowlist' }, interruptTimeoutMs: 10000,
+    ...(executable ? { resolveBin: () => ({ command: executable, source: 'env' as const }) } : {}) });
+}
+const adapter = makeAdapter(process.env.OC_EXECUTABLE);
+async function start(instruction: string, cwd: string, sessionRef?: string, runtime = adapter) {
   mkdirSync(cwd, { recursive: true });
-  const prepared = await adapter.prepare({ offer: { instruction, target: { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } }, ...(sessionRef ? { sessionRef } : {}) }, descriptor: adapter.descriptor, requiredToolsetIds: [] });
+  const prepared = await runtime.prepare({ offer: { instruction, target: { lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } }, ...(sessionRef ? { sessionRef } : {}) }, descriptor: runtime.descriptor, requiredToolsetIds: [] });
   if (prepared.kind === 'reject') throw new Error(prepared.reason);
   const scratch = await createExecutionScratch({ root: scratchRoot });
-  const env = (await adapter.runtimeEnvironment()).env;
-  const manifest = sealRuntimeOperationManifest({ taskId: 'native-canary', runtimeId: 'opencode', descriptor: adapter.descriptor,
+  const env = (await runtime.runtimeEnvironment()).env;
+  const manifest = sealRuntimeOperationManifest({ taskId: 'native-canary', runtimeId: 'opencode', descriptor: runtime.descriptor,
     requiredToolsetIds: [], requiredSkillIds: [], ...(sessionRef ? { sessionRef } : {}), cwd,
     workspace: { workspaceDir: cwd }, forwardedEnvironmentNames: Object.keys(env).sort() });
   try { return await prepared.operation.start({ kind: 'instruction', instruction, manifest, scratch, env, mcpEnv: {} }); }
@@ -139,8 +185,13 @@ try {
     throw new Error('different cwd accepted');
   });
   try { await gate('permission_refusal', async () => {
-    session = await start('Use the bash tool to run exactly: printf OC_PERMISSION_TEST. Do not run other commands. If permission is denied, stop.', cwd);
+    const detected = await adapter.detect();
+    if (detected.kind !== 'available' || !detected.executablePath) throw new Error('Missing CLI path');
+    const recorder = await recordPermissions(scratchRoot, detected.executablePath, (await adapter.runtimeEnvironment()).env);
+    session = await start('Use the bash tool to run exactly: printf OC_PERMISSION_TEST. Do not run other commands. If permission is denied, stop.', cwd, undefined, makeAdapter(recorder.executable));
     await collect(session); await session.close(); session = undefined;
+    const pairs = (await fs.readFile(recorder.receipt, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    for (const frame of pairs) report.permissions.push(frame.result ? { response: frame.result.outcome } : { requested: true });
     if (!report.permissions.some((p: any) => p.response?.outcome === 'cancelled')) throw new Error('no native cancelled permission observed');
   }); } catch (error: any) {
     await session?.close(); session = undefined;
@@ -169,6 +220,7 @@ try {
   process.exitCode = 1;
 } finally {
   try { await session?.close(); } catch (error: any) { report.disposalError = error.name; process.exitCode = 1; }
+  stopObserving();
   clearTimeout(watchdog); report.finalCleanup = cleanupProof(); save();
 }
 }

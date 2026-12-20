@@ -1,35 +1,55 @@
-// Package only the candidate. All runtime resolution happens from a fresh
-// installation outside the checkout, with the caller's Node and OpenCode CLIs.
+// Use only release artifacts. Resolve the packaging plugin and all SDK imports
+// in the disposable consumer, never via the checkout's workspace links.
+import assert from 'node:assert/strict';
 import { execFileSync, execSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { manifest } from './manifest.mjs';
-import { byokSdkPackaging } from '../../../../dist/adapters/packaging.js';
 
 const here = import.meta.dirname;
-const [format, ...bins] = process.argv.slice(2);
-if (!['esm', 'cjs', 'sea'].includes(format) || !bins.length || !bins.every(bin => path.isAbsolute(bin))) {
-  throw new Error('Expected esm, cjs or sea followed by absolute OpenCode paths');
+const [artifacts, recipe, ...bins] = process.argv.slice(2);
+if (!['esm', 'cjs', 'sea', 'all'].includes(recipe) || !bins.length || !bins.every(bin => path.isAbsolute(bin))) {
+  throw new Error('Expected a release directory, esm/cjs/sea/all and absolute OpenCode paths');
 }
-const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'byok-oc-pack-')));
+const root = realpathSync(mkdtempSync(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'byok-oc-pack-')));
 const ship = path.join(root, 'relocated host');
 const win = process.platform === 'win32';
 try {
-  execFileSync(process.execPath, [path.join(here, 'build-adapter.mjs'), root], { stdio: 'inherit' });
-  const pkg = path.join(root, 'adapter');
-  writeFileSync(path.join(pkg, 'package.json'), JSON.stringify(manifest));
+  const release = JSON.parse(readFileSync(path.join(artifacts, 'release-manifest.json'), 'utf8'));
   mkdirSync(ship);
-  execSync('npm pack --ignore-scripts --silent', { cwd: pkg, stdio: 'inherit' });
-  writeFileSync(path.join(ship, 'package.json'), '{"private":true}');
-  execSync('npm install --ignore-scripts --omit=optional --no-fund --no-audit --registry=https://registry.npmjs.org ../adapter/byok-opencode-probe-0.0.0.tgz',
-    { cwd: ship, stdio: 'inherit' });
-  // Execution must not reach back into the build tree.
-  rmSync(pkg, { recursive: true });
-  rmSync(path.join(root, 'adapter-src'), { recursive: true });
+  const dependencies = {};
+  for (const name of ['@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/cloud', '@byok-sdk/server', '@byok-sdk/client']) {
+    const entry = release.packages.find(item => item.package === name);
+    assert.equal(entry.version, release.releaseVersion);
+    const bytes = readFileSync(path.join(artifacts, entry.file));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), entry.sha256);
+    writeFileSync(path.join(root, entry.file), bytes);
+    dependencies[name] = 'file:../' + entry.file;
+  }
+  writeFileSync(path.join(ship, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies }));
+  execSync('npm install --ignore-scripts --no-fund --no-audit --registry=https://registry.npmjs.org', { cwd: ship, stdio: 'inherit' });
+  const client = path.join(ship, 'node_modules/@byok-sdk/client');
+  const installed = JSON.parse(readFileSync(path.join(client, 'package.json'), 'utf8'));
+  assert.equal(installed.version, release.releaseVersion);
+  const { byokSdkPackaging } = await import(pathToFileURL(path.join(client, installed.exports['./packaging'].import)));
+  console.log('Installed SDK', installed.version, release.sourceGitSha, 'OAR', installed.dependencies['@botiverse/oar']);
+  const fixture = path.join(ship, 'fixture');
+  mkdirSync(fixture);
+  for (const file of ['package-entry.mjs', '../loopback.ts', '../opencode-fixture.ts']) {
+    copyFileSync(path.join(here, file), path.join(fixture, file));
+  }
+  for (const format of recipe === 'all' ? ['esm', 'cjs', 'sea'] : [recipe]) {
+    console.log('Testing', format);
+    await check(format, byokSdkPackaging);
+  }
+} finally { rmSync(root, { recursive: true, force: true, maxRetries: 3 }); }
+
+async function check(format, byokSdkPackaging) {
   const bundle = path.join(format === 'sea' ? root : ship, format === 'esm' ? 'host.mjs' : 'host.cjs');
-  await build({ entryPoints: [path.join(here, 'package-entry.mjs')], outfile: bundle, target: 'node24', bundle: true,
+  await build({ entryPoints: [path.join(ship, 'fixture/package-entry.mjs')], outfile: bundle, target: 'node24', bundle: true, logLevel: 'silent',
     platform: 'node', format: format === 'esm' ? 'esm' : 'cjs', plugins: [byokSdkPackaging({ format })] });
   let command = process.execPath;
   let args = [bundle];
@@ -57,4 +77,4 @@ try {
     };
     execFileSync(command, [...args, bin], { cwd: ship, env, stdio: 'inherit', timeout: 180_000 });
   }
-} finally { rmSync(root, { recursive: true, force: true, maxRetries: 3 }); }
+}

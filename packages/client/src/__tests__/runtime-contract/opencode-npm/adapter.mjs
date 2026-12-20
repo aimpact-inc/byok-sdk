@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { OpenCodeAdapter, sealRuntimeOperationManifest } from './adapter/adapter.mjs';
+import { OpenCodeAdapter } from '@byok-sdk/client/adapters/opencode';
+import { sealRuntimeOperationManifest } from '@byok-sdk/client';
 
 const cwd = process.env.HOME;
 const model = 'fixture/first';
 const selection = { mode: 'device-default' };
 const target = { lane: 'harness', harnessId: 'opencode', selection };
 const adapter = new OpenCodeAdapter({
-  resolveBin: () => ({ command: path.join(import.meta.dirname, 'fake-acp-agent.mjs'), source: 'env' }),
+  resolveBin: () => ({ command: path.join(import.meta.dirname, '../../fixtures/fake-acp-agent.mjs'), source: 'env' }),
   runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] },
   models: [model, 'fixture/next'],
 });
@@ -55,7 +56,7 @@ assert.equal(fallback.failure, undefined);
 assert.equal(fallback.attempts, 2);
 assert.equal(fallback.events.filter(event => event.type === 'error' && JSON.parse(event.message).event === 'model_switch').length, 1);
 assert.equal(fallback.events.at(-1).type, 'turn_end');
-console.log('PASS standalone adapter failure classes and single native rate-limit switch');
+console.log('PASS built adapter failure classes and single native rate-limit switch');
 
 // The public catalog reader has a timeout but no caller signal. Verify that
 // cancellation stops both the v1 command and the v2 foreground discovery service.

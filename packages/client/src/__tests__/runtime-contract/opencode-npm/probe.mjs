@@ -5,9 +5,9 @@ import path from 'node:path';
 import { promptAndWait } from '@botiverse/oar';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
 import { openOpenCodeSession } from '../../../adapters/opencode/npm-session.mjs';
-import { OpenCodeAdapter } from '../../../../adapter/adapter.mjs';
-import { openCodeFixtureConfig } from './opencode-fixture.ts';
-import { startEgressRecorder, startLoopbackProvider } from './loopback.ts';
+import { OpenCodeAdapter } from '@byok-sdk/client/adapters/opencode';
+import { openCodeFixtureConfig } from '../opencode-fixture.ts';
+import { startEgressRecorder, startLoopbackProvider } from '../loopback.ts';
 
 const bin = process.argv[2];
 const version = execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
@@ -56,7 +56,7 @@ async function check(policy, proxy) {
         assert.equal(catalog.kind, 'ok');
         assert.ok(catalog.models.some(item => item.id === model));
         assert.deepEqual(await reader.listModels(), catalog);
-        console.log('PASS standalone model reader and cache', version);
+        console.log('PASS built model reader and cache', version);
       }
       const session = await openOpenCodeSession(runtime, installation, { cwd, model, env, ...(resume ? { resume } : {}) });
       try {

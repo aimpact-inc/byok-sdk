@@ -24,7 +24,7 @@ const installation = {
 function start(name, extra, signal) {
   const env = {
     HOME: cwd, USERPROFILE: cwd, XDG_DATA_HOME: null, ...extra,
-    BYOK_OC_BIN: path.join(import.meta.dirname, 'fake-acp-agent.mjs'),
+    BYOK_OC_BIN: path.join(import.meta.dirname, '../../fixtures/fake-acp-agent.mjs'),
     FAKE_ACP_LOG: log(name), FAKE_ACP_OPENCODE: '1', FAKE_ACP_SESSION_ID: name,
     FAKE_ACP_VERSION: 'opencode v2.3.0',
   };

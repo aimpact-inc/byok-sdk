@@ -11,7 +11,7 @@ const session = await openOpenCodeSession(runtime, {
 }, {
   cwd: process.env.HOME, model: 'fixture/first', retainedBytes: 1,
   env: {
-    BYOK_OC_BIN: path.join(import.meta.dirname, 'fake-acp-agent.mjs'),
+    BYOK_OC_BIN: path.join(import.meta.dirname, '../../fixtures/fake-acp-agent.mjs'),
     FAKE_ACP_OPENCODE: '1', FAKE_ACP_VERSION: 'opencode v2.3.0', FAKE_ACP_SESSION_ID: 'ses_root',
   },
 });

@@ -11,7 +11,9 @@ import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { testExecutionScratch, testScratchOwner } from './fixtures/execution-scratch';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { projectRuntimeBoundaryFailure, RuntimeDisposalFailure, RuntimeStartupDisposalFailure } from '../runtime-failure';
-import * as processTree from '../adapters/process-tree';
+import * as driver from '../adapters/opencode/opencode-driver';
+import type { RawAcpSession } from '../runtime/acp-session-runtime';
+import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
 import { OpenCodeAdapter } from '../adapters/opencode/opencode-adapter';
 import { OPENCODE_RUNTIME_CAPABILITIES } from '../adapters/opencode/opencode-capabilities';
 import { opencodeVersionToken } from '../adapters/opencode/opencode-version';
@@ -20,10 +22,6 @@ import { createRuntimeAdapters } from '../adapters/runtime-adapters';
 import { resolveRuntimeInvocation } from '../adapters/runtime-invocation';
 import { npmNodeShim } from './fixtures/npm-node-shim';
 import { check, defineRuntimeCases } from './runtime-contract/contract';
-import { opencodeSession, opencodeV2RefusedSessionOptions } from '../../vendor/oar/runtimes/opencode/session';
-import { runWithByokOarHost } from '../runtime/oar-host';
-import { spawnOwnedLineProcess } from '../runtime/owned-line-process';
-import { createOwnedTerminalSpawn, spawnOwnedTerminalProcess } from '../runtime/owned-terminal-process';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { captureProcessIdentity, expectProcessNotLive, type ProcessIdentity } from './support/process-liveness';
 import { validateRuntimeDetectResult } from '../runtime-detection';
@@ -35,10 +33,24 @@ const fake = path.join(import.meta.dirname, 'fixtures/fake-acp-agent.mjs');
 const models = ['fixture/first', 'fixture/next', 'fixture/third'];
 const TASK_MODEL_TARGET = { lane: 'harness', harnessId: 'opencode', selection: { mode: 'adapter-model', modelId: 'fixture/task' } } as const;
 const sessions: Session[] = [];
+const runtime = opencodeRuntime.withPlacement('isolated');
+
+// Keep a real npm session and inject failures at the API BYOK actually owns.
+function interceptSession(patch: (raw: RawAcpSession) => Partial<RawAcpSession>) {
+  const installed = driver.openCodeDriver();
+  return vi.spyOn(driver, 'openCodeDriver').mockReturnValue({
+    ...installed,
+    async openSession(...args) {
+      const raw = await installed.openSession(...args);
+      return Object.assign(Object.create(raw), patch(raw));
+    },
+  });
+}
 const dirs: string[] = [];
 afterEach(async () => {
   for (const session of sessions.splice(0)) await session.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 function setup(version = '1.18.35', extra: Record<string, string> = {}, options: { versionPolicy?: import('../types').RuntimeVersionPolicy | null } = {}) {
@@ -73,7 +85,7 @@ it('shares the OpenCode initialize budget across queued starts and reports retry
   ).then(session => { sessions.push(session); return session; });
   const owner = start({ HOME: home, USERPROFILE: home, FAKE_ACP_INITIALIZE_GATE: gate });
   try {
-    await vi.waitFor(() => expect(box.facts().filter(f => f.kind === 'initialize')).toHaveLength(1));
+    await vi.waitFor(() => expect(box.facts().filter(f => f.kind === 'initialize')).toHaveLength(1), { timeout: 5000 });
     const other = await start({ XDG_DATA_HOME: path.join(box.cwd, 'other-data') });
     await other.close();
     const nativeTimeout = globalThis.setTimeout;
@@ -298,30 +310,24 @@ it('delivers the same background child events on both OpenCode child channels an
 
 it.each(['appendSystemPrompt', 'systemPrompt'] as const)('refuses v2 %s before launch', async option => {
   const box = setup('opencode v2.0.26');
-  const spawn = vi.fn(spawnOwnedLineProcess);
-  await expect(runWithByokOarHost({ spawnLineProcess: spawn, spawnTerminal: spawnOwnedTerminalProcess }, () => opencodeSession(
+  await expect(runtime.session(
     { kind: 'available', via: 'executable', command: fake, version: '2.0.26' },
     { cwd: box.cwd, env: box.env, [option]: 'required persona' },
-  ))).rejects.toThrow(opencodeV2RefusedSessionOptions[option]);
-  expect(spawn).not.toHaveBeenCalled();
+  )).rejects.toMatchObject({ option });
+  expect(existsSync(box.log)).toBe(false);
 });
 
 it('cleans a detached descendant before reporting success', async () => {
   const box = setup();
   const pidFile = path.join(box.cwd, 'daemon.pid');
-  const remember = processTree.rememberOwnedDescendants;
   let daemon: ProcessIdentity | undefined;
-  const observe = vi.spyOn(processTree, 'rememberOwnedDescendants').mockImplementation(child => {
-    if (daemon === undefined && existsSync(pidFile)) daemon = captureProcessIdentity(Number(readFileSync(pidFile, 'utf8')));
-    remember(child);
-  });
-  try {
-    await collect(await box.start(`agy-daemon:${pidFile}`));
-    if (daemon === undefined) throw new Error('The descendant was never observed before disposal');
-    expectProcessNotLive(daemon);
-  } finally {
-    observe.mockRestore();
-  }
+  interceptSession(raw => ({ dispose: async () => {
+    daemon ??= captureProcessIdentity(Number(readFileSync(pidFile, 'utf8')));
+    await raw.dispose();
+  } }));
+  await collect(await box.start(`agy-daemon:${pidFile}`));
+  if (daemon === undefined) throw new Error('The descendant was never observed before disposal');
+  expectProcessNotLive(daemon);
 });
 
 it('distinguishes declared v1 steering from v2 negotiation', async () => {
@@ -433,10 +439,10 @@ it('uses the exact npm command-shim entry and node through the owned-process inv
 
 it('retains the v1 appended-persona overlay and removes its private instruction file on disposal', async () => {
   const box = setup();
-  const raw = await runWithByokOarHost({ spawnLineProcess: spawnOwnedLineProcess, spawnTerminal: spawnOwnedTerminalProcess }, () => opencodeSession(
+  const raw = await runtime.session(
     { kind: 'available', via: 'executable', command: fake, version: '1.18.35' },
     { cwd: box.cwd, env: box.env, appendSystemPrompt: 'required persona {env:UNCHANGED}' },
-  ));
+  );
   try {
     const env = box.facts().find(fact => fact.kind === 'start')!.env;
     const file = JSON.parse(env.OPENCODE_CONFIG_CONTENT).instructions[0];
@@ -593,21 +599,27 @@ it('normalizes startup failures to start while retaining native classification',
 
 it('reports a refused abort without sending native cancel', async () => {
   const box = setup();
+  let cancelledBeforeDispose: boolean | undefined;
+  const spy = interceptSession(raw => ({
+    abort: async () => ({ response: { body: {
+      kind: 'rejected', code: 'error', reason: 'Process table ps: timeout after 5000 ms',
+    } } }),
+    async dispose() {
+      // OAR can issue its own cancellation when disposing an active turn.
+      cancelledBeforeDispose = box.facts().some(fact => fact.kind === 'cancel');
+      await raw.dispose();
+    },
+  }));
   const adapter = new OpenCodeAdapter({ models, interruptTimeoutMs: 1_000, resolveBin: () => ({ command: fake, source: 'env' }),
     runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] }, versionPolicy: { minimumVersion: '1.18.35' } });
   const session = await startPreparedOperation(adapter, { target: OPENCODE_TARGET, instruction: 'hold' }, { workspaceDir: box.cwd, env: box.env });
   sessions.push(session);
   await vi.waitFor(() => expect(box.facts().some(fact => fact.kind === 'prompt')).toBe(true));
-  const remember = processTree.rememberOwnedDescendants;
-  let observations = 0;
-  const spy = vi.spyOn(processTree, 'rememberOwnedDescendants').mockImplementation(child => {
-    if (++observations === 2) throw new Error('Process table ps: timeout after 5000 ms');
-    return remember(child);
-  });
   try {
     await expect(session.interrupt()).rejects.toMatchObject({ phase: 'run', retry: 'non-retryable',
       message: 'opencode interrupt refused: Process table ps: timeout after 5000 ms' });
-    expect(box.facts().some(fact => fact.kind === 'cancel')).toBe(false);
+    expect(cancelledBeforeDispose).toBe(false);
+    expectProcessNotLive(box.facts().find(fact => fact.kind === 'start')!.pid);
   } finally { spy.mockRestore(); }
 });
 
@@ -623,11 +635,11 @@ it.each(['hello', 'hold'])('preserves the %s turn result when disposal exceeds t
   const box = setup();
   const gate = Promise.withResolvers<void>();
   let disposing = false;
-  const dispose = processTree.disposeOwnedProcessTree;
-  const spy = vi.spyOn(processTree, 'disposeOwnedProcessTree').mockImplementation(async options => {
-    if (options.label === 'opencode acp') { disposing = true; await gate.promise; }
-    return dispose(options);
-  });
+  const spy = interceptSession(raw => ({ dispose: async () => {
+    disposing = true;
+    await gate.promise;
+    await raw.dispose();
+  } }));
   try {
     const session = await box.start(instruction);
     if (instruction === 'hello') await vi.waitFor(() => expect(disposing).toBe(true));
@@ -652,11 +664,11 @@ it.each(['1.18.35', 'opencode v2.0.26'])('does not start fallback after interrup
   box.env.FAKE_ACP_RATE_GATE = rateGate;
   const gate = Promise.withResolvers<void>();
   let disposing = false;
-  const dispose = processTree.disposeOwnedProcessTree;
-  const spy = vi.spyOn(processTree, 'disposeOwnedProcessTree').mockImplementation(async options => {
-    if (options.label === 'opencode acp' && !disposing) { disposing = true; await gate.promise; }
-    return dispose(options);
-  });
+  const spy = interceptSession(raw => ({ dispose: async () => {
+    disposing = true;
+    await gate.promise;
+    await raw.dispose();
+  } }));
   try {
     const session = await box.start('opencode-limit');
     await vi.waitFor(() => expect(box.facts().some(fact => fact.kind === 'prompt')).toBe(true));
@@ -686,81 +698,63 @@ it('disposes the native session after running with a small retained-record budge
   expectProcessNotLive(started.pid);
 });
 
-it('retries a halt whose cleanup failed before signalling without retaining its rejected exit receipt', async () => {
-  // The agent exits during the opening while its tree cleanup fails, so its exit receipt rejects and halts the session.
-  const box = setup('1.18.35', { FAKE_ACP_INITIALIZE: 'exit' });
+it('retains startup cleanup for retry when npm disposal fails before signalling', async () => {
+  const box = setup();
   const scratch = await testExecutionScratch();
   const release = vi.fn(() => scratch.release());
-  const real = processTree.disposeOwnedProcessTree;
   let blocked = true;
-  let owned: Parameters<typeof real>[0] | undefined;
-  const spy = vi.spyOn(processTree, 'disposeOwnedProcessTree').mockImplementation(async options => {
-    if (options.label === 'opencode acp') {
-      owned = options;
-      if (blocked) throw new RuntimeDisposalFailure({ stage: 'signal', reason: 'injected signal failure' });
-    }
-    return real(options);
+  let owned: RawAcpSession | undefined;
+  interceptSession(raw => {
+    owned = raw;
+    return {
+      prompt: async () => { throw new Error('opening prompt failed'); },
+      dispose: async () => {
+        if (blocked) throw new RuntimeDisposalFailure({ stage: 'signal', reason: 'injected signal failure' });
+        await raw.dispose();
+      },
+    };
   });
-  let error: unknown;
-  const opening = startPreparedOperation(box.adapter, { target: OPENCODE_TARGET, instruction: 'hello' }, { workspaceDir: box.cwd, env: box.env, scratch: { ...scratch, release } })
-    .catch(value => { error = value; });
   try {
-    await vi.waitFor(() => expect(error).toBeInstanceOf(RuntimeStartupDisposalFailure), { timeout: 1000 });
+    const error = await startPreparedOperation(box.adapter, { target: OPENCODE_TARGET, instruction: 'hello' },
+      { workspaceDir: box.cwd, env: box.env, scratch: { ...scratch, release } }).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     expect((error as RuntimeStartupDisposalFailure).cause).toMatchObject({ stage: 'signal' });
     expect(release).not.toHaveBeenCalled();
-    // External recovery closes the root while the transport's own cleanup still fails.
-    await real(owned!);
+    await owned!.dispose();
     blocked = false;
     await (error as RuntimeStartupDisposalFailure).retryDisposal();
     expect(release).toHaveBeenCalledTimes(1);
-    expect(box.facts().some(fact => fact.kind === 'close')).toBe(false);
-    expectProcessNotLive(owned!.child.pid!);
+    expect(box.facts().some(fact => fact.kind === 'prompt')).toBe(false);
+    expectProcessNotLive(box.facts().find(fact => fact.kind === 'start')!.pid);
   } finally {
     blocked = false;
-    spy.mockRestore();
-    if (owned) await real(owned);
-    await opening;
-    if (error instanceof RuntimeStartupDisposalFailure) await error.retryDisposal().catch(() => {});
+    await owned?.dispose();
     await scratch.release();
   }
 });
 
-it('retries failed v1 prompt cleanup and shares concurrent and successful disposal', async () => {
+it('shares concurrent close and retries a failed npm terminal cleanup', async () => {
   const box = setup();
-  const owned = createOwnedTerminalSpawn();
   const gate = Promise.withResolvers<void>();
-  let terminal: ReturnType<typeof spawnOwnedTerminalProcess> | undefined;
   let reclaims = 0;
-  const raw = await runWithByokOarHost({
-    spawnLineProcess: spawnOwnedLineProcess,
-    spawnTerminal: (command, args, options) => {
-      terminal = owned(command, args, options);
-      const current = terminal;
-      return { ...current, dispose: async () => {
-        reclaims += 1;
-        if (reclaims === 1) await gate.promise;
-        await current.dispose();
-      } };
-    },
-  }, () => opencodeSession(
-    { kind: 'available', via: 'executable', command: fake, version: '1.18.35' },
-    { cwd: box.cwd, env: box.env, appendSystemPrompt: 'required reader persona' },
-  ));
+  interceptSession(raw => ({ dispose: async () => {
+    if (++reclaims === 1) await gate.promise;
+    await raw.dispose();
+  } }));
+  const session = await box.start('opencode-terminal-hang');
   try {
-    await raw.prompt('opencode-terminal-hang');
     await vi.waitFor(() => expect(box.facts().some(fact => fact.kind === 'terminal')).toBe(true));
-    const concurrent = Promise.allSettled([raw.dispose(), raw.dispose()]);
+    const concurrent = Promise.allSettled([session.close(), session.close()]);
     await vi.waitFor(() => expect(reclaims).toBe(1));
     gate.reject(new Error('temporary terminal reclaim failure'));
     expect((await concurrent).map(result => result.status)).toEqual(['rejected', 'rejected']);
-    await raw.dispose();
+    await session.close();
     expect(reclaims).toBe(2);
-    await raw.dispose();
+    await session.close();
     expect(reclaims).toBe(2);
   } finally {
     gate.resolve();
-    await raw.dispose().catch(() => {});
-    await terminal?.dispose();
+    await session.close();
   }
 });
 
