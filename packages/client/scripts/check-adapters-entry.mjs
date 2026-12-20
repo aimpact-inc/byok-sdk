@@ -185,15 +185,19 @@ for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js']) {
 // delegations a Host declared through the adapters entry to a root-entry
 // daemon, so only the private entry may carry the source.
 const distRoot = fileURLToPath(new URL('../dist/', import.meta.url));
-// The public runtime drivers and relays are independent of the fork.
-for (const name of ['opencode/opencode-adapter', 'opencode/npm-driver', 'npm-reader-worker', 'opencode/relay-entry', 'npm-acp/driver', 'npm-acp/relay-entry']) {
-  const file = path.join(distRoot, 'adapters', name + '.js');
+// Every entry of a runtime that does not run on the fork is independent of it, including the shared process, terminal and redaction helpers.
+for (const name of [
+  'adapters/opencode/opencode-adapter', 'adapters/opencode/npm-driver', 'adapters/opencode/relay-entry', 'adapters/npm-reader-worker',
+  'adapters/npm-acp/driver', 'adapters/npm-acp/relay-entry', 'adapters/grok/grok-adapter', 'adapters/antigravity/agy-adapter',
+  'adapters/pi/pi-adapter', 'bin/pi-runtime-host', 'runtime/acp-terminal',
+]) {
+  const file = path.join(distRoot, name + '.js');
   const { sources } = readJson(file + '.map');
   assert.ok(sources.length > 0);
   assert.deepEqual(sources.filter(source => source.replaceAll('\\', '/').includes('vendor/oar/')), [], file);
 }
-// Grok and Antigravity still use the shared process, terminal and redaction helpers.
-for (const entry of ['adapters/grok/grok-adapter', 'adapters/antigravity/agy-adapter', 'runtime/acp-session-runtime', 'runtime/acp-terminal', 'runtime/oar-readers']) {
+// The fork's own lazy entries no longer carry the Grok and Antigravity runtimes.
+for (const entry of ['runtime/acp-session-runtime', 'runtime/oar-readers']) {
   const { sources } = readJson(path.join(distRoot, entry + '.js.map'));
   const forbidden = /vendor\/oar\/runtimes\/(?:grok|antigravity)\//;
   assert.deepEqual(sources.filter(source => forbidden.test(source.replaceAll('\\', '/'))), [], entry);

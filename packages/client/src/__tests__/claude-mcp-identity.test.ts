@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentEventSchema, type AgentEvent } from '@byok-sdk/protocol';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
-import { sessionCredentialRedactor } from '../runtime/claude-session-runtime';
+import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { claudeMcpEventIdentities, createClaudeMcpIdentityResolver } from '../adapters/claude/mcp-identity';
 import { AGENT_MESSAGE_MCP_SERVER_NAME } from '../sdk-reserved-mcp';
 import type { Session, MessageDraftDelta } from '../types';

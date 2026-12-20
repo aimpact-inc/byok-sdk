@@ -1,4 +1,5 @@
 import type { RuntimeInputOptions } from '../types.js';
+import type { CredentialRedactor } from './credential-redactor.js';
 import type { spawnOwnedLineProcess } from './owned-line-process.js';
 /** Structural SPI: one complete kernel record of a Claude stream-json session. */
 export interface ClaudeRecord {
@@ -37,35 +38,6 @@ export interface ClaudeProjectionState { readonly abortRequested: boolean }
 export declare const claudeProjectionProfile: ClaudeProjectionProfile;
 export declare const initialClaudeProjection: ClaudeProjectionState;
 export declare const resumedClaudeProjection: ClaudeProjectionState;
-interface ClaudeCredentialRedactionTail {
-  readonly text: string;
-  readonly covered: number;
-  readonly continuesRedaction: boolean;
-}
-
-/** One per open: the session's explicit credentials, redacted from records and errors. */
-export interface ClaudeCredentialRedactor {
-  values(this: void): readonly string[];
-  hasProtectedValues(this: void): boolean;
-  matches(this: void, text: string): boolean;
-  redactChunk(this: void, text: string, tail?: ClaudeCredentialRedactionTail): { readonly ready: string; readonly pending?: ClaudeCredentialRedactionTail };
-  finishRedaction(this: void, tail?: ClaudeCredentialRedactionTail): string;
-  add(this: void, value: string | undefined): void;
-  addExplicit(this: void, value: string): void;
-  addImage(this: void, data: string): void;
-  redact(this: void, text: string): string;
-  redactValue<T>(this: void, value: T, jsonField?: (path: readonly (string | number)[]) => boolean, structure?: {
-    readonly string: (path: readonly (string | number)[], value: string) => boolean;
-    readonly keys: (path: readonly (string | number)[], key: string) => boolean;
-  }): T;
-}
-export declare function sessionCredentialRedactor(options: {
-  env?: Readonly<Record<string, string>>;
-  mcpServers?: readonly (
-    | { readonly name: string; readonly command: string; readonly args?: readonly string[]; readonly env?: Readonly<Record<string, string>> }
-    | { readonly name: string; readonly type: 'http'; readonly url: string; readonly headers?: Readonly<Record<string, string>> }
-  )[];
-}): ClaudeCredentialRedactor;
 export interface ClaudeSessionProfile {
   readonly projection: ClaudeProjectionProfile;
   readonly initial: ClaudeProjectionState;
@@ -90,7 +62,7 @@ export interface ClaudeSessionHooks {
 export declare function streamJsonSession(
   child: ReturnType<typeof spawnOwnedLineProcess>,
   sessionId: string,
-  credentials: ClaudeCredentialRedactor,
+  credentials: CredentialRedactor,
   profile: ClaudeSessionProfile,
   hooks?: ClaudeSessionHooks,
   /** Retained-record budget: past it the oldest frame payloads are elided; the session keeps running. */

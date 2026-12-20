@@ -48,7 +48,7 @@ export default defineConfig({
     'src/bin/pi-subagent-gate.ts',
     'src/bin/pi-subagent-file-scope.ts',
     'src/runtime/acp-session-runtime.js',
-    'src/runtime/acp-terminal.js',
+    'src/runtime/acp-terminal.ts',
     'src/runtime/oar-readers.js',
     'src/bin/byok-agent-message-mcp.ts',
     'src/bin/byok-agent-result-mcp.ts',

@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { expectProcessNotLive, processGroupSnapshotDenied } from './support/process-liveness';
-import { descendantsOf, killEntries, parseProcessPs, readProcessTable, type ProcessEntry } from '../runtime/oar-process-tree.js';
+import { descendantsOf, killEntries, parseProcessPs, readProcessTable, type ProcessEntry } from '../runtime/process-table.js';
 
 // Ported from OAR v0.37.0 tests/process-tree.test.ts (6d1589d) for the vendored
 // shared/executable/process-tree.ts that src/adapters/process-tree.ts calls.

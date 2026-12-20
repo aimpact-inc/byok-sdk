@@ -7,8 +7,9 @@ import type { createOwnedLineProcessSpawn } from '../../runtime/owned-line-proce
 import {
   claudeSessionCapabilities, claudeProjectionProfile, initialClaudeProjection, resumedClaudeProjection, streamJsonSession,
   claudeServiceTierRefusal, claudeServiceTierEvents,
-  type ClaudeControl, type ClaudeCredentialRedactor, type ClaudeRecord, type RawClaudeSession,
+  type ClaudeControl, type ClaudeRecord, type RawClaudeSession,
 } from '../../runtime/claude-session-runtime.js';
+import type { CredentialRedactor } from '../../runtime/credential-redactor.js';
 import { claudeRecordFrame, type ClaudeFrame, type ClaudeStreamMessage } from './projection.js';
 
 /** The SDK stdio handshake answers within this deadline or the start fails. */
@@ -77,7 +78,7 @@ export class ClaudeStreamSession {
   #resolveRef!: (sessionRef: string) => void;
   #rejectRef!: (error: Error) => void;
 
-  constructor(readonly child: OwnedLineProcess, readonly credentials: ClaudeCredentialRedactor) {
+  constructor(readonly child: OwnedLineProcess, readonly credentials: CredentialRedactor) {
     this.sessionRef = new Promise<string>((resolve, reject) => { this.#resolveRef = resolve; this.#rejectRef = reject; });
     void this.sessionRef.catch(() => {});
   }

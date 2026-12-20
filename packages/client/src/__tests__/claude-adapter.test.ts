@@ -19,7 +19,7 @@ import { testExecutionScratch } from './fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
 import { createOwnedLineProcessSpawn } from '../runtime/owned-line-process';
 import type { RawEvent } from '../../vendor/oar/contracts/session';
-import { sessionCredentialRedactor } from '../runtime/claude-session-runtime';
+import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { observeAdmissionDetection } from '../runtime-detection';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;

@@ -1,5 +1,5 @@
 import { observeOwnedProcessTable } from '../../adapters/process-tree';
-import type { ProcessEntry } from '../../runtime/oar-process-tree';
+import type { ProcessEntry } from '../../runtime/process-table';
 import { readProcessGroupRows } from '../../util/process-signal-state';
 
 /** Native process-group tests cannot take a snapshot when the sandbox denies /bin/ps. */

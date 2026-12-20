@@ -625,11 +625,19 @@ test('OpenCode adapter, its contract and the shared spawn code select the OpenCo
     'packages/client/src/runtime/owned-line-process.ts',
     'packages/client/src/runtime/environment.ts',
     'packages/client/src/windows-logon-registry.ts',
-    'packages/client/src/runtime/oar-process-tree.js',
+    'packages/client/src/runtime/process-table.ts',
     'packages/client/src/adapters/runtime-invocation.ts',
     'packages/client/src/adapters/detect-outcome.ts',
     'packages/client/src/util/async-queue.ts',
   ]) assert.ok(selectImpact([path]).families.includes('opencode-real-windows'), path);
+});
+
+test('the shared runtime helpers select every family the vendored shared sources select', () => {
+  const { families: vendored } = selectImpact(['packages/client/vendor/oar/shared/acp/terminal.ts']);
+  for (const helper of ['acp-terminal-host', 'credential-redactor', 'pipe-close', 'process-table', 'query-deadline', 'redact-text']) {
+    const { families } = selectImpact([`packages/client/src/runtime/${helper}.ts`]);
+    assert.deepEqual(vendored.filter(family => !families.includes(family)), [], helper);
+  }
 });
 
 test('an api-surface path outside the generated files and an unknown API owner fail closed', () => {

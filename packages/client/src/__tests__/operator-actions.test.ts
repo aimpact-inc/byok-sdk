@@ -17,7 +17,7 @@ import { OPERATIONAL_HEALTH_FILENAME } from '../daemon/operational-health';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { currentBootId } from '../adapters/process-tree';
 import { OWNED_PROCESSES_DIRECTORY, OwnedProcessLedger, OwnedProcessResidueError } from '../daemon/owned-process-ledger';
-import { readProcessTable } from '../runtime/oar-process-tree.js';
+import { readProcessTable } from '../runtime/process-table.js';
 
 vi.mock('../daemon/control-client', () => ({ connectControlClient: vi.fn() }));
 let root: string;
