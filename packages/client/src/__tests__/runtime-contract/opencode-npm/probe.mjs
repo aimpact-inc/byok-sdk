@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promptAndWait } from '@botiverse/oar';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
+import { openOpenCodeSession } from '../../../adapters/opencode/npm-session.mjs';
 import { openCodeFixtureConfig } from './opencode-fixture.ts';
 import { startEgressRecorder, startLoopbackProvider } from './loopback.ts';
 
@@ -47,7 +48,7 @@ async function check(policy, proxy) {
         XDG_CACHE_HOME: path.join(home, '.cache'), OPENCODE_DISABLE_MODELS_FETCH: '1',
         OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1',
         BYOK_OC_BIN: bin, BYOK_OC_TEST_RECEIPT: receipt };
-      const session = await runtime.session(installation, { cwd, model, env, ...(resume ? { resume } : {}) });
+      const session = await openOpenCodeSession(runtime, installation, { cwd, model, env, ...(resume ? { resume } : {}) });
       try {
         if (phase === 'resume') assert.equal(session.id, resume);
         resume = session.id;
