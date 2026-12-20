@@ -1,13 +1,8 @@
 import type { spawn as nodeSpawn } from 'node:child_process';
-import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
 import type { AgentEvent } from '@byok-sdk/protocol';
 import { RuntimeExecutionFailure, isRuntimeDisposalFailure, isRuntimeExecutionFailure, runtimeFailureClassOf } from '../../runtime-failure.js';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import { sessionCredentialRedactor } from '../../runtime/claude-session-runtime.js';
-import { runWithByokOarHost } from '../../runtime/oar-host.js';
-import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
-import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
 import type { RuntimeInputOptions } from '../../types.js';
 import { SteerUnsupportedError } from '../../types.js';
 import type { AcpRecord } from '../../runtime/acp-session-runtime.js';
@@ -21,15 +16,15 @@ import { resolveManagedRuntime } from '../managed-runtime-path.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { resolveRuntimeInvocation, runtimeInvocationHost } from '../runtime-invocation.js';
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
-import { haltGate, oarCancelSettled, raceDeadline } from '../session-kit.js';
+import { oarCancelSettled, raceDeadline } from '../session-kit.js';
 import { AcpBaseSession, AcpProjection, startSessionWithCleanup, verifyAdapterDetection, type AcpTurnOutcome } from '../acp-dialect.js';
 import { objectRecord as object, toOarMcpServers, type OarMcpServerInput } from '../shared-rules.js';
 import { mcpEventIdentities } from '../../mcp/event-identity.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 import { agentPersona } from '../agent-persona.js';
-import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
 import { OPENCODE_RUNTIME_CAPABILITIES } from './opencode-capabilities.js';
 import { OPENCODE_VERSION_POLICY, opencodeVersionToken, opencodeVersionUnsupported } from './opencode-version.js';
+import { createModelReader, openSession, sessionCapabilities, startFailureMapper } from './opencode-driver.js';
 import { resolveOpenCodeBin } from './resolve-bin.js';
 
 const CHILD_UPDATE_AFTER_ANSWER = 'opencode/session/child_update/after_answer';
@@ -54,23 +49,15 @@ const infrastructure = (reason: string) => new RuntimeExecutionFailure({ phase: 
 
 /** Native OpenCode ACP, addressed through harnessId `opencode`; never touches user configuration or login storage. */
 export class OpenCodeAdapter implements RuntimeAdapter {
-  #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
+  #runtimeReaders?: ReturnType<typeof createModelReader>;
 
   private get readers() {
-    return this.#runtimeReaders ??= createRuntimeReaders(this, {
-      nativeAssetRoot: this.options.nativeAssetRoot,
-      spawnFn: this.options.spawnFn,
-      command: (env) => resolveRuntimeCommand(this.options.resolveBin, () => resolveOpenCodeBin(env), () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'opencode')).bin.command,
-      version: opencodeVersionToken,
-      environment: env => ({ env: withoutProviderCredentials(env) }),
-    });
+    return this.#runtimeReaders ??= createModelReader(this, this.options, env =>
+      resolveRuntimeCommand(this.options.resolveBin, () => resolveOpenCodeBin(env), () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'opencode')).bin.command);
   }
 
   listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers.listModels(options, async (installation, reader) => {
-      const { opencodeListModels } = await import('#byok-oar-readers');
-      return opencodeListModels(installation, reader);
-    });
+    return this.readers(options);
   }
 
   private readonly options: OpenCodeAdapterOptions & { maxRetainedBytes: number; interruptTimeoutMs: number };
@@ -116,7 +103,7 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       const command = resolved.bin.command;
       return { command, version: token, detected: bindVerifiedDetection(this, {
         kind: 'available' as const, version: token, rawVersion: version.stdout,
-        sessionCapabilities: (await import('#byok-acp-runtime')).opencodeSessionCapabilities({ kind: 'available', via: 'executable', command: resolved.bin.command, version: token }),
+        sessionCapabilities: await sessionCapabilities({ kind: 'available', via: 'executable', command: resolved.bin.command, version: token }),
         ...runtimeExecutableFields(resolved, invocation.executable), ...runtimeVersionDetectionFields(this.policy, token),
       }, { command, version: token }) };
     } catch (error) {
@@ -181,15 +168,9 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       ? await agentPersona('opencode', input.manifest, { reappliesOnResume: true }) : undefined;
     const mcpServers = toOarMcpServers(input.mcpServers);
     const session = new OpenCodeSession(input, this.options, command, version, models, effort, mcpServers, this.options.maxRetainedBytes, this.options.interruptTimeoutMs, persona);
-    const acp = await import('#byok-acp-runtime');
+    const failure = await startFailureMapper();
     return startSessionWithCleanup(session, () => session.start(), error => {
-      const classify = oarStartClassifier(acp);
-      throw runtimeStartFailure(error, {
-        classify: cause => cause instanceof acp.AcpError && (cause.kind === 'timeout' || cause.kind === 'startup_directory')
-          ? { retry: 'retryable', failure: { class: 'unknown' } }
-          : classify(cause),
-        exitedOnItsOwn: session.exitedOnItsOwn, runtime: 'opencode',
-      });
+      throw failure(error, session.exitedOnItsOwn);
     });
   }
 }
@@ -230,7 +211,6 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
     return this.opening;
   }
   private async openRuntime(index: number): Promise<void> {
-    const acp = await import('#byok-acp-runtime');
     if (this.stopping) throw infrastructure('opencode session is closing');
     this.raw = undefined;
     this.prompting = false;
@@ -241,57 +221,8 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
     this.stopAttempt = undefined;
     this.outcome = new Promise(resolve => { this.settle = resolve; });
     const env = withoutProviderCredentials({ ...this.input.env, ...this.input.scratch.env });
-    const redactor = sessionCredentialRedactor({ env, mcpServers: this.mcpServers });
-    const spawn = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'opencode acp', stderrRedactor: redactor });
     const expected = this.sessionRef || this.input.manifest.sessionRef;
-    this.raw = await runWithByokOarHost({
-      spawnLineProcess: (bin, args, opts) => {
-        this.input.signal?.throwIfAborted();
-        if (this.stopping) throw infrastructure('opencode session is closing');
-        const invocation = resolveRuntimeInvocation(bin, runtimeInvocationHost(opts.env));
-        const child = spawn(invocation.command, [...invocation.args, ...args], opts);
-        this.own(child);
-        void child.exited.then(() => {
-          if (this.child === child && !this.ending && child.exitedOnItsOwn) this.halt(this.runError('opencode acp exited', { class: 'runtime_exited' }));
-        }, error => { if (this.child === child) this.halt(error); });
-        const exited = new Promise<number | null>(resolve => child.onExit(resolve));
-        return { ...haltGate(child, () => this.failure !== undefined), exited };
-      },
-      spawnTerminal: (bin, args, opts) => {
-        const spawnTerminal = createOwnedTerminalSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn });
-        if (opts.shell) return spawnTerminal(bin, args, opts);
-        const invocation = resolveRuntimeInvocation(bin, runtimeInvocationHost(opts.env));
-        return spawnTerminal(invocation.command, [...invocation.args, ...args], opts);
-      },
-      runExecutable: async (bin, args, opts) => {
-        this.input.signal?.throwIfAborted();
-        const invocation = resolveRuntimeInvocation(bin, runtimeInvocationHost(opts.env));
-        const chunks = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
-        const child = spawn(invocation.command, [...invocation.args, ...args], {
-          ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
-          env: opts.env,
-          onOutput(stream, chunk) { chunks[stream].push(chunk); },
-        });
-        const timer = setTimeout(() => { child.kill(); }, opts.timeoutMs);
-        const abort = () => { child.kill(); };
-        opts.signal?.addEventListener('abort', abort, { once: true });
-        try {
-          await child.spawned;
-          const exitCode = await child.exited;
-          return { ok: exitCode === 0, exitCode, stdout: Buffer.concat(chunks.stdout).toString(), stderr: Buffer.concat(chunks.stderr).toString() };
-        } finally {
-          clearTimeout(timer);
-          opts.signal?.removeEventListener('abort', abort);
-        }
-      },
-      ...(this.input.signal === undefined ? {} : { startupSignal: this.input.signal }),
-      onReady: id => {
-        if (expected !== undefined && expected !== id) throw authority('opencode resume returned a different native session id');
-        if (this.sessionRef === '') this.sessionRef = id;
-        this.projection = new AcpProjection(id, { runtime: 'opencode', identities: this.identities, trackOutput: true, childMode: 'opencode-child' });
-      },
-      onRecord: record => this.record(record, index),
-    }, () => acp.opencodeSession(
+    this.raw = await openSession(
       { kind: 'available', via: 'executable', command: this.command, version: this.version },
       {
         cwd: this.input.manifest.cwd!, env,
@@ -301,7 +232,25 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
         ...(expected === undefined ? {} : { resume: expected }),
         ...(this.persona === undefined ? {} : { appendSystemPrompt: this.persona }),
       },
-    ));
+      this.options,
+      {
+        signal: this.input.signal,
+        checkOpen: () => { if (this.stopping) throw infrastructure('opencode session is closing'); },
+        own: child => this.own(child),
+        failed: () => this.failure !== undefined,
+        onExit: (child, error) => {
+          if (this.child !== child) return;
+          if (error !== undefined) this.halt(error);
+          else if (!this.ending) this.halt(this.runError('opencode acp exited', { class: 'runtime_exited' }));
+        },
+        onReady: id => {
+          if (expected !== undefined && expected !== id) throw authority('opencode resume returned a different native session id');
+          if (this.sessionRef === '') this.sessionRef = id;
+          this.projection = new AcpProjection(id, { runtime: 'opencode', identities: this.identities, trackOutput: true, childMode: 'opencode-child' });
+        },
+        onRecord: record => this.record(record, index),
+      },
+    );
     if (this.failure) throw this.failure;
     if (this.model !== this.models[index]) throw authority('opencode session model readback does not match the Host selected model');
   }

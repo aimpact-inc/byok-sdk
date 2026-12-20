@@ -1,10 +1,19 @@
-# OpenCode startup, child updates and permissions with npm OAR
+# OpenCode with npm OAR
 
-Run on macOS with Node 24.22.3 or later and one or more installed OpenCode CLIs.
+Run on macOS with Node 24.22.3 or later and one or more installed OpenCode CLIs. Build the workspace first so the adapter can import BYOK core and protocol.
 
 ```sh
+bun ci && bun run build
 bash packages/client/src/__tests__/runtime-contract/opencode-npm/verify.sh "$(command -v opencode)"
 ```
+
+## Standalone adapter
+
+Use `verify.sh --adapter-only` for the adapter tests with a scripted ACP executable. The temporary build contains the same OpenCode adapter, a single [npm driver](../../../adapters/opencode/npm-driver.mjs), a catalog worker and the ACP relay. The build inspects all three entry points for vendored inputs and limits external imports to Node built-ins, OAR's public entries and the ACP SDK version pinned by the client. The normal SDK build still uses its existing driver. No runtime switch selects between them.
+
+The [record observer](../../../adapters/opencode/npm-records.mjs) accepts a prompt failure class only when the same frame supplies native evidence. ACP auth-required, a process exit, and the recognized OpenCode provider quota and rate-limit names retain their classes. A message alone yields `unknown` and cannot trigger a model switch. The existing adapter owns the remaining conditions for trying another model.
+
+The public OAR catalog API accepts a timeout. To honor an earlier caller cancellation, a cache miss runs the query in a short-lived Node process. Disconnecting it runs OAR's own native child cleanup before the worker exits. The probe checks both the v1 command and the v2 foreground server by PID. With real CLIs it also checks fresh and cached discovery against a loopback provider.
 
 ## Cancelling a queued start
 
@@ -20,7 +29,7 @@ Use `verify.sh --child-only` to reproduce the ordering case. The fixture sends a
 
 The relay tracks unanswered ACP prompt IDs by root session. A matching response, including an error, closes that request. The relay marks out-of-turn child updates in ACP metadata. Status notifications, root output and valid child calls continue through the normal path. Consume the session through `observeOpenCodeRecords` for the BYOK view. Both replay and live delivery retain late native evidence as `opencode/session/child_update/after_answer` with an empty event list. The npm package's own event timeline remains unchanged.
 
-With bounded retention, OAR can remove a frame's native payload while keeping its event kinds. BYOK remembers only the late sequence numbers for that session. The probe uses a one-byte retention limit to verify replay after elision.
+With bounded retention, OAR can remove a frame's native payload while keeping its event kinds. BYOK retains the sequence numbers and decisions for late updates and uncorroborated failures without retaining native payloads. The probe uses a one-byte retention limit to verify replay after elision.
 
 ## Native permissions
 

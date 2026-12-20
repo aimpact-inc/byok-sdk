@@ -73,7 +73,7 @@ assert.equal(manifest.devDependencies?.['pi-subagents'], undefined);
 // (`src/mcp/`), so there is no second MCP authority in the graph to pin.
 assert.equal(manifest.dependencies?.['@modelcontextprotocol/client'], '2.4.0');
 // The ACP wire library behind the private `#byok-acp-runtime` entry (vendored OAR shared/acp).
-assert.equal(manifest.dependencies?.['@agentclientprotocol/sdk'], '1.4.0');
+assert.equal(manifest.dependencies?.['@agentclientprotocol/sdk'], '1.9.0');
 assert.equal(manifest.dependencies?.['pi-mcp-adapter'], undefined);
 assert.equal(manifest.dependencies?.['@juicesharp/rpiv-todo'], undefined);
 // Bundled TS-only inputs for `dist/bin/pi-todo-runtime.js` stay dev-only so

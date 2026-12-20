@@ -8,9 +8,9 @@ import { withQueryDeadline, type OwnQueryProcess } from './oar-process-tree.js';
 import { createOwnedLineProcessSpawn } from './owned-line-process.js';
 import type { ModelReader, OwnedReaderOptions, ReaderCommandOptions, ReaderCommandResult, UsageReader, VersionRefusal } from './oar-reader-contract.js';
 import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions } from './runtime-reader-types.js';
+import { modelCatalogCache, RUNTIME_READ_TIMEOUT_MS, MAX_READER_BYTES } from './model-catalog.js';
 
-export const RUNTIME_READ_TIMEOUT_MS = 30_000;
-const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+export { RUNTIME_READ_TIMEOUT_MS };
 
 /** Bounds the whole query, including environment resolution and native startup. */
 export async function boundRuntimeRead<T>(caller: AbortSignal | undefined, query: (
@@ -62,7 +62,6 @@ type AuthenticatedModelReader = (
   ...args: [...Parameters<ModelReader>, withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>]
 ) => Promise<RuntimeModelCatalog>;
 
-/** Each adapter owns one cache entry for its current executable and version. */
 /**
  * The runtime environment for one account's configuration directory (ADR-066).
  * Refuses a directory for a runtime that declares no account variable, and a
@@ -77,7 +76,7 @@ export function accountEnvironment(adapter: RuntimeAdapter, env: Record<string, 
 }
 
 export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConfig) {
-  let cache: { key: string; catalog: RuntimeModelCatalog } | undefined;
+  const catalog = modelCatalogCache();
   const read = <T>(options: RuntimeAccountUsageOptions, query: (
     installation: Parameters<ModelReader>[0], reader: ActiveReader, key: string | undefined,
     redactValue: <Value>(value: Value) => Value, authenticate: AuthenticateReader,
@@ -131,7 +130,7 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
         let overflow = false;
         const child = ownCommand(ownedSpawn(command, args, { ...commandOptions, onOutput(stream, chunk) {
           bytes += chunk.length;
-          if (bytes > MAX_OUTPUT_BYTES) { overflow = true; child.kill(); }
+          if (bytes > MAX_READER_BYTES) { overflow = true; child.kill(); }
           else chunks[stream].push(chunk);
         } }));
         await child.spawned;
@@ -171,18 +170,13 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
 
   return {
     listModels(options: RuntimeListModelsOptions, reader: AuthenticatedModelReader): Promise<RuntimeModelCatalog> {
-      return read(options, async (installation, owned, key, redactValue, authenticate) => {
-        if (!options.refresh && key !== undefined && cache?.key === key) return structuredClone(cache.catalog);
-        cache = undefined;
+      return read(options, (installation, owned, key, redactValue, authenticate) => catalog(key, options.refresh, async () => {
         const withAuthentication = (use: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) =>
           authenticate(owned.env, owned.signal, env => use({ ...owned, env }));
         const result = redactValue(await reader(installation, owned, withAuthentication));
         owned.signal.throwIfAborted();
-        // Unauthenticated details can include native credential-store diagnostics.
-        if (result.kind === 'unauthenticated') return { kind: 'unauthenticated' };
-        if (result.kind === 'ok' && key !== undefined) cache = { key, catalog: structuredClone(result) };
         return result;
-      }, refusal => refusal ?? { kind: 'unsupported', reason: 'runtime installation unavailable' });
+      }), refusal => refusal ?? { kind: 'unsupported', reason: 'runtime installation unavailable' });
     },
     accountUsage(options: RuntimeAccountUsageOptions, reader: UsageReader): Promise<RuntimeAccountUsage> {
       return read(options, async (installation, owned, _key, redactValue, authenticate) => {

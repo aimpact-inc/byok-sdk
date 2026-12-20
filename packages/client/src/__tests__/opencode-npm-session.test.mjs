@@ -1,10 +1,31 @@
 import { locks } from 'node:worker_threads';
 import { expect, it, vi } from 'vitest';
-import { openCodePromptOrder, openCodeRecord } from '../adapters/opencode/child-order.mjs';
+import { indexOpenCodeRecords, openCodeRecord } from '../adapters/opencode/npm-records.mjs';
+import { openCodePromptOrder } from '../adapters/opencode/child-order.mjs';
 import { openOpenCodeSession } from '../adapters/opencode/npm-session.mjs';
 
 const options = { cwd: process.cwd(), env: { XDG_DATA_HOME: 'queue-fixture' } };
 const open = (session, signal) => openOpenCodeSession({ session }, {}, options, signal);
+
+it.each([
+  [{ code: -32000 }, 'auth', 'auth'],
+  [{ code: -32603, data: { errorName: 'APIError' } }, 'auth', 'unknown'],
+  [{ code: -32603, data: { errorName: 'provider.rate-limit' } }, 'rate_limited', 'rate_limited'],
+  [{ code: -32603, data: { errorName: 'provider.free-limit' } }, 'quota', 'quota'],
+  [{ code: -32603 }, 'rate_limited', 'unknown'],
+  [{ kind: 'process_exited' }, 'runtime_exited', 'runtime_exited'],
+])('keeps the same OpenCode decision for %j before and after elision', (native, failure, expected) => {
+  const outcome = { kind: 'failed', failure, reason: 'same words' };
+  const body = { type: 'session/prompt/error', native, events: [{ kind: 'turn_ended', outcome }] };
+  const record = { kind: 'frame', seq: 5, body };
+  const session = { id: 's', rawEvents: receive => receive(record) };
+  indexOpenCodeRecords(session);
+  const replay = { ...record, body: { ...body, native: null, elided: true } };
+  for (const frame of [record, replay]) {
+    expect(openCodeRecord(frame, session).body.events[0].outcome).toEqual({ ...outcome, failure: expected });
+  }
+  expect(outcome.failure).toBe(failure);
+});
 
 it('uses the matching root prompt response, including an error, as the child output boundary', () => {
   const order = openCodePromptOrder();

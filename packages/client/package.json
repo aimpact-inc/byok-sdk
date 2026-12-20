@@ -133,7 +133,7 @@
     "koffi": "3.3.7"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "1.4.0",
+    "@agentclientprotocol/sdk": "1.9.0",
     "@byok-sdk/core": "workspace:*",
     "@byok-sdk/protocol": "workspace:*",
     "@earendil-works/pi-coding-agent": "1.9.1",
@@ -154,7 +154,7 @@
     "@hono/node-server": "^2.1.6",
     "@juicesharp/rpiv-config": "2.15.0",
     "@juicesharp/rpiv-i18n": "2.15.0",
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.2"
   },
   "imports": {
     "#byok-acp-runtime": {

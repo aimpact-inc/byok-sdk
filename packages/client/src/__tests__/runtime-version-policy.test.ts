@@ -16,6 +16,7 @@ import {
   runtimeVersionVerdict,
 } from '../runtime-version-policy';
 import type { RuntimeVersionPolicy } from '../types';
+import { compareRuntimeSemver } from '../runtime/compare-runtime-semver.js';
 
 const policy = (overrides: Partial<RuntimeVersionPolicy> = {}): RuntimeVersionPolicy => ({
   minimumVersion: '1.0.0',
@@ -31,6 +32,14 @@ function resolutionIssues(run: () => RuntimeVersionPolicy | undefined) {
 }
 
 describe('runtime version policy evaluation (#2772)', () => {
+  it('orders unbounded SemVer identifiers and ignores build metadata', () => {
+    expect(compareRuntimeSemver('v1.0.0+one', '1.0.0+two')).toBe(0);
+    expect(compareRuntimeSemver('9007199254740993.0.0', '9007199254740992.0.0')).toBeGreaterThan(0);
+    expect(compareRuntimeSemver('1.0.0-rc.10', '1.0.0-rc.2')).toBeGreaterThan(0);
+    expect(compareRuntimeSemver('1.0.0-1', '1.0.0-alpha')).toBeLessThan(0);
+    expect(compareRuntimeSemver('1.0.0-rc', '1.0.0-rc.1')).toBeLessThan(0);
+    expect(compareRuntimeSemver('1.0.0-01', '1.0.0')).toBeNull();
+  });
   it('accepts >= minimumVersion, blocks below minimum, unreadable tokens, and Host exact/prefix block specs', () => {
     const value = policy({
       minimumVersion: '1.0.0',

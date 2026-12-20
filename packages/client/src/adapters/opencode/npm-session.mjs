@@ -3,7 +3,7 @@ import { userInfo } from 'node:os';
 import path from 'node:path';
 import { locks } from 'node:worker_threads';
 import { resolveExistingAncestor } from '../../util/existing-ancestor.ts';
-import { indexOpenCodeChildOrder, openCodeRecord } from './child-order.mjs';
+import { indexOpenCodeRecords, openCodeRecord } from './npm-records.mjs';
 
 const queueTimeoutMs = 60_000;
 
@@ -71,6 +71,6 @@ export async function openOpenCodeSession(runtime, installation, options, signal
     await session.dispose();
     signal.throwIfAborted();
   }
-  if (options.retainedBytes !== undefined) indexOpenCodeChildOrder(session);
+  if (options.retainedBytes !== undefined) indexOpenCodeRecords(session);
   return session;
 }
