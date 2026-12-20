@@ -12,6 +12,7 @@ export type GrokTurnOutcome = AcpTurnOutcome;
 /** Projects each ACP conversation independently and tracks SDK/native turns only at the root. */
 export class GrokProjection {
   private readonly root = new AcpTurnBuffer();
+  private readonly childCompletions = new Set<string>();
   private readonly children: AcpChildTurns;
   private readonly identities: McpEventIdentities;
   private readonly observation?: McpToolsetToolObservation;
@@ -54,6 +55,20 @@ export class GrokProjection {
     if (path.length > 0) {
       const child = this.children.buffer(input.sessionId, path);
       const ended = child.consume(events, update, emit, mcpOptions);
+      if (body?.type === '_x.ai/session_notification' && update?.sessionUpdate === 'turn_completed'
+        && typeof update.prompt_id === 'string' && update.prompt_id) {
+        const meta = record(record(body.native)?._meta);
+        const usage = record(update.usage);
+        // A resumed child may reuse its prompt id. Only the native event id identifies a delivery.
+        if (usage && typeof meta?.eventId === 'string' && meta.eventId && meta.isReplay !== true) {
+          const key = JSON.stringify([input.sessionId, meta.eventId]);
+          if (!this.childCompletions.has(key)) {
+            this.childCompletions.add(key);
+            child.addTurnTokens({ input: usage.inputTokens, output: usage.outputTokens,
+              cacheRead: usage.cachedReadTokens, reasoning: usage.reasoningTokens });
+          }
+        }
+      }
       if (ended !== undefined) { child.end(emit, ended.kind === 'aborted'); child.flushUsage(emit); }
       this.children.lifecycle(input.sessionId, path, events, emit);
       return;

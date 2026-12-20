@@ -174,7 +174,7 @@ type AcpBridgeSession = {
   dispose: Session['dispose'];
 };
 
-export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'grokSession' | 'antigravitySession' | 'grokSessionCapabilities' | 'antigravitySessionCapabilities' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
+export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'antigravitySession' | 'antigravitySessionCapabilities' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
 import type { cursorSession as CursorSessionImplementation } from '../../packages/client/src/runtime/cursor-acp-profile.js';
 import type { cursorListModels as CursorListModelsImplementation } from '../../packages/client/src/runtime/cursor-list-models.js';
 export type CheckCursorSessionBridge = Assert<Assignable<typeof CursorSessionImplementation, AcpBridge.StartAcpSession>>;
@@ -184,7 +184,6 @@ export type CheckAcpRuntimeFailureFields = Assert<Equal<Pick<VendorRuntimeFailur
 export type CheckAcpUnsupportedOption = Assert<Assignable<VendorUnsupportedOptionError, AcpBridge.UnsupportedOptionError>>;
 export type CheckAcpUnsupportedOptionName = Assert<Equal<Pick<VendorUnsupportedOptionError, 'name'>, Pick<AcpBridge.UnsupportedOptionError, 'name'>>>;
 export type CheckGrokVendor = Assert<Equal<typeof vendorGrokSession, StartSession>>;
-export type CheckGrokBridge = Assert<Equal<typeof AcpBridge.grokSession, AcpBridge.StartAcpSession>>;
 export type CheckAntigravityVendor = Assert<Equal<typeof vendorAntigravitySession, StartSession>>;
 export type CheckAntigravityBridge = Assert<Equal<typeof AcpBridge.antigravitySession, AcpBridge.StartAcpSession>>;
 export type CheckAcpNotFound = Assert<Equal<AcpBridge.SessionNotFoundError, VendorSessionNotFoundError>>;
@@ -340,6 +339,7 @@ import type { dshVersionUnsupported as V_dshVersionUnsupported } from '../../pac
 export type Check_compareSemver = Assert<Assignable<typeof V_compareSemver, typeof VersionFloors.compareSemver>>;
 export type Check_dshVersionUnsupported = Assert<Assignable<typeof V_dshVersionUnsupported, typeof VersionFloors.dshVersionUnsupported>>;
 import type { antigravityListModels as V_antigravityListModels } from '../../packages/client/vendor/oar/runtimes/antigravity/list-models.js';
+export type CheckGrokSession = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.session>>, AcpBridge.RawAcpSession>>;
 export type CheckGrokListModels = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.listModels>>, RuntimeModelCatalog>>;
 export type CheckGrokAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.accountUsage>>, RuntimeAccountUsage>>;
 export type CheckAntigravityListModels = Assert<Assignable<typeof V_antigravityListModels, typeof AcpBridge.antigravityListModels>>;

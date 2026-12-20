@@ -47,7 +47,6 @@ export interface AcpRecord {
 }
 /** The vendored ACP Session, narrowed to what the SDK calls. */
 export declare function antigravitySessionCapabilities(): { readonly steer: boolean };
-export declare function grokSessionCapabilities(): { readonly steer?: boolean; readonly images?: boolean };
 
 export interface RawAcpSession {
   readonly id: string;
@@ -98,8 +97,6 @@ export type StartAcpSession = (
     )[];
   },
 ) => Promise<RawAcpSession>;
-/** OAR's Grok Build profile: `grok agent --always-approve --no-leader stdio`. */
-export declare const grokSession: StartAcpSession;
 /** OAR's Antigravity profile: `agy acp --dangerously-skip-permissions --process-per-session`. */
 export declare const antigravitySession: StartAcpSession;
 /** BYOK's Cursor profile uses existing CLI login and refuses hosted terminals. */
