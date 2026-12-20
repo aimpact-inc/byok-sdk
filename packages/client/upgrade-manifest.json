@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.57.0",
-    "snapshotSha256": "b640f8b956abadb13ad35b40d8cf4d6ac5f1906e38b7c3a9abf364e0c2fde8b8"
+    "snapshotSha256": "0c69fcc1b6026b1c89e2b3dbe0ee03ecce10d7896d7ddb96f23d188151916ef4"
   },
   "configFields": {
     "status": "tracked",
@@ -190,6 +190,100 @@
         "export:@byok-sdk/client#RuntimeOperationStartInput",
         "export:@byok-sdk/client/adapters#RuntimeOperationStartInput"
       ]
+    },
+    {
+      "id": "protocol-plugin-manifest",
+      "impact": "additive",
+      "summary": "@byok-sdk/protocol adds the plugin-manifest subpath: the byok.plugin.json JSON Schema, its declaration types and parsePluginManifest(raw, { trustDomain }), a pure Stage 1 parse that returns the frozen manifest or at most 64 issues. No Host action; no Host installs plugins yet.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#plugin-manifest-and-loader",
+      "items": [
+        "entry:@byok-sdk/protocol/plugin-manifest",
+        "export:@byok-sdk/protocol/plugin-manifest#ByokPluginManifest",
+        "export:@byok-sdk/protocol/plugin-manifest#HostCapabilityDependency",
+        "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_ERROR_CODES",
+        "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_JSON_SCHEMA",
+        "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_MAX_BYTES",
+        "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_MAX_ISSUES",
+        "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_OFFICIAL_ID_PREFIXES",
+        "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_RESERVED_ID_PREFIXES",
+        "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_TRUST_DOMAINS",
+        "export:@byok-sdk/protocol/plugin-manifest#ParsedPluginManifestResult",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginA2UiSlotBinding",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginBuiltinSlotBinding",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginCredentialBinding",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginHttpToolsetDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginLogicalRuntime",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginManifestErrorCode",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginManifestIssue",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginManifestJsonSchema",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginNshpkgSlotBinding",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginOperationDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginReadOperationDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginReportDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginRequestShape",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginRoutineDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginSchemaVersion",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginSecretDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginSkillDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginSlotBinding",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginStdioPermissions",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginStdioToolsetDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginToolInputSchema",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginToolsetDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginTrustDomain",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginUiSlotName",
+        "export:@byok-sdk/protocol/plugin-manifest#PluginWriteOperationDeclaration",
+        "export:@byok-sdk/protocol/plugin-manifest#SupportedGenUiCatalogId",
+        "export:@byok-sdk/protocol/plugin-manifest#parsePluginManifest"
+      ]
+    },
+    {
+      "id": "client-plugin-profile",
+      "impact": "additive",
+      "summary": "@byok-sdk/client adds the plugin-profile subpath, the plugin loader Hosts share: snapshotPluginBundle, compilePluginProfile, and CompositionGenerationPublisher with pluginSnapshotStoreParticipant. No Host action; nothing loads a plugin until a Host wires the loader.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#plugin-manifest-and-loader",
+      "items": [
+        "entry:@byok-sdk/client/plugin-profile",
+        "export:@byok-sdk/client/plugin-profile#CompilePluginProfileResult",
+        "export:@byok-sdk/client/plugin-profile#CompiledPluginProfile",
+        "export:@byok-sdk/client/plugin-profile#CompiledPluginRoutine",
+        "export:@byok-sdk/client/plugin-profile#CompiledPluginSlot",
+        "export:@byok-sdk/client/plugin-profile#CompiledPluginSummary",
+        "export:@byok-sdk/client/plugin-profile#CompiledPluginTool",
+        "export:@byok-sdk/client/plugin-profile#CompiledPluginWriteBinding",
+        "export:@byok-sdk/client/plugin-profile#CompiledUserPluginToolset",
+        "export:@byok-sdk/client/plugin-profile#CompositionGeneration",
+        "export:@byok-sdk/client/plugin-profile#CompositionGenerationLease",
+        "export:@byok-sdk/client/plugin-profile#CompositionGenerationParticipant",
+        "export:@byok-sdk/client/plugin-profile#CompositionGenerationPublisher",
+        "export:@byok-sdk/client/plugin-profile#HostPluginPolicy",
+        "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_FILE_MAX_BYTES",
+        "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_MAX_BYTES",
+        "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_MAX_FILES",
+        "export:@byok-sdk/client/plugin-profile#PLUGIN_MANIFEST_FILE",
+        "export:@byok-sdk/client/plugin-profile#PLUGIN_TOOL_FIXTURES_DIR",
+        "export:@byok-sdk/client/plugin-profile#PLUGIN_TOOL_FIXTURE_MAX_CASES",
+        "export:@byok-sdk/client/plugin-profile#PluginActivationStatus",
+        "export:@byok-sdk/client/plugin-profile#PluginBundleInput",
+        "export:@byok-sdk/client/plugin-profile#PluginBundleSnapshot",
+        "export:@byok-sdk/client/plugin-profile#PluginDegradedNotice",
+        "export:@byok-sdk/client/plugin-profile#PluginGenUiValidator",
+        "export:@byok-sdk/client/plugin-profile#PluginHostKind",
+        "export:@byok-sdk/client/plugin-profile#PluginSnapshotFile",
+        "export:@byok-sdk/client/plugin-profile#PluginSnapshotResult",
+        "export:@byok-sdk/client/plugin-profile#PluginSnapshotStoreError",
+        "export:@byok-sdk/client/plugin-profile#PreparedGenerationChange",
+        "export:@byok-sdk/client/plugin-profile#PublishGenerationResult",
+        "export:@byok-sdk/client/plugin-profile#UserPluginApprovalGrant",
+        "export:@byok-sdk/client/plugin-profile#compilePluginProfile",
+        "export:@byok-sdk/client/plugin-profile#pluginCapabilityDigest",
+        "export:@byok-sdk/client/plugin-profile#pluginOperationReviewKey",
+        "export:@byok-sdk/client/plugin-profile#pluginSnapshotDigest",
+        "export:@byok-sdk/client/plugin-profile#pluginSnapshotIntact",
+        "export:@byok-sdk/client/plugin-profile#pluginSnapshotStoreParticipant",
+        "export:@byok-sdk/client/plugin-profile#snapshotPluginBundle",
+        "export:@byok-sdk/client/plugin-profile#verifyPluginSnapshotDirectory"
+      ]
     }
   ],
   "changes": [
@@ -249,6 +343,16 @@
       "item": "entry:@byok-sdk/client/adapters/pi",
       "change": "added",
       "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "entry:@byok-sdk/client/plugin-profile",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "entry:@byok-sdk/protocol/plugin-manifest",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
     },
     {
       "item": "export:@byok-sdk/bot-collaboration#BotCollaboration",
@@ -536,9 +640,389 @@
       "entry": "client-adapter-subpaths"
     },
     {
+      "item": "export:@byok-sdk/client/plugin-profile#CompilePluginProfileResult",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompiledPluginProfile",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompiledPluginRoutine",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompiledPluginSlot",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompiledPluginSummary",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompiledPluginTool",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompiledPluginWriteBinding",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompiledUserPluginToolset",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompositionGeneration",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompositionGenerationLease",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompositionGenerationParticipant",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#CompositionGenerationPublisher",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#HostPluginPolicy",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_FILE_MAX_BYTES",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_MAX_BYTES",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_BUNDLE_MAX_FILES",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_MANIFEST_FILE",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_TOOL_FIXTURES_DIR",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PLUGIN_TOOL_FIXTURE_MAX_CASES",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginActivationStatus",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginBundleInput",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginBundleSnapshot",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginDegradedNotice",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginGenUiValidator",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginHostKind",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginSnapshotFile",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginSnapshotResult",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginSnapshotStoreError",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PreparedGenerationChange",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PublishGenerationResult",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#UserPluginApprovalGrant",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#compilePluginProfile",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#pluginCapabilityDigest",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#pluginOperationReviewKey",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#pluginSnapshotDigest",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#pluginSnapshotIntact",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#pluginSnapshotStoreParticipant",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#snapshotPluginBundle",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#verifyPluginSnapshotDirectory",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
       "item": "export:@byok-sdk/protocol#LOGICAL_MODEL_IDS",
       "change": "changed",
       "entry": "model-profiles-helium"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#ByokPluginManifest",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#HostCapabilityDependency",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_ERROR_CODES",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_JSON_SCHEMA",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_MAX_BYTES",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_MANIFEST_MAX_ISSUES",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_OFFICIAL_ID_PREFIXES",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_RESERVED_ID_PREFIXES",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PLUGIN_TRUST_DOMAINS",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#ParsedPluginManifestResult",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginA2UiSlotBinding",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginBuiltinSlotBinding",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginCredentialBinding",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginHttpToolsetDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginLogicalRuntime",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginManifestErrorCode",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginManifestIssue",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginManifestJsonSchema",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginNshpkgSlotBinding",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginOperationDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginReadOperationDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginReportDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginRequestShape",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginRoutineDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginSchemaVersion",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginSecretDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginSkillDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginSlotBinding",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginStdioPermissions",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginStdioToolsetDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginToolInputSchema",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginToolsetDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginTrustDomain",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginUiSlotName",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#PluginWriteOperationDeclaration",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#SupportedGenUiCatalogId",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
+    },
+    {
+      "item": "export:@byok-sdk/protocol/plugin-manifest#parsePluginManifest",
+      "change": "added",
+      "entry": "protocol-plugin-manifest"
     }
   ]
 }

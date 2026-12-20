@@ -12,6 +12,7 @@ import * as catalog from '../../../keys/dist/pi-catalog.js';
 import * as memory from '../../../protocol/dist/agent-memory.js';
 import * as constants from '../../../protocol/dist/constants.js';
 import * as extensionPreview from '../../../protocol/dist/extension-preview.js';
+import * as pluginManifest from '../../../protocol/dist/plugin-manifest.js';
 import * as reports from '../../../protocol/dist/report-layout.js';
 import * as watch from '../../../protocol/dist/watch.js';
 
@@ -24,7 +25,7 @@ describe('Portable SDK entries under hardened QuickJS', () => {
   });
 
   test('loads the public runtime exports', () => {
-    for (const entry of [core, cryptoEntry, directChannel, provider, sealed, routes, catalog, memory, constants, extensionPreview, reports, watch]) {
+    for (const entry of [core, cryptoEntry, directChannel, provider, sealed, routes, catalog, memory, constants, extensionPreview, pluginManifest, reports, watch]) {
       expect(Object.keys(entry).length > 0).toBe(true);
     }
   });
@@ -47,5 +48,23 @@ describe('Portable SDK entries under hardened QuickJS', () => {
     if (result.ok) expect(reports.reportLayoutSpec.parse(result.value).elements[0]!.props).toEqual({ ...props, title: 'C' });
     expect(base.elements[0]!.props).toEqual({ ...props, title: 'A' });
     expect(props.title).toBe('B');
+  });
+
+  test('parses a plugin manifest with schema validation and no code generation', () => {
+    const manifest = {
+      schemaVersion: '1.0', id: 'local.creator.contract-renewals', name: 'Contract renewals', version: '0.1.0',
+      engines: { byok: '>=0.57.0 <1.0.0' }, requires: ['mcpHub'],
+      toolsets: [{ id: 'renewals', transport: 'http', url: 'http://127.0.0.1:43180/mcp', auth: { kind: 'none' } }],
+      operations: [{
+        id: 'renewals-due', toolset: 'renewals', tool: 'renewals_due', description: 'List contracts due for renewal.',
+        inputSchema: { type: 'object', additionalProperties: false, required: ['days'], properties: { days: { type: 'integer', minimum: 1, maximum: 90 } } },
+        effect: 'read',
+      }],
+    };
+    const parsed = pluginManifest.parsePluginManifest(manifest, { trustDomain: 'local-creator' });
+    expect(parsed.ok).toBe(true);
+    const shared = pluginManifest.parsePluginManifest(manifest, { trustDomain: 'peer-tofu' });
+    expect(shared.ok).toBe(false);
+    if (!shared.ok) expect(shared.issues.some(issue => issue.code === 'manifest_trust_domain_mismatch')).toBe(true);
   });
 });

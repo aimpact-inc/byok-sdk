@@ -130,8 +130,8 @@ describe('dependency isolation', () => {
     expect(portable).toEqual([
       '@byok-sdk/core', '@byok-sdk/core/crypto', '@byok-sdk/core/direct-channel', '@byok-sdk/core/provider-model', '@byok-sdk/core/sealed-payload',
       '@byok-sdk/keys/model-route', '@byok-sdk/keys/pi-catalog',
-      '@byok-sdk/protocol/agent-memory', '@byok-sdk/protocol/constants', '@byok-sdk/protocol/extension-preview', '@byok-sdk/protocol/report-layout',
-      '@byok-sdk/protocol/watch',
+      '@byok-sdk/protocol/agent-memory', '@byok-sdk/protocol/constants', '@byok-sdk/protocol/extension-preview', '@byok-sdk/protocol/plugin-manifest',
+      '@byok-sdk/protocol/report-layout', '@byok-sdk/protocol/watch',
     ]);
     expect(imports).toEqual(portable.map(name => new URL(entries[name]!.facts.target, root).href).sort());
   });

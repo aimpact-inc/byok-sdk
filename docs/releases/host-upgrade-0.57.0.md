@@ -147,6 +147,12 @@ The compatibility path for Agent-home lease markers and temp files written by SD
 - A lease marker without a `writer` field is now rejected as corrupt (`AgentHomeLeaseCorruptError`), and `releaseAgentHomeLeases` / `doctor` no longer classify or automatically remove it as reclaimable.
 - **Host steps:** Remove any branch handling `'legacy-marker'` on `AgentHomeLeaseBlock` (`AgentHomeLeaseHeldError.blockedBy` or `DeviceOperatorError.blockedBy`). If an Agent home still holds a pre-writer-record `agent-home.lease` file, confirm no process uses that home and delete the marker file (or remove it by name with `releaseAgentHomeLeases`).
 
+## Plugin manifest and loader
+
+`@byok-sdk/protocol/plugin-manifest` (#3401) and `@byok-sdk/client/plugin-profile` (#3402) are new subpaths. No Host action is required: an existing Host reads no plugin, and no Host installs one yet.
+
+A Host that tries the loader snapshots a bundle with `snapshotPluginBundle`, compiles approved snapshots under its own `HostPluginPolicy` with `compilePluginProfile`, and publishes the result with `CompositionGenerationPublisher`. Under the Phase A1 policy, stdio toolsets stay blocked until a plugin script runner is verified, and dynamic panels stay blocked until Phase B.
+
 ## Claude native artifacts
 
 `DaemonOfferOptions.nativeArtifacts` is optional, and a Host that does not set it sees no change. To use it, return `{ admit, published }` (`NativeArtifactHost`) from `resolveOfferOptions`:
