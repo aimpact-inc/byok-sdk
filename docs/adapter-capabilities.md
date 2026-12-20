@@ -290,6 +290,11 @@ checks this boundary on fresh and resumed sessions outside the shipped driver.
 Its [standalone adapter check](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#standalone-adapter)
 also exercises error classification, model switching and catalog cleanup without
 vendored OAR inputs. Only a native provider rate limit can trigger a switch.
+The [installed package check](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#installed-package-and-windows)
+runs an external ESM driver from ESM, CommonJS and Node SEA Hosts.
+An OpenCode interrupt bounds the wait for the native turn to end. It still
+waits for process cleanup before returning. A timely cancellation stays
+successful even when the Windows process tree takes longer to exit.
 V1 retains OAR's session-local appended
 persona overlay and cleanup; v2 refuses Agent-memory readers before execution
 because that appended instruction channel is unavailable. Task-scoped Host MCP
