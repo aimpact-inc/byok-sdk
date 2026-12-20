@@ -128,7 +128,8 @@ async function host(): Promise<void> {
       return { ok: task.state === 'Complete' && reply === expected, state: task.state, result: task.result };
     };
     const pi = await run({ lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile } }, MODEL_REPLY);
-    const agyModels = compiled ? await new AgyAdapter({ resolveBin: () => ({ command: process.execPath, source: 'env' }) }).listModels() : undefined;
+    const agyModels = compiled ? await new AgyAdapter({ resolveBin: () => ({ command: process.execPath, source: 'env' }),
+      nativeAssetRoot: hosting.adapters.nativeAssetRoot }).listModels() : undefined;
     const openCodeTask = openCode ? await run({ lane: 'harness', harnessId: 'opencode', selection: { mode: 'device-default' } }, FAKE_CLI_REPLY) : undefined;
     const ok = pi.ok && (openCodeTask?.ok ?? true);
     console.log(`${MARKER} ${JSON.stringify({ ok, pi, agyModels, openCode: openCodeTask,
