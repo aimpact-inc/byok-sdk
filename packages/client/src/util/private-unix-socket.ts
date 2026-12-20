@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { promises as fs } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -179,6 +181,40 @@ async function ensureSocketMode(endpoint: string): Promise<void> {
   });
   const after = await fs.lstat(endpoint);
   if (!after.isSocket() || (after.mode & 0o777) !== 0o600) throw new PrivateSocketModeError(endpoint);
+}
+
+/** A single local peer, with no caller-supplied address or TCP binding. The caller authenticates the peer. */
+export async function openPrivatePipe(accept: (peer: net.Socket) => void) {
+  // Keep the fresh endpoint under the Unix socket path limit even for a long task scratch path.
+  let directory = process.platform === 'win32' ? undefined : await fs.mkdtemp(path.join(PRIVATE_SOCKET_FALLBACK_ROOT, 'byok-ipc-'));
+  const pipe = directory ? path.join(directory, 'stdio') : '\\\\.\\pipe\\byok-ipc-' + randomUUID();
+  const server = net.createServer();
+  let socket: net.Socket | undefined;
+  server.maxConnections = 1;
+  server.once('connection', peer => {
+    socket = peer;
+    server.close();
+    accept(peer);
+  });
+  async function dispose() {
+    socket?.destroy();
+    if (server.listening) server.close();
+    if (directory) {
+      await fs.rmdir(directory);
+      directory = undefined;
+    }
+  }
+  try {
+    if (directory) await listenPrivateUnixSocket(server, pipe);
+    else {
+      server.listen(pipe);
+      await once(server, 'listening');
+    }
+    return { pipe, dispose };
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
 }
 
 /** Non-recursive: leave directories containing a successor's socket or any other file alone. */

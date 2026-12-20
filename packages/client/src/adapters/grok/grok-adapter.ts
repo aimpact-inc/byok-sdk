@@ -298,7 +298,7 @@ export class GrokAdapter implements RuntimeAdapter {
     const driver = grokDriver();
     const session = new GrokSession(input.scratch, model, effort, this.interruptTimeoutMs, input.manifest.sessionRef, input.mcpToolsetTools, input.mcpServers);
     return startSessionWithCleanup(session, async () => {
-      const endpoint = await session.transport.listen({
+      const endpoint = await session.transport.open({
         cwd, env, persona, spawnTerminal, redact: redactor.redactValue,
         failed: error => session.fail(error),
         spawnAgent(args) {

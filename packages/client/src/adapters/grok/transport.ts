@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
-import { mkdtemp, rmdir } from 'node:fs/promises';
-import { createServer, type Socket } from 'node:net';
+import type { Socket } from 'node:net';
+import { openPrivatePipe } from '../../util/private-unix-socket.js';
 import { createRequire } from 'node:module';
 import type { RuntimeFailureClass } from '@byok-sdk/protocol';
 import type { grokClientRequests } from '../../runtime/acp-terminal.js';
@@ -96,26 +95,14 @@ class GrokRequests {
 /** A private, single-use stdio connection keeps the real CLI under the SDK's process owner. */
 export class GrokTransport {
   readonly requests = new GrokRequests();
-  private readonly server = createServer();
   private readonly nonce = randomUUID();
-  private directory?: string;
-  private socket?: Socket;
+  private endpoint?: Awaited<ReturnType<typeof openPrivatePipe>>;
   private client?: ReturnType<typeof grokClientRequests>;
   private closed = false;
 
-  async listen(host: GrokHost) {
-    // macOS limits Unix socket paths to 103 bytes. mkdtemp creates a private directory.
-    if (process.platform !== 'win32') this.directory = await mkdtemp('/tmp/byok-grok-');
-    const pipe = this.directory ? this.directory + '/acp' : '\\\\.\\pipe\\byok-grok-' + randomUUID();
-    this.server.maxConnections = 1;
-    this.server.once('connection', socket => {
-      this.socket = socket;
-      this.server.close();
-      this.connect(socket, host);
-    });
-    this.server.listen(pipe);
-    await once(this.server, 'listening');
-    return { pipe, nonce: this.nonce };
+  async open(host: GrokHost) {
+    this.endpoint = await openPrivatePipe(socket => this.connect(socket, host));
+    return { pipe: this.endpoint.pipe, nonce: this.nonce };
   }
 
   private connect(socket: Socket, host: GrokHost) {
@@ -174,12 +161,7 @@ export class GrokTransport {
 
   async dispose() {
     this.closed = true;
-    this.socket?.destroy();
-    if (this.server.listening) this.server.close();
-    if (this.directory) {
-      await rmdir(this.directory);
-      this.directory = undefined;
-    }
-    await this.client?.dispose();
+    try { await this.endpoint?.dispose(); }
+    finally { await this.client?.dispose(); }
   }
 }
