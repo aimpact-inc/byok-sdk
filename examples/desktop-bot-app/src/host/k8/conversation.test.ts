@@ -275,6 +275,33 @@ it('surfaces desktopQueueReason, thread.rename, optional provider on thread.open
   expect(fx.conversation.bot.readyThreadCleanups()).toEqual([]);
 }, 30_000);
 
+it('shows the plugin tool results of each Turn\'s task under its status row, running and ended (#3406)', async () => {
+  const fx = await open();
+  await fx.conversation.saveBot(WRITER);
+  const toolviews = {
+    toolviewItems: (taskId: string) => [{ kind: 'toolview' as const, key: 'v1' as const, slotBindingId: 'local.creator.p/card', source: 'P', text: `result of ${taskId}` }],
+  };
+  const service = new ConversationService({
+    deviceName: 'test-mac', pendingApprovals: noApprovals, hasResources: () => false, archived: noArchive, toolLabels: noLabels, skillLabels: noLabels,
+    checkToolsets, conversation: fx.conversation, store: fx.store, server: fx.server, brand: { roles: [] },
+    agentHomes: agentHomesDir({ hostStorageRoot: fx.root }), models: () => [], changed: vi.fn(), pluginToolviews: toolviews,
+  });
+  onTestFinished(() => service.close());
+  const threadId = mainThreadId(WRITER.id);
+  const turn = (await service.send({ actionId: 'p1', botId: WRITER.id, threadId, text: 'List renewals' })).turnId;
+  const session = await running(fx, turn);
+  const taskId = fx.conversation.bot.core.intent(turn)!.taskId;
+  const items = async () => (await service.view({ botId: WRITER.id, threadId })).thread!.items;
+  const result = { kind: 'toolview', key: 'v1', slotBindingId: 'local.creator.p/card', source: 'P', text: `result of ${taskId}`, folded: false };
+  expect((await items()).map(item => item.kind)).toEqual(['input', 'working', 'toolview']);
+  expect((await items()).at(-1)).toEqual(result);
+
+  await session.finish({}, true, 'Done');
+  await ended(fx, turn);
+  expect((await items()).map(item => item.kind)).toEqual(['input', 'toolview', 'reply']);
+  expect((await items())[1]).toEqual(result);
+}, 30_000);
+
 it('finishes sends at reopen: inputRoot for one K8 committed, input for one it never saw', async () => {
   const fx = await open({ models: [] });
   await fx.conversation.saveBot(WRITER);

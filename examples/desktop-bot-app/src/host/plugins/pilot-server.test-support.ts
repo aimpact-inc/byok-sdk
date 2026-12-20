@@ -14,7 +14,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { McpServerToolError, type McpServerToolDefinition } from '@byok-sdk/client/mcp-server';
 import { createMcpHttpServer, type McpHttpServer } from '@byok-sdk/client/mcp-server/http';
 import {
-  PLUGIN_MANIFEST_FILE, PLUGIN_TOOL_FIXTURES_DIR, snapshotPluginBundle, type PluginBundleSnapshot,
+  PLUGIN_MANIFEST_FILE, PLUGIN_TOOL_FIXTURES_DIR, pluginCapabilityDigest, snapshotPluginBundle, type PluginBundleSnapshot,
+  type UserPluginApprovalGrant,
 } from '@byok-sdk/client/plugin-profile';
 import { parsePluginManifest, type ByokPluginManifest, type PluginTrustDomain } from '@byok-sdk/protocol/plugin-manifest';
 
@@ -89,6 +90,29 @@ function manifestOf(snapshot: PluginBundleSnapshot): Readonly<ByokPluginManifest
   const parsed = parsePluginManifest(bytes === undefined ? undefined : JSON.parse(decoder.decode(bytes)), { trustDomain: snapshot.trustDomain });
   if (!parsed.ok) throw new Error(`${snapshot.pluginId} has no valid manifest: ${JSON.stringify(parsed.issues)}`);
   return parsed.manifest;
+}
+
+/** A person's approval of everything the plugin asks for, for one Bot. */
+export function approvePilot(snapshot: PluginBundleSnapshot): UserPluginApprovalGrant {
+  const manifest = manifestOf(snapshot);
+  const toolsets = manifest.toolsets ?? [];
+  return {
+    pluginId: manifest.id,
+    approvedVersion: manifest.version,
+    approvedContentDigest: snapshot.contentDigest,
+    approvedCapabilityDigest: pluginCapabilityDigest(manifest),
+    approvedNetworkHosts: toolsets.flatMap(toolset => (toolset.transport === 'http'
+      ? [new URL(toolset.url).hostname]
+      : [...(toolset.permissions?.network?.hosts ?? [])])),
+    approvedSecretRefsByToolset: Object.fromEntries(toolsets.map(toolset => [toolset.id, toolset.transport === 'http'
+      ? (toolset.auth.secretKey === undefined ? [] : [toolset.auth.secretKey])
+      : (toolset.credentials ?? []).map(credential => credential.secret)])),
+    approvedSlotIds: (manifest.ui?.slots ?? []).map(slot => slot.id),
+    approvalRevision: 'revision-1',
+    approvedFilesystem: { pluginData: 'none', taskWorkspace: 'none' },
+    approvedBotsByToolset: Object.fromEntries(toolsets.map(toolset => [toolset.id, ['bot-1']])),
+    enabledRoutineIds: (manifest.routines ?? []).map(routine => routine.id),
+  };
 }
 
 /** Compile Stage 3 checks each fixture against its operation; this only reads the cases out. */

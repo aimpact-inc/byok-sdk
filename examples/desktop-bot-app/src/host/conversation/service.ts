@@ -18,6 +18,7 @@ import {
   OWNER_PRINCIPAL, RESERVED_CONFIRMABLE_ACTIONS, validateConfirmableExtensions, type ConfirmableExtension, type Conversation,
 } from '../k8/conversation.ts';
 import { addRuleParams, isStandingRuleAllowedAction, StandingRulesService } from '../rules/service.ts';
+import type { PluginUiSlots } from '../plugins/slots.ts';
 import type { CheckBotSkills } from '../settings/skills-controller.ts';
 import { StoreConflictError, WidgetActionInputError, type HostStore } from '../store/store.ts';
 import type { BotProfile, ReportRecord, TranscriptEntry, TurnRecord, WidgetRecord } from '../store/types.ts';
@@ -106,6 +107,7 @@ export class ConversationService {
   readonly #topicNeedsYou?: () => readonly TopicNeedsYou[];
   readonly #standingRules: StandingRulesService;
   readonly #genui: GenUiRuntime;
+  readonly #pluginToolviews?: Pick<PluginUiSlots, 'toolviewItems'>;
   readonly #confirmableByAction = new Map<string, { readonly extension: ConfirmableExtension; readonly branch: ConfirmableSpec }>();
 
   constructor(options: {
@@ -146,11 +148,14 @@ export class ConversationService {
     standingRules?: StandingRulesService;
     /** Validated confirmable extensions used to project sanitized card previews and guard `thread.decideCard`. */
     confirmableExtensions?: readonly ConfirmableExtension[];
+    /** The plugin tool results of each task, with their `chat.toolview` cards (#3406); omitted, a thread shows none. */
+    pluginToolviews?: Pick<PluginUiSlots, 'toolviewItems'>;
   }) {
     this.#watchFacts = options.watchFacts;
     this.#toolLabels = options.toolLabels;
     this.#skillLabels = options.skillLabels;
     this.#genui = options.genui ?? DEFAULT_GENUI_RUNTIME;
+    this.#pluginToolviews = options.pluginToolviews;
     this.#topicNeedsYou = options.topicNeedsYou;
     this.#standingRules = options.standingRules ?? new StandingRulesService(options.store, options.changed);
     if (options.confirmableExtensions !== undefined && options.confirmableExtensions.length > 0) {
@@ -335,6 +340,7 @@ export class ConversationService {
         reactions,
         ...(hiddenActionIds?.size ? { hiddenActionIds } : {}),
         ...(hiddenTurnIds?.size ? { hiddenTurnIds } : {}),
+        ...(this.#pluginToolviews === undefined ? {} : { toolviews: this.#toolviews(this.#pluginToolviews, ended, tasks) }),
       });
     }
     const topicNeedsYou = this.#topicNeedsYou?.() ?? [];
@@ -766,6 +772,14 @@ export class ConversationService {
    * is a Host defect: it is logged, and that one report is placed without an envelope so that the rest of the
    * conversation is still shown. Callers pass only the reports they show.
    */
+  /** The plugin tool results of the thread's Turns, by the task each Turn ran: its record's once ended, else its intent's. */
+  #toolviews(slots: Pick<PluginUiSlots, 'toolviewItems'>, ended: readonly TurnRecord[], tasks: ReadonlyMap<string, WorkingTask>) {
+    const taskOf = new Map<string, string>();
+    for (const record of ended) if (record.taskId !== undefined) taskOf.set(record.turnId, record.taskId);
+    for (const [turnId, task] of tasks) taskOf.set(turnId, task.taskId);
+    return [...taskOf].flatMap(([turnId, taskId]) => slots.toolviewItems(taskId, this.#genui).map(item => ({ turnId, item })));
+  }
+
   /** A widget as a thread lists it; one whose stored record gen-ui refuses is a Host defect, logged and shown without a surface. */
   #widgetView(botId: string, widget: WidgetRecord) {
     return widgetView(

@@ -1,3 +1,4 @@
+import type { RendererReadEnvelope } from '@aimpact-inc/gen-ui-host';
 import type { CollaborationState, Turn } from '@byok-sdk/bot-collaboration/host-kit';
 import { reactionMessageKey, type QuestionAnsweredBy } from '@byok-sdk/bot-collaboration/rules';
 import type { PageItemId, PageVersionSummary } from '../../pages/types.ts';
@@ -168,7 +169,32 @@ export type ConversationItem =
   | UpdateItem
   | PageItem
   /** A confirmation card the thread proposed (ADR-058, DESIGN.md §26): after the reply of its Turn. */
-  | CardItem;
+  | CardItem
+  | ToolviewItem;
+
+/**
+ * One plugin tool result (`chat.toolview`, #3406): under its Turn's status row, before the Turn's widgets and reply. The
+ * Host keeps the result by the stable slot ID it opened (`<plugin.id>/<slot.id>`), never by a renderer, and draws the
+ * card from the binding active when the view is read: once a publish drops the binding, the same result shows as text.
+ */
+export interface ToolviewItem {
+  readonly kind: 'toolview';
+  readonly key: ToolviewKey;
+  readonly slotBindingId: string;
+  /** The plugin's name when the result came in, for the line above the text. */
+  readonly source: string;
+  /** The result as words: its text content, else its structured content as JSON; cut when long. */
+  readonly text: string;
+  /**
+   * While the slot is active: the plugin's card, one leaf in a `Card`; `null` when the Host's leaf check or gen-ui
+   * refused the result for it, so it shows its notice and the text. Absent when no active binding has this slot ID.
+   */
+  readonly card?: { readonly component: string; readonly surface: RendererReadEnvelope } | null;
+  readonly folded: boolean;
+}
+
+/** `v` and the Host's count of kept plugin tool results, in decimal. */
+export type ToolviewKey = `v${number}`;
 
 /**
  * A Turn's brief (ADR-0090): the data blocks of an ended Turn whose model composed no report, two or more, as one page
@@ -386,7 +412,12 @@ export interface ConversationSources {
   readonly hiddenActionIds?: ReadonlySet<string>;
   /** Hidden background root Turn ids whose input, reply, working, ended and prompt rows are omitted (`ask_user` questions stay visible). */
   readonly hiddenTurnIds?: ReadonlySet<string>;
+  /** The plugin tool results of the thread's Turns, each Turn's in the order they came in. */
+  readonly toolviews?: readonly { readonly turnId: string; readonly item: Omit<ToolviewItem, 'folded'> }[];
 }
+
+/** Past a Turn's status row and before its widgets: the results of the tools it called come first. */
+const TOOLVIEW_SLOT = ARTIFACT_SLOT.widget / 2;
 
 /**
  * One thread's transcript in commit order with each Turn's status at its place: after the input it answers, else at
@@ -466,6 +497,12 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
       ...(question.answeredAt === undefined ? {} : { answeredAt: question.answeredAt }),
       ...(question.closed && question.answer === undefined ? { closed: true as const } : {}),
     } });
+  }
+  // The sort is stable, so one Turn's tool results keep the order they came in.
+  for (const { turnId, item } of sources.toolviews ?? []) {
+    if (hiddenTurns?.has(turnId)) continue;
+    const seq = inputSeq.get(turnId) ?? turnSeq.get(turnId);
+    placed.push({ at: after(seq ?? Number.MAX_SAFE_INTEGER) + TOOLVIEW_SLOT, item: { ...item, folded: seq !== undefined && seq < epoch } });
   }
   const replySeq = new Map<string, number>();
   for (const entry of sources.entries) if (entry.kind === 'reply') replySeq.set(entry.turnId, entry.seq);

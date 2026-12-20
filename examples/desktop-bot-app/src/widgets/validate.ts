@@ -120,8 +120,11 @@ export function validateWidgetArgs<Args extends ModelArgs>(args: unknown, catalo
 
 const isPointer = (pointer: string): boolean => (pointer === '' || pointer.startsWith('/')) && !/~(?![01])/.test(pointer);
 
-/** Follows a well-formed RFC 6901 pointer. `undefined`, which is not a JSON value, means that it selects nothing. */
-function select(document: unknown, pointer: string): unknown {
+/**
+ * Follows a well-formed RFC 6901 pointer. `undefined`, which is not a JSON value, means that it selects nothing. A
+ * plugin card (`chat.toolview`) selects its props with the same rule.
+ */
+export function selectPointer(document: unknown, pointer: string): unknown {
   let node = document;
   for (const raw of pointer.split('/').slice(1)) {
     const token = raw.replace(/~1/g, '/').replace(/~0/g, '~');
@@ -145,7 +148,7 @@ export function validateSnapshot(
   if (!isPointer(base)) {
     return refuseWidget('SNAPSHOT_INVALID', 'pointer-malformed', [{ pointer: '', keyword: 'pointer', message: 'snapshotRef.pointer is not a JSON Pointer' }]);
   }
-  const selected = select(payload, base);
+  const selected = selectPointer(payload, base);
   if (selected === undefined) {
     return refuseWidget('SNAPSHOT_INVALID', 'pointer-not-found', [{ pointer: base, keyword: 'pointer', message: 'snapshotRef.pointer selects nothing in the tool result' }]);
   }

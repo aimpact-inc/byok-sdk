@@ -6,9 +6,9 @@ import { connectMcpHttp, type McpRemoteClient } from '@byok-sdk/client';
 import { McpServerToolError } from '@byok-sdk/client/mcp-server';
 import clientPackage from '@byok-sdk/client/package.json' with { type: 'json' };
 import {
-  compilePluginProfile, pluginCapabilityDigest, pluginOperationReviewKey,
+  compilePluginProfile, pluginOperationReviewKey,
   type CompiledPluginProfile, type CompilePluginProfileResult, type HostPluginPolicy, type PluginBundleSnapshot,
-  type PluginGenUiValidator, type UserPluginApprovalGrant,
+  type PluginGenUiValidator,
 } from '@byok-sdk/client/plugin-profile';
 import { validateResultOutcome } from '@byok-sdk/protocol';
 import {
@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { handleRenewals, renewals } from '../../../extensions/starter.ts';
 import nshPin from '../../../scripts/nsh-pin.json' with { type: 'json' };
 import {
-  installPilot, PILOT_NAMES, PILOTS, PILOTS_ROOT, snapshotPilot, startPilotMcpServer, type PilotMcpServer, type PilotName,
+  approvePilot, installPilot, PILOT_NAMES, PILOTS, PILOTS_ROOT, snapshotPilot, startPilotMcpServer, type PilotMcpServer, type PilotName,
 } from './pilot-server.test-support.ts';
 
 const RESEARCH = 'com.aimpact.ext.cn-equity-research';
@@ -167,31 +167,8 @@ function readOperations(snapshot: PluginBundleSnapshot) {
   return (manifestOf(snapshot).operations ?? []).filter(operation => operation.effect === 'read');
 }
 
-/** A person's approval of everything the plugin asks for, for one Bot. */
-function approve(snapshot: PluginBundleSnapshot): UserPluginApprovalGrant {
-  const manifest = manifestOf(snapshot);
-  const toolsets = manifest.toolsets ?? [];
-  return {
-    pluginId: manifest.id,
-    approvedVersion: manifest.version,
-    approvedContentDigest: snapshot.contentDigest,
-    approvedCapabilityDigest: pluginCapabilityDigest(manifest),
-    approvedNetworkHosts: toolsets.flatMap(toolset => (toolset.transport === 'http'
-      ? [new URL(toolset.url).hostname]
-      : [...(toolset.permissions?.network?.hosts ?? [])])),
-    approvedSecretRefsByToolset: Object.fromEntries(toolsets.map(toolset => [toolset.id, toolset.transport === 'http'
-      ? (toolset.auth.secretKey === undefined ? [] : [toolset.auth.secretKey])
-      : (toolset.credentials ?? []).map(credential => credential.secret)])),
-    approvedSlotIds: (manifest.ui?.slots ?? []).map(slot => slot.id),
-    approvalRevision: 'revision-1',
-    approvedFilesystem: { pluginData: 'none', taskWorkspace: 'none' },
-    approvedBotsByToolset: Object.fromEntries(toolsets.map(toolset => [toolset.id, ['bot-1']])),
-    enabledRoutineIds: (manifest.routines ?? []).map(routine => routine.id),
-  };
-}
-
 function compile(snapshots: readonly PluginBundleSnapshot[], policy: HostPluginPolicy): CompilePluginProfileResult {
-  return compilePluginProfile(snapshots.map((snapshot, priority) => ({ snapshot, approvalGrant: approve(snapshot), priority })), policy);
+  return compilePluginProfile(snapshots.map((snapshot, priority) => ({ snapshot, approvalGrant: approvePilot(snapshot), priority })), policy);
 }
 
 function profileOf(result: CompilePluginProfileResult): CompiledPluginProfile {

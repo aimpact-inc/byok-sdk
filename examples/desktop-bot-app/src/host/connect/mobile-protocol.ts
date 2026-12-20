@@ -18,7 +18,7 @@ type PhoneWidget = Pick<WidgetViewItem, 'kind' | 'key' | 'rev' | 'component' | '
 type PhoneWorking = Omit<Extract<ConversationItem, { kind: 'working' }>, 'gathered'>;
 type PhoneReport = Omit<Extract<ConversationItem, { kind: 'report' }>, 'gathering'>;
 export type PhoneConversationItem =
-  | Exclude<ConversationItem, { kind: 'page' | 'widget' | 'brief' | 'update' | 'working' | 'report' }>
+  | Exclude<ConversationItem, { kind: 'page' | 'widget' | 'brief' | 'update' | 'working' | 'report' | 'toolview' }>
   | PhoneWidget
   | PhoneWorking
   | PhoneReport;

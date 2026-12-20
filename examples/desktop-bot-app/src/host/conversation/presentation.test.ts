@@ -198,3 +198,40 @@ describe('one answer, one object (ADR-0090)', () => {
     expect(byRefreshed.get('w7')).toMatchObject({ shown: { as: 'figure' } });
   });
 });
+
+describe('plugin tool results (#3406)', () => {
+  it('places a Turn\'s tool results under its status row, before its blocks, folding them with their Turn', () => {
+    const thread = { id: mainThreadId('b'), botId: 'b', origin: 'main' as const, title: null, state: 'open' as const, status: 'idle' as const, approvals: [], at: 0 };
+    const toolview = (key: `v${number}`, text: string) => ({ kind: 'toolview' as const, key, slotBindingId: 'local.creator.p/card', source: 'P', text });
+    const view = conversationItems(thread, {
+      entries: [
+        { seq: 1, kind: 'input', botId: 'b', threadId: thread.id, actionId: 'a1', text: 'one', turnId: 't1', at: 0 },
+        { seq: 2, kind: 'reply', botId: 'b', threadId: thread.id, turnId: 't1', taskId: 'k1', text: 'reply one', at: 0 },
+        { seq: 3, kind: 'clear', botId: 'b', threadId: thread.id, actionId: 'c1', at: 0 },
+        { seq: 4, kind: 'input', botId: 'b', threadId: thread.id, actionId: 'a2', text: 'two', turnId: 't2', at: 0 },
+      ],
+      ended: [{
+        turnId: 't1', botId: 'b', root: 't1', seq: 1, reply: 'reply one', taskId: 'k1',
+        projection: { id: 't1', root: 't1', botId: 'b', source: 'user', request: '', status: 'succeeded', conclusion: 'succeeded', owner: 'b' },
+      } as never],
+      open: [{ id: 't2', root: 't2', botId: 'b', source: 'user', request: '', status: 'processing' } as never],
+      questions: [],
+      widgets: [{ anchor: 1, turnId: 't1', item: { kind: 'widget', key: 'w1', rev: 1, component: 'progress', surface: null, actions: {} } }],
+      reports: [],
+      drafts: new Map(), taskReasons: new Map(), tasks: new Map(), confirmations: [], prompts: new Map(), forwardTargets: [], liveTurns: new Set(), cards: [],
+      toolviews: [
+        { turnId: 't1', item: { ...toolview('v1', 'first'), card: null } },
+        { turnId: 't1', item: toolview('v2', 'second') },
+        { turnId: 't2', item: toolview('v3', 'third') },
+        { turnId: 't9', item: toolview('v4', 'hidden') },
+      ],
+      hiddenTurnIds: new Set(['t9']),
+    });
+    expect(view.items.map(item => item.key)).toEqual(['e1', 'v1', 'v2', 'e2', 'w1', 'e3', 'e4', 'tt2', 'v3']);
+    const byKey = new Map(view.items.map(item => [item.key, item]));
+    expect(byKey.get('v1')).toEqual({ ...toolview('v1', 'first'), card: null, folded: true });
+    expect(byKey.get('v3')).toEqual({ ...toolview('v3', 'third'), folded: false });
+    // A tool result is not an artifact: the Library and the carousel list none.
+    expect(view.artifacts).toEqual(['w1']);
+  });
+});
