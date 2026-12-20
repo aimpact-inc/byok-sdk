@@ -1,5 +1,6 @@
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
 import { requireRuntimeApiKey } from '../resolve-runtime-api-key.js';
+import { readNpmRuntime } from '../npm-reader.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions, RuntimeAccountUsage, RuntimeAccountUsageOptions } from '../../runtime/runtime-reader-types.js';
 import { offerSelection, type RuntimeTaskInput } from '../../types.js';
@@ -255,10 +256,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
   }
 
   listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers.listModels(options, async (installation, reader) => {
-      const { claudeListModels } = await import('#byok-oar-readers');
-      return claudeListModels(installation, reader);
-    });
+    return this.readers.listModels(options, (installation, reader) => readNpmRuntime('claude.models', installation, reader, this.options.spawnFn));
   }
 
   accountUsage(options: RuntimeAccountUsageOptions = {}): Promise<RuntimeAccountUsage> {

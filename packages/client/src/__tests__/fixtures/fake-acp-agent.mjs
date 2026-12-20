@@ -457,6 +457,17 @@ async function request(message) {
       if (process.env.FAKE_ACP_AUTH === 'refuse') { error(message.id, -32000, 'Authentication required'); return; }
       result(message.id);
       return;
+    case '_x.ai/models/list':
+      result(message.id, { result: { currentModelId: 'grok-check', availableModels: [
+        { modelId: 'grok-check', displayName: 'Check' }, { modelId: 'internal', hidden: true },
+      ] } });
+      return;
+    case '_x.ai/billing':
+      result(message.id, { subscription_tier: 'Test', config: { creditUsagePercent: 25 } });
+      return;
+    case '_x.ai/auth/info':
+      result(message.id, { email: 'fixture@example.invalid' });
+      return;
     case 'session/new':
       if (process.env.FAKE_ACP_OPEN_ERROR_METHOD === 'session/new') {
         error(message.id, Number(process.env.FAKE_ACP_OPEN_ERROR_CODE ?? -32603), process.env.FAKE_ACP_OPEN_ERROR_MESSAGE ?? 'Internal error');

@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AgyAdapter, CodexAdapter, OpenCodeAdapter, createRuntimeAdapters } from '../adapters/index.js';
+import { AgyAdapter, ClaudeAdapter, CodexAdapter, OpenCodeAdapter, createRuntimeAdapters } from '../adapters/index.js';
 import { findRuntimeCommandOnPath, runtimeInvocationHost } from '../adapters/runtime-invocation.js';
 import { detectRuntimes } from '../daemon/create-daemon/support.js';
 import { createDaemonRecordProjector } from '../daemon/daemon-record.js';
@@ -497,6 +497,19 @@ fetch(process.env.GOOGLE_GEMINI_BASE_URL + '/v1beta/models', { headers: { 'x-goo
   } finally {
     await provider.close();
   }
+});
+
+it('lists Claude selectors with project hooks, MCP servers and Host provider variables excluded', async () => {
+  vi.stubEnv('ANTHROPIC_API_KEY', credential);
+  vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1');
+  const adapter = new ClaudeAdapter({
+    resolveBin: () => ({ command: path.join(import.meta.dirname, 'fixtures/fake-claude.mjs'), source: 'env' }),
+    runtimeEnvironment: { base: 'allowlist', pass: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK'] },
+  });
+  await expect(adapter.listModels()).resolves.toEqual({ kind: 'ok', models: [
+    { id: 'sonnet', resolvedId: 'fixture-model', effortLevels: ['low', 'high'], serviceTiers: ['fast'] },
+    { id: 'blocked', disabled: { reason: 'Update required' } },
+  ] });
 });
 
 const opencodeFixture = String.raw`

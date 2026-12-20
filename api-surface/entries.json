@@ -1086,6 +1086,7 @@
         "node:fs",
         "node:fs/promises",
         "node:http",
+        "node:module",
         "node:net",
         "node:os",
         "node:path",
@@ -1110,6 +1111,7 @@
           "node:fs",
           "node:fs/promises",
           "node:http",
+          "node:module",
           "node:net",
           "node:os",
           "node:path",
@@ -1363,6 +1365,7 @@
         "node:crypto",
         "node:fs",
         "node:fs/promises",
+        "node:module",
         "node:net",
         "node:os",
         "node:path",
@@ -1385,6 +1388,7 @@
           "node:crypto",
           "node:fs",
           "node:fs/promises",
+          "node:module",
           "node:net",
           "node:os",
           "node:path",
@@ -2179,7 +2183,6 @@
       ],
       "bareImports": [
         "node:async_hooks",
-        "node:crypto",
         "node:fs",
         "node:fs/promises",
         "node:os",
@@ -2195,7 +2198,6 @@
       "nodeBuiltins": {
         "workspace": [
           "node:async_hooks",
-          "node:crypto",
           "node:fs",
           "node:fs/promises",
           "node:os",

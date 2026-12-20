@@ -25,7 +25,7 @@ export default defineConfig({
     'src/adapters/antigravity/agy-adapter.ts',
     'src/adapters/opencode/opencode-adapter.ts',
     'src/adapters/opencode/npm-driver.mjs',
-    'src/adapters/opencode/npm-models.mjs',
+    'src/adapters/npm-reader-worker.ts',
     'src/adapters/opencode/relay-entry.mjs',
     'src/adapters/dsh/dsh-adapter.ts',
     'src/adapters/grok/grok-adapter.ts',
@@ -70,9 +70,11 @@ export default defineConfig({
   minifyWhitespace: true,
   esbuildOptions(options) {
     options.legalComments = 'inline';
+    // Keep npm source maps relative to the workspace package link, independent of Bun's peer-specific store path.
+    options.preserveSymlinks = true;
   },
   // Let our plugin annotate these external edges before tsup short-circuits them.
-  noExternal: [/^@byok-sdk\//],
+  noExternal: [/^@byok-sdk\//, '@botiverse/oar/suggested-versions'],
   esbuildPlugins: [workspaceExternals(), {
     name: 'mcp-http-core-entry',
     setup(build) {

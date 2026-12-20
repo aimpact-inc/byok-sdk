@@ -16,7 +16,7 @@ interface OpenCodeDriver {
   observe(session: RawAcpSession, onRecord: (record: AcpRecord) => void, onExit: () => void): void;
 }
 
-// The installed ESM driver owns its npm imports and its two executable siblings.
+// The installed ESM driver owns its npm imports and the adjacent ACP relay.
 // Resolve from the client package even when the Host is a relocated CJS or SEA bundle.
 export function openCodeDriver(): OpenCodeDriver {
   const manifest = createRequire(import.meta.url).resolve('@byok-sdk/client/package.json');

@@ -2,7 +2,6 @@ import type { ModelReader, UsageReader, ReaderInstallation, ReaderQueryOptions }
 
 export declare const codexListModels: ModelReader;
 export declare const codexAccountUsage: UsageReader;
-export declare const claudeListModels: ModelReader;
 export declare const claudeAccountUsage: UsageReader;
 export declare const dshListModels: ModelReader;
 export declare const antigravityAccountUsage: UsageReader;

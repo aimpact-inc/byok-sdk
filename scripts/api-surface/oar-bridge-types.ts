@@ -174,7 +174,7 @@ type AcpBridgeSession = {
   dispose: Session['dispose'];
 };
 
-export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'grokSession' | 'antigravitySession' | 'grokSessionCapabilities' | 'antigravitySessionCapabilities' | 'grokListModels' | 'grokAccountUsage' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
+export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'grokSession' | 'antigravitySession' | 'grokSessionCapabilities' | 'antigravitySessionCapabilities' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
 import type { cursorSession as CursorSessionImplementation } from '../../packages/client/src/runtime/cursor-acp-profile.js';
 import type { cursorListModels as CursorListModelsImplementation } from '../../packages/client/src/runtime/cursor-list-models.js';
 export type CheckCursorSessionBridge = Assert<Assignable<typeof CursorSessionImplementation, AcpBridge.StartAcpSession>>;
@@ -323,8 +323,8 @@ import type { codexListModels as V_codexListModels } from '../../packages/client
 export type Check_codexListModels = Assert<Assignable<typeof V_codexListModels, typeof Readers.codexListModels>>;
 import type { codexAccountUsage as V_codexAccountUsage } from '../../packages/client/vendor/oar/runtimes/codex/account-usage.js';
 export type Check_codexAccountUsage = Assert<Assignable<typeof V_codexAccountUsage, typeof Readers.codexAccountUsage>>;
-import type { claudeListModels as V_claudeListModels } from '../../packages/client/vendor/oar/runtimes/claude/list-models.js';
-export type Check_claudeListModels = Assert<Assignable<typeof V_claudeListModels, typeof Readers.claudeListModels>>;
+import type { claudeRuntime, grokRuntime, PublishedSuggestions } from '../../packages/client/src/__tests__/support/oar-npm-types.js';
+export type CheckClaudeListModels = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.listModels>>, RuntimeModelCatalog>>;
 import type { claudeAccountUsage as V_claudeAccountUsage } from '../../packages/client/vendor/oar/runtimes/claude/account-usage.js';
 export type Check_claudeAccountUsage = Assert<Assignable<typeof V_claudeAccountUsage, typeof Readers.claudeAccountUsage>>;
 import type { dshListModels as V_dshListModels } from '../../packages/client/vendor/oar/runtimes/dsh/list-models.js';
@@ -339,22 +339,19 @@ import type { compareSemver as V_compareSemver } from '../../packages/client/ven
 import type { dshVersionUnsupported as V_dshVersionUnsupported } from '../../packages/client/vendor/oar/runtimes/dsh/version.js';
 export type Check_compareSemver = Assert<Assignable<typeof V_compareSemver, typeof VersionFloors.compareSemver>>;
 export type Check_dshVersionUnsupported = Assert<Assignable<typeof V_dshVersionUnsupported, typeof VersionFloors.dshVersionUnsupported>>;
-import type { grokListModels as V_grokListModels } from '../../packages/client/vendor/oar/runtimes/grok/list-models.js';
-import type { grokAccountUsage as V_grokAccountUsage } from '../../packages/client/vendor/oar/runtimes/grok/account-usage.js';
 import type { antigravityListModels as V_antigravityListModels } from '../../packages/client/vendor/oar/runtimes/antigravity/list-models.js';
-export type CheckGrokListModels = Assert<Assignable<typeof V_grokListModels, typeof AcpBridge.grokListModels>>;
-export type CheckGrokAccountUsage = Assert<Assignable<typeof V_grokAccountUsage, typeof AcpBridge.grokAccountUsage>>;
+export type CheckGrokListModels = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.listModels>>, RuntimeModelCatalog>>;
+export type CheckGrokAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.accountUsage>>, RuntimeAccountUsage>>;
 export type CheckAntigravityListModels = Assert<Assignable<typeof V_antigravityListModels, typeof AcpBridge.antigravityListModels>>;
 export type CheckModelCatalog = Assert<Equal<RuntimeModelCatalog, ListModelsResult>>;
 export type CheckUsageSnapshot = Assert<Assignable<AccountUsageSnapshot, RuntimeAccountUsage>>;
 export type CheckUsageKinds = Assert<Equal<AccountUsageSnapshot['kind'], RuntimeAccountUsage['kind']>>;
 
-import type * as VendorSuggestions from '../../packages/client/vendor/oar/suggested-versions.js';
 import type * as Suggestions from '../../packages/client/src/runtime/oar-suggested-versions.js';
-export type CheckSuggestedManifestUrl = Assert<Assignable<typeof VendorSuggestions.SUGGESTED_VERSIONS_URL, typeof Suggestions.SUGGESTED_RUNTIME_VERSIONS_URL>>;
-export type CheckSuggestedEntry = Assert<Equal<VendorSuggestions.SuggestedVersionEntry, Suggestions.SuggestedRuntimeVersionEntry>>;
-export type CheckSuggestedManifest = Assert<Equal<VendorSuggestions.SuggestedVersionsManifest, Suggestions.SuggestedRuntimeVersionsManifest>>;
-export type CheckSuggestedAdvice = Assert<Equal<VendorSuggestions.SuggestedVersionAdvice, Suggestions.SuggestedRuntimeVersionAdvice>>;
-export type CheckSuggestedSnapshot = Assert<Equal<typeof VendorSuggestions.suggestedVersions, typeof Suggestions.suggestedRuntimeVersions>>;
-export type CheckParseSuggested = Assert<Equal<typeof VendorSuggestions.parseSuggestedVersions, typeof Suggestions.parseSuggestedRuntimeVersions>>;
-export type CheckSuggestedLookup = Assert<Equal<typeof VendorSuggestions.checkSuggestedVersion, typeof Suggestions.checkSuggestedVersion>>;
+export type CheckSuggestedManifestUrl = Assert<Assignable<typeof PublishedSuggestions.SUGGESTED_VERSIONS_URL, typeof Suggestions.SUGGESTED_RUNTIME_VERSIONS_URL>>;
+export type CheckSuggestedEntry = Assert<Equal<PublishedSuggestions.SuggestedVersionEntry, Suggestions.SuggestedRuntimeVersionEntry>>;
+export type CheckSuggestedManifest = Assert<Equal<PublishedSuggestions.SuggestedVersionsManifest, Suggestions.SuggestedRuntimeVersionsManifest>>;
+export type CheckSuggestedAdvice = Assert<Equal<PublishedSuggestions.SuggestedVersionAdvice, Suggestions.SuggestedRuntimeVersionAdvice>>;
+export type CheckSuggestedSnapshot = Assert<Equal<typeof PublishedSuggestions.suggestedVersions, typeof Suggestions.suggestedRuntimeVersions>>;
+export type CheckParseSuggested = Assert<Equal<typeof PublishedSuggestions.parseSuggestedVersions, typeof Suggestions.parseSuggestedRuntimeVersions>>;
+export type CheckSuggestedLookup = Assert<Equal<typeof PublishedSuggestions.checkSuggestedVersion, typeof Suggestions.checkSuggestedVersion>>;

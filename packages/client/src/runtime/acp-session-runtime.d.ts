@@ -1,7 +1,5 @@
 import type { RuntimeInputOptions } from '../types';
-import type { ModelReader, UsageReader } from './oar-reader-contract.js';
-export declare const grokListModels: ModelReader;
-export declare const grokAccountUsage: UsageReader;
+import type { ModelReader } from './oar-reader-contract.js';
 export declare const antigravityListModels: ModelReader;
 export declare const cursorListModels: ModelReader;
 // Self-contained: the build copies this declaration to dist for the private `#byok-acp-runtime` import.

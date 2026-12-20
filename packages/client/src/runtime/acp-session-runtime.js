@@ -21,8 +21,6 @@ export { antigravitySession } from '../../vendor/oar/runtimes/antigravity/sessio
 export { cursorSession } from './cursor-acp-profile.js';
 export { cursorListModels } from './cursor-list-models.js';
 export { SessionUnavailableError } from '../../vendor/oar/contracts/session-unavailable-error.js';
-export { grokListModels } from '../../vendor/oar/runtimes/grok/list-models.js';
-export { grokAccountUsage } from '../../vendor/oar/runtimes/grok/account-usage.js';
 export { antigravityListModels } from '../../vendor/oar/runtimes/antigravity/list-models.js';
 export const antigravitySessionCapabilities = () => ({ steer: antigravityAcpProfile.steerParams !== undefined });
 export const grokSessionCapabilities = () => pickSessionCapabilities(oarGrokSessionCapabilities({ kind: 'available', via: 'executable', command: 'grok' }));

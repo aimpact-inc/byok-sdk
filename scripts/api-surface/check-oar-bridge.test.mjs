@@ -61,14 +61,14 @@ test('the runtime SemVer comparator loads in strip-only Node', () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('OAR suggested-versions bridge re-exports the checked vendored API', () => {
+test('OAR suggested-versions bridge re-exports the public npm API', () => {
   const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/oar-suggested-versions.js'), 'utf8');
   const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
   assert.deepEqual(body.map(statement => {
     assert.equal(statement.type, 'ExportNamedDeclaration');
     return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
   }), [
-    ['../../vendor/oar/suggested-versions.js', [
+    ['@botiverse/oar/suggested-versions', [
       ['SUGGESTED_VERSIONS_URL', 'SUGGESTED_RUNTIME_VERSIONS_URL'],
       ['suggestedVersions', 'suggestedRuntimeVersions'],
       ['parseSuggestedVersions', 'parseSuggestedRuntimeVersions'],
@@ -119,8 +119,6 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
     ['./cursor-acp-profile.js', [['cursorSession', 'cursorSession']]],
     ['./cursor-list-models.js', [['cursorListModels', 'cursorListModels']]],
     ['../../vendor/oar/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
-    ['../../vendor/oar/runtimes/grok/list-models.js', [['grokListModels', 'grokListModels']]],
-    ['../../vendor/oar/runtimes/grok/account-usage.js', [['grokAccountUsage', 'grokAccountUsage']]],
     ['../../vendor/oar/runtimes/antigravity/list-models.js', [['antigravityListModels', 'antigravityListModels']]],
   ]);
   const localExports = body.filter(s => s.type === 'ExportNamedDeclaration' && s.source === null)

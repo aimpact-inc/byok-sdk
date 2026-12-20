@@ -1,4 +1,5 @@
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
+import { readNpmRuntime } from '../npm-reader.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions, RuntimeAccountUsage } from '../../runtime/runtime-reader-types.js';
 import { spawn, type spawn as nodeSpawn } from 'node:child_process';
@@ -152,11 +153,11 @@ export class GrokAdapter implements RuntimeAdapter {
   }
 
   listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers.listModels(options, async (installation, reader) => (await import('#byok-acp-runtime')).grokListModels(installation, reader));
+    return this.readers.listModels(options, (installation, reader) => readNpmRuntime('grok.models', installation, reader, this.options.spawnFn));
   }
 
   accountUsage(options: RuntimeReadOptions = {}): Promise<RuntimeAccountUsage> {
-    return this.readers.accountUsage(options, async (installation, reader) => (await import('#byok-acp-runtime')).grokAccountUsage(installation, reader));
+    return this.readers.accountUsage(options, (installation, reader) => readNpmRuntime('grok.usage', installation, reader, this.options.spawnFn));
   }
 
   get descriptor() { return freezeRuntimeAdapterDescriptor({
