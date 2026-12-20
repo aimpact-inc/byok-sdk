@@ -8,7 +8,7 @@ or authenticated remote SaaS approval transport.
 
 ## Run the fixture
 
-Use the repository's pinned Bun 1.4.5 tooling and Node >=24.22.3 (`.node-version`). From the repository root, after the normal frozen dependency setup:
+Use the repository's pinned Bun 1.5.0 tooling and Node >=24.22.3 (`.node-version`). From the repository root, after the normal frozen dependency setup:
 
 ```sh
 bun ci

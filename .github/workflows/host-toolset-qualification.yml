@@ -27,10 +27,10 @@ jobs:
         shell: bash
         run: |
           test "$(uname -m)" = arm64
-          test "$(node -p 'require("./package.json").packageManager')" = bun@1.4.5
+          test "$(node -p 'require("./package.json").packageManager')" = bun@1.5.0
           archive="$RUNNER_TEMP/bun.zip"
-          curl -fsSL --retry 4 --retry-connrefused -o "$archive" https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip
-          printf '%s  %s\n' b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10 "$archive" | shasum -a 256 -c
+          curl -fsSL --retry 4 --retry-connrefused -o "$archive" https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip
+          printf '%s  %s\n' f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67 "$archive" | shasum -a 256 -c
           unzip -q "$archive" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
       - run: bun ci
