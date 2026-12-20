@@ -9,7 +9,7 @@ const session = await openOpenCodeSession(runtime, {
   kind: 'available', via: 'executable', version: '2.3.0',
   command: path.join(import.meta.dirname, 'opencode-qualification-entry.mjs'),
 }, {
-  cwd: process.env.HOME, model: 'fixture/first',
+  cwd: process.env.HOME, model: 'fixture/first', retainedBytes: 1,
   env: {
     BYOK_OC_BIN: path.join(import.meta.dirname, 'fake-acp-agent.mjs'),
     FAKE_ACP_OPENCODE: '1', FAKE_ACP_VERSION: 'opencode v2.3.0', FAKE_ACP_SESSION_ID: 'ses_root',
@@ -26,7 +26,10 @@ try {
   const replay = [];
   const stop = observeOpenCodeRecords(session, record => replay.push(record));
   stop();
-  assert.deepEqual(replay, records);
+  const observed = stream => stream.filter(r => r.kind === 'frame' && r.sessionId === 'ses_bg_child')
+    .map(r => [r.seq, r.body.type, r.body.events.map(e => e.kind)]);
+  assert.ok(replay.some(r => r.kind === 'frame' && r.body.elided && r.body.type.endsWith('/after_answer')));
+  assert.deepEqual(observed(replay), observed(records));
 } finally {
   await session.dispose();
   unsubscribe();

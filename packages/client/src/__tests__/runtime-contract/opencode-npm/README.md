@@ -20,6 +20,8 @@ Use `verify.sh --child-only` to reproduce the ordering case. The fixture sends a
 
 The relay tracks unanswered ACP prompt IDs by root session. A matching response, including an error, closes that request. The relay marks out-of-turn child updates in ACP metadata. Status notifications, root output and valid child calls continue through the normal path. Consume the session through `observeOpenCodeRecords` for the BYOK view. Both replay and live delivery retain late native evidence as `opencode/session/child_update/after_answer` with an empty event list. The npm package's own event timeline remains unchanged.
 
+With bounded retention, OAR can remove a frame's native payload while keeping its event kinds. BYOK remembers only the late sequence numbers for that session. The probe uses a one-byte retention limit to verify replay after elision.
+
 ## Native permissions
 
 The runner installs pinned npm OAR and the ACP SDK in a temporary directory. Each CLI runs in its own disposable home. A loopback provider scripts the same shell operation in a fresh session and after resume. No provider account is needed. The test checks the marker file, the request ID and reply, and the original fixture configuration bytes.
