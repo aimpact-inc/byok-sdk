@@ -1,0 +1,24 @@
+{
+  "note": "Synthetic data for the A3 runner prototype; not market data.",
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.tushare.pro/",
+        "json": { "api_name": "cashflow", "params": { "ts_code": "600519.SH" }, "fields": "end_date,free_cashflow" }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "json": {
+          "code": 0,
+          "msg": "",
+          "data": {
+            "fields": ["end_date", "free_cashflow"],
+            "items": [["20211231", 52000000000], ["20221231", 58000000000], ["20231231", 64000000000], ["20241231", 69000000000]]
+          }
+        }
+      }
+    }
+  ]
+}

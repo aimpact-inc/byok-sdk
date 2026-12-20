@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.example.a3-adversarial",
+  "name": "A3 runner fixture: adversarial probes",
+  "version": "0.1.0",
+  "engines": { "byok": ">=0.57.0 <1.0.0" },
+  "requires": ["mcpHub", "runtime.byokNode"],
+  "toolsets": [
+    {
+      "id": "probes",
+      "transport": "stdio",
+      "runtime": "byok-node",
+      "entry": "./tools/probe.mjs",
+      "permissions": {
+        "network": { "hosts": ["api.tushare.pro"] },
+        "filesystem": { "pluginData": "read-write", "taskWorkspace": "none" },
+        "limits": { "maxMemoryMb": 256, "callTimeoutMs": 30000 }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "id": "probe",
+      "toolset": "probes",
+      "tool": "probe",
+      "description": "Run one named isolation probe",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["attempt"],
+        "properties": { "attempt": { "type": "string" }, "args": { "type": "object" } }
+      },
+      "effect": "read",
+      "requests": [{ "host": "api.tushare.pro", "methods": ["POST"], "pathPrefix": "/" }]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+[package]
+name = "byok-js-engine"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "A3 research prototype: a QuickJS-ng engine process that runs one plugin script with only the injected context"
+
+[dependencies]
+rquickjs = "=0.15.0"
+sha2 = "=0.10.9"
+
+# getrusage for the exit statistics; Windows reads peak memory from the Job Object instead.
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.192"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

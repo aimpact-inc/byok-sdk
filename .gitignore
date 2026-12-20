@@ -123,6 +123,8 @@ Thumbs.db
 !/docs/researches/2026-12-20-plugin-manifest-loader-proposal.md
 !/docs/researches/2026-12-20-dev-ui-leaf-catalog-proposal.md
 !/docs/researches/2026-12-20-plugin-script-runner-proposal.md
+!/docs/researches/2026-12-20-plugin-runner-a3-linux-evidence.md
+!/docs/researches/2026-12-20-plugin-runner-a3/**
 !/docs/researches/2026-12-20-vertical-plugin-creator-mode-prd.md
 # Process output anywhere
 *.jsonl

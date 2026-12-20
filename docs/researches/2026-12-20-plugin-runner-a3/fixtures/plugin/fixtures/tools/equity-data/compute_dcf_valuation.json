@@ -1,0 +1,9 @@
+{
+  "note": "Synthetic tool-level fixture: the Host replays it without starting the script.",
+  "cases": [
+    {
+      "input": { "tsCode": "600519.SH" },
+      "result": { "tsCode": "600519.SH", "years": 5, "discountRate": 0.09, "enterpriseValue": 1500000000000 }
+    }
+  ]
+}

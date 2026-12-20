@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.example.a3-perf",
+  "name": "A3 runner fixture: compute benchmark",
+  "version": "0.1.0",
+  "engines": { "byok": ">=0.57.0 <1.0.0" },
+  "requires": ["mcpHub", "runtime.byokNode"],
+  "toolsets": [
+    {
+      "id": "bench",
+      "transport": "stdio",
+      "runtime": "byok-node",
+      "entry": "./tools/bench.mjs",
+      "permissions": { "filesystem": { "pluginData": "none", "taskWorkspace": "none" }, "limits": { "maxMemoryMb": 256, "callTimeoutMs": 60000 } }
+    }
+  ],
+  "operations": [
+    {
+      "id": "bench-dcf",
+      "toolset": "bench",
+      "tool": "bench_dcf",
+      "description": "Repeat a DCF-shaped compute workload",
+      "inputSchema": { "type": "object", "additionalProperties": false, "required": ["iterations"], "properties": { "iterations": { "type": "integer", "minimum": 1 } } },
+      "effect": "read"
+    }
+  ]
+}

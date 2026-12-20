@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.aimpact.ext.cn-equity-research",
+  "name": "A3 runner fixture: equity valuation",
+  "version": "0.1.0",
+  "engines": { "byok": ">=0.57.0 <1.0.0" },
+  "requires": ["secretStore", "mcpHub", "runtime.byokNode"],
+  "secrets": [{ "key": "TUSHARE_TOKEN", "title": "Market data token", "required": true }],
+  "toolsets": [
+    {
+      "id": "equity-data",
+      "transport": "stdio",
+      "runtime": "byok-node",
+      "entry": "./tools/server.mjs",
+      "permissions": {
+        "network": { "hosts": ["api.tushare.pro"] },
+        "filesystem": { "pluginData": "read", "taskWorkspace": "none" },
+        "limits": { "maxMemoryMb": 256, "callTimeoutMs": 30000 }
+      },
+      "credentials": [
+        { "secret": "TUSHARE_TOKEN", "host": "api.tushare.pro", "placement": { "in": "json-body", "pointer": "/token" } }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "id": "compute-dcf",
+      "toolset": "equity-data",
+      "tool": "compute_dcf_valuation",
+      "description": "Compute a DCF valuation and a discount-rate sensitivity table for one A-share stock",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tsCode"],
+        "properties": {
+          "tsCode": { "type": "string", "minLength": 9, "maxLength": 9 },
+          "years": { "type": "integer", "minimum": 3, "maximum": 10 },
+          "discountRate": { "type": "number", "minimum": 0.01, "maximum": 0.3 }
+        }
+      },
+      "effect": "read",
+      "requests": [{ "host": "api.tushare.pro", "methods": ["POST"], "pathPrefix": "/" }]
+    }
+  ]
+}
