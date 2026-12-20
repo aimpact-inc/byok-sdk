@@ -4311,6 +4311,16 @@ plugin tool asks. A write's read-back uses the write's own connection and
 idempotency key. A new approval opens new connections, and revocation ends
 calls in flight.
 
+**dev-ui cards (#3405).** The desktop app draws dev-ui's passive leaves
+(`CodeSample`, `MetricCards`, `StructuredDetails`) as cards, beside the fin-ui
+assembly and from one pinned copy of dev-ui's catalog. Plugin results fill
+them; they bind no snapshot, so every dev-ui card shows that its data came from
+a plugin and never shows a verified badge, and a card that claims verification
+is refused. Reports take no dev-ui leaf. The Host checks each leaf against its
+own component schema and the cross-field rules; a failed card falls back
+alone, and its neighbours and the Inspector stay usable. A fork can drop dev-ui
+as it drops fin-ui.
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop
