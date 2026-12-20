@@ -20,11 +20,8 @@ import { registerGenUiDomainPlugin, unregisterGenUiDomainPlugin, type GenUiDomai
 /**
  * Single optional NSH UI dev-ui assembly (#3405, leaf catalog proposal §3.3): the ONLY module under
  * `nsh-app/src/features/conversation/genui/` that imports `dev-ui`. A build without dev-ui never imports this file, as a
- * no-finance build never imports `finance-assembly.tsx`; `App.tsx` opts in with `registerDevUiPlugin()`, beside the
- * Host's `withDevAssembly` in `extensions/host.ts`.
- *
- * Until `nsh.json` depends on dev-ui 0.8.0, `tsconfig.json` leaves this file and its test files out of `nsh check`, and
- * its test is named `dev-assembly.suite.tsx` so that `nsh test`, which runs every `*.test.tsx`, does not run it.
+ * no-finance build never imports `finance-assembly.tsx`; `App.tsx` turns it on with `registerDevUiPlugin()`, beside the
+ * Host's `withDevAssembly` in `extensions/host.ts`, and a fork drops both calls to omit it.
  *
  * Every dev-ui block shows that its data came from a plugin and never shows a verified mark: dev-ui leaves bind no
  * snapshot (proposal §3.2 item 2). Before a leaf draws, it re-checks the rules the Host pre-check applied

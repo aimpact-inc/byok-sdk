@@ -1,7 +1,7 @@
 /**
  * Test entry for the optional dev-ui assembly (#3405): each shared dev-ui leaf fixture a renderer can receive as a widget
  * card, chosen by its `show-<index>` button, and `show-neighbours`: a refused card between two that draw, beside the
- * Inspector. Imports `dev-assembly.tsx`, so it is left out of `nsh check` until `nsh.json` depends on dev-ui 0.8.0.
+ * Inspector.
  */
 import { effect, mount, signal, View, windowSize, type JSX } from "nsh";
 import { DEV_LEAF_FIXTURES, type DevLeafFixture } from "../../../../../src/widgets/dev-leaf.fixtures.ts";

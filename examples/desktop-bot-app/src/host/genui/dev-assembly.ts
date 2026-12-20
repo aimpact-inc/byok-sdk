@@ -13,9 +13,9 @@ import pin from './dev-ui.catalog.pin.json' with { type: 'json' };
  * catalog (`dev-ui.catalog.json`, a byte-pinned copy of dev-ui's `src/catalog.json`; `dev-ui.catalog.pin.json` states the
  * pin). The Host cannot import the NSH package, so it reads the same definition from this copy.
  *
- * A build without dev-ui never imports this file, as a no-finance build never imports `finance-assembly.ts`. A product
- * opts in by wrapping its report extensions in `withDevAssembly` in `extensions/host.ts`, beside the NSH app's
- * `registerDevUiPlugin()`.
+ * A build without dev-ui never imports this file, as a no-finance build never imports `finance-assembly.ts`. This product
+ * turns it on by wrapping its report extensions in `withDevAssembly` in `extensions/host.ts`, beside the NSH app's
+ * `registerDevUiPlugin()`; a fork drops both calls to omit it.
  *
  * dev-ui components are passive leaves whose props come from a plugin's result: they bind no snapshot, so they are never
  * verified evidence. A card shows where its data came from; a verified figure needs a fin-ui snapshot component.

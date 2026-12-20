@@ -1,9 +1,6 @@
 /**
  * The optional dev-ui assembly's NSH tests (#3405, leaf catalog proposal §3.3, §4), against the same shared fixtures as
  * the Host pre-check (`src/widgets/dev-leaf.fixtures.ts`).
- *
- * Named `.suite.tsx` while `nsh.json` does not depend on dev-ui 0.8.0: `nsh test` runs every `*.test.tsx`, and this file
- * imports `dev-ui`. Rename it to `dev-assembly.test.tsx` in the change that adds the dependency.
  */
 import { DEV_CATALOG_ID as PACKAGE_CATALOG_ID } from "dev-ui/catalog";
 import { describe, expect, open, test, type App } from "nsh/test";

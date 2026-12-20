@@ -66,8 +66,8 @@ export function catalogRegistry(locale: RoleLocale, convention: PriceConvention 
 
 /**
  * The app's catalogs (native Rust `standard` + TSX leaf `aimpact-inc/byok/data/v1` + any registered optional domain UI
- * plugins). Optional `wrapDomainCatalog` lets a test wrap a registered domain catalog (e.g. a failing chart in
- * `genui.fixture.tsx`).
+ * plugins). Optional `wrapDomainCatalog` lets a test wrap the registered domain catalogs (e.g. a failing chart in
+ * `genui.fixture.tsx`); it sees each one, so it returns the ones it does not change as they are.
  */
 export function registryOf(
   locale: RoleLocale,

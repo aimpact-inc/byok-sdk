@@ -5,7 +5,9 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { resolveHostLayout } from '@byok-sdk/client/host-layout';
 import { afterEach, describe, expect, it } from 'vitest';
+import hostExtension from '../../../extensions/host.ts';
 import { CODE_SAMPLE_CAP, DEV_LEAF_FIXTURES } from '../../widgets/dev-leaf.fixtures.ts';
 import { CODE_SAMPLE_EXCERPT_CHARACTERS, codeSampleLimit, readDevLeaf, VERIFICATION_CLAIM_REASON } from '../../widgets/dev-leaf.ts';
 import { defaultReportExtensions } from '../reports/defaults.ts';
@@ -16,6 +18,7 @@ import {
   checkDevLeaf, checkLeafProps, DEV_CATALOG_ID, DEV_COMPONENTS, DEV_GENUI_CATALOG, DEV_LEAF_DESCRIPTIONS, DEV_UI_CATALOG,
   DEV_UI_VERSION, withDevAssembly,
 } from './dev-assembly.ts';
+import pin from './dev-ui.catalog.pin.json' with { type: 'json' };
 import { FINANCE_CATALOG_ID, financeReportExtensions } from './finance-assembly.ts';
 
 const desktopRoot = path.resolve(import.meta.dirname, '../../..');
@@ -45,16 +48,32 @@ const devCard = (component: string, props: Readonly<Record<string, unknown>>) =>
 describe('dev-ui catalog pin', () => {
   it('matches the pinned sha256 byte for byte', async () => {
     const bytes = await readFile(path.join(import.meta.dirname, 'dev-ui.catalog.json'));
-    const pin: unknown = JSON.parse(await readFile(path.join(import.meta.dirname, 'dev-ui.catalog.pin.json'), 'utf8'));
-    expect(pin).toEqual({
+    const record: unknown = JSON.parse(await readFile(path.join(import.meta.dirname, 'dev-ui.catalog.pin.json'), 'utf8'));
+    expect(record).toEqual({
       package: 'dev-ui',
       version: DEV_UI_VERSION,
       repository: 'aimpact-inc/nsh-dev-ui',
-      commit: '64ddf72aa06fa8a4dafc0da7544cc36103bb9a30',
+      commit: expect.stringMatching(/^[0-9a-f]{40}$/),
       path: 'src/catalog.json',
       sha256: createHash('sha256').update(bytes).digest('hex'),
     });
     expect(DEV_UI_VERSION).toBe('0.8.0');
+  });
+
+  // The pin record is the one place that names the reviewed upstream commit; the NSH app must build the same one.
+  it('keeps the NSH app dependency on the pinned commit', async () => {
+    const manifest: unknown = JSON.parse(await readFile(path.join(desktopRoot, 'nsh-app/nsh.json'), 'utf8'));
+    const lock: unknown = JSON.parse(await readFile(path.join(desktopRoot, 'nsh-app/nsh.lock'), 'utf8'));
+    expect(manifest).toMatchObject({ dependencies: { 'dev-ui': { github: pin.repository, rev: pin.commit } } });
+    expect(lock).toMatchObject({ packages: expect.arrayContaining([{
+      name: pin.package,
+      version: pin.version,
+      source: `git+https://github.com/${pin.repository}?rev=${pin.commit}`,
+      commit: pin.commit,
+      dir: expect.any(String),
+      exports: expect.any(Object),
+      dependencies: expect.any(Array),
+    }]) });
   });
 
   it('registers the pinned catalog with its three leaves and the CodeSample cap', () => {
@@ -213,11 +232,10 @@ describe('dev-ui registration', () => {
 
 describe('dev-ui isolation', () => {
   const scanned = ['src', 'nsh-app/src', 'nsh-app/App.tsx', 'extensions'];
-  // The product's composition points may opt in, as they do for finance.
+  // Only the product's composition points turn it on, as they do for finance.
   const composition = new Set(['extensions/host.ts', 'nsh-app/App.tsx']);
   const devAssemblies = new Set(['src/host/genui/dev-assembly.ts', 'nsh-app/src/features/conversation/genui/dev-assembly.tsx']);
-  // `dev-assembly.suite.tsx` is the NSH dev-ui test until dev-ui is a dependency (see its header).
-  const isTestFile = (rel: string) => /\.(?:test|suite|fixture|fixtures)\.tsx?$|\.test-support\.ts$|\/test\//.test(rel);
+  const isTestFile = (rel: string) => /\.(?:test|fixture|fixtures)\.tsx?$|\.test-support\.ts$|\/test\//.test(rel);
 
   async function sources(rel: string): Promise<string[]> {
     const full = path.join(desktopRoot, rel);
@@ -248,6 +266,7 @@ describe('dev-ui isolation', () => {
     expect(violations).toEqual([]);
   });
 
+  // A fork drops dev-ui by passing `financeReportExtensions` (or its own factory) without `withDevAssembly`.
   it('loads none of it in a build without dev-ui (runtime zero-load proof)', async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), 'byok-nodev-proof-'));
     cleanups.push(() => rm(tmp, { recursive: true, force: true }));
@@ -258,7 +277,8 @@ describe('dev-ui isolation', () => {
       'src/host/reports/service.ts',
       'src/host/genui/project.ts',
       'src/widgets/report-markdown.ts',
-      'extensions/host.ts',
+      'src/host/genui/finance-assembly.ts',
+      'extensions/starter.ts',
     ].map(rel => pathToFileURL(path.join(desktopRoot, rel)).href);
     const script = `
       import { registerHooks } from 'node:module';
@@ -270,15 +290,33 @@ describe('dev-ui isolation', () => {
         },
       });
       const loaded = await Promise.all(${JSON.stringify(modules)}.map(url => import(url)));
-      const [{ HostStore }, , { defaultReportExtensions }, { genUiRuntimeOf }] = loaded;
+      const [{ HostStore }, , { defaultReportExtensions }, { genUiRuntimeOf }, , , { financeReportExtensions }] = loaded;
       const store = HostStore.open(${JSON.stringify(path.join(tmp, 'store.sqlite'))});
-      const ids = [...genUiRuntimeOf(defaultReportExtensions(store)).rendererCatalogIds];
+      const ids = [defaultReportExtensions, financeReportExtensions].flatMap(factory => [...genUiRuntimeOf(factory(store)).rendererCatalogIds]);
       store.close();
       console.log(JSON.stringify({ loaded: loaded.length, dev: ids.includes(${JSON.stringify(DEV_CATALOG_ID)}) }));
     `;
     const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: desktopRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
-    expect(JSON.parse(stdout)).toEqual({ loaded: 7, dev: false });
+    expect(JSON.parse(stdout)).toEqual({ loaded: 8, dev: false });
+  });
+
+  it('is on in this product, beside finance', async () => {
+    const home = await mkdtemp(path.join(os.tmpdir(), 'byok-dev-product-'));
+    cleanups.push(() => rm(home, { recursive: true, force: true }));
+    const store = HostStore.open(path.join(home, 'store.sqlite'));
+    cleanups.push(async () => store.close());
+    const productId = 'byok-desktop-test';
+    const productName = 'BYOK Desktop Test';
+    const composed = await hostExtension.createExtensions?.({
+      productId, productName, releaseVersion: '0.0.1',
+      layout: resolveHostLayout({ productId, productName, homeDir: home }),
+      helperHost: { mode: 'self-executable', executable: process.execPath },
+      assetRoot: home, nativeAssetRoot: undefined,
+    });
+    const factory = composed?.reportExtensions;
+    if (factory === undefined) throw new Error('This product composes no report extensions');
+    expect([...genUiRuntimeOf(factory(store)).rendererCatalogIds]).toEqual(expect.arrayContaining([FINANCE_CATALOG_ID, DEV_CATALOG_ID]));
   });
 });
