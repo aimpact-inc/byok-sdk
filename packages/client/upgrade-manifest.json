@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.57.0",
-    "snapshotSha256": "37e3a8d195d527445380028a5bdd07e34d50dced520f47ff925e597e65b68508"
+    "snapshotSha256": "0455099804be31ae5c2b5245960ff7ca98ef26aa16fdfb951460021452934cb1"
   },
   "configFields": {
     "status": "tracked",
@@ -15,6 +15,16 @@
     "owner": "#1094"
   },
   "entries": [
+    {
+      "id": "opencode-npm-runtime",
+      "impact": "breaking",
+      "summary": "OpenCode uses the published OAR runtime. Remove OpenCodeAdapterOptions.spawnFn and nativeAssetRoot, supply the CLI with resolveBin and ship the installed client with its dependencies.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#opencode-runtime",
+      "items": [
+        "export:@byok-sdk/client#OpenCodeAdapterOptions",
+        "export:@byok-sdk/client/adapters#OpenCodeAdapterOptions"
+      ]
+    },
     {
       "id": "file-device-credentials",
       "impact": "additive",
@@ -354,9 +364,19 @@
       "entry": "unknown-os-credential-entry"
     },
     {
+      "item": "export:@byok-sdk/client#OpenCodeAdapterOptions",
+      "change": "changed",
+      "entry": "opencode-npm-runtime"
+    },
+    {
       "item": "export:@byok-sdk/client/adapters#ClaudeAdapterOptions",
       "change": "changed",
       "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters#OpenCodeAdapterOptions",
+      "change": "changed",
+      "entry": "opencode-npm-runtime"
     },
     {
       "item": "export:@byok-sdk/client/adapters/agy#AgyAdapter",

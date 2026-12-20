@@ -103,7 +103,6 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
   assert.deepEqual(imports, [
     ['../../vendor/oar/runtimes/antigravity/session.js', [['antigravityAcpProfile', 'antigravityAcpProfile']]],
     ['../../vendor/oar/runtimes/grok/options.js', [['grokSessionCapabilities', 'oarGrokSessionCapabilities']]],
-    ['../../vendor/oar/runtimes/opencode/options.js', [['opencodeSessionCapabilities', 'oarOpencodeSessionCapabilities']]],
   ]);
   const reexports = body.filter(s => s.type === 'ExportNamedDeclaration' && s.source !== null).map((statement) => [
     statement.source.value,
@@ -117,7 +116,6 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
     ['../../vendor/oar/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
     ['../../vendor/oar/runtimes/grok/session.js', [['grokSession', 'grokSession']]],
     ['../../vendor/oar/runtimes/antigravity/session.js', [['antigravitySession', 'antigravitySession']]],
-    ['../../vendor/oar/runtimes/opencode/session.js', [['opencodeSession', 'opencodeSession']]],
     ['./cursor-acp-profile.js', [['cursorSession', 'cursorSession']]],
     ['./cursor-list-models.js', [['cursorListModels', 'cursorListModels']]],
     ['../../vendor/oar/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
@@ -127,7 +125,7 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
   ]);
   const localExports = body.filter(s => s.type === 'ExportNamedDeclaration' && s.source === null)
     .flatMap(s => s.declaration.declarations.map(d => d.id.name));
-  assert.deepEqual(localExports, ['antigravitySessionCapabilities', 'grokSessionCapabilities', 'opencodeSessionCapabilities']);
+  assert.deepEqual(localExports, ['antigravitySessionCapabilities', 'grokSessionCapabilities']);
 });
 
 test('OAR dsh JS bridge re-exports the checked vendored values', () => {

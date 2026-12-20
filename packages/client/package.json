@@ -134,6 +134,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.9.0",
+    "@botiverse/oar": "0.155.4",
     "@byok-sdk/core": "workspace:*",
     "@byok-sdk/protocol": "workspace:*",
     "@earendil-works/pi-coding-agent": "1.9.1",

@@ -1,4 +1,3 @@
-// Build-time input for the standalone npm qualification, never a runtime fallback.
 import { fork } from 'node:child_process';
 import path from 'node:path';
 import { isSea } from 'node:sea';
@@ -20,7 +19,7 @@ function readModels(installation, env, signal) {
   return new Promise((resolve, reject) => {
     // A SEA would re-enter the host on fork. Use the Node runtime shipped beside it.
     const execPath = isSea() ? path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'node.exe' : 'node') : process.execPath;
-    const child = fork(new URL('./npm-models.mjs', import.meta.url), [], {
+    const child = fork(new URL('./npm-models.js', import.meta.url), [], {
       execPath, env: {}, execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
     let catalog;
@@ -47,7 +46,7 @@ function readModels(installation, env, signal) {
   });
 }
 
-export function createModelReader(adapter, _options, command) {
+export function createModelReader(adapter, command) {
   const catalog = modelCatalogCache();
   return async ({ signal: caller, refresh }) => {
     caller?.throwIfAborted();
@@ -89,24 +88,21 @@ export function sessionCapabilities(installation) {
 
 export function startFailureMapper() {
   const classify = oarStartClassifier(errors);
-  return (error, exitedOnItsOwn) => runtimeStartFailure(error, {
-    classify, exitedOnItsOwn: exitedOnItsOwn || error?.kind === 'process_exited', runtime: 'opencode',
+  return error => runtimeStartFailure(error, {
+    classify, exitedOnItsOwn: error?.kind === 'process_exited', runtime: 'opencode',
   });
 }
 
-export async function openSession(installation, options, _adapter, hooks) {
-  hooks.checkOpen();
-  const command = fileURLToPath(new URL('./opencode-qualification-entry.mjs', import.meta.url));
+export function openSession(installation, options, signal) {
+  const command = fileURLToPath(new URL('./relay-entry.js', import.meta.url));
+  // OAR overlays the parent environment. Remove all ambient values first so
+  // only the task environment reaches the executable.
   const env = { ...Object.fromEntries(Object.keys(process.env).map(key => [key, null])),
     ...options.env, BYOK_OC_BIN: installation.command };
-  const raw = await openOpenCodeSession(runtime, { ...installation, command }, { ...options, env }, hooks.signal);
-  try {
-    hooks.onReady(raw.id);
-    observeOpenCodeRecords(raw, hooks.onRecord);
-    raw.events(event => { if (event.kind === 'exited') hooks.onExit(); });
-    return raw;
-  } catch (error) {
-    await raw.dispose();
-    throw error;
-  }
+  return openOpenCodeSession(runtime, { ...installation, command }, { ...options, env }, signal);
+}
+
+export function observe(session, onRecord, onExit) {
+  observeOpenCodeRecords(session, onRecord);
+  session.events(event => { if (event.kind === 'exited') onExit(); });
 }

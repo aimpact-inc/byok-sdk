@@ -5,7 +5,6 @@ export declare const codexAccountUsage: UsageReader;
 export declare const claudeListModels: ModelReader;
 export declare const claudeAccountUsage: UsageReader;
 export declare const dshListModels: ModelReader;
-export declare const opencodeListModels: ModelReader;
 export declare const antigravityAccountUsage: UsageReader;
 export interface AntigravityAuthStatus {
   readonly kind: 'logged_in' | 'logged_out' | 'unknown';
