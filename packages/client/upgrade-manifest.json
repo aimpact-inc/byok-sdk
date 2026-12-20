@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.57.0",
-    "snapshotSha256": "5cf21369b52becbbf4205a85aef7ba49212b9731b09a61fa180ee48e8340be3e"
+    "snapshotSha256": "3c24a88e661f864753f71952984a675c6e9376301ba2f3ea036e3d786a00aa8a"
   },
   "configFields": {
     "status": "tracked",
@@ -18,7 +18,7 @@
     {
       "id": "opencode-npm-runtime",
       "impact": "breaking",
-      "summary": "OpenCode uses the published OAR runtime. Remove OpenCodeAdapterOptions.spawnFn and nativeAssetRoot, supply the CLI with resolveBin and ship the installed client with its dependencies.",
+      "summary": "OpenCode uses the published OAR runtime. Remove OpenCodeAdapterOptions.spawnFn and nativeAssetRoot and supply the CLI with resolveBin. A bundle that Node runs keeps the installed client with its dependencies beside it; a compiled Host needs no other file and calls runSdkReservedHelperCommand first in its entry.",
       "migration": "docs/releases/host-upgrade-0.57.0.md#opencode-runtime",
       "items": [
         "export:@byok-sdk/client#OpenCodeAdapterOptions",
@@ -295,6 +295,15 @@
       "migration": "docs/releases/host-upgrade-0.57.0.md#plugin-manifest-and-loader",
       "items": [
         "export:@byok-sdk/core#SKILL_FRONTMATTER_FIELDS"
+      ]
+    },
+    {
+      "id": "compiled-host-npm-runtimes",
+      "impact": "additive",
+      "summary": "A compiled Host (Node SEA or Bun standalone) runs the SDK's relays and model reader for OpenCode, Grok, Antigravity and Claude in its own executable through runSdkReservedHelperCommand. byokSdkPackaging also resolves jsonc-parser to its ESM build, so SdkPackagingBuild names the esbuild onResolve and resolve methods it uses.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#runtime-processes-in-a-packaged-host",
+      "items": [
+        "export:@byok-sdk/client/packaging#SdkPackagingBuild"
       ]
     }
   ],
@@ -650,6 +659,11 @@
       "item": "export:@byok-sdk/client/adapters/pi#PiByokLauncherConfig",
       "change": "added",
       "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/packaging#SdkPackagingBuild",
+      "change": "changed",
+      "entry": "compiled-host-npm-runtimes"
     },
     {
       "item": "export:@byok-sdk/client/plugin-profile#CompilePluginProfileResult",

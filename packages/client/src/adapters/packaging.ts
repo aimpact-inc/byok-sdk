@@ -18,6 +18,9 @@ export interface SdkPackagingBuild {
     logOverride?: Record<string, string>;
   };
   onEnd(callback: (result: { readonly warnings: readonly SdkPackagingMessage[] }) => { errors: SdkPackagingMessage[] } | undefined): void;
+  onResolve(options: { filter: RegExp },
+    callback: (args: { readonly importer: string; readonly resolveDir: string }) => Promise<{ path: string; errors: SdkPackagingMessage[] }>): void;
+  resolve(path: string, options: { importer: string; resolveDir: string; kind: 'import-statement' }): Promise<{ path: string; errors: SdkPackagingMessage[] }>;
 }
 /** The part of an esbuild message that this plugin reads and reports. */
 export interface SdkPackagingMessage {
@@ -81,6 +84,8 @@ const IMPORT_META_URL = '__byok_sdk_import_meta_url';
  * - ESM: a module-scoped `require`, which the CommonJS dependencies of the bundled Pi host need for Node built-ins.
  * - CommonJS: `import.meta.url` is the bundle's own file URL (`__filename`; the executable inside a SEA). It is the only
  *   `import.meta` property SDK code reads, so a Host must not define it too.
+ * - Every format: `jsonc-parser`, which npm OAR's OpenCode runtime uses, is its ESM build. Its UMD main hides its own
+ *   modules from a bundler and fails at run time.
  * - Every format: an empty `import.meta` is a build error in any file, SDK included, except the reviewed third-party
  *   sites in `sdkBundleImportMetaExemptions`, which stay visible as warnings. esbuild already rejects top-level `await`
  *   in CommonJS output. Neither is ever left for the bundle to hit at run time.
@@ -109,6 +114,8 @@ export function byokSdkPackaging(options: ByokSdkPackagingOptions): SdkPackaging
       }
       // esbuild hides this warning in node_modules by default; the override reports it for every file.
       initial.logOverride = { ...initial.logOverride, 'empty-import-meta': 'warning' };
+      build.onResolve({ filter: /^jsonc-parser$/ }, ({ importer, resolveDir }) =>
+        build.resolve('jsonc-parser/lib/esm/main.js', { importer, resolveDir, kind: 'import-statement' }));
       build.onEnd(result => {
         const errors = result.warnings.filter(message => message.id === 'empty-import-meta' && !exempt(message))
           .map(message => ({ text: `byokSdkPackaging: ${message.text}; this bundle would run with an empty import.meta`, location: message.location ?? null }));

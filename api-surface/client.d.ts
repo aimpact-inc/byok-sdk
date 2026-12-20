@@ -1441,6 +1441,23 @@ export interface SdkPackagingBuild {
     }) => {
         errors: SdkPackagingMessage[];
     } | undefined): void;
+    onResolve(options: {
+        filter: RegExp;
+    }, callback: (args: {
+        readonly importer: string;
+        readonly resolveDir: string;
+    }) => Promise<{
+        path: string;
+        errors: SdkPackagingMessage[];
+    }>): void;
+    resolve(path: string, options: {
+        importer: string;
+        resolveDir: string;
+        kind: 'import-statement';
+    }): Promise<{
+        path: string;
+        errors: SdkPackagingMessage[];
+    }>;
 }
 export interface SdkPackagingMessage {
     readonly id?: string;

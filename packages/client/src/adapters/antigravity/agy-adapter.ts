@@ -237,12 +237,12 @@ export class AgyAdapter implements RuntimeAdapter {
       const token = agyVersionToken(version.stdout);
       const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) return floorRefusal;
-      const unsupported = agyVersionRefusal(token);
+      const unsupported = await agyVersionRefusal(token);
       if (unsupported !== null) return runtimeNativeVersionRefusal(this.effectiveVersionPolicy, unsupported);
       const authPresent = checkAuth ? await this.#signedIn(command, token, env, timeouts.authStatus, signal) : undefined;
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities: acpCapabilities('antigravity', command),
+        sessionCapabilities: await acpCapabilities('antigravity', command),
         version: token,
         ...(authPresent === undefined ? {} : { authPresent }),
         ...runtimeExecutableFields(resolved, command),

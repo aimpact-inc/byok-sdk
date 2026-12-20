@@ -46,7 +46,7 @@ interface ReaderConfig {
   readonly spawnFn?: NonNullable<Parameters<typeof createOwnedLineProcessSpawn>[0]>['spawnFn'];
   readonly command: (env: ReaderEnv) => string;
   readonly version: (stdout: string) => string | undefined;
-  readonly versionRefusal?: (version: string | undefined) => VersionRefusal | null;
+  readonly versionRefusal?: (version: string | undefined) => VersionRefusal | null | Promise<VersionRefusal | null>;
   readonly environment?: (env: ReaderEnv) => ReaderEnvironment | Promise<ReaderEnvironment>;
   readonly authenticate?: (env: ReaderEnv, signal: AbortSignal) => Promise<{
     readonly env: ReaderEnv;
@@ -153,7 +153,7 @@ export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConf
       const probe = await run(executable, ['--version'], reader);
       if (!probe.ok) return unsupported();
       const version = config.version(probe.stdout || probe.stderr);
-      const refusal = config.versionRefusal?.(version);
+      const refusal = await config.versionRefusal?.(version);
       if (refusal) return unsupported(refusal);
       const installation = { kind: 'available', via: 'executable', command: executable, ...(version === undefined ? {} : { version }) } as const;
       const key = version === undefined ? undefined : `${adapter.descriptor.id}\0${executable}\0${version}`;

@@ -55,3 +55,15 @@ export async function runOpenCode(command, args, observe) {
     if (child.exitCode === null && child.signalCode === null) child.kill();
   }
 }
+
+/** The shipped relay: OAR's arguments for the CLI that BYOK chose. */
+export async function runOpenCodeRelay() {
+  const command = process.env.BYOK_OC_BIN;
+  delete process.env.BYOK_OC_BIN;
+  try {
+    process.exitCode = await runOpenCode(command, process.argv.slice(2));
+  } catch {
+    console.error('OpenCode ACP session transport stopped');
+    process.exitCode = 1;
+  }
+}

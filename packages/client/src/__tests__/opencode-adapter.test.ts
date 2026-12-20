@@ -36,9 +36,9 @@ const sessions: Session[] = [];
 const runtime = opencodeRuntime.withPlacement('isolated');
 
 // Keep a real npm session and inject failures at the API BYOK actually owns.
-function interceptSession(patch: (raw: RawAcpSession) => Partial<RawAcpSession>) {
-  const installed = driver.openCodeDriver();
-  return vi.spyOn(driver, 'openCodeDriver').mockReturnValue({
+async function interceptSession(patch: (raw: RawAcpSession) => Partial<RawAcpSession>) {
+  const installed = await driver.openCodeDriver();
+  return vi.spyOn(driver, 'openCodeDriver').mockResolvedValue({
     ...installed,
     async openSession(...args) {
       const raw = await installed.openSession(...args);
@@ -269,8 +269,8 @@ for (const version of ['1.18.35', 'opencode v2.0.26']) {
 it.each(['opencode-limit-always', 'opencode-limit-after-output', 'opencode-limit-after-thought', 'opencode-limit-after-tool'])('bounds fallback for %s', async instruction => {
   const box = setup();
   // Reproduce OAR delivering the error before notifications from the same read.
-  const installed = driver.openCodeDriver();
-  vi.spyOn(driver, 'openCodeDriver').mockReturnValue({
+  const installed = await driver.openCodeDriver();
+  vi.spyOn(driver, 'openCodeDriver').mockResolvedValue({
     ...installed,
     observe(raw, receive, exit) {
       const pending: Parameters<typeof receive>[0][] = [];
@@ -348,7 +348,7 @@ it('cleans a detached descendant before reporting success', async () => {
   const box = setup();
   const pidFile = path.join(box.cwd, 'daemon.pid');
   let daemon: ProcessIdentity | undefined;
-  interceptSession(raw => ({ dispose: async () => {
+  await interceptSession(raw => ({ dispose: async () => {
     daemon ??= captureProcessIdentity(Number(readFileSync(pidFile, 'utf8')));
     await raw.dispose();
   } }));
@@ -627,7 +627,7 @@ it('normalizes startup failures to start while retaining native classification',
 it('reports a refused abort without sending native cancel', async () => {
   const box = setup();
   let cancelledBeforeDispose: boolean | undefined;
-  const spy = interceptSession(raw => ({
+  const spy = await interceptSession(raw => ({
     abort: async () => ({ response: { body: {
       kind: 'rejected', code: 'error', reason: 'Process table ps: timeout after 5000 ms',
     } } }),
@@ -662,7 +662,7 @@ it.each(['hello', 'hold'])('preserves the %s turn result when disposal exceeds t
   const box = setup();
   const gate = Promise.withResolvers<void>();
   let disposing = false;
-  const spy = interceptSession(raw => ({ dispose: async () => {
+  const spy = await interceptSession(raw => ({ dispose: async () => {
     disposing = true;
     await gate.promise;
     await raw.dispose();
@@ -691,7 +691,7 @@ it.each(['1.18.35', 'opencode v2.0.26'])('does not start fallback after interrup
   box.env.FAKE_ACP_RATE_GATE = rateGate;
   const gate = Promise.withResolvers<void>();
   let disposing = false;
-  const spy = interceptSession(raw => ({ dispose: async () => {
+  const spy = await interceptSession(raw => ({ dispose: async () => {
     disposing = true;
     await gate.promise;
     await raw.dispose();
@@ -731,7 +731,7 @@ it('retains startup cleanup for retry when npm disposal fails before signalling'
   const release = vi.fn(() => scratch.release());
   let blocked = true;
   let owned: RawAcpSession | undefined;
-  interceptSession(raw => {
+  await interceptSession(raw => {
     owned = raw;
     return {
       prompt: async () => { throw new Error('opening prompt failed'); },
@@ -764,7 +764,7 @@ it('shares concurrent close and retries a failed npm terminal cleanup', async ()
   const box = setup();
   const gate = Promise.withResolvers<void>();
   let reclaims = 0;
-  interceptSession(raw => ({ dispose: async () => {
+  await interceptSession(raw => ({ dispose: async () => {
     if (++reclaims === 1) await gate.promise;
     await raw.dispose();
   } }));

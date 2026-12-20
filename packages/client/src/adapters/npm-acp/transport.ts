@@ -1,39 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
 import { openPrivatePipe } from '../../util/private-unix-socket.js';
-import { createRequire } from 'node:module';
-import type { acpClientRequests } from '../../runtime/acp-terminal.js';
 import type { AcpRecord, AcpPermissionRequest, AcpPermissionResponse, RawAcpSession, StartAcpSession } from '../../runtime/acp-session-runtime.js';
 import type { spawnOwnedLineProcess } from '../../runtime/owned-line-process.js';
 import type { ByokOarHost } from '../../runtime/oar-host.js';
 import { createJsonlLineDecoder } from '../../util/jsonl-lines.js';
-import { oarStartClassifier, runtimeStartFailure, type OarStartErrorClasses } from '../runtime-start-failure.js';
+import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
 import { objectRecord as record } from '../shared-rules.js';
 
 type Profile = 'grok' | 'antigravity';
 
-interface Driver {
-  minVersion: string;
-  errors: OarStartErrorClasses;
-  sessionCapabilities(command: string): { images?: boolean; steer?: boolean };
-  openSession(endpoint: { pipe: string; nonce: string; geminiHome?: string }, options: Omit<Parameters<StartAcpSession>[1], 'env'>): Promise<RawAcpSession>;
-  observe(raw: RawAcpSession, receive: (record: AcpRecord) => void, exit: () => void): void;
-}
+const npmAcp = () => import('#byok-npm-acp');
 
-// Keep the installed ESM entries lazy, including for relocated or compiled Hosts.
-function loadClientEntry(entry: string) {
-  const manifest = createRequire(import.meta.url).resolve('@byok-sdk/client/package.json');
-  return createRequire(manifest)('./dist/' + entry + '.js');
-}
+export async function agyMinimumVersion(): Promise<string> { return (await npmAcp()).antigravity.minVersion; }
 
-function driver(profile: Profile): Driver {
-  return loadClientEntry('adapters/npm-acp/driver')[profile];
-}
-
-export function agyMinimumVersion(): string { return driver('antigravity').minVersion; }
-
-export function acpCapabilities(profile: Profile, command: string) {
-  const { steer, images } = driver(profile).sessionCapabilities(command);
+export async function acpCapabilities(profile: Profile, command: string) {
+  const { steer, images } = (await npmAcp())[profile].sessionCapabilities(command);
   return { ...(steer === undefined ? {} : { steer }), ...(images === undefined ? {} : { images }) };
 }
 
@@ -87,7 +69,8 @@ export class NpmAcpTransport {
   private effortId?: unknown;
   private refusedEffort = false;
   private endpoint?: Awaited<ReturnType<typeof openCommandPipe>>;
-  private client?: ReturnType<typeof acpClientRequests>;
+  private npm?: Awaited<ReturnType<typeof npmAcp>>;
+  private client?: ReturnType<Awaited<ReturnType<typeof npmAcp>>['acpClientRequests']>;
   private closed = false;
 
   async start(host: AcpHost, options: Omit<Parameters<StartAcpSession>[1], 'env' | 'cwd'>, session: {
@@ -97,11 +80,12 @@ export class NpmAcpTransport {
     exited(reason: string): void;
     halted?: Error;
   }) {
-    const runtime = driver(this.profile);
+    const npm = this.npm = await npmAcp();
+    const runtime = npm[this.profile];
     this.endpoint = await openCommandPipe((socket, args) => {
       const child = host.spawnAgent(args);
       const fail = (error: unknown) => { socket.destroy(); if (!this.closed) host.failed(error); };
-      this.attach(child, socket, host, fail);
+      this.attach(npm.acpClientRequests, child, socket, host, fail);
       return line => this.send(child, line, host, fail);
     }, error => { if (!this.closed) host.failed(error); });
     const raw = await runtime.openSession({
@@ -118,7 +102,7 @@ export class NpmAcpTransport {
     return runtimeStartFailure(error, {
       classify: this.refusedEffort
         ? () => ({ retry: 'non-retryable', failure: { class: 'invalid_request' } })
-        : oarStartClassifier(driver(this.profile).errors),
+        : this.npm && oarStartClassifier(this.npm.errors),
       exitedOnItsOwn, runtime: this.profile === 'grok' ? 'grok' : 'agy',
     });
   }
@@ -135,8 +119,7 @@ export class NpmAcpTransport {
     void child.spawned.then(() => child.write(line + '\n')).catch(fail);
   }
 
-  private attach(child: Agent, socket: Socket, host: AcpHost, fail: (error: unknown) => void) {
-    const { acpClientRequests }: typeof import('../../runtime/acp-terminal.js') = loadClientEntry('runtime/acp-terminal');
+  private attach(acpClientRequests: Awaited<ReturnType<typeof npmAcp>>['acpClientRequests'], child: Agent, socket: Socket, host: AcpHost, fail: (error: unknown) => void) {
     const client = this.client = acpClientRequests(host.cwd, host.env, host.spawnTerminal, this.profile === 'grok', host.permission, reply => {
       if (!this.closed && !socket.destroyed) child.write(reply);
     });

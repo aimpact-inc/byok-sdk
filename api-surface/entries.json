@@ -3,7 +3,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local Host: BotCollaboration, persona projection, compaction veto, team snapshot",
-      "budgetBytes": 3922362,
+      "budgetBytes": 3930490,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -78,6 +78,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
@@ -264,7 +267,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Headless Personal Host composition: loopback server, paired daemon, K8 HostLedger and lifecycle",
-      "budgetBytes": 4484750,
+      "budgetBytes": 4492878,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -351,6 +354,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
@@ -583,7 +589,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local L test Host and result-document stub runtime adapter",
-      "budgetBytes": 4039550,
+      "budgetBytes": 4047678,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -669,6 +675,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
@@ -762,7 +771,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Local daemon composition",
-      "budgetBytes": 3360764,
+      "budgetBytes": 3368892,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -831,6 +840,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-child",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
@@ -910,7 +922,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapters; private hosts load lazily",
-      "budgetBytes": 943399,
+      "budgetBytes": 951707,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -955,6 +967,8 @@
       ],
       "lazyImports": [
         "#byok-acp-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
@@ -994,7 +1008,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Antigravity runtime adapter; private hosts load lazily",
-      "budgetBytes": 246482,
+      "budgetBytes": 245715,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1034,6 +1048,7 @@
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-acp",
         "koffi"
       ],
       "thirdParty": [],
@@ -1067,7 +1082,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Claude runtime adapter; private hosts load lazily",
-      "budgetBytes": 378141,
+      "budgetBytes": 373201,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1137,7 +1152,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Codex runtime adapter; private hosts load lazily",
-      "budgetBytes": 413198,
+      "budgetBytes": 403080,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1201,7 +1216,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Cursor runtime adapter; private hosts load lazily",
-      "budgetBytes": 221018,
+      "budgetBytes": 208612,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1263,7 +1278,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "DSH runtime adapter; private hosts load lazily",
-      "budgetBytes": 363129,
+      "budgetBytes": 353208,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1335,7 +1350,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Grok runtime adapter; private hosts load lazily",
-      "budgetBytes": 229782,
+      "budgetBytes": 231774,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1371,6 +1386,7 @@
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-acp",
         "koffi"
       ],
       "thirdParty": [],
@@ -1400,7 +1416,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "OpenCode runtime adapter; private hosts load lazily",
-      "budgetBytes": 222205,
+      "budgetBytes": 134165,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1426,13 +1442,14 @@
         "node:child_process",
         "node:crypto",
         "node:fs",
-        "node:module",
         "node:os",
         "node:path",
         "node:util",
         "path"
       ],
-      "lazyImports": [],
+      "lazyImports": [
+        "#byok-npm-opencode"
+      ],
       "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
@@ -1442,7 +1459,6 @@
           "node:child_process",
           "node:crypto",
           "node:fs",
-          "node:module",
           "node:os",
           "node:path",
           "node:util",
@@ -1457,7 +1473,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Pi runtime adapter; private hosts load lazily",
-      "budgetBytes": 258962,
+      "budgetBytes": 245934,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1758,7 +1774,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 7473,
+      "budgetBytes": 7982,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1787,7 +1803,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Single-file Host build: esbuild packaging plugin and SDK asset copy",
-      "budgetBytes": 38528,
+      "budgetBytes": 38704,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1904,7 +1920,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapter and device credential test doubles and runtime-environment source setters",
-      "budgetBytes": 880039,
+      "budgetBytes": 890904,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1948,6 +1964,7 @@
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-acp",
         "#byok-oar-readers",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
@@ -1987,7 +2004,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private ACP runtime stack (Grok, agy, OpenCode, Cursor)",
-      "budgetBytes": 258393,
+      "budgetBytes": 149751,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2222,11 +2239,295 @@
       "codegen": []
     }
   },
+  "@byok-sdk/client#byok-npm-acp": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions for Grok and Antigravity, loaded on first use",
+      "budgetBytes": 9030,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/npm-acp/driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/npm-acp/driver.d.ts"
+      ],
+      "bareImports": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/antigravity",
+        "@botiverse/oar/runtimes/grok",
+        "node:crypto",
+        "node:fs",
+        "node:module",
+        "node:path",
+        "node:string_decoder"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:crypto",
+          "node:fs",
+          "node:module",
+          "node:path",
+          "node:string_decoder"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "path"
+        ]
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/client#byok-npm-child": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private relays and model reader that a compiled Host runs in its own executable",
+      "budgetBytes": 12471,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/npm-child-roles.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/npm-child-roles.d.ts"
+      ],
+      "bareImports": [
+        "@agentclientprotocol/sdk",
+        "node:child_process",
+        "node:events",
+        "node:fs",
+        "node:module",
+        "node:net",
+        "node:path",
+        "node:stream"
+      ],
+      "lazyImports": [
+        "@botiverse/oar/runtimes/antigravity",
+        "@botiverse/oar/runtimes/claude",
+        "@botiverse/oar/runtimes/grok",
+        "@botiverse/oar/runtimes/opencode"
+      ],
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:child_process",
+          "node:events",
+          "node:fs",
+          "node:module",
+          "node:net",
+          "node:path",
+          "node:stream"
+        ],
+        "thirdParty": []
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
+  "@byok-sdk/client#byok-npm-opencode": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions and model reads for OpenCode, loaded on first use",
+      "budgetBytes": 58332,
+      "zod": true,
+      "codegen": true,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which",
+        "zod"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/opencode/npm-driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/opencode/npm-driver.d.ts"
+      ],
+      "bareImports": [
+        "#byok-runtime-environment",
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/opencode",
+        "@byok-sdk/core/system-tool",
+        "@byok-sdk/protocol/constants",
+        "fs",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:module",
+        "node:os",
+        "node:path",
+        "path"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@agentclientprotocol/sdk",
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which",
+        "zod"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "path"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:timers/promises",
+          "path"
+        ]
+      },
+      "codegen": [
+        {
+          "file": "zod/v4/core/compile.js",
+          "line": 180,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/doc.js",
+          "line": 33,
+          "rule": "Function reference"
+        },
+        {
+          "file": "zod/v4/core/util.js",
+          "line": 228,
+          "rule": "Function reference"
+        }
+      ]
+    }
+  },
   "@byok-sdk/client#byok-oar-readers": {
     "kind": "imports",
     "policy": {
       "purpose": "Private on-demand OAR runtime readers",
-      "budgetBytes": 110025,
+      "budgetBytes": 89397,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2277,7 +2578,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private Pi runtime host",
-      "budgetBytes": 701998,
+      "budgetBytes": 702618,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2387,6 +2688,7 @@
       ],
       "lazyImports": [
         "#byok-mcp-hub-runtime",
+        "#byok-npm-child",
         "#byok-pi-runtime-host",
         "#byok-pi-todo-runtime",
         "@earendil-works/pi-ai",
@@ -4643,7 +4945,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Device daemon CLI",
-      "budgetBytes": 3294650,
+      "budgetBytes": 3299852,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4707,6 +5009,8 @@
       ],
       "lazyImports": [
         "#byok-acp-runtime",
+        "#byok-npm-acp",
+        "#byok-npm-opencode",
         "#byok-oar-readers",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",

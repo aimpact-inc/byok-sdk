@@ -18,7 +18,8 @@ const fixture = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.me
 const roots: string[] = [];
 afterEach(async () => {
   vi.unstubAllEnvs();
-  await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
+  // The agent logs its session/close after the Attempt's terminal, which can land in the directory being removed.
+  await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })));
 });
 async function temporary(prefix: string): Promise<string> {
   const value = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
