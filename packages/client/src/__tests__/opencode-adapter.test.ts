@@ -611,7 +611,15 @@ it('reports a refused abort without sending native cancel', async () => {
   } finally { spy.mockRestore(); }
 });
 
-it('preserves a completed turn when interrupted while native disposal is pending', async () => {
+it('times out when the active prompt never answers cancellation', async () => {
+  const box = setup();
+  const session = await box.start('hold-silent');
+  await vi.waitFor(() => expect(box.facts().some(fact => fact.kind === 'prompt')).toBe(true));
+  await expect(session.interrupt()).rejects.toMatchObject({ phase: 'run', message: 'opencode interrupt timed out' });
+  expect(box.facts().filter(fact => fact.kind === 'cancel')).toHaveLength(1);
+});
+
+it.each(['hello', 'hold'])('preserves the %s turn result when disposal exceeds the interrupt deadline', async instruction => {
   const box = setup();
   const gate = Promise.withResolvers<void>();
   let disposing = false;
@@ -621,14 +629,19 @@ it('preserves a completed turn when interrupted while native disposal is pending
     return dispose(options);
   });
   try {
-    const session = await box.start('hello');
+    const session = await box.start(instruction);
+    if (instruction === 'hello') await vi.waitFor(() => expect(disposing).toBe(true));
+    else await vi.waitFor(() => expect(box.facts().some(fact => fact.kind === 'prompt')).toBe(true));
+    let settled = false;
+    const interrupted = session.interrupt().then(() => undefined, error => error).finally(() => { settled = true; });
     await vi.waitFor(() => expect(disposing).toBe(true));
-    const interrupted = session.interrupt().then(() => undefined, error => error);
+    await new Promise(resolve => setTimeout(resolve, 1_100));
+    expect(settled).toBe(false);
     gate.resolve();
     expect(await interrupted).toBeUndefined();
     expect((await collect(session)).at(-1)).toEqual({ type: 'turn_end' });
     await expect(session.interrupt()).resolves.toBeUndefined();
-    expect(box.facts().some(fact => fact.kind === 'cancel')).toBe(false);
+    expect(box.facts().filter(fact => fact.kind === 'cancel')).toHaveLength(instruction === 'hold' ? 1 : 0);
   } finally { gate.resolve(); spy.mockRestore(); }
 });
 

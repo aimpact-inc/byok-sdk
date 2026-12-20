@@ -16,7 +16,7 @@ import { resolveManagedRuntime } from '../managed-runtime-path.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { resolveRuntimeInvocation, runtimeInvocationHost } from '../runtime-invocation.js';
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
-import { oarCancelSettled, raceDeadline } from '../session-kit.js';
+import { oarCancelAccepted, raceDeadline } from '../session-kit.js';
 import { AcpBaseSession, AcpProjection, startSessionWithCleanup, verifyAdapterDetection, type AcpTurnOutcome } from '../acp-dialect.js';
 import { objectRecord as object, toOarMcpServers, type OarMcpServerInput } from '../shared-rules.js';
 import { mcpEventIdentities } from '../../mcp/event-identity.js';
@@ -348,9 +348,16 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
     this.cancelled = true;
     if (!this.ending) this.child?.observeDescendants?.();
     try {
-      const settled = this.ending || !this.raw ? this.runner ?? Promise.resolve()
-        : oarCancelSettled(this.raw.abort(), this.runner ?? Promise.resolve(), 'opencode').then(() => this.runner);
-      await raceDeadline(settled, this.interruptMs, () => infrastructure('opencode interrupt timed out'));
+      // OAR observes the process tree before dispatch. Start the turn deadline
+      // when it accepts cancel and join native disposal separately afterwards.
+      const timeout = () => infrastructure('opencode interrupt timed out');
+      if (this.raw && this.prompting && this.outcome) {
+        const turn = this.outcome;
+        if (await oarCancelAccepted(this.raw.abort(), 'opencode')) await raceDeadline(turn, this.interruptMs, timeout);
+      } else if (!this.ending && this.runner) {
+        await raceDeadline(this.runner, this.interruptMs, timeout);
+      }
+      await this.runner;
     } catch (error) { this.halt(error); await this.close(); throw error; }
   }
   override async close(): Promise<void> {

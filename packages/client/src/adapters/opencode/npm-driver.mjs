@@ -1,6 +1,7 @@
 // Build-time input for the standalone npm qualification, never a runtime fallback.
 import { fork } from 'node:child_process';
 import path from 'node:path';
+import { isSea } from 'node:sea';
 import { fileURLToPath } from 'node:url';
 import * as errors from '@botiverse/oar';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
@@ -17,8 +18,10 @@ const runtime = opencodeRuntime.withPlacement('isolated');
 function readModels(installation, env, signal) {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
+    // A SEA would re-enter the host on fork. Use the Node runtime shipped beside it.
+    const execPath = isSea() ? path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'node.exe' : 'node') : process.execPath;
     const child = fork(new URL('./npm-models.mjs', import.meta.url), [], {
-      env: {}, execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      execPath, env: {}, execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
     let catalog;
     const stop = () => { if (child.connected) child.disconnect(); };

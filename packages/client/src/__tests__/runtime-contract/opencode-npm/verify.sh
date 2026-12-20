@@ -11,14 +11,14 @@ fi
 for bin in "$@"; do [[ "$bin" == /* && -x "$bin" ]] || exit 2; done
 root=$(mktemp -d /tmp/byok-oc-policy.XXXXXXXX)
 trap 'rm -rf -- "$root"' EXIT
-printf '%s\n' '{"private":true,"type":"module"}' > "$root/package.json"
+node --input-type=module -e 'const { manifest } = await import(process.argv[1]); console.log(JSON.stringify(manifest))' "$here/manifest.mjs" > "$root/package.json"
 suite="$root/src/__tests__/runtime-contract/opencode-npm"
 mkdir -p "$suite" "$root/src/util" "$root/src/adapters/opencode"
 cp "$here"/{probe,queue,child-order,opencode-permission,opencode-qualification-entry}.mjs "$here"/../{loopback,opencode-fixture}.ts "$here/../../fixtures/fake-acp-agent.mjs" "$suite/"
 cp "$here/../../../util/existing-ancestor.ts" "$root/src/util/"
 cp "$here"/../../../adapters/opencode/{npm-session,npm-records,child-order}.mjs "$root/src/adapters/opencode/"
-acp=$(node -p "require(process.argv[1]).dependencies['@agentclientprotocol/sdk']" "$here/../../../../package.json")
-npm install --prefix "$root" --registry=https://registry.npmjs.org --ignore-scripts --no-audit --no-fund --omit=optional @botiverse/oar@0.155.4 "@agentclientprotocol/sdk@$acp"
+cp "$here/../../../adapters/runtime-invocation.ts" "$root/src/adapters/"
+npm install --prefix "$root" --registry=https://registry.npmjs.org --ignore-scripts --no-audit --no-fund --omit=optional
 run_probe() {
   sandbox=$(mktemp -d "$root/run.XXXXXXXX")
   mkdir "$sandbox/home" "$sandbox/tmp"
