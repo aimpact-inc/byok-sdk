@@ -43,6 +43,7 @@ import brand from '../../brand.config.ts';
 import hostExtension from '../../extensions/host.ts';
 import { defaultReportExtensions } from './reports/defaults.ts';
 import { PermissionsDamagedError, readPermissions } from './permissions/domain.ts';
+import { pluginToolsetKey } from './plugins/http-toolsets.test-support.ts';
 import { McpToolsetsController } from './settings/domain.ts';
 import { mcpToolsetsFile } from './settings/mcp-store.ts';
 import { SkillsDamagedError, skillsFile, skillsStore } from './settings/skills-store.ts';
@@ -739,18 +740,27 @@ describe('desktop Host composition', () => {
   it('installs a plugin, loads it again at the next start, and keeps it revoked after another (#3411)', { timeout: 120_000 }, async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
-    // A plugin with one Skill. A plugin http toolset cannot join the daemon's registry yet: its compiled server name
-    // has dots, which the registry refuses as a runtime MCP server name.
+    // A plugin with one Skill and one http toolset. Nothing calls the toolset here, so its address need not answer: the
+    // daemon's registry takes it under its compiled name, which is also its runtime MCP server name.
     const folder = path.join(root, 'notes');
     await mkdir(path.join(folder, 'skills', 'summary'), { recursive: true });
     await writeFile(path.join(folder, 'byok.plugin.json'), JSON.stringify({
       schemaVersion: '1.0', id: 'local.creator.notes', name: 'Notes', version: '0.1.0', engines: { byok: '>=0.57.0 <1.0.0' },
-      requires: ['skillSelection'], skills: [{ id: 'summary', path: './skills/summary/SKILL.md' }],
+      requires: ['skillSelection', 'mcpHub'], skills: [{ id: 'summary', path: './skills/summary/SKILL.md' }],
+      toolsets: [{ id: 'notes', transport: 'http', url: 'http://127.0.0.1:9/mcp', auth: { kind: 'none' } }],
+      operations: [{
+        id: 'list-notes', toolset: 'notes', tool: 'list_notes', description: 'List the notes.',
+        inputSchema: { type: 'object', additionalProperties: false, properties: {} }, effect: 'read',
+      }],
     }));
     await writeFile(path.join(folder, 'skills', 'summary', 'SKILL.md'), '---\nname: summary\ndescription: Summarize notes.\n---\n\nSummarize the notes.\n');
     const config = options();
     const skill = 'local.creator.notes.summary';
-    const plugged = (host: Awaited<ReturnType<typeof composeHost>>) => host.daemon.status().skills.configuredSkills.includes(skill);
+    const toolset = pluginToolsetKey('local.creator.notes', 'notes');
+    const plugged = (host: Awaited<ReturnType<typeof composeHost>>) => ({
+      skill: host.daemon.status().skills.configuredSkills.includes(skill),
+      toolset: host.daemon.status().toolsets.toolsets.some(entry => entry.id === toolset),
+    });
 
     const first = await composeHost(config);
     try {
@@ -758,27 +768,29 @@ describe('desktop Host composition', () => {
       expect(await handlers['plugins.list'](undefined)).toMatchObject({ state: 'ready', plugins: [], writes: [] });
       const card = await handlers['plugins.install']({ kind: 'folder', path: folder });
       if (!card.ok) throw new Error(`install refused: ${card.code}`);
-      expect(card.card).toMatchObject({ pluginId: 'local.creator.notes', choosesBots: false, details: { skills: ['summary'] } });
-      expect(plugged(first)).toBe(false);
+      expect(card.card).toMatchObject({
+        pluginId: 'local.creator.notes', choosesBots: true, details: { hosts: ['127.0.0.1'], skills: ['summary'] },
+      });
+      expect(plugged(first)).toEqual({ skill: false, toolset: false });
       await expect(handlers['plugins.approve']({ reviewId: card.reviewId, bots: [] }))
         .resolves.toMatchObject({ ok: true, view: { plugins: [{ pluginId: 'local.creator.notes', status: 'on' }] } });
-      expect(plugged(first)).toBe(true);
+      expect(plugged(first)).toEqual({ skill: true, toolset: true });
       await expect(handlers['plugins.install']({ kind: 'folder', path: 'notes' })).rejects.toMatchObject({ code: 'invalid_params' });
     } finally {
       await first.close();
     }
     const second = await composeHost(config);
     try {
-      expect(plugged(second)).toBe(true);
+      expect(plugged(second)).toEqual({ skill: true, toolset: true });
       await expect(second.domains.handlers['plugins.revoke']({ pluginId: 'local.creator.notes' }))
         .resolves.toMatchObject({ ok: true, view: { plugins: [{ pluginId: 'local.creator.notes', status: 'off' }] } });
-      expect(plugged(second)).toBe(false);
+      expect(plugged(second)).toEqual({ skill: false, toolset: false });
     } finally {
       await second.close();
     }
     const third = await composeHost(config);
     try {
-      expect(plugged(third)).toBe(false);
+      expect(plugged(third)).toEqual({ skill: false, toolset: false });
       expect(await third.domains.handlers['plugins.list'](undefined)).toMatchObject({ plugins: [{ pluginId: 'local.creator.notes', status: 'off' }] });
     } finally {
       await third.close();
