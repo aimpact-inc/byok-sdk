@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { GRANTABLE_MCP_SERVER_NAME } from '../mcp/observation.js';
 import {
   compilePluginProfile, pluginCapabilityDigest, pluginSnapshotDigest, PLUGIN_BUNDLE_FILE_MAX_BYTES,
   snapshotPluginBundle, type CompiledPluginProfile, type HostPluginPolicy,
@@ -8,7 +9,7 @@ import {
 } from '../plugin-profile/index.js';
 import {
   A1_DEFAULT, copyBundle, EVERY_CAPABILITY, FIXTURES, grantFor, issuesOf, manifestOf, policyFor, profileOf, reviewKeys,
-  snapshotOf, tempRoot, type TempRoot,
+  snapshotOf, tempRoot, toolsetKey, type TempRoot,
 } from './plugin-profile-support.js';
 
 const RESEARCH = 'com.aimpact.ext.cn-equity-research';
@@ -160,8 +161,9 @@ describe('compilePluginProfile', () => {
     const { snapshot, result, policy } = await readyResearch();
     expect(result).toMatchObject({ ok: true, status: 'ready' });
     const profile = profileOf(result);
-    const data = `${RESEARCH}.tool.equity-data`;
-    const notes = `${RESEARCH}.tool.research-notes`;
+    const data = toolsetKey(RESEARCH, 'equity-data');
+    const notes = toolsetKey(RESEARCH, 'research-notes');
+    expect([data, notes]).toEqual(['p-d3b1e6a1-equity-data', 'p-d3b1e6a1-research-notes']);
 
     expect(profile.plugins).toEqual([{
       pluginId: RESEARCH, version: '0.1.0', trustDomain: 'official-index', contentDigest: snapshot.contentDigest,
@@ -218,6 +220,23 @@ describe('compilePluginProfile', () => {
     ]);
     expect(profile.degradedNotices).toEqual([]);
     expect(Object.isFrozen(profile) && Object.isFrozen(profile.hostDeclarations)).toBe(true);
+  });
+
+  it('derives toolset keys the daemon grants as MCP server names, from the longest IDs too', async () => {
+    const id = `local.creator.${'a'.repeat(34)}`;
+    const toolset = 'r'.repeat(32);
+    expect(id).toHaveLength(48);
+    const snapshot = await renewals(manifest => {
+      manifest.id = id;
+      manifest.toolsets[0].id = toolset;
+      manifest.operations[0].toolset = toolset;
+    }, directory => renameSync(path.join(directory, 'fixtures', 'tools', 'renewals'), path.join(directory, 'fixtures', 'tools', toolset)));
+    const profile = profileOf(compilePluginProfile([{ snapshot, approvalGrant: grantFor(snapshot), priority: 0 }], policyFor(tmp.root)));
+    const key = toolsetKey(id, toolset);
+    expect(key).toHaveLength(43);
+    expect(GRANTABLE_MCP_SERVER_NAME.test(key)).toBe(true);
+    expect(profile.connectedToolsets.map(entry => [entry.toolsetId, entry.serverName])).toEqual([[key, key]]);
+    expect(profile.hostDeclarations.mcpToolRules.map(rule => rule.server)).toEqual([key]);
   });
 
   it('blocks the §4.1 plugin under the Phase A1 default policy: its script runtime is not proven', async () => {
@@ -391,7 +410,7 @@ describe('compilePluginProfile', () => {
     expect(profile.hostDeclarations.confirmableActions).toEqual([]);
     expect(profile.hostDeclarations.readOperations.map(operation => operation.operationId)).toEqual(['compute-dcf']);
     expect(profile.hostDeclarations.mcpToolRules).toContainEqual({
-      server: `${RESEARCH}.tool.research-notes`, tool: 'verify_published_note', access: 'write', decision: 'ask',
+      server: toolsetKey(RESEARCH, 'research-notes'), tool: 'verify_published_note', access: 'write', decision: 'ask',
     });
   });
 
@@ -496,10 +515,33 @@ describe('compilePluginProfile', () => {
       expect(issuesOf(result)).toEqual([{ code: 'manifest_cross_plugin_conflict', pointer: '/id' }]);
     });
 
+    it('refuses a second plugin whose toolset key collides on the plugin ID hash', async () => {
+      // Two valid plugin IDs whose SHA-256 digests both start with f1ba1c65, found by search.
+      const [left, right] = ['local.creator.r9fz', 'local.creator.r1ar4'];
+      expect(toolsetKey(left, 'renewals')).toBe('p-f1ba1c65-renewals');
+      expect(toolsetKey(right, 'renewals')).toBe('p-f1ba1c65-renewals');
+      const first = await renewals(manifest => {
+        manifest.id = left;
+      });
+      const second = await renewals(manifest => {
+        manifest.id = right;
+      });
+      const result = compilePluginProfile([
+        { snapshot: first, approvalGrant: grantFor(first), priority: 0 },
+        { snapshot: second, approvalGrant: grantFor(second), priority: 1 },
+      ], policyFor(tmp.root));
+      expect(result).toMatchObject({ ok: false, status: 'invalid', failedPluginId: right });
+      expect(issuesOf(result)).toEqual([
+        { code: 'manifest_cross_plugin_conflict', pointer: '/toolsets/0' },
+        { code: 'manifest_cross_plugin_conflict', pointer: '/operations/0/tool' },
+      ]);
+      if (!result.ok) expect(result.issues[0]!.detail).toBe(`p-f1ba1c65-renewals is also claimed by ${left} at /toolsets/0`);
+    });
+
     it('keeps Host-reserved toolsets and Skills and the Skill quota', async () => {
       const snapshot = await renewals();
       const bundles = [{ snapshot, approvalGrant: grantFor(snapshot), priority: 0 }];
-      expect(issuesOf(compilePluginProfile(bundles, policyFor(tmp.root, { reservedToolsetIds: new Set([`${RENEWALS}.tool.renewals`]) }))))
+      expect(issuesOf(compilePluginProfile(bundles, policyFor(tmp.root, { reservedToolsetIds: new Set([toolsetKey(RENEWALS, 'renewals')]) }))))
         .toEqual([{ code: 'manifest_cross_plugin_conflict', pointer: '/toolsets/0' }]);
       expect(issuesOf(compilePluginProfile(bundles, policyFor(tmp.root, { reservedHostSkillIds: new Set([`${RENEWALS}.renewal-summary`]) }))))
         .toEqual([{ code: 'manifest_cross_plugin_conflict', pointer: '/skills/0' }]);
@@ -544,13 +586,13 @@ describe('compilePluginProfile', () => {
         { snapshot: contracts, approvalGrant: grantFor(contracts), priority: 0 },
       ], policyFor(tmp.root, { reviewedReadBindings: reviewed, reviewedSnapshotBindings: reviewed })));
       expect(profile.connectedToolsets.map(toolset => toolset.toolsetId)).toEqual([
-        `${RESEARCH}.tool.equity-data`, `${RESEARCH}.tool.research-notes`, `${RENEWALS}.tool.renewals`,
+        toolsetKey(RESEARCH, 'equity-data'), toolsetKey(RESEARCH, 'research-notes'), toolsetKey(RENEWALS, 'renewals'),
       ]);
       expect(Object.keys(profile.daemonSkills).sort()).toEqual([`${RESEARCH}.statement-audit`, `${RENEWALS}.renewal-summary`]);
       const loopback = profile.previewOperations.find(operation => operation.id === 'renewals-due');
       expect(loopback).toMatchObject({ location: 'device', custody: 'none', needs: [] });
       // Local and shared plugins never become evidence sources.
-      expect(profile.hostDeclarations.snapshotSources.map(source => source.server)).toEqual([`${RESEARCH}.tool.equity-data`]);
+      expect(profile.hostDeclarations.snapshotSources.map(source => source.server)).toEqual([toolsetKey(RESEARCH, 'equity-data')]);
     });
   });
 

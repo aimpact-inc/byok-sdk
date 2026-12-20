@@ -17,6 +17,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { handleRenewals, renewals } from '../../../extensions/starter.ts';
 import nshPin from '../../../scripts/nsh-pin.json' with { type: 'json' };
+import { pluginToolsetKey } from './http-toolsets.test-support.ts';
 import {
   approvePilot, installPilot, PILOT_NAMES, PILOTS, PILOTS_ROOT, snapshotPilot, startPilotMcpServer, type PilotMcpServer, type PilotName,
 } from './pilot-server.test-support.ts';
@@ -217,8 +218,8 @@ describe('pilot plugin packages', () => {
   it('compile under the A1 desktop policy: the equity DCF script waits for a verified runner', async () => {
     const [research, local, renewal] = await Promise.all(PILOT_NAMES.map(name => snapshotPilot(name)));
     const policy = a1DesktopPolicy(tmp, [research!, local!, renewal!]);
-    const data = `${RESEARCH}.tool.equity-data`;
-    const notes = `${RESEARCH}.tool.research-notes`;
+    const data = pluginToolsetKey(RESEARCH, 'equity-data');
+    const notes = pluginToolsetKey(RESEARCH, 'research-notes');
 
     const official = compile([research!], policy);
     expect(official).toMatchObject({ ok: true, status: 'degraded' });
@@ -268,7 +269,7 @@ describe('pilot plugin packages', () => {
       const result = compile([snapshot], policy);
       expect(result, id).toMatchObject({ ok: true, status: 'ready' });
       const profile = profileOf(result);
-      const toolsetId = `${id}.tool.${toolset}`;
+      const toolsetId = pluginToolsetKey(id, toolset);
       expect(profile.connectedToolsets.map(entry => [entry.toolsetId, entry.launchSpec.transport, entry.attachment, entry.bots])).toEqual([
         [toolsetId, 'http', 'selectable', ['bot-1']],
       ]);

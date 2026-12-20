@@ -4302,14 +4302,15 @@ generation in one reload, only after every check passed; a failed reload
 keeps the previous Skills.
 
 **Plugin http toolsets (#3404).** On the desktop, a plugin's http toolsets
-are selectable user connections named `<plugin.id>.tool.<toolset.id>` and
-keyed by the compiled connection ID; they start on no Bot. The Host checks
-that the server offers every declared tool, shows the model only the
-manifest's definitions, and validates arguments against the declared schema
-before it forwards a call. Reads the Host reviewed run as reads; every other
-plugin tool asks. A write's read-back uses the write's own connection and
-idempotency key. A new approval opens new connections, and revocation ends
-calls in flight.
+are selectable user connections named `p-<hash>-<toolset.id>`, where
+`<hash>` is the first 8 hex digits of the plugin ID's SHA-256, so the name
+is one the daemon grants as an MCP server name. They are keyed by the
+compiled connection ID and start on no Bot. The Host checks that the server
+offers every declared tool, shows the model only the manifest's definitions,
+and validates arguments against the declared schema before it forwards a
+call. Reads the Host reviewed run as reads; every other plugin tool asks. A
+write's read-back uses the write's own connection and idempotency key. A new
+approval opens new connections, and revocation ends calls in flight.
 
 **dev-ui cards (#3405).** The desktop app draws dev-ui's passive leaves
 (`CodeSample`, `MetricCards`, `StructuredDetails`) as cards, beside the fin-ui

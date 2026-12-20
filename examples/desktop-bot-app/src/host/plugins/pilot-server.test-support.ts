@@ -74,7 +74,7 @@ interface FixtureCase {
 }
 
 interface Endpoint {
-  /** The toolset's global ID, `<plugin id>.tool.<toolset id>`. */
+  /** The name the server gives itself; the Host shows the model its own. */
   readonly name: string;
   readonly tools: readonly McpServerToolDefinition[];
   /** By tool name; a declared tool without a fixture file has no cases. */
@@ -135,7 +135,7 @@ function endpointsOf(snapshots: readonly PluginBundleSnapshot[]): Map<string, En
       const route = routeOf(manifest.id, toolset.id);
       if (endpoints.has(route)) throw new Error(`${manifest.id} is served twice`);
       endpoints.set(route, {
-        name: `${manifest.id}.tool.${toolset.id}`,
+        name: `${manifest.id}/${toolset.id}`,
         // The tool list a remote server publishes; the Host projects the manifest's own definitions.
         tools: operations.map(operation => ({
           name: operation.tool, description: operation.description, inputSchema: { ...operation.inputSchema },

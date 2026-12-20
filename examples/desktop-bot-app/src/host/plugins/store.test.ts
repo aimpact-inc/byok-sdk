@@ -31,7 +31,7 @@ const RECORD: InstalledPluginsFile = {
     title: 'Create a renewal note',
     write: {
       action: 'local.creator.renewals/create-note', pluginId: 'local.creator.renewals', connectionId: DIGEST,
-      toolsetId: 'local.creator.renewals.tool.renewals', tool: 'create_note', recovery: 'read-back',
+      toolsetId: 'p-8f918242-renewals', tool: 'create_note', recovery: 'read-back',
       idempotencyKeyField: 'key', readback: { operationId: 'note-status', tool: 'note_status' },
     },
     key: { key: 'renewal-42' },

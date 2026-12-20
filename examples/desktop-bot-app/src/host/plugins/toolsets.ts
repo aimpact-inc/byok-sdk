@@ -2,9 +2,10 @@
  * Plugin http toolsets in the desktop's user-connected MCP registry (ADR-0081, manifest proposal D3).
  *
  * Each published generation's http toolsets join the registry as connection references: `toolsetId` and server
- * name are `<plugin.id>.tool.<toolset.id>`, the reference is the compiled opaque connection ID, and exposure is
- * direct, so a task reaches the server only through its loopback gateway and `bindPluginToolset`. A toolset starts
- * on no Bot: only the Bots the person chose for it may call it, and none of its rules allows without asking.
+ * name are the compiled `p-<plugin ID hash>-<toolset.id>`, the reference is the compiled opaque connection ID, and
+ * exposure is direct, so a task reaches the server only through its loopback gateway and `bindPluginToolset`. A
+ * toolset starts on no Bot: only the Bots the person chose for it may call it, and none of its rules allows without
+ * asking.
  *
  * A connection lives as long as the generation's signal for it. A candidate whose connection ID changed gets a new
  * binding; it never takes over the old one, which keeps serving the tasks that still hold it until the publisher

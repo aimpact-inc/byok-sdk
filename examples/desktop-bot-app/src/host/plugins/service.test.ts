@@ -13,7 +13,7 @@ import type { ByokPluginManifest } from '@byok-sdk/protocol/plugin-manifest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import nshPin from '../../../scripts/nsh-pin.json' with { type: 'json' };
 import {
-  BOT, PLUGIN_ID, registry, renewalsManifest, startToolServer, TOOLSET_ID, type ToolServer,
+  BOT, PLUGIN_ID, pluginToolsetKey, registry, renewalsManifest, startToolServer, TOOLSET_ID, type ToolServer,
 } from './http-toolsets.test-support.ts';
 import { installPilot, PILOTS_ROOT, snapshotPilot, startPilotMcpServer } from './pilot-server.test-support.ts';
 import { desktopPluginPolicy, pluginSnapshotStoreRoot } from './policy.ts';
@@ -23,7 +23,7 @@ import { pluginSecretName, pluginSecretScope } from './toolsets.ts';
 
 const PRODUCT = 'desktop-test';
 const OTHER_ID = 'local.creator.other-renewals';
-const OTHER_TOOLSET = `${OTHER_ID}.tool.renewals`;
+const OTHER_TOOLSET = pluginToolsetKey(OTHER_ID, 'renewals');
 const DEV_UI = 'aimpact-inc/nsh-dev-ui/dev/v1';
 
 let root: string;
@@ -245,7 +245,7 @@ describe('plugin service', () => {
     expect(view.plugins).toMatchObject([{ pluginId: 'local.creator.contract-renewals', name: 'Contract renewals', status: 'on' }]);
     expect(Object.keys(host.skills.current)).toEqual(['local.creator.contract-renewals.renewal-summary']);
 
-    const toolsetId = 'local.creator.contract-renewals.tool.renewals';
+    const toolsetId = pluginToolsetKey('local.creator.contract-renewals', 'renewals');
     const model = await task(host.service.toolsets.resolve(ref(host.connection(toolsetId), toolsetId)), toolsetId);
     const result = await model.callTool('renewals_due', { days: 1 });
     expect(result.structuredContent).toMatchObject({ contracts: [] });

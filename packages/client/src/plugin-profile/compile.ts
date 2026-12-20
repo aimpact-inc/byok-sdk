@@ -13,6 +13,7 @@ import {
   validateHostCompositionExtensions, type HostConfirmableActionDeclaration, type HostReadOperationDeclaration,
   type HostReportDeclaration, type SnapshotSource,
 } from '../host-extensions.js';
+import { GRANTABLE_MCP_SERVER_NAME } from '../mcp/observation.js';
 import type { HostMcpToolRule } from '../tool-authorization.js';
 import type { SkillSource } from '../types.js';
 import { PluginIssueSink, pointerOf } from './issues.js';
@@ -55,14 +56,25 @@ function json(value: unknown): JsonValue {
   return value === undefined ? null : JSON.parse(JSON.stringify(value)) as JsonValue;
 }
 
-/** Derived global keys (manifest proposal D2). */
-export const pluginToolsetId = (pluginId: string, toolset: string): string => `${pluginId}.tool.${toolset}`;
+/** The first 8 hex digits of the plugin ID's SHA-256: a short, fixed-shape stand-in for a dotted plugin ID. */
+function pluginIdHash(pluginId: string): string {
+  return createHash('sha256').update(pluginId).digest('hex').slice(0, 8);
+}
+
+/**
+ * Derived global keys (manifest proposal D2). A toolset key is also its MCP
+ * server name, which the daemon grants only as `GRANTABLE_MCP_SERVER_NAME`
+ * (it becomes part of the model-visible `mcp__<server>__<tool>`): no dots, at
+ * most 64 characters. So it carries the plugin ID's hash, at most 43
+ * characters; Stage 4 still refuses two plugins whose hashes collide.
+ */
+export const pluginToolsetId = (pluginId: string, toolset: string): string => `p-${pluginIdHash(pluginId)}-${toolset}`;
 export const pluginSkillId = (pluginId: string, skill: string): string => `${pluginId}.${skill}`;
 export const pluginActionId = (pluginId: string, operation: string): string => `${pluginId}/${operation}`;
 export const pluginSlotBindingId = (pluginId: string, slot: string): string => `${pluginId}/${slot}`;
 export const pluginRoutineId = (pluginId: string, routine: string): string => `${pluginId}/${routine}`;
 export function pluginReportKind(pluginId: string, kind: string): string {
-  return `p.${createHash('sha256').update(pluginId).digest('hex').slice(0, 8)}.${kind}`;
+  return `p.${pluginIdHash(pluginId)}.${kind}`;
 }
 
 /**
@@ -531,8 +543,12 @@ function stageFour(plans: readonly Plan[], policy: HostPluginPolicy): Failure | 
       const pointer = pointerOf('toolsets', index);
       if (skipped.has(pointer)) return;
       const toolsetId = pluginToolsetId(id, toolset.id);
-      if (!ToolsetIdSchema.safeParse(toolsetId).success) add(id, 'manifest_invalid_derived_id', pointer, `${toolsetId} is not a valid toolset ID`);
-      else claim('toolset', toolsetId, { pluginId: id, pointer }, policy.reservedToolsetIds);
+      // The key is also the toolset's MCP server name, so it must pass the daemon's own rule for one.
+      if (!ToolsetIdSchema.safeParse(toolsetId).success || !GRANTABLE_MCP_SERVER_NAME.test(toolsetId)) {
+        add(id, 'manifest_invalid_derived_id', pointer, `${toolsetId} is not a valid toolset ID and MCP server name`);
+      } else {
+        claim('toolset', toolsetId, { pluginId: id, pointer }, policy.reservedToolsetIds);
+      }
     });
     (manifest.operations ?? []).forEach((operation, index) => {
       const pointer = pointerOf('operations', index);

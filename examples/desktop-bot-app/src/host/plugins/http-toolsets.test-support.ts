@@ -19,8 +19,16 @@ import { McpToolsetsController } from '../settings/domain.ts';
 import { mcpToolsetsFile, mcpToolsetsStore } from '../settings/mcp-store.ts';
 import { desktopPluginPolicy } from './policy.ts';
 
+/**
+ * A plugin toolset's key and MCP server name, spelled out apart from the loader:
+ * `p-<first 8 hex of sha256(plugin ID)>-<toolset ID>`.
+ */
+export function pluginToolsetKey(pluginId: string, toolset: string): string {
+  return `p-${createHash('sha256').update(pluginId).digest('hex').slice(0, 8)}-${toolset}`;
+}
+
 export const PLUGIN_ID = 'local.creator.renewals';
-export const TOOLSET_ID = `${PLUGIN_ID}.tool.renewals`;
+export const TOOLSET_ID = pluginToolsetKey(PLUGIN_ID, 'renewals');
 export const BOT = 'bot-renewals';
 
 const DAYS_SCHEMA = {

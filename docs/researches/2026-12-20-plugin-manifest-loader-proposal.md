@@ -48,16 +48,18 @@ Manifest Loader 在准入阶段强制实施全局命名空间派生（Canonical 
    - 首段命中保留前缀（`byok`、`host`、`system`、`watch`、`k8`、`rule`、`bot`、`remote`）一律在 Schema 与 Loader 双重拒绝（错误码 `manifest_namespace_reserved`）。
    - `local.creator.*` 命名空间仅当 `PluginTrustContext.domain === 'local-creator'` 时放行；外部导入的 `.byokpkg` 或官方索引包使用 `local.*` 一律拒绝（错误码 `manifest_trust_domain_mismatch`）。
    - 官方厂商前缀（如 com.aimpact.\*）只对 official-index 放行，其他信任域使用时返回 manifest_trust_domain_mismatch。首次安装把 plugin.id 绑定作者公钥指纹，同一 ID 换钥按 needs_reapproval 处理，其他作者不能借同名覆盖已装插件。
-2. **派生 extensionId 与子资源唯一键**：局部 ID 只允许 [a-z0-9]+(?:[_-][a-z0-9]+)\*，长度不超过 32，不含点号，派生键因此能唯一还原为插件与局部 ID。插件 ID 不超过 48 时，工具集、Skill 与写操作的派生键最长分别为 86、81、81 字符，低于 128；报告类型另用摘要前缀。Stage 1 即按下表预算报告 manifest_invalid_derived_id。
+2. **派生 extensionId 与子资源唯一键**：局部 ID 只允许 [a-z0-9]+(?:[_-][a-z0-9]+)\*，长度不超过 32，不含点号，派生键因此能唯一还原为插件与局部 ID。插件 ID 不超过 48 时，Skill 与写操作的派生键最长为 81 字符，低于 128；工具集键与报告类型另用摘要前缀，工具集键最长 43 字符。Stage 1 即按下表预算报告 manifest_invalid_derived_id。
 
 | 插件内局部声明 | 宿主全局派生键格式 | 长度上限与冲突裁决 |
 |---|---|---|
-| toolsets[].id | \<plugin.id>.tool.\<toolset.id>，作为 toolsetId 与 serverName 的共同值 | 派生后 ≤128 字符，须通过 ToolsetIdSchema。连续分隔符无效，禁止截断。与保留表或其他来源重名即拒绝。 |
+| toolsets[].id | p-\<插件 ID 的 SHA-256 前 8 位>-\<toolset.id>，作为 toolsetId 与 serverName 的共同值 | 派生后 ≤43 字符，须同时通过 ToolsetIdSchema 与守护进程的 MCP 服务器名规则 GRANTABLE_MCP_SERVER_NAME。禁止截断。摘要相同或与保留表、其他来源重名即拒绝。 |
 | skills[].id | \<plugin.id>.\<skill.id>（写入 DaemonConfig.skills 的 SkillId） | \<= 128；计入全局 CONFIGURED_SKILLS_MAX_ITEMS = 64 配额 |
 | operations[].id（读） | HostReadOperationDeclaration { extensionId: plugin.id, operationId: op.id } | 键 \<plugin.id>/\<op.id> 全局唯一；同一 (server, tool) 禁止重复绑定 |
 | operations[].id（写） | HostConfirmableActionDeclaration { extensionId: plugin.id, id: op.id, action: "\<plugin.id>/\<op.id>" } | action \<= 128；强制进入确认卡与 R6 恢复链路 |
 | reports[].kind | p.\<插件 ID 的 SHA-256 前 8 位>.\<report.kind>，report.kind 不超过 32 且不含点号，派生后再检查 REPORT_KIND | 匹配 /^[a-z][a-z0-9_.-]{0,63}$/u；摘要或类型重名拒绝加载，界面按 Host 保存的映射显示插件名 |
 | ui.slots[].id | \<plugin.id>/\<slot.id> | 触发键由 Slot、作用域和已解析的操作或 MIME 组成。按 Profile 显式优先级选取，同级冲突拒绝并报告双方。 |
+
+工具集键同时是 MCP 服务器名，会拼入模型可见的工具名 `mcp__<server>__<tool>`，守护进程只授予匹配 `/^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/u` 的服务器名，不含点号，所以工具集键不用点分插件 ID，而用与报告类型相同的摘要前缀。
 
 ### D3. 权限降权投影：第三方插件永不获得产品级免审特权
 
@@ -501,7 +503,7 @@ export declare function compileSessionPreview(
 1. Stage 1　解析 JSON，分别处理标量、数组与普通对象。拒绝非数据属性、非法原型、重复局部 ID、未知字段和未解析引用。校验工具、Secret、回读、Skill、Slot 与 Surface 之间的引用。read-back 不得自指或引用写操作。校验前缀、保留名与授权模式，保留可定位的 JSON Pointer。局部 ID 含点号或派生键超出预算时，在此阶段报告 manifest_invalid_derived_id。用 `@byok-sdk/protocol` 的 `checkResultSchema` 校验每个操作的 `inputSchema`：沿用结果文档 Schema 的受限子集与 32 KiB 上限，根必须为 `type: 'object'`，不合格时报告 manifest_invalid_tool_schema。写操作的 idempotencyKeyField 必须是其 `inputSchema` 的顶层必填属性，所引用回读操作的 `inputSchema` 也须以同名必填属性接收该键。
 2. Stage 2　检查信任域、byok 与适用的 nshRuntime 版本范围、显式及隐含依赖、运行时证明与 Phase 门禁。硬依赖缺失时阻断。软依赖缺失只跳过关联贡献并返回 degradedNotices，禁止改用其他账号或运行时。
 3. Stage 3　检查入口、Skill、Surface、夹具、导入模块与资源的真实路径和大小，将实际使用的全部字节固化到 Host 管理的不可变快照。按规范化路径顺序和带长度的文件内容计算摘要，核对输入 contentDigest。校验 Skill 文本、A2UI 及叶子语义。工具级夹具的输入须通过对应操作的 `inputSchema`。预演、授权和执行使用同一快照，启动前复核，变化即拒绝。
-4. Stage 4　对所有派生键应用协议正则与长度限制，逐一比对保留表和已安装项。禁止截断或通过覆盖消解冲突。检查 Skill 配额、重复工具绑定、报告类型和同优先级槽位。toolsetId 与 serverName 必须通过桌面连接解析器的相等性检查。
+4. Stage 4　对所有派生键应用协议正则与长度限制，工具集键另须通过守护进程自己的 MCP 服务器名规则，否则报告 manifest_invalid_derived_id；逐一比对保留表和已安装项，两个插件 ID 的摘要前缀相同而工具集键重名时按跨插件冲突拒绝。禁止截断或通过覆盖消解冲突。检查 Skill 配额、重复工具绑定、报告类型和同优先级槽位。toolsetId 与 serverName 必须通过桌面连接解析器的相等性检查。
 5. Stage 5　Host 将声明与本机策略、授权、Bot、任务及入口范围取交集。只读与证据源的审核集合分别按内容摘要、工具集、工具定义摘要和账号范围索引。validateHostCompositionExtensions 仅作最后断言。无授权返回 needs_approval，绑定变化返回 needs_reapproval，能力不足返回 blocked，版本不符返回 incompatible，结构与冲突错误返回 invalid。仅 ready 和 degraded 返回候选 Profile。
 6. compileSessionPreview 只产生会话叠加层，忽略持久授权。默认使用夹具。临时许可由 Host 签发，绑定当前会话、草稿谱系、能力集摘要、获准操作、来源、密钥引用及截止时间，每次调用核对当前内容摘要。网络、文件、Secret、Bot 和插槽按每个工具集的声明与批准范围取交集，不得合并后跨工具集复用。每次调用重新核验。能力扩大、取消或超时销毁叠加层；只改代码时重建叠加层并沿用许可。安装须重新正式编译。
 7. 发布时先准备完整候选代次，注册表、Skill、Slot、Routine 与连接同时切换。失败撤销候选并保持上一代可用。覆盖同名碰撞、摘要变化、预演过期、撤权、跨账号回读和发布中断的回归测试。

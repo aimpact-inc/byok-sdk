@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,6 +40,14 @@ export const genUi: PluginGenUiValidator = {
     return undefined;
   },
 };
+
+/**
+ * A plugin toolset's key and MCP server name, spelled out apart from the compiler:
+ * `p-<first 8 hex of sha256(plugin ID)>-<toolset ID>`.
+ */
+export function toolsetKey(pluginId: string, toolset: string): string {
+  return `p-${createHash('sha256').update(pluginId).digest('hex').slice(0, 8)}-${toolset}`;
+}
 
 export interface TempRoot {
   readonly root: string;
