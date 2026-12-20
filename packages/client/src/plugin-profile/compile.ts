@@ -48,7 +48,8 @@ export const PLUGIN_RUNTIME_CAPABILITIES: Readonly<Record<PluginLogicalRuntime, 
 const FILESYSTEM_ORDER = { none: 0, read: 1, 'read-write': 2 } as const;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-function sha256Hex(value: JsonValue): string {
+/** SHA-256 hex of a value's canonical JSON: the one way this loader derives its digests and IDs. */
+export function sha256Hex(value: JsonValue): string {
   return createHash('sha256').update(canonicalizeJson(value)).digest('hex');
 }
 
@@ -825,6 +826,51 @@ function checkPolicy(policy: HostPluginPolicy): void {
   if (!path.isAbsolute(policy.snapshotStoreRoot)) throw new TypeError('HostPluginPolicy.snapshotStoreRoot must be absolute');
 }
 
+/** One plugin after Stages 1–4: its parsed manifest, the bytes behind it and what the Host leaves out. */
+export interface CheckedPluginBundle {
+  readonly snapshot: PluginBundleSnapshot;
+  readonly manifest: Readonly<ByokPluginManifest>;
+  readonly files: ReadonlyMap<string, Uint8Array>;
+  readonly capabilityDigest: string;
+  /** JSON Pointers of contributions this Host leaves out. */
+  readonly skipped: ReadonlySet<string>;
+  readonly notices: readonly PluginDegradedNotice[];
+}
+
+/** Stages 1–4 over every bundle, in order; the first stage that finds a problem decides the result. */
+function checkStages(bundles: readonly PluginBundleInput[], policy: HostPluginPolicy): { readonly plans: readonly Plan[]; readonly winners: SlotWinners } | Failure {
+  checkPolicy(policy);
+  const plans: Plan[] = [];
+  for (const bundle of bundles) {
+    const plan = stageOne(bundle);
+    if ('ok' in plan) return plan;
+    plans.push(plan);
+  }
+  for (const plan of plans) {
+    const failure = stageTwo(plan, policy);
+    if (failure !== undefined) return failure;
+  }
+  for (const plan of plans) {
+    const failure = stageThree(plan, policy);
+    if (failure !== undefined) return failure;
+  }
+  const winners = stageFour(plans, policy);
+  if ('ok' in winners) return winners;
+  return { plans, winners };
+}
+
+/**
+ * Stages 1–4 of {@link compilePluginProfile} for one plugin on its own, without its approval: a session preview
+ * (`compileSessionPreview`) checks a draft exactly as the loader would, and never reads a persistent grant.
+ */
+export function checkPluginBundle(bundle: PluginBundleInput, policy: HostPluginPolicy): CheckedPluginBundle | Failure {
+  const checked = checkStages([{ snapshot: bundle.snapshot, priority: bundle.priority }], policy);
+  if ('ok' in checked) return checked;
+  const [plan] = checked.plans;
+  if (plan === undefined) throw new Error('Stages 1–4 lost the plugin');
+  return plan;
+}
+
 /**
  * Compile a Profile's plugins, in priority order, into Host declarations,
  * connected toolsets, daemon Skills, routines and slot bindings. Pure: no
@@ -846,27 +892,12 @@ function checkPolicy(policy: HostPluginPolicy): void {
  * assertion; it throws only if this compiler has a bug.
  */
 export function compilePluginProfile(bundles: readonly PluginBundleInput[], policy: HostPluginPolicy): CompilePluginProfileResult {
-  checkPolicy(policy);
-  const plans: Plan[] = [];
-  for (const bundle of bundles) {
-    const plan = stageOne(bundle);
-    if ('ok' in plan) return plan;
-    plans.push(plan);
-  }
-  for (const plan of plans) {
-    const failure = stageTwo(plan, policy);
-    if (failure !== undefined) return failure;
-  }
-  for (const plan of plans) {
-    const failure = stageThree(plan, policy);
-    if (failure !== undefined) return failure;
-  }
-  const winners = stageFour(plans, policy);
-  if ('ok' in winners) return winners;
-  for (const plan of plans) {
+  const checked = checkStages(bundles, policy);
+  if ('ok' in checked) return checked;
+  for (const plan of checked.plans) {
     const failure = stageFive(plan);
     if (failure !== undefined) return failure;
   }
-  const profile = emit(plans, policy, winners);
+  const profile = emit(checked.plans, policy, checked.winners);
   return { ok: true, status: profile.degradedNotices.length === 0 ? 'ready' : 'degraded', profile };
 }

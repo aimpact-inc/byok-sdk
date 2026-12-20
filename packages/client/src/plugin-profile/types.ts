@@ -215,3 +215,96 @@ export type CompilePluginProfileResult =
       readonly failedPluginId?: string;
       readonly issues: readonly PluginManifestIssue[];
     };
+
+/**
+ * A temporary, session-only preview of one draft (manifest proposal §4 item 6). The Host issues it; nothing here is a
+ * persistent approval, and {@link compileSessionPreview} never reads one. The approved lists are what the person allowed
+ * for live reads for now: each toolset gets only their intersection with its own declaration, never another toolset's.
+ */
+export interface PluginPreviewPolicy {
+  /** The conversation the preview belongs to; nothing outside it sees the overlay. */
+  readonly sessionId: string;
+  /** The draft's lineage, kept across its edits. */
+  readonly draftLineageId: string;
+  /** From {@link pluginCapabilityDigest}: the preview stands while the draft asks for the same access. */
+  readonly capabilityDigest: string;
+  /** The snapshot this preview was built from. */
+  readonly contentDigest: string;
+  /** Unix ms. The Host stops using the overlay at this time. */
+  readonly expiresAt: number;
+  readonly approvedReadOperationIds: readonly string[];
+  readonly approvedNetworkHosts: readonly string[];
+  readonly approvedSecretRefs: readonly string[];
+  readonly allowExternalWrites: false;
+  readonly allowRoutines: false;
+}
+
+/** A tool result as an MCP server returns it: what a fixture case answers with. */
+export interface PluginPreviewToolResult {
+  readonly content: readonly Readonly<Record<string, unknown>>[];
+  readonly structuredContent?: Readonly<Record<string, unknown>>;
+  readonly isError?: boolean;
+}
+
+/** One case of a tool fixture: a call with exactly this input gets this result. */
+export interface PluginPreviewFixtureCase {
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly result: PluginPreviewToolResult;
+}
+
+/** One read tool of a previewed toolset, answered from its fixture cases unless a live read covers it. */
+export interface PluginPreviewTool {
+  readonly operationId: string;
+  readonly tool: string;
+  readonly description: string;
+  readonly label?: string;
+  readonly inputSchema: PluginToolInputSchema;
+  /** In file order; empty when the snapshot has no fixture for this tool. */
+  readonly fixtures: readonly PluginPreviewFixtureCase[];
+}
+
+/** What a temporary grant lets one toolset do: its own declaration, intersected with the grant. */
+export interface PluginPreviewLiveReads {
+  readonly operationIds: readonly string[];
+  readonly origins: readonly string[];
+  readonly secretRefs: readonly string[];
+  /**
+   * The toolset as a connection holding only these reads, for the same gateway installed toolsets go through. Its
+   * connection ID names this preview; no Bot holds it.
+   */
+  readonly toolset: CompiledUserPluginToolset;
+}
+
+export interface PluginPreviewToolset {
+  readonly toolsetId: string;
+  /** Always equal to `toolsetId`. */
+  readonly serverName: string;
+  readonly localToolsetId: string;
+  /** Every read replays its fixtures unless `live` covers it. */
+  readonly mode: 'fixture';
+  /** The toolset's read operations; a preview has no write. */
+  readonly tools: readonly PluginPreviewTool[];
+  /** Absent when no grant covers any of this toolset's reads. */
+  readonly live?: PluginPreviewLiveReads;
+}
+
+/** The session overlay of one draft: visible only to its session, gone when the Host drops it. */
+export interface PluginPreviewOverlay {
+  readonly sessionId: string;
+  readonly draftLineageId: string;
+  readonly pluginId: string;
+  readonly version: string;
+  readonly contentDigest: string;
+  readonly capabilityDigest: string;
+  readonly expiresAt: number;
+  /** The bytes the overlay answers from, including the fixtures. */
+  readonly snapshot: PluginBundleSnapshot;
+  readonly toolsets: readonly PluginPreviewToolset[];
+  /** What a preview never runs: write operations and routines, by their local IDs. */
+  readonly withheld: { readonly writes: readonly string[]; readonly routines: readonly string[] };
+  readonly degradedNotices: readonly PluginDegradedNotice[];
+}
+
+export type CompileSessionPreviewResult =
+  | { readonly ok: true; readonly status: 'ready' | 'degraded'; readonly overlay: PluginPreviewOverlay }
+  | Extract<CompilePluginProfileResult, { readonly ok: false }>;

@@ -24,6 +24,7 @@ export {
   pluginCapabilityDigest,
   pluginOperationReviewKey,
 } from './compile.js';
+export { compileSessionPreview } from './preview.js';
 export {
   pluginDaemonSkillsParticipant,
   PluginDaemonSkillsError,
@@ -49,11 +50,19 @@ export type {
   CompiledPluginWriteBinding,
   CompiledUserPluginToolset,
   CompilePluginProfileResult,
+  CompileSessionPreviewResult,
   HostPluginPolicy,
   PluginActivationStatus,
   PluginBundleInput,
   PluginDegradedNotice,
   PluginGenUiValidator,
   PluginHostKind,
+  PluginPreviewFixtureCase,
+  PluginPreviewLiveReads,
+  PluginPreviewOverlay,
+  PluginPreviewPolicy,
+  PluginPreviewTool,
+  PluginPreviewToolResult,
+  PluginPreviewToolset,
   UserPluginApprovalGrant,
 } from './types.js';
