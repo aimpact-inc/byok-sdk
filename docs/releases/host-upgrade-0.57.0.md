@@ -1,6 +1,6 @@
 # Host upgrade to 0.57.0
 
-This checklist covers the upgrade from 0.56.0 to 0.57.0 (six breaking entries
+This checklist covers the upgrade from 0.56.0 to 0.57.0 (seven breaking entries
 and five additive entries in `packages/client/upgrade-manifest.json`). Hosts on
 an earlier release first follow the [0.56.0 checklist](host-upgrade-0.56.0.md)
 and its predecessors.
@@ -16,6 +16,20 @@ native Rust shell (`byok-shell`) together at **Bridge 35** (`#3290`, `#3291`,
 `mcp-toolsets.json` v1 removal, next-message suggestion). Desktop `HostStore`
 moves to **Schema 20** (`#3361`) with no automatic `19 -> 20` converter: back up
 your 0.56.0 store before using **Start fresh**.
+
+## OpenCode runtime
+
+OpenCode now uses the published `@botiverse/oar` package. Remove `spawnFn` and
+`nativeAssetRoot` from direct `OpenCodeAdapter` construction. Use `resolveBin`
+or the runtime's `executable` setting to choose the CLI. OAR owns the process
+tree. A custom spawn hook cannot intercept it. Other adapters retain their
+existing native asset settings.
+
+Keep the installed `@byok-sdk/client` package and its dependencies beside a
+bundled Host. The OpenCode driver loads its relay and model worker from that
+installation. Include Node 24.22.3 or later on the runtime PATH. A Node SEA
+also needs a regular `node` or `node.exe` beside the Host for model discovery.
+Windows accepts a native executable or a recognized global npm launcher.
 
 ## Private file device credential custody
 

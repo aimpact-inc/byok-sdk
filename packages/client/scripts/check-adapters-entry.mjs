@@ -185,6 +185,13 @@ for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js']) {
 // delegations a Host declared through the adapters entry to a root-entry
 // daemon, so only the private entry may carry the source.
 const distRoot = fileURLToPath(new URL('../dist/', import.meta.url));
+// Public OpenCode entry and executable helpers must not pull the fork back in.
+for (const name of ['opencode-adapter', 'npm-driver', 'npm-models', 'relay-entry']) {
+  const file = path.join(distRoot, 'adapters/opencode', name + '.js');
+  const { sources } = readJson(file + '.map');
+  assert.ok(sources.length > 0);
+  assert.deepEqual(sources.filter(source => source.replaceAll('\\', '/').includes('vendor/oar/')), [], file);
+}
 const runtimeDetectionCopies = readdirSync(distRoot, { recursive: true })
   .map(file => String(file).split(path.sep).join('/'))
   .filter(file => file.endsWith('.js.map')

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
-import { runOpenCode } from './opencode-permission.mjs';
+import { runOpenCode } from '../../../adapters/opencode/relay.mjs';
 
 const { BYOK_OC_BIN: command, BYOK_OC_TEST_RECEIPT: receipt } = process.env;
 delete process.env.BYOK_OC_BIN;

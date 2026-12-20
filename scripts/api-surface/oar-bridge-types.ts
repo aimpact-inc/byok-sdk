@@ -159,7 +159,6 @@ import type { UnsupportedOptionError as VendorUnsupportedOptionError } from '../
 import type { ModelConfirmationError as VendorModelConfirmationError } from '../../packages/client/vendor/oar/contracts/model-confirmation-error.js';
 import type { grokSession as vendorGrokSession } from '../../packages/client/vendor/oar/runtimes/grok/session.js';
 import type { antigravitySession as vendorAntigravitySession } from '../../packages/client/vendor/oar/runtimes/antigravity/session.js';
-import type { opencodeSession as vendorOpenCodeSession } from '../../packages/client/vendor/oar/runtimes/opencode/session.js';
 
 type AcpBridgeArgs = Parameters<AcpBridge.StartAcpSession>;
 
@@ -175,7 +174,7 @@ type AcpBridgeSession = {
   dispose: Session['dispose'];
 };
 
-export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'grokSession' | 'antigravitySession' | 'opencodeSession' | 'grokSessionCapabilities' | 'antigravitySessionCapabilities' | 'opencodeSessionCapabilities' | 'grokListModels' | 'grokAccountUsage' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
+export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'grokSession' | 'antigravitySession' | 'grokSessionCapabilities' | 'antigravitySessionCapabilities' | 'grokListModels' | 'grokAccountUsage' | 'antigravityListModels' | 'cursorSession' | 'cursorListModels'>>;
 import type { cursorSession as CursorSessionImplementation } from '../../packages/client/src/runtime/cursor-acp-profile.js';
 import type { cursorListModels as CursorListModelsImplementation } from '../../packages/client/src/runtime/cursor-list-models.js';
 export type CheckCursorSessionBridge = Assert<Assignable<typeof CursorSessionImplementation, AcpBridge.StartAcpSession>>;
@@ -188,8 +187,6 @@ export type CheckGrokVendor = Assert<Equal<typeof vendorGrokSession, StartSessio
 export type CheckGrokBridge = Assert<Equal<typeof AcpBridge.grokSession, AcpBridge.StartAcpSession>>;
 export type CheckAntigravityVendor = Assert<Equal<typeof vendorAntigravitySession, StartSession>>;
 export type CheckAntigravityBridge = Assert<Equal<typeof AcpBridge.antigravitySession, AcpBridge.StartAcpSession>>;
-export type CheckOpenCodeVendor = Assert<Equal<typeof vendorOpenCodeSession, StartSession>>;
-export type CheckOpenCodeBridge = Assert<Equal<typeof AcpBridge.opencodeSession, AcpBridge.StartAcpSession>>;
 export type CheckAcpNotFound = Assert<Equal<AcpBridge.SessionNotFoundError, VendorSessionNotFoundError>>;
 export type CheckAcpNotFoundConstructor = Assert<Equal<
   ConstructorParameters<typeof AcpBridge.SessionNotFoundError>,
@@ -332,8 +329,6 @@ import type { claudeAccountUsage as V_claudeAccountUsage } from '../../packages/
 export type Check_claudeAccountUsage = Assert<Assignable<typeof V_claudeAccountUsage, typeof Readers.claudeAccountUsage>>;
 import type { dshListModels as V_dshListModels } from '../../packages/client/vendor/oar/runtimes/dsh/list-models.js';
 export type Check_dshListModels = Assert<Assignable<typeof V_dshListModels, typeof Readers.dshListModels>>;
-import type { opencodeListModels as V_opencodeListModels } from '../../packages/client/vendor/oar/runtimes/opencode/list-models.js';
-export type Check_opencodeListModels = Assert<Assignable<typeof V_opencodeListModels, typeof Readers.opencodeListModels>>;
 import type { antigravityAccountUsage as V_antigravityAccountUsage } from '../../packages/client/vendor/oar/runtimes/antigravity/account-usage.js';
 export type Check_antigravityAccountUsage = Assert<Assignable<typeof V_antigravityAccountUsage, typeof Readers.antigravityAccountUsage>>;
 import type { readAntigravityAuthStatus as V_readAntigravityAuthStatus } from '../../packages/client/vendor/oar/runtimes/antigravity/auth-status.js';

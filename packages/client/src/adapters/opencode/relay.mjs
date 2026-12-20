@@ -1,11 +1,11 @@
 // BYOK owns unanswered native permission requests. No changes to the user's OpenCode configuration.
-import { resolveRuntimeInvocation, runtimeInvocationHost } from '../../../adapters/runtime-invocation.ts';
+import { resolveRuntimeInvocation, runtimeInvocationHost } from '../runtime-invocation.ts';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { methods, ndJsonStream } from '@agentclientprotocol/sdk';
-import { openCodePromptOrder } from '../../../adapters/opencode/child-order.mjs';
+import { openCodePromptOrder } from './child-order.mjs';
 
 function peer(input, output) {
   const wire = ndJsonStream(Writable.toWeb(output), Readable.toWeb(input));

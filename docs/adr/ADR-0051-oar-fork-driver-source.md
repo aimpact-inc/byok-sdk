@@ -24,7 +24,7 @@ SDK 的 runtime 驱动有两种来源：Codex、Grok、OpenCode、Antigravity、
 
 ### D1. 驱动来源
 
-每个 runtime 的协议驱动（起进程、读写协议、把原生事件折成 session 记录）来自 OAR fork `Ancienttwo/oar`。SDK 的 adapter 只留 SDK 自己的东西：能力声明、到 SDK 记录的投影、凭证保管、隔离、工具授权。例外只有 D4 列出的两项。
+每个 runtime 的协议驱动（起进程、读写协议、把原生事件折成 session 记录）来自 OAR fork `Ancienttwo/oar`。SDK 的 adapter 只留 SDK 自己的东西：能力声明、到 SDK 记录的投影、凭证保管、隔离、工具授权。例外见 D4。
 
 ### D2. fork 的形状
 
@@ -47,6 +47,8 @@ SDK 的 runtime 驱动有两种来源：Codex、Grok、OpenCode、Antigravity、
 每处仍留在 fork 的文件改动须在 `source-manifest.json` 的 `delta` 字段注明保护的不变量；减少改动靠向上游提 issue 或复用上游新扩展点，上游满足后在下一次 bump 删除对应 commit。
 
 ### D4. 例外
+
+- **OpenCode 使用公开 npm 包**。沿用 [#3390](https://github.com/aimpact-inc/byok-sdk/pull/3390) 验证的隔离会话和进程所有权。BYOK 在 ACP 转发层处理无人值守的权限请求与子任务边界，在会话层处理排队取消与原生错误证据。驱动和辅助进程随客户端一起安装。打包 Host 保留客户端及其依赖，按 [升级说明](../releases/host-upgrade-0.57.0.md#opencode-runtime) 提供 Node，无需维护 OpenCode fork。
 
 - **Pi 和 pi-durable 留在 SDK**，没有退出条件。SDK 自己就是 Pi 的 host：把 Pi 当库嵌进自己的进程，在 `packages/client/src/bin/pi-rpc-host.ts` 装 extension；上游 OAR 的 pi 做的是同一层的事，没有调用方注入 extension 的口子，凭证从 Pi 的 agent dir 读，子进程环境从 `process.env` 起算，也没有 prepared lane。这个例外保护的不变量：provider key 只经一次性私有 IPC 进 host 的内存，子进程只看到显式环境；每次工具调用过 SDK 的授权 hook，文件范围和 subagent 闸门作为 SDK extension 装入；prepared 和 durable 两条 lane（按 execution 的副本、和 lease 绑定的写锁、重启预算）。
 - **Hermes 不搬到 fork，runtime adapter 封存**（#1854）。删除前在 main 最后一个带 adapter 的 commit 上打 tag `archive/hermes-runtime-adapter`（2026-11-12 起只有 main 一条 lane）。重启条件：上游 OAR 提供 hermes runtime，或者有产品要用 Hermes runtime。恢复时从 tag 取代码，按本 ADR 的规则走 fork。

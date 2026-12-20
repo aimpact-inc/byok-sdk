@@ -37,6 +37,18 @@ test('version-only changes select packaging; ordinary dependency upgrades qualif
   f.lock.packages.x = ['x@2.0.0']; f.write('bun.lock', f.lock);
   assert.ok(selectImpact(['bun.lock'], f).dirs.includes('packages/client'));
 });
+test('the initial OpenCode runtime pin qualifies client and package installation', t => {
+  const f = fixture(t), path = 'packages/client/package.json';
+  const dependencies = { ...f.manifest.dependencies, '@botiverse/oar': '0.155.4' };
+  f.write(path, { ...f.manifest, dependencies });
+  const impact = selectImpact([path], f);
+  assert.ok(impact.dirs.includes('packages/client'));
+  assert.ok(impact.families.includes('npm-release-pack'));
+  for (const changed of [{ '@botiverse/oar': '^0.155.4' }, { unrelated: '1.0.0' }]) {
+    f.write(path, { ...f.manifest, dependencies: { ...dependencies, ...changed } });
+    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  }
+});
 test('#2347: the Bun pin admits one exact bun@X.Y.Z alone and selects every routine family', t => {
   const f = fixture(t), routine = knownFamilies.filter(id => id !== 'build-test' && id !== 'macos-client').sort();
   const manifest = { ...f.rootManifest, packageManager: 'bun@1.4.2' };

@@ -1,4 +1,5 @@
-import { execFileSync, spawn, type SpawnOptions } from 'node:child_process';
+import { execFileSync, type ChildProcess } from 'node:child_process';
+import { observeOpenCodeRelay } from '../../../../../scripts/qualification/opencode-native-canary';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { expect, vi } from 'vitest';
@@ -108,13 +109,13 @@ export function openCodeChildCases(contract: ReturnType<typeof openCodeContract>
           const warnings: string[] = [];
           const warn = vi.spyOn(console, 'warn').mockImplementation((...args) => { warnings.push(args.map(String).join(' ')); });
           let session: Awaited<ReturnType<typeof startPreparedOperation>> | undefined;
+          let stopObserving: (() => void) | undefined;
           try {
             const { box, env } = await contract.openCodeEnv('opencode2-child', provider.baseUrl);
             workspace = box.workspace;
             await fs.writeFile(path.join(workspace, 'child.txt'), 'BYOK_CHILD_READ_RESULT_2182\n');
             await fs.writeFile(path.join(workspace, 'hold.mjs'), "import { writeFileSync } from 'node:fs'; writeFileSync('hold.pid', String(process.pid)); setInterval(() => {}, 1000);\n");
-            const spawnFn = ((command: string, args: readonly string[], options: SpawnOptions) => {
-              const child = spawn(command, [...args], options);
+            function captureChild(child: ChildProcess) {
               if (child.pid) spawned.add(child.pid);
               let pending = '';
               child.stdout?.on('data', (chunk: Buffer) => {
@@ -126,12 +127,12 @@ export function openCodeChildCases(contract: ReturnType<typeof openCodeContract>
               });
               const write = child.stdin?.write.bind(child.stdin);
               if (child.stdin && write) child.stdin.write = ((chunk: string | Buffer, ...rest: unknown[]) => {
-                try { wire.push({ direction: 'out', frame: JSON.parse(chunk.toString()) }); } catch { /* Non-ACP terminal input. */ }
+                try { wire.push({ direction: 'out', frame: JSON.parse(Buffer.from(chunk).toString()) }); } catch { /* Non-ACP terminal input. */ }
                 return (write as (...args: unknown[]) => boolean)(chunk, ...rest);
               }) as typeof child.stdin.write;
-              return child;
-            }) as typeof spawn;
-            const adapter = new OpenCodeAdapter({ resolveBin: () => ({ command: contract.target.bin, source: 'env' }), models: ['loopback/fake'], spawnFn });
+            }
+            stopObserving = observeOpenCodeRelay(captureChild);
+            const adapter = new OpenCodeAdapter({ resolveBin: () => ({ command: contract.target.bin, source: 'env' }), models: ['loopback/fake'] });
             session = await startPreparedOperation(adapter, { target: OPENCODE_TARGET, instruction: 'BYOK_ROOT_2182' }, { workspaceDir: workspace, agentHome: workspace, env: { ...env, ...recorder.env } });
             for await (const event of session.events) events.push(event);
             await session.close();
@@ -167,6 +168,7 @@ export function openCodeChildCases(contract: ReturnType<typeof openCodeContract>
             expect(afterDispose).toEqual([]);
             expect(recorder.attempts, 'no external requests through the refusing proxy, including the child run').toEqual([]);
           } finally {
+            stopObserving?.();
             try { await session?.close(); }
             finally {
               projection.mockRestore();
