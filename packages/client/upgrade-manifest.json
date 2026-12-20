@@ -18,7 +18,7 @@
     {
       "id": "opencode-npm-runtime",
       "impact": "breaking",
-      "summary": "OpenCode uses the published OAR runtime. Remove OpenCodeAdapterOptions.spawnFn and nativeAssetRoot and supply the CLI with resolveBin. A bundle that Node runs keeps the installed client with its dependencies beside it; a compiled Host needs nothing extra.",
+      "summary": "OpenCode uses the published OAR runtime. Remove OpenCodeAdapterOptions.spawnFn and nativeAssetRoot and supply the CLI with resolveBin. A bundle that Node runs keeps the installed client with its dependencies beside it; a compiled Host needs no other file and calls runSdkReservedHelperCommand first in its entry.",
       "migration": "docs/releases/host-upgrade-0.57.0.md#opencode-runtime",
       "items": [
         "export:@byok-sdk/client#OpenCodeAdapterOptions",

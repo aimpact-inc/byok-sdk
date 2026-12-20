@@ -3,7 +3,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local Host: BotCollaboration, persona projection, compaction veto, team snapshot",
-      "budgetBytes": 3922362,
+      "budgetBytes": 3930490,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -267,7 +267,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Headless Personal Host composition: loopback server, paired daemon, K8 HostLedger and lifecycle",
-      "budgetBytes": 4484750,
+      "budgetBytes": 4492878,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -589,7 +589,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local L test Host and result-document stub runtime adapter",
-      "budgetBytes": 4039550,
+      "budgetBytes": 4047678,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -771,7 +771,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Local daemon composition",
-      "budgetBytes": 3360764,
+      "budgetBytes": 3368892,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -922,7 +922,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapters; private hosts load lazily",
-      "budgetBytes": 943399,
+      "budgetBytes": 951707,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1008,7 +1008,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Antigravity runtime adapter; private hosts load lazily",
-      "budgetBytes": 246482,
+      "budgetBytes": 245715,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1082,7 +1082,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Claude runtime adapter; private hosts load lazily",
-      "budgetBytes": 378141,
+      "budgetBytes": 373201,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1152,7 +1152,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Codex runtime adapter; private hosts load lazily",
-      "budgetBytes": 413198,
+      "budgetBytes": 403080,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1216,7 +1216,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Cursor runtime adapter; private hosts load lazily",
-      "budgetBytes": 221018,
+      "budgetBytes": 208612,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1278,7 +1278,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "DSH runtime adapter; private hosts load lazily",
-      "budgetBytes": 363129,
+      "budgetBytes": 353208,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1350,7 +1350,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Grok runtime adapter; private hosts load lazily",
-      "budgetBytes": 229782,
+      "budgetBytes": 231774,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1416,7 +1416,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "OpenCode runtime adapter; private hosts load lazily",
-      "budgetBytes": 222205,
+      "budgetBytes": 134165,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1473,7 +1473,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Pi runtime adapter; private hosts load lazily",
-      "budgetBytes": 258962,
+      "budgetBytes": 245934,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1774,7 +1774,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 7473,
+      "budgetBytes": 7982,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1803,7 +1803,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Single-file Host build: esbuild packaging plugin and SDK asset copy",
-      "budgetBytes": 38528,
+      "budgetBytes": 38704,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1850,7 +1850,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Runtime adapter and device credential test doubles and runtime-environment source setters",
-      "budgetBytes": 880039,
+      "budgetBytes": 890904,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1934,7 +1934,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private ACP runtime stack (Grok, agy, OpenCode, Cursor)",
-      "budgetBytes": 258393,
+      "budgetBytes": 149751,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2271,7 +2271,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private relays and model reader that a compiled Host runs in its own executable",
-      "budgetBytes": 12547,
+      "budgetBytes": 12471,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2457,7 +2457,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private on-demand OAR runtime readers",
-      "budgetBytes": 110025,
+      "budgetBytes": 89397,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2508,7 +2508,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private Pi runtime host",
-      "budgetBytes": 701998,
+      "budgetBytes": 702618,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -4835,7 +4835,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Device daemon CLI",
-      "budgetBytes": 3294650,
+      "budgetBytes": 3299852,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
