@@ -178,6 +178,7 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
   private readonly identities;
   private model?: string;
   private prompting = false;
+  private rateLimit?: 'pre-output' | 'draining';
   private ending = false;
   private cancelled = false;
   private runner?: Promise<void>;
@@ -211,6 +212,7 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
     if (this.stopping) throw infrastructure('opencode session is closing');
     this.raw = undefined;
     this.prompting = false;
+    this.rateLimit = undefined;
     this.ending = false;
     this.model = undefined;
     this.stopAttempt = undefined;
@@ -257,7 +259,17 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
         console.warn(`[byok/client] opencode child ${record.sessionId} update after the root prompt answer is not delivered to this turn`);
         return;
       }
-      if (this.prompting) this.projection?.consume(record, event => this.queue.push(event), outcome => { this.prompting = false; this.settle?.(outcome); });
+      // Keep projecting already-sent updates until OAR has drained the failed session.
+      if (this.prompting || this.rateLimit === 'draining') {
+        this.projection?.consume(record, event => this.queue.push(event), outcome => {
+          if (!this.prompting) return;
+          this.prompting = false;
+          if (outcome.kind === 'failed' && outcome.failure === 'rate_limited') {
+            this.rateLimit = body?.byokBeforeOutput === true ? 'pre-output' : 'draining';
+          }
+          this.settle?.(outcome);
+        });
+      }
     } catch (error) { this.halt(error); throw error; }
   }
 
@@ -282,7 +294,7 @@ class OpenCodeSession extends AcpBaseSession<AgentEvent> {
       if (outcome.kind === 'failed') {
         const failure = (cause?: unknown) => new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: outcome.reason ?? 'opencode turn failed',
           failure: { class: outcome.fromText ? 'unknown' : runtimeFailureClassOf(outcome.failure) } }, { cause });
-        if (!this.cancelled && !outcome.fromText && outcome.failure === 'rate_limited' && !this.projection?.output && index === 0 && this.models.length > 1 && this.effort === undefined) {
+        if (!this.cancelled && !outcome.fromText && this.rateLimit === 'pre-output' && !this.projection?.output && index === 0 && this.models.length > 1 && this.effort === undefined) {
           try { await this.open(1); }
           catch (error) {
             if (isRuntimeDisposalFailure(error)) throw error;

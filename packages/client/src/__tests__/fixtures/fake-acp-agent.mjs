@@ -161,6 +161,7 @@ async function prompt(message) {
   }
   if (input.startsWith('opencode-limit')) {
     if (input === 'opencode-limit-after-output') text('already emitted');
+    if (input === 'opencode-limit-after-tool') update({ sessionUpdate: 'tool_call', toolCallId: 'prior', kind: 'read', title: 'read', status: 'in_progress', rawInput: { path: 'test' } });
     if (input === 'opencode-limit-after-thought') update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'thinking' } });
     if (opencodeModel === 'fixture/first' || input === 'opencode-limit-always') {
       const gate = process.env.FAKE_ACP_RATE_GATE;

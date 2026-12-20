@@ -266,9 +266,36 @@ for (const version of ['1.18.35', 'opencode v2.0.26']) {
   });
 }
 
-it.each(['opencode-limit-always', 'opencode-limit-after-output', 'opencode-limit-after-thought'])('bounds fallback for %s', async instruction => {
+it.each(['opencode-limit-always', 'opencode-limit-after-output', 'opencode-limit-after-thought', 'opencode-limit-after-tool'])('bounds fallback for %s', async instruction => {
   const box = setup();
-  await expect(collect(await box.start(instruction))).rejects.toThrow();
+  // Reproduce OAR delivering the error before notifications from the same read.
+  const installed = driver.openCodeDriver();
+  vi.spyOn(driver, 'openCodeDriver').mockReturnValue({
+    ...installed,
+    observe(raw, receive, exit) {
+      const pending: Parameters<typeof receive>[0][] = [];
+      let ended = false;
+      installed.observe(raw, record => {
+        const type = (record.body as { type?: string })?.type;
+        if (!ended && ['agent_message_chunk', 'agent_thought_chunk', 'tool_call'].includes(type ?? '')) {
+          pending.push(record);
+          return;
+        }
+        receive(record);
+        if (type === 'session/prompt/error') {
+          ended = true;
+          pending.splice(0).forEach(receive);
+        }
+      }, exit);
+    },
+  });
+  const session = await box.start(instruction);
+  const events: AgentEvent[] = [];
+  await expect((async () => {
+    for await (const event of session.events) events.push(event as AgentEvent);
+  })()).rejects.toMatchObject({ failure: { class: 'rate_limited' } });
+  if (instruction === 'opencode-limit-after-output') expect(events).toEqual([{ type: 'progress', text: 'already emitted' }]);
+  if (instruction !== 'opencode-limit-always') expect(events.some(event => event.type === 'error')).toBe(false);
   expect(box.facts().filter(fact => fact.kind === 'config')).toHaveLength(instruction === 'opencode-limit-always' ? 2 : 1);
 });
 
