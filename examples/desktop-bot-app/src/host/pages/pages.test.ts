@@ -317,7 +317,12 @@ describe('pages Claude publishes with its own Artifact tool (#3384)', { timeout:
       expect(await artifacts.admit({ html: `<script defer src="${src}"></script>` })).toMatch(/inline/);
     }
     expect(await artifacts.admit({ html: 'x'.repeat(PAGE_LIMITS.htmlMaxBytes + 1) })).toMatch(/limit/);
-    await artifacts.published({ html: '<p>v4</p>', url, title: 'Rates' });
+    const db = new DatabaseSync(path.join(hostStorageRoot, 'host', 'store.sqlite'));
+    db.prepare('UPDATE pages SET current_version = ? WHERE id = 1').run(PAGE_LIMITS.versionsPerPage);
+    db.close();
+    await artifacts.published({ html: '<p>v4</p>', url });
+    expect((await turn.call(READ_PAGE_TOOL, {})).result?.structuredContent)
+      .toMatchObject({ pages: expect.arrayContaining([{ pageId: 2, title: 'Claude Artifact', version: 1 }]) });
     expect(await artifacts.admit({ html: '<p>v5</p>', url })).toMatch(/limit of 4 page writes/);
   });
 });

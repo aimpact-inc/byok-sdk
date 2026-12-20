@@ -7092,7 +7092,7 @@ export interface NativeArtifactHost {
     published(page: {
         readonly html: string;
         readonly url: string;
-        readonly title: string;
+        readonly title?: string;
     }): void | Promise<void>;
 }
 // support

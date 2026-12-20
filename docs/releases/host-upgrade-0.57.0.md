@@ -138,6 +138,6 @@ The compatibility path for Agent-home lease markers and temp files written by SD
 `DaemonOfferOptions.nativeArtifacts` is optional, and a Host that does not set it sees no change. To use it, return `{ admit, published }` (`NativeArtifactHost`) from `resolveOfferOptions`:
 
 - `admit({ html, url? })` runs before Claude publishes a page. Return a text to refuse it; Claude reads that text.
-- `published({ html, url, title })` receives the admitted HTML after the publish. Save it there.
+- `published({ html, url, title? })` receives the admitted HTML after the publish. Save it there.
 
 It applies to Claude Code with a `subscription` selection on a task that may write files. Published pages are stored in the signed-in user's claude.ai account, so tell your users before you turn it on.

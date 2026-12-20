@@ -38,6 +38,9 @@ const ONE_FILE = 'Write one self-contained page to a local .html file and publis
   + ' Artifact types, extra files and edits are not available here.';
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+/** They only return content to Claude; `quickstart` holds its own page rules. Every other action changes claude.ai. */
+const READ_ACTIONS: ReadonlySet<unknown> = new Set(['quickstart', 'list', 'list_types', 'list_assets', 'read', 'read_asset', 'status']);
+
 const deny = (reason: string): ToolAuthorizationVerdict => ({ decision: 'deny', code: 'tool_authorization_denied', reason });
 
 async function readPage(file: string): Promise<string> {
@@ -62,7 +65,7 @@ export class ClaudeNativeArtifacts {
   readonly #urls = new Map<string, string>();
   /** The publish between its admission and its save. The next one waits, so the Host never admits two for one free slot. */
   #current: { readonly id: string; readonly settled: Promise<void>; readonly settle: () => void } | undefined;
-  /** The task's own gate, when it has one, with the artifact rules in front of it. */
+  /** The task's own gate, when it has one, then the artifact rules for a call it allows. */
   readonly gate: ToolAuthorizationGate;
 
   constructor(host: NativeArtifactHost, taskGate?: ToolAuthorizationGate) {
@@ -70,18 +73,16 @@ export class ClaudeNativeArtifacts {
     this.gate = {
       timeoutMs: ADMISSION_TIMEOUT_MS + (taskGate?.timeoutMs ?? 0),
       authorize: async (call, resolveMcpIdentity) => {
-        // `quickstart` publishes nothing: it returns Claude's own page rules.
-        if (call.toolName !== CLAUDE_ARTIFACT_TOOL || call.input.action === 'quickstart') {
-          return await taskGate?.authorize(call, resolveMcpIdentity) ?? { decision: 'allow' };
-        }
+        // The page is read after any approval wait, so the Host decides on what Claude is about to upload.
+        const verdict = await taskGate?.authorize(call, resolveMcpIdentity) ?? { decision: 'allow' };
+        if (verdict.decision !== 'allow' || call.toolName !== CLAUDE_ARTIFACT_TOOL || READ_ACTIONS.has(call.input.action)) return verdict;
         if (!await this.#claim(call.toolCallId)) return deny('Another page is still being published. Publish one page at a time.');
         let allowed = false;
         try {
           const page = await this.#admit(call);
           if ('decision' in page) return page;
-          const verdict = await taskGate?.authorize(call, resolveMcpIdentity) ?? { decision: 'allow' };
-          allowed = verdict.decision === 'allow';
-          if (allowed) this.#publishing.set(call.toolCallId, page);
+          allowed = true;
+          this.#publishing.set(call.toolCallId, page);
           return verdict;
         } finally {
           if (!allowed) this.#release(call.toolCallId);
@@ -141,11 +142,9 @@ export class ClaudeNativeArtifacts {
       const result = message.tool_use_result;
       try {
         if (block.is_error === true) continue;
-        if (!record(result) || typeof result.url !== 'string' || typeof result.title !== 'string') {
-          throw new Error('Claude reported no artifact URL');
-        }
+        if (!record(result) || typeof result.url !== 'string') throw new Error('Claude reported no artifact URL');
         this.#urls.set(page.file, result.url);
-        await this.#host.published({ html: page.html, url: result.url, title: result.title });
+        await this.#host.published({ html: page.html, url: result.url, ...(typeof result.title === 'string' ? { title: result.title } : {}) });
       } catch (error) {
         console.error(`[byok/client] a published Claude artifact was not handed to the Host: ${errorMessage(error)}`);
       } finally {

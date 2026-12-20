@@ -7019,11 +7019,15 @@ stay on widgets and reports.
   - Only one self-contained `.html` file per publish. Artifact types, extra
     files and one-step edits are refused.
   - Where the mode does not apply (another login, or the Bot's `main`), Claude
-    is denied `Artifact`, so no page reaches claude.ai without the Host.
+    is denied the built-in artifact tools. Connectors and MCP servers that the
+    user adds to Claude are outside this rule.
   - The Host decides before the publish: a page over the limits below, or one
     with a script `src`, is refused and never leaves the device. A task
-    publishes one page at a time, so each decision counts the previous save.
-  - A publish to an address the Bot already has adds a version to that page.
+    publishes one page at a time, so each decision counts the previous save. The
+    task's own tool authorization decides first. Claude uploads the file itself
+    right after the decision; a change in that moment is not seen by the Host.
+  - A publish to an address the Bot already has adds a version to that page, or
+    starts a new page when that one has 50 versions.
     The address is kept beside the version files, and `read_page` returns it as
     `artifactUrl`. `update_page` changes only the local page.
 - **Limits (fail closed with distinct error codes).**

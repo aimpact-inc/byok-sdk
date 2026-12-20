@@ -417,6 +417,20 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'bad-resource-folders')).toBe(false);
   });
 
+  it('hands the Host native artifact hook to the runtime, and declines a malformed one before claim', async () => {
+    const nativeArtifacts = { admit: () => undefined, published: () => undefined };
+    const codex = new StubRuntimeAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, readerResourceFolders: true }) });
+    let hook: unknown = nativeArtifacts;
+    await start({ resolveOfferOptions: () => ({ nativeArtifacts: hook as typeof nativeArtifacts }) }, undefined, [codex]);
+    offer('native-artifacts', 'reader', { reader: true, runtime: 'codex' });
+    await claimed('native-artifacts');
+    expect(codex.startCalls[0]!.ctx.nativeArtifacts).toBe(nativeArtifacts);
+    hook = { admit: nativeArtifacts.admit };
+    offer('bad-native-artifacts', 'reader', { reader: true, runtime: 'codex' });
+    expect(await declined('bad-native-artifacts')).toMatchObject({ retryable: false, code: 'invalid_request' });
+  });
+
   it('gives an all-read Codex offer only the run directory as a native writable root', async () => {
     const codex = new StubRuntimeAdapter('codex');
     Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, readerResourceFolders: true }) });

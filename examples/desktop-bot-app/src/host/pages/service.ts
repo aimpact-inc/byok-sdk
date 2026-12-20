@@ -254,8 +254,10 @@ export class PageService {
     }
   }
 
+  /** The page that takes the next version from this address. A full one takes none: the address goes on in a new page. */
   #publishedPage(botId: string, url: string | undefined): PageRecord | undefined {
-    return url === undefined ? undefined : this.#options.store.pages(botId).find(page => this.#artifactUrl(page) === url);
+    return url === undefined ? undefined : this.#options.store.pages(botId)
+      .find(page => page.version < PAGE_LIMITS.versionsPerPage && this.#artifactUrl(page) === url);
   }
 
   /** Saves the pages one task's runtime publishes with its own artifact tool (ADR-0070 D8). */
@@ -266,8 +268,8 @@ export class PageService {
         const refusal = this.#artifactRefusal(caller, html, url);
         return refusal && (refusal.issues[0]?.message ?? refusal.reason);
       },
-      published: ({ html, url, title }) => {
-        const saved = this.#saveArtifact(caller, { html, url, title });
+      published: page => {
+        const saved = this.#saveArtifact(caller, page);
         if (!saved.ok) throw new Error(saved.failure.issues[0]?.message ?? saved.failure.reason);
         this.#options.changed();
       },
@@ -276,13 +278,14 @@ export class PageService {
 
   #artifactRefusal(caller: PageCaller, html: string, url: string | undefined): PageFailure | undefined {
     const turn = caller.activeTurn();
-    if (!turn || this.#closing) return pageTaskInactive().failure;
+    if (!turn || this.#closing || this.#options.shutdownSignal?.aborted) return pageTaskInactive().failure;
     for (const checked of [checkPageHtmlBytes(html), checkSelfContainedScripts(html)]) if (!checked.ok) return checked.failure;
-    const bytes = Buffer.byteLength(this.#shellFor('', 1, html), 'utf8');
+    // Claude reports the title only after the publish, so count the longest escaped one.
+    const bytes = Buffer.byteLength(this.#shellFor('&'.repeat(PAGE_LIMITS.titleMaxChars), PAGE_LIMITS.versionsPerPage, html), 'utf8');
     return this.#options.store.pageWriteRefusal(turn, bytes, this.#publishedPage(turn.botId, url))?.failure;
   }
 
-  #saveArtifact(caller: PageCaller, { html, url, title }: { readonly html: string; readonly url: string; readonly title: string }): PageOutcome<PageWriteResult> {
+  #saveArtifact(caller: PageCaller, { html, url, title = '' }: Parameters<NativeArtifactHost['published']>[0]): PageOutcome<PageWriteResult> {
     const { hostStorageRoot, store } = this.#options;
     const turn = caller.activeTurn();
     if (!turn) return pageTaskInactive();

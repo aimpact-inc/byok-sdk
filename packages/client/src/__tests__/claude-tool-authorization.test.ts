@@ -116,6 +116,7 @@ describe('Claude native artifacts (#3384)', () => {
   ] as const)('publishes nothing when %s', async (_name, options, reason) => {
     const { host, events } = await publish(options);
     expect(events).toContain(reason);
+    expect(host.admit).toHaveBeenCalledTimes('refusal' in options ? 1 : 0);
     expect(host.published).not.toHaveBeenCalled();
   });
 
@@ -125,15 +126,15 @@ describe('Claude native artifacts (#3384)', () => {
     const order: string[] = [];
     const artifacts = new ClaudeNativeArtifacts({
       admit: ({ url }) => { order.push(`admit ${url}`); return undefined; },
-      published: () => { order.push('published'); },
+      published: ({ title }) => { order.push(`published ${title}`); },
     });
     const ask = (toolCallId: string) => artifacts.gate.authorize({ toolCallId, toolName: 'Artifact', input: { file_path: 'page.html' }, cwd: workspace });
     const first = ask('one');
     const second = ask('two');
     await expect(first).resolves.toEqual({ decision: 'allow' });
-    await artifacts.observe({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'one' }] }, tool_use_result: { url: URL, title: 'Page' } });
+    await artifacts.observe({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'one' }] }, tool_use_result: { url: URL } });
     await expect(second).resolves.toEqual({ decision: 'allow' });
-    expect(order).toEqual(['admit undefined', 'published', `admit ${URL}`]);
+    expect(order).toEqual(['admit undefined', 'published undefined', `admit ${URL}`]);
   });
 
   it('lets Claude read its page rules without asking the Host', async () => {
