@@ -359,6 +359,34 @@ describe('plugin service', () => {
     expect(host.service.toolsets.resolve(ref(host.connection()))?.signal.aborted).toBe(false);
   });
 
+  it('gives its toolsets to the Bots the person chose, from the generation in use', async () => {
+    const host = await boot();
+    await install(host, await folder('renewals', renewalsManifest(server.url)));
+    const base = renewalsManifest(server.url);
+    const http = { transport: 'http', url: server.url, auth: { kind: 'none' } };
+    const two = {
+      ...base, id: OTHER_ID, name: 'Renewals and notes',
+      toolsets: [{ id: 'renewals', label: 'Due dates', ...http }, { id: 'notes', label: 'Notes', ...http }],
+      operations: (base.operations ?? []).filter(operation => operation.id === 'renewals-due' || operation.id === 'note-status')
+        .map(operation => (operation.id === 'note-status' ? { ...operation, toolset: 'notes' } : operation)),
+    } as unknown as ByokPluginManifest;
+    await install(host, await folder('two', two), [BOT, 'bot-b']);
+    const rows = (botId: string) => [...host.service.botToolsets(botId)].sort((a, b) => a.id.localeCompare(b.id));
+    const due = { id: OTHER_TOOLSET, plugin: 'Renewals and notes', label: 'Due dates' };
+    const notes = { id: pluginToolsetKey(OTHER_ID, 'notes'), plugin: 'Renewals and notes', label: 'Notes' };
+    // A plugin with one toolset is named by its title alone.
+    expect(rows(BOT)).toEqual([{ id: TOOLSET_ID, plugin: 'Renewals' }, due, notes].sort((a, b) => a.id.localeCompare(b.id)));
+    expect(rows('bot-b')).toEqual([due, notes].sort((a, b) => a.id.localeCompare(b.id)));
+    expect(rows('bot-unchosen')).toEqual([]);
+
+    // Revoking closes the connections at once; removing publishes a generation without the plugin.
+    expect(await host.service.revoke(OTHER_ID)).toMatchObject({ ok: true });
+    expect(rows('bot-b')).toEqual([]);
+    expect(rows(BOT)).toEqual([{ id: TOOLSET_ID, plugin: 'Renewals' }]);
+    expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: false })).toMatchObject({ ok: true });
+    expect(rows(BOT)).toEqual([]);
+  });
+
   it('keeps a revocation across a restart: the plugin does not load again and its connections never reopen', async () => {
     const host = await boot();
     await install(host, await folder('renewals', renewalsManifest(server.url)));

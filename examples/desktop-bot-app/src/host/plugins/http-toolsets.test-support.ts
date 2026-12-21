@@ -245,6 +245,6 @@ export function registry(root: string, resolve: McpToolsetConnectionResolver) {
   } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
   const store = mcpToolsetsStore(mcpToolsetsFile(root));
   const controller = new McpToolsetsController(daemon, store, { schemaVersion: 2, toolsets: {} }, vi.fn(), ['host-widgets']);
-  controller.bindPolicy({ bots: () => [], active: () => [] });
+  controller.bindPolicy({ bots: () => [], active: () => [], pluginToolsets: () => [] });
   return { controller, store, configs: () => configs };
 }

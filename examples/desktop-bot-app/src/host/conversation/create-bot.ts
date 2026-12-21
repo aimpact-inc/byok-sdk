@@ -91,7 +91,8 @@ export interface BotSaveDeps {
   readonly conversation: Pick<Conversation, 'saveBot' | 'setBotAutonomy'>;
   readonly store: HostStore;
   readonly models: () => readonly ModelChoice[];
-  readonly checkToolsets: (ids: readonly string[], revision?: string) => BotToolsetRefusal | undefined;
+  /** Checks the Bot's own selection; the plugin toolsets `botId` has run beside it. */
+  readonly checkToolsets: (ids: readonly string[], revision: string | undefined, botId: string) => BotToolsetRefusal | undefined;
   readonly checkSkills: CheckBotSkills;
   readonly defaultToolsets?: readonly string[];
   readonly hasResources: (botId: string) => boolean;
@@ -127,7 +128,7 @@ export async function saveBotRecord(deps: BotSaveDeps, input: BotSaveInput): Pro
     return { ok: false, code: 'mcp_toolset_model_unsupported', message: `Model ${profile.model} does not support MCP toolsets` };
   }
   if (effectiveToolsets.length > 0 || input.toolsetsRevision !== undefined) {
-    const refusal = deps.checkToolsets(effectiveToolsets, input.toolsetsRevision);
+    const refusal = deps.checkToolsets(effectiveToolsets, input.toolsetsRevision, profile.id);
     if (refusal) return refusal;
   }
   const effectiveSkills = input.skills ?? prior?.skills ?? [];
@@ -202,7 +203,7 @@ export function createBotConnector(
           conversation: conversation(),
           store: deps.store,
           models: deps.models,
-          checkToolsets: (ids, revision) => deps.toolsets.checkBotToolsets(ids, revision),
+          checkToolsets: (ids, revision, id) => deps.toolsets.checkBotToolsets(ids, revision, id),
           checkSkills,
           hasResources: deps.hasResources,
           changed: deps.changed,

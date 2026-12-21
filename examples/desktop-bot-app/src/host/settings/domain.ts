@@ -215,6 +215,11 @@ type PolicyBot = ToolsetBot & { readonly archived: boolean; readonly toolsets?: 
 interface ToolsetUsePolicy {
   bots(): readonly PolicyBot[];
   active(): readonly { readonly botId: string; readonly toolsets: readonly string[] }[];
+  /**
+   * The plugin toolsets the person chose this Bot for on a plugin's card. They are never part of the Bot's own
+   * selection, but run beside it, so every server-name check covers them too.
+   */
+  pluginToolsets(botId: string): readonly string[];
 }
 
 class ToolsetReferenceError extends Error {
@@ -343,19 +348,29 @@ export class McpToolsetsController {
     return daemonToolsets(this.current);
   }
 
-  /** Validate the effective selection while holding the registry mutex. */
-  checkBotToolsets(ids: readonly string[], expectedRevision?: string): BotToolsetRefusal | undefined {
+  /**
+   * Validate a Bot's own selection while holding the registry mutex. A plugin toolset is never part of it: the plugin's
+   * installed record gives it to the Bots the person chose. It still runs beside the selection, so the server-name
+   * check covers the plugin toolsets this Bot has.
+   */
+  checkBotToolsets(ids: readonly string[], expectedRevision: string | undefined, botId: string): BotToolsetRefusal | undefined {
     const conflict = this.revisionConflict(expectedRevision, this.daemon.status().toolsets.revision);
     if (conflict) return conflict;
     for (const id of ids) {
-      if (!this.selectableProducts.some(product => product.id === id) && !Object.hasOwn(this.current.toolsets, id)
-        && !Object.hasOwn(this.plugins, id)) throw new Error(`MCP toolset ${id} is not available for Bots`);
+      if (!this.selectableProducts.some(product => product.id === id) && !Object.hasOwn(this.current.toolsets, id)) {
+        throw new Error(`MCP toolset ${id} is not available for Bots`);
+      }
     }
-    const collision = registryCollision(this.configs(this.current), ids);
+    const collision = registryCollision(this.configs(this.current), this.withPluginToolsets(botId, ids));
     if (collision !== undefined) {
       return { ok: false, code: 'mcp_toolset_server_name_collision', message: `Selected toolsets share server name ${JSON.stringify(collision)}` };
     }
     return undefined;
+  }
+
+  /** A Bot's own selection and the plugin toolsets chosen for it, which its Turns get beside it. */
+  private withPluginToolsets(botId: string, ids: readonly string[]): string[] {
+    return [...new Set([...ids, ...this.usePolicy().pluginToolsets(botId)])];
   }
 
   private assertUnused(next: McpToolsetsFile, bots: readonly PolicyBot[]): void {
@@ -375,7 +390,8 @@ export class McpToolsetsController {
 
   private assertSavedSelections(next: McpToolsetsFile, bots: readonly PolicyBot[]): void {
     const configs = this.configs(next);
-    const affected = bots.filter(bot => !bot.archived && registryCollision(configs, bot.toolsets ?? []) !== undefined)
+    const affected = bots
+      .filter(bot => !bot.archived && registryCollision(configs, this.withPluginToolsets(bot.id, bot.toolsets ?? [])) !== undefined)
       .map(({ id, name }) => ({ id, name }));
     if (affected.length > 0) {
       throw new ToolsetReferenceError('mcp_toolset_server_name_collision', affected, 'MCP toolset server names collide for these Bots');
@@ -463,7 +479,8 @@ export class McpToolsetsController {
   }
 
   private async install(next: McpToolsetsFile, sdkRevision: string, persist: boolean): Promise<ToolsetRegistryView> {
-    const conflict = reservedToolsetConflict(next, [...this.lockedNames, ...toolsetNames(this.plugins)]);
+    // A plugin toolset's id is its server name: one name, listed once, or every save would collide with the list itself.
+    const conflict = reservedToolsetConflict(next, [...new Set([...this.lockedNames, ...toolsetNames(this.plugins)])]);
     if (conflict !== undefined) {
       throw new McpToolsetValidationError('mcp_toolset_reserved_server', `MCP toolset ${JSON.stringify(conflict)} uses an id or a server name that this app reserves`);
     }

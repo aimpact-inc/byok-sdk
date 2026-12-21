@@ -5,8 +5,8 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import type { ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { autonomyOf, stateOf, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
+import type { BotCollaboration, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import { autonomyOf, stateOf, turnForIntent, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
 import type { RuntimeModelEntry } from '@byok-sdk/client/adapters';
 import { mergeModelProfile } from '@byok-sdk/protocol';
 import { occurrenceIntentKey } from '@byok-sdk/server/execution-core';
@@ -45,6 +45,8 @@ import {
 } from '../routines/grants.ts';
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { BotResources } from '../resources/service.ts';
+import type { BotPluginToolset } from '../plugins/types.ts';
+import type { BotRow } from '../store/types.ts';
 import { StoreConflictError } from '../store/store.ts';
 import { OUTLOOK_AGENDA_ROUTE, OUTLOOK_CREATE_DRAFT_ROUTE } from '../outlook/protocol.ts';
 import { OutlookService } from '../outlook/service.ts';
@@ -54,6 +56,18 @@ import { CreatorService, serverCreatorAuthorizer } from '../creator/service.ts';
 import { REPORT_PATCH_ROUTE, REPORT_READ_ROUTE, REPORT_ROUTE, WIDGET_ROUTE } from '../widgets/protocol.ts';
 import { WidgetService } from '../widgets/service.ts';
 import { Conversation, routineTimeZones, validateConfirmableExtensions } from './conversation.ts';
+
+/**
+ * The Bot whose K8 Turn an offer runs, under the agent the offer names; undefined for every other task, such as a
+ * dream, which runs without the Bot's toolsets.
+ */
+function turnBotOf(bot: BotCollaboration, offer: { readonly taskId: string; readonly agentRef: { readonly agentId: string } }): string | undefined {
+  const snapshot = bot.ledger.snapshot();
+  const intent = Object.values(snapshot.intents).find(row => row.taskId === offer.taskId);
+  if (intent === undefined || intent.execution.payload.agentRef.agentId !== offer.agentRef.agentId) return undefined;
+  const turn = turnForIntent(stateOf(snapshot.application).turns, intent.key);
+  return turn?.botId === offer.agentRef.agentId ? turn.botId : undefined;
+}
 
 /**
  * Opens the K8 conversation on this device's catalog, then binds the server's consumers to it. The
@@ -98,6 +112,10 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       return catalog.choices.some(choice => choice.id === model && choice.resources);
     },
   });
+  // #3400: the plugin toolsets a Bot's Turns get: those its installed plugins chose it for, while it is listed and its
+  // model takes toolsets. The same choice is the plugin authorizer's on every call.
+  const pluginToolsetsOf = (bot: Pick<BotRow, 'id' | 'model' | 'archived'>): readonly BotPluginToolset[] =>
+    bot.archived || !catalog.choices.some(choice => choice.id === bot.model && choice.mcpToolsets) ? [] : context.plugins.botToolsets(bot.id);
   // ADR-059 D14: the connection is device-wide; the Bots that may use it are the store's switches.
   const watchOptions = watches?.k8Options(() => store.connectorBots('cloudflare'));
   // ADR-0080: a Bot's new reply may call another Bot into a topic; the scan starts once the posts left over are given again.
@@ -132,6 +150,13 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     now,
     shutdownSignal: context.shutdownSignal,
   });
+  // Bound before K8 opens: a `create_bot` card K8 recovers checks its selection against the plugin toolsets the new Bot
+  // gets. `active` is read only by a change in Settings, which the person makes once the Host is open.
+  toolsets.bindPolicy({
+    bots: () => store.bots(),
+    active: () => conversation.activeToolsetUses(),
+    pluginToolsets: botId => context.plugins.botToolsets(botId).map(({ id }) => id),
+  });
   try {
     // The dreaming setting applies from this start on; a damaged settings file stops the Host here.
     const settings = await settingsStore(settingsFile(context.hostStorageRoot)).read();
@@ -144,7 +169,15 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       execution: catalog.execution, models: catalog.models, dreaming: dreamingOption(settings.dreaming),
       runtime: context.runtime,
       resourceFolders: botId => resources.folders(botId),
-      onBotCreated: bot => context.offerOptions.bind(bot.resolveOfferOptions),
+      onBotCreated: bot => context.offerOptions.bind(offer => {
+        const options = bot.resolveOfferOptions(offer);
+        // #3400: a Bot's Turn gets the plugin toolsets chosen for it, read again from the published generation for
+        // every offer; they are never copied into its profile or its Turn.
+        const botId = turnBotOf(bot, offer);
+        const row = botId === undefined ? undefined : store.bots().find(candidate => candidate.id === botId);
+        const toolsets = row === undefined ? [] : pluginToolsetsOf(row).map(({ id }) => id);
+        return toolsets.length === 0 ? options : { ...options, toolsets };
+      }),
       changed,
       timeZones: routineTimeZones(),
       draftChoices: botId => {
@@ -239,10 +272,6 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   topics.startSweep();
   topicsLive = true;
   conflicts.start();
-  toolsets.bindPolicy({
-    bots: () => store.bots(),
-    active: () => conversation.activeToolsetUses(),
-  });
   skills.bindPolicy({
     bots: () => store.bots(),
     active: () => conversation.activeSkillUses(),
@@ -251,7 +280,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     conversation, store, server: context.server, brand, models: () => catalog.choices, providers: () => catalog.providers, changed: context.changed,
     onDraft: context.onDraft,
     defaultToolsets: toolsets.defaultToolsetIds,
-    agentHomes: agentHomesDir(context), checkToolsets: (ids, revision) => toolsets.checkBotToolsets(ids, revision),
+    agentHomes: agentHomesDir(context), checkToolsets: (ids, revision, botId) => toolsets.checkBotToolsets(ids, revision, botId),
     pendingApprovals: () => context.tasks.approvals(), archived: botId => effects.botArchived(botId),
     desktopQueueReason: threadId => effects.desktopQueueReason({ threadId }),
     hasResources: botId => resources.has(botId),
@@ -264,6 +293,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     skillLabels: () => new Map(skills.verifiedSkills().map(skill => [skill.id, skill.label] as const)),
     genui,
     pluginToolviews: context.pluginSlots,
+    pluginToolsets: pluginToolsetsOf,
     topicNeedsYou: () => topics.needsYou(),
     standingRules: context.standingRules,
     ...(confirmableExtensions.length === 0 ? {} : { confirmableExtensions }),

@@ -87,7 +87,7 @@ it('calls the contract renewals pilot through the daemon, and revoking it ends t
   cleanups.push(() => daemon.stop());
   await daemon.whenOpen({ signal: AbortSignal.timeout(5_000) });
   const controller = new McpToolsetsController(daemon, mcpToolsetsStore(mcpToolsetsFile(root)), { schemaVersion: 2, toolsets: {} }, () => {}, []);
-  controller.bindPolicy({ bots: () => [], active: () => [] });
+  controller.bindPolicy({ bots: () => [], active: () => [], pluginToolsets: () => [] });
   const shutdown = new AbortController();
   const service: PluginService = new PluginService({
     store: installedPluginsStore(installedPluginsFile(root)),

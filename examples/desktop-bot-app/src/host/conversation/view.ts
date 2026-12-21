@@ -2,6 +2,7 @@ import type { RendererReadEnvelope } from '@aimpact-inc/gen-ui-host';
 import type { CollaborationState, Turn } from '@byok-sdk/bot-collaboration/host-kit';
 import { reactionMessageKey, type QuestionAnsweredBy } from '@byok-sdk/bot-collaboration/rules';
 import type { PageItemId, PageVersionSummary } from '../../pages/types.ts';
+import type { BotPluginToolset } from '../plugins/types.ts';
 import type { WidgetItemId } from '../../widgets/spec.ts';
 import type { ReportViewItem, WidgetViewItem } from '../genui/wire.ts';
 import type { BotRow, ReportItemId, TranscriptEntry, TurnRecord, WidgetRecord } from '../store/types.ts';
@@ -54,6 +55,11 @@ export interface BotView extends BotRow {
   readonly mainThreadId: string;
   /** The header pill (DESIGN.md §23); absent while every thread is idle or resolved. */
   readonly activity?: BotActivity;
+  /**
+   * The plugin toolsets this Bot's Turns get because the person chose it on the plugin's card, beside its own `toolsets`
+   * (#3400). Absent while it has none.
+   */
+  readonly pluginToolsets?: readonly BotPluginToolset[];
 }
 
 /** How many code points of a message the rail preview keeps. */

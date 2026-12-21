@@ -129,6 +129,19 @@ export interface InstalledPluginView {
   readonly bots: readonly string[];
 }
 
+/**
+ * One plugin toolset a Bot has because the person chose that Bot on the plugin's card. The Bot sheet lists it
+ * read-only; the Bots are changed on the plugin's card.
+ */
+export interface BotPluginToolset {
+  /** The toolset's ID in the daemon's registry. */
+  readonly id: string;
+  /** The plugin's title. */
+  readonly plugin: string;
+  /** The toolset's own name, set only when the plugin has more than one toolset. */
+  readonly label?: string;
+}
+
 export interface PluginsView {
   /** `damaged`: the saved record could not be read, so no plugin runs and nothing can change. */
   readonly state: 'ready' | 'damaged';

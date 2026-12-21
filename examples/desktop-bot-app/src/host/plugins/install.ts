@@ -151,8 +151,8 @@ export function grantOf(record: InstalledPlugin, snapshot: PluginBundleSnapshot,
 
 const pointer = (...parts: (string | number)[]) => `/${parts.join('/')}`;
 
-/** Where a toolset's data comes from, in the words the card uses. */
-function sourceOf(manifest: ByokPluginManifest, toolsetId: string): string {
+/** Where a toolset's data comes from, in the words the card and the Bot sheet use. */
+export function toolsetSourceOf(manifest: ByokPluginManifest, toolsetId: string): string {
   const toolset = (manifest.toolsets ?? []).find(candidate => candidate.id === toolsetId);
   if (toolset?.label !== undefined) return toolset.label;
   if (toolset?.transport === 'http') return new URL(toolset.url).hostname;
@@ -167,11 +167,11 @@ export function consequencesOf(manifest: ByokPluginManifest, notices: readonly P
   const operations = (manifest.operations ?? []).filter((operation, index) => live.has(operation.toolset) && !skipped.has(pointer('operations', index)));
   const consequences: PluginConsequence[] = [];
   for (const toolsetId of new Set(operations.filter(operation => operation.effect === 'read').map(operation => operation.toolset))) {
-    consequences.push({ kind: 'reads', source: sourceOf(manifest, toolsetId) });
+    consequences.push({ kind: 'reads', source: toolsetSourceOf(manifest, toolsetId) });
   }
   toolsets.forEach((toolset, index) => {
     if (!skipped.has(pointer('toolsets', index)) && toolset.transport === 'http' && toolset.auth.kind === 'oauth-dcr') {
-      consequences.push({ kind: 'signIn', source: sourceOf(manifest, toolset.id) });
+      consequences.push({ kind: 'signIn', source: toolsetSourceOf(manifest, toolset.id) });
     }
   });
   const secrets = new Set(toolsets.filter(toolset => live.has(toolset.id)).flatMap(toolset => (toolset.transport === 'http'

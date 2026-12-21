@@ -19,9 +19,10 @@ import {
 } from '../k8/conversation.ts';
 import { addRuleParams, isStandingRuleAllowedAction, StandingRulesService } from '../rules/service.ts';
 import type { PluginUiSlots } from '../plugins/slots.ts';
+import type { BotPluginToolset } from '../plugins/types.ts';
 import type { CheckBotSkills } from '../settings/skills-controller.ts';
 import { StoreConflictError, WidgetActionInputError, type HostStore } from '../store/store.ts';
-import type { BotProfile, ReportRecord, TranscriptEntry, TurnRecord, WidgetRecord } from '../store/types.ts';
+import type { BotProfile, BotRow, ReportRecord, TranscriptEntry, TurnRecord, WidgetRecord } from '../store/types.ts';
 import { compareNewestFirst, newestFirst, type ArtifactPlace } from '../threads/artifacts.ts';
 import type { PendingApprovals } from '../task-links.ts';
 import type { ConversationBrand, ModelChoice, RolePreset } from './catalog.ts';
@@ -73,7 +74,7 @@ async function threadCommand<T>(work: () => Promise<T> | T): Promise<T> {
 /** A forward target list keeps at most this many threads of the same Bot (K8 enumerates as many for a Bot's forward). */
 const FORWARD_SAME_BOT_MAX = 8;
 
-type CheckToolsets = (ids: readonly string[], revision?: string) => BotToolsetRefusal | undefined;
+type CheckToolsets = (ids: readonly string[], revision: string | undefined, botId: string) => BotToolsetRefusal | undefined;
 
 /**
  * The Host side of the conversation UI: validates the renderer's params once, runs the store-first commands of
@@ -108,6 +109,7 @@ export class ConversationService {
   readonly #standingRules: StandingRulesService;
   readonly #genui: GenUiRuntime;
   readonly #pluginToolviews?: Pick<PluginUiSlots, 'toolviewItems'>;
+  readonly #pluginToolsets?: (bot: BotRow) => readonly BotPluginToolset[];
   readonly #confirmableByAction = new Map<string, { readonly extension: ConfirmableExtension; readonly branch: ConfirmableSpec }>();
 
   constructor(options: {
@@ -150,12 +152,15 @@ export class ConversationService {
     confirmableExtensions?: readonly ConfirmableExtension[];
     /** The plugin tool results of each task, with their `chat.toolview` cards (#3406); omitted, a thread shows none. */
     pluginToolviews?: Pick<PluginUiSlots, 'toolviewItems'>;
+    /** The plugin toolsets a Bot's Turns get (#3400), which its sheet lists; omitted, no Bot shows any. */
+    pluginToolsets?: (bot: BotRow) => readonly BotPluginToolset[];
   }) {
     this.#watchFacts = options.watchFacts;
     this.#toolLabels = options.toolLabels;
     this.#skillLabels = options.skillLabels;
     this.#genui = options.genui ?? DEFAULT_GENUI_RUNTIME;
     this.#pluginToolviews = options.pluginToolviews;
+    this.#pluginToolsets = options.pluginToolsets;
     this.#topicNeedsYou = options.topicNeedsYou;
     this.#standingRules = options.standingRules ?? new StandingRulesService(options.store, options.changed);
     if (options.confirmableExtensions !== undefined && options.confirmableExtensions.length > 0) {
@@ -242,6 +247,9 @@ export class ConversationService {
     const bots = botViews(rows, state, {
       previews: await this.#previews(asked), pendingApprovals: approvals.byBot,
       mainThreadIds: new Map(rows.map(row => [row.id, mainThreadId(row.id)])), activities,
+    }).map(bot => {
+      const pluginToolsets = this.#pluginToolsets?.(bot) ?? [];
+      return pluginToolsets.length === 0 ? bot : { ...bot, pluginToolsets };
     });
     const listed = bots.filter(bot => !bot.archived).map(bot => bot.id);
     const groups = index.groups(listed, { omitIdle: true });

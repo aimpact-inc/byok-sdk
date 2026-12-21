@@ -551,7 +551,7 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
     const empty: McpToolsetsFile = { schemaVersion: 2, toolsets: {} };
     const controller = new McpToolsetsController(daemon, store, empty, vi.fn(), []);
-    controller.bindPolicy({ bots: () => [], active: () => [] });
+    controller.bindPolicy({ bots: () => [], active: () => [], pluginToolsets: () => [] });
 
     let view = await controller.toolsets();
     for (const name of EXTERNAL_EFFECT_SERVER_NAMES) {
@@ -585,6 +585,57 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
   });
 });
 
+describe('Settings › MCP toolsets beside the plugin toolsets a Bot gets (#3400)', () => {
+  it('keeps plugin toolsets out of a Bot\'s own selection and checks server names over both', async () => {
+    const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'mcp-plugin-bots-'));
+    onTestFinished(() => rm(hostStorageRoot, { recursive: true, force: true }));
+    const store = mcpToolsetsStore(mcpToolsetsFile(hostStorageRoot));
+    let revision = 0;
+    let rows: { id: string; definitionRevision: string }[] = [];
+    const sdkRevision = () => `sha256:${String(revision).padStart(64, '0')}`;
+    const daemon = {
+      status: () => ({ toolsets: { revision: sdkRevision(), toolsets: rows } }),
+      reloadMcpToolsets: (toolsets: Record<string, McpToolsetConfig>) => {
+        revision += 1;
+        rows = Object.keys(toolsets).map(id => ({ id, definitionRevision: `def-${id}` }));
+        return { previousRevision: '', revision: sdkRevision(), changed: true, toolsets: rows };
+      },
+    } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
+    const docs = { mcpServers: { docs: { command: '/opt/docs-mcp' } } };
+    const file: McpToolsetsFile = { schemaVersion: 2, toolsets: { docs: { config: docs }, copy: { config: docs } } };
+    const controller = new McpToolsetsController(daemon, store, file, vi.fn(), []);
+    const plugin = 'p-0123abcd-renewals';
+    // What the installed plugins give each Bot. `reader` stands for a Bot whose plugin toolset shares a server name
+    // with one it selects itself, which the plugin reservations below keep from happening.
+    const given: Record<string, readonly string[]> = { writer: [plugin], reader: ['docs'] };
+    let bots = [{ id: 'writer', name: 'Writer', archived: false, toolsets: ['docs'] }];
+    controller.bindPolicy({ bots: () => bots, active: () => [], pluginToolsets: botId => given[botId] ?? [] });
+    await controller.replacePluginToolsets({ [plugin]: { exposure: 'direct', mcpServers: { [plugin]: { connectionId: 'c'.repeat(64) } } } });
+
+    // A plugin toolset is never part of a Bot's own selection; its own selection saves beside it.
+    expect(() => controller.checkBotToolsets([plugin], undefined, 'writer')).toThrow(`MCP toolset ${plugin} is not available for Bots`);
+    expect(controller.checkBotToolsets(['docs'], undefined, 'writer')).toBeUndefined();
+    expect(controller.checkBotToolsets([], undefined, 'writer')).toBeUndefined();
+
+    // The server-name check covers what the Bot gets from its plugins, at its save and at a toolset save.
+    expect(controller.checkBotToolsets(['copy'], undefined, 'reader')).toEqual({
+      ok: false, code: 'mcp_toolset_server_name_collision', message: 'Selected toolsets share server name "docs"',
+    });
+    bots = [...bots, { id: 'reader', name: 'Reader', archived: false, toolsets: ['notes'] }];
+    const view = await controller.toolsets();
+    await expect(controller.saveToolset({ id: 'notes', config: docs, expectedRevision: view.revision }))
+      .resolves.toMatchObject({ ok: false, code: 'mcp_toolset_server_name_collision', bots: [{ id: 'reader', name: 'Reader' }] });
+    // Once that Bot is archived, the toolset saves: a registered plugin toolset holds back no other save.
+    bots = bots.map(bot => (bot.id === 'reader' ? { ...bot, archived: true } : bot));
+    await expect(controller.saveToolset({ id: 'notes', config: docs, expectedRevision: view.revision })).resolves.toMatchObject({ ok: true });
+
+    // No saved toolset can take a plugin toolset's id or server name, so the two never meet for real.
+    const latest = await controller.toolsets();
+    await expect(controller.saveToolset({ id: 'clash', config: { mcpServers: { [plugin]: { command: '/opt/x' } } }, expectedRevision: latest.revision }))
+      .resolves.toMatchObject({ ok: false, code: 'mcp_toolset_reserved_server' });
+  });
+});
+
 describe('Settings › MCP observed tools', () => {
   it('shows what the servers listed for the committed definition, and null before a task probes them', async () => {
     const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'mcp-observed-tools-'));
@@ -598,7 +649,7 @@ describe('Settings › MCP observed tools', () => {
       reloadMcpToolsets: () => ({ previousRevision: revision, revision, changed: false, toolsets: [row] }),
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
     const controller = new McpToolsetsController(daemon, store, file, vi.fn(), []);
-    controller.bindPolicy({ bots: () => [], active: () => [] });
+    controller.bindPolicy({ bots: () => [], active: () => [], pluginToolsets: () => [] });
 
     expect((await controller.toolsets()).toolsets[0]).toMatchObject({ lifecycle: 'unobserved', observedTools: null });
     const observedTools = { observedAt: '2026-12-05T07:01:00.000Z', servers: { main: ['get_doc', 'list_docs'] } };

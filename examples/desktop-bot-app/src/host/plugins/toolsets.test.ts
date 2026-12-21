@@ -77,7 +77,7 @@ async function published(h: ReturnType<typeof host>, profile: CompiledPluginProf
 }
 
 describe('plugin http toolsets', () => {
-  it('registers a selectable connection that no saved file, Settings list or Bot choice holds', async () => {
+  it('registers a connection that no saved file, Settings list or Bot profile holds', async () => {
     const h = host();
     const profile = await f.compile(renewalsManifest(server.url));
     await published(h, profile);
@@ -86,7 +86,8 @@ describe('plugin http toolsets', () => {
     expect((await h.store.read()).toolsets).toEqual({});
     expect((await h.controller.toolsets()).toolsets).toEqual([]);
     expect(h.controller.botToolsetIds()).not.toContain(TOOLSET_ID);
-    expect(h.controller.checkBotToolsets([TOOLSET_ID])).toBeUndefined();
+    // The installed record gives it to the Bots the person chose; no Bot profile selects it.
+    expect(() => h.controller.checkBotToolsets([TOOLSET_ID], undefined, BOT)).toThrow(`MCP toolset ${TOOLSET_ID} is not available for Bots`);
     expect(h.controller.reservedPluginToolsetNames()).not.toContain(TOOLSET_ID);
     expect(await h.controller.removeToolset({ id: TOOLSET_ID, expectedRevision: (await h.controller.toolsets()).revision }))
       .toMatchObject({ ok: false, code: 'mcp_toolset_reserved_server' });

@@ -22,7 +22,7 @@ import type { ByokPluginManifest } from '@byok-sdk/protocol/plugin-manifest';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import {
   approvalOf, blockOf, botSelectionOf, bundledPlugins, capturePlugin, cardOf, grantOf, manifestOf, snapshotRecordOf,
-  writeConfirmationsOf,
+  toolsetSourceOf, writeConfirmationsOf,
 } from './install.ts';
 import { reconcileWrite, writeKey, type PluginWriteJournal } from './reconcile.ts';
 import type {
@@ -33,7 +33,7 @@ import {
   pluginSecretName, pluginSecrets, pluginSecretScope, PluginHttpToolsets, type PluginToolsetPorts,
 } from './toolsets.ts';
 import type {
-  InstalledPluginView, PluginApproveParams, PluginAttention, PluginRefusal, PluginReviewResult, PluginsMutationResult,
+  BotPluginToolset, InstalledPluginView, PluginApproveParams, PluginAttention, PluginRefusal, PluginReviewResult, PluginsMutationResult,
   PluginSourceParams, PluginStatus, PluginsView, PluginUninstallParams, PluginUpgradeResult, PluginWriteView,
 } from './types.ts';
 
@@ -649,6 +649,44 @@ export class PluginService {
     const lease = publisher.acquire();
     return () => lease.release();
   };
+
+  // --- The Bots a plugin's toolsets go to -----------------------------------------------------------------------------
+
+  /**
+   * The plugin toolsets this Bot has now: those of the published generation whose installed record chooses this Bot,
+   * while the daemon can reach their connection. Revoking closes the connection at once; an update, a new choice or a
+   * removal takes effect with the generation it publishes. The plugin authorizer reads the same choice per call.
+   */
+  botToolsets(botId: string): readonly BotPluginToolset[] {
+    const profile = this.#publisher?.current?.profile;
+    if (profile === undefined) return [];
+    const rows: BotPluginToolset[] = [];
+    for (const toolset of profile.connectedToolsets) {
+      if (!toolset.bots.includes(botId)) continue;
+      const { toolsetId, serverName, connectionId } = toolset;
+      if (this.toolsets.resolve({ toolsetId, serverName, connectionId }) === undefined) continue;
+      const manifest = this.#publishedManifest(profile, toolset.pluginId);
+      rows.push({
+        id: toolsetId, plugin: manifest.name,
+        ...((manifest.toolsets ?? []).length > 1 ? { label: toolsetSourceOf(manifest, toolset.localToolsetId) } : {}),
+      });
+    }
+    return rows;
+  }
+
+  readonly #manifests = new WeakMap<PluginBundleSnapshot, Readonly<ByokPluginManifest>>();
+
+  /** The manifest a generation published for one of its plugins, parsed once per snapshot. */
+  #publishedManifest(profile: CompiledPluginProfile, pluginId: string): Readonly<ByokPluginManifest> {
+    const snapshot = profile.snapshots.find(candidate => candidate.pluginId === pluginId);
+    if (snapshot === undefined) throw new Error(`The published generation has no snapshot of ${pluginId}`);
+    let manifest = this.#manifests.get(snapshot);
+    if (manifest === undefined) {
+      manifest = manifestOf(snapshot);
+      this.#manifests.set(snapshot, manifest);
+    }
+    return manifest;
+  }
 
   // --- The plugins page ------------------------------------------------------------------------------------------------
 

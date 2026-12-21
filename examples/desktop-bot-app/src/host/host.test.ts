@@ -867,6 +867,97 @@ describe('desktop Host composition', () => {
     }
   });
 
+  it('gives a plugin\'s toolset to the Turns of the Bots chosen on its card, and to none once it is removed (#3400)', { timeout: 120_000 }, async () => {
+    await makeRoot();
+    const runtime = new DesktopResultRuntime('pi');
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    onTestFinished(() => adapters.mockRestore());
+    const pilots = await startPilotMcpServer([await snapshotPilot('contract-renewals')]);
+    onTestFinished(() => pilots.close());
+    const folder = installPilot('contract-renewals', root, pilots);
+    // The pilot's card slot needs the dev catalog, as in the #3406 case above.
+    const host = await composeHost({ ...options(), reportExtensions: withDevAssembly(defaultReportExtensions) });
+    const clients: client.McpRemoteClient[] = [];
+    try {
+      await host.daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      const { handlers } = host.domains;
+      await handlers['settings.setProviders'](PI_PROVIDER_CONFIG);
+      const chosen = { id: 'clerk-b', name: 'Clerk B', role: 'Tracks renewals', persona: 'Brief.', model: 'pi', autonomy: 'auto' as const };
+      const other = { ...chosen, id: 'clerk-a', name: 'Clerk A' };
+      expect(await handlers['bot.save'](other)).toBeNull();
+      expect(await handlers['bot.save'](chosen)).toBeNull();
+      const pluginId = 'local.creator.contract-renewals';
+      const card = await handlers['plugins.install']({ kind: 'folder', path: folder });
+      if (!card.ok) throw new Error(`install refused: ${card.code}`);
+      expect(card.card.choosesBots).toBe(true);
+      await expect(handlers['plugins.approve']({ reviewId: card.reviewId, bots: [chosen.id] }))
+        .resolves.toMatchObject({ ok: true, view: { plugins: [{ pluginId, status: 'on', bots: [chosen.id] }] } });
+
+      // The rail names what each Bot has; the ID is the one the published generation registered with the daemon.
+      const rail = async () => new Map((await handlers['board.view']({ botId: chosen.id, threadId: null })).bots.map(bot => [bot.id, bot]));
+      const before = await rail();
+      const granted = before.get(chosen.id)?.pluginToolsets;
+      expect(granted).toEqual([{ id: expect.any(String), plugin: 'Contract renewals' }]);
+      const key = granted![0]!.id;
+      expect(host.daemon.status().toolsets.toolsets.map(({ id }) => id)).toContain(key);
+      expect(before.get(chosen.id)?.toolsets ?? []).not.toContain(key);
+      expect(before.get(other.id)).not.toHaveProperty('pluginToolsets');
+
+      /** Send to a Bot's `main` and return the runtime start of the Turn that runs it. */
+      const turn = async (botId: string, actionId: string) => {
+        const seen = runtime.starts.length;
+        await handlers['thread.send']({ actionId, botId, threadId: mainThreadId(botId), text: 'Which contracts renew soon?' });
+        const start = await vi.waitFor(() => {
+          const found = runtime.starts.slice(seen).find(input => input.manifest.agentRef?.agentId === botId);
+          if (found === undefined) throw new Error(`No Turn of ${botId} has started`);
+          return found;
+        }, { timeout: 15_000 });
+        const session = runtime.sessions.get(start.manifest.taskId);
+        if (session === undefined) throw new Error('The Turn has no session');
+        return { start, session, taskId: start.manifest.taskId };
+      };
+      const ended = (botId: string) => vi.waitFor(async () => {
+        expect((await handlers['board.view']({ botId, threadId: null })).busy).toBe(false);
+      }, { timeout: 15_000 });
+
+      // A Turn of the chosen Bot gets the toolset beside its own, and calls the pilot through the daemon's gateway.
+      const first = await turn(chosen.id, 'renewals-b-1');
+      const gateway = first.start.mcpServers?.[key];
+      if (gateway === undefined || !('url' in gateway)) throw new Error(`no gateway for ${key}: ${JSON.stringify(first.start.mcpServers)}`);
+      expect(first.start.manifest.requiredToolsetIds).not.toContain(key);
+      const model = await client.connectMcpHttp({ url: gateway.url });
+      clients.push(model);
+      expect((await model.listTools()).map(tool => tool.name)).toEqual(['renewals_due']);
+      // The Host has not reviewed this local plugin's read, so the person allows the call first.
+      const call = model.callTool('renewals_due', { days: 1 });
+      const approvalId = await vi.waitFor(async () => {
+        const pending = (await handlers['activity.card']({ taskId: first.taskId })).approvals?.items.find(item => item.status === 'pending');
+        if (pending === undefined) throw new Error('The call has not asked yet');
+        return pending.approvalId;
+      }, { timeout: 10_000 });
+      await handlers['activity.approve']({ taskId: first.taskId, approvalId });
+      expect((await call).structuredContent).toMatchObject({ contracts: [] });
+      await first.session.finish({}, true, 'None this week.');
+      await ended(chosen.id);
+
+      // A Bot the person did not choose gets nothing from the plugin.
+      const unchosen = await turn(other.id, 'renewals-a-1');
+      expect(Object.keys(unchosen.start.mcpServers ?? {})).not.toContain(key);
+      await unchosen.session.finish({}, true, 'Not mine.');
+      await ended(other.id);
+
+      // Once the plugin is removed, the chosen Bot's next Turn no longer gets it, and the rail stops listing it.
+      await expect(handlers['plugins.uninstall']({ pluginId, deleteData: false })).resolves.toMatchObject({ ok: true, view: { plugins: [] } });
+      expect((await rail()).get(chosen.id)).not.toHaveProperty('pluginToolsets');
+      const next = await turn(chosen.id, 'renewals-b-2');
+      expect(Object.keys(next.start.mcpServers ?? {})).not.toContain(key);
+      await next.session.finish({}, true, 'Gone.');
+    } finally {
+      for (const model of clients) await model.close();
+      await host.close();
+    }
+  });
+
   it('persists MCP changes after SDK validation, rolls back failed writes, and reloads the Host file', { timeout: 120_000 }, async () => {
     await makeRoot();
     useFakeRuntimeAdapters();
