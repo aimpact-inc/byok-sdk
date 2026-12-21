@@ -81,18 +81,26 @@ function cgroupMode() {
 
 /**
  * One cgroup per instance, set up by the Host before the runner starts. v1-root is what this research VM
- * offers (exercised); v2-delegated is the stock Ubuntu desktop path through systemd's user delegation
- * (written for the desktop procedure, not exercised here).
+ * offers; v2-delegated is the stock Ubuntu desktop path through systemd's user delegation, run by
+ * the desktop procedure on a hosted Ubuntu 24.04 runner.
  */
 export class Budgets {
   constructor(cgroup, name) {
     this.cgroup = cgroup;
     this.name = name;
     if (cgroup.mode === 'v2-delegated') {
-      // The no-internal-process rule: the Host moves itself into a leaf before enabling controllers.
+      // The no-internal-process rule: every process in the scope, the Host and whatever started it, moves
+      // into a leaf before the scope enables controllers for its children (EBUSY otherwise).
       const supervisor = path.join(cgroup.scope, 'host');
       mkdirSync(supervisor, { recursive: true });
-      writeFileSync(path.join(supervisor, 'cgroup.procs'), `${process.pid}`);
+      const members = readFileSync(path.join(cgroup.scope, 'cgroup.procs'), 'utf8').split('\n').filter(Boolean);
+      for (const pid of [...members, `${process.pid}`]) {
+        try {
+          writeFileSync(path.join(supervisor, 'cgroup.procs'), pid);
+        } catch (error) {
+          if (error.code !== 'ESRCH') throw error; // exited meanwhile
+        }
+      }
       writeFileSync(path.join(cgroup.scope, 'cgroup.subtree_control'), '+memory +pids +cpu');
     }
   }
