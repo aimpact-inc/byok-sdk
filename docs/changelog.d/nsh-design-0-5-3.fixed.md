@@ -1,0 +1,1 @@
+- **Fixed (desktop, mobile-remote).** Upgraded `nsh-design` from `0.5.1` to `0.5.3`: filled buttons now change visibly on hover with the ink `primary`, and `destructive` buttons change on hover in dark mode. The upgrade also brings the font stack fix of `0.5.2`: a host `fontStacks` entry now applies when NSH returns the full family list of a font token.
