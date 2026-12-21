@@ -352,8 +352,9 @@ async function verdict(acc: Acceptance, start: Turn['start'], server: string, pi
 }
 
 /**
- * A Clerk Turn that calls the plugin's tool: the Host lets the Clerk call it and not the Maker, and the answer shows on
- * the board as the plugin's card.
+ * A Clerk Turn that calls the plugin's tool: the Clerk's Turn is given the plugin's toolset and calls it through the
+ * daemon's gateway, the Host lets the Clerk call it and not the Maker, and the answer shows on the board as the
+ * plugin's card.
  */
 async function useTool(acc: Acceptance, server: string, pilot: Pilot): Promise<ToolviewItem> {
   const started = acc.adapter.starts.length;
@@ -365,7 +366,25 @@ async function useTool(acc: Acceptance, server: string, pilot: Pilot): Promise<T
   expect(await verdict(acc, maker, server, pilot)).toEqual({
     decision: 'deny', code: 'tool_authorization_denied', reason: 'This Bot was not chosen for this plugin tool',
   });
-  const output = (await firstCase(pilot)).result;
+
+  // The Clerk's model sees the manifest's tool and calls it; the Host has not reviewed this local plugin's read, so the
+  // person allows the call first, and the service answers from the pilot's data.
+  const model = await connectTestMcp(start, server);
+  expect((await model<{ result: { tools: { name: string }[] } }>('tools/list')).result.tools.map(tool => tool.name)).toContain(pilot.tool);
+  const { input, result } = await firstCase(pilot);
+  const called = model<McpReply>('tools/call', { name: pilot.tool, arguments: input });
+  const approvalId = await vi.waitFor(async () => {
+    const pending = (await acc.handlers['activity.card']({ taskId: start.manifest.taskId })).approvals?.items.find(item => item.status === 'pending');
+    if (pending === undefined) throw new Error('The call has not asked yet');
+    return pending.approvalId;
+  }, { timeout: 10_000 });
+  await acc.handlers['activity.approve']({ taskId: start.manifest.taskId, approvalId });
+  const reply = await called;
+  expect(reply.result?.isError).not.toBe(true);
+  expect(reply.result?.structuredContent).toEqual((result as { structuredContent: unknown }).structuredContent);
+
+  // The runtime reports the call's result as it came back through the gateway.
+  const output = reply.result;
   session.emit({ type: 'tool_result', tool: `mcp__${server}__${pilot.tool}`, mcp: { server, tool: pilot.tool }, output, toolCallId: `call-${pilot.folder}` });
   const drawn = await vi.waitFor(async () => {
     const item = await toolview(acc);
