@@ -32,11 +32,12 @@ manifest from these files and deletes them
 ## Upgrade manifest
 
 The [0.57.0 candidate](v0.57.0.md) carries the 0.56.0 → 0.57.0 manifest
-with seven breaking entries and seven additive entries. Read the
+with nine breaking entries and seven additive entries. Read the
 [Host upgrade checklist](host-upgrade-0.57.0.md) before updating logical model
 profiles (`helium`), `@byok-sdk/bot-collaboration/testing/host` imports,
 pre-0.43.0 daemon journals, legacy Agent-home lease markers, or desktop
-`HostStore` Schema 20 / Bridge 35. Keep the 0.56.0 baseline until publication.
+`HostStore` Schema 20 / Bridge 35, or packaging the Host SEA (Node >= 25.5).
+Keep the 0.56.0 baseline until publication.
 
 The [0.56.0 release](v0.56.0.md) carries the 0.55.0 → 0.56.0 manifest
 with two breaking entries and one additive entry. Read the

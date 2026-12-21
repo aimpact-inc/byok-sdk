@@ -58,7 +58,7 @@
     {
       "id": "host-turn-compaction",
       "impact": "additive",
-      "summary": "@byok-sdk/bot-collaboration adds BotCollaboration#compact() and BotCollaboration#retainSettled() for post-report Host compaction and retention, adds optional PersonalHostOptions.deliverProjection (installing a default onOutbox that flushes, retains, and compacts only when deliverProjection is supplied and bot(...).onOutbox is omitted), and deduplicates per-pass K8 reads and no-op writes without changing K8_FORMAT. Desktop Conversation#settle compaction wiring is deferred to #3361.",
+      "summary": "@byok-sdk/bot-collaboration adds BotCollaboration#compact() and BotCollaboration#retainSettled() for post-report Host compaction and retention, adds optional PersonalHostOptions.deliverProjection (installing a default onOutbox that flushes, retains, and compacts only when deliverProjection is supplied and bot(...).onOutbox is omitted), and deduplicates per-pass K8 reads and no-op writes without changing K8_FORMAT. The desktop example's Conversation#settle() calls compact() after flushing projections (#3361).",
       "migration": "docs/releases/host-upgrade-0.57.0.md#host-turn-compaction-and-retention",
       "items": [
         "export:@byok-sdk/bot-collaboration#BotCollaboration"
@@ -149,6 +149,24 @@
       "migration": "docs/releases/host-upgrade-0.57.0.md#desktop-mcp-toolsets-v1-removal-and-bridge-35",
       "items": [
         "behavior:desktop-bridge-v35"
+      ]
+    },
+    {
+      "id": "desktop-host-store-v20",
+      "impact": "breaking",
+      "summary": "The desktop example Host moves HostStore to SQLite schema 20, adding Turn execution and terminal facts to turns (task_id, terminal_at, terminal_reason, decline_reason, todo_done, todo_total) and index turns_task, with no 19 -> 20 converter. Stores at schema <= 19 are refused unchanged (new-path-repair) and need Start fresh; heterogeneous schema-20 stores and future schemas are refused unchanged (rejected). Take a snapshot with the previous app, then confirm explicit Start fresh: it moves the SDK store, the Host stores and the Agent homes aside, clears the moved SDK store's device enrollment so the device pairs again, and deletes the remote-control keys so paired phones pair again. Keep the previous app and stores for rollback; schema 20 has no downgrade to 19.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#desktop-hoststore-schema-20-and-post-settlement-k4-compaction-3361",
+      "items": [
+        "behavior:desktop-host-store-v20"
+      ]
+    },
+    {
+      "id": "desktop-host-sea-build-sea",
+      "impact": "breaking",
+      "summary": "The desktop example builds its Host SEA with node --build-sea instead of postject, so the Node that makes the SEA must be an official Node release >= 25.5 (SEA_NODE, default the Node running the script; CI uses Node 26), and that Node runs inside the packaged Host. A packaging lane on Node 24 fails. Package with an official Node >= 25.5 or set SEA_NODE to one, and drop postject from a fork's devDependencies.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#desktop-host-sea-packaging-3301",
+      "items": [
+        "behavior:desktop-host-sea-build-sea"
       ]
     },
     {
