@@ -200,10 +200,9 @@ done
 echo "== isolation under a Seatbelt profile (sandbox-exec), no signing"
 # The App Sandbox needs a signed bundle; a Seatbelt profile applies to any process the Host starts. This one
 # denies everything, then allows the runners, the fixtures, the system libraries and nothing that writes.
-cat > "$out/runner.sb" <<'SBPL'
-(version 1)
-(deny default)
-(allow process-exec (subpath (param "BIN")))
+# The same rules twice: bare, then on top of Apple's own base profile (system.sb), which a deny-default profile
+# normally imports for what every process needs to start. The bare one only shows why a start fails without it.
+rules='(allow process-exec (subpath (param "BIN")))
 (allow file-map-executable (subpath (param "BIN")) (subpath "/usr/lib") (subpath "/System"))
 (allow file-read* (subpath (param "BIN")) (subpath (param "FIXTURES")))
 (allow file-read* (subpath "/usr/lib") (subpath "/usr/share") (subpath "/System") (subpath "/private/var/db/dyld")
@@ -213,18 +212,50 @@ cat > "$out/runner.sb" <<'SBPL'
 (allow file-write-data (literal "/dev/null"))
 (allow sysctl-read)
 (allow process-info* (target self))
-(allow signal (target self))
-SBPL
+(allow signal (target self))'
+printf '(version 1)\n(deny default)\n%s\n' "$rules" > "$out/runner-bare.sb"
+printf '(version 1)\n(deny default)\n(import "system.sb")\n%s\n' "$rules" > "$out/runner.sb"
+json_text() { node -e 'let text = ""; process.stdin.on("data", chunk => { text += chunk; }).on("end", () => console.log(JSON.stringify(text)));'; }
+note "{\"experiment\":\"seatbelt-base-profiles\",\"list\":$(ls /System/Library/Sandbox/Profiles 2>&1 | json_text)}"
+bare=(-- /usr/bin/sandbox-exec -D "BIN=$out/bin" -D "FIXTURES=$research/fixtures" -f "$out/runner-bare.sb")
+probe "seatbelt-bare-start-$(basename "$engine")" "$engine" "$plugin" "${bare[@]}"
+# Why the bare start ended: what the unified log says of it, and the newest crash report, which names the aborting
+# image (the runner, or sandbox-exec before it).
+sleep 5
+note "{\"experiment\":\"seatbelt-bare-log\",\"log\":$(log show --style compact --last 30s --predicate 'eventMessage CONTAINS "byok-js-engine" OR eventMessage CONTAINS "sandbox-exec" OR process == "sandbox-exec"' 2>&1 | grep -v forbidden-sandbox-reinit | tail -40 | json_text)}"
+report="$(ls -t "$HOME/Library/Logs/DiagnosticReports"/*.ips 2>/dev/null | head -1 || true)"
+note "{\"experiment\":\"seatbelt-bare-crash-report\",\"file\":$(basename "${report:-none}" | json_text),\"report\":$( { [ -n "$report" ] && head -c 8000 "$report"; } | json_text)}"
 seatbelt=(-- /usr/bin/sandbox-exec -D "BIN=$out/bin" -D "FIXTURES=$research/fixtures" -f "$out/runner.sb")
-probe "seatbelt-start-$(basename "$engine")" "$engine" "$plugin" "${seatbelt[@]}"
-# What the profile refused while the runner started, from the unified log, for the next profile.
-note "{\"experiment\":\"seatbelt-denials\",\"log\":$(log show --style compact --last 1m --predicate 'sender == "Sandbox"' 2>&1 | tail -40 | node -e 'let text = ""; process.stdin.on("data", chunk => { text += chunk; }).on("end", () => console.log(JSON.stringify(text)));')}"
 isolation seatbelt "$engine" "$sea" "${seatbelt[@]}"
 for runner in "$engine" "$sea"; do
   for attempt in heap-hog buffer-hog; do
     probe "memory-seatbelt-host-watchdog-$(basename "$runner")-$attempt" "$runner" "$adversarial" --attempt "$attempt" --timeout-ms 20000 \
       --watch-rss-mib 256 "${seatbelt[@]}"
   done
+done
+
+echo "== isolation under a deny-list Seatbelt profile (sandbox-exec), no signing"
+# The weaker form: allow by default, then deny writes, the network, new processes, signals to others and reads
+# under the home folder but for the runners and the fixtures. In SBPL the last matching rule wins.
+cat > "$out/runner-denylist.sb" <<'SBPL'
+(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write-data (literal "/dev/null"))
+(deny file-read* (subpath (param "HOME")))
+(allow file-read* (subpath (param "BIN")) (subpath (param "FIXTURES")))
+(deny process-fork)
+(deny process-exec)
+(allow process-exec (subpath (param "BIN")))
+(deny signal)
+(allow signal (target self))
+SBPL
+denylist=(-- /usr/bin/sandbox-exec -D "HOME=$HOME" -D "BIN=$out/bin" -D "FIXTURES=$research/fixtures" -f "$out/runner-denylist.sb")
+isolation seatbelt-denylist "$engine" "$sea" "${denylist[@]}"
+for runner in "$engine" "$sea"; do
+  probe "memory-seatbelt-denylist-host-watchdog-$(basename "$runner")-heap-hog" "$runner" "$adversarial" --attempt heap-hog --timeout-ms 20000 \
+    --watch-rss-mib 256 "${denylist[@]}"
 done
 
 if [ -n "${A3_SIGN_IDENTITY:-}" ]; then

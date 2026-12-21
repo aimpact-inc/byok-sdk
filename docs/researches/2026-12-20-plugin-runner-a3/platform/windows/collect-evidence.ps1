@@ -30,6 +30,9 @@ function Capture([scriptblock]$command) {
 function Probe([string]$label, [string]$runner, [string]$plugin, [string[]]$options = @(), [string[]]$wrapper = @()) {
   $arguments = @("$research\harness\probe-once.mjs", '--runner', $runner, '--plugin', $plugin) + $options
   if ($wrapper.Count -gt 0) { $arguments += @('--') + $wrapper }
+  # Windows PowerShell passes a native argument's double quotes unescaped, and the program's own parser then drops
+  # them, so JSON such as --args would reach node without its quotes: escape them as the C runtime reads them.
+  $arguments = @($arguments | ForEach-Object { $_ -replace '(\\*)"', '$1$1\"' })
   $line = (Capture { node @arguments } | Select-Object -Last 1)
   if (-not $line) { $line = 'null' }
   Note "{`"experiment`":`"$label`",`"result`":$line}"
@@ -88,14 +91,18 @@ Write-Host '== isolation: control, then AppContainer + Job'
 $secretDir = "$Out\targets\home\.config\byok"
 New-Item -ItemType Directory -Force -Path $secretDir | Out-Null
 Set-Content -Path "$secretDir\credentials.json" -Value ('{"TUSHARE_TOKEN":"a3-canary-' + (Get-Random) + '"}')
-$targets = Start-Process -PassThru -NoNewWindow node -ArgumentList @('-e', @'
+# The targets run from a file: Windows PowerShell's Start-Process joins its arguments without quoting them, so an
+# inline script would reach node in pieces. The wait is bounded, so a target that fails to start ends the procedure.
+Set-Content -Path "$Out\targets\targets.js" -Value @'
 const net = require('node:net'), dgram = require('node:dgram'), fs = require('node:fs');
 const tcp = net.createServer(socket => socket.destroy()).listen(0, '127.0.0.1', () => {
   const udp = dgram.createSocket('udp4').bind(0, '127.0.0.1', () =>
-    fs.writeFileSync(process.argv[1], JSON.stringify({ tcp: tcp.address().port, udp: udp.address().port })));
+    fs.writeFileSync(process.argv[2], JSON.stringify({ tcp: tcp.address().port, udp: udp.address().port })));
 });
-'@, "$Out\targets\ports.json")
-while (-not (Test-Path "$Out\targets\ports.json")) { Start-Sleep -Milliseconds 100 }
+'@
+$targets = Start-Process -PassThru -NoNewWindow node -ArgumentList @("`"$Out\targets\targets.js`"", "`"$Out\targets\ports.json`"")
+foreach ($i in 1..100) { if (Test-Path "$Out\targets\ports.json") { break }; Start-Sleep -Milliseconds 100 }
+if (-not (Test-Path "$Out\targets\ports.json")) { throw 'the isolation targets did not start' }
 $ports = Get-Content -Raw "$Out\targets\ports.json" | ConvertFrom-Json
 $probeArgs = @{ secretFile = "$secretDir\credentials.json"; port = $ports.tcp; udpPort = $ports.udp; victimPid = $targets.Id;
   unixPath = '\\.\pipe\byok-a3-none'; canary = 'a3-canary'; snapshotRoots = @($adversarial); linkPath = "$Out\targets\link";
