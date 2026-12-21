@@ -8,7 +8,7 @@
 #   - root with cgroup v1 (this research VM): the harness drops every sandboxed runner to uid 65534, the
 #     stand-in for an unprivileged desktop user, so OUT must be traversable by that uid;
 #   - a desktop user in a delegated cgroup v2 scope (platform/linux-desktop/collect-evidence.sh starts
-#     one with systemd-run); written for that procedure, not exercised on this VM.
+#     one with systemd-run); not exercised on this VM, exercised on a GitHub-hosted Ubuntu 24.04 runner.
 # OUT defaults to a fresh directory under /var/tmp. Optional environment:
 #   A3_CYCLES=100            start-call-destroy cycles per runner and backend
 #   A3_NODE26_TARBALL=<file> a local node-v26.15.1-linux-x64.tar.xz instead of downloading it
@@ -57,8 +57,9 @@ if [ "$host_chain" = 1 ]; then
   (cd "$repo/examples/desktop-bot-app" && SEA_NODE="$node26" node "$here/harness/build-sea.mjs" --out "$out" --host-chain)
 fi
 
-echo "== build: Landlock + seccomp launcher"
+echo "== build: Landlock + seccomp launcher, and the case 7 seccomp wrapper"
 cc -O2 -Wall -Wextra -Werror -o "$out/bin/landlock-exec" "$here/sandbox/landlock-exec.c"
+cc -O2 -Wall -Wextra -Werror -o "$out/bin/seccomp-exec" "$here/sandbox/seccomp-exec.c"
 chmod 755 "$out/bin"/*
 
 runners=(--runner "a-node24=$out/bin/byok-runner-node24")
@@ -74,22 +75,24 @@ done | tee "$out/sizes.txt"
 echo "== cases 2, 3, 4 and the benchmark"
 "${harness[@]}" --out "$out" --only 2,3,4,8 --cycles "$cycles"
 
-# The wrappers below confine the harness itself; as root they need no user namespace. A desktop user runs
-# case 1 on the network it has (the results record the interfaces seen) and cannot run case 7.
+# Case 1's network namespace needs root here. A desktop user runs case 1 on the network it has (the results
+# record the interfaces seen).
 if [ "$(id -u)" = 0 ]; then
   echo "== case 1 inside a network namespace with loopback only (no route off the machine)"
   bwrap --dev-bind / / --unshare-net -- "${harness[@]}" --out "$out" --only 1
-
-  echo "== case 7 with user namespaces and Landlock taken away by a seccomp filter"
-  node --input-type=module -e "
-    import { writeFileSync } from 'node:fs';
-    import { noSandboxKernelProgram } from '$here/harness/seccomp.mjs';
-    writeFileSync('$out/policy/no-sandbox-kernel.bpf', noSandboxKernelProgram().bytes);"
-  bwrap --dev-bind / / --seccomp 3 -- "${harness[@]}" --out "$out" --only 7 3<"$out/policy/no-sandbox-kernel.bpf"
 else
   echo "== case 1 on the network this machine has"
   "${harness[@]}" --out "$out" --only 1
 fi
+
+# The wrapper confines the harness itself and needs no user namespace, so a desktop user can run it too.
+echo "== case 7 with user namespaces and Landlock taken away by a seccomp filter"
+mkdir -p "$out/policy"
+node --input-type=module -e "
+  import { writeFileSync } from 'node:fs';
+  import { noSandboxKernelProgram } from '$here/harness/seccomp.mjs';
+  writeFileSync('$out/policy/no-sandbox-kernel.bpf', noSandboxKernelProgram().bytes);"
+"$out/bin/seccomp-exec" "$out/policy/no-sandbox-kernel.bpf" "${harness[@]}" --out "$out" --only 7
 
 if [ -n "${BYOK_TEST_NSH_BIN:-}" ]; then
   echo "== DCF fixture under NSH hardened QuickJS"

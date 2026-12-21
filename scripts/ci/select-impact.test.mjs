@@ -124,7 +124,7 @@ test('the main chat design mockups select only docs checks and unknown siblings 
 test('the A3 runner research evidence selects only docs checks and unknown siblings fail closed', () => {
   const dir = 'docs/researches/2026-12-20-plugin-runner-a3';
   for (const name of ['run.sh', 'engine-qjs/Cargo.lock', 'harness/run.mjs', 'nsh-compat/compat.test.ts', 'platform/windows/collect-evidence.ps1',
-    'results/results-2-3-4-8.json', 'runner/core.js', 'sandbox/landlock-exec.c', 'results/tables.md', 'harness/tabulate-platform.mjs',
+    'results/results-2-3-4-8.json', 'runner/core.js', 'sandbox/landlock-exec.c', 'sandbox/seccomp-exec.c', 'results/tables.md', 'harness/tabulate-platform.mjs',
     'results/macos-15-arm64-unsigned.json', 'results/windows-server-2025-x64-unsigned.json', 'results/macos-15-arm64-unsigned.md']) {
     const path = `${dir}/${name}`;
     assert.deepEqual(selectImpact([path]), { dirs: [], files: [path], families: [], reason: 'docs-only' });
