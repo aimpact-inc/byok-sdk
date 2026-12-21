@@ -135,6 +135,13 @@ export interface DaemonOfferOptions {
   /** Absolute paths outside the Agent home with the Host's per-folder access grant. */
   readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[];
   readonly mcpToolRules?: readonly import('../tool-authorization.js').HostMcpToolRule[];
+  /**
+   * Toolsets of this daemon's registry that the Host adds to this task, beside the offer's `requiredToolsets`: for
+   * example the toolsets a person gave this Agent outside its profile, read again for every offer. They join the task's
+   * MCP projection under the same checks; the offer's own selection is recorded as it came. Up to
+   * `CONFIGURED_TOOLSETS_MAX_ITEMS`.
+   */
+  readonly toolsets?: readonly string[];
   /** Live per-call Host authorization check invoked by the loopback MCP gateway before every MCP `tools/call`. */
   readonly authorizeMcpToolCall?: HostMcpToolAuthorizer;
   /** Host-installed cf binary and usage skill directories for ordinary local reader offers. */

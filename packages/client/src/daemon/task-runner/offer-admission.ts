@@ -1,7 +1,10 @@
 // `TaskRunner` members for offer admission before any runtime work, and for
 // sealed offers (see ./support.ts for how a member module runs).
 import path from 'node:path';
-import { offerSelectionViolation, requiredReceiverCapabilities, type Envelope, type SealedDeclineCode, type TaskDeclineCode } from '@byok-sdk/protocol';
+import {
+  CONFIGURED_TOOLSETS_MAX_ITEMS, offerSelectionViolation, requiredReceiverCapabilities, type Envelope, type SealedDeclineCode,
+  type TaskDeclineCode,
+} from '@byok-sdk/protocol';
 import { AgentHomeBusyError, AgentHomeResolutionError, type AgentHomeExecutionLeaseManager, type AgentHomeLayout, type AgentRef } from '../../agent-home.js';
 import { isReaderRunName, type AgentHomeAccessMode } from '../../agent-home-readers.js';
 import { SkillRegistry, type ResolvedSkillSnapshot } from '../skill-registry.js';
@@ -196,9 +199,13 @@ export function admitOfferLimits(
     if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options))) {
       throw new TypeError('invalid Host offer options');
     }
-    const { resourceFolders, mcpToolRules, authorizeMcpToolCall, cloudflareCli, nativeArtifacts } = options ?? {};
+    const { resourceFolders, mcpToolRules, authorizeMcpToolCall, cloudflareCli, nativeArtifacts, toolsets } = options ?? {};
     if (authorizeMcpToolCall !== undefined && typeof authorizeMcpToolCall !== 'function') {
       throw new TypeError('invalid MCP tool authorizer');
+    }
+    if (toolsets !== undefined && (!Array.isArray(toolsets) || toolsets.length > CONFIGURED_TOOLSETS_MAX_ITEMS
+      || toolsets.some(id => typeof id !== 'string'))) {
+      throw new TypeError('invalid Host toolsets');
     }
     if (nativeArtifacts !== undefined && (typeof nativeArtifacts?.admit !== 'function' || typeof nativeArtifacts.published !== 'function')) {
       throw new TypeError('invalid native artifact Host');
@@ -230,6 +237,7 @@ export function admitOfferLimits(
     }
     localOptions = Object.freeze({
       resourceFolders: Object.freeze(folders), mcpToolRules, authorizeMcpToolCall, cloudflareCli: cf, nativeArtifacts, ordinaryReader,
+      toolsets: Object.freeze([...new Set<string>(toolsets ?? [])]),
     });
   } catch {
     decline({ reason: 'Host offer options are invalid or unavailable', retryable: false, code: 'invalid_request' });
@@ -264,9 +272,11 @@ export function admitOfferLimits(
   const requiredToolsets = payload.requiredToolsets;
   const readerDefaults = this['deps'].readerToolsetDefaults;
   const defaults = localOptions.ordinaryReader ? readerDefaults : undefined;
-  // The defaults join the local projection, while requiredToolsets still
-  // records the exact task selection supplied by the Host on the wire.
-  const localToolsets = defaults?.length ? [...new Set([...(requiredToolsets ?? []), ...defaults])] : requiredToolsets;
+  // The Host's toolsets for this task and the reader defaults join the local
+  // projection, while requiredToolsets still records the exact task selection
+  // supplied by the Host on the wire.
+  const added = [...localOptions.toolsets, ...(defaults ?? [])];
+  const localToolsets = added.length > 0 ? [...new Set([...(requiredToolsets ?? []), ...added])] : requiredToolsets;
   const snapshot = localToolsets === undefined ? undefined : this['deps'].getMcpToolsetSnapshot?.();
   const resolvedMcp = localToolsets === undefined ? undefined : this['resolveMcpServers'](localToolsets, snapshot);
   if (resolvedMcp && !resolvedMcp.ok) {
@@ -277,7 +287,7 @@ export function admitOfferLimits(
     decline({ reason: 'Host MCP connections require an ordinary task gateway', retryable: false, code: 'unsupported_input' });
     return undefined;
   }
-  const searchToolset = requiredToolsets?.find((id) => snapshot?.toolsets.get(id)?.exposure === 'search');
+  const searchToolset = localToolsets?.find((id) => snapshot?.toolsets.get(id)?.exposure === 'search');
   if (searchToolset !== undefined && resolvedMcp?.ok) {
     if (payload.nativeSessions !== undefined || offeredPreparation(payload) !== undefined) {
       const lane = payload.nativeSessions === undefined ? 'prepared inputs' : 'native-sessions';

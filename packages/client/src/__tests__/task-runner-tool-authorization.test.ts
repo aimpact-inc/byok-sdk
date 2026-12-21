@@ -381,6 +381,54 @@ describe('daemon tool authorization', () => {
     }
   });
 
+  it('joins the Host toolsets of one offer to its MCP projection under the same checks, and records the wire selection as sent', async () => {
+    const spec = { command: process.execPath, args: [path.join(import.meta.dirname, 'fixtures', 'mcp-fixture-server.mjs')] };
+    const registry = new McpToolsetRegistry(undefined, {
+      docs: { mcpServers: { docs: spec } },
+      notes: { mcpServers: { notes: spec } },
+      clash: { mcpServers: { docs: spec } },
+    });
+    const run = async (taskId: string, requiredToolsets: readonly string[] | undefined, toolsets: unknown) => {
+      const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
+      const sent: Envelope[] = [];
+      const resolveOfferOptions = vi.fn<NonNullable<TaskRunnerDeps['resolveOfferOptions']>>(() => ({ toolsets: toolsets as readonly string[] }));
+      const { runner } = makeRunner(adapter, sent, { getMcpToolsetSnapshot: () => registry.snapshot(), resolveOfferOptions });
+      try {
+        await runner.handleEnvelope(createEnvelope('task.offer', {
+          target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
+          agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'read docs',
+          ...(requiredToolsets === undefined ? {} : { requiredToolsets: [...requiredToolsets] }),
+        }, { taskId, seq: 1 }));
+        expect(resolveOfferOptions).toHaveBeenCalledWith(expect.objectContaining({ taskId }));
+        const input = adapter.inputs[0];
+        return {
+          decline: plainDecline(sent),
+          servers: input === undefined ? undefined : Object.keys(input.mcpServers ?? {}).sort(),
+          wire: input?.manifest.requiredToolsetIds,
+        };
+      } finally {
+        await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId, seq: 2 }));
+      }
+    };
+
+    expect(await run('host-toolsets-joined', ['docs'], ['notes', 'notes'])).toEqual({
+      decline: undefined, servers: ['docs', 'notes'], wire: ['docs'],
+    });
+    expect(await run('host-toolsets-alone', undefined, ['notes'])).toEqual({ decline: undefined, servers: ['notes'], wire: [] });
+    // The Host's toolsets get the checks the offer's own get: a shared server name or an unknown toolset declines.
+    expect(await run('host-toolsets-clash', ['docs'], ['clash'])).toMatchObject({
+      decline: { reason: expect.stringContaining('collide on server name "docs"') }, servers: undefined,
+    });
+    expect(await run('host-toolsets-unknown', ['docs'], ['absent'])).toMatchObject({
+      decline: { reason: expect.stringContaining('"absent" is not configured') }, servers: undefined,
+    });
+    for (const invalid of ['notes', [7], Array.from({ length: 65 }, (_, index) => `t${index}`)]) {
+      expect(await run('host-toolsets-invalid', ['docs'], invalid)).toMatchObject({
+        decline: { code: 'invalid_request', retryable: false }, servers: undefined,
+      });
+    }
+  });
+
   it('re-checks DaemonOfferOptions.authorizeMcpToolCall before every loopback MCP call and fails closed on mid-Turn revocation, non-escalation, post-approval revocation, or error', async () => {
     const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
     Object.defineProperty(adapter, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
