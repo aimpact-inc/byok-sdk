@@ -953,13 +953,14 @@ test('reviewed release scripts select the tests and the jobs that run them', () 
   assert.deepEqual(selectImpact(['scripts/release/published-store-paths.mjs']).families, sorted(runners));
 });
 
-// #1102: the upgrade-manifest data files run the root script checks; the shipped manifest also packs.
-test('upgrade-manifest data files select the script checks', () => {
+// #1102: the upgrade-manifest data files run the root script checks and the store tests that read the baseline version; the shipped manifest also packs.
+test('upgrade-manifest data files select the script checks and the store suites', () => {
+  const storeSuites = ['packages/client', 'packages/keys', 'packages/server'];
   assert.deepEqual(selectImpact(['scripts/release/upgrade-manifest/baseline.json']), {
-    dirs: [], files: ['scripts/release/upgrade-manifest/baseline.json'], families: [], reason: 'root-ci-scripts',
+    dirs: storeSuites, files: ['scripts/release/upgrade-manifest/baseline.json'], families: [], reason: 'impacted',
   });
   assert.deepEqual(selectImpact(['packages/client/upgrade-manifest.json']), {
-    dirs: [], files: ['packages/client/upgrade-manifest.json'], families: ['npm-release-pack'], reason: 'impacted',
+    dirs: storeSuites, files: ['packages/client/upgrade-manifest.json'], families: ['npm-release-pack'], reason: 'impacted',
   });
   assert.throws(() => selectImpact(['scripts/release/upgrade-manifest/other.json']), /reviewed CI mapping required/i);
   // #2928: next-release files select nothing; the Release bookkeeping gate reads them.
@@ -968,8 +969,8 @@ test('upgrade-manifest data files select the script checks', () => {
   }
   assert.throws(() => selectImpact(['docs/releases/next/Bad.json']), /reviewed CI mapping required/i);
   // #1316: each archived manifest is admitted by its exact path.
-  assert.deepEqual(selectImpact(['packages/client/upgrade-history/0.55.0-0.56.0.json']), {
-    dirs: [], files: ['packages/client/upgrade-history/0.55.0-0.56.0.json'], families: ['npm-release-pack'], reason: 'impacted',
+  assert.deepEqual(selectImpact(['packages/client/upgrade-history/0.56.0-0.57.0.json']), {
+    dirs: [], files: ['packages/client/upgrade-history/0.56.0-0.57.0.json'], families: ['npm-release-pack'], reason: 'impacted',
   });
   assert.throws(() => selectImpact(['packages/client/upgrade-history/0.42.0-0.42.0.json']), /reviewed CI mapping required/i);
 });

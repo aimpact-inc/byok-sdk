@@ -1,0 +1,576 @@
+{
+  "schemaVersion": 1,
+  "package": "@byok-sdk/client",
+  "from": {
+    "version": "0.56.0",
+    "snapshotSha256": "29949f3e27ffde685a0d4221e32b11e4f7573a0da7af871ea222633d8d21c201"
+  },
+  "to": {
+    "version": "0.57.0",
+    "snapshotSha256": "1b2afade12ee19155a947847e0caf7cf4682ccf665bdfdc791ad821415a949c3"
+  },
+  "configFields": {
+    "status": "tracked",
+    "source": "packages/client/daemon-config.schema.json",
+    "owner": "#1094"
+  },
+  "entries": [
+    {
+      "id": "opencode-npm-runtime",
+      "impact": "breaking",
+      "summary": "OpenCode uses the published OAR runtime. Remove OpenCodeAdapterOptions.spawnFn and nativeAssetRoot and supply the CLI with resolveBin. A bundle that Node runs keeps the installed client with its dependencies beside it; a compiled Host needs no other file and calls runSdkReservedHelperCommand first in its entry.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#opencode-runtime",
+      "items": [
+        "export:@byok-sdk/client#OpenCodeAdapterOptions",
+        "export:@byok-sdk/client/adapters#OpenCodeAdapterOptions"
+      ]
+    },
+    {
+      "id": "file-device-credentials",
+      "impact": "additive",
+      "summary": "@byok-sdk/client adds DeviceCredentialConfig.filePath for explicit 0600 private JSON file custody of device enrollment, staged pairing attempts, and E2EE device member entries (mutually exclusive with macosKeychainPath; rejects symlinks, non-regular files, wrong owner/mode, malformed JSON, and paths inside <hostStorageRoot>/agents/ or scratchRoot; zero silent fallback when an OS keyring is selected). @byok-sdk/bot-collaboration/personal-host adds PersonalHostPaths.deviceCredentials (<storageRoot>/host/device-credentials.json) and uses it automatically on Linux when neither options.deviceCredentials nor options.daemon.deviceCredentials is supplied.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#private-file-device-credential-custody",
+      "items": [
+        "config:deviceCredentials",
+        "export:@byok-sdk/client#DeviceCredentialConfig"
+      ]
+    },
+    {
+      "id": "personal-host-subpath",
+      "impact": "additive",
+      "summary": "@byok-sdk/bot-collaboration publishes the ./personal-host subpath export for headless Personal Host composition (loopback server, paired daemon, K8 HostLedger, atomic filePortStore with optional damaged error factory, daemonRuntimeAccess, lateServerConsumers, and lifecycle helpers).",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#personal-host-subpath-export",
+      "items": [
+        "entry:@byok-sdk/bot-collaboration/personal-host",
+        "export:@byok-sdk/bot-collaboration/personal-host#PersonalHost",
+        "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostBotContext",
+        "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostOptions",
+        "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostPairingError",
+        "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostPaths",
+        "export:@byok-sdk/bot-collaboration/personal-host#daemonRuntimeAccess",
+        "export:@byok-sdk/bot-collaboration/personal-host#filePortStore",
+        "export:@byok-sdk/bot-collaboration/personal-host#lateServerConsumers",
+        "export:@byok-sdk/bot-collaboration/personal-host#openPersonalHost",
+        "export:@byok-sdk/bot-collaboration/personal-host#personalHostLedgerTenant",
+        "export:@byok-sdk/bot-collaboration/personal-host#personalHostPaths"
+      ]
+    },
+    {
+      "id": "host-turn-compaction",
+      "impact": "additive",
+      "summary": "@byok-sdk/bot-collaboration adds BotCollaboration#compact() and BotCollaboration#retainSettled() for post-report Host compaction and retention, adds optional PersonalHostOptions.deliverProjection (installing a default onOutbox that flushes, retains, and compacts only when deliverProjection is supplied and bot(...).onOutbox is omitted), and deduplicates per-pass K8 reads and no-op writes without changing K8_FORMAT. The desktop example's Conversation#settle() calls compact() after flushing projections (#3361).",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#host-turn-compaction-and-retention",
+      "items": [
+        "export:@byok-sdk/bot-collaboration#BotCollaboration"
+      ]
+    },
+    {
+      "id": "bot-collaboration-testing-host-subpath",
+      "impact": "breaking",
+      "summary": "@byok-sdk/bot-collaboration/testing moves openLTestHost, ResultStubAdapter, ResultStubSession, and type LTestHost to the new @byok-sdk/bot-collaboration/testing/host subpath so @byok-sdk/bot-collaboration/testing carries only pure conformance vectors and K4 fixtures inside the Worker-loadable host-kit closure. Update imports of those four local-Host test helpers to @byok-sdk/bot-collaboration/testing/host.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#split-byok-sdkbot-collaborationtestinghost-from-testing",
+      "items": [
+        "entry:@byok-sdk/bot-collaboration/testing/host",
+        "export:@byok-sdk/bot-collaboration/testing#LTestHost",
+        "export:@byok-sdk/bot-collaboration/testing#ResultStubAdapter",
+        "export:@byok-sdk/bot-collaboration/testing#ResultStubSession",
+        "export:@byok-sdk/bot-collaboration/testing#openLTestHost",
+        "export:@byok-sdk/bot-collaboration/testing/host#LTestHost",
+        "export:@byok-sdk/bot-collaboration/testing/host#ResultStubAdapter",
+        "export:@byok-sdk/bot-collaboration/testing/host#ResultStubSession",
+        "export:@byok-sdk/bot-collaboration/testing/host#openLTestHost"
+      ]
+    },
+    {
+      "id": "client-adapter-subpaths",
+      "impact": "additive",
+      "summary": "@byok-sdk/client adds 8 per-runtime adapter subpath exports (@byok-sdk/client/adapters/{agy,claude,codex,cursor,dsh,grok,opencode,pi}) so single-runtime Hosts can reduce bundle closure without changing @byok-sdk/client or @byok-sdk/client/adapters; exposing SpawnFn on @byok-sdk/client/adapters/claude also promotes it out of ClaudeAdapterOptions's internal support digest with no type-shape change.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#per-runtime-client-adapter-subpaths",
+      "items": [
+        "entry:@byok-sdk/client/adapters/agy",
+        "entry:@byok-sdk/client/adapters/claude",
+        "entry:@byok-sdk/client/adapters/codex",
+        "entry:@byok-sdk/client/adapters/cursor",
+        "entry:@byok-sdk/client/adapters/dsh",
+        "entry:@byok-sdk/client/adapters/grok",
+        "entry:@byok-sdk/client/adapters/opencode",
+        "entry:@byok-sdk/client/adapters/pi",
+        "export:@byok-sdk/client#ClaudeAdapterOptions",
+        "export:@byok-sdk/client/adapters#ClaudeAdapterOptions",
+        "export:@byok-sdk/client/adapters/agy#AgyAdapter",
+        "export:@byok-sdk/client/adapters/agy#AgyAdapterOptions",
+        "export:@byok-sdk/client/adapters/agy#agyProbeTimeouts",
+        "export:@byok-sdk/client/adapters/claude#ClaudeAdapter",
+        "export:@byok-sdk/client/adapters/claude#ClaudeAdapterOptions",
+        "export:@byok-sdk/client/adapters/claude#SpawnFn",
+        "export:@byok-sdk/client/adapters/claude#claudeProbeTimeouts",
+        "export:@byok-sdk/client/adapters/codex#CodexAdapter",
+        "export:@byok-sdk/client/adapters/codex#CodexAdapterOptions",
+        "export:@byok-sdk/client/adapters/codex#CodexSandboxSetting",
+        "export:@byok-sdk/client/adapters/codex#assertCodexSandboxSetting",
+        "export:@byok-sdk/client/adapters/codex#codexProbeTimeouts",
+        "export:@byok-sdk/client/adapters/cursor#CursorAdapter",
+        "export:@byok-sdk/client/adapters/cursor#CursorAdapterOptions",
+        "export:@byok-sdk/client/adapters/dsh#DshAdapter",
+        "export:@byok-sdk/client/adapters/dsh#DshAdapterOptions",
+        "export:@byok-sdk/client/adapters/dsh#DshModelSelection",
+        "export:@byok-sdk/client/adapters/dsh#DshSandboxMode",
+        "export:@byok-sdk/client/adapters/grok#GrokAdapter",
+        "export:@byok-sdk/client/adapters/grok#GrokAdapterOptions",
+        "export:@byok-sdk/client/adapters/opencode#OpenCodeAdapter",
+        "export:@byok-sdk/client/adapters/opencode#OpenCodeAdapterOptions",
+        "export:@byok-sdk/client/adapters/pi#PiAdapter",
+        "export:@byok-sdk/client/adapters/pi#PiAdapterOptions",
+        "export:@byok-sdk/client/adapters/pi#PiByokLauncherConfig"
+      ]
+    },
+    {
+      "id": "client-journal-require-task-index",
+      "impact": "breaking",
+      "summary": "@byok-sdk/client SqliteLocalTaskJournal removes the OPTIONAL_JOURNAL_OBJECT exception for index journal_envelope_task and no longer creates it on existing journals. Daemon stores written before 0.43.0 are now refused untouched with JournalUnavailableError; preserve or export any needed state and Start fresh on a new daemon store (stores from 0.43.0 onward already carry the index and open unchanged).",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#require-journal_envelope_task-on-daemon-journals",
+      "items": [
+        "behavior:client-journal-require-task-index"
+      ]
+    },
+    {
+      "id": "desktop-mcp-toolsets-v1-removed",
+      "impact": "breaking",
+      "summary": "The desktop example Host removes host/mcp-toolsets.json schemaVersion < 2 retirement (mcp-toolsets.v1-retired.json) and accepts only schemaVersion 2; an older file is left untouched and stops Host startup with McpToolsetsDamagedError. Confirm Start fresh or replace host/mcp-toolsets.json with schemaVersion 2.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#desktop-mcp-toolsets-v1-removal-and-bridge-35",
+      "items": [
+        "behavior:desktop-mcp-toolsets-v1-removed"
+      ]
+    },
+    {
+      "id": "desktop-bridge-v35",
+      "impact": "breaking",
+      "summary": "The desktop example Host and Rust shell require BRIDGE_VERSION 35 (EXPECTED_BRIDGE_VERSION 35) vs v0.56.0's Bridge 34: removes ToolsetRegistryView.notice ('custom_tools_readd') from settings.toolsets, settings.reloadToolsets, and settings.removeToolset results. Rebuild and ship byok-shell and the Host together so bridge-contract.json matches.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#desktop-mcp-toolsets-v1-removal-and-bridge-35",
+      "items": [
+        "behavior:desktop-bridge-v35"
+      ]
+    },
+    {
+      "id": "desktop-host-store-v20",
+      "impact": "breaking",
+      "summary": "The desktop example Host moves HostStore to SQLite schema 20, adding Turn execution and terminal facts to turns (task_id, terminal_at, terminal_reason, decline_reason, todo_done, todo_total) and index turns_task, with no 19 -> 20 converter. Stores at schema <= 19 are refused unchanged (new-path-repair) and need Start fresh; heterogeneous schema-20 stores and future schemas are refused unchanged (rejected). Take a snapshot with the previous app, then confirm explicit Start fresh: it moves the SDK store, the Host stores and the Agent homes aside, clears the moved SDK store's device enrollment so the device pairs again, and deletes the remote-control keys so paired phones pair again. Keep the previous app and stores for rollback; schema 20 has no downgrade to 19.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#desktop-hoststore-schema-20-and-post-settlement-k4-compaction-3361",
+      "items": [
+        "behavior:desktop-host-store-v20"
+      ]
+    },
+    {
+      "id": "desktop-host-sea-build-sea",
+      "impact": "breaking",
+      "summary": "The desktop example builds its Host SEA with node --build-sea instead of postject, so the Node that makes the SEA must be an official Node release >= 25.5 (SEA_NODE, default the Node running the script; CI uses Node 26), and that Node runs inside the packaged Host. A packaging lane on Node 24 fails. Package with an official Node >= 25.5 or set SEA_NODE to one, and drop postject from a fork's devDependencies.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#desktop-host-sea-packaging-3301",
+      "items": [
+        "behavior:desktop-host-sea-build-sea"
+      ]
+    },
+    {
+      "id": "model-profiles-helium",
+      "impact": "breaking",
+      "summary": "@byok-sdk/protocol LOGICAL_MODEL_IDS and MODEL_PROFILES replace hydrogen with helium (agy gemini-helium and pi google-ai-ultra/gemini-helium at xhigh effort, adding reasoning) and set deepseek-v4.1-flash (pi magpie/group/deepseek-v4.1-flash) default effort to high with long_context and reasoning capabilities. Replace Host template logicalModelId 'hydrogen' and overlay key 'agy:hydrogen' with 'helium' and 'agy:helium'.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#logical-model-helium-and-deepseek-flash-high",
+      "items": [
+        "export:@byok-sdk/protocol#LOGICAL_MODEL_IDS"
+      ]
+    },
+    {
+      "id": "remove-legacy-agent-home-lease-marker",
+      "impact": "breaking",
+      "summary": "@byok-sdk/client removes 'legacy-marker' from AgentHomeLeaseBlock (via AgentHomeLeaseWriterBlock) and removes LEGACY_LEASE_TEMP handling for pre-writer-record lease files. Lease markers without a writer field are now rejected as corrupt (AgentHomeLeaseCorruptError) and legacy temp files are left untouched as unknown files. Remove any Host handling of 'legacy-marker' and delete any remaining pre-writer-record lease markers manually once no process uses the home.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#remove-legacy-agent-home-lease-marker",
+      "items": [
+        "export:@byok-sdk/client#AgentHomeLeaseBlock"
+      ]
+    },
+    {
+      "id": "unknown-os-credential-entry",
+      "impact": "additive",
+      "summary": "@byok-sdk/client renames a private AuthManager member reached through BlobClient and InstallSkillPacksOptions; no public signature changes. An OS credential entry that is not in the current format is now cleared by clearDeviceEnrollment and replaced by pairing, and a load reports re-pair-required. No Host action.",
+      "migration": "https://github.com/aimpact-inc/byok-sdk/pull/3299",
+      "items": [
+        "export:@byok-sdk/client#BlobClient",
+        "export:@byok-sdk/client#InstallSkillPacksOptions"
+      ]
+    },
+    {
+      "id": "claude-native-artifacts",
+      "impact": "additive",
+      "summary": "@byok-sdk/client adds DaemonOfferOptions.nativeArtifacts (NativeArtifactHost): Claude Code on a claude.ai subscription may publish web pages with its own Artifact tool, and the Host decides on each page first and receives the published HTML and address.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#claude-native-artifacts",
+      "items": [
+        "export:@byok-sdk/client#NativeArtifactHost",
+        "export:@byok-sdk/client#DaemonOfferOptions",
+        "export:@byok-sdk/client#RuntimeOperationStartInput",
+        "export:@byok-sdk/client/adapters#RuntimeOperationStartInput"
+      ]
+    },
+    {
+      "id": "compiled-host-npm-runtimes",
+      "impact": "additive",
+      "summary": "A compiled Host (Node SEA or Bun standalone) runs the SDK's relays and model reader for OpenCode, Grok, Antigravity and Claude in its own executable through runSdkReservedHelperCommand. byokSdkPackaging also resolves jsonc-parser to its ESM build, so SdkPackagingBuild names the esbuild onResolve and resolve methods it uses.",
+      "migration": "docs/releases/host-upgrade-0.57.0.md#runtime-processes-in-a-packaged-host",
+      "items": [
+        "export:@byok-sdk/client/packaging#SdkPackagingBuild"
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "item": "config:deviceCredentials",
+      "change": "changed",
+      "before": "optional schema-sha256=d355d1a17b00b7b8",
+      "after": "optional schema-sha256=a74e7800a3e7b7bc",
+      "entry": "file-device-credentials"
+    },
+    {
+      "item": "entry:@byok-sdk/bot-collaboration/personal-host",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "entry:@byok-sdk/bot-collaboration/testing/host",
+      "change": "added",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "entry:@byok-sdk/client/adapters/agy",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "entry:@byok-sdk/client/adapters/claude",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "entry:@byok-sdk/client/adapters/codex",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "entry:@byok-sdk/client/adapters/cursor",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "entry:@byok-sdk/client/adapters/dsh",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "entry:@byok-sdk/client/adapters/grok",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "entry:@byok-sdk/client/adapters/opencode",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "entry:@byok-sdk/client/adapters/pi",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration#BotCollaboration",
+      "change": "changed",
+      "entry": "host-turn-compaction"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#PersonalHost",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostBotContext",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostOptions",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostPairingError",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#PersonalHostPaths",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#daemonRuntimeAccess",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#filePortStore",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#lateServerConsumers",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#openPersonalHost",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#personalHostLedgerTenant",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/personal-host#personalHostPaths",
+      "change": "added",
+      "entry": "personal-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/testing#LTestHost",
+      "change": "removed",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/testing#ResultStubAdapter",
+      "change": "removed",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/testing#ResultStubSession",
+      "change": "removed",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/testing#openLTestHost",
+      "change": "removed",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/testing/host#LTestHost",
+      "change": "added",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/testing/host#ResultStubAdapter",
+      "change": "added",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/testing/host#ResultStubSession",
+      "change": "added",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/bot-collaboration/testing/host#openLTestHost",
+      "change": "added",
+      "entry": "bot-collaboration-testing-host-subpath"
+    },
+    {
+      "item": "export:@byok-sdk/client#AgentHomeLeaseBlock",
+      "change": "changed",
+      "entry": "remove-legacy-agent-home-lease-marker"
+    },
+    {
+      "item": "export:@byok-sdk/client#BlobClient",
+      "change": "changed",
+      "entry": "unknown-os-credential-entry"
+    },
+    {
+      "item": "export:@byok-sdk/client#ClaudeAdapterOptions",
+      "change": "changed",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client#DaemonOfferOptions",
+      "change": "changed",
+      "entry": "claude-native-artifacts"
+    },
+    {
+      "item": "export:@byok-sdk/client#DeviceCredentialConfig",
+      "change": "changed",
+      "entry": "file-device-credentials"
+    },
+    {
+      "item": "export:@byok-sdk/client#InstallSkillPacksOptions",
+      "change": "changed",
+      "entry": "unknown-os-credential-entry"
+    },
+    {
+      "item": "export:@byok-sdk/client#NativeArtifactHost",
+      "change": "added",
+      "entry": "claude-native-artifacts"
+    },
+    {
+      "item": "export:@byok-sdk/client#OpenCodeAdapterOptions",
+      "change": "changed",
+      "entry": "opencode-npm-runtime"
+    },
+    {
+      "item": "export:@byok-sdk/client#RuntimeOperationStartInput",
+      "change": "changed",
+      "entry": "claude-native-artifacts"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters#ClaudeAdapterOptions",
+      "change": "changed",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters#OpenCodeAdapterOptions",
+      "change": "changed",
+      "entry": "opencode-npm-runtime"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters#RuntimeOperationStartInput",
+      "change": "changed",
+      "entry": "claude-native-artifacts"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/agy#AgyAdapter",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/agy#AgyAdapterOptions",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/agy#agyProbeTimeouts",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/claude#ClaudeAdapter",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/claude#ClaudeAdapterOptions",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/claude#SpawnFn",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/claude#claudeProbeTimeouts",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/codex#CodexAdapter",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/codex#CodexAdapterOptions",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/codex#CodexSandboxSetting",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/codex#assertCodexSandboxSetting",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/codex#codexProbeTimeouts",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/cursor#CursorAdapter",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/cursor#CursorAdapterOptions",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/dsh#DshAdapter",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/dsh#DshAdapterOptions",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/dsh#DshModelSelection",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/dsh#DshSandboxMode",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/grok#GrokAdapter",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/grok#GrokAdapterOptions",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/opencode#OpenCodeAdapter",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/opencode#OpenCodeAdapterOptions",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/pi#PiAdapter",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/pi#PiAdapterOptions",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/adapters/pi#PiByokLauncherConfig",
+      "change": "added",
+      "entry": "client-adapter-subpaths"
+    },
+    {
+      "item": "export:@byok-sdk/client/packaging#SdkPackagingBuild",
+      "change": "changed",
+      "entry": "compiled-host-npm-runtimes"
+    },
+    {
+      "item": "export:@byok-sdk/protocol#LOGICAL_MODEL_IDS",
+      "change": "changed",
+      "entry": "model-profiles-helium"
+    }
+  ]
+}

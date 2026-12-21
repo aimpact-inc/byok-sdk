@@ -6,7 +6,7 @@ import { documentationChecks } from './documentation-checks.mjs';
 import { resolveScriptChecks, scriptTestInputs } from './script-test-inputs.mjs';
 
 // #1316: the archived upgrade manifests, one exact path each.
-const UPGRADE_HISTORY_FILES = new Set(['0.31.0-0.32.0', '0.32.0-0.33.0', '0.33.0-0.34.0', '0.34.0-0.35.0', '0.35.0-0.36.0', '0.36.0-0.37.0', '0.37.0-0.38.0', '0.38.0-0.39.0', '0.39.0-0.40.0', '0.40.0-0.41.0', '0.41.0-0.42.0', '0.42.0-0.43.0', '0.43.0-0.44.0', '0.44.0-0.44.1', '0.44.1-0.45.0', '0.45.0-0.45.1', '0.45.1-0.46.0', '0.46.0-0.46.1', '0.46.1-0.47.0', '0.47.0-0.47.1', '0.47.1-0.48.0', '0.48.0-0.49.0', '0.49.0-0.50.0', '0.50.0-0.51.0', '0.51.0-0.52.0', '0.52.0-0.53.0', '0.53.0-0.54.0', '0.54.0-0.55.0', '0.55.0-0.56.0'].map(name => `packages/client/upgrade-history/${name}.json`));
+const UPGRADE_HISTORY_FILES = new Set(['0.31.0-0.32.0', '0.32.0-0.33.0', '0.33.0-0.34.0', '0.34.0-0.35.0', '0.35.0-0.36.0', '0.36.0-0.37.0', '0.37.0-0.38.0', '0.38.0-0.39.0', '0.39.0-0.40.0', '0.40.0-0.41.0', '0.41.0-0.42.0', '0.42.0-0.43.0', '0.43.0-0.44.0', '0.44.0-0.44.1', '0.44.1-0.45.0', '0.45.0-0.45.1', '0.45.1-0.46.0', '0.46.0-0.46.1', '0.46.1-0.47.0', '0.47.0-0.47.1', '0.47.1-0.48.0', '0.48.0-0.49.0', '0.49.0-0.50.0', '0.50.0-0.51.0', '0.51.0-0.52.0', '0.52.0-0.53.0', '0.53.0-0.54.0', '0.54.0-0.55.0', '0.55.0-0.56.0', '0.56.0-0.57.0'].map(name => `packages/client/upgrade-history/${name}.json`));
 
 // Reviewed workspace graph; the contract test detects manifest drift.
 export const workspaceGraph = {
@@ -781,9 +781,16 @@ export function selectImpact(paths, context = {}) {
     }
     if (/^scripts\/release\/registry-(?:contract\.test\.mjs|expectations\.json)$/.test(path)) { scripts = true; continue; }
     // #1102: the released baseline snapshot, and the manifest the client
-    // tarball ships. The targeted job's gate step reads both.
-    if (path === 'scripts/release/upgrade-manifest/baseline.json') { scripts = true; continue; }
-    if (path === 'packages/client/upgrade-manifest.json') { scripts = true; families.add('npm-release-pack'); continue; }
+    // tarball ships. The targeted job's gate step reads both. A rebaseline
+    // rewrites both, and the server, keys and client store tests require a store
+    // fixture of the manifest's baseline release. The files are inputs of those
+    // tests only, so their dependents stay unselected.
+    if (path === 'scripts/release/upgrade-manifest/baseline.json' || path === 'packages/client/upgrade-manifest.json') {
+      scripts = true;
+      for (const dir of ['packages/server', 'packages/keys', 'packages/client']) leafDirs.add(dir);
+      if (path === 'packages/client/upgrade-manifest.json') families.add('npm-release-pack');
+      continue;
+    }
     // #2928: a next-release manifest entry file. The gate in Release bookkeeping
     // reads it on every targeted run; nothing builds or ships it.
     if (/^docs\/releases\/next\/[a-z0-9][a-z0-9-]*\.json$/.test(path)) continue;

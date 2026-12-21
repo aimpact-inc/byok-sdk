@@ -444,7 +444,7 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.57.0`, in preparation. All ten public
+The current aligned release is `0.57.0`, published on 2026-12-21. All ten public
 packages continue from 0.56.0. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
 
@@ -456,7 +456,7 @@ in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
 
-0.57.0 is the candidate MINOR after 0.56.0. All ten public packages move
+0.57.0 is the published MINOR after 0.56.0. All ten public packages move
 together and keep wire v9 and all local core SDK and hosted Postgres store
 schemas (K8 ledger format 11, hosted collaboration store version 10, switch
 export version 6, server SQLite, daemon journal requiring `journal_envelope_task`
@@ -4290,7 +4290,9 @@ their read operations. `CompositionGenerationPublisher` switches every
 participant to a new generation together or keeps the previous one. Running
 tasks keep the generation they started on. Revoking a plugin closes its
 connections at once, without waiting for a publish, and they never open
-again; the next publish removes the plugin's other parts. No Host wires the loader yet, so no Host can install a plugin.
+again; the next publish removes the plugin's other parts.
+The desktop Host installs plugins through this loader; any other Host loads
+none until it calls it.
 
 **Plugin Skills (#3403).** Plugin Skills are plain text. A Skill holds only
 `SKILL.md` and `.md`, `.txt`, `.csv` or `.json` files, none marked

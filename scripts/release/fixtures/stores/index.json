@@ -343,6 +343,25 @@
         "bot-collaboration-ledger": "accepted"
       }
     },
+    "0.57.0": {
+      "source": "npm @byok-sdk/{server,client,keys,bot-collaboration}@0.57.0",
+      "piDurable": "1.9.1",
+      "ledgerTenant": "store-fixture",
+      "stores": {
+        "server-sqlite": "0.57.0/server-sqlite.db",
+        "client-journal": "0.57.0/daemon-store/daemon.db",
+        "pi-durable": "0.57.0/daemon-store/durable-replicas/fixture/durable-fixture.sqlite",
+        "keys-profile-store": "0.57.0/keys-profile-store.db",
+        "bot-collaboration-ledger": "0.57.0/bot-collaboration-ledger.sqlite"
+      },
+      "expected": {
+        "server-sqlite": "accepted",
+        "client-journal": "accepted",
+        "pi-durable": "accepted",
+        "keys-profile-store": "accepted",
+        "bot-collaboration-ledger": "accepted"
+      }
+    },
     "main": {
       "source": "workspace at 3e1228e7bcee0c64218aaf017e5de5f8fc357298",
       "piDurable": "1.9.1",

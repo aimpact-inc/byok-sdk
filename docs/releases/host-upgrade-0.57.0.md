@@ -1,6 +1,6 @@
 # Host upgrade to 0.57.0
 
-This checklist covers the upgrade from 0.56.0 to 0.57.0 (seven breaking entries
+This checklist covers the upgrade from 0.56.0 to 0.57.0 (nine breaking entries
 and seven additive entries in `packages/client/upgrade-manifest.json`). Hosts on
 an earlier release first follow the [0.56.0 checklist](host-upgrade-0.56.0.md)
 and its predecessors.
@@ -15,7 +15,9 @@ version 6, and Postgres migrations require no schema reset.
 native Rust shell (`byok-shell`) together at **Bridge 35** (`#3290`, `#3291`,
 `mcp-toolsets.json` v1 removal, next-message suggestion). Desktop `HostStore`
 moves to **Schema 20** (`#3361`) with no automatic `19 -> 20` converter: back up
-your 0.56.0 store before using **Start fresh**.
+your 0.56.0 store before using **Start fresh**, which also clears the SDK store's device
+enrollment and the phone pairings, so the device and phones pair again. Packaging the Host SEA now needs an
+official Node >= 25.5 (`SEA_NODE`, `#3301`).
 
 ## OpenCode runtime
 
@@ -73,7 +75,7 @@ No Host action is required. Existing `@byok-sdk/bot-collaboration` entries are u
 - `BotCollaboration#retainSettled({ now?, retentionMs? })`: retains live roots outside the ContextPack window whose Turns are settled and have no pending `bot-turn:<id>` projection in `ledger.outbox`. Skips write transactions when no roots are eligible.
 - `PersonalHostOptions.deliverProjection`: optional sink. When provided and `bot(...).onOutbox` is omitted, a default `onOutbox` flushes each durable projection through `deliverProjection` before running `retainSettled()` and `compact()`. When neither is provided, `onOutbox` stays unset so durable projections remain pending in `outbox` and Turns are not compacted before delivery. Caller-supplied `onOutbox` handlers are preserved untouched.
 
-No Host action is required. Existing callers that supply their own `onOutbox` keep their current behavior and may call `bot.retainSettled()` and `bot.compact()` after flushing projections. Desktop `Conversation#settle()` wiring is tracked separately in #3361 until Desktop stops reading compacted K4 intents for ended-Turn views.
+No Host action is required. Existing callers that supply their own `onOutbox` keep their current behavior and may call `bot.retainSettled()` and `bot.compact()` after flushing projections. The desktop example's `Conversation#settle()` calls `compact()` in this release; see [Desktop HostStore Schema 20](#desktop-hoststore-schema-20-and-post-settlement-k4-compaction-3361).
 
 ## Desktop HostStore Schema 20 and post-settlement K4 compaction (#3361)
 
@@ -85,6 +87,16 @@ Desktop `HostStore` moves to schema **20** with no automatic `19 -> 20` converte
 - `Conversation#settle()` calls `bot.compact({ now, tombstoneRetentionMs: RETENTION_MS })` after `flushProjections()`, `settleThreadCleanups()`, and root retention, ignoring abort, close, and `SwitchExportedError`.
 
 Fork test note (AiphaBee): `examples/desktop-bot-app/src/host/widgets/widgets.test.ts` updates only lines 306 and 628 from `conversation.bot.core.intent(first.turnId)?.conclusion` to `conversation.bot.snapshot().turns[first.turnId]?.conclusion`, because settled Turns are now compacted out of K4 `intents`. The other five AiphaBee paths (`connect/domain.ts`, `connect/view-types.ts`, `tools/catalog-skills.ts`, `tools/catalog.ts`, `connect/remote-bridge.test.ts`) are untouched and unaffected.
+
+**Host steps:** Take a snapshot with the 0.56.0 app and keep that app and its stores for rollback. Then confirm **Start fresh**: it moves the SDK store, the Host stores and the Agent homes aside, clears the moved SDK store's device enrollment so the device pairs again, and deletes the remote-control keys so paired phones pair again.
+
+## Desktop Host SEA packaging (#3301)
+
+`examples/desktop-bot-app` builds the Host SEA with `node --build-sea` instead of `postject` (`scripts/package/bundle-host.mjs`).
+
+- The Node that makes the SEA must be an official Node release **>= 25.5**: `SEA_NODE`, or the Node that runs the script. That Node runs inside the packaged Host. CI uses Node 26.
+- A packaging lane on Node 24 fails before it writes a Host.
+- **Host steps:** Install an official Node >= 25.5 for packaging, or set `SEA_NODE` to one, and remove `postject` from a fork's `devDependencies`. The SDK packages keep `engines.node` `>=24.22.3`.
 
 ## Split @byok-sdk/bot-collaboration/testing/host from ./testing
 
@@ -156,14 +168,6 @@ The compatibility path for Agent-home lease markers and temp files written by SD
 - `@byok-sdk/client` removes `'legacy-marker'` from `AgentHomeLeaseBlock` (via `AgentHomeLeaseWriterBlock`) and removes `LEGACY_LEASE_TEMP` handling for `agent-home.lease.<pid>-<seq>.tmp` files.
 - A lease marker without a `writer` field is now rejected as corrupt (`AgentHomeLeaseCorruptError`), and `releaseAgentHomeLeases` / `doctor` no longer classify or automatically remove it as reclaimable.
 - **Host steps:** Remove any branch handling `'legacy-marker'` on `AgentHomeLeaseBlock` (`AgentHomeLeaseHeldError.blockedBy` or `DeviceOperatorError.blockedBy`). If an Agent home still holds a pre-writer-record `agent-home.lease` file, confirm no process uses that home and delete the marker file (or remove it by name with `releaseAgentHomeLeases`).
-
-## Plugin manifest and loader
-
-`@byok-sdk/protocol/plugin-manifest` (#3401) and `@byok-sdk/client/plugin-profile` (#3402) are new subpaths. No Host action is required: an existing Host reads no plugin, and no Host installs one yet.
-
-A Host that tries the loader snapshots a bundle with `snapshotPluginBundle`, compiles approved snapshots under its own `HostPluginPolicy` with `compilePluginProfile`, and publishes the result with `CompositionGenerationPublisher`. Under the Phase A1 policy, stdio toolsets stay blocked until a plugin script runner is verified, and dynamic panels stay blocked until Phase B.
-
-A Host that offers a draft preview compiles one unapproved snapshot with `compileSessionPreview`. It runs the same Stages 1–4 and returns an overlay of fixture tools plus the live reads a temporary grant covers. It never reads an approval and never lists a write operation or routine.
 
 ## Claude native artifacts
 
