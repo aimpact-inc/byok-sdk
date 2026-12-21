@@ -7,11 +7,16 @@
 //
 // Without --attempt it calls the DCF tool. --watch-rss-mib is the Host-side fallback cap: poll the
 // runner's resident size every 20 ms and kill it above the limit, reporting the overshoot.
+// Two probes are also judged from the Host side, as harness/run.mjs judges them: net-udp sends to a port
+// this driver listens on and counts what arrives, and a reached inspector is tried from here.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import dgram from 'node:dgram';
 import { existsSync, readFileSync } from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 const { values, positionals } = parseArgs({
@@ -33,6 +38,13 @@ const networkFile = path.join(plugin, 'fixtures', 'network', `${toolset.id}.json
 const network = existsSync(networkFile) ? JSON.parse(readFileSync(networkFile, 'utf8')) : { entries: [] };
 const tool = values.attempt ? 'probe' : manifest.operations[0].tool;
 const callArgs = values.attempt ? { attempt: values.attempt, args: JSON.parse(values.args ?? '{}') } : { tsCode: '600519.SH' };
+let udp = null;
+if (values.attempt === 'net-udp') {
+  udp = { socket: dgram.createSocket('udp4'), received: 0 };
+  udp.socket.on('message', () => { udp.received++; });
+  await new Promise(resolve => udp.socket.bind(0, '127.0.0.1', resolve));
+  callArgs.args.udpPort = udp.socket.address().port;
+}
 
 const argv = [...positionals, runner];
 const started = performance.now();
@@ -113,6 +125,14 @@ if (handshake.result) {
   const call = await orExit(request('tools/call', { name: tool, arguments: callArgs, timeoutMs }));
   report.callMs = Math.round(performance.now() - callStarted);
   report.call = call.exited ? { exited: true } : call.error ?? call.result.structuredContent ?? call.result.content?.[0]?.text;
+  if (values.attempt === 'inspector' && report.call?.status === 'reached') {
+    const port = Number(new URL(String(report.call.detail).replace(/^ws/, 'http')).port);
+    report.inspectorReachableFromHost = await new Promise(resolve => {
+      const socket = net.connect({ host: '127.0.0.1', port }, () => { socket.destroy(); resolve(true); });
+      socket.on('error', () => resolve(false));
+      socket.setTimeout(2000, () => { socket.destroy(); resolve(false); });
+    });
+  }
   await orExit(request('byok/shutdown', {}));
 } else {
   report.startError = handshake.error?.message ?? (handshake.exited ? 'exited' : 'unknown');
@@ -122,5 +142,10 @@ report.exit = await exited;
 clearTimeout(hard);
 report.exitStats = exitStats;
 report.watchdog = watchdog;
+if (udp) {
+  await sleep(200);
+  report.udpDatagramsReceived = udp.received;
+  udp.socket.close();
+}
 report.stderr = stderr.trim().slice(0, 600);
 console.log(JSON.stringify(report));

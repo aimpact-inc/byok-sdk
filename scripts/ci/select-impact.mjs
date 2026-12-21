@@ -559,11 +559,12 @@ const a3RunnerEvidenceFiles = new Set([
   ...['adversarial', 'perf', 'plugin'].map(fixture => `fixtures/${fixture}/byok.plugin.json`),
   'fixtures/adversarial/tools/probe.mjs', 'fixtures/perf/tools/bench.mjs', 'fixtures/plugin/tools/server.mjs',
   'fixtures/plugin/fixtures/network/equity-data.json', 'fixtures/plugin/fixtures/tools/equity-data/compute_dcf_valuation.json',
-  ...['build-sea', 'crash-child', 'host', 'platform', 'probe-once', 'run', 'seccomp', 'summarize'].map(name => `harness/${name}.mjs`),
+  ...['build-sea', 'crash-child', 'host', 'platform', 'probe-once', 'run', 'seccomp', 'summarize', 'tabulate-platform'].map(name => `harness/${name}.mjs`),
   'nsh-compat/App.tsx', 'nsh-compat/compat.test.ts', 'nsh-compat/nsh.json', 'nsh-compat/package.json',
   'platform/linux-desktop/collect-evidence.sh', 'platform/macos/collect-evidence.sh', 'platform/macos/jetsam-limit.c',
   'platform/windows/appcontainer-launch.cs', 'platform/windows/collect-evidence.ps1',
-  ...['compat.txt', 'nsh-compat.txt', 'results-1.json', 'results-2-3-4-8.json', 'results-7.json', 'sizes.txt'].map(name => `results/${name}`),
+  ...['compat.txt', 'nsh-compat.txt', 'results-1.json', 'results-2-3-4-8.json', 'results-7.json', 'sizes.txt',
+    'macos-15-arm64-unsigned.json', 'windows-server-2025-x64-unsigned.json'].map(name => `results/${name}`),
   'runner/core.js', 'runner/node-main.js', 'runner/qjs-main.js', 'sandbox/landlock-exec.c',
 ].map(name => `docs/researches/2026-12-20-plugin-runner-a3/${name}`));
 const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'packages/AGENTS.md', 'packages/CLAUDE.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md']);
