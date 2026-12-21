@@ -7,7 +7,7 @@
   },
   "to": {
     "version": "0.57.0",
-    "snapshotSha256": "51fbf449ac423483e3dbed1a2bf253d2df28d2ea721c06ea839ad3264c922c72"
+    "snapshotSha256": "5f321c63f7f008e7dbe9f32402f7220600825e0cad9daed76305dce937cc5bd1"
   },
   "configFields": {
     "status": "tracked",
@@ -246,6 +246,7 @@
       "items": [
         "entry:@byok-sdk/client/plugin-profile",
         "export:@byok-sdk/client/plugin-profile#CompilePluginProfileResult",
+        "export:@byok-sdk/client/plugin-profile#CompileSessionPreviewResult",
         "export:@byok-sdk/client/plugin-profile#CompiledPluginProfile",
         "export:@byok-sdk/client/plugin-profile#CompiledPluginRoutine",
         "export:@byok-sdk/client/plugin-profile#CompiledPluginSlot",
@@ -273,6 +274,13 @@
         "export:@byok-sdk/client/plugin-profile#PluginDegradedNotice",
         "export:@byok-sdk/client/plugin-profile#PluginGenUiValidator",
         "export:@byok-sdk/client/plugin-profile#PluginHostKind",
+        "export:@byok-sdk/client/plugin-profile#PluginPreviewFixtureCase",
+        "export:@byok-sdk/client/plugin-profile#PluginPreviewLiveReads",
+        "export:@byok-sdk/client/plugin-profile#PluginPreviewOverlay",
+        "export:@byok-sdk/client/plugin-profile#PluginPreviewPolicy",
+        "export:@byok-sdk/client/plugin-profile#PluginPreviewTool",
+        "export:@byok-sdk/client/plugin-profile#PluginPreviewToolResult",
+        "export:@byok-sdk/client/plugin-profile#PluginPreviewToolset",
         "export:@byok-sdk/client/plugin-profile#PluginSkillsDaemon",
         "export:@byok-sdk/client/plugin-profile#PluginSnapshotFile",
         "export:@byok-sdk/client/plugin-profile#PluginSnapshotResult",
@@ -281,6 +289,7 @@
         "export:@byok-sdk/client/plugin-profile#PublishGenerationResult",
         "export:@byok-sdk/client/plugin-profile#UserPluginApprovalGrant",
         "export:@byok-sdk/client/plugin-profile#compilePluginProfile",
+        "export:@byok-sdk/client/plugin-profile#compileSessionPreview",
         "export:@byok-sdk/client/plugin-profile#pluginCapabilityAvailable",
         "export:@byok-sdk/client/plugin-profile#pluginCapabilityDigest",
         "export:@byok-sdk/client/plugin-profile#pluginDaemonSkillsParticipant",
@@ -676,6 +685,11 @@
       "entry": "client-plugin-profile"
     },
     {
+      "item": "export:@byok-sdk/client/plugin-profile#CompileSessionPreviewResult",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
       "item": "export:@byok-sdk/client/plugin-profile#CompiledPluginProfile",
       "change": "added",
       "entry": "client-plugin-profile"
@@ -811,6 +825,41 @@
       "entry": "client-plugin-profile"
     },
     {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginPreviewFixtureCase",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginPreviewLiveReads",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginPreviewOverlay",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginPreviewPolicy",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginPreviewTool",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginPreviewToolResult",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#PluginPreviewToolset",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
       "item": "export:@byok-sdk/client/plugin-profile#PluginSkillsDaemon",
       "change": "added",
       "entry": "client-plugin-profile"
@@ -847,6 +896,11 @@
     },
     {
       "item": "export:@byok-sdk/client/plugin-profile#compilePluginProfile",
+      "change": "added",
+      "entry": "client-plugin-profile"
+    },
+    {
+      "item": "export:@byok-sdk/client/plugin-profile#compileSessionPreview",
       "change": "added",
       "entry": "client-plugin-profile"
     },

@@ -4359,6 +4359,18 @@ is a hash of the Turn's Bot and thread. The Host owns the lineage ID, computes
 the content and capability digests, and returns loader Stage 1–4 issues as
 `{code, pointer, reason}` with credential shapes redacted.
 
+**Creator session preview (#3410).** The Creator's preview server runs a
+draft for its own conversation only. The overlay lives in the Host's memory,
+keyed by Creator session and plugin ID; no Bot, toolset registry, slot
+generation, policy or store sees it. Reads replay the draft's fixtures and are
+labelled simulated. A live read needs a grant only the owner can give on a
+confirmation card in that conversation: one http toolset, at most 8 named
+reads, one host and saved key, and at most 60 minutes. Each call re-checks the
+grant and the draft's bytes. Write operations and routines never run. The
+preview ends with its grants when the draft's capabilities change, a draft file
+changes outside the Creator, it expires, or K8 settles the thread's cleanup,
+which also removes the session's staging folder.
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop

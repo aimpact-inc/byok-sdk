@@ -163,6 +163,8 @@ The compatibility path for Agent-home lease markers and temp files written by SD
 
 A Host that tries the loader snapshots a bundle with `snapshotPluginBundle`, compiles approved snapshots under its own `HostPluginPolicy` with `compilePluginProfile`, and publishes the result with `CompositionGenerationPublisher`. Under the Phase A1 policy, stdio toolsets stay blocked until a plugin script runner is verified, and dynamic panels stay blocked until Phase B.
 
+A Host that offers a draft preview compiles one unapproved snapshot with `compileSessionPreview`. It runs the same Stages 1–4 and returns an overlay of fixture tools plus the live reads a temporary grant covers. It never reads an approval and never lists a write operation or routine.
+
 ## Claude native artifacts
 
 `DaemonOfferOptions.nativeArtifacts` is optional, and a Host that does not set it sees no change. To use it, return `{ admit, published }` (`NativeArtifactHost`) from `resolveOfferOptions`:

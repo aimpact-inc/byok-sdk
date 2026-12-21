@@ -903,6 +903,7 @@
 //   writeServicePayloadManifest -> dist/service-payload-manifest.d.ts
 // entry @byok-sdk/client/plugin-profile
 //   CompilePluginProfileResult -> dist/plugin-profile/types.d.ts
+//   CompileSessionPreviewResult -> dist/plugin-profile/types.d.ts
 //   CompiledPluginProfile -> dist/plugin-profile/types.d.ts
 //   CompiledPluginRoutine -> dist/plugin-profile/types.d.ts
 //   CompiledPluginSlot -> dist/plugin-profile/types.d.ts
@@ -930,6 +931,13 @@
 //   PluginDegradedNotice -> dist/plugin-profile/types.d.ts
 //   PluginGenUiValidator -> dist/plugin-profile/types.d.ts
 //   PluginHostKind -> dist/plugin-profile/types.d.ts
+//   PluginPreviewFixtureCase -> dist/plugin-profile/types.d.ts
+//   PluginPreviewLiveReads -> dist/plugin-profile/types.d.ts
+//   PluginPreviewOverlay -> dist/plugin-profile/types.d.ts
+//   PluginPreviewPolicy -> dist/plugin-profile/types.d.ts
+//   PluginPreviewTool -> dist/plugin-profile/types.d.ts
+//   PluginPreviewToolResult -> dist/plugin-profile/types.d.ts
+//   PluginPreviewToolset -> dist/plugin-profile/types.d.ts
 //   PluginSkillsDaemon -> dist/plugin-profile/daemon-skills.d.ts
 //   PluginSnapshotFile -> dist/plugin-profile/snapshot.d.ts
 //   PluginSnapshotResult -> dist/plugin-profile/snapshot.d.ts
@@ -938,6 +946,7 @@
 //   PublishGenerationResult -> dist/plugin-profile/generation.d.ts
 //   UserPluginApprovalGrant -> dist/plugin-profile/types.d.ts
 //   compilePluginProfile -> dist/plugin-profile/compile.d.ts
+//   compileSessionPreview -> dist/plugin-profile/preview.d.ts
 //   pluginCapabilityAvailable -> dist/plugin-profile/compile.d.ts
 //   pluginCapabilityDigest -> dist/plugin-profile/compile.d.ts
 //   pluginDaemonSkillsParticipant -> dist/plugin-profile/daemon-skills.d.ts
@@ -6213,9 +6222,13 @@ export declare function pluginSnapshotStoreParticipant(): CompositionGenerationP
 // ==== @byok-sdk/client dist/plugin-profile/index.d.ts ====
 export { PLUGIN_BUNDLE_FILE_MAX_BYTES, PLUGIN_BUNDLE_MAX_BYTES, PLUGIN_BUNDLE_MAX_FILES, PLUGIN_MANIFEST_FILE, PLUGIN_TOOL_FIXTURES_DIR, pluginSnapshotDigest, pluginSnapshotIntact, snapshotPluginBundle, unsafePathSegment, type PluginBundleSnapshot, type PluginSnapshotFile, type PluginSnapshotResult, } from './snapshot.js';
 export { compilePluginProfile, PLUGIN_BUILTIN_WIDGET_CAPABILITIES, PLUGIN_RUNTIME_CAPABILITIES, PLUGIN_TOOL_FIXTURE_MAX_CASES, pluginCapabilityAvailable, pluginCapabilityDigest, pluginOperationReviewKey, } from './compile.js';
+export { compileSessionPreview } from './preview.js';
 export { pluginDaemonSkillsParticipant, PluginDaemonSkillsError, type PluginSkillsDaemon, } from './daemon-skills.js';
 export { CompositionGenerationPublisher, pluginSnapshotStoreParticipant, PluginSnapshotStoreError, verifyPluginSnapshotDirectory, type CompositionGeneration, type CompositionGenerationLease, type CompositionGenerationParticipant, type PreparedGenerationChange, type PublishGenerationResult, } from './generation.js';
-export type { CompiledPluginProfile, CompiledPluginRoutine, CompiledPluginSlot, CompiledPluginSummary, CompiledPluginTool, CompiledPluginWriteBinding, CompiledUserPluginToolset, CompilePluginProfileResult, HostPluginPolicy, PluginActivationStatus, PluginBundleInput, PluginDegradedNotice, PluginGenUiValidator, PluginHostKind, UserPluginApprovalGrant, } from './types.js';
+export type { CompiledPluginProfile, CompiledPluginRoutine, CompiledPluginSlot, CompiledPluginSummary, CompiledPluginTool, CompiledPluginWriteBinding, CompiledUserPluginToolset, CompilePluginProfileResult, CompileSessionPreviewResult, HostPluginPolicy, PluginActivationStatus, PluginBundleInput, PluginDegradedNotice, PluginGenUiValidator, PluginHostKind, PluginPreviewFixtureCase, PluginPreviewLiveReads, PluginPreviewOverlay, PluginPreviewPolicy, PluginPreviewTool, PluginPreviewToolResult, PluginPreviewToolset, UserPluginApprovalGrant, } from './types.js';
+// ==== @byok-sdk/client dist/plugin-profile/preview.d.ts ====
+import type { CompileSessionPreviewResult, HostPluginPolicy, PluginBundleInput, PluginPreviewPolicy } from './types.js';
+export declare function compileSessionPreview(bundle: PluginBundleInput, policy: HostPluginPolicy, preview: PluginPreviewPolicy): CompileSessionPreviewResult;
 // ==== @byok-sdk/client dist/plugin-profile/snapshot.d.ts ====
 import { type PluginManifestIssue, type PluginTrustDomain } from '@byok-sdk/protocol/plugin-manifest';
 export declare const PLUGIN_MANIFEST_FILE = "byok.plugin.json";
@@ -6421,6 +6434,72 @@ export type CompilePluginProfileResult = {
     readonly failedPluginId?: string;
     readonly issues: readonly PluginManifestIssue[];
 };
+export interface PluginPreviewPolicy {
+    readonly sessionId: string;
+    readonly draftLineageId: string;
+    readonly capabilityDigest: string;
+    readonly contentDigest: string;
+    readonly expiresAt: number;
+    readonly approvedReadOperationIds: readonly string[];
+    readonly approvedNetworkHosts: readonly string[];
+    readonly approvedSecretRefs: readonly string[];
+    readonly allowExternalWrites: false;
+    readonly allowRoutines: false;
+}
+export interface PluginPreviewToolResult {
+    readonly content: readonly Readonly<Record<string, unknown>>[];
+    readonly structuredContent?: Readonly<Record<string, unknown>>;
+    readonly isError?: boolean;
+}
+export interface PluginPreviewFixtureCase {
+    readonly input: Readonly<Record<string, unknown>>;
+    readonly result: PluginPreviewToolResult;
+}
+export interface PluginPreviewTool {
+    readonly operationId: string;
+    readonly tool: string;
+    readonly description: string;
+    readonly label?: string;
+    readonly inputSchema: PluginToolInputSchema;
+    readonly fixtures: readonly PluginPreviewFixtureCase[];
+}
+export interface PluginPreviewLiveReads {
+    readonly operationIds: readonly string[];
+    readonly origins: readonly string[];
+    readonly secretRefs: readonly string[];
+    readonly toolset: CompiledUserPluginToolset;
+}
+export interface PluginPreviewToolset {
+    readonly toolsetId: string;
+    readonly serverName: string;
+    readonly localToolsetId: string;
+    readonly mode: 'fixture';
+    readonly tools: readonly PluginPreviewTool[];
+    readonly live?: PluginPreviewLiveReads;
+}
+export interface PluginPreviewOverlay {
+    readonly sessionId: string;
+    readonly draftLineageId: string;
+    readonly pluginId: string;
+    readonly version: string;
+    readonly contentDigest: string;
+    readonly capabilityDigest: string;
+    readonly expiresAt: number;
+    readonly snapshot: PluginBundleSnapshot;
+    readonly toolsets: readonly PluginPreviewToolset[];
+    readonly withheld: {
+        readonly writes: readonly string[];
+        readonly routines: readonly string[];
+    };
+    readonly degradedNotices: readonly PluginDegradedNotice[];
+}
+export type CompileSessionPreviewResult = {
+    readonly ok: true;
+    readonly status: 'ready' | 'degraded';
+    readonly overlay: PluginPreviewOverlay;
+} | Extract<CompilePluginProfileResult, {
+    readonly ok: false;
+}>;
 // ==== @byok-sdk/client dist/release-identity.d.ts ====
 export interface LocalAgentReleaseIdentity {
     version: string;
