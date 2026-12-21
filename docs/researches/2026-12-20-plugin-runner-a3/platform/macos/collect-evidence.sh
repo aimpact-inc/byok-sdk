@@ -226,6 +226,9 @@ note "{\"experiment\":\"seatbelt-bare-log\",\"log\":$(log show --style compact -
 report="$(ls -t "$HOME/Library/Logs/DiagnosticReports"/*.ips 2>/dev/null | head -1 || true)"
 note "{\"experiment\":\"seatbelt-bare-crash-report\",\"file\":$(basename "${report:-none}" | json_text),\"report\":$( { [ -n "$report" ] && head -c 8000 "$report"; } | json_text)}"
 seatbelt=(-- /usr/bin/sandbox-exec -D "BIN=$out/bin" -D "FIXTURES=$research/fixtures" -f "$out/runner.sb")
+for runner in "$engine" "$sea"; do
+  for i in 1 2 3 4 5; do probe "sandboxed-seatbelt-$(basename "$runner")-$i" "$runner" "$plugin" "${seatbelt[@]}"; done
+done
 isolation seatbelt "$engine" "$sea" "${seatbelt[@]}"
 for runner in "$engine" "$sea"; do
   for attempt in heap-hog buffer-hog; do

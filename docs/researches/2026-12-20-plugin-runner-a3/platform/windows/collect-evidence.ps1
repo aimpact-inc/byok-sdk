@@ -63,6 +63,9 @@ Copy-Item -Recurse "$research\fixtures\adversarial" "$Out\snapshots\adversarial"
 $sid = (& $launcher --sid)
 foreach ($path in @("$Out\bin", "$Out\snapshots")) { icacls $path /grant "*${sid}:(OI)(CI)RX" /T /Q | Out-Null }
 Note (@{ experiment = 'appcontainer-sid'; sid = $sid } | ConvertTo-Json -Compress)
+# The environment an AppContainer process sees: cmd.exe in the container prints it from its standard input.
+$seen = Capture { "set`r`nexit`r`n" | & $launcher --appcontainer -- "$env:SystemRoot\System32\cmd.exe" }
+Note (@{ experiment = 'appcontainer-environment'; output = ($seen -join "`n") } | ConvertTo-Json -Compress)
 
 $engine = "$Out\bin\byok-js-engine.exe"
 $sea = "$Out\bin\byok-runner-node24.exe"

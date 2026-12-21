@@ -1,8 +1,9 @@
-// A3 research (#3413), Windows only. NOT RUN YET: written on Linux, where Windows cannot be tested.
+// A3 research (#3413), Windows only. Written on Linux; run by the hosted-runner evidence workflow.
 // Starts one runner in a Job Object (memory, process count and CPU budgets, killed with the job) and,
 // with --appcontainer, inside an AppContainer with no capabilities (no network, no user files unless an
 // ACL grants the container SID). The runner inherits only the three standard handles and gets an
-// environment holding SystemRoot alone. After the runner exits, one JSON line on stderr reports the
+// environment holding SystemRoot alone, plus in an AppContainer the folder variables CreateProcess
+// redirects into the container. After the runner exits, one JSON line on stderr reports the
 // applied boundary, the job's peak memory, CPU time and process count; the exit code is the runner's.
 //
 //   appcontainer-launch.exe --sid
@@ -153,7 +154,19 @@ static class AppContainerLaunch
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
         startup.StartupInfo.hStdInput = std[0]; startup.StartupInfo.hStdOutput = std[1]; startup.StartupInfo.hStdError = std[2];
         startup.lpAttributeList = list;
-        IntPtr environment = Marshal.StringToHGlobalUni("SystemRoot=" + Environment.GetEnvironmentVariable("SystemRoot") + "\0\0");
+        // The runner gets no environment of the Host's. Creating an AppContainer process failed with
+        // ERROR_ENVVAR_NOT_FOUND (203) on a block of SystemRoot alone: CreateProcess redirects LOCALAPPDATA, TEMP and
+        // TMP into the container's folder, so the block carries them. The procedure records what the runner sees.
+        var block = new StringBuilder();
+        if (appContainer)
+        {
+            string temp = System.IO.Path.GetTempPath().TrimEnd('\\');
+            block.Append("LOCALAPPDATA=" + Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "\0");
+            block.Append("SystemRoot=" + Environment.GetEnvironmentVariable("SystemRoot") + "\0");
+            block.Append("TEMP=" + temp + "\0TMP=" + temp + "\0");
+        }
+        else block.Append("SystemRoot=" + Environment.GetEnvironmentVariable("SystemRoot") + "\0");
+        IntPtr environment = Marshal.StringToHGlobalUni(block.ToString() + "\0");
         PROCESS_INFORMATION info;
         if (!CreateProcess(null, new StringBuilder("\"" + program + "\""), IntPtr.Zero, IntPtr.Zero, true,
                 EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT, environment, null, ref startup, out info))
