@@ -191,7 +191,7 @@ async function caseOffline(runner, backend) {
     steps.cancel = { ok: !cancelled.ok && /aborted/.test(JSON.stringify(cancelled)), ms: round(performance.now() - cancelAt) };
     upstream.setDelay(0);
   });
-  rmSync(snapshot.dir, { recursive: true, force: true });
+  host.removeSnapshot(snapshot);
   rmSync(path.join(out, 'plugin-data', snapshot.manifest.id), { recursive: true, force: true });
   steps.uninstall = { ok: !existsSync(snapshot.dir) && host.instances.size === 0 && budgets.leftovers().length === 0 };
   const offline = Object.keys(os.networkInterfaces()).every(name => name === 'lo');

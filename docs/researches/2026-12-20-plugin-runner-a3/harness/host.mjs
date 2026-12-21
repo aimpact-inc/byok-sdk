@@ -3,7 +3,7 @@
 // both routes meet the same Host behaviour; it is not the product's Host.
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, chownSync, cpSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, cpSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -100,6 +100,15 @@ export class Host {
     }
     const manifest = JSON.parse(readFileSync(path.join(dir, 'byok.plugin.json'), 'utf8'));
     return { dir, digest, manifest, capability: capabilityDigest(manifest) };
+  }
+
+  /** Uninstall: the snapshot's folders are read-only, so a Host that is not root opens them before removing them. */
+  removeSnapshot(snapshot) {
+    if (!existsSync(snapshot.dir)) return;
+    for (const file of [snapshot.dir, ...readdirSync(snapshot.dir, { recursive: true }).map(name => path.join(snapshot.dir, String(name)))]) {
+      if (statSync(file).isDirectory()) chmodSync(file, 0o700);
+    }
+    rmSync(snapshot.dir, { recursive: true, force: true });
   }
 
   approve(snapshot, { ttlMs = 600_000 } = {}) {
