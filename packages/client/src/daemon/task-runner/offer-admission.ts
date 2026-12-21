@@ -287,7 +287,9 @@ export function admitOfferLimits(
     decline({ reason: 'Host MCP connections require an ordinary task gateway', retryable: false, code: 'unsupported_input' });
     return undefined;
   }
-  const searchToolset = localToolsets?.find((id) => snapshot?.toolsets.get(id)?.exposure === 'search');
+  // The reader defaults keep their own lane; the Host's toolsets for this task count like its wire selection.
+  const searchToolset = [...(requiredToolsets ?? []), ...localOptions.toolsets]
+    .find((id) => snapshot?.toolsets.get(id)?.exposure === 'search');
   if (searchToolset !== undefined && resolvedMcp?.ok) {
     if (payload.nativeSessions !== undefined || offeredPreparation(payload) !== undefined) {
       const lane = payload.nativeSessions === undefined ? 'prepared inputs' : 'native-sessions';
