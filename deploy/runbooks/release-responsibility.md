@@ -77,7 +77,7 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
-0.57.0 is the candidate MINOR for all ten public packages. Confirm the
+0.57.0 is the published MINOR for all ten public packages. Confirm the
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.57.0.md) and known
 issues (including `@experimental` `@byok-sdk/cloud/experimental/saas-host` /
 `PostgresSaasHostStore`, `#3166` Feishu `21001` live write-recovery gate,
@@ -361,7 +361,7 @@ the committed budgets between releases.
 
       On the release machine, Node's automatic IPv4/IPv6 family selection can time out against `registry.npmjs.org` while `curl` succeeds: `npm view` fails with `ETIMEDOUT`, or after about 79 seconds falls back to stale cache. Before running `publish.mjs`, run `export NODE_OPTIONS="--no-network-family-autoselection --dns-result-order=ipv4first"`.
 
-      After a large tarball is published, registry visibility can lag beyond the `publish.mjs` readback window. The first 0.48.0 run received `E404` for the client for roughly four minutes, and the first 0.49.0 and 0.50.0 runs for roughly eight. The first 0.51.0 and 0.52.0 runs stopped after seven `E404` probes for the client. Every run exited before tagging. Re-run the same command to resume readback under the rules for uncertain or partial publication and **Partial stable** below.
+      After a large tarball is published, registry visibility can lag beyond the `publish.mjs` readback window. The first 0.48.0 run received `E404` for the client for roughly four minutes, and the first 0.49.0 and 0.50.0 runs for roughly eight. The first 0.51.0, 0.52.0 and 0.57.0 runs stopped after seven `E404` probes for the client. Every run exited before tagging. Re-run the same command to resume readback under the rules for uncertain or partial publication and **Partial stable** below.
 
       npm 12 (`12.2.3+`) changed JSON output shapes for `npm view --json` (single-element array) and `npm pack --json` (single-entry package-keyed object); `scripts/release/registry-contract.mjs` and `scripts/release/pi-runtime-identity.mjs` accept both npm 11 and npm 12 single-package shapes, so putting npm 11 first on `PATH` is no longer required.
 
