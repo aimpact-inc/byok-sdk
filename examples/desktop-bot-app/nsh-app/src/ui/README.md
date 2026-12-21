@@ -21,14 +21,15 @@ selects the brand fonts. Desktop window behavior lives in `src/desktop.ts`.
 
 ## Tokens
 
-`nsh.json` `theme.cssVars` holds palette A, "neutral white + clay" (owner 2026-12-07; neutral base 2026-12-11), under shadcn/ui's token names,
+`nsh.json` `theme.cssVars` holds palette A, "neutral white + ink, clay accents" (owner 2026-12-07; neutral base 2026-12-11; ink controls, owner 2026-12-21), under shadcn/ui's token names,
 light and dark: `background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted`, `accent`,
 `destructive`, `border`, `input`, `ring`, `chart-1`..`chart-5`, `sidebar*`, each `-foreground` an alias of
 `foreground` except the filled `primary` / `destructive` labels. Grays are a neutral ladder pushed to both ends
 (owner 2026-12-11: the warm sand base left too little contrast for shade to carry meaning): light `background` `#ffffff`,
 `muted` `#f1f1ef`, `accent` `#e8e8e5`, `border` `#e2e2df`; dark `background` `#0e0e0e`, `card` `#1a1a19`, `muted`
-`#232322`, `accent` `#2e2e2c`, `border` `#3a3a37`; `primary` and `ring` are the clay accent (light
-`#b5532f` with white labels, dark `#d97757` with dark labels); status colors are Radix grass / amber / red steps chosen
+`#232322`, `accent` `#2e2e2c`, `border` `#3a3a37`; `primary` is ink (light `#1a1a19` with white
+labels, dark `#f4f4f2` with dark labels), and the clay accent is `link` (light `#b5532f`, dark `#d97757`), which `ring`,
+`sidebar-ring`, `chart-1`, `status-unread` and `ai-narrative-rule` follow; status colors are Radix grass / amber / red steps chosen
 to clear the gates below. `radius` is `0.625rem`, and `tailwind.radius` gives `rounded-sm` / `md` / `lg` / `xl` the
 shadcn/ui steps `6` / `8` / `10` / `14` pt. `resolved-tokens.fixture.ts` lists every resolved value.
 
@@ -36,16 +37,16 @@ The app adds only what shadcn/ui has no token for:
 
 | Token | Light | Dark | Used by |
 | --- | --- | --- | --- |
-| `link` | `#b5532f` | `#d97757` | `Button variant="link"`, `LinkText`, the Back chevron in `ShellSidebar`, and accent icons on `background`/`card` (`UpdateReadyNotice`, `ToolsCatalog`) |
-| `progress` | `#b5532f` | `#d97757` | `Progress` rail (`progress/20`) and run (`progress`), separate from `primary` so a light brand accent can stay out of data |
+| `link` | `#b5532f` | `#d97757` | `Button variant="link"`, `LinkText`, the Back chevron in `ShellSidebar`, the `UpdateReadyNotice` icon, and the tokens that follow the accent |
+| `progress` | `#b5532f` | `#d97757` | `Progress` rail (`progress/20`) and run (`progress`), separate from `link` so a light brand accent can stay out of data |
 | `success` | `#22712f` | `#71d083` | `Badge` / `Alert` `success`, runtime and Host "running" |
 | `warning` | `#975700` | `#ffca16` | `Badge` / `Alert` `warning`, "needs you" |
 | `status-review` | `#2a7e3b` | `var(--success)` | thread done / ready for review (`circle-dot`, `circle-check`) |
 | `status-attention` | `#ab6400` | `var(--warning)` | thread needs you (`circle-alert`) |
 | `status-working` / `status-idle` | `var(--muted-foreground)` | same | working spinner; waiting and idle (`circle-pause`, `circle-dashed`) |
-| `status-unread` | `var(--primary)` | same | the dot on a result not seen yet |
-| `bubble-user` / `-foreground` | `#f8ece6` / `var(--foreground)` | `#2c1f19` / `var(--foreground)` | the user's own message bubble, clay-tinted so it never reads as the Bot's `muted` bubble (owner 2026-12-12) |
-| `ai-narrative` / `-foreground` / `-rule` | `#f6eee6` / `foreground` / `var(--primary)` | `#2b221c` / `foreground` / `var(--primary)` | model-written report text (ADR-056 D9, `AiNarrative` only) |
+| `status-unread` | `var(--link)` | same | the dot on a result not seen yet, a topic's "New" line |
+| `bubble-user` / `-foreground` | `#f8ece6` / `var(--foreground)` | `#2c1f19` / `var(--foreground)` | the user's own message bubble and avatar in a group topic, clay-tinted so it never reads as the Bot's `muted` bubble (owner 2026-12-12) |
+| `ai-narrative` / `-foreground` / `-rule` | `#f6eee6` / `foreground` / `var(--link)` | `#2b221c` / `foreground` / `var(--link)` | model-written report text (ADR-056 D9, `AiNarrative` only) |
 | `price-up` / `price-down` | `#008932` / `#d70015` | `#30db5b` / `#ff6961` | price colors (convention-aware) |
 | `heat-low` / `heat-high` | `#2257d6` / `#f2b705` | `#6d9eff` / `#f0b90b` | fin-ui heatmap fills (`Heatmap`, funding heatmaps; fin-ui 0.8 and later), fin-ui's `starlight` palette values. No catalog card draws a heatmap yet |
 

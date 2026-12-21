@@ -1027,8 +1027,8 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     expect(app.shows("id:tool-connect-key")).toBe(false);
   });
 
-  test("a shelf holds as many 220 pt cards a row as fit in the page column, never more than five (#2994)", async () => {
-    expect([0, 219, 220, 455, 456, 1100, 1180, 2000].map(shelfColumns)).toEqual([1, 1, 1, 1, 2, 4, 5, 5]);
+  test("a shelf holds two 320 pt rows side by side when they fit the page column, else one, never wider than the page (#2994)", async () => {
+    expect([0, 320, 671, 672, 1100, 2000].map(shelfColumns)).toEqual([1, 1, 1, 2, 2, 2]);
     const entries = ["a", "b", "c", "d", "e", "f", "g"].map((id) => catalogEntry(id, "docs", { featured: true }));
     const app = await openSkills([], (method) => {
       if (method === "settings.skills") return { revision: "r1", skills: [] };
@@ -1037,12 +1037,11 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     });
     await app.waitFor("id:tools-catalog-featured");
     const top = (id: string) => app.layout(`id:tools-catalog-${id}`)!.y;
-    // The page column is at most max-w-6xl (settings review 2026-12-10), so a wide window fits four.
     await app.setViewport(1920, 2400);
-    await app.waitUntil(() => top("d") === top("a"));
-    expect(top("e") > top("a")).toBe(true);
-    await app.setViewport(1100, 2400);
-    await app.waitUntil(() => top("e") > top("a"));
+    await app.waitUntil(() => top("b") === top("a"));
+    expect(top("c") > top("a")).toBe(true);
+    await app.setViewport(840, 2400);
+    await app.waitUntil(() => top("b") > top("a"));
     expect(app.layout("id:tools-catalog-featured-grid")!.width <= app.layout("id:settings-scroll")!.width).toBe(true);
   });
 

@@ -11,7 +11,7 @@ import { Button, cn, SERIF } from "../../ui/index.ts";
 
 /**
  * How wide a settings page reads (settings review 2026-12-10): every page starts at the same left edge beside the
- * navigation; a column of rows is at most `max-w-3xl`, Tools' card grid and Connections' list beside its detail at
+ * navigation; a column of rows is at most `max-w-3xl`, Tools' two columns of rows and Connections' list beside its detail at
  * most `max-w-6xl`, so switching pages never moves the content sideways.
  */
 export function pageWidth(page: SettingsPage): string {
