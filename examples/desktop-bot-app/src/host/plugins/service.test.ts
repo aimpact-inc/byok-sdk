@@ -594,10 +594,9 @@ describe('drafts from Creator (#3412)', () => {
     const { card, view } = await installDraft(host);
     expect(card).toMatchObject({ pluginId: PLUGIN_ID, official: false, chosenBots: [] });
     expect(view).toMatchObject({ plugins: [{ pluginId: PLUGIN_ID, status: 'on', bots: [BOT] }], drafts: [] });
-    const record = JSON.parse(await saved()) as { plugins: Record<string, unknown> };
-    expect(record.plugins[PLUGIN_ID]).toMatchObject({
-      source: { kind: 'creator', lineageId: LINEAGE }, trustDomain: 'local-creator', stillOnCheck: { installedAt: 1_000, checked: false },
-    });
+    const record = JSON.parse(await saved()) as { plugins: Record<string, unknown>; creatorInstalls: unknown };
+    expect(record.plugins[PLUGIN_ID]).toMatchObject({ source: { kind: 'creator', lineageId: LINEAGE }, trustDomain: 'local-creator' });
+    expect(record.creatorInstalls).toEqual({ [LINEAGE]: { installedAt: 1_000, checked: false } });
     // The same files again are already in use; an install card from an answered offer is gone.
     expect(await offer(host, first)).toEqual({ ok: true, outcome: 'installed' });
     expect(await host.service.install({ kind: 'creator', lineageId: LINEAGE })).toEqual({ ok: false, code: 'review_expired' });
@@ -622,7 +621,7 @@ describe('drafts from Creator (#3412)', () => {
     expect(await host.service.approve({ reviewId: update.reviewId, bots: [BOT] })).toMatchObject({
       ok: true, view: { plugins: [{ version: '0.3.0', status: 'on' }], drafts: [] },
     });
-    expect(JSON.parse(await saved()).plugins[PLUGIN_ID]).toMatchObject({ stillOnCheck: { installedAt: 1_000, checked: false } });
+    expect(JSON.parse(await saved()).creatorInstalls).toEqual({ [LINEAGE]: { installedAt: 1_000, checked: false } });
 
     // An update is not another install.
     expect((await host.service.metrics()).days).toEqual([{
@@ -710,8 +709,8 @@ describe('drafts from Creator (#3412)', () => {
     expect(day(metrics)).toMatchObject({ installs: 2, stillOnAfter7Days: 1 });
     // The whole install day is not 7 days past yet, so the share waits.
     expect(metrics.measures.installsStillOnAfter7Days).toEqual({ count: 0, of: 0 });
-    expect(JSON.parse(await saved()).plugins).toMatchObject({
-      [PLUGIN_ID]: { stillOnCheck: { checked: true } }, [OTHER_ID]: { stillOnCheck: { checked: true } },
+    expect(JSON.parse(await saved()).creatorInstalls).toMatchObject({
+      [LINEAGE]: { checked: true }, [OTHER_LINEAGE]: { checked: true },
     });
 
     await host.stop();
@@ -722,6 +721,44 @@ describe('drafts from Creator (#3412)', () => {
     expect(later.measures).toEqual({
       conversationsReachingPreview: { count: 0, of: 0 }, previewsInstalled: { count: 1, of: 0 }, installsStillOnAfter7Days: { count: 1, of: 2 },
     });
+  });
+
+  it('counts the same draft installed again after its removal as no new install, and keeps its first 7-day check', async () => {
+    const installedAt = Date.UTC(2026, 11, 20, 9);
+    const clock = { now: installedAt };
+    const host = await boot({ now: () => clock.now });
+    const snapshot = await draft('renewals', renewalsManifest(server.url));
+    await offer(host, snapshot);
+    await installDraft(host);
+    expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: false })).toMatchObject({ ok: true, view: { plugins: [] } });
+    // The plugin is gone; its first install stays noted.
+    expect(JSON.parse(await saved())).toMatchObject({ plugins: {}, creatorInstalls: { [LINEAGE]: { installedAt, checked: false } } });
+
+    // The same conversation offers the same draft again a day later, and the person installs it again.
+    clock.now += DAY;
+    expect(await offer(host, snapshot)).toEqual({ ok: true, outcome: 'install' });
+    await installDraft(host);
+    expect(JSON.parse(await saved()).creatorInstalls).toEqual({ [LINEAGE]: { installedAt, checked: false } });
+    const once = { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 0 };
+    expect((await host.service.metrics()).days).toEqual([{ day: '2026-12-20', counts: once }]);
+
+    // Its 7 days run from the first install, and the draft is on then: one count, on the first install's day.
+    clock.now = installedAt + 7 * DAY + 60_000;
+    expect((await host.service.metrics()).days).toEqual([{ day: '2026-12-20', counts: { ...once, stillOnAfter7Days: 1 } }]);
+    expect(JSON.parse(await saved()).creatorInstalls).toEqual({ [LINEAGE]: { installedAt, checked: true } });
+  });
+
+  it('counts a draft removed before its 7 days as not still on', async () => {
+    const clock = { now: Date.UTC(2026, 11, 20, 9) };
+    const host = await boot({ now: () => clock.now });
+    await offer(host, await draft('renewals', renewalsManifest(server.url)));
+    await installDraft(host);
+    expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: false })).toMatchObject({ ok: true });
+    clock.now += 8 * DAY;
+    expect((await host.service.metrics()).days).toEqual([{
+      day: '2026-12-20', counts: { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 0 },
+    }]);
+    expect(JSON.parse(await saved()).creatorInstalls).toMatchObject({ [LINEAGE]: { checked: true } });
   });
 
   it('checks the installs that turned 7 days old when the Host starts', async () => {

@@ -29,7 +29,7 @@ import { reconcileWrite, writeKey, type PluginWriteJournal } from './reconcile.t
 import type {
   InstalledPlugin, InstalledPluginsFile, InstalledPluginSource, InstalledPluginsStore, PluginWriteAttempt,
 } from './store.ts';
-import { EMPTY_INSTALLED_PLUGINS } from './store.ts';
+import { CREATOR_INSTALLS_MAX, EMPTY_INSTALLED_PLUGINS } from './store.ts';
 import {
   pluginSecretName, pluginSecrets, pluginSecretScope, PluginHttpToolsets, type PluginToolsetPorts,
 } from './toolsets.ts';
@@ -503,26 +503,28 @@ export class PluginService {
       const existing = this.#record.plugins[manifest.id];
       if (existing !== undefined && lineageOf(existing.source) !== lineageOf(review.source)) return { ok: false, code: 'taken' };
       const now = this.#now();
-      // A Creator draft's first install starts its 7-day check; an update or a new approval keeps the first one.
-      let stillOnCheck = existing?.stillOnCheck;
-      if (review.source.kind === 'creator' && existing === undefined) stillOnCheck = { installedAt: now, checked: false };
       const entry: InstalledPlugin = {
         source: review.source, trustDomain: snapshot.trustDomain, priority: existing?.priority ?? this.#nextPriority(),
         snapshot: snapshotRecordOf(snapshot, manifest),
         approval: approvalOf(manifest, randomUUID(), now),
         bots: botSelectionOf(manifest, params.bots),
         writeConfirmations: writeConfirmationsOf(snapshot, manifest, now),
-        ...(stillOnCheck === undefined ? {} : { stillOnCheck }),
       };
-      const refusal = await this.#switch(record => withPlugin(record, manifest.id, entry), this.#withLoaded(manifest.id, review), manifest.id);
+      // A Creator draft's first install is noted with the install, by lineage, and starts its 7-day check. An update, a
+      // new approval or the same draft installed again after a removal is not another first install.
+      const lineageId = review.source.kind === 'creator' ? review.source.lineageId : undefined;
+      const first = lineageId !== undefined && this.#record.creatorInstalls[lineageId] === undefined
+        && Object.keys(this.#record.creatorInstalls).length < CREATOR_INSTALLS_MAX ? lineageId : undefined;
+      const refusal = await this.#switch(record => withPlugin(
+        first === undefined ? record : { ...record, creatorInstalls: { ...record.creatorInstalls, [first]: { installedAt: now, checked: false } } },
+        manifest.id, entry,
+      ), this.#withLoaded(manifest.id, review), manifest.id);
       if (refusal !== undefined) return { ok: false, code: refusal };
       this.#reviews.delete(params.reviewId);
-      if (review.source.kind === 'creator') {
-        this.#settleOffer(review.source.lineageId, snapshot);
-        if (existing === undefined) {
-          await this.ports.metrics.count('installs', now);
-          if (review.previewed) await this.ports.metrics.count('installsAfterPreview', now);
-        }
+      if (lineageId !== undefined) this.#settleOffer(lineageId, snapshot);
+      if (first !== undefined) {
+        await this.ports.metrics.count('installs', now);
+        if (review.previewed) await this.ports.metrics.count('installsAfterPreview', now);
       }
       return { ok: true, view: await this.view() };
     });
@@ -601,7 +603,6 @@ export class PluginService {
       const off: InstalledPlugin = {
         source: entry.source, trustDomain: entry.trustDomain, priority: entry.priority, snapshot: entry.snapshot,
         bots: entry.bots, writeConfirmations: {},
-        ...(entry.stillOnCheck === undefined ? {} : { stillOnCheck: entry.stillOnCheck }),
       };
       let saved = true;
       try {
@@ -721,26 +722,29 @@ export class PluginService {
   }
 
   /**
-   * Counts the Creator installs that turned 7 days old and are still on, on the day each was installed. Each is checked
-   * once: the record is saved first, so a count may be lost but is never made twice. Run inside {@link #exclusive}.
+   * Counts the Creator drafts whose first install turned 7 days old and that are installed and on, on the day each was
+   * first installed. Each is checked once: the record is saved first, so a count may be lost but is never made twice.
+   * Run inside {@link #exclusive}.
    */
   async #checkStillOn(): Promise<void> {
     if (this.#state !== 'ready') return;
     const now = this.#now();
     const profile = this.#publisher?.current?.profile;
-    const due = Object.entries(this.#record.plugins).flatMap(([pluginId, entry]) => {
-      const check = entry.stillOnCheck;
-      if (check === undefined || check.checked || now < check.installedAt + STILL_ON_AFTER_MS) return [];
-      const { status } = this.#pluginView(pluginId, entry, profile);
-      return [{ pluginId, installedAt: check.installedAt, on: status === 'on' || status === 'partial' }];
+    const installed = new Map(Object.entries(this.#record.plugins).flatMap(([pluginId, entry]) =>
+      (entry.source.kind === 'creator' ? [[entry.source.lineageId, { pluginId, entry }] as const] : [])));
+    const due = Object.entries(this.#record.creatorInstalls).flatMap(([lineageId, check]) => {
+      if (check.checked || now < check.installedAt + STILL_ON_AFTER_MS) return [];
+      const plugin = installed.get(lineageId);
+      const status = plugin === undefined ? undefined : this.#pluginView(plugin.pluginId, plugin.entry, profile).status;
+      return [{ lineageId, installedAt: check.installedAt, on: status === 'on' || status === 'partial' }];
     });
     if (due.length === 0) return;
-    const checked = new Set(due.map(item => item.pluginId));
+    const checked = new Set(due.map(item => item.lineageId));
     try {
       await this.#update(record => ({
         ...record,
-        plugins: Object.fromEntries(Object.entries(record.plugins).map(([pluginId, entry]) => [pluginId,
-          checked.has(pluginId) && entry.stillOnCheck !== undefined ? { ...entry, stillOnCheck: { ...entry.stillOnCheck, checked: true } } : entry])),
+        creatorInstalls: Object.fromEntries(Object.entries(record.creatorInstalls)
+          .map(([lineageId, check]) => [lineageId, checked.has(lineageId) ? { ...check, checked: true } : check])),
       }));
     } catch (error) {
       this.ports.log(`plugins: the 7-day check could not be saved: ${detail(error)}`);

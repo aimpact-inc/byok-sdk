@@ -38,6 +38,7 @@ const RECORD: InstalledPluginsFile = {
     startedAt: 2,
     state: 'unknown',
   }],
+  creatorInstalls: { '5f1c2e7a-3b4d-4c8e-9a6f-2d7b1e0c9f38': { installedAt: 3, checked: false } },
 };
 
 let root: string;
@@ -56,7 +57,7 @@ describe('installed plugins record', () => {
     expect(await installedPluginsStore(installedPluginsFile(root)).read()).toEqual(EMPTY_INSTALLED_PLUGINS);
   });
 
-  it('keeps the approval, the Bot selection, the write confirmations and unknown writes across a save', async () => {
+  it('keeps the approval, the Bot selection, the write confirmations, unknown writes and counted Creator installs across a save', async () => {
     const store = installedPluginsStore(installedPluginsFile(root));
     await store.write(RECORD);
     expect(await store.read()).toEqual(RECORD);

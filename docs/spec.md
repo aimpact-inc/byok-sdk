@@ -4383,9 +4383,10 @@ owns its plugin ID: a later draft of the same lineage updates it under the
 grant carry-over rules, and a draft of another lineage with that ID is
 refused. The Host keeps counts-only metrics on the device, in UTC day buckets:
 Creator conversations that wrote a draft, conversations whose draft became
-previewable, first previews per lineage, first installs per lineage, installs
-after a preview, and installs still on 7 days later (counted on the install
-day). The record holds no plugin, file, Bot, thread or person, no text and no
+previewable, first previews per lineage, first installs per lineage (the
+same draft installed again after its removal is not another), first installs
+after a preview, and first installs still on 7 days later (counted on the
+first install's day). The record holds no plugin, file, Bot, thread or person, no text and no
 digest; a damaged record is kept and nothing is counted. The owner reads it
 through the local `plugins.metrics` bridge method or the problem report; the
 remote bridge refuses it.

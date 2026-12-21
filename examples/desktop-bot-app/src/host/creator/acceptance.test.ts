@@ -1,7 +1,7 @@
 /**
  * Pilot acceptance (#3412, PRD §6.2 and §7): each pilot is made in a scripted Creator conversation through the composed
- * Host and the real task gateway — create, preview, edit, install, uninstall — and the counts-only plugin metrics are
- * checked after every step. Each step is one helper, so a later test can put a real Bot Turn in front of it.
+ * Host and the real task gateway — create, preview, edit, install, uninstall, install again — and the counts-only plugin
+ * metrics are checked after every step. Each step is one helper, so a later test can put a real Bot Turn in front of it.
  */
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -426,7 +426,10 @@ async function expectCountsOnly(acc: Acceptance, words: readonly string[]): Prom
   }
 }
 
-/** The whole flow for one pilot: create, preview, edit, install, uninstall, with the metrics after each step. */
+/**
+ * The whole flow for one pilot: create, preview, edit, install, uninstall and install again, with the metrics after each
+ * step.
+ */
 async function acceptPilot(acc: Acceptance, pilot: Pilot, createStep: (t: Turn) => Promise<DraftAnswer> = t => create(acc, t, pilot)) {
   const day = metricDay(acc.now());
   const first = await turn(acc, `Make me a plugin: ${pilot.name}`);
@@ -457,9 +460,18 @@ async function acceptPilot(acc: Acceptance, pilot: Pilot, createStep: (t: Turn) 
   });
 
   await uninstall(acc, pilot, drawn);
-  expect(await today(acc, day)).toEqual(counts({
-    conversations: 1, previewable: 1, previews: 1, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 1,
-  }));
+  const installed = counts({ conversations: 1, previewable: 1, previews: 1, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 1 });
+  expect(await today(acc, day)).toEqual(installed);
+
+  // The same conversation offers the same draft again, and the person installs it again: not another install, and its
+  // 7-day check stays the one it had.
+  const third = await turn(acc, 'Install it again.');
+  await install(acc, third, pilot, edited);
+  acc.advance(8 * DAY);
+  expect((await metrics(acc)).days).toEqual([{ day, counts: installed }]);
+  expect((await metrics(acc)).measures).toEqual({
+    conversationsReachingPreview: { count: 1, of: 1 }, previewsInstalled: { count: 1, of: 1 }, installsStillOnAfter7Days: { count: 1, of: 1 },
+  });
   await expectCountsOnly(acc, [
     pilot.pluginId, pilot.name, pilot.toolset, pilot.tool, created.lineageId, edited.contentDigest ?? '', created.capabilityDigest ?? '',
     creatorSessionId(MAKER.id, acc.threadId), MAKER.id, CLERK.id, acc.threadId, server,

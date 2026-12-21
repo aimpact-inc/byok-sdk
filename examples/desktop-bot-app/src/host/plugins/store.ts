@@ -1,7 +1,8 @@
 /**
  * The installed-plugin record (#3411): what the person approved for each plugin, kept beside the snapshot store. Each
  * plugin keeps three separate records (PRD §6.2 step 4): the install approval, the Bot selection and the write
- * confirmations. The file also keeps every write whose outcome is not known yet, so a restart never forgets one.
+ * confirmations. The file also keeps every write whose outcome is not known yet, so a restart never forgets one, and
+ * the Creator drafts whose first install the metrics counted.
  *
  * Writes go through a temporary file and a rename. A file that does not match the schema is refused as damaged: the
  * caller logs it and runs without plugins, and nothing here ever replaces it with an empty record.
@@ -64,12 +65,10 @@ const installed = z.strictObject({
   bots: z.record(id, ids),
   /** The write confirmations, by `pluginOperationReviewKey`: the person accepted that this write asks each time. */
   writeConfirmations: z.record(digest, z.strictObject({ operationId: id, confirmedAt: time })),
-  /**
-   * For a Creator draft's install (#3412): when the person first installed it, and whether the 7-day check of the
-   * counts-only metrics has run. Kept across updates and approvals; gone with the plugin.
-   */
-  stillOnCheck: z.strictObject({ installedAt: time, checked: z.boolean() }).optional(),
 });
+
+/** How many Creator drafts keep their first install; a draft past it installs as usual but is not counted. */
+export const CREATOR_INSTALLS_MAX = 10_000;
 
 const write = z.strictObject({
   action: id,
@@ -104,6 +103,13 @@ const file = z.strictObject({
   schemaVersion: z.literal(1),
   plugins: z.record(id, installed),
   writes: z.array(attempt).max(1000),
+  /**
+   * The Creator drafts whose first install was counted (#3412), by lineage: when the person first installed each, and
+   * whether the 7-day check of the counts-only metrics has run. Kept when the plugin is removed, so the same draft
+   * installed again is not another first install.
+   */
+  creatorInstalls: z.record(z.uuid(), z.strictObject({ installedAt: time, checked: z.boolean() }))
+    .refine(installs => Object.keys(installs).length <= CREATOR_INSTALLS_MAX, `at most ${CREATOR_INSTALLS_MAX} Creator installs`),
 });
 
 export type InstalledPluginsFile = z.infer<typeof file>;
@@ -112,7 +118,7 @@ export type InstalledPluginSource = z.infer<typeof source>;
 export type PluginInstallApproval = NonNullable<InstalledPlugin['approval']>;
 export type PluginWriteAttempt = z.infer<typeof attempt>;
 
-export const EMPTY_INSTALLED_PLUGINS: InstalledPluginsFile = Object.freeze({ schemaVersion: 1, plugins: {}, writes: [] });
+export const EMPTY_INSTALLED_PLUGINS: InstalledPluginsFile = Object.freeze({ schemaVersion: 1, plugins: {}, writes: [], creatorInstalls: {} });
 
 function parse(target: string, text: string): InstalledPluginsFile {
   let value: unknown;
