@@ -50,7 +50,7 @@ export function probePlatform() {
     machine: run('uname', ['-m']).out,
     harnessUid: process.getuid(),
     sandboxUid: process.getuid() === 0 ? SANDBOX_UID : process.getuid(),
-    container: 'Firecracker microVM session sandbox, not a signed desktop install',
+    virtualization: run('systemd-detect-virt', []).out || 'unknown',
     pid1: readFileSync('/proc/1/comm', 'utf8').trim(),
     lsm,
     kernelConfig,
