@@ -142,7 +142,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 发布状态
 
-**0.57.0 是候选版本**，覆盖全部 10 个公开 `@byok-sdk/*` 软件包。Wire v9 与核心本地 SQLite 及托管 Postgres 存储结构与 0.56.0 保持兼容。`@byok-sdk/protocol` 将 `hydrogen` 替换为 `helium`（`xhigh`，`#3380`）；`@byok-sdk/bot-collaboration` 公开 `./personal-host`（`#3332`）、新增结算后压实与已结算 `schemas` 归档（`#3359`、`#3369`）并拆分 `./testing/host`（`#3381`）；`@byok-sdk/client` 新增各运行时独立适配器子路径、`0600` 私有文件设备凭据托管（`#3332`）、MCP 环回网关复用（`#3374`）并同步 OAR `0.155.2`；桌面参考应用同步升级至 **HostStore Schema 20**（`Start fresh`，`#3361`）与 **Bridge 35**。
+**0.57.0 已于 2026-12-21 发布**，覆盖全部 10 个公开 `@byok-sdk/*` 软件包。Wire v9 与核心本地 SQLite 及托管 Postgres 存储结构与 0.56.0 保持兼容。`@byok-sdk/protocol` 将 `hydrogen` 替换为 `helium`（`xhigh`，`#3380`）；`@byok-sdk/bot-collaboration` 公开 `./personal-host`（`#3332`）、新增结算后压实与已结算 `schemas` 归档（`#3359`、`#3369`）并拆分 `./testing/host`（`#3381`）；`@byok-sdk/client` 新增各运行时独立适配器子路径、`0600` 私有文件设备凭据托管（`#3332`）、MCP 环回网关复用（`#3374`）并同步 OAR `0.155.2`；桌面参考应用同步升级至 **HostStore Schema 20**（`Start fresh`，`#3361`）与 **Bridge 35**。
 
 - **兼容性与发布通道：** Wire v9（由 562 个信封和 46 个 HTTP golden 向量验证）及核心本地存储格式在 `v0.49.0–v0.57.0` 期间保持兼容。`latest` dist-tag 发布对齐的 SDK 正式版本，高频下游集成构建则通过预发布 dist-tag（`next`）分发。
 
