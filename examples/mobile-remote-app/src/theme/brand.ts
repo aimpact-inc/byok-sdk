@@ -9,7 +9,10 @@ export const MOBILE_FONT_STACK_MONO =
 
 /**
  * Single brand theme file for BYOK Mobile Remote.
- * Uses shadcn/ui semantic tokens only (aligned with the desktop BYOK palette).
+ * Uses shadcn/ui semantic tokens only, with the values of the desktop palette
+ * (`theme.cssVars` in `examples/desktop-bot-app/nsh-app/nsh.json`): `primary` is ink for
+ * filled controls, and clay is `link` and the tokens that follow it. `info` and `brand-text`
+ * are named here because nsh-design defaults them to `primary`.
  */
 export const MOBILE_BRAND_TOKENS: DesignTokens = {
   theme: {
@@ -24,7 +27,7 @@ export const MOBILE_BRAND_TOKENS: DesignTokens = {
     "card-foreground": "var(--foreground)",
     popover: "#ffffff",
     "popover-foreground": "var(--foreground)",
-    primary: "#b5532f",
+    primary: "#1a1a19",
     "primary-foreground": "#ffffff",
     link: "#b5532f",
     progress: "#b5532f",
@@ -38,16 +41,16 @@ export const MOBILE_BRAND_TOKENS: DesignTokens = {
     "destructive-foreground": "#ffffff",
     border: "#e2e2df",
     input: "#d4d4d0",
-    ring: "var(--primary)",
-    "brand-text": "var(--primary)",
-    info: "var(--primary)",
+    ring: "var(--link)",
+    "brand-text": "var(--link)",
+    info: "var(--link)",
     success: "#22712f",
     warning: "#975700",
     "status-review": "#2a7e3b",
     "status-attention": "#ab6400",
     "status-working": "var(--muted-foreground)",
     "status-idle": "var(--muted-foreground)",
-    "status-unread": "var(--primary)",
+    "status-unread": "var(--link)",
     "bubble-user": "#f8ece6",
     "bubble-user-foreground": "var(--foreground)",
   },
@@ -58,8 +61,8 @@ export const MOBILE_BRAND_TOKENS: DesignTokens = {
     "card-foreground": "var(--foreground)",
     popover: "#1a1a19",
     "popover-foreground": "var(--foreground)",
-    primary: "#d97757",
-    "primary-foreground": "#1a1310",
+    primary: "#f4f4f2",
+    "primary-foreground": "#141413",
     link: "#d97757",
     progress: "#d97757",
     secondary: "#232322",
@@ -72,16 +75,16 @@ export const MOBILE_BRAND_TOKENS: DesignTokens = {
     "destructive-foreground": "#ffffff",
     border: "#3a3a37",
     input: "#474744",
-    ring: "var(--primary)",
-    "brand-text": "var(--primary)",
-    info: "var(--primary)",
+    ring: "var(--link)",
+    "brand-text": "var(--link)",
+    info: "var(--link)",
     success: "#71d083",
     warning: "#ffca16",
     "status-review": "#71d083",
     "status-attention": "#ffca16",
     "status-working": "var(--muted-foreground)",
     "status-idle": "var(--muted-foreground)",
-    "status-unread": "var(--primary)",
+    "status-unread": "var(--link)",
     "bubble-user": "#2c1f19",
     "bubble-user-foreground": "var(--foreground)",
   },

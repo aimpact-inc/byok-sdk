@@ -51,7 +51,7 @@ export function ReportScreen(props: ReportScreenProps) {
               </CardHeader>
               <CardContent class="gap-3">
                 <View class="flex-row items-center gap-2">
-                  <Icon name="file-check" size={16} class="text-primary" />
+                  <Icon name="file-check" size={16} class="text-link" />
                   <Text testID="report-block-counts" class="text-sm font-medium text-foreground">
                     {`${data().summary.readyBlockCount} of ${data().summary.blockCount} blocks ready`}
                     {data().summary.degradedBlockCount > 0
