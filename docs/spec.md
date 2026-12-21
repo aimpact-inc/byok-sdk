@@ -4302,10 +4302,14 @@ generation in one reload, only after every check passed; a failed reload
 keeps the previous Skills.
 
 **Plugin http toolsets (#3404).** On the desktop, a plugin's http toolsets
-are selectable user connections named `p-<hash>-<toolset.id>`, where
-`<hash>` is the first 8 hex digits of the plugin ID's SHA-256, so the name
-is one the daemon grants as an MCP server name. They are keyed by the
-compiled connection ID and start on no Bot. The Host checks that the server
+are user connections named `p-<hash>-<toolset.id>`, where `<hash>` is the
+first 8 hex digits of the plugin ID's SHA-256, so the name is one the daemon
+grants as an MCP server name. They are keyed by the compiled connection ID.
+A Bot gets them only when the plugin's install card chose it: the Host adds
+them to each offer of that Bot's Turn from the published generation, and they
+cannot be selected on a Bot profile, so revoking, updating or removing the
+plugin applies from the next Turn. The Bot sheet lists them read-only. The
+Host checks that the server
 offers every declared tool, shows the model only the manifest's definitions,
 and validates arguments against the declared schema before it forwards a
 call. Reads the Host reviewed run as reads; every other plugin tool asks. A
@@ -7382,8 +7386,10 @@ it never runs ungated, and no third mode exists. Current coverage:
 | agy | Declined before claim | No pre-execution hook; a permission request covers only files outside the workspace |
 
 An embedded Host can use `DaemonConfig.resolveOfferOptions` to supply MCP
-rules and resource folders for a task. The resolver receives the task and
-Agent identities.
+rules, resource folders and extra registry toolsets (`toolsets`) for a task.
+The resolver receives the task and Agent identities. Extra toolsets join the
+task's MCP projection under the same checks as the offer's own selection,
+which is still recorded as it came.
 
 Classification is one function (`classifyToolCall`) used by both modes. The
 precedence is **Always Ask > sensitive-path floor > Allow without Asking >
@@ -7540,7 +7546,7 @@ injected adapters directly. Host-only options (`hostReservedToolsets`,
 only in embedded Hosts and refused in CLI config files: `readerToolsetDefaults`
 attaches only to ordinary `memory-reader` offers. `resolveOfferOptions`
 receives `taskId` and `agentRef` and can return per-offer MCP tool rules
-(ADR-065 D4a–D4b). Default concurrency
+(ADR-065 D4a–D4b) and per-offer `toolsets` (at most 64). Default concurrency
 limits are `DEFAULT_MAX_CONCURRENT_TASKS = 16` (`DEVICE_CONCURRENCY = 16`) per
 daemon and `DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME = 8` per Agent
 home (matching `BOT_THREAD_CONCURRENCY = 8`; ADR-057 D3). An embedded Host pins

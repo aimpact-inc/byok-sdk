@@ -2797,6 +2797,7 @@ export interface DaemonOfferOptions {
         readonly access: 'read' | 'write';
     }[];
     readonly mcpToolRules?: readonly import('../tool-authorization.js').HostMcpToolRule[];
+    readonly toolsets?: readonly string[];
     readonly authorizeMcpToolCall?: HostMcpToolAuthorizer;
     readonly cloudflareCli?: {
         readonly binDir: string;
