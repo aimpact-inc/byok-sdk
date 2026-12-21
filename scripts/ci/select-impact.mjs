@@ -762,9 +762,16 @@ export function selectImpact(paths, context = {}) {
     }
     if (/^scripts\/release\/registry-(?:contract\.test\.mjs|expectations\.json)$/.test(path)) { scripts = true; continue; }
     // #1102: the released baseline snapshot, and the manifest the client
-    // tarball ships. The targeted job's gate step reads both.
-    if (path === 'scripts/release/upgrade-manifest/baseline.json') { scripts = true; continue; }
-    if (path === 'packages/client/upgrade-manifest.json') { scripts = true; families.add('npm-release-pack'); continue; }
+    // tarball ships. The targeted job's gate step reads both. A rebaseline
+    // rewrites both, and the server, keys and client store tests require a store
+    // fixture of the manifest's baseline release. The files are inputs of those
+    // tests only, so their dependents stay unselected.
+    if (path === 'scripts/release/upgrade-manifest/baseline.json' || path === 'packages/client/upgrade-manifest.json') {
+      scripts = true;
+      for (const dir of ['packages/server', 'packages/keys', 'packages/client']) leafDirs.add(dir);
+      if (path === 'packages/client/upgrade-manifest.json') families.add('npm-release-pack');
+      continue;
+    }
     // #2928: a next-release manifest entry file. The gate in Release bookkeeping
     // reads it on every targeted run; nothing builds or ships it.
     if (/^docs\/releases\/next\/[a-z0-9][a-z0-9-]*\.json$/.test(path)) continue;
