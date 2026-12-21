@@ -1,20 +1,21 @@
 name: Plugin runner A3 evidence
 
 # #3413 (epic #3400): runs the A3 evidence procedures in
-# docs/researches/2026-12-20-plugin-runner-a3/platform/{macos,windows} on
-# GitHub-hosted runners: their unsigned pass. Signing and notarization need the
-# owner's certificates and are not run here. A probe that a sandbox refuses is a
-# result, not a failed job; each job prints and uploads its evidence.jsonl. Research
-# evidence only: it runs by hand or when its own files change, and never gates a
-# PR.
+# docs/researches/2026-12-20-plugin-runner-a3/platform/{macos,windows,linux-desktop}
+# on GitHub-hosted runners: the macOS and Windows unsigned passes, and the Linux
+# desktop procedure on Ubuntu 24.04 as a non-root user. Signing and notarization
+# need the owner's certificates and are not run here. A probe that a sandbox
+# refuses is a result, not a failed job; each job prints and uploads its evidence.
+# Research evidence only: it runs by hand or when the research files change, and
+# never gates a PR.
 
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - .github/workflows/plugin-runner-a3-evidence.yml
-      - docs/researches/2026-12-20-plugin-runner-a3/platform/macos/**
-      - docs/researches/2026-12-20-plugin-runner-a3/platform/windows/**
+      - docs/researches/2026-12-20-plugin-runner-a3/**
+      - '!docs/researches/2026-12-20-plugin-runner-a3/results/**'
 
 permissions:
   contents: read
@@ -76,4 +77,58 @@ jobs:
         with:
           name: a3-evidence-windows
           path: ${{ runner.temp }}/a3/evidence.jsonl
+          if-no-files-found: error
+
+  linux:
+    name: A3 evidence (Ubuntu 24.04, x64, non-root)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Install bubblewrap and start the runner user's systemd instance
+        # A desktop session has a systemd user instance; a hosted runner starts one with lingering.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap dbus-user-session
+          sudo loginctl enable-linger "$(id -un)"
+          uid="$(id -u)"
+          for i in $(seq 1 100); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.1; done
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
+      - name: Collect the evidence
+        env:
+          A3_APPARMOR_PROFILE: '1'
+          A3_HOST_CHAIN: '0'
+        run: |
+          echo "Tested SHA $(git rev-parse HEAD), runner image $ImageOS $ImageVersion, user $(id -un)"
+          bash docs/researches/2026-12-20-plugin-runner-a3/platform/linux-desktop/collect-evidence.sh /var/tmp/byok-a3-desktop
+      - name: Print the evidence
+        if: always()
+        run: |
+          cd /var/tmp/byok-a3-desktop
+          cat facts.txt
+          for run in run run-apparmor-profile; do
+            [ -d "$run" ] || continue
+            for file in "$run/tables.md" "$run/sizes.txt" "$run"/results-*.json; do
+              [ -f "$file" ] || continue
+              echo "===== $file"
+              cat "$file"
+              echo
+            done
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: a3-evidence-linux
+          path: |
+            /var/tmp/byok-a3-desktop/facts.txt
+            /var/tmp/byok-a3-desktop/run*/tables.md
+            /var/tmp/byok-a3-desktop/run*/sizes.txt
+            /var/tmp/byok-a3-desktop/run*/results-*.json
           if-no-files-found: error

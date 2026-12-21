@@ -12,6 +12,7 @@
 # OUT defaults to a fresh directory under /var/tmp. Optional environment:
 #   A3_CYCLES=100            start-call-destroy cycles per runner and backend
 #   A3_NODE26_TARBALL=<file> a local node-v26.15.1-linux-x64.tar.xz instead of downloading it
+#   A3_HOST_CHAIN=0          skip the Host-chain SEA, which needs the workspace installed and built
 #   A3_COMPAT=1              also run the client MCP regression tests (case 6; needs `bun install` done)
 #   BYOK_TEST_NSH_BIN=<nsh>  also run the DCF fixture under the pinned NSH hardened QuickJS
 set -euo pipefail
@@ -22,6 +23,7 @@ out="${1:-$(mktemp -d /var/tmp/byok-a3.XXXXXX)}"
 mkdir -p "$out/bin" "$out/cache"
 chmod 755 "$out" "$out/bin"
 cycles="${A3_CYCLES:-100}"
+host_chain="${A3_HOST_CHAIN:-1}"
 
 [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ] || { echo "A3 harness needs Linux x86_64" >&2; exit 1; }
 if [ "$(id -u)" != 0 ]; then
@@ -37,11 +39,13 @@ command -v bwrap >/dev/null || echo "note: bubblewrap missing (apt-get install -
 # Official Node 26 for the Host's own SEA chain (bundle-host.mjs needs >= 25.5 for --build-sea).
 node26_version=v26.15.1
 node26_sha256=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
-tarball="${A3_NODE26_TARBALL:-$out/cache/node-$node26_version-linux-x64.tar.xz}"
-[ -f "$tarball" ] || curl -fsSL -o "$tarball" "https://nodejs.org/dist/$node26_version/node-$node26_version-linux-x64.tar.xz"
-echo "$node26_sha256  $tarball" | sha256sum -c --quiet
-tar -xJf "$tarball" -C "$out/cache"
-node26="$out/cache/node-$node26_version-linux-x64/bin/node"
+if [ "$host_chain" = 1 ]; then
+  tarball="${A3_NODE26_TARBALL:-$out/cache/node-$node26_version-linux-x64.tar.xz}"
+  [ -f "$tarball" ] || curl -fsSL -o "$tarball" "https://nodejs.org/dist/$node26_version/node-$node26_version-linux-x64.tar.xz"
+  echo "$node26_sha256  $tarball" | sha256sum -c --quiet
+  tar -xJf "$tarball" -C "$out/cache"
+  node26="$out/cache/node-$node26_version-linux-x64/bin/node"
+fi
 
 echo "== build: Route B engine (rquickjs / QuickJS-ng)"
 CARGO_TARGET_DIR="$out/cargo-target" cargo build --quiet --release --locked --manifest-path "$here/engine-qjs/Cargo.toml"
@@ -49,15 +53,17 @@ install -m 755 "$out/cargo-target/release/byok-js-engine" "$out/bin/byok-js-engi
 
 echo "== build: Route A Runner SEA (Node 24 + postject) and the Host's SEA chain (Node 26)"
 node "$here/harness/build-sea.mjs" --out "$out"
-(cd "$repo/examples/desktop-bot-app" && SEA_NODE="$node26" node "$here/harness/build-sea.mjs" --out "$out" --host-chain)
+if [ "$host_chain" = 1 ]; then
+  (cd "$repo/examples/desktop-bot-app" && SEA_NODE="$node26" node "$here/harness/build-sea.mjs" --out "$out" --host-chain)
+fi
 
 echo "== build: Landlock + seccomp launcher"
 cc -O2 -Wall -Wextra -Werror -o "$out/bin/landlock-exec" "$here/sandbox/landlock-exec.c"
 chmod 755 "$out/bin"/*
 
-runners=(--runner "a-node24=$out/bin/byok-runner-node24"
-  --runner "a-node26-host-chain=$out/bin/byok-runner-node26-host-chain"
-  --runner "b-qjs=$out/bin/byok-js-engine")
+runners=(--runner "a-node24=$out/bin/byok-runner-node24")
+[ "$host_chain" != 1 ] || runners+=(--runner "a-node26-host-chain=$out/bin/byok-runner-node26-host-chain")
+runners+=(--runner "b-qjs=$out/bin/byok-js-engine")
 harness=(node "$here/harness/run.mjs" --landlock-exec "$out/bin/landlock-exec" "${runners[@]}")
 
 echo "== sizes"

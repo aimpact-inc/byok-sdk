@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# A3 Linux desktop evidence procedure (#3413). NOT RUN YET: the research VM has no AppArmor, no systemd
-# user session and no cgroup v2 controllers, so it cannot show what a stock desktop does.
+# A3 Linux desktop evidence procedure (#3413). The research VM has no AppArmor, no systemd user session
+# and no cgroup v2 controllers, so it cannot show what a stock desktop does. Not run on a desktop yet; a
+# GitHub-hosted Ubuntu 24.04 runner runs it in .github/workflows/plugin-runner-a3-evidence.yml.
 # Answers on a stock Ubuntu 24.04 desktop (amd64): does the AppArmor user-namespace restriction stop the
 # bubblewrap backend, does the Landlock backend (no namespace needed) still hold at the desktop kernel's
 # Landlock ABI, and do systemd's delegated cgroup v2 controllers give the Host its budgets without root.
