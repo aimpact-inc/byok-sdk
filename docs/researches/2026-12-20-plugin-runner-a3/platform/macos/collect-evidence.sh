@@ -159,7 +159,7 @@ for pair in "byok-js-engine:com.aimpact.byok.a3.engine" "byok-runner-node24:com.
 done
 
 echo "== isolation under the App Sandbox, in an ad hoc signed app bundle"
-# A bare Mach-O signed with the App Sandbox entitlement stops with SIGTRAP before main and gets no container
+# A bare Mach-O signed with the App Sandbox entitlement stops with SIGTRAP at start and gets no container
 # (first run on macOS 15, 2026-12-21): the sandbox needs a bundle's Info.plist. Each runner goes in a minimal
 # bundle, signed as one, and runs from inside it.
 bundle() { # bundle <runner> <identifier> <entitlements>: prints the executable inside the bundle

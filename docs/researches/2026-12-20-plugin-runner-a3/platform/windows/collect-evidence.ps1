@@ -1,4 +1,5 @@
-# A3 Windows evidence procedure (#3413). NOT RUN YET: written on Linux, where Windows cannot be tested.
+# A3 Windows evidence procedure (#3413). Written on Linux; its unsigned pass runs on GitHub-hosted Windows in
+# .github/workflows/plugin-runner-a3-evidence.yml.
 # Collects what the Linux evidence cannot answer for Windows: the AppContainer + Job Object boundary for
 # both routes, the Job Object memory, process and CPU budgets, and Authenticode signing of a separate
 # runner binary.

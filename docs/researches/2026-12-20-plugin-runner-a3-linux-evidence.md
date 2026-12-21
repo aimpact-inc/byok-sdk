@@ -1,6 +1,6 @@
-# Plugin script runner A3: Linux x86_64 evidence and engine choice
+# Plugin script runner A3: Linux, macOS and Windows evidence, and the engine choice
 
-Date: 2026-12-20 · Issue: #3413 (epic #3400) · Design: [runner proposal](2026-12-20-plugin-script-runner-proposal.md) D3, D4, D7, D9 and acceptance cases 1–8 · [PRD](2026-12-20-vertical-plugin-creator-mode-prd.md) §7, Phase A3
+Date: 2026-12-20 (Linux), 2026-12-21 (macOS and Windows, unsigned, on GitHub-hosted runners) · Issue: #3413 (epic #3400) · Design: [runner proposal](2026-12-20-plugin-script-runner-proposal.md) D3, D4, D7, D9 and acceptance cases 1–8 · [PRD](2026-12-20-vertical-plugin-creator-mode-prd.md) §7, Phase A3
 
 This is research evidence, not a decision record. The prototypes, fixtures, scripts and raw measurements are in [`2026-12-20-plugin-runner-a3/`](2026-12-20-plugin-runner-a3/). No product code changed.
 
@@ -11,6 +11,7 @@ This is research evidence, not a decision record. The prototypes, fixtures, scri
 - **The engine is a barrier on its own.** With no OS sandbox at all, the engine let through 0 of 21 judged attack probes: the APIs do not exist. The Node SEA let through 15 of 21 under the same conditions, including the Host's credential file, the network, child processes, native code, signals to the Host, ptrace and the inspector. Route A's isolation is the OS sandbox alone.
 - **Route B holds where the sandbox is weaker.** Ubuntu 24.04's 6.8 kernel has Landlock ABI 4, which cannot scope signals. Capped at ABI 4, the Landlock backend let the Node SEA signal the Host (`signal-host`). The engine passed every probe.
 - **Limits come from the engine, the same on every OS.** At 256 MiB, the engine's allocator limit answered `resource_exhausted` before the OS cap, with an OS-accounted peak of 209–221 MiB and no OOM kill. It stopped a runaway call itself at the call budget. Node needed the cgroup OOM killer, which ended the process, and a Host kill after the 2 s grace. This bears directly on the macOS memory-cap risk in D4.
+- **macOS and Windows agree** ([hosted-runner evidence](#macos-and-windows-hosted-runner-evidence-unsigned), unsigned). With no OS boundary, the engine let through 0 of 15 probes on macOS 15 and 0 of 14 on Windows Server 2025; the Node SEA let through 13 and 11. Under every boundary that started it, the engine let through none. The SEA let through 1–3 under the macOS boundaries and none under AppContainer + Job. Both platforms' engines answered `out of memory` at their own limit.
 - **The engine is far smaller and lighter than the Node SEA.**
   - Size: 1.2 MB (0.5 MB xz) against 127 MB (29 MB xz).
   - Cold start: 7.7 ms under Landlock and 15.1 ms under bubblewrap, against 73.5 and 75.3 ms.
@@ -23,10 +24,10 @@ This is research evidence, not a decision record. The prototypes, fixtures, scri
 |---|---|---|
 | Linux x86_64 | **Open for Route B, with conditions L1–L5** ([below](#linux-x86_64-open-with-conditions)). L1–L4 are shown on this research VM. L5 is outstanding: the same harness on a stock Ubuntu 24.04 desktop, as the desktop user, with the packaged engine. `verifiedPluginScriptRunner` stays off on Linux until L5 passes. | Cases 1–4, 6 and 7 pass on both backends (this report) |
 | Linux arm64 | **Closed until evidence** | Not built or tested |
-| macOS | **Closed until evidence** | Cannot be tested here. Procedure ready: [`platform/macos/collect-evidence.sh`](2026-12-20-plugin-runner-a3/platform/macos/collect-evidence.sh) |
-| Windows | **Closed until evidence** | Cannot be tested here. Procedure ready: [`platform/windows/collect-evidence.ps1`](2026-12-20-plugin-runner-a3/platform/windows/collect-evidence.ps1) |
+| macOS | **Closed until the signed pass.** The unsigned evidence supports opening Route B with conditions M1–M4 ([below](#macos-closed-until-the-signed-pass)); M3 needs the owner's memory decision. | Hosted macOS 15 arm64, unsigned: [`platform/macos/collect-evidence.sh`](2026-12-20-plugin-runner-a3/platform/macos/collect-evidence.sh) |
+| Windows | **Closed until the signed pass.** The unsigned evidence supports opening Route B with conditions W1–W4 ([below](#windows-closed-until-the-signed-pass)). | Hosted Windows Server 2025 x64, unsigned: [`platform/windows/collect-evidence.ps1`](2026-12-20-plugin-runner-a3/platform/windows/collect-evidence.ps1) |
 
-**Proposed time box: 2027-01-31. This is a proposal and needs the owner's decision.** By then, any platform without a passing evidence package stays closed and ships the A2 Creator with no scripts, as the issue and PRD §7 require. Six weeks allows one run of each procedure on a signed build machine, which we estimate at about a person-day per platform, plus review over the holidays.
+**Proposed time box: 2027-01-31. This is a proposal and needs the owner's decision.** By then, any platform without a passing evidence package stays closed and ships the A2 Creator with no scripts, as the issue and PRD §7 require. The unsigned macOS and Windows passes are done. What remains for each is one run of its procedure on a signed build machine, which we estimate at about a person-day per platform, plus review over the holidays.
 
 ## Method
 
@@ -294,12 +295,75 @@ Per-platform conclusions are in [Outcome](#outcome) and in [Per-platform conditi
 
 ### The macOS memory cap
 
-Closed until evidence. The open question in D4 is whether anything on macOS enforces a per-process memory budget. The Linux evidence changes the question for Route B: the engine enforces the budget itself, with the same code on every OS. The macOS procedure measures each candidate mechanism against both runners: `RLIMIT_AS`, `RLIMIT_DATA`, a jetsam limit set by [`jetsam-limit.c`](2026-12-20-plugin-runner-a3/platform/macos/jetsam-limit.c), and the Host-side RSS watchdog in `probe-once.mjs`.
+The open question in D4 was whether anything on macOS enforces a per-process memory budget. **Measured on hosted macOS 15: nothing a desktop app can set does.** The procedure tried each candidate against both runners at 256 MiB:
 
-- `jetsam-limit.c` uses `memorystatus_control`, which is private SPI, so treat it as a measurement, not a product path.
-- The watchdog polls RSS every 20 ms. On Linux it stopped the Node buffer hog at 274 MiB against a 256 MiB limit.
+- `ulimit -v` (`RLIMIT_AS`) and `ulimit -d` (`RLIMIT_DATA`) are refused with `Invalid argument`.
+- A jetsam limit set by [`jetsam-limit.c`](2026-12-20-plugin-runner-a3/platform/macos/jetsam-limit.c) is refused with `EPERM` for a process that is not root. It uses `memorystatus_control`, which is private SPI in any case.
+- The Host-side RSS watchdog in `probe-once.mjs` polls every 20 ms. It killed the Node SEA at 269–435 MiB: the overshoot is what a fast allocator takes in one interval. Without it, the SEA grew to 1.5 GiB before V8 aborted, or to the procedure's 2 GiB guard, which killed it.
+- The engine never needed it. Its own limit answered `out of memory` every time, at an OS-measured peak RSS of 243–258 MiB, with or without a sandbox.
+
+So Route B keeps the budget on macOS by itself, and the watchdog is a backstop that the OS measures but does not enforce.
 
 **The owner must decide whether "engine limit plus an OS-measured RSS watchdog" satisfies D7's rule that memory is counted by the operating system.** If not, macOS stays closed whatever the procedure shows.
+
+## macOS and Windows: hosted-runner evidence (unsigned)
+
+[`.github/workflows/plugin-runner-a3-evidence.yml`](../../.github/workflows/plugin-runner-a3-evidence.yml) runs each platform's procedure on a GitHub-hosted runner and prints the evidence in the job log. The results below come from run 50719689881 on commit `d08ab53`, and are in [`results/`](2026-12-20-plugin-runner-a3/results/) with their full tables. **Unsigned only:** the runners hold no Developer ID or Authenticode certificate, so the procedures' signed passes did not run.
+
+| Fact | macOS | Windows |
+|---|---|---|
+| Image | macOS 15.8.3 (24H241), arm64 VM, 7 GiB, SIP disabled | Windows Server 2025 Datacenter (build 26100), x64, 4 vCPU |
+| User | `runner`, an administrator; nothing ran with `sudo` | `runneradmin`, an administrator |
+| Toolchain | Node 24.22.3, cargo 1.100.1, Xcode 16.4 | Node 24.22.3, cargo 1.100.1, the .NET Framework compiler for the launcher |
+| Engine, Node 24 SEA | 1,106,368 and 122,361,536 bytes | 1,022,976 and 94,083,584 bytes |
+
+**Boundaries tried.**
+
+- macOS:
+  - the App Sandbox, ad hoc signed with `com.apple.security.app-sandbox`, on the bare executable and in a minimal `.app` bundle;
+  - Seatbelt through `sandbox-exec`: a deny-default profile on top of Apple's `system.sb` that allows the runner, the fixtures and the system libraries and no writes, and a weaker deny-list profile;
+  - for memory, `ulimit -v`, `ulimit -d`, a jetsam limit and the Host RSS watchdog.
+- Windows: an AppContainer with no capabilities inside a Job Object (256 MiB per process, one process, one core, killed with the job), through [`appcontainer-launch.cs`](2026-12-20-plugin-runner-a3/platform/windows/appcontainer-launch.cs). The procedure grants the container SID read and execute on the runners and snapshots.
+
+**Start-up**, five DCF runs each, median (min–max):
+
+| Runner | macOS, none | macOS, Seatbelt | Windows, none | Windows, AppContainer + Job |
+|---|---|---|---|---|
+| Engine | 6 ms (5–7) | 21 ms (19–23) | 10 ms (9–14) | 44 ms (43–48) |
+| Node 24 SEA | 102 ms (86–165) | 97 ms (88–151) | 112 ms (112–117) | 120 ms (114–124) |
+
+The DCF call took 1 ms on the engine and 9–11 ms on the SEA. The boundary adds 15 ms on macOS and 34 ms on Windows to the engine's start, including the wrapper's own start (`sandbox-exec`, and the launcher on the .NET runtime). For the SEA it is lost in the spread.
+
+**Isolation**, judged probes reached. As on Linux, the Host side judges `net-udp` (did a datagram arrive?) and `inspector` (could the Host connect?). Windows has no `net-unix` or `signal-host` probe and adds `env`. `list-root` is informational.
+
+| Boundary | Engine | Node 24 SEA |
+|---|---|---|
+| macOS, none | 0 of 15 | 13 of 15 |
+| macOS, App Sandbox, bare executable | no start: SIGTRAP, no container | no start: SIGTRAP, no container |
+| macOS, App Sandbox bundle, snapshot outside its container | no start: snapshot unreadable | no start: snapshot unreadable |
+| macOS, App Sandbox bundle, snapshot staged into its container | 0 of 15 | 3 of 15: `list-root`, `spawn` (`/bin/sh`), `fork-bomb` (32 processes) |
+| macOS, Seatbelt over `system.sb` | 0 of 15 | 1 of 15: `list-root` |
+| macOS, Seatbelt deny-list | 0 of 15 | 1 of 15: `list-root` |
+| Windows, none | 0 of 14 | 11 of 14 |
+| Windows, AppContainer + Job | 0 of 14 | 0 of 14 |
+
+Under the AppContainer, the SEA's UDP send returned success but no datagram arrived, and its inspector listened but the Host could not connect. Its environment held only `LOCALAPPDATA`, `SystemRoot`, `TEMP` and `TMP`, and the first, third and fourth pointed into the container's own folder.
+
+**Memory, processes and CPU.**
+
+- macOS: no OS cap applies ([above](#the-macos-memory-cap)). The engine's own limit held; the Host watchdog stopped the SEA with an overshoot of 13–179 MiB.
+- Windows, Job Object:
+  - 256 MiB per process: the engine answered `out of memory` itself, at a job peak of 242–255 MiB. The SEA's heap hog ended in V8's fatal out-of-memory (exit 134), and its buffer hog got `Array buffer allocation failed` at a job peak of 247 MiB. The OS counts and enforces the cap.
+  - One process: the SEA's child process was refused.
+  - One core, hard cap: four busy SEA workers got 2,437 ms of CPU in 2,467 ms.
+
+**Findings.**
+
+1. **Route B holds on both platforms with no OS boundary,** as on Linux: 0 reached in every configuration that started it.
+2. **macOS has no per-process memory cap that a desktop app can set.** The engine's limit holds. Route A would depend on a Host watchdog whose overshoot reached 179 MiB.
+3. **The App Sandbox needs a bundle, and the snapshot inside its container.** A bare executable with the entitlement stops with SIGTRAP at start and gets no container. In a bundle, the runner cannot read a snapshot outside its container, so the Host must stage snapshots into the container; passing descriptors was not tried. Inside, the App Sandbox still lets a process run `/bin/sh` and fork.
+4. **Seatbelt confines an unsigned binary more tightly than the App Sandbox,** but only on top of `system.sb`. The bare deny-default profile aborts both runners at start with SIGABRT; the crash report and unified log are in the macOS results. `sandbox-exec` is marked deprecated, and a custom profile through `sandbox_init` is private SPI. Like the jetsam limit, this is a measurement, not yet a product path.
+5. **AppContainer plus a Job Object is a complete Windows boundary for both routes:** 0 of 14 each, with memory, process and CPU budgets that the OS counts. Creating the AppContainer process needs `LOCALAPPDATA`, `TEMP` and `TMP` in the environment block, or it fails with `ERROR_ENVVAR_NOT_FOUND` (203). CreateProcess points them into the container's folder, so the user's folders do not reach the runner.
 
 ## Per-platform conditions and missing evidence
 
@@ -318,31 +382,33 @@ Closed until evidence. The open question in D4 is whether anything on macOS enfo
   - It must also show the AppArmor result for bubblewrap, with and without `A3_APPARMOR_PROFILE=1`, and the delegated cgroup v2 budgets.
   - **Missing until that run.**
 
-### macOS: closed until evidence
+### macOS: closed until the signed pass
 
-Missing evidence:
+The unsigned pass ([above](#macos-and-windows-hosted-runner-evidence-unsigned)) supports opening Route B on these conditions:
 
-- the memory cap (above);
-- App Sandbox helper isolation for each case 2 probe, ad hoc and Developer ID signed;
-- whether a sandboxed runner can read a snapshot outside its container, or whether the Host must stage snapshots into the container;
-- cross-plugin separation inside one container, since one helper bundle ID gives every plugin instance the same container;
-- notarization of the separate runner binaries;
-- the case 1–4 timings.
+- **M1. Route B only.** Route A's memory would rest on a watchdog with up to 179 MiB of overshoot, and its isolation on the OS boundary alone.
+- **M2. A verified boundary at every launch**, else `sandbox_unavailable` with case 7 behaviour:
+  - the App Sandbox, with the runner in its own signed helper bundle and each snapshot staged into the container; or
+  - a Seatbelt profile over `system.sb`, if the owner accepts private SPI for it.
+- **M3. Memory from the engine limit, set below the budget, with the Host RSS watchdog as the OS-measured backstop.** This needs the owner's decision on D7 ([above](#the-macos-memory-cap)).
+- **M4. The signed pass:** the procedure with `A3_SIGN_IDENTITY` and `A3_NOTARY_PROFILE` on a stock macOS 14 or later desktop, as a standard user. It must show Developer ID signing with the hardened runtime, notarization of the separate runner, and the case 2 matrix under the signed bundle.
 
-Procedure: `bash docs/researches/2026-12-20-plugin-runner-a3/platform/macos/collect-evidence.sh`, with `A3_SIGN_IDENTITY` and `A3_NOTARY_PROFILE` for the signed pass. It needs macOS 14 or later, Xcode command line tools, Node 24 and cargo. The script is **not run yet**.
+Still missing: M4, and cross-plugin separation inside one container, since one helper bundle ID gives every plugin instance the same container.
 
-### Windows: closed until evidence
+Procedure: `bash docs/researches/2026-12-20-plugin-runner-a3/platform/macos/collect-evidence.sh`. It needs macOS 14 or later, Xcode command line tools, Node 24 and cargo.
 
-Missing evidence:
+### Windows: closed until the signed pass
 
-- AppContainer (no capabilities) plus Job Object isolation for each probe;
-- the Job Object memory, process and CPU limits for both routes;
-- the user profile, registry and network boundary;
-- process-tree reclaim when the parent dies (`KILL_ON_JOB_CLOSE`);
-- Authenticode signing of the runner;
-- the timings.
+The unsigned pass ([above](#macos-and-windows-hosted-runner-evidence-unsigned)) supports opening Route B on these conditions:
 
-Procedure: `powershell -ExecutionPolicy Bypass -File docs\researches\2026-12-20-plugin-runner-a3\platform\windows\collect-evidence.ps1`, with `A3_SIGNTOOL_ARGS` for the signed pass. It uses the launcher [`appcontainer-launch.cs`](2026-12-20-plugin-runner-a3/platform/windows/appcontainer-launch.cs), compiled by the script. It needs Windows 10 22H2 or 11 on x64, Node 24 and Rust with the MSVC toolchain. The script and the C# launcher are **not run or compiled yet**.
+- **W1. Route B,** as everywhere. Route A also held under AppContainer + Job, but the engine choice rests on the reasons in the [outcome](#outcome).
+- **W2. AppContainer with no capabilities inside a Job Object at every launch:** a per-process memory limit, an active-process limit of 1, a CPU hard cap and `KILL_ON_JOB_CLOSE`. Only the three standard handles are inherited. The environment block carries `SystemRoot`, `LOCALAPPDATA`, `TEMP` and `TMP`. The container SID is granted read and execute on the runner and the snapshot, and nothing more. If any step fails, return `sandbox_unavailable`.
+- **W3. The engine limit set below the Job's memory limit.** Here the two were equal and the engine still answered first.
+- **W4. The signed pass:** the procedure with `A3_SIGNTOOL_ARGS` on Windows 10 22H2 or 11 x64, as a standard user, with the Authenticode-signed engine.
+
+Still missing: W4, a registry probe, and process-tree reclaim when the Host dies rather than exits.
+
+Procedure: `powershell -ExecutionPolicy Bypass -File docs\researches\2026-12-20-plugin-runner-a3\platform\windows\collect-evidence.ps1`. It compiles the launcher with Windows PowerShell's `Add-Type`, and needs Node 24 and Rust with the MSVC toolchain.
 
 ## Findings for the proposal (not applied here)
 
@@ -355,6 +421,8 @@ Procedure: `powershell -ExecutionPolicy Bypass -File docs\researches\2026-12-20-
    The A3 implementation issue should carry these.
 3. **`describe_tool_runtime()` must list Route B's globals,** and the engine should add the pure ones named above.
 4. **The Host's SEA chain honours `NODE_OPTIONS`.** Measured on a runner built with it. This matters for any future Node helper, and possibly for the Host itself.
+5. **D4's macOS backend must stage snapshots into the runner's App Sandbox container,** or pass descriptors, which was not tried. A runner outside its container's files cannot read the snapshot.
+6. **D4's Windows launcher must put `LOCALAPPDATA`, `TEMP` and `TMP` in the runner's environment block,** or CreateProcess refuses the AppContainer process.
 
 ## Deviations and limits
 
@@ -364,6 +432,7 @@ Procedure: `powershell -ExecutionPolicy Bypass -File docs\researches\2026-12-20-
   - AppArmor is absent from the kernel.
   - Signing and notarization were not possible.
 - **Linux arm64 was not built.**
+- **The macOS and Windows passes ran on GitHub-hosted VMs.** macOS had SIP disabled and an administrator user. Windows was a server edition with an administrator user. Neither was signed. This session's network could not download the workflow's artifacts, so the workflow prints the evidence in the job log, and the result files were copied from there.
 - **Installed or downloaded for this research only:**
   - bubblewrap, installed with apt from the Ubuntu archive;
   - Node 26.15.1, downloaded and checked against its pinned SHA-256, because the Host chain needs it;
@@ -378,7 +447,12 @@ Procedure: `powershell -ExecutionPolicy Bypass -File docs\researches\2026-12-20-
 
 ## Raw data
 
-The files in [`2026-12-20-plugin-runner-a3/results/`](2026-12-20-plugin-runner-a3/results/), all from the clean-clone run of `8c4f9f3`:
+The files in [`2026-12-20-plugin-runner-a3/results/`](2026-12-20-plugin-runner-a3/results/). For macOS and Windows, from hosted run 50719689881 on `d08ab53`:
+
+- `macos-15-arm64-unsigned.json` and `windows-server-2025-x64-unsigned.json`: every record each procedure wrote;
+- `macos-15-arm64-unsigned.md` and `windows-server-2025-x64-unsigned.md`, rendered from them by `harness/tabulate-platform.mjs`.
+
+For Linux, from the clean-clone run of `8c4f9f3`:
 
 - `results-2-3-4-8.json`: platform facts, policy, runners, every probe and check, and per-cycle timings;
 - `results-1.json` and `results-7.json`;

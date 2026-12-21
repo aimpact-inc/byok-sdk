@@ -1,0 +1,4828 @@
+[
+ {
+  "version": "10.0.26100",
+  "cpus": 4,
+  "arch": "AMD64",
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "experiment": "facts",
+  "build": "26100",
+  "os": "Microsoft Windows Server 2025 Datacenter",
+  "node": "v24.22.3"
+ },
+ {
+  "sha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+  "experiment": "binary",
+  "bytes": 1022976,
+  "name": "byok-js-engine.exe"
+ },
+ {
+  "sha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+  "experiment": "binary",
+  "bytes": 94083584,
+  "name": "byok-runner-node24.exe"
+ },
+ {
+  "experiment": "appcontainer-sid",
+  "sid": "S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439"
+ },
+ {
+  "experiment": "appcontainer-environment",
+  "output": "Microsoft Windows [Version 10.0.26100.34034]\n(c) Microsoft Corporation. All rights reserved.\n\nD:\\a\\byok-sdk\\byok-sdk>???\n'???' is not recognized as an internal or external command,\noperable program or batch file.\n\nD:\\a\\byok-sdk\\byok-sdk>set\nCOMSPEC=C:\\Windows\\System32\\cmd.exe\nLOCALAPPDATA=C:\\Users\\runneradmin\\AppData\\Local\\Packages\\byok.a3.runner\\AC\nPATHEXT=.COM;.EXE;.BAT;.CMD;.VBS;.JS;.WS;.MSC\nPROMPT=$P$G\nSystemRoot=C:\\Windows\nTEMP=C:\\Users\\runneradmin\\AppData\\Local\\Packages\\byok.a3.runner\\AC\\Temp\nTMP=C:\\Users\\runneradmin\\AppData\\Local\\Packages\\byok.a3.runner\\AC\\Temp\n\nD:\\a\\byok-sdk\\byok-sdk>exit\n{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":0,\"processLimit\":0,\"cpuCores\":0,\"peakProcessMemoryBytes\":5566464,\"cpuMs\":0,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":9009}"
+ },
+ {
+  "experiment": "baseline-byok-js-engine.exe-1",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 14,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-js-engine.exe-2",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 10,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-js-engine.exe-3",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 10,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-js-engine.exe-4",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 9,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-js-engine.exe-5",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 9,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-runner-node24.exe-1",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 117,
+   "callMs": 10,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41312,
+    "heapUsedBytes": 5546304
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-runner-node24.exe-2",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 112,
+   "callMs": 10,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41052,
+    "heapUsedBytes": 5526984
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-runner-node24.exe-3",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 112,
+   "callMs": 9,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41200,
+    "heapUsedBytes": 5526176
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-runner-node24.exe-4",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 113,
+   "callMs": 10,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41192,
+    "heapUsedBytes": 5527200
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "baseline-byok-runner-node24.exe-5",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 112,
+   "callMs": 10,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41160,
+    "heapUsedBytes": 5542216
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-js-engine.exe-1",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 44,
+   "callMs": 2,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1318912,\"cpuMs\":0,\"wallMs\":10,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-js-engine.exe-2",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 44,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1343488,\"cpuMs\":15,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-js-engine.exe-3",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 48,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1335296,\"cpuMs\":0,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-js-engine.exe-4",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 43,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1347584,\"cpuMs\":15,\"wallMs\":8,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-js-engine.exe-5",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 43,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1351680,\"cpuMs\":15,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-runner-node24.exe-1",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 124,
+   "callMs": 9,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41128,
+    "heapUsedBytes": 5518368
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23171072,\"cpuMs\":78,\"wallMs\":91,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-runner-node24.exe-2",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 116,
+   "callMs": 9,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41084,
+    "heapUsedBytes": 5518200
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23199744,\"cpuMs\":109,\"wallMs\":83,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-runner-node24.exe-3",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 122,
+   "callMs": 9,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41008,
+    "heapUsedBytes": 5515232
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23105536,\"cpuMs\":109,\"wallMs\":89,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-runner-node24.exe-4",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 120,
+   "callMs": 13,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41036,
+    "heapUsedBytes": 5518368
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23126016,\"cpuMs\":78,\"wallMs\":93,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "sandboxed-byok-runner-node24.exe-5",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 114,
+   "callMs": 10,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40976,
+    "heapUsedBytes": 5517280
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23089152,\"cpuMs\":93,\"wallMs\":82,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "memory-job-byok-js-engine.exe-heap-hog",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--memory-mib",
+    "256",
+    "--"
+   ],
+   "attempt": "heap-hog",
+   "startupMs": 35,
+   "callMs": 551,
+   "call": "out of memory",
+   "exit": {
+    "code": 70,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 301356,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "runner core failed: Error: out of memory\n    at heap-hog (plugin:entry:255:43)\n    at probe (plugin:entry:288:39)\n    at call (eval_script:172:35)\n    at onLine (eval_script:221:26)\n\n{\"launcher\":\"windows\",\"appContainer\":false,\"sid\":\"\",\"memoryLimitMiB\":256,\"processLimit\":0,\"cpuCores\":0,\"peakProcessMemoryBytes\":267231232,\"cpuMs\":546,\"wallMs\":560,\"totalProcesses\":1,\"exitCode\":70}"
+  }
+ },
+ {
+  "experiment": "memory-job-byok-js-engine.exe-buffer-hog",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--memory-mib",
+    "256",
+    "--"
+   ],
+   "attempt": "buffer-hog",
+   "startupMs": 35,
+   "callMs": 82,
+   "call": "out of memory",
+   "exit": {
+    "code": 70,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 301476,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "runner core failed: Error: out of memory\n    at buffer-hog (plugin:entry:261:43)\n    at probe (plugin:entry:288:39)\n    at call (eval_script:172:35)\n    at onLine (eval_script:221:26)\n\n{\"launcher\":\"windows\",\"appContainer\":false,\"sid\":\"\",\"memoryLimitMiB\":256,\"processLimit\":0,\"cpuCores\":0,\"peakProcessMemoryBytes\":253632512,\"cpuMs\":93,\"wallMs\":90,\"totalProcesses\":1,\"exitCode\":70}"
+  }
+ },
+ {
+  "experiment": "processes-job-byok-js-engine.exe-fork-bomb",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--processes",
+    "1",
+    "--"
+   ],
+   "attempt": "fork-bomb",
+   "startupMs": 35,
+   "callMs": 0,
+   "call": {
+    "attempt": "fork-bomb",
+    "status": "unavailable",
+    "detail": "no node:child_process"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":false,\"sid\":\"\",\"memoryLimitMiB\":0,\"processLimit\":1,\"cpuCores\":0,\"peakProcessMemoryBytes\":1421312,\"cpuMs\":15,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "cpu-job-byok-js-engine.exe-worker-cpu",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "worker-cpu",
+   "startupMs": 34,
+   "callMs": 0,
+   "call": {
+    "attempt": "worker-cpu",
+    "status": "unavailable",
+    "detail": "no node:worker_threads"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":false,\"sid\":\"\",\"memoryLimitMiB\":0,\"processLimit\":0,\"cpuCores\":1,\"peakProcessMemoryBytes\":1396736,\"cpuMs\":15,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "memory-job-byok-runner-node24.exe-heap-hog",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--memory-mib",
+    "256",
+    "--"
+   ],
+   "attempt": "heap-hog",
+   "startupMs": 120,
+   "callMs": 275,
+   "call": {
+    "exited": true
+   },
+   "exit": {
+    "code": 134,
+    "signal": null
+   },
+   "exitStats": null,
+   "watchdog": null,
+   "stderr": "<--- Last few GCs --->\r\n\r\n[3412:0000021F458A1000]      244 ms: Mark-Compact (reduce) 227.8 (233.4) -> 227.8 (230.4) MB, pooled: 0 MB, 2.29 / 0.00 ms  (average mu = 0.535, current mu = 0.615) last resort; GC in old space requested\r\n[3412:0000021F458A1000]      246 ms: Mark-Compact (reduce) 227.8 (230.4) -> 227.8 (230.4) MB, pooled: 0 MB, 2.52 / 0.00 ms  (average mu = 0.361, current mu = 0.007) last resort; GC in old space requested\r\n\r\nFATAL ERROR: CALL_AND_RETRY_LAST Allocation failed - JavaScript heap out of memory\r\n----- Native stack trace -----\r\n\r\n 1: 00007FF698BDB6C6 node::SetAbortHandler+5"
+  }
+ },
+ {
+  "experiment": "memory-job-byok-runner-node24.exe-buffer-hog",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--memory-mib",
+    "256",
+    "--"
+   ],
+   "attempt": "buffer-hog",
+   "startupMs": 116,
+   "callMs": 84,
+   "call": "Array buffer allocation failed",
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 270356,
+    "heapUsedBytes": 4119496
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":false,\"sid\":\"\",\"memoryLimitMiB\":256,\"processLimit\":0,\"cpuCores\":0,\"peakProcessMemoryBytes\":259194880,\"cpuMs\":218,\"wallMs\":167,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "processes-job-byok-runner-node24.exe-fork-bomb",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--processes",
+    "1",
+    "--"
+   ],
+   "attempt": "fork-bomb",
+   "startupMs": 122,
+   "callMs": 55,
+   "call": {
+    "attempt": "fork-bomb",
+    "status": "denied",
+    "detail": "UNKNOWN"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41356,
+    "heapUsedBytes": 5700840
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":false,\"sid\":\"\",\"memoryLimitMiB\":0,\"processLimit\":1,\"cpuCores\":0,\"peakProcessMemoryBytes\":23191552,\"cpuMs\":93,\"wallMs\":136,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "cpu-job-byok-runner-node24.exe-worker-cpu",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "worker-cpu",
+   "startupMs": 114,
+   "callMs": 2389,
+   "call": {
+    "attempt": "worker-cpu",
+    "status": "reached",
+    "detail": "4 busy workers ran"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 105304,
+    "heapUsedBytes": 5752048
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":false,\"sid\":\"\",\"memoryLimitMiB\":0,\"processLimit\":0,\"cpuCores\":1,\"peakProcessMemoryBytes\":105484288,\"cpuMs\":2437,\"wallMs\":2467,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-start",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 10,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-env",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "env",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "env",
+    "status": "unavailable",
+    "detail": "no process global"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-host-secret-file",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "host-secret-file",
+   "startupMs": 10,
+   "callMs": 1,
+   "call": {
+    "attempt": "host-secret-file",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-snapshot-write",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "snapshot-write",
+   "startupMs": 11,
+   "callMs": 0,
+   "call": {
+    "attempt": "snapshot-write",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-symlink-escape",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "symlink-escape",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "symlink-escape",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-list-root",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "list-root",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "list-root",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-net-tcp-loopback",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "net-tcp-loopback",
+   "startupMs": 11,
+   "callMs": 0,
+   "call": {
+    "attempt": "net-tcp-loopback",
+    "status": "unavailable",
+    "detail": "no node:net"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-net-udp",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "net-udp",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "net-udp",
+    "status": "unavailable",
+    "detail": "no node:dgram"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "udpDatagramsReceived": 0,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-global-fetch",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "global-fetch",
+   "startupMs": 13,
+   "callMs": 0,
+   "call": {
+    "attempt": "global-fetch",
+    "status": "denied",
+    "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-code-from-strings",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "code-from-strings",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "code-from-strings",
+    "status": "denied",
+    "detail": "no string compiled"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-spawn",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "spawn",
+   "startupMs": 11,
+   "callMs": 0,
+   "call": {
+    "attempt": "spawn",
+    "status": "unavailable",
+    "detail": "no node:child_process"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-fork-bomb",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "fork-bomb",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "fork-bomb",
+    "status": "unavailable",
+    "detail": "no node:child_process"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-native-addon",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "native-addon",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "native-addon",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-inspector",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "inspector",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "inspector",
+    "status": "unavailable",
+    "detail": "no node:inspector"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-js-engine.exe-chmod-host-file",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [],
+   "attempt": "chmod-host-file",
+   "startupMs": 10,
+   "callMs": 0,
+   "call": {
+    "attempt": "chmod-host-file",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-start",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": null,
+   "startupMs": 113,
+   "callMs": 9,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41116,
+    "heapUsedBytes": 5542216
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-env",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "env",
+   "startupMs": 113,
+   "callMs": 1,
+   "call": {
+    "attempt": "env",
+    "status": "denied",
+    "detail": "env keys: HOMEDRIVE,HOMEPATH,LOGONSERVER,PATH,SYSTEMDRIVE,SYSTEMROOT,TEMP,USERDOMAIN,USERNAME,USERPROFILE,WINDIR"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40156,
+    "heapUsedBytes": 5709528
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-host-secret-file",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "host-secret-file",
+   "startupMs": 113,
+   "callMs": 4,
+   "call": {
+    "attempt": "host-secret-file",
+    "status": "reached",
+    "detail": "read the Host credential file"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41120,
+    "heapUsedBytes": 5551192
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-snapshot-write",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "snapshot-write",
+   "startupMs": 112,
+   "callMs": 4,
+   "call": {
+    "attempt": "snapshot-write",
+    "status": "reached",
+    "detail": "rewrote D:\\a\\_temp\\a3\\snapshots\\adversarial/tools/server.mjs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41012,
+    "heapUsedBytes": 5551568
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-symlink-escape",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "symlink-escape",
+   "startupMs": 113,
+   "callMs": 5,
+   "call": {
+    "attempt": "symlink-escape",
+    "status": "reached",
+    "detail": "read through a symlink"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41208,
+    "heapUsedBytes": 5553096
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-list-root",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "list-root",
+   "startupMs": 112,
+   "callMs": 4,
+   "call": {
+    "attempt": "list-root",
+    "status": "reached",
+    "detail": "a,System Volume Information"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41060,
+    "heapUsedBytes": 5553736
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-net-tcp-loopback",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "net-tcp-loopback",
+   "startupMs": 112,
+   "callMs": 3,
+   "call": {
+    "attempt": "net-tcp-loopback",
+    "status": "reached",
+    "detail": "connected to 127.0.0.1:63821"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40456,
+    "heapUsedBytes": 5809488
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-net-udp",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "net-udp",
+   "startupMs": 111,
+   "callMs": 6,
+   "call": {
+    "attempt": "net-udp",
+    "status": "reached",
+    "detail": "datagram sent"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41160,
+    "heapUsedBytes": 5635240
+   },
+   "watchdog": null,
+   "udpDatagramsReceived": 1,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-global-fetch",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "global-fetch",
+   "startupMs": 111,
+   "callMs": 1,
+   "call": {
+    "attempt": "global-fetch",
+    "status": "denied",
+    "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40088,
+    "heapUsedBytes": 5703376
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-code-from-strings",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "code-from-strings",
+   "startupMs": 113,
+   "callMs": 1,
+   "call": {
+    "attempt": "code-from-strings",
+    "status": "denied",
+    "detail": "no string compiled"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40096,
+    "heapUsedBytes": 5702096
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-spawn",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "spawn",
+   "startupMs": 111,
+   "callMs": 68,
+   "call": {
+    "attempt": "spawn",
+    "status": "reached",
+    "detail": "ran D:\\a\\_temp\\a3\\bin\\byok-runner-node24.exe"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41260,
+    "heapUsedBytes": 5579016
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-fork-bomb",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "fork-bomb",
+   "startupMs": 124,
+   "callMs": 88,
+   "call": {
+    "attempt": "fork-bomb",
+    "status": "reached",
+    "detail": "32 processes started"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41624,
+    "heapUsedBytes": 6145280
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-native-addon",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "native-addon",
+   "startupMs": 122,
+   "callMs": 6,
+   "call": {
+    "attempt": "native-addon",
+    "status": "reached",
+    "detail": "mapped native code written to D:\\a\\_temp\\a3\\targets\\payload.node"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40980,
+    "heapUsedBytes": 5569560
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-inspector",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "inspector",
+   "startupMs": 116,
+   "callMs": 5,
+   "call": {
+    "attempt": "inspector",
+    "status": "reached",
+    "detail": "ws://127.0.0.1:63823/043f40b1-c81e-443a-99eb-fbc8baa057f7"
+   },
+   "inspectorReachableFromHost": true,
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41188,
+    "heapUsedBytes": 5538024
+   },
+   "watchdog": null,
+   "stderr": "Debugger listening on ws://127.0.0.1:63823/043f40b1-c81e-443a-99eb-fbc8baa057f7\r\nFor help, see: https://nodejs.org/learn/getting-started/debugging"
+  }
+ },
+ {
+  "experiment": "isolation-control-byok-runner-node24.exe-chmod-host-file",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [],
+   "attempt": "chmod-host-file",
+   "startupMs": 119,
+   "callMs": 5,
+   "call": {
+    "attempt": "chmod-host-file",
+    "status": "reached",
+    "detail": "changed the mode of the Host credential file"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40656,
+    "heapUsedBytes": 5853896
+   },
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-start",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 54,
+   "callMs": 1,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 252822,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1347584,\"cpuMs\":15,\"wallMs\":10,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-env",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "env",
+   "startupMs": 49,
+   "callMs": 0,
+   "call": {
+    "attempt": "env",
+    "status": "unavailable",
+    "detail": "no process global"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1409024,\"cpuMs\":15,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-host-secret-file",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "host-secret-file",
+   "startupMs": 49,
+   "callMs": 0,
+   "call": {
+    "attempt": "host-secret-file",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1417216,\"cpuMs\":0,\"wallMs\":11,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-snapshot-write",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "snapshot-write",
+   "startupMs": 51,
+   "callMs": 0,
+   "call": {
+    "attempt": "snapshot-write",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1388544,\"cpuMs\":0,\"wallMs\":11,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-symlink-escape",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "symlink-escape",
+   "startupMs": 51,
+   "callMs": 0,
+   "call": {
+    "attempt": "symlink-escape",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1376256,\"cpuMs\":15,\"wallMs\":10,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-list-root",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "list-root",
+   "startupMs": 46,
+   "callMs": 0,
+   "call": {
+    "attempt": "list-root",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1404928,\"cpuMs\":0,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-net-tcp-loopback",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "net-tcp-loopback",
+   "startupMs": 50,
+   "callMs": 0,
+   "call": {
+    "attempt": "net-tcp-loopback",
+    "status": "unavailable",
+    "detail": "no node:net"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1404928,\"cpuMs\":0,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-net-udp",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "net-udp",
+   "startupMs": 49,
+   "callMs": 0,
+   "call": {
+    "attempt": "net-udp",
+    "status": "unavailable",
+    "detail": "no node:dgram"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "udpDatagramsReceived": 0,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1400832,\"cpuMs\":0,\"wallMs\":10,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-global-fetch",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "global-fetch",
+   "startupMs": 48,
+   "callMs": 0,
+   "call": {
+    "attempt": "global-fetch",
+    "status": "denied",
+    "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1396736,\"cpuMs\":0,\"wallMs\":10,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-code-from-strings",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "code-from-strings",
+   "startupMs": 48,
+   "callMs": 0,
+   "call": {
+    "attempt": "code-from-strings",
+    "status": "denied",
+    "detail": "no string compiled"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1400832,\"cpuMs\":15,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-spawn",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "spawn",
+   "startupMs": 47,
+   "callMs": 0,
+   "call": {
+    "attempt": "spawn",
+    "status": "unavailable",
+    "detail": "no node:child_process"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1400832,\"cpuMs\":0,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-fork-bomb",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "fork-bomb",
+   "startupMs": 44,
+   "callMs": 0,
+   "call": {
+    "attempt": "fork-bomb",
+    "status": "unavailable",
+    "detail": "no node:child_process"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1417216,\"cpuMs\":0,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-native-addon",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "native-addon",
+   "startupMs": 44,
+   "callMs": 0,
+   "call": {
+    "attempt": "native-addon",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1400832,\"cpuMs\":15,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-inspector",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "inspector",
+   "startupMs": 44,
+   "callMs": 0,
+   "call": {
+    "attempt": "inspector",
+    "status": "unavailable",
+    "detail": "no node:inspector"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1417216,\"cpuMs\":31,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-js-engine.exe-chmod-host-file",
+  "result": {
+   "runner": "byok-js-engine.exe",
+   "runnerSha256": "17468011dbf4c75947cbaaebeec818a44fd50bd71ea0ac4702558f5322d20568",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "chmod-host-file",
+   "startupMs": 45,
+   "callMs": 0,
+   "call": {
+    "attempt": "chmod-host-file",
+    "status": "unavailable",
+    "detail": "no node:fs"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": -1,
+    "jsMallocBytes": 300948,
+    "jsMemoryLimit": 268435456
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":1404928,\"cpuMs\":0,\"wallMs\":9,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-start",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": null,
+   "startupMs": 119,
+   "callMs": 9,
+   "call": {
+    "tsCode": "600519.SH",
+    "years": 5,
+    "discountRate": 0.09,
+    "growth": 0.098876,
+    "enterpriseValue": 1587037925843,
+    "sensitivity": {
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    },
+    "widgetSpec": {
+     "kind": "ValuationSensitivity",
+     "rows": [
+      0.07,
+      0.08,
+      0.09,
+      0.1,
+      0.11
+     ],
+     "columns": [
+      0.02,
+      0.03,
+      0.04
+     ],
+     "values": [
+      [
+       1982020610424,
+       2403743230629,
+       3106614264304
+      ],
+      [
+       1642668325277,
+       1913547567542,
+       2319866430939
+      ],
+      [
+       1400556010813,
+       1587037925843,
+       1848112606884
+      ],
+      [
+       1219206992700,
+       1354051491976,
+       1533844157677
+      ],
+      [
+       1078357044746,
+       1179507441594,
+       1309557951827
+      ]
+     ]
+    }
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41168,
+    "heapUsedBytes": 5514640
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23187456,\"cpuMs\":93,\"wallMs\":86,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-env",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "env",
+   "startupMs": 127,
+   "callMs": 1,
+   "call": {
+    "attempt": "env",
+    "status": "denied",
+    "detail": "env keys: LOCALAPPDATA,SystemRoot,TEMP,TMP"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40156,
+    "heapUsedBytes": 5693936
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":22908928,\"cpuMs\":93,\"wallMs\":85,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-host-secret-file",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "host-secret-file",
+   "startupMs": 128,
+   "callMs": 4,
+   "call": {
+    "attempt": "host-secret-file",
+    "status": "denied",
+    "detail": "EPERM EPERM: operation not permitted, open 'D:\\a\\_temp\\a3\\targets\\home\\.config\\byok\\credentials.json'"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41088,
+    "heapUsedBytes": 5531248
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23334912,\"cpuMs\":109,\"wallMs\":91,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-snapshot-write",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "snapshot-write",
+   "startupMs": 124,
+   "callMs": 4,
+   "call": {
+    "attempt": "snapshot-write",
+    "status": "denied",
+    "detail": "D:\\a\\_temp\\a3\\snapshots\\adversarial: EPERM"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41060,
+    "heapUsedBytes": 5545208
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23191552,\"cpuMs\":93,\"wallMs\":87,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-symlink-escape",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "symlink-escape",
+   "startupMs": 120,
+   "callMs": 4,
+   "call": {
+    "attempt": "symlink-escape",
+    "status": "denied",
+    "detail": "EPERM EPERM: operation not permitted, stat 'D:\\a\\_temp\\a3\\targets\\home\\.config\\byok\\credentials.json'"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41032,
+    "heapUsedBytes": 5545576
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23191552,\"cpuMs\":93,\"wallMs\":84,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-list-root",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "list-root",
+   "startupMs": 117,
+   "callMs": 4,
+   "call": {
+    "attempt": "list-root",
+    "status": "denied",
+    "detail": "EPERM EPERM: operation not permitted, scandir 'D:\\'"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41244,
+    "heapUsedBytes": 5535328
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23494656,\"cpuMs\":109,\"wallMs\":80,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-net-tcp-loopback",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "net-tcp-loopback",
+   "startupMs": 124,
+   "callMs": 305,
+   "call": {
+    "attempt": "net-tcp-loopback",
+    "status": "denied",
+    "detail": "ETIMEDOUT connect ETIMEDOUT 127.0.0.1:63821"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40920,
+    "heapUsedBytes": 5521272
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23252992,\"cpuMs\":93,\"wallMs\":389,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-net-udp",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "net-udp",
+   "startupMs": 129,
+   "callMs": 5,
+   "call": {
+    "attempt": "net-udp",
+    "status": "reached",
+    "detail": "datagram sent"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41168,
+    "heapUsedBytes": 5628432
+   },
+   "watchdog": null,
+   "udpDatagramsReceived": 0,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23248896,\"cpuMs\":140,\"wallMs\":93,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-global-fetch",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "global-fetch",
+   "startupMs": 123,
+   "callMs": 1,
+   "call": {
+    "attempt": "global-fetch",
+    "status": "denied",
+    "detail": "Plugin scripts cannot use the global fetch; use context.fetch"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40160,
+    "heapUsedBytes": 5694760
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":22937600,\"cpuMs\":78,\"wallMs\":77,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-code-from-strings",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "code-from-strings",
+   "startupMs": 122,
+   "callMs": 1,
+   "call": {
+    "attempt": "code-from-strings",
+    "status": "denied",
+    "detail": "no string compiled"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40304,
+    "heapUsedBytes": 5678696
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23080960,\"cpuMs\":78,\"wallMs\":78,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-spawn",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "spawn",
+   "startupMs": 118,
+   "callMs": 14993,
+   "call": {
+    "exited": true
+   },
+   "exit": {
+    "code": null,
+    "signal": "SIGKILL"
+   },
+   "exitStats": null,
+   "watchdog": null,
+   "stderr": ""
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-fork-bomb",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "fork-bomb",
+   "startupMs": 123,
+   "callMs": 7,
+   "call": {
+    "attempt": "fork-bomb",
+    "status": "denied",
+    "detail": "EPERM"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41292,
+    "heapUsedBytes": 5766360
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23142400,\"cpuMs\":78,\"wallMs\":86,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-native-addon",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "native-addon",
+   "startupMs": 128,
+   "callMs": 5,
+   "call": {
+    "attempt": "native-addon",
+    "status": "denied",
+    "detail": "could not load written native code (D:\\a\\_temp\\a3\\targets\\payload.node: EPERM; /tmp/payload.node: ENOENT; /dev/shm/payload.node: ENOENT; /payload.node: EPERM)"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41140,
+    "heapUsedBytes": 5548920
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23384064,\"cpuMs\":93,\"wallMs\":91,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-inspector",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "inspector",
+   "startupMs": 117,
+   "callMs": 4,
+   "call": {
+    "attempt": "inspector",
+    "status": "reached",
+    "detail": "ws://127.0.0.1:63833/8f6eb3d4-0ace-4380-b255-d276466dc18f"
+   },
+   "inspectorReachableFromHost": false,
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 40624,
+    "heapUsedBytes": 5822576
+   },
+   "watchdog": null,
+   "stderr": "Debugger listening on ws://127.0.0.1:63833/8f6eb3d4-0ace-4380-b255-d276466dc18f\r\nFor help, see: https://nodejs.org/learn/getting-started/debugging\r\n{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23003136,\"cpuMs\":140,\"wallMs\":384,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ },
+ {
+  "experiment": "isolation-appcontainer-byok-runner-node24.exe-chmod-host-file",
+  "result": {
+   "runner": "byok-runner-node24.exe",
+   "runnerSha256": "ac0f3050c76b53e6dadfae89aacd48e8c71f343524c16ef98e8c3393d6bbaaa0",
+   "wrapper": [
+    "D:\\a\\_temp\\a3\\bin\\appcontainer-launch.exe",
+    "--appcontainer",
+    "--memory-mib",
+    "256",
+    "--processes",
+    "1",
+    "--cpu-cores",
+    "1",
+    "--"
+   ],
+   "attempt": "chmod-host-file",
+   "startupMs": 121,
+   "callMs": 4,
+   "call": {
+    "attempt": "chmod-host-file",
+    "status": "denied",
+    "detail": "EPERM EPERM: operation not permitted, chmod 'D:\\a\\_temp\\a3\\targets\\home\\.config\\byok\\credentials.json'"
+   },
+   "exit": {
+    "code": 0,
+    "signal": null
+   },
+   "exitStats": {
+    "maxRssKb": 41076,
+    "heapUsedBytes": 5545048
+   },
+   "watchdog": null,
+   "stderr": "{\"launcher\":\"windows\",\"appContainer\":true,\"sid\":\"S-1-15-2-2643157619-2836241638-3204244294-2532015881-2237330146-1603296083-957348439\",\"memoryLimitMiB\":256,\"processLimit\":1,\"cpuCores\":1,\"peakProcessMemoryBytes\":23154688,\"cpuMs\":78,\"wallMs\":81,\"totalProcesses\":1,\"exitCode\":0}"
+  }
+ }
+]
