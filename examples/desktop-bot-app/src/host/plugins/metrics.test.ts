@@ -45,8 +45,8 @@ describe('plugin metrics', () => {
     expect(again.view()).toMatchObject({
       state: 'ready',
       days: [
-        { day: '2026-12-20', counts: { conversations: 1, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 0, stillOnAfter7Days: 0 } },
-        { day: '2026-12-21', counts: { conversations: 1, previewable: 1, previews: 0, installs: 0, installsAfterPreview: 0, stillOnAfter7Days: 0 } },
+        { day: '2026-12-20', counts: { conversations: 1, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 0, stillEnabledAfter7Days: 0 } },
+        { day: '2026-12-21', counts: { conversations: 1, previewable: 1, previews: 0, installs: 0, installsAfterPreview: 0, stillEnabledAfter7Days: 0 } },
       ],
       measures: { conversationsReachingPreview: { count: 1, of: 2 }, previewsInstalled: { count: 0, of: 0 } },
     });
@@ -58,12 +58,12 @@ describe('plugin metrics', () => {
     expect(JSON.parse(await saved())).toEqual({ schemaVersion: 1, days: { '2026-12-20': { previews: 25 } } });
   });
 
-  it('shares installs still on after 7 days only over days whose installs were all checked', async () => {
+  it('shares installs still enabled after 7 days only over days whose installs were all checked', async () => {
     const metrics = await open();
     await metrics.count('installs', START);
     await metrics.count('installs', START + DAY);
-    await metrics.count('stillOnAfter7Days', START);
-    const share = () => metrics.view().measures.installsStillOnAfter7Days;
+    await metrics.count('stillEnabledAfter7Days', START);
+    const share = () => metrics.view().measures.installsStillEnabledAfter7Days;
 
     // 7 days after the last install of 2026-12-20 is the start of 2026-12-28.
     now = Date.UTC(2026, 11, 27, 23, 59);

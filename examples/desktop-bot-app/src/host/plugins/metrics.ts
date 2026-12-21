@@ -25,13 +25,16 @@ export const PLUGIN_METRICS = [
   'installs',
   /** The same, for a draft that had been previewed. */
   'installsAfterPreview',
-  /** An install that was still on when it was checked 7 days later, counted on the day it was installed. */
-  'stillOnAfter7Days',
+  /**
+   * A first install whose plugin was still installed and turned on when checked 7 days later, counted on the day it
+   * was installed. It says nothing about use: whether the person came back and used it is not counted.
+   */
+  'stillEnabledAfter7Days',
 ] as const satisfies readonly (keyof PluginMetricCounts)[];
 export type PluginMetric = (typeof PLUGIN_METRICS)[number];
 
-/** How long after an install the Host checks that it is still on. */
-export const STILL_ON_AFTER_MS = 7 * 24 * 60 * 60_000;
+/** How long after a first install the Host checks that the plugin is still enabled. */
+export const STILL_ENABLED_AFTER_MS = 7 * 24 * 60 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 export const pluginMetricsFile = (hostStorageRoot: string): string => path.join(hostStorageRoot, 'host', 'plugins', 'metrics.json');
@@ -48,7 +51,7 @@ const EMPTY: MetricsFile = { schemaVersion: 1, days: {} };
 export const metricDay = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
 const zero = (): PluginMetricCounts => ({
-  conversations: 0, previewable: 0, previews: 0, installs: 0, installsAfterPreview: 0, stillOnAfter7Days: 0,
+  conversations: 0, previewable: 0, previews: 0, installs: 0, installsAfterPreview: 0, stillEnabledAfter7Days: 0,
 });
 
 /** The record as the bridge and the problem report show it: the day buckets, and the three shares PRD §7 names. */
@@ -59,14 +62,14 @@ function viewOf(state: PluginMetricsView['state'], record: MetricsFile, now: num
   const sum = (metric: PluginMetric, include: (bucket: string) => boolean = () => true) =>
     days.filter(entry => include(entry.day)).reduce((total, entry) => total + entry.counts[metric], 0);
   // Every install of a day is due once the whole day is 7 days past: its first moment plus 8 days.
-  const settled = (bucket: string) => Date.parse(`${bucket}T00:00:00Z`) + STILL_ON_AFTER_MS + DAY_MS <= now;
+  const settled = (bucket: string) => Date.parse(`${bucket}T00:00:00Z`) + STILL_ENABLED_AFTER_MS + DAY_MS <= now;
   return {
     state,
     days,
     measures: {
       conversationsReachingPreview: { count: sum('previewable'), of: sum('conversations') },
       previewsInstalled: { count: sum('installsAfterPreview'), of: sum('previews') },
-      installsStillOnAfter7Days: { count: sum('stillOnAfter7Days', settled), of: sum('installs', settled) },
+      installsStillEnabledAfter7Days: { count: sum('stillEnabledAfter7Days', settled), of: sum('installs', settled) },
     },
   };
 }

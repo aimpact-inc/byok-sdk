@@ -4385,8 +4385,10 @@ refused. The Host keeps counts-only metrics on the device, in UTC day buckets:
 Creator conversations that wrote a draft, conversations whose draft became
 previewable, first previews per lineage, first installs per lineage (the
 same draft installed again after its removal is not another), first installs
-after a preview, and first installs still on 7 days later (counted on the
-first install's day). The record holds no plugin, file, Bot, thread or person, no text and no
+after a preview, and first installs still enabled 7 days later (installed and
+turned on, counted on the first install's day). That last count is not a
+measure of use: the Host does not count whether the person came back and used
+the plugin. The record holds no plugin, file, Bot, thread or person, no text and no
 digest; a damaged record is kept and nothing is counted. The owner reads it
 through the local `plugins.metrics` bridge method or the problem report; the
 remote bridge refuses it.

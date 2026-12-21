@@ -206,8 +206,8 @@ export interface PluginMetricCounts {
   readonly installs: number;
   /** The same, for drafts that had been previewed. */
   readonly installsAfterPreview: number;
-  /** Installs of that day still on when checked 7 days later. */
-  readonly stillOnAfter7Days: number;
+  /** First installs of that day still installed and turned on when checked 7 days later; use is not counted. */
+  readonly stillEnabledAfter7Days: number;
 }
 
 /** One share PRD §7 names: `count` out of `of`. */
@@ -227,7 +227,7 @@ export interface PluginMetricsView {
     readonly conversationsReachingPreview: PluginMetricShare;
     /** Previewed drafts the person then installed. */
     readonly previewsInstalled: PluginMetricShare;
-    /** Installs still on 7 days later, over the days whose installs have all been checked. */
-    readonly installsStillOnAfter7Days: PluginMetricShare;
+    /** First installs still enabled 7 days later, over the days whose installs have all been checked. Not a measure of use. */
+    readonly installsStillEnabledAfter7Days: PluginMetricShare;
   };
 }

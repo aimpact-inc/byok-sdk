@@ -625,7 +625,7 @@ describe('drafts from Creator (#3412)', () => {
 
     // An update is not another install.
     expect((await host.service.metrics()).days).toEqual([{
-      day: '1970-01-01', counts: { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 0 },
+      day: '1970-01-01', counts: { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillEnabledAfter7Days: 0 },
     }]);
 
     // Restarted, the installed draft loads from its own saved files.
@@ -682,7 +682,7 @@ describe('drafts from Creator (#3412)', () => {
     expect(host.changed).toHaveBeenCalledTimes(1);
   });
 
-  it('counts each install once, and an install still on 7 days later once, also across a restart', async () => {
+  it('counts each install once, and an install still enabled 7 days later once, also across a restart', async () => {
     const clock = { now: Date.UTC(2026, 11, 20, 9) };
     const now = () => clock.now;
     const host = await boot({ now });
@@ -700,15 +700,15 @@ describe('drafts from Creator (#3412)', () => {
     expect(await host.service.revoke(OTHER_ID)).toMatchObject({ ok: true });
 
     const day = (metrics: Awaited<ReturnType<PluginService['metrics']>>) => metrics.days.find(entry => entry.day === '2026-12-20')?.counts;
-    expect(day(await host.service.metrics())).toMatchObject({ installs: 2, installsAfterPreview: 1, stillOnAfter7Days: 0 });
+    expect(day(await host.service.metrics())).toMatchObject({ installs: 2, installsAfterPreview: 1, stillEnabledAfter7Days: 0 });
 
     clock.now += 7 * DAY - 60_000;
-    expect(day(await host.service.metrics())).toMatchObject({ stillOnAfter7Days: 0 });
+    expect(day(await host.service.metrics())).toMatchObject({ stillEnabledAfter7Days: 0 });
     clock.now += 2 * 60_000;
     const metrics = await host.service.metrics();
-    expect(day(metrics)).toMatchObject({ installs: 2, stillOnAfter7Days: 1 });
+    expect(day(metrics)).toMatchObject({ installs: 2, stillEnabledAfter7Days: 1 });
     // The whole install day is not 7 days past yet, so the share waits.
-    expect(metrics.measures.installsStillOnAfter7Days).toEqual({ count: 0, of: 0 });
+    expect(metrics.measures.installsStillEnabledAfter7Days).toEqual({ count: 0, of: 0 });
     expect(JSON.parse(await saved()).creatorInstalls).toMatchObject({
       [LINEAGE]: { checked: true }, [OTHER_LINEAGE]: { checked: true },
     });
@@ -717,9 +717,9 @@ describe('drafts from Creator (#3412)', () => {
     clock.now = Date.UTC(2026, 11, 28, 1);
     const again = await boot({ now });
     const later = await again.service.metrics();
-    expect(day(later)).toMatchObject({ installs: 2, stillOnAfter7Days: 1 });
+    expect(day(later)).toMatchObject({ installs: 2, stillEnabledAfter7Days: 1 });
     expect(later.measures).toEqual({
-      conversationsReachingPreview: { count: 0, of: 0 }, previewsInstalled: { count: 1, of: 0 }, installsStillOnAfter7Days: { count: 1, of: 2 },
+      conversationsReachingPreview: { count: 0, of: 0 }, previewsInstalled: { count: 1, of: 0 }, installsStillEnabledAfter7Days: { count: 1, of: 2 },
     });
   });
 
@@ -739,16 +739,16 @@ describe('drafts from Creator (#3412)', () => {
     expect(await offer(host, snapshot)).toEqual({ ok: true, outcome: 'install' });
     await installDraft(host);
     expect(JSON.parse(await saved()).creatorInstalls).toEqual({ [LINEAGE]: { installedAt, checked: false } });
-    const once = { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 0 };
+    const once = { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillEnabledAfter7Days: 0 };
     expect((await host.service.metrics()).days).toEqual([{ day: '2026-12-20', counts: once }]);
 
     // Its 7 days run from the first install, and the draft is on then: one count, on the first install's day.
     clock.now = installedAt + 7 * DAY + 60_000;
-    expect((await host.service.metrics()).days).toEqual([{ day: '2026-12-20', counts: { ...once, stillOnAfter7Days: 1 } }]);
+    expect((await host.service.metrics()).days).toEqual([{ day: '2026-12-20', counts: { ...once, stillEnabledAfter7Days: 1 } }]);
     expect(JSON.parse(await saved()).creatorInstalls).toEqual({ [LINEAGE]: { installedAt, checked: true } });
   });
 
-  it('counts a draft removed before its 7 days as not still on', async () => {
+  it('counts a draft removed before its 7 days as not still enabled', async () => {
     const clock = { now: Date.UTC(2026, 11, 20, 9) };
     const host = await boot({ now: () => clock.now });
     await offer(host, await draft('renewals', renewalsManifest(server.url)));
@@ -756,7 +756,7 @@ describe('drafts from Creator (#3412)', () => {
     expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: false })).toMatchObject({ ok: true });
     clock.now += 8 * DAY;
     expect((await host.service.metrics()).days).toEqual([{
-      day: '2026-12-20', counts: { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 0 },
+      day: '2026-12-20', counts: { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillEnabledAfter7Days: 0 },
     }]);
     expect(JSON.parse(await saved()).creatorInstalls).toMatchObject({ [LINEAGE]: { checked: true } });
   });
@@ -772,7 +772,7 @@ describe('drafts from Creator (#3412)', () => {
     await boot({ now: () => clock.now });
     // Nothing asked for the metrics: the start ran the check and saved its count.
     const file = JSON.parse(await readFile(pluginMetricsFile(root), 'utf8')) as unknown;
-    expect(file).toEqual({ schemaVersion: 1, days: { '2026-12-20': { installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 1 } } });
+    expect(file).toEqual({ schemaVersion: 1, days: { '2026-12-20': { installs: 1, installsAfterPreview: 1, stillEnabledAfter7Days: 1 } } });
   });
 
   it('takes no offer while the saved record is damaged', async () => {

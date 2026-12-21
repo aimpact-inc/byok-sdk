@@ -213,7 +213,7 @@ async function today(acc: Acceptance, day = metricDay(acc.now())): Promise<Plugi
 }
 
 const counts = (partial: Partial<PluginMetricCounts>): PluginMetricCounts => ({
-  conversations: 0, previewable: 0, previews: 0, installs: 0, installsAfterPreview: 0, stillOnAfter7Days: 0, ...partial,
+  conversations: 0, previewable: 0, previews: 0, installs: 0, installsAfterPreview: 0, stillEnabledAfter7Days: 0, ...partial,
 });
 
 // --- The steps, one helper each ---------------------------------------------------------------------------------------
@@ -450,17 +450,17 @@ async function acceptPilot(acc: Acceptance, pilot: Pilot, createStep: (t: Turn) 
   const drawn = await useTool(acc, server, pilot);
   expect(drawn).toMatchObject({ source: pilot.name, card: { component: pilot.component } });
 
-  // Eight days on, the install is still on and counts once, on the day it was installed.
+  // Eight days on, the install is still enabled and counts once, on the day it was installed.
   acc.advance(8 * DAY);
   expect(await today(acc, day)).toEqual(counts({
-    conversations: 1, previewable: 1, previews: 1, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 1,
+    conversations: 1, previewable: 1, previews: 1, installs: 1, installsAfterPreview: 1, stillEnabledAfter7Days: 1,
   }));
   expect((await metrics(acc)).measures).toEqual({
-    conversationsReachingPreview: { count: 1, of: 1 }, previewsInstalled: { count: 1, of: 1 }, installsStillOnAfter7Days: { count: 1, of: 1 },
+    conversationsReachingPreview: { count: 1, of: 1 }, previewsInstalled: { count: 1, of: 1 }, installsStillEnabledAfter7Days: { count: 1, of: 1 },
   });
 
   await uninstall(acc, pilot, drawn);
-  const installed = counts({ conversations: 1, previewable: 1, previews: 1, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 1 });
+  const installed = counts({ conversations: 1, previewable: 1, previews: 1, installs: 1, installsAfterPreview: 1, stillEnabledAfter7Days: 1 });
   expect(await today(acc, day)).toEqual(installed);
 
   // The same conversation offers the same draft again, and the person installs it again: not another install, and its
@@ -470,7 +470,7 @@ async function acceptPilot(acc: Acceptance, pilot: Pilot, createStep: (t: Turn) 
   acc.advance(8 * DAY);
   expect((await metrics(acc)).days).toEqual([{ day, counts: installed }]);
   expect((await metrics(acc)).measures).toEqual({
-    conversationsReachingPreview: { count: 1, of: 1 }, previewsInstalled: { count: 1, of: 1 }, installsStillOnAfter7Days: { count: 1, of: 1 },
+    conversationsReachingPreview: { count: 1, of: 1 }, previewsInstalled: { count: 1, of: 1 }, installsStillEnabledAfter7Days: { count: 1, of: 1 },
   });
   await expectCountsOnly(acc, [
     pilot.pluginId, pilot.name, pilot.toolset, pilot.tool, created.lineageId, edited.contentDigest ?? '', created.capabilityDigest ?? '',

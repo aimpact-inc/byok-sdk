@@ -24,7 +24,7 @@ import {
   approvalOf, blockOf, botSelectionOf, bundledPlugins, capturePlugin, cardOf, grantOf, lineageOf, manifestOf, snapshotRecordOf,
   toolsetSourceOf, writeConfirmationsOf, type CaptureResult,
 } from './install.ts';
-import { STILL_ON_AFTER_MS, type PluginMetric, type PluginMetrics } from './metrics.ts';
+import { STILL_ENABLED_AFTER_MS, type PluginMetric, type PluginMetrics } from './metrics.ts';
 import { reconcileWrite, writeKey, type PluginWriteJournal } from './reconcile.ts';
 import type {
   InstalledPlugin, InstalledPluginsFile, InstalledPluginSource, InstalledPluginsStore, PluginWriteAttempt,
@@ -48,7 +48,7 @@ const WRITES_KEPT = 1000;
 /** Drafts offered for install at once; past this the oldest offer goes. */
 const OFFERS_KEPT = 16;
 /** How often a running Host checks which Creator installs have been on for 7 days. */
-const STILL_ON_CHECK_INTERVAL_MS = 60 * 60_000;
+const STILL_ENABLED_CHECK_INTERVAL_MS = 60 * 60_000;
 
 const detail = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -179,7 +179,7 @@ export class PluginService {
   readonly #reviews = new Map<string, Review>();
   /** By lineage ID, oldest first. */
   readonly #offers = new Map<string, Offer>();
-  #stillOnTimer: ReturnType<typeof setInterval> | undefined;
+  #stillEnabledTimer: ReturnType<typeof setInterval> | undefined;
   #operations: Promise<unknown> = Promise.resolve();
   #saving: Promise<unknown> = Promise.resolve();
   readonly #background = new Set<Promise<void>>();
@@ -216,11 +216,11 @@ export class PluginService {
     await this.#exclusive(() => this.#open());
     if (this.#state === 'ready') {
       for (const attempt of this.#record.writes) if (attempt.state === 'unknown') this.#inBackground(this.#settle(attempt.id));
-      await this.#exclusive(() => this.#checkStillOn());
+      await this.#exclusive(() => this.#checkStillEnabled());
       // A Host that runs for days checks its installs as they turn 7 days old, not only at the next start.
-      this.#stillOnTimer = setInterval(() => this.#inBackground(this.#exclusive(() => this.#checkStillOn())), STILL_ON_CHECK_INTERVAL_MS);
-      this.#stillOnTimer.unref();
-      this.ports.shutdown.addEventListener('abort', () => clearInterval(this.#stillOnTimer), { once: true });
+      this.#stillEnabledTimer = setInterval(() => this.#inBackground(this.#exclusive(() => this.#checkStillEnabled())), STILL_ENABLED_CHECK_INTERVAL_MS);
+      this.#stillEnabledTimer.unref();
+      this.ports.shutdown.addEventListener('abort', () => clearInterval(this.#stillEnabledTimer), { once: true });
     }
   }
 
@@ -351,7 +351,7 @@ export class PluginService {
 
   /** Wait for the changes and read-backs under way. Call after aborting `shutdown`. */
   async close(): Promise<void> {
-    clearInterval(this.#stillOnTimer);
+    clearInterval(this.#stillEnabledTimer);
     await this.#operations;
     while (this.#background.size > 0) await Promise.all([...this.#background]);
     await this.#saving;
@@ -716,24 +716,24 @@ export class PluginService {
   /** The counts-only metrics, with every 7-day check that is due run first. */
   metrics(): Promise<PluginMetricsView> {
     return this.#exclusive(async () => {
-      await this.#checkStillOn();
+      await this.#checkStillEnabled();
       return this.ports.metrics.view();
     });
   }
 
   /**
-   * Counts the Creator drafts whose first install turned 7 days old and that are installed and on, on the day each was
-   * first installed. Each is checked once: the record is saved first, so a count may be lost but is never made twice.
-   * Run inside {@link #exclusive}.
+   * Counts the Creator drafts whose first install turned 7 days old and that are still installed and turned on, on the day
+   * each was first installed. Whether the person used them is not counted. Each is checked once: the record is saved
+   * first, so a count may be lost but is never made twice. Run inside {@link #exclusive}.
    */
-  async #checkStillOn(): Promise<void> {
+  async #checkStillEnabled(): Promise<void> {
     if (this.#state !== 'ready') return;
     const now = this.#now();
     const profile = this.#publisher?.current?.profile;
     const installed = new Map(Object.entries(this.#record.plugins).flatMap(([pluginId, entry]) =>
       (entry.source.kind === 'creator' ? [[entry.source.lineageId, { pluginId, entry }] as const] : [])));
     const due = Object.entries(this.#record.creatorInstalls).flatMap(([lineageId, check]) => {
-      if (check.checked || now < check.installedAt + STILL_ON_AFTER_MS) return [];
+      if (check.checked || now < check.installedAt + STILL_ENABLED_AFTER_MS) return [];
       const plugin = installed.get(lineageId);
       const status = plugin === undefined ? undefined : this.#pluginView(plugin.pluginId, plugin.entry, profile).status;
       return [{ lineageId, installedAt: check.installedAt, on: status === 'on' || status === 'partial' }];
@@ -750,7 +750,7 @@ export class PluginService {
       this.ports.log(`plugins: the 7-day check could not be saved: ${detail(error)}`);
       return;
     }
-    for (const item of due) if (item.on) await this.ports.metrics.count('stillOnAfter7Days', item.installedAt);
+    for (const item of due) if (item.on) await this.ports.metrics.count('stillEnabledAfter7Days', item.installedAt);
   }
 
   // --- Unknown writes -------------------------------------------------------------------------------------------------
