@@ -1457,11 +1457,10 @@ their source contract rather than being assigned invented release versions:
   [the shared approval path](security.md#3-shared-approval-path).
 
 <!-- generated:migrations:start -->
-Manifest transition: **0.56.0 → 0.57.0**. Versions and entries below come from the current package manifest; they are not a release announcement.
+Manifest transition: **0.57.0 → 0.57.0**. Versions and entries below come from the current package manifest; they are not a release announcement.
 
 | Entry | Impact | Change and migration |
 |-------|--------|----------------------|
-| file-device-credentials | additive | @byok-sdk/client adds DeviceCredentialConfig.filePath for explicit 0600 private JSON file custody of device enrollment, staged pairing attempts, and E2EE device member entries (mutually exclusive with macosKeychainPath; rejects symlinks, non-regular files, wrong owner/mode, malformed JSON, and paths inside <hostStorageRoot>/agents/ or scratchRoot; zero silent fallback when an OS keyring is selected). @byok-sdk/bot-collaboration/personal-host adds PersonalHostPaths.deviceCredentials (<storageRoot>/host/device-credentials.json) and uses it automatically on Linux when neither options.deviceCredentials nor options.daemon.deviceCredentials is supplied. [Migration](../docs/releases/host-upgrade-0.57.0.md#private-file-device-credential-custody) |
 <!-- generated:migrations:end -->
 
 ## Maintaining this guide
