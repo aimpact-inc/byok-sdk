@@ -379,6 +379,30 @@ export async function checkNonOarVersions(errors, root, authorities = NON_OAR_AU
   }
 }
 
+export function checkOarVersionAlignment(errors, root) {
+  const manifestPath = 'packages/client/vendor/oar/source-manifest.json';
+  const clientPkgPath = 'packages/client/package.json';
+  const manifest = readJson(root, manifestPath);
+  const clientPkg = readJson(root, clientPkgPath);
+  const vendored = manifest?.release?.version;
+  const npm = clientPkg?.dependencies?.['@botiverse/oar'];
+  if (typeof vendored !== 'string' || vendored.length === 0) {
+    errors.push(`${manifestPath}: release.version must be a non-empty string`);
+    return null;
+  }
+  if (typeof npm !== 'string' || npm.length === 0) {
+    errors.push(`${clientPkgPath}: dependencies["@botiverse/oar"] must be a non-empty string`);
+    return null;
+  }
+  if (npm !== vendored) {
+    errors.push(
+      `OAR version mismatch: ${clientPkgPath} pins @botiverse/oar@${npm}, but ${manifestPath} release.version is ${vendored}`,
+    );
+    return null;
+  }
+  return vendored;
+}
+
 export async function run(argv, out = console) {
   const { root } = parseArgs(argv);
   const releaseVersion = readVersion(root, 'packages/core/package.json');
@@ -390,6 +414,7 @@ export async function run(argv, out = console) {
 
   const spec = readFile(root, 'docs/spec.md');
   checkSpecPhrase(errors, 'docs/spec.md', spec, SPEC_RELEASE, releaseVersion, 'current aligned release');
+  const oarVersion = checkOarVersionAlignment(errors, root);
   await checkOarVersions(errors, root);
   await checkNonOarVersions(errors, root);
 
@@ -401,6 +426,7 @@ export async function run(argv, out = console) {
   out.log(
     `version-authority: README.md, README.zh-CN.md and docs/spec.md agree with the release train ${releaseVersion} (packages/core/package.json)`,
   );
+  out.log(`version-authority: @botiverse/oar and vendored source-manifest.json agree on ${oarVersion}`);
   out.log('version-authority: SDK minimum versions meet the mapped OAR accepted and minimum versions');
   return 0;
 }

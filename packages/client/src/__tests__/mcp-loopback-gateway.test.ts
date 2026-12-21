@@ -478,7 +478,7 @@ describe('Adapter and registry boundaries with gateway capability URLs', () => {
       resolveBin: () => ({ command: FAKE_GROK, source: 'path' }),
       runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'PATH'] },
     });
-    vi.stubEnv('FAKE_ACP_VERSION', agy.descriptor.versionPolicy?.minimumVersion ?? '1.5.25');
+    vi.stubEnv('FAKE_ACP_VERSION', agy.descriptor.versionPolicy?.minimumVersion ?? '1.6.1');
     const fakeCursorBin = path.join(agyHome, 'cursor-agent');
     await copyFile(FAKE_CURSOR, fakeCursorBin);
     await chmod(fakeCursorBin, 0o755);

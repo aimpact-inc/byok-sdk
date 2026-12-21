@@ -35,7 +35,7 @@ const ADAPTERS = {
     resolveBin: () => ({ command: fixture('fake-acp-agent.mjs'), source: 'path' }),
     runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*'] },
     spawnFn: withEnv({
-      FAKE_ACP_VERSION: '1.5.32',
+      FAKE_ACP_VERSION: '1.6.1',
       FAKE_ACP_OPEN_ERROR_METHOD: 'session/new',
       FAKE_ACP_OPEN_ERROR_CODE: '-32603',
       FAKE_ACP_OPEN_ERROR_MESSAGE: AGY_WORKER_EXIT_MESSAGE,
@@ -71,7 +71,7 @@ afterEach(async () => {
 });
 
 async function failedTask(runtime: keyof typeof ADAPTERS, providerError?: string) {
-  if (runtime === 'agy') vi.stubEnv('FAKE_ACP_VERSION', '1.5.32');
+  if (runtime === 'agy') vi.stubEnv('FAKE_ACP_VERSION', '1.6.1');
   const productId = `failure-class-${runtime}`;
   real = await startRealServer({ productId, longPollHoldMs: 50 });
   const server = real;

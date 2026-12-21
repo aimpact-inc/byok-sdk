@@ -4,7 +4,7 @@ import type { SessionOptions } from "../contracts/session.js";
 import { UnsupportedOptionError } from "../contracts/errors.js";
 import { hasMcpCredentials } from "./mcp-servers.js";
 import { configurationExclusions, userConfigurationCategories } from "./user-configuration.js";
-import { checkRetainedBytes } from "./record-retention.js";
+import { checkRetainedBytes, checkRetainedRecords } from "./record-retention.js";
 
 /** The names of the `mcpServers` entries carrying a credential: `env` on a stdio entry, `headers` on an http one. */
 function credentialEntries(options: SessionOptions): readonly string[] {
@@ -41,7 +41,8 @@ export function sessionOptionGiven(options: SessionOptions, key: RefusableSessio
  */
 export function refuseSessionOptions(refused: RefusedSessionOptions, options: SessionOptions): void {
   checkRetainedBytes(options.retainedBytes);
-  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions", "maxTokens", "resumeCwdPageTimeoutMs"] as const) {
+  checkRetainedRecords(options.retainedRecords);
+  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions", "approvals", "maxTokens", "resumeCwdPageTimeoutMs"] as const) {
     const reason = refused[key];
     if (reason === undefined || !sessionOptionGiven(options, key)) {
       continue;
@@ -63,6 +64,7 @@ export function refuseSessionOptions(refused: RefusedSessionOptions, options: Se
   checkEffortFallback(options);
   checkServiceTierFallback(options);
   checkUserQuestions(options);
+  checkApprovals(options);
   checkMaxTokens(options);
 }
 
@@ -123,6 +125,14 @@ function checkUserQuestions(options: SessionOptions): void {
   const value: unknown = options.userQuestions;
   if (value !== undefined && value !== "host") {
     throw new UnsupportedOptionError("userQuestions", `userQuestions must be "host" when specified, received ${JSON.stringify(value)}`);
+  }
+}
+
+/** Reject an unknown approval policy before a runtime can silently fall back. */
+function checkApprovals(options: SessionOptions): void {
+  const value: unknown = options.approvals;
+  if (value !== undefined && value !== "host" && value !== "decline") {
+    throw new UnsupportedOptionError("approvals", `approvals must be "host" or "decline" when specified, received ${JSON.stringify(value)}`);
   }
 }
 

@@ -1,4 +1,5 @@
-// BYOK change: Modified from OAR bc1b2ac so retainedBytes says text and reasoning have their own limit (Apache-2.0).
+// BYOK change: Document retainedBytes coverage across frame, request, and response payloads and separate 16 MiB text limit (Apache-2.0).
+/* oxlint-disable max-lines -- SessionOptions documents the complete cross-runtime opening contract. */
 import type { OpenStep } from "./open-step.js";
 
 export type UserConfigurationCategory = "settings" | "mcp" | "instructions";
@@ -51,13 +52,28 @@ export interface SessionOptions {
   /**
    * Bound what this process retains for records(), the query folds and cursor
    * replay. Past this many bytes, the oldest frames lose `native` and tool
-   * input and output, and are marked `elided`. BYOK change: text and reasoning
-   * text have their own 16 MiB limit, past which the oldest frames lose them the
-   * same way; the newest frame is always whole. Records, `seq`, event kinds and
-   * usage remain. Live observers still receive every record complete, so a host
-   * wanting the full history persists it. Omitted: retain everything.
+   * input and output, and are marked `elided`. BYOK change: request/response
+   * native payloads share this budget, and text and reasoning text have their
+   * own 16 MiB limit, past which the oldest frames lose them the same way; the
+   * newest frame is always whole. Records, `seq`, event kinds and usage remain.
+   * Live observers still receive every record complete, so a host wanting the
+   * full history persists it. Omitted: retain everything.
    */
   readonly retainedBytes?: number;
+  /**
+   * Bound how many records this process retains in `records()` and for cursor
+   * replay. Past this count, the oldest records are dropped after live
+   * observers receive them complete. If a root `exited` or `released` response
+   * would be dropped, the latest such terminal response is kept at the head of
+   * `records()` (within the cap when `retainedRecords >= 2`, or beside the
+   * newest record when `retainedRecords === 1`). Session projections
+   * (`placement`, `status()`, `model()`, `effort()`, `serviceTier()`,
+   * `usage()`, `contextUsage()`, `graph()`) fold every record as it arrives and
+   * survive trimming unchanged. A cursor whose `afterSeq` predates the retained
+   * window replays from the earliest retained record (`records()[0]?.seq`).
+   * Positive safe integer; omitted retains every record.
+   */
+  readonly retainedRecords?: number;
   /** Open an ephemeral session not materialized to the runtime's persisted store or UI session list (Codex `>= 0.169.0` `thread/start` and `thread/fork`, confirmed on readback; refused with `resume` without `fork`, with `name` or `goals: true` on Codex, and by unsupported runtimes). Not recorded. */
   readonly ephemeral?: boolean;
   /**
@@ -298,4 +314,12 @@ export interface SessionOptions {
    * (`refusedSessionOptions.userQuestions`).
    */
   readonly userQuestions?: "host";
+  /**
+   * Permission requests from the agent. Omitted keeps the runtime's existing
+   * unattended behavior and is supplied again on resume or fork. `host` holds
+   * requests for `Session.answerApproval`; `decline` starts a non-bypass mode
+   * that denies permission-gated actions without saving a grant, answering any
+   * native request with its unique `reject_once` option or `cancelled`.
+   */
+  readonly approvals?: "host" | "decline";
 }

@@ -104,7 +104,7 @@ npm exec --no -- byok-agent start --config device.json
 | --- | --- | --- | --- |
 | Claude Code | `claude` | `2.1.336` | 默认 |
 | Codex | `codex` | `0.175.0` | 默认 |
-| Antigravity CLI | `agy` | `1.5.25` | 默认 |
+| Antigravity CLI | `agy` | `1.6.1` | 默认 |
 | Pi | `pi` | `1.9.1`（随 SDK 固定的版本） | 默认 |
 | Grok | `grok` | `1.0.112` | 显式启用 |
 | OpenCode | `opencode` | 1.x 为 `1.19.5`，2.x 为 `2.0.26`（CI 使用 `2.3.0` 验证 2.x） | 显式启用 |

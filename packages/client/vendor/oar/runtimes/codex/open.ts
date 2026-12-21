@@ -1,4 +1,5 @@
-// BYOK change: Modified from OAR bc1b2ac for explicit native interaction approval policy (Apache-2.0).
+// BYOK change: Modified from OAR v0.156.0 for explicit native interaction approval policy, sanitized errors, and UnsupportedOptionError effort readback (Apache-2.0).
+/* oxlint-disable eslint/max-lines -- The open-request and reply read-back policy share one module. */
 import { sessionCredentialRedactor } from "../../shared/credential-redactor.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { ModelConfirmationError } from "../../contracts/model-confirmation-error.js";
@@ -8,7 +9,7 @@ import { validateCodexToolDenials } from "./tool-denials.js";
 import type { McpServer, RuntimeEventBody, SessionOptions } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { checkMcpServerNames, givenMcpServers, isHttpMcpServer } from "../../shared/mcp-servers.js";
-import { checkCodexEphemeral, codexEphemeralRefusal, codexLaunchSandboxMode, codexRefusedSessionOptions, codexResumeSandboxParams } from "./options.js";
+import { checkCodexEphemeral, codexApprovalParams, codexEphemeralRefusal, codexLaunchArgsOverrideSandbox, codexLaunchSandboxMode, codexRefusedSessionOptions, codexResumeSandboxParams } from "./options.js";
 import { checkSessionName, refuseSessionOptions } from "../../shared/session-options.js";
 
 /*
@@ -84,14 +85,12 @@ export function codexThreadOpen(
     ...(options.systemPrompt === undefined ? {} : { baseInstructions: options.systemPrompt }),
     ...(options.appendSystemPrompt === undefined ? {} : { developerInstructions: options.appendSystemPrompt }),
   };
-  // Effort seam on a NEW thread (probed 2026-09-29, codex 0.155.1, aimock
-  // provider): the config override `model_reasoning_effort` reaches every
-  // turn's Responses request as `reasoning.effort`, a turn codex starts on
-  // its own from its queue included, and is persisted with the thread. Not
-  // on thread/resume: any config override there rebuilds the thread's
-  // settings from config.toml, so a resumed thread without `model` came back
-  // on the configured default model instead of its own ([env] live: a
-  // gpt-6-luna thread resumed as gpt-6-astra). A resume sets the effort on
+  // Set effort on the thread so it also covers turns Codex starts from
+  // its queue. The Responses request can carry a different reasoning.effort
+  // (0.177.4, experiments/codex-effort). On 0.155.1 an effort config
+  // override on thread/resume rebuilt the settings from config.toml.
+  // A gpt-6-luna thread resumed without `model` came back on the configured
+  // default gpt-6-astra ([env] live). A resume sets the effort on
   // the loaded thread instead (codexResumeEffort). Per-turn `turn/start
   // {effort}` would miss a turn codex starts from its queue.
   const effortConfig = options.effort === undefined ? {} : { model_reasoning_effort: options.effort };
@@ -105,8 +104,8 @@ export function codexThreadOpen(
   const modelParams = options.model === undefined ? {} : { model: options.model };
   const roots = workspaceRoots(options);
   const directoryParams = roots === null ? {} : { runtimeWorkspaceRoots: roots };
-  // BYOK change: caller-owned interaction opt-in; the default stays "never".
-  const approvalParams = options.approvalPolicy === undefined && options.nativePermissions === "inherit" ? {} : { approvalPolicy: options.approvalPolicy ?? "never" };
+  // BYOK change: caller-owned interaction opt-in takes precedence; otherwise follow upstream approval routing.
+  const approvalParams = options.approvalPolicy !== undefined ? { approvalPolicy: options.approvalPolicy } : codexApprovalParams(options);
   const ephemeralParams = options.ephemeral === true ? { ephemeral: true } : {};
   const resumeSandboxParams = codexResumeSandboxParams(options, sandboxMode);
   if (options.resume === undefined) {
@@ -214,12 +213,13 @@ function effortIn(record: JsonRecord | null): string | null {
  * is already loaded and busy (warn "thread/resume overrides ignored for
  * loaded thread") and answers with the old model; a caller who asked for a
  * model must not get one silently running another. The same holds for
- * effort: `reasoningEffort` is the level the thread runs (null: no explicit
- * level, the model's default). A resume answers the level the thread last
- * ran with; when that is not the requested one, it is set next
- * (`resumeEffort`), and so is a fork's. codex echoes an unknown level as given and forwards it
- * to the provider, whose refusal then fails the first turn.
+ * effort: `reasoningEffort` confirms the thread setting (null means no
+ * explicit level). On a resume or fork, OAR sets a differing requested
+ * level next (`resumeEffort`). Even a matching reply does not guarantee
+ * that the provider will receive or accept the same level.
  */
+const reportedReplyValue = (value: unknown): string => (value === undefined ? "absent" : JSON.stringify(value));
+
 export function codexOpenReadback(
   method: CodexOpenMethod,
   options: SessionOptions,
@@ -239,6 +239,18 @@ export function codexOpenReadback(
   }
   const ephemeralRefusal = codexEphemeralRefusal(method, options, thread);
   if (ephemeralRefusal !== null) { return { events, refusal: ephemeralRefusal, resumeEffort: null }; }
+  if (options.approvals !== undefined && ("approvalPolicy" in reply || "approvalsReviewer" in reply || "sandbox" in reply)) {
+    const sandboxDanger = !codexLaunchArgsOverrideSandbox(options.launchArgs) && asRecord(reply.sandbox)?.type === "dangerFullAccess";
+    if (reply.approvalPolicy !== "on-request" || reply.approvalsReviewer !== "user" || sandboxDanger) {
+      const reportedPolicy = visibleReply === null ? "redacted" : reportedReplyValue(visibleReply.approvalPolicy);
+      const reportedReviewer = visibleReply === null ? "redacted" : reportedReplyValue(visibleReply.approvalsReviewer);
+      return {
+        events,
+        refusal: `codex ${method} did not confirm approvalPolicy on-request with approvalsReviewer user (reported ${reportedPolicy}/${reportedReviewer}${sandboxDanger ? " and sandbox dangerFullAccess" : ""})`,
+        resumeEffort: null,
+      };
+    }
+  }
   const roots = workspaceRoots(options);
   const reportedRoots = reply.runtimeWorkspaceRoots;
   if (roots !== null && (!Array.isArray(reportedRoots) || roots.some((root) => !reportedRoots.includes(root)))) {

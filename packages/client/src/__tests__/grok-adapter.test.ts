@@ -875,14 +875,14 @@ describe('AgyAdapter', () => {
   });
 
   it('#2469: detect(signal) rethrows a pre-aborted reason before writing the home', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const reason = new Error('offer cancelled');
     await expect(agy(home).detect(AbortSignal.abort(reason))).rejects.toBe(reason);
     expect(existsSync(path.join(home, '.gemini'))).toBe(false);
   });
 
   it('#2469: prepare() launches the command its observation probed, even when the resolver now answers another', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     let calls = 0;
     const resolveBin = () => ({ command: calls++ % 2 === 0 ? fixture : path.join(os.tmpdir(), 'byok-no-such-agy-b'), source: 'path' as const });
     const runtime = agy(home, { resolveBin });
@@ -897,12 +897,12 @@ describe('AgyAdapter', () => {
 
   it('#2469: a plain object never skips the version refusal', async () => {
     const home = await agyVersion('1.4.9');
-    expect(await agy(home).prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: agy(home).descriptor, requiredToolsetIds: [], detected: { kind: 'available', version: '1.5.25' } }))
+    expect(await agy(home).prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: agy(home).descriptor, requiredToolsetIds: [], detected: { kind: 'available', version: '1.6.1' } }))
       .toEqual({ kind: 'reject', reason: 'agy installation refused: version_unsupported', retryable: false });
   });
 
   it('#2469: prepare() reuses the admission observation of the same executable and skips auth check on admission', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const log = path.join(await tempDir(), 'probes');
     vi.stubEnv('FAKE_ACP_PROBE_LOG', log);
     const runtime = agy(home);
@@ -911,7 +911,7 @@ describe('AgyAdapter', () => {
     expect(detected.authPresent).toBe(true);
     expect(await readProbes(log)).toEqual(['--version', 'models']);
     const admission = await observeAdmissionDetection(runtime);
-    expect(admission).toMatchObject({ kind: 'available', version: '1.5.25' });
+    expect(admission).toMatchObject({ kind: 'available', version: '1.6.1' });
     expect(admission).not.toHaveProperty('authPresent');
     expect(await readProbes(log)).toEqual(['--version']);
     const input = { offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: runtime.descriptor, requiredToolsetIds: [] };
@@ -923,50 +923,50 @@ describe('AgyAdapter', () => {
 
   it('detect refuses below-minimum, prerelease, and extra-notice versions, and reports native authPresent without calling resolveKey', async () => {
     const home = await agyVersion('1.4.9');
-    expect(await agy(home).detect()).toEqual({ kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '1.4.9', requiredVersion: '1.5.25' } });
-    vi.stubEnv('FAKE_ACP_VERSION', '1.5.24');
-    expect(await agy(home).detect()).toEqual({ kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '1.5.24', requiredVersion: '1.5.25' } });
-    vi.stubEnv('FAKE_ACP_VERSION', '1.5.25-rc.1');
-    expect(await agy(home).detect()).toEqual({ kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '1.5.25-rc.1', requiredVersion: '1.5.25' } });
-    vi.stubEnv('FAKE_ACP_VERSION', '1.5.25\nupdate available');
-    expect(await agy(home).detect()).toEqual({ kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { requiredVersion: '1.5.25' } });
-    vi.stubEnv('FAKE_ACP_VERSION', '1.5.26');
+    expect(await agy(home).detect()).toEqual({ kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '1.4.9', requiredVersion: '1.6.1' } });
+    vi.stubEnv('FAKE_ACP_VERSION', '1.6.0');
+    expect(await agy(home).detect()).toEqual({ kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '1.6.0', requiredVersion: '1.6.1' } });
+    vi.stubEnv('FAKE_ACP_VERSION', '1.6.1-rc.1');
+    expect(await agy(home).detect()).toEqual({ kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '1.6.1-rc.1', requiredVersion: '1.6.1' } });
+    vi.stubEnv('FAKE_ACP_VERSION', '1.6.1\nupdate available');
+    expect(await agy(home).detect()).toEqual({ kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { requiredVersion: '1.6.1' } });
+    vi.stubEnv('FAKE_ACP_VERSION', '1.6.2');
     const resolveKey = vi.fn(async () => 'agy-task-resolver-key-fixture');
     const adapterWithKey = agy(home, { resolveKey });
-    expect(await adapterWithKey.detect()).toMatchObject({ kind: 'available', version: '1.5.26', authPresent: true, versionVerdict: { state: 'allow', minimumVersion: '1.5.25' } });
+    expect(await adapterWithKey.detect()).toMatchObject({ kind: 'available', version: '1.6.2', authPresent: true, versionVerdict: { state: 'allow', minimumVersion: '1.6.1' } });
     // A confirmed sign-in is reused: `agy models` is remote and sends agy's telemetry, so the periodic scan does not rerun it.
     const probes = path.join(await tempDir('byok-agy-probes-'), 'probes.log');
     vi.stubEnv('FAKE_ACP_PROBE_LOG', probes);
     vi.stubEnv('FAKE_ACP_AGY_AUTH', 'logged_out');
-    expect(await adapterWithKey.detect()).toMatchObject({ kind: 'available', version: '1.5.26', authPresent: true });
+    expect(await adapterWithKey.detect()).toMatchObject({ kind: 'available', version: '1.6.2', authPresent: true });
     expect(readFileSync(probes, 'utf8').split('\n').filter(line => line === 'models')).toEqual([]);
     // A signed-out or unknown answer is never kept: Check again after signing in reads afresh.
     const signedOut = agy(home, { resolveKey });
-    expect(await signedOut.detect()).toMatchObject({ kind: 'available', version: '1.5.26', authPresent: false });
+    expect(await signedOut.detect()).toMatchObject({ kind: 'available', version: '1.6.2', authPresent: false });
     vi.stubEnv('FAKE_ACP_AGY_AUTH', 'logged_in');
-    expect(await signedOut.detect()).toMatchObject({ kind: 'available', version: '1.5.26', authPresent: true });
+    expect(await signedOut.detect()).toMatchObject({ kind: 'available', version: '1.6.2', authPresent: true });
     vi.stubEnv('FAKE_ACP_AGY_AUTH', 'unknown');
     const unknown = await agy(home, { resolveKey }).detect();
-    expect(unknown).toMatchObject({ kind: 'available', version: '1.5.26' });
+    expect(unknown).toMatchObject({ kind: 'available', version: '1.6.2' });
     expect(unknown).not.toHaveProperty('authPresent');
     // A slow remote sign-in check leaves sign-in unmeasured; the installation stays available.
     vi.stubEnv('FAKE_ACP_AGY_AUTH', 'hang');
     const slow = agy(home, { resolveKey });
     agyProbeTimeouts.override(slow, { authStatus: 200 });
     const timedOut = await slow.detect();
-    expect(timedOut).toMatchObject({ kind: 'available', version: '1.5.26' });
+    expect(timedOut).toMatchObject({ kind: 'available', version: '1.6.2' });
     expect(timedOut).not.toHaveProperty('authPresent');
     expect(resolveKey).not.toHaveBeenCalled();
     expect(existsSync(path.join(home, '.gemini'))).toBe(false);
   });
 
   it('without home and resolveKey runs on the user native login without overriding HOME, GEMINI_HOME or starting a proxy', async () => {
-    vi.stubEnv('FAKE_ACP_VERSION', '1.5.25');
+    vi.stubEnv('FAKE_ACP_VERSION', '1.6.1');
     const runtime = agyNative();
     expect(runtime.descriptor.selectionModes).toEqual(['device-default', 'subscription']);
     expect(runtime.descriptor).not.toHaveProperty('byokProviderId');
     expect(agySessionStoreOf(runtime)).toBeUndefined();
-    expect(await runtime.detect()).toMatchObject({ kind: 'available', version: '1.5.25', authPresent: true });
+    expect(await runtime.detect()).toMatchObject({ kind: 'available', version: '1.6.1', authPresent: true });
     expect(await runtime.prepare({ offer: { target: AGY_TARGET, instruction: 'x' }, descriptor: runtime.descriptor, requiredToolsetIds: [] }))
       .toMatchObject({ kind: 'reject', retryable: false });
 
@@ -1022,7 +1022,7 @@ describe('AgyAdapter', () => {
   });
 
   it('streams display-only message_draft_delta events from ACP agent_message_chunk before turn end', async () => {
-    vi.stubEnv('FAKE_ACP_VERSION', '1.5.25');
+    vi.stubEnv('FAKE_ACP_VERSION', '1.6.1');
     const gate = await tempDir('byok-agy-draft-gate-');
     const resources = await agyCtx({ FAKE_ACP_REPLY_GATE: gate });
     const s = await open(agyNative(), { target: AGY_NATIVE_DEFAULT, instruction: 'streamed' }, resources);
@@ -1041,7 +1041,7 @@ describe('AgyAdapter', () => {
   });
 
   it('distinguishes an agy auth refusal from a rate limit mentioned only in prompt error text', async () => {
-    const runtime = agy(await agyVersion('1.5.25'));
+    const runtime = agy(await agyVersion('1.6.1'));
     const auth = await failureOf(await open(runtime, { target: AGY_TARGET, instruction: 'agy-auth-required' }, await agyCtx()));
     expect(auth).toMatchObject({ phase: 'run', retry: 'non-retryable', failure: { class: 'auth' } });
     const failure = await failureOf(await open(runtime, { target: AGY_TARGET, instruction: 'fail-text:429 rate limit' }, await agyCtx()));
@@ -1049,7 +1049,7 @@ describe('AgyAdapter', () => {
   });
 
   it('projects the native Antigravity quota reset into the runtime failure', async () => {
-    const adapter = agy(await agyVersion('1.5.25'));
+    const adapter = agy(await agyVersion('1.6.1'));
     const before = Date.now();
     const error = await failureOf(await open(adapter, { target: AGY_TARGET, instruction: 'agy-quota' }, await agyCtx()));
     expect(error).toBeInstanceOf(RuntimeExecutionFailure);
@@ -1062,7 +1062,7 @@ describe('AgyAdapter', () => {
   });
 
   it('runs agy on the owned home behind the local proxy, with a session token in place of the key', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     vi.stubEnv('GEMINI_API_KEY', 'host-key');
     vi.stubEnv('GOOGLE_API_KEY', 'host-key-2');
     vi.stubEnv('GOOGLE_GEMINI_BASE_URL', 'https://elsewhere.test');
@@ -1093,7 +1093,7 @@ describe('AgyAdapter', () => {
   });
 
   it('projects native tool names, the classified command and path keys, and an exact MCP identity', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const s = await open(agy(home), { target: AGY_TARGET, instruction: 'agy-tools' }, { ...await agyCtx(), mcpToolsetTools: { 'market.feed': mcpServer('market.feed', 'quote') } });
     const events = await turn(s);
     expect(events.find(event => event.type === 'tool_use' && event.tool === 'run_command')).toMatchObject({ input: { command: 'rm -rf build', CommandLine: 'rm -rf build' } });
@@ -1115,14 +1115,14 @@ describe('AgyAdapter', () => {
   });
 
   it('refuses an MCP entry carrying env as a non-retryable authority failure', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const failure = await open(agy(home), { target: AGY_TARGET, instruction: 'hello' }, { ...await agyCtx(), mcpServers: { host: { command: 'server', env: { TOKEN: 'x' } } } }).catch(error => error);
     expect(failure).toMatchObject({ phase: 'start', retry: 'non-retryable' });
     expect(String(failure.message)).toContain('it attaches no entry with env or headers');
   });
 
   it.each([undefined, 'fake-grok-session'])('uses the per-task Antigravity model and effort (resume=%s)', async sessionRef => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const resources = await agyCtx({ FAKE_ACP_MODEL_CATALOG: 'boot-model,task-model', FAKE_ACP_EFFORT_MENU: '1' });
     resources.env.FAKE_ACP_LISTED_CWD = resources.workspaceDir;
     const runtime = agy(home, { model: 'boot-model' });
@@ -1132,7 +1132,7 @@ describe('AgyAdapter', () => {
   });
 
   it('reports a refused agy effort before sending the prompt', async () => {
-    const runtime = agy(await agyVersion('1.5.25'));
+    const runtime = agy(await agyVersion('1.6.1'));
     const resources = await agyCtx({ FAKE_ACP_EFFORT_MENU: '1' });
     await expect(open(runtime, { target: AGY_TARGET, instruction: 'hello', effort: 'refused' }, resources))
       .rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' } });
@@ -1140,7 +1140,7 @@ describe('AgyAdapter', () => {
   });
 
   it('resumes only on a listed saved cwd', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const unlisted = await open(agy(home), { target: AGY_TARGET, instruction: 'again', sessionRef: 'fake-grok-session' }, await agyCtx()).catch(error => error);
     expect(unlisted).toMatchObject({ phase: 'start', retry: 'non-retryable' });
     const resources = await agyCtx();
@@ -1150,7 +1150,7 @@ describe('AgyAdapter', () => {
   });
 
   it('appends the persona only for a reader, and again on resume, because agy replaces its append on every open', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const agentHome = await fs.realpath(await tempDir('byok-agy-home-'));
     await fs.writeFile(path.join(agentHome, 'AGENTS.md'), 'Persona rules');
     const run = path.join(agentHome, '.byok', 'runs', 'run-1');
@@ -1166,7 +1166,7 @@ describe('AgyAdapter', () => {
   });
 
   it('fails a task without a key as authority, and one whose proxy cannot start as retryable, before agy runs', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const resources = await agyCtx();
     expect(await open(agy(home, { resolveKey: async () => '' }), { target: AGY_TARGET, instruction: 'hello' }, resources).catch(error => error)).toMatchObject({
       phase: 'start', retry: 'non-retryable', failure: { class: 'auth' }, message: expect.stringContaining('at least 20 characters'),
@@ -1182,7 +1182,7 @@ describe('AgyAdapter', () => {
   });
 
   it('rejects a key Node cannot send as an HTTP header before allocating the proxy', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const resources = await agyCtx();
     const listen = vi.spyOn(Server.prototype, 'listen');
     try {
@@ -1197,7 +1197,7 @@ describe('AgyAdapter', () => {
   });
 
   it('closes a proxy whose listener opens after startup is cancelled', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const resources = await agyCtx();
     const controller = new AbortController();
     const closing = vi.spyOn(Server.prototype, 'close');
@@ -1218,13 +1218,13 @@ describe('AgyAdapter', () => {
 
   it('closes the proxy when agy exits', async () => {
     const resources = await agyCtx();
-    await turn(await open(agy(await agyVersion('1.5.25')), { target: AGY_TARGET, instruction: 'hello' }, resources));
+    await turn(await open(agy(await agyVersion('1.6.1')), { target: AGY_TARGET, instruction: 'hello' }, resources));
     const start = facts(resources.log).find(fact => fact.kind === 'start')!;
     await expect(fetch(start.env.GOOGLE_GEMINI_BASE_URL)).rejects.toThrow();
   });
 
   it('still sends session/close and disposes the process and proxy when the process table cannot be read at the stop, and stops again on the close', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const observe = vi.spyOn(processTree, 'rememberOwnedDescendants').mockImplementation(() => { throw new Error('Process table ps: timeout after 5000 ms'); });
     const resources = await agyCtx();
     const s = await open(agy(home), { target: AGY_TARGET, instruction: 'hello' }, resources);
@@ -1238,7 +1238,7 @@ describe('AgyAdapter', () => {
   });
 
   it('leases a resumed session against the store sweep, and only that session', async () => {
-    const adapter = agy(await agyVersion('1.5.25'));
+    const adapter = agy(await agyVersion('1.6.1'));
     const store = agySessionStoreOf(adapter)!;
     const prepared = await adapter.prepare({ offer: { target: AGY_TARGET, instruction: 'x' } } as never);
     if (prepared.kind !== 'prepared') throw new Error('agy did not prepare');
@@ -1249,7 +1249,7 @@ describe('AgyAdapter', () => {
   });
 
   it('kills a daemon that left the process group before it reports turn_end', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const resources = await agyCtx();
     const pidFile = path.join(resources.workspaceDir, 'daemon.pid');
     const remember = processTree.rememberOwnedDescendants;
@@ -1270,7 +1270,7 @@ describe('AgyAdapter', () => {
   });
 
   it('launches agy in the reader Git resource worktree without --add-dir', async () => {
-    const sdkHome = await agyVersion('1.5.25');
+    const sdkHome = await agyVersion('1.6.1');
     const home = await fs.realpath(await tempDir('byok-agy-home-'));
     const run = path.join(home, '.byok', 'runs', 'adapter-unit-test');
     const repo = await fs.realpath(await tempDir('byok-agy-resource-'));
@@ -1301,7 +1301,7 @@ describe('AgyAdapter', () => {
   });
 
   it('answers a writer with allow_once, and fails a reader the model never answered after a reject_once', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const outside = path.join(os.tmpdir(), 'byok-agy-outside.txt');
     const writer = await agyCtx();
     await turn(await open(agy(home), { target: AGY_TARGET, instruction: `agy-ask:edit:${outside}` }, writer));
@@ -1320,7 +1320,7 @@ describe('AgyAdapter', () => {
   });
 
   it('observes the owned agy tree before cancelling and closes its proxy before turn_end', async () => {
-    const runtime = agy(await agyVersion('1.5.25'));
+    const runtime = agy(await agyVersion('1.6.1'));
     const resources = await agyCtx();
     const session = await open(runtime, { target: AGY_TARGET, instruction: 'hold' }, resources);
     await vi.waitFor(() => expect(facts(resources.log).some(row => row.kind === 'prompt')).toBe(true));
@@ -1338,7 +1338,7 @@ describe('AgyAdapter', () => {
   });
 
   it('steers the active turn through ACP', async () => {
-    const home = await agyVersion('1.5.25');
+    const home = await agyVersion('1.6.1');
     const resources = await agyCtx();
     const s = await open(agy(home), { target: AGY_TARGET, instruction: 'steer-first' }, resources);
     await s.steer('steer-second');
@@ -1349,7 +1349,7 @@ describe('AgyAdapter', () => {
   it('refuses an input past agy\'s 185,000-byte bound before the call, with OAR\'s input_too_large class', async () => {
     const resources = await agyCtx();
     const instruction = 'x'.repeat(185_001);
-    await expect(startPreparedOperation(agy(await agyVersion('1.5.25')), { target: AGY_TARGET, instruction }, resources)).rejects.toMatchObject({
+    await expect(startPreparedOperation(agy(await agyVersion('1.6.1')), { target: AGY_TARGET, instruction }, resources)).rejects.toMatchObject({
       phase: 'start', retry: 'non-retryable', failure: { class: 'input_too_large' },
       message: "input is 185001 bytes, over OAR's 185000-byte bound for one input to this runtime, which cuts a longer one without saying so",
     });
@@ -1357,7 +1357,7 @@ describe('AgyAdapter', () => {
   });
 
   it('refuses a steer after the turn ends as an infrastructure failure', async () => {
-    const s = await open(agy(await agyVersion('1.5.25')), { target: AGY_TARGET, instruction: 'hello' }, await agyCtx());
+    const s = await open(agy(await agyVersion('1.6.1')), { target: AGY_TARGET, instruction: 'hello' }, await agyCtx());
     await turn(s);
     await expect(s.steer('late')).rejects.toMatchObject({ message: 'runtime exited' });
   });
@@ -1370,7 +1370,7 @@ describe('AgyAdapter', () => {
     { method: 'session/list', resume: 'fake-grok-session', message: 'The Antigravity process serving this session exited unexpectedly' },
     { method: 'session/resume', resume: 'fake-grok-session', message: 'The Antigravity process serving this session exited unexpectedly' },
   ])('projects agy worker-exit -32603 on $method as a retryable runtime_exited start failure and closes the proxy (#3252)', async ({ method, resume, message }) => {
-    const home = await agyVersion('1.5.32');
+    const home = await agyVersion('1.6.1');
     const secret = 'agy-task-resolver-key-fixture';
     const resources = await agyCtx({
       FAKE_ACP_OPEN_ERROR_METHOD: method,
@@ -1394,7 +1394,7 @@ describe('AgyAdapter', () => {
   });
 
   it('keeps a non-worker -32603 on session/new as an untyped retryable unknown start failure (#3252)', async () => {
-    const home = await agyVersion('1.5.32');
+    const home = await agyVersion('1.6.1');
     const resources = await agyCtx({
       FAKE_ACP_OPEN_ERROR_METHOD: 'session/new',
       FAKE_ACP_OPEN_ERROR_CODE: '-32603',
