@@ -1,5 +1,6 @@
 import { Text, View } from "nsh";
 import type { ToolsetRegistryView, ToolsetView } from "../../../../src/bridge/domains/settings.ts";
+import type { BotPluginToolset } from "../../../../src/host/plugins/types.ts";
 import { productToolsetText, t } from "../../i18n.ts";
 import { SheetSection } from "./SheetSection.tsx";
 import { Badge, type BadgeVariant, Button, Card, Checkbox, Spinner } from "../../ui/index.ts";
@@ -12,10 +13,19 @@ const ATTENTION: Partial<Record<ToolsetView["lifecycle"], { variant: BadgeVarian
   incompatible: { variant: "destructive", symbol: "⊘" },
 };
 
-/** The Toolsets section of the Bot sheet's Tools tab: each admitted toolset as a checkbox with its state. */
+/** A plugin toolset's name: the plugin's title, and the toolset's own name when the plugin has more than one. */
+const pluginToolsetName = (toolset: BotPluginToolset): string =>
+  toolset.label === undefined ? toolset.plugin : t("profile.pluginToolset", { plugin: toolset.plugin, toolset: toolset.label });
+
+/**
+ * The Toolsets section of the Bot sheet's Tools tab: each admitted toolset as a checkbox with its state, then the
+ * toolsets this Bot has from its plugins, read-only: the Bots a plugin's tools go to are chosen on its card.
+ */
 export function BotToolsPanel(props: {
   registry: ToolsetRegistryView | undefined;
   selected: readonly string[];
+  /** The plugin toolsets this Bot has, and how to open Settings › Plugins. A new Bot has none. */
+  plugins?: { readonly toolsets: readonly BotPluginToolset[]; readonly onManage: () => void };
   /** Whether the Bot's agent takes toolsets; without it the section only says so. */
   supported: boolean;
   collision: string | undefined;
@@ -27,6 +37,7 @@ export function BotToolsPanel(props: {
   onManage: () => void;
 }) {
   const products = () => props.registry?.productToolsets ?? [];
+  const plugins = () => props.plugins?.toolsets ?? [];
   const hasTools = () => products().length > 0 || (props.registry?.toolsets.length ?? 0) > 0;
   return (
     <SheetSection
@@ -58,7 +69,7 @@ export function BotToolsPanel(props: {
               </View>
             )}
           </If>
-          <If when={props.registry && !hasTools() && !props.loading}>
+          <If when={props.registry && !hasTools() && plugins().length === 0 && !props.loading}>
             <Text class="px-1 text-sm text-muted-foreground">{t("mcp.empty")}</Text>
           </If>
           <If when={hasTools()}>
@@ -113,6 +124,25 @@ export function BotToolsPanel(props: {
                 <Text class="text-xs px-1 text-destructive">{t("profile.toolsCollision", { server: server() })}</Text>
               </View>
             )}
+          </If>
+          <If when={plugins().length > 0}>
+            <View testID="conv-plugin-toolsets" class="gap-1">
+              <Card size="xs">
+                <Each of={plugins()} key={(toolset) => toolset.id}>
+                  {(toolset) => (
+                    <View testID={`conv-plugin-toolset-${toolset().id}`} class="min-h-11 px-3 py-1.5 justify-center">
+                      <Text class="text-sm">{pluginToolsetName(toolset())}</Text>
+                    </View>
+                  )}
+                </Each>
+              </Card>
+              <View class="flex-row items-center gap-2 px-1">
+                <Text class="text-xs flex-1 text-muted-foreground">{t("profile.pluginToolsetsNote")}</Text>
+                <Button size="sm" variant="link" testID="conv-plugin-toolsets-manage" onPress={() => props.plugins?.onManage()} disabled={props.disabled}>
+                  {t("profile.pluginToolsetsManage")}
+                </Button>
+              </View>
+            </View>
           </If>
         </View>
       </If>

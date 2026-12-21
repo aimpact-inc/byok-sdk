@@ -437,6 +437,7 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
             <BotToolsPanel
               registry={toolsets()}
               selected={draft().toolsets}
+              plugins={{ toolsets: props.bot.pluginToolsets ?? [], onManage: () => openSettings("plugins") }}
               supported={selectedModel()?.mcpToolsets === true}
               collision={collision()}
               error={toolsets.error() === undefined ? null : bridgeErrorText(toolsets.error())}

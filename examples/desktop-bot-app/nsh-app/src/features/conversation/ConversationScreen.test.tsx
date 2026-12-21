@@ -1527,6 +1527,63 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     await app.waitFor("text:Selected by Bot a");
   });
 
+  test("Tools: lists the plugin toolsets the Bot has without letting it change them, saves only its own selection, and links to Plugins", async () => {
+    const calls: Call[] = [];
+    const toolsets: ToolsetView[] = [{
+      id: "docs", lifecycle: "unobserved", exposure: "direct", definitionRevision: "docs", observedTools: null,
+      usedByBots: [], servers: [{ name: "docs", command: "/opt/mcp", args: [], approveTools: [] }],
+    }];
+    const pluginToolsets = [
+      { id: "plugin-renewals", plugin: "Contract renewals" },
+      { id: "plugin-due", plugin: "Renewals and notes", label: "Due dates" },
+    ];
+    const app = await openConversation(conversationShell(calls,
+      (params) => snapshot([bot("a", { toolsets: ["docs"], pluginToolsets })], params.botId === null ? undefined : { botId: "a", items: [] }),
+      (method) => {
+        if (method === "settings.toolsets") return { revision: "host-revision", toolsets };
+        if (method === "settings.get") return { dreaming: { enabled: true, models: [] }, nextPrompt: { enabled: true } };
+        if (method === "settings.loginItem") return { supported: true, enabled: false };
+        return null;
+      },
+    ));
+    await app.press("id:conv-bot-a");
+    await app.press("id:conv-more");
+    await app.press("id:conv-edit-profile");
+    await app.press("id:bot-settings-tab-tools");
+    await app.waitFor("id:conv-plugin-toolsets");
+    // One plugin toolset is named by its plugin; a plugin with more than one names each toolset too.
+    expect(app.shows("id:conv-plugin-toolset-plugin-renewals >> text:Contract renewals")).toBe(true);
+    expect(app.shows("id:conv-plugin-toolset-plugin-due >> text:Renewals and notes · Due dates")).toBe(true);
+    expect(app.accessibility("id:conv-plugin-toolset-plugin-renewals")?.checked).toBeUndefined();
+    expect(app.shows("id:conv-toolset-plugin-renewals")).toBe(false);
+    expect(app.shows(`text:${en["profile.pluginToolsetsNote"]}`)).toBe(true);
+    expect(app.shows(`text:${en["mcp.empty"]}`)).toBe(false);
+
+    await app.press("id:conv-toolset-docs");
+    await app.waitUntil(() => calls.some(({ method }) => method === "bot.save"));
+    expect(calls.filter(({ method }) => method === "bot.save").map(({ params }) => params)).toEqual([{
+      id: "a", name: "Bot a", role: "Writes", persona: "Short.", model: "zai-chat", toolsets: [], toolsetsRevision: "host-revision",
+    }]);
+    await app.waitFor("id:conv-plugin-toolset-plugin-renewals");
+
+    await app.press("id:conv-plugin-toolsets-manage");
+    await app.waitFor("id:settings-page-plugins");
+  });
+
+  test("Tools: a Bot without plugin toolsets shows no plugin section", async () => {
+    const calls: Call[] = [];
+    const app = await openConversation(conversationShell(calls,
+      (params) => snapshot([bot("a")], params.botId === null ? undefined : { botId: "a", items: [] }),
+      (method) => (method === "settings.toolsets" ? { revision: "host-revision", toolsets: [] } : null),
+    ));
+    await app.press("id:conv-bot-a");
+    await app.press("id:conv-more");
+    await app.press("id:conv-edit-profile");
+    await app.press("id:bot-settings-tab-tools");
+    await app.waitFor(`text:${en["mcp.empty"]}`);
+    expect(app.shows("id:conv-plugin-toolsets")).toBe(false);
+  });
+
   test("Tools: a model without MCP or skills support still opens Tools for its connectors, and each section says what it can't take", async () => {
     const calls: Call[] = [];
     const app = await openConversation(conversationShell(calls, (params) => ({
