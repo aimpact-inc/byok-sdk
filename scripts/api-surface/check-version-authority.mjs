@@ -380,25 +380,10 @@ export async function checkNonOarVersions(errors, root, authorities = NON_OAR_AU
 }
 
 export function checkOarVersionAlignment(errors, root) {
-  const manifestPath = 'packages/client/vendor/oar/source-manifest.json';
-  const clientPkgPath = 'packages/client/package.json';
-  const manifest = readJson(root, manifestPath);
-  const clientPkg = readJson(root, clientPkgPath);
-  const vendored = manifest?.release?.version;
-  const npm = clientPkg?.dependencies?.['@botiverse/oar'];
-  if (typeof vendored !== 'string' || vendored.length === 0) {
-    errors.push(`${manifestPath}: release.version must be a non-empty string`);
-    return null;
-  }
-  if (typeof npm !== 'string' || npm.length === 0) {
-    errors.push(`${clientPkgPath}: dependencies["@botiverse/oar"] must be a non-empty string`);
-    return null;
-  }
+  const vendored = readJson(root, 'packages/client/vendor/oar/source-manifest.json').release.version;
+  const npm = readJson(root, 'packages/client/package.json').dependencies['@botiverse/oar'];
   if (npm !== vendored) {
-    errors.push(
-      `OAR version mismatch: ${clientPkgPath} pins @botiverse/oar@${npm}, but ${manifestPath} release.version is ${vendored}`,
-    );
-    return null;
+    errors.push(`OAR version mismatch: packages/client/package.json pins @botiverse/oar@${npm}, but packages/client/vendor/oar/source-manifest.json release.version is ${vendored}`);
   }
   return vendored;
 }

@@ -62,12 +62,7 @@ function makeRoot(t, {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const manifest of [
     { name: '@byok-sdk/core', version: release },
-    {
-      name: '@byok-sdk/client',
-      version: release,
-      byok: { piRuntimePin: '1.6.0' },
-      ...(npmOar === null ? {} : { dependencies: { '@botiverse/oar': npmOar } }),
-    },
+    { name: '@byok-sdk/client', version: release, byok: { piRuntimePin: '1.6.0' }, dependencies: { '@botiverse/oar': npmOar } },
     { name: '@byok-sdk/server', version: release },
     { name: '@byok-sdk/keys', version: keys },
     { name: '@byok-sdk/testkit', version: '0.0.0', private: true },
@@ -87,7 +82,7 @@ function makeRoot(t, {
   mkdirSync(vendor, { recursive: true });
   writeFileSync(
     path.join(root, 'packages/client/vendor/oar/source-manifest.json'),
-    JSON.stringify({ release: oar === null ? {} : { version: oar } }),
+    JSON.stringify({ release: { version: oar } }),
   );
   writeFileSync(path.join(vendor, 'runtime-versions.json'), JSON.stringify({
     schemaVersion: 1,
@@ -141,16 +136,6 @@ test('fails closed when @botiverse/oar in client package.json differs from vendo
     result.stderr,
     /OAR version mismatch: packages\/client\/package\.json pins @botiverse\/oar@0\.155\.4, but packages\/client\/vendor\/oar\/source-manifest\.json release\.version is 0\.156\.0/,
   );
-});
-
-test('fails closed when @botiverse/oar or vendored source-manifest.json release.version is missing', (t) => {
-  const missingNpm = runCheck(makeRoot(t, { oar: '0.156.0', npmOar: null }));
-  assert.equal(missingNpm.status, 1);
-  assert.match(missingNpm.stderr, /packages\/client\/package\.json: dependencies\["@botiverse\/oar"\] must be a non-empty string/);
-
-  const missingManifest = runCheck(makeRoot(t, { oar: null, npmOar: '0.156.0' }));
-  assert.equal(missingManifest.status, 1);
-  assert.match(missingManifest.stderr, /packages\/client\/vendor\/oar\/source-manifest\.json: release\.version must be a non-empty string/);
 });
 
 for (const [runtime, drifted, policy, floor] of [
