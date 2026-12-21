@@ -125,11 +125,14 @@ test('the A3 runner research evidence selects only docs checks and unknown sibli
   const dir = 'docs/researches/2026-12-20-plugin-runner-a3';
   for (const name of ['run.sh', 'engine-qjs/Cargo.lock', 'harness/run.mjs', 'nsh-compat/compat.test.ts', 'platform/windows/collect-evidence.ps1',
     'results/results-2-3-4-8.json', 'runner/core.js', 'sandbox/landlock-exec.c', 'sandbox/seccomp-exec.c', 'results/tables.md', 'harness/tabulate-platform.mjs',
-    'results/macos-15-arm64-unsigned.json', 'results/windows-server-2025-x64-unsigned.json', 'results/macos-15-arm64-unsigned.md']) {
+    'results/macos-15-arm64-unsigned.json', 'results/windows-server-2025-x64-unsigned.json', 'results/macos-15-arm64-unsigned.md',
+    'results/ubuntu-24.04-x64-hosted/facts.txt', 'results/ubuntu-24.04-x64-hosted/run-apparmor-profile/results-7.json',
+    'results/ubuntu-24.04-x64-hosted/run/sizes.txt', 'results/ubuntu-24.04-x64-hosted/run/tables.md']) {
     const path = `${dir}/${name}`;
     assert.deepEqual(selectImpact([path]), { dirs: [], files: [path], families: [], reason: 'docs-only' });
   }
   assert.throws(() => selectImpact([`${dir}/harness/unknown.mjs`]), /Reviewed CI mapping required/);
+  assert.throws(() => selectImpact([`${dir}/results/ubuntu-24.04-x64-hosted/run/evidence.tar.gz`]), /Reviewed CI mapping required/);
 });
 
 test('a published package LICENSE selects the release pack; a LICENSE outside the published set does not map', () => {

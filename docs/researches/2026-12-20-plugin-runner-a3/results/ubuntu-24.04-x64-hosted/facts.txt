@@ -1,0 +1,12 @@
+os                                           PRETTY_NAME="Ubuntu 24.04.5 LTS" 
+kernel                                       7.0.0-1018-aws 
+lsm                                          lockdown,capability,landlock,yama,apparmor,bpf,ima,evm
+apparmor_restrict_unprivileged_userns        1 
+apparmor_enabled                             Yes 
+landlock_abi                                 8 
+unshare -Ur true                             unshare: write failed /proc/self/uid_map: Operation not permitted 
+bwrap --unshare-all true                     bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted 
+systemd                                      systemd 255 (255.4-1ubuntu8.19) 
+user@ delegated controllers                  cpu memory pids 
+delegated scope controllers                  cpu memory pids 
+bwrap with profile                           ok 

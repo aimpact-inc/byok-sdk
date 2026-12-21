@@ -565,6 +565,9 @@ const a3RunnerEvidenceFiles = new Set([
   'platform/windows/appcontainer-launch.cs', 'platform/windows/collect-evidence.ps1',
   ...['compat.txt', 'nsh-compat.txt', 'results-1.json', 'results-2-3-4-8.json', 'results-7.json', 'sizes.txt',
     'macos-15-arm64-unsigned.json', 'windows-server-2025-x64-unsigned.json'].map(name => `results/${name}`),
+  'results/ubuntu-24.04-x64-hosted/facts.txt',
+  ...['run', 'run-apparmor-profile'].flatMap(run => ['results-1.json', 'results-2-3-4-8.json', 'results-7.json', 'sizes.txt']
+    .map(name => `results/ubuntu-24.04-x64-hosted/${run}/${name}`)),
   'runner/core.js', 'runner/node-main.js', 'runner/qjs-main.js', 'sandbox/landlock-exec.c', 'sandbox/seccomp-exec.c',
 ].map(name => `docs/researches/2026-12-20-plugin-runner-a3/${name}`));
 const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'packages/AGENTS.md', 'packages/CLAUDE.md', 'LICENSE', 'SECURITY.md', 'CONTRIBUTING.md']);

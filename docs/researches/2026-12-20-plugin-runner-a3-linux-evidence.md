@@ -1,6 +1,6 @@
 # Plugin script runner A3: Linux, macOS and Windows evidence, and the engine choice
 
-Date: 2026-12-20 (Linux), 2026-12-21 (macOS and Windows, unsigned, on GitHub-hosted runners) · Issue: #3413 (epic #3400) · Design: [runner proposal](2026-12-20-plugin-script-runner-proposal.md) D3, D4, D7, D9 and acceptance cases 1–8 · [PRD](2026-12-20-vertical-plugin-creator-mode-prd.md) §7, Phase A3
+Date: 2026-12-20 (Linux), 2026-12-21 (macOS and Windows unsigned, and Linux as a non-root user, on GitHub-hosted runners) · Issue: #3413 (epic #3400) · Design: [runner proposal](2026-12-20-plugin-script-runner-proposal.md) D3, D4, D7, D9 and acceptance cases 1–8 · [PRD](2026-12-20-vertical-plugin-creator-mode-prd.md) §7, Phase A3
 
 This is research evidence, not a decision record. The prototypes, fixtures, scripts and raw measurements are in [`2026-12-20-plugin-runner-a3/`](2026-12-20-plugin-runner-a3/). No product code changed.
 
@@ -22,7 +22,7 @@ This is research evidence, not a decision record. The prototypes, fixtures, scri
 
 | Platform | Conclusion | Basis |
 |---|---|---|
-| Linux x86_64 | **Open for Route B, with conditions L1–L5** ([below](#linux-x86_64-open-with-conditions)). L1–L4 are shown on this research VM. L5 is outstanding: the same harness on a stock Ubuntu 24.04 desktop, as the desktop user, with the packaged engine. `verifiedPluginScriptRunner` stays off on Linux until L5 passes. | Cases 1–4, 6 and 7 pass on both backends (this report) |
+| Linux x86_64 | **Open for Route B, with conditions L1–L5** ([below](#linux-x86_64-open-with-conditions)). L1–L4 are shown on this research VM. L5 is partly shown on a hosted Ubuntu 24.04 runner, as a non-root user with AppArmor on ([below](#linux-hosted-runner-evidence-as-a-non-root-user)). What remains is a stock desktop with Ubuntu's own kernel and the packaged engine. `verifiedPluginScriptRunner` stays off on Linux until L5 passes. | Cases 1–4, 6 and 7 pass on both backends on the VM; cases 1–4 and 7 pass as a non-root user on the hosted runner |
 | Linux arm64 | **Closed until evidence** | Not built or tested |
 | macOS | **Closed until the signed pass.** The unsigned evidence supports opening Route B with conditions M1–M4 ([below](#macos-closed-until-the-signed-pass)); M3 needs the owner's memory decision. | Hosted macOS 15 arm64, unsigned: [`platform/macos/collect-evidence.sh`](2026-12-20-plugin-runner-a3/platform/macos/collect-evidence.sh) |
 | Windows | **Closed until the signed pass.** The unsigned evidence supports opening Route B with conditions W1–W4 ([below](#windows-closed-until-the-signed-pass)). | Hosted Windows Server 2025 x64, unsigned: [`platform/windows/collect-evidence.ps1`](2026-12-20-plugin-runner-a3/platform/windows/collect-evidence.ps1) |
@@ -220,7 +220,7 @@ The client's [connection](../../packages/client/src/__tests__/mcp-toolset-connec
 
 ### Case 7: platform without a runner
 
-The harness wrapped itself in a seccomp filter that refuses `unshare`, `clone(CLONE_NEWUSER)` and the Landlock syscalls, so the machine looked like a kernel without a usable backend. **Pass:**
+The harness wrapped itself in a seccomp filter that refuses `unshare`, `clone(CLONE_NEWUSER)` and the Landlock syscalls, so the machine looked like a kernel without a usable backend. This run loaded the filter with `bwrap --seccomp`. `run.sh` now loads it with [`sandbox/seccomp-exec.c`](2026-12-20-plugin-runner-a3/sandbox/seccomp-exec.c), which needs no user namespace, so a desktop user can run case 7 too. **Pass:**
 
 - The Host's probe found user namespaces refused, bwrap failing and Landlock unavailable.
 - The Host launched 0 runners and described the tool runtime as `{"scripts":"unsupported","reason":"This device cannot run plugin scripts yet. Tool previews from recorded examples still work."}`.
@@ -365,6 +365,60 @@ Under the AppContainer, the SEA's UDP send returned success but no datagram arri
 4. **Seatbelt confines an unsigned binary more tightly than the App Sandbox,** but only on top of `system.sb`. The bare deny-default profile aborts both runners at start with SIGABRT; the crash report and unified log are in the macOS results. `sandbox-exec` is marked deprecated, and a custom profile through `sandbox_init` is private SPI. Like the jetsam limit, this is a measurement, not yet a product path.
 5. **AppContainer plus a Job Object is a complete Windows boundary for both routes:** 0 of 14 each, with memory, process and CPU budgets that the OS counts. Creating the AppContainer process needs `LOCALAPPDATA`, `TEMP` and `TMP` in the environment block, or it fails with `ERROR_ENVVAR_NOT_FOUND` (203). CreateProcess points them into the container's folder, so the user's folders do not reach the runner.
 
+## Linux: hosted-runner evidence as a non-root user
+
+The workflow's Linux job runs [`platform/linux-desktop/collect-evidence.sh`](2026-12-20-plugin-runner-a3/platform/linux-desktop/collect-evidence.sh) as the runner's own user, not root. It enables lingering, so a systemd user instance gives the procedure its delegated scope. It sets `A3_APPARMOR_PROFILE=1`, so the procedure runs twice: as the machine is, then with an AppArmor profile that grants `userns` to bubblewrap. It sets `A3_HOST_CHAIN=0`, so the Host-chain SEA is not built. The results below come from run 50723388008 on commit `d1a1289`, and are in [`results/ubuntu-24.04-x64-hosted/`](2026-12-20-plugin-runner-a3/results/ubuntu-24.04-x64-hosted/) with their full tables.
+
+| Fact | Value |
+|---|---|
+| Image | GitHub's `ubuntu24` image 20261129.29.1: Ubuntu 24.04.5 LTS, kernel `7.0.0-1018-aws`, x86_64. `systemd-detect-virt` says `amazon`; PID 1 is systemd. This is **a server image, not a stock desktop.** |
+| User | `runner`, uid 1001. The harness and every runner ran as this user. `sudo` was used only for apt, lingering and the AppArmor profile. |
+| LSMs | `lockdown,capability,landlock,yama,apparmor,bpf,ima,evm` |
+| AppArmor | Enabled. `kernel.apparmor_restrict_unprivileged_userns` is 1, as on a stock 24.04 desktop. |
+| User namespaces | `unshare -Ur true` fails: `write failed /proc/self/uid_map: Operation not permitted`. |
+| bubblewrap 0.9.0 | `bwrap --unshare-all` fails: `loopback: Failed RTM_NEWADDR: Operation not permitted`. With the profile, it runs. |
+| Landlock | ABI 8 |
+| cgroups | v2. `user@1001.service` and a `systemd-run --user --scope -p Delegate=yes` scope both get `cpu memory pids` (`v2-delegated`). systemd 255.4-1ubuntu8.19. |
+
+**Cases.**
+
+| Case | As the machine is | With the bubblewrap profile |
+|---|---|---|
+| Backends the Host's probe chose | `landlock` only: the probe saw bwrap fail and dropped `ns` | `ns` and `landlock` |
+| 1: offline first use | pass, both runners | pass, both runners and both backends |
+| 2: isolation probes, and two sessions with a revoke | pass, both runners | pass, both runners and both backends |
+| 3: content and identity | pass, both runners | pass, both runners and both backends |
+| 4: resources and anomalies, 100 cycles | pass, both runners | pass, both runners and both backends |
+| 7: no usable backend | pass | pass |
+
+The deliberate failures match the VM: at Landlock ABI 4 the SEA signalled the Host, and with a writable private `/tmp` it loaded native code. The engine let through 0 of 21 judged probes in every configuration, including the control. The SEA's control let through 14, one fewer than on the VM: with no sandbox, opening the Host's `/proc/<pid>/mem` still gave `EACCES`. Yama is among the LSMs, and Ubuntu's default `ptrace_scope` of 1 allows that only for descendants.
+
+Case 1 ran on the runner's network, not in a loopback-only namespace, because a non-root user cannot create one under the AppArmor restriction. It shows that every first-use step passes with the network fixtures replayed through the Host proxy, not that the machine was offline. Case 7 ran under [`sandbox/seccomp-exec.c`](2026-12-20-plugin-runner-a3/sandbox/seccomp-exec.c), which loads the same no-backend seccomp filter as the VM run without needing a user namespace.
+
+**Budgets from delegated cgroup v2, without root.**
+
+- Memory, 256 MiB per instance: the engine answered `out of memory` itself, at a cgroup peak of 220–221 MiB for the heap and 209–210 MiB for buffers. The SEA was OOM-killed at 256 MiB.
+- CPU: four busy SEA workers were held to one core.
+- Every 100-cycle run left no instances, cgroups, stray processes, open proxy grants or zombies.
+
+**Start-up and compute**, median (p10–p90):
+
+| Runner / backend | Startup ms | DCF call ms | cgroup peak MiB | 20,000-iteration benchmark ms |
+|---|---|---|---|---|
+| a-node24 / ns | 47 (43.1–52.1) | 5.9 (5.8–6.1) | 13.6 (13.4–13.8) | 121.6 (115.7–123.5) |
+| a-node24 / landlock | 45.7 (42.9–50.4) | 5.9 (5.7–6.1) | 15 (15–15.3) | 118.1 (112.5–123.2) |
+| b-qjs / ns | 11.5 (6–15.8) | 0.4 (0.4–0.5) | 1.7 (1.6–2) | 747.7 (745–748.8) |
+| b-qjs / landlock | 3.8 (3.7–4) | 0.4 (0.4–0.5) | 1.2 (1.1–1.4) | 746 (744.7–753.5) |
+
+Landlock rows are from the run as the machine is, and `ns` rows from the run with the profile. The engine is about 6× slower on the benchmark here, against 5× on the VM.
+
+**Findings.**
+
+1. **AppArmor's user-namespace restriction disables the bubblewrap backend for a desktop user, and the Host's probe catches it.** bwrap gets its namespaces but no capability in them, so it fails at loopback setup. The Host then ran on Landlock alone, which needs no namespace. This is the case L2 plans for.
+2. **A per-application AppArmor profile restores bubblewrap,** at the cost of root once at install. The proposal's first way out works as written.
+3. **Delegated cgroup v2 needs the Host out of the way first.** cgroup v2 refuses to enable controllers for child groups while the scope itself holds processes (`EBUSY`). The harness now moves every process in its scope, itself included, into a `host` leaf first ([`harness/platform.mjs`](2026-12-20-plugin-runner-a3/harness/platform.mjs)). Root with cgroup v1 hid this on the VM.
+4. **Root also hid a permissions bug.** The prototype's snapshots are read-only, and a non-root Host could not delete them at uninstall. The harness now makes their directories writable first.
+
 ## Per-platform conditions and missing evidence
 
 ### Linux x86_64: open with conditions
@@ -380,7 +434,11 @@ Under the AppContainer, the SEA's UDP send returned success but no datagram arri
 - **L5. The same harness on a stock Ubuntu 24.04 desktop** (x86_64, GA or HWE kernel, AppArmor on) as the desktop user, with the packaged engine: `bash docs/researches/2026-12-20-plugin-runner-a3/platform/linux-desktop/collect-evidence.sh`.
   - The run must show case 1–4 and 7 passes on the Landlock backend.
   - It must also show the AppArmor result for bubblewrap, with and without `A3_APPARMOR_PROFILE=1`, and the delegated cgroup v2 budgets.
-  - **Missing until that run.**
+  - **Shown on a hosted Ubuntu 24.04 runner** ([above](#linux-hosted-runner-evidence-as-a-non-root-user)): all of the above, as a non-root user.
+  - **Still missing:**
+    - Ubuntu's own desktop kernel. The runner's kernel has Landlock ABI 8, so ABI 4 is shown only by capping the launcher.
+    - A logged-in desktop session, rather than a lingering user instance.
+    - The packaged engine, rather than one built in the run.
 
 ### macOS: closed until the signed pass
 
@@ -423,15 +481,17 @@ Procedure: `powershell -ExecutionPolicy Bypass -File docs\researches\2026-12-20-
 4. **The Host's SEA chain honours `NODE_OPTIONS`.** Measured on a runner built with it. This matters for any future Node helper, and possibly for the Host itself.
 5. **D4's macOS backend must stage snapshots into the runner's App Sandbox container,** or pass descriptors, which was not tried. A runner outside its container's files cannot read the snapshot.
 6. **D4's Windows launcher must put `LOCALAPPDATA`, `TEMP` and `TMP` in the runner's environment block,** or CreateProcess refuses the AppContainer process.
+7. **D4's Linux Host must move itself into a leaf cgroup before it enables controllers in its delegated scope,** or cgroup v2 refuses with `EBUSY`. Measured as a non-root user on the hosted runner.
 
 ## Deviations and limits
 
 - **This is a microVM, not a signed desktop install.**
   - The harness ran as root to own cgroup v1 controllers, and dropped runners to uid 65534.
-  - The cgroup v2 delegated path is written but not exercised.
-  - AppArmor is absent from the kernel.
+  - The cgroup v2 delegated path is not exercised here. The hosted Linux run exercises it.
+  - AppArmor is absent from the kernel. The hosted Linux run has it.
   - Signing and notarization were not possible.
 - **Linux arm64 was not built.**
+- **The hosted Linux run is a server image, not a stock desktop.** Its kernel is the cloud provider's, with Landlock ABI 8, and the procedure ran in a lingering user instance rather than a desktop session.
 - **The macOS and Windows passes ran on GitHub-hosted VMs.** macOS had SIP disabled and an administrator user. Windows was a server edition with an administrator user. Neither was signed. This session's network could not download the workflow's artifacts, so the workflow prints the evidence in the job log, and the result files were copied from there.
 - **Installed or downloaded for this research only:**
   - bubblewrap, installed with apt from the Ubuntu archive;
@@ -452,7 +512,12 @@ The files in [`2026-12-20-plugin-runner-a3/results/`](2026-12-20-plugin-runner-a
 - `macos-15-arm64-unsigned.json` and `windows-server-2025-x64-unsigned.json`: every record each procedure wrote;
 - `macos-15-arm64-unsigned.md` and `windows-server-2025-x64-unsigned.md`, rendered from them by `harness/tabulate-platform.mjs`.
 
-For Linux, from the clean-clone run of `8c4f9f3`:
+For Linux as a non-root user, from hosted run 50723388008 on `d1a1289`, in `ubuntu-24.04-x64-hosted/`:
+
+- `facts.txt`: the procedure's platform facts;
+- `run/` (as the machine is) and `run-apparmor-profile/` (with the bubblewrap profile): `results-1.json`, `results-2-3-4-8.json`, `results-7.json`, `sizes.txt` and `tables.md`.
+
+For Linux on the research VM, from the clean-clone run of `8c4f9f3`:
 
 - `results-2-3-4-8.json`: platform facts, policy, runners, every probe and check, and per-cycle timings;
 - `results-1.json` and `results-7.json`;

@@ -1,0 +1,251 @@
+{
+  "generatedAt": "2026-12-21T03:51:30.392Z",
+  "platform": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-1018-aws",
+    "arch": "x64",
+    "machine": "x86_64",
+    "harnessUid": 1001,
+    "sandboxUid": 1001,
+    "virtualization": "amazon",
+    "pid1": "systemd",
+    "lsm": "lockdown,capability,landlock,yama,apparmor,bpf,ima,evm",
+    "kernelConfig": [],
+    "apparmorRestrictUnprivilegedUserns": "1",
+    "maxUserNamespaces": "55554",
+    "seccomp": {
+      "actions": "kill_process kill_thread trap errno user_notif trace log allow",
+      "selfMode": "0",
+      "noNewPrivs": "0"
+    },
+    "landlockAbi": 8,
+    "unprivilegedUserns": {
+      "ok": false,
+      "detail": "unshare: write failed /proc/self/uid_map: Operation not permitted"
+    },
+    "bwrap": {
+      "path": "/usr/bin/bwrap",
+      "version": "bubblewrap 0.9.0",
+      "unprivilegedRun": {
+        "ok": true,
+        "detail": ""
+      }
+    },
+    "cgroup": {
+      "mode": "v2-delegated",
+      "scope": "/sys/fs/cgroup/user.slice/user-1001.slice/user@1001.service/app.slice/run-r56e45725e5c14c50aadb83638e291caf.scope/host",
+      "controllers": [
+        "cpu",
+        "memory",
+        "pids"
+      ]
+    }
+  },
+  "policy": {
+    "version": "a3-prototype-1",
+    "limits": {
+      "memoryBytes": 268435456,
+      "pids": 64,
+      "cpuQuotaPercent": 100,
+      "callTimeoutMs": 30000
+    },
+    "startupMs": 10000,
+    "privateTmpBytes": 0,
+    "engineHeadroomBytes": 33554432,
+    "seccompSha256": "cb38276b28ab77ab442ba9bf3f0df97eef6056943f320f07ab2432838262df8b",
+    "digest": "70ed5eddddd29266cf6c163c28717755d0b2e5101b9dee0c47adf8026ab6e88f"
+  },
+  "runners": [
+    {
+      "name": "a-node24",
+      "file": "/var/tmp/byok-a3-desktop/run-apparmor-profile/bin/byok-runner-node24",
+      "route": "A",
+      "sizeBytes": 127012032,
+      "sha256": "6d712d3b13590edb4f66eec766c39822c7a6171acc702e66bcabca478a87f628",
+      "startup": {
+        "debuggerFromNodeOptions": false,
+        "scriptArgument": "ignored",
+        "exitWithClosedStdin": 0
+      }
+    },
+    {
+      "name": "b-qjs",
+      "file": "/var/tmp/byok-a3-desktop/run-apparmor-profile/bin/byok-js-engine",
+      "route": "B",
+      "sizeBytes": 1203080,
+      "sha256": "8f0b07d576ac5bff04fa8e13d59d29432d10b1444abf4e71bbdfd3b0aedfb1c9",
+      "startup": {
+        "debuggerFromNodeOptions": false,
+        "scriptArgument": "refused",
+        "exitWithClosedStdin": 0
+      }
+    }
+  ],
+  "backends": [
+    "ns",
+    "landlock"
+  ],
+  "olderKernelBackends": [
+    "landlock-abi4"
+  ],
+  "cases": [
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "a-node24",
+      "backend": "ns",
+      "offlineNetworkNamespace": false,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 6.4
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 49.8
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 23.5,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 1
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "a-node24",
+      "backend": "landlock",
+      "offlineNetworkNamespace": false,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 5.8
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 50.4
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 12.4,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 1.1
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "b-qjs",
+      "backend": "ns",
+      "offlineNetworkNamespace": false,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 0.4
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 13.3
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 3.7,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 0.5
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "case": "1",
+      "title": "offline first use",
+      "runner": "b-qjs",
+      "backend": "landlock",
+      "offlineNetworkNamespace": false,
+      "steps": {
+        "staticCheckAndToolFixture": {
+          "ok": true,
+          "launches": 0
+        },
+        "networkFixtureReplay": {
+          "ok": true,
+          "ms": 1.4
+        },
+        "approval": {
+          "ok": true
+        },
+        "discovery": {
+          "ok": true,
+          "startupMs": 12.8
+        },
+        "readCall": {
+          "ok": true,
+          "ms": 3.5,
+          "credentialAtDeclaredPointer": true,
+          "credentialInRunnerOutput": false
+        },
+        "cancel": {
+          "ok": true,
+          "ms": 0.6
+        },
+        "uninstall": {
+          "ok": true
+        }
+      },
+      "verdict": "pass"
+    }
+  ],
+  "fixtures": {
+    "plugin": "41ba67431b746b8e7e78ecb19f3c81b8bcc34986011680ec561f29673a6ee914",
+    "adversarial": "e5341dd24983a6730ae524f56e890272a4f596c72e2e75ba81d64a8c8bfe7137",
+    "perf": "2b653f2663346ab3dcc85be63a211b1dfab921bd244a633fe8ea922c06c2f930"
+  },
+  "hostSignalsReceived": []
+}
