@@ -4375,6 +4375,21 @@ preview ends with its grants when the draft's capabilities change, a draft file
 changes outside the Creator, it expires, or K8 settles the thread's cleanup,
 which also removes the session's staging folder.
 
+**Creator installs and metrics (#3412).** The Creator can only offer a
+draft for install (`request_install`), and only a draft that would preview;
+the person installs it from Settings › Plugins through the usual install card.
+Offers live in the Host's memory and end with the thread. A draft's lineage
+owns its plugin ID: a later draft of the same lineage updates it under the
+grant carry-over rules, and a draft of another lineage with that ID is
+refused. The Host keeps counts-only metrics on the device, in UTC day buckets:
+Creator conversations that wrote a draft, conversations whose draft became
+previewable, first previews per lineage, first installs per lineage, installs
+after a preview, and installs still on 7 days later (counted on the install
+day). The record holds no plugin, file, Bot, thread or person, no text and no
+digest; a damaged record is kept and nothing is counted. The owner reads it
+through the local `plugins.metrics` bridge method or the problem report; the
+remote bridge refuses it.
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop
