@@ -1,0 +1,71 @@
+name: Plugin runner A3 evidence
+
+# #3413 (epic #3400): runs the A3 evidence procedures in
+# docs/researches/2026-12-20-plugin-runner-a3/platform/{macos,windows} on
+# GitHub-hosted runners: their unsigned pass. Signing and notarization need the
+# owner's certificates and are not run here. A probe that a sandbox refuses is a
+# result, not a failed job; each job uploads its evidence.jsonl. Research
+# evidence only: it runs by hand or when its own files change, and never gates a
+# PR.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/plugin-runner-a3-evidence.yml
+      - docs/researches/2026-12-20-plugin-runner-a3/platform/macos/**
+      - docs/researches/2026-12-20-plugin-runner-a3/platform/windows/**
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: A3 evidence (macOS 15, arm64, unsigned)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Collect the evidence
+        shell: bash
+        run: |
+          echo "Tested SHA $(git rev-parse HEAD), runner image $ImageOS $ImageVersion, user $(id -un)"
+          bash docs/researches/2026-12-20-plugin-runner-a3/platform/macos/collect-evidence.sh "$RUNNER_TEMP/a3"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: a3-evidence-macos
+          path: ${{ runner.temp }}/a3/evidence.jsonl
+          if-no-files-found: error
+
+  windows:
+    name: A3 evidence (Windows Server 2025, x64, unsigned)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Collect the evidence
+        # Windows PowerShell 5.1: the procedure compiles its launcher with Add-Type -OutputType ConsoleApplication.
+        shell: powershell
+        run: |
+          Write-Host "Tested SHA $(git rev-parse HEAD), runner image $env:ImageOS $env:ImageVersion, user $env:USERNAME"
+          powershell -ExecutionPolicy Bypass -File docs\researches\2026-12-20-plugin-runner-a3\platform\windows\collect-evidence.ps1 -Out "$env:RUNNER_TEMP\a3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: a3-evidence-windows
+          path: ${{ runner.temp }}/a3/evidence.jsonl
+          if-no-files-found: error

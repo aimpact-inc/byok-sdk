@@ -181,7 +181,7 @@ test('shared device credential fixtures select client consumers and native smoke
 });
 
 test('standalone probe workflows select only the CI script checks', () => {
-  for (const path of ['.github/workflows/w5-runner-probe.yml', '.github/workflows/host-toolset-qualification.yml']) {
+  for (const path of ['.github/workflows/w5-runner-probe.yml', '.github/workflows/host-toolset-qualification.yml', '.github/workflows/plugin-runner-a3-evidence.yml']) {
     assert.deepEqual(selectImpact([path]), { dirs: [], files: [path], families: [], reason: 'root-ci-scripts' });
   }
   const workflow = readFileSync(new URL('.github/workflows/w5-runner-probe.yml', root), 'utf8');
