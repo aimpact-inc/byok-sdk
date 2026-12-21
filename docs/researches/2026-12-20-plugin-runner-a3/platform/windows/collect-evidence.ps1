@@ -20,10 +20,17 @@ Set-Content -Path $evidence -Value $null
 if (-not ((node --version) -like 'v24.*')) { throw 'Node 24 must be first on PATH' }
 
 function Note([string]$line) { Add-Content -Path $evidence -Value $line }
+# Windows PowerShell turns a native command's redirected stderr into errors, which 'Stop' would throw on: here a
+# command's stderr is part of its output, as text.
+function Capture([scriptblock]$command) {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { return (& $command 2>&1 | ForEach-Object { "$_" }) } finally { $ErrorActionPreference = $previous }
+}
 function Probe([string]$label, [string]$runner, [string]$plugin, [string[]]$options = @(), [string[]]$wrapper = @()) {
   $arguments = @("$research\harness\probe-once.mjs", '--runner', $runner, '--plugin', $plugin) + $options
   if ($wrapper.Count -gt 0) { $arguments += @('--') + $wrapper }
-  $line = (& node @arguments 2>&1 | Select-Object -Last 1)
+  $line = (Capture { node @arguments } | Select-Object -Last 1)
   if (-not $line) { $line = 'null' }
   Note "{`"experiment`":`"$label`",`"result`":$line}"
   Write-Host ("{0}: {1}" -f $label, ("$line".Substring(0, [Math]::Min(200, "$line".Length))))
@@ -108,8 +115,8 @@ Stop-Process -Id $targets.Id -Force
 if ($env:A3_SIGNTOOL_ARGS) {
   Write-Host '== Authenticode signing of the runner binaries'
   foreach ($runner in @($engine, $sea)) {
-    $sign = (& signtool sign ($env:A3_SIGNTOOL_ARGS -split ' ') $runner 2>&1 | Out-String)
-    $verify = (& signtool verify /pa /v $runner 2>&1 | Out-String)
+    $sign = (Capture { signtool sign ($env:A3_SIGNTOOL_ARGS -split ' ') $runner } | Out-String)
+    $verify = (Capture { signtool verify /pa /v $runner } | Out-String)
     $status = (Get-AuthenticodeSignature $runner).Status.ToString()
     Note (@{ experiment = "sign-$([IO.Path]::GetFileName($runner))"; sign = $sign.Trim(); verify = $verify.Trim(); status = $status } | ConvertTo-Json -Compress)
     foreach ($i in 1..5) { Probe "signed-$([IO.Path]::GetFileName($runner))-$i" $runner $plugin @() (@($launcher, '--appcontainer', '--memory-mib', '256', '--processes', '1') + $oneCore + @('--')) }

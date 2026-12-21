@@ -4,7 +4,7 @@ name: Plugin runner A3 evidence
 # docs/researches/2026-12-20-plugin-runner-a3/platform/{macos,windows} on
 # GitHub-hosted runners: their unsigned pass. Signing and notarization need the
 # owner's certificates and are not run here. A probe that a sandbox refuses is a
-# result, not a failed job; each job uploads its evidence.jsonl. Research
+# result, not a failed job; each job prints and uploads its evidence.jsonl. Research
 # evidence only: it runs by hand or when its own files change, and never gates a
 # PR.
 
@@ -37,6 +37,10 @@ jobs:
         run: |
           echo "Tested SHA $(git rev-parse HEAD), runner image $ImageOS $ImageVersion, user $(id -un)"
           bash docs/researches/2026-12-20-plugin-runner-a3/platform/macos/collect-evidence.sh "$RUNNER_TEMP/a3"
+      - name: Print the evidence
+        if: always()
+        shell: bash
+        run: cat "$RUNNER_TEMP/a3/evidence.jsonl"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -63,6 +67,10 @@ jobs:
           Write-Host "Tested SHA $(git rev-parse HEAD), runner image $env:ImageOS $env:ImageVersion, user $env:USERNAME"
           powershell -ExecutionPolicy Bypass -File docs\researches\2026-12-20-plugin-runner-a3\platform\windows\collect-evidence.ps1 -Out "$env:RUNNER_TEMP\a3"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Print the evidence
+        if: always()
+        shell: powershell
+        run: Get-Content "$env:RUNNER_TEMP\a3\evidence.jsonl"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
