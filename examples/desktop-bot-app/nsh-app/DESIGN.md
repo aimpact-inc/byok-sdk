@@ -35,8 +35,9 @@ This document defines the design system for the NSH Mixed desktop frontend of `e
 ## 2. Visual Language, Alignment & Geometry
 
 - **One standard: shadcn/ui (owner 2026-12-05)**. Every control is a `src/ui` kit component with shadcn/ui's name,
-  props, variants and classes (new-york v4) on the app's neutral white + clay palette (palette A,
-  owner 2026-12-07; neutral base, light white and dark near-black, owner 2026-12-11), with Lucide icons and bundled fonts (§4). `src/ui/README.md` is the kit's spec:
+  props, variants and classes (new-york v4) on the app's neutral white + ink palette with clay kept for accents
+  (palette A, owner 2026-12-07; neutral base, light white and dark near-black, owner 2026-12-11; ink controls,
+  owner 2026-12-21), with Lucide icons and bundled fonts (§4). `src/ui/README.md` is the kit's spec:
   its layers, the shadcn/ui mapping, the deviations NSH forces, and how to add a component. This document no longer
   restates component metrics; it records screen-level rules and motion.
 - **Three layers**: `nsh/base` behavior → the kit in `src/ui/` (all color, radius, size and motion classes) → app
@@ -87,8 +88,11 @@ contract shared with downstream builds, which override only the values and meet 
 WCAG `4.5:1` (each surface's `-foreground` on it, `muted-foreground` on `background` / `card` / `popover` / `muted`, `link` on `background` / `card` / `popover`, the
 filled `primary` / `secondary` / `accent` / `destructive` labels, the user bubble), when `success` / `warning` /
 `destructive` text drops below `4.5:1` on `background`, `card` and its own `/15` badge tint, or when a non-text mark
-(the AI rule on `ai-narrative` and `card`) drops below `3:1`. Palette A needs no accepted trade-off: dark `primary`
-carries dark labels (`#1a1310`) so the clay passes `4.5:1`.
+(the AI rule on `ai-narrative` and `card`) drops below `3:1`. Palette A needs no accepted trade-off.
+
+**Ink acts, clay marks.** `primary` is ink (near-white in dark): filled buttons, switches, checkboxes and selected
+chips. Clay is `link` and what follows it: links, the focus ring, progress, unread marks, the first chart series and the
+AI rule. A screen that needs the accent names one of those tokens, never `primary`, and a repeated row carries no accent.
 
 ---
 
@@ -653,8 +657,10 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   the button as it was. No Toast: the confirmation stays next to the control that caused it.
 - **Pi API keys**: breadcrumb Agents › Pi › API keys with Reload and Add key; the providers list on the left, the
   provider form on the right; the secret rules of ADR-052 D2 option A are unchanged.
-- **Skills** (Tools library): the catalog (search and category chips, no status filter; each card a small category
-  tile, title, publisher, two lines of description and its one action), then Added (each skill with its name, who uses
+- **Skills** (Tools library): the catalog (a filled search field and category chips, no status filter; flat rows, two
+  side by side when each gets `320` pt, else one: a neutral category tile, title, one line of description, publisher and
+  its one action, with the hairline under the text; Add is a ghost `+`, always visible, and an install keeps its words
+  because it downloads), then Added (Reload and Add folder… beside its title, then each skill with its name, who uses
   it, status, Remove), then one quiet line naming only the AIs that can't
   use Bot skills yet (none when every AI can). Statuses: Found / Verified quiet `✓`; Folder missing danger `▲`; Can't be used
   danger `✕` (a broken skill blocks the Bots that use it, so it is coloured). There is no Locate action: the library has
@@ -1452,7 +1458,7 @@ replaces the Rooms group chat (archived at tag `archive/rooms`).
   Slack-style grouping): everyone sits on the left, no boxes, no bubbles, no zebra. Each **speaker run** (one speaker's
   consecutive items, cut after a 10-minute pause) hangs its avatar on a rail that runs down the page, with the name and
   time once at its start; space between runs and the rail say where a speaker changes. The owner's runs show "You" with
-  a primary-filled avatar, the one place colour marks a speaker. Under each owner post, `›` and the avatars and names it
+  an avatar in the user bubble's clay tint (`bubble-user`), the one place colour marks a speaker. Under each owner post, `›` and the avatars and names it
   went to; a Bot's call is a reply icon with the called Bots' avatars and names (label "Writer called Reader"). The reply composer sits at the foot.
 - **Composer**: placeholder "New post…" / "Reply to this topic…". The chip shows who gets the post as avatars and
   names: the Bots it names with `@`, or else the Bots on the topic, or else the Main Bot (the oldest unarchived Bot);
@@ -1469,7 +1475,7 @@ replaces the Rooms group chat (archived at tag `archive/rooms`).
   colour from 80 %), and its menu picks 100K / 500K / 1M / 5M or No budget; a topic row repeats the gauge. Under
   *Who's on it*, **n decisions** (open) lists what was decided here: the kind's icon, the question muted, the answer,
   a clock when the question expired into its default, a shield when a standing rule approved it. Opening a topic with
-  news since the last look draws a primary line with "New" above the first unseen run. The Host's own asks sit in the
+  news since the last look draws a clay line (`status-unread`) with "New" above the first unseen run. The Host's own asks sit in the
   run before them like a call: a sparkle ("asked Writer to sum up") or a badge-check ("asked Reader to check"). A
   worker or thread chip working with no new row for 30 minutes gets a warning clock with the quiet time. Under the
   new-topic composer, up to three look-alike topics show as chips (archived ones with the archive icon) that open them.

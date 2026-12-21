@@ -7,9 +7,11 @@ import type { ReviewTool } from "./ToolConnectionDialog.tsx";
 import { formatNumber, t } from "../../i18n.ts";
 import { bridgeErrorText } from "../../statusCopy.ts";
 import { addCatalogTool, cancelCatalogInstall, installCatalogTool, readToolsCatalog } from "../../store.ts";
-import { Badge, Button, cn, Icon, type IconName, Input, Popover, Progress, Separator, Spinner } from "../../ui/index.ts";
+import {
+  Button, Icon, type IconName, InputGroup, InputGroupAddon, InputGroupInput, Popover, Progress, Separator, Spinner, Tooltip,
+} from "../../ui/index.ts";
 
-/** How often a card that is installing reads its progress again. */
+/** How often a row that is installing reads its progress again. */
 const INSTALL_POLL_MS = 1000;
 
 /** How long an entry counts as new on the 新上架 shelf. */
@@ -32,7 +34,7 @@ const title = (entry: CatalogEntryView) => t(`tools.catalog.item.${entry.id}.tit
 const description = (entry: CatalogEntryView) => t(`tools.catalog.item.${entry.id}.description`);
 const publisher = (entry: CatalogEntryView) => t(`tools.catalog.publisher.${entry.publisher}`);
 
-/** What a card still needs, in words: "LibreOffice、Python 组件 pypdf". */
+/** What a row still needs, in words: "LibreOffice、Python 组件 pypdf". */
 function missingText(missing: readonly CatalogMissing[]): string {
   return missing
     .map((item) => (item.kind === "program" ? t(`tools.catalog.program.${item.name}`) : t("tools.catalog.pythonPackage", { name: item.name })))
@@ -50,7 +52,7 @@ const totalBytes = (plan: CatalogInstallPlan) => plan.items.reduce((sum, item) =
 /** An install the Host is working on: queued, downloading or installing. A failed one is not running. */
 export const installRunning = (entry: CatalogEntryView) => entry.progress !== undefined && entry.progress.state !== "failed";
 
-/** What the bar under a card says while the Host installs for it: which item, how far, and the add at the end. */
+/** What the bar under a row says while the Host installs for it: which item, how far, and the add at the end. */
 export function progressText(progress: CatalogInstallProgress): string {
   if (progress.state === "queued" || progress.steps === 0) return t("tools.install.queued");
   if (progress.kind === undefined) return t("tools.install.adding");
@@ -107,7 +109,7 @@ function InstallDetails(props: { entry: CatalogEntryView; plan: CatalogInstallPl
   );
 }
 
-/** What a card the Host can install for still needs: how many things and how big, with the details behind a link. */
+/** What a row the Host can install for still needs: how many things and how big, with the details behind a link. */
 function InstallNeeds(props: { entry: CatalogEntryView; plan: CatalogInstallPlan; busy: boolean; onInstall: () => void }) {
   return (
     <View testID={`tools-catalog-${props.entry.id}-needs`} class="flex-row flex-wrap items-center gap-x-1">
@@ -143,16 +145,16 @@ export function isNew(entry: CatalogEntryView, now: number): boolean {
   return Number.isFinite(added) && now - added <= NEW_FOR_DAYS * 86_400_000;
 }
 
-/** The entry's category as an icon tile beside its name, so a shelf reads at a glance (settings review 2026-12-10). */
+/** The entry's category as an icon tile beside its name, in the same quiet frame as a connector's mark. */
 function CategoryTile(props: { category: CatalogCategory }) {
   return (
-    <View accessibilityElementsHidden class="size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-      <Icon name={CATEGORY_ICON[props.category]} class="size-5 text-primary" />
+    <View accessibilityElementsHidden class="size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card">
+      <Icon name={CATEGORY_ICON[props.category]} class="size-5 text-foreground" />
     </View>
   );
 }
 
-function EntryCard(props: {
+function EntryRow(props: {
   entry: CatalogEntryView;
   busy: boolean;
   adding: boolean;
@@ -169,25 +171,23 @@ function EntryCard(props: {
   const running = () => (installRunning(props.entry) ? props.entry.progress : undefined);
   const failed = () => (props.entry.progress?.state === "failed" && props.entry.progress.error !== "cancelled" ? props.entry.progress.error : undefined);
   return (
-    <View testID={`tools-catalog-${id()}`} class="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-      <View class="flex-1 gap-2 p-4">
+    <View testID={`tools-catalog-${id()}`} class="min-w-0 flex-row gap-3">
+      <View class="pt-3"><CategoryTile category={props.entry.category} /></View>
+      {/* The hairline runs under the text, not the tile, so the shelf reads as one list. */}
+      <View class="min-w-0 flex-1 gap-1.5 border-b border-border py-3">
         <View class="flex-row items-center gap-3">
-          <CategoryTile category={props.entry.category} />
           <View class="min-w-0 flex-1 gap-0.5">
             <View class="flex-row items-center gap-1.5">
-              <Text role="header" accessibilityLevel={3} class="min-w-0 shrink text-sm font-semibold text-foreground line-clamp-1">
+              <Text role="header" accessibilityLevel={3} class="min-w-0 shrink text-sm font-medium text-foreground line-clamp-1">
                 {title(props.entry)}
               </Text>
               <If when={props.entry.verified}>
-                <Icon name="badge-check" class="size-4 text-link" accessibilityLabel={t("tools.catalog.verified")} />
+                <Icon name="badge-check" class="size-3.5 text-muted-foreground" accessibilityLabel={t("tools.catalog.verified")} />
               </If>
             </View>
+            <Text class="text-sm text-muted-foreground line-clamp-1">{description(props.entry)}</Text>
             <Text class="text-xs text-muted-foreground">{publisher(props.entry)}</Text>
           </View>
-        </View>
-        <Text class="text-sm text-muted-foreground line-clamp-2">{description(props.entry)}</Text>
-        {/* The action sits at the card's end and wraps when the card is narrow, never clipped (#2994). */}
-        <View class="mt-1 flex-row flex-wrap items-center justify-end gap-2">
           <If
             when={!running()}
             else={
@@ -237,7 +237,7 @@ function EntryCard(props: {
                 <If when={plan() !== undefined}>
                   <Button
                     testID={`tools-catalog-${id()}-install`}
-                    variant={failed() === undefined ? "default" : "outline"}
+                    variant="outline"
                     size="sm"
                     disabled={props.busy}
                     accessibilityLabel={t("tools.install.buttonNamed", { name: title(props.entry) })}
@@ -247,26 +247,24 @@ function EntryCard(props: {
                   </Button>
                 </If>
               ) : (
-                <Button
-                  testID={`tools-catalog-${id()}-add`}
-                  variant="outline"
-                  size="sm"
-                  disabled={props.busy}
-                  accessibilityLabel={t("tools.catalog.addNamed", { name: title(props.entry) })}
-                  onPress={props.onAdd}
-                >
-                  <If when={props.adding}>
-                    <Spinner />
-                  </If>
-                  {t("tools.catalog.add")}
-                </Button>
+                <Tooltip content={t("tools.catalog.add")}>
+                  <Button
+                    testID={`tools-catalog-${id()}-add`}
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={props.busy}
+                    loading={props.adding}
+                    accessibilityLabel={t("tools.catalog.addNamed", { name: title(props.entry) })}
+                    onPress={props.onAdd}
+                  >
+                    <Icon name="plus" />
+                  </Button>
+                </Tooltip>
               )}
             >
-              <View testID={`tools-catalog-${id()}-added`}>
-                <Badge variant="success">
-                  <Icon name="check" />
-                  {t("tools.catalog.added")}
-                </Badge>
+              <View testID={`tools-catalog-${id()}-added`} class="flex-row items-center gap-1">
+                <Icon name="check" class="size-3.5 text-muted-foreground" />
+                <Text class="text-xs text-muted-foreground">{t("tools.catalog.added")}</Text>
               </View>
             </If>
           </If>
@@ -313,27 +311,27 @@ function EntryCard(props: {
   );
 }
 
-/** A card is at least this wide (#2994); a row holds as many as fit, never more than {@link MAX_COLUMNS}. */
-const MIN_CARD_WIDTH = 220;
-const MAX_COLUMNS = 5;
-const CARD_GAP = 16;
+/** A row is at least this wide (#2994); a shelf holds two side by side when they fit. */
+const MIN_ROW_WIDTH = 320;
+const MAX_COLUMNS = 2;
+const COLUMN_GAP = 32;
 
-/** How many cards a shelf `width` points wide holds in a row: as many {@link MIN_CARD_WIDTH} cards as fit, 1 to 5. */
+/** How many columns of rows a shelf `width` points wide holds: 1, or 2 once each is {@link MIN_ROW_WIDTH} wide. */
 export function shelfColumns(width: number): number {
-  return Math.min(MAX_COLUMNS, Math.max(1, Math.floor((width + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP))));
+  return Math.min(MAX_COLUMNS, Math.max(1, Math.floor((width + COLUMN_GAP) / (MIN_ROW_WIDTH + COLUMN_GAP))));
 }
 
 function Shelf(props: { testID: string; title: string; note?: string; children: JSX.Element }) {
   const width = signal(0);
   return (
-    <View testID={props.testID} class="gap-3">
+    <View testID={props.testID} class="gap-1">
       <View class="flex-row items-baseline gap-2">
-        <Text role="header" accessibilityLevel={2} class="text-sm font-semibold text-foreground">{props.title}</Text>
+        <Text role="header" accessibilityLevel={2} class="text-base font-semibold text-foreground">{props.title}</Text>
         <If when={props.note}>{(note) => <Text class="text-xs text-muted-foreground">{note()}</Text>}</If>
       </View>
       <View
         testID={`${props.testID}-grid`}
-        class="grid gap-4"
+        class="grid gap-x-8"
         style={{ gridTemplateColumns: `repeat(${shelfColumns(width())}, minmax(0, 1fr))` }}
         onLayout={(event) => width.set(event.bounds.size.width)}
       >
@@ -355,7 +353,7 @@ function refusalText(code: string, message: string): string {
  * Settings › Tools: the catalog this repository maintains (#2896, board P-Tools; owner 2026-12-08: our own catalog, no
  * made-up user counts). A search over titles, descriptions and publishers, and category chips for the categories the
  * catalog has. With neither it shows the 精选 shelf and the 新上架 shelf (entries from the last {@link NEW_FOR_DAYS} days
- * that are not featured); a search or a chip shows one grid of what matches. Add downloads the entry,
+ * that are not featured); a search or a chip shows one shelf of what matches. Add downloads the entry,
  * checks it against the catalog and adds it to the skill library; a Bot then turns it on in its own settings. The owner
  * passes the library's revision, so a change made in the library below reads the catalog again.
  */
@@ -364,7 +362,7 @@ export function ToolsCatalog(props: {
 }) {
   // Read once the skill library is read, and again whenever it changes (a remove or a locate on this page), so Added
   // follows the library.
-  // While the Host installs for a card, the catalog is read again every second so its progress moves.
+  // While the Host installs for a row, the catalog is read again every second so its progress moves.
   const poll = signal(0);
   let pollTimer: ReturnType<typeof setInterval> | undefined;
   const watch = (on: boolean) => {
@@ -378,7 +376,7 @@ export function ToolsCatalog(props: {
     () => (props.libraryRevision === undefined ? false : { revision: props.libraryRevision, tick: poll(), tools: props.toolRevision }),
     async () => await readToolsCatalog(),
   );
-  // Cards whose install finished here and added the skill: they say so until the page closes.
+  // Rows whose install finished here and added the skill: they say so until the page closes.
   const justAdded = signal<ReadonlySet<string>>(new Set());
   let installing = new Set<string>();
   const category = signal<CatalogCategory | null>(null);
@@ -457,8 +455,8 @@ export function ToolsCatalog(props: {
     }
   };
 
-  const card = (entry: () => CatalogEntryView) => (
-    <EntryCard
+  const row = (entry: () => CatalogEntryView) => (
+    <EntryRow
       entry={entry()}
       busy={adding() !== null}
       adding={adding() === entry().id}
@@ -475,24 +473,26 @@ export function ToolsCatalog(props: {
   return (
     <If when={entries().length > 0 || catalog.loading() || catalog.error() !== undefined}>
       <View testID="tools-catalog" class="gap-5">
-        <View class="flex-row flex-wrap items-center gap-3">
-          <Input
+        <InputGroup class="h-9 flex-row items-center border-transparent bg-muted shadow-none dark:bg-muted">
+          <InputGroupAddon align="inline-start">
+            <Icon name="search" class="size-4 text-muted-foreground" />
+          </InputGroupAddon>
+          <InputGroupInput
             testID="tools-catalog-search"
-            class="flex-1 min-w-56"
             placeholder={t("tools.catalog.search")}
             accessibilityLabel={t("tools.catalog.search")}
             value={query()}
             onChange={(event) => query.set(event.value)}
           />
-        </View>
+        </InputGroup>
         <If when={categories().length > 1}>
-          <View role="group" accessibilityLabel={t("tools.catalog.categories")} class="flex-row flex-wrap items-center gap-1.5">
+          <View role="group" accessibilityLabel={t("tools.catalog.categories")} class="-ml-3 flex-row flex-wrap items-center gap-1.5">
             <Each of={categories()} key={(value) => value}>
               {(value) => (
                 <Button
                   testID={`tools-catalog-category-${value()}`}
                   size="xs"
-                  variant={category() === value() ? "default" : "ghost"}
+                  variant={category() === value() ? "secondary" : "ghost"}
                   selected={category() === value()}
                   onPress={() => category.update((current) => (current === value() ? null : value()))}
                   class="rounded-full px-3"
@@ -527,19 +527,19 @@ export function ToolsCatalog(props: {
                 title={t("tools.catalog.results")}
                 note={t("tools.catalog.resultsCount", { count: formatNumber(matches().length) })}
               >
-                <Each of={matches()} key={(entry) => entry.id}>{card}</Each>
+                <Each of={matches()} key={(entry) => entry.id}>{row}</Each>
               </Shelf>
             </If>
           }
         >
           <If when={featured().length > 0}>
             <Shelf testID="tools-catalog-featured" title={t("tools.catalog.featured")}>
-              <Each of={featured()} key={(entry) => entry.id}>{card}</Each>
+              <Each of={featured()} key={(entry) => entry.id}>{row}</Each>
             </Shelf>
           </If>
           <If when={fresh().length > 0}>
             <Shelf testID="tools-catalog-new" title={t("tools.catalog.new")}>
-              <Each of={fresh()} key={(entry) => entry.id}>{card}</Each>
+              <Each of={fresh()} key={(entry) => entry.id}>{row}</Each>
             </Shelf>
           </If>
         </If>

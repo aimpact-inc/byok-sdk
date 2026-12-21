@@ -1,7 +1,7 @@
 import { cleanup, type JSX, Text, View, type ViewRef } from "nsh";
 import type { SkillBot, SkillsLibraryView, SkillsMutationResult } from "../../../../src/host/settings/types.ts";
 import { formattingLocale, t } from "../../i18n.ts";
-import { PageIntro, Section, settingsLook } from "./SettingsLayout.tsx";
+import { Section, settingsLook } from "./SettingsLayout.tsx";
 import { Badge, type BadgeVariant, Button, Card, Dialog, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Icon, Input, Spinner, cn } from "../../ui/index.ts";
 
 export type Skill = SkillsLibraryView["skills"][number];
@@ -216,53 +216,56 @@ export function SkillsPanel(props: SkillsPanelProps) {
 
   return (
     <View testID="settings-skills-card" class="gap-6">
-      <PageIntro>
-        <Button
-          testID="skills-reload"
-          size="sm"
-          variant="outline"
-          loading={props.running === "reload"}
-          disabled={props.running !== null || loading()}
-          onPress={props.onReload}
-        >
-          {t("skills.reload")}
-        </Button>
-        <Button
-          testID="skills-add"
-          size="sm"
-          loading={props.running === "add"}
-          disabled={props.running !== null || props.library === undefined || props.addDraft !== null}
-          onPress={props.onAddFolder}
-        >
-          {t("skills.add")}
-        </Button>
-      </PageIntro>
-      <If when={loading()}><Spinner label={t("skills.loading")} /></If>
-      <If when={props.failure}>
-        {(failure) => (
-          <View testID="skills-error" role="alert">
-            <Text class="text-sm text-destructive">{failureText(failure())}</Text>
-          </View>
-        )}
-      </If>
-      <If when={props.addDraft}>
-        {(draft) => (
-          <AddDraft
-            draft={draft()}
-            running={props.running}
-            onAddIdChange={props.onAddIdChange}
-            onConfirmAdd={props.onConfirmAdd}
-            onCancelAdd={props.onCancelAdd}
-          />
-        )}
-      </If>
       {props.discover}
-      <If when={props.library}>
-        <Section
-          testID="skills-library"
-          kind="bare"
-          title={t("skills.library")}
-        >
+      <Section
+        testID="skills-library"
+        kind="bare"
+        title={t("skills.library")}
+        trailing={
+          <View class="flex-row items-center gap-1">
+            <Button
+              testID="skills-reload"
+              size="sm"
+              variant="ghost"
+              loading={props.running === "reload"}
+              disabled={props.running !== null || loading()}
+              onPress={props.onReload}
+            >
+              {t("skills.reload")}
+            </Button>
+            <Button
+              testID="skills-add"
+              size="sm"
+              variant="outline"
+              loading={props.running === "add"}
+              disabled={props.running !== null || props.library === undefined || props.addDraft !== null}
+              onPress={props.onAddFolder}
+            >
+              {t("skills.add")}
+            </Button>
+          </View>
+        }
+      >
+        <If when={loading()}><Spinner label={t("skills.loading")} /></If>
+        <If when={props.failure}>
+          {(failure) => (
+            <View testID="skills-error" role="alert">
+              <Text class="text-sm text-destructive">{failureText(failure())}</Text>
+            </View>
+          )}
+        </If>
+        <If when={props.addDraft}>
+          {(draft) => (
+            <AddDraft
+              draft={draft()}
+              running={props.running}
+              onAddIdChange={props.onAddIdChange}
+              onConfirmAdd={props.onConfirmAdd}
+              onCancelAdd={props.onCancelAdd}
+            />
+          )}
+        </If>
+        <If when={props.library}>
           <If
             when={skills().length > 0}
             else={
@@ -287,8 +290,8 @@ export function SkillsPanel(props: SkillsPanelProps) {
               </Each>
             </View>
           </If>
-        </Section>
-      </If>
+        </If>
+      </Section>
       <AgentsNote agents={props.agents} />
       <Dialog
         testID="skills-remove-dialog"
