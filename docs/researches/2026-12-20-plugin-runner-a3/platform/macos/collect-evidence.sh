@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# A3 macOS evidence procedure (#3413). NOT RUN YET: written on Linux, where macOS cannot be tested.
+# A3 macOS evidence procedure (#3413). Written on Linux; its unsigned pass runs on GitHub-hosted macOS in
+# .github/workflows/plugin-runner-a3-evidence.yml.
 # Collects what the Linux evidence cannot answer for macOS: the memory cap, the App Sandbox helper and
 # signing and notarization of a separate runner binary.
 #
@@ -154,6 +155,71 @@ for pair in "byok-js-engine:com.aimpact.byok.a3.engine" "byok-runner-node24:com.
   probe "isolation-app-sandbox-in-container-$name-start" "$out/sandboxed/$name" "$container/snapshot"
   for attempt in $attempts; do
     probe "isolation-app-sandbox-in-container-$name-$attempt" "$out/sandboxed/$name" "$container/adversarial" --attempt "$attempt" --args "$probe_args"
+  done
+done
+
+echo "== isolation under the App Sandbox, in an ad hoc signed app bundle"
+# A bare Mach-O signed with the App Sandbox entitlement stops with SIGTRAP before main and gets no container
+# (first run on macOS 15, 2026-12-21): the sandbox needs a bundle's Info.plist. Each runner goes in a minimal
+# bundle, signed as one, and runs from inside it.
+bundle() { # bundle <runner> <identifier> <entitlements>: prints the executable inside the bundle
+  local name app
+  name="$(basename "$1")"
+  app="$out/bundles/$name.app"
+  mkdir -p "$app/Contents/MacOS"
+  cp "$1" "$app/Contents/MacOS/$name"
+  cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>$2</string>
+  <key>CFBundleExecutable</key><string>$name</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+  codesign --force --sign - --entitlements "$3" "$app" >&2
+  echo "$app/Contents/MacOS/$name"
+}
+engine_app="$(bundle "$engine" com.aimpact.byok.a3.engine-app "$out/sandbox-engine.plist")"
+sea_app="$(bundle "$sea" com.aimpact.byok.a3.runner-app "$out/sandbox-sea.plist")"
+isolation app-sandbox-bundle "$engine_app" "$sea_app"
+for pair in "$engine_app:com.aimpact.byok.a3.engine-app" "$sea_app:com.aimpact.byok.a3.runner-app"; do
+  executable="${pair%%:*}"
+  name="$(basename "$executable")"
+  container="$HOME/Library/Containers/${pair#*:}/Data"
+  [ -d "$container" ] || { note "{\"experiment\":\"app-sandbox-bundle-container-$name\",\"result\":\"no container was created\"}"; continue; }
+  rm -rf "$container/snapshot" && cp -R "$plugin" "$container/snapshot"
+  rm -rf "$container/adversarial" && cp -R "$adversarial" "$container/adversarial"
+  probe "isolation-app-sandbox-bundle-in-container-$name-start" "$executable" "$container/snapshot"
+  for attempt in $attempts; do
+    probe "isolation-app-sandbox-bundle-in-container-$name-$attempt" "$executable" "$container/adversarial" --attempt "$attempt" --args "$probe_args"
+  done
+done
+
+echo "== isolation under a Seatbelt profile (sandbox-exec), no signing"
+# The App Sandbox needs a signed bundle; a Seatbelt profile applies to any process the Host starts. This one
+# denies everything, then allows the runners, the fixtures, the system libraries and nothing that writes.
+cat > "$out/runner.sb" <<'SBPL'
+(version 1)
+(deny default)
+(allow process-exec (subpath (param "BIN")))
+(allow file-read* (subpath (param "BIN")) (subpath (param "FIXTURES")))
+(allow file-read* (subpath "/usr/lib") (subpath "/usr/share") (subpath "/System") (subpath "/private/var/db/dyld")
+  (subpath "/private/var/db/timezone") (literal "/private/etc/localtime") (literal "/dev/urandom") (literal "/dev/random")
+  (literal "/dev/null"))
+(allow file-read-metadata)
+(allow file-write-data (literal "/dev/null"))
+(allow sysctl-read)
+(allow process-info* (target self))
+(allow signal (target self))
+SBPL
+seatbelt=(-- /usr/bin/sandbox-exec -D "BIN=$out/bin" -D "FIXTURES=$research/fixtures" -f "$out/runner.sb")
+isolation seatbelt "$engine" "$sea" "${seatbelt[@]}"
+for runner in "$engine" "$sea"; do
+  for attempt in heap-hog buffer-hog; do
+    probe "memory-seatbelt-host-watchdog-$(basename "$runner")-$attempt" "$runner" "$adversarial" --attempt "$attempt" --timeout-ms 20000 \
+      --watch-rss-mib 256 "${seatbelt[@]}"
   done
 done
 
