@@ -204,6 +204,7 @@ cat > "$out/runner.sb" <<'SBPL'
 (version 1)
 (deny default)
 (allow process-exec (subpath (param "BIN")))
+(allow file-map-executable (subpath (param "BIN")) (subpath "/usr/lib") (subpath "/System"))
 (allow file-read* (subpath (param "BIN")) (subpath (param "FIXTURES")))
 (allow file-read* (subpath "/usr/lib") (subpath "/usr/share") (subpath "/System") (subpath "/private/var/db/dyld")
   (subpath "/private/var/db/timezone") (literal "/private/etc/localtime") (literal "/dev/urandom") (literal "/dev/random")
@@ -215,6 +216,9 @@ cat > "$out/runner.sb" <<'SBPL'
 (allow signal (target self))
 SBPL
 seatbelt=(-- /usr/bin/sandbox-exec -D "BIN=$out/bin" -D "FIXTURES=$research/fixtures" -f "$out/runner.sb")
+probe "seatbelt-start-$(basename "$engine")" "$engine" "$plugin" "${seatbelt[@]}"
+# What the profile refused while the runner started, from the unified log, for the next profile.
+note "{\"experiment\":\"seatbelt-denials\",\"log\":$(log show --style compact --last 1m --predicate 'sender == "Sandbox"' 2>&1 | tail -40 | node -e 'let text = ""; process.stdin.on("data", chunk => { text += chunk; }).on("end", () => console.log(JSON.stringify(text)));')}"
 isolation seatbelt "$engine" "$sea" "${seatbelt[@]}"
 for runner in "$engine" "$sea"; do
   for attempt in heap-hog buffer-hog; do
