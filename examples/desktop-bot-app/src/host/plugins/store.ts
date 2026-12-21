@@ -31,6 +31,11 @@ const source = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('folder'), path: z.string().min(1).max(4096).refine(value => path.isAbsolute(value)) }),
   /** One of the plugins this app ships, by its folder name. */
   z.strictObject({ kind: z.literal('bundled'), name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u) }),
+  /**
+   * A Creator draft (#3412), installed as `local-creator`, by the lineage the Host gave it. Only a later draft of the
+   * same lineage updates it; its files come from that draft's offer, not from a folder.
+   */
+  z.strictObject({ kind: z.literal('creator'), lineageId: z.uuid() }),
 ]);
 
 const installed = z.strictObject({
@@ -59,6 +64,11 @@ const installed = z.strictObject({
   bots: z.record(id, ids),
   /** The write confirmations, by `pluginOperationReviewKey`: the person accepted that this write asks each time. */
   writeConfirmations: z.record(digest, z.strictObject({ operationId: id, confirmedAt: time })),
+  /**
+   * For a Creator draft's install (#3412): when the person first installed it, and whether the 7-day check of the
+   * counts-only metrics has run. Kept across updates and approvals; gone with the plugin.
+   */
+  stillOnCheck: z.strictObject({ installedAt: time, checked: z.boolean() }).optional(),
 });
 
 const write = z.strictObject({

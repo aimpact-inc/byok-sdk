@@ -1,18 +1,19 @@
 import type { BridgeDomain } from '../domain.ts';
 import type {
-  PluginApproveParams, PluginReviewResult, PluginsMutationResult, PluginSourceParams, PluginsView, PluginUninstallParams,
-  PluginUpgradeResult,
+  PluginApproveParams, PluginMetricsView, PluginReviewResult, PluginsMutationResult, PluginSourceParams, PluginsView,
+  PluginUninstallParams, PluginUpgradeResult,
 } from '../../host/plugins/types.ts';
 
 export type {
-  InstalledPluginView, PluginApproveParams, PluginAttention, PluginBlock, PluginCard, PluginConsequence, PluginRefusal,
-  PluginReviewResult, PluginsMutationResult, PluginSourceParams, PluginStatus, PluginsView, PluginUninstallParams,
-  PluginUpgradeResult, PluginWriteView,
+  InstalledPluginView, PluginApproveParams, PluginAttention, PluginBlock, PluginCard, PluginConsequence, PluginDraftView,
+  PluginMetricCounts, PluginMetricShare, PluginMetricsView, PluginRefusal, PluginReviewResult, PluginsMutationResult,
+  PluginSourceParams, PluginStatus, PluginsView, PluginUninstallParams, PluginUpgradeResult, PluginWriteView,
 } from '../../host/plugins/types.ts';
 
 /**
- * Settings › Plugins (#3411): install a plugin from a folder or from the plugins this app ships after reading its card,
- * update, revoke or remove it, and check writes whose outcome is unknown.
+ * Settings › Plugins (#3411): install a plugin from a folder, from the plugins this app ships or from a draft a Creator
+ * conversation offered (#3412) after reading its card, update, revoke or remove it, and check writes whose outcome is
+ * unknown. `plugins.metrics` reads the counts-only Creator metrics on this device; the remote bridge refuses it.
  */
 export interface PluginsMethods {
   'plugins.list': { params: undefined; result: PluginsView };
@@ -27,12 +28,14 @@ export interface PluginsMethods {
   /** Read an unknown write back again; it is never sent again. */
   'plugins.checkAgain': { params: { writeId: string }; result: PluginsMutationResult };
   'plugins.dismissWrite': { params: { writeId: string }; result: PluginsMutationResult };
+  /** The counts-only Creator metrics kept on this device (#3412): numbers by day, and the three shares PRD §7 names. */
+  'plugins.metrics': { params: undefined; result: PluginMetricsView };
 }
 
 export const PLUGINS_DOMAIN = {
   renderer: [
     'plugins.list', 'plugins.install', 'plugins.inspect', 'plugins.approve', 'plugins.upgrade', 'plugins.revoke', 'plugins.uninstall',
-    'plugins.checkAgain', 'plugins.dismissWrite',
+    'plugins.checkAgain', 'plugins.dismissWrite', 'plugins.metrics',
   ],
   main: [],
   shellToHost: [],

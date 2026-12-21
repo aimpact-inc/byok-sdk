@@ -46,8 +46,14 @@ export type CaptureResult =
   | { readonly ok: true; readonly snapshot: PluginBundleSnapshot; readonly manifest: Readonly<ByokPluginManifest> }
   | { readonly ok: false; readonly issues: readonly PluginManifestIssue[] | readonly string[] };
 
+/** A source the Host reads files from; a Creator draft's files come from its offer instead. */
+export type FileSource = Exclude<InstalledPluginSource, { readonly kind: 'creator' }>;
+
+/** The Creator lineage a source installs, if any. A folder or a shipped plugin has none. */
+export const lineageOf = (source: InstalledPluginSource): string | undefined => (source.kind === 'creator' ? source.lineageId : undefined);
+
 /** Stage 1 and the Stage 3 capture of a plugin from where it is installed from. A chosen folder is always local. */
-export async function capturePlugin(source: InstalledPluginSource, bundledRoot: string | undefined): Promise<CaptureResult> {
+export async function capturePlugin(source: FileSource, bundledRoot: string | undefined): Promise<CaptureResult> {
   let folder: string;
   let trustDomain: PluginTrustDomain;
   if (source.kind === 'folder') {

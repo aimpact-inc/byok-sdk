@@ -150,7 +150,8 @@ const PREVIEW_ANSWER = 'Returns each toolset\'s read tools with how many fixture
 /**
  * Session preview (`byok_creator_preview`, PRD §6.2 steps 3–4): runs a draft of this conversation for this conversation
  * only. Reads answer from the draft's fixtures unless the person allows live reads for a while; writes and routines
- * never run, and nothing a preview returns is kept as evidence.
+ * never run, and nothing a preview returns is kept as evidence. Once the draft is right, it asks the person to install
+ * it (#3412); only the person installs it, on the install card in Settings › Plugins.
  */
 export const CREATOR_PREVIEW_ROLE: CreatorRole = {
   server: 'byok_creator_preview',
@@ -204,6 +205,11 @@ export const CREATOR_PREVIEW_ROLE: CreatorRole = {
   }, {
     name: 'end_preview',
     description: 'Ends the preview of a plugin draft in this conversation, with any live reads the person allowed. The draft stays.',
+    inputSchema: PREVIEW_PLUGIN,
+    access: 'write',
+  }, {
+    name: 'request_install',
+    description: 'Asks the person to install a draft of this conversation as it is now, or to update the version of the same draft they installed before. The draft must pass check_draft. This call installs nothing: the draft appears in Settings › Plugins, where the person reads its card, chooses the Bots that may use its tools and approves it; tell them to look there. An update that asks for nothing new keeps what they approved. A plugin ID already installed from another source stays with that plugin: make the draft under another ID.',
     inputSchema: PREVIEW_PLUGIN,
     access: 'write',
   }],

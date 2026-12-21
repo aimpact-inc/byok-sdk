@@ -90,6 +90,7 @@ const LOCAL_SETUP_HINTS = {
   'plugins.list': 'settings.plugins', 'plugins.install': 'settings.plugins', 'plugins.inspect': 'settings.plugins',
   'plugins.approve': 'settings.plugins', 'plugins.upgrade': 'settings.plugins', 'plugins.revoke': 'settings.plugins',
   'plugins.uninstall': 'settings.plugins', 'plugins.checkAgain': 'settings.plugins', 'plugins.dismissWrite': 'settings.plugins',
+  'plugins.metrics': 'settings.plugins',
   'google.view': 'settings.connectors', 'google.connect': 'settings.connectors', 'google.cancel': 'settings.connectors',
   'google.disconnect': 'settings.connectors',
   'drive.view': 'settings.connectors', 'drive.save': 'settings.connectors', 'drive.saved': 'settings.connectors',

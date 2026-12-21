@@ -9,6 +9,9 @@
  *
  * A draft edit that keeps the draft's access rebuilds the overlay and keeps the permissions; any other edit ends the
  * preview with them. Ending, expiry and the conversation's end drop the preview and stop its live reads in flight.
+ *
+ * A draft that previews can be offered to the person for install (#3412): it joins Settings › Plugins, where only the
+ * person approves its card. Each draft's first preview is counted in the counts-only metrics.
  */
 import type { CardConfirmer, CardStart } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
@@ -23,6 +26,7 @@ import type { ByokPluginManifest } from '@byok-sdk/protocol/plugin-manifest';
 import type { Json } from '@byok-sdk/server/execution-core';
 import type { CardPort, CardThread } from '../k8/conversation.ts';
 import { PluginBindingError, type PluginBindingBlock } from '../plugins/gateway.ts';
+import type { CreatorPlugins } from '../plugins/service.ts';
 import { creatorSessionId, type CreatorDrafts, type DraftState } from './drafts.ts';
 import { CREATOR_PREVIEW_READ_ACTION, type PreviewReadDraft } from './preview-card.ts';
 import { PREVIEW_LIVE_MINUTES_MAX, PREVIEW_LIVE_OPERATIONS_MAX, type CreatorFailureCode, type CreatorOutcome } from './protocol.ts';
@@ -100,7 +104,9 @@ const BINDING_REFUSALS: Readonly<Record<PluginBindingBlock, string>> = {
 };
 
 export interface CreatorPreviewsOptions {
-  readonly drafts: Pick<CreatorDrafts, 'exclusive' | 'capture'>;
+  readonly drafts: Pick<CreatorDrafts, 'exclusive' | 'capture' | 'notePreviewed' | 'previewed'>;
+  /** Offers a draft to the person for install (#3412). */
+  readonly plugins: Pick<CreatorPlugins, 'offer'>;
   /** The desktop plugin policy as it stands at the call. */
   readonly policy: () => HostPluginPolicy;
   /**
@@ -246,6 +252,10 @@ export class CreatorPreviews {
           return { ended: true };
         });
       }
+      case 'request_install': {
+        const { pluginId } = argumentsOf(args, ['pluginId']);
+        return this.#requestInstall(session, text(pluginId, 'pluginId'));
+      }
       default:
         throw new Error(`The Creator preview role has no tool ${tool}`);
     }
@@ -274,7 +284,48 @@ export class CreatorPreviews {
       let previews = this.#sessions.get(session);
       if (previews === undefined) this.#sessions.set(session, previews = new Map());
       previews.set(pluginId, preview);
+      await this.#options.drafts.notePreviewed(session, draft.lineageId);
       return this.#status(preview);
+    });
+  }
+
+  /**
+   * Offers the draft as it is on disk now for install, once it would preview: the person sees it in Settings › Plugins
+   * and approves its card there. Nothing here installs it, and the agent has no way to approve it.
+   */
+  #requestInstall(session: string, pluginId: string): Promise<unknown> {
+    return this.#options.drafts.exclusive(session, async () => {
+      const draft = await this.#options.drafts.capture(session, pluginId);
+      if (draft === undefined) throw new PreviewRefusal('not_found', `This conversation has no draft ${pluginId}`);
+      if (draft.snapshot === undefined || draft.capabilityDigest === undefined) {
+        throw new PreviewRefusal('invalid_arguments', 'The draft does not pass check_draft yet; fix what it lists first');
+      }
+      // The same checks a preview runs: a draft that cannot preview is not offered.
+      this.#overlayOf(draft.snapshot, {
+        session, lineageId: draft.lineageId, capabilityDigest: draft.capabilityDigest, expiresAt: this.#options.now() + PREVIEW_LIFETIME_MS,
+      });
+      const offered = await this.#options.plugins.offer({
+        session, lineageId: draft.lineageId, snapshot: draft.snapshot, previewed: await this.#options.drafts.previewed(session, draft.lineageId),
+      });
+      if (!offered.ok) {
+        throw offered.reason === 'taken'
+          ? new PreviewRefusal('not_allowed', `Another plugin with the ID ${pluginId} is installed on this device, and it was not made from this draft. Make this draft under another plugin ID (local.creator.<name>), then ask again.`)
+          : new PreviewRefusal('unavailable', 'This app cannot change its plugins now; the person can see why in Settings › Plugins.');
+      }
+      switch (offered.outcome) {
+        case 'installed':
+          return { pluginId, lineageId: draft.lineageId, installed: true, next: 'Exactly this draft is installed and in use; there is nothing to ask.' };
+        case 'install':
+          return {
+            pluginId, lineageId: draft.lineageId, offered: 'install',
+            next: 'Tell the person the draft is ready in Settings › Plugins, under the drafts from their conversations. Its card says what it will do and which Bots may use its tools; nothing is installed until they approve it there.',
+          };
+        case 'update':
+          return {
+            pluginId, lineageId: draft.lineageId, offered: 'update',
+            next: 'Tell the person an update of this plugin is ready in Settings › Plugins. If it asks for nothing new, updating keeps what they approved; otherwise its card shows only what is new.',
+          };
+      }
     });
   }
 

@@ -25,6 +25,7 @@ import { checkLeafProps, DEV_CATALOG_ID, DEV_COMPONENTS } from '../genui/dev-ass
 import { McpToolsetsController } from '../settings/domain.ts';
 import { mcpToolsetsFile, mcpToolsetsStore } from '../settings/mcp-store.ts';
 import { pluginToolsetKey } from './http-toolsets.test-support.ts';
+import { pluginMetricsFile, PluginMetrics } from './metrics.ts';
 import { installPilot, snapshotPilot, startPilotMcpServer } from './pilot-server.test-support.ts';
 import { desktopPluginPolicy } from './policy.ts';
 import { PluginService } from './service.ts';
@@ -99,6 +100,7 @@ it('calls the contract renewals pilot through the daemon, and revoking it ends t
     productId: PRODUCT, secretStore: new InMemorySecretStore<string>(),
     oauth: { status: async () => 'none', connect: () => Promise.reject(new Error('no grant')) },
     connectHttp: connectMcpHttp, shutdown: shutdown.signal, log: () => {}, changed: () => {},
+    metrics: await PluginMetrics.open(pluginMetricsFile(root), { log: () => {} }),
   });
   await service.start({ registry: controller, skills: pluginDaemonSkillsParticipant({ daemon, hostSkills: () => ({}) }) });
   cleanups.push(async () => {

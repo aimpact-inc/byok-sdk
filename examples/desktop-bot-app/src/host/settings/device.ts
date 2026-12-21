@@ -9,6 +9,7 @@ import {
 } from '@byok-sdk/client';
 import { observeRuntimeDetection, projectRuntimeObservation } from '@byok-sdk/client/adapters';
 import { BridgeError } from '../../bridge/protocol.ts';
+import { PluginMetrics, pluginMetricsFile } from '../plugins/metrics.ts';
 import type { DeviceParams, DeviceView, RuntimeView } from './types.ts';
 
 export type { DeviceParams, DeviceView, RuntimeView };
@@ -171,8 +172,9 @@ export interface ProblemReport {
 
 /**
  * Export problem report (`settings.exportDiagnostics`): the SDK's allowlisted support bundle for `config` with the
- * Host's own state beside it, in one new file. It goes to `reportsDir` (the user's Downloads) when that folder exists,
- * so people can find it and send it, else to `<hostStorageRoot>/host/diagnostics`; the renderer never names the path.
+ * Host's own state and the counts-only plugin metrics (#3412) beside it, in one new file. It goes to `reportsDir` (the
+ * user's Downloads) when that folder exists, so people can find it and send it, else to
+ * `<hostStorageRoot>/host/diagnostics`; the renderer never names the path.
  * A running Host passes its daemon's config, a stopped one the config it would have run with and why it stopped.
  */
 export async function exportDiagnostics(
@@ -195,7 +197,9 @@ export async function exportDiagnostics(
     await exportDeviceSupportBundle(config, { outputPath: bundleFile });
     const supportBundle: unknown = JSON.parse(await readFile(bundleFile, 'utf8'));
     const staged = path.join(privateDir, 'report.json');
-    const body = { generatedAt: new Date().toISOString(), host: report.host, supportBundle };
+    // Numbers by day only: the same record `plugins.metrics` reads, as this run left it.
+    const pluginMetrics = (await PluginMetrics.open(pluginMetricsFile(hostStorageRoot), { log: () => {} })).view();
+    const body = { generatedAt: new Date().toISOString(), host: report.host, supportBundle, pluginMetrics };
     await writeFile(staged, `${JSON.stringify(body, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
     await link(staged, file);
   } finally {

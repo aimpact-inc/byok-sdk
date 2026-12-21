@@ -11,6 +11,7 @@ const writeId = z.strictObject({ writeId: z.uuid() });
 const source = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('folder'), path: z.string().min(1).max(4096).refine(value => path.isAbsolute(value)) }),
   z.strictObject({ kind: z.literal('bundled'), name: z.string().min(1).max(64) }),
+  z.strictObject({ kind: z.literal('creator'), lineageId: z.uuid() }),
 ]);
 const approve = z.strictObject({ reviewId: z.uuid(), bots: z.array(z.string().min(1).max(128)).max(64) });
 const uninstall = z.strictObject({ pluginId: z.string().min(1).max(256), deleteData: z.boolean() });
@@ -33,6 +34,7 @@ export function pluginsDomain(plugins: PluginService): HostDomain<PluginsMethods
       'plugins.uninstall': async raw => plugins.uninstall(parse(uninstall, raw, 'plugins.uninstall')),
       'plugins.checkAgain': async raw => plugins.checkAgain(parse(writeId, raw, 'plugins.checkAgain').writeId),
       'plugins.dismissWrite': async raw => plugins.dismissWrite(parse(writeId, raw, 'plugins.dismissWrite').writeId),
+      'plugins.metrics': () => plugins.metrics(),
     },
   };
 }

@@ -5,6 +5,10 @@
  * `lineage.json`, a name no plugin ID can take, so no draft write reaches it. After every change the Host checks the
  * whole draft with Stages 1–4 of the plugin loader and computes both digests itself, then tells the session preview
  * (#3410). The workspace goes when its conversation's thread closes ({@link CreatorDrafts.discard}).
+ *
+ * The counts-only metrics (#3412) count a conversation's first draft, its first draft that passes the checks and each
+ * draft's first preview. `counted.json`, beside the lineage record, notes which of these this conversation already
+ * counted, so a restart never counts one twice; it holds flags and lineage IDs, never content.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, promises as fsp, type Dirent, type Stats } from 'node:fs';
@@ -20,6 +24,7 @@ import {
   parsePluginManifest, PLUGIN_LOCAL_CREATOR_ID_PREFIX,
   type ByokPluginManifest, type PluginManifestErrorCode, type PluginManifestIssue,
 } from '@byok-sdk/protocol/plugin-manifest';
+import type { CreatorMetric } from '../plugins/service.ts';
 import { manifestSchemaDefinition } from './inspect.ts';
 import { DRAFT_PATH_MAX_LENGTH, type CreatorFailureCode, type CreatorOutcome } from './protocol.ts';
 
@@ -31,6 +36,8 @@ const DRAFT_SURFACES_FILE = 'ui/surfaces.a2ui.json';
 const DRAFT_SKILLS_DIR = 'skills';
 /** The Host's record of each draft's lineage ID in one workspace. Every plugin ID starts with `local.creator.`. */
 const LINEAGE_FILE = 'lineage.json';
+/** The Host's record of the metrics one workspace counted, beside {@link LINEAGE_FILE}. */
+const COUNTED_FILE = 'counted.json';
 const NOFOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -311,6 +318,8 @@ export interface CreatorDraftsOptions {
    * preview never answers from a draft older than the one the agent just wrote. It must not call back into the drafts.
    */
   readonly changed?: (draft: DraftState) => void;
+  /** Counts a Creator step in the counts-only metrics (#3412); it never throws. */
+  readonly count: (metric: CreatorMetric) => Promise<void>;
 }
 
 /**
@@ -433,7 +442,7 @@ export class CreatorDrafts {
     return this.#changed(session, draft.root, pluginId, draft.lineageId);
   }
 
-  /** Checks a draft the agent just changed and tells the preview what it is now. */
+  /** Checks a draft the agent just changed, tells the preview what it is now, and counts the conversation's steps. */
   async #changed(session: string, root: string, pluginId: string, lineageId: string): Promise<DraftAnswer> {
     const { answer, snapshot, capabilityDigest } = await this.#check(root, pluginId, lineageId);
     this.#options.changed?.({
@@ -441,7 +450,46 @@ export class CreatorDrafts {
       ...(snapshot === undefined ? {} : { snapshot }),
       ...(capabilityDigest === undefined ? {} : { capabilityDigest }),
     });
+    const workspace = path.dirname(root);
+    await this.#countOnce(workspace, counted => (counted.conversation ? undefined : { ...counted, conversation: true }), 'conversations');
+    if (answer.contentDigest !== undefined && answer.diagnostics.length === 0) {
+      await this.#countOnce(workspace, counted => (counted.previewable ? undefined : { ...counted, previewable: true }), 'previewable');
+    }
     return answer;
+  }
+
+  /**
+   * Notes that a draft of this conversation started a preview, and counts its first. Call it inside {@link exclusive}
+   * with a draft the conversation has.
+   */
+  async notePreviewed(session: string, lineageId: string): Promise<void> {
+    const workspace = await this.#workspace(session, false);
+    if (workspace === undefined) throw new Error('A previewed draft has no workspace');
+    await this.#countOnce(workspace, counted => (counted.previewed.includes(lineageId)
+      ? undefined
+      : { ...counted, previewed: [...counted.previewed, lineageId] }), 'previews');
+  }
+
+  /** Whether a draft of this conversation has ever started a preview. Call it inside {@link exclusive}. */
+  async previewed(session: string, lineageId: string): Promise<boolean> {
+    const workspace = await this.#workspace(session, false);
+    return workspace !== undefined && (await readCounted(workspace)).previewed.includes(lineageId);
+  }
+
+  /**
+   * Notes a step in the workspace's record, then counts it; `step` returns `undefined` when the step was counted before.
+   * The note is saved first, so a count may be lost but is never made twice. A failure to count never fails the draft.
+   */
+  async #countOnce(workspace: string, step: (counted: Counted) => Counted | undefined, metric: CreatorMetric): Promise<void> {
+    try {
+      const next = step(await readCounted(workspace));
+      if (next === undefined) return;
+      await writeFileAtomically(path.join(workspace, COUNTED_FILE), Buffer.from(JSON.stringify(next)));
+    } catch (error) {
+      console.error(`Creator could not note a counted step: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    await this.#options.count(metric);
   }
 
   async #read(session: string, pluginId: string, file: DraftPath): Promise<DraftFileText> {
@@ -552,6 +600,29 @@ export class CreatorDrafts {
     await writeFileAtomically(path.join(workspace, LINEAGE_FILE), Buffer.from(JSON.stringify(Object.fromEntries([...lineage, [pluginId, lineageId]]))));
     return lineageId;
   }
+}
+
+/** What one workspace has counted (see {@link COUNTED_FILE}). */
+interface Counted {
+  readonly conversation: boolean;
+  readonly previewable: boolean;
+  /** Lineage IDs of the drafts that started a preview. */
+  readonly previewed: readonly string[];
+}
+
+/** The workspace's counted steps; none before its first count. */
+async function readCounted(workspace: string): Promise<Counted> {
+  const bytes = await readRegularFile(path.join(workspace, COUNTED_FILE), PLUGIN_BUNDLE_FILE_MAX_BYTES, COUNTED_FILE)
+    .catch((error: unknown) => {
+      throw error instanceof DraftRefusal ? new Error('The Creator counted record is damaged') : error;
+    });
+  if (bytes === undefined) return { conversation: false, previewable: false, previewed: [] };
+  const value: unknown = JSON.parse(utf8.decode(bytes));
+  if (!isRecord(value) || typeof value.conversation !== 'boolean' || typeof value.previewable !== 'boolean'
+    || !Array.isArray(value.previewed) || !value.previewed.every(entry => typeof entry === 'string') || Object.keys(value).length !== 3) {
+    throw new Error('The Creator counted record is damaged');
+  }
+  return { conversation: value.conversation, previewable: value.previewable, previewed: value.previewed as string[] };
 }
 
 /** The lineage IDs of one workspace by plugin ID. */

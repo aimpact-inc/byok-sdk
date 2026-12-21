@@ -15,6 +15,7 @@ import nshPin from '../../../scripts/nsh-pin.json' with { type: 'json' };
 import {
   BOT, PLUGIN_ID, pluginToolsetKey, registry, renewalsManifest, startToolServer, TOOLSET_ID, type ToolServer,
 } from './http-toolsets.test-support.ts';
+import { pluginMetricsFile, PluginMetrics } from './metrics.ts';
 import { installPilot, PILOTS_ROOT, snapshotPilot, startPilotMcpServer } from './pilot-server.test-support.ts';
 import { desktopPluginPolicy, pluginSnapshotStoreRoot } from './policy.ts';
 import { PluginService } from './service.ts';
@@ -79,6 +80,8 @@ interface BootOptions {
   readonly bundled?: boolean;
   /** Set `fail` to make every save of the record fail, as a full disk would. */
   readonly saves?: { fail: boolean };
+  /** The Host's clock; a fixed time by default. */
+  readonly now?: () => number;
 }
 
 /** A Host start: a fresh daemon registry and Skills over the same data folder. */
@@ -101,6 +104,7 @@ async function boot(options: BootOptions = {}) {
     };
   });
   const store = installedPluginsStore(installedPluginsFile(root));
+  const now = options.now ?? (() => 1_000);
   const service: PluginService = new PluginService({
     store: {
       file: store.file,
@@ -123,7 +127,8 @@ async function boot(options: BootOptions = {}) {
     shutdown: shutdown.signal,
     log: line => logs.push(line),
     changed,
-    now: () => 1_000,
+    metrics: await PluginMetrics.open(pluginMetricsFile(root), { now, log: line => logs.push(line) }),
+    now,
   });
   const daemon = registry(path.join(root, 'daemon'), ref => service.toolsets.resolve(ref));
   await mkdir(path.join(root, 'daemon'), { recursive: true });
@@ -545,5 +550,201 @@ describe('plugin service', () => {
     expect(await host.service.revoke(PLUGIN_ID)).toEqual({ ok: false, code: 'damaged' });
     expect(await readFile(file, 'utf8')).toBe('{"schemaVersion":1,"plugins":');
     expect(host.logs).toEqual([expect.stringContaining('is damaged')]);
+  });
+});
+
+describe('drafts from Creator (#3412)', () => {
+  const DAY = 24 * 60 * 60_000;
+  const LINEAGE = '0b3f8e4c-5a51-4c1e-9d0b-6f1f3c2e9a01';
+  const OTHER_LINEAGE = '7d2a9c10-3e4b-4f6a-8c5d-1b2e3f4a5b6c';
+
+  /** A draft as Creator captures it when its conversation asks to install it. */
+  async function draft(name: string, manifest: ByokPluginManifest) {
+    const directory = await folder(name, manifest);
+    const captured = await snapshotPluginBundle(directory, { trustDomain: 'local-creator' });
+    if (!captured.ok) throw new Error(`snapshot failed: ${JSON.stringify(captured.issues)}`);
+    return captured.snapshot;
+  }
+
+  const offer = (host: Host, snapshot: Awaited<ReturnType<typeof draft>>, options: { lineageId?: string; session?: string; previewed?: boolean } = {}) =>
+    host.service.creator.offer({
+      session: options.session ?? 'session-a', lineageId: options.lineageId ?? LINEAGE, snapshot, previewed: options.previewed ?? true,
+    });
+
+  async function installDraft(host: Host, lineageId = LINEAGE, bots: readonly string[] = [BOT]) {
+    const card = await host.service.install({ kind: 'creator', lineageId });
+    if (!card.ok) throw new Error(`install refused: ${card.code}`);
+    const approved = await host.service.approve({ reviewId: card.reviewId, bots });
+    if (!approved.ok) throw new Error(`approve refused: ${approved.code} ${host.logs.join('\n')}`);
+    return { card: card.card, view: approved.view };
+  }
+
+  it('lists an offered draft, installs it only from the card, and updates the same draft keeping its approval', async () => {
+    const host = await boot();
+    const first = await draft('renewals', renewalsManifest(server.url));
+    expect(await offer(host, first)).toEqual({ ok: true, outcome: 'install' });
+    expect(host.changed).toHaveBeenCalled();
+    expect(await host.service.view()).toMatchObject({
+      plugins: [], drafts: [{ lineageId: LINEAGE, pluginId: PLUGIN_ID, name: 'Renewals', version: '0.1.0', update: false }],
+    });
+    // Offering saved nothing and switched nothing on.
+    await expect(saved()).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(host.connection()).toBeUndefined();
+
+    const { card, view } = await installDraft(host);
+    expect(card).toMatchObject({ pluginId: PLUGIN_ID, official: false, chosenBots: [] });
+    expect(view).toMatchObject({ plugins: [{ pluginId: PLUGIN_ID, status: 'on', bots: [BOT] }], drafts: [] });
+    const record = JSON.parse(await saved()) as { plugins: Record<string, unknown> };
+    expect(record.plugins[PLUGIN_ID]).toMatchObject({
+      source: { kind: 'creator', lineageId: LINEAGE }, trustDomain: 'local-creator', stillOnCheck: { installedAt: 1_000, checked: false },
+    });
+    // The same files again are already in use; an install card from an answered offer is gone.
+    expect(await offer(host, first)).toEqual({ ok: true, outcome: 'installed' });
+    expect(await host.service.install({ kind: 'creator', lineageId: LINEAGE })).toEqual({ ok: false, code: 'review_expired' });
+
+    // A new version that asks for nothing new keeps the approval and the Bot choice.
+    const second = await draft('renewals', renewalsManifest(server.url, { version: '0.2.0', description: 'List contracts that renew soon.' }));
+    expect(await offer(host, second)).toEqual({ ok: true, outcome: 'update' });
+    expect((await host.service.view()).drafts).toEqual([{ lineageId: LINEAGE, pluginId: PLUGIN_ID, name: 'Renewals', version: '0.2.0', update: true }]);
+    expect(await host.service.upgrade(PLUGIN_ID)).toMatchObject({
+      ok: true, outcome: 'upgraded', view: { plugins: [{ version: '0.2.0', status: 'on', bots: [BOT] }], drafts: [] },
+    });
+    expect(await host.service.upgrade(PLUGIN_ID)).toMatchObject({ ok: true, outcome: 'current' });
+
+    // One that reads somewhere new shows the card again, with only what is new.
+    const third = await draft('renewals', renewalsManifest(server.url.replace('127.0.0.1', 'localhost'), { version: '0.3.0' }));
+    expect(await offer(host, third)).toEqual({ ok: true, outcome: 'update' });
+    const update = await host.service.upgrade(PLUGIN_ID);
+    expect(update).toMatchObject({
+      ok: true, outcome: 'review', card: { version: '0.3.0', previousVersion: '0.2.0', chosenBots: [BOT], consequences: [{ kind: 'reads', source: 'localhost' }] },
+    });
+    if (!update.ok || update.outcome !== 'review') throw new Error('unreachable');
+    expect(await host.service.approve({ reviewId: update.reviewId, bots: [BOT] })).toMatchObject({
+      ok: true, view: { plugins: [{ version: '0.3.0', status: 'on' }], drafts: [] },
+    });
+    expect(JSON.parse(await saved()).plugins[PLUGIN_ID]).toMatchObject({ stillOnCheck: { installedAt: 1_000, checked: false } });
+
+    // An update is not another install.
+    expect((await host.service.metrics()).days).toEqual([{
+      day: '1970-01-01', counts: { conversations: 0, previewable: 0, previews: 0, installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 0 },
+    }]);
+
+    // Restarted, the installed draft loads from its own saved files.
+    await host.stop();
+    const again = await boot();
+    expect((await again.service.view())).toMatchObject({ plugins: [{ pluginId: PLUGIN_ID, version: '0.3.0', status: 'on' }], drafts: [] });
+  });
+
+  it('keeps a plugin ID with the draft, folder or shipped plugin it was first installed from', async () => {
+    const host = await boot();
+    const manifest = renewalsManifest(server.url);
+    await install(host, await folder('from-folder', manifest));
+    const snapshot = await draft('renewals', { ...manifest, version: '0.2.0' });
+    expect(await offer(host, snapshot)).toEqual({ ok: false, reason: 'taken' });
+    expect((await host.service.view()).drafts).toEqual([]);
+
+    // A draft installed under an ID keeps it from a folder, and from another draft.
+    const other = { ...renewalsManifest(server.url), id: OTHER_ID, name: 'Other renewals' } as ByokPluginManifest;
+    await offer(host, await draft('other', other));
+    await installDraft(host);
+    expect(await host.service.install({ kind: 'folder', path: await folder('other-folder', { ...other, version: '0.2.0' }) }))
+      .toEqual({ ok: false, code: 'taken' });
+    expect(await offer(host, await draft('other-2', { ...other, version: '0.2.0' }), { lineageId: OTHER_LINEAGE, session: 'session-b' }))
+      .toEqual({ ok: false, reason: 'taken' });
+    expect(host.logs.some(line => line.includes('installed from another source'))).toBe(true);
+  });
+
+  it('refuses the second of two open cards that would take the same plugin ID', async () => {
+    const host = await boot();
+    const manifest = renewalsManifest(server.url);
+    expect(await offer(host, await draft('renewals', manifest))).toEqual({ ok: true, outcome: 'install' });
+    const fromDraft = await host.service.install({ kind: 'creator', lineageId: LINEAGE });
+    const fromFolder = await host.service.install({ kind: 'folder', path: await folder('from-folder', manifest) });
+    if (!fromDraft.ok || !fromFolder.ok) throw new Error('install refused');
+    expect(await host.service.approve({ reviewId: fromFolder.reviewId, bots: [BOT] })).toMatchObject({ ok: true });
+    expect(await host.service.approve({ reviewId: fromDraft.reviewId, bots: [BOT] })).toEqual({ ok: false, code: 'taken' });
+    expect(JSON.parse(await saved()).plugins[PLUGIN_ID]).toMatchObject({ source: { kind: 'folder' } });
+    expect((await host.service.metrics()).days).toEqual([]);
+  });
+
+  it('withdraws the drafts of a conversation that ended', async () => {
+    const host = await boot();
+    await offer(host, await draft('renewals', renewalsManifest(server.url)));
+    await offer(host, await draft('other', { ...renewalsManifest(server.url), id: OTHER_ID, name: 'Other renewals' } as ByokPluginManifest), {
+      lineageId: OTHER_LINEAGE, session: 'session-b',
+    });
+    expect((await host.service.view()).drafts.map(item => item.pluginId)).toEqual([OTHER_ID, PLUGIN_ID]);
+    host.changed.mockClear();
+    host.service.creator.withdraw('session-a');
+    expect(host.changed).toHaveBeenCalledTimes(1);
+    expect((await host.service.view()).drafts.map(item => item.pluginId)).toEqual([OTHER_ID]);
+    expect(await host.service.install({ kind: 'creator', lineageId: LINEAGE })).toEqual({ ok: false, code: 'review_expired' });
+    host.service.creator.withdraw('session-a');
+    expect(host.changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts each install once, and an install still on 7 days later once, also across a restart', async () => {
+    const clock = { now: Date.UTC(2026, 11, 20, 9) };
+    const now = () => clock.now;
+    const host = await boot({ now });
+    await offer(host, await draft('renewals', renewalsManifest(server.url)), { previewed: false });
+    await installDraft(host);
+    await offer(host, await draft('other', { ...renewalsManifest(server.url), id: OTHER_ID, name: 'Other renewals' } as ByokPluginManifest), {
+      lineageId: OTHER_LINEAGE, session: 'session-b',
+    });
+    await installDraft(host, OTHER_LINEAGE);
+    // The second is turned off before its 7 days are up; turning it back on is not another install.
+    expect(await host.service.revoke(OTHER_ID)).toMatchObject({ ok: true });
+    const card = await host.service.inspect(OTHER_ID);
+    if (!card.ok) throw new Error('inspect refused');
+    expect(await host.service.approve({ reviewId: card.reviewId, bots: [BOT] })).toMatchObject({ ok: true });
+    expect(await host.service.revoke(OTHER_ID)).toMatchObject({ ok: true });
+
+    const day = (metrics: Awaited<ReturnType<PluginService['metrics']>>) => metrics.days.find(entry => entry.day === '2026-12-20')?.counts;
+    expect(day(await host.service.metrics())).toMatchObject({ installs: 2, installsAfterPreview: 1, stillOnAfter7Days: 0 });
+
+    clock.now += 7 * DAY - 60_000;
+    expect(day(await host.service.metrics())).toMatchObject({ stillOnAfter7Days: 0 });
+    clock.now += 2 * 60_000;
+    const metrics = await host.service.metrics();
+    expect(day(metrics)).toMatchObject({ installs: 2, stillOnAfter7Days: 1 });
+    // The whole install day is not 7 days past yet, so the share waits.
+    expect(metrics.measures.installsStillOnAfter7Days).toEqual({ count: 0, of: 0 });
+    expect(JSON.parse(await saved()).plugins).toMatchObject({
+      [PLUGIN_ID]: { stillOnCheck: { checked: true } }, [OTHER_ID]: { stillOnCheck: { checked: true } },
+    });
+
+    await host.stop();
+    clock.now = Date.UTC(2026, 11, 28, 1);
+    const again = await boot({ now });
+    const later = await again.service.metrics();
+    expect(day(later)).toMatchObject({ installs: 2, stillOnAfter7Days: 1 });
+    expect(later.measures).toEqual({
+      conversationsReachingPreview: { count: 0, of: 0 }, previewsInstalled: { count: 1, of: 0 }, installsStillOnAfter7Days: { count: 1, of: 2 },
+    });
+  });
+
+  it('checks the installs that turned 7 days old when the Host starts', async () => {
+    const clock = { now: Date.UTC(2026, 11, 20, 9) };
+    const host = await boot({ now: () => clock.now });
+    await offer(host, await draft('renewals', renewalsManifest(server.url)));
+    await installDraft(host);
+    await host.stop();
+
+    clock.now += 8 * DAY;
+    await boot({ now: () => clock.now });
+    // Nothing asked for the metrics: the start ran the check and saved its count.
+    const file = JSON.parse(await readFile(pluginMetricsFile(root), 'utf8')) as unknown;
+    expect(file).toEqual({ schemaVersion: 1, days: { '2026-12-20': { installs: 1, installsAfterPreview: 1, stillOnAfter7Days: 1 } } });
+  });
+
+  it('takes no offer while the saved record is damaged', async () => {
+    const file = installedPluginsFile(root);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, '{"schemaVersion":1,"plugins":');
+    const host = await boot();
+    expect(await offer(host, await draft('renewals', renewalsManifest(server.url)))).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await host.service.view()).toMatchObject({ state: 'damaged', drafts: [] });
+    expect(await host.service.install({ kind: 'creator', lineageId: LINEAGE })).toEqual({ ok: false, code: 'damaged' });
   });
 });

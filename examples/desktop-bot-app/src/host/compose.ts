@@ -24,6 +24,7 @@ import { NOTION_MCP_URL, type ReadNotionPageArtifact } from './notion/service.ts
 import type { UsageOptions } from './usage/types.ts';
 import { permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
 import { pluginGenUiValidator } from './creator/genui.ts';
+import { PluginMetrics, pluginMetricsFile } from './plugins/metrics.ts';
 import { desktopPluginPolicy } from './plugins/policy.ts';
 import { PluginService } from './plugins/service.ts';
 import { PluginUiSlots } from './plugins/slots.ts';
@@ -669,8 +670,11 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       nativeAssetRoot: hosting?.daemon.nativeAssetRoot,
       ...(macosKeychainPath === undefined ? {} : { macosKeychainPath }),
     });
+    const log = (message: string) => console.error(message);
     const pluginService = new PluginService({
       store: installedPluginsStore(installedPluginsFile(options.hostStorageRoot)),
+      // #3412: counts only, kept on this device.
+      metrics: await PluginMetrics.open(pluginMetricsFile(options.hostStorageRoot), { log, ...(options.now === undefined ? {} : { now: options.now }) }),
       // Read at every compile: the person's Skills and toolsets reserve their names as they change.
       policy: () => desktopPluginPolicy({
         productId: options.productId, profileId: DESKTOP_PLUGIN_PROFILE, hostByokVersion: clientPackage.version,
@@ -683,7 +687,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       }),
       ...(options.bundledPlugins === undefined ? {} : { bundledRoot: options.bundledPlugins }),
       productId: options.productId, secretStore: secrets, oauth, connectHttp: connectMcpHttp, shutdown: shutdown.signal,
-      log: message => console.error(message), changed,
+      log, changed, ...(options.now === undefined ? {} : { now: options.now }),
     });
     plugins = pluginService;
     // The person's own connections first, then the published plugin generation's: the daemon, the task gateway and

@@ -215,6 +215,41 @@ describe("Settings › Plugins (#3411)", () => {
     expect(app.enabled("id:plugin-shipped-contract-renewals-install")).toBe(false);
   });
 
+  test("a draft a conversation asked to install shows by its name, and Install or Update only call back (#3412)", async () => {
+    const app = await launch("drafts");
+    const forecast = "id:plugin-draft-6a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const renewals = "id:plugin-draft-7b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
+    expect(app.shows("id:plugins-drafts >> text:From your conversations")).toBe(true);
+    expect(app.shows(`${forecast} >> text:Sales forecast`)).toBe(true);
+    expect(app.accessibility(`${forecast}-install`)?.label).toBe("Install Sales forecast");
+    expect(app.shows(`${forecast}-update`)).toBe(false);
+    // A newer version of an installed draft updates it, as the installed plugin's Update does.
+    expect(app.accessibility(`${renewals}-update`)?.label).toBe("Update Contract renewals");
+    expect(app.shows(`${renewals}-install`)).toBe(false);
+    expect(visible(app)).not.toContain("0.1.0");
+    noTechnicalWords(app);
+    await app.press(`${forecast}-install`);
+    await app.press(`${renewals}-update`);
+    expect(called(app, "install draft Sales forecast", "update draft Contract renewals")).toBe(true);
+
+    // No draft, no section.
+    await app.press("id:show-list");
+    expect(app.shows("id:plugins-drafts")).toBe(false);
+  });
+
+  test("while a draft's card opens its button is busy, and a draft whose place is taken says what to do", async () => {
+    const app = await launch("installing draft");
+    expect(app.accessibility("id:plugin-draft-6a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d-install")?.busy).toBe(true);
+    expect(app.enabled("id:plugin-draft-7b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e-update")).toBe(false);
+    await app.press("id:show-draft taken");
+    expect(app.shows("id:plugins-error >> text:A different plugin is already installed in its place. Ask in your conversation to make this one as a separate plugin, then install it.")).toBe(true);
+    noTechnicalWords(app);
+
+    const chinese = await launch("draft taken", { languages: ["zh-Hans"] });
+    expect(chinese.shows("id:plugins-drafts >> text:来自你的对话")).toBe(true);
+    expect(chinese.shows("id:plugins-error >> text:已安装的另一个插件占用了它的位置。请在对话中把它做成一个单独的插件，然后再安装。")).toBe(true);
+  });
+
   test("the first read shows as loading, and an Update with nothing new says it is up to date", async () => {
     const app = await launch("loading");
     expect(app.shows("text:Loading plugins…")).toBe(true);

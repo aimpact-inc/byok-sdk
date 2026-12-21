@@ -147,6 +147,8 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       reservedReportKinds: (context.reportDeclarations ?? []).map(declaration => declaration.kind),
     },
     connectLive: (toolset, signal) => context.plugins.toolsets.connectPreview(toolset, signal),
+    // #3412: a draft is offered to the person for install, and Creator's steps are counted, through the plugins.
+    plugins: context.plugins.creator,
     now,
     shutdownSignal: context.shutdownSignal,
   });

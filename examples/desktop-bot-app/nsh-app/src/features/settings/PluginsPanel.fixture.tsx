@@ -1,5 +1,7 @@
 import { mount, Scroll, signal, Text, View } from "nsh";
-import type { InstalledPluginView, PluginCard, PluginsView, PluginWriteView } from "../../../../src/bridge/domains/plugins.ts";
+import type {
+  InstalledPluginView, PluginCard, PluginDraftView, PluginsView, PluginWriteView,
+} from "../../../../src/bridge/domains/plugins.ts";
 import { PluginsPanel, type PluginsPanelProps } from "./PluginsPanel.tsx";
 import { Button } from "../../ui/index.ts";
 
@@ -31,14 +33,27 @@ const ANSWERED: PluginWriteView = {
   answer: "Reminder sent to Dana at 09:14.",
 };
 
-const view = (plugins: readonly InstalledPluginView[], writes: readonly PluginWriteView[] = []): PluginsView => ({
-  state: "ready", plugins, writes,
+/** Drafts conversations asked to install: a new plugin, and a newer version of one installed. */
+const FORECAST: PluginDraftView = {
+  lineageId: "6a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", pluginId: "local.creator.forecast", name: "Sales forecast", version: "0.1.0",
+  update: false,
+};
+const RENEWALS_DRAFT: PluginDraftView = {
+  lineageId: "7b2e3d4c-5f6a-4b7c-9d8e-0f1a2b3c4d5e", pluginId: RENEWALS.pluginId, name: "Contract renewals", version: "1.3.0",
+  update: true,
+};
+
+const view = (
+  plugins: readonly InstalledPluginView[], writes: readonly PluginWriteView[] = [], drafts: readonly PluginDraftView[] = [],
+): PluginsView => ({
+  state: "ready", plugins, writes, drafts,
   bundled: [
     { name: "contract-renewals", title: "Contract renewals", installed: plugins.includes(RENEWALS) },
     { name: "team-calendar", title: "Team calendar", installed: plugins.includes(CALENDAR) },
   ],
 });
 const LIST = view([RENEWALS, CALENDAR, NOTES, BROKEN], [UNKNOWN, SENDING, ANSWERED]);
+const WITH_DRAFTS = view([RENEWALS], [], [FORECAST, RENEWALS_DRAFT]);
 
 /** A routine's request, kept exactly as the plugin wrote it: two lines, quotes and an ID-like word. */
 const ROUTINE_PROMPT = "List the contracts that end within 30 days.\nFor each, say who signs it and draft a \"renew?\" note.";
@@ -76,7 +91,10 @@ const CASES: Readonly<Record<string, Case>> = {
   "first read failed": { failure: "The operation failed." },
   empty: { view: view([]) },
   list: { view: LIST },
-  damaged: { view: { state: "damaged", plugins: [], writes: [], bundled: view([]).bundled } },
+  damaged: { view: { state: "damaged", plugins: [], writes: [], drafts: [], bundled: view([]).bundled } },
+  drafts: { view: WITH_DRAFTS },
+  "installing draft": { view: WITH_DRAFTS, running: { action: "install", target: FORECAST.lineageId } },
+  "draft taken": { view: WITH_DRAFTS, failure: { action: "install", code: "taken" } },
   updating: { view: LIST, running: { action: "upgrade", target: RENEWALS.pluginId } },
   "up to date": { view: LIST, notice: { outcome: "current", name: "Contract renewals" } },
   "off not saved": { view: LIST, failure: { action: "revoke", code: "not_saved" } },
@@ -125,6 +143,8 @@ mount(() => (
         onDetailsOpenChange={(open) => detailsOpen.set(open)}
         onInstallFolder={() => record("install folder")}
         onInstallShipped={(name) => record(`install ${name}`)}
+        onInstallDraft={(draft) => record(`install draft ${draft.name}`)}
+        onUpdateDraft={(draft) => record(`update draft ${draft.name}`)}
         onUpdate={(plugin) => record(`update ${plugin.pluginId}`)}
         onTurnOff={(plugin) => record(`off ${plugin.pluginId}`)}
         onTurnOn={(plugin) => record(`on ${plugin.pluginId}`)}

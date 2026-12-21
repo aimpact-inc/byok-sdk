@@ -232,6 +232,11 @@ describe('PHONE_REMOTE_METHODS gate & thread.act restriction', () => {
         setupHint: expect.any(String),
       });
     }
+    // The plugin metrics stay on this device (#3412).
+    await expect(phone.call('plugins.metrics', undefined)).resolves.toMatchObject({
+      ok: false, code: 'remote_method_forbidden', setupHint: 'settings.plugins',
+    });
+    expect(REMOTE_BRIDGE_METHODS).not.toContain('plugins.metrics');
     expect(REMOTE_BRIDGE_METHODS.filter(method => !phoneAllowed.has(method))).toHaveLength(31);
     await expect(phone.call('constructor', undefined)).resolves.toMatchObject({ ok: false, code: 'unknown_method' });
     expect(handler).not.toHaveBeenCalled();

@@ -2313,7 +2313,7 @@ describe("runtimeStatus shared vocabulary (#2543)", () => {
 });
 
 describe("Settings › Plugins (#3411)", () => {
-  const EMPTY = { state: "ready", plugins: [], writes: [], bundled: [] };
+  const EMPTY = { state: "ready", plugins: [], writes: [], bundled: [], drafts: [] };
   const RENEWALS = { pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false, status: "on", bots: ["bot-1"] };
   const CARD = {
     pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false,
@@ -2367,6 +2367,48 @@ describe("Settings › Plugins (#3411)", () => {
     await app.waitUntil(() => app.shows("id:plugin-local.creator.renewals >> text:Used by Writer"));
     expect(params(calls, "plugins.install")).toEqual([{ kind: "folder", path: "/Users/me/renewals" }]);
     expect(params(calls, "plugins.approve")).toEqual([{ reviewId: "6a0f6a43-5d8f-4a4f-9a51-3c1b8d0d5e11", bots: ["bot-1"] }]);
+  });
+
+  const LINEAGE = "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b";
+  const DRAFT = { lineageId: LINEAGE, pluginId: RENEWALS.pluginId, name: RENEWALS.name, version: "1.2.0", update: false };
+
+  test("a draft a conversation offered installs from its own card, with the Bots ticked (#3412)", async () => {
+    const calls: Call[] = [];
+    let view: unknown = { ...EMPTY, drafts: [DRAFT] };
+    const app = await openPlugins(calls, (method) => {
+      if (method === "plugins.list") return view;
+      if (method === "plugins.install") return { ok: true, reviewId: "6a0f6a43-5d8f-4a4f-9a51-3c1b8d0d5e11", card: CARD };
+      if (method === "plugins.approve") {
+        view = { ...EMPTY, plugins: [RENEWALS] };
+        return { ok: true, view };
+      }
+      return null;
+    });
+    await app.waitFor(`id:plugin-draft-${LINEAGE}-install`);
+    await app.press(`id:plugin-draft-${LINEAGE}-install`);
+    await app.waitFor("id:plugins-card");
+    await app.press("id:plugins-card-bot-bot-1");
+    await app.press("id:plugins-card-confirm");
+    await app.waitFor("id:plugins-card", { state: "gone" });
+    await app.waitUntil(() => app.shows("id:plugin-local.creator.renewals >> text:Used by Writer"));
+    expect(app.shows("id:plugins-drafts")).toBe(false);
+    expect(params(calls, "plugins.install")).toEqual([{ kind: "creator", lineageId: LINEAGE }]);
+    expect(params(calls, "plugins.approve")).toEqual([{ reviewId: "6a0f6a43-5d8f-4a4f-9a51-3c1b8d0d5e11", bots: ["bot-1"] }]);
+  });
+
+  test("a newer version of an installed draft updates it, keeping what was approved when it asks for nothing new (#3412)", async () => {
+    const calls: Call[] = [];
+    const app = await openPlugins(calls, (method) => {
+      if (method === "plugins.list") return { ...EMPTY, plugins: [RENEWALS], drafts: [{ ...DRAFT, version: "1.3.0", update: true }] };
+      if (method === "plugins.upgrade") return { ok: true, outcome: "upgraded", view: { ...EMPTY, plugins: [{ ...RENEWALS, version: "1.3.0" }] } };
+      return null;
+    });
+    await app.waitFor(`id:plugin-draft-${LINEAGE}-update`);
+    await app.press(`id:plugin-draft-${LINEAGE}-update`);
+    await app.waitFor("id:plugins-notice");
+    expect(app.shows("id:plugins-notice >> text:Contract renewals is updated.")).toBe(true);
+    expect(app.shows("id:plugins-drafts")).toBe(false);
+    expect(params(calls, "plugins.upgrade")).toEqual([{ pluginId: RENEWALS.pluginId }]);
   });
 
   test("a turn-off that could not be saved says so in plain words and reads the list again", async () => {

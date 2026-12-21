@@ -10,6 +10,7 @@ import { DEV_GENUI_CATALOG } from '../genui/dev-assembly.ts';
 import { createFinanceGenUiConfig } from '../genui/finance-assembly.ts';
 import { CREATOR_STAGING_DIR, creatorSessionId, type DraftAnswer, type DraftFileText, type DraftList } from './drafts.ts';
 import { pluginGenUiValidator } from './genui.ts';
+import { recordedCreatorPlugins, type RecordedCreatorPlugins } from './plugins.test-support.ts';
 import { CREATOR_DRAFTS_ROLE, type CreatorOutcome } from './protocol.ts';
 import { CreatorService, type CreatorCaller } from './service.ts';
 
@@ -43,7 +44,7 @@ const TURNS: Readonly<Record<string, ReturnType<CreatorCaller['activeTurn']>>> =
   'task-ended': undefined,
 };
 
-function service(root: string): CreatorService {
+function service(root: string, plugins: RecordedCreatorPlugins = recordedCreatorPlugins()): CreatorService {
   const genui = productRuntime();
   const creator = new CreatorService({
     authorize: async assertion => ({ taskId: String(assertion), agentRef: { agentId: 'maker', profileRevision: 'r1' } }),
@@ -53,6 +54,7 @@ function service(root: string): CreatorService {
     facts: {
       productId: 'creator-test', hostStorageRoot: root, reservedSkillIds: () => [], reservedToolsetIds: () => [], reservedReportKinds: [],
     },
+    plugins: plugins.port,
   });
   cleanups.push(() => creator.close());
   return creator;
@@ -135,9 +137,9 @@ describe('Creator drafts', () => {
     expect(broken.diagnostics).toEqual([expect.objectContaining({ code: 'genui_surface_invalid', pointer: '/operations/0' })]);
     expect(broken.diagnostics[0]!.reason).toMatch(new RegExp(`^${FIXTURE} case 1 result for StructuredDetails `, 'u'));
 
-    // The draft folder holds only what the agent wrote; the lineage record sits outside it.
+    // The draft folder holds only what the agent wrote; the lineage and counted records sit outside it.
     const workspace = workspaceOf(root, 'thread-a');
-    expect((await readdir(workspace)).sort()).toEqual(['lineage.json', RENEWALS]);
+    expect((await readdir(workspace)).sort()).toEqual(['counted.json', 'lineage.json', RENEWALS]);
     expect(JSON.parse(await readFile(path.join(workspace, 'lineage.json'), 'utf8'))).toEqual({ [RENEWALS]: draft.lineageId });
     expect((await readdir(path.join(workspace, RENEWALS), { recursive: true })).sort())
       .toEqual(['byok.plugin.json', 'fixtures', 'fixtures/tools', 'fixtures/tools/renewals', FIXTURE, 'skills', 'skills/renewal-summary', SKILL]);
@@ -288,5 +290,35 @@ describe('Creator drafts', () => {
       ok: false, failure: { code: 'task_inactive' },
     });
     expect(await readdir(root)).toEqual([]);
+  });
+
+  it('counts a conversation, and its first previewable draft, once each, also after a restart', async () => {
+    const root = await tempRoot();
+    const plugins = recordedCreatorPlugins();
+    const creator = service(root, plugins);
+    await write(creator, 'task-a', 'byok.plugin.json', await pilotText('byok.plugin.json'));
+    // A draft that does not pass its checks yet is not previewable.
+    expect(plugins.counts).toEqual(['conversations']);
+    await draftPilot(creator, 'task-a');
+    await write(creator, 'task-a', SKILL, `${await pilotText(SKILL)}\nKeep it short.\n`);
+    await write(creator, 'task-a', 'byok.plugin.json', JSON.stringify({ ...await pilotJson(), id: 'local.creator.second-plugin' }), 'local.creator.second-plugin');
+    expect(plugins.counts).toEqual(['conversations', 'previewable']);
+
+    await creator.close();
+    const again = service(root, plugins);
+    await draftPilot(again, 'task-a');
+    expect(plugins.counts).toEqual(['conversations', 'previewable']);
+    await draftPilot(again, 'task-b');
+    expect(plugins.counts).toEqual(['conversations', 'previewable', 'conversations', 'previewable']);
+  });
+
+  it('keeps counting out of the draft when its record cannot be read', async () => {
+    const root = await tempRoot();
+    const plugins = recordedCreatorPlugins();
+    const creator = service(root, plugins);
+    await mkdir(path.join(workspaceOf(root, 'thread-a'), 'counted.json'), { recursive: true });
+    const answer = await draftPilot(creator, 'task-a');
+    expect(answer.diagnostics).toEqual([]);
+    expect(plugins.counts).toEqual([]);
   });
 });

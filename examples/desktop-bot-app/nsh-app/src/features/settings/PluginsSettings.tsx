@@ -25,8 +25,9 @@ import {
 import { PluginsPanel, type PluginsAction, type PluginsPanelProps, type PluginsReview, type PluginsRunning } from "./PluginsPanel.tsx";
 
 /**
- * The state of Settings › Plugins (#3411). Mount it only while the Host runs. The list is read again on every Host hint,
- * so a write the Host settled in the background, or a plugin another window changed, shows without a reload.
+ * The state of Settings › Plugins (#3411), with the drafts Creator conversations asked to install (#3412). Mount it
+ * only while the Host runs. The list is read again on every Host hint, so a write the Host settled in the background,
+ * a draft a conversation offered, or a plugin another window changed, shows without a reload.
  */
 export function PluginsSettings() {
   const view = resource(() => (hostReady() ? { tick: stateHintCount() } : false), () => readPlugins());
@@ -106,19 +107,21 @@ export function PluginsSettings() {
     });
   };
 
-  const update = (plugin: InstalledPluginView) => void run("upgrade", plugin.pluginId, async () => {
-    const result = await upgradePlugin(plugin.pluginId);
-    if (!mounted) return;
-    if (!result.ok) {
-      refusal.set({ action: "upgrade", code: result.code });
-      view.refetch();
-    } else if (result.outcome === "review") {
-      openCard("upgrade", "update", result);
-    } else {
-      view.mutate(result.view);
-      notice.set({ outcome: result.outcome, name: plugin.name });
-    }
-  });
+  /** Update an installed plugin; `target` is what shows as busy, the draft's row when it came from one. */
+  const update = (plugin: Pick<InstalledPluginView, "pluginId" | "name">, target: string) =>
+    void run("upgrade", target, async () => {
+      const result = await upgradePlugin(plugin.pluginId);
+      if (!mounted) return;
+      if (!result.ok) {
+        refusal.set({ action: "upgrade", code: result.code });
+        view.refetch();
+      } else if (result.outcome === "review") {
+        openCard("upgrade", "update", result);
+      } else {
+        view.mutate(result.view);
+        notice.set({ outcome: result.outcome, name: plugin.name });
+      }
+    });
 
   const confirmRemove = () => {
     const plugin = removing();
@@ -142,7 +145,9 @@ export function PluginsSettings() {
       onDetailsOpenChange={(open) => detailsOpen.set(open)}
       onInstallFolder={installFolder}
       onInstallShipped={(name) => void install({ kind: "bundled", name }, name)}
-      onUpdate={update}
+      onInstallDraft={(draft) => void install({ kind: "creator", lineageId: draft.lineageId }, draft.lineageId)}
+      onUpdateDraft={(draft) => update(draft, draft.lineageId)}
+      onUpdate={(plugin) => update(plugin, plugin.pluginId)}
       onTurnOff={(plugin) => void run("revoke", plugin.pluginId, async () => {
         apply("revoke", await revokePlugin(plugin.pluginId));
       })}

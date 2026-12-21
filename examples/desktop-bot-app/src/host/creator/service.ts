@@ -4,6 +4,7 @@ import type { CompiledUserPluginToolset, HostPluginPolicy, PluginGenUiValidator 
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
 import type { ConversationCreator } from '../k8/conversation.ts';
 import { desktopPluginPolicy } from '../plugins/policy.ts';
+import type { CreatorPlugins } from '../plugins/service.ts';
 import { CreatorDrafts, creatorSessionId } from './drafts.ts';
 import type { PluginGenUiSource } from './genui.ts';
 import {
@@ -100,6 +101,8 @@ export interface CreatorServiceOptions {
    * replay fixtures only.
    */
   readonly connectLive?: (toolset: CompiledUserPluginToolset, signal: AbortSignal) => Promise<McpRemoteClient>;
+  /** The installed plugins' side of Creator (#3412): the person's install offers, and the counts-only metrics. */
+  readonly plugins: CreatorPlugins;
   readonly now?: () => number;
   readonly shutdownSignal?: AbortSignal | undefined;
 }
@@ -143,8 +146,8 @@ export class CreatorService {
   readonly #drafts: CreatorDrafts;
   readonly #previews: CreatorPreviews;
   /**
-   * What a session's end reclaims, in order: its previews with their permissions, then its workspace folder. A later
-   * part (a preview's tool processes) joins here.
+   * What a session's end reclaims, in order: its previews with their permissions, its install offers, then its
+   * workspace folder. A later part (a preview's tool processes) joins here.
    */
   readonly #reclaimers: readonly SessionReclaimer[];
   readonly #calls = new Set<Promise<Response>>();
@@ -156,15 +159,18 @@ export class CreatorService {
       hostStorageRoot: options.facts.hostStorageRoot,
       policy: () => this.policy(),
       changed: draft => this.#previews.draftChanged(draft),
+      count: metric => options.plugins.count(metric),
     });
     this.#previews = new CreatorPreviews({
       drafts: this.#drafts,
+      plugins: options.plugins,
       policy: () => this.policy(),
       ...(options.connectLive === undefined ? {} : { connectLive: options.connectLive }),
       now: options.now ?? Date.now,
     });
     this.#reclaimers = [
       async session => this.#previews.discard(session),
+      async session => options.plugins.withdraw(session),
       session => this.#drafts.discard(session),
     ];
   }

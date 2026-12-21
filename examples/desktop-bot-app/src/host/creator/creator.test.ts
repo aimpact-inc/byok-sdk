@@ -86,7 +86,7 @@ describe('Creator toolset in the composed Host', { timeout: 60_000 }, () => {
     ]);
     expect(rules.filter(rule => rule.server === CREATOR_PREVIEW_ROLE.server).map(rule => [rule.tool, rule.access, rule.decision])).toEqual([
       ['start_preview', 'write', 'allow'], ['call_draft_tool', 'read', 'allow'], ['request_live_reads', 'read', 'allow'],
-      ['preview_status', 'read', 'allow'], ['end_preview', 'write', 'allow'],
+      ['preview_status', 'read', 'allow'], ['end_preview', 'write', 'allow'], ['request_install', 'write', 'allow'],
     ]);
 
     await handlers['settings.setProviders']({

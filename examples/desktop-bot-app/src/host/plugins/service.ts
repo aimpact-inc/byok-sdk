@@ -21,9 +21,10 @@ import type { SecretStore } from '@byok-sdk/keys';
 import type { ByokPluginManifest } from '@byok-sdk/protocol/plugin-manifest';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import {
-  approvalOf, blockOf, botSelectionOf, bundledPlugins, capturePlugin, cardOf, grantOf, manifestOf, snapshotRecordOf,
-  toolsetSourceOf, writeConfirmationsOf,
+  approvalOf, blockOf, botSelectionOf, bundledPlugins, capturePlugin, cardOf, grantOf, lineageOf, manifestOf, snapshotRecordOf,
+  toolsetSourceOf, writeConfirmationsOf, type CaptureResult,
 } from './install.ts';
+import { STILL_ON_AFTER_MS, type PluginMetric, type PluginMetrics } from './metrics.ts';
 import { reconcileWrite, writeKey, type PluginWriteJournal } from './reconcile.ts';
 import type {
   InstalledPlugin, InstalledPluginsFile, InstalledPluginSource, InstalledPluginsStore, PluginWriteAttempt,
@@ -33,8 +34,9 @@ import {
   pluginSecretName, pluginSecrets, pluginSecretScope, PluginHttpToolsets, type PluginToolsetPorts,
 } from './toolsets.ts';
 import type {
-  BotPluginToolset, InstalledPluginView, PluginApproveParams, PluginAttention, PluginRefusal, PluginReviewResult, PluginsMutationResult,
-  PluginSourceParams, PluginStatus, PluginsView, PluginUninstallParams, PluginUpgradeResult, PluginWriteView,
+  BotPluginToolset, InstalledPluginView, PluginApproveParams, PluginAttention, PluginMetricsView, PluginRefusal,
+  PluginReviewResult, PluginsMutationResult, PluginSourceParams, PluginStatus, PluginsView, PluginUninstallParams,
+  PluginUpgradeResult, PluginWriteView,
 } from './types.ts';
 
 /** How long one read-back of an unknown write may take. */
@@ -43,6 +45,10 @@ const READ_BACK_TIMEOUT_MS = 30_000;
 const REVIEWS_KEPT = 16;
 /** Unknown writes the record holds; past this a new write is refused rather than sent unrecorded. */
 const WRITES_KEPT = 1000;
+/** Drafts offered for install at once; past this the oldest offer goes. */
+const OFFERS_KEPT = 16;
+/** How often a running Host checks which Creator installs have been on for 7 days. */
+const STILL_ON_CHECK_INTERVAL_MS = 60 * 60_000;
 
 const detail = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -58,6 +64,8 @@ export interface PluginParticipants {
 
 export interface PluginServicePorts {
   readonly store: InstalledPluginsStore;
+  /** The counts-only metrics (#3412): this service counts installs and the 7-day check; Creator counts its steps. */
+  readonly metrics: PluginMetrics;
   /** The Host's policy now. Reserved names change as the person edits the library, so every compile asks again. */
   readonly policy: () => HostPluginPolicy;
   /** Absolute folder of the plugins this app ships, when it ships any. */
@@ -83,6 +91,47 @@ interface Loaded {
 interface Review extends Loaded {
   readonly source: InstalledPluginSource;
   readonly blocked: boolean;
+  /** For a Creator draft: whether its conversation previewed it. */
+  readonly previewed: boolean;
+}
+
+/** A draft a Creator conversation asked the person to install (#3412). */
+export interface PluginDraftOffer {
+  /** The conversation that offered it (`creatorSessionId`): its end withdraws the offer. */
+  readonly session: string;
+  /** The lineage the Host gave the draft; it names the plugin's source once installed. */
+  readonly lineageId: string;
+  /** The draft as the loader captured it, as `local-creator`. */
+  readonly snapshot: PluginBundleSnapshot;
+  readonly previewed: boolean;
+}
+
+/**
+ * `install`: the person can install it from Settings › Plugins. `update`: an earlier version of this draft is installed,
+ * and the person can update it there. `installed`: exactly these files are installed and in use. `taken`: another plugin
+ * with this ID, not made from this draft, is installed. `unavailable`: the plugins record cannot change now.
+ */
+export type PluginDraftOfferResult =
+  | { readonly ok: true; readonly outcome: 'install' | 'update' | 'installed' }
+  | { readonly ok: false; readonly reason: 'taken' | 'unavailable' };
+
+/** The Creator steps the Creator itself counts, each the first time it happens. */
+export type CreatorMetric = Extract<PluginMetric, 'conversations' | 'previewable' | 'previews'>;
+
+/** What the Creator reaches of the installed plugins (#3412). */
+export interface CreatorPlugins {
+  offer(offer: PluginDraftOffer): Promise<PluginDraftOfferResult>;
+  /** Withdraws every offer of a conversation that ended. */
+  withdraw(session: string): void;
+  /** Counts one Creator step; it never throws. */
+  count(metric: CreatorMetric): Promise<void>;
+}
+
+/** A draft waiting for the person, with the conversation that offered it. */
+interface Offer extends Loaded {
+  readonly session: string;
+  readonly lineageId: string;
+  readonly previewed: boolean;
 }
 
 const ATTENTION = {
@@ -128,6 +177,9 @@ export class PluginService {
    */
   readonly #revoked = new Set<string>();
   readonly #reviews = new Map<string, Review>();
+  /** By lineage ID, oldest first. */
+  readonly #offers = new Map<string, Offer>();
+  #stillOnTimer: ReturnType<typeof setInterval> | undefined;
   #operations: Promise<unknown> = Promise.resolve();
   #saving: Promise<unknown> = Promise.resolve();
   readonly #background = new Set<Promise<void>>();
@@ -164,6 +216,11 @@ export class PluginService {
     await this.#exclusive(() => this.#open());
     if (this.#state === 'ready') {
       for (const attempt of this.#record.writes) if (attempt.state === 'unknown') this.#inBackground(this.#settle(attempt.id));
+      await this.#exclusive(() => this.#checkStillOn());
+      // A Host that runs for days checks its installs as they turn 7 days old, not only at the next start.
+      this.#stillOnTimer = setInterval(() => this.#inBackground(this.#exclusive(() => this.#checkStillOn())), STILL_ON_CHECK_INTERVAL_MS);
+      this.#stillOnTimer.unref();
+      this.ports.shutdown.addEventListener('abort', () => clearInterval(this.#stillOnTimer), { once: true });
     }
   }
 
@@ -294,9 +351,11 @@ export class PluginService {
 
   /** Wait for the changes and read-backs under way. Call after aborting `shutdown`. */
   async close(): Promise<void> {
+    clearInterval(this.#stillOnTimer);
     await this.#operations;
     while (this.#background.size > 0) await Promise.all([...this.#background]);
     await this.#saving;
+    await this.ports.metrics.close();
   }
 
   /**
@@ -358,9 +417,14 @@ export class PluginService {
    * The card for `plugin` from `source`. What would run is learned by compiling it with everything approved; an
    * installed, approved plugin's card lists only what this version adds.
    */
-  #review(source: InstalledPluginSource, plugin: Loaded): PluginReviewResult {
+  #review(source: InstalledPluginSource, plugin: Loaded, previewed = false): PluginReviewResult {
     const { snapshot, manifest } = plugin;
     const entry = this.#record.plugins[manifest.id];
+    // A plugin's ID belongs to the draft lineage, or the lack of one, it was first installed from (#3412).
+    if (entry !== undefined && lineageOf(entry.source) !== lineageOf(source)) {
+      this.ports.log(`plugins: ${manifest.id} is installed from another source, so this one cannot take its place`);
+      return { ok: false, code: 'taken' };
+    }
     const provisional: InstalledPlugin = {
       source, trustDomain: snapshot.trustDomain, priority: entry?.priority ?? this.#nextPriority(),
       snapshot: snapshotRecordOf(snapshot, manifest), approval: approvalOf(manifest, randomUUID(), 0),
@@ -380,7 +444,7 @@ export class PluginService {
       chosenBots: [...new Set(Object.values(entry?.bots ?? {}).flat())],
     });
     const reviewId = randomUUID();
-    this.#reviews.set(reviewId, { source, snapshot, manifest, blocked: !result.ok });
+    this.#reviews.set(reviewId, { source, snapshot, manifest, blocked: !result.ok, previewed });
     for (const old of this.#reviews.keys()) {
       if (this.#reviews.size <= REVIEWS_KEPT) break;
       this.#reviews.delete(old);
@@ -388,11 +452,20 @@ export class PluginService {
     return { ok: true, reviewId, card };
   }
 
-  /** Read a plugin from a folder or from the plugins this app ships, and describe it for approval. Nothing is saved. */
+  /**
+   * Read a plugin from a folder, from the plugins this app ships or from a Creator draft's offer, and describe it for
+   * approval. Nothing is saved.
+   */
   install(source: PluginSourceParams): Promise<PluginReviewResult> {
     return this.#exclusive(async () => {
       const refused = this.#refusal();
       if (refused !== undefined) return { ok: false, code: refused };
+      if (source.kind === 'creator') {
+        // The conversation that offered it ended, or a newer offer replaced it: the list shows what holds now.
+        const offer = this.#offers.get(source.lineageId);
+        if (offer === undefined) return { ok: false, code: 'review_expired' };
+        return this.#review({ kind: 'creator', lineageId: offer.lineageId }, offer, offer.previewed);
+      }
       const captured = await capturePlugin(source, this.ports.bundledRoot);
       if (!captured.ok) {
         this.ports.log(`plugins: the ${source.kind} plugin could not be read: ${JSON.stringify(captured.issues)}`);
@@ -427,18 +500,30 @@ export class PluginService {
       if (review === undefined) return { ok: false, code: 'review_expired' };
       if (review.blocked) return { ok: false, code: 'blocked' };
       const { snapshot, manifest } = review;
+      const existing = this.#record.plugins[manifest.id];
+      if (existing !== undefined && lineageOf(existing.source) !== lineageOf(review.source)) return { ok: false, code: 'taken' };
       const now = this.#now();
-      const priority = this.#record.plugins[manifest.id]?.priority ?? this.#nextPriority();
+      // A Creator draft's first install starts its 7-day check; an update or a new approval keeps the first one.
+      let stillOnCheck = existing?.stillOnCheck;
+      if (review.source.kind === 'creator' && existing === undefined) stillOnCheck = { installedAt: now, checked: false };
       const entry: InstalledPlugin = {
-        source: review.source, trustDomain: snapshot.trustDomain, priority,
+        source: review.source, trustDomain: snapshot.trustDomain, priority: existing?.priority ?? this.#nextPriority(),
         snapshot: snapshotRecordOf(snapshot, manifest),
         approval: approvalOf(manifest, randomUUID(), now),
         bots: botSelectionOf(manifest, params.bots),
         writeConfirmations: writeConfirmationsOf(snapshot, manifest, now),
+        ...(stillOnCheck === undefined ? {} : { stillOnCheck }),
       };
       const refusal = await this.#switch(record => withPlugin(record, manifest.id, entry), this.#withLoaded(manifest.id, review), manifest.id);
       if (refusal !== undefined) return { ok: false, code: refusal };
       this.#reviews.delete(params.reviewId);
+      if (review.source.kind === 'creator') {
+        this.#settleOffer(review.source.lineageId, snapshot);
+        if (existing === undefined) {
+          await this.ports.metrics.count('installs', now);
+          if (review.previewed) await this.ports.metrics.count('installsAfterPreview', now);
+        }
+      }
       return { ok: true, view: await this.view() };
     });
   }
@@ -454,13 +539,24 @@ export class PluginService {
       if (refused !== undefined) return { ok: false, code: refused };
       const entry = this.#record.plugins[pluginId];
       if (entry === undefined) return { ok: false, code: 'not_installed' };
-      const captured = await capturePlugin(entry.source, this.ports.bundledRoot);
+      let captured: CaptureResult;
+      let previewed = false;
+      if (entry.source.kind === 'creator') {
+        // A Creator draft's newer files are the newest offer of its lineage; without one there is nothing new.
+        const offer = this.#offers.get(entry.source.lineageId);
+        if (offer === undefined) return { ok: true, outcome: 'current', view: await this.view() };
+        captured = { ok: true, snapshot: offer.snapshot, manifest: offer.manifest };
+        previewed = offer.previewed;
+      } else {
+        captured = await capturePlugin(entry.source, this.ports.bundledRoot);
+      }
       if (!captured.ok || captured.snapshot.pluginId !== pluginId) {
         this.ports.log(`plugins: ${pluginId} could not be read again: ${captured.ok ? `the folder now holds ${captured.snapshot.pluginId}` : JSON.stringify(captured.issues)}`);
         return { ok: false, code: 'unreadable' };
       }
       const { snapshot, manifest } = captured;
       if (snapshot.contentDigest === entry.snapshot.contentDigest && this.#loaded.has(pluginId)) {
+        if (entry.source.kind === 'creator') this.#settleOffer(entry.source.lineageId, snapshot);
         return { ok: true, outcome: 'current', view: await this.view() };
       }
       const loaded = this.#withLoaded(pluginId, captured);
@@ -469,7 +565,7 @@ export class PluginService {
         ? undefined
         : this.#compile(this.#record, loaded, this.#excluded(pluginId));
       if (carried === undefined || !carried.ok) {
-        const review = this.#review(entry.source, captured);
+        const review = this.#review(entry.source, captured, previewed);
         if (!review.ok) return review;
         return { ok: true, outcome: 'review', reviewId: review.reviewId, card: review.card };
       }
@@ -482,6 +578,7 @@ export class PluginService {
       };
       const refusal = await this.#switch(record => withPlugin(record, pluginId, upgraded), loaded, pluginId);
       if (refusal !== undefined) return { ok: false, code: refusal };
+      if (entry.source.kind === 'creator') this.#settleOffer(entry.source.lineageId, snapshot);
       return { ok: true, outcome: 'upgraded', view: await this.view() };
     });
   }
@@ -504,6 +601,7 @@ export class PluginService {
       const off: InstalledPlugin = {
         source: entry.source, trustDomain: entry.trustDomain, priority: entry.priority, snapshot: entry.snapshot,
         bots: entry.bots, writeConfirmations: {},
+        ...(entry.stillOnCheck === undefined ? {} : { stillOnCheck: entry.stillOnCheck }),
       };
       let saved = true;
       try {
@@ -555,6 +653,100 @@ export class PluginService {
       await scope.delete(pluginSecretName(pluginId, key))
         .catch(error => this.ports.log(`plugins: a key of ${pluginId} could not be deleted: ${detail(error)}`));
     }
+  }
+
+  // --- Creator drafts (#3412) --------------------------------------------------------------------------------------------
+
+  /** What the Creator reaches: it offers a draft and counts its steps, and only the person installs one. */
+  readonly creator: CreatorPlugins = {
+    offer: offer => this.offerDraft(offer),
+    withdraw: session => this.withdrawDrafts(session),
+    count: metric => this.ports.metrics.count(metric),
+  };
+
+  /**
+   * A Creator conversation asks the person to install its draft: the draft joins Settings › Plugins, where the person
+   * opens its card and approves it, or updates the earlier version of the same draft. Nothing is installed here. A
+   * plugin ID installed from another source stays with it.
+   */
+  offerDraft(offer: PluginDraftOffer): Promise<PluginDraftOfferResult> {
+    if (offer.snapshot.trustDomain !== 'local-creator') throw new Error('A Creator draft is captured as local-creator');
+    return this.#exclusive(async () => {
+      if (this.#publisher === undefined || this.#state !== 'ready') return { ok: false, reason: 'unavailable' };
+      const manifest = manifestOf(offer.snapshot);
+      const entry = this.#record.plugins[manifest.id];
+      if (entry !== undefined && lineageOf(entry.source) !== offer.lineageId) return { ok: false, reason: 'taken' };
+      const inUse = entry?.approval !== undefined && !this.#revoked.has(manifest.id) && this.#loaded.has(manifest.id);
+      if (inUse && entry.snapshot.contentDigest === offer.snapshot.contentDigest) {
+        this.#offers.delete(offer.lineageId);
+        return { ok: true, outcome: 'installed' };
+      }
+      this.#offers.delete(offer.lineageId);
+      this.#offers.set(offer.lineageId, {
+        session: offer.session, lineageId: offer.lineageId, previewed: offer.previewed, snapshot: offer.snapshot, manifest,
+      });
+      for (const old of this.#offers.keys()) {
+        if (this.#offers.size <= OFFERS_KEPT) break;
+        this.#offers.delete(old);
+      }
+      this.ports.changed();
+      return { ok: true, outcome: entry === undefined ? 'install' : 'update' };
+    });
+  }
+
+  /** The conversation ended: its drafts are gone, and so are its offers. */
+  withdrawDrafts(session: string): void {
+    let withdrawn = false;
+    for (const [lineageId, offer] of this.#offers) {
+      if (offer.session !== session) continue;
+      this.#offers.delete(lineageId);
+      withdrawn = true;
+    }
+    if (withdrawn) this.ports.changed();
+  }
+
+  /** An offer is done once the files it offered are installed. */
+  #settleOffer(lineageId: string, installed: PluginBundleSnapshot): void {
+    if (this.#offers.get(lineageId)?.snapshot.contentDigest !== installed.contentDigest) return;
+    this.#offers.delete(lineageId);
+    this.ports.changed();
+  }
+
+  /** The counts-only metrics, with every 7-day check that is due run first. */
+  metrics(): Promise<PluginMetricsView> {
+    return this.#exclusive(async () => {
+      await this.#checkStillOn();
+      return this.ports.metrics.view();
+    });
+  }
+
+  /**
+   * Counts the Creator installs that turned 7 days old and are still on, on the day each was installed. Each is checked
+   * once: the record is saved first, so a count may be lost but is never made twice. Run inside {@link #exclusive}.
+   */
+  async #checkStillOn(): Promise<void> {
+    if (this.#state !== 'ready') return;
+    const now = this.#now();
+    const profile = this.#publisher?.current?.profile;
+    const due = Object.entries(this.#record.plugins).flatMap(([pluginId, entry]) => {
+      const check = entry.stillOnCheck;
+      if (check === undefined || check.checked || now < check.installedAt + STILL_ON_AFTER_MS) return [];
+      const { status } = this.#pluginView(pluginId, entry, profile);
+      return [{ pluginId, installedAt: check.installedAt, on: status === 'on' || status === 'partial' }];
+    });
+    if (due.length === 0) return;
+    const checked = new Set(due.map(item => item.pluginId));
+    try {
+      await this.#update(record => ({
+        ...record,
+        plugins: Object.fromEntries(Object.entries(record.plugins).map(([pluginId, entry]) => [pluginId,
+          checked.has(pluginId) && entry.stillOnCheck !== undefined ? { ...entry, stillOnCheck: { ...entry.stillOnCheck, checked: true } } : entry])),
+      }));
+    } catch (error) {
+      this.ports.log(`plugins: the 7-day check could not be saved: ${detail(error)}`);
+      return;
+    }
+    for (const item of due) if (item.on) await this.ports.metrics.count('stillOnAfter7Days', item.installedAt);
   }
 
   // --- Unknown writes -------------------------------------------------------------------------------------------------
@@ -694,7 +886,10 @@ export class PluginService {
     const publisher = this.#live;
     const shipped = await bundledPlugins(this.ports.bundledRoot);
     if (this.#state !== 'ready') {
-      return { state: 'damaged', plugins: [], writes: [], bundled: shipped.map(item => ({ name: item.name, title: item.title, installed: false })) };
+      return {
+        state: 'damaged', plugins: [], writes: [], drafts: [],
+        bundled: shipped.map(item => ({ name: item.name, title: item.title, installed: false })),
+      };
     }
     const profile = publisher.current?.profile;
     const plugins = Object.entries(this.#record.plugins)
@@ -712,6 +907,10 @@ export class PluginService {
     return {
       state: 'ready', plugins, writes,
       bundled: shipped.map(item => ({ name: item.name, title: item.title, installed: this.#record.plugins[item.pluginId] !== undefined })),
+      drafts: [...this.#offers.values()].reverse().map(offer => ({
+        lineageId: offer.lineageId, pluginId: offer.manifest.id, name: offer.manifest.name, version: offer.manifest.version,
+        update: this.#record.plugins[offer.manifest.id] !== undefined,
+      })),
     };
   }
 

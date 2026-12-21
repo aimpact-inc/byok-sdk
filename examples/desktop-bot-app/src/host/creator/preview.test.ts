@@ -15,6 +15,7 @@ import { startToolServer, type ToolServer } from '../plugins/http-toolsets.test-
 import { pluginSecretName, pluginSecretScope, pluginSecrets, PluginHttpToolsets } from '../plugins/toolsets.ts';
 import { CREATOR_STAGING_DIR, creatorSessionId, type DraftAnswer } from './drafts.ts';
 import { pluginGenUiValidator } from './genui.ts';
+import { recordedCreatorPlugins, type RecordedCreatorPlugins } from './plugins.test-support.ts';
 import { PREVIEW_LIFETIME_MS } from './preview.ts';
 import { CREATOR_PREVIEW_READ_ACTION, type PreviewReadDraft } from './preview-card.ts';
 import { CREATOR_DRAFTS_ROLE, CREATOR_PREVIEW_ROLE, type CreatorOutcome, type CreatorRole } from './protocol.ts';
@@ -52,11 +53,12 @@ interface Harness {
   readonly creator: CreatorService;
   readonly toolsets: PluginHttpToolsets;
   readonly secrets: InMemorySecretStore<string>;
+  readonly plugins: RecordedCreatorPlugins;
   advance(ms: number): void;
 }
 
 /** A Creator over a real draft workspace, the installed toolsets' opener and gateway, and a localhost MCP server. */
-async function harness(): Promise<Harness> {
+async function harness(plugins: RecordedCreatorPlugins = recordedCreatorPlugins()): Promise<Harness> {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'byok-preview-')));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const server = await startToolServer();
@@ -79,10 +81,11 @@ async function harness(): Promise<Harness> {
     genUi: pluginGenUiValidator(genui),
     facts: { productId: PRODUCT, hostStorageRoot: root, reservedSkillIds: () => [], reservedToolsetIds: () => [], reservedReportKinds: [] },
     connectLive: (toolset, signal) => toolsets.connectPreview(toolset, signal),
+    plugins: plugins.port,
     now: () => now,
   });
   cleanups.push(() => creator.close());
-  return { root, server, creator, toolsets, secrets, advance: ms => { now += ms; } };
+  return { root, server, creator, toolsets, secrets, plugins, advance: ms => { now += ms; } };
 }
 
 async function call<T>(creator: CreatorService, role: CreatorRole, task: string, tool: string, args: unknown): Promise<CreatorOutcome<T>> {
@@ -329,7 +332,9 @@ describe('Creator session preview', () => {
     });
     await previewValue(h, 'task-a', 'start_preview', { pluginId: RENEWALS });
     // The Creator tools can ask for a permission but have none that gives one.
-    expect(CREATOR_PREVIEW_ROLE.tools.map(tool => tool.name)).toEqual(['start_preview', 'call_draft_tool', 'request_live_reads', 'preview_status', 'end_preview']);
+    expect(CREATOR_PREVIEW_ROLE.tools.map(tool => tool.name)).toEqual([
+      'start_preview', 'call_draft_tool', 'request_live_reads', 'preview_status', 'end_preview', 'request_install',
+    ]);
     expect(await preview(h, 'task-main', 'request_live_reads', { pluginId: RENEWALS, operations: ['renewals-due'], minutes: 5 }))
       .toMatchObject({ ok: false, failure: { code: 'not_allowed' } });
 
@@ -358,6 +363,54 @@ describe('Creator session preview', () => {
     expect(h.server.seen.authorizations.filter(value => value !== undefined)).toContain('Bearer renewals-key');
   });
 
+  it('offers a draft that would preview for install, and leaves installing it to the person', async () => {
+    const h = await harness();
+    expect(await preview(h, 'task-a', 'request_install', { pluginId: RENEWALS })).toMatchObject({ ok: false, failure: { code: 'not_found' } });
+    await write(h, 'task-a', 'byok.plugin.json', await manifestText(h.server.url));
+    expect(await preview(h, 'task-a', 'request_install', { pluginId: RENEWALS })).toMatchObject({ ok: false, failure: { code: 'invalid_arguments' } });
+    expect(h.plugins.offers).toEqual([]);
+
+    const answer = await draft(h, 'task-a');
+    expect(await previewValue(h, 'task-a', 'request_install', { pluginId: RENEWALS })).toEqual({
+      pluginId: RENEWALS, lineageId: answer.lineageId, offered: 'install', next: expect.stringContaining('Settings › Plugins'),
+    });
+    expect(h.plugins.offers).toEqual([{
+      session: creatorSessionId('maker', 'thread-a'), lineageId: answer.lineageId, previewed: false,
+      snapshot: expect.objectContaining({ pluginId: RENEWALS, trustDomain: 'local-creator', contentDigest: answer.contentDigest }),
+    }]);
+    await previewValue(h, 'task-a', 'start_preview', { pluginId: RENEWALS });
+    await previewValue(h, 'task-a', 'request_install', { pluginId: RENEWALS });
+    expect(h.plugins.offers[1]).toMatchObject({ lineageId: answer.lineageId, previewed: true });
+
+    // Another conversation's draft of the same plugin is its own: not previewed, counted on its own.
+    const other = await draft(h, 'task-b');
+    await previewValue(h, 'task-b', 'request_install', { pluginId: RENEWALS });
+    expect(h.plugins.offers[2]).toMatchObject({ session: creatorSessionId('maker', 'thread-b'), lineageId: other.lineageId, previewed: false });
+    await previewValue(h, 'task-a', 'start_preview', { pluginId: RENEWALS });
+    expect(h.plugins.counts).toEqual(['conversations', 'previewable', 'previews', 'conversations', 'previewable']);
+  });
+
+  it('tells the agent when the draft is already installed, its plugin ID is taken, or plugins cannot change now', async () => {
+    const installed = await harness(recordedCreatorPlugins({ ok: true, outcome: 'installed' }));
+    await draft(installed, 'task-a');
+    expect(await previewValue(installed, 'task-a', 'request_install', { pluginId: RENEWALS })).toMatchObject({ pluginId: RENEWALS, installed: true });
+
+    const update = await harness(recordedCreatorPlugins({ ok: true, outcome: 'update' }));
+    await draft(update, 'task-a');
+    expect(await previewValue(update, 'task-a', 'request_install', { pluginId: RENEWALS })).toMatchObject({ offered: 'update' });
+
+    const taken = await harness(recordedCreatorPlugins({ ok: false, reason: 'taken' }));
+    await draft(taken, 'task-a');
+    const refused = await preview(taken, 'task-a', 'request_install', { pluginId: RENEWALS });
+    expect(refused).toMatchObject({ ok: false, failure: { code: 'not_allowed' } });
+    if (refused.ok) throw new Error('unreachable');
+    expect(refused.failure.message).toContain('another plugin ID');
+
+    const unavailable = await harness(recordedCreatorPlugins({ ok: false, reason: 'unavailable' }));
+    await draft(unavailable, 'task-a');
+    expect(await preview(unavailable, 'task-a', 'request_install', { pluginId: RENEWALS })).toMatchObject({ ok: false, failure: { code: 'unavailable' } });
+  });
+
   it('keeps preview answers out of every durable record and reclaims the session when its thread closes', async () => {
     const h = await harness();
     await draft(h, 'task-a');
@@ -367,20 +420,29 @@ describe('Creator session preview', () => {
     await previewValue(h, 'task-a', 'call_draft_tool', { ...DUE, arguments: { days: 30 } });
     await previewValue(h, 'task-a', 'call_draft_tool', { ...DUE, arguments: { days: 30 }, live: true });
 
-    // On disk: the two workspaces' drafts and lineage records, nothing else. In memory: no review, no snapshot source
-    // and no installed connection or rule.
+    // On disk: the two workspaces' drafts, lineage records and counted notes, nothing else. In memory: no review, no
+    // snapshot source and no installed connection or rule.
     const files = async (directory: string): Promise<string[]> => (await readdir(directory, { recursive: true, withFileTypes: true }))
       .filter(entry => entry.isFile()).map(entry => path.relative(h.root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')).sort();
     const workspace = (thread: string) => `${CREATOR_STAGING_DIR}/${creatorSessionId('maker', thread)}`;
     const draftFiles = ['byok.plugin.json', DUE_FIXTURE, TERMS_FIXTURE, SKILL].sort();
-    const expected = (thread: string) => [`${workspace(thread)}/lineage.json`, ...draftFiles.map(file => `${workspace(thread)}/${RENEWALS}/${file}`)];
+    const expected = (thread: string) => [
+      `${workspace(thread)}/counted.json`, `${workspace(thread)}/lineage.json`,
+      ...draftFiles.map(file => `${workspace(thread)}/${RENEWALS}/${file}`),
+    ];
     expect(await files(h.root)).toEqual([...expected('thread-a'), ...expected('thread-b')].sort());
+    // The counted note holds which counts this conversation already gave, never what the preview answered.
+    const lineage = JSON.parse(await readFile(path.join(h.root, workspace('thread-a'), 'lineage.json'), 'utf8')) as Record<string, string>;
+    expect(JSON.parse(await readFile(path.join(h.root, workspace('thread-a'), 'counted.json'), 'utf8'))).toEqual({
+      conversation: true, previewable: true, previewed: [lineage[RENEWALS]],
+    });
     const policy = h.creator.policy();
     expect([policy.reviewedReadBindings.size, policy.reviewedSnapshotBindings.size]).toEqual([0, 0]);
     expect(h.toolsets.mcpToolRules()).toEqual([]);
 
     await h.creator.reclaimThread({ botId: 'maker', threadId: 'thread-a' });
     expect(await files(h.root)).toEqual(expected('thread-b').sort());
+    expect(h.plugins.withdrawn).toEqual([creatorSessionId('maker', 'thread-a')]);
     expect(await preview(h, 'task-a', 'preview_status', { pluginId: RENEWALS })).toMatchObject({ ok: false, failure: { code: 'not_found' } });
     await h.creator.reclaimThread({ botId: 'maker', threadId: 'thread-a' });
     expect(await previewValue(h, 'task-b', 'start_preview', { pluginId: RENEWALS })).toMatchObject({ pluginId: RENEWALS });

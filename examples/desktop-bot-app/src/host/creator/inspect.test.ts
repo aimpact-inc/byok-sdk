@@ -17,6 +17,7 @@ import {
   describeToolRuntime, inspectRuntimeCapabilities, listUiSlots, searchNshCatalog,
 } from './inspect.ts';
 import { formatCreatorToolResult } from './mcp-server.ts';
+import { recordedCreatorPlugins } from './plugins.test-support.ts';
 import { CREATOR_INSPECT_ROLE, CREATOR_ROLES, CREATOR_TOOLSET_ID, creatorToolset, type CreatorOutcome } from './protocol.ts';
 import { CreatorService, lateCreatorRoute, type CreatorAuthorizer } from './service.ts';
 
@@ -49,6 +50,7 @@ function service(root: string, options: { genui?: GenUiRuntime; authorize?: Crea
     facts: {
       productId: 'creator-test', hostStorageRoot: root, reservedSkillIds: () => [], reservedToolsetIds: () => [], reservedReportKinds: [],
     },
+    plugins: recordedCreatorPlugins().port,
   });
   cleanups.push(() => creator.close());
   return creator;

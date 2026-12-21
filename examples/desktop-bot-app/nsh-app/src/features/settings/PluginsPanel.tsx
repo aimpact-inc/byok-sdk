@@ -4,6 +4,7 @@ import type {
   PluginAttention,
   PluginCard,
   PluginConsequence,
+  PluginDraftView,
   PluginRefusal,
   PluginStatus,
   PluginsView,
@@ -30,7 +31,10 @@ import {
   cn,
 } from "../../ui/index.ts";
 
-/** The one action that runs, and what it runs on: a plugin ID, a shipped plugin's name, a write ID, or "" for a folder. */
+/**
+ * The one action that runs, and what it runs on: a plugin ID, a shipped plugin's name, a draft's lineage ID, a write
+ * ID, or "" for a folder.
+ */
 export type PluginsAction = "install" | "inspect" | "approve" | "upgrade" | "revoke" | "uninstall" | "check" | "dismiss";
 export interface PluginsRunning {
   readonly action: PluginsAction;
@@ -66,6 +70,10 @@ export interface PluginsPanelProps {
   onDetailsOpenChange: (open: boolean) => void;
   onInstallFolder: () => void;
   onInstallShipped: (name: string) => void;
+  /** A draft a conversation offered (#3412): its card opens, and nothing is installed until the person approves it. */
+  onInstallDraft: (draft: PluginDraftView) => void;
+  /** A newer version of an installed draft: it updates as Update does. */
+  onUpdateDraft: (draft: PluginDraftView) => void;
   onUpdate: (plugin: InstalledPluginView) => void;
   onTurnOff: (plugin: InstalledPluginView) => void;
   onTurnOn: (plugin: InstalledPluginView) => void;
@@ -218,6 +226,51 @@ function PluginRow(props: {
           {t("plugins.remove")}
         </Button>
       </View>
+    </View>
+  );
+}
+
+/** A draft a conversation asked to install, by its name: Install opens its card, Update updates the installed one. */
+function DraftRow(props: {
+  draft: PluginDraftView;
+  disabled: boolean;
+  running: PluginsRunning | null;
+  onInstall: () => void;
+  onUpdate: () => void;
+}) {
+  const id = () => `plugin-draft-${props.draft.lineageId}`;
+  const busy = () => props.running?.target === props.draft.lineageId;
+  return (
+    <View testID={id()} class={cn("flex-row flex-wrap items-center", settingsLook.row)}>
+      <Text class="flex-1 min-w-40 text-sm font-medium text-foreground">{props.draft.name}</Text>
+      <If
+        when={props.draft.update}
+        else={
+          <Button
+            testID={`${id()}-install`}
+            size="sm"
+            variant="outline"
+            loading={busy()}
+            disabled={props.disabled}
+            accessibilityLabel={t("plugins.installNamed", { name: props.draft.name })}
+            onPress={props.onInstall}
+          >
+            {t("plugins.install")}
+          </Button>
+        }
+      >
+        <Button
+          testID={`${id()}-update`}
+          size="sm"
+          variant="outline"
+          loading={busy()}
+          disabled={props.disabled}
+          accessibilityLabel={t("plugins.updateNamed", { name: props.draft.name })}
+          onPress={props.onUpdate}
+        >
+          {t("plugins.update")}
+        </Button>
+      </If>
     </View>
   );
 }
@@ -426,8 +479,9 @@ const CARD_TITLE = { install: "plugins.card.installTitle", update: "plugins.card
 const CARD_CONFIRM = { install: "plugins.card.install", update: "plugins.card.update", turnOn: "plugins.card.turnOn" } as const;
 
 /**
- * Settings › Plugins (#3411): the installed plugins with their state and actions, the plugins this app ships, and the
- * writes no one could confirm. The owner reads the list, runs the actions and keeps their state; the panel keeps none.
+ * Settings › Plugins (#3411): the installed plugins with their state and actions, the drafts conversations asked to
+ * install (#3412), the plugins this app ships, and the writes no one could confirm. The owner reads the list, runs the
+ * actions and keeps their state; the panel keeps none.
  */
 export function PluginsPanel(props: PluginsPanelProps) {
   const loading = () => props.view === undefined && props.failure === null;
@@ -483,6 +537,23 @@ export function PluginsPanel(props: PluginsPanelProps) {
                         running={props.running}
                         onCheck={() => props.onCheckWrite(write())}
                         onDismiss={() => props.onDismissWrite(write())}
+                      />
+                    )}
+                  </Each>
+                </View>
+              </Section>
+            </If>
+            <If when={view().drafts.length > 0}>
+              <Section testID="plugins-drafts" kind="bare" title={t("plugins.drafts")}>
+                <View role="list" accessibilityLabel={t("plugins.drafts")} class={settingsLook.group}>
+                  <Each of={view().drafts} key={(draft) => draft.lineageId}>
+                    {(draft) => (
+                      <DraftRow
+                        draft={draft()}
+                        disabled={disabled()}
+                        running={props.running}
+                        onInstall={() => props.onInstallDraft(draft())}
+                        onUpdate={() => props.onUpdateDraft(draft())}
                       />
                     )}
                   </Each>
