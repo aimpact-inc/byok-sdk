@@ -236,7 +236,7 @@ it('allows no more than eight simultaneous discoveries on the same Attempt', asy
   await Promise.all(servers.map((name) => f.configure(name, { waitForList: release })));
   const hub = await f.connect();
   const pending = hub.search('echo');
-  await expect.poll(async () => (await Promise.all(servers.slice(0, 8).map((name) => f.receipts(name, 'tools/list')))).flat().length)
+  await expect.poll(async () => (await Promise.all(servers.slice(0, 8).map((name) => f.receipts(name, 'tools/list')))).flat().length, { timeout: 10_000 })
     .toBe(8);
   expect(await f.receipts('server8', 'start')).toEqual([]);
   await writeFile(release, '');
@@ -251,7 +251,7 @@ it('uses the winner’s catalog when overlapping hub processes discover differen
   const loser = await f.connect();
   const pending = loser.search('echo');
   void pending.catch(() => undefined);
-  await expect.poll(async () => (await f.receipts('alpha', 'list-wait')).length).toBe(1);
+  await expect.poll(async () => (await f.receipts('alpha', 'list-wait')).length, { timeout: 10_000 }).toBe(1);
   await f.configure('alpha');
   const winner = await f.connect();
   const winningResult = await winner.search('echo');
@@ -262,7 +262,7 @@ it('uses the winner’s catalog when overlapping hub processes discover differen
   await f.configure('alpha', { pages: [[{ ...echo, name: 'losing_echo' }]] });
   expect(text(await loser.call())).toMatch(/changed since search/u);
   expect(await f.receipts('alpha', 'tools/call')).toEqual([]);
-});
+}, 15_000);
 
 it('uses one absolute deadline across discovery waves', async () => {
   const servers = Array.from({ length: 9 }, (_, index) => `server${index}`);

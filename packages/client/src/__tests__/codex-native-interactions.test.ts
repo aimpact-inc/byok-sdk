@@ -75,7 +75,8 @@ describe('Codex native interaction prepared-adapter bridge', () => {
     const consume = vi.spyOn(CodexProjection.prototype, 'consume');
     const f = await open(`secret-${format}`);
     const { channel, request } = await first(f);
-    const pin = '4829';
+    // Four characters that no generated UUID or timestamp in the records can contain.
+    const pin = 'PX29';
     const token = 'fixture-secret-token-7961';
     const label = 'Shared-option-123';
     const publicAnswers = { color: { answers: ['Blue'] }, note: { answers: ['Public note'] } };
@@ -86,7 +87,7 @@ describe('Codex native interaction prepared-adapter bridge', () => {
       { questionId: 'token', selectedOptionIds: [], text: token },
       { questionId: 'choice', selectedOptionIds: [label] },
     ] });
-    const backupPin = '2367';
+    const backupPin = 'QK67';
     if (format === 'reused-item') {
       await vi.waitFor(() => expect(f.requests).toHaveLength(2));
       const second = f.requests[1]!;
@@ -111,8 +112,7 @@ describe('Codex native interaction prepared-adapter bridge', () => {
       native: expect.objectContaining({ item: { type: 'function_call_output', call_id: 'item-1', output } }),
     }) });
     expect(records).toContainEqual(echo(output));
-    // A generated timestamp can contain either four-digit PIN by chance.
-    const serialized = JSON.stringify(records.map(record => ({ ...record, receivedAt: undefined })));
+    const serialized = JSON.stringify(records);
     if (format === 'reused-item') {
       expect(records).toContainEqual(echo(JSON.stringify({ answers: { backup: { answers: ['[redacted]'] } } })));
       expect(serialized).not.toContain(backupPin);
