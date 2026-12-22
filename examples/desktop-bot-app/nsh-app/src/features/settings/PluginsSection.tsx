@@ -117,7 +117,7 @@ function PluginRow(props: {
   };
 
   return (
-    <View testID={id()} role="listitem" class={settingsLook.row}>
+    <View testID={id()} class={settingsLook.row}>
       <View class="flex-row flex-wrap items-center gap-3">
         <PluginTile />
         <View class="min-w-40 flex-1 gap-0.5">
