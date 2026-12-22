@@ -33,10 +33,9 @@ export function admitWidget(args: ModelArgs, snapshot: unknown, options?: Widget
   const assemblies = options?.widgetAssemblies ?? [];
   return (id: WidgetItemId, current: HostItemRecord | undefined): WidgetOutcome<AdmittedWidget> => {
     const submission = translateWidget(args, current === undefined ? 1 : current.rev + 1, assemblies, snapshot);
-    const resolver = () => (
-      snapshot === undefined ? { ok: false as const, reason: 'unresolved' as const } : { ok: true as const, snapshotRoot: snapshot, sourceId: TASK_OBSERVATION_SOURCE }
-    );
-    const config = runtime.itemConfig(id, 'card', resolver);
+    const config = runtime.itemConfig(id, 'card', () => (
+      snapshot === undefined ? { ok: false, reason: 'unresolved' } : { ok: true, snapshotRoot: snapshot, sourceId: TASK_OBSERVATION_SOURCE }
+    ));
     const model = { components: submission.components, ...(submission.bindings === undefined ? {} : { bindings: submission.bindings }) };
     const request = 'snapshotRef' in args ? args.snapshotRef : null;
     const refusal = (errors: Parameters<typeof widgetRefusal>[0]) => widgetRefusal(errors, { components: submission.components, pointers: submission.pointers });
@@ -44,7 +43,7 @@ export function admitWidget(args: ModelArgs, snapshot: unknown, options?: Widget
       const created = HostSurfaceItem.create(config, model, { uiInitial: submission.uiInitial });
       return created.ok ? { ok: true, value: { record: created.item.record(), actions: submission.actions, request } } : refusal(created.errors);
     }
-    const restored = runtime.restoreCard(id, current, resolver);
+    const restored = HostSurfaceItem.restore(config, current);
     if (!restored.ok) throw new Error(`Stored widget ${id} no longer restores: ${restored.errors[0]?.code}`);
     // gen-ui gives the new rev exactly these initial values; without them its `/ui` starts empty.
     const edited = restored.item.edit({ baseRev: current.rev, submission: model, uiInitial: submission.uiInitial });

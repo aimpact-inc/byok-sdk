@@ -4,7 +4,12 @@ import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from './config.ts';
 import { type ReportHeader, type ReportSurfaceRead, type ReportViewItem, type WidgetViewItem } from './wire.ts';
 
 /** A read needs no binding: every bound source of a stored record keeps its pinned snapshot. */
-const unresolved = () => ({ ok: false as const, reason: 'unresolved' as const });
+const reader = (
+  itemId: string,
+  presentation: 'card' | 'report',
+  runtime: GenUiRuntime = DEFAULT_GENUI_RUNTIME,
+  options?: { readonly requireReadyBlock?: boolean },
+) => runtime.itemConfig(itemId, presentation, () => ({ ok: false, reason: 'unresolved' }), options);
 
 /**
  * A stored widget as the renderer reads it. A record that no longer restores is a store defect: it is shown without a
@@ -15,12 +20,12 @@ export function widgetView(
   onRefused: (code: string) => void,
   runtime: GenUiRuntime = DEFAULT_GENUI_RUNTIME,
 ): Omit<WidgetViewItem, 'folded'> {
-  const restored = runtime.restoreCard(widget.id, widget.record, unresolved);
+  const restored = HostSurfaceItem.restore(reader(widget.id, 'card', runtime), widget.record);
   if (!restored.ok) onRefused(restored.errors[0]?.code ?? 'rejected');
   const figure = restored.ok ? widgetFigure(widget, runtime) : undefined;
   return {
     kind: 'widget', key: widget.id, rev: widget.record.rev, component: widget.component,
-    surface: restored.ok ? restored.readForRenderer(runtime.rendererCatalogIds) : null, actions: widget.actions,
+    surface: restored.ok ? restored.item.readForRenderer(runtime.rendererCatalogIds) : null, actions: widget.actions,
     ...(widget.acceptedActions.length === 0 ? {} : { acceptedActions: widget.acceptedActions }),
     ...(figure === undefined ? {} : { figure }),
   };
@@ -73,7 +78,7 @@ export function reportView(
 ): Omit<ReportViewItem, 'folded'> {
   const header = reportHeader(report, runtime);
   const restored = HostSurfaceItem.restore(
-    runtime.itemConfig(report.id, 'report', unresolved, { requireReadyBlock: report.spec.sources.length > 0 }),
+    reader(report.id, 'report', runtime, { requireReadyBlock: report.spec.sources.length > 0 }),
     report.record,
   );
   if (!restored.ok) onRefused(restored.errors[0]?.code ?? 'rejected');

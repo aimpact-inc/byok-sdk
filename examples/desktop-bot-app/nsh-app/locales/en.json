@@ -718,7 +718,6 @@
   "report.block.unavailable": "No data for this block.",
   "report.block.unknown": "Data block",
   "genui.dev.source": "Source: plugin",
-  "genui.dev.codeSummary": "Showing the first %{shown} of %{total} characters. The rest is too long to show here.",
   "genui.dev.sample": "Code",
   "genui.dev.component.CodeSample": "Code sample",
   "genui.dev.component.MetricCards": "Metrics",

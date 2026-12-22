@@ -718,7 +718,6 @@
   "report.block.unavailable": "此資料區塊暫無資料。",
   "report.block.unknown": "資料區塊",
   "genui.dev.source": "來源：外掛程式",
-  "genui.dev.codeSummary": "僅顯示前 %{shown} 個字元（共 %{total} 個）。其餘內容過長，無法在此顯示。",
   "genui.dev.sample": "程式碼",
   "genui.dev.component.CodeSample": "程式碼範例",
   "genui.dev.component.MetricCards": "指標",

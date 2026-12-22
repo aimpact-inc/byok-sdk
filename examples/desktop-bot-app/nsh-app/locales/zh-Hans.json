@@ -718,7 +718,6 @@
   "report.block.unavailable": "此数据块暂无数据。",
   "report.block.unknown": "数据块",
   "genui.dev.source": "来源：插件",
-  "genui.dev.codeSummary": "仅显示前 %{shown} 个字符（共 %{total} 个）。其余内容过长，无法在此显示。",
   "genui.dev.sample": "代码",
   "genui.dev.component.CodeSample": "代码示例",
   "genui.dev.component.MetricCards": "指标",

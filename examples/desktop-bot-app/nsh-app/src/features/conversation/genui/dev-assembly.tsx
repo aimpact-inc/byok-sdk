@@ -1,36 +1,26 @@
-import { devCatalog, type DevCatalogOptions } from "dev-ui/catalog";
+import { DEV_CATALOG_ID, devCatalog, type DevCatalogOptions } from "dev-ui/catalog";
 import { Text, View, type JSX } from "nsh";
-import type { ComponentFallbackProps, TsxLeafCatalogImplementation, TsxLeafComponentContext, TsxLeafRenderer } from "nsh-gen-ui";
+import type { ComponentFallbackProps, TsxLeafCatalogImplementation, TsxLeafRenderer } from "nsh-gen-ui";
 import { MODEL_TEXT, MUTED_TEXT } from "nsh-gen-ui/standard";
 import type { SelectComponent } from "nsh-gen-ui/select";
 import type { RoleLocale } from "../../../../../src/host/conversation/catalog.ts";
-import {
-  CODE_SAMPLE_EXCERPT_CHARACTERS,
-  codeSampleLimit,
-  DEV_CATALOG_ID,
-  devLeafIssues,
-  readDevLeaf,
-  type DevLeafIssue,
-} from "../../../../../src/widgets/dev-leaf.ts";
 import { copyText } from "../../../components/copy-button.tsx";
-import { formatNumber, lookup } from "../../../i18n.ts";
+import { lookup } from "../../../i18n.ts";
 import type { DataCell, DataTableModel } from "./data.ts";
 import { registerGenUiDomainPlugin, unregisterGenUiDomainPlugin, type GenUiDomainUiPlugin } from "./domain-plugin.ts";
 
 /**
- * Single optional NSH UI dev-ui assembly (#3405, leaf catalog proposal §3.3): the ONLY module under
- * `nsh-app/src/features/conversation/genui/` that imports `dev-ui`. A build without dev-ui never imports this file, as a
- * no-finance build never imports `finance-assembly.tsx`; `App.tsx` turns it on with `registerDevUiPlugin()`, beside the
- * Host's `withDevAssembly` in `extensions/host.ts`, and a fork drops both calls to omit it.
+ * Single optional NSH UI dev-ui assembly (#3405): the ONLY module under `nsh-app/src/features/conversation/genui/`
+ * that imports `dev-ui`. `App.tsx` turns it on with `registerDevUiPlugin()` beside the Host's `withDevAssembly` in
+ * `extensions/host.ts`; a fork drops both calls to omit dev-ui.
  *
- * Every dev-ui block shows where its data came from and never shows a verified mark: dev-ui leaves bind no snapshot
- * (proposal §3.2 item 2). Before a leaf draws, it re-checks the rules the Host pre-check applied
- * (`src/widgets/dev-leaf.ts`), so a block that breaks one shows this block's notice and nothing else changes.
+ * Every dev-ui block shows its source note and never a verified badge. `dev-ui`'s own catalog renderers enforce the
+ * schema and cross-field rules and throw on invalid props, which routes that block alone to `devFallback`.
  */
 
 export { DEV_CATALOG_ID };
 
-const say = (locale: RoleLocale, key: string, args?: Record<string, string>): string => lookup(key, { ...args, locale });
+const say = (locale: RoleLocale, key: string): string => lookup(key, { locale });
 
 /** The words dev-ui's leaves show, from the app's locale files (dev-ui 0.8.0 `DevCatalogOptions`). */
 function devCatalogOptions(locale: RoleLocale): DevCatalogOptions {
@@ -62,16 +52,11 @@ const devName = (component: SelectComponent): DevComponentName | null =>
     ? (component.component as DevComponentName)
     : null;
 
-/** The component's own name for the reader, when the block carries no title. */
 function componentName(componentType: string, locale: RoleLocale): string {
   return Object.hasOwn(DEV_COMPONENT_INFO, componentType)
     ? say(locale, DEV_COMPONENT_INFO[componentType as DevComponentName].labelKey)
     : say(locale, "report.block.unknown");
 }
-
-/** Where and why a leaf was refused, without its content: the renderer's diagnostic for this block. */
-const refusal = (componentType: string, issues: readonly DevLeafIssue[]): Error =>
-  new Error(`${componentType} not drawn: ${issues.map((issue) => `${issue.pointer || "/"} ${issue.reason}`).join("; ")}`);
 
 function SourceNote(props: { testID: string; locale: RoleLocale }): JSX.Element {
   return (
@@ -81,53 +66,22 @@ function SourceNote(props: { testID: string; locale: RoleLocale }): JSX.Element 
   );
 }
 
-/** A stored `CodeSample` over the cap (proposal §3.5): its first characters as plain text, and why the rest is not shown. */
-function CodeSummary(props: { ctx: TsxLeafComponentContext; excerpt: string; characters: number; locale: RoleLocale }): JSX.Element {
-  const { ctx, locale } = props;
-  return (
-    <View testID={`${ctx.testID}-summary`} class="gap-2 rounded-xl border border-border bg-card p-4">
-      <Text class={`text-xs font-medium ${MUTED_TEXT}`}>{say(locale, "genui.dev.sample")}</Text>
-      <Text testID={`${ctx.testID}-excerpt`} class={`font-mono text-xs ${MODEL_TEXT}`}>
-        {props.excerpt}
-      </Text>
-      <Text testID={`${ctx.testID}-length`} class={`text-xs ${MUTED_TEXT}`}>
-        {say(locale, "genui.dev.codeSummary", {
-          shown: formatNumber(CODE_SAMPLE_EXCERPT_CHARACTERS),
-          total: formatNumber(props.characters),
-        })}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * dev-ui's catalog, each leaf behind the rules both sides share. A refused leaf throws, which shows `devFallback` for this
- * block alone; dev-ui's own guards throw the same way.
- */
+/** Wraps each dev-ui leaf with its source note; dev-ui's own guards throw on invalid props, hitting `devFallback`. */
 function devLeafCatalog(locale: RoleLocale): TsxLeafCatalogImplementation {
   const base = devCatalog(devCatalogOptions(locale));
-  const cap = codeSampleLimit(base.definition);
   const components: Record<string, TsxLeafRenderer> = {};
   for (const [componentType, render] of Object.entries(base.components)) {
-    components[componentType] = (ctx) => {
-      const reading = readDevLeaf(componentType, ctx.props, cap, { allowProjected: true });
-      if (reading.kind === "notice") throw refusal(componentType, reading.issues);
-      return (
-        <View class="gap-1">
-          {reading.kind === "summary" ? (
-            <CodeSummary ctx={ctx} excerpt={reading.excerpt} characters={reading.characters} locale={locale} />
-          ) : (
-            render(ctx)
-          )}
-          <SourceNote testID={`${ctx.testID}-source`} locale={locale} />
-        </View>
-      );
-    };
+    components[componentType] = (ctx) => (
+      <View class="gap-1">
+        {render(ctx)}
+        <SourceNote testID={`${ctx.testID}-source`} locale={locale} />
+      </View>
+    );
   }
   return { definition: base.definition, components };
 }
 
-/** One dev-ui block that could not be drawn: its title and the notice, so the cards around it and the Inspector stay. */
+/** One dev-ui block that could not be drawn: its title and the notice, so neighbouring cards and the Inspector stay. */
 function devFallback(payload: ComponentFallbackProps, locale: RoleLocale): JSX.Element {
   const title = typeof payload.props.title === "string" && payload.props.title !== "" ? payload.props.title : undefined;
   return (
@@ -147,54 +101,46 @@ const records = (value: unknown): readonly Readonly<Record<string, unknown>>[] =
     : [];
 
 /**
- * A dev-ui block's Data tables, for the Data tab, the CSV and print. Every cell is text: a dev-ui figure is never a
- * verified number, so no cell carries `value`. Each table names its source, and a block a shared rule refuses keeps its
- * notice instead of rows.
+ * A dev-ui block's Data tables, for the Data tab, CSV, and print. Every cell is text (never a verified `value`) and
+ * each table carries its source note.
  */
 function devTables(name: DevComponentName, component: SelectComponent, locale: RoleLocale): readonly DataTableModel[] {
   const provenance = say(locale, "genui.dev.source");
-  const refused = devLeafIssues(name, component).length > 0;
-  const table = (title: string, header: readonly DataCell[], rows: readonly (readonly DataCell[])[]): DataTableModel => ({
-    title,
-    header,
-    rows: refused ? [] : rows,
-    provenance,
-    ...(refused ? { emptyMessage: `✕ ${say(locale, "report.block.notDrawn")}` } : {}),
-  });
   switch (name) {
     case "MetricCards": {
       const label = componentName("MetricCards", locale);
       const compare = text(component.compare);
       return [
-        table(
-          compare === "" ? label : `${label} · ${compare}`,
-          [
+        {
+          title: compare === "" ? label : `${label} · ${compare}`,
+          header: [
             { text: say(locale, "genui.dev.column.metric") },
             { text: say(locale, "widget.column.value"), numeric: true },
             { text: say(locale, "genui.dev.column.change"), numeric: true },
             { text: say(locale, "widget.column.detail"), wide: true },
           ],
-          records(component.stats).map((stat) => [
+          rows: records(component.stats).map((stat) => [
             { text: text(stat.label) },
             { text: text(stat.value), numeric: true },
             { text: text(stat.delta), numeric: true },
             { text: text(stat.detail), wide: true },
           ]),
-        ),
+          provenance,
+        },
       ];
     }
     case "StructuredDetails":
       return [
-        table(
-          text(component.title) || componentName("StructuredDetails", locale),
-          [
+        {
+          title: text(component.title) || componentName("StructuredDetails", locale),
+          header: [
             { text: say(locale, "genui.dev.column.section") },
             { text: say(locale, "genui.dev.column.item") },
             { text: say(locale, "widget.column.value") },
             { text: say(locale, "widget.column.detail"), wide: true },
             { text: say(locale, "genui.dev.column.tags") },
           ],
-          records(component.sections).flatMap((section) =>
+          rows: records(component.sections).flatMap((section) =>
             records(section.rows).map((row) => [
               { text: text(section.label) },
               { text: text(row.label) },
@@ -203,7 +149,8 @@ function devTables(name: DevComponentName, component: SelectComponent, locale: R
               { text: (Array.isArray(row.tags) ? row.tags : []).filter((tag): tag is string => typeof tag === "string").join(", ") },
             ]),
           ),
-        ),
+          provenance,
+        },
       ];
     case "CodeSample":
       // A code sample is not tabular data.
