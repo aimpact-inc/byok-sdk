@@ -50,6 +50,8 @@ export interface OpenedPluginsStore {
   readonly isDisabled: (plugin: string) => boolean;
   /** True when any installed plugin's record names an MCP server with this id. */
   readonly hasPluginServer: (name: string) => boolean;
+  /** The URL recorded for `server` in `plugin`, or `undefined` if not installed or absent. */
+  readonly serverUrl: (plugin: string, server: string) => string | undefined;
   save(next: PluginsFile): Promise<void>;
 }
 
@@ -74,6 +76,7 @@ export async function openPluginsStore(file: string): Promise<OpenedPluginsStore
     get current() { return current; },
     isDisabled: plugin => current.plugins[plugin]?.enabled !== true,
     hasPluginServer: name => Object.values(current.plugins).some(p => p.servers.some(s => s.name === name)),
+    serverUrl: (plugin, server) => current.plugins[plugin]?.servers.find(s => s.name === server)?.url,
     async save(next: PluginsFile): Promise<void> {
       await writeJsonAtomically(file, next);
       current = byName(next);

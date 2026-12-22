@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
-  connectMcpStdio, isReservedMcpServerName, type connectMcpHttp, type McpRemoteClient, type McpRemoteOAuth,
-  type McpToolsetConnectionResolver, type SdkHelperHostConfig,
+  connectMcpStdio, GRANTABLE_MCP_SERVER_NAME, GRANTABLE_TOOL_NAME, isReservedMcpServerName, type connectMcpHttp,
+  type McpRemoteClient, type McpRemoteOAuth, type McpToolsetConnectionResolver, type SdkHelperHostConfig,
 } from '@byok-sdk/client';
 import type { SecretStore } from '@byok-sdk/keys';
 import { ToolsetIdSchema } from '@byok-sdk/protocol';
@@ -10,7 +10,6 @@ import {
   braveBinding, deleteToolKey, TOOL_TOKEN_SCOPE, toolCustodyEnvironment, toolKeyPresent, toolLauncherArgs,
 } from '../../custody/tool.ts';
 import { openHostExternalUrl } from '../external-url.ts';
-import { GRANTABLE_MCP_SERVER_NAME } from '../plugins/reader.ts';
 import { toolAddress, toolNameId } from './address.ts';
 import { EXTERNAL_EFFECT_SERVER_NAMES, McpToolsetExternalEffectError } from '../settings/mcp-identify.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
@@ -42,6 +41,14 @@ export interface RemoteSecrets {
   remove(revision: string): Promise<void>;
 }
 
+/** Thrown after a tool was removed locally when deleting its stored key or revoking OAuth could not be confirmed. */
+export class ToolDisconnectError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'ToolDisconnectError';
+  }
+}
+
 const DEFINITION_SCOPE = 'tool-remote-' + createHash('sha256').update(brand.productId).digest('hex');
 
 export function remoteSecrets(store: SecretStore<string>): RemoteSecrets {
@@ -60,8 +67,10 @@ export function remoteSecrets(store: SecretStore<string>): RemoteSecrets {
     saveDefinition: (revision, definition) => definitions.set(revision, JSON.stringify(definition)),
     token: revision => tokens.get(revision),
     async remove(revision) {
-      await tokens.delete(revision);
-      await definitions.delete(revision);
+      let firstError: unknown;
+      try { await tokens.delete(revision); } catch (error) { firstError = error; }
+      try { await definitions.delete(revision); } catch (error) { firstError ??= error; }
+      if (firstError !== undefined) throw firstError;
     },
   };
 }
@@ -149,9 +158,8 @@ export class ToolConnections {
     return { signal, connect: task => this.open(toolsetId, connectionId, AbortSignal.any([task, signal])) };
   };
 
-  private revisionOf(id: string, url: string): string {
-    return createHash('sha256').update(JSON.stringify([this.ports.productId, id, url])).digest('hex');
-  }
+  readonly revisionOf = (id: string, url: string): string =>
+    createHash('sha256').update(JSON.stringify([this.ports.productId, id, url])).digest('hex');
 
   /** The stored address, or a preset's for a connection made before addresses were stored. Either must match the id. */
   private async definition(id: string, revision: string): Promise<RemoteDefinition | undefined> {
@@ -214,16 +222,20 @@ export class ToolConnections {
     const remote = id === BRAVE ? undefined : await this.definition(id, revision).catch(() => undefined);
     binding.lifetime.abort();
     this.bindings.delete(id);
-    try {
-      if (id === BRAVE) await this.ports.local?.remove(revision);
-      else {
-        await this.ports.remote.remove(revision);
-        if (remote?.auth === 'oauth') await this.ports.oauth.disconnect(remote.url);
+    let firstError: unknown;
+    if (id === BRAVE) {
+      try { await this.ports.local?.remove(revision); } catch (error) { firstError = error; }
+    } else {
+      try { await this.ports.remote.remove(revision); } catch (error) { firstError = error; }
+      if (remote?.auth === 'oauth') {
+        try { await this.ports.oauth.disconnect(remote.url); } catch (error) { firstError ??= error; }
       }
-    } catch {
-      throw new Error(id === BRAVE
+    }
+    if (firstError !== undefined) {
+      throw new ToolDisconnectError(id === BRAVE
         ? 'Removed the tool locally. Could not confirm key removal. Check your system key store.'
-        : 'Removed the tool locally. Could not confirm sign-out. Check your account with the service and your system key store.');
+        : 'Removed the tool locally. Could not confirm sign-out. Check your account with the service and your system key store.',
+        { cause: firstError });
     }
   };
 
@@ -385,7 +397,11 @@ export class ToolConnections {
         }
         const client = await this.open(id, revision, signal, remote?.definition);
         try {
-          if (!(await client.listTools(signal)).length) return { ok: false, code: 'no_tools' };
+          const tools = await client.listTools(signal);
+          if (!tools.length) return { ok: false, code: 'no_tools' };
+          if (tools.some(tool => !GRANTABLE_TOOL_NAME.test(tool.name))) {
+            return { ok: false, code: 'tool_name_unsupported' };
+          }
         } finally { await client.close(); }
         const current = await lookup();
         if (!current || current.key !== requested.key || current.revision !== revision || !(remote ? this.prepared === remote : current.connected)) {
