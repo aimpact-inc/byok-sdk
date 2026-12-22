@@ -40,7 +40,8 @@ function runInSession(output) {
     if (result.error) throw result.error;
     assert.equal(result.status, 0, `AppImage Xvfb session failed (${result.signal ?? `exit ${result.status}`})`);
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    // Daemons that the D-Bus session started can still write here for a moment after the session exits.
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
 
