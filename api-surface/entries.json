@@ -81,7 +81,6 @@
         "#byok-npm-acp",
         "#byok-npm-child",
         "#byok-npm-opencode",
-        "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
@@ -357,7 +356,6 @@
         "#byok-npm-acp",
         "#byok-npm-child",
         "#byok-npm-opencode",
-        "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
         "@earendil-works/chord/context",
@@ -678,7 +676,6 @@
         "#byok-npm-acp",
         "#byok-npm-child",
         "#byok-npm-opencode",
-        "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
         "@earendil-works/chord/context",
@@ -843,7 +840,6 @@
         "#byok-npm-acp",
         "#byok-npm-child",
         "#byok-npm-opencode",
-        "#byok-oar-readers",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
@@ -969,7 +965,6 @@
         "#byok-acp-runtime",
         "#byok-npm-acp",
         "#byok-npm-opencode",
-        "#byok-oar-readers",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
         "node:http"
@@ -1120,7 +1115,6 @@
         "path"
       ],
       "lazyImports": [
-        "#byok-oar-readers",
         "koffi"
       ],
       "thirdParty": [],
@@ -1179,6 +1173,7 @@
         "node:child_process",
         "node:crypto",
         "node:fs",
+        "node:module",
         "node:os",
         "node:path",
         "node:stream",
@@ -1187,7 +1182,6 @@
         "path"
       ],
       "lazyImports": [
-        "#byok-oar-readers",
         "koffi"
       ],
       "thirdParty": [],
@@ -1200,6 +1194,7 @@
           "node:child_process",
           "node:crypto",
           "node:fs",
+          "node:module",
           "node:os",
           "node:path",
           "node:stream",
@@ -1304,9 +1299,12 @@
         "node:async_hooks",
         "node:child_process",
         "node:crypto",
+        "node:events",
         "node:fs",
         "node:fs/promises",
         "node:http",
+        "node:module",
+        "node:net",
         "node:os",
         "node:path",
         "node:stream",
@@ -1317,7 +1315,6 @@
         "path"
       ],
       "lazyImports": [
-        "#byok-oar-readers",
         "koffi"
       ],
       "thirdParty": [],
@@ -1329,9 +1326,12 @@
           "node:async_hooks",
           "node:child_process",
           "node:crypto",
+          "node:events",
           "node:fs",
           "node:fs/promises",
           "node:http",
+          "node:module",
+          "node:net",
           "node:os",
           "node:path",
           "node:stream",
@@ -1895,7 +1895,6 @@
       ],
       "lazyImports": [
         "#byok-npm-acp",
-        "#byok-oar-readers",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
         "node:http"
@@ -2307,6 +2306,8 @@
       "lazyImports": [
         "@botiverse/oar/runtimes/antigravity",
         "@botiverse/oar/runtimes/claude",
+        "@botiverse/oar/runtimes/codex",
+        "@botiverse/oar/runtimes/dsh",
         "@botiverse/oar/runtimes/grok",
         "@botiverse/oar/runtimes/opencode"
       ],
@@ -2455,57 +2456,6 @@
           "rule": "Function reference"
         }
       ]
-    }
-  },
-  "@byok-sdk/client#byok-oar-readers": {
-    "kind": "imports",
-    "policy": {
-      "purpose": "Private on-demand OAR runtime readers",
-      "budgetBytes": 89397,
-      "zod": false,
-      "codegen": false,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": false
-      },
-      "thirdParty": []
-    },
-    "facts": {
-      "target": "packages/client/dist/runtime/oar-readers.js",
-      "conditions": [
-        "default"
-      ],
-      "types": [
-        "packages/client/dist/runtime/oar-readers.d.ts"
-      ],
-      "bareImports": [
-        "node:async_hooks",
-        "node:fs",
-        "node:fs/promises",
-        "node:os",
-        "node:path",
-        "node:stream",
-        "node:timers/promises",
-        "node:url"
-      ],
-      "lazyImports": [],
-      "thirdParty": [],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "node:async_hooks",
-          "node:fs",
-          "node:fs/promises",
-          "node:os",
-          "node:path",
-          "node:stream",
-          "node:timers/promises",
-          "node:url"
-        ],
-        "thirdParty": []
-      },
-      "codegen": []
     }
   },
   "@byok-sdk/client#byok-pi-runtime-host": {
@@ -4905,7 +4855,6 @@
         "#byok-acp-runtime",
         "#byok-npm-acp",
         "#byok-npm-opencode",
-        "#byok-oar-readers",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/openai-completions",

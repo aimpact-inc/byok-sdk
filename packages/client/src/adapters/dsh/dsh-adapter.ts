@@ -1,4 +1,7 @@
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
+import { openCommandPipe } from '../npm-acp/transport.js';
+import { readNpmRuntime } from '../npm-reader.js';
+import type { OwnedReaderOptions, ReaderInstallation } from '../../runtime/oar-reader-contract.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
 import { dshVersionUnsupported } from '../../runtime/oar-version-floors.js';
@@ -29,7 +32,6 @@ import { dshMcpConfigs, dshSession, type DshRecord, type RawDshSession } from '.
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { runWithByokOarHost } from '../../runtime/oar-host.js';
-import { withOarReaderHost } from '../../runtime/oar-reader-host.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 import { comparablePath } from '../../util/comparable-path.js';
@@ -145,6 +147,66 @@ async function probeAcpProfile(command: string, root: string, env: Record<string
  * `dsh` is not a frozen wire runtime id, so a task reaches this adapter by the
  * custom-harness identity (`harnessId: 'dsh'`).
  */
+/** The relay closed its end. `EOF` is the write error of a closed pipe on Windows. */
+const relayHungUp = (error: unknown): boolean =>
+  ['EPIPE', 'ECONNRESET', 'EOF'].includes((error as NodeJS.ErrnoException | undefined)?.code ?? '');
+
+/**
+ * OAR owns DSH catalog parsing and startup lock coordination; the SDK injects
+ * its `--patch dsh.patch.yml`, temp cwd and authenticated env by owning the
+ * real `dsh` process behind the one-shot relay pipe.
+ */
+async function dshModels(
+  installation: ReaderInstallation,
+  reader: OwnedReaderOptions,
+  model: DshModelSelection,
+): Promise<RuntimeModelCatalog> {
+  reader.signal?.throwIfAborted();
+  const stop = new AbortController();
+  const signal = reader.signal ? AbortSignal.any([reader.signal, stop.signal]) : stop.signal;
+  let agent: ReturnType<OwnedReaderOptions['spawn']> | undefined;
+  let channel: Awaited<ReturnType<typeof openCommandPipe>> | undefined;
+  const failed = (error: unknown) => stop.abort(error);
+  const channelFailed = (error: unknown) => { if (!relayHungUp(error)) failed(error); };
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-dsh-catalog-'));
+  try {
+    const patch = path.join(directory, PATCH_FILE);
+    await fs.writeFile(patch, dshPatch(model), { mode: 0o600 });
+    channel = await openCommandPipe((socket, args) => {
+      signal.throwIfAborted();
+      if (args.length !== 4 || args[0] !== '--profile' || args[1] !== 'acp' || args[2] !== '--patch' || !args[3]) {
+        throw new Error('Unexpected dsh reader command');
+      }
+      if (agent !== undefined) throw new Error('Duplicate dsh reader command');
+      const child = agent = reader.spawn(installation.command, ['--profile', 'acp', '--patch', patch, '--patch', args[3]], {
+        cwd: directory, env: reader.env,
+      });
+      child.onLine(line => { if (socket.writable) socket.write(line + '\n'); });
+      child.onExit(() => socket.end());
+      socket.once('close', child.kill);
+      return line => { void child.spawned.then(() => child.write(line + '\n')).catch(failed); };
+    }, channelFailed);
+    const env: Record<string, string> = {
+      BYOK_ACP_PIPE: channel.pipe,
+      BYOK_ACP_NONCE: channel.nonce,
+      ...(reader.env.DSH_HOME === undefined ? {} : { DSH_HOME: reader.env.DSH_HOME }),
+    };
+    if (process.platform === 'win32' && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
+    signal.throwIfAborted();
+    return await readNpmRuntime('dsh.models', installation, { env, cwd: directory, timeoutMs: reader.timeoutMs, signal });
+  } catch (error) {
+    if (stop.signal.aborted) throw stop.signal.reason;
+    throw error;
+  } finally {
+    stop.abort();
+    try { await agent?.dispose(); }
+    finally {
+      try { await channel?.dispose(); }
+      finally { await fs.rm(directory, { recursive: true, force: true }); }
+    }
+  }
+}
+
 export class DshAdapter implements RuntimeAdapter {
   #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
 
@@ -165,20 +227,8 @@ export class DshAdapter implements RuntimeAdapter {
   }
 
   listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers.listModels(options, async (installation, _reader, withAuthentication) => {
-      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-dsh-catalog-'));
-      try {
-        const patch = path.join(directory, PATCH_FILE);
-        await fs.writeFile(patch, dshPatch(this.options.model), { mode: 0o600 });
-        const { dshListModels } = await import('#byok-oar-readers');
-        return await withAuthentication(reader => withOarReaderHost(reader, () => runWithByokOarHost(
-          { dshLaunch: { directory, patches: [patch] } },
-          () => dshListModels(installation, { env: reader.env, timeoutMs: reader.timeoutMs }),
-        )));
-      } finally {
-        await fs.rm(directory, { recursive: true, force: true });
-      }
-    });
+    return this.readers.listModels(options, (installation, _reader, withAuthentication) =>
+      withAuthentication(reader => dshModels(installation, reader, this.options.model)));
   }
 
   private readonly root: string;

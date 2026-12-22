@@ -8,6 +8,10 @@ export interface ReaderResults {
   'agy.usage': RuntimeAccountUsage;
   'agy.auth': 'logged_in' | 'logged_out' | 'unknown';
   'claude.models': RuntimeModelCatalog;
+  'claude.usage': RuntimeAccountUsage;
+  'codex.models': RuntimeModelCatalog;
+  'codex.usage': RuntimeAccountUsage;
+  'dsh.models': RuntimeModelCatalog;
   'opencode.models': RuntimeModelCatalog;
   'grok.models': RuntimeModelCatalog;
   'grok.usage': RuntimeAccountUsage;
@@ -17,13 +21,14 @@ export interface ReaderRequest {
   query: keyof ReaderResults;
   installation: ReaderInstallation;
   env: ReaderCommandOptions['env'];
+  cwd?: string;
   timeoutMs: number;
 }
 
 // Public OAR reads accept a deadline but no caller signal. Closing the IPC
 // channel lets OAR synchronously reclaim native children on worker exit.
 export function readNpmRuntime<K extends keyof ReaderResults>(query: K, installation: ReaderInstallation,
-  { env, signal, timeoutMs }: ReaderCommandOptions, launch: typeof spawn = spawn): Promise<ReaderResults[K]> {
+  { env, cwd, signal, timeoutMs }: ReaderCommandOptions, launch: typeof spawn = spawn): Promise<ReaderResults[K]> {
   signal?.throwIfAborted();
   const { script, env: role } = npmChild('reader');
   return new Promise((resolve, reject) => {
@@ -48,7 +53,7 @@ export function readNpmRuntime<K extends keyof ReaderResults>(query: K, installa
       else if (code !== 0 || !result) reject(new Error('runtime reader failed'));
       else resolve(result);
     });
-    child.send({ query, installation, env, timeoutMs } satisfies ReaderRequest, error => {
+    child.send({ query, installation, env, ...(cwd === undefined ? {} : { cwd }), timeoutMs } satisfies ReaderRequest, error => {
       if (error) stop();
     });
   });

@@ -42,7 +42,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   const key = process.env.READER_API_KEY;
   const replies = {
     initialize: {},
-    'model/list': { data: [{ model: 'test-model', displayName: 'display-' + key,
+    'model/list': { data: [{ model: 'test-model', displayName: mode === 'oversize' ? 'x'.repeat(5 * 1024 * 1024) : 'display-' + key,
       supportedReasoningEfforts: [{ reasoningEffort: 'low', displayName: 'Low', description: 'effort-' + key }, { reasoningEffort: 'high' }], defaultReasoningEffort: 'low',
       serviceTiers: [{ id: 'priority', name: 'Priority', description: 'tier-' + key },
         { id: 'priority', name: 'Duplicate' }, { id: 'fast' }] }] },
@@ -57,30 +57,49 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   console.log(JSON.stringify(response));
 });`;
 
-function codexHarness() {
-  let mode = 'ok';
-  let version = '0.164.0';
-  let executable = process.execPath;
-  const environments: unknown[] = [];
-  const children: Array<ReturnType<typeof spawn>> = [];
+async function codexHarness() {
+  const dir = await tempDir();
+  const stateFile = path.join(dir, 'state.json');
+  const logFile = path.join(dir, 'log.jsonl');
+  const state = { version: '0.164.0', mode: 'ok' };
+  const writeState = () => fs.writeFile(stateFile, JSON.stringify(state));
+  await writeState();
+  const makeBin = async (name: string) => {
+    const script = path.join(dir, `${name}.cjs`);
+    const body = `#!/usr/bin/env node\n`
+      + `const fs = require('node:fs');\n`
+      + `const cfg = JSON.parse(fs.readFileSync(${JSON.stringify(stateFile)}, 'utf8'));\n`
+      + `const cliArgs = process.argv.slice(2);\n`
+      + `fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ kind: cliArgs[0] === '--version' ? 'version' : 'app-server', pid: process.pid, env: { ...process.env } }) + '\\n');\n`
+      + `process.argv = [process.execPath, cfg.version, cfg.mode, ...cliArgs];\n`
+      + codexFixture;
+    await fs.writeFile(script, body, { mode: 0o700 });
+    if (process.platform === 'win32') {
+      const shim = path.join(dir, `${name}.cmd`);
+      await fs.writeFile(shim, npmNodeShim(`${name}.cjs`));
+      return shim;
+    }
+    return script;
+  };
+  let executable = await makeBin('codex');
   vi.stubEnv('READER_API_KEY', credential);
   vi.stubEnv('READER_DAEMON_ONLY', 'daemon-only-value');
   const adapter = new CodexAdapter({
     resolveBin: () => ({ command: executable, source: 'env' }),
     runtimeEnvironment: { base: 'allowlist', allow: ['READER_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] },
-    spawnFn: ((_command: string, args: readonly string[], options: SpawnOptions) => {
-      environments.push(options.env);
-      const child = spawn(process.execPath, ['-e', codexFixture, '--', version, mode, ...args], options);
-      if (args[0] === 'app-server') children.push(child);
-      return child;
-    }) as typeof spawn,
   });
-  return { adapter, children, environments, setMode: (value: string) => { mode = value; },
-    setVersion: (value: string) => { version = value; }, setExecutable: (value: string) => { executable = value; } };
+  const facts = async (): Promise<Array<{ kind: 'version' | 'app-server'; pid: number; env: Record<string, string> }>> =>
+    (await fs.readFile(logFile, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+  return {
+    adapter, facts, makeBin,
+    setMode: async (value: string) => { state.mode = value; await writeState(); },
+    setVersion: async (value: string) => { state.version = value; await writeState(); },
+    setExecutable: (value: string) => { executable = value; },
+  };
 }
 
-it('queries the catalog and quota in process using only the filtered runtime environment', async () => {
-  const { adapter, environments } = codexHarness();
+it('queries the catalog and quota in an isolated worker using only the filtered runtime environment', async () => {
+  const { adapter, facts } = await codexHarness();
   vi.stubEnv('BYOK_TOOL_AUTHORIZATION_GATE', 'private-gate-credential');
   vi.stubEnv('OPENAI_API_KEY', 'host-openai-key');
   vi.stubEnv('ANTHROPIC_API_KEY', 'host-anthropic-key');
@@ -94,46 +113,65 @@ it('queries the catalog and quota in process using only the filtered runtime env
   expect(env.READER_API_KEY).toBe(credential);
   const { OPENAI_API_KEY, ANTHROPIC_API_KEY, ...childEnv } = env;
   expect([OPENAI_API_KEY, ANTHROPIC_API_KEY]).toEqual(['host-openai-key', 'host-anthropic-key']);
-  expect(environments).toEqual([childEnv, childEnv, childEnv, childEnv]);
+  const runs = await facts();
+  expect(runs.map(entry => entry.kind)).toEqual(['version', 'app-server', 'version', 'app-server']);
+  for (const entry of runs) {
+    expect(entry.env.READER_API_KEY).toBe(credential);
+    expect(entry.env).not.toHaveProperty('READER_DAEMON_ONLY');
+    expect(entry.env).not.toHaveProperty('BYOK_TOOL_AUTHORIZATION_GATE');
+    expect(entry.env).not.toHaveProperty('OPENAI_API_KEY');
+    expect(entry.env).not.toHaveProperty('ANTHROPIC_API_KEY');
+    if (process.platform !== 'win32') {
+      // macOS CoreFoundation injects __CF_USER_TEXT_ENCODING into any exec'd child.
+      const { __CF_USER_TEXT_ENCODING: _, ...observed } = entry.env;
+      expect(observed).toEqual(childEnv);
+    }
+    await vi.waitFor(() => expectProcessNotLive(entry.pid), { timeout: 5000 });
+  }
   expect(env).not.toHaveProperty('READER_DAEMON_ONLY');
   expect(env).not.toHaveProperty('BYOK_TOOL_AUTHORIZATION_GATE');
 });
 
 it('caches only usable catalogs for the current executable and version and honors refresh', async () => {
-  const { adapter, children, setVersion, setExecutable } = codexHarness();
+  const { adapter, facts, makeBin, setVersion, setExecutable } = await codexHarness();
+  const appServers = async () => (await facts()).filter(entry => entry.kind === 'app-server');
   const first = await adapter.listModels();
   if (first.kind !== 'ok') throw new Error('expected a catalog');
   (first.models[0] as { displayName: string }).displayName = 'caller mutation';
   expect(await adapter.listModels()).toMatchObject({ models: [{ displayName: 'display-[redacted]' }] });
-  expect(children).toHaveLength(1);
+  expect(await appServers()).toHaveLength(1);
   await adapter.listModels({ refresh: true });
-  expect(children).toHaveLength(2);
-  setVersion('0.165.0');
+  expect(await appServers()).toHaveLength(2);
+  await setVersion('0.165.0');
   await adapter.listModels();
-  expect(children).toHaveLength(3);
-  setExecutable(path.join(await tempDir(), 'alternate-codex'));
+  expect(await appServers()).toHaveLength(3);
+  setExecutable(await makeBin('alternate-codex'));
   await adapter.listModels();
-  expect(children).toHaveLength(4);
+  expect(await appServers()).toHaveLength(4);
 });
 
-it('discards native errors and kills the owned reader when cancelled', async () => {
-  const { adapter, children, setMode } = codexHarness();
-  setMode('error');
+it('discards native errors, drops oversized results and kills the owned reader when cancelled', async () => {
+  const { adapter, facts, setMode } = await codexHarness();
+  await setMode('error');
+  const failed = await adapter.listModels().catch((error: unknown) => error);
+  expect(failed).toEqual(new Error('runtime reader failed'));
+  expect(String((failed as Error).message)).not.toContain(credential);
+  await setMode('oversize');
   await expect(adapter.listModels()).rejects.toEqual(new Error('runtime reader failed'));
-  setMode('wait');
+  await setMode('wait');
   const controller = new AbortController();
   const read = adapter.listModels({ signal: controller.signal });
   const rejected = expect(read).rejects.toThrow('runtime read cancelled');
-  await vi.waitFor(() => expect(children).toHaveLength(2));
-  const ended = new Promise<void>(resolve => children[1]!.once('close', () => resolve()));
+  const appServers = async () => (await facts()).filter(entry => entry.kind === 'app-server');
+  await vi.waitFor(async () => expect(await appServers()).toHaveLength(3), { timeout: 5000 });
+  const waitingPid = (await appServers())[2]!.pid;
   controller.abort();
   await rejected;
-  await ended;
-  expect(children[1]!.signalCode).not.toBeNull();
+  await vi.waitFor(() => expectProcessNotLive(waitingPid), { timeout: 5000 });
 });
 
 it('closes the reader environment when redactor setup fails', async () => {
-  const { adapter } = codexHarness();
+  const { adapter } = await codexHarness();
   const close = vi.fn(async () => {});
   const readers = createRuntimeReaders(adapter, {
     command: () => process.execPath,
@@ -148,7 +186,7 @@ it('closes the reader environment when redactor setup fails', async () => {
 });
 
 it('closes the reader environment when an in-flight reader is cancelled', async () => {
-  const { adapter } = codexHarness();
+  const { adapter } = await codexHarness();
   const close = vi.fn(async () => {});
   const readers = createRuntimeReaders(adapter, {
     command: () => process.execPath,
@@ -165,7 +203,7 @@ it('closes the reader environment when an in-flight reader is cancelled', async 
 });
 
 it('closes the reader environment if it arrives after cancellation', async () => {
-  const { adapter } = codexHarness();
+  const { adapter } = await codexHarness();
   const close = vi.fn(async () => {});
   const environmentResult = Promise.withResolvers<{ env: Record<string, string>; close: typeof close }>();
   const environment = vi.fn(() => environmentResult.promise);
@@ -180,7 +218,7 @@ it('closes the reader environment if it arrives after cancellation', async () =>
 });
 
 it('waits for spawned reader children to exit before closing reader environment on success and cancellation', async () => {
-  const { adapter } = codexHarness();
+  const { adapter } = await codexHarness();
   const events: string[] = [];
   const children: Array<ReturnType<typeof spawn>> = [];
   const readerScript = 'if(process.argv[1]==="--version"){console.log("1.0.0");process.exit(0);}process.stdin.resume();setInterval(()=>{},1000);';
@@ -533,6 +571,37 @@ it('lists Claude selectors with project hooks, MCP servers and Host provider var
     { id: 'sonnet', resolvedId: 'fixture-model', effortLevels: ['low', 'high'], serviceTiers: ['fast'] },
     { id: 'blocked', disabled: { reason: 'Update required' } },
   ] });
+});
+
+it('reads Claude account usage in the isolated worker, drops native errors and reaps on cancel', async () => {
+  const dir = await tempDir();
+  const pidFile = path.join(dir, 'claude-usage.pid');
+  vi.stubEnv('ANTHROPIC_API_KEY', credential);
+  vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', '1');
+  const adapter = new ClaudeAdapter({
+    resolveBin: () => ({ command: path.join(import.meta.dirname, 'fixtures/fake-claude.mjs'), source: 'env' }),
+    runtimeEnvironment: { base: 'allowlist', pass: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_USE_BEDROCK', 'FAKE_CLAUDE_*'] },
+  });
+  await expect(adapter.accountUsage()).resolves.toMatchObject({
+    kind: 'available', email: 'fake@example.com', plan: 'max', rateLimited: false,
+    windows: [expect.objectContaining({ id: 'five_hour', usedRatio: 0.25 }), expect.objectContaining({ id: 'seven_day', usedRatio: 0.1 })],
+  });
+  await expect(adapter.accountUsage({ configDir: dir })).resolves.toMatchObject({ kind: 'available', plan: 'account-plan' });
+  vi.stubEnv('FAKE_CLAUDE_USAGE_ERROR', `native failure ${credential}`);
+  const failed = await adapter.accountUsage().catch((error: unknown) => error);
+  expect(failed).toEqual(new Error('runtime reader failed'));
+  expect(String((failed as Error).message)).not.toContain(credential);
+  vi.stubEnv('FAKE_CLAUDE_USAGE_ERROR', '');
+  vi.stubEnv('FAKE_CLAUDE_USAGE_HANG', '1');
+  vi.stubEnv('FAKE_CLAUDE_USAGE_PID_FILE', pidFile);
+  const controller = new AbortController();
+  const pending = adapter.accountUsage({ signal: controller.signal });
+  const rejected = expect(pending).rejects.toThrow('runtime read cancelled');
+  try {
+    await vi.waitFor(async () => expect(Number(await fs.readFile(pidFile, 'utf8'))).toBeGreaterThan(0), { timeout: 5000 });
+  } finally { controller.abort(); }
+  await rejected;
+  await vi.waitFor(async () => expectProcessNotLive(Number(await fs.readFile(pidFile, 'utf8'))), { timeout: 5000 });
 });
 
 const opencodeFixture = String.raw`

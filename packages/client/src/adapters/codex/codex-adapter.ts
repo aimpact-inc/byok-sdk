@@ -1,5 +1,6 @@
 import { workspaceTaskSkills } from '../workspace-task-skills.js';
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
+import { readNpmRuntime } from '../npm-reader.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions, RuntimeAccountUsage, RuntimeAccountUsageOptions } from '../../runtime/runtime-reader-types.js';
 import { CODEX_MCP_TOOL_ALLOWLIST_REFUSAL, supportsCodexMcpToolAllowlist, withCodexMcpToolGrants } from './reserved-mcp-tool-grants.js';
@@ -44,7 +45,6 @@ import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectComma
 import { bindVerifiedDetection, registerAdmissionDetect, takeVerifiedDetection } from '../../runtime-detection.js';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { runWithByokOarHost } from '../../runtime/oar-host.js';
-import { withOarReaderHost } from '../../runtime/oar-reader-host.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { readProcessTable } from '../../runtime/process-table.js';
@@ -183,17 +183,11 @@ export class CodexAdapter implements RuntimeAdapter {
   }
 
   listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
-    return this.readers.listModels(options, async (installation, reader) => {
-      const { codexListModels } = await import('#byok-oar-readers');
-      return withOarReaderHost(reader, () => codexListModels(installation, reader));
-    });
+    return this.readers.listModels(options, (installation, reader) => readNpmRuntime('codex.models', installation, reader, this.options.spawnFn));
   }
 
   accountUsage(options: RuntimeAccountUsageOptions = {}): Promise<RuntimeAccountUsage> {
-    return this.readers.accountUsage(options, async (installation, reader) => {
-      const { codexAccountUsage } = await import('#byok-oar-readers');
-      return withOarReaderHost(reader, () => codexAccountUsage(installation, reader));
-    });
+    return this.readers.accountUsage(options, (installation, reader) => readNpmRuntime('codex.usage', installation, reader, this.options.spawnFn));
   }
 
   get descriptor() { return freezeRuntimeAdapterDescriptor({

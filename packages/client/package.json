@@ -186,10 +186,6 @@
       "types": "./dist/adapters/opencode/npm-driver.d.ts",
       "default": "./dist/adapters/opencode/npm-driver.js"
     },
-    "#byok-oar-readers": {
-      "types": "./dist/runtime/oar-readers.d.ts",
-      "default": "./dist/runtime/oar-readers.js"
-    },
     "#byok-pi-runtime-host": {
       "types": "./dist/bin/pi-runtime-host.d.ts",
       "default": "./dist/bin/pi-runtime-host.js"
