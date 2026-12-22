@@ -563,11 +563,7 @@ export class ClaudeStreamSession {
     let reject!: (error: Error) => void;
     const promise = new Promise<Error | undefined>((ok, fail) => { resolve = ok; reject = fail; });
     void promise.catch(() => {});
-    const waiter: PromptWriteWaiter = {
-      promise,
-      resolve: syncError => { this.#promptWrites.delete(inputId); resolve(syncError); },
-      reject: error => { this.#promptWrites.delete(inputId); reject(error); },
-    };
+    const waiter: PromptWriteWaiter = { promise, resolve, reject };
     this.#promptWrites.set(inputId, waiter);
     return waiter;
   }
@@ -686,6 +682,8 @@ export class ClaudeStreamSession {
       const uuid = typeof frame.uuid === 'string' ? frame.uuid : undefined;
       if (uuid !== undefined) this.#held.delete(uuid);
       const waiter = uuid === undefined ? undefined : this.#promptWrites.get(uuid);
+      // From here the owned write settles the prompt, with its own cause when the process closes under it.
+      if (uuid !== undefined) this.#promptWrites.delete(uuid);
       void owned.spawned.then(() => {
         let written: Promise<void>;
         try {
@@ -697,7 +695,7 @@ export class ClaudeStreamSession {
           return;
         }
         if (waiter !== undefined) {
-          written.then(() => waiter.resolve(undefined), error => waiter.reject(error instanceof Error ? error : new Error(errorMessage(error))));
+          written.then(() => waiter.resolve(undefined), error => waiter.reject(this.#fatal ?? (error instanceof Error ? error : new Error(errorMessage(error)))));
         } else {
           void written.catch(() => {});
         }

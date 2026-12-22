@@ -1037,14 +1037,14 @@ describe('Claude session exit orders (controlled pipes)', () => {
     expect(claude.kills()).toBe(1);
     expect(claude.disposals()).toBe(1);
 
-    const closing = observePromise(stream.dispose());
+    const disposing = stream.dispose();
+    const closing = observePromise(disposing);
     await flushTicks();
     expect(closing.status).toBe('pending');
     expect(claude.disposals()).toBe(1);
 
     releaseDispose();
-    await flushTicks();
-    expect(closing.status).toBe('fulfilled');
+    await disposing;
     expect(claude.disposals()).toBe(1);
     expect(await drainFrames(stream)).toEqual([]);
   });
