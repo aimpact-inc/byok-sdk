@@ -36,6 +36,7 @@ import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
 import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, watchThreadId, wouldDoRows, type ConfirmableSpec, type Watch, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import { StandingRulesService } from '../rules/service.ts';
+import { forwardParts } from '../threads/forward.ts';
 import { Conversation, hostOffer, validateConfirmableExtensions, type ConversationWatches } from './conversation.ts';
 import { waitForTurnEnd } from '../../test/host-turn.test-support.ts';
 
@@ -1612,11 +1613,14 @@ describe('Bot threads on the desktop (ADR-057, #2712)', () => {
     try {
       const topic = await topicOf(fx, service);
       const a = (await service.send({ actionId: 'a1', botId: WRITER.id, threadId: main, text: 'Please research X' })).turnId;
-      await (await running(fx, a)).finish({}, true, 'X is large');
+      await (await running(fx, a)).finish({}, true, 'X is large\n\n<!-- next: Dig into X -->');
       await ended(fx, a);
-      const items = (await service.view({ botId: WRITER.id, threadId: null })).thread!.items;
+      const board = await service.view({ botId: WRITER.id, threadId: null });
+      const items = board.thread!.items;
       const input = items.find(item => item.kind === 'input')!, reply = items.find(item => item.kind === 'reply')!;
       expect([input.kind === 'input' && input.forwardable, reply.kind === 'reply' && reply.forwardable]).toEqual([true, true]);
+      expect(reply).toMatchObject({ kind: 'reply', text: 'X is large', suggestion: 'Dig into X' });
+      expect(board.bots.find(bot => bot.id === WRITER.id)!.last).toMatchObject({ kind: 'reply', text: 'X is large' });
       const forward = { botId: WRITER.id, threadId: main, toBotId: WRITER.id, toThreadId: topic };
       const first = (await service.forward({ ...forward, itemKey: input.key, note: 'Do it here' })).turnId;
       expect(await service.forward({ ...forward, itemKey: input.key, note: 'Do it here' })).toEqual({ turnId: first });
@@ -1933,7 +1937,7 @@ it('works a group topic from the called Bots\' main, and a Bot calls another by 
   expect(fx.store.transcript(mainThreadId(READER.id))).toEqual([]);
 
   // Its reply is the topic's reply; naming another Bot calls that Bot's main with the topic so far.
-  await (await running(fx, first.turnId)).finish({}, true, 'Markets were calm. @Reader please check the sources.');
+  await (await running(fx, first.turnId)).finish({}, true, 'Markets were calm. @Reader please check the sources.\n\n<!-- next: Check bond yields -->');
   await ended(fx, first.turnId);
   await topics.recover();
   // The call forwards the reply with bot authority: a Bot never speaks as the owner.
@@ -1945,11 +1949,15 @@ it('works a group topic from the called Bots\' main, and a Bot calls another by 
   expect(fx.store.transcript(mainThreadId(READER.id)).filter(entry => entry.kind === 'input')).toEqual([]);
   const view = await topics.topic(topicId);
   expect(view.items.map(item => item.kind)).toEqual(['post', 'reply', 'call']);
+  expect(view.items.find(item => item.kind === 'reply')).toMatchObject({ text: 'Markets were calm. @Reader please check the sources.' });
   expect(view.workers.map(worker => [worker.botId, worker.calledBy])).toEqual([[WRITER.id, 'user'], [READER.id, WRITER.id]]);
-  expect(topics.view('desk').topics[0]).toMatchObject({ id: topicId, tags: ['markets'], toMain: true, replies: 1, unread: false, bots: [WRITER.id, READER.id] });
+  expect(topics.view('desk').topics[0]).toMatchObject({
+    id: topicId, tags: ['markets'], toMain: true, replies: 1, unread: false, bots: [WRITER.id, READER.id],
+    latest: { from: WRITER.id, text: 'Markets were calm. @Reader please check the sources.' },
+  });
 
   // Bot calls are capped per owner post: the second one goes through, a third waits for the owner.
-  await (await running(fx, called.turnId)).finish({}, true, 'Sources check out. @Writer');
+  await (await running(fx, called.turnId)).finish({}, true, 'Sources check out. @Writer\n\n<!-- next: Ask for summary -->');
   await ended(fx, called.turnId, READER.id);
   await topics.recover();
   const back = lastCall(fx, WRITER.id);
@@ -1958,8 +1966,9 @@ it('works a group topic from the called Bots\' main, and a Bot calls another by 
   // On main, a topic Turn reads only the topic's earlier Turns; plain chat reads none of them.
   const seen = JSON.stringify(historyOf(fx, back.turnId));
   expect(seen).toContain('Markets were calm.');
+  expect(seen).not.toContain('<!-- next:');
   expect(seen).not.toContain('Plain');
-  await (await running(fx, back.turnId)).finish({}, true, 'Thanks @Reader');
+  await (await running(fx, back.turnId)).finish({}, true, 'Thanks @Reader\n\n<!-- next: Wrap up -->');
   await ended(fx, back.turnId);
   await topics.recover();
   expect(lastCall(fx, READER.id).turnId).toBe(called.turnId);
@@ -1967,6 +1976,7 @@ it('works a group topic from the called Bots\' main, and a Bot calls another by 
   // Once all workers settle after a non-lead reply, synthesis forwards once to the lead's main.
   const synth = lastCall(fx, WRITER.id);
   expect(synth.turnId).not.toBe(back.turnId);
+  expect(forwardParts(synth.text)!.note).not.toContain('<!-- next:');
   await (await running(fx, synth.turnId)).finish({}, true, 'Summary: markets were calm and sources check out.');
   await ended(fx, synth.turnId);
 
@@ -1980,6 +1990,7 @@ it('works a group topic from the called Bots\' main, and a Bot calls another by 
   // A follow-up that calls nobody goes to the Bots working the topic.
   await topics.post({ actionId: 'p2', topicId, text: 'Summarise for me.', mentions: [] });
   expect(lastInput(fx, READER.id).text).toContain('New post from the owner:\nSummarise for me.');
+  expect(lastInput(fx, READER.id).text).not.toContain('<!-- next:');
   expect(lastInput(fx, WRITER.id).text).toContain('Summarise for me.');
 
   // A post the store holds but no Bot took is given again at the next start.

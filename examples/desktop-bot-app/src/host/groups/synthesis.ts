@@ -5,6 +5,7 @@
  */
 import { stateOf, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { splitReply } from '../conversation/next-prompt.ts';
 import type { Conversation } from '../k8/conversation.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotRow, TopicForwardKind, TopicPostRecord, TopicRow, TranscriptEntry } from '../store/types.ts';
@@ -222,7 +223,7 @@ async function maybeSynthesize(ctx: TopicSynthesisContext): Promise<boolean> {
     'Refer to other Bots by plain name (without @) so you do not call them again.',
     '',
     'Replies from other Bots since the owner post:',
-    ...otherReplies.map(reply => `- ${name(reply.botId)}: ${reply.text}`),
+    ...otherReplies.map(reply => `- ${name(reply.botId)}: ${splitReply(reply.text).text}`),
   ].join('\n');
 
   const record = store.recordTopicPost({
@@ -330,7 +331,7 @@ async function maybeVerify(ctx: TopicSynthesisContext): Promise<boolean> {
     if (reply.seq === resultReply.seq) continue;
     const root = rootsByBot.get(reply.botId)?.get(reply.turnId);
     if (root !== undefined && kindByRoot.get(root) === 'verify') continue;
-    evidenceLines.push(`- ${name(reply.botId)}: ${reply.text}`);
+    evidenceLines.push(`- ${name(reply.botId)}: ${splitReply(reply.text).text}`);
   }
 
   const note = [

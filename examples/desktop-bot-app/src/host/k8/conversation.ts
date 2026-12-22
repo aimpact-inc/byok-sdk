@@ -20,6 +20,7 @@ import { REMOTE_SETUP_ACTION } from '../connect/remote-onboarding-guidance.ts';
 import type { ExtensionCardPreview } from '../conversation/cards.ts';
 import { CREATE_BOT_BRANCH } from '../conversation/create-bot.ts';
 import { CREATE_BOT_ACTION } from '../conversation/create-bot-guidance.ts';
+import { splitReply } from '../conversation/next-prompt.ts';
 import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
 import type { NotionService } from '../notion/service.ts';
 import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
@@ -741,7 +742,7 @@ export class Conversation {
       }
     }
     return rows
-      .map(turn => historyRowFromTurn({ ...turn.projection, ...(turn.reply === undefined ? {} : { reply: turn.reply }) }));
+      .map(turn => historyRowFromTurn({ ...turn.projection, ...(turn.reply === undefined ? {} : { reply: splitReply(turn.reply).text }) }));
   }
 
   /** The roots of the Bot's `main` Turns that group topics started, each with its topic (ADR-0080). */

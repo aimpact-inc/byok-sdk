@@ -10,6 +10,7 @@
 import { stateOf, threadFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import { threadStatus } from '@byok-sdk/bot-collaboration/rules';
 import { BridgeError } from '../../bridge/protocol.ts';
+import { splitReply } from '../conversation/next-prompt.ts';
 import type { Conversation } from '../k8/conversation.ts';
 import { OWNER_PRINCIPAL } from '../k8/conversation.ts';
 import { StoreConflictError, type HostStore } from '../store/store.ts';
@@ -139,7 +140,7 @@ export class TopicService {
         items.push({ kind: 'call', id: post.actionId, botId: post.author, targets: post.targets, at: post.at });
       }
     }
-    for (const reply of replies) items.push({ kind: 'reply', id: `reply-${reply.seq}`, botId: reply.botId, text: reply.text, at: reply.at });
+    for (const reply of replies) items.push({ kind: 'reply', id: `reply-${reply.seq}`, botId: reply.botId, text: splitReply(reply.text).text, at: reply.at });
     // A call is written right after the reply that makes it, so a reply sorts first at the same time.
     const rank = (item: TopicItem) => (item.kind === 'reply' ? 0 : 1);
     items.sort((a, b) => a.at - b.at || rank(a) - rank(b));
@@ -385,11 +386,12 @@ export class TopicService {
             if (existing) {
               if (!existing.delivered) await this.#deliver(existing);
             } else {
-              const mentions = this.#calls(reply.text, row.botId);
+              const visible = splitReply(reply.text).text;
+              const mentions = this.#calls(visible, row.botId);
               const left = this.#callsLeft(topic.id);
               if (mentions.length && left > 0) {
                 const targets = mentions.slice(0, left);
-                const record = this.#store.recordTopicPost({ actionId, author: row.botId, kind: 'call', text: reply.text, mentions, targets, tags: [],
+                const record = this.#store.recordTopicPost({ actionId, author: row.botId, kind: 'call', text: visible, mentions, targets, tags: [],
                   refSeq: reply.seq, topicId: topic.id });
                 this.#changed();
                 await this.#deliver(record);
@@ -510,7 +512,7 @@ export class TopicService {
       if (other === botId) continue;
       for (const reply of this.#botReplies(other, otherRoots)) {
         // A call's own reply is the forwarded message, so it is not repeated here.
-        if (reply.at > seen && reply.at <= post.at && `${CALL_PREFIX}${reply.seq}` !== post.actionId) earlier.push({ at: reply.at, line: `- ${name(other)}: ${reply.text}` });
+        if (reply.at > seen && reply.at <= post.at && `${CALL_PREFIX}${reply.seq}` !== post.actionId) earlier.push({ at: reply.at, line: `- ${name(other)}: ${splitReply(reply.text).text}` });
       }
     }
     earlier.sort((a, b) => a.at - b.at);
@@ -677,7 +679,7 @@ export class TopicService {
     const latestPost = posts.filter(post => post.author === 'user').at(-1)!;
     const latestReply = replies.reduce<Reply | undefined>((latest, reply) => (latest === undefined || reply.at >= latest.at ? reply : latest), undefined);
     return latestReply && latestReply.at >= latestPost.at
-      ? { from: latestReply.botId, text: latestReply.text, at: latestReply.at }
+      ? { from: latestReply.botId, text: splitReply(latestReply.text).text, at: latestReply.at }
       : { from: 'user', text: latestPost.text, at: latestPost.at };
   }
 

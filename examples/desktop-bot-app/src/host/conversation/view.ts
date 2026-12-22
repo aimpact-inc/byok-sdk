@@ -9,6 +9,7 @@ import { ARTIFACT_SLOT, newestFirst, type ArtifactKey } from '../threads/artifac
 import type { ThreadReportPart } from '../threads/report.ts';
 import type { BotActivity, ThreadCardRef, ThreadSummary } from '../threads/project.ts';
 import type { CardItem } from './card-types.ts';
+import { splitReply } from './next-prompt.ts';
 import { present, type BriefKey, type UpdateKey, type WidgetShown } from './presentation.ts';
 
 export type { InlineApproval };
@@ -337,7 +338,8 @@ export function botPreview(entry: TranscriptEntry | undefined, ended: { readonly
   if (ended) return { kind: 'ended', conclusion: ended.conclusion, at: ended.at };
   if (!entry) return undefined;
   if (entry.kind === 'clear') return { kind: 'clear', at: entry.at };
-  return { kind: entry.kind, text: clip(entry.text), at: entry.at };
+  const text = entry.kind === 'reply' ? splitReply(entry.text).text : entry.text;
+  return { kind: entry.kind, text: clip(text), at: entry.at };
 }
 
 /** How an ended Turn shows. `taskReason` is the server's display reason of the Turn's task terminal, when it has one. */
@@ -417,9 +419,10 @@ export function conversationItems(thread: ThreadSummary, sources: ConversationSo
     } else if (entry.kind === 'reply') {
       if (hiddenTurns?.has(entry.turnId)) continue;
       const live = sources.liveTurns.has(entry.turnId);
+      const { text, suggestion } = splitReply(entry.text);
       placed.push({ at: entry.seq, item: {
-        kind: 'reply', key: `e${entry.seq}`, text: entry.text, at: entry.at, folded,
-        forwardable: live, ...(entry.suggestion === undefined ? {} : { suggestion: entry.suggestion }),
+        kind: 'reply', key: `e${entry.seq}`, text, at: entry.at, folded,
+        forwardable: live, ...(suggestion === undefined ? {} : { suggestion }),
       } });
     }
     else placed.push({ at: entry.seq, item: { kind: 'clear', key: `e${entry.seq}`, at: entry.at } });
