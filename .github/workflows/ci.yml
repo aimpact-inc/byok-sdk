@@ -872,7 +872,8 @@ jobs:
     name: compiled execution recovery (${{ matrix.platform }}, Node 24, Bun 1.5.0)
     # GitHub's arm64 macOS runners often start no job for an hour and then cancel it, while Intel ones start within
     # minutes. PR and main-push runs use Intel; nightly and release validation run arm64, the architecture users have.
-    runs-on: &macos-runner ${{ matrix.os == 'macos-latest' && (github.event_name == 'pull_request' || github.event_name == 'push') && 'macos-15-intel' || matrix.os }}
+    # The Intel image is macOS 26, the version that macos-latest has.
+    runs-on: &macos-runner ${{ matrix.os == 'macos-latest' && (github.event_name == 'pull_request' || github.event_name == 'push') && 'macos-26-intel' || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -2519,7 +2520,7 @@ jobs:
     # #2844: build the Linux payload on the oldest supported Ubuntu LTS to retain
     # its glibc and GTK baseline. Smoke the same AppImage on Ubuntu 26.04 below.
     # The app and nsh-test lanes pick their macOS runner as execution-recovery-native does; the package lane builds the arm64 app.
-    runs-on: ${{ matrix.lane == 'package' && matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.lane != 'package' && matrix.os == 'macos-latest' && (github.event_name == 'pull_request' || github.event_name == 'push') && 'macos-15-intel' || matrix.os }}
+    runs-on: ${{ matrix.lane == 'package' && matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.lane != 'package' && matrix.os == 'macos-latest' && (github.event_name == 'pull_request' || github.event_name == 'push') && 'macos-26-intel' || matrix.os }}
     # nsh-test takes about 30 minutes on arm64 macOS, and Intel runners can need twice that without a build cache.
     timeout-minutes: 90
     strategy:
