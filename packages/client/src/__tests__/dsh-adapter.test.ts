@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { promises as fs } from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -509,21 +510,22 @@ describe('DshAdapter sessions', () => {
     const secondPassedPreflight = Promise.withResolvers<void>();
     const allowSecondOpen = Promise.withResolvers<void>();
     const secondEnteredOpen = Promise.withResolvers<void>();
-    const realMkdtemp = fs.mkdtemp.bind(fs);
+    const realListen = net.Server.prototype.listen;
     let pipeCalls = 0;
-    vi.spyOn(fs, 'mkdtemp').mockImplementation((async (prefix: string, options?: Parameters<typeof fs.mkdtemp>[1]) => {
-      if (typeof prefix === 'string' && prefix.endsWith('byok-ipc-')) {
+    vi.spyOn(net.Server.prototype, 'listen').mockImplementation((function (this: net.Server, ...args: unknown[]) {
+      if (typeof args[0] === 'string' && args[0].includes('byok-ipc-')) {
         pipeCalls += 1;
         if (pipeCalls === 1) {
           secondPassedPreflight.resolve();
-          await allowSecondOpen.promise;
-          const dir = await realMkdtemp(prefix, options);
-          secondEnteredOpen.resolve();
-          return dir;
+          void allowSecondOpen.promise.then(() => {
+            realListen.apply(this, args as Parameters<net.Server['listen']>);
+            this.once('listening', () => secondEnteredOpen.resolve());
+          });
+          return this;
         }
       }
-      return realMkdtemp(prefix, options);
-    }) as typeof fs.mkdtemp);
+      return realListen.apply(this, args as Parameters<net.Server['listen']>);
+    }) as typeof net.Server.prototype.listen);
 
     let first: Promise<Session> | undefined;
     try {
@@ -569,6 +571,7 @@ describe('DshAdapter sessions', () => {
       expect((await facts()).filter(row => row.kind === 'start')).toHaveLength(2);
     } finally {
       allowSecondOpen.resolve();
+      if (!controller.signal.aborted) controller.abort();
       await fs.writeFile(readyGate, '1').catch(() => {});
       await first?.then(session => session.close().catch(() => {}), () => {});
       await scratch2.release().catch(() => {});
