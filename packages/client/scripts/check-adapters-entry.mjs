@@ -192,6 +192,7 @@ for (const name of [
   'adapters/opencode/opencode-adapter', 'adapters/opencode/npm-driver', 'adapters/opencode/relay-entry', 'adapters/npm-reader-worker',
   'adapters/claude/claude-adapter', 'adapters/claude/npm-driver',
   'adapters/npm-acp/driver', 'adapters/npm-acp/relay-entry', 'adapters/npm-child-roles', 'adapters/grok/grok-adapter', 'adapters/antigravity/agy-adapter',
+  'adapters/dsh/dsh-adapter', 'adapters/dsh/npm-driver',
   'adapters/pi/pi-adapter', 'bin/pi-runtime-host', 'runtime/acp-terminal',
 ]) {
   const file = path.join(distRoot, name + '.js');

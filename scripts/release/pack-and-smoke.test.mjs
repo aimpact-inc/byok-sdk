@@ -172,9 +172,12 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
 
   const split = runGraph('0.13.1');
   assert.equal(split.status, 1);
-  assert.deepEqual(split.stderr.trim().split(/\r?\n/), [
-    `[release-graph] packages/keys/package.json: expected version ${releaseVersion}, got 0.13.1`,
-  ]);
+  // `dependency-graph.mjs` uses `typescript/unstable/sync`, which spawns tsgo
+  // with inherited stderr; on `api.close()`, tsgo can emit `context canceled`.
+  assert.deepEqual(
+    split.stderr.trim().split(/\r?\n/).filter((line) => line.startsWith('[release-graph]')),
+    [`[release-graph] packages/keys/package.json: expected version ${releaseVersion}, got 0.13.1`],
+  );
   const forgedPi = runGraph(releaseVersion, record => {
     record.packages.find(entry => entry.name === '@earendil-works/pi-mcp').tarballIntegrity = `sha512-${Buffer.alloc(64, 1).toString('base64')}`;
   });

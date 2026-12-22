@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { BotRuntimeAccess } from '@byok-sdk/bot-collaboration';
 import { DEFAULT_CONTEXT_MAX_BYTES, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { splitReply } from '../conversation/next-prompt.ts';
 import { OWNER_PRINCIPAL, type Conversation } from '../k8/conversation.ts';
 import type { HostStore } from '../store/store.ts';
 import type { TopicDecision } from '../store/types.ts';
@@ -380,7 +381,7 @@ export class ConflictChecker {
           if (entry.kind === 'reply' && roots.has(rootOf.get(entry.turnId) ?? '')) {
             if (entry.at > activityAt) activityAt = entry.at;
             if (latestReply === undefined || entry.at > latestReply.at || (entry.at === latestReply.at && entry.seq > latestReply.seq)) {
-              latestReply = { bot: botName(row.botId), text: entry.text, at: entry.at, seq: entry.seq };
+              latestReply = { bot: botName(row.botId), text: splitReply(entry.text).text, at: entry.at, seq: entry.seq };
             }
           }
         }
