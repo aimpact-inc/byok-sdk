@@ -221,12 +221,21 @@ export class CompositionGenerationPublisher {
     return { ok: true, generation: candidate };
   }
 
-  /** Abort the dropped connections of every retired generation no task holds any more. */
+  /**
+   * Retire every generation no task holds any more, aborting only the
+   * connections no live generation shares: a publish reuses an unchanged
+   * connection's controller, so a leased retiring generation may still use it.
+   */
   #sweep(): void {
+    const inUse = new Set<AbortController>();
+    for (const generation of [this.#current, this.#pending, ...this.#retiring]) {
+      if (generation === undefined || (this.#retiring.has(generation) && generation.leases === 0)) continue;
+      for (const controller of generation.controllers.values()) inUse.add(controller);
+    }
     for (const generation of this.#retiring) {
       if (generation.leases > 0) continue;
-      for (const [id, controller] of generation.controllers) {
-        if (this.#current?.controllers.get(id) !== controller) controller.abort(new Error('plugin connection retired'));
+      for (const controller of generation.controllers.values()) {
+        if (!inUse.has(controller)) controller.abort(new Error('plugin connection retired'));
       }
       this.#retiring.delete(generation);
     }

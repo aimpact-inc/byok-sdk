@@ -194,6 +194,26 @@ describe('CompositionGenerationPublisher', () => {
     expect(upgraded.generation.connectionSignal(newId)?.aborted).toBe(false);
   });
 
+  it('keeps a shared connection while any leased retiring generation still uses it', async () => {
+    const snapshot = await renewals();
+    const publisher = new CompositionGenerationPublisher([]);
+    const first = await publisher.publish(compile([snapshot]));
+    if (!first.ok) throw new Error('first publish failed');
+    const id = first.generation.profile.connectedToolsets[0]!.connectionId;
+    const firstLease = publisher.acquire();
+    const second = await publisher.publish(compile([snapshot]));
+    if (!second.ok) throw new Error('second publish failed');
+    const signal = second.generation.connectionSignal(id)!;
+    expect(first.generation.connectionSignal(id)).toBe(signal);
+    const secondLease = publisher.acquire();
+
+    expect(await publisher.publish(compile([]))).toMatchObject({ ok: true, generation: { sequence: 3 } });
+    firstLease.release();
+    expect(signal.aborted).toBe(false);
+    secondLease.release();
+    expect(signal.aborted).toBe(true);
+  });
+
   it('aborts a revoked plugin at once, even while a task holds the old generation', async () => {
     const snapshot = await renewals();
     const publisher = new CompositionGenerationPublisher([]);
