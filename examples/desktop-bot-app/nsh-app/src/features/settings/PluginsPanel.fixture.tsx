@@ -62,9 +62,9 @@ const INSTALL_CARD: PluginCard = {
   pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0",
   description: "Keeps track of contracts that are about to end.", official: false,
   consequences: [
-    { kind: "reads", source: "Contracts" },
+    { kind: "reads", source: "contracts.example.com" },
     { kind: "asks", action: "Renew contract" },
-    { kind: "signIn", source: "Acme CRM" },
+    { kind: "signIn", source: "contracts.example.com" },
     { kind: "secret", title: "Contracts API key" },
     {
       kind: "runs", title: "Renewal check", schedule: { minute: 0, hour: 9, daysOfWeek: ["mon"], tz: "UTC" },
@@ -76,7 +76,10 @@ const INSTALL_CARD: PluginCard = {
 };
 const UPDATE_CARD: PluginCard = {
   pluginId: "com.aimpact.calendar", name: "Team calendar", version: "2.1.0", previousVersion: "2.0.0", official: true,
-  consequences: [{ kind: "author" }, { kind: "reads", source: "Shared calendars" }, { kind: "other" }],
+  consequences: [
+    { kind: "author" }, { kind: "reads", source: "calendar.example.com" }, { kind: "usesSignIn", source: "calendar.example.com" },
+    { kind: "other" },
+  ],
   details: { hosts: ["calendar.example.com", "files.example.com"], skills: [], slots: [] },
   choosesBots: false, chosenBots: [], partial: false,
 };

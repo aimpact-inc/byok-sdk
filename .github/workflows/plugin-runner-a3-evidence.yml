@@ -6,16 +6,12 @@ name: Plugin runner A3 evidence
 # desktop procedure on Ubuntu 24.04 as a non-root user. Signing and notarization
 # need the owner's certificates and are not run here. A probe that a sandbox
 # refuses is a result, not a failed job; each job prints and uploads its evidence.
-# Research evidence only: it runs by hand or when the research files change, and
-# never gates a PR.
+# Research evidence only: it runs by hand (workflow_dispatch), and never gates a
+# PR. A pull_request trigger would match its paths against the whole PR diff and
+# start all three runners on every push to a PR that touches the research files.
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/plugin-runner-a3-evidence.yml
-      - docs/researches/2026-12-20-plugin-runner-a3/**
-      - '!docs/researches/2026-12-20-plugin-runner-a3/results/**'
 
 permissions:
   contents: read
@@ -28,7 +24,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -56,7 +51,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -86,7 +80,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

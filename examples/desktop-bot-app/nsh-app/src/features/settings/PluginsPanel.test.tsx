@@ -25,11 +25,11 @@ describe("Plugins install card (#3411)", () => {
   test("says each consequence in one plain sentence, shows the run's request as written, and folds the rest in Details", async () => {
     const app = await launch("install card");
     expect(app.shows("id:plugins-card >> text:Install Contract renewals?")).toBe(true);
-    expect(app.shows("id:plugins-card >> text:Made on this computer. No one else has checked it.")).toBe(true);
+    expect(app.shows("id:plugins-card >> text:Not from the official plugin list. No one has checked it.")).toBe(true);
     const sentences = [
-      "It reads your data in Contracts.",
+      "It reads your data on contracts.example.com.",
       "It asks you each time before “Renew contract”.",
-      "It needs you to sign in to Acme CRM.",
+      "It needs you to sign in to contracts.example.com.",
       "It needs a key you enter: Contracts API key.",
     ];
     sentences.forEach((sentence, index) => {
@@ -39,12 +39,11 @@ describe("Plugins install card (#3411)", () => {
     expect(app.texts()).toContain(ROUTINE_PROMPT);
     expect(app.accessibility("id:plugins-card-consequence-4-prompt")?.label).toBe("What the run asks");
 
-    // Versions, hosts, Skills and places in the app wait under Details.
+    // Versions, the list of hosts, Skills and places in the app wait under Details.
     for (const id of ["plugins-card-version", "plugins-card-hosts", "plugins-card-skills", "plugins-card-slots"]) {
       expect(app.shows(`id:${id}`)).toBe(false);
     }
     expect(visible(app)).not.toContain("1.2.0");
-    expect(visible(app)).not.toContain("contracts.example.com");
     await app.press("id:plugins-card-details-toggle");
     expect(app.shows("id:plugins-card-version >> text:Version 1.2.0")).toBe(true);
     expect(app.shows("id:plugins-card-hosts >> text:Connects to contracts.example.com")).toBe(true);
@@ -69,8 +68,9 @@ describe("Plugins install card (#3411)", () => {
     expect(app.shows("id:plugins-card >> text:What changes")).toBe(true);
     expect(app.shows("id:plugins-card >> text:From the official plugin list.")).toBe(true);
     expect(app.shows("id:plugins-card-consequence-0 >> text:It is now signed by someone else.")).toBe(true);
-    expect(app.shows("id:plugins-card-consequence-1 >> text:It reads your data in Shared calendars.")).toBe(true);
-    expect(app.shows("id:plugins-card-consequence-2 >> text:Something else it may do changed. Details lists it.")).toBe(true);
+    expect(app.shows("id:plugins-card-consequence-1 >> text:It reads your data on calendar.example.com.")).toBe(true);
+    expect(app.shows("id:plugins-card-consequence-2 >> text:It uses your existing sign-in to calendar.example.com.")).toBe(true);
+    expect(app.shows("id:plugins-card-consequence-3 >> text:Something else it may do changed. Details lists it.")).toBe(true);
     // It has no tools a Bot calls, so it asks for no Bots.
     expect(app.shows("id:plugins-card-bots")).toBe(false);
     expect(app.accessibility("id:plugins-card-confirm")?.name).toBe("Update");
@@ -106,7 +106,7 @@ describe("Plugins install card (#3411)", () => {
   test("the card reads in Chinese too", async () => {
     const app = await launch("install card", { languages: ["zh-Hans"] });
     expect(app.shows("id:plugins-card >> text:要安装 Contract renewals 吗？")).toBe(true);
-    expect(app.shows("id:plugins-card-consequence-0 >> text:它会读取你在 Contracts 中的数据。")).toBe(true);
+    expect(app.shows("id:plugins-card-consequence-0 >> text:它会读取你在 contracts.example.com 上的数据。")).toBe(true);
     expect(app.texts()).toContain(ROUTINE_PROMPT);
   });
 });

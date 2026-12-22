@@ -105,6 +105,8 @@ function consequenceText(consequence: PluginConsequence): string {
       return t("plugins.card.asks", { action: consequence.action });
     case "signIn":
       return t("plugins.card.signIn", { source: consequence.source });
+    case "usesSignIn":
+      return t("plugins.card.usesSignIn", { source: consequence.source });
     case "secret":
       return t("plugins.card.secret", { title: consequence.title });
     case "runs":

@@ -136,8 +136,7 @@ export function BotToolsPanel(props: {
                   )}
                 </Each>
               </Card>
-              <View class="flex-row items-center gap-2 px-1">
-                <Text class="text-xs flex-1 text-muted-foreground">{t("profile.pluginToolsetsNote")}</Text>
+              <View class="flex-row items-center px-1">
                 <Button size="sm" variant="link" testID="conv-plugin-toolsets-manage" onPress={() => props.plugins?.onManage()} disabled={props.disabled}>
                   {t("profile.pluginToolsetsManage")}
                 </Button>

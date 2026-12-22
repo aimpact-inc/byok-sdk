@@ -38,8 +38,6 @@ interface Pilot {
   readonly pluginId: string;
   readonly name: string;
   readonly toolset: string;
-  /** The toolset's label: the card names the service it reads from by it. */
-  readonly source: string;
   readonly tool: string;
   readonly operation: string;
   readonly skill: string;
@@ -49,13 +47,13 @@ interface Pilot {
 }
 
 const RENEWALS: Pilot = {
-  folder: 'contract-renewals', pluginId: 'local.creator.contract-renewals', name: 'Contract renewals', toolset: 'renewals', source: 'Renewal demo',
+  folder: 'contract-renewals', pluginId: 'local.creator.contract-renewals', name: 'Contract renewals', toolset: 'renewals',
   tool: 'renewals_due', operation: 'renewals-due', skill: 'skills/renewal-summary/SKILL.md',
   fixture: 'fixtures/tools/renewals/renewals_due.json', component: 'StructuredDetails', routine: 'Weekday renewal check',
 };
 const EQUITY: Pilot = {
   folder: 'cn-equity-research-local', pluginId: 'local.creator.cn-equity-research', name: 'A股财报核验与估值工作台',
-  toolset: 'equity-data', source: '估值数据', tool: 'compute_dcf_valuation', operation: 'compute-dcf', skill: 'skills/statement-audit/SKILL.md',
+  toolset: 'equity-data', tool: 'compute_dcf_valuation', operation: 'compute-dcf', skill: 'skills/statement-audit/SKILL.md',
   fixture: 'fixtures/tools/equity-data/compute_dcf_valuation.json', component: 'MetricCards', routine: '工作日财报扫描',
 };
 
@@ -322,7 +320,8 @@ async function install(acc: Acceptance, t: Turn, pilot: Pilot, edited: DraftAnsw
   });
   expect(card.card.blocked).toBeUndefined();
   expect(card.card.consequences).toEqual(expect.arrayContaining([
-    { kind: 'reads', source: pilot.source },
+    // The card names the host it reads from, never the label the plugin chose.
+    { kind: 'reads', source: '127.0.0.1' },
     // This desktop cannot schedule a plugin's runs yet: the card says the run is off.
     expect.objectContaining({ kind: 'runs', title: pilot.routine, on: false }),
   ]));

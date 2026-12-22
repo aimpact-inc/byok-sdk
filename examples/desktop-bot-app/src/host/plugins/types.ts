@@ -16,12 +16,14 @@ export type PluginSourceParams =
 
 /** One consequence of installing, which the card says in one plain sentence. */
 export type PluginConsequence =
-  /** It reads data from this service. */
+  /** It reads data from this service, named by its host. */
   | { readonly kind: 'reads'; readonly source: string }
   /** It asks the person each time before this write. */
   | { readonly kind: 'asks'; readonly action: string }
-  /** It needs the person to sign in to this service. */
+  /** It needs the person to sign in to this service, named by its host. */
   | { readonly kind: 'signIn'; readonly source: string }
+  /** It uses the sign-in the person already made to this service in Settings › Tools. */
+  | { readonly kind: 'usesSignIn'; readonly source: string }
   /** It needs a key the person enters in Settings. */
   | { readonly kind: 'secret'; readonly title: string }
   /**

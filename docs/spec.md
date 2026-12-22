@@ -4329,7 +4329,8 @@ alone, and its neighbours and the Inspector stay usable. A fork can drop dev-ui
 as it drops fin-ui.
 
 **Desktop plugin lifecycle (#3411).** Settings › Plugins installs a plugin
-from a folder or the app's bundled plugins through an install card: one plain
+from a folder through an install card; no bundled plugin ships with the app
+yet. The card gives one plain
 sentence per consequence (what it reads, when it would run, that it asks
 before writing), routine prompts verbatim, and versions, hosts and slots
 folded into details; error codes go to logs only. Install approval, Bot
@@ -4347,7 +4348,8 @@ once.
 
 **Plugin tool results in the conversation (#3406).** On the desktop, a
 plugin tool result that matches a `chat.toolview` binding is drawn as that
-plugin's card, after the Turn's input, once the Host's GenUI validator accepts
+plugin's card, under the Turn's status row and before its widgets, once the
+Host's GenUI validator accepts
 the props at the binding's pointer; otherwise, and after the plugin is
 removed, the result shows as text. The Host keeps the newest 256 matched
 results in memory only. One plugin GenUI validator, built from the runtime the

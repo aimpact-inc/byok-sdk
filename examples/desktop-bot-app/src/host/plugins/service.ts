@@ -21,7 +21,7 @@ import type { SecretStore } from '@byok-sdk/keys';
 import type { ByokPluginManifest } from '@byok-sdk/protocol/plugin-manifest';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import {
-  approvalOf, blockOf, botSelectionOf, bundledPlugins, capturePlugin, cardOf, grantOf, lineageOf, manifestOf, snapshotRecordOf,
+  approvalOf, blockOf, botSelectionOf, bundledPlugins, capturePlugin, cardOf, grantOf, lineageOf, manifestOf, signInUrlsOf, snapshotRecordOf,
   toolsetSourceOf, writeConfirmationsOf, type CaptureResult,
 } from './install.ts';
 import { STILL_ENABLED_AFTER_MS, type PluginMetric, type PluginMetrics } from './metrics.ts';
@@ -417,7 +417,7 @@ export class PluginService {
    * The card for `plugin` from `source`. What would run is learned by compiling it with everything approved; an
    * installed, approved plugin's card lists only what this version adds.
    */
-  #review(source: InstalledPluginSource, plugin: Loaded, previewed = false): PluginReviewResult {
+  async #review(source: InstalledPluginSource, plugin: Loaded, previewed = false): Promise<PluginReviewResult> {
     const { snapshot, manifest } = plugin;
     const entry = this.#record.plugins[manifest.id];
     // A plugin's ID belongs to the draft lineage, or the lack of one, it was first installed from (#3412).
@@ -434,6 +434,11 @@ export class PluginService {
     if (!result.ok) this.ports.log(`plugins: ${manifest.id} cannot be installed: ${describeFailure(result)}`);
     const installed = entry?.approval === undefined || this.#revoked.has(manifest.id) ? undefined : this.#loaded.get(manifest.id);
     const notices = (profile: CompiledPluginProfile | undefined) => (profile?.degradedNotices ?? []).filter(notice => notice.pluginId === manifest.id);
+    // An OAuth toolset the person already signed in to in Settings › Tools binds with that sign-in.
+    const signedIn = new Set<string>();
+    for (const url of new Set([...signInUrlsOf(manifest), ...(installed === undefined ? [] : signInUrlsOf(installed.manifest))])) {
+      if (await this.ports.oauth.status(url) === 'connected') signedIn.add(url);
+    }
     const card = cardOf({
       snapshot, manifest,
       notices: result.ok ? notices(result.profile) : [],
@@ -442,6 +447,7 @@ export class PluginService {
         ? {}
         : { previous: { manifest: installed.manifest, notices: notices(this.#publisher?.current?.profile) } }),
       chosenBots: [...new Set(Object.values(entry?.bots ?? {}).flat())],
+      signedIn,
     });
     const reviewId = randomUUID();
     this.#reviews.set(reviewId, { source, snapshot, manifest, blocked: !result.ok, previewed });
@@ -464,14 +470,14 @@ export class PluginService {
         // The conversation that offered it ended, or a newer offer replaced it: the list shows what holds now.
         const offer = this.#offers.get(source.lineageId);
         if (offer === undefined) return { ok: false, code: 'review_expired' };
-        return this.#review({ kind: 'creator', lineageId: offer.lineageId }, offer, offer.previewed);
+        return await this.#review({ kind: 'creator', lineageId: offer.lineageId }, offer, offer.previewed);
       }
       const captured = await capturePlugin(source, this.ports.bundledRoot);
       if (!captured.ok) {
         this.ports.log(`plugins: the ${source.kind} plugin could not be read: ${JSON.stringify(captured.issues)}`);
         return { ok: false, code: 'unreadable' };
       }
-      return this.#review(source, captured);
+      return await this.#review(source, captured);
     });
   }
 
@@ -484,7 +490,7 @@ export class PluginService {
       if (entry === undefined) return { ok: false, code: 'not_installed' };
       const plugin = this.#loaded.get(pluginId);
       if (plugin === undefined) return { ok: false, code: 'unreadable' };
-      return this.#review(entry.source, plugin);
+      return await this.#review(entry.source, plugin);
     });
   }
 
@@ -567,7 +573,7 @@ export class PluginService {
         ? undefined
         : this.#compile(this.#record, loaded, this.#excluded(pluginId));
       if (carried === undefined || !carried.ok) {
-        const review = this.#review(entry.source, captured, previewed);
+        const review = await this.#review(entry.source, captured, previewed);
         if (!review.ok) return review;
         return { ok: true, outcome: 'review', reviewId: review.reviewId, card: review.card };
       }

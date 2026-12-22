@@ -1556,7 +1556,6 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     expect(app.shows("id:conv-plugin-toolset-plugin-due >> text:Renewals and notes · Due dates")).toBe(true);
     expect(app.accessibility("id:conv-plugin-toolset-plugin-renewals")?.checked).toBeUndefined();
     expect(app.shows("id:conv-toolset-plugin-renewals")).toBe(false);
-    expect(app.shows(`text:${en["profile.pluginToolsetsNote"]}`)).toBe(true);
     expect(app.shows(`text:${en["mcp.empty"]}`)).toBe(false);
 
     await app.press("id:conv-toolset-docs");

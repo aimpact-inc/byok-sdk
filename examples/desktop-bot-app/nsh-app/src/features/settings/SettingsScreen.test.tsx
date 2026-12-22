@@ -2316,7 +2316,7 @@ describe("Settings › Plugins (#3411)", () => {
   const RENEWALS = { pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false, status: "on", bots: ["bot-1"] };
   const CARD = {
     pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false,
-    consequences: [{ kind: "reads", source: "Contracts" }],
+    consequences: [{ kind: "reads", source: "contracts.example.com" }],
     details: { hosts: ["contracts.example.com"], skills: [], slots: [] }, choosesBots: true, chosenBots: [], partial: false,
   };
 
@@ -2359,7 +2359,7 @@ describe("Settings › Plugins (#3411)", () => {
     await app.waitUntil(() => app.shows("id:plugins-installed >> text:No plugins installed yet"));
     await app.press("id:plugins-install-folder");
     await app.waitFor("id:plugins-card");
-    expect(app.shows("id:plugins-card-consequence-0 >> text:It reads your data in Contracts.")).toBe(true);
+    expect(app.shows("id:plugins-card-consequence-0 >> text:It reads your data on contracts.example.com.")).toBe(true);
     await app.press("id:plugins-card-bot-bot-1");
     await app.press("id:plugins-card-confirm");
     await app.waitFor("id:plugins-card", { state: "gone" });

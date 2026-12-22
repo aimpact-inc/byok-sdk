@@ -82,6 +82,8 @@ interface BootOptions {
   readonly saves?: { fail: boolean };
   /** The Host's clock; a fixed time by default. */
   readonly now?: () => number;
+  /** The MCP URLs the person signed in to in Settings › Tools. */
+  readonly signedIn?: ReadonlySet<string>;
 }
 
 /** A Host start: a fresh daemon registry and Skills over the same data folder. */
@@ -122,7 +124,7 @@ async function boot(options: BootOptions = {}) {
     ...(options.bundled === true ? { bundledRoot: PILOTS_ROOT } : {}),
     productId: PRODUCT,
     secretStore: options.secrets ?? new InMemorySecretStore<string>(),
-    oauth: { status: async () => 'none', connect: () => Promise.reject(new Error('no grant')) },
+    oauth: { status: async url => (options.signedIn?.has(url) ? 'connected' : 'none'), connect: () => Promise.reject(new Error('no grant')) },
     connectHttp,
     shutdown: shutdown.signal,
     log: line => logs.push(line),
@@ -229,6 +231,20 @@ describe('plugin service', () => {
     expect((await model.callTool('renewals_due', { days: 7 })).isError).toBeFalsy();
   });
 
+  it('names the host it signs in to, and the existing sign-in when the person already has one', async () => {
+    const signedIn = new Set<string>();
+    const host = await boot({ signedIn });
+    const directory = await folder('renewals', renewalsManifest(server.url, { auth: { kind: 'oauth-dcr' } }));
+    const consequences = async () => {
+      const card = await host.service.install({ kind: 'folder', path: directory });
+      if (!card.ok) throw new Error(`install refused: ${card.code}`);
+      return card.card.consequences;
+    };
+    expect(await consequences()).toContainEqual({ kind: 'signIn', source: '127.0.0.1' });
+    signedIn.add(server.url);
+    expect(await consequences()).toContainEqual({ kind: 'usesSignIn', source: '127.0.0.1' });
+  });
+
   it('installs the contract renewals pilot and serves its data through a task gateway', async () => {
     const snapshot = await snapshotPilot('contract-renewals');
     const pilots = await startPilotMcpServer([snapshot]);
@@ -239,7 +255,7 @@ describe('plugin service', () => {
 
     const { card, view } = await install(host, directory, ['bot-1']);
     expect(card.consequences).toEqual([
-      { kind: 'reads', source: 'Renewal demo' },
+      { kind: 'reads', source: '127.0.0.1' },
       {
         kind: 'runs', title: 'Weekday renewal check', on: false,
         schedule: { minute: 30, hour: 9, daysOfWeek: ['mon', 'tue', 'wed', 'thu', 'fri'], tz: 'Asia/Shanghai' },

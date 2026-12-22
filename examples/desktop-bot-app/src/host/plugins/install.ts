@@ -157,27 +157,40 @@ export function grantOf(record: InstalledPlugin, snapshot: PluginBundleSnapshot,
 
 const pointer = (...parts: (string | number)[]) => `/${parts.join('/')}`;
 
-/** Where a toolset's data comes from, in the words the card and the Bot sheet use. */
+/** Where a toolset's data comes from, in the words the Bot sheet uses: its label, else its host. */
 export function toolsetSourceOf(manifest: ByokPluginManifest, toolsetId: string): string {
   const toolset = (manifest.toolsets ?? []).find(candidate => candidate.id === toolsetId);
-  if (toolset?.label !== undefined) return toolset.label;
+  return toolset?.label ?? toolsetHostOf(manifest, toolsetId);
+}
+
+/** The host a toolset reaches, which the install card names: a plugin chooses its labels, not where it connects. */
+function toolsetHostOf(manifest: ByokPluginManifest, toolsetId: string): string {
+  const toolset = (manifest.toolsets ?? []).find(candidate => candidate.id === toolsetId);
   if (toolset?.transport === 'http') return new URL(toolset.url).hostname;
   return toolset?.permissions?.network?.hosts?.[0] ?? manifest.name;
 }
 
-/** The consequences of the parts of `manifest` that will run, one each, without the ones compile left out. */
-export function consequencesOf(manifest: ByokPluginManifest, notices: readonly PluginDegradedNotice[]): PluginConsequence[] {
+/** The OAuth toolset URLs of `manifest`, whose existing sign-in the card asks about. */
+export function signInUrlsOf(manifest: ByokPluginManifest): string[] {
+  return (manifest.toolsets ?? []).flatMap(toolset => (toolset.transport === 'http' && toolset.auth.kind === 'oauth-dcr' ? [toolset.url] : []));
+}
+
+/**
+ * The consequences of the parts of `manifest` that will run, one each, without the ones compile left out. `signedIn`
+ * holds the OAuth URLs the person already signed in to, whose binding reuses that sign-in.
+ */
+export function consequencesOf(manifest: ByokPluginManifest, notices: readonly PluginDegradedNotice[], signedIn: ReadonlySet<string>): PluginConsequence[] {
   const skipped = new Set(notices.filter(notice => notice.pluginId === manifest.id).map(notice => notice.skippedTarget));
   const toolsets = manifest.toolsets ?? [];
   const live = new Set(toolsets.filter((_, index) => !skipped.has(pointer('toolsets', index))).map(toolset => toolset.id));
   const operations = (manifest.operations ?? []).filter((operation, index) => live.has(operation.toolset) && !skipped.has(pointer('operations', index)));
   const consequences: PluginConsequence[] = [];
   for (const toolsetId of new Set(operations.filter(operation => operation.effect === 'read').map(operation => operation.toolset))) {
-    consequences.push({ kind: 'reads', source: toolsetSourceOf(manifest, toolsetId) });
+    consequences.push({ kind: 'reads', source: toolsetHostOf(manifest, toolsetId) });
   }
   toolsets.forEach((toolset, index) => {
     if (!skipped.has(pointer('toolsets', index)) && toolset.transport === 'http' && toolset.auth.kind === 'oauth-dcr') {
-      consequences.push({ kind: 'signIn', source: toolsetSourceOf(manifest, toolset.id) });
+      consequences.push({ kind: signedIn.has(toolset.url) ? 'usesSignIn' : 'signIn', source: toolsetHostOf(manifest, toolset.id) });
     }
   });
   const secrets = new Set(toolsets.filter(toolset => live.has(toolset.id)).flatMap(toolset => (toolset.transport === 'http'
@@ -216,11 +229,13 @@ export function cardOf(input: {
   readonly blocked?: PluginBlock;
   readonly previous?: { readonly manifest: ByokPluginManifest; readonly notices: readonly PluginDegradedNotice[] };
   readonly chosenBots: readonly string[];
+  /** The OAuth URLs of either manifest the person already signed in to. */
+  readonly signedIn: ReadonlySet<string>;
 }): PluginCard {
   const { manifest, previous } = input;
-  let consequences = consequencesOf(manifest, input.notices);
+  let consequences = consequencesOf(manifest, input.notices, input.signedIn);
   if (previous !== undefined) {
-    const before = new Set(consequencesOf(previous.manifest, previous.notices).map(item => JSON.stringify(item)));
+    const before = new Set(consequencesOf(previous.manifest, previous.notices, input.signedIn).map(item => JSON.stringify(item)));
     consequences = consequences.filter(item => !before.has(JSON.stringify(item)));
     if (manifest.author?.publicKeyFingerprint !== previous.manifest.author?.publicKeyFingerprint) consequences.unshift({ kind: 'author' });
     if (consequences.length === 0) consequences.push({ kind: 'other' });

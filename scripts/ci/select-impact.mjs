@@ -577,7 +577,7 @@ const rootDocs = new Set(['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENT
 // #1105: client-retention-soak.yml is a schedule/workflow_dispatch artifact
 // producer, not a PR gate; it selects only the CI script checks too.
 // #2595: host-toolset-qualification.yml triggers manually or on its own paths, is never a PR gate, and selects only CI script checks.
-// #3413: plugin-runner-a3-evidence.yml runs the A3 evidence procedures the same way: by hand or on its own paths, never a PR gate.
+// #3413: plugin-runner-a3-evidence.yml runs the A3 evidence procedures by hand only (workflow_dispatch) and never gates a PR.
 // release-publish.yml is deleted; keep entry because deleted paths are selector inputs
 const rootCi = new Set(['.github/workflows/ci.yml', '.github/workflows/w5-runner-probe.yml', '.github/workflows/security-advisories.yml',
   '.github/workflows/runtime-contract-nightly.yml', '.github/workflows/client-retention-soak.yml', '.github/workflows/host-toolset-qualification.yml',
