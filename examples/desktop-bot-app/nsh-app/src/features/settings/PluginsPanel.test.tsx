@@ -198,10 +198,10 @@ describe("Settings › Plugins (#3411)", () => {
 
     const ticked = await launch("removing with data");
     expect(ticked.accessibility("id:plugins-remove-data")?.checked).toBe("true");
-    await ticked.press("id:show-keys kept");
-    expect(ticked.shows("id:plugins-remove-error >> text:Couldn’t delete its keys, so the plugin is still installed.")).toBe(true);
-    await ticked.press("id:show-keys deleted");
-    expect(ticked.shows("id:plugins-remove-error >> text:Its keys were deleted, but the plugin couldn’t be removed. Try again.")).toBe(true);
+    const kept = await launch("keys kept");
+    expect(kept.shows("id:plugins-remove-error >> text:Couldn’t delete its keys, so the plugin is still installed.")).toBe(true);
+    const deleted = await launch("keys deleted");
+    expect(deleted.shows("id:plugins-remove-error >> text:Its keys were deleted, but the plugin couldn’t be removed. Try again.")).toBe(true);
   });
 
   test("two keys with the same name show their hosts, in the row and to a screen reader (#3419)", async () => {

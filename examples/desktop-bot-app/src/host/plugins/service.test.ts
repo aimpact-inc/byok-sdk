@@ -607,8 +607,10 @@ describe('plugin service', () => {
     }
 
     // A removal that fails after the keys went says so; a service that is down is not a refused key.
+    await scope.set(key!.entry, 'notes-secret');
     saves.fail = true;
     expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: true })).toEqual({ ok: false, code: 'keys_deleted' });
+    expect(await scope.has(key!.entry)).toBe(false);
     expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: false })).toEqual({ ok: false, code: 'not_saved' });
     await server.close();
     const down = await host.service.checkKeys(OTHER_ID);
