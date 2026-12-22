@@ -265,21 +265,27 @@ describe('trust domains', () => {
   });
 
   it.each([
-    'http://localhost:43180/mcp',
-    'http://127.0.0.1:43180/mcp',
-    'https://localhost/mcp',
-    'https://renewals.localhost/mcp',
-    'https://2130706433/mcp',
-    'https://10.0.0.8:8443/mcp',
-    'https://0x7f.1/mcp',
-  ])('lets only local-creator plugins reach %s', (url) => {
+    ['http://localhost:43180/mcp', 'manifest_trust_domain_mismatch'],
+    ['http://127.0.0.1:43180/mcp', 'manifest_trust_domain_mismatch'],
+    ['https://localhost/mcp', 'manifest_trust_domain_mismatch'],
+    ['https://renewals.localhost/mcp', 'manifest_trust_domain_mismatch'],
+    ['https://2130706433/mcp', 'manifest_trust_domain_mismatch'],
+    ['https://10.0.0.8:8443/mcp', 'manifest_trust_domain_mismatch'],
+    ['https://0x7f.1/mcp', 'manifest_trust_domain_mismatch'],
+    ['https://127.0.0.1./mcp', 'manifest_invalid_schema'],
+    ['https://10.0.0.8./mcp', 'manifest_invalid_schema'],
+    ['https://localhost.:8443/mcp', 'manifest_invalid_schema'],
+    ['https://api.example.com:70000/mcp', 'manifest_invalid_schema'],
+    ['https://1.2.3.4.5/mcp', 'manifest_invalid_schema'],
+  ] as const)('refuses %s outside local-creator with %s, and inside it only when invalid', (url, code) => {
     const draft = renewals();
     draft.id = 'org.example.renewals';
     draft.toolsets[0].url = url;
-    refusedWith(draft, 'manifest_trust_domain_mismatch', '/toolsets/0/url', 'peer-tofu');
+    refusedWith(draft, code, '/toolsets/0/url', 'peer-tofu');
     const local = renewals();
     local.toolsets[0].url = url;
-    accepted(local, 'local-creator');
+    if (code === 'manifest_invalid_schema') refusedWith(local, code, '/toolsets/0/url', 'local-creator');
+    else accepted(local, 'local-creator');
   });
 
   it('applies the same rule to script network hosts and request hosts', () => {

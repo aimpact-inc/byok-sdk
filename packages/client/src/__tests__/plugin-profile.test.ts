@@ -239,6 +239,16 @@ describe('compilePluginProfile', () => {
     expect(profile.hostDeclarations.mcpToolRules.map(rule => rule.server)).toEqual([key]);
   });
 
+  it('reads only the grant\'s own entries for a toolset ID such as constructor', async () => {
+    const snapshot = await renewals(manifest => {
+      manifest.toolsets[0].id = 'constructor';
+      manifest.operations[0].toolset = 'constructor';
+    }, directory => renameSync(path.join(directory, 'fixtures', 'tools', 'renewals'), path.join(directory, 'fixtures', 'tools', 'constructor')));
+    const grant = grantFor(snapshot, { approvedSecretRefsByToolset: {}, approvedBotsByToolset: {} });
+    const profile = profileOf(compilePluginProfile([{ snapshot, approvalGrant: grant, priority: 0 }], policyFor(tmp.root)));
+    expect(profile.connectedToolsets.map(entry => [entry.localToolsetId, entry.bots])).toEqual([['constructor', []]]);
+  });
+
   it('blocks the §4.1 plugin under the Phase A1 default policy: its script runtime is not proven', async () => {
     const snapshot = await research();
     const result = compilePluginProfile([{ snapshot, approvalGrant: grantFor(snapshot), priority: 0 }], A1_DEFAULT(tmp.root));

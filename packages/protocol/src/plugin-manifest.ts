@@ -681,11 +681,35 @@ function checkSchema(document: Json, claimed: ReadonlySet<string>, sink: IssueSi
 
 // --- Declarations -----------------------------------------------------------
 
-/** Hosts a URL parser may read as this device: loopback names and IPv4 literals (2130706433 is 127.0.0.1). */
+/**
+ * Hosts a URL parser may read as this device: loopback names and IPv4
+ * literals (2130706433 is 127.0.0.1). The client's `loopbackUrl` keeps a copy
+ * of this rule; change both together.
+ */
 function isLocalHost(host: string): boolean {
   const name = host.toLowerCase();
   const last = name.slice(name.lastIndexOf('.') + 1);
-  return name === 'localhost' || name.endsWith('.localhost') || /^(?:\d+|0x[0-9a-f]*)$/.test(last);
+  return name === 'localhost' || name.endsWith('.localhost') || /^(?:\d+|0x[0-9a-f]*)$/u.test(last);
+}
+
+/**
+ * The host a client opens for a toolset URL, read once with the WHATWG
+ * parser every client uses, or why the URL is refused. The written host may
+ * have no empty label: the parser drops an IPv4 literal's trailing dot
+ * (`127.0.0.1.` reads as `127.0.0.1`), so a label check on the written host
+ * and the client's view of it would disagree.
+ */
+function toolsetUrlHost(url: string): { readonly host: string } | { readonly refusal: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { refusal: 'is not a URL a client can open; a port is at most 65535 and an IP address has four parts' };
+  }
+  // The schema fixes the shape `scheme://host[:port][/...]`.
+  const written = url.slice(url.indexOf('//') + 2).split(/[/:]/u, 1)[0] ?? '';
+  if (written.split('.').includes('')) return { refusal: 'has an empty host label, such as a trailing dot' };
+  return { host: parsed.hostname };
 }
 
 /** `*.example.com` covers `api.example.com` and `*.api.example.com`, not `example.com`. */
@@ -769,7 +793,9 @@ function checkDeclarations(manifest: ByokPluginManifest, trustDomain: PluginTrus
   };
   manifest.toolsets?.forEach((toolset, index) => {
     if (toolset.transport === 'http') {
-      localHost(pointerOf('toolsets', index, 'url'), /^https?:\/\/([^/:?#]+)/.exec(toolset.url)?.[1] ?? '');
+      const url = toolsetUrlHost(toolset.url);
+      if ('refusal' in url) sink.add('manifest_invalid_schema', pointerOf('toolsets', index, 'url'), url.refusal);
+      else localHost(pointerOf('toolsets', index, 'url'), url.host);
       const { kind, secretKey } = toolset.auth;
       if (kind === 'bearer-secret' && !secrets.has(secretKey!)) sink.add('manifest_unresolved_reference', pointerOf('toolsets', index, 'auth', 'secretKey'), 'names no declared secret');
       if (kind !== 'bearer-secret' && secretKey !== undefined) sink.add('manifest_invalid_schema', pointerOf('toolsets', index, 'auth', 'secretKey'), 'only bearer-secret auth takes a secretKey');
@@ -849,7 +875,7 @@ function checkDeclarations(manifest: ByokPluginManifest, trustDomain: PluginTrus
  *    prototype-reaching key, within {@link PLUGIN_MANIFEST_MAX_BYTES}.
  * 2. Plugin and local IDs (reserved names, the derived-key budget) and the
  *    manifest schema.
- * 3. Uniqueness, references, trust-domain rules, each operation's
+ * 3. Uniqueness, references, toolset URLs, trust-domain rules, each operation's
  *    `inputSchema` (checkResultSchema), write recovery and routine schedules.
  */
 export function parsePluginManifest(raw: unknown, options: { readonly trustDomain: PluginTrustDomain }): ParsedPluginManifestResult {

@@ -138,10 +138,14 @@ function connectionIdOf(
   });
 }
 
+/**
+ * Stage 1's `isLocalHost` rule on the parsed host of a URL Stage 1 accepted
+ * (no empty label, no IPv6 literal). Change both together.
+ */
 function loopbackUrl(url: string): boolean {
-  const host = new URL(url).hostname.replace(/^\[|\]$/gu, '').toLowerCase();
+  const host = new URL(url).hostname.toLowerCase();
   const last = host.slice(host.lastIndexOf('.') + 1);
-  return host === 'localhost' || host.endsWith('.localhost') || /^(?:\d+|0x[0-9a-f]*)$/u.test(last) || host.includes(':');
+  return host === 'localhost' || host.endsWith('.localhost') || /^(?:\d+|0x[0-9a-f]*)$/u.test(last);
 }
 
 function hasUi(manifest: ByokPluginManifest): boolean {
@@ -639,7 +643,7 @@ function stageFive(plan: Plan): Failure | undefined {
   (manifest.toolsets ?? []).forEach((toolset, index) => {
     const pointer = pointerOf('toolsets', index);
     if (skipped.has(pointer)) return;
-    const secrets = new Set(grant.approvedSecretRefsByToolset[toolset.id] ?? []);
+    const secrets = new Set(Object.hasOwn(grant.approvedSecretRefsByToolset, toolset.id) ? grant.approvedSecretRefsByToolset[toolset.id] : []);
     if (toolset.transport === 'http') {
       if (!hosts.has(new URL(toolset.url).hostname)) sink.add('manifest_reapproval_required', `${pointer}/url`, 'this address was not approved');
       if (toolset.auth.secretKey !== undefined && !secrets.has(toolset.auth.secretKey)) {
@@ -705,7 +709,7 @@ function emit(plans: readonly Plan[], policy: HostPluginPolicy, winners: SlotWin
       connectedToolsets.push(Object.freeze({
         connectionId, toolsetId, serverName: toolsetId, pluginId: id, localToolsetId: toolset.id,
         contentDigest: snapshot.contentDigest, attachment: 'selectable' as const,
-        bots: Object.freeze([...(grant.approvedBotsByToolset[toolset.id] ?? [])]),
+        bots: Object.freeze(Object.hasOwn(grant.approvedBotsByToolset, toolset.id) ? [...grant.approvedBotsByToolset[toolset.id]!] : []),
         tools: Object.freeze(tools),
         launchSpec: Object.freeze(toolset.transport === 'stdio'
           ? {
