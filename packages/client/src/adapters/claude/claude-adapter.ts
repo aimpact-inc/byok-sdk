@@ -46,9 +46,8 @@ import {
 import { AssistantMessageTracker, mapClaudeMessageToAgentEvents, type ClaudeFrame, type ClaudeStreamMessage, type ToolUseCorrelation } from './projection.js';
 import { ClaudeFailureEvidence } from './failure-evidence.js';
 import { requireImageInput } from '../input-images.js';
-import { claudeServiceTierSettings, claudeSessionCapabilities } from '../../runtime/claude-session-runtime.js';
 import { sessionCredentialRedactor, type CredentialRedactor } from '../../runtime/credential-redactor.js';
-import { ClaudeStreamSession } from './stream-session.js';
+import { ClaudeStreamSession, claudeNpmCapabilities } from './stream-session.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import type { spawn } from 'node:child_process';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
@@ -56,7 +55,7 @@ import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { PI_PROVIDER_ENV_KEYS } from '../pi/pi-provider-env.generated.js';
 import { servedModelName } from '../served-model.js';
 import { toOarMcpServers } from '../shared-rules.js';
-import { CLAUDE_VERSION_POLICY, claudeVersionToken } from './claude-version.js';
+import { CLAUDE_VERSION_POLICY, MINIMUM_CLAUDE_VERSION, claudeVersionToken } from './claude-version.js';
 import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 
 
@@ -83,18 +82,12 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * Claude asks for MCP elicitation (`form` or `url`) over the same control
- * channel. No Host surface answers it, so it is declined at once: unanswered
- * it would hang an unattended run, and the native-interaction bridge would
- * treat it as an unknown request and end the task.
- */
-function declineElicitation(message: ClaudeStreamMessage, respond: (reply: Record<string, unknown>) => Promise<void>): boolean {
-  const request = message.request as { subtype?: unknown } | undefined;
-  if (message.type !== 'control_request' || typeof message.request_id !== 'string' || request?.subtype !== 'elicitation') return false;
-  // A failed write means the session already halted or the process is gone; that failure surfaces on its own path.
-  void respond({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: { action: 'decline' } } }).catch(() => undefined);
-  return true;
+function claudeServiceTierSettings(requested: string | undefined): Record<string, unknown> {
+  if (requested === undefined) return {};
+  if (requested !== 'fast' && requested !== 'default') {
+    throw new Error(`claude cannot apply serviceTier ${requested}; its tiers are default and fast`);
+  }
+  return { fastMode: requested === 'fast' };
 }
 
 function claudeCredentialEnvironment(base: Readonly<Record<string, string>>): Record<string, string> {
@@ -362,10 +355,11 @@ export class ClaudeAdapter implements RuntimeAdapter {
         authPresent = auth.kind === 'ok' && auth.status.loggedIn === true;
         if (auth.kind === 'ok' && authPresent) subscriptionAuth = claudeHasSubscription(auth.status);
       }
+      const capabilities = await claudeNpmCapabilities(invocation.executable, token);
       return bindVerifiedDetection(this, {
         kind: 'available', version, ...(authPresent === undefined ? {} : { authPresent }),
         ...(subscriptionAuth === undefined ? {} : { subscriptionAuth }),
-        sessionCapabilities: { ...claudeSessionCapabilities(), steer: this.descriptor.capabilities.steer },
+        sessionCapabilities: { ...capabilities, steer: this.descriptor.capabilities.steer },
         ...runtimeExecutableFields(resolved, invocation.executable),
         ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
       }, invocation);
@@ -407,9 +401,10 @@ export class ClaudeAdapter implements RuntimeAdapter {
       }
     }
     const launched = invocation;
+    const installationVersion = detected?.version === undefined ? MINIMUM_CLAUDE_VERSION : claudeVersionToken(detected.version);
     let admittedLaunch: ClaudeSubscriptionLaunch | undefined;
     const operation: PreparedRuntimeOperation = {
-      start: startInput => this.startPrepared(startInput, selection, launched, { effort, serviceTier, serviceTierFallback }, admittedLaunch),
+      start: startInput => this.startPrepared(startInput, selection, launched, installationVersion, { effort, serviceTier, serviceTierFallback }, admittedLaunch),
     };
     if (selection.mode === 'subscription') {
       operation.resolveRuntimeLaunch = async ({ cwd, env, scratch, signal = input.signal }) => {
@@ -440,6 +435,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
     startInput: RuntimeOperationStartInput,
     selection: ClaudeSelection,
     invocation: RuntimeInvocation,
+    installationVersion: string,
     executionOptions: Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
     admittedLaunch: ClaudeSubscriptionLaunch | undefined,
   ): Promise<Session> {
@@ -580,6 +576,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
         || admittedLaunch.cwd !== manifestCwd || admittedLaunch.scratch !== startInput.scratch)) {
         throw invalidClaudeRequest('Claude subscription start requires its exact admitted launch');
       }
+      let settingsOption: { readonly path: string; readonly userContext?: Record<string, unknown>; readonly written?: Record<string, unknown> } | undefined;
       if (userContextSettings || serviceTier !== undefined) {
         let tierSettings: Record<string, unknown>;
         try {
@@ -587,11 +584,12 @@ export class ClaudeAdapter implements RuntimeAdapter {
         } catch (cause) {
           throw invalidClaudeRequest('claude_service_tier_unsupported', cause);
         }
-        // One process-local settings layer, including on Windows command shims.
+        // One process-local settings layer, merged in the relay with any `--settings` JSON OAR supplies.
         const settingsPath = path.join(sdkDir, 'claude-settings.json');
-        await fs.writeFile(settingsPath, JSON.stringify({ ...userContextSettings, ...tierSettings }), { mode: 0o600 });
+        const written = { ...userContextSettings, ...tierSettings };
+        await fs.writeFile(settingsPath, JSON.stringify(written), { mode: 0o600 });
         throwIfCancelled();
-        mcpArgs.push('--settings', settingsPath);
+        settingsOption = { path: settingsPath, ...(userContextSettings === undefined ? {} : { userContext: { ...userContextSettings } }), written };
       }
       let launchModel = manifestModelId;
       if (effort !== undefined) {
@@ -616,36 +614,17 @@ export class ClaudeAdapter implements RuntimeAdapter {
       const artifacts = startInput.nativeArtifacts === undefined || selection.mode !== 'subscription' || startInput.disableNativeWriteTools
         ? undefined : new ClaudeNativeArtifacts(startInput.nativeArtifacts, startInput.toolAuthorization);
       if (artifacts !== undefined) Object.assign(env, CLAUDE_ARTIFACT_ENV);
-      const args = [
-        '-p',
-        '--input-format',
-        'stream-json',
-        '--output-format',
-        'stream-json',
-        // REQUIRED alongside `--output-format stream-json` in `--print` mode —
-        // empirically confirmed: omitting this exits 1 immediately with
-        // "Error: When using --print, --output-format=stream-json requires
-        // --verbose", before spawning any model call.
-        '--verbose',
-        // Text deltas for the display-only draft (`stream_event` frames).
-        '--include-partial-messages',
+      // Claude stores plan-mode files in its config home, outside the Execution's file scope.
+      const disallowedTools = [
+        ...(startInput.disableNativeWriteTools
+          ? ['EnterPlanMode', 'ExitPlanMode', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Task', 'Agent']
+          : ['EnterPlanMode', 'ExitPlanMode']),
+        ...deniedArtifactTools(startInput.nativeArtifacts, artifacts),
+      ];
+      const launchArgs = [
         ...(persistSession ? [] : ['--no-session-persistence']),
-        ...(launchModel === undefined ? [] : ['--model', launchModel]),
-        ...(effort === undefined ? [] : ['--effort', effort]),
-        ...(resumeSessionId ? ['--resume', resumeSessionId] : []),
-        // Claude stores plan-mode files in its config home, outside the Execution's file scope.
-        '--disallowedTools', [
-          startInput.disableNativeWriteTools
-            ? 'EnterPlanMode,ExitPlanMode,Write,Edit,MultiEdit,NotebookEdit,Bash,PowerShell,Task,Agent' : 'EnterPlanMode,ExitPlanMode',
-          ...deniedArtifactTools(startInput.nativeArtifacts, artifacts),
-        ].join(','),
-        ...(startInput.resourceFolders?.length ? ['--add-dir', ...startInput.resourceFolders] : []),
-        // YOLO by default, as in OAR (`runtimes/claude/session.ts`). Native
-        // interactions need the stdio prompt tool to relay AskUserQuestion;
-        // the bridge passes every other request through (see the class doc).
-        ...(this.nativeOptions === undefined
-          ? ['--dangerously-skip-permissions']
-          : ['--permission-prompt-tool', 'stdio', '--permission-mode', 'acceptEdits']),
+        // Native interactions use `userQuestions: 'host'` (`--permission-prompt-tool stdio`) with `acceptEdits`.
+        ...(this.nativeOptions === undefined ? [] : ['--permission-mode', 'acceptEdits']),
         ...mcpArgs,
       ];
 
@@ -669,31 +648,40 @@ export class ClaudeAdapter implements RuntimeAdapter {
       const spawnLineProcess = createOwnedLineProcessSpawn({
         nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'claude', stderrRedactor: credentials,
       });
-      try {
-        stream = new ClaudeStreamSession(spawnLineProcess(invocation.command, [...invocation.args, ...args], { cwd: manifestCwd, env }), credentials);
-      } catch (cause) {
-        throw new RuntimeExecutionFailure({
-          phase: 'start', retry: 'retryable',
-          reason: 'claude runtime process could not be spawned',
-        }, { cause });
-      }
+      stream = new ClaudeStreamSession({
+        spawn: args => spawnLineProcess(invocation.command, [...invocation.args, ...args], { cwd: manifestCwd, env }),
+      }, credentials);
       const opened = stream;
 
       throwIfCancelled();
+      const homeKey = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
       try {
-        await Promise.race([opened.open({
+        const opening = opened.open({
           ...executionOptions,
+          cwd: manifestCwd,
+          ...(launchModel === undefined ? {} : { model: launchModel }),
           ...(resumeSessionId === undefined ? {} : { resume: resumeSessionId }),
+          disallowedTools,
+          ...(startInput.resourceFolders?.length ? { additionalDirectories: [...startInput.resourceFolders] } : {}),
+          ...(launchArgs.length > 0 ? { launchArgs } : {}),
+          ...(native === undefined ? {} : { userQuestions: 'host' as const }),
+          installationVersion,
+          ...(env[homeKey] === undefined ? {} : { home: env[homeKey] }),
+          ...(env.CLAUDE_CONFIG_DIR === undefined ? {} : { claudeConfigDir: env.CLAUDE_CONFIG_DIR }),
+          ...(settingsOption === undefined ? {} : { settings: settingsOption }),
           maxRetainedBytes: this.maxRetainedBytes,
           ...(native === undefined && gate === undefined ? {} : { initialize: { hooks: gate?.hooks ?? null } }),
+          ...(gate === undefined ? {} : { onHookCallback: (message, respond) => { gate!.receive(message, respond); } }),
           onFrame: frame => native?.receive(frame),
           onExit: () => { native?.close(); gate?.close(); },
           // A request no bridge takes is never answered: no default allow.
           onAppRequest: (message, respond) => {
-            if (gate?.receive(message, respond) || declineElicitation(message, respond)) return;
+            if (gate?.receive(message, respond)) return;
             native?.request(message, respond);
           },
-        }), cancelled]);
+        });
+        void opening.catch(() => {});
+        await Promise.race([opening, cancelled]);
       } catch (cause) {
         if (isRuntimeStartupDisposalFailure(cause) || isRuntimeExecutionFailure(cause)) throw cause;
         throw new RuntimeExecutionFailure({
@@ -715,7 +703,9 @@ export class ClaudeAdapter implements RuntimeAdapter {
       let sessionRef: string;
       try {
         requireImageInput(startInput.images, opened.raw.capabilities.images === true);
-        const prompted = await Promise.race([opened.prompt(startInput.instruction, startInput.images), cancelled]);
+        const prompting = opened.prompt(startInput.instruction, startInput.images);
+        void prompting.catch(() => {});
+        const prompted = await Promise.race([prompting, cancelled]);
         if (prompted.response.body.kind !== 'accepted') {
           throw new RuntimeExecutionFailure({
             phase: 'start', retry: 'retryable',
@@ -1074,9 +1064,7 @@ class ClaudeSession implements Session {
     this.gate?.close();
     if (!this.closeAttempt) {
       const attempt = (async () => {
-        // OAR records the dispose request and, on close, the exit; the owned
-        // process tree's disposal, which that request starts, is the receipt.
-        void this.stream.raw.dispose().catch(() => {});
+        // Owned process-tree disposal and relay teardown settle before scratch release.
         await this.stream.dispose();
         await this.scratch.release();
       })();

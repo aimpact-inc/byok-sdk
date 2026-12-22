@@ -244,45 +244,13 @@ export type CheckCodexModelConfirmation = Assert<Equal<Bridge.ModelConfirmationE
 export type CheckAcpModelConfirmation = Assert<Equal<AcpBridge.ModelConfirmationError, VendorModelConfirmationError>>;
 export type CheckDshModelConfirmation = Assert<Equal<DshBridge.ModelConfirmationError, VendorModelConfirmationError>>;
 
-// The Claude bridge: the vendored stream-json session and the Claude projection profile.
-import type * as ClaudeBridge from '../../packages/client/src/runtime/claude-session-runtime.js';
+// Claude sessions run on published `@botiverse/oar/runtimes/claude` via `#byok-npm-claude`.
 import type { ClaudeStreamSessionOptions } from '../../packages/client/src/adapters/claude/stream-session.js';
 type ClaudeExecutionOptions = 'effort' | 'serviceTier' | 'serviceTierFallback';
-export type CheckClaudeExecutionOptions = Assert<Equal<Pick<ClaudeStreamSessionOptions, ClaudeExecutionOptions>, Mutable<Pick<VendorArgs[1], ClaudeExecutionOptions>>>>;
-import type { streamJsonSession as vendorStreamJsonSession, StreamJsonSessionHooks } from '../../packages/client/vendor/oar/shared/stream-json/session.js';
-import type { StreamJsonSessionProfile } from '../../packages/client/vendor/oar/shared/stream-json/profile.js';
-import type { claudeProjectionProfile as vendorClaudeProfile, ClaudeProjectionState as VendorClaudeState } from '../../packages/client/vendor/oar/runtimes/claude/projection.js';
-
-type ClaudeVendorArgs = Parameters<typeof vendorStreamJsonSession<VendorClaudeState>>;
-type ClaudeVendorProfile = StreamJsonSessionProfile<VendorClaudeState>;
-type ClaudeBridgeArgs = Parameters<typeof ClaudeBridge.streamJsonSession>;
-type ClaudeVendorSession = Awaited<ReturnType<typeof vendorStreamJsonSession>>;
-type ClaudeBridgeSession = {
-  readonly capabilities: Pick<AdapterSession['capabilities'], 'images'>;
-  readonly id: AdapterSession['id'];
-  prompt(...args: BridgeInput<AdapterSession['prompt']>): Promise<ClaudeBridge.ClaudeControl>;
-  queue(...args: BridgeInput<AdapterSession['queue']>): Promise<ClaudeBridge.ClaudeControl>;
-  withdraw?(...args: Parameters<NonNullable<AdapterSession['withdraw']>>): Promise<ClaudeBridge.ClaudeControl>;
-  abort(...args: Parameters<AdapterSession['abort']>): Promise<ClaudeBridge.ClaudeControl>;
-  records(): readonly ClaudeBridge.ClaudeRecord[];
-  dispose: AdapterSession['dispose'];
-};
-type ClaudeSharedProfileKeys = 'capabilities' | 'steer' | 'consume' | 'open' | 'exited' | 'disposing';
-export type CheckClaudeExports = Assert<Equal<keyof typeof ClaudeBridge,
-  'streamJsonSession' | 'claudeSessionCapabilities' | 'claudeProjectionProfile' | 'initialClaudeProjection' | 'resumedClaudeProjection'
-  | keyof typeof ClaudeTier>>;
-import type * as ClaudeTier from '../../packages/client/vendor/oar/runtimes/claude/service-tier.js';
-export type CheckClaudeTierHelpers = Assert<Assignable<typeof ClaudeTier, Pick<typeof ClaudeBridge, keyof typeof ClaudeTier>>>;
-export type CheckClaudeControl = Assert<Equal<ClaudeBridge.ClaudeControl, BridgeControl>>;
-export type CheckClaudeRecord = Assert<Equal<ClaudeBridge.ClaudeRecord, Flatten<BridgeRecord>>>;
-export type CheckClaudeSession = Assert<Equal<ClaudeBridge.RawClaudeSession, ClaudeBridgeSession>>;
-export type CheckClaudeVendorSession = Assert<Assignable<ClaudeVendorSession, ClaudeBridge.RawClaudeSession>>;
-export type CheckClaudeSpawn = Assert<Assignable<ClaudeBridgeArgs[0], ClaudeVendorArgs[0]>>;
-export type CheckClaudeProfileValue = Assert<Assignable<typeof vendorClaudeProfile, ClaudeBridge.ClaudeProjectionProfile>>;
-export type CheckClaudeStateValue = Assert<Assignable<VendorClaudeState, ClaudeBridge.ClaudeProjectionState>>;
-export type CheckClaudeProfile = Assert<Assignable<Pick<ClaudeBridge.ClaudeSessionProfile, ClaudeSharedProfileKeys>, Pick<ClaudeVendorProfile, ClaudeSharedProfileKeys>>>;
-export type CheckClaudeHooks = Assert<Assignable<ClaudeBridge.ClaudeSessionHooks, Partial<Mutable<StreamJsonSessionHooks>>>>;
-export type CheckClaudeRetention = Assert<Equal<ClaudeBridgeArgs[5], ClaudeVendorArgs[5]>>;
+export type CheckClaudeExecutionOptions = Assert<Equal<
+  Mutable<Pick<ClaudeStreamSessionOptions, ClaudeExecutionOptions>>,
+  Mutable<Pick<Parameters<typeof claudeRuntime.session>[1], ClaudeExecutionOptions>>
+>>;
 
 import type { Runtime as VendorRuntime } from '../../packages/client/vendor/oar/contracts/runtime.js';
 export type CheckRuntimeMinVersionOmitted = Assert<Equal<VendorRuntime['minVersion'], string | undefined>>;

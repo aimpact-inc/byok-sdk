@@ -5,7 +5,18 @@ import path from 'node:path';
 import type { AgentEvent } from '@byok-sdk/protocol';
 import type { MessageDraftDelta } from '../../types.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
-import type { ClaudeRecord } from '../../runtime/claude-session-runtime.js';
+
+/** Structural SPI: one complete kernel record of a Claude stream-json session. */
+export interface ClaudeRecord {
+  readonly seq: number;
+  readonly sessionId: string;
+  readonly agentPath: readonly string[];
+  readonly kind: string;
+  readonly id?: string;
+  readonly direction?: string;
+  readonly requestId?: string;
+  readonly body: unknown;
+}
 
 /**
  * A raw parsed line from `claude --output-format stream-json`. Shapes vary
@@ -35,27 +46,151 @@ export interface ClaudeFrame {
   readonly context?: Record<string, unknown>;
   readonly serviceTier?: Extract<AgentEvent, { type: 'service_tier' }>;
   readonly textTail?: { readonly text: string; readonly continues: boolean };
+  readonly outcome?: 'completed' | 'aborted' | 'failed';
+}
+
+/** Claude's native fast-mode status, including a temporary downgrade during cooldown. */
+export function claudeServiceTierEvent(message: Record<string, unknown> | undefined): Extract<AgentEvent, { type: 'service_tier' }> | undefined {
+  const status = message?.fast_mode_state;
+  if (status === 'on') return { type: 'service_tier', serviceTier: 'fast' };
+  if (status === 'off' || status === 'cooldown') return { type: 'service_tier', serviceTier: 'default' };
+  return undefined;
+}
+
+function asNonNegativeNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function contextWindowOf(result: Record<string, unknown>, model: string | null): number | null {
+  const modelUsage = object(result.modelUsage);
+  if (modelUsage === undefined) return null;
+  const entry = object((model === null ? undefined : modelUsage[model]) ?? Object.values(modelUsage)[0]);
+  return entry === undefined ? null : asNonNegativeNumber(entry.contextWindow);
+}
+
+/**
+ * BYOK projection over npm OAR's `rawEvents` fixing the 3 upstream deltas without patching OAR:
+ * 1. Keep root context/metering across child `result` frames (`agentPath.length > 0`).
+ * 2. Keep root `abortRequested` across child `result` frames and refused interrupts.
+ * 3. Reset a remembered subagent `tool_use` id when the root agent reuses that id.
+ */
+export class ClaudeRawProjection {
+  readonly #agents = new Map<string, readonly string[]>();
+  readonly #abortRequests = new Set<string>();
+  #rootContext: { kind: 'unchanged' | 'sent' | 'compacted'; tokens?: number; model: string | null } = { kind: 'unchanged', model: null };
+  #rootAbortRequested = false;
+  readonly #outcomes: Array<'completed' | 'aborted' | 'failed'> = [];
+
+  get agents(): ReadonlyMap<string, readonly string[]> { return this.#agents; }
+  get abortRequested(): boolean { return this.#rootAbortRequested; }
+  get turnOutcomes(): readonly ('completed' | 'aborted' | 'failed')[] { return this.#outcomes; }
+
+  /** Compute the authoritative agent path for a raw frame, fixing root tool_use id reuse. */
+  attribute(message: ClaudeStreamMessage): readonly string[] {
+    const parent = message.parent_tool_use_id;
+    const agentPath: readonly string[] = typeof parent === 'string' && parent.length > 0
+      ? [...(this.#agents.get(parent) ?? []), parent]
+      : [];
+    if (message.type === 'assistant' || message.type === 'stream_event') {
+      const event = message.type === 'stream_event' ? object(message.event) : undefined;
+      const partial = event?.type === 'content_block_start' ? object(event.content_block) : undefined;
+      const blocks = partial !== undefined
+        ? [partial]
+        : (Array.isArray(object(message.message)?.content) ? object(message.message)!.content as unknown[] : []);
+      for (const raw of blocks) {
+        const block = object(raw);
+        if (block?.type !== 'tool_use' || typeof block.id !== 'string' || block.id.length === 0) continue;
+        if (agentPath.length === 0) this.#agents.delete(block.id);
+        else this.#agents.set(block.id, agentPath);
+      }
+    }
+    return agentPath;
+  }
+
+  /** Observe one OAR kernel record and return the projected `ClaudeFrame` when it carries a visible stream frame. */
+  observe(record: ClaudeRecord, textTail?: { readonly text: string; readonly continues: boolean }): ClaudeFrame | undefined {
+    const body = object(record.body);
+    if (record.kind === 'request' && record.direction === 'toRuntime' && body?.kind === 'abort' && typeof record.id === 'string') {
+      this.#abortRequests.add(record.id);
+      return undefined;
+    }
+    if (record.kind === 'response' && typeof record.requestId === 'string' && this.#abortRequests.delete(record.requestId)) {
+      if (body?.kind === 'accepted') this.#rootAbortRequested = true;
+      return undefined;
+    }
+    if (record.kind !== 'frame') return undefined;
+    const native = object(body?.native);
+    if (native === undefined) return undefined;
+    const frame = native as ClaudeStreamMessage;
+    const agentPath = this.attribute(frame);
+    if (CONTROL_FRAMES.has(frame.type)) return undefined;
+    const root = agentPath.length === 0;
+    let context: Record<string, unknown> | undefined;
+    let outcome: 'completed' | 'aborted' | 'failed' | undefined;
+
+    if (root && frame.type === 'assistant') {
+      const inner = object(frame.message);
+      const usage = object(inner?.usage);
+      const model = typeof inner?.model === 'string' ? inner.model : null;
+      if (usage !== undefined && model !== '<synthetic>') {
+        const tokens = (asNonNegativeNumber(usage.input_tokens) ?? 0)
+          + (asNonNegativeNumber(usage.cache_read_input_tokens) ?? 0)
+          + (asNonNegativeNumber(usage.cache_creation_input_tokens) ?? 0);
+        this.#rootContext = { kind: 'sent', tokens, model: model ?? this.#rootContext.model };
+      }
+    } else if (root && frame.type === 'system' && frame.subtype === 'compact_boundary') {
+      this.#rootContext = { kind: 'compacted', model: this.#rootContext.model };
+    } else if (frame.type === 'result') {
+      if (root) {
+        if (this.#rootContext.kind !== 'unchanged') {
+          const contextWindow = contextWindowOf(frame, this.#rootContext.model);
+          const tokens = this.#rootContext.kind === 'sent' ? (this.#rootContext.tokens ?? null) : null;
+          const percent = tokens === null || contextWindow === null || contextWindow === 0 ? null : Math.round((tokens / contextWindow) * 100);
+          context = { tokens, contextWindow, percent };
+        }
+        this.#rootContext = { kind: 'unchanged', model: this.#rootContext.model };
+        outcome = this.#rootAbortRequested ? 'aborted' : frame.is_error === true ? 'failed' : 'completed';
+        this.#rootAbortRequested = false;
+        this.#outcomes.push(outcome);
+      } else {
+        outcome = frame.is_error === true ? 'failed' : 'completed';
+      }
+    }
+
+    const serviceTier = root ? (projectedServiceTier(body?.events) ?? claudeServiceTierEvent(frame)) : undefined;
+    return {
+      native: frame,
+      agentPath,
+      context,
+      ...(serviceTier === undefined ? {} : { serviceTier }),
+      ...(textTail === undefined ? {} : { textTail }),
+      ...(outcome === undefined ? {} : { outcome }),
+    };
+  }
 }
 
 export function claudeRecordFrame(record: ClaudeRecord): ClaudeFrame | undefined {
   if (record.kind !== 'frame') return undefined;
   const body = object(record.body);
-  const native = object(body?.native) ?? object(body?.byokResult);
+  const native = object(body?.native);
   if (native === undefined) return undefined;
   const frame = native as ClaudeStreamMessage;
   if (CONTROL_FRAMES.has(frame.type)) return undefined;
+  const root = record.agentPath.length === 0;
   let context: Record<string, unknown> | undefined;
-  if (Array.isArray(body?.events)) {
+  if (root && Array.isArray(body?.events)) {
     for (const value of body.events) {
       const event = object(value);
       if (event?.kind === 'usage') context = object(object(event.usage)?.context);
     }
   }
-  const serviceTier = projectedServiceTier(body?.events);
-  const tail = object(body?.byokTextTail);
-  const textTail = typeof tail?.text === 'string' && typeof tail.continues === 'boolean' ? { text: tail.text, continues: tail.continues } : undefined;
-  return { native: frame, agentPath: record.agentPath, context,
-    ...(serviceTier === undefined ? {} : { serviceTier }), ...(textTail === undefined ? {} : { textTail }) };
+  const serviceTier = root ? projectedServiceTier(body?.events) : undefined;
+  return {
+    native: frame,
+    agentPath: record.agentPath,
+    context,
+    ...(serviceTier === undefined ? {} : { serviceTier }),
+  };
 }
 
 /** The context window of the model `system/init` named, else the one window `result.modelUsage` reports. */
@@ -310,6 +445,8 @@ function projectClaudeMcpToolResult(
 }
 
 function mapUser(msg: ClaudeStreamMessage, correlation: ToolUseCorrelation, options: MapClaudeMessageOptions): MapClaudeMessageResult {
+  // npm OAR starts Claude with `--replay-user-messages`; echoed prompt inputs carry no tool_result events.
+  if (msg.isReplay === true) return { events: [] };
   const message = msg.message as { content?: unknown } | undefined;
   const content = message?.content;
   if (!Array.isArray(content)) return { events: [] };

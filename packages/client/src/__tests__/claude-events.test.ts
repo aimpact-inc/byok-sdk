@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -5,6 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AssistantMessageTracker,
+  ClaudeRawProjection,
   type ToolUseCorrelation,
   mapClaudeMessageToAgentEvents,
   parseClaudeContextWindow,
@@ -15,8 +17,6 @@ import { RuntimeExecutionFailure } from '../runtime-failure';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { memoryClaude } from './fixtures/memory-claude';
-import { foldStreamJsonStdout } from '../../vendor/oar/shared/stream-json/projection';
-import { claudeProjectionProfile, initialClaudeProjection } from '../../vendor/oar/runtimes/claude/projection';
 
 async function tmpWorkspace(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-events-test-'));
@@ -606,33 +606,109 @@ describe('Claude context window reserved for S4', () => {
     const claude = memoryClaude();
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
     const read: number[] = [];
-    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: frame => { read.push(JSON.stringify(frame).length); }, onExit: () => {}, onAppRequest: () => {} });
-    expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
-    const text = 'x'.repeat(7 * 1024 * 1024);
-    for (const id of ['a', 'b', 'c']) claude.send({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text }] } });
-    const frames = stream.raw.records().filter(record => record.kind === 'frame') as unknown as Array<{ body: { native: unknown; elided?: true } }>;
-    expect(frames[0]!.body).toMatchObject({ native: null, elided: true });
-    expect(frames.at(-1)!.body.native).not.toBeNull();
-    expect(read.every(length => length > text.length)).toBe(true);
-    expect((await stream.raw.prompt('busy')).response.body).toMatchObject({ kind: 'rejected', code: 'busy' });
+    try {
+      await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: frame => { read.push(JSON.stringify(frame).length); }, onExit: () => {}, onAppRequest: () => {} });
+      expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+      const text = 'x'.repeat(7 * 1024 * 1024);
+      for (const id of ['a', 'b', 'c']) claude.send({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text }] } });
+      await vi.waitFor(() => expect(stream.raw.records().filter(record => record.kind === 'frame')).toHaveLength(3), { timeout: 10_000 });
+      const frames = stream.raw.records().filter(record => record.kind === 'frame') as unknown as Array<{ body: { native: unknown; elided?: true } }>;
+      expect(frames[0]!.body).toMatchObject({ native: null, elided: true });
+      expect(frames.at(-1)!.body.native).not.toBeNull();
+      expect(read).toHaveLength(3);
+      expect(read.every(length => length > text.length)).toBe(true);
+      expect((await stream.raw.prompt('busy')).response.body).toMatchObject({ kind: 'rejected', code: 'busy' });
+    } finally {
+      await stream.dispose();
+    }
   });
-  it('remembers only tool uses inside an agent, with unchanged attribution (#1940)', () => {
-    let state = initialClaudeProjection;
-    const fold = (message: Record<string, unknown>) => {
-      const folded = foldStreamJsonStdout(claudeProjectionProfile, state, message);
-      state = folded.state;
-      return folded.commands.find(command => command.kind === 'frame')?.agentPath;
-    };
-    const toolUse = (id: string, parent: string | null) => ({ type: 'assistant', parent_tool_use_id: parent, message: { id: `m-${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name: 'Task', input: {} }] } });
-    for (let i = 0; i < 100; i++) fold(toolUse(`root-${i}`, null));
-    expect(state.agents.size).toBe(0);
-    expect(fold(toolUse('nested', 'root-7'))).toEqual(['root-7']);
-    expect([...state.agents]).toEqual([['nested', ['root-7']]]);
-    expect(fold({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-x', role: 'assistant', content: [{ type: 'text', text: 'deep' }] } })).toEqual(['root-7', 'nested']);
-    // A root tool use that reuses the id resets its entry to the root path; the persistent map has no delete.
-    fold(toolUse('nested', null));
-    expect([...state.agents]).toEqual([['nested', []]]);
-    expect(fold({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-y', role: 'assistant', content: [{ type: 'text', text: 'again' }] } })).toEqual(['nested']);
+  it('remembers only tool uses inside an agent and resets attribution on root id reuse (#1940)', () => {
+    const projection = new ClaudeRawProjection();
+    const observe = (message: ClaudeStreamMessage) => projection.observe({
+      seq: 0, sessionId: 's', agentPath: [], kind: 'frame',
+      body: { type: message.type, native: message, events: [] },
+    })?.agentPath;
+    const toolUse = (id: string, parent: string | null): ClaudeStreamMessage => ({
+      type: 'assistant', parent_tool_use_id: parent,
+      message: { id: `m-${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name: 'Task', input: {} }] },
+    });
+    for (let i = 0; i < 100; i++) observe(toolUse(`root-${i}`, null));
+    expect(projection.agents.size).toBe(0);
+    expect(observe(toolUse('nested', 'root-7'))).toEqual(['root-7']);
+    expect([...projection.agents]).toEqual([['nested', ['root-7']]]);
+    expect(observe({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-x', role: 'assistant', content: [{ type: 'text', text: 'deep' }] } })).toEqual(['root-7', 'nested']);
+    // A root tool use that reuses the id resets its attribution to root rather than inheriting the old subagent path.
+    observe(toolUse('nested', null));
+    expect(projection.agents.has('nested')).toBe(false);
+    expect(observe({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-y', role: 'assistant', content: [{ type: 'text', text: 'again' }] } })).toEqual(['nested']);
+  });
+  it('keeps root context and abortRequested intact across child result frames', () => {
+    const projection = new ClaudeRawProjection();
+    let seq = 0;
+    const frame = (native: ClaudeStreamMessage) => projection.observe({
+      seq: seq++, sessionId: 's', agentPath: [], kind: 'frame',
+      body: { type: native.type, native, events: [] },
+    });
+    // Root turn starts, records root usage, then an abort is accepted.
+    frame({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm-1', role: 'assistant', usage: { input_tokens: 41 } } });
+    projection.observe({ seq: seq++, sessionId: 's', agentPath: [], kind: 'request', direction: 'toRuntime', id: 'interrupt-1', body: { kind: 'abort' } });
+    projection.observe({ seq: seq++, sessionId: 's', agentPath: [], kind: 'response', requestId: 'interrupt-1', body: { kind: 'accepted' } });
+    // A child result carrying its own usage/modelUsage must neither fold/clear root context nor clear root abortRequested.
+    const childResult = frame({
+      type: 'result', subtype: 'success', is_error: false, parent_tool_use_id: 'sub-1',
+      usage: { input_tokens: 999 }, modelUsage: { haiku: { contextWindow: 200_000 } },
+    });
+    expect(childResult?.agentPath).toEqual(['sub-1']);
+    expect(childResult?.context).toBeUndefined();
+    expect(projection.abortRequested).toBe(true);
+    expect(projection.turnOutcomes).toEqual([]);
+    // The subsequent root result still sees root's context tokens (41) and aborted outcome.
+    const rootResult = frame({
+      type: 'result', subtype: 'error_during_execution', terminal_reason: 'aborted_streaming', is_error: true,
+      usage: { input_tokens: 10 }, modelUsage: { sonnet: { contextWindow: 1_000_000 } },
+    });
+    expect(rootResult?.context).toEqual({ tokens: 41, contextWindow: 1_000_000, percent: 0 });
+    expect(projection.turnOutcomes).toEqual(['aborted']);
+    expect(projection.abortRequested).toBe(false);
+  });
+  it('keeps flushed credential-prefix textTail aligned with the switching assistant frame across back-to-back bursts', async () => {
+    const claude = memoryClaude();
+    const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({ env: { ANTHROPIC_API_KEY: 'sk-ant-secret-token-value' } }));
+    try {
+      await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+      expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+      // Emit m1 (ending in a buffered credential prefix) and m2 (flushing m1's tail) in the same stdout burst before the relay returns.
+      claude.send({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'hello sk' }] } });
+      claude.send({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm2', role: 'assistant', content: [{ type: 'text', text: 'next' }] } });
+      claude.send({ type: 'result', subtype: 'success', is_error: false, usage: {} });
+
+      const iterator = stream.frames[Symbol.asyncIterator]();
+      const first = (await iterator.next()).value!;
+      const second = (await iterator.next()).value!;
+      const third = (await iterator.next()).value!;
+      expect(first.textTail).toBeUndefined();
+      expect(second.textTail).toEqual({ text: 'sk', continues: true });
+      expect(third.textTail).toBeUndefined();
+
+      const tracker = new AssistantMessageTracker();
+      const correlation: ToolUseCorrelation = { toolNameByUseId: new Map() };
+      const progress: Array<{ type: 'progress'; text: string }> = [];
+      for (const frame of [first, second]) {
+        const mapped = mapClaudeMessageToAgentEvents(frame.native, correlation, { workspaceDir: '/workspace', agentPath: frame.agentPath });
+        tracker.observe(frame.native, mapped.events);
+        const events = [...mapped.events];
+        if (frame.textTail !== undefined) {
+          const continuation = { type: 'progress' as const, text: frame.textTail.text };
+          if (frame.textTail.continues) tracker.continueMessage(continuation);
+          events.unshift(continuation);
+        }
+        for (const event of events) if (event.type === 'progress') progress.push(event);
+      }
+      expect(progress.map(event => event.text)).toEqual(['hello ', 'sk', 'next']);
+      expect(progress.map(event => tracker.startsMessage(event))).toEqual([true, false, true]);
+    } finally {
+      await stream.dispose();
+    }
   });
   it('traverses values and leaves inconsistent or invalid windows unknown', () => {
     expect(
@@ -731,15 +807,27 @@ describe('Claude context window reserved for S4', () => {
 });
 
 describe('a refused or unwritten interrupt leaves the turn as it was (#2037)', () => {
-  afterEach(() => { vi.useRealTimers(); });
-  const outcome = (stream: ClaudeStreamSession) => (stream.raw.records() as unknown as Array<{ kind: string; body?: { events?: Array<{ kind: string; outcome?: { kind: string } }> } }>)
-    .flatMap(record => record.kind === 'frame' ? record.body?.events ?? [] : []).find(event => event.kind === 'turn_ended')?.outcome?.kind;
+  const streams: ClaudeStreamSession[] = [];
+  afterEach(async () => {
+    vi.useRealTimers();
+    for (const stream of streams.splice(0)) await stream.dispose();
+  });
+  const outcome = (stream: ClaudeStreamSession) => stream.projection.turnOutcomes[0];
+  async function waitUntil(check: () => boolean): Promise<void> {
+    const deadline = Date.now() + 5_000;
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error('timed out waiting for Claude relay delivery');
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  }
   async function opened(...args: Parameters<typeof memoryClaude>) {
-    vi.useFakeTimers();
     const claude = memoryClaude(...args);
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
+    streams.push(stream);
     await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
     expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+    await waitUntil(() => claude.written.some(frame => (frame as { type?: string }).type === 'user'));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     return { claude, stream };
   }
   const answer = (claude: ReturnType<typeof memoryClaude>, n: number, subtype: 'success' | 'error') => {
@@ -756,30 +844,35 @@ describe('a refused or unwritten interrupt leaves the turn as it was (#2037)', (
     claude.send(success);
     expect(outcome(stream)).toBeUndefined();
     settle(claude);
-    await vi.advanceTimersByTimeAsync(30_000);
     expect((await abort).response.body.kind).toBe('rejected');
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(claude.kills()).toBe(0);
+    await waitUntil(() => outcome(stream) !== undefined);
     expect(outcome(stream)).toBe('completed');
   });
   it('an interrupt never answered after its result is accepted at the fallback and the turn ends aborted (#2094)', async () => {
     const { claude, stream } = await opened();
     const abort = stream.raw.abort();
     claude.send(success);
+    await waitUntil(() => claude.written.some(frame => frame.request?.subtype === 'interrupt'));
     await vi.advanceTimersByTimeAsync(10_000);
     expect((await abort).response.body.kind).toBe('accepted');
     expect(claude.kills()).toBe(1);
     claude.exit(null);
+    await waitUntil(() => outcome(stream) !== undefined);
     expect(outcome(stream)).toBe('aborted');
   });
   it('a fallback kill with queued input does not dispatch the next turn to the killed process', async () => {
     const { claude, stream } = await opened();
-    expect((await stream.raw.queue('next', { inputId: 'next' })).response.body.kind).toBe('accepted');
+    expect((await stream.raw.queue('next', { inputId: randomUUID() })).response.body.kind).toBe('accepted');
     const abort = stream.raw.abort();
     claude.send(success);
+    await waitUntil(() => claude.written.some(frame => frame.request?.subtype === 'interrupt'));
     await vi.advanceTimersByTimeAsync(10_000);
     expect((await abort).response.body.kind).toBe('accepted');
     expect(claude.kills()).toBe(1);
     claude.exit(null);
+    await waitUntil(() => outcome(stream) !== undefined);
     expect(outcome(stream)).toBe('aborted');
     expect(claude.written.filter(frame => (frame as { type?: string }).type === 'user')).toHaveLength(1);
   });
@@ -803,6 +896,7 @@ describe('a refused or unwritten interrupt leaves the turn as it was (#2037)', (
     answer(claude, 2, 'error');
     expect((await second).response.body.kind).toBe('rejected');
     claude.send({ type: 'result', subtype: 'error_during_execution', terminal_reason: 'aborted_streaming', is_error: true, usage: {} });
+    await waitUntil(() => outcome(stream) !== undefined);
     expect(outcome(stream)).toBe('aborted');
   });
 });

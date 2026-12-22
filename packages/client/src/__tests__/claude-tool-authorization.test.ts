@@ -106,7 +106,9 @@ describe('Claude native artifacts (#3384)', () => {
     expect(host.published).toHaveBeenCalledExactlyOnceWith({ html: '<title>Page</title>', url: URL, title: 'Page' });
     expect(await fs.readFile(page, 'utf8')).not.toBe('<title>Page</title>');
     expect(launch.env.CLAUDE_CODE_ARTIFACT).toBe('1');
-    expect(launch.args).toContain('EnterPlanMode,ExitPlanMode,ArtifactComments,ArtifactData,ArtifactCheck');
+    expect(launch.args.slice(launch.args.indexOf('--disallowed-tools'))).toEqual([
+      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck',
+    ]);
   });
 
   it.each([
@@ -149,7 +151,9 @@ describe('Claude native artifacts (#3384)', () => {
 
   it('denies the tool without a claude.ai subscription selection', async () => {
     const { host, launch } = await publish({ mode: 'device-default' });
-    expect(launch.args).toContain('EnterPlanMode,ExitPlanMode,Artifact,ArtifactComments,ArtifactData,ArtifactCheck');
+    expect(launch.args.slice(launch.args.indexOf('--disallowed-tools'))).toEqual([
+      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'Artifact', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck',
+    ]);
     expect(host.admit).not.toHaveBeenCalled();
   });
 });
@@ -419,17 +423,21 @@ describe('Claude runtime requests on the OAR stream-json session', () => {
   const records = (stream: ClaudeStreamSession, id: string) => stream.raw.records().filter(record =>
     (record.kind === 'request' && (record as unknown as { id: string }).id === id) || (record.kind === 'response' && (record as unknown as { requestId: string }).requestId === id));
 
-  it('records a hook_callback and its deny reply, and answers nothing else', async () => {
+  it('intercepts a hook_callback privately, writes its deny reply, and keeps it out of OAR records', async () => {
     const { claude, stream, callbackId } = await open();
-    claude.send({ type: 'control_request', request_id: 'hook-1', request: { subtype: 'hook_callback', callback_id: callbackId, input: {
-      hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'tool-1', tool_input: { command: 'rm -rf /' }, cwd: '/tmp',
-    } } });
-    await vi.waitFor(() => expect(records(stream, 'hook-1')).toHaveLength(2));
-    const [request, response] = records(stream, 'hook-1');
-    expect(request).toMatchObject({ kind: 'request', direction: 'toApp', body: { kind: 'native', type: 'hook_callback' } });
-    expect(response).toMatchObject({ kind: 'response', body: { kind: 'answered', native: { response: { request_id: 'hook-1',
-      response: { hookSpecificOutput: { permissionDecision: 'deny' } } } } } });
-    expect(claude.written).toMatchObject([{ type: 'control_response', response: { request_id: 'hook-1' } }]);
+    try {
+      claude.send({ type: 'control_request', request_id: 'hook-1', request: { subtype: 'hook_callback', callback_id: callbackId, input: {
+        hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'tool-1', tool_input: { command: 'rm -rf /' }, cwd: '/tmp',
+      } } });
+      await vi.waitFor(() => expect(claude.written).toHaveLength(1));
+      expect(claude.written).toMatchObject([{ type: 'control_response', response: {
+        subtype: 'success', request_id: 'hook-1',
+        response: { hookSpecificOutput: { permissionDecision: 'deny' } },
+      } }]);
+      expect(records(stream, 'hook-1')).toEqual([]);
+    } finally {
+      await stream.dispose();
+    }
   });
 
   it('writes nothing after a fatal bridge failure, neither a late verdict nor a new one', async () => {
@@ -453,13 +461,17 @@ describe('Claude runtime requests on the OAR stream-json session', () => {
     expect(await stream.mcpStatus()).toBeUndefined();
     expect(claude.written).toEqual([]);
     gate.close();
+    await stream.dispose();
   });
 
   it('leaves a request it does not know unanswered and unallowed', async () => {
     const { claude, stream } = await open();
-    claude.send({ type: 'control_request', request_id: 'odd-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } });
-    await new Promise(resolve => setImmediate(resolve));
-    expect(records(stream, 'odd-1')).toMatchObject([{ kind: 'request', direction: 'toApp', body: { type: 'can_use_tool' } }]);
-    expect(claude.written).toEqual([]);
+    try {
+      claude.send({ type: 'control_request', request_id: 'odd-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } });
+      await vi.waitFor(() => expect(records(stream, 'odd-1')).toMatchObject([{ kind: 'request', direction: 'toApp', body: { type: 'can_use_tool' } }]));
+      expect(claude.written).toEqual([]);
+    } finally {
+      await stream.dispose();
+    }
   });
 });

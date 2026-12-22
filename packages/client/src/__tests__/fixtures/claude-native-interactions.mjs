@@ -9,8 +9,10 @@ if (args[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true })); proce
 const scenario = process.env.CLAUDE_NATIVE_SCENARIO ?? 'questions';
 const transcript = process.env.CLAUDE_NATIVE_TRANSCRIPT;
 const enabled = args.includes('--permission-prompt-tool') && args[args.indexOf('--permission-prompt-tool') + 1] === 'stdio';
+const resumeEq = args.find(arg => arg.startsWith('--resume='));
 const resumeIndex = args.indexOf('--resume');
-const sessionId = scenario === 'wrong-resume' ? 'wrong-resumed-session' : resumeIndex < 0 ? 'claude-native-session' : args[resumeIndex + 1];
+const resumeTarget = resumeEq !== undefined ? resumeEq.slice('--resume='.length) : resumeIndex >= 0 ? args[resumeIndex + 1] : undefined;
+const sessionId = scenario === 'wrong-resume' ? 'wrong-resumed-session' : resumeTarget ?? 'claude-native-session';
 const log = frame => { if (transcript) appendFileSync(transcript, `${JSON.stringify(frame)}\n`); };
 const emit = frame => process.stdout.write(`${JSON.stringify(frame)}\n`);
 const result = () => emit({ type: 'result', subtype: 'success', is_error: false, session_id: sessionId, usage: { input_tokens: 1, output_tokens: 1 } });
@@ -27,6 +29,16 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
       initialized = true;
       if (scenario === 'init-exit') process.exit(13);
       emit({ type: 'control_response', response: { subtype: scenario === 'init-error' ? 'error' : 'success', request_id: frame.request_id, response: {} } });
+      return;
+    }
+    if (frame.request.subtype === 'get_status') {
+      emit({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response: {
+        sections: [{ title: 'Session', rows: [{ label: 'Session ID', value: sessionId }] }],
+      } } });
+      return;
+    }
+    if (frame.request.subtype === 'get_usage') {
+      emit({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response: {} } });
       return;
     }
     if (frame.request.subtype === 'interrupt') {

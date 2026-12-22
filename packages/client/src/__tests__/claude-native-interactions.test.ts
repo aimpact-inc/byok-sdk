@@ -354,17 +354,26 @@ describe('Claude native bridge transport fencing', () => {
   });
 
   it('bounds initialization and never takes an unrelated ACK for it', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const claude = memoryClaude();
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
-    const opened = stream.open({ maxRetainedBytes: 16 * 1024 * 1024, initialize: { hooks: null }, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
-    const refused = expect(opened).rejects.toMatchObject({ phase: 'start', message: expect.stringContaining('Claude native control initialization failed') });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(claude.written).toMatchObject([{ type: 'control_request', request: { subtype: 'initialize', hooks: null } }]);
-    claude.send({ type: 'control_response', response: { subtype: 'success', request_id: 'unrelated' } });
-    await vi.advanceTimersByTimeAsync(60_000);
-    await refused;
-    expect(vi.getTimerCount()).toBe(0);
+    try {
+      const opened = stream.open({ maxRetainedBytes: 16 * 1024 * 1024, initialize: { hooks: null }, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+      const refused = expect(opened).rejects.toMatchObject({ phase: 'start', message: expect.stringContaining('Claude native control initialization failed') });
+      const deadline = Date.now() + 5_000;
+      while (claude.written.length === 0) {
+        if (Date.now() > deadline) throw new Error('timed out waiting for initialize frame');
+        await new Promise(resolve => setImmediate(resolve));
+      }
+      expect(claude.written).toMatchObject([{ type: 'control_request', request: { subtype: 'initialize', hooks: null } }]);
+      claude.send({ type: 'control_response', response: { subtype: 'success', request_id: 'unrelated' } });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await refused;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      await stream.dispose();
+    }
   });
 
   it('write rejection invokes owner fatal handling exactly once and settles outstanding requests', async () => {
