@@ -62,8 +62,14 @@ export interface NextPromptSetting {
 
 export interface HostSettings { readonly dreaming: DreamingSetting; readonly nextPrompt: NextPromptSetting }
 
+/** Identifies the installed plugin that owns a Skill or MCP toolset entry. */
+export interface PluginEntrySource {
+  readonly plugin: string;
+}
+
 export interface DesktopMcpToolsetEntry {
   readonly config: McpToolsetConfig;
+  readonly source?: PluginEntrySource;
 }
 
 export interface McpToolsetsFile {
@@ -74,6 +80,7 @@ export interface McpToolsetsFile {
 export interface ToolsetView {
   /** Reviewed connections can be removed, but cannot be edited as stdio commands. */
   readonly connection?: boolean;
+  readonly source?: PluginEntrySource;
   readonly id: string;
   readonly exposure: NonNullable<McpToolsetConfig['exposure']>;
   readonly servers: readonly {
@@ -105,7 +112,7 @@ export interface ToolsetRegistryView {
 export type ExternalEffectRefusalCode = 'mcp_toolset_external_effect_server';
 
 export type DesktopMcpToolsetRefusalCode = McpToolsetRefusalCode | ExternalEffectRefusalCode
-  | 'mcp_toolset_server_name_collision' | 'mcp_toolset_in_use';
+  | 'mcp_toolset_server_name_collision' | 'mcp_toolset_in_use' | 'mcp_toolset_owned_by_plugin';
 
 export type ToolsetReferenceRefusal = {
   readonly code: 'mcp_toolset_in_use' | 'mcp_toolset_server_name_collision';
@@ -114,7 +121,7 @@ export type ToolsetReferenceRefusal = {
 
 export type ToolsetMutationRefusal = { readonly ok: false; readonly message: string } & (
   | ToolsetReferenceRefusal
-  | { readonly code: McpToolsetRefusalCode | ExternalEffectRefusalCode }
+  | { readonly code: McpToolsetRefusalCode | ExternalEffectRefusalCode | 'mcp_toolset_owned_by_plugin' }
 );
 
 export type ToolsetMutationResult =
@@ -128,6 +135,7 @@ export interface RemoveToolsetParams {
 
 export interface SaveToolsetParams extends RemoveToolsetParams {
   readonly config: McpToolsetConfig;
+  readonly source?: PluginEntrySource;
 }
 
 export interface RemoveSkillParams {
@@ -156,6 +164,7 @@ export interface SkillsLibraryView {
   readonly revision: string;
   readonly skills: readonly ((SkillEntryStatus | BrokenSkill) & {
     readonly source: SkillEntryStatus['source'];
+    readonly plugin?: string;
     readonly usedByBots: readonly SkillBot[];
   })[];
 }
@@ -168,7 +177,7 @@ export type SkillsSelectionRefusal = SkillsRevisionConflict
 export type SkillsMutationResult =
   | { readonly ok: true; readonly library: SkillsLibraryView }
   | SkillsRevisionConflict
-  | SkillRefusal<'skill_already_saved' | 'skill_not_saved' | 'skill_library_full' | SkillRegistryErrorCode>
+  | SkillRefusal<'skill_already_saved' | 'skill_not_saved' | 'skill_library_full' | 'skill_owned_by_plugin' | SkillRegistryErrorCode>
   | (SkillRefusal<'skill_in_use'> & { readonly bots: readonly SkillBot[] });
 
 /** Sanitized subscription quota reading stored in K8's ledger (ADR-064 D5; never carries account PII). */

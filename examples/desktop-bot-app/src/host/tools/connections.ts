@@ -1,18 +1,20 @@
 import { createHash } from 'node:crypto';
 import {
-  connectMcpStdio, type connectMcpHttp, type McpRemoteClient, type McpRemoteOAuth, type McpToolsetConnectionResolver,
-  type SdkHelperHostConfig,
+  connectMcpStdio, isReservedMcpServerName, type connectMcpHttp, type McpRemoteClient, type McpRemoteOAuth,
+  type McpToolsetConnectionResolver, type SdkHelperHostConfig,
 } from '@byok-sdk/client';
 import type { SecretStore } from '@byok-sdk/keys';
+import { ToolsetIdSchema } from '@byok-sdk/protocol';
 import brand from '../../../brand.config.ts';
 import {
   braveBinding, deleteToolKey, TOOL_TOKEN_SCOPE, toolCustodyEnvironment, toolKeyPresent, toolLauncherArgs,
 } from '../../custody/tool.ts';
 import { openHostExternalUrl } from '../external-url.ts';
+import { GRANTABLE_MCP_SERVER_NAME } from '../plugins/reader.ts';
 import { toolAddress, toolNameId } from './address.ts';
 import { EXTERNAL_EFFECT_SERVER_NAMES, McpToolsetExternalEffectError } from '../settings/mcp-identify.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
-import type { McpToolsetsFile } from '../settings/types.ts';
+import type { McpToolsetsFile, PluginEntrySource } from '../settings/types.ts';
 import type {
   CatalogEntryView, ToolConnection, ToolsConnectResult, ToolsPrepareAddressParams, ToolsPrepareAddressResult,
 } from './types.ts';
@@ -95,9 +97,18 @@ interface ConnectionPorts {
   shutdown: AbortSignal;
 }
 
-type Binding = { revision: string; lifetime: AbortController };
-/** `reauthorize`: a bound OAuth server whose grant is gone signs in again on its existing binding. */
-type Prepared = { key: string; id: string; revision: string; definition: RemoteDefinition; connected: boolean; reauthorize?: boolean };
+type Binding = { revision: string; lifetime: AbortController; suspended?: boolean };
+/** `reauthorize`: a bound server whose grant or token is gone signs in again on its existing binding. */
+type Prepared = {
+  key: string; id: string; revision: string; definition: RemoteDefinition; connected: boolean;
+  reauthorize?: boolean; source?: PluginEntrySource;
+};
+
+export interface PrepareAddressOptions {
+  /** Exact library id to use without slugging or preset renaming (used by installed plugins). */
+  readonly exactId?: string;
+  readonly source?: PluginEntrySource;
+}
 
 /**
  * Brave Search is a reviewed local program: no argv is accepted from the bridge. Any other connection is a server the
@@ -108,6 +119,16 @@ export class ToolConnections {
   private reviewedEmptyKey?: string;
   private prepared?: Prepared;
   private pending?: { key: string; revision: string; controller: AbortController; saving?: boolean };
+  private onPluginConnected?: (plugin: string, id: string, auth: RemoteAuth) => Promise<void> | void;
+  private canConnectPlugin?: (plugin: string) => boolean;
+
+  bindPluginHooks(hooks: {
+    readonly onConnected: (plugin: string, id: string, auth: RemoteAuth) => Promise<void> | void;
+    readonly canConnect: (plugin: string) => boolean;
+  }): void {
+    this.onPluginConnected = hooks.onConnected;
+    this.canConnectPlugin = hooks.canConnect;
+  }
 
   cancel({ key, revision }: { key: string; revision: string }): boolean {
     if (!this.pending || this.pending.saving || this.pending.key !== key || this.pending.revision !== revision) return false;
@@ -115,17 +136,24 @@ export class ToolConnections {
     return true;
   }
 
-  constructor(private readonly ports: ConnectionPorts, initial: McpToolsetsFile) {
+  constructor(
+    private readonly ports: ConnectionPorts,
+    initial: McpToolsetsFile,
+    isSuspended: (id: string, entry: McpToolsetsFile['toolsets'][string]) => boolean = () => false,
+  ) {
     for (const [id, entry] of Object.entries(initial.toolsets)) {
       const server = entry.config?.mcpServers?.[id];
       if (!server || typeof server !== 'object' || !('connectionId' in server) || !REVISION.test(server.connectionId)) continue;
-      this.bindings.set(id, { revision: server.connectionId, lifetime: new AbortController() });
+      const lifetime = new AbortController();
+      const suspended = isSuspended(id, entry);
+      if (suspended) lifetime.abort();
+      this.bindings.set(id, { revision: server.connectionId, lifetime, ...(suspended ? { suspended: true } : {}) });
     }
   }
 
   readonly resolve: McpToolsetConnectionResolver = ({ toolsetId, serverName, connectionId }) => {
     const binding = this.bindings.get(toolsetId);
-    if (!binding || toolsetId !== serverName || binding.revision !== connectionId) return undefined;
+    if (!binding || binding.suspended || toolsetId !== serverName || binding.revision !== connectionId) return undefined;
     const signal = AbortSignal.any([this.ports.shutdown, binding.lifetime.signal]);
     return { signal, connect: task => this.open(toolsetId, connectionId, AbortSignal.any([task, signal])) };
   };
@@ -174,6 +202,22 @@ export class ToolConnections {
     }
   }
 
+  /** Aborts live routes at once while keeping the binding, address, token and OAuth grant for later resume. */
+  suspend(id: string, revision: string): void {
+    const binding = this.bindings.get(id);
+    if (binding?.revision !== revision || binding.suspended) return;
+    binding.suspended = true;
+    binding.lifetime.abort();
+  }
+
+  /** Re-arms a suspended binding with a fresh lifetime before reloading it into the daemon. */
+  resume(id: string, revision: string): void {
+    const binding = this.bindings.get(id);
+    if (binding?.revision !== revision || !binding.suspended) return;
+    binding.suspended = false;
+    binding.lifetime = new AbortController();
+  }
+
   /** Called after a successful registry removal. A failed persistence attempt must leave the old connection usable. */
   readonly disconnect = async (id: string, revision: string): Promise<void> => {
     const binding = this.bindings.get(id);
@@ -194,6 +238,32 @@ export class ToolConnections {
     }
   };
 
+  /** The bound remote URL of a connected toolset, if any. */
+  async addressOf(id: string): Promise<string | undefined> {
+    const binding = this.bindings.get(id);
+    if (!binding || id === BRAVE) return undefined;
+    return (await this.definition(id, binding.revision).catch(() => undefined))?.url;
+  }
+
+  /** Local credential state of a connected remote toolset (no network I/O). */
+  async authStateOf(id: string): Promise<'usable' | 'needs_sign_in' | 'needs_key' | 'error'> {
+    const binding = this.bindings.get(id);
+    if (!binding || id === BRAVE) return 'error';
+    const remote = await this.definition(id, binding.revision).catch(() => undefined);
+    if (!remote) return 'error';
+    if (remote.auth === 'oauth') {
+      return await this.ports.oauth.status(remote.url).catch(() => 'none') === 'connected' ? 'usable' : 'needs_sign_in';
+    }
+    if (remote.auth === 'token') {
+      return await this.ports.remote.token(binding.revision).catch(() => undefined) ? 'usable' : 'needs_key';
+    }
+    return 'usable';
+  }
+
+  clearPrepared(key: string): void {
+    if (this.prepared?.key === key) this.prepared = undefined;
+  }
+
   /**
    * Each bound remote address: `added`, or `remote` when it signs in with OAuth and the grant expired or was revoked,
    * so the catalog and a scan offer Connect again and `prepareAddress` signs in on the existing binding.
@@ -204,7 +274,7 @@ export class ToolConnections {
       if (id === BRAVE) continue;
       const remote = await this.definition(id, binding.revision).catch(() => undefined);
       if (!remote) continue;
-      const signedOut = remote.auth === 'oauth' && await this.ports.oauth.status(remote.url).catch(() => 'connected') !== 'connected';
+      const signedOut = !binding.suspended && remote.auth === 'oauth' && await this.ports.oauth.status(remote.url).catch(() => 'connected') !== 'connected';
       found.set(remote.url, signedOut ? 'remote' : 'added');
     }
     return found;
@@ -243,26 +313,53 @@ export class ToolConnections {
   /** Checks a typed address and asks the server how it signs in. Nothing is stored until `connect` succeeds. */
   async prepareAddress(
     { name, address }: ToolsPrepareAddressParams,
-    controller: Pick<McpToolsetsController, 'toolsets'>,
+    controller: Pick<McpToolsetsController, 'toolsets'> & Partial<Pick<McpToolsetsController, 'hasToolset' | 'isLockedName' | 'ownerOf'>>,
+    options?: PrepareAddressOptions,
   ): Promise<ToolsPrepareAddressResult> {
     if (this.pending) return { ok: false, code: 'busy' };
     const url = toolAddress(address);
     if (!url) return { ok: false, code: 'address_invalid' };
-    const id = PRESETS.find(row => row.url === url.href)?.id ?? toolNameId(name);
+    let id: string | undefined;
+    if (options?.exactId !== undefined) {
+      if (!ToolsetIdSchema.safeParse(options.exactId).success
+        || !GRANTABLE_MCP_SERVER_NAME.test(options.exactId)
+        || isReservedMcpServerName(options.exactId)) {
+        return { ok: false, code: 'name_invalid' };
+      }
+      id = options.exactId;
+    } else {
+      id = PRESETS.find(row => row.url === url.href)?.id ?? toolNameId(name);
+    }
     if (!id) return { ok: false, code: 'name_invalid' };
     // One toolset per address: a grant is held per address, so removing one toolset would sign the other out.
     for (const [other, binding] of this.bindings) {
       if (other === BRAVE) continue;
       const bound = await this.definition(other, binding.revision).catch(() => undefined);
       if (bound?.url !== url.href) continue;
-      if (bound.auth !== 'oauth' || await this.ports.oauth.status(url.href).catch(() => 'connected') === 'connected') {
+      if (binding.suspended) return { ok: false, code: 'tool_already_added' };
+      const existingOwner = controller.ownerOf?.(other);
+      if (existingOwner?.plugin !== options?.source?.plugin) {
+        return { ok: false, code: 'tool_already_added' };
+      }
+      if (options?.exactId !== undefined && other !== id) {
+        return { ok: false, code: 'tool_already_added' };
+      }
+      const needsReauth = (bound.auth === 'oauth' && await this.ports.oauth.status(url.href).catch(() => 'connected') !== 'connected')
+        || (bound.auth === 'token' && !(await this.ports.remote.token(binding.revision).catch(() => 'present')));
+      if (!needsReauth) {
         return { ok: false, code: 'tool_already_added' };
       }
       const key = ADDRESS_KEY + other;
-      this.prepared = { key, id: other, revision: binding.revision, definition: bound, connected: false, reauthorize: true };
+      this.prepared = {
+        key, id: other, revision: binding.revision, definition: bound, connected: false, reauthorize: true,
+        ...(options?.source ? { source: options.source } : {}),
+      };
       return { ok: true, connection: this.preparedConnection(key)! };
     }
-    if (id === BRAVE || (await controller.toolsets()).toolsets.some(row => row.id === id)) return { ok: false, code: 'tool_id_taken' };
+    const taken = controller.hasToolset
+      ? controller.hasToolset(id) || (controller.isLockedName?.(id) ?? false)
+      : (await controller.toolsets()).toolsets.some(row => row.id === id);
+    if (id === BRAVE || taken) return { ok: false, code: 'tool_id_taken' };
     const signal = AbortSignal.any([this.ports.shutdown, AbortSignal.timeout(30_000)]);
     let auth: RemoteAuth;
     let connected = false;
@@ -281,14 +378,18 @@ export class ToolConnections {
       return { ok: false, code: 'unreachable' };
     }
     const key = ADDRESS_KEY + id;
-    this.prepared = { key, id, revision: this.revisionOf(id, url.href), definition: { url: url.href, auth }, connected };
+    this.prepared = {
+      key, id, revision: this.revisionOf(id, url.href), definition: { url: url.href, auth }, connected,
+      ...(options?.source ? { source: options.source } : {}),
+    };
     return { ok: true, connection: this.preparedConnection(key)! };
   }
 
   async connect(
     requested: { key: string; revision: string },
     lookup: () => Promise<ToolConnection | undefined>,
-    controller: Pick<McpToolsetsController, 'toolsets' | 'saveToolset'>,
+    controller: Pick<McpToolsetsController, 'toolsets' | 'saveToolset'> & Partial<Pick<McpToolsetsController, 'hasToolset'>>,
+    options?: { readonly notifyPlugin?: boolean },
   ): Promise<ToolsConnectResult> {
     if (this.pending) return { ok: false, code: 'busy' };
     const attempt = new AbortController();
@@ -304,6 +405,9 @@ export class ToolConnections {
         || (connection.kind === 'key') === (remote !== undefined)) {
         return { ok: false, code: 'tool_changed' };
       }
+      if (remote?.source && this.canConnectPlugin && !this.canConnectPlugin(remote.source.plugin)) {
+        return { ok: false, code: 'tool_changed' };
+      }
       shutdown.throwIfAborted();
       const { oauth } = this.ports;
       const { revision } = connection;
@@ -312,7 +416,8 @@ export class ToolConnections {
       const previous = this.bindings.get(id);
       if (remote?.reauthorize && !previous) return { ok: false, code: 'tool_changed' };
       if (remote && previous && !remote.reauthorize) return { ok: false, code: 'tool_already_added' };
-      if (!previous && registry.toolsets.some(row => row.id === id)) return { ok: false, code: 'tool_id_taken' };
+      const idTaken = controller.hasToolset ? controller.hasToolset(id) : registry.toolsets.some(row => row.id === id);
+      if (!previous && idTaken) return { ok: false, code: 'tool_id_taken' };
       if (previous && previous.revision !== revision) return { ok: false, code: 'tool_changed' };
       owned = remote !== undefined && !remote.reauthorize;
       let authorized = false;
@@ -342,8 +447,12 @@ export class ToolConnections {
         }
         signal.throwIfAborted();
         if (previous && this.bindings.get(id) !== previous) return { ok: false, code: 'tool_changed' };
+        if (remote?.source && this.canConnectPlugin && !this.canConnectPlugin(remote.source.plugin)) {
+          return { ok: false, code: 'tool_changed' };
+        }
         if (remote?.reauthorize) {
           committed = true; // Signed in again on the same binding: the registry does not change.
+          if (remote.source && options?.notifyPlugin !== false) await this.onPluginConnected?.(remote.source.plugin, id, remote.definition.auth);
           return { ok: true, id };
         }
         this.pending.saving = true; // Registry commits cannot be cancelled half-way.
@@ -351,9 +460,11 @@ export class ToolConnections {
         this.bindings.set(id, previous ?? { revision, lifetime: new AbortController() });
         const saved = await controller.saveToolset({
           id, expectedRevision: registry.revision, config: { mcpServers: { [id]: { connectionId: revision } } },
+          ...(remote?.source ? { source: remote.source } : {}),
         });
         if (!saved.ok) return { ok: false, code: saved.code };
         committed = saved.registry.toolsets.some(row => row.id === id && row.connection);
+        if (committed && remote?.source && options?.notifyPlugin !== false) await this.onPluginConnected?.(remote.source.plugin, id, remote.definition.auth);
         return committed ? { ok: true, id } : { ok: false, code: 'tool_changed' };
       } finally {
         if (!committed && !previous) {
