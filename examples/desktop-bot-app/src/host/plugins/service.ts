@@ -668,7 +668,7 @@ export class PluginService {
         ...withPlugin(record, pluginId, undefined),
         writes: deleteData ? record.writes.filter(attempt => attempt.pluginId !== pluginId) : record.writes,
       }), this.#withLoaded(pluginId, undefined), pluginId);
-      if (refusal !== undefined) return { ok: false, code: refusal };
+      if (refusal !== undefined) return { ok: false, code: deleteData && entry.keyEntries.length > 0 ? 'keys_deleted' : refusal };
       return { ok: true, view: await this.view() };
     });
   }

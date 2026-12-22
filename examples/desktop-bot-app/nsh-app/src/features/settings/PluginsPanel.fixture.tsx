@@ -111,6 +111,17 @@ const CASES: Readonly<Record<string, Case>> = {
   "blocked card": { view: LIST, review: { card: BLOCKED_CARD, purpose: "install", bots: ["b1"] } },
   removing: { view: LIST, removing: RENEWALS, deleteData: false },
   "removing with data": { view: LIST, removing: RENEWALS, deleteData: true },
+  "keys kept": { view: LIST, removing: RENEWALS, deleteData: true, failure: { action: "uninstall", code: "key_not_removed" } },
+  "keys deleted": { view: LIST, removing: RENEWALS, deleteData: true, failure: { action: "uninstall", code: "keys_deleted" } },
+  "same-name keys": {
+    view: view([{
+      ...RENEWALS,
+      keys: [
+        { entry: "a".repeat(64), title: "Contracts API key", host: "contracts.example.com", stored: true },
+        { entry: "b".repeat(64), title: "Contracts API key", host: "archive.example.com", stored: false },
+      ],
+    }]),
+  },
 };
 
 const BOTS: PluginsPanelProps["bots"] = [{ id: "b1", name: "Writer" }, { id: "b2", name: "Editor" }];

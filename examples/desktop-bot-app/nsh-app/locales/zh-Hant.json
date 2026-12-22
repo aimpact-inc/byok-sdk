@@ -2023,6 +2023,7 @@
   "plugins.refusal.key_unknown": "這個金鑰不屬於這個外掛程式。",
   "plugins.refusal.key_not_removed": "無法確認金鑰是否已移除。",
   "plugins.refusal.key_not_removed_kept": "沒能刪除它的金鑰，外掛程式還沒有移除。",
+  "plugins.refusal.keys_deleted": "它的金鑰已刪除，但外掛程式沒能移除。請再試一次。",
   "effects.card.title.preview_read": "在預覽中讀取即時資料",
   "effects.previewRead.sentence": "允許「%{plugin}」預覽在 %{minutes} 分鐘內從 %{host} 讀取%{reads}。",
   "effects.previewRead.secret": "會傳送你儲存的「%{secret}」。",

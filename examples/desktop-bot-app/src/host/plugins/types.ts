@@ -100,7 +100,9 @@ export type PluginRefusal =
   /** The key is not one of this plugin's. */
   | 'key_unknown'
   /** The key store did not confirm that the key was removed. An uninstall that asked for it left the plugin installed. */
-  | 'key_not_removed';
+  | 'key_not_removed'
+  /** An uninstall deleted the plugin's keys, and then the plugin could not be removed. */
+  | 'keys_deleted';
 
 export type PluginStatus =
   /** Approved and in use. */

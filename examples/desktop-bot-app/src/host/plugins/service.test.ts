@@ -568,7 +568,8 @@ describe('plugin service', () => {
     const secrets = new InMemorySecretStore<string>();
     const scope = secrets.scope(PLUGIN_SECRET_SCOPE);
     const auth = { kind: 'bearer-secret', secretKey: 'NOTES_TOKEN' } as const;
-    const host = await boot({ secrets });
+    const saves = { fail: false };
+    const host = await boot({ secrets, saves });
     const { view } = await install(host, await folder('renewals', renewalsManifest(server.url, { auth })));
     const [key] = view.plugins[0]!.keys;
     expect(key).toEqual({ entry: expect.stringMatching(/^[0-9a-f]{64}$/u), title: 'Notes token', host: new URL(server.url).host, stored: false });
@@ -604,6 +605,15 @@ describe('plugin service', () => {
     } finally {
       vi.restoreAllMocks();
     }
+
+    // A removal that fails after the keys went says so; a service that is down is not a refused key.
+    saves.fail = true;
+    expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: true })).toEqual({ ok: false, code: 'keys_deleted' });
+    expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: false })).toEqual({ ok: false, code: 'not_saved' });
+    await server.close();
+    const down = await host.service.checkKeys(OTHER_ID);
+    if (!down.ok) throw new Error(`check refused: ${down.code}`);
+    expect(down.view.plugins.find(plugin => plugin.pluginId === OTHER_ID)).toMatchObject({ attention: 'unreachable', keys: [{ stored: true }] });
   });
 
   it('leaves out a plugin whose saved files changed, and loads the others', async () => {

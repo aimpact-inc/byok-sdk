@@ -2023,6 +2023,7 @@
   "plugins.refusal.key_unknown": "这个密钥不属于这个插件。",
   "plugins.refusal.key_not_removed": "无法确认密钥是否已移除。",
   "plugins.refusal.key_not_removed_kept": "没能删除它的密钥，插件还没有移除。",
+  "plugins.refusal.keys_deleted": "它的密钥已删除，但插件没能移除。请再试一次。",
   "effects.card.title.preview_read": "在预览中读取实时数据",
   "effects.previewRead.sentence": "允许「%{plugin}」预览在 %{minutes} 分钟内从 %{host} 读取%{reads}。",
   "effects.previewRead.secret": "会发送你保存的「%{secret}」。",

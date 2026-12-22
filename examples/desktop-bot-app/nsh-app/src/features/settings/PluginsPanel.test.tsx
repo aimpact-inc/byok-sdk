@@ -198,6 +198,19 @@ describe("Settings › Plugins (#3411)", () => {
 
     const ticked = await launch("removing with data");
     expect(ticked.accessibility("id:plugins-remove-data")?.checked).toBe("true");
+    await ticked.press("id:show-keys kept");
+    expect(ticked.shows("id:plugins-remove-error >> text:Couldn’t delete its keys, so the plugin is still installed.")).toBe(true);
+    await ticked.press("id:show-keys deleted");
+    expect(ticked.shows("id:plugins-remove-error >> text:Its keys were deleted, but the plugin couldn’t be removed. Try again.")).toBe(true);
+  });
+
+  test("two keys with the same name show their hosts, in the row and to a screen reader (#3419)", async () => {
+    const app = await launch("same-name keys");
+    const [stored, missing] = [`plugin-key-${"a".repeat(64)}`, `plugin-key-${"b".repeat(64)}`];
+    expect(app.shows(`id:${stored} >> text:Contracts API key · contracts.example.com`)).toBe(true);
+    expect(app.shows(`id:${missing} >> text:Contracts API key · archive.example.com`)).toBe(true);
+    expect(app.accessibility(`id:${missing}-enter`)?.label).toBe("Enter Contracts API key · archive.example.com for Contract renewals");
+    expect(app.accessibility(`id:${stored}-remove`)?.label).toBe("Remove Contracts API key · contracts.example.com from Contract renewals");
   });
 
   test("while an action runs its button is busy and every action waits", async () => {
