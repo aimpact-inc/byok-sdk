@@ -52,22 +52,6 @@ function effortIn(value: JsonRecord | null): string | null {
 }
 
 /**
- * Only npm OAR's untyped effort refusals translate to `UnsupportedOptionError('effort', ...)`.
- * Classified errors (`ModelConfirmationError`, `RuntimeFailureError`, ...) and earlier readback
- * refusals (`serviceTier`, `additionalDirectories`, ...) stay as they are.
- */
-function isCodexEffortRefusal(error: unknown, requestedEffort: string | undefined): error is Error {
-  if (requestedEffort === undefined || !(error instanceof Error)) return false;
-  if (Object.getPrototypeOf(error) !== Error.prototype) return false;
-  const { message } = error;
-  return (
-    (message.startsWith('codex thread/start ') && message.endsWith(` although effort ${requestedEffort} was requested`))
-    || message.startsWith(`codex thread/settings/update effort=${requestedEffort} failed: `)
-    || (message.startsWith('codex thread/settings/update left effort ') && message.endsWith(` although ${requestedEffort} was requested`))
-  );
-}
-
-/**
  * Private-pipe JSON-RPC relay keeping the real `codex app-server` under BYOK's process owner
  * while published `@botiverse/oar` drives the session protocol.
  *
@@ -81,9 +65,7 @@ function isCodexEffortRefusal(error: unknown, requestedEffort: string | undefine
  */
 export class CodexAppServerTransport {
   private npm?: Awaited<ReturnType<typeof npmCodex>>;
-  private endpoint?: Awaited<ReturnType<typeof openCommandPipe>>;
-  private acquiringEndpoint?: Promise<Awaited<ReturnType<typeof openCommandPipe>> | undefined>;
-  private endpointDisposal?: Promise<void>;
+  private endpoint?: ReturnType<typeof openCommandPipe>;
   private child?: CodexAppServerChild;
   private socket?: Socket;
   private closed = false;
@@ -473,7 +455,7 @@ export class CodexAppServerTransport {
       forwardResponseToOar(socket, message);
     };
 
-    const acquiring = openCommandPipe((socket, args) => {
+    this.endpoint = openCommandPipe((socket, args) => {
       if (this.closed) {
         socket.destroy();
         return undefined;
@@ -554,24 +536,8 @@ export class CodexAppServerTransport {
       if (!this.opened) this.openStepError ??= clean;
       if (!this.closed) host.failed(clean);
     });
-    const pending = acquiring.then(
-      acquired => {
-        this.endpoint = acquired;
-        return acquired;
-      },
-      () => undefined,
-    );
-    this.acquiringEndpoint = pending;
-    let endpoint: Awaited<ReturnType<typeof openCommandPipe>>;
-    try {
-      endpoint = await acquiring;
-    } finally {
-      if (this.acquiringEndpoint === pending) this.acquiringEndpoint = undefined;
-    }
-    if (this.closed) {
-      await this.disposeEndpoint(endpoint).catch(() => {});
-      throw new Error('codex relay disposed during open');
-    }
+    const endpoint = await this.endpoint;
+    if (this.closed) throw new Error('codex relay disposed during open');
 
     const safeCodexHome = host.codexHome !== undefined && host.redactor.redact(host.codexHome) === host.codexHome
       ? host.codexHome
@@ -591,10 +557,11 @@ export class CodexAppServerTransport {
       } else {
         this.child?.kill();
       }
-      await this.disposeEndpoint(endpoint).catch(() => {});
+      await endpoint.dispose().catch(() => {});
       if (this.openStepError !== undefined) throw this.openStepError;
-      if (this.refusedEffort && isCodexEffortRefusal(error, options.effort)) {
-        throw new npm.errors.UnsupportedOptionError('effort', safeRedact(error.message));
+      const { ModelConfirmationError, RuntimeFailureError, UnsupportedOptionError } = npm.errors;
+      if (this.refusedEffort && error instanceof Error && !(error instanceof RuntimeFailureError || error instanceof ModelConfirmationError)) {
+        throw new UnsupportedOptionError('effort', safeRedact(error.message));
       }
       throw redactDiagnosticValue(host.redactor, error);
     }
@@ -603,7 +570,7 @@ export class CodexAppServerTransport {
       await raw.dispose().catch(() => {});
       this.child?.kill();
       await this.child?.exited.catch(() => {});
-      await this.disposeEndpoint(endpoint).catch(() => {});
+      await endpoint.dispose().catch(() => {});
       throw this.openStepError ?? new Error('codex relay disposed during open');
     }
     this.opened = true;
@@ -662,25 +629,9 @@ export class CodexAppServerTransport {
     this.socket?.destroy();
   }
 
-  private disposeEndpoint(endpoint: Awaited<ReturnType<typeof openCommandPipe>> | undefined): Promise<void> {
-    if (endpoint === undefined) return Promise.resolve();
-    if (this.endpointDisposal !== undefined) return this.endpointDisposal;
-    const attempt = endpoint.dispose().then(
-      () => {
-        if (this.endpoint === endpoint) this.endpoint = undefined;
-      },
-      error => {
-        if (this.endpointDisposal === attempt) this.endpointDisposal = undefined;
-        throw error;
-      },
-    );
-    this.endpointDisposal = attempt;
-    return attempt;
-  }
-
   async dispose(): Promise<void> {
     this.stop();
-    const acquired = await this.acquiringEndpoint;
-    await this.disposeEndpoint(this.endpoint ?? acquired);
+    // A pipe that is still opening is waited for, so no endpoint outlives the session.
+    await (await this.endpoint?.catch(() => undefined))?.dispose();
   }
 }
