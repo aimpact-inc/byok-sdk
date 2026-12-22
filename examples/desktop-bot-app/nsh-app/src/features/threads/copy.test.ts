@@ -56,9 +56,9 @@ test("the facts beside a status name the AI, a fresh start and a memory change, 
 
 test("a task that could not run on the picked model says why, beside the AI that runs it (#3464)", () => {
   expect(threadFacts({ provider: "p", providerFallback: { picked: "q", reason: "provider_exhausted" } }))
-    .toEqual(["an AI is out of usage, so an AI works on it"]);
+    .toEqual(["an AI was out of usage, so an AI works on it"]);
   expect(threadFacts({ provider: "p", providerFallback: { picked: "q", reason: "reauth_required" } }))
-    .toEqual(["an AI needs you to sign in again, so an AI works on it"]);
+    .toEqual(["an AI needed you to sign in again, so an AI works on it"]);
   expect(threadFacts({ provider: "p", providerFallback: { picked: "q", reason: "unavailable" } }))
-    .toEqual(["an AI isn’t available, so an AI works on it"]);
+    .toEqual(["an AI wasn’t available, so an AI works on it"]);
 });
