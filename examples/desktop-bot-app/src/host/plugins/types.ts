@@ -42,7 +42,7 @@ export interface PluginsListView { readonly plugins: readonly PluginView[] }
 export interface PluginsAddFolderParams { readonly path: string }
 export type PluginsAddFolderResult =
   | { readonly ok: true; readonly plugin: PluginView; readonly updated: boolean }
-  | { readonly ok: false; readonly code: 'invalid_package' | 'in_use'; readonly message: string; readonly problems?: readonly PluginInstallProblem[]; readonly bots?: readonly PluginBusyBot[] };
+  | { readonly ok: false; readonly code: 'invalid_package' | 'in_use' | 'plugin_changed'; readonly message: string; readonly problems?: readonly PluginInstallProblem[]; readonly bots?: readonly PluginBusyBot[] };
 
 export interface PluginsSetEnabledParams { readonly name: string; readonly enabled: boolean }
 export type PluginsSetEnabledResult =

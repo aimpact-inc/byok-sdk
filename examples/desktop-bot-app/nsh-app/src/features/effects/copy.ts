@@ -29,6 +29,8 @@ export function cardTitle(subject: CardSubject): string {
       return t(`effects.card.title.${subject.action}`);
     case "bot":
       return t("effects.card.title.bot");
+    case "plugin_install":
+      return t("effects.card.title.plugin_install");
     case "rule_proposal":
       return t("effects.card.title.rule_proposal");
     case "remote_setup":
@@ -50,8 +52,12 @@ export const settledPhase = (phase: CardPhase): boolean =>
 export const phaseGlyph = (card: Pick<CardItem, "phase">): string => PHASE_GLYPHS[card.phase];
 
 /** A card stopped by the owner after it started reads as stopped by you; any other unknown outcome says so. */
-export function phaseText(card: Pick<CardItem, "phase" | "runEnd">): string {
+export function phaseText(card: Pick<CardItem, "phase" | "runEnd"> & Partial<Pick<CardItem, "subject" | "error">>): string {
   if (card.phase === "unknown") return t(card.runEnd === "cancelled" ? "effects.phase.stoppedByYou" : "effects.phase.unknown");
+  if (card.phase === "failed" && card.subject?.kind === "plugin_install" && card.error !== undefined) {
+    if (card.error.startsWith("plugin_changed:")) return t("effects.phase.pluginChanged");
+    if (card.error.startsWith("plugin_gone:")) return t("effects.phase.pluginGone");
+  }
   return t(`effects.phase.${card.phase}`);
 }
 

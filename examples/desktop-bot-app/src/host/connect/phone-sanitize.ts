@@ -508,14 +508,14 @@ function projectThreadReason(raw: unknown): ThreadReason | undefined {
       };
     case 'action': {
       if (
-        (raw.subject !== 'watch' && raw.subject !== 'bot' && raw.subject !== 'rule_proposal'
-          && raw.subject !== 'remote_setup' && raw.subject !== 'secret'
+        (raw.subject !== 'watch' && raw.subject !== 'bot' && raw.subject !== 'plugin_install'
+          && raw.subject !== 'rule_proposal' && raw.subject !== 'remote_setup' && raw.subject !== 'secret'
           && raw.subject !== 'extension' && raw.subject !== 'unknown')
         || typeof raw.target !== 'string'
       ) {
         return undefined;
       }
-      const target = raw.subject === 'extension' || raw.subject === 'unknown'
+      const target = raw.subject === 'extension' || raw.subject === 'unknown' || raw.subject === 'plugin_install'
         ? sanitizeCardDisplayText(raw.target, EXTENSION_CARD_MAX_TARGET)
         : (containsLocalFilesystemPath(raw.target) ? undefined : raw.target);
       if (target === undefined) return undefined;
@@ -932,6 +932,22 @@ function projectCardSubject(raw: unknown): CardSubject | undefined {
     case 'unknown': {
       const action = sanitizeCardDisplayText(raw.action, 128);
       return action === undefined ? undefined : { kind: 'unknown', action };
+    }
+    case 'plugin_install': {
+      if (raw.gone === true) return { kind: 'plugin_install', gone: true };
+      const name = sanitizeCardDisplayText(raw.name, 128);
+      if (name === undefined || !Array.isArray(raw.skills) || !Array.isArray(raw.servers)) return undefined;
+      const version = raw.version === undefined ? undefined : sanitizeCardDisplayText(raw.version, 64);
+      if (raw.version !== undefined && version === undefined) return undefined;
+      const skills = raw.skills.map(s => sanitizeCardDisplayText(s, 128)).filter((s): s is string => s !== undefined);
+      const servers: { name: string; host: string }[] = [];
+      for (const s of raw.servers) {
+        if (!isPlainRecord(s)) continue;
+        const sName = sanitizeCardDisplayText(s.name, 128);
+        const host = sanitizeCardDisplayText(s.host, 255);
+        if (sName !== undefined && host !== undefined) servers.push({ name: sName, host });
+      }
+      return { kind: 'plugin_install', name, ...(version === undefined ? {} : { version }), skills, servers };
     }
     case 'bot': {
       if (typeof raw.name !== 'string' || typeof raw.role !== 'string' || typeof raw.persona !== 'string') return undefined;
