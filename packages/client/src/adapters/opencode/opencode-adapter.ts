@@ -4,7 +4,7 @@ import { RuntimeExecutionFailure, isRuntimeDisposalFailure, isRuntimeExecutionFa
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeInputOptions } from '../../types.js';
 import { SteerUnsupportedError } from '../../types.js';
-import type { AcpRecord } from '../../runtime/acp-session-runtime.js';
+import type { AcpRecord } from '../acp-types.js';
 import { freezeRuntimeAdapterDescriptor, isMcpHttpServerConfig, PolicyUnsupportedError, type RuntimeAdapter, type RuntimeAdapterPrepareInput,
   type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeOperationStartInput, type RuntimeVersionPolicy, type Session } from '../../types.js';
 import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';

@@ -74,10 +74,6 @@
       "types": "./dist/adapters/grok/grok-adapter.d.ts",
       "import": "./dist/adapters/grok/grok-adapter.js"
     },
-    "./adapters/cursor": {
-      "types": "./dist/adapters/cursor/cursor-adapter.d.ts",
-      "import": "./dist/adapters/cursor/cursor-adapter.js"
-    },
     "./agent-memory": {
       "types": "./dist/agent-memory/index.d.ts",
       "import": "./dist/agent-memory/index.js"
@@ -158,10 +154,6 @@
     "esbuild": "0.28.2"
   },
   "imports": {
-    "#byok-acp-runtime": {
-      "types": "./dist/runtime/acp-session-runtime.d.ts",
-      "default": "./dist/runtime/acp-session-runtime.js"
-    },
     "#byok-mcp-hub-runtime": {
       "types": "./dist/bin/mcp-hub-runtime.d.ts",
       "default": "./dist/bin/mcp-hub-runtime.js"

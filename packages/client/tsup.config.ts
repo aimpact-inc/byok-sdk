@@ -33,7 +33,6 @@ export default defineConfig({
     'src/adapters/grok/grok-adapter.ts',
     'src/adapters/npm-acp/driver.ts',
     'src/adapters/npm-acp/relay-entry.ts',
-    'src/adapters/cursor/cursor-adapter.ts',
     'src/agent-memory/index.ts',
     'src/assertion-client/index.ts',
     'src/mcp-server/index.ts',
@@ -48,7 +47,6 @@ export default defineConfig({
     'src/bin/pi-runtime-host.ts',
     'src/bin/pi-subagent-gate.ts',
     'src/bin/pi-subagent-file-scope.ts',
-    'src/runtime/acp-session-runtime.js',
     'src/runtime/acp-terminal.ts',
     'src/bin/byok-agent-message-mcp.ts',
     'src/bin/byok-agent-result-mcp.ts',
@@ -125,7 +123,7 @@ export default defineConfig({
   // non-win32 install (where the addon may be absent) never has it inlined,
   // and so the win32 branch loads the host's own prebuilt addon.
   external: [
-    'koffi', '#byok-acp-runtime', '#byok-mcp-hub-runtime', '#byok-npm-acp', '#byok-npm-child', '#byok-npm-opencode', '#byok-pi-runtime-host', '#byok-pi-todo-runtime',
+    'koffi', '#byok-mcp-hub-runtime', '#byok-npm-acp', '#byok-npm-child', '#byok-npm-opencode', '#byok-pi-runtime-host', '#byok-pi-todo-runtime',
     /^typebox(?:\/|$)/,
     'undici',
   ],

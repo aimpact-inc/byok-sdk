@@ -27,7 +27,7 @@ import {
 import { RuntimeExecutionFailure, runtimeFailureClassOf } from '../../runtime-failure.js';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeInputImage, RuntimeInputOptions } from '../../types.js';
-import type { AcpControl, AcpPermissionRequest, AcpPermissionResponse, AcpRecord } from '../../runtime/acp-session-runtime.js';
+import type { AcpControl, AcpPermissionRequest, AcpPermissionResponse, AcpRecord } from '../acp-types.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';

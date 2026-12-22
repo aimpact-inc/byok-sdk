@@ -40,8 +40,7 @@ async function symlinkOwnedEntry(
   }
 }
 
-/** Ensures one Agent store directory is real inside `agentHome`, links it into `targetDir`, and returns its canonical path. */
-export async function linkAgentStoreEntry(input: {
+async function linkAgentStoreEntry(input: {
   readonly agentHome: string | undefined;
   readonly root: string;
   readonly entry: string;
@@ -60,8 +59,7 @@ export async function linkAgentStoreEntry(input: {
   return target;
 }
 
-/** Ensures each Agent store directory is real inside `agentHome` and links it into `targetDir`. */
-export async function linkAgentStoreEntries(input: {
+async function linkAgentStoreEntries(input: {
   readonly agentHome: string | undefined;
   readonly root: string;
   readonly entries: readonly string[];

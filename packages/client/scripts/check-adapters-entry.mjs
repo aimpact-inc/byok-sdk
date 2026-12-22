@@ -72,7 +72,7 @@ assert.equal(manifest.devDependencies?.['pi-subagents'], undefined);
 // retired: the SDK owns its MCP connection, observation and tool projection
 // (`src/mcp/`), so there is no second MCP authority in the graph to pin.
 assert.equal(manifest.dependencies?.['@modelcontextprotocol/client'], '2.4.0');
-// The ACP wire library behind the private `#byok-acp-runtime` entry (vendored OAR shared/acp).
+// The ACP wire library behind client-hosted ACP terminals (`runtime/acp-terminal.ts`) and OpenCode relay.
 assert.equal(manifest.dependencies?.['@agentclientprotocol/sdk'], '1.9.0');
 assert.equal(manifest.dependencies?.['pi-mcp-adapter'], undefined);
 assert.equal(manifest.dependencies?.['@juicesharp/rpiv-todo'], undefined);
@@ -112,7 +112,6 @@ const perRuntimeAdapterEntries = [
   ['./adapters/opencode', './dist/adapters/opencode/opencode-adapter.js', './dist/adapters/opencode/opencode-adapter.d.ts', 'OpenCodeAdapter'],
   ['./adapters/dsh', './dist/adapters/dsh/dsh-adapter.js', './dist/adapters/dsh/dsh-adapter.d.ts', 'DshAdapter'],
   ['./adapters/grok', './dist/adapters/grok/grok-adapter.js', './dist/adapters/grok/grok-adapter.d.ts', 'GrokAdapter'],
-  ['./adapters/cursor', './dist/adapters/cursor/cursor-adapter.js', './dist/adapters/cursor/cursor-adapter.d.ts', 'CursorAdapter'],
 ];
 
 for (const [subpath, importTarget, typesTarget, className] of perRuntimeAdapterEntries) {
@@ -127,17 +126,13 @@ for (const [subpath, importTarget, typesTarget, className] of perRuntimeAdapterE
 const bundledEntry = readFileSync(new URL('../dist/adapters/index.js', import.meta.url), 'utf8');
 assert.doesNotMatch(bundledEntry, /(?:from|import\()\s*["']ws["']/);
 assert.doesNotMatch(bundledEntry, /ws-transport|createDaemon/);
-assert.doesNotMatch(bundledEntry, /@cursor\/sdk/);
-assert.doesNotMatch(JSON.stringify(manifest), /@cursor\/sdk/);
 
 const adapters = await import(new URL('../dist/adapters/index.js', import.meta.url));
 const root = await import(new URL('../dist/index.js', import.meta.url));
 assert.deepEqual(
   Object.keys(adapters).sort(),
-  ['AgyAdapter', 'ClaudeAdapter', 'CodexAdapter', 'CursorAdapter', 'DshAdapter', 'GrokAdapter', 'NativeInteractionController', 'NativeInteractionError', 'OpenCodeAdapter', 'PI_PACKAGE_NAME', 'PiAdapter', 'RuntimeDisposalFailure', 'RuntimeEnvironmentUnavailableError', 'RuntimeExecutionFailure', 'RuntimeStartupDisposalFailure', 'ScratchRootPathError', 'Win32JobObjectFailure', 'assignOwnedProcessToJob', 'buildRuntimeEnvironment', 'createExecutionScratch', 'createRuntimeAdapters', 'delegateAdmissionDetection', 'isWireRuntimeId', 'observeRuntimeDetection', 'projectRuntimeObservation', 'taskRuntimeTarget', 'validateRuntimeDetectResult'],
+  ['AgyAdapter', 'ClaudeAdapter', 'CodexAdapter', 'DshAdapter', 'GrokAdapter', 'NativeInteractionController', 'NativeInteractionError', 'OpenCodeAdapter', 'PI_PACKAGE_NAME', 'PiAdapter', 'RuntimeDisposalFailure', 'RuntimeEnvironmentUnavailableError', 'RuntimeExecutionFailure', 'RuntimeStartupDisposalFailure', 'ScratchRootPathError', 'Win32JobObjectFailure', 'assignOwnedProcessToJob', 'buildRuntimeEnvironment', 'createExecutionScratch', 'createRuntimeAdapters', 'delegateAdmissionDetection', 'isWireRuntimeId', 'observeRuntimeDetection', 'projectRuntimeObservation', 'taskRuntimeTarget', 'validateRuntimeDetectResult'],
 );
-assert.equal(new adapters.CursorAdapter().descriptor.id, 'cursor');
-assert.equal(new root.CursorAdapter().descriptor.id, 'cursor');
 // The public testing entry is transport-free too: a Host test must not load the daemon.
 const bundledTesting = readFileSync(new URL('../dist/testing/index.js', import.meta.url), 'utf8');
 assert.doesNotMatch(bundledTesting, /(?:from|import\()\s*["']ws["']/);
@@ -197,12 +192,6 @@ for (const name of [
   const { sources } = readJson(file + '.map');
   assert.ok(sources.length > 0);
   assert.deepEqual(sources.filter(source => source.replaceAll('\\', '/').includes('vendor/oar/')), [], file);
-}
-// The fork's remaining lazy ACP entry no longer carries the Grok and Antigravity runtimes.
-for (const entry of ['runtime/acp-session-runtime']) {
-  const { sources } = readJson(path.join(distRoot, entry + '.js.map'));
-  const forbidden = /vendor\/oar\/runtimes\/(?:grok|antigravity)\//;
-  assert.deepEqual(sources.filter(source => forbidden.test(source.replaceAll('\\', '/'))), [], entry);
 }
 const runtimeDetectionCopies = readdirSync(distRoot, { recursive: true })
   .map(file => String(file).split(path.sep).join('/'))

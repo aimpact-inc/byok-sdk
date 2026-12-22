@@ -1,5 +1,38 @@
-import type * as OarErrors from '../runtime/acp-session-runtime.js';
 import { RuntimeExecutionFailure, isRuntimeExecutionFailure, runtimeFailureClassOf, type RuntimeExecutionFailureInput } from '../runtime-failure.js';
+
+/** A resume of a missing native session: OAR's typed error, never matched by name or message. */
+export interface OarSessionNotFoundError extends Error {
+  readonly name: 'SessionNotFoundError';
+  readonly sessionId: string;
+  readonly cause: { readonly method: string; readonly native: Readonly<Record<string, unknown>> };
+}
+
+export interface OarSessionUnavailableError extends Error {
+  readonly name: 'SessionUnavailableError';
+  readonly sessionId: string;
+  readonly reason: 'archived' | 'in_use';
+  readonly cause: { readonly method: string; readonly native: Readonly<Record<string, unknown>> };
+}
+
+/** The open failed because the runtime refused the login (`auth`) or the model (`model_unavailable`). */
+export interface OarRuntimeFailureError extends Error {
+  readonly name: 'RuntimeFailureError';
+  readonly failure: string;
+}
+
+/** The runtime refused a session option at open. */
+export interface OarUnsupportedOptionError extends Error {
+  readonly name: string;
+  readonly option: string;
+}
+
+/** The open could not confirm the requested model from the runtime's readback. */
+export interface OarModelConfirmationError extends Error {
+  readonly name: 'ModelConfirmationError';
+  readonly requested: string;
+  readonly reported: string | null;
+  readonly catalogSelectorIds?: readonly string[];
+}
 
 /** A runtime's own error types, mapped before the untyped fallback; `undefined` leaves the error untyped. */
 export type RuntimeStartClassifier = (error: unknown) => Omit<RuntimeExecutionFailureInput, 'phase' | 'reason'> & { readonly reason?: string } | undefined;
@@ -17,11 +50,11 @@ export function runtimeStartFailure(error: unknown, context: { readonly classify
 }
 
 export interface OarStartErrorClasses {
-  readonly SessionNotFoundError: abstract new (...args: never[]) => OarErrors.SessionNotFoundError;
-  readonly SessionUnavailableError: abstract new (...args: never[]) => OarErrors.SessionUnavailableError;
-  readonly UnsupportedOptionError: abstract new (...args: never[]) => OarErrors.UnsupportedOptionError;
-  readonly ModelConfirmationError: abstract new (...args: never[]) => OarErrors.ModelConfirmationError;
-  readonly RuntimeFailureError: abstract new (...args: never[]) => OarErrors.RuntimeFailureError;
+  readonly SessionNotFoundError: abstract new (...args: never[]) => OarSessionNotFoundError;
+  readonly SessionUnavailableError: abstract new (...args: never[]) => OarSessionUnavailableError;
+  readonly UnsupportedOptionError: abstract new (...args: never[]) => OarUnsupportedOptionError;
+  readonly ModelConfirmationError: abstract new (...args: never[]) => OarModelConfirmationError;
+  readonly RuntimeFailureError: abstract new (...args: never[]) => OarRuntimeFailureError;
 }
 
 export function oarStartClassifier(classes: OarStartErrorClasses): RuntimeStartClassifier {

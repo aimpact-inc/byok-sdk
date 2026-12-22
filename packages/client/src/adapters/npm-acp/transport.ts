@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
 import { openPrivatePipe } from '../../util/private-unix-socket.js';
-import type { AcpRecord, AcpPermissionRequest, AcpPermissionResponse, RawAcpSession, StartAcpSession } from '../../runtime/acp-session-runtime.js';
+import type { AcpRecord, AcpPermissionRequest, AcpPermissionResponse, RawAcpSession, StartAcpSession } from '../acp-types.js';
 import type { spawnOwnedLineProcess } from '../../runtime/owned-line-process.js';
 import type { ByokOarHost } from '../../runtime/oar-host.js';
 import { createJsonlLineDecoder } from '../../util/jsonl-lines.js';

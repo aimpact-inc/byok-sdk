@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AcpPermissionRequest } from '../../runtime/acp-session-runtime.js';
+import type { AcpPermissionRequest } from '../acp-types.js';
 import { comparablePath } from '../../util/comparable-path.js';
 
 /** A memory reader's Agent home and its own run directory, the only place below the home it may write. */

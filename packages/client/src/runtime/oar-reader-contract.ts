@@ -1,5 +1,5 @@
 import type { spawnOwnedLineProcess } from './owned-line-process.js';
-import type { RuntimeModelCatalog, RuntimeUnsupportedVersion } from './runtime-reader-types.js';
+import type { RuntimeUnsupportedVersion } from './runtime-reader-types.js';
 
 export interface ReaderCommandOptions {
   readonly env: Readonly<Record<string, string>>;
@@ -21,12 +21,6 @@ export interface OwnedReaderOptions extends ReaderCommandOptions {
   readonly redact: (text: string) => string;
 }
 
-export interface ReaderQueryOptions {
-  readonly env?: Readonly<Record<string, string | null>>;
-  readonly cwd?: string;
-  readonly timeoutMs?: number;
-}
-
 export interface ReaderInstallation {
   readonly kind: 'available';
   readonly via: 'executable';
@@ -34,5 +28,4 @@ export interface ReaderInstallation {
   readonly version?: string;
 }
 
-export type ModelReader = (installation: ReaderInstallation, options?: ReaderQueryOptions) => Promise<RuntimeModelCatalog>;
 export type VersionRefusal = RuntimeUnsupportedVersion & { readonly kind: 'unsupported'; readonly code: 'version_unsupported'; readonly reason: string };

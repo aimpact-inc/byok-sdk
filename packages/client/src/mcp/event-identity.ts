@@ -5,14 +5,13 @@ import { projectMcpTools, qualifiedMcpToolName } from './projection.js';
 
 export type McpEventIdentity = NonNullable<Extract<AgentEvent, { type: 'tool_use' }>['mcp']>;
 export type McpEventIdentities = ReadonlyMap<string, McpEventIdentity>;
-export type McpEventNameFormat = 'double-underscore' | 'agy' | 'cursor' | 'opencode' | 'grok';
+export type McpEventNameFormat = 'double-underscore' | 'agy' | 'opencode' | 'grok';
 
 function namesForFormat(format: McpEventNameFormat, server: string, tool: string): readonly string[] {
   const canonical = qualifiedMcpToolName(server, tool);
   switch (format) {
     case 'double-underscore': return [canonical];
     case 'agy': return [`mcp_${server}_${tool}`];
-    case 'cursor': return [`mcp_${server}_${tool}`, canonical];
     case 'opencode': return [`${server}_${tool}`, canonical];
     case 'grok': return [`${server}__${tool}`, canonical];
   }

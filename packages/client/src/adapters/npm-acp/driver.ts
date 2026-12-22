@@ -2,11 +2,11 @@ import path from 'node:path';
 import { ModelConfirmationError, RuntimeFailureError, SessionNotFoundError, SessionUnavailableError, UnsupportedOptionError } from '@botiverse/oar/browser';
 import { grokRuntime } from '@botiverse/oar/runtimes/grok';
 import { antigravityRuntime } from '@botiverse/oar/runtimes/antigravity';
-import type { AcpRecord, RawAcpSession, StartAcpSession } from '../../runtime/acp-session-runtime.js';
+import type { AcpRecord, RawAcpSession, StartAcpSession } from '../acp-types.js';
 import { npmChild } from '../npm-child.js';
 
 // Private lazy entry (`#byok-npm-acp`), so a Host bundle contains the runtimes it starts.
-// The package root would also load Pi and Cursor; its `browser` entry exports the same error classes.
+// The package root loads every runtime; its `browser` entry exports the same error classes.
 export { acpClientRequests } from '../../runtime/acp-terminal.js';
 export const errors = { ModelConfirmationError, RuntimeFailureError, SessionNotFoundError, SessionUnavailableError, UnsupportedOptionError };
 

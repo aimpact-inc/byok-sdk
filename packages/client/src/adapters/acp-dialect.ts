@@ -3,7 +3,7 @@ import type { ExecutionScratch } from '../daemon/retention/scratch.js';
 import type { McpEventIdentities, McpEventIdentity } from '../mcp/event-identity.js';
 import { takeVerifiedDetection } from '../runtime-detection.js';
 import { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeDisposalFailure, isRuntimeExecutionFailure, runtimeFailureClassOf } from '../runtime-failure.js';
-import type { AcpRecord, RawAcpSession } from '../runtime/acp-session-runtime.js';
+import type { AcpRecord, RawAcpSession } from './acp-types.js';
 import type { MessageDraftDelta, RuntimeAdapter, RuntimeAdapterPrepareResult, RuntimeDetectResult, RuntimeInputImage, Session } from '../types.js';
 import { AsyncQueue } from '../util/async-queue.js';
 import { AcpChildTurns, AcpTurnBuffer } from './acp-turn-buffer.js';
@@ -42,7 +42,7 @@ export function toAcpTurnOutcome(turn: Record<string, unknown>, runtime: string)
   return { kind: turn.kind === 'aborted' ? 'aborted' : 'completed' };
 }
 
-/** Shared ACP projection across Agy, OpenCode, Cursor, and child-turn routing. */
+/** Shared ACP projection across Agy, OpenCode, and child-turn routing. */
 export class AcpProjection<E extends AgentEvent | MessageDraftDelta = AgentEvent> {
   private readonly root = new AcpTurnBuffer();
   private readonly children: AcpChildTurns;
