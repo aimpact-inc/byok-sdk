@@ -107,6 +107,8 @@ export interface ConversationOptions {
   /** Disabled plugin filters: omit disabled entries from K8's `TeamSnapshot` while preserving Bots' stored lists. */
   readonly isToolsetDisabled?: (id: string) => boolean;
   readonly isSkillDisabled?: (id: string) => boolean;
+  /** True when any plugin is installed, on or off: the two filters above then depend on state outside the store. */
+  readonly hasPlugins?: () => boolean;
   /** Signalled after outbox projections reach the store, so views reading it refresh. */
   readonly changed?: () => void;
   readonly now?: () => number;
@@ -465,7 +467,10 @@ export class Conversation {
     conversation = new Conversation(options, bot);
     options.onBotCreated?.(bot);
     try {
-      await conversation.applyRoster(options.store.roster());
+      // The Host can stop between a plugin change and its roster, and K8 refuses other Bots at a revision it knows.
+      const applied = bot.snapshot().team.external, roster = options.store.roster();
+      await conversation.applyRoster(applied && roster.revision > 0 && options.hasPlugins?.()
+        ? options.store.raiseRevision(applied.revision) : roster);
       await bot.recover();
       for (const input of options.store.unboundInputs()) {
         try {

@@ -209,7 +209,7 @@ async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'
   };
 }
 
-describe('PluginsService (GO + GO-2 + GO-3)', () => {
+describe('PluginsService', () => {
   it('installs Skills and none-auth servers at once while leaving token servers unconnected until prepared and connected', async () => {
     const OPEN = 'https://open.example/mcp';
     const KEYED = 'https://keyed.example/mcp';
@@ -303,7 +303,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     expect(f.live.daemonSkills()).toEqual(['greet']);
   });
 
-  it('refuses remove when an open Turn holds an entry without detaching Bots or clearing markers, then cleans up after the Turn (Defect D)', async () => {
+  it('refuses remove when an open Turn holds an entry without detaching Bots or clearing markers, then cleans up after the Turn', async () => {
     const URL = 'https://docs.example/mcp';
     const f = await setup({ [URL]: 'oauth' });
     f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' }, () => {});
@@ -389,7 +389,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     })).toMatchObject({ ok: false, code: 'mcp_toolset_owned_by_plugin' });
   });
 
-  it('installs a plugin folder containing a large .git directory without copying .git (Defect A)', async () => {
+  it('installs a plugin folder containing a large .git directory without copying .git', async () => {
     const f = await setup();
     const pkg = await writePluginFolder(f.root, 'git-pkg', { name: 'repo-plugin', skills: [{ id: 'greet' }] });
     await mkdir(path.join(pkg, '.git', 'objects'), { recursive: true });
@@ -404,7 +404,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     await expect(access(path.join(copyDir, 'plugin.json'))).rejects.toThrow();
   });
 
-  it('persists the plugin record before library writes so a failed write is repaired by a second install (Defect B)', async () => {
+  it('persists the plugin record before library writes so a failed write is repaired by a second install', async () => {
     const failNextSkillsWrite = { fail: true };
     const f = await setup({}, { failNextSkillsWrite });
     const pkg = await writePluginFolder(f.root, 'crash-pkg', { name: 'acme', skills: [{ id: 'greet' }] });
@@ -423,7 +423,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     expect(f.live.daemonSkills()).toEqual(['greet']);
   });
 
-  it('does not re-add an entry removed by a person after a restart (GO-2)', async () => {
+  it('does not re-add an entry removed by a person after a restart', async () => {
     const URL = 'https://open.example/mcp';
     const f = await setup({ [URL]: 'none' });
     f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
@@ -436,7 +436,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     expect(f.store.bots().find(b => b.id === 'bot-1')?.toolsets).toBeUndefined();
   });
 
-  it('does not re-add a removed entry on plugin update, while adding NEW entries once (GO-2)', async () => {
+  it('does not re-add a removed entry on plugin update, while adding NEW entries once', async () => {
     const U1 = 'https://s1.example/mcp', U2 = 'https://s2.example/mcp';
     const f = await setup({ [U1]: 'none', [U2]: 'none' });
     f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
@@ -451,7 +451,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     expect(f.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ skills: ['s2'], toolsets: ['srv2'] });
   });
 
-  it('does not re-add a removed entry after off/on while preserving another Bot choice (GO-2)', async () => {
+  it('does not re-add a removed entry after off/on while preserving another Bot choice', async () => {
     const URL = 'https://open.example/mcp';
     const f = await setup({ [URL]: 'none' });
     f.store.saveBot({ id: 'bot-keep', name: 'Keep', role: 'H', persona: 'Hi', model: 'full' }, () => {});
@@ -467,7 +467,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.toolsets).toBeUndefined();
   });
 
-  it('applies defaults only when omitted on Bot creation (Defect C) and computes notAddedTo for full/unsupported Bots only (GO-2)', async () => {
+  it('applies defaults only when omitted on Bot creation and computes notAddedTo for full/unsupported Bots only', async () => {
     const URL = 'https://open.example/mcp';
     const f = await setup({ [URL]: 'none' });
     const fullSkills = Array.from({ length: USER_BOT_SKILLS_MAX }, (_, i) => `u-s-${i}`);
@@ -484,7 +484,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     expect(await f.live.saveBot({ profile: { id: 'bot-default', name: 'Def', role: 'H', persona: 'Hi', model: 'full' }, autonomy: 'auto' })).toBeNull();
     expect(f.store.bots().find(b => b.id === 'bot-default')).toMatchObject({ skills: ['greet'], toolsets: ['open'] });
 
-    // Defect C: new Bot with explicit empty toolsets/skills keeps its explicit choice.
+    // A new Bot with explicit empty toolsets/skills keeps its explicit choice.
     expect(await f.live.saveBot({
       profile: { id: 'bot-explicit', name: 'Exp', role: 'H', persona: 'Hi', model: 'full' },
       toolsets: [], skills: [], autonomy: 'auto',
@@ -500,7 +500,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     });
   });
 
-  it('filters a moved-URL server out instead of removing it from Bots, blocks id reuse, and restores only the ticked Bot on reconnect (GO-4)', async () => {
+  it('filters a moved-URL server out instead of removing it from Bots, blocks id reuse, and restores only the ticked Bot on reconnect', async () => {
     const OLD_OAUTH = 'https://old-oauth.example/mcp', NEW_OAUTH = 'https://new-oauth.example/mcp';
     const OLD_TOKEN = 'https://old-token.example/mcp', NEW_TOKEN = 'https://new-token.example/mcp';
     const f = await setup({ [OLD_OAUTH]: 'oauth', [NEW_OAUTH]: 'oauth', [OLD_TOKEN]: 'token', [NEW_TOKEN]: 'token' });
@@ -559,7 +559,7 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     expect(f.live.k8Filtered()['bot-drop']?.toolsets).toEqual([]);
   });
 
-  it('re-adds an entry that left in v2 and returned in v3 because detaching clears its marker (GO-4)', async () => {
+  it('re-adds an entry that left in v2 and returned in v3 because detaching clears its marker', async () => {
     const U1 = 'https://s1.example/mcp', U2 = 'https://s2.example/mcp';
     const f = await setup({ [U1]: 'none', [U2]: 'none' });
     f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});

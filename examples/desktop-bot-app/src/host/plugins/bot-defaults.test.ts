@@ -34,7 +34,7 @@ const notAddedTo = (store: HostStore, kind: 'skills' | 'toolsets', id: string) =
   .map(b => b.id)
   .sort();
 
-describe('HostStore plugin Bot defaults (GO-3: no skip rows, single eligibility rule)', () => {
+describe('HostStore plugin Bot defaults', () => {
   it('seeds once across restarts and updates, starts fresh after remove, and computes notAddedTo for full/unsupported Bots only', async () => {
     const f = await openStore();
     const fullSkills = Array.from({ length: USER_BOT_SKILLS_MAX }, (_, i) => `m-skill-${i}`);

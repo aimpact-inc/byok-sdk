@@ -169,6 +169,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       standingRules: context.standingRules,
       isToolsetDisabled: id => toolsets.isPluginToolsetUnavailable(id),
       isSkillDisabled: id => skills.isDisabledPluginSkill(id),
+      hasPlugins: () => context.plugins.hasPlugins(),
       ...(context.remoteOnboarding === undefined ? {} : { remoteOnboarding: context.remoteOnboarding }),
       ...(confirmableExtensions.length === 0 ? {} : {
         confirmableExtensions: confirmableExtensions.map(extension => ({

@@ -84,6 +84,8 @@ export class PluginsService {
     return { skillIds: skillIds.sort(byCodeUnit), toolsetIds: toolsetIds.sort(byCodeUnit) };
   }
 
+  hasPlugins(): boolean { return Object.keys(this.options.store.current.plugins).length > 0; }
+
   syncBots(): Promise<void> { return this.exclusive(() => this.hooks().syncBots()); }
 
   list(): Promise<PluginsListView> {
@@ -236,17 +238,22 @@ export class PluginsService {
           ...(description === undefined ? {} : { description }),
           directory: copyDir, enabled, servers, problems,
         });
-        if (removeFromLibraryIds.length > 0) await this.options.mcpToolsets.removePluginToolsetsLocked(pluginName, removeFromLibraryIds);
-        await this.options.skills.replacePluginSkillsLocked(pluginName, acceptedSkills);
+        // Bots first: a crash may leave an unused library entry, but never a Bot that names a missing one.
         if (leftSkillIds.length > 0 || leftToolsetIds.length > 0) {
           await this.hooks().detachEntries({ skillIds: leftSkillIds, toolsetIds: leftToolsetIds });
         }
+        if (removeFromLibraryIds.length > 0) await this.options.mcpToolsets.removePluginToolsetsLocked(pluginName, removeFromLibraryIds);
+        await this.options.skills.replacePluginSkillsLocked(pluginName, acceptedSkills);
         return undefined;
       }));
       if (refusal !== undefined) return refusal;
 
-      if (enabled) await this.connectServers(pluginName);
+      // Before the servers are probed, which can take long: no Turn may still ask for a server that moved.
       await this.hooks().syncBots();
+      if (enabled) {
+        await this.connectServers(pluginName);
+        await this.hooks().syncBots();
+      }
       await prunePluginCopies(this.options.copyRoot, pluginName, copyDir);
       this.options.changed();
       return { ok: true, plugin: this.viewOf(pluginName, await this.options.toolConnections.addresses()), updated: existing !== undefined };
@@ -341,17 +348,16 @@ export class PluginsService {
         const busySkills = this.options.skills.openTurnUsersOfLocked(skillIds);
         if (busySkills.length > 0) return { ok: false as const, code: 'skill_in_use' as const, message: `Plugin ${JSON.stringify(name)} has Skills in use by an active Turn`, bots: busySkills };
 
-        await this.options.mcpToolsets.removePluginToolsetsLocked(name);
-        await this.options.skills.replacePluginSkillsLocked(name, []);
         if (skillIds.length > 0 || allServerIds.length > 0) {
           await this.hooks().detachEntries({ skillIds, toolsetIds: allServerIds });
         }
+        await this.options.mcpToolsets.removePluginToolsetsLocked(name);
+        await this.options.skills.replacePluginSkillsLocked(name, []);
         return undefined;
       }));
       if (refusal !== undefined) return refusal;
 
       await this.savePlugin(name, undefined);
-      await this.hooks().syncBots();
       await prunePluginCopies(this.options.copyRoot, name);
       this.options.changed();
       return { ok: true };
