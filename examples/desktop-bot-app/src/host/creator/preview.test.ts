@@ -363,6 +363,35 @@ describe('Creator session preview', () => {
     expect(h.server.seen.authorizations.filter(value => value !== undefined)).toContain('Bearer renewals-key');
   });
 
+  it('issues no live reads for a card cancelled before its grant lands', async () => {
+    const h = await harness();
+    await draft(h, 'task-a');
+    await previewValue(h, 'task-a', 'start_preview', { pluginId: RENEWALS });
+    const { draft: cardDraft } = await previewValue<{ draft: PreviewReadDraft }>(h, 'task-a', 'request_live_reads', { pluginId: RENEWALS, operations: ['renewals-due'], minutes: 10 });
+    const settled: unknown[] = [];
+    const start = h.creator.conversation.connector(
+      { owner: () => undefined, settle: async (_cardId, outcome) => { settled.push(outcome); } },
+      () => ({ botId: 'maker', threadId: 'thread-a', confirmedBy: 'owner' }),
+    );
+    const cancel = new AbortController();
+    expect(start({ id: 'card-1', action: CREATOR_PREVIEW_READ_ACTION, draft: cardDraft as unknown as Json, deadlineAt: START + MINUTE }, cancel.signal)).toBe(true);
+    cancel.abort();
+
+    // start_preview waits behind the grant in the conversation's queue.
+    expect((await previewValue(h, 'task-a', 'start_preview', { pluginId: RENEWALS })).liveReads).toEqual([]);
+    expect(await preview(h, 'task-a', 'call_draft_tool', { ...DUE, arguments: { days: 4 }, live: true })).toMatchObject({ ok: false, failure: { code: 'not_allowed' } });
+    expect(settled).toEqual([]);
+    expect(liveCalls(h)).toEqual([]);
+  });
+
+  it('offers a draft for install when its counted record is damaged', async () => {
+    const h = await harness();
+    const answer = await draft(h, 'task-a');
+    await writeFile(path.join(h.root, CREATOR_STAGING_DIR, creatorSessionId('maker', 'thread-a'), 'counted.json'), '{');
+    expect(await previewValue(h, 'task-a', 'request_install', { pluginId: RENEWALS })).toMatchObject({ lineageId: answer.lineageId, offered: 'install' });
+    expect(h.plugins.offers).toMatchObject([{ lineageId: answer.lineageId, previewed: false }]);
+  });
+
   it('offers a draft that would preview for install, and leaves installing it to the person', async () => {
     const h = await harness();
     expect(await preview(h, 'task-a', 'request_install', { pluginId: RENEWALS })).toMatchObject({ ok: false, failure: { code: 'not_found' } });

@@ -194,9 +194,9 @@ export class CreatorPreviews {
   /**
    * Issues the permission a confirmed card names, for the conversation the card's thread belongs to. Only an owner's
    * confirmation counts, and only for a draft equal to what `request_live_reads` computes now: same draft, same
-   * access, same toolset, host, key and operations.
+   * access, same toolset, host, key and operations. A card cancelled, or past its deadline, before the grant lands issues none.
    */
-  grantFromCard(session: string, draft: Json, confirmedBy: CardConfirmer | undefined): Promise<{ result: Json } | { error: string }> {
+  grantFromCard(session: string, draft: Json, confirmedBy: CardConfirmer | undefined, signal?: AbortSignal): Promise<{ result: Json } | { error: string }> {
     if (confirmedBy !== 'owner') return Promise.resolve({ error: 'creator_preview_read_refused: Only the person can allow live reads' });
     if (!isRecord(draft) || typeof draft.pluginId !== 'string') {
       return Promise.resolve({ error: 'card_invalid_draft: The draft is not a live-read request' });
@@ -223,6 +223,7 @@ export class CreatorPreviews {
         };
         // The gateway checks the same on every call; a permission it would not honour is never issued.
         this.#liveToolset(snapshot, preview, grant, grant.operationIds);
+        if (signal?.aborted) return { error: 'creator_preview_read_refused: The card was cancelled' };
         preview.grants.set(grant.toolset, grant);
         preview.expiresAt = Math.max(preview.expiresAt, grant.expiresAt);
         return { result: { toolset: grant.toolset, operations: [...grant.operationIds], until: iso(grant.expiresAt) } };
@@ -586,7 +587,7 @@ export function previewReadConnector(
     const thread = cardThread(card.id);
     const outcome = thread === undefined
       ? Promise.resolve({ error: 'creator_preview_not_running: The card has no conversation' })
-      : previews.grantFromCard(creatorSessionId(thread.botId, thread.threadId), card.draft, thread.confirmedBy);
+      : previews.grantFromCard(creatorSessionId(thread.botId, thread.threadId), card.draft, thread.confirmedBy, signal);
     void outcome
       .catch((error: unknown) => ({ error: `creator_preview_read_failed: ${redactSecrets(error instanceof Error ? error.message : String(error)).slice(0, 500)}` }))
       .then(async settled => {

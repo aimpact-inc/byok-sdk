@@ -153,11 +153,16 @@ export class PluginHttpToolsets {
   }
 
   /**
-   * A `HostMcpToolAuthorizer` that refuses a plugin tool to every Bot the person did not choose for it, in every
-   * connection still open for that toolset. Other servers are left to the other checks.
+   * A `HostMcpToolAuthorizer` that refuses a plugin tool to every Bot the person did not choose for it. The current
+   * generation's choice decides, so a Bot added there is not refused while an older generation drains and a Bot removed
+   * there is refused at once. A toolset the current generation dropped needs the Bot in every connection still open
+   * for it. Other servers are left to the other checks.
    */
   readonly authorizeMcpToolCall = (call: HostMcpToolCallContext): ToolAuthorizationVerdict | undefined => {
-    const owners = [...this.#bindings.values()].filter(binding => binding.toolset.toolsetId === call.server);
+    const current = this.#committed.toolsets.get(call.server);
+    const owners = current === undefined
+      ? [...this.#bindings.values()].filter(binding => binding.toolset.toolsetId === call.server)
+      : [current];
     if (owners.every(binding => binding.toolset.bots.includes(call.agentRef.agentId))) return undefined;
     return { decision: 'deny', code: 'tool_authorization_denied', reason: 'This Bot was not chosen for this plugin tool' };
   };

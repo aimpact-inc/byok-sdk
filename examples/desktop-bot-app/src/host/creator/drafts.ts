@@ -470,10 +470,18 @@ export class CreatorDrafts {
       : { ...counted, previewed: [...counted.previewed, lineageId] }), 'previews');
   }
 
-  /** Whether a draft of this conversation has ever started a preview. Call it inside {@link exclusive}. */
+  /**
+   * Whether a draft of this conversation has ever started a preview. Call it inside {@link exclusive}. A record that
+   * cannot be read counts as not previewed: a count never fails a step.
+   */
   async previewed(session: string, lineageId: string): Promise<boolean> {
     const workspace = await this.#workspace(session, false);
-    return workspace !== undefined && (await readCounted(workspace)).previewed.includes(lineageId);
+    if (workspace === undefined) return false;
+    try {
+      return (await readCounted(workspace)).previewed.includes(lineageId);
+    } catch {
+      return false;
+    }
   }
 
   /**

@@ -973,14 +973,16 @@ export class Conversation {
 
   /**
    * ADR-057 D7: ensures the daemon has unpinned every closed thread's reader session before completing its durable
-   * cleanup intent in K8.
+   * cleanup intent in K8. A reopened thread keeps its ID and so its Creator session, which only a thread still closed gives up.
    */
   private async settleThreadCleanups(signal?: AbortSignal): Promise<void> {
     for (const cleanup of this.bot.readyThreadCleanups()) {
       if (signal?.aborted) return;
       this.syncBotReaderPins(cleanup.botId);
       try {
-        await this.options.creator?.reclaimThread({ botId: cleanup.botId, threadId: cleanup.threadId });
+        if (this.bot.snapshot().threads[cleanup.threadId]?.state === 'closed') {
+          await this.options.creator?.reclaimThread({ botId: cleanup.botId, threadId: cleanup.threadId });
+        }
       } catch (error) {
         // The cleanup stays ready, so the next settle, or the next start, reclaims the session again.
         console.error(`Creator could not reclaim the session of thread ${cleanup.threadId}:`, error);

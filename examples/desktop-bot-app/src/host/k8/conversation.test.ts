@@ -339,6 +339,34 @@ it('reclaims a closed thread\'s Creator session before completing its cleanup, a
   expect(fx.conversation.bot.readyThreadCleanups()).toEqual([]);
 }, 30_000);
 
+it('keeps a reopened thread\'s Creator session when its earlier close\'s cleanup settles later (#3449)', async () => {
+  const reclaimed: string[] = [];
+  let failing = true;
+  const creator: ConversationCreator = {
+    branch: CREATOR_PREVIEW_READ_BRANCH, validateDraft: () => undefined, connector: () => () => false,
+    reclaimThread: async ({ threadId }) => {
+      reclaimed.push(threadId);
+      if (failing) throw new Error('The workspace is busy');
+    },
+  };
+  const fx = await open(false, { creator });
+  await fx.conversation.saveBot(WRITER);
+  const thread = await fx.conversation.openThread(WRITER.id, 'open-reopened', 'Reopened');
+  const other = await fx.conversation.openThread(WRITER.id, 'open-other', 'Other');
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => logged.mockRestore());
+
+  await fx.conversation.closeThread(thread);
+  expect(fx.conversation.bot.readyThreadCleanups().map(cleanup => cleanup.threadId)).toEqual([thread]);
+  await fx.conversation.reopenThread(thread);
+
+  failing = false;
+  const before = reclaimed.length;
+  await fx.conversation.closeThread(other);
+  expect(new Set(reclaimed.slice(before))).toEqual(new Set([other]));
+  expect(fx.conversation.bot.readyThreadCleanups()).toEqual([]);
+}, 30_000);
+
 it('finishes sends at reopen: inputRoot for one K8 committed, input for one it never saw', async () => {
   const fx = await open({ models: [] });
   await fx.conversation.saveBot(WRITER);

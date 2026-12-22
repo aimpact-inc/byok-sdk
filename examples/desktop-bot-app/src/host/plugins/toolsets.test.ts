@@ -257,6 +257,14 @@ describe('plugin http toolsets', () => {
     expect(call(BOT)).toBeUndefined();
     expect(call('another-bot')).toMatchObject({ decision: 'deny', code: 'tool_authorization_denied' });
     expect(call('another-bot', 'some-other-server')).toBeUndefined();
+
+    // While a task still holds the first generation, the current one decides: an added Bot is allowed, a removed one refused.
+    const lease = h.publisher.acquire();
+    await published(h, await f.compile(renewalsManifest(server.url, { version: '0.2.0' }), { bots: [BOT, 'another-bot'] }));
+    expect(call('another-bot')).toBeUndefined();
+    await published(h, await f.compile(renewalsManifest(server.url, { version: '0.3.0' }), { bots: ['another-bot'] }));
+    expect(call(BOT)).toMatchObject({ decision: 'deny', code: 'tool_authorization_denied' });
+    lease.release();
   });
 
   it('sends a bearer secret only from the Host store, and reads a write back through its own connection and key', async () => {
