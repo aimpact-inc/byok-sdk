@@ -14,6 +14,7 @@
 // FAKE_DSH_ROUTE overrides the model route the first request reports.
 // FAKE_DSH_NO_STEER=1: `open` reports no native steer.
 // FAKE_DSH_SESSION_LOG_UNMOUNTED=1: the bridge refuses the requested session-log check, as it does when dsh mounts no session-log plugin.
+// FAKE_DSH_READY_GATE=<path>: wait for <path> to exist before writing `ready`, holding OAR's startup profile lock.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -202,6 +203,11 @@ if (sessionLogPlugin !== undefined && process.env.FAKE_DSH_SESSION_LOG_UNMOUNTED
   const message = `DSH does not mount the ${sessionLogPlugin.id} plugin, so OAR cannot confirm session-log upload is off`;
   write({ type: 'startup-error', error: { message, code: 'option_not_applied', capability: 'sessionLogUpload' }, code: 'option_not_applied', capability: 'sessionLogUpload' });
 } else {
+  if (process.env.FAKE_DSH_READY_GATE) {
+    while (!existsSync(process.env.FAKE_DSH_READY_GATE)) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  }
   write({ type: 'ready', protocol: 1, services: {} });
 }
 createInterface({ input: process.stdin }).on('line', (line) => {

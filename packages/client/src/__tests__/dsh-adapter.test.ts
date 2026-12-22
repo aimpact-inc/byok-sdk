@@ -383,10 +383,37 @@ describe('DshAdapter sessions', () => {
   });
 
   it('launches dsh in the scratch directory with the SDK patch, home and switches', async () => {
-    const tmpBefore = os.tmpdir();
+    const tmpBefore = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP, tmpdir: os.tmpdir() };
+    const observedTmpChanges: Array<Record<string, string | undefined>> = [];
+    let openDone = false;
+    let nextTick: NodeJS.Immediate | undefined;
+    const sampleTmp = () => {
+      if (process.env.TMPDIR !== tmpBefore.TMPDIR || process.env.TEMP !== tmpBefore.TEMP
+        || process.env.TMP !== tmpBefore.TMP || os.tmpdir() !== tmpBefore.tmpdir) {
+        observedTmpChanges.push({ TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP, tmpdir: os.tmpdir() });
+      }
+    };
+    const pollTmp = () => {
+      sampleTmp();
+      if (openDone) return;
+      let steps = 8;
+      const tick = () => {
+        sampleTmp();
+        if (openDone) return;
+        if (--steps > 0) queueMicrotask(tick);
+        else nextTick = setImmediate(pollTmp);
+      };
+      queueMicrotask(tick);
+    };
     const { open, facts, root, workspaceDir } = await setup();
-    const session = await open();
-    await turn(session);
+    pollTmp();
+    let session: Session;
+    try {
+      session = await open({ target: DSH_TARGET, instruction: 'hang' });
+    } finally {
+      openDone = true;
+      if (nextTick !== undefined) clearImmediate(nextTick);
+    }
     const start = (await facts()).find((fact) => fact.kind === 'start')!;
     expect(start.argv.slice(0, 3)).toEqual(['--profile', 'acp', '--patch']);
     expect(path.basename(start.argv[3])).toBe('dsh.patch.yml');
@@ -394,8 +421,16 @@ describe('DshAdapter sessions', () => {
     expect(start.env.TMPDIR).toBeTruthy();
     expect(start.env.TMPDIR).not.toBe(os.tmpdir());
     expect(path.dirname(start.argv[3])).toBe(start.cwd);
-    expect(path.dirname(path.dirname(start.argv[5]))).toBe(start.cwd);
-    expect(os.tmpdir()).toBe(tmpBefore);
+    const overlayDir = path.dirname(start.argv[5]);
+    const overlayFiles = (await fs.readdir(overlayDir)).sort();
+    expect(overlayFiles).toEqual(['bridge.mjs', 'patch.json']);
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(overlayDir)).mode & 0o777).toBe(0o700);
+      for (const name of overlayFiles) expect((await fs.stat(path.join(overlayDir, name))).mode & 0o777).toBe(0o600);
+    }
+    expect(observedTmpChanges).toEqual([]);
+    expect(process.env.TMPDIR).toBe(tmpBefore.TMPDIR);
+    expect(os.tmpdir()).toBe(tmpBefore.tmpdir);
     expect(start.cwd).not.toBe(workspaceDir);
     expect(start.env).toMatchObject({ DSH_HOME: root, DSH_AGENTS_HOME: path.join(root, 'byok-agents-home'), DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_MODE: 'DISABLED', [DSH_PROVIDER_KEY_ENV]: 'sdk-test-dsh-resolver-key' });
     expect(start.env).not.toHaveProperty('byok_dsh_provider_api_key');
@@ -403,6 +438,8 @@ describe('DshAdapter sessions', () => {
     expect(start.env).not.toHaveProperty('DSH_STRAY');
     expect(start.env).not.toHaveProperty('DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS');
     expect(start.patch).toEqual(JSON.parse(dshPatch(MODEL)));
+    await session.close();
+    await expect(fs.stat(overlayDir)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it.each([
@@ -462,6 +499,80 @@ describe('DshAdapter sessions', () => {
     release();
     await new Promise(resolve => setTimeout(resolve, 100));
     expect((await facts()).some(row => row.kind === 'start')).toBe(false);
+  });
+
+  it('cancels a start blocked on OAR profile lock after passing waitForProfile and leaves no late child or lock', async () => {
+    const readyGate = path.join(await tempDir('bdg-'), 'ready.gate');
+    const { open, facts, root } = await setup({}, { FAKE_DSH_READY_GATE: readyGate });
+    const scratch2 = await testExecutionScratch();
+    const controller = new AbortController();
+    const secondPassedPreflight = Promise.withResolvers<void>();
+    const allowSecondOpen = Promise.withResolvers<void>();
+    const secondEnteredOpen = Promise.withResolvers<void>();
+    const realMkdtemp = fs.mkdtemp.bind(fs);
+    let pipeCalls = 0;
+    vi.spyOn(fs, 'mkdtemp').mockImplementation((async (prefix: string, options?: Parameters<typeof fs.mkdtemp>[1]) => {
+      if (typeof prefix === 'string' && prefix.endsWith('byok-ipc-')) {
+        pipeCalls += 1;
+        if (pipeCalls === 1) {
+          secondPassedPreflight.resolve();
+          await allowSecondOpen.promise;
+          const dir = await realMkdtemp(prefix, options);
+          secondEnteredOpen.resolve();
+          return dir;
+        }
+      }
+      return realMkdtemp(prefix, options);
+    }) as typeof fs.mkdtemp);
+
+    let first: Promise<Session> | undefined;
+    try {
+      const secondOutcome = open({ target: DSH_TARGET, instruction: 'second' }, { scratch: scratch2, signal: controller.signal })
+        .then(() => 'started' as const, (error: unknown) => error);
+      await secondPassedPreflight.promise;
+
+      first = open({ target: DSH_TARGET, instruction: 'first' });
+      await vi.waitFor(async () => expect((await facts()).filter(row => row.kind === 'start')).toHaveLength(1), { timeout: 5_000 });
+      const probe = new DatabaseSync(path.join(root, 'profiles', 'acp', '.oar-startup.sqlite'));
+      try {
+        expect(() => probe.exec('BEGIN IMMEDIATE')).toThrow();
+      } finally {
+        if (probe.isOpen) probe.close();
+      }
+
+      allowSecondOpen.resolve();
+      await secondEnteredOpen.promise;
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      controller.abort('private cancellation value');
+      const result = await Promise.race([
+        secondOutcome,
+        new Promise<'timed-out'>(resolve => setTimeout(() => resolve('timed-out'), 1_500)),
+      ]);
+      expect(result).not.toBe('timed-out');
+      expect(result).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(JSON.stringify(result, Object.getOwnPropertyNames(result))).not.toContain('private cancellation value');
+      await expect(fs.stat(scratch2.sdkDir)).rejects.toMatchObject({ code: 'ENOENT' });
+
+      await fs.writeFile(readyGate, '1');
+      const firstSession = await first;
+      await turn(firstSession);
+      await firstSession.close();
+
+      await new Promise(resolve => setTimeout(resolve, 150));
+      await vi.waitFor(async () => {
+        const releaseLock = await holdDshProfileLock(root);
+        releaseLock();
+      }, { timeout: 5_000 });
+      expect((await facts()).filter(row => row.kind === 'start')).toHaveLength(1);
+      await turn(await open({ target: DSH_TARGET, instruction: 'third' }));
+      expect((await facts()).filter(row => row.kind === 'start')).toHaveLength(2);
+    } finally {
+      allowSecondOpen.resolve();
+      await fs.writeFile(readyGate, '1').catch(() => {});
+      await first?.then(session => session.close().catch(() => {}), () => {});
+      await scratch2.release().catch(() => {});
+    }
   });
 
   it('ends a model listing queued behind a held cold profile on abort and spawns nothing after the holder releases', async () => {

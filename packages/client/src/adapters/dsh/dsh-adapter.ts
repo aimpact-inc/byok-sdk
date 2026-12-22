@@ -555,11 +555,6 @@ export class DshAdapter implements RuntimeAdapter {
         };
       }, channelFailed);
       session.attachChannel(channel);
-      const onAbort = () => {
-        void channel.dispose().catch(() => {});
-        ownedChild?.kill();
-      };
-      input.signal?.addEventListener('abort', onAbort, { once: true });
       let raw: RawDshSession;
       try {
         raw = await driver.openSession(
@@ -567,7 +562,6 @@ export class DshAdapter implements RuntimeAdapter {
             pipe: channel.pipe,
             nonce: channel.nonce,
             dshHome: this.root,
-            scratchDir: input.scratch.sdkDir,
           },
           { version: installation.version },
           {
@@ -582,12 +576,11 @@ export class DshAdapter implements RuntimeAdapter {
             ...(persona === undefined ? {} : { appendSystemPrompt: persona }),
             ...(resume === undefined ? {} : { resume }),
           },
+          input.signal,
         );
       } catch (error) {
         if (input.signal?.aborted) throw authority('dsh start was cancelled');
         throw error;
-      } finally {
-        input.signal?.removeEventListener('abort', onAbort);
       }
       session.bind(raw);
       if (raw.steer === undefined) {

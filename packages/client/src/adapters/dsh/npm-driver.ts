@@ -48,7 +48,6 @@ export interface DshOpenTransport {
   readonly pipe: string;
   readonly nonce: string;
   readonly dshHome: string;
-  readonly scratchDir: string;
 }
 
 export interface DshOpenOptions {
@@ -96,54 +95,6 @@ export async function waitForProfile(dshHome: string, signal?: AbortSignal): Pro
   }
 }
 
-let sessionWarmed: Promise<void> | undefined;
-/** Resolve OAR's lazy `onFirstCall` dynamic import once before entering the microtask-only temp-dir window. */
-function warmSessionModule(): Promise<void> {
-  return sessionWarmed ??= runtime.session(
-    { kind: 'available', via: 'executable', command: '', version: '' },
-    { cwd: '.', model: '' },
-  ).then(() => undefined, () => undefined);
-}
-
-let tempDirTail: Promise<void> = Promise.resolve();
-
-/**
- * Redirect `TMPDIR`/`TEMP`/`TMP` to `scratchDir` only across the microtask
- * window in which npm OAR's `launchDsh` -> `withPrivateTempDir` synchronously
- * captures `os.tmpdir()`, never across I/O, process spawns, or open handshakes.
- */
-async function startWithTempDir<T>(scratchDir: string, start: () => Promise<T>): Promise<Promise<T>> {
-  await warmSessionModule();
-  let releaseLock!: () => void;
-  const previous = tempDirTail;
-  const current = new Promise<void>(resolve => { releaseLock = resolve; });
-  tempDirTail = previous.then(() => current);
-  await previous;
-  const saved = {
-    TMPDIR: process.env.TMPDIR,
-    TEMP: process.env.TEMP,
-    TMP: process.env.TMP,
-  };
-  process.env.TMPDIR = process.env.TEMP = process.env.TMP = scratchDir;
-  let pending: Promise<T>;
-  try {
-    pending = start();
-    // Prevent an unhandled rejection if `pending` rejects before the caller awaits it.
-    void pending.catch(() => {});
-    // Flush OAR's cached `onFirstCall` microtask so `withPrivateTempDir` captures `candidateRoots()` before restoring.
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  } finally {
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-    releaseLock();
-  }
-  return pending;
-}
-
 /** Pre-validate `provider/model` so npm OAR's `UnsupportedOptionError` never prints `JSON.stringify(model)`. */
 export function assertDshSessionModel(model: string): void {
   const separator = model.indexOf('/');
@@ -156,7 +107,10 @@ export async function openSession(
   transport: DshOpenTransport,
   installation: { readonly version: string },
   options: DshOpenOptions,
+  signal?: AbortSignal,
 ): Promise<RawDshSession> {
+  const cancelled = () => new DOMException('dsh start was cancelled', 'AbortError');
+  if (signal?.aborted) throw cancelled();
   assertDshSessionModel(options.model);
   const relay = npmChild('acp-relay', true);
   // OAR overlays process.env; clear ambient keys and pass only the relay channel and DSH_HOME.
@@ -172,11 +126,45 @@ export async function openSession(
     BYOK_ACP_NONCE: transport.nonce,
     ...relay.env,
   };
-  const pending = await startWithTempDir(transport.scratchDir, () => runtime.session(
+  const opening = runtime.session(
     { kind: 'available', via: 'executable', command: relay.script ?? process.execPath, version: installation.version },
     { ...options, env },
-  ));
-  return await pending as unknown as RawDshSession;
+  );
+  if (signal === undefined) return await opening as unknown as RawDshSession;
+
+  let abandoned = false;
+  const settled = opening.then(
+    session => {
+      if (abandoned) {
+        void session.dispose().catch(() => {});
+        return undefined;
+      }
+      return session;
+    },
+    error => {
+      if (abandoned) return undefined;
+      throw error;
+    },
+  );
+  let onAbort!: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      abandoned = true;
+      reject(cancelled());
+    };
+  });
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    const session = await Promise.race([settled, aborted]);
+    if (signal.aborted || session === undefined) {
+      abandoned = true;
+      if (session !== undefined) await session.dispose().catch(() => {});
+      throw cancelled();
+    }
+    return session as unknown as RawDshSession;
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
 }
 
 export function observe(session: RawDshSession, onRecord: (record: DshRecord) => void, onExit: () => void): void {
