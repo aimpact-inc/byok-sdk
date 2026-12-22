@@ -74,7 +74,7 @@ test('workflow separates targeted, nightly and approved release validation', () 
   const build = jobs.split('\n  agent-memory-helper-artifacts:\n')[1].split('\n  agent-memory-helper-pin:\n')[0];
   const consumers = [...build.matchAll(/contains\(fromJSON\(needs\.select\.outputs\.families\), '([^']+)'\)/g)].map(match => match[1]);
   assert.deepEqual(consumers.sort(), [...helperArtifactConsumers].sort());
-  assert.match(jobs.split('\n  agent-memory-helper-pin:\n')[1], /^    needs: agent-memory-helper-artifacts$/m);
+  assert.match(jobs.split('\n  agent-memory-helper-pin:\n')[1], /^    needs: \[select, agent-memory-helper-artifacts\]$/m);
   for (const family of families) {
     const block = jobs.slice(jobs.indexOf(`  ${family}:`)).split(/\n  [a-z][a-z0-9-]+:/)[0];
     const dependency = helperArtifactConsumers.includes(family) ? '[select, agent-memory-helper-pin]' : 'select';
@@ -99,4 +99,31 @@ test('workflow separates targeted, nightly and approved release validation', () 
   const verifier = readFileSync(new URL('./release-artifact.mjs', import.meta.url), 'utf8');
   assert.match(verifier, /run.event !== 'workflow_dispatch'/);
   assert.match(verifier, /run.head_sha !== request.sourceSha/);
+});
+
+test('PR helper cache lookup, ubuntu reuse path and main-only save stay wired cleanly', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = id => workflow.split(`\n  ${id}:\n`)[1].split(/\n  [a-z][a-z0-9-]+:/)[0];
+  const select = job('select');
+  const build = job('agent-memory-helper-artifacts');
+  const pin = job('agent-memory-helper-pin');
+
+  assert.match(select, /helper_cache_key: \$\{\{ steps\.helper-key\.outputs\.key \}\}/);
+  assert.match(select, /helper_reuse: \$\{\{ steps\.helper-cache\.outputs\.cache-hit == 'true' \}\}/);
+  assert.match(select, /agentMemoryHelperInputDigest/);
+  assert.match(select, /if: \$\{\{ github\.event_name == 'pull_request' && !contains\(fromJSON\(steps\.plan\.outputs\.plan\)\.files, '\.github\/workflows\/ci\.yml'\) \}\}\n        uses: actions\/cache\/restore@[0-9a-f]{40}[^\n]*\n        with:\n          path: &helper-cache-path \$\{\{ runner\.temp \}\}\/byok-memory-helper-input\n          key: \$\{\{ steps\.helper-key\.outputs\.key \}\}\n          lookup-only: true/);
+
+  assert.match(build, /^    runs-on: \$\{\{ needs\.select\.outputs\.helper_reuse == 'true' && 'ubuntu-latest' \|\| matrix\.os \}\}$/m);
+  for (const stepName of [
+    'Install the pinned Rust toolchain for the native target',
+    'Restore Cargo source cache',
+    'Reproduce the release executable and verify its content digest',
+  ]) {
+    assert.match(build, new RegExp(`- name: ${stepName}\\n        if: needs\\.select\\.outputs\\.helper_reuse != 'true'`));
+  }
+  assert.match(build, /- name: Restore verified native Agent memory helper outputs\n        if: needs\.select\.outputs\.helper_reuse == 'true'\n        uses: actions\/cache\/restore@[0-9a-f]{40}[^\n]*\n        with:\n          path: \*helper-cache-path\n          key: \$\{\{ needs\.select\.outputs\.helper_cache_key \}\}\n          fail-on-cache-miss: true/);
+
+  assert.match(pin, /BYOK_AGENT_MEMORY_HELPER_REUSED: \$\{\{ needs\.select\.outputs\.helper_reuse \}\}/);
+  const mainOnly = `if: \\$\\{\\{ github\\.ref == 'refs/heads/main' && github\\.event_name != 'pull_request' \\}\\}`;
+  assert.match(pin, new RegExp(`${mainOnly}\\n        env: \\*helper-input\\n        run: node packages/client/scripts/check-agent-memory-helper-build\\.mjs --check-pin\\n      - name: Save verified Agent memory helper outputs for pull requests\\n        ${mainOnly}\\n        uses: actions/cache/save@[0-9a-f]{40}[^\\n]*\\n        with:\\n          path: \\*helper-cache-path\\n          key: \\$\\{\\{ needs\\.select\\.outputs\\.helper_cache_key \\}\\}\\s*$`));
 });

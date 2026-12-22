@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import {
   agentMemoryHelperSourceDigest, agentMemoryHelperTargets, artifactName, helperFlags, helperInputVariable,
-  helperOutput, helperPin, helperPinText, helperSource, helperToolchain, sha256,
+  helperOutput, helperPin, helperPinText, helperReusedVariable, helperSource, helperToolchain, sha256,
   verifyAgentMemoryHelperSourceDigest, verifyCommittedHelperPin, windowsLibraryVersions,
 } from './agent-memory-helper-source.mjs';
 import { agentMemoryHelperTargetDigest } from '../src/util/agent-memory-helper-digest.ts';
@@ -17,6 +17,12 @@ function readRegular(file) {
 export function readVerifiedHelperInputs() {
   const input = process.env[helperInputVariable];
   assert.ok(input && path.isAbsolute(input), `Set ${helperInputVariable} to the absolute directory of verified native helper inputs`);
+  const reusedFlag = process.env[helperReusedVariable];
+  assert.ok([undefined, '', 'false', 'true'].includes(reusedFlag), `${helperReusedVariable} must be "true" or "false" when set`);
+  const reused = reusedFlag === 'true';
+  if (reused) {
+    assert.equal(process.env.GITHUB_EVENT_NAME, 'pull_request', 'Reused Agent memory helper inputs are allowed only on pull_request');
+  }
   const sourceDigest = agentMemoryHelperSourceDigest();
   const rustToolchain = helperToolchain();
   assert.deepEqual(readdirSync(input).sort(), agentMemoryHelperTargets.map(target => artifactName(target.name)).sort(), 'Agent memory helper input target set differs');
@@ -43,7 +49,10 @@ export function readVerifiedHelperInputs() {
     assert.equal(receipt.helperVersion, helperVersion, 'Agent memory helper versions differ among native targets');
     provenance ??= { runId: receipt.runId, gitSha: receipt.gitSha };
     assert.deepEqual({ runId: receipt.runId, gitSha: receipt.gitSha }, provenance, 'Agent memory helper inputs have mixed provenance');
-    if (process.env.GITHUB_ACTIONS === 'true') {
+    if (reused) {
+      assert.ok(typeof receipt.runId === 'string' && /^\d+$/.test(receipt.runId), `${target.name}: reused helper input lacks a CI runId`);
+      assert.ok(typeof receipt.gitSha === 'string' && /^[a-f0-9]{40}$/.test(receipt.gitSha), `${target.name}: reused helper input lacks a CI gitSha`);
+    } else if (process.env.GITHUB_ACTIONS === 'true') {
       assert.equal(receipt.runId, process.env.GITHUB_RUN_ID);
       assert.equal(receipt.gitSha, process.env.GITHUB_SHA);
     }
@@ -55,10 +64,12 @@ export function readVerifiedHelperInputs() {
     entries[target.name] = entry;
   }
   const flags = { ...helperFlags, windows: { ...helperFlags.windows, libraryVersions: windowsLibraries } };
-  return { assets, manifest: {
+  const manifest = {
     version: 2, helperVersion, protocol: 4, rustToolchain, flags,
     sourceDigest, signingPolicy: 'product-resigning-allowed', entries,
-  } };
+  };
+  if (reused) verifyCommittedHelperPin(manifest);
+  return { assets, manifest };
 }
 
 if (import.meta.main) {
@@ -66,6 +77,9 @@ if (import.meta.main) {
   if (args[0] === '--write-pin' && args.length <= 2) {
     const { manifest } = readVerifiedHelperInputs();
     writeFileSync(args[1] ?? helperPin, helperPinText(manifest));
+  } else if (args[0] === '--check-pin' && args.length === 1) {
+    const { manifest } = readVerifiedHelperInputs();
+    verifyCommittedHelperPin(manifest);
   } else if (args.length === 0) {
     const staged = JSON.parse(readRegular(path.join(helperOutput, 'manifest.json')));
     verifyAgentMemoryHelperSourceDigest(helperSource, staged);
@@ -77,6 +91,6 @@ if (import.meta.main) {
     }
     console.log('Agent memory helper assets match the independently reproduced native builds and the committed pin');
   } else {
-    throw new Error('Use --write-pin [output] or verify the staged helper release assets');
+    throw new Error('Use --write-pin [output], --check-pin, or verify the staged helper release assets');
   }
 }

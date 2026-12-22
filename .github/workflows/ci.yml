@@ -59,6 +59,8 @@ jobs:
       mode: ${{ steps.plan.outputs.mode }}
       release: ${{ steps.plan.outputs.release }}
       build: ${{ steps.plan.outputs.build }}
+      helper_cache_key: ${{ steps.helper-key.outputs.key }}
+      helper_reuse: ${{ steps.helper-cache.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,6 +77,22 @@ jobs:
           CI_RELEASE_SHA: ${{ inputs.release_sha }}
           CI_REF: ${{ github.ref }}
         run: node scripts/ci/plan-ci.mjs
+      - name: Compute Agent memory helper input cache key
+        id: helper-key
+        run: |
+          digest="$(node --input-type=module -e 'import { agentMemoryHelperInputDigest } from "./packages/client/scripts/agent-memory-helper-source.mjs"; console.log(agentMemoryHelperInputDigest())')"
+          test -n "$digest"
+          echo "key=agent-memory-helper-$digest" >> "$GITHUB_OUTPUT"
+      # actions/cache hashes the path string into the cache version, so lookup,
+      # restore and save share this anchor; PRs editing ci.yml compile in full.
+      - name: Probe cached Agent memory helper outputs
+        id: helper-cache
+        if: ${{ github.event_name == 'pull_request' && !contains(fromJSON(steps.plan.outputs.plan).files, '.github/workflows/ci.yml') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &helper-cache-path ${{ runner.temp }}/byok-memory-helper-input
+          key: ${{ steps.helper-key.outputs.key }}
+          lookup-only: true
 
   release-bookkeeping:
     name: Release bookkeeping
@@ -468,7 +486,7 @@ jobs:
           contains(fromJSON(needs.select.outputs.families), 'release-pack-migrate') ||
           contains(fromJSON(needs.select.outputs.families), 'desktop') }}
     name: Reproduce Agent memory helper (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.select.outputs.helper_reuse == 'true' && 'ubuntu-latest' || matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -489,11 +507,13 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Install the pinned Rust toolchain for the native target
+        if: needs.select.outputs.helper_reuse != 'true'
         shell: bash
         run: |
           toolchain="$(node --input-type=module -e 'import { helperToolchain } from "./packages/client/scripts/agent-memory-helper-source.mjs"; console.log(helperToolchain())')"
           rustup toolchain install "$toolchain" --profile minimal --target '${{ matrix.triple }}'
       - name: Restore Cargo source cache
+        if: needs.select.outputs.helper_reuse != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -502,21 +522,29 @@ jobs:
             ~/.cargo/registry/src
           key: helper-cargo-${{ matrix.os }}-${{ matrix.triple }}-${{ hashFiles('packages/client/native/agent-memory-fs/rust-toolchain.toml', 'packages/client/native/agent-memory-fs/Cargo.lock') }}
       - name: Reproduce the release executable and verify its content digest
+        if: needs.select.outputs.helper_reuse != 'true'
         shell: bash
         env:
           BYOK_HELPER_TARGET: ${{ matrix.target }}
-          BYOK_HELPER_ARTIFACT_OUT: ${{ runner.temp }}/byok-helper-outputs
+          BYOK_HELPER_ARTIFACT_OUT: *helper-cache-path
         run: node packages/client/scripts/build-agent-memory-helper.mjs --produce "$BYOK_HELPER_ARTIFACT_OUT"
+      - name: Restore verified native Agent memory helper outputs
+        if: needs.select.outputs.helper_reuse == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *helper-cache-path
+          key: ${{ needs.select.outputs.helper_cache_key }}
+          fail-on-cache-miss: true
       - name: Retain the native build and evidence for this workflow
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: byok-memory-helper-${{ matrix.target }}
-          path: ${{ runner.temp }}/byok-helper-outputs/byok-memory-helper-${{ matrix.target }}
+          path: ${{ runner.temp }}/byok-memory-helper-input/byok-memory-helper-${{ matrix.target }}
           if-no-files-found: error
           overwrite: true
 
   agent-memory-helper-pin:
-    needs: agent-memory-helper-artifacts
+    needs: [select, agent-memory-helper-artifacts]
     name: Verify native Agent memory helper inputs and project the pin
     runs-on: ubuntu-latest
     steps:
@@ -529,10 +557,11 @@ jobs:
         uses: &download-helper-action actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: &download-helper-paths
           pattern: byok-memory-helper-*
-          path: ${{ runner.temp }}/byok-memory-helper-input
+          path: *helper-cache-path
       - name: Generate a candidate pin from the three native build receipts
         env: &helper-input
-          BYOK_AGENT_MEMORY_HELPER_INPUT: ${{ runner.temp }}/byok-memory-helper-input
+          BYOK_AGENT_MEMORY_HELPER_INPUT: *helper-cache-path
+          BYOK_AGENT_MEMORY_HELPER_REUSED: ${{ needs.select.outputs.helper_reuse }}
         run: node packages/client/scripts/check-agent-memory-helper-build.mjs --write-pin "$RUNNER_TEMP/agent-memory-helper-release-pin.ts"
       - name: Retain the generated pin for comparison with the committed authority
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -541,6 +570,16 @@ jobs:
           path: ${{ runner.temp }}/agent-memory-helper-release-pin.ts
           if-no-files-found: error
           overwrite: true
+      - name: Verify native Agent memory helper inputs match the committed pin
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        env: *helper-input
+        run: node packages/client/scripts/check-agent-memory-helper-build.mjs --check-pin
+      - name: Save verified Agent memory helper outputs for pull requests
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *helper-cache-path
+          key: ${{ needs.select.outputs.helper_cache_key }}
 
   agent-memory-helper-non-darwin:
     needs: [select, agent-memory-helper-pin]
