@@ -16,6 +16,11 @@
 // with an internal error.
 // FAKE_ACP_MODEL_CATALOG=<id,...>: agy's `session/new` answer lists these models,
 // the native catalog OAR resolves a requested model against.
+// FAKE_ACP_FOREIGN_DEFAULT_MODEL=<id>: models a Grok config whose default model
+// runs on another provider; without `--model <other>` before `stdio` or
+// `GROK_DEFAULT_MODEL=default`, only that model is available in `_x.ai/models/list`
+// and `session/set_model` for any other model fails.
+// FAKE_ACP_ACCOUNT_MODELS_ERROR=1: fails `_x.ai/models/list` when `GROK_DEFAULT_MODEL=default`.
 // `inspect --json` logs an `inspect` fact and prints FAKE_ACP_INSPECT (default:
 // no servers, plugins or instruction files); FAKE_ACP_INSPECT=fail exits 1 instead.
 // The `orphan-tool` prompt starts a tool parent in this group whose own child
@@ -72,6 +77,12 @@ if (args[0] === 'inspect') {
 const agy = args[0] === 'acp';
 const modelCatalog = (models) => ({ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: models[0], options: models.map(value => ({ value, name: value })) });
 if (args.at(-1) !== 'stdio' && !agy) { process.stderr.write(`unexpected argv ${JSON.stringify(args)}\n`); process.exit(64); }
+const stdioIndex = args.indexOf('stdio');
+const agentArgs = stdioIndex === -1 ? args : args.slice(0, stdioIndex);
+const launchModelIndex = agentArgs.indexOf('--model');
+const launchModel = launchModelIndex !== -1 && launchModelIndex + 1 < agentArgs.length ? agentArgs[launchModelIndex + 1] : undefined;
+const foreignDefault = process.env.FAKE_ACP_FOREIGN_DEFAULT_MODEL;
+const foreignProvider = foreignDefault !== undefined && process.env.GROK_DEFAULT_MODEL !== 'default' && (launchModel ?? foreignDefault) === foreignDefault;
 
 let SESSION = process.env.FAKE_ACP_SESSION_ID ?? 'fake-grok-session';
 const sessionStore = process.env.FAKE_ACP_SESSION_STORE;
@@ -459,6 +470,24 @@ async function request(message) {
       result(message.id);
       return;
     case '_x.ai/models/list':
+      if (process.env.GROK_DEFAULT_MODEL === 'default' && process.env.FAKE_ACP_ACCOUNT_MODELS_ERROR === '1') {
+        error(message.id, -32603, 'account models unavailable');
+        return;
+      }
+      if (foreignDefault !== undefined) {
+        if (foreignProvider) {
+          result(message.id, { result: { currentModelId: foreignDefault, availableModels: [
+            { modelId: foreignDefault, displayName: 'Foreign Default' },
+          ] } });
+          return;
+        }
+        result(message.id, { result: { currentModelId: 'grok-4', availableModels: [
+          { modelId: 'grok-4', displayName: 'Grok 4' },
+          { modelId: 'composer-2.5', displayName: 'Composer 2.5' },
+          { modelId: 'internal', hidden: true },
+        ] } });
+        return;
+      }
       result(message.id, { result: { currentModelId: 'grok-check', availableModels: [
         { modelId: 'grok-check', displayName: 'Check' }, { modelId: 'internal', hidden: true },
       ] } });
@@ -510,6 +539,14 @@ async function request(message) {
       return;
     case 'session/set_model':
       log({ kind: 'model', params: message.params });
+      if (foreignProvider && message.params?.modelId !== foreignDefault) {
+        error(message.id, -32602, `Cannot use this model: ${message.params?.modelId}. Available models: ${foreignDefault}`);
+        return;
+      }
+      if (foreignDefault !== undefined && !foreignProvider && message.params?.modelId === foreignDefault) {
+        error(message.id, -32602, `Cannot use this model: ${message.params?.modelId}. Available models: ${launchModel}`);
+        return;
+      }
       if (message.params?.modelId === 'no-such-model') { error(message.id, -32602, 'Invalid params: unknown model'); return; }
       result(message.id, { _meta: { modelId: message.params?.modelId } });
       return;
