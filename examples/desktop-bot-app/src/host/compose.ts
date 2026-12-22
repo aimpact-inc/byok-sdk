@@ -646,7 +646,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...productToolsets.requiredIds,
       ],
       productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults,
-      toolConnections.disconnect, toolConnections.revisionOf);
+      toolConnections);
     const skills = new SkillsController(started, skillStore, library, changed, pluginStore.isDisabled);
     const plugins = new PluginsService({
       store: pluginStore,

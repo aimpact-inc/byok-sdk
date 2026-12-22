@@ -262,7 +262,11 @@ export class PluginsService {
         }
         await this.options.skills.replacePluginSkillsLocked(pluginName, acceptedSkills);
         return undefined;
-      }));
+      })).catch(async (error: unknown) => {
+        // The record may already name a moved server while the library keeps the old one: take it from the Bots at once.
+        await this.hooks().syncBots();
+        throw error;
+      });
       if (refusal !== undefined) return refusal;
 
       // Before the servers are probed, which can take long: no Turn may still ask for a server that moved.
@@ -380,7 +384,6 @@ export class PluginsService {
       }));
       if (refusal !== undefined) return refusal;
 
-      await this.hooks().syncBots();
       await this.savePlugin(name, undefined);
       await prunePluginCopies(this.options.copyRoot, name);
       this.options.changed();

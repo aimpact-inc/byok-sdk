@@ -399,7 +399,7 @@ export class ToolConnections {
         try {
           const tools = await client.listTools(signal);
           if (!tools.length) return { ok: false, code: 'no_tools' };
-          if (tools.some(tool => typeof tool?.name !== 'string' || !GRANTABLE_TOOL_NAME.test(tool.name))) {
+          if (tools.some(tool => !GRANTABLE_TOOL_NAME.test(tool.name))) {
             return { ok: false, code: 'tool_name_unsupported' };
           }
         } finally { await client.close(); }

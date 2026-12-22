@@ -156,7 +156,7 @@ async function setup(
     };
 
     const changed = vi.fn();
-    const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections.disconnect, connections.revisionOf);
+    const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections);
     const skills = new SkillsController(skillsDaemon, sStore, initialLibrary, changed, pStore.isDisabled);
     mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), active: () => openToolsets, openTurns: () => openToolsets });
     skills.bindPolicy({ bots: () => currentStore.bots(), active: () => openSkills, openTurns: () => openSkills });
@@ -611,6 +611,7 @@ describe('PluginsService', () => {
     const v2 = await writePluginFolder(f.root, 'move-v2', { name: 'acme', version: '2.0.0', servers: { docs: { url: NEW } } });
     failNextToolsetsWrite.fail = true;
     await expect(f.live.pluginHandlers['plugins.addFolder']({ path: v2 })).rejects.toThrow('simulated mcp-toolsets.json write failure');
+    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual([]);
 
     // After restart, the stale library entry (pointing to OLD) is hidden from Bots and shown as unconnected.
     await f.restart();

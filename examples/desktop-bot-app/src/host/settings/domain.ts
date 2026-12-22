@@ -25,6 +25,7 @@ import type { DesktopMcpToolsetEntry, McpToolsetsFile, PluginEntrySource, SaveTo
 import { DAMAGED_SKILLS_MESSAGE } from './skills-controller.ts';
 import { SkillsDamagedError } from './skills-store.ts';
 import type { OpenedPluginsStore } from '../plugins/store.ts';
+import type { ToolConnections } from '../tools/connections.ts';
 import { settingsFile, settingsStore, type DreamingSetting, type NextPromptSetting } from './store.ts';
 
 /** Validates optional `settings.device` params once at the Host boundary (`null` arrives from FFI when omitted). */
@@ -267,8 +268,8 @@ export class McpToolsetsController {
     private readonly selectableProducts: readonly { id: string; label: string; description?: string }[] = [],
     private readonly lockedNames: readonly string[] = reservedIds,
     readonly defaultToolsetIds: readonly string[] = [],
-    private readonly onDisconnect?: (id: string, revision: string) => Promise<void>,
-    private readonly revisionOf: (id: string, url: string) => string = () => '',
+    /** Owns every entry with a `connectionId`; without it the library holds none. */
+    private readonly connections?: Pick<ToolConnections, 'disconnect' | 'revisionOf'>,
   ) {
     this.committedStatus = daemon.status().toolsets;
   }
@@ -284,7 +285,7 @@ export class McpToolsetsController {
     const entry = this.current.toolsets[id];
     if (entry?.source?.plugin !== plugin) return false;
     const server = entry.config.mcpServers[id];
-    return server !== undefined && 'connectionId' in server && server.connectionId === this.revisionOf(id, url);
+    return server !== undefined && 'connectionId' in server && server.connectionId === this.connections?.revisionOf(id, url);
   }
   /** True when `id` belongs to a plugin that is off, has a stale connectionId, or names an installed plugin's server not in the library. */
   isPluginToolsetUnavailable(id: string): boolean {
@@ -552,7 +553,7 @@ export class McpToolsetsController {
       if (Object.hasOwn(next.toolsets, id)) continue;
       for (const server of Object.values(config.mcpServers)) {
         if (!('connectionId' in server)) continue;
-        try { await this.onDisconnect?.(id, server.connectionId); }
+        try { await this.connections?.disconnect(id, server.connectionId); }
         catch (error) { firstError ??= error; }
       }
     }
