@@ -4267,6 +4267,8 @@ recovery, configuration source and independent decisions for a person,
 Bot and routine. The dry run cannot install a tool, grant access or confirm
 a remote write. The Host checks the caller and target again on each call.
 
+**dev-ui cards ([#3405](https://github.com/aimpact-inc/byok-sdk/issues/3405)).** The desktop app registers dev-ui's passive leaf catalog (`CodeSample`, `MetricCards`, `StructuredDetails`) for cards beside `fin-ui`, from one byte-pinned copy of dev-ui's catalog; no built-in tool creates a dev-ui card yet. These leaves bind no snapshot, so every card shows its source note and never a verified badge, and the closed schema refuses verification fields. Reports take no dev-ui leaf, and a failing leaf falls back alone while neighbouring cards and the Inspector stay usable. A fork can drop dev-ui as it drops fin-ui.
+
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists
 private workspace packages and Rust Wasm inputs in the desktop
