@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ import { appImageRuntimeNotice, licenseReport } from './license-gate.mjs';
 import { deriveDeterministicMachoUuid, readMachoLcUuids, rewriteMachoLcUuid, rewriteMachoLcUuidFile } from './macho-uuid.mjs';
 import { auditAppImageRuntime, auditLinuxLinks, buildAppImage, buildDeb, stageLinuxInstall, verifyLinuxMetadata } from './nsh-linux.mjs';
 import { movePackageDirectory, packageLayout, runDesktopPackage } from './nsh-package.mjs';
+import { runHostRelay, verifyHostIgnoresNodeOptions } from './nsh-package-host-smoke.mjs';
 import { finishMac, finishWindows, injectHost, verifyKoffi } from './nsh-sign.mjs';
 import { noticesText } from './notices.mjs';
 
@@ -183,6 +184,7 @@ it('stages each Windows SEA attempt under a fresh non-.exe path, survives multi-
         output: staged,
         executable: baseExecutable,
         disableExperimentalSEAWarning: true,
+        execArgvExtension: 'none',
       });
       stagedPaths.push(staged);
       assert.notEqual(path.extname(staged).toLowerCase(), '.exe');
@@ -226,7 +228,12 @@ it('stages each Windows SEA attempt under a fresh non-.exe path, survives multi-
     executable: macExec,
     async buildSea(_node, configFile, staged) {
       const cfg = JSON.parse(readFileSync(configFile, 'utf8'));
-      assert.deepEqual(cfg, { main: bundle, output: staged, disableExperimentalSEAWarning: true });
+      assert.deepEqual(cfg, {
+        main: bundle,
+        output: staged,
+        disableExperimentalSEAWarning: true,
+        execArgvExtension: 'none',
+      });
       writeFileSync(staged, seaBytes, { mode: 0o555 });
       macEvents.push('buildSea');
     },
@@ -303,6 +310,7 @@ it('surfaces Windows SEA stage probe diagnostics on persistent or non-retryable 
         attempts++;
         const cfg = JSON.parse(readFileSync(configFile, 'utf8'));
         assert.equal(cfg.executable, undefined);
+        assert.equal(cfg.execArgvExtension, 'none');
         if (platform !== 'win32') assert.equal(path.basename(staged), 'host');
         throw new Error(message);
       },
@@ -313,6 +321,69 @@ it('surfaces Windows SEA stage probe diagnostics on persistent or non-retryable 
     assert.deepEqual(delays, []);
     assert.deepEqual(readdirSync(out), []);
   }
+});
+
+it('rejects a Host binary that honours NODE_OPTIONS or --node-options and passes when both are ignored', async () => {
+  const dir = scratch();
+  const relayScript = path.join(dir, 'relay-fixture.mjs');
+  writeFileSync(relayScript, [
+    "import { connect } from 'node:net';",
+    'const socket = connect(process.env.BYOK_ACP_PIPE);',
+    'socket.on("connect", () => {',
+    '  socket.write(JSON.stringify({ nonce: process.env.BYOK_ACP_NONCE, args: process.argv.slice(2) }) + "\\n");',
+    '  process.stdin.pipe(socket).pipe(process.stdout);',
+    '  socket.on("close", () => process.stdin.destroy());',
+    '});',
+  ].join('\n'));
+
+  // Negative controls against real Node (which honours NODE_OPTIONS like a default SEA with execArgvExtension: "env").
+  await assert.rejects(
+    verifyHostIgnoresNodeOptions({ executable: process.execPath, prefixArgs: [relayScript], cwd: dir }),
+    /packaged Host honoured NODE_OPTIONS=--inspect/,
+  );
+  await assert.rejects(
+    runHostRelay({
+      executable: process.execPath,
+      prefixArgs: [relayScript],
+      cwd: dir,
+      env: { ...process.env, NODE_OPTIONS: '--byok-invalid-node-option' },
+    }),
+    /did not run as the relay \(exit 9\)/,
+  );
+
+  // Positive control: a hardened SEA (execArgvExtension: "none") ignores NODE_OPTIONS and passes --node-options to argv.
+  const seen = [];
+  await verifyHostIgnoresNodeOptions({
+    executable: process.execPath,
+    prefixArgs: [relayScript],
+    cwd: dir,
+    spawnProcess(command, args, options) {
+      seen.push({ args: args.slice(1), nodeOptions: options.env.NODE_OPTIONS });
+      const { NODE_OPTIONS: _ignored, ...cleanEnv } = options.env;
+      return spawn(command, args, { ...options, env: cleanEnv });
+    },
+  });
+  assert.deepEqual(seen, [
+    { args: ['agent', 'stdio'], nodeOptions: '--inspect' },
+    { args: ['--node-options=--inspect', 'agent', 'stdio'], nodeOptions: '--byok-invalid-node-option' },
+  ]);
+
+  // Negative control: execArgvExtension: "cli" ignores NODE_OPTIONS but consumes --node-options from argv.
+  await assert.rejects(
+    verifyHostIgnoresNodeOptions({
+      executable: process.execPath,
+      prefixArgs: [relayScript],
+      cwd: dir,
+      spawnProcess(command, args, options) {
+        const { NODE_OPTIONS: _ignored, ...cleanEnv } = options.env;
+        const cliOption = args.find(arg => arg.startsWith('--node-options='));
+        const forwardedArgs = args.filter(arg => !arg.startsWith('--node-options='));
+        const env = cliOption ? { ...cleanEnv, NODE_OPTIONS: cliOption.slice('--node-options='.length) } : cleanEnv;
+        return spawn(command, forwardedArgs, { ...options, env });
+      },
+    }),
+    /--node-options=--inspect|packaged Host honoured/,
+  );
 });
 
 it('uses the NSH layout and signs Mac code inside out before notarizing and stapling both app and DMG', async () => {

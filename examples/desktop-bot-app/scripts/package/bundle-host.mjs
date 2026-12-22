@@ -213,6 +213,7 @@ export async function injectSeaExecutable({
           output: staged,
           ...(baseExecutable ? { executable: baseExecutable } : {}),
           disableExperimentalSEAWarning: true,
+          execArgvExtension: 'none',
         }));
         await buildSea(node, config, staged);
         // --build-sea copies the source Node's mode bits; ensure owner-write for LC_UUID rewrite and codesign.
