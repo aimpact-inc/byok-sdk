@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
-  canBotTakeEntry, HostStore, USER_BOT_SKILLS_MAX, USER_BOT_TOOLSETS_MAX, type BotEntryEligibility,
+  canBotTakeEntry, HostStore, newBotDefaults, USER_BOT_SKILLS_MAX, USER_BOT_TOOLSETS_MAX, type BotEntryEligibility,
 } from '../store/store.ts';
 import type { BotProfile } from '../store/types.ts';
 
@@ -66,5 +66,11 @@ describe('HostStore plugin Bot defaults (GO-3: no skip rows, single eligibility 
     expect(reopened.bots().find(b => b.id === 'bot-ok')?.skills).toBeUndefined();
     reopened.seedPluginDefaults({ skillIds: ['s1'], toolsetIds: ['t1'] }, canTake);
     expect(reopened.bots().find(b => b.id === 'bot-drop')).toMatchObject({ skills: ['s1'], toolsets: ['t1'] });
+  });
+
+  it('leaves out a plugin server that clashes with a toolset picked on the create card', () => {
+    const clash: BotEntryEligibility = { ...eligibility, canAddToolset: (current, id) => !(id === 'linear' && current.includes('my-linear')) };
+    expect(newBotDefaults(clash, ['product'], { toolsetIds: ['docs', 'linear'], skillIds: ['s1'] }, 'full', { toolsets: ['my-linear'], skills: [] }))
+      .toEqual({ toolsets: ['my-linear', 'product', 'docs'], skills: ['s1'] });
   });
 });

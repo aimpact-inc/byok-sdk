@@ -13,7 +13,7 @@ import { daemonToolsets, mcpToolsetsFile, mcpToolsetsStore } from '../settings/m
 import { readSkillsLibrary, SkillsController, type SkillsDaemon } from '../settings/skills-controller.ts';
 import { skillsFile, skillsStore } from '../settings/skills-store.ts';
 import {
-  canBotTakeEntry, HostStore, USER_BOT_SKILLS_MAX, USER_BOT_TOOLSETS_MAX, type BotEntryEligibility,
+  canBotTakeEntry, HostStore, newBotDefaults, USER_BOT_SKILLS_MAX, USER_BOT_TOOLSETS_MAX, type BotEntryEligibility,
 } from '../store/store.ts';
 import { remoteSecrets, ToolConnections } from '../tools/connections.ts';
 import { toolsDomain } from '../tools/domain.ts';
@@ -168,15 +168,6 @@ async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'
     });
     seed();
 
-    const newBotDefaults = (modelId: string) => {
-      const { skillIds, toolsetIds } = service.enabledEntries();
-      const defaultTools: string[] = [];
-      for (const id of toolsetIds) if (canBotTakeEntry(eligibility, 'toolsets', modelId, defaultTools, id)) defaultTools.push(id);
-      const defaultSkills: string[] = [];
-      for (const id of skillIds) if (canBotTakeEntry(eligibility, 'skills', modelId, defaultSkills, id)) defaultSkills.push(id);
-      return { ...(defaultTools.length > 0 ? { toolsets: defaultTools } : {}), ...(defaultSkills.length > 0 ? { skills: defaultSkills } : {}) };
-    };
-
     const { handlers: pluginHandlers } = pluginsDomain(service);
     const { handlers: toolHandlers } = toolsDomain(
       { mcpToolsets, skills, plugins: service, toolConnections: connections, changed, daemon: { status: () => ({ activeTaskCount: 0 }) } } as unknown as Parameters<typeof toolsDomain>[0],
@@ -186,7 +177,7 @@ async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'
       saveBotRecord({
         conversation: { saveBot: async profile => { currentStore.saveBot(profile, () => {}); }, setBotAutonomy: async () => {} },
         store: currentStore, models: () => MODELS, checkToolsets: (ids, rev) => mcpToolsets.checkBotToolsets(ids, rev),
-        checkSkills, newBotDefaults, hasResources: () => false, changed,
+        checkSkills, newBotDefaults: (modelId, picked) => newBotDefaults(eligibility, [], service.enabledEntries(), modelId, picked), hasResources: () => false, changed,
       }, input)));
 
     return {
@@ -384,6 +375,10 @@ describe('PluginsService (GO + GO-2 + GO-3)', () => {
     expect(await f.live.skills.locate({ id: 'greet', path: path.join(f.root, 'x'), expectedRevision: lib.revision })).toMatchObject({ ok: false, code: 'skill_owned_by_plugin' });
     const reg = await f.live.mcpToolsets.toolsets();
     expect(await f.live.mcpToolsets.removeToolset({ id: 'owned', expectedRevision: reg.revision })).toMatchObject({ ok: false, code: 'mcp_toolset_owned_by_plugin' });
+    // A sign-in that finishes after its plugin was removed leaves no entry behind.
+    expect(await f.live.mcpToolsets.saveToolset({
+      id: 'late', source: { plugin: 'gone' }, config: { mcpServers: { late: { connectionId: 'c' } } }, expectedRevision: reg.revision,
+    })).toMatchObject({ ok: false, code: 'mcp_toolset_owned_by_plugin' });
   });
 
   it('installs a plugin folder containing a large .git directory without copying .git (Defect A)', async () => {

@@ -19,12 +19,12 @@ import {
 } from '../k8/conversation.ts';
 import { addRuleParams, isStandingRuleAllowedAction, StandingRulesService } from '../rules/service.ts';
 import type { CheckBotSkills } from '../settings/skills-controller.ts';
-import { StoreConflictError, WidgetActionInputError, type HostStore } from '../store/store.ts';
+import { StoreConflictError, WidgetActionInputError, type HostStore, type NewBotDefaults } from '../store/store.ts';
 import type { BotProfile, ReportRecord, TranscriptEntry, TurnRecord, WidgetRecord } from '../store/types.ts';
 import { compareNewestFirst, newestFirst, type ArtifactPlace } from '../threads/artifacts.ts';
 import type { PendingApprovals } from '../task-links.ts';
 import type { ConversationBrand, ModelChoice, RolePreset } from './catalog.ts';
-import { saveBotRecord, selectedSkills, selectedToolsets, type NewBotDefaults } from './create-bot.ts';
+import { saveBotRecord, selectedSkills, selectedToolsets } from './create-bot.ts';
 import { DraftFollowers, type DraftTarget } from './drafts.ts';
 import { memoryFilePath, readMemoryFiles, readMemoryNote } from './memory.ts';
 import { splitReply } from './next-prompt.ts';
@@ -97,7 +97,7 @@ export class ConversationService {
   readonly #changed: () => void;
   readonly #agentHomes: string;
   readonly #checkToolsets: CheckToolsets;
-  readonly #newBotDefaults?: (modelId: string) => NewBotDefaults;
+  readonly #newBotDefaults?: NewBotDefaults;
   readonly #archived: (botId: string) => Promise<void>;
   readonly #deviceName: string;
   readonly #desktopQueueReason?: (threadId: string) => string | undefined;
@@ -122,7 +122,7 @@ export class ConversationService {
     /** The directory of the Agent homes, one per Bot id. */
     agentHomes: string;
     checkToolsets: CheckToolsets;
-    newBotDefaults?: (modelId: string) => NewBotDefaults;
+    newBotDefaults?: NewBotDefaults;
     /** The pending approvals of the activity domain's tracked tasks (`TaskLinks.approvals`). */
     pendingApprovals: () => Promise<PendingApprovals>;
     /** Whether the Bot has resources (#2713): such a Bot keeps a model that can take them. */

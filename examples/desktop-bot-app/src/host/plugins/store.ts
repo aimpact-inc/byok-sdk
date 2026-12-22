@@ -46,6 +46,7 @@ export class PluginsDamagedError extends Error {
 export interface OpenedPluginsStore {
   readonly file: string;
   readonly current: PluginsFile;
+  /** Off or not installed: nothing of such a plugin is served, and nothing new is saved for it. */
   readonly isDisabled: (plugin: string) => boolean;
   save(next: PluginsFile): Promise<void>;
 }
@@ -65,7 +66,7 @@ export async function openPluginsStore(file: string): Promise<OpenedPluginsStore
   return {
     file,
     get current() { return current; },
-    isDisabled: plugin => current.plugins[plugin]?.enabled === false,
+    isDisabled: plugin => current.plugins[plugin]?.enabled !== true,
     async save(next: PluginsFile): Promise<void> {
       await writeJsonAtomically(file, next);
       current = next;

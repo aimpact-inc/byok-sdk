@@ -15,7 +15,7 @@ describe('openPluginsStore', () => {
     const { root, file } = await fixture();
     const store = await openPluginsStore(file);
     expect(store.current).toEqual({ schemaVersion: PLUGINS_SCHEMA_VERSION, plugins: {} });
-    expect(store.isDisabled('demo')).toBe(false);
+    expect(store.isDisabled('demo')).toBe(true);
 
     const saved: PluginsFile = {
       schemaVersion: PLUGINS_SCHEMA_VERSION,
@@ -36,6 +36,8 @@ describe('openPluginsStore', () => {
     const reopened = await openPluginsStore(file);
     expect(reopened.current).toEqual(saved);
     expect(reopened.isDisabled('demo')).toBe(true);
+    await reopened.save({ ...saved, plugins: { demo: { ...saved.plugins.demo!, enabled: true } } });
+    expect(reopened.isDisabled('demo')).toBe(false);
   });
 
   it.each([

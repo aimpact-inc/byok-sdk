@@ -392,6 +392,28 @@ export function canBotTakeEntry(
   return current.length < USER_BOT_TOOLSETS_MAX && eligibility.canAddToolset(current, id);
 }
 
+export interface BotSelection {
+  readonly toolsets: readonly string[];
+  readonly skills: readonly string[];
+}
+
+/** `picked` plus the product's default toolsets, then each enabled plugin entry that still fits a Bot on `modelId`. */
+export type NewBotDefaults = (modelId: string, picked?: BotSelection) => BotSelection;
+
+export function newBotDefaults(
+  eligibility: BotEntryEligibility,
+  productToolsets: readonly string[],
+  plugins: { readonly toolsetIds: readonly string[]; readonly skillIds: readonly string[] },
+  modelId: string,
+  picked: BotSelection = { toolsets: [], skills: [] },
+): BotSelection {
+  const toolsets = [...new Set([...picked.toolsets, ...productToolsets])].slice(0, USER_BOT_TOOLSETS_MAX);
+  const skills = [...picked.skills];
+  for (const id of plugins.toolsetIds) if (canBotTakeEntry(eligibility, 'toolsets', modelId, toolsets, id)) toolsets.push(id);
+  for (const id of plugins.skillIds) if (canBotTakeEntry(eligibility, 'skills', modelId, skills, id)) skills.push(id);
+  return { toolsets, skills };
+}
+
 /** A keyed command that was already committed with other arguments. Nothing changes. */
 export class StoreConflictError extends Error {
   constructor(message: string) {

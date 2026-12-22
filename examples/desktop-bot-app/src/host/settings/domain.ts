@@ -438,6 +438,10 @@ export class McpToolsetsController {
           message: `MCP toolset ${JSON.stringify(id)} is managed by plugin ${JSON.stringify(existingOwner.plugin)}`,
         };
       }
+      // Its plugin can be turned off or removed while a sign-in is being saved.
+      if (source !== undefined && this.isPluginDisabled(source.plugin)) {
+        return { ok: false, code: 'mcp_toolset_owned_by_plugin', message: `Plugin ${JSON.stringify(source.plugin)} is off or not installed` };
+      }
       const entry: DesktopMcpToolsetEntry = source === undefined ? { config } : { config, source };
       const toolsets = { ...this.current.toolsets, [id]: entry };
       return this.commit({ schemaVersion: MCP_TOOLSETS_SCHEMA_VERSION, toolsets }, expectedRevision);
