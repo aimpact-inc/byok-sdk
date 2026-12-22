@@ -72,7 +72,7 @@ export interface GrokAdapterOptions {
   nativeAssetRoot?: string;
   /** The environment Grok and its MCP servers get (#1095). Default: the login-shell snapshot. */
   runtimeEnvironment?: RuntimeEnvironmentPolicy;
-  /** Grok model id for every session (`session/set_model`). Absent: the user's Grok default. */
+  /** Grok model id for every session (`--model` at launch and `session/set_model`). Absent: the user's Grok default. */
   model?: string;
   /**
    * `disabled` sets Grok's four Claude and Cursor `agents` and `rules`
@@ -136,8 +136,8 @@ export interface GrokAdapterOptions {
  * turn that ends on one fails).
  *
  * `grok` is not a frozen wire runtime id, so a task reaches this adapter by
- * the custom-harness identity (`harnessId: 'grok'`). It takes no dispatch
- * selection; the model is the adapter's `model` option.
+ * the custom-harness identity (`harnessId: 'grok'`), with `device-default`
+ * or `adapter-model` selection (or the adapter's `model` option).
  */
 export class GrokAdapter implements RuntimeAdapter {
   #runtimeReaders?: ReturnType<typeof createRuntimeReaders>;
@@ -309,7 +309,7 @@ export class GrokAdapter implements RuntimeAdapter {
         },
       }, {
         retainedBytes: this.maxRetainedBytes,
-        ...(model === undefined ? {} : { model }),
+        ...(model === undefined ? {} : { model, launchArgs: ['--model', model] }),
         ...(effort === undefined ? {} : { effort }),
         ...(mcpServers.length === 0 ? {} : { mcpServers }),
         ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),

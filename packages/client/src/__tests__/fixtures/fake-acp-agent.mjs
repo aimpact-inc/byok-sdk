@@ -16,6 +16,9 @@
 // with an internal error.
 // FAKE_ACP_MODEL_CATALOG=<id,...>: agy's `session/new` answer lists these models,
 // the native catalog OAR resolves a requested model against.
+// FAKE_ACP_FOREIGN_DEFAULT_MODEL=<id>: models a Grok config whose default model
+// runs on another provider; without `--model <other>` before `stdio`, only that
+// model is available and `session/set_model` for any other model fails.
 // `inspect --json` logs an `inspect` fact and prints FAKE_ACP_INSPECT (default:
 // no servers, plugins or instruction files); FAKE_ACP_INSPECT=fail exits 1 instead.
 // The `orphan-tool` prompt starts a tool parent in this group whose own child
@@ -72,6 +75,12 @@ if (args[0] === 'inspect') {
 const agy = args[0] === 'acp';
 const modelCatalog = (models) => ({ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: models[0], options: models.map(value => ({ value, name: value })) });
 if (args.at(-1) !== 'stdio' && !agy) { process.stderr.write(`unexpected argv ${JSON.stringify(args)}\n`); process.exit(64); }
+const stdioIndex = args.indexOf('stdio');
+const agentArgs = stdioIndex === -1 ? args : args.slice(0, stdioIndex);
+const launchModelIndex = agentArgs.indexOf('--model');
+const launchModel = launchModelIndex !== -1 && launchModelIndex + 1 < agentArgs.length ? agentArgs[launchModelIndex + 1] : undefined;
+const foreignDefault = process.env.FAKE_ACP_FOREIGN_DEFAULT_MODEL;
+const foreignProvider = foreignDefault !== undefined && (launchModel ?? foreignDefault) === foreignDefault;
 
 let SESSION = process.env.FAKE_ACP_SESSION_ID ?? 'fake-grok-session';
 const sessionStore = process.env.FAKE_ACP_SESSION_STORE;
@@ -510,6 +519,14 @@ async function request(message) {
       return;
     case 'session/set_model':
       log({ kind: 'model', params: message.params });
+      if (foreignProvider && message.params?.modelId !== foreignDefault) {
+        error(message.id, -32602, `Cannot use this model: ${message.params?.modelId}. Available models: ${foreignDefault}`);
+        return;
+      }
+      if (foreignDefault !== undefined && !foreignProvider && message.params?.modelId === foreignDefault) {
+        error(message.id, -32602, `Cannot use this model: ${message.params?.modelId}. Available models: ${launchModel}`);
+        return;
+      }
       if (message.params?.modelId === 'no-such-model') { error(message.id, -32602, 'Invalid params: unknown model'); return; }
       result(message.id, { _meta: { modelId: message.params?.modelId } });
       return;

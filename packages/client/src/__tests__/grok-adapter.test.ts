@@ -348,9 +348,34 @@ describe('GrokAdapter sessions', () => {
     const target = { ...GROK_TARGET, selection: { mode: 'adapter-model', modelId: 'task-model' } } as const;
     await turn(await open(runtime, { target, instruction: 'hello', effort: 'high', sessionRef }, resources));
     const log = facts(resources.log);
+    expect(log.find(row => row.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', '--model', 'task-model', 'stdio']);
     expect(log.find(row => row.kind === 'model')?.params.modelId).toBe('task-model');
     expect(log.find(row => row.kind === 'config')?.params).toMatchObject({ configId: 'reasoning_effort', value: 'high' });
     expect(log.findIndex(row => row.kind === 'config')).toBeLessThan(log.findIndex(row => row.kind === 'prompt'));
+  });
+
+  it.each([undefined, 'fake-grok-session'])('passes --model before stdio when a task or adapter names a model, even with a foreign-provider default (resume=%s)', async sessionRef => {
+    const foreignEnv = { FAKE_ACP_FOREIGN_DEFAULT_MODEL: 'glm-5.3-flash' };
+    for (const [runtime, target, modelId] of [
+      [adapter(), { ...GROK_TARGET, selection: { mode: 'adapter-model', modelId: 'composer-2.5' } } as const, 'composer-2.5'],
+      [adapter({ model: 'composer-2.5' }), GROK_TARGET, 'composer-2.5'],
+      [adapter(), { ...GROK_TARGET, selection: { mode: 'adapter-model', modelId: 'glm-5.3-flash' } } as const, 'glm-5.3-flash'],
+    ] as const) {
+      const resources = await ctx(foreignEnv);
+      expect(await turn(await open(runtime, { target, instruction: 'hello', sessionRef }, resources))).toContainEqual({ type: 'turn_end' });
+      const log = facts(resources.log);
+      expect(log.find(row => row.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', '--model', modelId, 'stdio']);
+      expect(log.find(row => row.kind === 'open')?.method).toBe(sessionRef === undefined ? 'session/new' : 'session/resume');
+      expect(log.find(row => row.kind === 'model')?.params.modelId).toBe(modelId);
+    }
+  });
+
+  it.each([undefined, 'fake-grok-session'])('omits --model for device-default without an adapter model so the user default stays in force (resume=%s)', async sessionRef => {
+    const resources = await ctx({ FAKE_ACP_FOREIGN_DEFAULT_MODEL: 'glm-5.3-flash' });
+    expect(await turn(await open(adapter(), { target: GROK_TARGET, instruction: 'hello', sessionRef }, resources))).toContainEqual({ type: 'turn_end' });
+    const log = facts(resources.log);
+    expect(log.find(row => row.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', 'stdio']);
+    expect(log.some(row => row.kind === 'model')).toBe(false);
   });
 
   it.each([undefined, 'fake-grok-session'])('fails before prompting when Grok refuses effort (resume=%s)', async sessionRef => {
@@ -364,6 +389,7 @@ describe('GrokAdapter sessions', () => {
     const resources = await ctx();
     const s = await open(adapter({ model: 'grok-fixture' }), { target: GROK_TARGET, instruction: 'hello' }, resources);
     await turn(s);
+    expect(facts(resources.log).find(fact => fact.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', '--model', 'grok-fixture', 'stdio']);
     expect(facts(resources.log).find(fact => fact.kind === 'model')?.params).toMatchObject({ sessionId: 'fake-grok-session', modelId: 'grok-fixture' });
     const refusedModel = await startPreparedOperation(adapter({ model: 'no-such-model' }), { target: GROK_TARGET, instruction: 'x' }, await ctx()).catch(error => error);
     expect(refusedModel).toMatchObject({ phase: 'start', retry: 'non-retryable' });
