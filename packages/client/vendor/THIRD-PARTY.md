@@ -118,9 +118,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-## OAR 0.156.0 b653157 (Apache-2.0)
+## @botiverse/oar (Apache-2.0)
 
-Fixed upstream commit b653157df49ef15ed3f4add42db9fed4099fe230 from https://github.com/botiverse/oar. SDK-owned private runtime fork; full synced source inventory and original/maintained SHA256 are recorded in oar/source-manifest.json. BYOK changes are documented in oar/PROVENANCE.md and marked in modified files.
+OAR (Open Agent Runtime)
+Copyright 2026 Botiverse
+
+Published npm dependency `@botiverse/oar@0.156.0` (https://github.com/botiverse/oar), whose `@botiverse/oar/suggested-versions` entry is bundled into `@byok-sdk/client`, together with BYOK-modified runtime helpers in `src/runtime/` derived from OAR v0.155.2 under Apache-2.0.
 
 
                                  Apache License

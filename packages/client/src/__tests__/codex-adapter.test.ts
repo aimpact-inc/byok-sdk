@@ -27,6 +27,7 @@ import * as processTree from '../adapters/process-tree';
 import { observationOf } from './fixtures/mcp-observation';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
 import { CodexProjection } from '../adapters/codex/projection';
+import { probeCodexAppServerAccount } from '../adapters/codex/app-server-rpc.js';
 
 const CODEX_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } as const;
 const SUBSCRIPTION_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'subscription', modelId: 'wanted' } } as const;
@@ -1583,5 +1584,51 @@ describe('CodexAdapter agentUserContext (#1565)', () => {
     expect(await fs.readdir(tmp)).toEqual([]);
     expect(await ownedRuntimeHome.ownedRuntimeHomeLinksAvailable('win32')).toBe(false);
     expect(symlink).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('BYOK Codex app-server account RPC probe', () => {
+  it('passes exact filtered env, invocation args, launchArgs, and cwd and reads account/read', async () => {
+    vi.stubEnv('BYOK_S1_UNRELATED_SECRET', 'must-not-leak');
+    const captured: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined; cwd: string | undefined }[] = [];
+    const env = Object.freeze({ PATH: process.env.PATH ?? '', FAKE_CODEX_AUTH: 'chatgpt' });
+    const result = await probeCodexAppServerAccount({
+      invocation: { command: fixture, args: [], executable: fixture },
+      env,
+      cwd: process.cwd(),
+      launchArgs: ['-c', 'sandbox_mode="read-only"'],
+      timeoutMs: 5_000,
+      spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
+        captured.push({ command, args: [...args], env: options?.env, cwd: typeof options?.cwd === 'string' ? options.cwd : undefined });
+        return spawn(command, args, options);
+      }) as typeof spawn,
+    });
+    expect(result).toMatchObject({ account: { type: 'chatgpt' } });
+    expect(captured).toHaveLength(1);
+    expect(captured[0]!.args).toEqual(['app-server', '-c', 'sandbox_mode="read-only"', '--listen', 'stdio://']);
+    expect(captured[0]!.env).toStrictEqual({ ...env });
+    expect(captured[0]!.env).not.toHaveProperty('BYOK_S1_UNRELATED_SECRET');
+  });
+
+  it('fails closed when the app-server exits prematurely or the probe is aborted', async () => {
+    const env = { PATH: process.env.PATH ?? '', FAKE_CODEX_CRASH_WITH_STDERR: '1' };
+    await expect(probeCodexAppServerAccount({
+      invocation: { command: fixture, args: [], executable: fixture },
+      env,
+      cwd: process.cwd(),
+      launchArgs: [],
+      timeoutMs: 5_000,
+    })).rejects.toThrow();
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(probeCodexAppServerAccount({
+      invocation: { command: fixture, args: [], executable: fixture },
+      env: { PATH: process.env.PATH ?? '' },
+      cwd: process.cwd(),
+      launchArgs: [],
+      timeoutMs: 5_000,
+      signal: controller.signal,
+    })).rejects.toThrow('aborted');
   });
 });

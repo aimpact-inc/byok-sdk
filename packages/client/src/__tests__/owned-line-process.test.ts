@@ -7,8 +7,9 @@ import { createOwnedTerminalSpawn } from '../runtime/owned-terminal-process';
 import { PiRpcClient } from '../adapters/pi/rpc-client';
 import { McpStdioClient } from '../mcp/client';
 import { spawnStartError } from '@byok-sdk/core/system-tool';
-import type { ByokLineProcess as LineProcess, ByokOarHost } from '../../vendor/oar/shared/byok-host';
-type SpawnLineProcess = NonNullable<ByokOarHost['spawnLineProcess']>;
+import { createSessionKernel } from '@botiverse/oar/kernel';
+type SpawnLineProcess = typeof spawnOwnedLineProcess;
+type LineProcess = ReturnType<SpawnLineProcess>;
 
 // Pass-through spy: every spawn below, including MCP's direct one, is observable.
 vi.mock('node:child_process', async importOriginal => {
@@ -169,12 +170,12 @@ describe('BYOK owned line process', () => {
     await expect(new McpStdioClient({ command: '' }, { env: {} }).connect()).rejects.toThrow(/^MCP server failed to spawn: ERR_INVALID_ARG_VALUE$/);
   });
 
-  it('drops malformed terminal env names before validation can quote them', () => {
+  it('drops malformed terminal env names and provider credentials before spawn', () => {
     const spawnFn = vi.fn((_command: string, _args: readonly string[], _options: SpawnOptions) => {
       throw Object.assign(new Error('fixture spawn refusal'), { code: 'EINVAL' });
     });
     const start = createOwnedTerminalSpawn({ spawnFn });
-    const env = { 'CURSOR_API_KEY=fake-key': 'value\0tail', VALID_TERMINAL_ENV: 'kept' };
+    const env = { 'CURSOR_API_KEY=fake-key': 'value\0tail', CURSOR_API_KEY: 'session-key', VALID_TERMINAL_ENV: 'kept' };
     expect(() => start(process.execPath, [], { cwd: '.', env, shell: false })).toThrow(/^spawn failed: EINVAL$/);
     expect(spawnFn.mock.calls[0]?.[2].env).toEqual({ VALID_TERMINAL_ENV: 'kept' });
   });
@@ -219,5 +220,35 @@ describe('BYOK owned line process', () => {
     expect(errors.slice(0, 4)).toEqual(Array(4).fill(expect.objectContaining({ message: 'spawn failed: ENOENT', code: 'ENOENT' })));
     expect(errors[4]).toMatchObject({ message: 'MCP server failed to start: spawn failed: ENOENT' });
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('session credential redactor', () => {
+  it('retains and delivers the redacted record, and swallows observer errors', () => {
+    const secret = `sk-${'x'.repeat(4096)}`;
+    const { redactValue } = sessionCredentialRedactor({ env: { OPENAI_API_KEY: secret } });
+    const native = { type: 'item/agentMessage/delta', native: { delta: secret }, events: [] };
+    const kernel = createSessionKernel('root', redactValue);
+    const observer = vi.fn(() => { throw new Error('consumer failed'); });
+    kernel.rawEvents(observer);
+    const frame = kernel.frame(native);
+    expect(frame.body.native).toEqual({ delta: '[redacted]' });
+    expect(native.native.delta).toBe(secret);
+    expect(kernel.records()).toEqual([frame]);
+    expect(observer).toHaveBeenCalledWith(frame);
+  });
+
+  it.each(['session env', 'MCP stdio env'])('redacts AWS_BEARER_TOKEN_BEDROCK and each ANTHROPIC_CUSTOM_HEADERS value from the %s, raw and encoded once or twice', where => {
+    const bearer = 'bedrock"bearer\\token';
+    const header = 'custom"header\\secret';
+    const token = 'header"bearer\\token';
+    // An RFC 6750 token may begin with `/`; the path rule does not apply to an authorization token.
+    const slashToken = '/abcdefghijklmnop';
+    const env = { AWS_BEARER_TOKEN_BEDROCK: bearer, ANTHROPIC_CUSTOM_HEADERS: `X-Api-Key: ${header}\nAuthorization: Bearer ${token}\nProxy-Authorization: Bearer ${slashToken}` };
+    const { redact } = sessionCredentialRedactor(where === 'session env' ? { env } : { mcpServers: [{ name: 'local', command: '/fixture/server', env }] });
+    const escape = (value: string) => JSON.stringify(value).slice(1, -1);
+    for (const secret of [bearer, header, token, slashToken]) {
+      for (const form of [secret, escape(secret), escape(escape(secret))]) expect(redact(`echo ${form} end`)).toBe('echo [redacted] end');
+    }
   });
 });

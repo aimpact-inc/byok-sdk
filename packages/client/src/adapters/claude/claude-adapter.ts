@@ -63,7 +63,7 @@ import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVers
 const DETECT_VERSION_TIMEOUT_MS = 10_000;
 /**
  * `claude auth status --json` reads the macOS keychain through `/usr/bin/security`;
- * under host load a background service measured 18 s (#2468). The vendored OAR
+ * under host load a background service measured 18 s (#2468). OAR's
  * reader allows 20 s. A deadline is no answer, never a confirmed sign-out.
  */
 const AUTH_STATUS_TIMEOUT_MS = 25_000;

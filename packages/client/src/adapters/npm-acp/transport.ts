@@ -3,7 +3,7 @@ import type { Socket } from 'node:net';
 import { openPrivatePipe } from '../../util/private-unix-socket.js';
 import type { AcpRecord, AcpPermissionRequest, AcpPermissionResponse, RawAcpSession, StartAcpSession } from '../acp-types.js';
 import type { spawnOwnedLineProcess } from '../../runtime/owned-line-process.js';
-import type { ByokOarHost } from '../../runtime/oar-host.js';
+import type { SpawnAcpTerminal } from '../../runtime/acp-terminal-host.js';
 import { createJsonlLineDecoder } from '../../util/jsonl-lines.js';
 import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
 import { objectRecord as record } from '../shared-rules.js';
@@ -28,7 +28,7 @@ interface AcpHost {
     sent(frame: Record<string, unknown>): Record<string, unknown> | undefined;
     received(frame: Record<string, unknown>): void;
   };
-  spawnTerminal: ByokOarHost['spawnTerminal'];
+  spawnTerminal?: SpawnAcpTerminal;
   spawnAgent(args: string[]): Agent;
   failed(error: unknown): void;
   redact<T>(value: T): T;
