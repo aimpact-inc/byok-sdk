@@ -39,7 +39,7 @@ function DesktopFallbackHeader(props: { title: string; canBack: boolean; onBack:
   return (
     <View class="h-12 flex-row items-center gap-3 border-b border-border bg-background px-4">
       <If when={props.canBack}>
-        <Text role="button" onPress={props.onBack} class="text-sm font-medium text-primary">
+        <Text role="button" onPress={props.onBack} class="text-sm font-medium text-link">
           Back
         </Text>
       </If>
@@ -157,7 +157,7 @@ export function MobileRemoteApp(props: MobileRemoteAppProps = {}) {
                 route.name === "asks" ? (
                   <NavPage
                     title="Asks"
-                    headerClass="bg-background text-foreground tint-primary"
+                    headerClass="bg-background text-foreground tint-link"
                     header={<DesktopFallbackHeader title="Asks" canBack={false} onBack={() => {}} />}
                   >
                     <AsksScreen store={store} onOpenAsk={openAskDetail} />
@@ -165,7 +165,7 @@ export function MobileRemoteApp(props: MobileRemoteAppProps = {}) {
                 ) : (
                   <NavPage
                     title={route.title}
-                    headerClass="bg-background text-foreground tint-primary"
+                    headerClass="bg-background text-foreground tint-link"
                     header={
                       <DesktopFallbackHeader
                         title={route.title}
@@ -187,7 +187,7 @@ export function MobileRemoteApp(props: MobileRemoteAppProps = {}) {
                   return (
                     <NavPage
                       title="Bots"
-                      headerClass="bg-background text-foreground tint-primary"
+                      headerClass="bg-background text-foreground tint-link"
                       header={<DesktopFallbackHeader title="Bots" canBack={false} onBack={() => {}} />}
                     >
                       <BotsScreen
@@ -202,7 +202,7 @@ export function MobileRemoteApp(props: MobileRemoteAppProps = {}) {
                   return (
                     <NavPage
                       title={route.title}
-                      headerClass="bg-background text-foreground tint-primary"
+                      headerClass="bg-background text-foreground tint-link"
                       header={
                         <DesktopFallbackHeader
                           title={route.title}
@@ -224,7 +224,7 @@ export function MobileRemoteApp(props: MobileRemoteAppProps = {}) {
                 return (
                   <NavPage
                     title={route.title}
-                    headerClass="bg-background text-foreground tint-primary"
+                    headerClass="bg-background text-foreground tint-link"
                     header={
                       <DesktopFallbackHeader
                         title={route.title}
@@ -250,7 +250,7 @@ export function MobileRemoteApp(props: MobileRemoteAppProps = {}) {
               {() => (
                 <NavPage
                   title="Host"
-                  headerClass="bg-background text-foreground tint-primary"
+                  headerClass="bg-background text-foreground tint-link"
                   header={<DesktopFallbackHeader title="Host" canBack={false} onBack={() => {}} />}
                 >
                   <HostScreen store={store} />

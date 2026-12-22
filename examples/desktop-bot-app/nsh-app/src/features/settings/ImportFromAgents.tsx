@@ -81,8 +81,11 @@ export function ImportFromAgents(props: { onImported?: () => void; onReview: Rev
     return t(importable().length > shown.length ? "tools.import.namesMore" : "tools.import.names", { names: shown.join(t("tools.import.separator")) });
   };
 
+  // With nothing to say the banner leaves the page's column, so it adds no gap under the title.
+  const shown = () => listed().length > 0 || outcome() !== null || thrown() !== null || scan.error() !== undefined;
+
   return (
-    <View testID="settings-tools-import" class="gap-2">
+    <View testID="settings-tools-import" class={shown() ? "gap-2" : "hidden"}>
       {/* Shown while anything found is not added yet: tools that cannot come in are still listed with the reason. */}
       <If when={listed().length > 0}>
         <View class="flex-row flex-wrap items-center gap-3 py-2">

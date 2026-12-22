@@ -268,3 +268,7 @@ appliesTo:
 ## 修订（2026-12-19，nsh-design 升至 0.5.1）
 
 - §3 的 `nsh-design` 升至 [v0.5.1](https://github.com/aimpact-inc/nsh-design/releases/tag/v0.5.1)：桌面 `nsh.lock` 锁定 crates.io `0.5.1`，移动端 `nsh.json`/`nsh.lock` 钉死 `v0.5.1` commit `574e92e4a9a0d9331e093c8a5f4b7aadf0412888`。相对 `v0.5.0` 只加了 Select 弹层的 144 pt 最小宽度（[#3317](https://github.com/aimpact-inc/byok-sdk/issues/3317)）。
+
+## 修订（2026-12-21，nsh-design 升至 0.5.3）
+
+- §3 的 `nsh-design` 升至 [v0.5.3](https://github.com/aimpact-inc/nsh-design/releases/tag/v0.5.3)：桌面 `nsh.lock` 锁定 crates.io `0.5.3`，移动端 `nsh.json`/`nsh.lock` 钉死 `v0.5.3` commit `0d3b81eb19fcc91fc86cb088448d84c146da7e5d`。相对 `v0.5.1`，填色按钮在近黑或近白的 `primary` 上也有可见的 hover，深色模式的 `destructive` 按钮有了 hover（[nsh-design#43](https://github.com/aimpact-inc/nsh-design/pull/43)）；字体 token 与宿主 `fontStacks` 改为比较首个字体（[nsh-design#42](https://github.com/aimpact-inc/nsh-design/pull/42)）。

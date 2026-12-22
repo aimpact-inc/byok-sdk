@@ -111,7 +111,7 @@ export function AsksScreen(props: AsksScreenProps) {
                         <ItemMedia variant="icon">
                           <Icon
                             name={ask().kind === "approval" ? "wrench" : ask().kind === "card" ? "shield" : "message-circle"}
-                            class="text-primary"
+                            class="text-muted-foreground"
                           />
                         </ItemMedia>
                         <ItemContent>

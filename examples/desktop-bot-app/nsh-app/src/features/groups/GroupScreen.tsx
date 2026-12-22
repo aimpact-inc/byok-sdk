@@ -577,9 +577,9 @@ function SpeakerRun(props: { run: Run }) {
     <>
     <If when={props.run.fresh}>
       <View testID="topic-last-seen" accessible accessibilityLabel={t("groups.lastSeen")} class="flex-row items-center gap-2 pb-4">
-        <View class="h-px flex-1 bg-primary/60" />
-        <Text class="text-xs font-medium text-primary">{t("groups.newSince")}</Text>
-        <View class="h-px flex-1 bg-primary/60" />
+        <View class="h-px flex-1 bg-status-unread/60" />
+        <Text class="text-xs font-medium text-status-unread">{t("groups.newSince")}</Text>
+        <View class="h-px flex-1 bg-status-unread/60" />
       </View>
     </If>
     <View
@@ -596,8 +596,8 @@ function SpeakerRun(props: { run: Run }) {
         <If
           when={!owner()}
           else={
-            <View testID={`${id()}-avatar`} class="size-8 items-center justify-center rounded-full bg-primary">
-              <Icon name="user-round" class="size-4 text-primary-foreground" />
+            <View testID={`${id()}-avatar`} class="size-8 items-center justify-center rounded-full bg-bubble-user">
+              <Icon name="user-round" class="size-4 text-bubble-user-foreground" />
             </View>
           }
         >

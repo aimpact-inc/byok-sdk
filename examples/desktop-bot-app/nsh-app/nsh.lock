@@ -34,10 +34,10 @@
     },
     {
       "name": "nsh-design",
-      "version": "0.5.1",
+      "version": "0.5.3",
       "source": "crates.io",
-      "checksum": "sha256-ae00761be04fa432206cd27b03ba938aeba4d892a475672ff06270a4b81cfb0f",
-      "dir": "nsh-design/0.5.1",
+      "checksum": "sha256-31fe0eee8ed8d601f086ba51d5a98f37e85a333d41d88a73beeafb930fad5e5c",
+      "dir": "nsh-design/0.5.3",
       "module": "nsh-design/native",
       "exports": {
         "nsh-design": "./src/index.ts",
