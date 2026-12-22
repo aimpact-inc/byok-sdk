@@ -3,12 +3,18 @@ import type { Socket } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AgentEvent } from '@byok-sdk/protocol';
 import { ModelConfirmationError, SessionNotFoundError, SessionUnavailableError, UnsupportedOptionError } from '@botiverse/oar/browser';
 import * as npmAcpTransport from '../adapters/npm-acp/transport';
 import { CodexAppServerTransport, type CodexAppServerChild, type CodexRelayHost } from '../adapters/codex/transport';
-import type { CodexOpenOptions, RawCodexSession } from '../adapters/codex/npm-driver';
-import type { CodexRecord } from '../adapters/codex/projection';
+import type { CodexOpenOptions } from '../adapters/codex/npm-driver';
+import { CodexProjection, type CodexRecord } from '../adapters/codex/projection';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
+import type { MessageDraftDelta } from '../types';
+import type { codexRuntime } from './support/oar-npm-types';
+
+type NpmCodexSession = Awaited<ReturnType<typeof codexRuntime.session>>;
+type NpmCodexOpenOptions = Parameters<typeof codexRuntime.session>[1];
 
 function fakeServer(openReply: Record<string, unknown> = {}) {
   let receive!: (line: string) => void;
@@ -57,7 +63,7 @@ function fakeServer(openReply: Record<string, unknown> = {}) {
 }
 
 const activeTransports: CodexAppServerTransport[] = [];
-const activeSessions: RawCodexSession[] = [];
+const activeSessions: NpmCodexSession[] = [];
 const activeDirs: string[] = [];
 
 afterEach(async () => {
@@ -77,7 +83,7 @@ async function makeWorkspace(): Promise<string> {
 
 async function startSession(
   fake: ReturnType<typeof fakeServer>,
-  options: Omit<CodexOpenOptions, 'cwd'> = {},
+  options: Omit<CodexOpenOptions, 'cwd'> & Pick<NpmCodexOpenOptions, 'outputSchema' | 'name'> = {},
   hostOverrides: Partial<Pick<CodexRelayHost, 'beforeOpen' | 'afterOpen' | 'onServerRequest' | 'onNativeIdentity' | 'serverRequestTimeoutMs' | 'failed'>> & {
     cwd?: string;
     env?: Readonly<Record<string, string>>;
@@ -101,7 +107,7 @@ async function startSession(
       serverRequestTimeoutMs: hostOverrides.serverRequestTimeoutMs,
       failed: hostOverrides.failed ?? (() => {}),
     },
-    options,
+    options as Omit<CodexOpenOptions, 'cwd'>,
     {
       own: () => {},
       bind: () => {},
@@ -112,7 +118,7 @@ async function startSession(
       },
       exited: () => { hostOverrides.onExit?.(); },
     },
-  );
+  ) as unknown as NpmCodexSession;
   activeSessions.push(raw);
   return { raw, transport, records, cwd };
 }
@@ -191,8 +197,7 @@ describe('Codex app-server relay on published npm OAR', () => {
     fake.frame({ method: 'item/completed', params: { threadId: 'thread-root', item: { id: 'm', type: 'agentMessage', text: 'A synthetic' } } });
     await vi.waitFor(() => {
       const text = raw.records().flatMap(record => record.kind === 'frame'
-        ? ((record.body as { events?: Array<{ kind?: string; text?: string }> }).events ?? [])
-            .flatMap(event => event.kind === 'text_delta' && typeof event.text === 'string' ? [event.text] : [])
+        ? record.body.events.flatMap(event => event.kind === 'text_delta' ? [event.text] : [])
         : []);
       expect(text).toEqual(['A ', 'synthetic']);
     });
@@ -590,9 +595,7 @@ describe('Codex app-server relay on published npm OAR', () => {
     fake.frame({ method: 'item/started', params: { threadId: 'thread-root', turnId: 'turn-root', item: { type: 'userMessage', clientId: echoedId } } });
     fake.frame({ method: 'turn/completed', params: { threadId: 'thread-root', turn: { id: 'turn-root', status: 'interrupted' } } });
     await vi.waitFor(() => {
-      const events = raw.records().flatMap(record => record.kind === 'frame'
-        ? ((record.body as { events?: Array<{ kind?: string; inputId?: string; reason?: string }> }).events ?? [])
-        : []);
+      const events = raw.records().flatMap(record => record.kind === 'frame' ? record.body.events : []);
       expect(events.filter(event => event.kind === 'input_dropped')).toEqual([{ kind: 'input_dropped', inputId: droppedId, reason: 'turn_interrupted' }]);
     });
   });
@@ -650,7 +653,7 @@ describe('Codex app-server relay on published npm OAR', () => {
 
     pipeDeferred.resolve({
       pipe: path.join(cwd, 'late-pipe.sock'),
-      nonce: 'late-nonce',
+      nonce: '00000000-0000-4000-8000-000000000001',
       dispose: endpointDispose,
     });
 
@@ -662,5 +665,117 @@ describe('Codex app-server relay on published npm OAR', () => {
     expect(endpointDispose).toHaveBeenCalledTimes(1);
     expect(fake.spawnAppServer).not.toHaveBeenCalled();
     expect(own).not.toHaveBeenCalled();
+  });
+
+  it.each(['inputTokens', 'cacheWriteInputTokens'])('preserves Codex counters through the relay when a credential coincides with %s', async key => {
+    const fake = fakeServer();
+    const projection = new CodexProjection('/workspace', 'thread-root');
+    const stream = {};
+    const out: Array<AgentEvent | MessageDraftDelta> = [];
+    await startSession(fake, {}, {
+      env: { API_KEY: key },
+      onRecord: record => projection.consume(stream, record, event => out.push(event)),
+    });
+    fake.frame({ method: 'turn/started', params: { threadId: 'thread-root', turn: { id: 't' } } });
+    fake.frame({
+      method: 'thread/tokenUsage/updated',
+      params: {
+        threadId: 'thread-root',
+        tokenUsage: {
+          total: { inputTokens: 7, outputTokens: 4, cacheWriteInputTokens: 2 },
+          last: { totalTokens: 11, cacheWriteInputTokens: 2 },
+        },
+      },
+    });
+    fake.frame({ method: 'turn/completed', params: { threadId: 'thread-root', turn: { id: 't', status: 'completed' } } });
+    await vi.waitFor(() => {
+      expect(out).toEqual([expect.objectContaining({ type: 'usage', inputTokens: 7, outputTokens: 4, contextTokens: 11 }), { type: 'turn_end' }]);
+    });
+  });
+
+  it('ends a Codex turn through the relay when a credential-bearing key withholds the native turn object', async () => {
+    const key = 'synthetic-opaque-extension';
+    const fake = fakeServer();
+    const projection = new CodexProjection('/workspace', 'thread-root');
+    const stream = {};
+    const out: Array<AgentEvent | MessageDraftDelta> = [];
+    const { records } = await startSession(fake, {}, {
+      env: { API_KEY: key },
+      onRecord: record => projection.consume(stream, record, event => out.push(event)),
+    });
+    fake.frame({ method: 'turn/completed', params: { threadId: 'thread-root', turn: { id: 't', status: 'completed', [key]: 'value' } } });
+    await vi.waitFor(() => expect(out).toEqual([{ type: 'turn_end' }]));
+    const frame = records.find(r => r.kind === 'frame' && (r.body as { type?: string }).type === 'turn/completed');
+    expect(frame).toBeDefined();
+    expect((frame!.body as { native: unknown }).native).toEqual({ threadId: 'thread-root', turn: { status: 'completed' } });
+    expect(JSON.stringify(frame)).not.toContain(key);
+  });
+
+  it('redacts id and type values inside Codex MCP arguments and structured results through the relay', async () => {
+    const key = 'synthetic-codex-mcp-credential';
+    const fake = fakeServer();
+    const projection = new CodexProjection('/workspace', 'thread-root');
+    const stream = {};
+    const output: Array<AgentEvent | MessageDraftDelta> = [];
+    const item = { id: 'tool-call', type: 'mcpToolCall', server: 'host', tool: 'lookup' };
+    const payload = { id: key, type: key, nested: [{ id: key, type: key }], keep: true };
+    const expected = { id: '[redacted]', type: '[redacted]', nested: [{ id: '[redacted]', type: '[redacted]' }], keep: true };
+    const { raw, records } = await startSession(fake, {}, {
+      env: { API_KEY: key },
+      onRecord: record => projection.consume(stream, record, event => output.push(event)),
+    });
+    fake.frame({ method: 'item/started', params: { threadId: 'thread-root', item: { ...item, arguments: payload } } });
+    fake.frame({ method: 'item/completed', params: { threadId: 'thread-root', item: { ...item, result: { structuredContent: payload }, status: 'completed' } } });
+    await vi.waitFor(() => expect(output).toHaveLength(2));
+    expect(JSON.stringify(raw.records())).not.toContain(key);
+    const itemFrames = records.filter(
+      r => r.kind === 'frame' && ((r.body as { type?: string }).type === 'item/started' || (r.body as { type?: string }).type === 'item/completed'),
+    );
+    expect(itemFrames).toMatchObject([
+      { body: { native: { item: { ...item, arguments: expected } } } },
+      { body: { native: { item: { ...item, result: { structuredContent: expected } } } } },
+    ]);
+    expect(output).toMatchObject([
+      { type: 'tool_use', toolCallId: 'tool-call', mcp: { server: 'host', tool: 'lookup' }, input: expected },
+      { type: 'tool_result', toolCallId: 'tool-call', mcp: { server: 'host', tool: 'lookup' }, isError: false, output: { content: [], structuredContent: expected } },
+    ]);
+  });
+
+  it('redacts session credentials inside turn/plan/updated step and explanation text through the relay (#2763)', async () => {
+    const secret = 'sk-plan-secret-0123456789';
+    const fake = fakeServer();
+    const projection = new CodexProjection('/workspace', 'thread-root');
+    const stream = {};
+    const out: Array<AgentEvent | MessageDraftDelta> = [];
+    const { raw, records } = await startSession(fake, {}, {
+      env: { OPENAI_API_KEY: secret },
+      onRecord: record => projection.consume(stream, record, event => out.push(event)),
+    });
+    fake.frame({
+      method: 'turn/plan/updated',
+      params: {
+        threadId: 'thread-root',
+        turnId: 'turn-1',
+        explanation: `Using ${secret}`,
+        plan: [{ step: `Call endpoint with ${secret}`, status: 'inProgress' }],
+      },
+    });
+    await vi.waitFor(() => expect(out).toHaveLength(2));
+    const frame = records.find(r => r.kind === 'frame' && (r.body as { type?: string }).type === 'turn/plan/updated');
+    expect(frame).toBeDefined();
+    expect(JSON.stringify(raw.records())).not.toContain(secret);
+    expect(JSON.stringify(out)).not.toContain(secret);
+    expect(out).toEqual([
+      {
+        type: 'tool_use',
+        tool: 'update_plan',
+        toolCallId: `codex:update_plan:${frame!.seq}`,
+        input: {
+          explanation: 'Using [redacted]',
+          plan: [{ step: 'Call endpoint with [redacted]', status: 'in_progress' }],
+        },
+      },
+      { type: 'tool_result', tool: 'update_plan', toolCallId: `codex:update_plan:${frame!.seq}`, isError: false, output: { status: 'completed' } },
+    ]);
   });
 });

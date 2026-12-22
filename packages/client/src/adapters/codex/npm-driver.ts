@@ -29,10 +29,8 @@ export interface RawCodexSession {
   readonly id: string;
   readonly capabilities: { readonly images: boolean };
   prompt(input: string, options?: RuntimeInputOptions): Promise<CodexControl>;
-  steer?(input: string, options?: RuntimeInputOptions): Promise<CodexControl>;
-  queue(input: string, options?: RuntimeInputOptions): Promise<CodexControl>;
+  steer(input: string, options?: RuntimeInputOptions): Promise<CodexControl>;
   abort(): Promise<CodexControl>;
-  records(): readonly CodexRecord[];
   dispose(): Promise<void>;
 }
 
@@ -47,8 +45,6 @@ export interface CodexOpenOptions {
   readonly additionalDirectories?: readonly string[];
   readonly mcpServers?: readonly OarMcpServerInput[];
   readonly launchArgs?: readonly string[];
-  readonly outputSchema?: Readonly<Record<string, unknown>>;
-  readonly name?: string;
 }
 
 type NpmCodexSession = Awaited<ReturnType<typeof codexRuntime.session>>;
@@ -65,9 +61,18 @@ export function observe(
   onRecord: (record: CodexRecord) => void,
   onExit: () => void,
 ): void {
-  const raw = session as NpmCodexSession;
-  raw.rawEvents(onRecord, { sessionId: raw.id, afterSeq: -1 });
-  raw.events(event => { if (event.kind === 'exited') onExit(); });
+  const raw = session as unknown as NpmCodexSession;
+  raw.rawEvents(record => {
+    onRecord(record);
+    if (
+      record.sessionId === raw.id
+      && record.agentPath.length === 0
+      && record.kind === 'response'
+      && record.body.kind === 'exited'
+    ) {
+      onExit();
+    }
+  }, { sessionId: raw.id, afterSeq: -1 });
 }
 
 export function openSession(
@@ -90,5 +95,5 @@ export function openSession(
   return runtime.session(
     { kind: 'available', via: 'executable', command: relay.script ?? process.execPath },
     { ...options, env },
-  ) as Promise<RawCodexSession>;
+  ) as unknown as Promise<RawCodexSession>;
 }

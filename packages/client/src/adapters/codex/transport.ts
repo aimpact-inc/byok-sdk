@@ -39,6 +39,7 @@ export interface CodexRelayHost {
   beforeOpen?: (request: CodexOpenStepRequest, params: JsonRecord) => Promise<JsonRecord>;
   afterOpen?: (request: CodexOpenStepRequest, threadId: string) => Promise<void>;
   onServerRequest?: (id: string | number, method: string, params: JsonRecord, reply: CodexNativeReply) => void;
+  onRefusedServerRequest?: (method: string) => void;
   onNativeIdentity?: (method: string, identity: JsonRecord) => void;
   failed(error: unknown): void;
 }
@@ -210,6 +211,7 @@ export class CodexAppServerTransport {
       }
 
       // Non-interactive session: answer immediately with schema-specific refusals and a bounded write deadline.
+      host.onRefusedServerRequest?.(method);
       const refusal: JsonRecord =
         method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval'
           ? { id, result: { decision: 'decline' } }
@@ -336,12 +338,7 @@ export class CodexAppServerTransport {
       // 5. Resume effort update reply (thread/settings/update).
       if (this.effortUpdateId !== undefined && message.method === undefined && message.id === this.effortUpdateId) {
         this.effortUpdateId = undefined;
-        const err = asRecord(message.error);
-        if (err !== null) {
-          const msg = typeof err.message === 'string' ? err.message : '';
-          const outdated = err.code === -32_600 && msg.startsWith('Invalid request: unknown variant `thread/settings/update`');
-          if (!outdated) this.refusedEffort = true;
-        }
+        if (message.error !== undefined && message.error !== null) this.refusedEffort = true;
         forwardResponseToOar(socket, message);
         return;
       }

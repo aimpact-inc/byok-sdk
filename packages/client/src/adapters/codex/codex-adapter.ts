@@ -478,7 +478,6 @@ export class CodexAdapter implements RuntimeAdapter {
       this.options.operationTimeoutMs ?? DEFAULT_OPERATION_MS,
       input.manifest.sessionRef === undefined,
       this.options.nativeInteractions,
-      input.manifest.sessionRef,
     );
     try {
       await skills.stage();
@@ -507,7 +506,7 @@ export class CodexAdapter implements RuntimeAdapter {
         nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, stderrRedactor: redactor,
       });
       // The open deadline covers spawn, initialize, the thread open and its read-back.
-      const raw = await session.within('open', retryable, session.transport.start({
+      await session.within('open', retryable, session.transport.start({
         cwd: launch.cwd,
         codexHome: launch.env.CODEX_HOME,
         expectedSessionRef: input.manifest.sessionRef,
@@ -550,11 +549,6 @@ export class CodexAdapter implements RuntimeAdapter {
         launchArgs,
         ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
       }, session));
-      if (
-        input.manifest.sessionRef !== undefined &&
-        raw.id !== input.manifest.sessionRef
-      )
-        throw authority('codex resume returned a different thread id');
       if (input.signal?.aborted)
         throw infrastructure('codex start was aborted');
       await session.prompt(input.instruction, input.images);
@@ -645,7 +639,6 @@ class CodexSession implements Session {
     private readonly operationMs: number,
     private readonly fresh: boolean,
     interactions?: NativeInteractionHostOptions,
-    private readonly expectedSessionRef?: string,
   ) {
     if (interactions) {
       this.native = new CodexNativeInteractions(() => this.sessionRef, interactions, () => this.fail(infrastructure('codex native interaction transport failed')));
@@ -688,7 +681,6 @@ class CodexSession implements Session {
     }
   }
   ready(id: string): void {
-    if (this.expectedSessionRef !== undefined && id !== this.expectedSessionRef) throw authority('codex resume returned a different thread id');
     this.sessionRef = id;
     this.projection = new CodexProjection(this.workspace, id, this.fresh);
   }
@@ -806,10 +798,11 @@ class CodexSession implements Session {
     await this.prompt(task.instruction, task.images);
   }
   async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
-    const result = this.raw?.steer === undefined ? undefined : await this.within('steer', infrastructure, this.raw.steer(text, options));
-    if (result?.response.body.kind !== 'accepted')
+    if (!this.raw) throw infrastructure('codex session is not open');
+    const result = await this.within('steer', infrastructure, this.raw.steer(text, options));
+    if (result.response.body.kind !== 'accepted')
       throw infrastructure(
-        result?.response.body.reason ?? 'codex steer refused',
+        result.response.body.reason ?? 'codex steer refused',
       );
   }
   async interrupt(): Promise<void> {

@@ -1,7 +1,6 @@
 import type { CredentialRedactor, CredentialRedactionTail } from '../../runtime/credential-redactor.js';
 import { asRecord, type JsonRecord } from '../../runtime/json-record.js';
 import { redactJoinedText, redactText, type RedactionPath, type RedactionStructure } from '../../runtime/redact-text.js';
-import type { CodexRecord } from './projection.js';
 
 const REDACTED = '[redacted]';
 
@@ -313,20 +312,6 @@ export function redactCodexNotificationParams(
     }
   }
   return { params: safeRecord, withheld: false };
-}
-
-/**
- * Redact one Codex record in the same protocol-aware manner (used by projection/redaction unit tests
- * and callers that retain records outside the relay).
- */
-export function redactCodexRecord<T extends CodexRecord>(record: T, redactor: CredentialRedactor): T {
-  const body = asRecord(record.body);
-  if (record.kind !== 'frame' || body === null || typeof body.type !== 'string') return record;
-  const native = asRecord(body.native);
-  if (native === null) return record;
-  const { params } = redactCodexNotificationParams(body.type, native, redactor);
-  if (params === native) return record;
-  return { ...record, body: { ...body, native: params } };
 }
 
 const STREAMED_OUTPUT_METHODS = new Set([

@@ -99,15 +99,8 @@ try {
         child = spawnOwnedLineProcess('codex', args, { cwd: workspace, env });
         return child;
       },
-      onServerRequest: (_id, method, _params, reply) => {
+      onRefusedServerRequest: (method) => {
         report.serverRequests.push(method);
-        if (method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval') {
-          void reply.respond({ decision: 'decline' }).catch(() => {});
-        } else if (method === 'item/permissions/requestApproval') {
-          void reply.respond({ permissions: {} }).catch(() => {});
-        } else {
-          void reply.reject(-32601, `unsupported codex server request: ${method}`).catch(() => {});
-        }
       },
       failed: (error) => {
         report.error ??= error instanceof Error ? error.message : String(error);

@@ -6,24 +6,21 @@ import { AgentEgressController } from '../daemon/agent-egress-controller';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import type { MessageDraftDelta } from '../types';
 import { CodexProjection, type CodexRecord } from '../adapters/codex/projection';
-import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import { redactCodexRecord } from '../adapters/codex/redaction';
 import { RuntimeExecutionFailure } from '../runtime-failure';
 
-function createTestStream(rootSessionId: string, redact?: (record: CodexRecord) => CodexRecord) {
+function createTestStream(rootSessionId: string) {
   let seq = 0;
   const rows: CodexRecord[] = [];
   const observers: Array<(record: CodexRecord) => void> = [];
   return {
     frame(body: Record<string, unknown>, at?: { sessionId?: string; agentPath?: readonly string[] }): CodexRecord {
-      const raw: CodexRecord = {
+      const record: CodexRecord = {
         seq: seq++,
         sessionId: at?.sessionId ?? rootSessionId,
         agentPath: at?.agentPath ?? [],
         kind: 'frame',
         body,
       };
-      const record = redact ? redact(raw) : raw;
       rows.push(record);
       for (const observer of observers) {
         try { observer(record); } catch {}
@@ -54,62 +51,6 @@ function setup() {
   return { kernel, projection, output, feed };
 }
 describe('required Codex native projection', () => {
-  it.each(['inputTokens', 'cacheWriteInputTokens'])('preserves Codex counters when a credential coincides with %s', key => {
-    const credentials = sessionCredentialRedactor({ env: { API_KEY: key } });
-    const kernel = createTestStream('root', record => redactCodexRecord(record, credentials));
-    const projection = new CodexProjection('/workspace', 'root');
-    const out: Array<AgentEvent | MessageDraftDelta> = [];
-    const feed = (type: string, native: unknown) => {
-      const body = { type, native, events: [] };
-      projection.consume(kernel, kernel.frame(body), event => out.push(event));
-    };
-    feed('turn/started', { turn: { id: 't' } });
-    feed('thread/tokenUsage/updated', { tokenUsage: { total: { inputTokens: 7, outputTokens: 4, cacheWriteInputTokens: 2 }, last: { totalTokens: 11, cacheWriteInputTokens: 2 } } });
-    feed('turn/completed', { turn: { status: 'completed' } });
-    expect(out).toEqual([expect.objectContaining({ type: 'usage', inputTokens: 7, outputTokens: 4, contextTokens: 11 }), { type: 'turn_end' }]);
-  });
-
-  it('ends a Codex turn when a credential-bearing key withholds the native turn object', () => {
-    const key = 'synthetic-opaque-extension';
-    const credentials = sessionCredentialRedactor({ env: { API_KEY: key } });
-    const kernel = createTestStream('root', record => redactCodexRecord(record, credentials));
-    const projection = new CodexProjection('/workspace', 'root');
-    const native = { threadId: 'root', turn: { id: 't', status: 'completed', [key]: 'value' } };
-    const body = { type: 'turn/completed', native, events: [] };
-    const frame = kernel.frame(body);
-    const out: Array<AgentEvent | MessageDraftDelta> = [];
-    projection.consume(kernel, frame, event => out.push(event));
-    expect((frame.body as { native: unknown }).native).toEqual({ threadId: 'root', turn: { status: 'completed' } });
-    expect(JSON.stringify(frame)).not.toContain(key);
-    expect(out).toEqual([{ type: 'turn_end' }]);
-  });
-
-  it('redacts id and type values inside Codex MCP arguments and structured results', () => {
-    const key = 'synthetic-codex-mcp-credential';
-    const credentials = sessionCredentialRedactor({ env: { API_KEY: key } });
-    const kernel = createTestStream('root', record => redactCodexRecord(record, credentials));
-    const projection = new CodexProjection('/workspace', 'root');
-    const output: Array<AgentEvent | MessageDraftDelta> = [];
-    const item = { id: 'tool-call', type: 'mcpToolCall', server: 'host', tool: 'lookup' };
-    const payload = { id: key, type: key, nested: [{ id: key, type: key }], keep: true };
-    const expected = { id: '[redacted]', type: '[redacted]', nested: [{ id: '[redacted]', type: '[redacted]' }], keep: true };
-    const feed = (type: string, native: unknown) => {
-      const body = { type, native, events: [] };
-      projection.consume(kernel, kernel.frame(body), event => output.push(event));
-    };
-    feed('item/started', { item: { ...item, arguments: payload } });
-    feed('item/completed', { item: { ...item, result: { structuredContent: payload }, status: 'completed' } });
-    expect(JSON.stringify(kernel.records())).not.toContain(key);
-    expect(kernel.records()).toMatchObject([
-      { body: { native: { item: { ...item, arguments: expected } } } },
-      { body: { native: { item: { ...item, result: { structuredContent: expected } } } } },
-    ]);
-    expect(output).toMatchObject([
-      { type: 'tool_use', toolCallId: 'tool-call', mcp: { server: 'host', tool: 'lookup' }, input: expected },
-      { type: 'tool_result', toolCallId: 'tool-call', mcp: { server: 'host', tool: 'lookup' }, isError: false, output: { content: [], structuredContent: expected } },
-    ]);
-  });
-
   it('projects Codex turn/plan/updated into update_plan tool_use/tool_result pairs that survive egress coalescing (#2763)', () => {
     const s = setup();
     s.feed('turn/started', { threadId: 'root', turn: { id: 'turn-1' } });
@@ -203,39 +144,6 @@ describe('required Codex native projection', () => {
     expect(s.output).toEqual([
       { type: 'tool_use', tool: 'update_plan', toolCallId: `codex:update_plan:${cleared.seq}`, input: { plan: [] } },
       { type: 'tool_result', tool: 'update_plan', toolCallId: `codex:update_plan:${cleared.seq}`, isError: false, output: { status: 'completed' } },
-    ]);
-  });
-
-  it('redacts session credentials inside turn/plan/updated step and explanation text (#2763)', () => {
-    const secret = 'sk-plan-secret-0123456789';
-    const credentials = sessionCredentialRedactor({ env: { OPENAI_API_KEY: secret } });
-    const kernel = createTestStream('root', (record) => redactCodexRecord(record, credentials));
-    const projection = new CodexProjection('/workspace', 'root');
-    const out: Array<AgentEvent | MessageDraftDelta> = [];
-    const body = {
-      type: 'turn/plan/updated',
-      native: {
-        threadId: 'root',
-        turnId: 'turn-1',
-        explanation: `Using ${secret}`,
-        plan: [{ step: `Call endpoint with ${secret}`, status: 'inProgress' }],
-      },
-      events: [],
-    };
-    const frame = kernel.frame(body);
-    projection.consume(kernel, frame, (event) => out.push(event));
-    expect(JSON.stringify(out)).not.toContain(secret);
-    expect(out).toEqual([
-      {
-        type: 'tool_use',
-        tool: 'update_plan',
-        toolCallId: `codex:update_plan:${frame.seq}`,
-        input: {
-          explanation: 'Using [redacted]',
-          plan: [{ step: 'Call endpoint with [redacted]', status: 'in_progress' }],
-        },
-      },
-      { type: 'tool_result', tool: 'update_plan', toolCallId: `codex:update_plan:${frame.seq}`, isError: false, output: { status: 'completed' } },
     ]);
   });
 

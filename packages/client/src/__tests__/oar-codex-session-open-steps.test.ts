@@ -3,9 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexAppServerTransport, type CodexAppServerChild, type CodexRelayHost } from '../adapters/codex/transport';
-import type { CodexOpenOptions, RawCodexSession } from '../adapters/codex/npm-driver';
+import type { CodexOpenOptions } from '../adapters/codex/npm-driver';
 import type { CodexRecord } from '../adapters/codex/projection';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
+import type { codexRuntime } from './support/oar-npm-types';
+
+type NpmCodexSession = Awaited<ReturnType<typeof codexRuntime.session>>;
 
 function fakeServer(answers: Record<string, Record<string, unknown>> = {}) {
   let receive!: (line: string) => void;
@@ -59,7 +62,7 @@ function fakeServer(answers: Record<string, Record<string, unknown>> = {}) {
 }
 
 const activeTransports: CodexAppServerTransport[] = [];
-const activeSessions: RawCodexSession[] = [];
+const activeSessions: NpmCodexSession[] = [];
 const activeDirs: string[] = [];
 
 afterEach(async () => {
@@ -99,7 +102,7 @@ async function openRelay(
       record: record => hooks.onRecord?.(record),
       exited: () => {},
     },
-  );
+  ) as unknown as NpmCodexSession;
   activeSessions.push(raw);
   return { raw, transport, cwd };
 }
