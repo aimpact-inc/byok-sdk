@@ -62,7 +62,7 @@ export type PluginToolsetStatus =
 
 export interface PluginToolsetPorts {
   /** The Host's remote MCP OAuth: Settings signs in, a binding only uses an existing grant. */
-  readonly oauth: Pick<McpRemoteOAuth, 'status' | 'connect'>;
+  readonly oauth: Pick<McpRemoteOAuth, 'status' | 'connect' | 'probe'>;
   readonly connectHttp: typeof connectMcpHttp;
   readonly secrets: Pick<PluginSecrets, 'get'>;
   /** The Creator lineage each plugin of a compiled profile was installed from, if any. It names the keys it may read. */
@@ -238,7 +238,15 @@ export class PluginHttpToolsets {
       const secret = auth.secretKey === undefined ? undefined
         : await this.ports.secrets.get(pluginSecretName({ pluginId: toolset.pluginId, lineageId, url, secretKey: auth.secretKey }));
       if (!secret) throw new PluginBindingError('secret_missing');
-      return this.ports.connectHttp({ url, headers: { authorization: `Bearer ${secret}` } }, signal);
+      const headers = { authorization: `Bearer ${secret}` };
+      try {
+        return await this.ports.connectHttp({ url, headers }, signal);
+      } catch (error) {
+        // The client reports a refused key like a service that is down; the probe tells them apart.
+        const answer = signal.aborted ? undefined : await this.ports.oauth.probe(url, { headers, signal }).catch(() => undefined);
+        if (answer === 'token') throw new PluginBindingError('secret_refused', [], { cause: error });
+        throw error;
+      }
     }
     return this.ports.connectHttp({ url }, signal);
   }

@@ -132,6 +132,8 @@ function failureText(failure: PluginsFailure): string {
   if (typeof failure === "string") return failure;
   // A revoke that could not be saved still closed the plugin's connections for this run.
   if (failure.code === "not_saved" && failure.action === "revoke") return t("plugins.refusal.not_saved_off");
+  // Removing a plugin with its data stops at a key that stays.
+  if (failure.code === "key_not_removed" && failure.action === "uninstall") return t("plugins.refusal.key_not_removed_kept");
   return t(`plugins.refusal.${failure.code}`);
 }
 
@@ -140,6 +142,8 @@ const attentionText = (attention: PluginAttention) => t(`plugins.attention.${att
 /** One key a plugin needs: Enter while none is stored, Replace and Remove once one is. */
 function KeyRow(props: {
   keyView: PluginKeyView;
+  /** The plugin's name for the key, with its host when two keys share that name. */
+  label: string;
   plugin: string;
   disabled: boolean;
   running: PluginsRunning | null;
@@ -148,10 +152,10 @@ function KeyRow(props: {
 }) {
   const id = () => `plugin-key-${props.keyView.entry}`;
   const busy = (action: PluginsAction) => props.running?.action === action && props.running.target === props.keyView.entry;
-  const names = () => ({ title: props.keyView.title, name: props.plugin });
+  const names = () => ({ title: props.label, name: props.plugin });
   return (
     <View testID={id()} class="flex-row flex-wrap items-center gap-2">
-      <Text class="flex-1 min-w-40 text-xs text-muted-foreground">{props.keyView.title}</Text>
+      <Text class="flex-1 min-w-40 text-xs text-muted-foreground">{props.label}</Text>
       <Button
         testID={`${id()}-enter`}
         size="sm"
@@ -284,6 +288,7 @@ function PluginRow(props: {
             {(key) => (
               <KeyRow
                 keyView={key()}
+                label={props.plugin.keys.filter((other) => other.title === key().title).length > 1 ? `${key().title} · ${key().host}` : key().title}
                 plugin={props.plugin.name}
                 disabled={props.disabled}
                 running={props.running}

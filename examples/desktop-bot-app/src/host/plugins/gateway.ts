@@ -18,7 +18,7 @@ type CallToolResult = Awaited<ReturnType<McpRemoteClient['callTool']>>;
 const TOOL_INPUT_CONTRACT = 'plugin.tool-input';
 
 /** Why a binding cannot be used. Each has its own status, so the plugin's page can say what to do next. */
-export type PluginBindingBlock = 'tools_missing' | 'sign_in_required' | 'secret_missing' | 'external_effect_server' | 'unreachable';
+export type PluginBindingBlock = 'tools_missing' | 'sign_in_required' | 'secret_missing' | 'secret_refused' | 'external_effect_server' | 'unreachable';
 
 export class PluginBindingError extends Error {
   constructor(readonly reason: PluginBindingBlock, readonly missingTools: readonly string[] = [], options?: ErrorOptions) {

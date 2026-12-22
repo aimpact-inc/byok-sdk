@@ -671,7 +671,7 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   each draft by its name, with Install… for a new plugin or Update for one installed from the same draft); Installed
   (each plugin's name, an Official badge, the Bots that use it or what it needs, its status, and the actions its status
   allows: Update and Turn off while on, Turn on… while off, Remove… always; under them one line for each key it needs, by
-  the plugin's name for it: Enter key… while none is stored, Replace key… and Remove key once one is); Included with the app (each shipped plugin with Install…). Statuses: On quiet `✓`; Partly on warning `▲`;
+  the plugin's name for it, with the host when two share a name: Enter key… while none is stored, Replace key… and Remove key once one is); Included with the app (each shipped plugin with Install…). Statuses: On quiet `✓`; Partly on warning `▲`;
   Off secondary `○`; Can't be used danger `✕`. Install, Update with something new, and Turn on open the install card:
   who made it, one plain sentence for each thing it will do (an update: only what changed), each scheduled run's request
   exactly as written, the Bots that may use its tools, and Details (versions, the services it connects to, its Skills,

@@ -68,7 +68,7 @@ async function harness(plugins: RecordedCreatorPlugins = recordedCreatorPlugins(
   cleanups.push(async () => shutdown.abort());
   const secrets = new InMemorySecretStore<string>();
   const toolsets = new PluginHttpToolsets({
-    oauth: { status: async () => 'none', connect: () => Promise.reject(new Error('no sign-in')) },
+    oauth: { status: async () => 'none', connect: () => Promise.reject(new Error('no sign-in')), probe: async () => 'none' },
     connectHttp: connectMcpHttp, secrets: pluginSecrets(secrets), lineage: () => undefined, shutdown: shutdown.signal,
     journal: { begin: async () => { throw new Error('a preview journals nothing'); }, answered: async () => {}, unanswered: async () => {} },
     pin: () => { throw new Error('a preview holds no generation'); },

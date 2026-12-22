@@ -4350,7 +4350,8 @@ toolset origin and declared secret, so an update that moves to another origin
 asks for it again and a draft of another lineage never reads it. The install
 record keeps the names of every key entry it has used, so deleting the
 plugin's data removes them all, also when the plugin is off or its files are
-damaged. Plugin routines stay off until the routine store can change several
+damaged; the plugin stays installed when the key store does not confirm it.
+Plugin routines stay off until the routine store can change several
 routines at once.
 
 **Plugin tool results in the conversation (#3406).** On the desktop, a

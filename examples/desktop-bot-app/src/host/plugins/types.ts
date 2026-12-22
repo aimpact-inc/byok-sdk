@@ -99,7 +99,7 @@ export type PluginRefusal =
   | 'not_saved'
   /** The key is not one of this plugin's. */
   | 'key_unknown'
-  /** The key store did not confirm that the key was removed. */
+  /** The key store did not confirm that the key was removed. An uninstall that asked for it left the plugin installed. */
   | 'key_not_removed';
 
 export type PluginStatus =
@@ -113,10 +113,10 @@ export type PluginStatus =
   | 'unavailable';
 
 /**
- * What one of the plugin's connections needs before it works: a sign-in, a key, a service that answers, the tools it
- * promised, or a service that is not one a plugin may use.
+ * What one of the plugin's connections needs before it works: a sign-in, a key, a key its service accepts, a service
+ * that answers, the tools it promised, or a service that is not one a plugin may use.
  */
-export type PluginAttention = 'sign_in' | 'secret' | 'unreachable' | 'tools_missing' | 'refused';
+export type PluginAttention = 'sign_in' | 'secret' | 'secret_refused' | 'unreachable' | 'tools_missing' | 'refused';
 
 /** A write whose outcome is not known yet. */
 export interface PluginWriteView {

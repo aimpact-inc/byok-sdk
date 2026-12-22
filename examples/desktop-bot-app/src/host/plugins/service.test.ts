@@ -123,7 +123,11 @@ async function boot(options: BootOptions = {}) {
     }),
     ...(options.bundled === true ? { bundledRoot: PILOTS_ROOT } : {}),
     secretStore: options.secrets ?? new InMemorySecretStore<string>(),
-    oauth: { status: async url => (options.signedIn?.has(url) ? 'connected' : 'none'), connect: () => Promise.reject(new Error('no grant')) },
+    oauth: {
+      status: async url => (options.signedIn?.has(url) ? 'connected' : 'none'),
+      connect: () => Promise.reject(new Error('no grant')),
+      probe: async (url, probe) => ((await fetch(url, { method: 'POST', body: '{}', ...probe })).status === 401 ? 'token' : 'none'),
+    },
     connectHttp,
     shutdown: shutdown.signal,
     log: line => logs.push(line),
@@ -230,10 +234,15 @@ describe('plugin service', () => {
     expect((await model.callTool('renewals_due', { days: 7 })).isError).toBeFalsy();
   });
 
-  it('names the host it signs in to, and the existing sign-in when the person already has one', async () => {
+  it('names each host once, with the existing sign-in when the person already has a readable one', async () => {
     const signedIn = new Set<string>();
     const host = await boot({ signedIn });
-    const directory = await folder('renewals', renewalsManifest(server.url, { auth: { kind: 'oauth-dcr' } }));
+    const manifest = renewalsManifest(server.url, { auth: { kind: 'oauth-dcr' } });
+    const directory = await folder('renewals', {
+      ...manifest,
+      toolsets: [...manifest.toolsets!, { id: 'archive', transport: 'http', url: server.url, auth: { kind: 'none' } }],
+      operations: [...manifest.operations!, { ...manifest.operations![0]!, id: 'archive-due', toolset: 'archive' }],
+    } as ByokPluginManifest);
     const consequences = async () => {
       const card = await host.service.install({ kind: 'folder', path: directory });
       if (!card.ok) throw new Error(`install refused: ${card.code}`);
@@ -241,7 +250,11 @@ describe('plugin service', () => {
     };
     expect(await consequences()).toContainEqual({ kind: 'signIn', source: '127.0.0.1' });
     signedIn.add(server.url);
-    expect(await consequences()).toContainEqual({ kind: 'usesSignIn', source: '127.0.0.1' });
+    const signed = await consequences();
+    expect(signed).toContainEqual({ kind: 'usesSignIn', source: '127.0.0.1' });
+    expect(signed.filter(item => item.kind === 'reads')).toEqual([{ kind: 'reads', source: '127.0.0.1' }]);
+    vi.spyOn(signedIn, 'has').mockImplementation(() => { throw new Error('the stored sign-in is damaged'); });
+    expect(await consequences()).toContainEqual({ kind: 'signIn', source: '127.0.0.1' });
   });
 
   it('installs the contract renewals pilot and serves its data through a task gateway', async () => {
@@ -536,6 +549,11 @@ describe('plugin service', () => {
     expect(second).toMatchObject({ host: `localhost:${new URL(server.url).port}`, stored: false });
     await scope.set(second!.entry, 'moved-secret');
     expect(await host.service.revoke(PLUGIN_ID)).toMatchObject({ ok: true, view: { plugins: [{ status: 'off', keys: [] }] } });
+    // A key that stays keeps the plugin, so the person can try again.
+    const locked = vi.spyOn(InMemorySecretStore.prototype, 'delete').mockRejectedValue(new Error('locked'));
+    expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: true })).toEqual({ ok: false, code: 'key_not_removed' });
+    expect((await host.service.view()).plugins).toHaveLength(1);
+    locked.mockRestore();
     expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: true })).toMatchObject({ ok: true, view: { plugins: [], writes: [] } });
     expect([await scope.has(entry), await scope.has(second!.entry)]).toEqual([false, false]);
     expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: true })).toEqual({ ok: false, code: 'not_installed' });
@@ -556,6 +574,9 @@ describe('plugin service', () => {
     expect(key).toEqual({ entry: expect.stringMatching(/^[0-9a-f]{64}$/u), title: 'Notes token', host: new URL(server.url).host, stored: false });
     const missing = await host.service.checkKeys(PLUGIN_ID);
     expect(missing).toMatchObject({ ok: true, view: { plugins: [{ attention: 'secret', keys: [{ stored: false }] }] } });
+
+    await scope.set(key!.entry, 'wrong-secret');
+    expect(await host.service.checkKeys(PLUGIN_ID)).toMatchObject({ ok: true, view: { plugins: [{ attention: 'secret_refused', keys: [{ stored: true }] }] } });
 
     await scope.set(key!.entry, 'notes-secret');
     const ready = await host.service.checkKeys(PLUGIN_ID);

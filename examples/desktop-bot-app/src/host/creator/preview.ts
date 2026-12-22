@@ -98,6 +98,7 @@ function manifestOf(snapshot: PluginBundleSnapshot): ByokPluginManifest {
 const BINDING_REFUSALS: Readonly<Record<PluginBindingBlock, string>> = {
   sign_in_required: 'The person has not signed in to this service on this device yet; they sign in under Settings.',
   secret_missing: 'The key this toolset needs is not saved on this device.',
+  secret_refused: 'The service refused the key saved on this device; the person replaces it in Settings › Plugins.',
   tools_missing: 'The service does not offer every tool the draft declares.',
   external_effect_server: 'This service controls the browser or the desktop, which a plugin cannot use.',
   unreachable: 'The service could not be reached.',

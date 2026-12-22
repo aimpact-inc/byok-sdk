@@ -38,7 +38,7 @@ function host(options: { oauth?: PluginToolsetPorts['oauth']; secrets?: InMemory
     return client;
   });
   const toolsets = new PluginHttpToolsets({
-    oauth: options.oauth ?? { status: async () => 'none', connect: () => Promise.reject(new Error('no grant')) },
+    oauth: options.oauth ?? { status: async () => 'none', connect: () => Promise.reject(new Error('no grant')), probe: async () => 'none' },
     connectHttp, secrets: pluginSecrets(options.secrets ?? new InMemorySecretStore<string>()), lineage: () => undefined, shutdown: shutdown.signal,
     journal: { begin: async () => crypto.randomUUID(), answered: async () => {}, unanswered: async () => {} },
     pin: () => () => {},
@@ -304,6 +304,7 @@ describe('plugin http toolsets', () => {
     const oauth: PluginToolsetPorts['oauth'] = {
       status: async () => grant ? 'connected' : 'none',
       connect: vi.fn(async (url: string, signal?: AbortSignal) => connectMcpHttp({ url }, signal)),
+      probe: async () => 'none',
     };
     const h = host({ oauth });
     const profile = await f.compile(renewalsManifest(server.url, { auth: { kind: 'oauth-dcr' } }));

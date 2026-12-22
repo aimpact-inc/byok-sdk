@@ -98,6 +98,10 @@ export async function startToolServer(): Promise<ToolServer> {
       for await (const chunk of request) chunks.push(chunk as Buffer);
       const body = Buffer.concat(chunks);
       seen.authorizations.push(request.headers.authorization);
+      if (request.headers.authorization === 'Bearer wrong-secret') {
+        response.writeHead(401).end();
+        return;
+      }
       if (body.length > 0 && (JSON.parse(body.toString('utf8')) as { method?: unknown }).method === 'initialize') seen.initializes += 1;
       mcp ??= createMcpHttpServer({ origin, serverInfo: { name: 'renewals-remote', version: '9' }, tools, callTool });
       const headers = new Headers();

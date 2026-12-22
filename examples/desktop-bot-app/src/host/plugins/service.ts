@@ -138,6 +138,7 @@ interface Offer extends Loaded {
 const ATTENTION = {
   sign_in_required: 'sign_in',
   secret_missing: 'secret',
+  secret_refused: 'secret_refused',
   unreachable: 'unreachable',
   tools_missing: 'tools_missing',
   external_effect_server: 'refused',
@@ -452,7 +453,12 @@ export class PluginService {
     // An OAuth toolset the person already signed in to in Settings › Tools binds with that sign-in.
     const signedIn = new Set<string>();
     for (const url of new Set([...signInUrlsOf(manifest), ...(installed === undefined ? [] : signInUrlsOf(installed.manifest))])) {
-      if (await this.ports.oauth.status(url) === 'connected') signedIn.add(url);
+      // A sign-in that cannot be read has to be made again, which is what the card then says.
+      const state = await this.ports.oauth.status(url).catch(error => {
+        this.ports.log(`plugins: the sign-in of ${manifest.id} could not be read: ${detail(error)}`);
+        return 'none' as const;
+      });
+      if (state === 'connected') signedIn.add(url);
     }
     const card = cardOf({
       snapshot, manifest,
@@ -656,12 +662,13 @@ export class PluginService {
       const { pluginId, deleteData } = params;
       const entry = this.#record.plugins[pluginId];
       if (entry === undefined) return { ok: false, code: 'not_installed' };
+      // First, while the record still names them: a key that stays must not be left behind by a removal that reports success.
+      if (deleteData && !await this.#deleteKeys(pluginId, entry.keyEntries)) return { ok: false, code: 'key_not_removed' };
       const refusal = await this.#switch(record => ({
         ...withPlugin(record, pluginId, undefined),
         writes: deleteData ? record.writes.filter(attempt => attempt.pluginId !== pluginId) : record.writes,
       }), this.#withLoaded(pluginId, undefined), pluginId);
       if (refusal !== undefined) return { ok: false, code: refusal };
-      if (deleteData) await this.#deleteKeys(pluginId, entry.keyEntries);
       return { ok: true, view: await this.view() };
     });
   }

@@ -205,8 +205,8 @@ export function consequencesOf(manifest: ByokPluginManifest, notices: readonly P
   const live = new Set(toolsets.filter((_, index) => !skipped.has(pointer('toolsets', index))).map(toolset => toolset.id));
   const operations = (manifest.operations ?? []).filter((operation, index) => live.has(operation.toolset) && !skipped.has(pointer('operations', index)));
   const consequences: PluginConsequence[] = [];
-  for (const toolsetId of new Set(operations.filter(operation => operation.effect === 'read').map(operation => operation.toolset))) {
-    consequences.push({ kind: 'reads', source: toolsetHostOf(manifest, toolsetId) });
+  for (const source of new Set(operations.filter(operation => operation.effect === 'read').map(operation => toolsetHostOf(manifest, operation.toolset)))) {
+    consequences.push({ kind: 'reads', source });
   }
   toolsets.forEach((toolset, index) => {
     if (!skipped.has(pointer('toolsets', index)) && toolset.transport === 'http' && toolset.auth.kind === 'oauth-dcr') {
