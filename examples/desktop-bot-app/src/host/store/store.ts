@@ -21,7 +21,6 @@ import type { RenderWidgetResult, ReportToolOutcome, ToolFailure, WidgetOutcome 
 import type { WidgetActionTable } from '../../widgets/translate.ts';
 import { CLI_ARTIFACT_FORMATS, CLI_CONNECTORS, type CliConnectorId, type CliSaveParams } from '../../bridge/domains/cli-connectors.ts';
 import type { SavedRemote } from '../cli-connectors/vendors.ts';
-import { splitReply } from '../conversation/next-prompt.ts';
 import type { TaskOwner } from '../task-links.ts';
 import type {
   AdmittedReport, AdmittedWidget, BotConnector, BotProfile, BotResource, BotRow, EffectShot, EffectShotOwner, HiddenRootKind, InputEntry,
@@ -706,7 +705,7 @@ function entryOf(row: EntryRow): TranscriptEntry {
     return { ...base, kind: 'input', actionId: row.action_id!, text: row.text!, ...(row.turn_id === null ? {} : { turnId: row.turn_id }),
       ...(row.refused === null ? {} : { refused: row.refused }) };
   }
-  if (row.kind === 'reply') return { ...base, kind: 'reply', turnId: row.turn_id!, taskId: row.task_id!, ...splitReply(row.text!) };
+  if (row.kind === 'reply') return { ...base, kind: 'reply', turnId: row.turn_id!, taskId: row.task_id!, text: row.text! };
   return { ...base, kind: 'clear', actionId: row.action_id! };
 }
 function turnOf(row: TurnRow): TurnRecord {
@@ -720,7 +719,7 @@ function turnOf(row: TurnRow): TurnRecord {
     root: row.root,
     seq: row.seq,
     projection: JSON.parse(row.projection) as TurnProjection,
-    ...(row.reply === null ? {} : { reply: splitReply(row.reply).text }),
+    ...(row.reply === null ? {} : { reply: row.reply }),
     ...(row.task_id === null ? {} : { taskId: row.task_id }),
     ...(row.terminal_at === null ? {} : { terminalAt: row.terminal_at }),
     ...(row.terminal_reason === null ? {} : { terminalReason: row.terminal_reason }),

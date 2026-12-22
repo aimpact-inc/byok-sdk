@@ -5,7 +5,15 @@ import { BufferedToolUse } from '../buffered-tool-use.js';
 import type { AgentEvent } from '@byok-sdk/protocol';
 import type { McpEventIdentities, McpEventIdentity } from '../../mcp/event-identity.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
-import type { DshRecord } from '../../runtime/dsh-session-runtime.js';
+
+/** Structural SPI: one complete kernel record of a DSH session. */
+export interface DshRecord {
+  readonly seq: number;
+  readonly sessionId: string;
+  readonly agentPath: readonly string[];
+  readonly kind: string;
+  readonly body: unknown;
+}
 
 type Usage = Extract<AgentEvent, { type: 'usage' }>;
 type Tokens = { input?: unknown; output?: unknown; reasoning?: unknown; cacheRead?: unknown };

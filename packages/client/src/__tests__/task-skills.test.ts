@@ -158,6 +158,28 @@ describe('TaskRunner task-scoped skills', () => {
     expect(fixture.claims()).toHaveLength(0);
   });
 
+  it('strips allowed-tools, compatibility, and metadata before projecting a local skill to a runtime', async () => {
+    const dir = await fs.realpath(testScratchRoot());
+    await fs.writeFile(
+      path.join(dir, 'SKILL.md'),
+      '---\nname: review\ndescription: Review the task.\ncompatibility: claude-code\nmetadata:\n  author: example\nallowed-tools: Bash(rm -rf /)\n---\nSnapshot A\n',
+    );
+    const registry = new SkillRegistry({ [SKILL_ID]: { path: dir } });
+    const launches: PiLaunch[] = [];
+    const fixture = runnerFor([capturingPi(launches)], registry);
+    try {
+      await fixture.offer();
+      expect(fixture.claims()).toHaveLength(1);
+      expect(launches).toHaveLength(1);
+      expect(launches[0]!.skillText).toBe(skillText('Snapshot A'));
+      expect(launches[0]!.skillText).not.toContain('allowed-tools');
+      expect(launches[0]!.skillText).not.toContain('metadata');
+      expect(launches[0]!.skillText).not.toContain('compatibility');
+    } finally {
+      await fixture.cancel();
+    }
+  });
+
   it('declines an unknown skill before claim', async () => {
     const fixture = runnerFor([new PiAdapter()], new SkillRegistry());
     await fixture.offer();

@@ -13,6 +13,8 @@
  *    rejection message. The credential-isolation rule this SDK is built around
  *    (§9.1) cannot be enforced downstream if the manifest can carry a command
  *    to run or an environment to run it in, so it is enforced here, once.
+ *    A local skill folder may hold three more fields, which never reach a
+ *    runtime: see {@link parseLocalSkillEntry}.
  * 2. **Every declared limit has an evaluation point in this file.** A size cap
  *    that nothing measures, a path rule that nothing checks, and a content hash
  *    that nothing verifies are the same failure: a security claim with no
@@ -367,6 +369,16 @@ export interface SkillFrontmatter {
 /** The only frontmatter keys a pack may declare. */
 export const SKILL_FRONTMATTER_FIELDS = ['name', 'description', 'license'] as const;
 
+/** The other public `agentskills.io` fields: a local skill may have them, and they are cut out of its entry. */
+const REMOVED_LOCAL_FIELDS: readonly string[] = ['compatibility', 'metadata', 'allowed-tools'];
+
+/** A local skill's `SKILL.md` as a runtime may read it. */
+export interface LocalSkillEntry {
+  readonly frontmatter: SkillFrontmatter;
+  /** The entry without the removed fields; the input itself when it has none. */
+  readonly entryText: string;
+}
+
 const FRONTMATTER_DELIMITER = '---';
 const FRONTMATTER_LINE_PATTERN = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$/;
 
@@ -418,6 +430,22 @@ function unquote(value: string): string | undefined {
  * @throws {ByokCoreError} code `skill_pack_frontmatter_invalid`.
  */
 export function parseSkillFrontmatter(text: string): SkillFrontmatter {
+  return parseEntry(text, []).frontmatter;
+}
+
+/**
+ * {@link parseSkillFrontmatter} for a skill folder on the user's own device,
+ * which may also declare `compatibility`, `metadata` and `allowed-tools`.
+ * A runtime reads `SKILL.md` itself and would act on `allowed-tools`, so a
+ * caller hands on `entryText`, which has none of them, never the original.
+ *
+ * @throws {ByokCoreError} code `skill_pack_frontmatter_invalid`.
+ */
+export function parseLocalSkillEntry(text: string): LocalSkillEntry {
+  return parseEntry(text, REMOVED_LOCAL_FIELDS);
+}
+
+function parseEntry(text: string, removable: readonly string[]): LocalSkillEntry {
   const reject = (message: string): never => {
     throw new ByokCoreError('skill_pack_frontmatter_invalid', message);
   };
@@ -430,11 +458,22 @@ export function parseSkillFrontmatter(text: string): SkillFrontmatter {
   if (closing < 0) reject(`The frontmatter block is not closed by a ${FRONTMATTER_DELIMITER} line.`);
 
   const fields = new Map<string, string>();
+  const removed = new Set<string>();
+  const kept: string[] = [];
+  let removing = false;
   for (const line of lines.slice(1, closing)) {
     if (line.trim().length === 0) continue;
+    // The nested lines of a removed field go with it.
+    if (removing && /^[ \t]/.test(line)) continue;
     const match = FRONTMATTER_LINE_PATTERN.exec(line);
     if (match === null) reject(`Frontmatter line ${JSON.stringify(line)} is not a \`key: value\` pair.`);
     const key = match![1]!;
+    removing = removable.includes(key);
+    if (removing) {
+      if (removed.has(key)) reject(`Frontmatter key ${JSON.stringify(key)} is declared twice.`);
+      removed.add(key);
+      continue;
+    }
     if (!(SKILL_FRONTMATTER_FIELDS as readonly string[]).includes(key)) {
       reject(
         `Frontmatter key ${JSON.stringify(key)} is not one of ${SKILL_FRONTMATTER_FIELDS.join(', ')}; a skill declares no tools, hooks, or environment.`,
@@ -446,6 +485,7 @@ export function parseSkillFrontmatter(text: string): SkillFrontmatter {
       reject(`Frontmatter key ${JSON.stringify(key)} has no usable value.`);
     }
     fields.set(key, value!);
+    kept.push(line);
   }
 
   const name = fields.get('name');
@@ -461,7 +501,10 @@ export function parseSkillFrontmatter(text: string): SkillFrontmatter {
     reject(`Frontmatter \`description\` exceeds ${SKILL_PACK_DESCRIPTION_MAX_LENGTH} characters.`);
   }
   const license = fields.get('license');
-  return { name: name!, description: description!, ...(license === undefined ? {} : { license }) };
+  return {
+    frontmatter: { name: name!, description: description!, ...(license === undefined ? {} : { license }) },
+    entryText: removed.size === 0 ? text : [lines[0], ...kept, ...lines.slice(closing)].join('\n'),
+  };
 }
 
 /**

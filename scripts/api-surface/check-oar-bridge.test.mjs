@@ -81,64 +81,6 @@ test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
   assert.deepEqual(localExports, []);
 });
 
-test('OAR dsh JS bridge re-exports the checked vendored values', () => {
-  const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/dsh-session-runtime.js'), 'utf8');
-  const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const reexports = body.map((statement) => {
-    assert.equal(statement.type, 'ExportNamedDeclaration');
-    return [
-      statement.source?.value,
-      statement.specifiers.map(({ local, exported }) => [local.name, exported.name]),
-    ];
-  });
-  assert.deepEqual(reexports, [
-    ['../../vendor/oar/runtimes/dsh/mcp.js', [['dshMcpConfigs', 'dshMcpConfigs']]],
-    ['../../vendor/oar/runtimes/dsh/session.js', [['dshSession', 'dshSession']]],
-    ['../../vendor/oar/contracts/session-not-found-error.js', [['SessionNotFoundError', 'SessionNotFoundError']]],
-    ['../../vendor/oar/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
-    ['../../vendor/oar/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
-    ['../../vendor/oar/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
-    ['../../vendor/oar/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
-    ['../../vendor/oar/runtimes/dsh/session.js', [['dshSessionCapabilities', 'dshSessionCapabilities']]],
-  ]);
-});
-
-test('OAR failure JS bridge re-exports the checked vendored failure tables', () => {
-  const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/oar-failure-runtime.js'), 'utf8');
-  const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const reexports = body.map((statement) => {
-    assert.equal(statement.type, 'ExportNamedDeclaration');
-    return [
-      statement.source?.value,
-      statement.specifiers.map(({ local, exported }) => [local.name, exported.name]),
-    ];
-  });
-  assert.deepEqual(reexports, [
-    ['../../vendor/oar/shared/failure-class.js', [['failureFromStatus', 'failureFromStatus']]],
-  ]);
-});
-
-test('OAR Claude JS bridge re-exports the checked stream-json session and Claude projection', () => {
-  const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/claude-session-runtime.js'), 'utf8');
-  const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const reexports = body.map((statement) => {
-    assert.equal(statement.type, 'ExportNamedDeclaration');
-    return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
-  });
-  assert.deepEqual(reexports, [
-    ['../../vendor/oar/shared/stream-json/session.js', [['streamJsonSession', 'streamJsonSession']]],
-    ['../../vendor/oar/runtimes/claude/projection.js', [
-      ['claudeProjectionProfile', 'claudeProjectionProfile'], ['initialClaudeProjection', 'initialClaudeProjection'], ['resumedClaudeProjection', 'resumedClaudeProjection'],
-    ]],
-    ['../../vendor/oar/shared/stream-json/session.js', [['claudeSessionCapabilities', 'claudeSessionCapabilities']]],
-    ['../../vendor/oar/runtimes/claude/service-tier.js', [
-      ['claudeServiceTierSettings', 'claudeServiceTierSettings'],
-      ['claudeServiceTierRefusal', 'claudeServiceTierRefusal'],
-      ['claudeServiceTierEvents', 'claudeServiceTierEvents'],
-    ]],
-  ]);
-});
-
 test('OAR declaration bridge matches the vendor types and BYOK consumers', () => {
   const result = spawnSync(process.execPath, [
     path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc'),

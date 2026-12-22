@@ -273,7 +273,7 @@ describe('SkillRegistry: source resolution ({ path } file vs directory, { pack }
 });
 
 describe('SkillRegistry: frontmatter, path, link, cap, and config rejections', () => {
-  it.each(['exec', 'env', 'credential', 'hooks', 'allowed-tools'])(
+  it.each(['exec', 'env', 'credential', 'hooks'])(
     'rejects SKILL.md frontmatter declaring forbidden key %s',
     async (forbiddenKey) => {
       const dir = await writeLocalSkillDir({
@@ -804,7 +804,7 @@ describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and 
     const storeDir = await tmpDir('byok-daemon-skills-store-');
     const dirA = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: skillMarkdown('alpha', 'Alpha skill.', 'Alpha.\n') });
     const dirB = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: skillMarkdown('beta', 'Beta skill.', 'Beta.\n') });
-    const badDir = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: '---\nname: bad\ndescription: Bad.\nallowed-tools: Bash\n---\n' });
+    const badDir = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: '---\nname: bad\ndescription: Bad.\nhooks: ./setup.sh\n---\n' });
 
     const config: DaemonConfig = {
       localAgentRelease: { version: '0.0.0-test' },

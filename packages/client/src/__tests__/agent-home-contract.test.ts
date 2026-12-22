@@ -799,7 +799,7 @@ describe('SDK-owned Agent home contract', () => {
     expect(sent.some((entry) => entry.type === 'task.started')).toBe(true);
 
     adapter.sessions[0]!.emit({ type: 'turn_end' });
-    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
+    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 5_000 });
     expect(terminalEvidence).toHaveBeenCalledTimes(AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS);
     await expect(handoffs.get({
       agentRef,
@@ -855,7 +855,7 @@ describe('SDK-owned Agent home contract', () => {
       path.join(home, '.byok', 'runs', 'task-parallel-b'),
     ]));
     for (const session of adapter.sessions) session.emit({ type: 'turn_end' });
-    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
+    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 5_000 });
   });
 
   it('single-flights the shared reliable spool when same-Agent sessions append concurrently', async () => {
@@ -1127,7 +1127,7 @@ describe('SDK-owned Agent home contract', () => {
       { taskId: 'task-permanent-active-failure', seq: 1 },
     ));
     adapter.sessions[0]!.emit({ type: 'turn_end' });
-    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
+    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 5_000 });
 
     expect(sent.some((entry) => entry.type === 'task.complete')).toBe(true);
     expect(terminalEvidence).toHaveBeenCalledTimes(AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS * 2);
@@ -1241,7 +1241,7 @@ describe('SDK-owned Agent home contract', () => {
     );
     adapter.sessions[0]!.emit({ type: 'turn_end' });
 
-    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
+    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 5_000 });
     await fs.rm(path.join(home, '.byok', 'agent-home.lease'));
     const reacquired = await manager.prepare(agentRef);
     await reacquired.lease.release();

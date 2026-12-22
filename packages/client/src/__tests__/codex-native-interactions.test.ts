@@ -13,23 +13,6 @@ import { startPreparedOperation } from './fixtures/prepared-operation';
 
 type SessionEvent = AgentEvent | MessageDraftDelta;
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Strip kernel-generated envelope timestamps/UUIDs so random UUID hex digits cannot collide with 4-digit test PINs. */
-function withoutKernelMetadata(record: unknown): unknown {
-  if (typeof record !== 'object' || record === null) return record;
-  const entry = { ...(record as Record<string, unknown>) };
-  delete entry.receivedAt;
-  if (typeof entry.id === 'string' && UUID_PATTERN.test(entry.id)) delete entry.id;
-  if (typeof entry.requestId === 'string' && UUID_PATTERN.test(entry.requestId)) delete entry.requestId;
-  if (typeof entry.body === 'object' && entry.body !== null) {
-    const body = { ...(entry.body as Record<string, unknown>) };
-    if (typeof body.inputId === 'string' && UUID_PATTERN.test(body.inputId)) delete body.inputId;
-    entry.body = body;
-  }
-  return entry;
-}
-
 const CODEX_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } as const;
 const fixture = fileURLToPath(new URL('./fixtures/fake-codex-native-interactions.mjs', import.meta.url));
 const sessions: Session[] = []; const directories: string[] = [];
@@ -92,7 +75,8 @@ describe('Codex native interaction prepared-adapter bridge', () => {
     const consume = vi.spyOn(CodexProjection.prototype, 'consume');
     const f = await open(`secret-${format}`);
     const { channel, request } = await first(f);
-    const pin = '4829';
+    // Four characters that no generated UUID or timestamp in the records can contain.
+    const pin = 'PX29';
     const token = 'fixture-secret-token-7961';
     const label = 'Shared-option-123';
     const publicAnswers = { color: { answers: ['Blue'] }, note: { answers: ['Public note'] } };
@@ -103,7 +87,7 @@ describe('Codex native interaction prepared-adapter bridge', () => {
       { questionId: 'token', selectedOptionIds: [], text: token },
       { questionId: 'choice', selectedOptionIds: [label] },
     ] });
-    const backupPin = '2367';
+    const backupPin = 'QK67';
     if (format === 'reused-item') {
       await vi.waitFor(() => expect(f.requests).toHaveLength(2));
       const second = f.requests[1]!;
@@ -128,39 +112,11 @@ describe('Codex native interaction prepared-adapter bridge', () => {
       native: expect.objectContaining({ item: { type: 'function_call_output', call_id: 'item-1', output } }),
     }) });
     expect(records).toContainEqual(echo(output));
-    // Generated timestamps and kernel UUIDs can contain either four-digit PIN by chance.
-    const serialized = JSON.stringify(records.map(withoutKernelMetadata));
+    const serialized = JSON.stringify(records);
     if (format === 'reused-item') {
       expect(records).toContainEqual(echo(JSON.stringify({ answers: { backup: { answers: ['[redacted]'] } } })));
       expect(serialized).not.toContain(backupPin);
     }
-    expect(serialized).toContain('ordinary output');
-    expect(serialized).toContain(`Later [redacted] and ${label}`);
-    expect(serialized).not.toContain(pin);
-    expect(serialized).not.toContain(token);
-  });
-  it('does not false-fail secret echo checks when a kernel UUID contains the 4-digit PIN', async () => {
-    let seq = 0;
-    vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(
-      () => `00004829-0000-4000-8000-${String(++seq).padStart(12, '0')}`,
-    );
-    const consume = vi.spyOn(CodexProjection.prototype, 'consume');
-    const f = await open('secret-json');
-    const { channel, request } = await first(f);
-    const pin = '4829';
-    const token = 'fixture-secret-token-7961';
-    const label = 'Shared-option-123';
-    await channel.respond({ requestId: request.requestId, kind: 'question', answers: [
-      { questionId: 'color', selectedOptionIds: ['Blue'] },
-      { questionId: 'note', selectedOptionIds: [], text: 'Public note' },
-      { questionId: 'pin', selectedOptionIds: [], text: pin },
-      { questionId: 'token', selectedOptionIds: [], text: token },
-      { questionId: 'choice', selectedOptionIds: [label] },
-    ] });
-    await finish(f.session);
-    const records = consume.mock.calls.map(([, record]) => record);
-    expect(JSON.stringify(records)).toContain('00004829-0000-4000-8000-');
-    const serialized = JSON.stringify(records.map(withoutKernelMetadata));
     expect(serialized).toContain('ordinary output');
     expect(serialized).toContain(`Later [redacted] and ${label}`);
     expect(serialized).not.toContain(pin);

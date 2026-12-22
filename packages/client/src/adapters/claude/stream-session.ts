@@ -1,16 +1,18 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, writeFileSync } from 'node:fs';
+import type { Socket } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { AsyncQueue } from '../../util/async-queue.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import type { RuntimeInputImage, RuntimeTaskInput } from '../../types.js';
-import { projectedServiceTier } from '../shared-rules.js';
 import type { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
-import {
-  claudeSessionCapabilities, claudeProjectionProfile, initialClaudeProjection, resumedClaudeProjection, streamJsonSession,
-  claudeServiceTierRefusal, claudeServiceTierEvents,
-  type ClaudeControl, type ClaudeRecord, type RawClaudeSession,
-} from '../../runtime/claude-session-runtime.js';
 import type { CredentialRedactor } from '../../runtime/credential-redactor.js';
-import { claudeRecordFrame, type ClaudeFrame, type ClaudeStreamMessage } from './projection.js';
+import { openCommandPipe } from '../npm-acp/transport.js';
+import { objectRecord as object } from '../shared-rules.js';
+import type { NpmClaudeSession, NpmClaudeSessionOptions } from './npm-driver.js';
+import { ClaudeRawProjection, claudeServiceTierEvent, type ClaudeFrame, type ClaudeRecord, type ClaudeStreamMessage } from './projection.js';
+import { ClaudeStreamRedactor, type ClaudeTextTail } from './redact-stream.js';
 
 /** The SDK stdio handshake answers within this deadline or the start fails. */
 const INITIALIZE_TIMEOUT_MS = 60_000;
@@ -19,171 +21,447 @@ const MCP_STATUS_TIMEOUT_MS = 5_000;
 
 type OwnedLineProcess = ReturnType<ReturnType<typeof createOwnedLineProcessSpawn>>;
 
-/** One runtime request: the native `control_request` and the recorded reply writer. */
+export interface ClaudeControl {
+  readonly response: { readonly body: { readonly kind: string; readonly code?: string | number | null; readonly reason?: string } };
+}
+
+export interface RawClaudeSession {
+  readonly id: string;
+  readonly capabilities: { readonly images: boolean };
+  prompt(input: string, options?: { readonly inputId?: string; readonly images?: readonly RuntimeInputImage[] }): Promise<ClaudeControl>;
+  queue(input: string, options?: { readonly inputId?: string; readonly images?: readonly RuntimeInputImage[] }): Promise<ClaudeControl>;
+  withdraw(inputId: string): Promise<ClaudeControl>;
+  abort(): Promise<ClaudeControl>;
+  records(): readonly ClaudeRecord[];
+  dispose(): Promise<void>;
+}
+
+/** One runtime request: the native `control_request` and the reply writer. */
 export type ClaudeAppRequest = (message: ClaudeStreamMessage, respond: (reply: Record<string, unknown>) => Promise<void>) => void;
 
 type ClaudeExecutionOptions = Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>;
 
 export interface ClaudeStreamSessionOptions extends ClaudeExecutionOptions {
+  readonly cwd?: string;
+  readonly model?: string;
   /** The requested `--resume` id; a fresh session learns its id from `system/init`. */
-  resume?: string;
+  readonly resume?: string;
+  readonly disallowedTools?: readonly string[];
+  readonly additionalDirectories?: readonly string[];
+  readonly launchArgs?: readonly string[];
+  readonly userQuestions?: 'host';
+  readonly installationVersion?: string;
+  readonly home?: string;
+  readonly claudeConfigDir?: string;
+  /** Single 0600 settings file path to merge with any `--settings` JSON OAR supplies. */
+  readonly settings?: {
+    readonly path: string;
+    readonly userContext?: Record<string, unknown>;
+  };
   /** The kernel's retention limit: past it the oldest native payloads are elided. */
-  maxRetainedBytes: number;
+  readonly maxRetainedBytes: number;
   /** `initialize` with these SDK callback hooks; absent when no native control is in use. */
-  initialize?: { hooks: Readonly<Record<string, unknown>> | null };
-  onAppRequest: ClaudeAppRequest;
+  readonly initialize?: { readonly hooks: Readonly<Record<string, unknown>> | null };
+  readonly onAppRequest: ClaudeAppRequest;
   /** Every recorded native frame but a runtime request, in order, before the event consumer reads it. */
   onFrame(frame: ClaudeStreamMessage): void;
   /** The process exited: the bridges end their requests. */
   onExit(): void;
 }
 
-/** A private control request the profile consumes: `initialize` or `mcp_status`. */
-interface PendingControl { id: string; settle(response: Record<string, unknown> | undefined): void }
+/** Either an already-created owned process (unit tests) or a launcher invoked with OAR's argv. */
+export type ClaudeChildTarget = OwnedLineProcess | { readonly spawn: (args: readonly string[]) => OwnedLineProcess };
+
+interface PendingControl { readonly id: string; settle(response: Record<string, unknown> | undefined): void }
+interface PromptWriteWaiter {
+  readonly promise: Promise<Error | undefined>;
+  resolve(syncError?: Error): void;
+  reject(error: Error): void;
+}
+
+interface InterruptEntry {
+  state: 'pending' | 'answered';
+  written: boolean;
+  bufferedResponse?: Record<string, unknown>;
+}
+
+const npmClaude = () => import('#byok-npm-claude');
+
+export async function claudeNpmCapabilities(command: string, version?: string): Promise<{ readonly images: boolean }> {
+  return (await npmClaude()).sessionCapabilities(command, version);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isOwnedChild(target: ClaudeChildTarget): target is OwnedLineProcess {
+  return !('spawn' in target);
+}
+
+function isRootFrame(message: Record<string, unknown>): boolean {
+  return typeof message.parent_tool_use_id !== 'string' || message.parent_tool_use_id.length === 0;
+}
+
+/** Merge any `--settings` JSON emitted by OAR with BYOK's single 0600 settings file; never emit duplicate `--settings`. */
+function prepareClaudeArgs(args: readonly string[], settings: ClaudeStreamSessionOptions['settings']): string[] {
+  let oarSettings: Record<string, unknown> | undefined;
+  const merged: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === '--settings' || arg.startsWith('--settings=')) {
+      const raw = arg === '--settings' ? args[++i] : arg.slice('--settings='.length);
+      if (typeof raw === 'string') {
+        const parsed = object(JSON.parse(raw));
+        if (parsed !== undefined) oarSettings = { ...oarSettings, ...parsed };
+      }
+      continue;
+    }
+    merged.push(arg);
+  }
+  if (settings !== undefined) {
+    writeFileSync(settings.path, JSON.stringify({ ...settings.userContext, ...oarSettings }), { mode: 0o600 });
+    merged.push('--settings', settings.path);
+  } else if (oarSettings !== undefined) {
+    merged.push('--settings', JSON.stringify(oarSettings));
+  }
+  return merged;
+}
+
+function statusSessionId(response: Record<string, unknown> | undefined): string | undefined {
+  const payload = object(response?.response);
+  const sections = Array.isArray(payload?.sections) ? payload.sections : [];
+  for (const section of sections) {
+    const rows = object(section)?.rows;
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows) {
+      const entry = object(row);
+      if (entry?.label === 'Session ID' && typeof entry.value === 'string' && entry.value.length > 0) return entry.value;
+    }
+  }
+  return undefined;
+}
 
 /**
- * The OAR stream-json session on an SDK-owned Claude process. OAR owns the
- * record model, turn and busy state, interrupt and the runtime-request
- * records; this module owns the handshake, the private `mcp_status` lookup,
- * the event frame queue and the session identity from `system/init`.
+ * Claude stream-json session driven by published `@botiverse/oar` (`claudeRuntime.withPlacement('isolated')`)
+ * over BYOK's private command relay, keeping the real `claude` process tree under BYOK's process owner.
  */
 export class ClaudeStreamSession {
   readonly frames = new AsyncQueue<ClaudeFrame>();
   readonly sessionRef: Promise<string>;
+  readonly projection = new ClaudeRawProjection();
   hooksApplied: boolean | undefined;
-  #raw: RawClaudeSession | undefined;
   redactDiagnostic = (text: string): string => this.credentials.redact(text);
-  #executionOptions: ClaudeExecutionOptions = {};
-  get effort() { return this.#executionOptions.effort; }
-  get serviceTier() { return this.#executionOptions.serviceTier; }
-  get serviceTierFallback() { return this.#executionOptions.serviceTierFallback; }
-  #initialServiceTier: ReturnType<typeof projectedServiceTier>;
 
-  takeInitialServiceTier(): ReturnType<typeof projectedServiceTier> {
-    const tier = this.#initialServiceTier;
-    this.#initialServiceTier = undefined;
-    return tier;
-  }
-  #inputWrites: Promise<void>[] | undefined;
-  #withdraw!: NonNullable<RawClaudeSession['withdraw']>;
-  /** Input ids of the follow-ups OAR holds for after a Claude-own turn; an interrupt withdraws them first. */
+  #target: ClaudeChildTarget;
+  #ownedChild: OwnedLineProcess | undefined;
+  #endpoint: Promise<Awaited<ReturnType<typeof openCommandPipe>>> | undefined;
+  #npmRaw: Promise<NpmClaudeSession> | undefined;
+  #raw: RawClaudeSession | undefined;
+  #socket: Socket | undefined;
+  #ownedDisposal: Promise<void> | undefined;
+  #childReady: PromiseWithResolvers<OwnedLineProcess> | undefined;
+  #redactor: ClaudeStreamRedactor;
+  #relayAttribution = new ClaudeRawProjection();
+  #executionOptions: ClaudeExecutionOptions = {};
+  #initialServiceTier: ReturnType<typeof claudeServiceTierEvent>;
+
+  /** Input ids of follow-ups OAR holds for after a Claude-own turn; an interrupt withdraws them first. */
   #held = new Set<string>();
+  #promptWrites = new Map<string, PromptWriteWaiter>();
+  #privateControls = new Map<string, PendingControl>();
+  #interrupts = new Map<string, InterruptEntry>();
+  #heldFromChild: string[] | null = null;
+  #options: ClaudeStreamSessionOptions | undefined;
+  #pendingTextTails: { assistant: Array<ClaudeTextTail | undefined>; result: Array<ClaudeTextTail | undefined> } = {
+    assistant: [],
+    result: [],
+  };
+  #oarInitId: string | undefined;
+  #oarStatusId: string | undefined;
+  #initSent = false;
+  #oarInitError = false;
+  #resumeMismatch = false;
+  #fallbackKilled = false;
+  #childExited = false;
+  #relayExited = false;
+  #disposing = false;
+  #terminated = false;
+  #exitNotified = false;
   #fatal: Error | undefined;
-  #controls = new Map<string, PendingControl>();
-  #ended = false;
+  #relayExitError: Error | undefined;
   #initModel: string | undefined;
   #results = 0;
   #resultWaiters = new Set<() => void>();
   #unmapped = new Map<string, number>();
   #resolveRef!: (sessionRef: string) => void;
   #rejectRef!: (error: Error) => void;
+  #onExitCallback: (() => void) | undefined;
 
-  constructor(readonly child: OwnedLineProcess, readonly credentials: CredentialRedactor) {
+  constructor(target: ClaudeChildTarget, readonly credentials: CredentialRedactor) {
+    this.#target = target;
+    if (isOwnedChild(target)) this.#ownedChild = target;
+    this.#redactor = new ClaudeStreamRedactor(credentials);
     this.sessionRef = new Promise<string>((resolve, reject) => { this.#resolveRef = resolve; this.#rejectRef = reject; });
     void this.sessionRef.catch(() => {});
   }
 
-  /** Spawn and adoption settle before the first protocol write; the open writes `initialize` when asked. */
+  get child(): OwnedLineProcess | undefined { return this.#ownedChild; }
+  get effort() { return this.#executionOptions.effort; }
+  get serviceTier() { return this.#executionOptions.serviceTier; }
+  get serviceTierFallback() { return this.#executionOptions.serviceTierFallback; }
+
+  takeInitialServiceTier(): ReturnType<typeof claudeServiceTierEvent> {
+    const tier = this.#initialServiceTier;
+    this.#initialServiceTier = undefined;
+    return tier;
+  }
+
+  /** Opens npm OAR `claudeRuntime`, attaches the owned `claude` process through the relay, and runs the handshake. */
   async open(options: ClaudeStreamSessionOptions): Promise<void> {
     const { effort, serviceTier, serviceTierFallback } = options;
     this.#executionOptions = { effort, serviceTier, serviceTierFallback };
-    await this.child.spawned;
-    // A start halted during adoption writes nothing to the adopted process.
-    if (this.#fatal !== undefined) throw this.#fatal;
-    // OAR's void write is synchronous. Keep its turn/queue decisions, but retain
-    // the owned transport's receipt for the SDK input call that issued a write.
-    const owned = this.child;
-    const child: OwnedLineProcess = {
-      pid: owned.pid, spawned: owned.spawned, exited: owned.exited,
-      kill: () => owned.kill(), dispose: () => owned.dispose(),
-      get exitedOnItsOwn() { return owned.exitedOnItsOwn; },
-      observeDescendants: () => owned.observeDescendants(), exitError: () => this.#exitError(),
-      onLine: handler => owned.onLine(handler), onExit: handler => owned.onExit(handler),
-      writeAcknowledged: text => owned.writeAcknowledged(text),
-      write: (text: string): void => {
-        // OAR's drain writes a held follow-up as a user line named by its input id; written, it can no longer be withdrawn (#1940).
-        if (this.#held.size > 0) {
-          let line: { type?: unknown; uuid?: unknown };
-          try { line = JSON.parse(text); }
-          catch { throw new Error('Claude stream writer emitted malformed JSON'); }
-          if (line.type === 'user' && typeof line.uuid === 'string') this.#held.delete(line.uuid);
+    this.#options = options;
+    this.#onExitCallback = options.onExit;
+    if (this.#fatal !== undefined || this.#disposing || this.#terminated) {
+      throw this.#fatal ?? new Error('claude session closed before open');
+    }
+
+    const npm = await npmClaude();
+    if (this.#fatal !== undefined || this.#disposing || this.#terminated) {
+      throw this.#fatal ?? new Error('claude session closed before open');
+    }
+
+    const childReady = Promise.withResolvers<OwnedLineProcess>();
+    void childReady.promise.catch(() => {});
+    this.#childReady = childReady;
+
+    const openingEndpoint = openCommandPipe((socket, args) => {
+      if (this.#fatal !== undefined || this.#disposing || this.#terminated) {
+        socket.destroy();
+        this.#rejectChildReady(this.#fatal ?? new Error('claude session closed before relay connected'));
+        return undefined;
+      }
+      this.#socket = socket;
+      let owned: OwnedLineProcess;
+      try {
+        owned = isOwnedChild(this.#target)
+          ? this.#target
+          : this.#target.spawn(prepareClaudeArgs(args, options.settings));
+      } catch (cause) {
+        this.#finish(new RuntimeExecutionFailure({
+          phase: 'start', retry: 'retryable',
+          reason: 'claude runtime process could not be spawned',
+        }, { cause }));
+        return undefined;
+      }
+      this.#ownedChild = owned;
+      const failTransport = (error: unknown) => {
+        if (!this.#disposing && !this.#childExited) {
+          this.#finish(error instanceof Error ? error : new Error(errorMessage(error)));
+        } else {
+          socket.destroy();
         }
-        // Keep the owned transport's synchronous writability refusal visible to OAR.
-        const written = owned.writeAcknowledged(text);
-        this.#inputWrites?.push(written);
-        // Held queue drains and interrupts have no input caller awaiting them;
-        // the owned transport still fails the process and event stream.
-        void written.catch(() => {});
-      },
+      };
+      void owned.spawned.then(
+        () => {
+          this.#childReady = undefined;
+          childReady.resolve(owned);
+        },
+        error => {
+          this.#finish(error instanceof Error ? error : new Error(errorMessage(error)));
+        },
+      );
+      this.#attachOwnedChild(owned, socket, options);
+      return line => this.#onOarLine(owned, socket, line, options, failTransport);
+    }, error => {
+      if (!this.#disposing) {
+        this.#finish(error instanceof Error ? error : new Error(errorMessage(error)));
+      }
+    });
+    this.#endpoint = openingEndpoint;
+    void openingEndpoint.catch(() => {});
+    const endpoint = await openingEndpoint;
+
+    if (this.#disposing || this.#fatal !== undefined || this.#terminated) {
+      await endpoint.dispose().catch(() => {});
+      throw this.#fatal ?? new Error('claude session disposed during open');
+    }
+
+    const requestedCwd = options.cwd ?? process.cwd();
+    const relayCwd = existsSync(requestedCwd)
+      ? requestedCwd
+      : (process.platform === 'win32' ? os.tmpdir() : path.dirname(endpoint.pipe));
+    const oarOptions: NpmClaudeSessionOptions = {
+      cwd: relayCwd,
+      retainedBytes: options.maxRetainedBytes,
+      ...(options.model === undefined ? {} : { model: options.model }),
+      ...(effort === undefined ? {} : { effort }),
+      ...(serviceTier === undefined ? {} : { serviceTier }),
+      ...(serviceTierFallback === undefined ? {} : { serviceTierFallback }),
+      ...(options.resume === undefined ? {} : { resume: options.resume }),
+      ...(options.disallowedTools === undefined || options.disallowedTools.length === 0 ? {} : { disallowedTools: [...options.disallowedTools] }),
+      ...(options.additionalDirectories === undefined || options.additionalDirectories.length === 0
+        ? {}
+        : { additionalDirectories: options.additionalDirectories.map(dir => path.resolve(requestedCwd, dir)) }),
+      ...(options.launchArgs === undefined || options.launchArgs.length === 0 ? {} : { launchArgs: [...options.launchArgs] }),
+      ...(options.userQuestions === undefined ? {} : { userQuestions: options.userQuestions }),
     };
-    this.#raw = await streamJsonSession(child, options.resume ?? randomUUID(), this.credentials, {
-      projection: claudeProjectionProfile,
-      initial: options.resume === undefined ? initialClaudeProjection : resumedClaudeProjection,
-      capabilities: { queue: { durable: false }, attribution: 'attributed', images: claudeSessionCapabilities().images },
-      steer: false,
-      consume: message => this.#consume(message),
-      open: async () => {
-        if (options.initialize === undefined && serviceTier === undefined) return;
-        const response = await this.#control({ subtype: 'initialize', hooks: options.initialize?.hooks ?? null }, INITIALIZE_TIMEOUT_MS);
-        if (response?.subtype !== 'success') {
-          throw new RuntimeExecutionFailure({ phase: 'start', retry: 'retryable', reason: 'Claude native control initialization failed', failure: this.startupExit() });
-        }
-        if (serviceTier !== undefined) {
-          const refusal = claudeServiceTierRefusal(serviceTier, { response }, serviceTierFallback);
-          if (refusal !== null) throw new RuntimeExecutionFailure({
-            phase: 'start', retry: 'non-retryable', reason: this.credentials.redact(refusal), failure: { class: 'invalid_request' },
-          });
-          const applied = this.credentials.redactValue(response.response) as Record<string, unknown> | undefined;
-          this.#initialServiceTier = applied === undefined ? undefined : projectedServiceTier(claudeServiceTierEvents(applied));
-        }
-        const applied = (response.response as { hooks_applied?: unknown } | undefined)?.hooks_applied;
-        this.hooksApplied = typeof applied === 'boolean' ? applied : undefined;
-      },
-      exited: () => { this.#end(); options.onExit(); },
-      disposing: () => this.#end(),
-    }, {
-      onRecord: record => this.#record(record, options.onFrame),
-      onSessionInit: id => {
-        if (this.credentials.redact(id) !== id || this.credentials.matches(id)) {
-          this.fail(new RuntimeExecutionFailure({
-            phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
-            reason: 'Claude reported an unsafe session id',
-          }));
-          return;
-        }
-        if (this.#fatal === undefined) this.#resolveRef(id);
-      },
-      onRequestCancelled: id => options.onFrame({ type: 'control_cancel_request', request_id: id }),
-      // After a halt no reply reaches Claude, whatever a bridge still decides.
-      onAppRequest: (request, respond) => options.onAppRequest(request.native as ClaudeStreamMessage,
-        reply => this.#fatal === undefined ? respond(reply) : Promise.reject(this.#fatal)),
-      // Before a native interrupt: tools it orphans stay killable at disposal.
-      beforeInterrupt: () => this.child.observeDescendants(),
-    }, options.maxRetainedBytes);
-    // Without withdraw a cancelled task's held follow-up would still reach Claude.
-    if (this.#raw.withdraw === undefined) throw new Error('claude stream-json session has no withdraw');
-    this.#withdraw = this.#raw.withdraw.bind(this.#raw);
+
+    const openingRaw = npm.openSession({
+      pipe: endpoint.pipe,
+      nonce: endpoint.nonce,
+      ...(options.installationVersion === undefined ? {} : { version: options.installationVersion }),
+      home: options.home,
+      claudeConfigDir: options.claudeConfigDir,
+    }, oarOptions);
+    this.#npmRaw = openingRaw;
+    void openingRaw.catch(() => {});
+
+    let raw: NpmClaudeSession;
+    try {
+      raw = await openingRaw;
+    } catch (cause) {
+      const classified = await this.#classifyOpenFailure(cause, npm.errors, options);
+      if (this.#ownedChild?.exitedOnItsOwn !== true) this.#relayExitError ??= classified;
+      this.#finish();
+      if (this.#ownedChild === undefined) await endpoint.dispose().catch(() => {});
+      throw classified;
+    }
+
+    if (this.#disposing || this.#fatal !== undefined || this.#terminated) {
+      await raw.dispose().catch(() => {});
+      await endpoint.dispose().catch(() => {});
+      throw this.#fatal ?? new Error('claude session disposed during open');
+    }
+
+    this.#raw = this.#wrapRaw(raw);
+
+    // Subscribe immediately from seq 0 so open-time records and synchronous abort requests are observed.
+    raw.rawEvents(record => this.#onRawRecord(record as ClaudeRecord, options.onFrame), { sessionId: raw.id, afterSeq: -1 });
+
+    // Wait for the relay connection and owned process adoption before any private handshake or prompt.
+    await childReady.promise;
+    if (this.#fatal !== undefined || this.#terminated) throw this.terminalError;
+
+    // When OAR did not send `initialize` (fresh session without serviceTier), run BYOK's private handshake.
+    if (!this.#initSent && options.initialize !== undefined) {
+      const response = await this.#privateControl({ subtype: 'initialize', hooks: options.initialize.hooks }, INITIALIZE_TIMEOUT_MS);
+      if (response?.subtype !== 'success') {
+        throw new RuntimeExecutionFailure({
+          phase: 'start', retry: 'retryable',
+          reason: 'Claude native control initialization failed',
+          failure: this.startupExit(),
+        });
+      }
+      const applied = object(response.response)?.hooks_applied;
+      this.hooksApplied = typeof applied === 'boolean' ? applied : undefined;
+    }
   }
 
-  /** An input returns only after the writes it issued complete; an OAR-held queue issues none. */
-  #input(control: () => Promise<ClaudeControl>): Promise<ClaudeControl> {
-    const writes: Promise<void>[] = [];
-    this.#inputWrites = writes;
-    let result: Promise<ClaudeControl>;
-    try { result = control(); }
-    finally { this.#inputWrites = undefined; }
-    return Promise.all([result, Promise.all(writes)]).then(([prompted]) => prompted);
+  async #classifyOpenFailure(
+    cause: unknown,
+    errors: Awaited<ReturnType<typeof npmClaude>>['errors'],
+    options: ClaudeStreamSessionOptions,
+  ): Promise<Error> {
+    if (this.#fatal !== undefined) return this.#fatal;
+    if (this.#resumeMismatch) {
+      return new RuntimeExecutionFailure({
+        phase: 'start', retry: 'non-retryable',
+        reason: 'claude --resume echoed a different session id than requested',
+      }, { cause });
+    }
+    // Missing-resume `result/error_during_execution` can arrive milliseconds before the child close event settles.
+    if (cause instanceof errors.SessionNotFoundError && this.#ownedChild !== undefined && !this.#childExited) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        this.#ownedChild.exited.catch(() => undefined),
+        new Promise<void>(resolve => { timer = setTimeout(resolve, 250); timer.unref(); }),
+      ]);
+      if (timer !== undefined) clearTimeout(timer);
+    }
+    const message = errorMessage(cause);
+    if (cause instanceof errors.SessionNotFoundError) {
+      return new RuntimeExecutionFailure({
+        phase: 'start', retry: 'retryable',
+        reason: this.credentials.redact(message),
+        failure: this.startupExit(),
+      }, { cause });
+    }
+    if (options.resume !== undefined && /claude opened session .+?, not .+ as requested/.test(message)) {
+      return new RuntimeExecutionFailure({
+        phase: 'start', retry: 'non-retryable',
+        reason: 'claude --resume echoed a different session id than requested',
+      }, { cause });
+    }
+    if (options.serviceTier !== undefined && /claude cannot apply serviceTier\b/.test(message)) {
+      return new RuntimeExecutionFailure({
+        phase: 'start', retry: 'non-retryable',
+        reason: 'claude_service_tier_unsupported',
+        failure: { class: 'invalid_request' },
+      }, { cause });
+    }
+    if (options.serviceTier !== undefined && !this.#oarInitError && /fast_mode_state/.test(message)) {
+      return new RuntimeExecutionFailure({
+        phase: 'start', retry: 'non-retryable',
+        reason: this.credentials.redact(message),
+        failure: { class: 'invalid_request' },
+      }, { cause });
+    }
+    if (this.#oarInitError || (this.#initSent && /before answering initialize|initialize:/i.test(message))) {
+      return new RuntimeExecutionFailure({
+        phase: 'start', retry: 'retryable',
+        reason: 'Claude native control initialization failed',
+        failure: this.startupExit(),
+      }, { cause });
+    }
+    if (cause instanceof errors.UnsupportedOptionError) {
+      return new RuntimeExecutionFailure({
+        phase: 'start', retry: 'non-retryable',
+        reason: this.credentials.redact(message),
+        failure: { class: 'invalid_request' },
+      }, { cause });
+    }
+    return cause instanceof Error ? cause : new Error(message);
   }
 
-  prompt(input: string, images?: readonly RuntimeInputImage[]): Promise<ClaudeControl> {
-    return this.#input(() => this.raw.prompt(input, { images }));
+  #wrapRaw(raw: NpmClaudeSession): RawClaudeSession {
+    const withdraw = raw.withdraw?.bind(raw);
+    if (withdraw === undefined) throw new Error('claude stream-json session has no withdraw');
+    return {
+      id: raw.id,
+      capabilities: { images: raw.capabilities.images === true },
+      prompt: (input, opts) => raw.prompt(input, opts),
+      queue: (input, opts) => raw.queue(input, opts),
+      withdraw,
+      abort: () => raw.abort(),
+      records: () => raw.records() as readonly ClaudeRecord[],
+      dispose: () => raw.dispose(),
+    };
   }
 
-  /** Input for after the turn Claude runs on its own, held by OAR under an input id the interrupt can withdraw. */
+  /** Sends a prompt through OAR and resolves only once the owned `claude` stdin write completes. */
+  async prompt(input: string, images?: readonly RuntimeInputImage[]): Promise<ClaudeControl> {
+    if (this.#fatal !== undefined || this.#terminated) throw this.terminalError;
+    const inputId = randomUUID();
+    const waiter = this.#registerPromptWrite(inputId);
+    const prompted = await this.raw.prompt(input, { inputId, images });
+    if (prompted.response.body.kind !== 'accepted') {
+      this.#promptWrites.delete(inputId);
+      return prompted;
+    }
+    const syncError = await waiter.promise;
+    if (syncError !== undefined) {
+      return { response: { body: { kind: 'rejected', code: 'error', reason: errorMessage(syncError) } } };
+    }
+    return prompted;
+  }
+
+  /** Input for after a turn Claude runs on its own, held by OAR under an input id the interrupt can withdraw. */
   async queue(input: string, images?: readonly RuntimeInputImage[]): Promise<ClaudeControl> {
     const inputId = randomUUID();
     this.#held.add(inputId);
-    const queued = await this.#input(() => this.raw.queue(input, { inputId, images }));
+    const queued = await this.raw.queue(input, { inputId, images });
     if (queued.response.body.kind !== 'accepted') this.#held.delete(inputId);
     return queued;
   }
@@ -197,12 +475,14 @@ export class ClaudeStreamSession {
   get initModel(): string | undefined { return this.#initModel; }
 
   /** The process ended on its own, before any kill, disposal or transport failure. */
-  get processExited(): boolean { return this.#fatal === undefined && this.child.exitedOnItsOwn; }
+  get processExited(): boolean { return this.#fatal === undefined && this.#ownedChild?.exitedOnItsOwn === true; }
 
   get terminalError(): Error { return this.#fatal ?? this.#exitError(); }
 
   #exitError(): Error {
-    const error = this.child.exitError();
+    const error = this.#childExited
+      ? (this.#ownedChild?.exitError() ?? this.#relayExitError ?? new Error('claude runtime process exited'))
+      : (this.#relayExitError ?? this.#ownedChild?.exitError() ?? new Error('claude runtime process exited'));
     return this.credentials.redactValue(error);
   }
 
@@ -211,31 +491,44 @@ export class ClaudeStreamSession {
 
   /** A halted start: nothing more is written, and the failure outranks the exit. The start's owner disposes the process. */
   halt(error: Error): void {
-    this.#fatal ??= error;
-    this.#rejectRef(error);
+    this.#finish(error, false);
   }
 
   /** A fatal bridge failure outranks the exit it causes; the event stream ends with it. */
   fail(error: Error): void {
-    this.halt(error);
-    this.child.kill();
+    this.#finish(error);
   }
 
   /** The owned process tree's disposal: the one receipt that the process and its descendants are gone. */
-  dispose(): Promise<void> { return this.child.dispose(); }
+  async dispose(): Promise<void> {
+    this.#disposing = true;
+    this.#finish();
+    const ownedDisposal = this.#stopOwnedChild();
+    const relayTeardown = (async () => {
+      // Dispose the endpoint first so a hanging OAR open disconnects and ends.
+      await (await this.#endpoint?.catch(() => undefined))?.dispose().catch(() => {});
+      await (await this.#npmRaw?.catch(() => undefined))?.dispose().catch(() => {});
+    })();
+    try {
+      await ownedDisposal;
+    } catch (error) {
+      if (this.#ownedDisposal === ownedDisposal) this.#ownedDisposal = undefined;
+      throw error;
+    }
+    await relayTeardown;
+  }
 
   /** Claude's own `mcp_status` answer, or undefined on failure, timeout or close. */
   async mcpStatus(): Promise<unknown> {
-    const response = await this.#control({ subtype: 'mcp_status' }, MCP_STATUS_TIMEOUT_MS);
+    const response = await this.#privateControl({ subtype: 'mcp_status' }, MCP_STATUS_TIMEOUT_MS);
     return response?.subtype === 'success' ? response.response : undefined;
   }
 
   /** OAR records the interrupt and its acknowledgement; the ACK and the turn's `result` share the deadline. */
   async interruptAndSettle(timeoutMs: number): Promise<boolean> {
-    // A held follow-up belongs to the task being cancelled: OAR would send it when the interrupted turn ends.
     const held = [...this.#held];
     this.#held.clear();
-    for (const inputId of held) await this.#withdraw(inputId).catch(() => undefined);
+    for (const inputId of held) await this.raw.withdraw(inputId).catch(() => undefined);
     const seen = this.#results;
     let release!: () => void;
     const result = new Promise<void>(resolve => { release = resolve; });
@@ -245,14 +538,13 @@ export class ClaudeStreamSession {
       return await Promise.race([
         this.raw.abort().then(async control => {
           if (control.response.body.kind !== 'accepted') return false;
-          if (this.#results === seen) await result;
+          if (this.#results === seen && !this.#terminated) await result;
           return this.#results > seen;
-        // An interrupt that could not be written did not reach Claude: the owner terminates.
         }, () => false),
         new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), timeoutMs); }),
       ]);
     } finally {
-      if (timer) clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       this.#resultWaiters.delete(release);
     }
   }
@@ -266,17 +558,430 @@ export class ClaudeStreamSession {
     }
   }
 
-  #record(record: ClaudeRecord, onFrame: (frame: ClaudeStreamMessage) => void): void {
-    if (record.kind === 'response' && (record.body as { kind?: unknown }).kind === 'exited') {
-      this.#rejectRef(this.terminalError);
-      this.frames.end();
+  #registerPromptWrite(inputId: string): PromptWriteWaiter {
+    let resolve!: (syncError?: Error) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<Error | undefined>((ok, fail) => { resolve = ok; reject = fail; });
+    void promise.catch(() => {});
+    const waiter: PromptWriteWaiter = { promise, resolve, reject };
+    this.#promptWrites.set(inputId, waiter);
+    return waiter;
+  }
+
+  #rejectPendingPromptWrites(error: Error): void {
+    for (const waiter of [...this.#promptWrites.values()]) waiter.reject(error);
+    this.#promptWrites.clear();
+  }
+
+  #hasPendingInterrupts(): boolean {
+    for (const entry of this.#interrupts.values()) {
+      if (entry.state === 'pending') return true;
+    }
+    return false;
+  }
+
+  #writeChild(text: string): void {
+    const owned = this.#ownedChild;
+    if (owned === undefined || this.#fatal !== undefined || this.#disposing || this.#terminated) return;
+    void owned.spawned.then(() => owned.writeAcknowledged(text)).catch(() => {});
+  }
+
+  async #writeControlReply(reply: Record<string, unknown>): Promise<void> {
+    if (this.#fatal !== undefined) throw this.#fatal;
+    const owned = this.#ownedChild;
+    if (owned === undefined || this.#childExited || this.#terminated) throw new Error('claude runtime process is not writable');
+    await owned.spawned;
+    if (this.#fatal !== undefined) throw this.#fatal;
+    await owned.writeAcknowledged(`${JSON.stringify(reply)}\n`);
+  }
+
+  #onOarLine(
+    owned: OwnedLineProcess,
+    socket: Socket,
+    line: string,
+    options: ClaudeStreamSessionOptions,
+    fail: (error: unknown) => void,
+  ): void {
+    if (this.#fatal !== undefined || this.#disposing || this.#terminated) return;
+    const frame = object(JSON.parse(line));
+    if (frame === undefined) throw new Error('Invalid Claude relay frame');
+
+    if (frame.type === 'control_request') {
+      const request = object(frame.request);
+      const subtype = request?.subtype;
+      const requestId = typeof frame.request_id === 'string' ? frame.request_id : undefined;
+
+      if (subtype === 'initialize') {
+        this.#oarInitId = requestId;
+        this.#initSent = true;
+        const outbound = options.initialize === undefined
+          ? line
+          : JSON.stringify({ ...frame, request: { ...request, hooks: options.initialize.hooks } });
+        this.#writeChild(`${outbound}\n`);
+        return;
+      }
+      if (subtype === 'get_status') {
+        this.#oarStatusId = requestId;
+        this.#writeChild(`${line}\n`);
+        return;
+      }
+      if (subtype === 'interrupt' && requestId !== undefined) {
+        let entry = this.#interrupts.get(requestId);
+        if (entry === undefined) {
+          entry = { state: 'pending', written: false };
+          this.#interrupts.set(requestId, entry);
+        }
+        const rejectInterrupt = (error: unknown) => {
+          const current = this.#interrupts.get(requestId);
+          if (current === undefined || current.state !== 'pending') return;
+          current.state = 'answered';
+          current.bufferedResponse = undefined;
+          if (!socket.destroyed && !this.#terminated) {
+            socket.write(`${JSON.stringify({
+              type: 'control_response',
+              response: { subtype: 'error', request_id: requestId, error: this.credentials.redact(errorMessage(error)) },
+            })}\n`);
+          }
+          this.#releaseHeldToSocket(owned, socket, options);
+        };
+        try {
+          // Capture descendants before forwarding native interrupt so orphaned tools stay killable at disposal.
+          owned.observeDescendants();
+        } catch (error) {
+          rejectInterrupt(error);
+          return;
+        }
+        void owned.spawned.then(() => {
+          try {
+            return owned.writeAcknowledged(`${line}\n`);
+          } catch (error) {
+            return Promise.reject(error);
+          }
+        }).then(() => {
+          entry.written = true;
+          if (entry.state === 'pending' && entry.bufferedResponse !== undefined) {
+            const buffered = entry.bufferedResponse;
+            entry.bufferedResponse = undefined;
+            this.#completeWireInterrupt(requestId, buffered, owned, socket, options);
+          }
+        }, rejectInterrupt);
+        return;
+      }
+      this.#writeChild(`${line}\n`);
       return;
     }
-    const native = record.kind === 'frame' ? (record.body as { native?: unknown }).native as ClaudeStreamMessage | undefined : undefined;
-    // A runtime request reaches the bridges once, through onAppRequest.
-    if (native !== undefined && native.type !== 'control_request' && native.type !== 'control_cancel_request') onFrame(native);
-    const projected = claudeRecordFrame(record);
+
+    if (frame.type === 'user') {
+      const content = object(frame.message)?.content;
+      if (Array.isArray(content)) {
+        for (const item of content) {
+          const source = object(object(item)?.source);
+          if (typeof source?.data === 'string' && source.data.length > 0) this.credentials.addImage(source.data);
+        }
+      }
+      const uuid = typeof frame.uuid === 'string' ? frame.uuid : undefined;
+      if (uuid !== undefined) this.#held.delete(uuid);
+      const waiter = uuid === undefined ? undefined : this.#promptWrites.get(uuid);
+      // From here the owned write settles the prompt, with its own cause when the process closes under it.
+      if (uuid !== undefined) this.#promptWrites.delete(uuid);
+      void owned.spawned.then(() => {
+        let written: Promise<void>;
+        try {
+          written = owned.writeAcknowledged(`${line}\n`);
+        } catch (error) {
+          const err = error instanceof Error ? error : new Error(errorMessage(error));
+          if (waiter !== undefined) waiter.resolve(err);
+          else fail(err);
+          return;
+        }
+        if (waiter !== undefined) {
+          written.then(() => waiter.resolve(undefined), error => waiter.reject(this.#fatal ?? (error instanceof Error ? error : new Error(errorMessage(error)))));
+        } else {
+          void written.catch(() => {});
+        }
+      }, error => {
+        const err = error instanceof Error ? error : new Error(errorMessage(error));
+        if (waiter !== undefined) waiter.reject(err);
+        else fail(err);
+      });
+      return;
+    }
+
+    this.#writeChild(`${line}\n`);
+  }
+
+  #attachOwnedChild(owned: OwnedLineProcess, socket: Socket, options: ClaudeStreamSessionOptions): void {
+    owned.onLine(text => {
+      if (this.#disposing || this.#terminated) return;
+      this.#onChildLine(owned, socket, text, options);
+    });
+    owned.onExit(() => {
+      this.#childExited = true;
+      this.#settlePrivateControls();
+      this.#notifyExit();
+      const relayCanDrain = !this.#terminated
+        && !this.#disposing
+        && !this.#relayExited
+        && !this.#fallbackKilled
+        && this.#fatal === undefined
+        && !socket.destroyed
+        && !socket.writableEnded;
+      if (relayCanDrain) {
+        this.#releaseHeldToSocket(owned, socket, options, true);
+        socket.end();
+        return;
+      }
+      this.#finish();
+    });
+  }
+
+  #onChildLine(owned: OwnedLineProcess, socket: Socket, text: string, options: ClaudeStreamSessionOptions, fromHeld = false): void {
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); } catch {
+      if (!socket.destroyed) socket.write(`${this.credentials.redact(text)}\n`);
+      return;
+    }
+    const message = object(parsed);
+    if (message === undefined) {
+      if (!socket.destroyed) socket.write(`${this.credentials.redact(text)}\n`);
+      return;
+    }
+
+    if (message.type === 'control_response') {
+      const response = object(message.response);
+      const reqId = typeof response?.request_id === 'string' ? response.request_id : undefined;
+      if (reqId !== undefined) {
+        const pending = this.#privateControls.get(reqId);
+        if (pending !== undefined) {
+          pending.settle(response);
+          return;
+        }
+        if (reqId === this.#oarInitId) {
+          if (response?.subtype !== 'success') {
+            this.#oarInitError = true;
+          } else {
+            const payload = object(response.response);
+            this.hooksApplied = typeof payload?.hooks_applied === 'boolean' ? payload.hooks_applied : undefined;
+            if (this.#executionOptions.serviceTier !== undefined && payload !== undefined) {
+              this.#initialServiceTier = claudeServiceTierEvent(object(this.credentials.redactValue(payload)));
+            }
+          }
+          this.#forwardRedacted(socket, message, []);
+          return;
+        }
+        if (reqId === this.#oarStatusId) {
+          const id = statusSessionId(response);
+          if (id !== undefined && (this.credentials.redact(id) !== id || this.credentials.matches(id))) {
+            this.fail(new RuntimeExecutionFailure({
+              phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
+              reason: 'Claude reported an unsafe session id',
+            }));
+            return;
+          }
+          if (id !== undefined && options.resume !== undefined && id !== options.resume) {
+            this.#resumeMismatch = true;
+          }
+          this.#forwardRedacted(socket, message, []);
+          return;
+        }
+        const interrupt = this.#interrupts.get(reqId);
+        if (interrupt !== undefined && interrupt.state === 'pending') {
+          if (!interrupt.written) {
+            // Do not answer OAR until OAR has armed pendingInterrupts and owned.writeAcknowledged has resolved.
+            interrupt.bufferedResponse = message;
+            return;
+          }
+          this.#completeWireInterrupt(reqId, message, owned, socket, options);
+          return;
+        }
+      }
+    }
+
+    const rootFrame = isRootFrame(message);
+    if (!fromHeld && message.type === 'result' && rootFrame) {
+      // Notify native bridge of root turn end synchronously so a queued answer is withdrawn before its microtask writes.
+      if (this.#fatal === undefined) options.onFrame({ type: 'result' });
+    }
+
+    // Hold root `result` (and any following non-control_response lines) until every pending interrupt settles.
+    if (this.#heldFromChild !== null && message.type !== 'control_response') {
+      this.#heldFromChild.push(text);
+      return;
+    }
+    if (message.type === 'result' && rootFrame && this.#hasPendingInterrupts() && !this.#childExited) {
+      this.#heldFromChild = [text];
+      return;
+    }
+
+    if (message.type === 'system' && message.subtype === 'init' && rootFrame) {
+      const id = message.session_id;
+      if (typeof id === 'string' && id.length > 0) {
+        if (this.credentials.redact(id) !== id || this.credentials.matches(id)) {
+          this.fail(new RuntimeExecutionFailure({
+            phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
+            reason: 'Claude reported an unsafe session id',
+          }));
+          return;
+        }
+        if (options.resume !== undefined && id !== options.resume) {
+          this.#resumeMismatch = true;
+          this.#finish(new RuntimeExecutionFailure({
+            phase: 'start', retry: 'non-retryable',
+            reason: 'claude --resume echoed a different session id than requested',
+          }));
+          return;
+        }
+        if (this.#fatal === undefined) this.#resolveRef(id);
+      }
+      // Deliver root system/init synchronously so bridges learn sessionRef before any control_request on the next line.
+      const { message: redacted } = this.#redactor.redactFrame(message, []);
+      if (this.#fatal === undefined) options.onFrame(redacted as ClaudeStreamMessage);
+      if (this.#fatal === undefined && !socket.destroyed) socket.write(`${JSON.stringify(redacted)}\n`);
+      return;
+    }
+
+    if (message.type === 'control_cancel_request') {
+      const rawId = typeof message.request_id === 'string' ? message.request_id : undefined;
+      if (rawId !== undefined) options.onFrame({ type: 'control_cancel_request', request_id: rawId });
+      if (options.userQuestions !== 'host') this.#forwardRedacted(socket, message, []);
+      return;
+    }
+
+    if (message.type === 'control_request') {
+      const subtype = object(message.request)?.subtype;
+      if (subtype === 'elicitation') {
+        this.#forwardRedacted(socket, message, []);
+        return;
+      }
+      if (subtype === 'hook_callback' || options.userQuestions === 'host') {
+        options.onAppRequest(message as ClaudeStreamMessage, reply => this.#writeControlReply(reply));
+        return;
+      }
+      // Default mode (no userQuestions): redact and forward to OAR (unanswered unless a caller hook handles it).
+      this.#forwardRedacted(socket, message, []);
+      options.onAppRequest(message as ClaudeStreamMessage, reply => this.#writeControlReply(reply));
+      return;
+    }
+
+    const agentPath = this.#relayAttribution.attribute(message as ClaudeStreamMessage);
+    const { message: redacted, textTail } = this.#redactor.redactFrame(message, agentPath);
+    if (!socket.destroyed) {
+      if (redacted.type === 'assistant' || redacted.type === 'result') {
+        // Push unconditionally (including undefined) to keep strict 1-to-1 FIFO alignment with #onRawRecord.
+        this.#pendingTextTails[redacted.type].push(textTail);
+      }
+      socket.write(`${JSON.stringify(redacted)}\n`);
+    }
+  }
+
+  #forwardRedacted(socket: Socket, message: Record<string, unknown>, agentPath: readonly string[]): void {
+    const { message: redacted } = this.#redactor.redactFrame(message, agentPath);
+    if (!socket.destroyed) socket.write(`${JSON.stringify(redacted)}\n`);
+  }
+
+  #completeWireInterrupt(
+    reqId: string,
+    message: Record<string, unknown>,
+    owned: OwnedLineProcess,
+    socket: Socket,
+    options: ClaudeStreamSessionOptions,
+  ): void {
+    const entry = this.#interrupts.get(reqId);
+    if (entry !== undefined) {
+      entry.state = 'answered';
+      entry.bufferedResponse = undefined;
+    }
+    this.#forwardRedacted(socket, message, []);
+    this.#releaseHeldToSocket(owned, socket, options);
+  }
+
+  #releaseHeldToSocket(owned: OwnedLineProcess, socket: Socket, options: ClaudeStreamSessionOptions, onExit = false): void {
+    if (this.#heldFromChild === null || (this.#hasPendingInterrupts() && !onExit)) return;
+    const lines = this.#heldFromChild;
+    this.#heldFromChild = null;
+    for (const [index, line] of lines.entries()) {
+      const reheld = this.#heldFromChild as string[] | null;
+      if (reheld !== null) {
+        reheld.push(...lines.slice(index));
+        return;
+      }
+      this.#onChildLine(owned, socket, line, options, true);
+    }
+  }
+
+  #deliverHeldDirectly(): void {
+    const lines = this.#heldFromChild;
+    if (lines === null) return;
+    this.#heldFromChild = null;
+    for (const line of lines) {
+      let parsed: unknown;
+      try { parsed = JSON.parse(line); } catch { continue; }
+      const message = object(parsed);
+      if (message === undefined) continue;
+      const agentPath = this.#relayAttribution.attribute(message as ClaudeStreamMessage);
+      const { message: redacted, textTail } = this.#redactor.redactFrame(message, agentPath);
+      const projected = this.projection.observe({
+        seq: -1, sessionId: this.#raw?.id ?? '', agentPath, kind: 'frame',
+        body: { type: String(redacted.type), native: redacted, events: [] },
+      }, textTail);
+      if (projected !== undefined) this.#deliverProjected(projected);
+    }
+  }
+
+  #onRawRecord(record: ClaudeRecord, onFrame: (frame: ClaudeStreamMessage) => void): void {
+    if (this.#terminated) return;
+    const body = object(record.body);
+
+    // Track OAR abort requests synchronously on record append so an immediate root `result` is held behind the barrier.
+    if (record.kind === 'request' && record.direction === 'toRuntime' && body?.kind === 'abort' && typeof record.id === 'string') {
+      if (!this.#interrupts.has(record.id)) {
+        this.#interrupts.set(record.id, { state: 'pending', written: false });
+      }
+      this.projection.observe(record);
+      return;
+    }
+    if (record.kind === 'response' && typeof record.requestId === 'string' && this.#interrupts.has(record.requestId)) {
+      const entry = this.#interrupts.get(record.requestId)!;
+      this.#interrupts.delete(record.requestId);
+      this.projection.observe(record);
+      if (body?.kind === 'accepted' && entry.state === 'pending' && !this.#disposing && !this.#childExited) {
+        // OAR's abortFallback accepted without a wire reply from Claude: stop the owned tree and retain its receipt.
+        this.#fallbackKilled = true;
+        this.#stopOwnedChild(true);
+      } else if (body?.kind === 'rejected' && this.#ownedChild !== undefined && this.#socket !== undefined
+        && !this.#hasPendingInterrupts() && this.#heldFromChild !== null && !this.#socket.destroyed && !this.#fallbackKilled
+        && this.#options !== undefined) {
+        this.#releaseHeldToSocket(this.#ownedChild, this.#socket, this.#options);
+      }
+      return;
+    }
+
+    if (record.kind === 'response' && body?.kind === 'exited') {
+      this.#relayExited = true;
+      const reason = typeof body.reason === 'string' && body.reason.length > 0 ? body.reason : 'claude relay process exited';
+      this.#relayExitError ??= new Error(reason);
+      void this.#endpoint?.then(endpoint => endpoint.dispose()).catch(() => {});
+      this.#finish();
+      return;
+    }
+
+    const native = record.kind === 'frame' ? object(body?.native) as ClaudeStreamMessage | undefined : undefined;
+    const isRootInit = native !== undefined && native.type === 'system' && native.subtype === 'init' && isRootFrame(native);
+    if (native !== undefined && !isRootInit && native.type !== 'result' && native.type !== 'control_request' && native.type !== 'control_cancel_request') {
+      onFrame(native);
+    }
+
+    let textTail: ClaudeTextTail | undefined;
+    if (native !== undefined && (native.type === 'assistant' || native.type === 'result')) {
+      textTail = this.#pendingTextTails[native.type].shift();
+    }
+
+    const projected = this.projection.observe(record, textTail);
     if (projected === undefined) return;
+    this.#deliverProjected(projected);
+  }
+
+  #deliverProjected(projected: ClaudeFrame): void {
     const { native: frame, agentPath } = projected;
     const root = agentPath.length === 0;
     if (frame.type === 'system' && frame.subtype === 'init' && root) {
@@ -289,36 +994,84 @@ export class ClaudeStreamSession {
     this.frames.push(projected);
   }
 
-  #consume(message: Record<string, unknown>): boolean {
-    if (message.type !== 'control_response') return false;
-    const response = message.response as Record<string, unknown> | undefined;
-    const pending = typeof response?.request_id === 'string' ? this.#controls.get(response.request_id) : undefined;
-    if (pending === undefined) return false;
-    pending.settle(response);
-    return true;
-  }
-
-  /** One private control request on stdin, consumed from stdout before the fold. Undefined when timed out, unwritable or closed. */
-  #control(request: Record<string, unknown>, deadline: number): Promise<Record<string, unknown> | undefined> {
-    if (this.#ended || this.#fatal !== undefined) return Promise.resolve(undefined);
+  /** One private control request on stdin, consumed from stdout before OAR sees it. Undefined on timeout, unwritable or close. */
+  #privateControl(request: Record<string, unknown>, deadline: number): Promise<Record<string, unknown> | undefined> {
+    if (this.#childExited || this.#terminated || this.#fatal !== undefined || this.#ownedChild === undefined) return Promise.resolve(undefined);
+    const owned = this.#ownedChild;
     const id = randomUUID();
     return new Promise(resolve => {
       const timer = setTimeout(() => settle(undefined), deadline);
       const settle = (response: Record<string, unknown> | undefined) => {
-        if (!this.#controls.delete(id)) return;
+        if (!this.#privateControls.delete(id)) return;
         clearTimeout(timer);
         resolve(response);
       };
-      this.#controls.set(id, { id, settle });
+      this.#privateControls.set(id, { id, settle });
       try {
-        this.child.writeAcknowledged(`${JSON.stringify({ type: 'control_request', request_id: id, request })}\n`).catch(() => settle(undefined));
+        owned.writeAcknowledged(`${JSON.stringify({ type: 'control_request', request_id: id, request })}\n`).catch(() => settle(undefined));
       } catch { settle(undefined); }
     });
   }
 
-  #end(): void {
-    this.#ended = true;
-    for (const pending of [...this.#controls.values()]) pending.settle(undefined);
-    for (const release of this.#resultWaiters) release();
+  #rejectChildReady(error: Error): void {
+    const pending = this.#childReady;
+    if (pending === undefined) return;
+    this.#childReady = undefined;
+    pending.reject(error);
+  }
+
+  #settlePrivateControls(): void {
+    for (const pending of [...this.#privateControls.values()]) pending.settle(undefined);
+  }
+
+  #wakeResultWaiters(): void {
+    for (const release of [...this.#resultWaiters]) release();
+    this.#resultWaiters.clear();
+  }
+
+  #notifyExit(): void {
+    if (this.#exitNotified) return;
+    this.#exitNotified = true;
+    this.#onExitCallback?.();
+  }
+
+  #stopOwnedChild(signalKill = false): Promise<void> | undefined {
+    const owned = this.#ownedChild;
+    if (owned === undefined) return undefined;
+    if (this.#ownedDisposal === undefined) {
+      if (signalKill && !this.#childExited) owned.kill();
+      const receipt = owned.dispose();
+      void receipt.catch(() => {});
+      this.#ownedDisposal = receipt;
+    }
+    return this.#ownedDisposal;
+  }
+
+  /** Single owner of session termination: (a) deliver held frames once, (b) settle/reject all pending waits, (c) stop owned tree and keep cleanup receipt. */
+  #finish(error?: Error, stop = true): void {
+    if (error !== undefined) this.#fatal ??= error;
+    const first = !this.#terminated;
+    this.#terminated = true;
+
+    if (first) {
+      this.#deliverHeldDirectly();
+      this.#pendingTextTails.assistant.length = 0;
+      this.#pendingTextTails.result.length = 0;
+      this.#interrupts.clear();
+      this.frames.end();
+    }
+
+    const terminal = this.terminalError;
+    this.#rejectChildReady(terminal);
+    this.#rejectPendingPromptWrites(terminal);
+    this.#rejectRef(terminal);
+    this.#settlePrivateControls();
+    this.#wakeResultWaiters();
+    this.#notifyExit();
+
+    if (stop) {
+      this.#socket?.destroy();
+      if (!this.#childExited) this.#stopOwnedChild(true);
+    }
   }
 }

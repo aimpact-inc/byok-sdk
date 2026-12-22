@@ -443,13 +443,17 @@ function runProbeOrTurnFlow() {
     '--input-format': true,
     '--output-format': true,
     '--verbose': false,
+    '--replay-user-messages': false,
     '--include-partial-messages': false,
+    '--session-id': true,
     '--model': true,
     '--effort': true,
     '--tools': true,
     '--resume': true,
     '--dangerously-skip-permissions': false,
-    '--disallowedTools': true,
+    '--disallowedTools': 'variadic',
+    '--disallowed-tools': 'variadic',
+    '--add-dir': 'variadic',
     '--permission-mode': true,
     '--permission-prompt-tool': true,
     '--mcp-config': true,
@@ -463,22 +467,38 @@ function runProbeOrTurnFlow() {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--') && arg !== '-p') continue;
-    if (!(arg in FLAG_TAKES_VALUE)) {
+    const eq = arg.indexOf('=');
+    const flag = eq === -1 ? arg : arg.slice(0, eq);
+    if (!(flag in FLAG_TAKES_VALUE)) {
       process.stderr.write(`error: unknown option '${arg}'\n`);
       process.exit(1);
     }
-    if (FLAG_TAKES_VALUE[arg]) i += 1; // skip this flag's value token
+    const mode = FLAG_TAKES_VALUE[flag];
+    if (eq !== -1) continue;
+    if (mode === true) i += 1; // skip this flag's value token
+    else if (mode === 'variadic') {
+      while (i + 1 < argv.length && !argv[i + 1].startsWith('-')) i += 1;
+    }
+  }
+
+  function flagValue(name) {
+    const prefix = `${name}=`;
+    for (let i = 0; i < argv.length; i++) {
+      if (argv[i] === name) return argv[i + 1];
+      if (argv[i].startsWith(prefix)) return argv[i].slice(prefix.length);
+    }
+    return undefined;
   }
 
   // Mirrors the qualified native registry, not permission-pattern grants.
-  const toolsIndex = argv.indexOf('--tools');
-  const nativeTools = toolsIndex < 0 ? undefined : argv[toolsIndex + 1] === '' ? [] : argv[toolsIndex + 1].split(',');
+  const toolsVal = flagValue('--tools');
+  const nativeTools = toolsVal === undefined ? undefined : toolsVal === '' ? [] : toolsVal.split(',');
   const nativeToolAllowed = name => nativeTools === undefined || nativeTools.includes(name);
   const sessionId = process.env.FAKE_CLAUDE_SESSION_ID ?? 'fake-claude-session-1';
 
-  const resumeIdx = argv.indexOf('--resume');
-  if (resumeIdx !== -1) {
-    const requested = argv[resumeIdx + 1];
+  const requestedResume = flagValue('--resume');
+  if (requestedResume !== undefined) {
+    const requested = requestedResume;
     if (requested !== sessionId) {
       // Verbatim format+behavior, empirically confirmed against real claude
       // 2.1.212 given an unresolvable --resume target: a clean, parseable
@@ -572,6 +592,10 @@ function runProbeOrTurnFlow() {
       return;
     }
     if (msg.type === 'control_request' && msg.request?.subtype === 'get_usage') {
+      if (msg.request?.skip_behaviors === true && !argv.includes('--safe-mode')) {
+        send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {} } });
+        return;
+      }
       if (!argv.includes('--safe-mode') || !argv.includes('--no-session-persistence')
         || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_USE_BEDROCK) process.exit(2);
       if (process.env.FAKE_CLAUDE_USAGE_PID_FILE) writeFileSync(process.env.FAKE_CLAUDE_USAGE_PID_FILE, String(process.pid));
@@ -587,16 +611,34 @@ function runProbeOrTurnFlow() {
       } } });
       return;
     }
-    if (msg.type === 'control_request' && msg.request?.subtype === 'initialize' && argv.includes('--settings')) {
-      const { fastMode } = JSON.parse(readFileSync(argv[argv.indexOf('--settings') + 1], 'utf8'));
-      if (typeof fastMode === 'boolean') {
-        const state = process.env.FAKE_CLAUDE_TIER_READBACK ?? (fastMode ? 'on' : 'off');
-        const response = state === 'initialize-error'
-          ? { subtype: 'error', error: 'fixture initialization unavailable' }
-          : { subtype: 'success', response: state === 'missing' ? {} : { fast_mode_state: state } };
-        send({ type: 'control_response', response: { ...response, request_id: msg.request_id } });
-        return;
+    if (msg.type === 'control_request' && msg.request?.subtype === 'get_settings') {
+      const effortValue = flagValue('--effort') ?? null;
+      send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {
+        applied: { effort: effortValue },
+      } } });
+      return;
+    }
+    if (msg.type === 'control_request' && msg.request?.subtype === 'get_status') {
+      send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {
+        sections: [{ title: 'Session', rows: [{ label: 'Session ID', value: reportedSessionId }] }],
+      } } });
+      return;
+    }
+    if (msg.type === 'control_request' && msg.request?.subtype === 'initialize') {
+      const settingsArg = flagValue('--settings');
+      if (settingsArg !== undefined) {
+        const parsedSettings = settingsArg.startsWith('{') ? JSON.parse(settingsArg) : JSON.parse(readFileSync(settingsArg, 'utf8'));
+        if (typeof parsedSettings.fastMode === 'boolean') {
+          const state = process.env.FAKE_CLAUDE_TIER_READBACK ?? (parsedSettings.fastMode ? 'on' : 'off');
+          const response = state === 'initialize-error'
+            ? { subtype: 'error', error: 'fixture initialization unavailable' }
+            : { subtype: 'success', response: state === 'missing' ? {} : { fast_mode_state: state } };
+          send({ type: 'control_response', response: { ...response, request_id: msg.request_id } });
+          return;
+        }
       }
+      send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {} } });
+      return;
     }
     if (msg.type === 'control_request' && msg.request?.subtype === 'interrupt') {
       if (process.env.FAKE_CLAUDE_CONTROL_RECEIPT) writeFileSync(process.env.FAKE_CLAUDE_CONTROL_RECEIPT, JSON.stringify(msg));

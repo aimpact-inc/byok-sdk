@@ -69,9 +69,9 @@ async function createFixture(id: QualifiedRuntime): Promise<AdapterCapabilityFix
     },
     async assertResumeReceipt() {
       if (id === 'claude') {
-        const invocation = invocations.find((args) => args.includes('--resume'));
+        const invocation = invocations.find((args) => args.includes(`--resume=${sessionRef}`));
         expect(invocation).toBeDefined();
-        expect(invocation![invocation!.indexOf('--resume') + 1]).toBe(sessionRef);
+        expect(invocation!.some((arg) => arg.startsWith('--session-id='))).toBe(false);
       } else if (id === 'grok') {
         const opens = (await frames()).filter((fact) => (fact as { kind?: string }).kind === 'open');
         expect(opens).toContainEqual(expect.objectContaining({

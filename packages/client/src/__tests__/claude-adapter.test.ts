@@ -18,7 +18,7 @@ import { observationOf } from './fixtures/mcp-observation';
 import { testExecutionScratch } from './fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
 import { createOwnedLineProcessSpawn } from '../runtime/owned-line-process';
-import type { RawEvent } from '../../vendor/oar/contracts/session';
+import type { RawEvent } from '@botiverse/oar/browser';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { observeAdmissionDetection } from '../runtime-detection';
 
@@ -544,7 +544,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     }, await makeCtx({ ...process.env, FAKE_CLAUDE_SESSION_ID: 'resume-me-123' }));
     openSessions.push(session);
     expect(calls[0]).toEqual(expect.arrayContaining(['--model', 'opus', '--effort', 'future-level']));
-    if (sessionRef) expect(calls[0]).toEqual(expect.arrayContaining(['--resume', sessionRef]));
+    if (sessionRef) expect(calls[0]).toContain(`--resume=${sessionRef}`);
   });
 
   it.each([
@@ -839,8 +839,8 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     // enters the generated config file either.
     expect(args).toContain('--dangerously-skip-permissions');
     expect(args).not.toContain('--allowedTools');
-    expect(args.slice(args.indexOf('--disallowedTools'), args.indexOf('--disallowedTools') + 2)).toEqual([
-      '--disallowedTools', 'EnterPlanMode,ExitPlanMode',
+    expect(args.slice(args.indexOf('--disallowed-tools'), args.indexOf('--disallowed-tools') + 3)).toEqual([
+      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode',
     ]);
     const configPath = args[args.indexOf('--mcp-config') + 1];
     if (typeof configPath !== 'string') throw new Error('missing mcp config path');
@@ -940,11 +940,15 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
   ] as const)('settles %s as not interrupted, so the owner terminates', async (_label, refuse, during) => {
     const claude = memoryClaude(refuse);
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
-    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
-    expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
-    const settled = stream.interruptAndSettle(1_000);
-    during(claude);
-    await expect(settled).resolves.toBe(false);
+    try {
+      await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+      expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+      const settled = stream.interruptAndSettle(1_000);
+      during(claude);
+      await expect(settled).resolves.toBe(false);
+    } finally {
+      await stream.dispose();
+    }
   });
   it('ACK does not synthesize terminal completion; a late real result remains a runtime fact', async () => {
     const ctx=await makeCtx();ctx.env={...ctx.env,FAKE_CLAUDE_HANG_AFTER_TOOL:'1',FAKE_CLAUDE_INTERRUPT_LATE_SUCCESS:'1',FAKE_CLAUDE_INTERRUPT_RESULT_DELAY_MS:'40'};
@@ -1091,7 +1095,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
       native.stdin.emit('error', new Error('stdin already failed'));
       const control = await stream.prompt('must not be accepted');
       expect(control.response.body).toMatchObject({ kind: 'rejected', code: 'error', reason: 'stdin already failed' });
-    } finally { await child.dispose(); }
+    } finally { await stream.dispose(); }
   });
 
   it('classifies an exit during the initial prompt receipt as runtime_exited (#1941)', async () => {
@@ -1566,7 +1570,7 @@ describe('ClaudeAdapter agentSessionPersistence', () => {
     const session = await startAdapter(adapter, { ...baseTask, sessionRef: 'agent-session-1' }, ctx);
     openSessions.push(session);
     expect(session.sessionRef).toBe('agent-session-1');
-    expect(spawned[0]).toEqual(expect.arrayContaining(['--resume', 'agent-session-1']));
+    expect(spawned[0]).toContain('--resume=agent-session-1');
   });
 
   it('leaves an ordinary task unchanged, including its resume', async () => {
@@ -1574,7 +1578,7 @@ describe('ClaudeAdapter agentSessionPersistence', () => {
     const session = await startAdapter(adapter, { ...baseTask, sessionRef: 'resume-me-123' }, await makeCtx({ ...process.env, FAKE_CLAUDE_SESSION_ID: 'resume-me-123' }));
     openSessions.push(session);
     expect(session.sessionRef).toBe('resume-me-123');
-    expect(spawned[0]).toEqual(expect.arrayContaining(['--resume', 'resume-me-123']));
+    expect(spawned[0]).toContain('--resume=resume-me-123');
     expect(spawned[0]).not.toContain('--no-session-persistence');
   });
 

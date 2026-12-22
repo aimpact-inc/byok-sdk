@@ -4,8 +4,10 @@ import path from 'node:path';
 import type { RuntimeAdapter } from '@byok-sdk/client';
 import { describe, expect, it } from 'vitest';
 import { HostStore } from '../store/store.ts';
+import type { ThreadSummary } from '../threads/project.ts';
 import { executionCatalog } from './catalog.ts';
 import { draftWithoutNextPrompt, NEXT_PROMPT_GUIDANCE, NEXT_PROMPT_MAX_CHARS, splitReply } from './next-prompt.ts';
+import { botPreview, conversationItems } from './view.ts';
 
 describe('next-message guidance', () => {
   it('is in every template instruction only while the switch is on', () => {
@@ -55,8 +57,8 @@ describe('draftWithoutNextPrompt', () => {
   });
 });
 
-describe('Host store', () => {
-  it('keeps the accepted body and reads the reply without its marker, the suggestion beside it', async () => {
+describe('Host store and view projection', () => {
+  it('keeps the accepted body verbatim in the store and strips the marker with suggestion in display projections', async () => {
     const store = HostStore.open(path.join(await mkdtemp(path.join(tmpdir(), 'next-prompt-')), 'store.sqlite'), () => 1);
     try {
       store.saveBot({ id: 'ace', name: 'Ace', role: 'Research', persona: 'Short.', model: 'pi' }, () => {});
@@ -68,8 +70,25 @@ describe('Host store', () => {
       // A replay of the same accepted body is still the same reply.
       store.recordTurn({ id: 'turn-1', root: 'turn-1', botId: 'ace', threadId: 'main:ace', ordinal: 1, owner: 'ace', source: 'user',
         request: 'How was the quarter?', status: 'succeeded', conclusion: 'succeeded' } as never, { taskId: 'task-1', text: body });
-      expect(store.transcript('main:ace').find(entry => entry.kind === 'reply')).toMatchObject({ text: 'Revenue rose 62%.', suggestion: '和 AMD 比一下' });
-      expect(store.history('ace', 'main:ace', 'turn-2').map(turn => turn.reply)).toEqual(['Revenue rose 62%.']);
+      const entries = store.transcript('main:ace');
+      const replyEntry = entries.find(entry => entry.kind === 'reply')!;
+      expect(replyEntry).toMatchObject({ text: body });
+      expect(replyEntry).not.toHaveProperty('suggestion');
+      expect(store.entry(replyEntry.seq)).toEqual(replyEntry);
+      expect(store.history('ace', 'main:ace', 'turn-2').map(turn => turn.reply)).toEqual([body]);
+
+      const thread: ThreadSummary = {
+        id: 'main:ace', botId: 'ace', origin: 'main', title: null, state: 'open', status: 'idle', approvals: [], at: 1,
+      };
+      const view = conversationItems(thread, {
+        entries, ended: store.turns('ace'), open: [], questions: [], widgets: [], reports: [], drafts: new Map(),
+        taskReasons: new Map(), tasks: new Map(), cards: [], confirmations: [], prompts: new Map(), forwardTargets: [],
+        liveTurns: new Set(['turn-1']),
+      });
+      expect(view.items.find(item => item.kind === 'reply')).toMatchObject({
+        text: 'Revenue rose 62%.', suggestion: '和 AMD 比一下', forwardable: true,
+      });
+      expect(botPreview(replyEntry, undefined)).toEqual({ kind: 'reply', text: 'Revenue rose 62%.', at: replyEntry.at });
     } finally { store.close(); }
   });
 });
