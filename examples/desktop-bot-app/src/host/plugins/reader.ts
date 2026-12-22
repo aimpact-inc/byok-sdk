@@ -1,10 +1,7 @@
 import { promises as fsp, type Stats } from 'node:fs';
 import path from 'node:path';
 import { isReservedMcpServerName } from '@byok-sdk/client';
-import {
-  isSkillPackPathSafe, parseSkillFrontmatter,
-  SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES,
-} from '@byok-sdk/core';
+import { parseSkillFrontmatter, SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES } from '@byok-sdk/core';
 
 export const PLUGIN_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json';
 export const MCP_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/mcp.schema.json';
@@ -12,20 +9,18 @@ export const MCP_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/mcp.sch
 /** Must match `GRANTABLE_MCP_SERVER_NAME` in `packages/client/src/mcp/observation.ts`. */
 export const GRANTABLE_MCP_SERVER_NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/u;
 
-const WALK_MAX_DEPTH = 8;
 const PLUGIN_NAME = /^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/u;
 const MANIFEST_STRINGS = ['displayName', 'version', 'description', 'homepage', 'repository', 'license', 'privacyPolicyUrl', 'termsOfServiceUrl'] as const;
 const MANIFEST_FIELDS = new Set<string>(['$schema', 'name', 'author', 'keywords', 'extensions', ...MANIFEST_STRINGS]);
 const AUTHOR_FIELDS = new Set<string>(['name', 'email', 'url']);
 const STREAMABLE_HTTP_FIELDS = new Set<string>(['type', 'url', 'headers', 'extensions']);
-const TEXT_EXTENSIONS = new Set<string>(['.md', '.txt', '.csv', '.json']);
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 export type PluginProblemComponent = 'manifest' | 'skills' | 'mcp';
 export type PluginProblemCode =
   | 'path_escape' | 'unreadable' | 'wrong_file_kind' | 'size_limit_exceeded' | 'invalid_json' | 'invalid_schema'
   | 'unsupported_schema_version' | 'unknown_field' | 'invalid_name' | 'skill_invalid_frontmatter'
-  | 'skill_executable_forbidden' | 'skill_unsafe_path' | 'mcp_unsupported_transport' | 'mcp_invalid_server_name'
+  | 'mcp_unsupported_transport' | 'mcp_invalid_server_name'
   | 'mcp_invalid_url' | 'mcp_invalid_header';
 
 export interface PluginProblem { readonly component: PluginProblemComponent; readonly id: string | null; readonly code: PluginProblemCode; readonly message: string; }
@@ -34,8 +29,7 @@ export type PluginManifest = Readonly<
   { $schema: typeof PLUGIN_SCHEMA_1_1_0; name: string; author?: PluginAuthor; keywords?: readonly string[] }
   & Partial<Record<(typeof MANIFEST_STRINGS)[number], string>>
 >;
-export interface PluginSkillFile { readonly path: string; readonly content: string; }
-export interface PluginSkill { readonly id: string; readonly name: string; readonly description: string; readonly license?: string; readonly files: readonly PluginSkillFile[]; }
+export interface PluginSkill { readonly id: string; readonly name: string; readonly description: string; readonly license?: string; /** Real path of the Skill folder. */ readonly dir: string; }
 export interface PluginMcpServer { readonly name: string; readonly transport: 'streamable-http'; readonly url: string; readonly headers: Readonly<Record<string, string>>; }
 export interface PluginPackage {
   readonly root: string;
@@ -60,10 +54,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isExtensions = (v: unknown): boolean => isRecord(v) && Object.values(v).every(isRecord);
 const fsCode = (e: unknown): string => typeof e === 'object' && e !== null && typeof (e as { code?: unknown }).code === 'string' ? (e as { code: string }).code : 'EIO';
 const withinRoot = (root: string, candidate: string): boolean => candidate === root || candidate.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
-const hasShebang = (bytes: Uint8Array): boolean => {
-  const start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
-  return bytes[start] === 0x23 && bytes[start + 1] === 0x21;
-};
 
 function recordError(problems: PluginProblem[], component: PluginProblemComponent, id: string | null, error: unknown): void {
   if (error instanceof PluginReadError) problems.push({ component, id: error.id ?? id, code: error.code, message: error.message });
@@ -86,9 +76,8 @@ async function inspectPath(realRoot: string, target: string, label: string): Pro
   }
 }
 
-async function readBoundedFile(realPath: string, stats: Stats, label: string, maxBytes: number, forbidExec = false): Promise<Uint8Array> {
+async function readBoundedFile(realPath: string, stats: Stats, label: string, maxBytes: number): Promise<Uint8Array> {
   if (!stats.isFile()) fail('wrong_file_kind', `${label} must be a regular file`);
-  if (forbidExec && (stats.mode & 0o111) !== 0) fail('skill_executable_forbidden', `${label} is marked executable`);
   if (stats.size > maxBytes) fail('size_limit_exceeded', `${label} exceeds ${maxBytes} bytes`);
   try { return await fsp.readFile(realPath); } catch (e) { fail('unreadable', `${label} cannot be read (${fsCode(e)})`); }
 }
@@ -135,53 +124,23 @@ function parseManifest(raw: unknown, warnings: PluginProblem[]): PluginManifest 
   return manifest as unknown as PluginManifest;
 }
 
-async function readOneSkill(realRoot: string, skillId: string, skillDirReal: string): Promise<PluginSkill | undefined> {
-  const files: PluginSkillFile[] = [];
-  let totalBytes = 0;
-
-  const walk = async (dirReal: string, prefix: string, depth: number): Promise<boolean> => {
-    const entries = await fsp.readdir(dirReal, { withFileTypes: true }).catch(e =>
-      fail('unreadable', `skills/${skillId}${prefix ? `/${prefix}` : ''} cannot be read (${fsCode(e)})`),
-    );
-    // Check exact casing from readdir so case-insensitive filesystems (macOS APFS) do not treat `skill.md` as `SKILL.md`.
-    if (prefix === '' && !entries.some(entry => entry.name === SKILL_PACK_ENTRY_PATH)) return false;
-    entries.sort((a, b) => byCodeUnit(a.name, b.name));
-
-    for (const entry of entries) {
-      if (entry.name.startsWith('.')) continue;
-      const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
-      const label = `skills/${skillId}/${rel}`;
-      if (!isSkillPackPathSafe(rel)) fail('skill_unsafe_path', `${label} is not a safe Skill path`);
-      const loc = await inspectPath(realRoot, path.join(dirReal, entry.name), label);
-      if (loc === undefined) fail('unreadable', `${label} disappeared while reading`);
-
-      if (loc.stats.isDirectory()) {
-        if (rel === SKILL_PACK_ENTRY_PATH) fail('wrong_file_kind', `${label} must be a regular file`);
-        if (depth >= WALK_MAX_DEPTH) fail('skill_unsafe_path', `${label} exceeds nesting depth ${WALK_MAX_DEPTH}`);
-        await walk(loc.realPath, rel, depth + 1);
-      } else if (loc.stats.isFile()) {
-        if (!TEXT_EXTENSIONS.has(path.posix.extname(entry.name))) fail('skill_executable_forbidden', `${label} is not a .md, .txt, .csv or .json file`);
-        if (files.length + 1 > SKILL_PACK_MAX_FILES) fail('size_limit_exceeded', `skills/${skillId} exceeds ${SKILL_PACK_MAX_FILES} files`);
-        const bytes = await readBoundedFile(loc.realPath, loc.stats, label, SKILL_PACK_FILE_MAX_BYTES, true);
-        totalBytes += bytes.byteLength;
-        if (totalBytes > SKILL_PACK_MAX_BYTES) fail('size_limit_exceeded', `skills/${skillId} exceeds ${SKILL_PACK_MAX_BYTES} bytes`);
-        if (hasShebang(bytes)) fail('skill_executable_forbidden', `${label} starts with #!`);
-        try { files.push({ path: rel, content: utf8.decode(bytes) }); } catch { fail('unreadable', `${label} is not valid UTF-8 text`); }
-      } else fail('wrong_file_kind', `${label} is not a regular file or directory`);
-    }
-    return true;
-  };
-
-  if (!(await walk(skillDirReal, '', 1))) return undefined;
-  const entryFile = files.find(file => file.path === SKILL_PACK_ENTRY_PATH)!;
+/** Checks only what makes a folder a Skill. The Skill library checks its files when a Skill is installed. */
+async function readOneSkill(realRoot: string, id: string, dir: string): Promise<PluginSkill | undefined> {
+  const names = await fsp.readdir(dir).catch(e => fail('unreadable', `skills/${id} cannot be read (${fsCode(e)})`));
+  // Check exact casing from readdir so case-insensitive filesystems (macOS APFS) do not treat `skill.md` as `SKILL.md`.
+  if (!names.includes(SKILL_PACK_ENTRY_PATH)) return undefined;
+  const label = `skills/${id}/${SKILL_PACK_ENTRY_PATH}`;
+  const entry = await inspectPath(realRoot, path.join(dir, SKILL_PACK_ENTRY_PATH), label);
+  if (entry === undefined) fail('unreadable', `${label} disappeared while reading`);
+  const bytes = await readBoundedFile(entry.realPath, entry.stats, label, SKILL_PACK_FILE_MAX_BYTES);
   let frontmatter;
-  try { frontmatter = parseSkillFrontmatter(entryFile.content); }
+  try { frontmatter = parseSkillFrontmatter(utf8.decode(bytes)); }
   catch (e) { fail('skill_invalid_frontmatter', e instanceof Error ? e.message : String(e)); }
-  if (frontmatter.name !== skillId) {
-    fail('skill_invalid_frontmatter', `${SKILL_PACK_ENTRY_PATH} declares name ${JSON.stringify(frontmatter.name)} in folder ${JSON.stringify(skillId)}`);
+  if (frontmatter.name !== id) {
+    fail('skill_invalid_frontmatter', `${SKILL_PACK_ENTRY_PATH} declares name ${JSON.stringify(frontmatter.name)} in folder ${JSON.stringify(id)}`);
   }
-  files.sort((a, b) => byCodeUnit(a.path, b.path));
-  return { id: skillId, name: frontmatter.name, description: frontmatter.description, ...(frontmatter.license === undefined ? {} : { license: frontmatter.license }), files };
+  const { name, description, license } = frontmatter;
+  return { id, name, description, ...(license === undefined ? {} : { license }), dir };
 }
 
 async function readSkills(realRoot: string, problems: PluginProblem[]): Promise<readonly PluginSkill[]> {

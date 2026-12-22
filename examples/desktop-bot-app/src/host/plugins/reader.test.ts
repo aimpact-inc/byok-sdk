@@ -1,7 +1,6 @@
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { SKILL_PACK_FILE_MAX_BYTES } from '@byok-sdk/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   GRANTABLE_MCP_SERVER_NAME,
@@ -61,7 +60,7 @@ describe('readPluginPackage', () => {
     expect(equity.plugin.manifest.name).toBe('cn-equity-research');
     expect(equity.plugin.manifest.displayName).toBe('A股财报核验与估值工作台');
     expect(equity.plugin.skills.map(skill => skill.id)).toEqual(['statement-audit']);
-    expect(equity.plugin.skills[0]?.files.map(file => file.path)).toEqual(['SKILL.md']);
+    expect(equity.plugin.skills[0]?.dir).toBe(path.join(equity.plugin.root, 'skills/statement-audit'));
     expect(equity.plugin.mcpServers).toEqual([
       { name: 'research-notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: {} },
     ]);
@@ -217,33 +216,27 @@ describe('readPluginPackage', () => {
     await writeTree(mixed, {
       'plugin.json': VALID_MANIFEST,
       'shared/mcp.json': validMcp({ api: { type: 'streamable-http', url: 'https://api.example.com/mcp' } }),
-      'shared/glossary.md': 'Shared notes\n',
+      'shared/linked/SKILL.md': VALID_SKILL('linked'),
       'skills/good/SKILL.md': VALID_SKILL('good'),
-      'skills/bad-link/SKILL.md': VALID_SKILL('bad-link'),
-      'skills/bad-path/SKILL.md': VALID_SKILL('bad-path'),
-      'skills/bad-path/-leading-dash.md': 'unsafe path segment\n',
       'skills/nested-only/deeper/SKILL.md': VALID_SKILL('deeper'),
     });
     await fsp.symlink('./shared/mcp.json', path.join(mixed, 'mcp.json'));
-    await fsp.mkdir(path.join(mixed, 'skills/good/references'), { recursive: true });
     await fsp.mkdir(path.join(mixed, 'skills/bad-entry'), { recursive: true });
-    await fsp.symlink('../../../shared/glossary.md', path.join(mixed, 'skills/good/references/glossary.md'));
+    await fsp.symlink('../shared/linked', path.join(mixed, 'skills/linked'));
     await fsp.symlink(path.join(outside, 'secret.md'), path.join(mixed, 'skills/bad-entry/SKILL.md'));
-    await fsp.symlink(path.join(outside, 'secret.md'), path.join(mixed, 'skills/bad-link/leak.md'));
+    await fsp.symlink(outside, path.join(mixed, 'skills/bad-dir'));
 
     const mixedRes = await readPluginPackage(mixed);
     expect(mixedRes.ok).toBe(true);
     if (!mixedRes.ok) return;
     expect(mixedRes.plugin.mcpServers.map(s => s.name)).toEqual(['api']);
-    expect(mixedRes.plugin.skills.map(s => s.id)).toEqual(['good']);
-    expect(mixedRes.plugin.skills[0]?.files).toEqual([
-      { path: 'SKILL.md', content: VALID_SKILL('good') },
-      { path: 'references/glossary.md', content: 'Shared notes\n' },
+    expect(mixedRes.plugin.skills.map(s => [s.id, s.dir])).toEqual([
+      ['good', path.join(mixedRes.plugin.root, 'skills/good')],
+      ['linked', path.join(mixedRes.plugin.root, 'shared/linked')],
     ]);
     expect(mixedRes.plugin.problems).toEqual(expect.arrayContaining([
       expect.objectContaining({ component: 'skills', id: 'bad-entry', code: 'path_escape' }),
-      expect.objectContaining({ component: 'skills', id: 'bad-link', code: 'path_escape' }),
-      expect.objectContaining({ component: 'skills', id: 'bad-path', code: 'skill_unsafe_path' }),
+      expect.objectContaining({ component: 'skills', id: 'bad-dir', code: 'path_escape' }),
     ]));
   });
 
@@ -353,35 +346,26 @@ describe('readPluginPackage', () => {
     ]));
   });
 
-  it('skips bad Skills (script file, shebang, executable bit, bad frontmatter, size cap) while valid sibling loads', async () => {
+  it('reads a Skill with scripts and skips a Skill whose SKILL.md is not usable', async () => {
     const root = await makeTmpDir();
     await writeTree(root, {
       'plugin.json': VALID_MANIFEST,
-      'skills/good/SKILL.md': VALID_SKILL('good'),
-      'skills/has-script/SKILL.md': VALID_SKILL('has-script'),
-      'skills/has-script/scripts/run.sh': 'echo hi\n',
-      'skills/has-shebang/SKILL.md': VALID_SKILL('has-shebang'),
-      'skills/has-shebang/notes.txt': '#!/bin/sh\necho hi\n',
-      'skills/is-exec/SKILL.md': VALID_SKILL('is-exec'),
-      'skills/is-exec/notes.md': 'plain text\n',
+      'skills/pdf/SKILL.md': VALID_SKILL('pdf'),
+      'skills/pdf/scripts/extract.py': '#!/usr/bin/env python3\nprint("ok")\n',
+      'skills/lower-case/skill.md': VALID_SKILL('lower-case'),
       'skills/bad-fm/SKILL.md': '---\nname: bad-fm\ndescription: x\nallowed-tools: Bash\n---\n',
       'skills/wrong-name/SKILL.md': VALID_SKILL('other-name'),
-      'skills/oversize/SKILL.md': VALID_SKILL('oversize'),
-      'skills/oversize/huge.txt': 'x'.repeat(SKILL_PACK_FILE_MAX_BYTES + 1),
     });
-    await fsp.chmod(path.join(root, 'skills/is-exec/notes.md'), 0o755);
 
     const result = await readPluginPackage(root);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.plugin.skills.map(s => s.id)).toEqual(['good']);
-    expect(result.plugin.problems).toEqual(expect.arrayContaining([
-      expect.objectContaining({ component: 'skills', id: 'has-script', code: 'skill_executable_forbidden' }),
-      expect.objectContaining({ component: 'skills', id: 'has-shebang', code: 'skill_executable_forbidden' }),
-      expect.objectContaining({ component: 'skills', id: 'is-exec', code: 'skill_executable_forbidden' }),
+    expect(result.plugin.skills).toEqual([
+      { id: 'pdf', name: 'pdf', description: 'Valid pdf skill.', dir: path.join(result.plugin.root, 'skills/pdf') },
+    ]);
+    expect(result.plugin.problems).toEqual([
       expect.objectContaining({ component: 'skills', id: 'bad-fm', code: 'skill_invalid_frontmatter' }),
       expect.objectContaining({ component: 'skills', id: 'wrong-name', code: 'skill_invalid_frontmatter' }),
-      expect.objectContaining({ component: 'skills', id: 'oversize', code: 'size_limit_exceeded' }),
-    ]));
+    ]);
   });
 });
