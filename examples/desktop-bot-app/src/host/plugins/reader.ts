@@ -1,7 +1,7 @@
 import { promises as fsp, type Stats } from 'node:fs';
 import path from 'node:path';
 import { isReservedMcpServerName } from '@byok-sdk/client';
-import { parseSkillFrontmatter, SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES } from '@byok-sdk/core';
+import { parseLocalSkillEntry, SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES } from '@byok-sdk/core';
 
 export const PLUGIN_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json';
 export const MCP_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/mcp.schema.json';
@@ -134,7 +134,7 @@ async function readOneSkill(realRoot: string, id: string, dir: string): Promise<
   if (entry === undefined) fail('unreadable', `${label} disappeared while reading`);
   const bytes = await readBoundedFile(entry.realPath, entry.stats, label, SKILL_PACK_FILE_MAX_BYTES);
   let frontmatter;
-  try { frontmatter = parseSkillFrontmatter(utf8.decode(bytes)); }
+  try { frontmatter = parseLocalSkillEntry(utf8.decode(bytes)).frontmatter; }
   catch (e) { fail('skill_invalid_frontmatter', e instanceof Error ? e.message : String(e)); }
   if (frontmatter.name !== id) {
     fail('skill_invalid_frontmatter', `${SKILL_PACK_ENTRY_PATH} declares name ${JSON.stringify(frontmatter.name)} in folder ${JSON.stringify(id)}`);

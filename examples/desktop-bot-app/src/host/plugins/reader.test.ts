@@ -350,10 +350,10 @@ describe('readPluginPackage', () => {
     const root = await makeTmpDir();
     await writeTree(root, {
       'plugin.json': VALID_MANIFEST,
-      'skills/pdf/SKILL.md': VALID_SKILL('pdf'),
+      'skills/pdf/SKILL.md': '---\nname: pdf\ndescription: Valid pdf skill.\ncompatibility: Python 3.12\nmetadata:\n  author: acme\nallowed-tools: Bash Read\n---\n',
       'skills/pdf/scripts/extract.py': '#!/usr/bin/env python3\nprint("ok")\n',
       'skills/lower-case/skill.md': VALID_SKILL('lower-case'),
-      'skills/bad-fm/SKILL.md': '---\nname: bad-fm\ndescription: x\nallowed-tools: Bash\n---\n',
+      'skills/bad-fm/SKILL.md': '---\nname: bad-fm\ndescription: x\nmodel: other\n---\n',
       'skills/wrong-name/SKILL.md': VALID_SKILL('other-name'),
     });
 
