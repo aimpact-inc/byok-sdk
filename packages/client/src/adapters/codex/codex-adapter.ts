@@ -847,8 +847,8 @@ class CodexSession implements Session {
             await this.child?.dispose();
           } finally {
             await this.transport.dispose();
-            await this.scratch.release();
           }
+          await this.scratch.release();
         }
       } finally {
         // Stdout may contain final native frames after the interrupt ACK.

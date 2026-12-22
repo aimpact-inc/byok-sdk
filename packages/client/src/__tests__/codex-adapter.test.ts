@@ -1171,6 +1171,35 @@ describe('Codex persistent app-server adapter', () => {
         await error.retryDisposal();
     }
   });
+  it('failed startup disposal keeps scratch until owned process disposal succeeds on retry', async () => {
+    const disposal = new RuntimeDisposalFailure({
+      stage: 'quiescence',
+      reason: 'fixture disposal failure',
+    });
+    const baseScratch = await testExecutionScratch();
+    const release = vi.fn(() => baseScratch.release());
+    const scratch = Object.freeze({ ...baseScratch, release });
+    const disposeTree = vi
+      .spyOn(processTree, 'disposeOwnedProcessTree')
+      .mockRejectedValue(disposal);
+    const resources = await ctx({ FAKE_CODEX_NO_THREAD_STARTED: '1' });
+    resources.scratch = scratch;
+    const error = await open(adapter(), task, resources).catch((caught) => caught);
+    try {
+      expect(error).toBeInstanceOf(RuntimeStartupDisposalFailure);
+      expect(release).not.toHaveBeenCalled();
+      await expect(fs.access(scratch.sdkDir)).resolves.toBeUndefined();
+    } finally {
+      disposeTree.mockRestore();
+      if (error instanceof RuntimeStartupDisposalFailure) {
+        await error.retryDisposal();
+      } else {
+        await scratch.release();
+      }
+    }
+    expect(release).toHaveBeenCalledTimes(1);
+    await expect(fs.access(scratch.sdkDir)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
   it('close is idempotent and joins the owned process receipt', async () => {
     const s = await open(adapter(), task, await ctx({ FAKE_CODEX_HANG: '1' }));
     await s.close();
