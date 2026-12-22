@@ -567,7 +567,7 @@ function rebase(f, message) {
   f.base = git('rev-parse', 'HEAD').trim();
 }
 
-test('reviewed package manifests admit new #byok- imports into dist', t => {
+test('reviewed package manifests admit adding or removing #byok- imports into dist', t => {
   const f = fixture(t), path = 'packages/client/package.json';
   const manifest = { ...f.manifest, imports: { '#existing': './dist/existing.js' } };
   f.write(path, manifest); rebase(f, 'client before oar-readers');
@@ -581,6 +581,13 @@ test('reviewed package manifests admit new #byok- imports into dist', t => {
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
   write({ ...entry, default: './dist/old.js' }); rebase(f, 'client with a different oar-readers import');
   write(entry);
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  // Removing an existing #byok-* dist import is admitted, but not removing a non-#byok-* import or changing other fields.
+  f.write(path, manifest);
+  assert.ok(selectImpact([path], f).dirs.includes('packages/client'));
+  f.write(path, { ...manifest, description: 'unreviewed' });
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  f.write(path, { ...f.manifest, imports: {} });
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 

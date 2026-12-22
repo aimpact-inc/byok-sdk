@@ -170,14 +170,16 @@ assert.equal(new adapters.DshAdapter({ home: '/tmp/byok-dsh-entry-check', model:
 // The ACP stack and its protocol SDK are a private lazy entry, never part of this one.
 assert.doesNotMatch(bundledEntry, /@agentclientprotocol\/sdk/);
 
-// Inspect the emitted graph as well as the import spelling. A reader re-export
-// can be accidentally inlined even if a different reader still loads lazily.
+// Inspect the emitted graph as well as the import spelling. No client entry
+// may bundle vendored native reader sources or reference the retired bridge.
 const readerSource = /\/vendor\/oar\/runtimes\/[^/]+\/(?:list-models|account-usage|account-request|model-menus|auth-status)\.ts$/;
-for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js']) {
+assert.equal(manifest.imports?.['#byok-oar-readers'], undefined, '#byok-oar-readers must be removed from client imports');
+assert.equal(existsSync(new URL('../dist/runtime/oar-readers.js', import.meta.url)), false, 'dist/runtime/oar-readers.js must not be emitted');
+for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js', 'adapters/codex/codex-adapter.js', 'adapters/claude/claude-adapter.js', 'adapters/dsh/dsh-adapter.js']) {
   const url = new URL(`../dist/${target}`, import.meta.url);
-  assert.match(readFileSync(url, 'utf8'), /import\(["']#byok-oar-readers["']\)/, `${target} must load the native readers on demand`);
+  assert.doesNotMatch(readFileSync(url, 'utf8'), /#byok-oar-readers/, `${target} must not reference #byok-oar-readers`);
   const { sources } = readJson(`${fileURLToPath(url)}.map`);
-  assert.deepEqual(sources.filter(source => readerSource.test(source)), [], `${target} bundles native reader sources`);
+  assert.deepEqual(sources.filter(source => readerSource.test(source.replaceAll('\\', '/'))), [], `${target} bundles native reader sources`);
 }
 
 // One runtime-detection module serves every entry (#2505). Its private
@@ -196,8 +198,8 @@ for (const name of [
   assert.ok(sources.length > 0);
   assert.deepEqual(sources.filter(source => source.replaceAll('\\', '/').includes('vendor/oar/')), [], file);
 }
-// The fork's own lazy entries no longer carry the Grok and Antigravity runtimes.
-for (const entry of ['runtime/acp-session-runtime', 'runtime/oar-readers']) {
+// The fork's remaining lazy ACP entry no longer carries the Grok and Antigravity runtimes.
+for (const entry of ['runtime/acp-session-runtime']) {
   const { sources } = readJson(path.join(distRoot, entry + '.js.map'));
   const forbidden = /vendor\/oar\/runtimes\/(?:grok|antigravity)\//;
   assert.deepEqual(sources.filter(source => forbidden.test(source.replaceAll('\\', '/'))), [], entry);
@@ -237,15 +239,6 @@ if (native().length > 0) {
   process.exit(1);
 }
 await import(${JSON.stringify(new URL('../dist/adapters/index.js', import.meta.url).href)});
-if (loaded.some(url => url.endsWith('/dist/runtime/oar-readers.js'))) {
-  console.error('a public client entry eagerly loaded the private native readers');
-  process.exit(1);
-}
-const readers = await import('#byok-oar-readers');
-if (typeof readers.codexListModels !== 'function' || !loaded.some(url => url.endsWith('/dist/runtime/oar-readers.js'))) {
-  console.error('the private native readers did not load on demand');
-  process.exit(1);
-}
 // And the lazy compile still resolves: absent-because-broken would pass the test above.
 await import('@earendil-works/pi-ai/api/openai-completions');
 if (native().length === 0) {

@@ -18,9 +18,7 @@ import { captureProcessIdentity, expectProcessNotLive } from './support/process-
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { acquireDshProfile } from '../../vendor/oar/runtimes/dsh/profile-startup.js';
-import { dshListModels } from '../../vendor/oar/runtimes/dsh/list-models.js';
 import { dshBridgeSource } from '../../vendor/oar/runtimes/dsh/bridge.js';
-import { runWithByokOarHost } from '../runtime/oar-host';
 
 const DSH_TARGET = { lane: 'harness', harnessId: 'dsh', selection: { mode: 'byok', providerId: 'openai', modelId: 'byok-custom/loop-model' } } as const;
 
@@ -232,7 +230,45 @@ describe('DshAdapter catalog', () => {
     expect(resolveKey).toHaveBeenCalledOnce();
     await expect(adapter.listModels({ refresh: true })).resolves.toEqual(catalog);
     expect(resolveKey).toHaveBeenCalledTimes(2);
-    expect((await facts()).filter(fact => fact.kind === 'start')).toHaveLength(2);
+    const starts = (await facts()).filter(fact => fact.kind === 'start');
+    expect(starts).toHaveLength(2);
+    for (const start of starts) {
+      expect(start.patch).toEqual(JSON.parse(dshPatch(MODEL)));
+      expect(path.basename(start.cwd)).toMatch(/^byok-dsh-catalog-/);
+      expect(start.env[DSH_PROVIDER_KEY_ENV]).toBe('/catalog-resolver-fixture-key');
+      expectProcessNotLive(start.pid);
+    }
+  });
+
+  it('omits native provider and error text from catalog refusals/failures and reaps on cancel', async () => {
+    const { adapter, log, facts } = await setup();
+    setAmbient('FAKE_DSH_LOG', log);
+    setAmbient('FAKE_DSH_MODELS_FAILURE', 'secret-native-provider-diagnostic');
+    await expect(adapter.listModels()).resolves.toEqual({ kind: 'unsupported', reason: "DSH could not list any provider's models" });
+    delete process.env.FAKE_DSH_MODELS_FAILURE;
+
+    setAmbient('FAKE_DSH_MODELS_ERROR', 'secret-native-method-diagnostic');
+    setAmbient('FAKE_DSH_MODELS_ERROR_CODE', 'native_method_unavailable');
+    await expect(adapter.listModels()).resolves.toEqual({ kind: 'unsupported', reason: 'DSH does not expose its native model catalog' });
+    delete process.env.FAKE_DSH_MODELS_ERROR;
+    delete process.env.FAKE_DSH_MODELS_ERROR_CODE;
+
+    setAmbient('FAKE_DSH_OPEN_EXIT', '1');
+    const crashed = await adapter.listModels().catch((error: unknown) => error);
+    expect(crashed).toEqual(new Error('runtime reader failed'));
+    expect(String((crashed as Error).message)).not.toContain('sdk-test-dsh-resolver-key');
+    delete process.env.FAKE_DSH_OPEN_EXIT;
+
+    setAmbient('FAKE_DSH_MODELS_HANG', '1');
+    const controller = new AbortController();
+    const pending = adapter.listModels({ signal: controller.signal });
+    const rejected = expect(pending).rejects.toThrow('runtime read cancelled');
+    try {
+      await vi.waitFor(async () => expect((await facts()).some(row => row.kind === 'request' && row.method === 'models')).toBe(true), { timeout: 5000 });
+    } finally { controller.abort(); }
+    await rejected;
+    const hangingPid = (await facts()).filter(row => row.kind === 'start').at(-1)!.pid;
+    await vi.waitFor(() => expectProcessNotLive(hangingPid), { timeout: 5000 });
   });
 });
 
@@ -395,26 +431,19 @@ describe('DshAdapter sessions', () => {
   });
 
   it('ends a model listing queued behind a held cold profile on abort and spawns nothing after the holder releases', async () => {
-    const root = await tempDir('bdm-');
-    const directory = await tempDir('bdmd-');
+    const resolveKey = vi.fn(async () => 'sdk-test-dsh-resolver-key');
+    const { adapter, facts, log, root } = await setup({ resolveKey });
+    setAmbient('FAKE_DSH_LOG', log);
     const release = await acquireDshProfile({ DSH_HOME: root }, root);
-    const spawnProcess = vi.fn(() => { throw new Error('no spawn expected'); });
     const controller = new AbortController();
-    const listing = runWithByokOarHost({
-      spawnLineProcess: spawnProcess,
-      runExecutable: vi.fn(),
-      signal: controller.signal,
-      dshLaunch: { directory, patches: [] },
-    }, () => dshListModels(
-      { kind: 'available', via: 'executable', command: 'dsh', version: MINIMUM_DSH_VERSION },
-      { env: { DSH_HOME: root }, timeoutMs: 60_000 },
-    )).then(() => 'listed', (error: unknown) => error);
-    await vi.waitFor(() => fs.stat(path.join(directory, 'oar-dsh-bridge.patch.json')));
+    const listing = adapter.listModels({ signal: controller.signal }).then(() => 'listed', (error: unknown) => error);
+    await vi.waitFor(() => expect(resolveKey).toHaveBeenCalledOnce());
+    await new Promise(resolve => setTimeout(resolve, 100));
     controller.abort();
     expect(await listing).toBeInstanceOf(Error);
     release();
     await new Promise(resolve => setTimeout(resolve, 100));
-    expect(spawnProcess).not.toHaveBeenCalled();
+    expect((await facts()).some(row => row.kind === 'start')).toBe(false);
   });
 
   it('opens through the bridge with a rejecting persistence.stat and reports no session file', async () => {

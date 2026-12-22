@@ -288,22 +288,17 @@ import type { Runtime as VendorRuntime } from '../../packages/client/vendor/oar/
 export type CheckRuntimeMinVersionOmitted = Assert<Equal<VendorRuntime['minVersion'], string | undefined>>;
 export type CheckRuntimeSessionCapabilitiesOmitted = Assert<Equal<VendorRuntime['sessionCapabilities'], ((installation: import('../../packages/client/vendor/oar/contracts/installation.js').AvailableInstallation) => import('../../packages/client/vendor/oar/contracts/runtime.js').SessionCapabilityDeclaration) | undefined>>;
 
-// Upstream ModelLister / AccountUsageReader signatures running inside runWithByokOarHost.
-import type * as Readers from '../../packages/client/src/runtime/oar-readers.js';
+// Published npm OAR readers and remaining vendored version floor checks.
 import type * as VersionFloors from '../../packages/client/src/runtime/oar-version-floors.js';
 import type { ListModelsResult } from '../../packages/client/vendor/oar/contracts/list-models.js';
 import type { AccountUsageSnapshot } from '../../packages/client/vendor/oar/contracts/account-usage.js';
 import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../../packages/client/src/runtime/runtime-reader-types.js';
-import type { codexListModels as V_codexListModels } from '../../packages/client/vendor/oar/runtimes/codex/list-models.js';
-export type Check_codexListModels = Assert<Assignable<typeof V_codexListModels, typeof Readers.codexListModels>>;
-import type { codexAccountUsage as V_codexAccountUsage } from '../../packages/client/vendor/oar/runtimes/codex/account-usage.js';
-export type Check_codexAccountUsage = Assert<Assignable<typeof V_codexAccountUsage, typeof Readers.codexAccountUsage>>;
-import type { antigravityRuntime, claudeRuntime, grokRuntime, PublishedSuggestions } from '../../packages/client/src/__tests__/support/oar-npm-types.js';
+import type { antigravityRuntime, claudeRuntime, codexRuntime, dshRuntime, grokRuntime, PublishedSuggestions } from '../../packages/client/src/__tests__/support/oar-npm-types.js';
 export type CheckClaudeListModels = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.listModels>>, RuntimeModelCatalog>>;
-import type { claudeAccountUsage as V_claudeAccountUsage } from '../../packages/client/vendor/oar/runtimes/claude/account-usage.js';
-export type Check_claudeAccountUsage = Assert<Assignable<typeof V_claudeAccountUsage, typeof Readers.claudeAccountUsage>>;
-import type { dshListModels as V_dshListModels } from '../../packages/client/vendor/oar/runtimes/dsh/list-models.js';
-export type Check_dshListModels = Assert<Assignable<typeof V_dshListModels, typeof Readers.dshListModels>>;
+export type CheckClaudeAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.accountUsage>>, RuntimeAccountUsage>>;
+export type CheckCodexListModels = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.listModels>>, RuntimeModelCatalog>>;
+export type CheckCodexAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.accountUsage>>, RuntimeAccountUsage>>;
+export type CheckDshListModels = Assert<Assignable<Awaited<ReturnType<typeof dshRuntime.listModels>>, RuntimeModelCatalog>>;
 import type { dshVersionUnsupported as V_dshVersionUnsupported } from '../../packages/client/vendor/oar/runtimes/dsh/version.js';
 export type Check_dshVersionUnsupported = Assert<Assignable<typeof V_dshVersionUnsupported, typeof VersionFloors.dshVersionUnsupported>>;
 export type CheckAntigravityListModels = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.listModels>>, RuntimeModelCatalog>>;

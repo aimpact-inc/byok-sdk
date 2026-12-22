@@ -149,6 +149,14 @@ const commands = {
     return {};
   },
   models() {
+    if (process.env.FAKE_DSH_MODELS_ERROR) {
+      throw Object.assign(new Error(process.env.FAKE_DSH_MODELS_ERROR), {
+        ...(process.env.FAKE_DSH_MODELS_ERROR_CODE ? { code: process.env.FAKE_DSH_MODELS_ERROR_CODE } : {}),
+      });
+    }
+    if (process.env.FAKE_DSH_MODELS_FAILURE) {
+      return { providers: [{ id: 'byok-custom', models: [], failure: process.env.FAKE_DSH_MODELS_FAILURE }] };
+    }
     return { providers: [{ id: 'byok-custom', models: [{ id: 'loop-model', name: process.env.BYOK_DSH_PROVIDER_API_KEY }] }] };
   },
   open(request) {
@@ -192,6 +200,7 @@ if (sessionLogPlugin !== undefined && process.env.FAKE_DSH_SESSION_LOG_UNMOUNTED
 createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method, ...request } = JSON.parse(line);
   log({ kind: 'request', method, request });
+  if (method === 'models' && process.env.FAKE_DSH_MODELS_HANG === '1') return;
   try { write({ type: 'response', id, result: commands[method](request) }); }
   catch (error) { write({ type: 'response', id, error: { name: error.name, message: error.message }, code: error.code }); }
 });

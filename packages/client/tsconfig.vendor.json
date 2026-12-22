@@ -18,7 +18,6 @@
     "src/runtime/oar-host.js",
     "src/runtime/acp-session-runtime.js",
     "src/runtime/acp-vendor.js",
-    "src/runtime/oar-readers.js",
     "src/runtime/claude-session-runtime.js",
     "src/runtime/codex-session-runtime.js",
     "src/runtime/dsh-session-runtime.js",

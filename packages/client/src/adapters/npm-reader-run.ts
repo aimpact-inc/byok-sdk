@@ -4,7 +4,7 @@ import path from 'node:path';
 import { npmChild } from './npm-child.js';
 import type { ReaderRequest, ReaderResults } from './npm-reader.js';
 
-async function read({ query, installation, env, timeoutMs }: ReaderRequest): Promise<ReaderResults[keyof ReaderResults]> {
+async function read({ query, installation, env, cwd, timeoutMs }: ReaderRequest): Promise<ReaderResults[keyof ReaderResults]> {
   const options = { env, timeoutMs };
   switch (query) {
     case 'agy.models':
@@ -18,9 +18,43 @@ async function read({ query, installation, env, timeoutMs }: ReaderRequest): Pro
       if (query === 'agy.usage') return antigravityRuntime.accountUsage(relay, isolated);
       return (await antigravityRuntime.authStatus(relay, isolated)).kind;
     }
-    case 'claude.models': {
+    case 'claude.models':
+    case 'claude.usage': {
       const { claudeRuntime } = await import('@botiverse/oar/runtimes/claude');
-      return claudeRuntime.listModels(installation, options);
+      return query === 'claude.models' ? claudeRuntime.listModels(installation, options) : claudeRuntime.accountUsage(installation, options);
+    }
+    case 'codex.models':
+    case 'codex.usage': {
+      const { codexRuntime } = await import('@botiverse/oar/runtimes/codex');
+      return query === 'codex.models' ? codexRuntime.listModels(installation, options) : codexRuntime.accountUsage(installation, options);
+    }
+    case 'dsh.models': {
+      const { dshRuntime } = await import('@botiverse/oar/runtimes/dsh');
+      const child = npmChild('acp-relay', true);
+      const relay = { ...installation, command: child.script ?? process.execPath };
+      // Keep OAR's private bridge overlay inside the parent's temp directory, including on Windows with an empty worker env.
+      if (cwd !== undefined) process.env.TMPDIR = process.env.TEMP = process.env.TMP = cwd;
+      const isolated = {
+        ...(cwd === undefined ? {} : { cwd }),
+        timeoutMs,
+        env: {
+          ...(cwd === undefined ? {} : { TMPDIR: null, TEMP: null, TMP: null }),
+          ...env,
+          PATH: path.dirname(process.execPath),
+          ...child.env,
+        },
+      };
+      const result = await dshRuntime.listModels(relay, isolated);
+      // Omit untrusted native provider/method failure text from DSH model-listing refusals.
+      if (result.kind === 'unsupported' && result.code !== 'version_unsupported') {
+        return {
+          kind: 'unsupported',
+          reason: result.reason.startsWith("DSH could not list any provider's models")
+            ? "DSH could not list any provider's models"
+            : 'DSH does not expose its native model catalog',
+        };
+      }
+      return result;
     }
     case 'opencode.models': {
       const { opencodeRuntime } = await import('@botiverse/oar/runtimes/opencode');

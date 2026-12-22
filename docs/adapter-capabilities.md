@@ -18,23 +18,25 @@ memory-lane abort disposal, which waits for start to return.
 
 ## Model catalogs and usage
 
-OpenCode, Grok and Claude model discovery use the public OAR package. Grok
-account usage uses the same worker. The worker receives only the selected
-query and its filtered environment. BYOK probes the executable, caches model
-catalogs and cancels the worker on an interrupted read. Usage is always read
-afresh. A custom Grok or Claude spawn hook sees the version probe and the
-reader worker. The worker starts the native query using OAR.
-
-Antigravity model, usage and sign-in reads use the same worker.
+OpenCode, Grok, Claude, Codex, Antigravity and DSH model discovery, plus Grok,
+Claude, Codex and Antigravity account usage and Antigravity sign-in, use the
+public OAR package in an isolated reader worker. The worker receives only the
+selected query and its filtered environment. BYOK probes the executable, caches
+model catalogs and cancels the worker on an interrupted read. Usage is always
+read afresh. A custom Grok, Claude or Codex spawn hook sees the version probe
+and the reader worker, which starts the native query using OAR; Antigravity and
+DSH route native launches through a one-shot local relay back to BYOK's process
+owner so BYOK retains control over credentials, `--patch` overlays and temp
+working directories.
 
 A compiled Host
 (a Node SEA or a Bun standalone executable) runs the worker, and the relays of
-the OpenCode, Grok and Antigravity sessions, in its own executable. Its entry
+the OpenCode, Grok, Antigravity and DSH reader paths, in its own executable. Its entry
 must call `runSdkReservedHelperCommand()` before it does anything else; it needs
 no other file and no Node beside it. A bundle that Node runs starts them from
 the installed `@byok-sdk/client`, so it keeps that package and its dependencies
-on disk. Grok and Claude sessions retain the existing permission and process
-ownership paths.
+on disk. Grok, Claude, Codex and DSH sessions retain the existing permission
+and process ownership paths.
 
 ## Capability matrix
 
