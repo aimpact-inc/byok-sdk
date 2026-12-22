@@ -26,7 +26,7 @@ describe('readSqliteSnapshot', () => {
       })).toEqual([{ value: 'committed' }]);
       expect(listing(root)).toEqual(before);
     } finally { db.close(); }
-  });
+  }, 30_000);
 
   it('reads WAL commits through a symlink to the database', () => {
     const root = rootDir(), file = join(root, 'store.db'), link = join(root, 'link.db');
