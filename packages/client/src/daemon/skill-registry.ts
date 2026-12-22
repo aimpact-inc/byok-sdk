@@ -24,6 +24,7 @@ import {
   checkSkillPackManifest,
   contentHash,
   isSkillPackPathSafe,
+  parseLocalSkillEntry,
   parseSkillFrontmatter,
   parseSkillPackManifest,
   skillPackContentHashInput,
@@ -451,7 +452,11 @@ function checkedDirectorySync(
   return directory;
 }
 
-function parseEntryFrontmatter(entryBytes: Uint8Array, skillId: SkillId): { readonly text: string; readonly frontmatter: SkillFrontmatter } {
+function parseEntryFrontmatter(
+  entryBytes: Uint8Array,
+  skillId: SkillId,
+  parse: (text: string) => SkillFrontmatter = parseSkillFrontmatter,
+): { readonly text: string; readonly frontmatter: SkillFrontmatter } {
   let text: string;
   try {
     text = UTF8_DECODER.decode(entryBytes);
@@ -463,7 +468,7 @@ function parseEntryFrontmatter(entryBytes: Uint8Array, skillId: SkillId): { read
     );
   }
   try {
-    return { text, frontmatter: parseSkillFrontmatter(text) };
+    return { text, frontmatter: parse(text) };
   } catch (cause) {
     throw new SkillRegistryError(
       'frontmatter_invalid',
@@ -472,6 +477,8 @@ function parseEntryFrontmatter(entryBytes: Uint8Array, skillId: SkillId): { read
     );
   }
 }
+
+const localFrontmatter = (text: string): SkillFrontmatter => parseLocalSkillEntry(text).frontmatter;
 
 interface WalkedDirectory {
   readonly files: readonly Readonly<PinnedSkillFile>[];
@@ -641,7 +648,7 @@ function resolvePathSkillSync(skillId: SkillId, source: { readonly path: string 
         { skillId },
       );
     }
-    const { frontmatter } = parseEntryFrontmatter(entryBytes, skillId);
+    const { frontmatter } = parseEntryFrontmatter(entryBytes, skillId, localFrontmatter);
     const pinnedFile: Readonly<PinnedSkillFile> = Object.freeze({
       path: SKILL_PACK_ENTRY_PATH,
       sha256: fileHash,
@@ -680,7 +687,7 @@ function resolvePathSkillSync(skillId: SkillId, source: { readonly path: string 
 
   const rootDir = realpathSync.native(configuredPath);
   const { files, entryBytes } = walkSkillDirectorySync(rootDir, skillId, 'path_not_found');
-  const { frontmatter } = parseEntryFrontmatter(entryBytes, skillId);
+  const { frontmatter } = parseEntryFrontmatter(entryBytes, skillId, localFrontmatter);
   const aggregateHash = hashBytes(
     Buffer.from(
       skillPackContentHashInput({

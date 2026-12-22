@@ -4,10 +4,18 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+export const helperClientRoot = fileURLToPath(new URL('../', import.meta.url));
 export const helperSource = fileURLToPath(new URL('../native/agent-memory-fs/', import.meta.url));
 export const helperOutput = fileURLToPath(new URL('../dist/native/agent-memory-fs/', import.meta.url));
 export const helperPin = new URL('../src/util/agent-memory-helper-release-pin.ts', import.meta.url);
 export const helperInputVariable = 'BYOK_AGENT_MEMORY_HELPER_INPUT';
+export const helperReusedVariable = 'BYOK_AGENT_MEMORY_HELPER_REUSED';
+export const helperBuildScriptFiles = [
+  'scripts/agent-memory-helper-source.mjs',
+  'scripts/build-agent-memory-helper.mjs',
+  'scripts/check-agent-memory-helper-build.mjs',
+  'src/util/agent-memory-helper-digest.ts',
+];
 
 export const agentMemoryHelperTargets = [
   { name: 'darwin-arm64', triple: 'aarch64-apple-darwin', file: 'darwin-arm64', digestAlgorithm: 'mach-o-content-v1' },
@@ -62,6 +70,15 @@ export function sha256(bytes) {
 export function agentMemoryHelperSourceDigest(source = helperSource) {
   const hash = createHash('sha256');
   for (const name of agentMemoryHelperSourceFiles(source)) hash.update(name).update('\0').update(readFileSync(path.join(source, name))).update('\0');
+  return hash.digest('hex');
+}
+
+export function agentMemoryHelperInputDigest(clientRoot = helperClientRoot) {
+  const hash = createHash('sha256');
+  hash.update('sourceDigest\0').update(agentMemoryHelperSourceDigest(path.join(clientRoot, 'native/agent-memory-fs'))).update('\0');
+  for (const name of helperBuildScriptFiles) {
+    hash.update(name).update('\0').update(readFileSync(path.join(clientRoot, name))).update('\0');
+  }
   return hash.digest('hex');
 }
 

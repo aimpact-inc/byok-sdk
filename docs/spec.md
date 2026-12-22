@@ -3266,7 +3266,9 @@ manifest carrying one is rejected rather than ignored. The same rule applies to
 the `SKILL.md` frontmatter, which may declare only a name, a description and a
 license (the terms a published skill is shared under; it asks nothing of a
 runtime, #2896). A frontmatter value is one line: plain, single-quoted (`''` is
-a quote) or double-quoted (`\"` and `\\` are the only escapes).
+a quote) or double-quoted (`\"` and `\\` are the only escapes). A local skill
+folder may also declare `compatibility`, `metadata` and `allowed-tools`; the
+daemon cuts them out before a runtime sees the file.
 
 A pack holds at most 128 files and 4 MiB in total, 256 KiB per file
 (`SKILL_PACK_MAX_FILES`, `SKILL_PACK_MAX_BYTES`, `SKILL_PACK_FILE_MAX_BYTES`).
@@ -3330,7 +3332,11 @@ snapshot.
 
 Skill content follows the skill-pack content-only rules everywhere: `SKILL.md`
 frontmatter declares only `name`, `description` and an optional `license`; executable, entrypoint,
-hook, environment, credential, and allowed-tools fields are rejected; and
+hook, environment and credential fields are rejected. A `{ path }` source may
+also declare the other public Agent Skills fields, `compatibility`, `metadata`
+and `allowed-tools`. They never take effect: projection writes the `SKILL.md`
+without them, because a runtime reads that file itself and would honor
+`allowed-tools`. A `{ pack }` source with one of them is rejected. In all sources,
 relative-path safety plus per-file and total byte caps are enforced where bytes
 are read.
 
@@ -4260,6 +4266,8 @@ It reports location, protocol, dependencies, credential custody, effect,
 recovery, configuration source and independent decisions for a person,
 Bot and routine. The dry run cannot install a tool, grant access or confirm
 a remote write. The Host checks the caller and target again on each call.
+
+**dev-ui cards ([#3405](https://github.com/aimpact-inc/byok-sdk/issues/3405)).** The desktop app registers dev-ui's passive leaf catalog (`CodeSample`, `MetricCards`, `StructuredDetails`) for cards beside `fin-ui`, from one byte-pinned copy of dev-ui's catalog; no built-in tool creates a dev-ui card yet. These leaves bind no snapshot, so every card shows its source note and never a verified badge, and the closed schema refuses verification fields. Reports take no dev-ui leaf, and a failing leaf falls back alone while neighbouring cards and the Inspector stay usable. A fork can drop dev-ui as it drops fin-ui.
 
 **Desktop packaging.** The product excludes bundled skills in
 [`brand.config.ts`](../examples/desktop-bot-app/brand.config.ts) and lists

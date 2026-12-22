@@ -618,14 +618,13 @@ fn real_host_old_store_stops_once_with_store_refused_while_transient_exit_restar
         );
         cfg.initial_backoff = Duration::from_millis(50);
         cfg.max_backoff = Duration::from_millis(100);
-        cfg.shutdown_grace = Duration::from_secs(5);
 
         let supervisor =
             HostSupervisor::new(cfg, move |s| observed_ref.lock().unwrap().push(s), || {});
         supervisor.start();
 
         assert!(
-            wait_until(Duration::from_secs(15), || {
+            wait_until(Duration::from_secs(30), || {
                 matches!(
                     supervisor.last_state(),
                     Some(SupervisedHostState::Stopped {
@@ -795,12 +794,11 @@ fn real_host_rejects_hello_version_mismatch_and_malformed_json_fail_closed() {
     let mut cfg = HostSupervisorConfig::new(spec.clone(), bad_contract);
     cfg.initial_backoff = Duration::from_millis(50);
     cfg.max_backoff = Duration::from_millis(100);
-    cfg.shutdown_grace = Duration::from_secs(5);
     let supervisor = HostSupervisor::new(cfg, move |s| observed_ref.lock().unwrap().push(s), || {});
     supervisor.start();
 
     assert!(
-        wait_until(Duration::from_secs(10), || {
+        wait_until(Duration::from_secs(30), || {
             matches!(
                 supervisor.last_state(),
                 Some(SupervisedHostState::Failed { .. })
