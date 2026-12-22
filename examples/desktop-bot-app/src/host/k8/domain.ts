@@ -156,6 +156,8 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         newBotId: randomUUID,
       }, port, live),
       standingRules: context.standingRules,
+      isToolsetDisabled: id => toolsets.isDisabledPluginToolset(id),
+      isSkillDisabled: id => skills.isDisabledPluginSkill(id),
       ...(context.remoteOnboarding === undefined ? {} : { remoteOnboarding: context.remoteOnboarding }),
       ...(confirmableExtensions.length === 0 ? {} : {
         confirmableExtensions: confirmableExtensions.map(extension => ({
@@ -217,10 +219,20 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   toolsets.bindPolicy({
     bots: () => store.bots(),
     active: () => conversation.activeToolsetUses(),
+    openTurns: () => conversation.openTurnToolsetUses(),
   });
   skills.bindPolicy({
     bots: () => store.bots(),
     active: () => conversation.activeSkillUses(),
+    openTurns: () => conversation.openTurnSkillUses(),
+  });
+  context.plugins.bindBotHooks({
+    detachEntries: async ({ skillIds, toolsetIds }) => {
+      await conversation.detachBotEntries(skillIds, toolsetIds);
+    },
+    syncDisabledEntries: async ({ skillIds, toolsetIds }) => {
+      await conversation.syncRosterForDisabled(skillIds, toolsetIds);
+    },
   });
   const reportExtensions = context.reportExtensions;
   const genui = genUiRuntimeOf(reportExtensions);

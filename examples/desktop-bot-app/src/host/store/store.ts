@@ -1082,6 +1082,34 @@ export class HostStore {
     });
   }
 
+  /** Detaches dropped or removed plugin Skill and toolset ids from all unarchived Bots in one transaction. */
+  detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[]): Roster | undefined {
+    const droppedSkills = new Set(skillIds);
+    const droppedToolsets = new Set(toolsetIds);
+    if (droppedSkills.size === 0 && droppedToolsets.size === 0) return undefined;
+    return this.transaction(() => {
+      const bots = this.db.prepare('SELECT * FROM bots WHERE archived = 0').all() as BotRecord[];
+      const update = this.db.prepare('UPDATE bots SET toolsets = ?, skills = ? WHERE id = ?');
+      let changed = false;
+      for (const bot of bots) {
+        const currentToolsets = decodeIds(bot, 'toolsets') ?? [];
+        const currentSkills = decodeIds(bot, 'skills') ?? [];
+        const nextToolsets = droppedToolsets.size > 0
+          ? currentToolsets.filter(id => !droppedToolsets.has(id))
+          : currentToolsets;
+        const nextSkills = droppedSkills.size > 0
+          ? currentSkills.filter(id => !droppedSkills.has(id))
+          : currentSkills;
+        if (sameList(currentToolsets, nextToolsets) && sameList(currentSkills, nextSkills)) continue;
+        update.run(JSON.stringify(nextToolsets), JSON.stringify(nextSkills), bot.id);
+        changed = true;
+      }
+      if (!changed) return undefined;
+      this.bumpRevision();
+      return this.roster();
+    });
+  }
+
   /** Archives a Bot for good and bumps the team revision. Its transcript stays. */
   archiveBot(id: string): Roster {
     return this.transaction(() => {
