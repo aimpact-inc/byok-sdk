@@ -16,6 +16,7 @@ export function toolRefusal(code: string): string {
     case "cancelled": return "tools.connect.cancelled";
     case "token_rejected": return "tools.connect.tokenRejected";
     case "no_tools": return "tools.connect.noTools";
+    case "tool_name_unsupported": return "tools.connect.toolName";
     case "mcp_toolset_external_effect_server": return "mcp.refusal.mcp_toolset_external_effect_server";
     default: return "tools.connect.failed";
   }

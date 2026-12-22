@@ -1918,6 +1918,7 @@
   "tools.connect.saveToken": "儲存權杖並新增",
   "tools.connect.tokenRejected": "工具沒有接受這個存取權杖。",
   "tools.connect.noTools": "這個工具沒有提供可用的功能。",
+  "tools.connect.toolName": "你的 AI 用不了這個工具。",
   "plugins.title": "外掛程式",
   "plugins.add": "新增",
   "plugins.use": "使用 %{name}",

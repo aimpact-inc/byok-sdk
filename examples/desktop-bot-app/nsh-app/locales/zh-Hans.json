@@ -1918,6 +1918,7 @@
   "tools.connect.saveToken": "保存令牌并添加",
   "tools.connect.tokenRejected": "工具没有接受这个访问令牌。",
   "tools.connect.noTools": "这个工具没有提供可用的功能。",
+  "tools.connect.toolName": "你的 AI 用不了这个工具。",
   "plugins.title": "插件",
   "plugins.add": "添加",
   "plugins.use": "使用 %{name}",

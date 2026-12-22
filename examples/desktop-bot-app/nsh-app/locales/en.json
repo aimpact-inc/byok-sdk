@@ -1918,6 +1918,7 @@
   "tools.connect.saveToken": "Save token and add",
   "tools.connect.tokenRejected": "The tool didn’t accept this access token.",
   "tools.connect.noTools": "This tool didn’t offer anything to use.",
+  "tools.connect.toolName": "This tool doesn’t work with your AI.",
   "plugins.title": "Plugins",
   "plugins.add": "Add",
   "plugins.use": "Use %{name}",
