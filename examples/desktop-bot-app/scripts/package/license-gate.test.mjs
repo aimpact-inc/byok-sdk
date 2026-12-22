@@ -350,22 +350,27 @@ describe('license gate', () => {
     write(genUiDir, 'package.json', { name: 'nsh-gen-ui', private: true, license: 'Apache-2.0' });
     write(genUiDir, 'LICENSE', 'Gen UI Apache 2.0 text');
     write(genUiDir, 'NOTICE', 'Gen UI notice text');
+    const devUiDir = path.join(nshmsRoot, 'github.com/aimpact-inc/nsh-dev-ui/64ddf72aa06f');
+    write(devUiDir, 'Cargo.toml', '[package]\nname = "dev-ui"\nlicense = "Apache-2.0"\n');
+    write(devUiDir, 'LICENSE', 'Dev UI Apache 2.0 text');
     const lockPath = write(root, 'nsh.lock', {
       version: 2,
       packages: [
         { name: 'byok-nsh-adapter', version: '0.1.0', path: 'ext/byok-nsh-adapter', module: 'byok-nsh-adapter' },
+        { name: 'dev-ui', version: '0.8.0', source: 'git+https://github.com/aimpact-inc/nsh-dev-ui?rev=64ddf72aa06fa8a4dafc0da7544cc36103bb9a30', commit: '64ddf72aa06fa8a4dafc0da7544cc36103bb9a30', dir: 'github.com/aimpact-inc/nsh-dev-ui/64ddf72aa06f' },
         { name: 'nsh-design', version: '0.3.2', source: 'git+https://github.com/aimpact-inc/nsh-design?tag=v0.3.2', commit: 'def', dir: 'github.com/aimpact-inc/nsh-design/0.3.2' },
         { name: 'nsh-gen-ui', version: '0.2.0', source: 'git+https://github.com/aimpact-inc/gen-ui?tag=v0.2.0', commit: 'abc', dir: 'github.com/aimpact-inc/gen-ui/0.2.0' },
       ],
     });
     const nshPackages = nshTsxPackageInventory({ lockPath, nshmsRoot });
-    assert.deepEqual(nshPackages.map(pkg => `${pkg.name}@${pkg.version}`), ['nsh-design@0.3.2', 'nsh-gen-ui@0.2.0']);
+    assert.deepEqual(nshPackages.map(pkg => `${pkg.name}@${pkg.version}`), ['dev-ui@0.8.0', 'nsh-design@0.3.2', 'nsh-gen-ui@0.2.0']);
     checkNshTsxLicenses(nshPackages);
     const nshEmbedded = embeddedNshPackageNotices(nshPackages);
     const text = noticesText({
       root, packages: [], node: { version: 'v24.22.3', licenseFile: write(root, 'NODE', 'Node license') }, firstParty: [],
       nsh: { crates: [], packages: nshPackages, systemLibraries: [], embedded: nshEmbedded },
     });
+    assert.match(text, /NSH package dev-ui@0\.8\.0\nLicense: Apache-2\.0[\s\S]*Dev UI Apache 2\.0 text/);
     assert.match(text, /NSH package nsh-gen-ui@0\.2\.0\nLicense: Apache-2\.0[\s\S]*Gen UI Apache 2\.0 text[\s\S]*Gen UI notice text/);
     assert.match(text, /NSH package nsh-design@0\.3\.2\nLicense: Apache-2\.0 AND MIT AND ISC[\s\S]*Apache License 2\.0 text[\s\S]*MIT repo-harness license text[\s\S]*NSH Design notice text/);
     assert.match(text, /Embedded Lucide icons \(nsh-design@0\.3\.2\)[\s\S]*--- src\/generated\/LICENSE-Lucide\.txt ---\nISC Lucide icon license text/);
@@ -377,7 +382,7 @@ describe('license gate', () => {
     rmSync(path.join(genUiDir, 'LICENSE'));
     assert.throws(() => noticesText({
       root, packages: [], node: { version: 'v24.22.3', licenseFile: path.join(root, 'NODE') }, firstParty: [],
-      nsh: { crates: [], packages: [nshPackages[1]], systemLibraries: [], embedded: [] },
+      nsh: { crates: [], packages: [nshPackages[2]], systemLibraries: [], embedded: [] },
     }), /no source license text for NSH package nsh-gen-ui@0\.2\.0/);
   });
 

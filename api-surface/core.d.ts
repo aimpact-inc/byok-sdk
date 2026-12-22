@@ -71,6 +71,7 @@
 //   InMemoryTruthStore -> dist/in-memory/truth.d.ts
 //   JsonObject -> dist/attestation.d.ts
 //   JsonValue -> dist/attestation.d.ts
+//   LocalSkillEntry -> dist/skill-pack.d.ts
 //   LocalStoreId -> dist/store-compatibility.d.ts
 //   MAILBOX_STREAM_CLOSE_CAUSES -> dist/mailbox.d.ts
 //   MailboxAdmission -> dist/mailbox.d.ts
@@ -212,6 +213,7 @@
 //   parseCapabilityDeclaration -> dist/capabilities.d.ts
 //   parseDeviceAssertionEnvelope -> dist/device-assertion.d.ts
 //   parseDeviceProofEnvelope -> dist/attestation.d.ts
+//   parseLocalSkillEntry -> dist/skill-pack.d.ts
 //   parseProviderProvisioningRequest -> dist/sealed-provider-secret.d.ts
 //   parseSkillFrontmatter -> dist/skill-pack.d.ts
 //   parseSkillPackManifest -> dist/skill-pack.d.ts
@@ -1574,8 +1576,8 @@ export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS, } from './quota.js';
 export type { QuotaStore, StorageErrorCode, StorageFinalizeInput, StorageFinalizeResult, StorageReservation, StorageReservationInput, StorageReservationState, StorageStatus, StorageWriteKind, StorageWritePosture, TenantStorageEntitlement, TenantStorageEntitlementInput, TenantStorageUsage, } from './quota.js';
 export { CAPABILITY_NAME_PATTERN, CapabilityDeclarationSchema, assertCapability, hasCapability, parseCapabilityDeclaration, } from './capabilities.js';
 export type { CapabilityDeclaration } from './capabilities.js';
-export { SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_FILE_PATH_PATTERN, SKILL_PACK_FORBIDDEN_FIELDS, SKILL_PACK_MANIFEST_SCHEMA_ID, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES, checkSkillPackEntry, checkSkillPackFileContent, checkSkillPackManifest, isSkillPackPathSafe, parseSkillFrontmatter, parseSkillPackManifest, skillPackContentHashInput, } from './skill-pack.js';
-export type { SkillPackCheck, SkillPackFile, SkillPackFileContent, SkillPackListQuery, SkillPackManifest, SkillPackPublishInput, SkillPackStore, } from './skill-pack.js';
+export { SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_FILE_PATH_PATTERN, SKILL_PACK_FORBIDDEN_FIELDS, SKILL_PACK_MANIFEST_SCHEMA_ID, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES, checkSkillPackEntry, checkSkillPackFileContent, checkSkillPackManifest, isSkillPackPathSafe, parseLocalSkillEntry, parseSkillFrontmatter, parseSkillPackManifest, skillPackContentHashInput, } from './skill-pack.js';
+export type { LocalSkillEntry, SkillPackCheck, SkillPackFile, SkillPackFileContent, SkillPackListQuery, SkillPackManifest, SkillPackPublishInput, SkillPackStore, } from './skill-pack.js';
 export { CORE_STORE_NAMES } from './stores.js';
 export type { Clock, CoreStoreName, CoreStores, MutableClock } from './stores.js';
 export { CORE_PORT_METHODS, } from './ports-contract.js';
@@ -2557,7 +2559,12 @@ export interface SkillFrontmatter {
     readonly description: string;
     readonly license?: string;
 }
+export interface LocalSkillEntry {
+    readonly frontmatter: SkillFrontmatter;
+    readonly entryText: string;
+}
 export declare function parseSkillFrontmatter(text: string): SkillFrontmatter;
+export declare function parseLocalSkillEntry(text: string): LocalSkillEntry;
 export declare function checkSkillPackEntry(manifest: SkillPackManifest, entryText: string): SkillPackCheck;
 export interface SkillPackFileContent {
     readonly path: string;

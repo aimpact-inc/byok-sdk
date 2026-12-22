@@ -1,0 +1,7 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "cn-equity-research",
+  "displayName": "A股财报核验与估值工作台",
+  "version": "0.1.0",
+  "description": "Reconciles A-share financial statements and queries equity research notes."
+}

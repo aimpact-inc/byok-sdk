@@ -186,11 +186,13 @@ export {
   checkSkillPackFileContent,
   checkSkillPackManifest,
   isSkillPackPathSafe,
+  parseLocalSkillEntry,
   parseSkillFrontmatter,
   parseSkillPackManifest,
   skillPackContentHashInput,
 } from './skill-pack.js';
 export type {
+  LocalSkillEntry,
   SkillPackCheck,
   SkillPackFile,
   SkillPackFileContent,

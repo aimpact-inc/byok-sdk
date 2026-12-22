@@ -1,3 +1,4 @@
+import { withDevAssembly } from '../src/host/genui/dev-assembly.ts';
 import { financeReportExtensions } from '../src/host/genui/finance-assembly.ts';
 import type { DesktopHostExtensions } from '../src/host/launch.ts';
 import {
@@ -5,8 +6,9 @@ import {
 } from '../src/host/market-data/mcp-server.ts';
 
 /**
- * This product includes Market data and optional `fin-ui` finance reports/widgets. A fork can export `{}` (or
- * `./starter.ts`) to omit Market data and `fin-ui` together while keeping full non-finance `DataTable` reports.
+ * This product includes Market data, optional `fin-ui` finance reports/widgets, and optional dev-ui cards. A fork can
+ * export `{}` (or `./starter.ts`) to omit them all while keeping full non-finance `DataTable` reports, or pass
+ * `financeReportExtensions` without `withDevAssembly` to omit dev-ui alone.
  */
 const hostExtension: DesktopHostExtensions = {
   runArgvRole({ args }) {
@@ -17,7 +19,7 @@ const hostExtension: DesktopHostExtensions = {
     return {
       productToolsets: [marketDataToolset(executable, entry === undefined ? [] : [entry])],
       snapshotSources: marketSnapshotSources,
-      reportExtensions: financeReportExtensions,
+      reportExtensions: withDevAssembly(financeReportExtensions),
     };
   },
 };
