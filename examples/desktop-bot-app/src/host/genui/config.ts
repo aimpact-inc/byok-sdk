@@ -168,6 +168,10 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
     if (entry.scopeExemption !== undefined) {
       scopeExemptionHooks.push(entry.scopeExemption);
     }
+    // Every component of a card-supported catalog, also a leaf without an adapter (dev-ui's passive cards bind no snapshot).
+    if (entry.cardSupported === true) {
+      for (const component of catalog.components.keys()) cardComponents.add(`${catalog.catalogId}#${component}`);
+    }
     for (const [component, adapter] of Object.entries(entry.adapters)) {
       const key = snapshotValidatorKey(catalog.catalogId, component);
       adapters.set(key, {
@@ -178,7 +182,6 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
       if (adapter.subjectCodes !== undefined) subjectExtractors.set(key, adapter.subjectCodes);
       if (adapter.boundIdentifiers !== undefined) identifierExtractors.set(key, adapter.boundIdentifiers);
       if (adapter.headline !== undefined) headlines.set(key, adapter.headline);
-      if (entry.cardSupported === true) cardComponents.add(`${catalog.catalogId}#${component}`);
     }
   }
 
