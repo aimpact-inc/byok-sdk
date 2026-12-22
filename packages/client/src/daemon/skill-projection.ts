@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import { constants as fsConstants, promises as fs, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import {
+  SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_PATH_PATTERN,
   checkSkillPackFileContent,
   contentHash,
   isSkillPackPathSafe,
+  parseLocalSkillEntry,
   type ContentHash,
 } from '@byok-sdk/core';
 import type { ProjectedSkill } from '../types.js';
@@ -608,7 +610,11 @@ export async function projectResolvedSkills(
 
       const verifiedFiles = new Map<string, Buffer>();
       for (const pinned of skill.files) {
-        verifiedFiles.set(pinned.path, await readVerifiedPinnedFile(skill, pinned));
+        const bytes = await readVerifiedPinnedFile(skill, pinned);
+        // The user's own file may declare `allowed-tools`, which a runtime would honor. A published pack cannot.
+        verifiedFiles.set(pinned.path, skill.sourceKind !== 'pack' && pinned.path === SKILL_PACK_ENTRY_PATH
+          ? Buffer.from(parseLocalSkillEntry(new TextDecoder().decode(bytes)).entryText)
+          : bytes);
       }
 
       const segment = `${index}-${skill.id}`;

@@ -18,6 +18,7 @@ import {
   checkSkillPackManifest,
   contentHash,
   isSkillPackPathSafe,
+  parseLocalSkillEntry,
   parseSkillFrontmatter,
   parseSkillPackManifest,
   skillPackContentHashInput,
@@ -343,7 +344,7 @@ describe('SKILL.md frontmatter', () => {
     expect(parseSkillFrontmatter(text)).toEqual({ name: 'pdf', description: 'Works with PDF files.', license: 'Complete terms in LICENSE.txt' });
   });
 
-  it.each(['allowed-tools: Bash', 'hooks: ./setup.sh', 'env: PATH', 'compatibility: claude-code'])(
+  it.each(['allowed-tools: Bash', 'hooks: ./setup.sh', 'env: PATH', 'compatibility: claude-code', 'metadata:\n  author: acme'])(
     'refuses the out-of-contract frontmatter key in %s',
     (line) => {
       const text = ['---', 'name: pack-a', 'description: x', line, '---', ''].join('\n');
@@ -357,6 +358,33 @@ describe('SKILL.md frontmatter', () => {
     const other = ['---', 'name: some-other-pack', 'description: x', '---', ''].join('\n');
     expect(checkSkillPackEntry(manifest(), other)).toMatchObject({ ok: false, reason: 'name-mismatch' });
     expect(checkSkillPackEntry(manifest(), ENTRY_TEXT)).toMatchObject({ ok: true });
+  });
+
+  it('cuts compatibility, metadata and allowed-tools out of a local entry and keeps the rest byte for byte', () => {
+    const body = '\n# Heading\r\n\n---\nallowed-tools: in the body\n';
+    const head = '---\nname: local\ndescription: "Reads \\"docs\\""';
+    const entry = parseLocalSkillEntry(
+      `${head}\ncompatibility: Needs git\nmetadata:\n  author: acme\n\n  nested:\n    hooks: x\nallowed-tools:\n  - Bash(git:*)\n  - Read\nlicense: MIT\n---${body}`,
+    );
+    expect(entry).toEqual({
+      frontmatter: { name: 'local', description: 'Reads "docs"', license: 'MIT' },
+      entryText: `${head}\nlicense: MIT\n---${body}`,
+    });
+    const plain = '---\nname: plain\n\ndescription: Unchanged.\n---\nBody.\n';
+    expect(parseLocalSkillEntry(plain).entryText).toBe(plain);
+  });
+
+  it.each([
+    'hooks: ./setup.sh',
+    'env: PATH',
+    'metadata:\n  author: acme\nhooks: ./setup.sh',
+    'license: MIT\n  hooks: ./setup.sh',
+    'metadata: a\rhooks: ./setup.sh',
+    'allowed-tools: Read\nallowed-tools: Bash',
+  ])('refuses a local entry with %j', (lines) => {
+    expect(() => parseLocalSkillEntry(`---\nname: a\ndescription: b\n${lines}\n---\n`)).toThrowError(
+      expect.objectContaining({ code: 'skill_pack_frontmatter_invalid' }),
+    );
   });
 });
 
