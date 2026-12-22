@@ -69,6 +69,9 @@ export const MCP_DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 /** How long a closing child is given to exit on SIGTERM before SIGKILL. */
 const CHILD_TERMINATION_GRACE_MS = 2_000;
 
+/** How long `close()` waits for in-flight `notifications/cancelled` sends to flush before closing the transport. */
+const CANCEL_FLUSH_TIMEOUT_MS = 500;
+
 /**
  * SDK error codes that describe the SERVER'S OWN ANSWER rather than its
  * environment. Everything not listed here is treated as environmental and
@@ -439,12 +442,41 @@ function createHttpMcpTransport(server: McpHttpServerSpec, authProvider?: AuthPr
   });
 }
 
+function isCancelledNotification(message: JSONRPCMessage): boolean {
+  return 'method' in message && message.method === 'notifications/cancelled' && !('id' in message);
+}
+
+async function drainPendingWithTimeout(
+  pending: ReadonlySet<Promise<void>>,
+  timeoutMs: number,
+): Promise<void> {
+  if (pending.size === 0) return;
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      resolve();
+    }, timeoutMs);
+    timer.unref?.();
+  });
+  try {
+    while (pending.size > 0 && !timedOut) {
+      await Promise.race([Promise.all([...pending]), deadline]);
+    }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export class McpStdioClient {
   private readonly client: Client;
   private readonly transport: ManagedMcpTransport;
   private readonly label: string;
   private readonly timeoutMs: number;
+  private readonly pendingCancellations = new Set<Promise<void>>();
   private connected = false;
+  private closing?: Promise<void>;
   private deadline: number | undefined;
 
   constructor(server: McpServerSpec, options: McpStdioClientOptions, authProvider?: AuthProvider) {
@@ -453,6 +485,19 @@ export class McpStdioClient {
     this.transport = 'url' in server
       ? createHttpMcpTransport(server, authProvider)
       : new BoundedStdioTransport(server, options, this.label, () => this.checkDeadline());
+    // `@modelcontextprotocol/client` dispatches `notifications/cancelled` fire-and-forget on abort;
+    // track those sends so `close()` can flush them before aborting the transport.
+    const send = this.transport.send.bind(this.transport);
+    this.transport.send = (message, sendOptions) => {
+      const pending = send(message, sendOptions);
+      if (isCancelledNotification(message)) {
+        let settled!: Promise<void>;
+        const remove = () => { this.pendingCancellations.delete(settled); };
+        settled = pending.then(remove, remove);
+        this.pendingCancellations.add(settled);
+      }
+      return pending;
+    };
     this.client = new Client(CLIENT_INFO, {
       // No `sampling`, no `elicitation`, no `roots`. Declaring a capability is
       // what invites the server to drive this process, and nothing in this SDK
@@ -605,8 +650,14 @@ export class McpStdioClient {
   }
 
   /** Always safe to call, including before `connect()` and more than once. */
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    this.closing ??= this.closeInternal();
+    return this.closing;
+  }
+
+  private async closeInternal(): Promise<void> {
     this.connected = false;
+    await drainPendingWithTimeout(this.pendingCancellations, CANCEL_FLUSH_TIMEOUT_MS);
     try {
       await this.client.close();
     } catch {

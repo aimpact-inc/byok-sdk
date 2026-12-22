@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgyAdapter } from '../adapters/antigravity/agy-adapter';
 import { CursorAdapter } from '../adapters/cursor/cursor-adapter';
+import { connectMcpHttp } from '../daemon/remote-mcp-oauth';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import { McpStdioClient } from '../mcp/client';
 import { startMcpLoopbackFrontHost, type McpLoopbackFrontHost } from '../mcp/loopback-fronts';
@@ -94,6 +95,104 @@ async function startUpstreamHttpMcp(expectedAuth: string): Promise<{ url: string
     }),
   });
   return { url: `http://127.0.0.1:${port}/mcp`, seenAuth };
+}
+
+interface SlowUpstreamHttpMcp {
+  readonly url: string;
+  readonly callRequestIds: (string | number)[];
+  readonly cancellations: Array<{ readonly requestId?: unknown; readonly reason?: unknown }>;
+  readonly toolStarted: Promise<void>;
+  readonly toolAborted: Promise<void>;
+  readonly cancellationReceived: Promise<void>;
+  readonly closeServer: () => void;
+}
+
+async function startSlowUpstreamHttpMcp(
+  options: { readonly stallCancellation?: boolean } = {},
+): Promise<SlowUpstreamHttpMcp> {
+  const callRequestIds: (string | number)[] = [];
+  const cancellations: Array<{ readonly requestId?: unknown; readonly reason?: unknown }> = [];
+  const toolStarted = Promise.withResolvers<void>();
+  const toolAborted = Promise.withResolvers<void>();
+  const cancellationReceived = Promise.withResolvers<void>();
+  let port = 0;
+  let mcpHttp: ReturnType<typeof createMcpHttpServer> | undefined;
+
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const bodyBuffer = Buffer.concat(chunks);
+    if (bodyBuffer.byteLength > 0) {
+      try {
+        const parsed = JSON.parse(bodyBuffer.toString('utf8')) as {
+          method?: unknown;
+          id?: unknown;
+          params?: { requestId?: unknown; reason?: unknown };
+        };
+        if (parsed.method === 'tools/call' && (typeof parsed.id === 'string' || typeof parsed.id === 'number')) {
+          callRequestIds.push(parsed.id);
+        } else if (parsed.method === 'notifications/cancelled') {
+          cancellations.push({ requestId: parsed.params?.requestId, reason: parsed.params?.reason });
+          cancellationReceived.resolve();
+          if (options.stallCancellation) {
+            // Intentionally hold the response open so teardown must rely on its bounded flush timeout.
+            return;
+          }
+        }
+      } catch {
+        // Forward non-JSON payloads to the MCP handler unchanged.
+      }
+    }
+    const headers = new Headers();
+    for (let i = 0; i < req.rawHeaders.length; i += 2) headers.append(req.rawHeaders[i]!, req.rawHeaders[i + 1]!);
+    const webReq = new Request(`http://127.0.0.1:${port}${req.url}`, {
+      method: req.method ?? 'POST',
+      headers,
+      ...(bodyBuffer.byteLength > 0 ? { body: new Uint8Array(bodyBuffer) } : {}),
+    });
+    const webRes = await mcpHttp!.fetch(webReq);
+    const outHeaders: Record<string, string> = {};
+    webRes.headers.forEach((v, k) => { outHeaders[k] = v; });
+    const body = Buffer.from(await webRes.arrayBuffer());
+    res.writeHead(webRes.status, outHeaders);
+    res.end(body);
+  });
+  httpServers.push(server);
+  server.once('close', () => { mcpHttp?.close(); });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen({ host: '127.0.0.1', port: 0 }, () => resolve());
+  });
+  port = (server.address() as { port: number }).port;
+  mcpHttp = createMcpHttpServer({
+    origin: `http://127.0.0.1:${port}`,
+    serverInfo: { name: 'slow-upstream-http', version: '1.0.0' },
+    tools: [
+      {
+        name: 'slow_tool',
+        description: 'Holds until cancelled',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    ],
+    callTool: ({ signal }) => new Promise((_resolve, reject) => {
+      toolStarted.resolve();
+      const onAbort = () => {
+        toolAborted.resolve();
+        reject(new Error('upstream aborted'));
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    }),
+  });
+  return {
+    url: `http://127.0.0.1:${port}/mcp`,
+    callRequestIds,
+    cancellations,
+    toolStarted: toolStarted.promise,
+    toolAborted: toolAborted.promise,
+    cancellationReceived: cancellationReceived.promise,
+    closeServer: () => { server.close(); },
+  };
 }
 
 describe('normalizeMcpToolSchemaForGemini', () => {
@@ -271,6 +370,207 @@ describe('McpLoopbackGateway', () => {
     expect(afterRevoke.status).toBe(403);
     expect(await afterRevoke.text()).toBe('CREDENTIAL_ENDED');
     await client.close().catch(() => {});
+  });
+
+  it('flushes notifications/cancelled to an HTTP upstream on revokeServer and connection abort', async () => {
+    const specUpstream = await startSlowUpstreamHttpMcp();
+    const specGateway = await startMcpLoopbackGateway({
+      servers: {
+        slow: { spec: { type: 'http', url: specUpstream.url } },
+      },
+    });
+    gateways.push(specGateway);
+
+    const specClient = new McpStdioClient(specGateway.servers.slow!, { label: 'spec-cancel-test', env: {} });
+    await specClient.connect();
+    try {
+      const inFlight = specClient.callTool('slow_tool', {});
+      const inFlightError = inFlight.then(() => undefined, (error: unknown) => error);
+      await specUpstream.toolStarted;
+      await specGateway.revokeServer('slow');
+      expect(await inFlightError).toBeInstanceOf(Error);
+      await specUpstream.toolAborted;
+      expect(specUpstream.cancellations).toHaveLength(1);
+      expect(specUpstream.cancellations[0]!.requestId).toBe(specUpstream.callRequestIds[0]);
+      expect(String(specUpstream.cancellations[0]!.reason)).toContain('CREDENTIAL_ENDED');
+    } finally {
+      await specClient.close().catch(() => {});
+    }
+
+    const connUpstream = await startSlowUpstreamHttpMcp();
+    const lifetime = new AbortController();
+    const connGateway = await startMcpLoopbackGateway({
+      servers: {
+        slowConn: {
+          kind: 'connection',
+          authorize: async () => ({ decision: 'allow' }),
+          connection: {
+            signal: lifetime.signal,
+            connect: (signal) => connectMcpHttp({ type: 'http', url: connUpstream.url }, signal),
+          },
+        },
+      },
+    });
+    gateways.push(connGateway);
+
+    const connClient = new McpStdioClient(connGateway.servers.slowConn!, { label: 'conn-cancel-test', env: {} });
+    await connClient.connect();
+    try {
+      const inFlight = connClient.callTool('slow_tool', {});
+      const inFlightError = inFlight.then(() => undefined, (error: unknown) => error);
+      await connUpstream.toolStarted;
+      lifetime.abort();
+      await connGateway.close();
+      expect(await inFlightError).toBeInstanceOf(Error);
+      await connUpstream.toolAborted;
+      expect(connUpstream.cancellations).toHaveLength(1);
+      expect(connUpstream.cancellations[0]!.requestId).toBe(connUpstream.callRequestIds[0]);
+      expect(String(connUpstream.cancellations[0]!.reason)).toContain('CREDENTIAL_ENDED');
+    } finally {
+      await connClient.close().catch(() => {});
+    }
+  });
+
+  it('aborts Host-side calls immediately and bounds teardown when the upstream stalls on notifications/cancelled', async () => {
+    const upstream = await startSlowUpstreamHttpMcp({ stallCancellation: true });
+    const gateway = await startMcpLoopbackGateway({
+      servers: {
+        stalled: { spec: { type: 'http', url: upstream.url } },
+      },
+    });
+    gateways.push(gateway);
+
+    const client = new McpStdioClient(gateway.servers.stalled!, { label: 'stalled-cancel-test', env: {} });
+    await client.connect();
+    try {
+      const inFlight = client.callTool('slow_tool', {});
+      const inFlightError = inFlight.then(() => undefined, (error: unknown) => error);
+      await upstream.toolStarted;
+      const startedAt = performance.now();
+      const revoking = gateway.revokeServer('stalled');
+      expect(await inFlightError).toBeInstanceOf(Error);
+      expect(performance.now() - startedAt).toBeLessThan(250);
+      await upstream.cancellationReceived;
+      expect(upstream.cancellations).toHaveLength(1);
+      await revoking;
+      expect(performance.now() - startedAt).toBeLessThan(2_000);
+    } finally {
+      await client.close().catch(() => {});
+    }
+  });
+
+  it('tears down cleanly and promptly when the upstream transport is already closed before revocation', async () => {
+    const upstream = await startSlowUpstreamHttpMcp();
+    const gateway = await startMcpLoopbackGateway({
+      servers: {
+        dead: { spec: { type: 'http', url: upstream.url } },
+      },
+    });
+    gateways.push(gateway);
+
+    const client = new McpStdioClient(gateway.servers.dead!, { label: 'closed-upstream-test', env: {} });
+    await client.connect();
+    try {
+      const inFlight = client.callTool('slow_tool', {});
+      const inFlightError = inFlight.then(() => undefined, (error: unknown) => error);
+      await upstream.toolStarted;
+      // Stop accepting new connections so the `notifications/cancelled` POST fails immediately with ECONNREFUSED.
+      upstream.closeServer();
+      const startedAt = performance.now();
+      await gateway.revokeServer('dead');
+      const elapsedMs = performance.now() - startedAt;
+      expect(await inFlightError).toBeInstanceOf(Error);
+      expect(elapsedMs).toBeLessThan(400);
+    } finally {
+      await client.close().catch(() => {});
+    }
+  });
+
+  it('waits for custom connection abort settlement before close and bounds unresponsive custom clients', async () => {
+    const order: string[] = [];
+    const coopStarted = Promise.withResolvers<void>();
+    const coopLifetime = new AbortController();
+    const coopGateway = await startMcpLoopbackGateway({
+      servers: {
+        coop: {
+          kind: 'connection',
+          authorize: async () => ({ decision: 'allow' }),
+          connection: {
+            signal: coopLifetime.signal,
+            connect: async () => ({
+              serverInfo: () => ({ name: 'coop', version: '1' }),
+              listTools: async () => [{ name: 'slow', inputSchema: { type: 'object' } }],
+              callTool: (_name, _args, options) => new Promise((_resolve, reject) => {
+                coopStarted.resolve();
+                options?.signal?.addEventListener('abort', () => {
+                  setTimeout(() => {
+                    order.push('cancelled');
+                    reject(new Error('aborted'));
+                  }, 20);
+                }, { once: true });
+              }),
+              close: async () => { order.push('closed'); },
+            }),
+          },
+        },
+      },
+    });
+    gateways.push(coopGateway);
+
+    const coopClient = new McpStdioClient(coopGateway.servers.coop!, { label: 'coop-custom-test', env: {} });
+    await coopClient.connect();
+    try {
+      const inFlight = coopClient.callTool('slow', {});
+      const inFlightError = inFlight.then(() => undefined, (error: unknown) => error);
+      await coopStarted.promise;
+      await coopGateway.revokeServer('coop');
+      expect(await inFlightError).toBeInstanceOf(Error);
+      expect(order).toEqual(['cancelled', 'closed']);
+    } finally {
+      await coopClient.close().catch(() => {});
+    }
+
+    const hungStarted = Promise.withResolvers<void>();
+    const hungClose = vi.fn(async () => {});
+    const hungLifetime = new AbortController();
+    const hungGateway = await startMcpLoopbackGateway({
+      servers: {
+        hung: {
+          kind: 'connection',
+          authorize: async () => ({ decision: 'allow' }),
+          connection: {
+            signal: hungLifetime.signal,
+            connect: async () => ({
+              serverInfo: () => ({ name: 'hung', version: '1' }),
+              listTools: async () => [{ name: 'hang', inputSchema: { type: 'object' } }],
+              callTool: () => {
+                hungStarted.resolve();
+                return new Promise(() => {});
+              },
+              close: hungClose,
+            }),
+          },
+        },
+      },
+    });
+    gateways.push(hungGateway);
+
+    const hungClient = new McpStdioClient(hungGateway.servers.hung!, { label: 'hung-custom-test', env: {} });
+    await hungClient.connect();
+    try {
+      const inFlight = hungClient.callTool('hang', {});
+      const inFlightError = inFlight.then(() => undefined, (error: unknown) => error);
+      await hungStarted.promise;
+      const startedAt = performance.now();
+      const revoking = hungGateway.revokeServer('hung');
+      expect(await inFlightError).toBeInstanceOf(Error);
+      expect(performance.now() - startedAt).toBeLessThan(250);
+      await revoking;
+      expect(hungClose).toHaveBeenCalledTimes(1);
+      expect(performance.now() - startedAt).toBeLessThan(2_000);
+    } finally {
+      await hungClient.close().catch(() => {});
+    }
   });
 });
 
