@@ -268,7 +268,7 @@ describe('vendored OAR ACP session over SDK-owned processes', () => {
     const { dir, log } = workspace();
     const records: RawEvent[] = [];
     const session = await open({ PATH: process.env.PATH ?? '', FAKE_ACP_LOG: log,
-      FAKE_TERMINAL_MARK: 'session', CODEX_API_KEY: 'session-key' }, dir, { onRecord: record => records.push(record) });
+      FAKE_TERMINAL_MARK: 'session', CURSOR_API_KEY: 'session-key' }, dir, { onRecord: record => records.push(record) });
     await turn(session, records, 'terminal-env');
     expect(JSON.parse(facts(log).find(fact => fact.kind === 'terminal-env')?.output)).toEqual(['peer', null, null, null, null]);
   });

@@ -408,9 +408,9 @@ async function prompt(message) {
   }
   if (input === 'terminal-env') {
     const created = await ask('terminal/create', { sessionId: SESSION, command: process.execPath,
-      args: ['-e', 'console.log(JSON.stringify([process.env.FAKE_TERMINAL_MARK, process.env.CODEX_API_KEY, process.env.codex_access_token, process.env.OPENAI_API_KEY, process.env.FAKE_MALFORMED]))'],
-      env: [{ name: 'FAKE_TERMINAL_MARK', value: 'peer' }, { name: 'CODEX_API_KEY', value: 'peer-key' },
-        { name: 'codex_access_token', value: 'peer-token' }, { name: 'OPENAI_API_KEY', value: 'peer-openai' },
+      args: ['-e', 'console.log(JSON.stringify([process.env.FAKE_TERMINAL_MARK, process.env.CURSOR_API_KEY, process.env.cursor_website_url, process.env.OPENAI_API_KEY, process.env.FAKE_MALFORMED]))'],
+      env: [{ name: 'FAKE_TERMINAL_MARK', value: 'peer' }, { name: 'CURSOR_API_KEY', value: 'peer-key' },
+        { name: 'cursor_website_url', value: 'peer-website' }, { name: 'OPENAI_API_KEY', value: 'peer-openai' },
         { name: 'FAKE_MALFORMED=alias', value: 'peer-value' }] });
     await ask('terminal/wait_for_exit', { sessionId: SESSION, terminalId: created.terminalId });
     const { output } = await ask('terminal/output', { sessionId: SESSION, terminalId: created.terminalId });
