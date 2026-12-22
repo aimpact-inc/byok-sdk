@@ -598,8 +598,34 @@ export class Conversation {
   }
 
   /** Detaches dropped or removed plugin entries from unarchived Bots and sends the updated roster to K8. */
-  async detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[]): Promise<void> {
-    const next = this.options.store.detachBotEntries(skillIds, toolsetIds);
+  async detachBotEntries(
+    skillIds: readonly string[],
+    toolsetIds: readonly string[],
+    clearMarkers = false,
+  ): Promise<void> {
+    const next = this.options.store.detachBotEntries(skillIds, toolsetIds, { clearMarkers });
+    if (next !== undefined) await this.applyRoster(next);
+  }
+
+  /** Seeds newly available plugin entries onto eligible unarchived Bots once and sends the updated roster to K8. */
+  async seedPluginEntries(
+    input: { readonly skillIds?: readonly string[]; readonly toolsetIds?: readonly string[] },
+    policy: {
+      readonly supportsSkills: (bot: BotProfile) => boolean;
+      readonly supportsToolsets: (bot: BotProfile) => boolean;
+      readonly canAddToolset: (bot: BotProfile, id: string, current: readonly string[]) => boolean;
+    },
+  ): Promise<void> {
+    const skillRoster = input.skillIds?.length
+      ? this.options.store.seedPluginDefaults('skills', input.skillIds, { supports: policy.supportsSkills })
+      : undefined;
+    const toolsetRoster = input.toolsetIds?.length
+      ? this.options.store.seedPluginDefaults('toolsets', input.toolsetIds, {
+          supports: policy.supportsToolsets,
+          canAdd: policy.canAddToolset,
+        })
+      : undefined;
+    const next = toolsetRoster ?? skillRoster;
     if (next !== undefined) await this.applyRoster(next);
   }
 

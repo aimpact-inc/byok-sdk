@@ -15,6 +15,9 @@ import { McpToolsetsController } from '../settings/domain.ts';
 import { daemonToolsets, mcpToolsetsFile, mcpToolsetsStore } from '../settings/mcp-store.ts';
 import { readSkillsLibrary, SkillsController, type SkillsDaemon } from '../settings/skills-controller.ts';
 import { skillsFile, skillsStore } from '../settings/skills-store.ts';
+import { saveBotRecord } from '../conversation/create-bot.ts';
+import { HostStore, USER_BOT_SKILLS_MAX, USER_BOT_TOOLSETS_MAX } from '../store/store.ts';
+import type { BotProfile } from '../store/types.ts';
 import { remoteSecrets, ToolConnections } from '../tools/connections.ts';
 import { toolsDomain } from '../tools/domain.ts';
 import { pluginsDomain } from './domain.ts';
@@ -498,5 +501,257 @@ describe('PluginsService', () => {
     const reg = await f.mcpToolsets.toolsets();
     expect(await f.mcpToolsets.removeToolset({ id: 'owned', expectedRevision: reg.revision }))
       .toMatchObject({ ok: false, code: 'mcp_toolset_owned_by_plugin' });
+  });
+});
+
+describe('PluginsService Bot plugin defaults (GO-2)', () => {
+  async function setupWithStore(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'> = {}) {
+    const f = await setup(authByUrl);
+    const storeFile = path.join(f.root, 'store.sqlite');
+    let store = HostStore.open(storeFile);
+    onTestFinished(() => {
+      try { store.close(); } catch { /* already closed */ }
+    });
+    const models = [
+      { id: 'full', label: 'Full', runtime: 'pi' as const, keyProfile: false, mcpToolsets: true, skills: true, resources: true },
+      { id: 'basic', label: 'Basic', runtime: 'pi' as const, keyProfile: false, mcpToolsets: false, skills: false, resources: false },
+    ];
+    const supportsSkills = (bot: BotProfile) => models.some(m => m.id === bot.model && m.skills);
+    const supportsToolsets = (bot: BotProfile) => models.some(m => m.id === bot.model && m.mcpToolsets);
+
+    const buildService = async (currentStore: HostStore) => {
+      const pStore = pluginsStore(pluginsFile(f.root));
+      const initialPlugins = await pStore.read();
+      const disabled = new Set<string>();
+      const isPluginDisabled = (plugin: string) => disabled.has(plugin);
+      const tStore = mcpToolsetsStore(mcpToolsetsFile(f.root));
+      const initialToolsets = await tStore.read();
+      const connections = new ToolConnections(
+        f.ports,
+        initialToolsets,
+        (_id, entry) => entry.source !== undefined && isPluginDisabled(entry.source.plugin),
+      );
+      let daemonConfigs: Record<string, McpToolsetConfig> = daemonToolsets(initialToolsets, isPluginDisabled);
+      let rev = 0;
+      const mcpDaemon = {
+        status: () => ({ toolsets: { revision: String(rev), toolsets: Object.keys(daemonConfigs).sort().map(id => ({ id, definitionRevision: id })) } }),
+        reloadMcpToolsets: (configs: Record<string, McpToolsetConfig>) => {
+          daemonConfigs = { ...configs };
+          rev += 1;
+          return { revision: String(rev), toolsets: Object.keys(daemonConfigs).sort().map(id => ({ id, definitionRevision: id })), changed: true };
+        },
+      } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
+      const sStore = skillsStore(skillsFile(f.root));
+      const initialLib = await readSkillsLibrary(sStore, isPluginDisabled);
+      const skillRegistry = new SkillRegistry(initialLib.verified, { dataDir: path.join(f.root, 'daemon') });
+      const skillsDaemon: SkillsDaemon = {
+        status: () => ({ skills: skillRegistry.status() }),
+        reloadSkills: (skills, revision) => skillRegistry.reload(skills, revision),
+      };
+      const changed = vi.fn();
+      const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, [], [], [], [], connections.disconnect, isPluginDisabled);
+      const skills = new SkillsController(skillsDaemon, sStore, initialLib, changed, isPluginDisabled);
+      mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), active: () => [], openTurns: () => [] });
+      skills.bindPolicy({ bots: () => currentStore.bots(), active: () => [], openTurns: () => [] });
+
+      const service = new PluginsService({
+        store: pStore, initial: initialPlugins, disabled, copyRoot: pluginsCopyRoot(f.root),
+        mcpToolsets, skills, toolConnections: connections, changed,
+      });
+      service.bindBotHooks({
+        detachEntries: async ({ skillIds, toolsetIds, clearMarkers }) => {
+          currentStore.detachBotEntries(skillIds, toolsetIds, { clearMarkers });
+        },
+        syncDisabledEntries: async () => {},
+        seedEntries: async ({ skillIds, toolsetIds }) => {
+          if (skillIds?.length) currentStore.seedPluginDefaults('skills', skillIds, { supports: supportsSkills });
+          if (toolsetIds?.length) {
+            currentStore.seedPluginDefaults('toolsets', toolsetIds, {
+              supports: supportsToolsets,
+              canAdd: (_bot, id, current) => {
+                try { return mcpToolsets.checkBotToolsets([...current, id]) === undefined; } catch { return false; }
+              },
+            });
+          }
+        },
+        notAddedTo: (kind, id) => currentStore.pluginDefaultSkippedBots(kind, id),
+      });
+      // Mirror Host startup seeding for any enabled plugin entries without markers yet.
+      currentStore.seedPluginDefaults('skills', service.enabledSkillIds(), { supports: supportsSkills });
+      currentStore.seedPluginDefaults('toolsets', service.enabledConnectedToolsetIds(), { supports: supportsToolsets });
+
+      const { handlers: pluginHandlers } = pluginsDomain(service);
+      const { handlers: toolHandlers } = toolsDomain(
+        { mcpToolsets, skills, toolConnections: connections, changed, daemon: { status: () => ({ activeTaskCount: 0 }) } } as unknown as Parameters<typeof toolsDomain>[0],
+        { entries: [], catalogRoot: path.join(f.root, 'catalog'), places: async () => ({ home: f.root, env: {} }), needs: async () => ({ programs: new Set(), modules: new Set() }) },
+      );
+      const saveBot = (input: Parameters<typeof saveBotRecord>[1]) => mcpToolsets.exclusive(() => skills.exclusive(checkSkills =>
+        saveBotRecord({
+          conversation: {
+            saveBot: async profile => { currentStore.saveBot(profile, () => {}); },
+            setBotAutonomy: async () => {},
+          },
+          store: currentStore,
+          models: () => models,
+          checkToolsets: (ids, expected) => mcpToolsets.checkBotToolsets(ids, expected),
+          checkSkills,
+          pluginDefaultToolsets: () => service.enabledConnectedToolsetIds(),
+          pluginDefaultSkills: () => service.enabledSkillIds(),
+          isDisabledToolset: id => mcpToolsets.isDisabledPluginToolset(id),
+          isDisabledSkill: id => skills.isDisabledPluginSkill(id),
+          hasResources: () => false,
+          changed,
+        }, input)));
+      return { service, pluginHandlers, toolHandlers, saveBot, mcpToolsets, skills };
+    };
+
+    let live = await buildService(store);
+    return {
+      root: f.root,
+      secrets: f.secrets,
+      get store() { return store; },
+      get live() { return live; },
+      async restart() {
+        store.close();
+        store = HostStore.open(storeFile);
+        live = await buildService(store);
+        return live;
+      },
+    };
+  }
+
+  it('adds Skills at install, adds a server when connected, and gives enabled plugin entries to new Bots', async () => {
+    const URL = 'https://svc.example/mcp';
+    const ctx = await setupWithStore({ [URL]: 'oauth' });
+    ctx.store.saveBot({ id: 'bot-1', name: 'Bot 1', role: 'Helper', persona: 'Hi', model: 'full' }, () => {});
+
+    const pkg = await writePluginFolder(ctx.root, 'pkg', {
+      name: 'acme',
+      skills: [{ id: 'greet' }],
+      servers: { docs: { url: URL } },
+    });
+    await ctx.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+
+    // Skill added at install; unconnected server NOT added yet.
+    expect(ctx.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ skills: ['greet'] });
+    expect(ctx.store.bots().find(b => b.id === 'bot-1')?.toolsets).toBeUndefined();
+
+    // Connect server -> added to bot-1 automatically.
+    const prep = await ctx.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'docs' });
+    const conn = (prep as Extract<typeof prep, { ok: true }>).connection;
+    expect(await ctx.live.toolHandlers['tools.connect']({ key: conn.key, revision: conn.revision })).toEqual({ ok: true, id: 'docs' });
+    expect(ctx.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ skills: ['greet'], toolsets: ['docs'] });
+
+    // New Bot created afterwards gets both enabled plugin entries automatically.
+    expect(await ctx.live.saveBot({
+      profile: { id: 'bot-2', name: 'Bot 2', role: 'Helper', persona: 'Hi', model: 'full' },
+      autonomy: 'auto',
+    })).toBeNull();
+    expect(ctx.store.bots().find(b => b.id === 'bot-2')).toMatchObject({ skills: ['greet'], toolsets: ['docs'] });
+  });
+
+  it('does not re-add an entry removed by a person after a restart', async () => {
+    const URL = 'https://open.example/mcp';
+    const ctx = await setupWithStore({ [URL]: 'none' });
+    ctx.store.saveBot({ id: 'bot-1', name: 'Bot 1', role: 'Helper', persona: 'Hi', model: 'full' }, () => {});
+    const pkg = await writePluginFolder(ctx.root, 'pkg', {
+      name: 'acme', skills: [{ id: 'greet' }], servers: { open: { url: URL } },
+    });
+    await ctx.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+    expect(ctx.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ skills: ['greet'], toolsets: ['open'] });
+
+    // Person removes both from bot-1.
+    ctx.store.saveBot({ id: 'bot-1', name: 'Bot 1', role: 'Helper', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+
+    // Restart Host -> entries stay off bot-1.
+    await ctx.restart();
+    expect(ctx.store.bots().find(b => b.id === 'bot-1')?.skills).toBeUndefined();
+    expect(ctx.store.bots().find(b => b.id === 'bot-1')?.toolsets).toBeUndefined();
+  });
+
+  it('does not re-add an entry removed by a person after a plugin update, while adding NEW entries once', async () => {
+    const URL1 = 'https://open1.example/mcp';
+    const URL2 = 'https://open2.example/mcp';
+    const ctx = await setupWithStore({ [URL1]: 'none', [URL2]: 'none' });
+    ctx.store.saveBot({ id: 'bot-1', name: 'Bot 1', role: 'Helper', persona: 'Hi', model: 'full' }, () => {});
+    const v1 = await writePluginFolder(ctx.root, 'pkg-v1', {
+      name: 'acme', version: '1.0.0', skills: [{ id: 's1' }], servers: { srv1: { url: URL1 } },
+    });
+    await ctx.live.pluginHandlers['plugins.addFolder']({ path: v1 });
+    ctx.store.saveBot({ id: 'bot-1', name: 'Bot 1', role: 'Helper', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+
+    // Update brings NEW s2 and srv2 alongside s1 and srv1.
+    const v2 = await writePluginFolder(ctx.root, 'pkg-v2', {
+      name: 'acme', version: '2.0.0',
+      skills: [{ id: 's1' }, { id: 's2' }],
+      servers: { srv1: { url: URL1 }, srv2: { url: URL2 } },
+    });
+    await ctx.live.pluginHandlers['plugins.addFolder']({ path: v2 });
+    expect(ctx.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ skills: ['s2'], toolsets: ['srv2'] });
+  });
+
+  it('does not re-add an entry removed by a person after off/on, and preserves every Bot choice across off/on', async () => {
+    const URL = 'https://open.example/mcp';
+    const ctx = await setupWithStore({ [URL]: 'none' });
+    ctx.store.saveBot({ id: 'bot-keep', name: 'Keep', role: 'Helper', persona: 'Hi', model: 'full' }, () => {});
+    ctx.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'Helper', persona: 'Hi', model: 'full' }, () => {});
+    const pkg = await writePluginFolder(ctx.root, 'pkg', {
+      name: 'acme', skills: [{ id: 'greet' }], servers: { open: { url: URL } },
+    });
+    await ctx.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+    ctx.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'Helper', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+
+    // Off leaves stored lists untouched, and editing the Bot's profile while off preserves them.
+    await ctx.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: false });
+    expect(ctx.store.bots().find(b => b.id === 'bot-keep')).toMatchObject({ skills: ['greet'], toolsets: ['open'] });
+    expect(ctx.store.bots().find(b => b.id === 'bot-drop')?.skills).toBeUndefined();
+    expect(await ctx.live.saveBot({
+      profile: { id: 'bot-keep', name: 'Keep Renamed', role: 'Helper', persona: 'Hi', model: 'full' },
+    })).toBeNull();
+    expect(ctx.store.bots().find(b => b.id === 'bot-keep')).toMatchObject({ name: 'Keep Renamed', skills: ['greet'], toolsets: ['open'] });
+
+    // Turning back on keeps bot-keep's choice and does not re-add to bot-drop.
+    await ctx.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true });
+    expect(ctx.store.bots().find(b => b.id === 'bot-keep')).toMatchObject({ skills: ['greet'], toolsets: ['open'] });
+    expect(ctx.store.bots().find(b => b.id === 'bot-drop')?.skills).toBeUndefined();
+    expect(ctx.store.bots().find(b => b.id === 'bot-drop')?.toolsets).toBeUndefined();
+  });
+
+  it('deletes entries and markers on remove so installing again starts fresh, and reports notAddedTo only for full/unsupported Bots', async () => {
+    const URL = 'https://open.example/mcp';
+    const ctx = await setupWithStore({ [URL]: 'none' });
+    const fullSkills = Array.from({ length: USER_BOT_SKILLS_MAX }, (_, i) => `u-skill-${i}`);
+    const fullToolsets = Array.from({ length: USER_BOT_TOOLSETS_MAX }, (_, i) => `u-tool-${i}`);
+
+    ctx.store.saveBot({ id: 'bot-ok', name: 'OK', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    ctx.store.saveBot({ id: 'bot-full', name: 'Full', role: 'H', persona: 'Hi', model: 'full', skills: fullSkills, toolsets: fullToolsets }, () => {});
+    ctx.store.saveBot({ id: 'bot-basic', name: 'Basic', role: 'H', persona: 'Hi', model: 'basic' }, () => {});
+
+    const pkg = await writePluginFolder(ctx.root, 'pkg', {
+      name: 'acme', skills: [{ id: 'greet' }], servers: { open: { url: URL } },
+    });
+    await ctx.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+
+    // Owner manually removes entries from bot-ok: bot-ok must NOT appear in notAddedTo.
+    ctx.store.saveBot({ id: 'bot-ok', name: 'OK', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+
+    const listed = await ctx.live.pluginHandlers['plugins.list'](undefined);
+    expect(listed.plugins[0]).toMatchObject({
+      skills: [{ id: 'greet', status: 'verified', notAddedTo: ['bot-basic', 'bot-full'] }],
+      servers: [{ name: 'open', toolsetId: 'open', state: 'usable', notAddedTo: ['bot-basic', 'bot-full'] }],
+    });
+
+    // Creating a new basic Bot also records it in notAddedTo without refusing Bot creation.
+    expect(await ctx.live.saveBot({
+      profile: { id: 'bot-new-basic', name: 'New Basic', role: 'H', persona: 'Hi', model: 'basic' },
+      autonomy: 'auto',
+    })).toBeNull();
+    const afterNew = await ctx.live.pluginHandlers['plugins.list'](undefined);
+    expect(afterNew.plugins[0]?.skills[0]?.notAddedTo).toEqual(['bot-basic', 'bot-full', 'bot-new-basic']);
+
+    // Remove clears Bots' lists and markers; re-installing starts fresh and adds to bot-ok again.
+    expect(await ctx.live.pluginHandlers['plugins.remove']({ name: 'acme' })).toEqual({ ok: true });
+    await ctx.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+    expect(ctx.store.bots().find(b => b.id === 'bot-ok')).toMatchObject({ skills: ['greet'], toolsets: ['open'] });
   });
 });

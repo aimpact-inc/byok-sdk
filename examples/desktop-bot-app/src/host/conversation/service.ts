@@ -98,6 +98,10 @@ export class ConversationService {
   readonly #agentHomes: string;
   readonly #checkToolsets: CheckToolsets;
   readonly #defaultToolsets: readonly string[];
+  readonly #pluginDefaultToolsets?: () => readonly string[];
+  readonly #pluginDefaultSkills?: () => readonly string[];
+  readonly #isDisabledToolset?: (id: string) => boolean;
+  readonly #isDisabledSkill?: (id: string) => boolean;
   readonly #archived: (botId: string) => Promise<void>;
   readonly #deviceName: string;
   readonly #desktopQueueReason?: (threadId: string) => string | undefined;
@@ -123,6 +127,10 @@ export class ConversationService {
     agentHomes: string;
     checkToolsets: CheckToolsets;
     defaultToolsets?: readonly string[];
+    pluginDefaultToolsets?: () => readonly string[];
+    pluginDefaultSkills?: () => readonly string[];
+    isDisabledToolset?: (id: string) => boolean;
+    isDisabledSkill?: (id: string) => boolean;
     /** The pending approvals of the activity domain's tracked tasks (`TaskLinks.approvals`). */
     pendingApprovals: () => Promise<PendingApprovals>;
     /** Whether the Bot has resources (#2713): such a Bot keeps a model that can take them. */
@@ -175,6 +183,10 @@ export class ConversationService {
     this.#roles = options.brand.roles;
     this.#checkToolsets = options.checkToolsets;
     this.#defaultToolsets = options.defaultToolsets ?? [];
+    this.#pluginDefaultToolsets = options.pluginDefaultToolsets;
+    this.#pluginDefaultSkills = options.pluginDefaultSkills;
+    this.#isDisabledToolset = options.isDisabledToolset;
+    this.#isDisabledSkill = options.isDisabledSkill;
     this.#models = options.models;
     this.#providers = options.providers ?? (() => []);
     this.#drafts = new DraftFollowers(options.server, () => this.changed(), options.onDraft);
@@ -388,6 +400,10 @@ export class ConversationService {
       models: this.#models,
       checkToolsets: this.#checkToolsets,
       defaultToolsets: this.#defaultToolsets,
+      ...(this.#pluginDefaultToolsets ? { pluginDefaultToolsets: this.#pluginDefaultToolsets } : {}),
+      ...(this.#pluginDefaultSkills ? { pluginDefaultSkills: this.#pluginDefaultSkills } : {}),
+      ...(this.#isDisabledToolset ? { isDisabledToolset: this.#isDisabledToolset } : {}),
+      ...(this.#isDisabledSkill ? { isDisabledSkill: this.#isDisabledSkill } : {}),
       checkSkills,
       hasResources: this.#hasResources,
       changed: () => this.changed(),

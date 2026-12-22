@@ -46,6 +46,7 @@ import {
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { BotResources } from '../resources/service.ts';
 import { StoreConflictError } from '../store/store.ts';
+import type { BotProfile } from '../store/types.ts';
 import { OUTLOOK_AGENDA_ROUTE, OUTLOOK_CREATE_DRAFT_ROUTE } from '../outlook/protocol.ts';
 import { OutlookService } from '../outlook/service.ts';
 import { PAGE_CREATE_ROUTE, PAGE_READ_ROUTE, PAGE_UPDATE_ROUTE } from '../pages/protocol.ts';
@@ -115,7 +116,23 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     nextPrompt = settings.nextPrompt.enabled;
     profiles = await context.profiles.load();
     catalog = catalogOf();
+    const supportsSkills = (bot: BotProfile) =>
+      catalog.choices.some(choice => choice.id === bot.model && choice.skills === true);
+    const supportsToolsets = (bot: BotProfile) =>
+      catalog.choices.some(choice => choice.id === bot.model && choice.mcpToolsets === true);
+    const canAddToolset = (_bot: BotProfile, id: string, current: readonly string[]) => {
+      try {
+        return toolsets.checkBotToolsets([...current, id]) === undefined;
+      } catch {
+        return false;
+      }
+    };
     store.syncDefaultToolsets(toolsets.defaultToolsetIds, toolsets.selectableProductIds);
+    store.seedPluginDefaults('skills', context.plugins.enabledSkillIds(), { supports: supportsSkills });
+    store.seedPluginDefaults('toolsets', context.plugins.enabledConnectedToolsetIds(), {
+      supports: supportsToolsets,
+      canAdd: canAddToolset,
+    });
     conversation = opened = await Conversation.open({
       server: context.server, turnUsageSink: context.usage?.turnUsageSink, productId: context.daemonConfig.productId, ledgerFile: path.join(hostDir, 'k8.sqlite'), store,
       execution: catalog.execution, models: catalog.models, dreaming: dreamingOption(settings.dreaming),
@@ -149,6 +166,8 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         models: () => catalog.choices,
         toolsets,
         defaultToolsets: toolsets.defaultToolsetIds,
+        pluginDefaultToolsets: () => context.plugins.enabledConnectedToolsetIds(),
+        pluginDefaultSkills: () => context.plugins.enabledSkillIds(),
         skills,
         hasResources: botId => resources.has(botId),
         changed: context.changed,
@@ -227,12 +246,19 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     openTurns: () => conversation.openTurnSkillUses(),
   });
   context.plugins.bindBotHooks({
-    detachEntries: async ({ skillIds, toolsetIds }) => {
-      await conversation.detachBotEntries(skillIds, toolsetIds);
+    detachEntries: async ({ skillIds, toolsetIds, clearMarkers }) => {
+      await conversation.detachBotEntries(skillIds, toolsetIds, clearMarkers);
     },
     syncDisabledEntries: async ({ skillIds, toolsetIds }) => {
       await conversation.syncRosterForDisabled(skillIds, toolsetIds);
     },
+    seedEntries: async ({ skillIds, toolsetIds }) => {
+      await conversation.seedPluginEntries(
+        { skillIds, toolsetIds },
+        { supportsSkills, supportsToolsets, canAddToolset },
+      );
+    },
+    notAddedTo: (kind, id) => store.pluginDefaultSkippedBots(kind, id),
   });
   const reportExtensions = context.reportExtensions;
   const genui = genUiRuntimeOf(reportExtensions);
@@ -240,6 +266,10 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     conversation, store, server: context.server, brand, models: () => catalog.choices, providers: () => catalog.providers, changed: context.changed,
     onDraft: context.onDraft,
     defaultToolsets: toolsets.defaultToolsetIds,
+    pluginDefaultToolsets: () => context.plugins.enabledConnectedToolsetIds(),
+    pluginDefaultSkills: () => context.plugins.enabledSkillIds(),
+    isDisabledToolset: id => toolsets.isDisabledPluginToolset(id),
+    isDisabledSkill: id => skills.isDisabledPluginSkill(id),
     agentHomes: agentHomesDir(context), checkToolsets: (ids, revision) => toolsets.checkBotToolsets(ids, revision),
     pendingApprovals: () => context.tasks.approvals(), archived: botId => effects.botArchived(botId),
     desktopQueueReason: threadId => effects.desktopQueueReason({ threadId }),
