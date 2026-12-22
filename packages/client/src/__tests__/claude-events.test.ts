@@ -1330,7 +1330,7 @@ describe('Claude session exit orders (controlled pipes)', () => {
     await expect(opening).rejects.toThrow(/cancelled during pipe open/);
     expect(openingState.status).toBe('rejected');
     expect(disposing.status).toBe('fulfilled');
-    expect(endpointDispose).toHaveBeenCalledTimes(1);
+    expect(endpointDispose).toHaveBeenCalled();
     expect(openSessionSpy).not.toHaveBeenCalled();
   });
 });

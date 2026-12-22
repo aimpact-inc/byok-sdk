@@ -84,14 +84,6 @@ interface InterruptEntry {
   written: boolean;
   bufferedResponse?: Record<string, unknown>;
 }
-interface PendingOarQuestion {
-  readonly nativeId: string;
-  readonly meta: readonly { readonly id: string; readonly labels: ReadonlySet<string> }[] | undefined;
-  registeredInOar: boolean;
-  answering: boolean;
-  pendingAnswer?: ReturnType<typeof toOarQuestionAnswer>;
-  mirroring: boolean;
-}
 
 const npmClaude = () => import('#byok-npm-claude');
 
@@ -150,50 +142,6 @@ function statusSessionId(response: Record<string, unknown> | undefined): string 
   return undefined;
 }
 
-function toOarQuestionAnswer(
-  reply: Record<string, unknown>,
-  oarQuestions: readonly { readonly id: string; readonly labels: ReadonlySet<string> }[] | undefined,
-): { readonly kind: 'declined'; readonly reason?: string } | { readonly kind: 'answered'; readonly answers: Record<string, { readonly selected?: readonly string[]; readonly text?: string }> } {
-  const body = object(object(reply.response)?.response);
-  if (body?.behavior !== 'allow') {
-    return { kind: 'declined', ...(typeof body?.message === 'string' ? { reason: body.message } : {}) };
-  }
-  const rawAnswers = object(object(body.updatedInput)?.answers);
-  const answers: Record<string, { readonly selected?: readonly string[]; readonly text?: string }> = {};
-  if (rawAnswers !== undefined && oarQuestions !== undefined) {
-    const entries = Object.values(rawAnswers);
-    for (const [index, question] of oarQuestions.entries()) {
-      const value = entries[index];
-      const parts = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : typeof value === 'string' ? [value] : [];
-      const selected = parts.filter(part => question.labels.has(part));
-      const free = parts.filter(part => !question.labels.has(part));
-      answers[question.id] = {
-        ...(selected.length > 0 ? { selected } : {}),
-        ...(free.length > 0 ? { text: free.join(', ') } : {}),
-      };
-    }
-  }
-  return { kind: 'answered', answers };
-}
-
-function extractOarQuestions(frame: Record<string, unknown>): readonly { readonly id: string; readonly labels: ReadonlySet<string> }[] | undefined {
-  const questions = object(object(frame.request)?.input)?.questions;
-  if (!Array.isArray(questions)) return undefined;
-  const parsed: Array<{ readonly id: string; readonly labels: ReadonlySet<string> }> = [];
-  for (const item of questions) {
-    const entry = object(item);
-    if (typeof entry?.question !== 'string' || entry.question.trim() === '') return undefined;
-    const options = Array.isArray(entry.options) ? entry.options : [];
-    const labels = new Set<string>();
-    for (const option of options) {
-      const label = object(option)?.label;
-      if (typeof label === 'string' && label.trim() !== '') labels.add(label);
-    }
-    parsed.push({ id: entry.question, labels });
-  }
-  return parsed;
-}
-
 /**
  * Claude stream-json session driven by published `@botiverse/oar` (`claudeRuntime.withPlacement('isolated')`)
  * over BYOK's private command relay, keeping the real `claude` process tree under BYOK's process owner.
@@ -207,13 +155,9 @@ export class ClaudeStreamSession {
 
   #target: ClaudeChildTarget;
   #ownedChild: OwnedLineProcess | undefined;
-  #npmRaw: NpmClaudeSession | undefined;
+  #endpoint: Promise<Awaited<ReturnType<typeof openCommandPipe>>> | undefined;
+  #npmRaw: Promise<NpmClaudeSession> | undefined;
   #raw: RawClaudeSession | undefined;
-  #openingEndpoint: Promise<Awaited<ReturnType<typeof openCommandPipe>>> | undefined;
-  #endpoint: Awaited<ReturnType<typeof openCommandPipe>> | undefined;
-  #endpointDisposing: Promise<void> | undefined;
-  #openingRaw: Promise<NpmClaudeSession> | undefined;
-  #rawDisposing: Promise<void> | undefined;
   #socket: Socket | undefined;
   #ownedDisposal: Promise<void> | undefined;
   #childReady: PromiseWithResolvers<OwnedLineProcess> | undefined;
@@ -233,9 +177,6 @@ export class ClaudeStreamSession {
     assistant: [],
     result: [],
   };
-  #nativeToOarQuestionId = new Map<string, string>();
-  #oarQuestions = new Map<string, PendingOarQuestion>();
-  #suppressedOarReplies = new Set<string>();
   #oarInitId: string | undefined;
   #oarStatusId: string | undefined;
   #initSent = false;
@@ -308,18 +249,16 @@ export class ClaudeStreamSession {
           ? this.#target
           : this.#target.spawn(prepareClaudeArgs(args, options.settings));
       } catch (cause) {
-        const spawnError = new RuntimeExecutionFailure({
+        this.#finish(new RuntimeExecutionFailure({
           phase: 'start', retry: 'retryable',
           reason: 'claude runtime process could not be spawned',
-        }, { cause });
-        this.#finish({ error: spawnError, stopOwned: false });
-        socket.destroy();
+        }, { cause }));
         return undefined;
       }
       this.#ownedChild = owned;
       const failTransport = (error: unknown) => {
         if (!this.#disposing && !this.#childExited) {
-          this.#finish({ error: error instanceof Error ? error : new Error(errorMessage(error)), stopOwned: true });
+          this.#finish(error instanceof Error ? error : new Error(errorMessage(error)));
         } else {
           socket.destroy();
         }
@@ -330,31 +269,22 @@ export class ClaudeStreamSession {
           childReady.resolve(owned);
         },
         error => {
-          const err = error instanceof Error ? error : new Error(errorMessage(error));
-          this.#finish({ error: err, stopOwned: true });
+          this.#finish(error instanceof Error ? error : new Error(errorMessage(error)));
         },
       );
       this.#attachOwnedChild(owned, socket, options);
       return line => this.#onOarLine(owned, socket, line, options, failTransport);
     }, error => {
       if (!this.#disposing) {
-        const err = error instanceof Error ? error : new Error(errorMessage(error));
-        this.#finish({ error: err, stopOwned: true });
+        this.#finish(error instanceof Error ? error : new Error(errorMessage(error)));
       }
     });
-    this.#openingEndpoint = openingEndpoint;
+    this.#endpoint = openingEndpoint;
     void openingEndpoint.catch(() => {});
-
-    let endpoint: Awaited<ReturnType<typeof openCommandPipe>>;
-    try {
-      endpoint = await openingEndpoint;
-    } finally {
-      if (this.#openingEndpoint === openingEndpoint) this.#openingEndpoint = undefined;
-    }
-    this.#endpoint = endpoint;
+    const endpoint = await openingEndpoint;
 
     if (this.#disposing || this.#fatal !== undefined || this.#terminated) {
-      await this.#disposeEndpoint();
+      await endpoint.dispose().catch(() => {});
       throw this.#fatal ?? new Error('claude session disposed during open');
     }
 
@@ -385,7 +315,7 @@ export class ClaudeStreamSession {
       home: options.home,
       claudeConfigDir: options.claudeConfigDir,
     }, oarOptions);
-    this.#openingRaw = openingRaw;
+    this.#npmRaw = openingRaw;
     void openingRaw.catch(() => {});
 
     let raw: NpmClaudeSession;
@@ -394,21 +324,17 @@ export class ClaudeStreamSession {
     } catch (cause) {
       const classified = await this.#classifyOpenFailure(cause, npm.errors, options);
       if (this.#ownedChild?.exitedOnItsOwn !== true) this.#relayExitError ??= classified;
-      this.#finish({ stopOwned: true });
-      if (this.#ownedChild === undefined) await this.#disposeEndpoint();
+      this.#finish();
+      if (this.#ownedChild === undefined) await endpoint.dispose().catch(() => {});
       throw classified;
-    } finally {
-      if (this.#openingRaw === openingRaw) this.#openingRaw = undefined;
     }
 
     if (this.#disposing || this.#fatal !== undefined || this.#terminated) {
-      this.#npmRaw = raw;
-      await this.#disposeRaw();
-      await this.#disposeEndpoint();
+      await raw.dispose().catch(() => {});
+      await endpoint.dispose().catch(() => {});
       throw this.#fatal ?? new Error('claude session disposed during open');
     }
 
-    this.#npmRaw = raw;
     this.#raw = this.#wrapRaw(raw);
 
     // Subscribe immediately from seq 0 so open-time records and synchronous abort requests are observed.
@@ -565,29 +491,23 @@ export class ClaudeStreamSession {
 
   /** A halted start: nothing more is written, and the failure outranks the exit. The start's owner disposes the process. */
   halt(error: Error): void {
-    this.#finish({ error, stopOwned: false, destroySocket: false });
+    this.#finish(error, false);
   }
 
   /** A fatal bridge failure outranks the exit it causes; the event stream ends with it. */
   fail(error: Error): void {
-    this.#finish({ error, stopOwned: true, destroySocket: true });
+    this.#finish(error);
   }
 
   /** The owned process tree's disposal: the one receipt that the process and its descendants are gone. */
   async dispose(): Promise<void> {
     this.#disposing = true;
-    this.#finish({ stopOwned: true });
+    this.#finish();
     const ownedDisposal = this.#stopOwnedChild();
-    const openingEndpoint = this.#openingEndpoint;
-    const openingRaw = this.#openingRaw;
     const relayTeardown = (async () => {
-      await this.#disposeEndpoint();
-      const lateEndpoint = openingEndpoint === undefined ? undefined : await openingEndpoint.catch(() => undefined);
-      if (lateEndpoint !== undefined && this.#endpoint === undefined) this.#endpoint = lateEndpoint;
-      await this.#disposeEndpoint();
-      const lateRaw = openingRaw === undefined ? undefined : await openingRaw.catch(() => undefined);
-      if (lateRaw !== undefined && this.#npmRaw === undefined) this.#npmRaw = lateRaw;
-      await this.#disposeRaw();
+      // Dispose the endpoint first so a hanging OAR open disconnects and ends.
+      await (await this.#endpoint?.catch(() => undefined))?.dispose().catch(() => {});
+      await (await this.#npmRaw?.catch(() => undefined))?.dispose().catch(() => {});
     })();
     try {
       await ownedDisposal;
@@ -679,83 +599,6 @@ export class ClaudeStreamSession {
     await owned.writeAcknowledged(`${JSON.stringify(reply)}\n`);
   }
 
-  async #answerNativeQuestion(_nativeId: string, oarId: string, reply: Record<string, unknown>): Promise<void> {
-    const entry = this.#oarQuestions.get(oarId);
-    if (entry !== undefined) entry.answering = true;
-    try {
-      await this.#writeControlReply(reply);
-    } catch (error) {
-      if (entry !== undefined) this.#cancelPendingQuestion(oarId);
-      throw error;
-    }
-    const current = this.#oarQuestions.get(oarId);
-    if (current === undefined || current !== entry || this.#terminated) return;
-    current.answering = false;
-    current.pendingAnswer = toOarQuestionAnswer(reply, current.meta);
-    if (current.registeredInOar && !current.mirroring) {
-      await this.#mirrorOarQuestionAnswer(oarId, current);
-    }
-  }
-
-  async #mirrorOarQuestionAnswer(oarId: string, entry: PendingOarQuestion): Promise<void> {
-    if (this.#oarQuestions.get(oarId) !== entry || this.#terminated) return;
-    const answer = entry.pendingAnswer;
-    const answerQuestion = this.#npmRaw?.answerQuestion;
-    if (answer === undefined || answerQuestion === undefined) {
-      this.#cancelPendingQuestion(oarId);
-      return;
-    }
-    entry.mirroring = true;
-    this.#suppressedOarReplies.add(oarId);
-    try {
-      const result = await answerQuestion(oarId, answer);
-      if (result.kind !== 'answered') {
-        this.#suppressedOarReplies.delete(oarId);
-      }
-    } catch {
-      this.#suppressedOarReplies.delete(oarId);
-    } finally {
-      if (this.#oarQuestions.get(oarId) === entry) {
-        this.#oarQuestions.delete(oarId);
-        if (this.#nativeToOarQuestionId.get(entry.nativeId) === oarId) {
-          this.#nativeToOarQuestionId.delete(entry.nativeId);
-        }
-      }
-    }
-  }
-
-  #cancelPendingQuestion(oarId: string): void {
-    const entry = this.#oarQuestions.get(oarId);
-    if (entry === undefined) return;
-    this.#oarQuestions.delete(oarId);
-    if (this.#nativeToOarQuestionId.get(entry.nativeId) === oarId) {
-      this.#nativeToOarQuestionId.delete(entry.nativeId);
-    }
-    if (!entry.mirroring) this.#suppressedOarReplies.delete(oarId);
-  }
-
-  #clearUnansweredQuestions(): void {
-    for (const [oarId, entry] of [...this.#oarQuestions]) {
-      if (!entry.answering && entry.pendingAnswer === undefined && !entry.mirroring) {
-        this.#cancelPendingQuestion(oarId);
-      }
-    }
-  }
-
-  #clearUnregisteredQuestions(): void {
-    for (const [oarId, entry] of [...this.#oarQuestions]) {
-      if (!entry.registeredInOar && !entry.mirroring) {
-        this.#cancelPendingQuestion(oarId);
-      }
-    }
-  }
-
-  #clearQuestionState(): void {
-    this.#nativeToOarQuestionId.clear();
-    this.#oarQuestions.clear();
-    this.#suppressedOarReplies.clear();
-  }
-
   #onOarLine(
     owned: OwnedLineProcess,
     socket: Socket,
@@ -832,13 +675,6 @@ export class ClaudeStreamSession {
       return;
     }
 
-    if (frame.type === 'control_response') {
-      const requestId = object(frame.response)?.request_id;
-      if (typeof requestId === 'string' && this.#suppressedOarReplies.delete(requestId)) return;
-      this.#writeChild(`${line}\n`);
-      return;
-    }
-
     if (frame.type === 'user') {
       const content = object(frame.message)?.content;
       if (Array.isArray(content)) {
@@ -897,7 +733,7 @@ export class ClaudeStreamSession {
         socket.end();
         return;
       }
-      this.#finish({ stopOwned: false });
+      this.#finish();
     });
   }
 
@@ -966,7 +802,6 @@ export class ClaudeStreamSession {
     const rootFrame = isRootFrame(message);
     if (!fromHeld && message.type === 'result' && rootFrame) {
       // Notify native bridge of root turn end synchronously so a queued answer is withdrawn before its microtask writes.
-      this.#clearUnansweredQuestions();
       if (this.#fatal === undefined) options.onFrame({ type: 'result' });
     }
 
@@ -992,13 +827,10 @@ export class ClaudeStreamSession {
         }
         if (options.resume !== undefined && id !== options.resume) {
           this.#resumeMismatch = true;
-          this.#finish({
-            error: new RuntimeExecutionFailure({
-              phase: 'start', retry: 'non-retryable',
-              reason: 'claude --resume echoed a different session id than requested',
-            }),
-            stopOwned: true,
-          });
+          this.#finish(new RuntimeExecutionFailure({
+            phase: 'start', retry: 'non-retryable',
+            reason: 'claude --resume echoed a different session id than requested',
+          }));
           return;
         }
         if (this.#fatal === undefined) this.#resolveRef(id);
@@ -1013,50 +845,17 @@ export class ClaudeStreamSession {
     if (message.type === 'control_cancel_request') {
       const rawId = typeof message.request_id === 'string' ? message.request_id : undefined;
       if (rawId !== undefined) options.onFrame({ type: 'control_cancel_request', request_id: rawId });
-      const oarId = rawId === undefined ? undefined : this.#nativeToOarQuestionId.get(rawId);
-      if (oarId !== undefined) this.#cancelPendingQuestion(oarId);
-      const outbound = oarId === undefined ? message : { ...message, request_id: oarId };
-      this.#forwardRedacted(socket, outbound, []);
+      if (options.userQuestions !== 'host') this.#forwardRedacted(socket, message, []);
       return;
     }
 
     if (message.type === 'control_request') {
-      const request = object(message.request);
-      const subtype = request?.subtype;
-      if (subtype === 'hook_callback') {
-        options.onAppRequest(message as ClaudeStreamMessage, reply => this.#writeControlReply(reply));
-        return;
-      }
+      const subtype = object(message.request)?.subtype;
       if (subtype === 'elicitation') {
         this.#forwardRedacted(socket, message, []);
         return;
       }
-      if (options.userQuestions === 'host') {
-        const isCanUseTool = subtype === 'can_use_tool' && typeof message.request_id === 'string' && message.request_id.length > 0
-          && typeof request?.tool_name === 'string' && request.tool_name.length > 0 && object(request.input) !== undefined;
-        if (isCanUseTool && request.tool_name !== 'AskUserQuestion') {
-          // Non-question can_use_tool is answered before OAR sees it (OAR denies non-questions under userQuestions: "host").
-          options.onAppRequest(message as ClaudeStreamMessage, reply => this.#writeControlReply(reply));
-          return;
-        }
-        if (isCanUseTool && request.tool_name === 'AskUserQuestion') {
-          const nativeId = message.request_id as string;
-          const oarId = this.credentials.matches(nativeId) ? randomUUID() : nativeId;
-          const redactedForOar = this.#redactor.redactFrame({ ...message, request_id: oarId }, []).message;
-          const meta = extractOarQuestions(redactedForOar);
-          const entry: PendingOarQuestion = { nativeId, meta, registeredInOar: false, answering: false, mirroring: false };
-          this.#nativeToOarQuestionId.set(nativeId, oarId);
-          this.#oarQuestions.set(oarId, entry);
-          options.onAppRequest(message as ClaudeStreamMessage, reply => this.#answerNativeQuestion(nativeId, oarId, reply));
-          // Fail closed: if validation killed the session, never forward to OAR.
-          if (this.#fatal !== undefined || this.#terminated) {
-            this.#cancelPendingQuestion(oarId);
-            return;
-          }
-          if (!socket.destroyed) socket.write(`${JSON.stringify(redactedForOar)}\n`);
-          return;
-        }
-        // Any other or malformed control_request fails closed in the native bridge before OAR sees it.
+      if (subtype === 'hook_callback' || options.userQuestions === 'host') {
         options.onAppRequest(message as ClaudeStreamMessage, reply => this.#writeControlReply(reply));
         return;
       }
@@ -1124,7 +923,7 @@ export class ClaudeStreamSession {
       const agentPath = this.#relayAttribution.attribute(message as ClaudeStreamMessage);
       const { message: redacted, textTail } = this.#redactor.redactFrame(message, agentPath);
       const projected = this.projection.observe({
-        seq: -1, sessionId: this.#npmRaw?.id ?? '', agentPath, kind: 'frame',
+        seq: -1, sessionId: this.#raw?.id ?? '', agentPath, kind: 'frame',
         body: { type: String(redacted.type), native: redacted, events: [] },
       }, textTail);
       if (projected !== undefined) this.#deliverProjected(projected);
@@ -1134,20 +933,6 @@ export class ClaudeStreamSession {
   #onRawRecord(record: ClaudeRecord, onFrame: (frame: ClaudeStreamMessage) => void): void {
     if (this.#terminated) return;
     const body = object(record.body);
-
-    if (record.kind === 'request' && record.direction === 'toApp' && typeof record.id === 'string') {
-      const oarId = record.id;
-      const entry = this.#oarQuestions.get(oarId);
-      if (entry !== undefined) {
-        entry.registeredInOar = true;
-        if (entry.pendingAnswer !== undefined && !entry.mirroring) {
-          entry.mirroring = true;
-          // Defer one microtask so OAR's streamJsonAppRequest finishes `questions.hold(id, ...)` synchronously first.
-          queueMicrotask(() => { void this.#mirrorOarQuestionAnswer(oarId, entry); });
-        }
-      }
-      return;
-    }
 
     // Track OAR abort requests synchronously on record append so an immediate root `result` is held behind the barrier.
     if (record.kind === 'request' && record.direction === 'toRuntime' && body?.kind === 'abort' && typeof record.id === 'string') {
@@ -1177,8 +962,8 @@ export class ClaudeStreamSession {
       this.#relayExited = true;
       const reason = typeof body.reason === 'string' && body.reason.length > 0 ? body.reason : 'claude relay process exited';
       this.#relayExitError ??= new Error(reason);
-      void this.#disposeEndpoint();
-      this.#finish({ stopOwned: true });
+      void this.#endpoint?.then(endpoint => endpoint.dispose()).catch(() => {});
+      this.#finish();
       return;
     }
 
@@ -1186,10 +971,6 @@ export class ClaudeStreamSession {
     const isRootInit = native !== undefined && native.type === 'system' && native.subtype === 'init' && isRootFrame(native);
     if (native !== undefined && !isRootInit && native.type !== 'result' && native.type !== 'control_request' && native.type !== 'control_cancel_request') {
       onFrame(native);
-    }
-
-    if (native !== undefined && native.type === 'result' && isRootFrame(native)) {
-      this.#clearUnregisteredQuestions();
     }
 
     let textTail: ClaudeTextTail | undefined;
@@ -1268,22 +1049,9 @@ export class ClaudeStreamSession {
     return this.#ownedDisposal;
   }
 
-  #disposeEndpoint(): Promise<void> {
-    const endpoint = this.#endpoint;
-    if (endpoint === undefined) return Promise.resolve();
-    this.#endpointDisposing ??= endpoint.dispose().catch(() => {});
-    return this.#endpointDisposing;
-  }
-
-  #disposeRaw(raw = this.#npmRaw): Promise<void> {
-    if (raw === undefined) return Promise.resolve();
-    this.#rawDisposing ??= raw.dispose().catch(() => {});
-    return this.#rawDisposing;
-  }
-
   /** Single owner of session termination: (a) deliver held frames once, (b) settle/reject all pending waits, (c) stop owned tree and keep cleanup receipt. */
-  #finish(opts: { readonly error?: Error; readonly stopOwned?: boolean; readonly destroySocket?: boolean } = {}): void {
-    if (opts.error !== undefined) this.#fatal ??= opts.error;
+  #finish(error?: Error, stop = true): void {
+    if (error !== undefined) this.#fatal ??= error;
     const first = !this.#terminated;
     this.#terminated = true;
 
@@ -1292,21 +1060,20 @@ export class ClaudeStreamSession {
       this.#pendingTextTails.assistant.length = 0;
       this.#pendingTextTails.result.length = 0;
       this.#interrupts.clear();
-      this.#clearQuestionState();
       this.frames.end();
     }
 
-    const error = this.terminalError;
-    this.#rejectChildReady(error);
-    this.#rejectPendingPromptWrites(error);
-    this.#rejectRef(error);
+    const terminal = this.terminalError;
+    this.#rejectChildReady(terminal);
+    this.#rejectPendingPromptWrites(terminal);
+    this.#rejectRef(terminal);
     this.#settlePrivateControls();
     this.#wakeResultWaiters();
     this.#notifyExit();
 
-    if (opts.destroySocket !== false) this.#socket?.destroy();
-    if (opts.stopOwned !== false && !this.#childExited) {
-      this.#stopOwnedChild(true);
+    if (stop) {
+      this.#socket?.destroy();
+      if (!this.#childExited) this.#stopOwnedChild(true);
     }
   }
 }

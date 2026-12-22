@@ -512,7 +512,7 @@ describe('Claude native interaction timing (controlled pipes)', () => {
 
   it('finding 8 (child result isolation): a child result does not withdraw a pending root question', async () => {
     const requests: NativeInteractionRequest[] = [];
-    const { claude, native, iterator, onFatal } = await openHostQuestionSession({
+    const { claude, stream, native, iterator, onFatal } = await openHostQuestionSession({
       onRequest: request => { requests.push(request); },
     });
 
@@ -538,112 +538,7 @@ describe('Claude native interaction timing (controlled pipes)', () => {
     const rootFrame = await iterator.next();
     expect(rootFrame.value?.agentPath).toEqual([]);
     expect(rootFrame.value?.native.usage).toEqual({ input_tokens: 14, output_tokens: 2 });
-  });
-
-  it('finding 9: buffers a fast answer until OAR holds the question, records it in OAR, suppresses duplicate native write and clears stale state', async () => {
-    let receiptPromise: Promise<NativeInteractionReceipt> | undefined;
-    const { relay, claude, stream, iterator, onFatal } = await openHostQuestionSession({
-      onRequest: (request, channel) => {
-        receiptPromise = channel.respond({
-          kind: 'question',
-          requestId: request.requestId,
-          answers: [{ questionId: '0', selectedOptionIds: ['0'] }],
-        });
-      },
-    });
-
-    // Hold the question in the relay so Host answers before OAR registers it.
-    await relay.setHoldToOar(true);
-    const questionBuffered = relay.waitForNewEvent(e => e.event === 'byokLineBuffered');
-    claude.send(singleQuestion);
-    await questionBuffered;
-
-    expect(receiptPromise).toBeDefined();
-    expect(await receiptPromise).toMatchObject({ status: 'responded' });
-    expect(claude.written.filter(f => f.type === 'control_response')).toHaveLength(1);
-
-    // Release the question to OAR and wait for OAR to receive it and mirror the answer.
-    const toAppSeen = new Promise<void>(resolve => {
-      const unsub = relay.session!.rawEvents(record => {
-        if (record.kind === 'request' && record.direction === 'toApp' && record.id === 'native-request-1') {
-          unsub();
-          resolve();
-        }
-      }, { sessionId: relay.session!.id, afterSeq: -1 });
-    });
-    await relay.setHoldToOar(false);
-    await toAppSeen;
-    for (let i = 0; i < 6; i += 1) await new Promise(resolve => setImmediate(resolve));
-
-    // OAR must have recorded the mirrored answer and refuse any late decline.
-    const answered = stream.raw.records().find(
-      record => record.kind === 'response' && record.requestId === 'native-request-1' && (record.body as { kind?: string })?.kind === 'answered',
-    );
-    expect(answered).toBeDefined();
-    const lateDecline = await relay.session!.answerQuestion!('native-request-1', { kind: 'declined' });
-    expect(lateDecline).toMatchObject({ kind: 'rejected', code: 'already_resolved' });
-
-    // OAR's mirrored control_response must have been suppressed (never written twice to Claude).
-    await relay.setHoldToByok(false);
-    for (let i = 0; i < 4; i += 1) await new Promise(resolve => setImmediate(resolve));
-    expect(claude.written.filter(f => f.type === 'control_response')).toHaveLength(1);
-    expect(onFatal).not.toHaveBeenCalled();
-
-    claude.send({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 19, output_tokens: 4 } });
-    const resultFrame = await iterator.next();
-    expect(resultFrame.done).toBe(false);
-    expect(resultFrame.value?.native.type).toBe('result');
-    expect(resultFrame.value?.native.usage).toEqual({ input_tokens: 19, output_tokens: 4 });
-  });
-
-  it('finding 9 (cancellation clearing): cancels buffered fast-answer mirror before OAR registration without duplicate native writes', async () => {
-    let receiptPromise: Promise<NativeInteractionReceipt> | undefined;
-    const { relay, claude, stream, iterator, onFatal } = await openHostQuestionSession({
-      onRequest: (request, channel) => {
-        receiptPromise = channel.respond({
-          kind: 'question',
-          requestId: request.requestId,
-          answers: [{ questionId: '0', selectedOptionIds: ['0'] }],
-        });
-      },
-    });
-
-    await relay.setHoldToOar(true);
-    const questionBuffered = relay.waitForNewEvent(e => e.event === 'byokLineBuffered');
-    claude.send(singleQuestion);
-    await questionBuffered;
-    expect(await receiptPromise).toMatchObject({ status: 'responded' });
-    expect(claude.written.filter(f => f.type === 'control_response')).toHaveLength(1);
-
-    // Provider cancels before the relay delivers the question to OAR.
-    const cancelBuffered = relay.waitForNewEvent(e => e.event === 'byokLineBuffered');
-    claude.send({ type: 'control_cancel_request', request_id: 'native-request-1' });
-    await cancelBuffered;
-
-    const cancelledInOar = new Promise<void>(resolve => {
-      const unsub = relay.session!.rawEvents(record => {
-        const body = record.body as { events?: Array<{ kind?: string; requestId?: string }> } | undefined;
-        if (record.kind === 'frame' && body?.events?.some(e => e.kind === 'app_request_cancelled' && e.requestId === 'native-request-1')) {
-          unsub();
-          resolve();
-        }
-      }, { sessionId: relay.session!.id, afterSeq: -1 });
-    });
-    await relay.setHoldToOar(false);
-    await cancelledInOar;
-    for (let i = 0; i < 4; i += 1) await new Promise(resolve => setImmediate(resolve));
-
-    // Buffered mirror was cleared: OAR recorded cancellation (not answered) and never wrote a second native reply.
-    const answered = stream.raw.records().find(
-      record => record.kind === 'response' && record.requestId === 'native-request-1' && (record.body as { kind?: string })?.kind === 'answered',
-    );
-    expect(answered).toBeUndefined();
-    expect(claude.written.filter(f => f.type === 'control_response')).toHaveLength(1);
-    expect(onFatal).not.toHaveBeenCalled();
-
-    claude.send({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 7, output_tokens: 1 } });
-    const resultFrame = await iterator.next();
-    expect(resultFrame.value?.native.usage).toEqual({ input_tokens: 7, output_tokens: 1 });
+    expect(stream.raw.records().some(record => record.kind === 'request' && record.direction === 'toApp')).toBe(false);
   });
 
   it('probes the resolved executable version in prepare() when nativeInteractions is set and detection evidence is absent', async () => {
