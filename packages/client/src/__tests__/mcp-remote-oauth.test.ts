@@ -149,6 +149,11 @@ describe('remote MCP OAuth', () => {
     expect(stored).not.toContain('refresh-1');
   });
 
+  it('reports a damaged stored sign-in without quoting it', async () => {
+    stored = 'refresh-secret';
+    await expect(remote().status(server.url)).rejects.toThrow(/^The stored MCP sign-in is damaged$/u);
+  });
+
   it('rejects a mismatched callback state and cancels without a stored grant', async () => {
     const oauth = remote();
     const controller = new AbortController();
