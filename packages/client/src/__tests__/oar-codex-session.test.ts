@@ -391,6 +391,90 @@ describe('Codex app-server relay on published npm OAR', () => {
     expect(String((spawnError as Error).stack)).not.toContain(secret);
   });
 
+  it('scrubs registered credentials and token shapes from JSON-RPC error keys, message, and nested data', async () => {
+    const skMsg = 'sk-msg0123456789abcdef';
+    const skData = 'sk-data0123456789abcd';
+    const skKey = 'sk-key0123456789abcdef';
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.sig0123456789';
+    const registered = 'synthetic-registered-1234';
+
+    let promptAttempt = 0;
+    const fake = fakeServer();
+    const baseWrite = vi.mocked(fake.child.write).getMockImplementation()!;
+    vi.mocked(fake.child.write).mockImplementation(line => {
+      const frame = JSON.parse(line);
+      if (frame.method === 'turn/start') {
+        promptAttempt += 1;
+        if (promptAttempt === 1) {
+          fake.frame({
+            id: frame.id,
+            error: {
+              code: -32602,
+              message: `failed ${skMsg}`,
+              data: { detail: skData, list: [jwt], inner: { [skKey]: 'secret-nested' } },
+            },
+          });
+        } else {
+          fake.frame({
+            id: frame.id,
+            error: {
+              code: -32602,
+              message: `top ${skMsg}`,
+              [skKey]: 'top-secret',
+            },
+          });
+        }
+        return;
+      }
+      baseWrite(line);
+    });
+
+    const { raw } = await startSession(fake);
+    const first = await raw.prompt('first');
+    expect(first.response.body).toMatchObject({ kind: 'rejected', reason: 'failed [redacted]' });
+    const second = await raw.prompt('second');
+    expect(second.response.body).toMatchObject({ kind: 'rejected', reason: 'top [redacted]' });
+    const serialized = JSON.stringify(raw.records());
+    for (const leaked of [skMsg, skData, skKey, jwt, 'secret-nested', 'top-secret']) {
+      expect(serialized).not.toContain(leaked);
+    }
+
+    const relayFake = fakeServer();
+    const relayBaseWrite = vi.mocked(relayFake.child.write).getMockImplementation()!;
+    vi.mocked(relayFake.child.write).mockImplementation(line => {
+      const frame = JSON.parse(line);
+      if (frame.method === 'config/read') {
+        relayFake.frame({
+          id: frame.id,
+          error: {
+            code: -32602,
+            message: `cfg ${registered} ${skMsg}`,
+            data: { detail: skData, nested: { [registered]: 'reg-secret' } },
+          },
+        });
+        return;
+      }
+      relayBaseWrite(line);
+    });
+    const relayError = await startSession(
+      relayFake,
+      {},
+      {
+        env: { FIXTURE_TOKEN: registered },
+        beforeOpen: async (request, params) => {
+          await request('config/read', {});
+          return params;
+        },
+      },
+    ).catch(caught => caught);
+    expect(relayError).toBeInstanceOf(Error);
+    expect((relayError as Error).message).toBe('cfg [redacted] [redacted]');
+    const causeText = JSON.stringify((relayError as Error).cause);
+    for (const leaked of [registered, skMsg, skData, 'reg-secret']) {
+      expect(causeText).not.toContain(leaked);
+    }
+  });
+
   it('answers every non-interactive server request with schema-specific refusals preserving numeric and string IDs', async () => {
     const fake = fakeServer();
     await startSession(fake);

@@ -12,7 +12,9 @@ import {
   CodexDraftRedactor,
   createCodexSecretAnswers,
   redactCodexNotificationParams,
-  redactTokenShapes,
+  redactDiagnosticText,
+  redactDiagnosticValue,
+  redactJsonRpcError,
 } from './redaction.js';
 import { CodexTurnProcessTracker } from './turn-processes.js';
 
@@ -46,27 +48,6 @@ const DEFAULT_SERVER_REQUEST_TIMEOUT_MS = 1_000;
 function effortIn(value: JsonRecord | null): string | null {
   const effort = value?.reasoningEffort ?? value?.effort;
   return typeof effort === 'string' && effort.length > 0 ? effort : null;
-}
-
-function redactedErrorText(redactor: CredentialRedactor, text: string): string {
-  return redactTokenShapes(redactor.redact(text));
-}
-
-function redactErrorValue<T>(redactor: CredentialRedactor, value: T): T {
-  const step = redactor.redactValue(value);
-  if (typeof step === 'string') return redactTokenShapes(step) as T;
-  if (step instanceof Error) {
-    const clean = redactTokenShapes(step.message);
-    if (clean !== step.message) {
-      const copy = Object.create(Object.getPrototypeOf(step)) as Error;
-      Object.assign(copy, step);
-      copy.name = step.name;
-      copy.message = clean;
-      if (step.stack !== undefined) copy.stack = redactTokenShapes(redactor.redact(step.stack));
-      return copy as T;
-    }
-  }
-  return step;
 }
 
 /**
@@ -131,11 +112,11 @@ export class CodexAppServerTransport {
     const expectedArgs = ['app-server', ...(options.launchArgs ?? []), '--listen', 'stdio://'];
     const serverRequestTimeoutMs = host.serverRequestTimeoutMs ?? DEFAULT_SERVER_REQUEST_TIMEOUT_MS;
     const secretAnswers = createCodexSecretAnswers(host.redactor.add);
-    const safeRedact = (text: string): string => redactedErrorText(host.redactor, text);
+    const safeRedact = (text: string): string => redactDiagnosticText(host.redactor, text);
 
     let outboundChain: Promise<void> = Promise.resolve();
     const failTransport = (error: unknown, isOpenStep = false): void => {
-      const clean = redactErrorValue(host.redactor, error);
+      const clean = redactDiagnosticValue(host.redactor, error);
       if (isOpenStep) this.openStepError ??= clean;
       this.rejectRelayPending(clean instanceof Error ? clean : new Error(String(clean)));
       this.postOpenBuffer.length = 0;
@@ -227,6 +208,17 @@ export class CodexAppServerTransport {
       socket.write(`${JSON.stringify(frame)}\n`);
     };
 
+    const forwardResponseToOar = (socket: Socket, message: JsonRecord): void => {
+      if (message.error !== undefined && message.error !== null) {
+        forwardToOar(socket, { id: message.id, error: redactJsonRpcError(host.redactor, message.error) });
+        return;
+      }
+      const cleanFrame = host.redactor.hasProtectedValues()
+        ? { ...(asRecord(host.redactor.redactValue(message)) ?? {}), id: message.id }
+        : message;
+      forwardToOar(socket, cleanFrame);
+    };
+
     const redactOpenReply = (result: JsonRecord, rawThreadId: string | undefined): JsonRecord => {
       if (!host.redactor.hasProtectedValues()) return result;
       const safe = asRecord(host.redactor.redactValue(result)) ?? {};
@@ -258,10 +250,9 @@ export class CodexAppServerTransport {
       if (typeof message.id === 'string' && this.relayPending.has(message.id)) {
         const waiter = this.relayPending.get(message.id)!;
         this.relayPending.delete(message.id);
-        const error = asRecord(message.error);
-        if (error !== null) {
-          const native = host.redactor.redactValue(error);
-          const reason = typeof error.message === 'string' ? safeRedact(error.message) : 'app-server error';
+        if (message.error !== undefined && message.error !== null) {
+          const native = redactJsonRpcError(host.redactor, message.error);
+          const reason = typeof native.message === 'string' ? native.message : 'app-server error';
           waiter.reject(new Error(reason, { cause: { method: waiter.method, native } }));
         } else {
           waiter.resolve(asRecord(message.result) ?? {});
@@ -287,9 +278,8 @@ export class CodexAppServerTransport {
       if (this.openInFlight !== undefined && message.method === undefined && message.id === this.openInFlight.id) {
         const { method } = this.openInFlight;
         this.openInFlight = undefined;
-        if (message.error !== undefined) {
-          const cleanError = redactErrorValue(host.redactor, message.error);
-          forwardToOar(socket, { id: message.id, error: cleanError });
+        if (message.error !== undefined && message.error !== null) {
+          forwardResponseToOar(socket, message);
           return;
         }
         const result = asRecord(message.result) ?? {};
@@ -336,14 +326,14 @@ export class CodexAppServerTransport {
           const outdated = err.code === -32_600 && msg.startsWith('Invalid request: unknown variant `thread/settings/update`');
           if (!outdated) this.refusedEffort = true;
         }
-        forwardToOar(socket, redactErrorValue(host.redactor, message));
+        forwardResponseToOar(socket, message);
         return;
       }
 
       // 6. Prompt reply (turn/start).
       if (this.turnStartId !== undefined && message.method === undefined && message.id === this.turnStartId) {
         this.turnStartId = undefined;
-        if (message.error !== undefined) {
+        if (message.error !== undefined && message.error !== null) {
           this.turnProcesses.promptFailed();
         } else {
           const turnId = asRecord(asRecord(message.result)?.turn)?.id;
@@ -354,7 +344,7 @@ export class CodexAppServerTransport {
             this.turnProcesses.promptFailed();
           }
         }
-        forwardToOar(socket, redactErrorValue(host.redactor, message));
+        forwardResponseToOar(socket, message);
         return;
       }
 
@@ -362,8 +352,8 @@ export class CodexAppServerTransport {
       if (this.interruptInFlight !== undefined && message.method === undefined && message.id === this.interruptInFlight.id) {
         const { turnId } = this.interruptInFlight;
         this.interruptInFlight = undefined;
-        if (message.error !== undefined) this.turnProcesses.interruptRefused(turnId);
-        forwardToOar(socket, redactErrorValue(host.redactor, message));
+        if (message.error !== undefined && message.error !== null) this.turnProcesses.interruptRefused(turnId);
+        forwardResponseToOar(socket, message);
         return;
       }
 
@@ -467,10 +457,7 @@ export class CodexAppServerTransport {
       }
 
       // 9. Any other response frame (initialize, turn/steer, thread/name/set, ...).
-      const cleanFrame = host.redactor.hasProtectedValues()
-        ? { ...redactErrorValue(host.redactor, message), id: message.id }
-        : message;
-      forwardToOar(socket, cleanFrame);
+      forwardResponseToOar(socket, message);
     };
 
     const acquiring = openCommandPipe((socket, args) => {
@@ -498,7 +485,7 @@ export class CodexAppServerTransport {
           secretAnswers.clear();
           this.draftRedactor.clear();
           this.turnProcesses.clear();
-          const clean = redactErrorValue(host.redactor, error);
+          const clean = redactDiagnosticValue(host.redactor, error);
           this.childExitError = clean instanceof Error ? clean : new Error(String(clean));
           this.rejectRelayPending(this.childExitError);
           socket.destroy();
@@ -550,7 +537,7 @@ export class CodexAppServerTransport {
         }).catch(error => failTransport(error));
       };
     }, error => {
-      const clean = redactErrorValue(host.redactor, error);
+      const clean = redactDiagnosticValue(host.redactor, error);
       if (!this.opened) this.openStepError ??= clean;
       if (!this.closed) host.failed(clean);
     });
@@ -597,7 +584,7 @@ export class CodexAppServerTransport {
         const message = error instanceof Error ? safeRedact(error.message) : 'codex refused requested effort';
         throw new npm.errors.UnsupportedOptionError('effort', message);
       }
-      throw redactErrorValue(host.redactor, error);
+      throw redactDiagnosticValue(host.redactor, error);
     }
 
     if (this.closed || this.openStepError !== undefined) {

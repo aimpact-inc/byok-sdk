@@ -1,6 +1,6 @@
 import type { CredentialRedactor, CredentialRedactionTail } from '../../runtime/credential-redactor.js';
 import { asRecord, type JsonRecord } from '../../runtime/json-record.js';
-import { redactJoinedText, type RedactionPath, type RedactionStructure } from '../../runtime/redact-text.js';
+import { redactJoinedText, redactText, type RedactionPath, type RedactionStructure } from '../../runtime/redact-text.js';
 import type { CodexRecord } from './projection.js';
 
 const REDACTED = '[redacted]';
@@ -13,6 +13,43 @@ const TOKEN_SHAPES = [
 /** Recognizable token shapes, including tokens absent from the host's explicit credentials. */
 export function redactTokenShapes(text: string): string {
   return TOKEN_SHAPES.reduce((redacted, shape) => redacted.replace(shape, REDACTED), text);
+}
+
+const JSON_RPC_ERROR_KEYS = new Set(['code', 'message', 'data']);
+const JSON_RPC_ERROR_STRUCTURE: RedactionStructure = {
+  string: () => false,
+  keys: (path, key) => path.length === 0 && JSON_RPC_ERROR_KEYS.has(key),
+};
+
+/** Apply explicit registered credentials and recognizable token shapes to one diagnostic string. */
+export function redactDiagnosticText(redactor: CredentialRedactor, text: string): string {
+  return redactTokenShapes(redactor.redact(text));
+}
+
+/** Apply explicit credentials and token shapes across strings, arrays, keys, nested data and Error causes. */
+export function redactDiagnosticValue<T>(redactor: CredentialRedactor, value: T, structure?: RedactionStructure): T {
+  const sanitized = redactText(value, text => redactDiagnosticText(redactor, text), undefined, structure);
+  if (sanitized !== value && value !== null && typeof value === 'object' && sanitized !== null && typeof sanitized === 'object') {
+    for (const symbol of Object.getOwnPropertySymbols(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, symbol);
+      if (descriptor !== undefined) Object.defineProperty(sanitized, symbol, descriptor);
+    }
+  }
+  return sanitized;
+}
+
+/** Scrub a decoded JSON-RPC error payload before any relay or OAR path retains or forwards it. */
+export function redactJsonRpcError(redactor: CredentialRedactor, error: unknown): JsonRecord {
+  const record = asRecord(error);
+  if (record === null) {
+    return { message: typeof error === 'string' ? redactDiagnosticText(redactor, error) : REDACTED };
+  }
+  const scrubbed = asRecord(redactDiagnosticValue(redactor, record, JSON_RPC_ERROR_STRUCTURE));
+  if (scrubbed !== null) return scrubbed;
+  return {
+    ...(typeof record.code === 'number' ? { code: record.code } : {}),
+    message: typeof record.message === 'string' ? redactDiagnosticText(redactor, record.message) : REDACTED,
+  };
 }
 
 function parseJson(text: string): unknown {
