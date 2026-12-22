@@ -116,7 +116,7 @@ export async function openHostThread(
     (_ledger, state) => ({
       threadProviders: id => {
         const { providers, fallback } = ctx.selectProviders(state, id, ctx.now());
-        return fallback ? { providers: providers.map(provider => provider.key), fallback } : { providers: providers.map(provider => provider.key) };
+        return { providers: providers.map(provider => provider.key), ...(fallback ? { fallback } : {}) };
       },
     }),
   );

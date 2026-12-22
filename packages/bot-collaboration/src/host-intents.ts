@@ -206,7 +206,7 @@ export function commitBotOutcomeInHost(
         resolveProvider: (botId, providerKey) => {
           const { providers, fallback } = ctx.selectProviders(state, botId, ctx.now());
           if (!providers.some(provider => provider.key === providerKey)) return undefined;
-          return fallback && fallback.picked !== providerKey ? { fallback } : {};
+          return fallback ? { fallback } : {};
         },
         rootBudget: ctx.rootBudget,
       }),

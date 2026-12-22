@@ -5,7 +5,7 @@ import type { TenantReadiness } from '@byok-sdk/core';
 import type { BotExecutionTemplate, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceRun, type Conclusion, type ExecutionTemplate, type FrozenInput, type HostJobHandler,
   type HostJobRun, type HostJobRoutineDefinition, type IntentInput, type Json, type Routine, type RoutineCommands } from '@byok-sdk/server/execution-core';
-import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement, applyModels, assignThreadProviders, availableProviderModels, availableProviders, BOT_DREAM, botOutcomePorts, type BotRoutineInput,
+import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement, applyModels, assignThreadProviders, availableProviders, BOT_DREAM, botOutcomePorts, boundThreadProvider, type BotRoutineInput,
   botRoutines, type Card, type ChannelPort, checkDreamInstruction, classifyInbound, cleanReplyTokens, type CollaborationState, type Command,
   type CommandPorts, type CommitRequest, type CommitResult, type Delivery, deliveryRoute, type DreamingOptions,
   dreamHolds, dreamPolicy, type DreamSync, echoCandidates, enablePush, endable, exportMarkOf, failHomeFlush, homeEnqueued, homeHead, type HomeReadback,
@@ -15,7 +15,7 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   type SealedRoutineAction, sealedTemplate, sealSwitchExport, settleDelivery, startDelivery, stateOf, type SwitchExport, SwitchExportedError,
   SwitchExportError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, supersededDeliveryIds, syncHead, syncTail, type Turn, type TurnCancelResult,
   unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, runDeadlineOf, supersedeWaitingRoutine,
-  runtimeIdOf, threadChoices, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer } from '@byok-sdk/bot-collaboration/host-kit';
+  runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, completeThreadCleanup, consumeRootReports,
   defaultReportSummary, endCardRun, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
   type IntentCancelResult, isMainThread, readyThreadCleanups, recordThreadTurnReport, reportCardDecisions, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
@@ -94,7 +94,7 @@ export function runtimeFromPresence(devices: TenantReadiness['devices']): BotPro
  */
 export type StorePorts = Omit<CommandPorts, 'intents' | 'deliver' | 'outcome' | 'occurrence' | 'remember' | 'admitInput' | 'routines' | 'submitted' | 'routineOpen'>
   & { manage(taskId: string): NonNullable<CommandPorts['outcome']>['manage'];
-    providerAvailable?: NonNullable<CommandPorts['outcome']>['providerAvailable'];
+    resolveProvider?: NonNullable<CommandPorts['outcome']>['resolveProvider'];
     rootBudget?: RootBudgetPolicy };
 /** The K4 callback commands. Only `finish`, `consume` and `fire` build them. */
 const CALLBACK_KINDS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
@@ -389,7 +389,7 @@ export class HostedCollaborationStore {
     const command = request.command;
     return this.commitWith(scope, request, clock, (_state, ports) => routines && command.kind === 'outcome'
       ? { outcome: botOutcomePorts({ taskId: command.taskId, routines, manage: ports.manage(command.taskId),
-        ...(ports.providerAvailable ? { providerAvailable: ports.providerAvailable } : {}),
+        ...(ports.resolveProvider ? { resolveProvider: ports.resolveProvider } : {}),
         ...(ports.rootBudget ? { rootBudget: ports.rootBudget } : {}) }) } : {});
   }
 
@@ -413,7 +413,7 @@ export class HostedCollaborationStore {
       if (await settled?.(state, client)) return { value: undefined, outbox: [] };
       // The store admits each input with its own policy, so the admission and the sync's
       // seal use one policy.
-      const { manage, providerAvailable, rootBudget, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
+      const { manage, resolveProvider, rootBudget, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
       const closing = request.command.kind === 'close_thread'
         || (request.command.kind === 'review_thread' && request.command.action === 'close');
       const slice = request.command.kind === 'end_routine' || closing ? await loadSlice(client, key) : undefined;
@@ -421,7 +421,7 @@ export class HostedCollaborationStore {
       const submitted = closing ? await submittedIntents(client, scope, state.turns, Object.keys(state.turns)) : undefined;
       // Read before the commit, thrown by `admit` after its replay lookup.
       const refusal = entry && await switchRefusal(client, key, commandDevices(state, request.command));
-      const base = { ...own, ...extra?.(state, { ...own, manage, ...(providerAvailable ? { providerAvailable } : {}), ...(rootBudget ? { rootBudget } : {}) }),
+      const base = { ...own, ...extra?.(state, { ...own, manage, ...(resolveProvider ? { resolveProvider } : {}), ...(rootBudget ? { rootBudget } : {}) }),
         admitInput: (fields: InputFields) => admitUserInput(state, fields, this.coalesce, own.now()),
         routines: commands && { end: (id: string) => commands.lifecycle(endable(commands.list(), id).definition.id, 'completed') },
         ...(submitted ? { submitted: (id: string) => submitted.has(id) } : {}),
@@ -460,8 +460,8 @@ export class HostedCollaborationStore {
     const { models } = config;
     return { now, publish,
       contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
-      threadProviders: () => Object.keys(models),
-      providerAvailable: (_botId, key) => Object.hasOwn(models, key),
+      threadProviders: () => ({ providers: Object.keys(models) }),
+      resolveProvider: (_botId, key) => Object.hasOwn(models, key) ? {} : undefined,
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models),
       teamBot: row => writeSnapshotBot(state, row, models, now()),
       ...(this.rootBudget ? { rootBudget: this.rootBudget } : {}),
@@ -577,11 +577,12 @@ export class HostedCollaborationStore {
         // Scope settings own the configuration; the K8 state supplies provider availability facts.
         const providerState = { ...state, providers: { ...state.providers, configuration: config.providers } };
         const boundFor = (botId: string) => () => facts.deviceRefusal?.(botId) === undefined;
-        const providersFor = (botId: string) => availableProviderModels(providerState, botId, config.models, config.runtime,
-          options.now, boundFor(botId));
-        assignThreadProviders(providerState, botId => threadChoices(providerState, botId, config.models, providersFor(botId)));
+        assignThreadProviders(providerState, botId => selectThreadProviders(providerState, botId, config.models, config.runtime,
+          options.now, boundFor(botId)));
+        const boundProvider = (botId: string, provider: string) => boundThreadProvider(providerState, botId, provider, config.models,
+          config.runtime, options.now, boundFor(botId));
         // ADR-064 D6: hosted coordinator capability is enforced by the device on the writer offer.
-        const resolveExecution = (turn: Turn) => resolveTurnExecution(providerState, turn, config.models, undefined, providersFor, options.now);
+        const resolveExecution = (turn: Turn) => resolveTurnExecution(providerState, turn, config.models, undefined, boundProvider, options.now);
         const openBefore = new Set(Object.values(state.turns).filter(turn => !turn.conclusion).map(turn => turn.id));
         const blockedBefore = new Set(Object.values(state.turns).filter(turn => turn.status === 'blocked').map(turn => turn.id));
         const steps: Array<[Turn, SyncStep<ExecutionTemplate>]> = [];
@@ -840,10 +841,11 @@ export class HostedCollaborationStore {
         ? await deviceRefusals(client, key, [bot.execution.deviceId]) : undefined;
       const providerState = { ...state, providers: { ...state.providers, configuration: config.providers } };
       const ports = this.ports(config, state, publish, clock);
-      ports.providerAvailable = (botId, provider) => {
-        const available = availableProviderModels(providerState, botId, config.models, config.runtime, clock(),
+      ports.resolveProvider = (botId, provider) => {
+        const { providers, fallback } = selectThreadProviders(providerState, botId, config.models, config.runtime, clock(),
           deviceId => refusals !== undefined && deviceId === bot?.execution.deviceId && !refusals.has(deviceId));
-        return threadChoices(providerState, botId, config.models, available).some(choice => choice.key === provider);
+        if (!providers.some(choice => choice.key === provider)) return undefined;
+        return fallback ? { fallback } : {};
       };
       return decideFinish(client, scope, turnId, state, evidence, ports, this.channel, this.hostIntents, this.threadLink);
     }), false);

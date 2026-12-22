@@ -88,5 +88,5 @@ export { clearFreshReaderSession, executionStartedAt, failureOfTerminal, memoryW
   usageOfExecution } from './rules/terminal-facts.js';
 export { turnForIntent, turnIntentKey } from './rules/turn.js';
 export { assignThreadProviders, availableProviderModels, availableProviders, boundThreadProvider, resolveTurnExecution, runtimeIdOf,
-  selectThreadProviders, threadChoices, threadModelFallback, type BotProviderRuntimeAccess, type ThreadProviderSelection } from './providers.js';
+  selectThreadProviders, threadChoices, type BotProviderRuntimeAccess, type ThreadProviderSelection } from './providers.js';
 export { threadHead } from './thread-scheduling.js';

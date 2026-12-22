@@ -432,9 +432,8 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
         throw new ThreadError('provider_unavailable', 'The selected provider is not available');
       }
       const provider = command.provider ?? available[0];
-      // Only when the Host fills `provider` from the list (omitted by the owner) can a composer pick be replaced.
-      const providerFallback = command.provider === undefined && provider !== undefined && choice?.fallback && choice.fallback.picked !== provider
-        ? choice.fallback : undefined;
+      // A provider that the owner names for this thread replaces nothing.
+      const providerFallback = command.provider === undefined && provider !== undefined ? choice?.fallback : undefined;
       return accepted(openOwnerThread(state, command.botId, {
         ...command,
         provider,

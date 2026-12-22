@@ -40,7 +40,6 @@ import { materializeWatchTurns, type WatchContext } from './rules/watches.js';
 import {
   accountOf,
   assignThreadProviders,
-  availableProviderModels,
   availableProviders,
   boundThreadProvider,
   coordinatorAccounts,
@@ -292,7 +291,7 @@ export function syncCollaborationLedger(
   if (terminalSync) for (const turn of Object.values(state.turns)) observeThreadTerminalInHost(ctx, s, state, turn, now);
   const models = ctx.models(), modelKeys = Object.keys(models), runtime = ctx.options.runtime;
   const bound = (deviceId: string) => deviceRefusal(state, deviceId) === undefined;
-  const providersFor = (botId: string) => availableProviderModels(state, botId, models, runtime, now, bound);
+  const boundProvider = (botId: string, key: string) => boundThreadProvider(state, botId, key, models, runtime, now, bound);
   assignThreadProviders(state, botId => selectThreadProviders(state, botId, models, runtime, now, bound));
   let cachedWatchFacts: ReturnType<NonNullable<BotOptions['watches']>['facts']> | undefined;
   let watchFactsRead = false;
@@ -334,9 +333,9 @@ export function syncCollaborationLedger(
       draftChoices: ctx.options.draftChoices,
       ...(watch ? { watch } : {}),
       anotherAccount: failed => main ? coordinatorAccounts(state, failed.botId, models, runtime, now).length > 0
-        : failed.provider !== undefined && boundThreadProvider(state, failed.botId, failed.provider, models, runtime, now, bound) !== undefined,
+        : failed.provider !== undefined && boundProvider(failed.botId, failed.provider) !== undefined,
       rootBudget: ctx.rootBudget(),
-    }, candidate => resolveTurnExecution(state, candidate, models, runtime, providersFor, now, bound)) || materialized;
+    }, candidate => resolveTurnExecution(state, candidate, models, runtime, boundProvider, now)) || materialized;
   }
   // After the Turns of this pass, so a dream queues behind them.
   const dreamed = syncDreams(s, {

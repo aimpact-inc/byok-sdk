@@ -2,7 +2,7 @@
   {
     "id": "thread-model-pick-fallback-and-unknown-quota",
     "impact": "breaking",
-    "summary": "@byok-sdk/bot-collaboration treats unknown quota (read_failed or unread) as runnable for a Bot's picked thread model and for all already-bound threads (picked or automatic), records real pick fallbacks as optional Thread.providerFallback / ThreadStatus.providerFallback (ThreadProviderFallback, K8_FORMAT = 11 unchanged), replaces OutcomePorts.providerAvailable / ProviderAvailable with resolveProvider / ResolveProvider, updates CommandPorts.threadProviders and assignThreadProviders to carry { providers, fallback? }, adds boundThreadProvider, selectThreadProviders, threadModelFallback and ThreadProviderSelection on ./host-kit, and adds optional bound to resolveTurnExecution.",
+    "summary": "@byok-sdk/bot-collaboration treats unknown quota (read_failed or unread) as runnable for a Bot's picked thread model and for all already-bound threads (picked or automatic), records real pick fallbacks as optional Thread.providerFallback / ThreadStatus.providerFallback (ThreadProviderFallback, K8_FORMAT = 11 unchanged), replaces OutcomePorts.providerAvailable / ProviderAvailable with resolveProvider / ResolveProvider, updates CommandPorts.threadProviders and assignThreadProviders to carry { providers, fallback? }, adds boundThreadProvider, selectThreadProviders and ThreadProviderSelection on ./host-kit, and gives resolveTurnExecution a boundProvider(botId, key) lookup in place of providersFor.",
     "migration": "docs/releases/next/3464.md#picked-thread-model-unknown-quota-and-fallback-recording",
     "items": [
       "export:@byok-sdk/bot-collaboration/host-kit#CommandPorts",
@@ -13,7 +13,6 @@
       "export:@byok-sdk/bot-collaboration/host-kit#boundThreadProvider",
       "export:@byok-sdk/bot-collaboration/host-kit#resolveTurnExecution",
       "export:@byok-sdk/bot-collaboration/host-kit#selectThreadProviders",
-      "export:@byok-sdk/bot-collaboration/host-kit#threadModelFallback",
       "export:@byok-sdk/bot-collaboration/rules#ProviderAvailable",
       "export:@byok-sdk/bot-collaboration/rules#ResolveProvider",
       "export:@byok-sdk/bot-collaboration/rules#ThreadProviderFallback",

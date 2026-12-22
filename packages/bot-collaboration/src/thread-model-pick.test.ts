@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollaborationState } from './model.js';
-import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelFallback, threadModelPick, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
+import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 
 const template = (harnessId: string, modelId: string, deviceId = 'device-1') => ({
@@ -75,7 +75,7 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
     // Unread pick runs; unpicked claude:opus still excluded.
     const unread = makeState(undefined, { model: 'claude:sonnet' });
     expect(availableProviderModels(unread, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['claude:sonnet', 'codex:sol']);
-    expect(threadModelFallback(unread, 'bot-1', classified, rt, 100, () => true)).toBeUndefined();
+    expect(selectThreadProviders(unread, 'bot-1', classified, rt, 100, () => true).fallback).toBeUndefined();
 
     // read_failed without pick: both claude models excluded from automatic choice.
     const autoReadFailed = makeState({ kind: 'read_failed', readAt: 0 });
@@ -83,7 +83,7 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
 
     // unavailable pick: falls back with reason 'unavailable' and assignThreadProviders records it.
     const unavailable = makeState({ kind: 'unavailable', readAt: 0 }, { model: 'claude:sonnet' });
-    expect(threadModelFallback(unavailable, 'bot-1', classified, rt, 100, () => true)).toEqual({ picked: 'claude:sonnet', reason: 'unavailable' });
+    expect(selectThreadProviders(unavailable, 'bot-1', classified, rt, 100, () => true).fallback).toEqual({ picked: 'claude:sonnet', reason: 'unavailable' });
     assignThreadProviders(unavailable, botId => selectThreadProviders(unavailable, botId, classified, rt, 100, () => true));
     expect(unavailable.threads.t1).toMatchObject({ provider: 'codex:sol', providerFallback: { picked: 'claude:sonnet', reason: 'unavailable' } });
   });

@@ -84,9 +84,8 @@ export function applyOpenThread(state: ThreadActionState, turn: Turn, taskId: st
         throw new ThreadError('bot_active_thread_limit', `A Bot has at most ${BOT_ACTIVE_THREADS_MAX} active threads`);
       }
       spendThreadBudget(state, turn.root, now, rootBudget);
-      const providerFallback = resolved.fallback && resolved.fallback.picked !== action.provider ? resolved.fallback : undefined;
       addThread(state, { id, botId: turn.botId, title, origin: 'bot', provider: action.provider, reason,
-        ...(providerFallback ? { providerFallback } : {}),
+        ...(resolved.fallback ? { providerFallback: resolved.fallback } : {}),
         ...(turn.threadId === undefined ? {} : { parentThreadId: turn.threadId }), createdAt: now });
       addTurn(state, { id: hash(['thread_open', id]), root: turn.root, source: 'thread_open', request: action.request, botId: turn.botId, threadId: id,
         authority: turn.authority ?? 'bot' });
@@ -315,8 +314,7 @@ export function openOwnerThread(state: Pick<ThreadsState, 'threads'>, botId: str
   input: { requestId: string; title: string; provider?: string; providerFallback?: ThreadProviderFallback }, now: number): string {
   return addThread(state, { id: ownerThreadId(botId, input.requestId), botId, title: threadTitle(input.title), origin: 'owner', createdAt: now,
     ...(input.provider === undefined ? {} : { provider: input.provider }),
-    ...(input.provider !== undefined && input.providerFallback && input.providerFallback.picked !== input.provider
-      ? { providerFallback: input.providerFallback } : {}) }).id;
+    ...(input.providerFallback === undefined ? {} : { providerFallback: input.providerFallback }) }).id;
 }
 /** D8: the thread of one Bot routine, opened when the routine is created. A sealed routine shows no prompt, so its title is fixed. */
 export function addRoutineThread(state: Pick<ThreadsState, 'threads'>, botId: string, routineId: string, prompt: string | undefined, now: number): Thread {
