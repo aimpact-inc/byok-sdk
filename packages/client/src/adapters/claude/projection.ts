@@ -79,11 +79,9 @@ export class ClaudeRawProjection {
   readonly #abortRequests = new Set<string>();
   #rootContext: { kind: 'unchanged' | 'sent' | 'compacted'; tokens?: number; model: string | null } = { kind: 'unchanged', model: null };
   #rootAbortRequested = false;
-  readonly #outcomes: Array<'completed' | 'aborted' | 'failed'> = [];
 
   get agents(): ReadonlyMap<string, readonly string[]> { return this.#agents; }
   get abortRequested(): boolean { return this.#rootAbortRequested; }
-  get turnOutcomes(): readonly ('completed' | 'aborted' | 'failed')[] { return this.#outcomes; }
 
   /** Compute the authoritative agent path for a raw frame, fixing root tool_use id reuse. */
   attribute(message: ClaudeStreamMessage): readonly string[] {
@@ -151,7 +149,6 @@ export class ClaudeRawProjection {
         this.#rootContext = { kind: 'unchanged', model: this.#rootContext.model };
         outcome = this.#rootAbortRequested ? 'aborted' : frame.is_error === true ? 'failed' : 'completed';
         this.#rootAbortRequested = false;
-        this.#outcomes.push(outcome);
       } else {
         outcome = frame.is_error === true ? 'failed' : 'completed';
       }
@@ -167,30 +164,6 @@ export class ClaudeRawProjection {
       ...(outcome === undefined ? {} : { outcome }),
     };
   }
-}
-
-export function claudeRecordFrame(record: ClaudeRecord): ClaudeFrame | undefined {
-  if (record.kind !== 'frame') return undefined;
-  const body = object(record.body);
-  const native = object(body?.native);
-  if (native === undefined) return undefined;
-  const frame = native as ClaudeStreamMessage;
-  if (CONTROL_FRAMES.has(frame.type)) return undefined;
-  const root = record.agentPath.length === 0;
-  let context: Record<string, unknown> | undefined;
-  if (root && Array.isArray(body?.events)) {
-    for (const value of body.events) {
-      const event = object(value);
-      if (event?.kind === 'usage') context = object(object(event.usage)?.context);
-    }
-  }
-  const serviceTier = root ? projectedServiceTier(body?.events) : undefined;
-  return {
-    native: frame,
-    agentPath: record.agentPath,
-    context,
-    ...(serviceTier === undefined ? {} : { serviceTier }),
-  };
 }
 
 /** The context window of the model `system/init` named, else the one window `result.modelUsage` reports. */

@@ -55,7 +55,7 @@ import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { PI_PROVIDER_ENV_KEYS } from '../pi/pi-provider-env.generated.js';
 import { servedModelName } from '../served-model.js';
 import { toOarMcpServers } from '../shared-rules.js';
-import { CLAUDE_VERSION_POLICY, MINIMUM_CLAUDE_VERSION, claudeVersionToken } from './claude-version.js';
+import { CLAUDE_VERSION_POLICY, claudeVersionToken } from './claude-version.js';
 import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 
 
@@ -80,14 +80,6 @@ interface ClaudeSubscriptionLaunch extends RuntimeLaunchResources {
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-function claudeServiceTierSettings(requested: string | undefined): Record<string, unknown> {
-  if (requested === undefined) return {};
-  if (requested !== 'fast' && requested !== 'default') {
-    throw new Error(`claude cannot apply serviceTier ${requested}; its tiers are default and fast`);
-  }
-  return { fastMode: requested === 'fast' };
 }
 
 function claudeCredentialEnvironment(base: Readonly<Record<string, string>>): Record<string, string> {
@@ -386,6 +378,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
     // this adapter made it; otherwise resolve the installation here.
     let invocation = takeVerifiedDetection<RuntimeInvocation>(this, input.detected);
     const detected = invocation === undefined ? undefined : input.detected as Extract<RuntimeDetectResult, { kind: 'available' }>;
+    let runtimeEnv: Readonly<Record<string, string>> | undefined;
     if (invocation === undefined) {
       let bin: { command: string };
       try {
@@ -394,14 +387,29 @@ export class ClaudeAdapter implements RuntimeAdapter {
         return { kind: 'reject', reason: error instanceof Error ? error.message : String(error), retryable: true };
       }
       try {
-        invocation = resolveRuntimeInvocation(bin.command, runtimeInvocationHost((await this.runtimeEnvironment()).env));
+        runtimeEnv = (await this.runtimeEnvironment()).env;
+        invocation = resolveRuntimeInvocation(bin.command, runtimeInvocationHost(runtimeEnv));
       } catch (error) {
         // As Codex: the reason names the detect kind only, never a local path.
         return { kind: 'reject', reason: `claude installation refused: ${classifyDetectError(error).kind}`, retryable: false };
       }
     }
     const launched = invocation;
-    const installationVersion = detected?.version === undefined ? MINIMUM_CLAUDE_VERSION : claudeVersionToken(detected.version);
+    let installationVersion = detected?.version === undefined ? undefined : claudeVersionToken(detected.version);
+    if (installationVersion === undefined && this.nativeOptions !== undefined) {
+      const env = claudeCredentialEnvironment(runtimeEnv ?? (await this.runtimeEnvironment()).env);
+      const probe = await probeRuntimeVersion(launched.command, claudeProbeTimeouts.of(this).version, env, launched.args, input.signal);
+      if (probe.kind !== 'available') {
+        const detail = probe.kind === 'refused' ? probe.reason : probe.kind;
+        return { kind: 'reject', reason: `claude installation refused: ${detail}`, retryable: probe.kind === 'timeout' };
+      }
+      const token = claudeVersionToken(probe.stdout.trim());
+      const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
+      if (floorRefusal !== undefined) {
+        return { kind: 'reject', reason: `claude installation refused: ${floorRefusal.reason}`, retryable: false };
+      }
+      installationVersion = token;
+    }
     let admittedLaunch: ClaudeSubscriptionLaunch | undefined;
     const operation: PreparedRuntimeOperation = {
       start: startInput => this.startPrepared(startInput, selection, launched, installationVersion, { effort, serviceTier, serviceTierFallback }, admittedLaunch),
@@ -435,7 +443,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
     startInput: RuntimeOperationStartInput,
     selection: ClaudeSelection,
     invocation: RuntimeInvocation,
-    installationVersion: string,
+    installationVersion: string | undefined,
     executionOptions: Pick<RuntimeTaskInput, 'effort' | 'serviceTier' | 'serviceTierFallback'>,
     admittedLaunch: ClaudeSubscriptionLaunch | undefined,
   ): Promise<Session> {
@@ -576,21 +584,9 @@ export class ClaudeAdapter implements RuntimeAdapter {
         || admittedLaunch.cwd !== manifestCwd || admittedLaunch.scratch !== startInput.scratch)) {
         throw invalidClaudeRequest('Claude subscription start requires its exact admitted launch');
       }
-      let settingsOption: { readonly path: string; readonly userContext?: Record<string, unknown>; readonly written?: Record<string, unknown> } | undefined;
-      if (userContextSettings || serviceTier !== undefined) {
-        let tierSettings: Record<string, unknown>;
-        try {
-          tierSettings = claudeServiceTierSettings(serviceTier);
-        } catch (cause) {
-          throw invalidClaudeRequest('claude_service_tier_unsupported', cause);
-        }
-        // One process-local settings layer, merged in the relay with any `--settings` JSON OAR supplies.
-        const settingsPath = path.join(sdkDir, 'claude-settings.json');
-        const written = { ...userContextSettings, ...tierSettings };
-        await fs.writeFile(settingsPath, JSON.stringify(written), { mode: 0o600 });
-        throwIfCancelled();
-        settingsOption = { path: settingsPath, ...(userContextSettings === undefined ? {} : { userContext: { ...userContextSettings } }), written };
-      }
+      const settingsOption = userContextSettings !== undefined || serviceTier !== undefined
+        ? { path: path.join(sdkDir, 'claude-settings.json'), ...(userContextSettings === undefined ? {} : { userContext: { ...userContextSettings } }) }
+        : undefined;
       let launchModel = manifestModelId;
       if (effort !== undefined) {
         let catalog: RuntimeModelCatalog;
@@ -665,13 +661,12 @@ export class ClaudeAdapter implements RuntimeAdapter {
           ...(startInput.resourceFolders?.length ? { additionalDirectories: [...startInput.resourceFolders] } : {}),
           ...(launchArgs.length > 0 ? { launchArgs } : {}),
           ...(native === undefined ? {} : { userQuestions: 'host' as const }),
-          installationVersion,
+          ...(installationVersion === undefined ? {} : { installationVersion }),
           ...(env[homeKey] === undefined ? {} : { home: env[homeKey] }),
           ...(env.CLAUDE_CONFIG_DIR === undefined ? {} : { claudeConfigDir: env.CLAUDE_CONFIG_DIR }),
           ...(settingsOption === undefined ? {} : { settings: settingsOption }),
           maxRetainedBytes: this.maxRetainedBytes,
           ...(native === undefined && gate === undefined ? {} : { initialize: { hooks: gate?.hooks ?? null } }),
-          ...(gate === undefined ? {} : { onHookCallback: (message, respond) => { gate!.receive(message, respond); } }),
           onFrame: frame => native?.receive(frame),
           onExit: () => { native?.close(); gate?.close(); },
           // A request no bridge takes is never answered: no default allow.
@@ -725,16 +720,6 @@ export class ClaudeAdapter implements RuntimeAdapter {
           reason: `claude exited before yielding an authoritative session id: ${errorMessage(err)}`,
           failure: opened.startupExit(),
         }, { cause: err });
-      }
-
-      // A resume that reports another session would run the task against
-      // the wrong history: fail closed instead of trusting the echo.
-      if (resumeSessionId !== undefined && sessionRef !== resumeSessionId) {
-        throw new RuntimeExecutionFailure({
-          phase: 'start',
-          retry: 'non-retryable',
-          reason: 'claude --resume echoed a different session id than requested',
-        });
       }
 
       throwIfCancelled();
