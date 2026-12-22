@@ -2,7 +2,7 @@ import type { SessionOpenContext, SessionPlacement } from "../contracts/placemen
 import type { AvailableInstallation } from "../contracts/installation.js";
 import type { AdapterSession, Session, SessionOptions, StartSession } from "../contracts/session.js";
 import { sessionCredentialRedactor, type CredentialRedactor } from "./credential-redactor.js";
-import { checkRetainedBytes } from "./record-retention.js";
+import { checkRetainedBytes, checkRetainedRecords } from "./record-retention.js";
 import { createSessionKernel, type SessionKernel } from "./session-kernel.js";
 
 export interface SessionCredentials extends CredentialRedactor {
@@ -23,7 +23,7 @@ function sessionCredentials(options: SessionOptions, context: SessionOpenContext
   const { redactValue } = redactor;
   return {
     ...redactor,
-    kernel: (id, extraRedact) => { const kernel = createSessionKernel(id, extraRedact ?? redactValue, options.retainedBytes); kernel.opened(context); return kernel; },
+    kernel: (id, extraRedact) => { const kernel = createSessionKernel(id, extraRedact ?? redactValue, options.retainedBytes, options.retainedRecords); kernel.opened(context); return kernel; },
     seal: (adapter, clean = redactValue) => ({
       ...adapter,
       ...(adapter.goal === undefined ? {} : { goal: {
@@ -37,7 +37,9 @@ function sessionCredentials(options: SessionOptions, context: SessionOpenContext
       ...(adapter.steer === undefined ? {} : { steer: guard(adapter.steer.bind(adapter), clean) }),
       ...(adapter.withdraw === undefined ? {} : { withdraw: guard(adapter.withdraw.bind(adapter), clean) }),
       ...(adapter.stopTask === undefined ? {} : { stopTask: guard(adapter.stopTask.bind(adapter), clean) }),
+      ...(adapter.configure === undefined ? {} : { configure: guard(adapter.configure.bind(adapter), clean) }),
       ...(adapter.answerQuestion === undefined ? {} : { answerQuestion: guard(adapter.answerQuestion.bind(adapter), clean) }),
+      ...(adapter.answerApproval === undefined ? {} : { answerApproval: guard(adapter.answerApproval.bind(adapter), clean) }),
       abort: guard(adapter.abort.bind(adapter), clean),
       dispose: guard(adapter.dispose.bind(adapter), clean),
       ...(adapter.lastModelRequest === undefined ? {} : { lastModelRequest: guard(adapter.lastModelRequest.bind(adapter), clean, true) }),
@@ -53,6 +55,7 @@ export function withSessionCredentials(open: (installation: AvailableInstallatio
   return async (installation, options, context) => {
     const selected = context ?? { requested: "auto", placement };
     checkRetainedBytes(options.retainedBytes);
+    checkRetainedRecords(options.retainedRecords);
     const credentials = sessionCredentials(options, selected);
     try { return await open(installation, options, credentials, selected); }
     catch (error) { throw credentials.redactValue(error); }

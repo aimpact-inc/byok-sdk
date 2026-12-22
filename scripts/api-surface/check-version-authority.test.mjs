@@ -56,12 +56,13 @@ const SEPARATE_KEYS_SPEC = [
 function makeRoot(t, {
   release = '0.12.0', keys = release, readme = README, readmeZh = readme, spec = SPEC,
   claude = '2.1.326', codex = '0.169.0', agy = '1.5.18', dsh = '0.2.2-rc.1',
+  oar = '0.156.0', npmOar = oar,
 } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'version-authority-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const manifest of [
     { name: '@byok-sdk/core', version: release },
-    { name: '@byok-sdk/client', version: release, byok: { piRuntimePin: '1.6.0' } },
+    { name: '@byok-sdk/client', version: release, byok: { piRuntimePin: '1.6.0' }, dependencies: { '@botiverse/oar': npmOar } },
     { name: '@byok-sdk/server', version: release },
     { name: '@byok-sdk/keys', version: keys },
     { name: '@byok-sdk/testkit', version: '0.0.0', private: true },
@@ -79,6 +80,10 @@ function makeRoot(t, {
   writeFileSync(path.join(root, 'docs', 'spec.md'), spec);
   const vendor = path.join(root, 'packages/client/vendor/oar/.github');
   mkdirSync(vendor, { recursive: true });
+  writeFileSync(
+    path.join(root, 'packages/client/vendor/oar/source-manifest.json'),
+    JSON.stringify({ release: { version: oar } }),
+  );
   writeFileSync(path.join(vendor, 'runtime-versions.json'), JSON.stringify({
     schemaVersion: 1,
     runtimes: {
@@ -120,7 +125,17 @@ test('passes when README and spec agree with the release train', (t) => {
 test('allows equal and newer minimum versions, and skips other policies and unsupported runtimes', (t) => {
   const result = runCheck(makeRoot(t));
   assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /@botiverse\/oar and vendored source-manifest\.json agree on 0\.156\.0/);
   assert.match(result.stdout, /SDK minimum versions meet the mapped OAR accepted and minimum versions/);
+});
+
+test('fails closed when @botiverse/oar in client package.json differs from vendored source-manifest.json', (t) => {
+  const result = runCheck(makeRoot(t, { oar: '0.156.0', npmOar: '0.155.4' }));
+  assert.equal(result.status, 1);
+  assert.match(
+    result.stderr,
+    /OAR version mismatch: packages\/client\/package\.json pins @botiverse\/oar@0\.155\.4, but packages\/client\/vendor\/oar\/source-manifest\.json release\.version is 0\.156\.0/,
+  );
 });
 
 for (const [runtime, drifted, policy, floor] of [

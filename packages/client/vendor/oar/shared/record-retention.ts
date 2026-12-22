@@ -1,5 +1,5 @@
-// BYOK change: Modified from OAR bc1b2ac so the retention limit bounds the native payload of requests and replies too, and a second limit bounds text and reasoning (Apache-2.0).
-import type { Frame, RawEvent, RuntimeEventBody } from "../contracts/records.js";
+// BYOK change: Bound request/reply native payloads and enforce a separate 16 MiB text retention budget (Apache-2.0).
+import type { Frame, RawEvent, ResponseRecord, RuntimeEventBody } from "../contracts/records.js";
 import { UnsupportedOptionError } from "../contracts/errors.js";
 
 function withoutPayload(event: RuntimeEventBody): RuntimeEventBody {
@@ -26,7 +26,7 @@ type FramePayload = Frame["body"] & { readonly byokResult?: unknown; readonly by
 /** UTF-8 bytes of the frame's native and derived payloads that elision changes. */
 function payloadBytes(frame: Frame): number {
   const body: FramePayload = frame.body;
-  const tools = body.events.filter(event => event !== withoutPayload(event));
+  const tools = body.events.filter((event) => event !== withoutPayload(event));
   return encoder.encode(JSON.stringify(body.native ?? null)).length
     + (body.byokResult === undefined ? 0 : encoder.encode(JSON.stringify(body.byokResult)).length)
     + (body.byokTextTail === undefined ? 0 : encoder.encode(body.byokTextTail.text).length)
@@ -35,7 +35,7 @@ function payloadBytes(frame: Frame): number {
 
 function elided(frame: Frame): Frame {
   const { byokResult: _result, byokTextTail: _textTail, ...body } = frame.body as FramePayload;
-  return { ...frame, body: { ...body, native: null, events: body.events.map(event => withoutPayload(event)), elided: true } };
+  return { ...frame, body: { ...body, native: null, events: body.events.map((event) => withoutPayload(event)), elided: true } };
 }
 
 // BYOK change: a runtime request or a reply carries a native payload too (an ACP
@@ -57,9 +57,14 @@ export function checkRetainedBytes(retainedBytes: number | undefined): void {
   }
 }
 
+export function checkRetainedRecords(retainedRecords: number | undefined): void {
+  if (retainedRecords !== undefined && (!Number.isSafeInteger(retainedRecords) || retainedRecords <= 0)) {
+    throw new UnsupportedOptionError("retainedRecords", `retainedRecords must be a positive integer, got ${String(retainedRecords)}`);
+  }
+}
+
 // BYOK change: text and reasoning have their own limit, so a task with much
-// text never elides earlier the native frames a failure scan reads (the Grok
-// retry_state of the current turn).
+// text never elides earlier the native frames a failure scan reads.
 /** Text and reasoning bytes a retaining session keeps besides its native and tool payloads. */
 export const RETAINED_TEXT_BYTES = 16 * 1024 * 1024;
 
@@ -85,17 +90,24 @@ function textElided(record: RawEvent): RawEvent {
   return record.kind === "frame" ? { ...record, body: { ...record.body, events: record.body.events.map((event) => withoutText(event)), elided: true } } : record;
 }
 
-/** Records measured against one limit and not yet elided, by log index; a Map keeps insertion (index) order. */
+/** Records measured against one limit and not yet elided, by key; a Map keeps insertion order. */
 interface Ledger {
   readonly limit: number;
   readonly sizes: Map<number, number>;
   held: number;
 }
 
-function hold(ledger: Ledger, index: number, size: number): void {
+function hold(ledger: Ledger, key: number, size: number): void {
   if (size === 0) { return; }
-  ledger.sizes.set(index, size);
+  ledger.sizes.set(key, size);
   ledger.held += size;
+}
+
+function release(ledger: Ledger, key: number): void {
+  const size = ledger.sizes.get(key);
+  if (size === undefined) { return; }
+  ledger.held -= size;
+  ledger.sizes.delete(key);
 }
 
 // BYOK change: every measured record is a candidate, oldest first, except the
@@ -134,5 +146,193 @@ export function recordRetention(limit: number, textLimit: number = RETAINED_TEXT
     }
     trim(log, payload, newestFrame, elidedRecord);
     trim(log, text, newestFrame, textElided);
+  };
+}
+
+export interface RetainedLog {
+  append(record: RawEvent): void;
+  retain(): void;
+  records(): readonly RawEvent[];
+  replayAfter(afterSeq: number, receive: (record: RawEvent) => void): void;
+}
+
+const COMPACT_HEAD_THRESHOLD = 1024;
+
+function isTerminalRootResponse(record: RawEvent, sessionId: string): record is ResponseRecord {
+  return record.sessionId === sessionId
+    && record.agentPath.length === 0
+    && record.kind === "response"
+    && (record.body.kind === "exited" || record.body.kind === "released");
+}
+
+/**
+ * Bounded retained record buffer for a SessionKernel. Without `retainedRecords`,
+ * keeps one append-only array in place. With `retainedRecords`, drops the oldest
+ * records in amortized O(1) after live observers have received them, keeping the
+ * latest root `exited` or `released` response at the head if it falls before the
+ * retained suffix, and releases `retainedBytes` accounting for evicted frames.
+ */
+export function createRetainedLog(
+  sessionId: string,
+  retainedBytes: number | undefined,
+  retainedRecords: number | undefined,
+  onView: (records: readonly RawEvent[]) => void,
+): RetainedLog {
+  checkRetainedBytes(retainedBytes);
+  checkRetainedRecords(retainedRecords);
+
+  if (retainedRecords === undefined) {
+    const log: RawEvent[] = [];
+    onView(log);
+    const retainBytes = retainedBytes === undefined ? undefined : recordRetention(retainedBytes);
+    return {
+      append(record) { log.push(record); },
+      retain() { retainBytes?.(log, log.length); },
+      records: () => log,
+      replayAfter(afterSeq, receive) {
+        for (const record of log) {
+          if (record.seq > afterSeq) { receive(record); }
+        }
+      },
+    };
+  }
+
+  const buf: (RawEvent | undefined)[] = [];
+  let head = 0;
+  let tail = 0;
+  let cachedView: RawEvent[] | null = null;
+  let pinnedTerminal: ResponseRecord | undefined = undefined;
+  let pinnedOutsideTail: ResponseRecord | undefined = undefined;
+
+  const payloadLedger: Ledger | undefined = retainedBytes === undefined ? undefined : { limit: retainedBytes, sizes: new Map(), held: 0 };
+  const textLedger: Ledger | undefined = retainedBytes === undefined ? undefined : { limit: RETAINED_TEXT_BYTES, sizes: new Map(), held: 0 };
+  let newestFrameSeq = -1;
+
+  const compactIfNeeded = (): void => {
+    if (head >= COMPACT_HEAD_THRESHOLD && head * 2 >= tail) {
+      const len = tail - head;
+      for (let i = 0; i < len; i += 1) {
+        buf[i] = buf[head + i];
+      }
+      buf.length = len;
+      head = 0;
+      tail = len;
+    }
+  };
+
+  const trimWindow = (ledger: Ledger, firstTailSeq: number, elide: (record: RawEvent) => RawEvent): void => {
+    for (const [seq, size] of ledger.sizes) {
+      if (ledger.held <= ledger.limit) { break; }
+      if (seq === newestFrameSeq) { continue; }
+      const index = head + (seq - firstTailSeq);
+      const record = index >= head && index < tail ? buf[index] : undefined;
+      if (record === undefined) {
+        ledger.held -= size;
+        ledger.sizes.delete(seq);
+        continue;
+      }
+      buf[index] = elide(record);
+      cachedView = null;
+      ledger.held -= size;
+      ledger.sizes.delete(seq);
+    }
+  };
+
+  return {
+    append(record) {
+      buf[tail] = record;
+      tail += 1;
+      cachedView = null;
+      if (isTerminalRootResponse(record, sessionId)) {
+        pinnedTerminal = record;
+      }
+      if (record.kind === "frame") {
+        newestFrameSeq = record.seq;
+      }
+      if (payloadLedger !== undefined && (record.kind === "frame" || nativeOf(record))) {
+        hold(payloadLedger, record.seq, nativeBytes(record));
+      }
+      if (textLedger !== undefined) {
+        hold(textLedger, record.seq, textBytes(record));
+      }
+    },
+    retain() {
+      const windowStartIndex = Math.max(head, tail - retainedRecords);
+      const windowStartSeq = head < tail ? (buf[windowStartIndex]?.seq ?? Infinity) : Infinity;
+      const pinPrefix = pinnedTerminal !== undefined && pinnedTerminal.seq < windowStartSeq;
+      const tailCap = pinPrefix ? Math.max(1, retainedRecords - 1) : retainedRecords;
+      while (tail - head > tailCap) {
+        const evicted = buf[head];
+        buf[head] = undefined;
+        head += 1;
+        cachedView = null;
+        if (evicted !== undefined) {
+          if (payloadLedger !== undefined) { release(payloadLedger, evicted.seq); }
+          if (textLedger !== undefined) { release(textLedger, evicted.seq); }
+        }
+      }
+      const nextPinned = pinPrefix ? pinnedTerminal : undefined;
+      if (pinnedOutsideTail !== nextPinned) {
+        pinnedOutsideTail = nextPinned;
+        cachedView = null;
+      }
+      compactIfNeeded();
+
+      if (head < tail) {
+        const firstTailSeq = buf[head]?.seq ?? 0;
+        if (payloadLedger !== undefined) { trimWindow(payloadLedger, firstTailSeq, elidedRecord); }
+        if (textLedger !== undefined) { trimWindow(textLedger, firstTailSeq, textElided); }
+      }
+    },
+    records() {
+      if (cachedView === null) {
+        const tailSlice = buf.slice(head, tail).filter((item): item is RawEvent => item !== undefined);
+        cachedView = pinnedOutsideTail === undefined ? tailSlice : [pinnedOutsideTail, ...tailSlice];
+        onView(cachedView);
+      }
+      return cachedView;
+    },
+    replayAfter(afterSeq, receive) {
+      let deliveredPinnedSeq = -1;
+      const maybeDeliverPinned = (beforeSeq: number): boolean => {
+        if (pinnedOutsideTail !== undefined
+          && pinnedOutsideTail.seq > afterSeq
+          && pinnedOutsideTail.seq > deliveredPinnedSeq
+          && pinnedOutsideTail.seq < beforeSeq) {
+          deliveredPinnedSeq = pinnedOutsideTail.seq;
+          receive(pinnedOutsideTail);
+          return true;
+        }
+        return false;
+      };
+      maybeDeliverPinned(Infinity);
+      const tailBounds = (): { readonly firstSeq: number; readonly lastSeq: number } | null => {
+        if (head >= tail) { return null; }
+        const firstSeq = buf[head]?.seq;
+        const lastSeq = buf[tail - 1]?.seq;
+        return firstSeq === undefined || lastSeq === undefined ? null : { firstSeq, lastSeq };
+      };
+      for (let nextSeq = afterSeq + 1; ; ) {
+        const bounds = tailBounds();
+        if (bounds === null) {
+          maybeDeliverPinned(Infinity);
+          break;
+        }
+        if (maybeDeliverPinned(bounds.firstSeq)) {
+          continue;
+        }
+        if (nextSeq > bounds.lastSeq) {
+          break;
+        }
+        if (nextSeq < bounds.firstSeq) {
+          nextSeq = bounds.firstSeq;
+        }
+        const record = buf[head + (nextSeq - bounds.firstSeq)];
+        nextSeq += 1;
+        if (record !== undefined) {
+          receive(record);
+        }
+      }
+    },
   };
 }

@@ -1,4 +1,4 @@
-// BYOK change: Reset root tool-use attribution entry when a remembered id is reused (Apache-2.0).
+// BYOK change: Reset root tool-use attribution entry when a remembered id is reused and preserve root abortRequested across child results (Apache-2.0).
 import type { FrameBody, ResponseBody } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import { streamJsonDuplicateInput, streamJsonInitialized, streamJsonInputLifecycle } from "./input-lifecycle.js";
@@ -11,7 +11,7 @@ export type ProjectionCommand =
   /** The runtime answered one of our `control_request`s (interrupt): the response to that request record. */
   | { readonly kind: "respond"; readonly requestId: string; readonly body: ResponseBody }
   /** The runtime asked US something (`control_request`): a toApp request record, verbatim. */
-  | { readonly kind: "toApp"; readonly id: string; readonly type: string; readonly native: unknown };
+  | { readonly kind: "toApp"; readonly id: string; readonly type: string; readonly native: unknown; readonly agentPath: readonly string[] };
 
 /** The agent a frame belongs to: root, or the Task call that spawned it (nested through the call's own agent). */
 function attributionOf(state: StreamJsonProjectionState, message: JsonRecord): readonly string[] {
@@ -180,7 +180,7 @@ export function foldStreamJsonStdout<S extends StreamJsonProjectionState>(
         state,
         commands: [
           { kind: "frame", body: { type, native: message, events: [] }, agentPath },
-          { kind: "toApp", id, type: subtype, native: message },
+          { kind: "toApp", id, type: subtype, native: message, agentPath },
         ],
       };
     }

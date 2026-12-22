@@ -291,6 +291,14 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   const textTails: StreamTextTails = { drafts: new Map(), assistant: new Map(), projected: new Map(), messages: new Map() };
   const kernel = createSessionKernel(sessionId, record => redactStreamJsonRecord(record, credentials, textTails), retainedBytes);
   if (hooks.onRecord !== undefined) { kernel.rawEvents(hooks.onRecord); }
+  const approvals = profile.createApprovals?.(kernel, text => { child.write(text); });
+  const appRequestIds = new Set<string>();
+  const answeredAppRequestIds = new Set<string>();
+  const stopAnswerObservation = kernel.rawEvents((record) => {
+    if (record.kind === "response" && record.body.kind === "answered" && appRequestIds.has(record.requestId)) {
+      answeredAppRequestIds.add(record.requestId);
+    }
+  });
   const tasks = profile.stopTask === undefined ? undefined : streamJsonTaskControl(kernel, child, profile.stopTask);
   const nativeUserMessage = profile.userMessage ?? streamJsonUserMessage;
   const userMessage: typeof nativeUserMessage = (input, id, images) => {
@@ -382,6 +390,12 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           const nativeResponse = profile.compaction?.responseTo?.(message);
           const correlated = command.agentPath.length === 0 && nativeResponse !== undefined && nativeResponse === compaction?.requestId();
           const closes = command.agentPath.length === 0 && (correlated || command.body.events.some((event) => event.kind === "turn_ended"));
+          const withdrawnOnClose = closes ? approvals?.clear() ?? [] : [];
+          const bodyEvents = [...command.body.events, ...withdrawnOnClose.map(requestId => ({ kind: "app_request_cancelled" as const, requestId }))]
+            .filter((event) => event.kind !== "app_request_cancelled" || !answeredAppRequestIds.has(event.requestId));
+          const body = bodyEvents.length === command.body.events.length && withdrawnOnClose.length === 0
+            ? command.body
+            : { ...command.body, events: bodyEvents };
           if (closes) {
             abortFallback.clear();
             aborting.clear();
@@ -395,11 +409,15 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
             writtenQueues.delete(cancelled.inputId);
             if (state.active !== null && cancelled.inputId === (state.active.body.kind === "compact" ? state.active.id : ("inputId" in state.active.body ? state.active.body.inputId : undefined))) { state.active = null; }
           }
+          for (const event of body.events) {
+            if (event.kind === "app_request_cancelled") { approvals?.withdraw(event.requestId); }
+          }
           if (command.agentPath.length === 0 && message.type === "system" && message.subtype === "init"
             && typeof message.session_id === "string" && message.session_id.length > 0) {
             hooks.onSessionInit?.(message.session_id);
           }
-          const record = kernel.frame(correlated ? { ...command.body, responseTo: nativeResponse } : command.body, { agentPath: command.agentPath, receivedAt });
+          const recordBody = correlated ? { ...body, responseTo: nativeResponse } : body;
+          const record = kernel.frame(recordBody, { agentPath: command.agentPath, receivedAt });
           if (record.agentPath.length > 0) { break; }
           ended ||= closes;
           dropped ||= cancelled !== undefined;
@@ -418,12 +436,16 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           break;
         }
         case "toApp": {
-          kernel.request("toApp", { kind: "native", type: command.type, native: command.native }, { id: command.id });
-          // BYOK change: every runtime request goes to the caller, whatever its type; profile.permissionResponse is not read.
+          const at = { agentPath: command.agentPath };
+          appRequestIds.add(command.id);
+          kernel.request("toApp", { kind: "native", type: command.type, native: command.native }, { id: command.id, ...at });
+          const request = asRecord(message.request);
+          if (typeof message.request_id === "string" && request !== null && approvals?.hold(command.type, command.id, request, at) === true) { break; }
+          // BYOK change: every runtime request goes to the caller, whatever its type; profile.appRequestResponse is never called.
           // Without a hook, or when the hook does not answer, the request stays unanswered: nothing here allows by default.
           hooks.onAppRequest?.({ id: command.id, type: command.type, native: message }, async (reply) => {
             await writeAcknowledged(`${JSON.stringify(reply)}\n`);
-            kernel.respond(command.id, { kind: "answered", native: reply });
+            kernel.respond(command.id, { kind: "answered", native: reply }, at);
           });
           break;
         }
@@ -440,7 +462,9 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   }
   // BYOK change: the injected line process reports no cleanup reason; only the profile's exit reason is recorded.
   child.onExit((code) => {
+    stopAnswerObservation();
     abortFallback.clear();
+    approvals?.clear();
     // BYOK change: the exit refuses every pending interrupt, so a held result is published as Claude reported it.
     exited = true;
     for (const requestId of pendingInterrupts.keys()) { withdrawAbort(requestId); }
@@ -474,6 +498,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     capabilities,
     ...(compaction === null ? {} : { compact: guard(compaction.compact, true) }),
     ...(tasks === undefined ? {} : { stopTask: guard(tasks.stop) }),
+    ...(approvals === undefined ? {} : { answerApproval: guard(approvals.answer) }),
     prompt: guard(async (input: string, inputOptions?: InputOptions): Promise<ControlResult> => {
       const body = { kind: "prompt" as const, input, ...inputOptions };
       return kernel.control(body, (request) => {
@@ -582,6 +607,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     // BYOK change: the injected line process has no resources reader, and the SDK profile exposes no model request.
     ...(profile.contextBreakdown === undefined ? {} : { contextBreakdown: profile.contextBreakdown }),
     dispose: guard(() => kernel.dispose(async () => {
+      approvals?.clear();
       profile.disposing();
       tasks?.end();
       if (profile.close === undefined) { child.kill(); }

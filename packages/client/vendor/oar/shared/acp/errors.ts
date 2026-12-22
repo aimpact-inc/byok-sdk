@@ -1,8 +1,7 @@
-// BYOK change: Add startup_directory error kind for OpenCode startup gate (Apache-2.0).
 import { reportedProcessFailure } from "../executable/reported-stderr.js";
 import type { ProcessDiagnostics } from "../executable/diagnostics.js";
 
-export type AcpErrorKind = "timeout" | "process_exited" | "startup_directory";
+export type AcpErrorKind = "timeout" | "process_exited";
 
 /** One transport error class with a discriminant instead of four nominal wrappers. */
 export class AcpError extends Error {

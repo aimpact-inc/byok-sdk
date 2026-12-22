@@ -97,7 +97,7 @@ describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
     process.env.BYOK_CLAUDE_BIN = CLAUDE_FIXTURE;
     process.env.BYOK_CODEX_BIN = CODEX_FIXTURE;
     process.env.BYOK_AGY_BIN = AGY_FIXTURE;
-    process.env.FAKE_ACP_VERSION = '1.5.25';
+    process.env.FAKE_ACP_VERSION = '1.6.1';
   });
 
   afterEach(async () => {

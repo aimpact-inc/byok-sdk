@@ -21,9 +21,9 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/client/adapters` | Runtime adapters; private hosts load lazily | — | forbidden | 951707 B |
 | `@byok-sdk/client/adapters/agy` | Antigravity runtime adapter; private hosts load lazily | — | forbidden | 245715 B |
 | `@byok-sdk/client/adapters/claude` | Claude runtime adapter; private hosts load lazily | — | forbidden | 373201 B |
-| `@byok-sdk/client/adapters/codex` | Codex runtime adapter; private hosts load lazily | — | forbidden | 403080 B |
+| `@byok-sdk/client/adapters/codex` | Codex runtime adapter; private hosts load lazily | — | forbidden | 447122 B |
 | `@byok-sdk/client/adapters/cursor` | Cursor runtime adapter; private hosts load lazily | — | forbidden | 208612 B |
-| `@byok-sdk/client/adapters/dsh` | DSH runtime adapter; private hosts load lazily | — | forbidden | 353208 B |
+| `@byok-sdk/client/adapters/dsh` | DSH runtime adapter; private hosts load lazily | — | forbidden | 389068 B |
 | `@byok-sdk/client/adapters/grok` | Grok runtime adapter; private hosts load lazily | — | forbidden | 231774 B |
 | `@byok-sdk/client/adapters/opencode` | OpenCode runtime adapter; private hosts load lazily | — | forbidden | 134165 B |
 | `@byok-sdk/client/adapters/pi` | Pi runtime adapter; private hosts load lazily | — | forbidden | 245934 B |
@@ -35,7 +35,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/client/package.json` | Package metadata | — | forbidden | 7982 B |
 | `@byok-sdk/client/packaging` | Single-file Host build: esbuild packaging plugin and SDK asset copy | — | forbidden | 38704 B |
 | `@byok-sdk/client/testing` | Runtime adapter and device credential test doubles and runtime-environment source setters | — | forbidden | 890904 B |
-| `@byok-sdk/client#byok-acp-runtime` | Private ACP runtime stack (Grok, agy, OpenCode, Cursor) | `@agentclientprotocol/sdk`, `zod` | allowed | 149751 B |
+| `@byok-sdk/client#byok-acp-runtime` | Private ACP runtime stack (Grok, agy, OpenCode, Cursor) | `@agentclientprotocol/sdk`, `zod` | allowed | 199579 B |
 | `@byok-sdk/client#byok-mcp-hub-runtime` | Private MCP hub runtime for SDK helper dispatch | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 79338 B |
 | `@byok-sdk/client#byok-mcp-server` | Private subpath sharing the tools-only MCP server core across root and gateway entries | — | forbidden | 14999 B |
 | `@byok-sdk/client#byok-mcp-server-http` | Private subpath sharing the MCP Streamable HTTP framing with the loopback gateway | — | forbidden | 31861 B |

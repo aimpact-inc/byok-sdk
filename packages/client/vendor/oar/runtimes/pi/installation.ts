@@ -3,7 +3,7 @@ import type { AvailableInstallation, InstallationProbe, InstallationSnapshot } f
 import { environmentHome } from "../../shared/environment-home.js";
 import { resolveExecutable } from "../../shared/executable/index.js";
 import { checkHostEnvironment, currentHostEnvironment, type HostEnvironment } from "../../shared/host-environment.js";
-import { npmGlobalBin, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
+import { npmGlobalBin, oarManagedNpmCandidate, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
 import { createProbeTimeoutBudget, executableInstallation, stepProbeTimeoutMs, type ExecutableFallbacks, type ExecutableInstallationOptions, type ProbeTimeoutBudget } from "../../shared/installation.js";
 import { piAgentDirectories, piSubprocessEnv, piSubprocessEnvOverlay } from "./environment.js";
 import type { PiRuntimeOptions } from "./options.js";
@@ -57,6 +57,8 @@ export function piInstalledExecutableCandidates(
     return [
       paths.join(baseHome, ".local", "bin", "pi.cmd"),
       paths.join(baseHome, ".local", "bin", "pi.exe"),
+      paths.join(agentDir, "bin", "pi.cmd"),
+      paths.join(agentDir, "bin", "pi.exe"),
       paths.join(agentDir, "install", "pi.cmd"),
       paths.join(agentDir, "install", "pi.exe"),
       paths.join(agentDir, "install", "bin", "pi.cmd"),
@@ -65,6 +67,7 @@ export function piInstalledExecutableCandidates(
   }
   return [
     paths.join(baseHome, ".local", "bin", "pi"),
+    paths.join(agentDir, "bin", "pi"),
     paths.join(agentDir, "install", "pi"),
     paths.join(agentDir, "install", "bin", "pi"),
   ];
@@ -146,7 +149,7 @@ async function probeNpmGlobalPi(
  *   both host packages (used for session lookup, project-package checks, and
  *   context-overflow detection), and returns `available` with `via: "executable"`.
  *   When configured as standalone `command: "pi"` (no `args`), off-PATH user
- *   locations (`~/.local/bin`, agent install dir, and `npm prefix -g`) are also checked.
+ *   locations (`~/.local/bin`, agent `bin` and `install` dirs, and `npm prefix -g`) are also checked.
  */
 export function piInstallationFor(
   runtimeOptions: PiRuntimeOptions = {},
@@ -156,7 +159,10 @@ export function piInstallationFor(
   const standalone = isStandalonePiCommand(runtimeOptions);
   const commandProbeOptions = piCommandProbeOptions(runtimeOptions.args);
   const fallbacks: ExecutableFallbacks = standalone
-    ? (env) => piInstalledExecutableCandidates(process.platform, environmentHome(env), env)
+    ? (env) => [
+        ...piInstalledExecutableCandidates(process.platform, environmentHome(env), env),
+        oarManagedNpmCandidate("pi", env),
+      ]
     : [];
   const commandProbe = runtimeOptions.execution === "subprocess" && runtimeOptions.command !== undefined
     ? executableInstallation("", runtimeOptions.command, fallbacks, undefined, commandProbeOptions)
