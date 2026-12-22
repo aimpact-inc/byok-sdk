@@ -1,8 +1,10 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import type { Socket } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionNotFoundError, SessionUnavailableError, UnsupportedOptionError } from '@botiverse/oar/browser';
+import * as npmAcpTransport from '../adapters/npm-acp/transport';
 import { CodexAppServerTransport, type CodexAppServerChild, type CodexRelayHost } from '../adapters/codex/transport';
 import type { CodexOpenOptions, RawCodexSession } from '../adapters/codex/npm-driver';
 import type { CodexRecord } from '../adapters/codex/projection';
@@ -460,5 +462,72 @@ describe('Codex app-server relay on published npm OAR', () => {
         : []);
       expect(events.filter(event => event.kind === 'input_dropped')).toEqual([{ kind: 'input_dropped', inputId: droppedId, reason: 'turn_interrupted' }]);
     });
+  });
+
+  it('close joins a pending pipe acquisition, disposes the late endpoint, and never spawns a child', async () => {
+    const cwd = await makeWorkspace();
+    const fake = fakeServer();
+    const own = vi.fn();
+    const endpointDispose = vi.fn(async () => {});
+    const pipeRequested = Promise.withResolvers<void>();
+    const pipeDeferred = Promise.withResolvers<Awaited<ReturnType<typeof npmAcpTransport.openCommandPipe>>>();
+    let capturedAccept: Parameters<typeof npmAcpTransport.openCommandPipe>[0] | undefined;
+
+    vi.spyOn(npmAcpTransport, 'openCommandPipe').mockImplementation((accept) => {
+      capturedAccept = accept;
+      pipeRequested.resolve();
+      return pipeDeferred.promise;
+    });
+
+    const transport = new CodexAppServerTransport();
+    activeTransports.push(transport);
+    const startError = transport.start(
+      {
+        cwd,
+        redactor: sessionCredentialRedactor({ env: {} }),
+        spawnAppServer: fake.spawnAppServer,
+        failed: () => {},
+      },
+      {},
+      {
+        own,
+        bind: () => {},
+        ready: () => {},
+        record: () => {},
+        exited: () => {},
+      },
+    ).then(() => undefined, caught => caught);
+
+    await Promise.race([
+      pipeRequested.promise,
+      startError.then(error => { throw error ?? new Error('transport.start resolved unexpectedly'); }),
+    ]);
+
+    let disposeSettled = false;
+    const disposePromise = transport.dispose().then(() => { disposeSettled = true; });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(disposeSettled).toBe(false);
+
+    const lateSocket = { destroy: vi.fn() } as unknown as Socket;
+    expect(capturedAccept?.(lateSocket, ['app-server', '--listen', 'stdio://'])).toBeUndefined();
+    expect(lateSocket.destroy).toHaveBeenCalledTimes(1);
+    expect(fake.spawnAppServer).not.toHaveBeenCalled();
+    expect(own).not.toHaveBeenCalled();
+
+    pipeDeferred.resolve({
+      pipe: path.join(cwd, 'late-pipe.sock'),
+      nonce: 'late-nonce',
+      dispose: endpointDispose,
+    });
+
+    await disposePromise;
+    expect(disposeSettled).toBe(true);
+    const thrown = await startError;
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).toBe('codex relay disposed during open');
+    expect(endpointDispose).toHaveBeenCalledTimes(1);
+    expect(fake.spawnAppServer).not.toHaveBeenCalled();
+    expect(own).not.toHaveBeenCalled();
   });
 });

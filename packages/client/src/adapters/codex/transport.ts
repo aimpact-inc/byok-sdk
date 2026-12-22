@@ -84,6 +84,8 @@ function redactErrorValue<T>(redactor: CredentialRedactor, value: T): T {
 export class CodexAppServerTransport {
   private npm?: Awaited<ReturnType<typeof npmCodex>>;
   private endpoint?: Awaited<ReturnType<typeof openCommandPipe>>;
+  private acquiringEndpoint?: Promise<Awaited<ReturnType<typeof openCommandPipe>> | undefined>;
+  private endpointDisposal?: Promise<void>;
   private child?: CodexAppServerChild;
   private socket?: Socket;
   private closed = false;
@@ -123,7 +125,9 @@ export class CodexAppServerTransport {
       readonly halted?: Error;
     },
   ): Promise<RawCodexSession> {
+    if (this.closed) throw new Error('codex relay disposed during open');
     const npm = this.npm = await npmCodex();
+    if (this.closed) throw new Error('codex relay disposed during open');
     const expectedArgs = ['app-server', ...(options.launchArgs ?? []), '--listen', 'stdio://'];
     const serverRequestTimeoutMs = host.serverRequestTimeoutMs ?? DEFAULT_SERVER_REQUEST_TIMEOUT_MS;
     const secretAnswers = createCodexSecretAnswers(host.redactor.add);
@@ -469,7 +473,11 @@ export class CodexAppServerTransport {
       forwardToOar(socket, cleanFrame);
     };
 
-    this.endpoint = await openCommandPipe((socket, args) => {
+    const acquiring = openCommandPipe((socket, args) => {
+      if (this.closed) {
+        socket.destroy();
+        return undefined;
+      }
       if (args.length !== expectedArgs.length || !args.every((arg, index) => arg === expectedArgs[index])) {
         throw new Error('Invalid codex app-server relay arguments');
       }
@@ -546,6 +554,24 @@ export class CodexAppServerTransport {
       if (!this.opened) this.openStepError ??= clean;
       if (!this.closed) host.failed(clean);
     });
+    const pending = acquiring.then(
+      acquired => {
+        this.endpoint = acquired;
+        return acquired;
+      },
+      () => undefined,
+    );
+    this.acquiringEndpoint = pending;
+    let endpoint: Awaited<ReturnType<typeof openCommandPipe>>;
+    try {
+      endpoint = await acquiring;
+    } finally {
+      if (this.acquiringEndpoint === pending) this.acquiringEndpoint = undefined;
+    }
+    if (this.closed) {
+      await this.disposeEndpoint(endpoint).catch(() => {});
+      throw new Error('codex relay disposed during open');
+    }
 
     const safeCodexHome = host.codexHome !== undefined && host.redactor.redact(host.codexHome) === host.codexHome
       ? host.codexHome
@@ -554,7 +580,7 @@ export class CodexAppServerTransport {
     let raw: RawCodexSession;
     try {
       raw = await npm.openSession(
-        { pipe: this.endpoint.pipe, nonce: this.endpoint.nonce, ...(safeCodexHome === undefined ? {} : { codexHome: safeCodexHome }) },
+        { pipe: endpoint.pipe, nonce: endpoint.nonce, ...(safeCodexHome === undefined ? {} : { codexHome: safeCodexHome }) },
         { cwd: host.cwd, ...options },
       );
     } catch (error) {
@@ -565,7 +591,7 @@ export class CodexAppServerTransport {
       } else {
         this.child?.kill();
       }
-      await this.endpoint?.dispose().catch(() => {});
+      await this.disposeEndpoint(endpoint).catch(() => {});
       if (this.openStepError !== undefined) throw this.openStepError;
       if (this.refusedEffort && !(error instanceof npm.errors.RuntimeFailureError)) {
         const message = error instanceof Error ? safeRedact(error.message) : 'codex refused requested effort';
@@ -578,7 +604,7 @@ export class CodexAppServerTransport {
       await raw.dispose().catch(() => {});
       this.child?.kill();
       await this.child?.exited.catch(() => {});
-      await this.endpoint?.dispose().catch(() => {});
+      await this.disposeEndpoint(endpoint).catch(() => {});
       throw this.openStepError ?? new Error('codex relay disposed during open');
     }
     this.opened = true;
@@ -637,8 +663,25 @@ export class CodexAppServerTransport {
     this.socket?.destroy();
   }
 
+  private disposeEndpoint(endpoint: Awaited<ReturnType<typeof openCommandPipe>> | undefined): Promise<void> {
+    if (endpoint === undefined) return Promise.resolve();
+    if (this.endpointDisposal !== undefined) return this.endpointDisposal;
+    const attempt = endpoint.dispose().then(
+      () => {
+        if (this.endpoint === endpoint) this.endpoint = undefined;
+      },
+      error => {
+        if (this.endpointDisposal === attempt) this.endpointDisposal = undefined;
+        throw error;
+      },
+    );
+    this.endpointDisposal = attempt;
+    return attempt;
+  }
+
   async dispose(): Promise<void> {
     this.stop();
-    await this.endpoint?.dispose();
+    const acquired = await this.acquiringEndpoint;
+    await this.disposeEndpoint(this.endpoint ?? acquired);
   }
 }
