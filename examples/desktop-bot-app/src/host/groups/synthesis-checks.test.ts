@@ -19,6 +19,7 @@ import { ConversationService } from '../conversation/service.ts';
 import { Conversation } from '../k8/conversation.ts';
 import { HostStore } from '../store/store.ts';
 import type { PendingApprovals } from '../task-links.ts';
+import { forwardParts } from '../threads/forward.ts';
 import { CONFLICT_CHECK_MS, ConflictChecker } from './conflict-check.ts';
 import { TopicService } from './service.ts';
 import { pickVerifier } from './synthesis.ts';
@@ -217,12 +218,13 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     const topics = new TopicService({ store: fx.store, conversation: () => fx.conversation, changed: () => {} });
     topics.saveGroup(groupProfile({ id: 'desk', name: 'Desk', announcement: 'Be concise.' }));
 
-    // Single-Bot topic must never trigger synthesis.
+    // Single-Bot topic must never trigger synthesis, and @Bot inside a next-prompt marker must not trigger a call.
     const soloTopic = await topics.post({ actionId: 'solo-1', groupId: 'desk', text: 'Solo task', mentions: [WRITER.id] });
     const soloTurn = lastInput(fx, WRITER.id).turnId;
-    await (await running(fx, soloTurn)).finish({}, true, 'Solo done.');
+    await (await running(fx, soloTurn)).finish({}, true, 'Solo done.\n\n<!-- next: @Reader double check -->');
     await ended(fx, soloTurn, WRITER.id);
     await topics.recover();
+    expect(fx.store.topicPosts(soloTopic).filter(post => post.kind === 'call')).toEqual([]);
     expect(fx.store.topicPosts(soloTopic).filter(post => post.kind === 'synthesis')).toEqual([]);
     expect(forwardsOf(fx, WRITER.id)).toEqual([]);
 
@@ -371,7 +373,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     topics.pin(pinnedMulti, true);
     await (await running(fx, lastInput(fx, MAIN.id).turnId)).finish({}, true, 'Main checks green.');
     await ended(fx, lastInput(fx, MAIN.id).turnId, MAIN.id);
-    await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Docs ready.');
+    await (await running(fx, lastInput(fx, WRITER.id).turnId)).finish({}, true, 'Docs ready.\n\n<!-- next: Ship it -->');
     await ended(fx, lastInput(fx, WRITER.id).turnId, WRITER.id);
 
     // Synthesis runs first on MAIN (lead); verification waits until synthesis reply finishes.
@@ -379,16 +381,18 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     expect(fx.store.topicPosts(pinnedMulti).filter(post => post.kind === 'synthesis')).toHaveLength(1);
     expect(fx.store.topicPosts(pinnedMulti).filter(post => post.kind === 'verify')).toEqual([]);
     const multiSynth = forwardsOf(fx, MAIN.id).at(-1)!;
-    await (await running(fx, multiSynth.id)).finish({}, true, 'Summary: checks green and docs ready.');
+    await (await running(fx, multiSynth.id)).finish({}, true, 'Summary: checks green and docs ready.\n\n<!-- next: Tag release -->');
     await ended(fx, multiSynth.id, MAIN.id);
 
     await topics.recover();
     const multiVerify = fx.store.topicPosts(pinnedMulti).filter(post => post.kind === 'verify');
     expect(multiVerify).toHaveLength(1);
     expect(multiVerify[0]!.targets).toEqual([READER.id]);
-    expect(forwardsOf(fx, READER.id).at(-1)!.request).toContain('Summary: checks green and docs ready.');
+    const verifyReq = forwardsOf(fx, READER.id).at(-1)!.request;
+    expect(verifyReq).toContain('Summary: checks green and docs ready.');
     // A Bot never closes its thread (ADR-057 D7): the other replies under the owner post are the verifier's evidence.
-    expect(forwardsOf(fx, READER.id).at(-1)!.request).toContain(`- ${WRITER.name}: Docs ready.`);
+    expect(verifyReq).toContain(`- ${WRITER.name}: Docs ready.`);
+    expect(forwardParts(verifyReq)!.note).not.toContain('<!-- next:');
   }, 90_000);
 
   it('Item 8: runs conflict check only with >= 2 active unarchived topics, hides its root from view, and still surfaces ask_user', async () => {
@@ -450,7 +454,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       const authQuestion = Object.values(fx.conversation.bot.snapshot().questions).find(q => q.turnId === turnA)!;
       await fx.conversation.bot.answer(authQuestion.id, 'cookie');
       const authAnswerTurn = Object.values(fx.conversation.bot.snapshot().turns).find(t => t.source === 'answer' && t.botId === WRITER.id)!;
-      await (await running(fx, authAnswerTurn.id)).finish({}, true, 'Using HttpOnly cookies for auth.');
+      await (await running(fx, authAnswerTurn.id)).finish({}, true, 'Using HttpOnly cookies for auth.\n\n<!-- next: Add CSRF tests -->');
       await ended(fx, authAnswerTurn.id, WRITER.id);
 
       const archivedTopic = await topics.post({ actionId: 'cc-arch', groupId: 'eng', text: 'Old topic', mentions: [WRITER.id] });
@@ -520,6 +524,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       expect(ccPrompt1.match(/Files touched: src\/auth\.ts/g)).toHaveLength(2);
       expect(ccPrompt1).toContain('Latest owner post: Refactor auth module to JWT cookies');
       expect(ccPrompt1).toContain('Latest Bot reply (Writer): Using HttpOnly cookies for auth.');
+      expect(ccPrompt1).not.toContain('<!-- next:');
       expect(ccPrompt1).toContain('Latest owner post: Fix login bug using bearer header tokens');
       expect(ccPrompt1).toContain('Latest Bot reply (Writer): Started login fix with bearer tokens.');
       expect(ccPrompt1).toContain('[choice, by owner] Token storage? -> HttpOnly cookie (Needs SameSite)');
