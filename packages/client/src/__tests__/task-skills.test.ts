@@ -167,7 +167,7 @@ describe('TaskRunner task-scoped skills', () => {
   });
 
   it.each([
-    ['Cursor', () => new StubRuntimeAdapter('cursor'), { lane: 'harness', harnessId: 'cursor', selection: { mode: 'device-default' } }],
+    ['no-skills stub', () => new StubRuntimeAdapter('no-skills'), { lane: 'harness', harnessId: 'no-skills', selection: { mode: 'device-default' } }],
     ['durable Pi', () => new PiAdapter({
       durableLane: true,
       byokLauncher: { command: FAKE_PI, profileDbPath: path.resolve('unused-profiles.db'), sessionDir: testScratchRoot() },

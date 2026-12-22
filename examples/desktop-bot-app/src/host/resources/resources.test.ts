@@ -22,7 +22,7 @@ function fixture(options: { supports?: (botId: string) => boolean } = {}) {
   const hostStorageRoot = tmp('byok-resources-host-');
   const store = HostStore.open(':memory:');
   store.saveBot({ id: 'pi-bot', name: 'Pi', role: 'Reads', persona: 'Short.', model: 'pi' }, () => {});
-  store.saveBot({ id: 'cursor-bot', name: 'Cursor', role: 'Codes', persona: 'Short.', model: 'cursor' }, () => {});
+  store.saveBot({ id: 'grok-bot', name: 'Grok', role: 'Codes', persona: 'Short.', model: 'grok' }, () => {});
   const supports = options.supports ?? ((botId: string) => botId === 'pi-bot');
   const resources = new BotResources({ store, hostStorageRoot, supports });
   return { hostStorageRoot, store, resources, supports };
@@ -46,7 +46,7 @@ describe('Bot resources (#2713, ADR-043 revised)', () => {
     expect(fx.store.resources('pi-bot')).toEqual([expect.objectContaining({ access: 'write' })]);
     expect(fx.resources.folders('pi-bot')).toEqual([{ path: folder, access: 'write' }]);
     // Another Bot's folders are untouched.
-    expect(fx.resources.folders('cursor-bot')).toEqual([]);
+    expect(fx.resources.folders('grok-bot')).toEqual([]);
   });
 
   it('refuses a link, a file, a missing path and this app\'s own data as a folder', async () => {
@@ -140,9 +140,9 @@ describe('Bot resources (#2713, ADR-043 revised)', () => {
   it('refuses resources for a Bot whose model cannot take reader resource folders, and beyond the folder limit', async () => {
     const fx = fixture();
     const folder = tmp('byok-resources-folder-');
-    expect(await fx.resources.linkFolder({ botId: 'cursor-bot', resourceId: 'r1', path: folder, access: 'read' }))
+    expect(await fx.resources.linkFolder({ botId: 'grok-bot', resourceId: 'r1', path: folder, access: 'read' }))
       .toMatchObject({ ok: false, code: 'resource_model_unsupported' });
-    expect((await fx.resources.view({ botId: 'cursor-bot' })).supported).toBe(false);
+    expect((await fx.resources.view({ botId: 'grok-bot' })).supported).toBe(false);
     const parent = tmp('byok-resources-many-');
     for (let index = 0; index < BOT_FOLDERS_MAX; index++) {
       await mkdir(path.join(parent, `f${index}`));

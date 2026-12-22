@@ -216,6 +216,14 @@ describe('buildAllowlistedEnv', () => {
     });
     expect(result).toEqual({ PATH: '/bin' });
   });
+
+  it('drops malformed variable names containing separators even when matched by allow', () => {
+    const result = buildAllowlistedEnv({
+      ambient: { 'OPENAI_API_KEY=alias': 'dummy', 'SAFE_VAR\0tail': 'dummy', SAFE_OK: 'keep' },
+      allow: ['OPENAI_*', 'SAFE_*'],
+    });
+    expect(result).toEqual({ SAFE_OK: 'keep' });
+  });
 });
 
 function snapshot(env: Record<string, string>): LoginShellSnapshot {

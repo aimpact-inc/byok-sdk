@@ -174,7 +174,7 @@ describe('BYOK owned line process', () => {
       throw Object.assign(new Error('fixture spawn refusal'), { code: 'EINVAL' });
     });
     const start = createOwnedTerminalSpawn({ spawnFn });
-    const env = { 'CURSOR_API_KEY=fake-key': 'value\0tail', VALID_TERMINAL_ENV: 'kept' };
+    const env = { 'OPENAI_API_KEY=fake-key': 'value\0tail', VALID_TERMINAL_ENV: 'kept' };
     expect(() => start(process.execPath, [], { cwd: '.', env, shell: false })).toThrow(/^spawn failed: EINVAL$/);
     expect(spawnFn.mock.calls[0]?.[2].env).toEqual({ VALID_TERMINAL_ENV: 'kept' });
   });

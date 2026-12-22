@@ -12,7 +12,7 @@ import { testExecutionScratch, testScratchOwner } from './fixtures/execution-scr
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
 import { projectRuntimeBoundaryFailure, RuntimeDisposalFailure, RuntimeStartupDisposalFailure } from '../runtime-failure';
 import * as driver from '../adapters/opencode/opencode-driver';
-import type { RawAcpSession } from '../runtime/acp-session-runtime';
+import type { RawAcpSession } from '../adapters/acp-types';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
 import { OpenCodeAdapter } from '../adapters/opencode/opencode-adapter';
 import { OPENCODE_RUNTIME_CAPABILITIES } from '../adapters/opencode/opencode-capabilities';

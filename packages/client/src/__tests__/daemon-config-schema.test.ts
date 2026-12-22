@@ -93,7 +93,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.agentHome.additionalProperties).toBe(false);
     expect(schema.properties.toolAuthorization.properties.byRuntime.additionalProperties).toEqual({ enum: ['all', 'auto'] });
-    expect(schema.properties.storage.properties.retention.properties.ttlMs.properties['cursor-session-store']).toEqual({ type: 'number' });
+    expect(schema.properties.storage.properties.retention.properties.ttlMs.properties['grok-session-store']).toEqual({ type: 'number' });
   });
 });
 
@@ -160,14 +160,14 @@ describe('validateDaemonConfig', () => {
     expect(validateDaemonConfig({ $schema: './daemon-config.schema.json', ...base }, { source: 'cli' })).toEqual({ ok: true, issues: [] });
   });
 
-  it('validates cursor-session-store retention TTL in schema and construction checks', () => {
+  it('validates grok-session-store retention TTL in schema and construction checks', () => {
     const DAY = 86_400_000;
-    expect(validateDaemonConfig({ ...base, storage: { retention: { ttlMs: { 'cursor-session-store': 31 * DAY } } } }, { source: 'cli' })).toEqual({ ok: true, issues: [] });
-    const rejected = checkDaemonConfig({ ...base, storage: { retention: { ttlMs: { 'cursor-session-store': 30 * DAY } } } }, { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE });
+    expect(validateDaemonConfig({ ...base, storage: { retention: { ttlMs: { 'grok-session-store': 31 * DAY } } } }, { source: 'cli' })).toEqual({ ok: true, issues: [] });
+    const rejected = checkDaemonConfig({ ...base, storage: { retention: { ttlMs: { 'grok-session-store': 30 * DAY } } } }, { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE });
     expect(rejected.ok).toBe(false);
     expect(rejected.issues).toEqual([expect.objectContaining({
       code: 'invalid_value',
-      message: expect.stringContaining("DaemonConfig.storage.retention.ttlMs.cursor-session-store must be at least retention.ttlMs['session-ledger'] plus one day"),
+      message: expect.stringContaining("DaemonConfig.storage.retention.ttlMs.grok-session-store must be at least retention.ttlMs['session-ledger'] plus one day"),
     })]);
   });
 });

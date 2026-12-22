@@ -101,17 +101,6 @@ describe('runtime version policy evaluation (#2772)', () => {
     });
   });
 
-  it('orders a Cursor CalVer minimum by date, with zero-padded components and same-day builds meeting it', () => {
-    const cursor: RuntimeVersionPolicy = { minimumVersion: '2026.09.08-9a7762b' };
-    expect(runtimeVersionPolicyIssues(cursor, { path: 'versionPolicy', hostLayer: true })).toEqual([]);
-    expect(runtimeVersionVerdict(cursor, '2026.11.02-e9042b2')).toEqual({ state: 'allow', minimumVersion: cursor.minimumVersion });
-    expect(runtimeVersionVerdict(cursor, '2026.09.08-0123abc')).toEqual({ state: 'allow', minimumVersion: cursor.minimumVersion });
-    expect(runtimeVersionVerdict(cursor, '2026.08.30-e9042b2')).toEqual({ state: 'block', minimumVersion: cursor.minimumVersion, matched: '<2026.09.08-9a7762b' });
-    expect(runtimeVersionFloorRefusal(cursor, '2026.08.30-e9042b2')).toEqual({
-      kind: 'refused', reason: 'version_unsupported', unsupportedVersion: { installedVersion: '2026.08.30-e9042b2', requiredVersion: cursor.minimumVersion },
-    });
-  });
-
   it('rejects invalid minimumVersion, unknown legacy fields, boundary-less prefixes, and duplicate block specs', () => {
     const badMinimum = runtimeVersionPolicyIssues({ minimumVersion: 'not-semver' }, { path: 'versionPolicy', hostLayer: true });
     expect(badMinimum).toEqual([expect.objectContaining({ reason: 'invalid_minimum_version', path: 'versionPolicy.minimumVersion' })]);

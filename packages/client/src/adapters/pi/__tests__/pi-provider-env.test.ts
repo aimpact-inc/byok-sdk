@@ -8,7 +8,6 @@ import { getBuiltinProviders } from '@earendil-works/pi-ai/providers/all';
 import { MODEL_PROVIDER_VENDORS } from '../../../../../keys/src/provider-catalog';
 import {
   CODEX_AUTH_ENV_NAMES,
-  CURSOR_AUTH_ENV_NAMES,
   PI_AMBIENT_CREDENTIAL_ENV_NAMES,
   PI_PROJECTED_KEY_ENV,
   PROVIDER_CREDENTIAL_ENV_DENY_NAMES,
@@ -112,7 +111,6 @@ describe('the deny set', () => {
       ...PI_PROVIDER_ENV_KEY_NAMES,
       ...PI_AMBIENT_CREDENTIAL_ENV_NAMES,
       ...CODEX_AUTH_ENV_NAMES,
-      ...CURSOR_AUTH_ENV_NAMES,
       'CLAUDE_CODE_OAUTH_TOKEN',
       'ANTHROPIC_CUSTOM_HEADERS',
       PI_PROJECTED_KEY_ENV,
