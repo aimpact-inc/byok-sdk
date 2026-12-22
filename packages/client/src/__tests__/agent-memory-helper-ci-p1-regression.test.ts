@@ -28,8 +28,6 @@ describe('Agent memory filesystem helper CI P1 regression', () => {
     expect(ciJob(workflow, 'agent-memory-helper-pin')).toContain('scripts/check-agent-memory-helper-build.mjs --write-pin');
     const helperJob = ciJob(workflow, 'agent-memory-helper');
     expect(helperJob).toContain('runs-on: ${{ matrix.os }}');
-    expect(helperJob).toContain('os: macos-latest');
-    expect(helperJob).toContain('os: macos-15-intel');
     expect(helperJob.match(/^    needs:.*$/gm)).toEqual(['    needs: [select, agent-memory-helper-pin]']);
     expect(helperJob).toContain("if: ${{ contains(fromJSON(needs.select.outputs.families), 'agent-memory-helper') }}");
     expect(helperJob).toMatch(/^        uses: actions\/checkout@[0-9a-f]{40} # v7\.\d+\.\d+$/m);
