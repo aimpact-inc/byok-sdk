@@ -509,6 +509,7 @@
   "mcp.refusal.mcp_toolset_invalid_server_name": "Enter a valid server name.",
   "mcp.refusal.mcp_toolset_limit_exceeded": "The registry or toolset exceeds its size limit.",
   "mcp.refusal.mcp_toolset_model_unsupported": "This model does not support MCP toolsets.",
+  "mcp.refusal.mcp_toolset_owned_by_plugin": "This name belongs to a plugin. Choose a different name.",
   "mcp.refusal.mcp_toolset_reserved_server": "This server name is reserved. Choose a different name.",
   "mcp.refusal.mcp_toolset_revision_conflict": "The registry changed. Cancel any open edit, reload the registry, then try again.",
   "mcp.refusal.mcp_toolset_server_name_collision": "Another toolset uses this server name. Choose a different name.",

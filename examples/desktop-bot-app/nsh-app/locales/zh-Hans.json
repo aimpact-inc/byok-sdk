@@ -509,6 +509,7 @@
   "mcp.refusal.mcp_toolset_invalid_server_name": "请输入有效的服务器名称。",
   "mcp.refusal.mcp_toolset_limit_exceeded": "注册表或工具集超出大小限制。",
   "mcp.refusal.mcp_toolset_model_unsupported": "此模型不支持 MCP 工具集。",
+  "mcp.refusal.mcp_toolset_owned_by_plugin": "这个名字已被插件使用，请换一个。",
   "mcp.refusal.mcp_toolset_reserved_server": "此服务器名称已被保留。请换一个名称。",
   "mcp.refusal.mcp_toolset_revision_conflict": "注册表已更改。请取消正在进行的编辑，重新加载后再试。",
   "mcp.refusal.mcp_toolset_server_name_collision": "另一个工具集正在使用此服务器名称，请使用其他名称。",

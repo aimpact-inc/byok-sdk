@@ -67,6 +67,9 @@ function failureText(failure: SkillsFailure): string {
   switch (failure.code) {
     case "skill_in_use":
       return t("skills.refusal.skill_in_use", { bots: botNames(failure.bots) });
+    // A name is taken whether the user or a plugin saved it; a plugin's own rows are not in this list.
+    case "skill_owned_by_plugin":
+      return t("skills.refusal.skill_already_saved");
     case "skill_already_saved":
     case "skill_library_full":
     case "skill_library_revision_conflict":
