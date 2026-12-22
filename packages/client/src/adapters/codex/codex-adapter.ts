@@ -743,6 +743,7 @@ class CodexSession implements Session {
     }
   }
   fail(error: unknown): void {
+    if (this.stopping) return;
     this.native?.close("process-exited");
     this.failure ??= isRuntimeExecutionFailure(error)
       ? error
@@ -834,6 +835,7 @@ class CodexSession implements Session {
   async close(): Promise<void> {
     this.native?.close();
     this.stopping = true;
+    this.transport.stop();
     await this.closeOnce.run(async () => {
       try {
         try {

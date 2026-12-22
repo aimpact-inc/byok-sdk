@@ -625,15 +625,20 @@ export class CodexAppServerTransport {
     this.relayPending.clear();
   }
 
-  async dispose(): Promise<void> {
+  /** Synchronously stop delivering inbound frames/requests when the owning session begins closing. */
+  stop(): void {
     this.closed = true;
     for (const timer of this.serverReplyTimers) clearTimeout(timer);
     this.serverReplyTimers.clear();
-    this.rejectRelayPending(new Error('codex relay disposed'));
+    this.rejectRelayPending(new Error('codex relay closed'));
     this.postOpenBuffer.length = 0;
     this.draftRedactor.clear();
     this.turnProcesses.clear();
     this.socket?.destroy();
+  }
+
+  async dispose(): Promise<void> {
+    this.stop();
     await this.endpoint?.dispose();
   }
 }
