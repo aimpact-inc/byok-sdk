@@ -311,19 +311,20 @@ export class PluginsService {
     return this.exclusive(async () => {
       const record = this.options.store.current.plugins[name];
       if (!record) return { ok: false, code: 'plugin_not_installed', message: `Plugin ${JSON.stringify(name)} is not installed` };
-      if (record.enabled === enabled) return { ok: true, plugin: this.viewOf(name, await this.options.toolConnections.addresses()) };
-
       if (!enabled) {
-        await this.disablePlugin(name, record);
+        if (record.enabled) await this.disablePlugin(name, record);
       } else {
-        await this.savePlugin(name, { ...record, enabled: true });
-        await this.options.mcpToolsets.exclusive(() => this.options.skills.exclusive(() => {
-          for (const { id, connectionId } of this.options.mcpToolsets.ownedByPlugin(name)) {
-            if (connectionId !== undefined) this.options.toolConnections.resume(id, connectionId);
-          }
-          this.options.mcpToolsets.syncDisabledPluginsLocked();
-          this.options.skills.syncDisabledPluginsLocked();
-        }));
+        if (!record.enabled) {
+          await this.savePlugin(name, { ...record, enabled: true });
+          await this.options.mcpToolsets.exclusive(() => this.options.skills.exclusive(() => {
+            for (const { id, connectionId } of this.options.mcpToolsets.ownedByPlugin(name)) {
+              if (connectionId !== undefined) this.options.toolConnections.resume(id, connectionId);
+            }
+            this.options.mcpToolsets.syncDisabledPluginsLocked();
+            this.options.skills.syncDisabledPluginsLocked();
+          }));
+        }
+        // Also for a plugin that is already on: turning it on again tries the servers that could not be reached.
         await this.connectServers(name);
         await this.hooks().syncBots();
       }

@@ -1906,5 +1906,20 @@
   "tools.connect.token": "Access token",
   "tools.connect.saveToken": "Save token and add",
   "tools.connect.tokenRejected": "The tool didn’t accept this access token.",
-  "tools.connect.noTools": "This tool didn’t offer anything to use."
+  "tools.connect.noTools": "This tool didn’t offer anything to use.",
+  "plugins.title": "Plugins",
+  "plugins.add": "Add",
+  "plugins.use": "Use %{name}",
+  "plugins.show": "Show what is in %{name}",
+  "plugins.remove": "Remove",
+  "plugins.removeNamed": "Remove %{name}",
+  "plugins.signIn": "Sign in",
+  "plugins.key": "Key",
+  "plugins.loading": "Loading plugins…",
+  "plugins.state.needs_sign_in": "Needs sign-in",
+  "plugins.state.needs_key": "Needs a key",
+  "plugins.state.error": "Partly unavailable",
+  "plugins.entry.unavailable": "Unavailable",
+  "plugins.notPlugin": "This folder isn’t a plugin.",
+  "plugins.inUse": "%{bots} are using it now."
 }

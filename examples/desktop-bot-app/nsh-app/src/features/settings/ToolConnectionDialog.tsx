@@ -22,6 +22,32 @@ export function toolRefusal(code: string): string {
 }
 
 /**
+ * Puts the typed secret into custody, when one is given, then connects. Returns the copy key of what went wrong, or null
+ * once connected. It never shows a service's own error text or a custody value.
+ */
+export async function finishToolConnection(
+  { key, revision, kind }: ToolConnection,
+  secret?: { readonly read: () => string; readonly clear: () => void },
+): Promise<string | null> {
+  try {
+    if (secret !== undefined) {
+      const receipt = await submitSecret({
+        clearSecret: secret.clear,
+        buildPayload: () => ({ op: kind === "token" ? "tool_token" : "tool_credential", revision, secret: secret.read() } as const),
+      });
+      if (!receipt.stored || receipt.revision !== revision) return "tools.connect.custodyError";
+    }
+    const result = await connectTool({ key, revision });
+    return result.ok ? null : toolRefusal(result.code);
+  } catch (error) {
+    const code = error instanceof BridgeCallError ? error.code : undefined;
+    if (code === "tool_binding_changed") return "tools.connect.changed";
+    if (code === "tool_store_unavailable") return "tools.connect.custodyError";
+    return "tools.connect.failed";
+  }
+}
+
+/**
  * Keep the reviewed identity fixed, even when the catalog polls or a scan finishes. A key (a reviewed program) or an
  * access token (a server added by address) goes to custody only; the Host then reads it from the system store.
  */
@@ -47,33 +73,11 @@ export function ToolConnectionDialog(props: {
   const submit = async () => {
     if (disabled() || failure() !== null) return;
     busy.set(true);
-    try {
-      if (needsKey) {
-        const receipt = await submitSecret({
-          clearSecret: () => typed.set(""),
-          buildPayload: () => ({ op: kind === "token" ? "tool_token" : "tool_credential", revision, secret: typed() } as const),
-        });
-        if (!receipt.stored || receipt.revision !== revision) {
-          if (mounted) failure.set("tools.connect.custodyError");
-          return;
-        }
-      }
-      const result = await connectTool({ key, revision });
-      if (!mounted) return;
-      if (result.ok) {
-        busy.set(false);
-        props.onClose(true);
-      } else failure.set(toolRefusal(result.code));
-    } catch (error) {
-      // Never display untrusted service errors or custody values.
-      if (!mounted) return;
-      const code = error instanceof BridgeCallError ? error.code : undefined;
-      if (code === "tool_binding_changed") failure.set("tools.connect.changed");
-      else if (code === "tool_store_unavailable") failure.set("tools.connect.custodyError");
-      else failure.set("tools.connect.failed");
-    } finally {
-      if (mounted) busy.set(false);
-    }
+    const failed = await finishToolConnection(props.connection, needsKey ? { read: typed, clear: () => typed.set("") } : undefined);
+    if (!mounted) return;
+    busy.set(false);
+    if (failed === null) props.onClose(true);
+    else failure.set(failed);
   };
   const close = () => {
     if (busy()) {

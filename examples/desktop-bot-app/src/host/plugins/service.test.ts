@@ -303,6 +303,21 @@ describe('PluginsService', () => {
     expect(f.live.daemonSkills()).toEqual(['greet']);
   });
 
+  it('turning on a plugin that is already on tries again the server that could not be reached', async () => {
+    const URL = 'https://open.example/mcp';
+    const auth: Parameters<typeof setup>[0] = { [URL]: 'down' };
+    const f = await setup(auth);
+    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', servers: { open: { url: URL } } });
+    expect(await f.live.pluginHandlers['plugins.addFolder']({ path: pkg })).toMatchObject({ ok: true, plugin: { state: 'error' } });
+
+    auth[URL] = 'none';
+    expect(await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true })).toMatchObject({
+      ok: true, plugin: { enabled: true, state: 'usable', problems: [] },
+    });
+    expect(f.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ toolsets: ['open'] });
+  });
+
   it('refuses remove when an open Turn holds an entry without detaching Bots or clearing markers, then cleans up after the Turn', async () => {
     const URL = 'https://docs.example/mcp';
     const f = await setup({ [URL]: 'oauth' });

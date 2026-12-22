@@ -795,6 +795,8 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
   const SKILL_METHODS = new Set([
     "settings.skills", "settings.addSkillFolder", "settings.removeSkill", "settings.reloadSkills", "shell.pickFolder", "tools.scan", "tools.import", "tools.connect", "tools.cancelConnect", "tools.prepareAddress", "keys.submit",
     "tools.catalog", "tools.add", "tools.install", "tools.installCancel", "tools.installed", "tools.uninstall",
+    "plugins.list", "plugins.addFolder", "plugins.setEnabled", "plugins.remove", "plugins.prepareServer", "settings.toolsets",
+    "tools.connect", "tools.cancelConnect", "keys.submit",
   ]);
 
   /** App.tsx on Settings, with `answer` taking the skills methods; every call lands in `calls`. */
@@ -859,6 +861,134 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       { id: "review", expectedRevision: "r2" },
     ]);
     expect(app.shows("id:skills-error")).toBe(false);
+  });
+
+  const plugin = (name: string, over: Record<string, unknown> = {}) => ({
+    name, displayName: name.toUpperCase(), enabled: true, state: "usable", skills: [], servers: [], problems: [], ...over,
+  });
+  const pluginConnection = (kind: "oauth" | "token") => ({
+    key: "address:crm", revision: "rev-1", kind, target: "https://crm.example/mcp", connected: false,
+  });
+
+  test("Plugins: the switch turns a plugin off for every Bot, the open row lists its skills and tools, and Remove needs no second press", async () => {
+    const calls: Call[] = [];
+    let plugins = [plugin("stocks", {
+      skills: [{ id: "earnings", status: "verified" }],
+      servers: [{ name: "quotes", toolsetId: "quotes", state: "usable" }],
+      problems: [{ component: "skills", id: "too-big", code: "skill_too_large", message: "raw" }],
+    })];
+    const app = await openSkills(calls, (method, params) => {
+      if (method === "settings.skills") {
+        return { revision: "r1", skills: [{
+          id: "earnings", plugin: "stocks", source: { path: "/copy/earnings" }, name: "earnings", description: "", contentHash: `sha256:${"a".repeat(64)}`,
+          status: "verified", usedByBots: [],
+        }] };
+      }
+      if (method === "settings.toolsets") {
+        return { revision: "t1", toolsets: [{ id: "quotes", source: { plugin: "stocks" }, observedTools: { observedAt: SNAPSHOT_AT, servers: { quotes: ["get_quote"] } } }] };
+      }
+      if (method === "plugins.list") return { plugins };
+      if (method === "plugins.setEnabled") {
+        plugins = [{ ...plugins[0]!, enabled: params.enabled }];
+        return { ok: true, plugin: plugins[0] };
+      }
+      if (method === "plugins.remove") {
+        plugins = [];
+        return { ok: true };
+      }
+      return null;
+    });
+    await app.waitFor("id:plugin-stocks");
+    expect(app.shows("id:plugin-stocks >> text:STOCKS")).toBe(true);
+    expect(app.shows("id:plugin-stocks-state")).toBe(false);
+    // Its skill is in its row, not in the library below.
+    expect(app.shows("id:skill-earnings")).toBe(false);
+
+    await app.press("id:plugin-stocks-open");
+    await app.waitFor("id:plugin-stocks-skill-earnings");
+    await app.waitFor("id:plugin-stocks-tool-quotes-get_quote");
+    expect(app.shows("id:plugin-stocks-refused-skills-too-big >> text:Unavailable")).toBe(true);
+
+    await app.press("id:plugin-stocks-switch");
+    await app.waitUntil(() => app.accessibility("id:plugin-stocks-switch")?.checked === "false" && app.enabled("id:plugin-stocks-remove"));
+    await app.press("id:plugin-stocks-remove");
+    await app.waitFor("id:plugin-stocks", { state: "gone" });
+    expect(skillParams(calls, "plugins.setEnabled")).toEqual([{ name: "stocks", enabled: false }]);
+    expect(skillParams(calls, "plugins.remove")).toEqual([{ name: "stocks" }]);
+  });
+
+  test("Plugins: a missing key and a sign-in are done in the row, one server after the other; a rejected key says so and asks again", async () => {
+    const calls: Call[] = [];
+    const waiting = [{ name: "crm", toolsetId: null, state: "needs_key" }, { name: "mail", toolsetId: null, state: "needs_sign_in" }];
+    let servers = waiting;
+    let connects = 0;
+    const app = await openSkills(calls, (method, params) => {
+      if (method === "settings.skills") return { revision: "r1", skills: [] };
+      if (method === "settings.toolsets") return { revision: "t1", toolsets: [] };
+      if (method === "plugins.list") {
+        const state = servers.some((server) => server.state === "needs_sign_in") ? "needs_sign_in" : servers.length > 0 ? servers[0]!.state : "usable";
+        return { plugins: [plugin("clients", { state, servers })] };
+      }
+      if (method === "plugins.prepareServer") return { ok: true, connection: pluginConnection(params.server === "crm" ? "token" : "oauth") };
+      if (method === "keys.submit") return { stored: true, revision: "rev-1" };
+      if (method === "tools.connect") {
+        if (++connects === 1) return { ok: false, code: "token_rejected" };
+        servers = servers.map((server, index) => (index === connects - 2 ? { ...server, toolsetId: server.name, state: "usable" } : server));
+        return { ok: true, id: "crm" };
+      }
+      return null;
+    });
+    await app.waitFor("id:plugin-clients-key");
+    expect(app.shows("id:plugin-clients-sign-in")).toBe(false);
+    await app.type("id:plugin-clients-key", "wrong");
+    await app.press("id:plugin-clients-key-save");
+    await app.waitFor("id:plugin-clients-error");
+    expect(app.value("id:plugin-clients-key")).toBe("");
+    await app.waitUntil(() => app.enabled("id:plugin-clients-key"));
+    await app.type("id:plugin-clients-key", "right");
+    await app.press("id:plugin-clients-key-save");
+    await app.waitFor("id:plugin-clients-sign-in");
+    expect(app.shows("id:plugin-clients-error")).toBe(false);
+    expect(app.shows("id:plugin-clients-state >> text:Needs sign-in")).toBe(true);
+    await app.press("id:plugin-clients-sign-in");
+    await app.waitFor("id:plugin-clients-state", { state: "gone" });
+    expect(skillParams(calls, "keys.submit")).toEqual([
+      { op: "tool_token", revision: "rev-1", secret: "wrong" }, { op: "tool_token", revision: "rev-1", secret: "right" },
+    ]);
+    expect(skillParams(calls, "plugins.prepareServer").map(({ server }: { server: string }) => server)).toEqual(["crm", "crm", "mail"]);
+  });
+
+  test("Plugins: Add installs the picked folder; a folder that is no plugin says so, and Try again reconnects a server that was down", async () => {
+    const calls: Call[] = [];
+    let plugins: unknown[] = [];
+    let adds = 0;
+    const down = plugin("weather", { state: "error", servers: [{ name: "sky", toolsetId: null, state: "error" }] });
+    const app = await openSkills(calls, (method) => {
+      if (method === "settings.skills") return { revision: "r1", skills: [] };
+      if (method === "settings.toolsets") return { revision: "t1", toolsets: [] };
+      if (method === "plugins.list") return { plugins };
+      if (method === "shell.pickFolder") return { path: "/plugins/weather" };
+      if (method === "plugins.addFolder") {
+        if (++adds === 1) return { ok: false, code: "invalid_package", message: "raw Host text" };
+        plugins = [down];
+        return { ok: true, plugin: down, updated: false };
+      }
+      if (method === "plugins.setEnabled") {
+        plugins = [plugin("weather", { servers: [{ name: "sky", toolsetId: "sky", state: "usable" }] })];
+        return { ok: true, plugin: plugins[0] };
+      }
+      return null;
+    });
+    await app.waitUntil(() => app.enabled("id:plugins-add"));
+    await app.press("id:plugins-add");
+    await app.waitFor("id:plugins-error >> text:This folder isn’t a plugin.");
+    await app.press("id:plugins-add");
+    await app.waitFor("id:plugin-weather-retry");
+    expect(app.shows("id:plugins-error")).toBe(false);
+    await app.press("id:plugin-weather-retry");
+    await app.waitFor("id:plugin-weather-retry", { state: "gone" });
+    expect(skillParams(calls, "plugins.addFolder")).toEqual([{ path: "/plugins/weather" }, { path: "/plugins/weather" }]);
+    expect(skillParams(calls, "plugins.setEnabled")).toEqual([{ name: "weather", enabled: true }]);
   });
 
   test("Add folder: a cancelled picker changes nothing; a picked folder is sent with the typed ID and the list's revision", async () => {

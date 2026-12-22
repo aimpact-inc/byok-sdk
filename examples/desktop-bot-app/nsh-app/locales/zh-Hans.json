@@ -1906,5 +1906,20 @@
   "tools.connect.token": "访问令牌",
   "tools.connect.saveToken": "保存令牌并添加",
   "tools.connect.tokenRejected": "工具没有接受这个访问令牌。",
-  "tools.connect.noTools": "这个工具没有提供可用的功能。"
+  "tools.connect.noTools": "这个工具没有提供可用的功能。",
+  "plugins.title": "插件",
+  "plugins.add": "添加",
+  "plugins.use": "使用 %{name}",
+  "plugins.show": "展开 %{name}",
+  "plugins.remove": "移除",
+  "plugins.removeNamed": "移除 %{name}",
+  "plugins.signIn": "登录",
+  "plugins.key": "密钥",
+  "plugins.loading": "正在读取插件…",
+  "plugins.state.needs_sign_in": "需要登录",
+  "plugins.state.needs_key": "需要密钥",
+  "plugins.state.error": "部分不可用",
+  "plugins.entry.unavailable": "不可用",
+  "plugins.notPlugin": "这个文件夹不是插件。",
+  "plugins.inUse": "%{bots} 正在使用。"
 }

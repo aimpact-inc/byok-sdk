@@ -201,7 +201,8 @@ function AddDraft(props: Pick<SkillsPanelProps, "running" | "onAddIdChange" | "o
  * (joint decision 7335695882). A skill's check result stays under its Technical details.
  */
 export function SkillsPanel(props: SkillsPanelProps) {
-  const skills = () => props.library?.skills ?? [];
+  // A plugin's skills are in its own row.
+  const skills = () => (props.library?.skills ?? []).filter((skill) => skill.plugin === undefined);
   const loading = () => props.library === undefined && props.failure === null;
   let keepRemoveButton: ViewRef | undefined;
   let restoreRemoveFocus: (() => void) | undefined;

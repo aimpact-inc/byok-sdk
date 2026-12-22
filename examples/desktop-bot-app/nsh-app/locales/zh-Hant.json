@@ -1906,5 +1906,20 @@
   "tools.connect.token": "存取權杖",
   "tools.connect.saveToken": "儲存權杖並新增",
   "tools.connect.tokenRejected": "工具沒有接受這個存取權杖。",
-  "tools.connect.noTools": "這個工具沒有提供可用的功能。"
+  "tools.connect.noTools": "這個工具沒有提供可用的功能。",
+  "plugins.title": "外掛程式",
+  "plugins.add": "新增",
+  "plugins.use": "使用 %{name}",
+  "plugins.show": "展開 %{name}",
+  "plugins.remove": "移除",
+  "plugins.removeNamed": "移除 %{name}",
+  "plugins.signIn": "登入",
+  "plugins.key": "金鑰",
+  "plugins.loading": "正在讀取外掛程式…",
+  "plugins.state.needs_sign_in": "需要登入",
+  "plugins.state.needs_key": "需要金鑰",
+  "plugins.state.error": "部分無法使用",
+  "plugins.entry.unavailable": "無法使用",
+  "plugins.notPlugin": "這個資料夾不是外掛程式。",
+  "plugins.inUse": "%{bots} 正在使用。"
 }
