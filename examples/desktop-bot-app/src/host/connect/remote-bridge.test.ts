@@ -225,11 +225,21 @@ describe('PHONE_REMOTE_METHODS gate & thread.act restriction', () => {
       'usage.view',
       'thread.clear', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.review', 'thread.forward', 'thread.retryReportBlock',
       'keys.submit', 'keys.list', 'settings.get', 'settings.device',
+      'plugins.list', 'plugins.addFolder', 'plugins.setEnabled', 'plugins.remove', 'plugins.prepareServer',
     ]) {
       await expect(phone.call(excluded, {})).resolves.toMatchObject({
         ok: false,
         code: 'remote_method_forbidden',
         setupHint: expect.any(String),
+      });
+    }
+    for (const pluginMethod of [
+      'plugins.list', 'plugins.addFolder', 'plugins.setEnabled', 'plugins.remove', 'plugins.prepareServer',
+    ]) {
+      await expect(host.call(pluginMethod, {})).resolves.toMatchObject({
+        ok: false,
+        code: 'remote_method_forbidden',
+        setupHint: 'settings.tools',
       });
     }
     expect(REMOTE_BRIDGE_METHODS.filter(method => !phoneAllowed.has(method))).toHaveLength(31);
