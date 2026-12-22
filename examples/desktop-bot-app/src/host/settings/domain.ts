@@ -261,13 +261,14 @@ export class McpToolsetsController {
     private readonly store: ReturnType<typeof mcpToolsetsStore>,
     private current: McpToolsetsFile,
     private readonly changed: () => void,
-    private readonly plugins: Pick<OpenedPluginsStore, 'isDisabled' | 'hasPluginServer'>,
+    private readonly plugins: Pick<OpenedPluginsStore, 'isDisabled' | 'hasPluginServer' | 'serverUrl'>,
     /** The ids of `DaemonConfig.hostReservedToolsets`, which every model template requires. They are never in the file. */
     readonly reservedIds: readonly string[],
     private readonly selectableProducts: readonly { id: string; label: string; description?: string }[] = [],
     private readonly lockedNames: readonly string[] = reservedIds,
     readonly defaultToolsetIds: readonly string[] = [],
     private readonly onDisconnect?: (id: string, revision: string) => Promise<void>,
+    private readonly revisionOf: (id: string, url: string) => string = () => '',
   ) {
     this.committedStatus = daemon.status().toolsets;
   }
@@ -277,10 +278,20 @@ export class McpToolsetsController {
   }
   hasToolset(id: string): boolean { return Object.hasOwn(this.current.toolsets, id); }
   isLockedName(name: string): boolean { return this.lockedNames.includes(name); }
-  /** True when `id` belongs to a plugin that is off, or names an installed plugin's server not currently in the library. */
+  /** True when `id` is in the library under `plugin` with a `connectionId` matching `url` (defaults to the plugin record). */
+  isPluginToolsetCurrent(plugin: string, id: string, url = this.plugins.serverUrl(plugin, id)): boolean {
+    if (url === undefined) return false;
+    const entry = this.current.toolsets[id];
+    if (entry?.source?.plugin !== plugin) return false;
+    const server = entry.config.mcpServers[id];
+    return server !== undefined && 'connectionId' in server && server.connectionId === this.revisionOf(id, url);
+  }
+  /** True when `id` belongs to a plugin that is off, has a stale connectionId, or names an installed plugin's server not in the library. */
   isPluginToolsetUnavailable(id: string): boolean {
     const entry = this.current.toolsets[id];
-    return entry !== undefined ? this.isEntryDisabled(entry) : this.plugins.hasPluginServer(id);
+    return entry !== undefined
+      ? (this.isEntryDisabled(entry) || (entry.source !== undefined && !this.isPluginToolsetCurrent(entry.source.plugin, id)))
+      : this.plugins.hasPluginServer(id);
   }
 
   ownedByPlugin(plugin: string): readonly { readonly id: string; readonly connectionId?: string }[] {
@@ -536,12 +547,16 @@ export class McpToolsetsController {
     }
     const previous = this.current;
     const view = this.publish(next, receipt);
+    let firstError: unknown;
     for (const [id, { config }] of Object.entries(previous.toolsets)) {
       if (Object.hasOwn(next.toolsets, id)) continue;
       for (const server of Object.values(config.mcpServers)) {
-        if ('connectionId' in server) await this.onDisconnect?.(id, server.connectionId);
+        if (!('connectionId' in server)) continue;
+        try { await this.onDisconnect?.(id, server.connectionId); }
+        catch (error) { firstError ??= error; }
       }
     }
+    if (firstError !== undefined) throw firstError;
     return view;
   }
 

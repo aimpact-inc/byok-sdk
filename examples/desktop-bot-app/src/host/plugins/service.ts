@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { isReservedMcpServerName } from '@byok-sdk/client';
-import { CONFIGURED_SKILLS_MAX_ITEMS, SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/protocol';
+import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/client';
+import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS, SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/protocol';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { SkillsController } from '../settings/skills-controller.ts';
-import { BRAVE, type ToolConnections } from '../tools/connections.ts';
+import { BRAVE, ToolDisconnectError, type ToolConnections } from '../tools/connections.ts';
 import { copySkillFolder, PluginCopyError, prunePluginCopies } from './copy.ts';
-import { GRANTABLE_MCP_SERVER_NAME, readPluginPackage } from './reader.ts';
+import { readPluginPackage } from './reader.ts';
 import { PLUGINS_SCHEMA_VERSION, type InstalledPluginRecord, type InstalledPluginServer, type OpenedPluginsStore } from './store.ts';
 import type {
   PluginInstallProblem, PluginProblemComponent, PluginServerState, PluginServerView, PluginSkillView, PluginState,
@@ -70,14 +70,15 @@ export class PluginsService {
     return run;
   }
 
-  /** Verified Skills and connected MCP toolsets owned by currently enabled plugins. */
-  enabledEntries(): { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] } {
+  /** Verified (or, for `'all'`, also disabled-plugin) Skills and connected MCP toolsets owned by installed plugins. */
+  entries(scope: 'enabled' | 'all'): { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] } {
     const skillIds: string[] = [];
     const toolsetIds: string[] = [];
     for (const [name, record] of Object.entries(this.options.store.current.plugins)) {
-      if (!record.enabled) continue;
+      if (scope === 'enabled' && !record.enabled) continue;
       for (const id of this.options.skills.ownedByPlugin(name)) {
-        if (this.options.skills.skillStatus(id) === 'verified') skillIds.push(id);
+        const status = this.options.skills.skillStatus(id);
+        if (record.enabled ? status === 'verified' : status === 'disabled') skillIds.push(id);
       }
       for (const { id } of this.options.mcpToolsets.ownedByPlugin(name)) toolsetIds.push(id);
     }
@@ -105,13 +106,13 @@ export class PluginsService {
   private viewOf(name: string, addresses: ReadonlyMap<string, 'added' | 'remote'>): PluginView {
     const record = this.options.store.current.plugins[name]!;
     const hooks = this.hooks();
-    const connected = new Set(this.options.mcpToolsets.ownedByPlugin(name).map(t => t.id));
+    const isCurrent = (id: string) => this.options.mcpToolsets.isPluginToolsetCurrent(name, id);
     const skills: PluginSkillView[] = this.options.skills.ownedByPlugin(name).map(id => {
       const notAdded = hooks.notAddedTo('skills', id);
       return { id, status: record.enabled ? this.options.skills.skillStatus(id) : 'disabled', ...(notAdded.length > 0 ? { notAddedTo: notAdded } : {}) };
     });
     const servers: PluginServerView[] = record.servers.map(server => {
-      const isConnected = connected.has(server.name);
+      const isConnected = isCurrent(server.name);
       let state: PluginServerState;
       if (isConnected) {
         const addr = addresses.get(server.url);
@@ -123,7 +124,7 @@ export class PluginsService {
       const notAdded = isConnected ? hooks.notAddedTo('toolsets', server.name) : [];
       return { name: server.name, toolsetId: isConnected ? server.name : null, state, ...(notAdded.length > 0 ? { notAddedTo: notAdded } : {}) };
     });
-    const problems = record.problems.filter(p => !(p.component === 'mcp' && p.id !== null && connected.has(p.id)));
+    const problems = record.problems.filter(p => !(p.component === 'mcp' && p.id !== null && isCurrent(p.id)));
     return {
       name, enabled: record.enabled, state: pluginStateOf(skills, servers, problems), skills, servers, problems,
       ...(record.displayName === undefined ? {} : { displayName: record.displayName }),
@@ -153,6 +154,10 @@ export class PluginsService {
           problems.push(issue('skills', skill.id, 'invalid_skill_id', `Skill ${JSON.stringify(skill.id)} does not match the Skill id rules`));
           continue;
         }
+        if (copiedSkills.length >= CONFIGURED_SKILLS_MAX_ITEMS) {
+          problems.push(issue('skills', skill.id, 'skill_library_full', `The Skills library already holds ${CONFIGURED_SKILLS_MAX_ITEMS} skills`));
+          continue;
+        }
         try {
           copiedSkills.push({ id: skill.id, path: await copySkillFolder(pkg.root, skill.dir, path.join(copyDir, skill.id)) });
         } catch (error) {
@@ -169,6 +174,7 @@ export class PluginsService {
       );
       const prevServers = new Map((existing?.servers ?? []).map(s => [s.name, s] as const));
       const { displayName, version, description } = pkg.manifest;
+      let disconnectError: ToolDisconnectError | undefined;
       const refusal = await this.options.mcpToolsets.exclusive(() => this.options.skills.exclusive(async () => {
         this.options.toolConnections.cancelPlugin(pluginName);
         const ownedSkills = this.options.skills.ownedByPlugin(pluginName);
@@ -205,13 +211,18 @@ export class PluginsService {
             problems.push(serverIssue(server.name, 'tool_id_taken'));
             continue;
           }
-          const prev = prevServers.get(server.name);
-          if (prev?.url === server.url) {
-            keptServerNames.add(server.name);
-            servers.push({ name: server.name, url: server.url, ...(prev.auth === undefined ? {} : { auth: prev.auth }) });
-          } else {
-            servers.push({ name: server.name, url: server.url });
+          if (servers.length >= CONFIGURED_TOOLSETS_MAX_ITEMS) {
+            problems.push(serverIssue(server.name, 'mcp_toolset_limit_exceeded'));
+            continue;
           }
+          const prev = prevServers.get(server.name);
+          if (this.options.mcpToolsets.isPluginToolsetCurrent(pluginName, server.name, server.url)) {
+            keptServerNames.add(server.name);
+          }
+          servers.push({
+            name: server.name, url: server.url,
+            ...(prev?.url === server.url && prev.auth !== undefined ? { auth: prev.auth } : {}),
+          });
         }
         const nextServerNames = new Set(servers.map(s => s.name));
 
@@ -242,7 +253,13 @@ export class PluginsService {
         if (leftSkillIds.length > 0 || leftToolsetIds.length > 0) {
           await this.hooks().detachEntries({ skillIds: leftSkillIds, toolsetIds: leftToolsetIds });
         }
-        if (removeFromLibraryIds.length > 0) await this.options.mcpToolsets.removePluginToolsetsLocked(pluginName, removeFromLibraryIds);
+        if (removeFromLibraryIds.length > 0) {
+          try { await this.options.mcpToolsets.removePluginToolsetsLocked(pluginName, removeFromLibraryIds); }
+          catch (error) {
+            if (!(error instanceof ToolDisconnectError)) throw error;
+            disconnectError = error;
+          }
+        }
         await this.options.skills.replacePluginSkillsLocked(pluginName, acceptedSkills);
         return undefined;
       }));
@@ -256,6 +273,7 @@ export class PluginsService {
       }
       await prunePluginCopies(this.options.copyRoot, pluginName, copyDir);
       this.options.changed();
+      if (disconnectError !== undefined) throw disconnectError;
       return { ok: true, plugin: this.viewOf(pluginName, await this.options.toolConnections.addresses()), updated: existing !== undefined };
     });
   }
@@ -264,14 +282,14 @@ export class PluginsService {
   private async connectServers(pluginName: string): Promise<void> {
     const record = this.options.store.current.plugins[pluginName];
     if (!record?.enabled) return;
-    const connected = new Set(this.options.mcpToolsets.ownedByPlugin(pluginName).map(entry => entry.id));
-    const unconnected = new Set(record.servers.filter(s => !connected.has(s.name)).map(s => s.name));
+    const isCurrent = (id: string) => this.options.mcpToolsets.isPluginToolsetCurrent(pluginName, id);
+    const unconnected = new Set(record.servers.filter(s => !isCurrent(s.name)).map(s => s.name));
     if (unconnected.size === 0) return;
 
     const nextProblems = record.problems.filter(p => !(p.component === 'mcp' && p.id !== null && unconnected.has(p.id)));
     const nextServers: InstalledPluginServer[] = [];
     for (const server of record.servers) {
-      if (connected.has(server.name)) { nextServers.push(server); continue; }
+      if (isCurrent(server.name)) { nextServers.push(server); continue; }
       const prepared = await this.options.toolConnections.prepareAddress(
         { name: server.name, address: server.url }, this.options.mcpToolsets, { exactId: server.name, source: { plugin: pluginName } },
       );
@@ -338,6 +356,7 @@ export class PluginsService {
       if (!record) return { ok: false, code: 'plugin_not_installed', message: `Plugin ${JSON.stringify(name)} is not installed` };
       if (record.enabled) { await this.disablePlugin(name, record); this.options.changed(); }
 
+      let disconnectError: ToolDisconnectError | undefined;
       const refusal = await this.options.mcpToolsets.exclusive(() => this.options.skills.exclusive(async () => {
         this.options.toolConnections.cancelPlugin(name);
         const ownedToolsets = this.options.mcpToolsets.ownedByPlugin(name).map(entry => entry.id);
@@ -351,15 +370,21 @@ export class PluginsService {
         if (skillIds.length > 0 || allServerIds.length > 0) {
           await this.hooks().detachEntries({ skillIds, toolsetIds: allServerIds });
         }
-        await this.options.mcpToolsets.removePluginToolsetsLocked(name);
+        try { await this.options.mcpToolsets.removePluginToolsetsLocked(name); }
+        catch (error) {
+          if (!(error instanceof ToolDisconnectError)) throw error;
+          disconnectError = error;
+        }
         await this.options.skills.replacePluginSkillsLocked(name, []);
         return undefined;
       }));
       if (refusal !== undefined) return refusal;
 
+      await this.hooks().syncBots();
       await this.savePlugin(name, undefined);
       await prunePluginCopies(this.options.copyRoot, name);
       this.options.changed();
+      if (disconnectError !== undefined) throw disconnectError;
       return { ok: true };
     });
   }

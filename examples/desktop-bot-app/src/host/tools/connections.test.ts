@@ -66,7 +66,7 @@ async function setup(initial?: McpToolsetsFile) {
       return { ...status(), changed: true };
     },
   } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
-  const registry = new McpToolsetsController(daemon, store, loaded, vi.fn(), { isDisabled: () => false, hasPluginServer: () => false }, [], [], [], [], connections.disconnect);
+  const registry = new McpToolsetsController(daemon, store, loaded, vi.fn(), { isDisabled: () => false, hasPluginServer: () => false, serverUrl: () => undefined }, [], [], [], [], connections.disconnect, connections.revisionOf);
   registry.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
   const context = {
     mcpToolsets: registry, toolConnections: connections, changed: vi.fn(), skills: { list: async () => ({ skills: [] }) },
@@ -269,4 +269,33 @@ it('revokes a newly issued grant and removes the address when persistence fails'
   expect(await remoteSecrets(f.secrets).definition(connection.revision)).toBeUndefined();
   expect((await f.registry.toolsets()).toolsets).toEqual([]);
   expect(await f.connect(connection)).toEqual({ ok: true, id: 'example-tools' });
+});
+
+it('refuses any server whose tools/list includes a tool name failing GRANTABLE_TOOL_NAME', async () => {
+  const f = await setup();
+  f.state.server = 'none';
+  vi.mocked(f.client.listTools).mockResolvedValueOnce([{ name: 'quotes.get', inputSchema: { type: 'object' } }]);
+  expect(await f.add()).toEqual({ ok: false, code: 'tool_name_unsupported' });
+  expect((await f.store.read()).toolsets).toEqual({});
+
+  vi.mocked(f.client.listTools).mockResolvedValueOnce([{ name: 'a'.repeat(65), inputSchema: { type: 'object' } }]);
+  expect(await f.add()).toEqual({ ok: false, code: 'tool_name_unsupported' });
+  expect((await f.store.read()).toolsets).toEqual({});
+
+  const brave = (await f.card(BRAVE)).connection!;
+  f.state.key = true;
+  vi.mocked(f.client.listTools).mockResolvedValueOnce([{ name: 'bad.tool', inputSchema: { type: 'object' } }]);
+  expect(await f.connect(brave)).toEqual({ ok: false, code: 'tool_name_unsupported' });
+  expect((await f.store.read()).toolsets).toEqual({});
+});
+
+it('still runs OAuth sign-out when deleting stored address/token fails during disconnect', async () => {
+  const f = await setup();
+  expect(await f.add()).toEqual({ ok: true, id: 'example-tools' });
+  expect(f.state.grant).toBe(true);
+  vi.spyOn(f.ports.remote, 'remove').mockRejectedValueOnce(new Error('keychain locked'));
+  await expect(f.registry.removeToolset({ id: 'example-tools', expectedRevision: (await f.registry.toolsets()).revision }))
+    .rejects.toThrow('Could not confirm sign-out');
+  expect(f.ports.oauth.disconnect).toHaveBeenCalledWith(SERVER);
+  expect(f.state.grant).toBe(false);
 });

@@ -116,7 +116,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     },
   };
   const botDefaults: NewBotDefaults = (modelId, picked) =>
-    newBotDefaults(eligibility, toolsets.defaultToolsetIds, context.plugins.enabledEntries(), modelId, picked);
+    newBotDefaults(eligibility, toolsets.defaultToolsetIds, context.plugins.entries('all'), modelId, picked);
   const canTake = (kind: 'skills' | 'toolsets', bot: { readonly model: string }, id: string, current: readonly string[]) =>
     canBotTakeEntry(eligibility, kind, bot.model, current, id);
   try {
@@ -126,7 +126,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     profiles = await context.profiles.load();
     catalog = catalogOf();
     store.syncDefaultToolsets(toolsets.defaultToolsetIds, toolsets.selectableProductIds);
-    store.seedPluginDefaults(context.plugins.enabledEntries(), canTake);
+    store.seedPluginDefaults(context.plugins.entries('enabled'), canTake);
     conversation = opened = await Conversation.open({
       server: context.server, turnUsageSink: context.usage?.turnUsageSink, productId: context.daemonConfig.productId, ledgerFile: path.join(hostDir, 'k8.sqlite'), store,
       execution: catalog.execution, models: catalog.models, dreaming: dreamingOption(settings.dreaming),
@@ -242,7 +242,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     detachEntries: async ({ skillIds, toolsetIds }) => {
       await conversation.detachBotEntries(skillIds, toolsetIds);
     },
-    syncBots: () => conversation.syncPluginBots(context.plugins.enabledEntries(), canTake),
+    syncBots: () => conversation.syncPluginBots(context.plugins.entries('enabled'), canTake),
     notAddedTo: (kind, id) => store.roster().bots
       .filter(bot => {
         const list = (kind === 'toolsets' ? bot.toolsets : bot.skills) ?? [];

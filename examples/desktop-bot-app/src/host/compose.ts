@@ -645,7 +645,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...EFFECTS_READER_TOOLSET_IDS,
         ...productToolsets.requiredIds,
       ],
-      productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults, toolConnections.disconnect);
+      productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults,
+      toolConnections.disconnect, toolConnections.revisionOf);
     const skills = new SkillsController(started, skillStore, library, changed, pluginStore.isDisabled);
     const plugins = new PluginsService({
       store: pluginStore,
