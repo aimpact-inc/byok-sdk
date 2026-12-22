@@ -256,7 +256,7 @@ describe('confirmation cards (DESIGN.md §26)', () => {
     const agentHomes = path.join(root, 'agents');
     const pkgDir = path.join(agentHomes, 'bot-1', '.byok', 'runs', 'r1', 'demo');
     await mkdir(path.join(pkgDir, 'skills', 'alpha'), { recursive: true });
-    await writeFile(path.join(pkgDir, 'plugin.json'), JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'demo', version: '0.2.0' }));
+    await writeFile(path.join(pkgDir, 'plugin.json'), JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'demo', displayName: 'Demo Tools', version: '0.2.0' }));
     await writeFile(path.join(pkgDir, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha\ndescription: Alpha skill\n---\n\nRun.\n');
     await writeFile(path.join(pkgDir, 'mcp.json'), JSON.stringify({
       $schema: MCP_SCHEMA_1_1_0,
@@ -266,14 +266,14 @@ describe('confirmation cards (DESIGN.md §26)', () => {
     const scope = { botId: 'bot-1', agentHomes, resources: [] };
     const subject = await inspectPluginInstallCard(pkgDir, scope);
     expect(subject).toEqual({
-      kind: 'plugin_install', name: 'demo', version: '0.2.0', skills: ['alpha'], servers: [{ name: 'docs', host: 'mcp.example.com' }],
+      kind: 'plugin_install', name: 'Demo Tools', version: '0.2.0', skills: ['alpha'], servers: [{ name: 'docs', host: 'mcp.example.com' }],
     });
     const installCard = card('install_plugin', { folder: pkgDir, digest: `sha256:${'a'.repeat(64)}` });
     const item = cardItem(installCard, EMPTY_LABELS, undefined, () => subject);
     expect(item.undoability).toBe('not-undoable');
     expect(JSON.stringify(item)).not.toContain(pkgDir);
     expect(JSON.stringify(item)).not.toContain('/v1/sse');
-    expect(cardActivity(installCard, undefined, () => subject)).toEqual({ subject: 'plugin_install', target: 'demo' });
+    expect(cardActivity(installCard, undefined, () => subject)).toEqual({ subject: 'plugin_install', target: 'Demo Tools' });
 
     await rm(pkgDir, { recursive: true, force: true });
     expect(await inspectPluginInstallCard(pkgDir, scope)).toEqual({ kind: 'plugin_install', gone: true });

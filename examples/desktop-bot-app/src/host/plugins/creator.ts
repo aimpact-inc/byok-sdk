@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Card, CardStart } from '@byok-sdk/bot-collaboration/host-kit';
 import type { Json } from '@byok-sdk/server/execution-core';
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
+import { sanitizeCardDisplayText } from '../conversation/card-sanitize.ts';
 import type { CardPhase, PluginInstallSubject } from '../conversation/card-types.ts';
 import { runCardAction } from '../conversation/create-bot.ts';
 import type { CardPort } from '../k8/conversation.ts';
@@ -63,8 +64,11 @@ export async function inspectPluginInstallCard(folder: string, scope: PluginFold
   const read = await readPluginPackage(scoped.path);
   if (!read.ok) return { kind: 'plugin_install', gone: true };
   const { manifest, skills, mcpServers } = read.plugin;
+  // The manifest does not bound these two; the phone drops a card whose text is too long or holds a local path.
+  const name = sanitizeCardDisplayText(manifest.displayName, 128) ?? manifest.name;
+  const version = sanitizeCardDisplayText(manifest.version, 64);
   return {
-    kind: 'plugin_install', name: manifest.name, ...(manifest.version === undefined ? {} : { version: manifest.version }),
+    kind: 'plugin_install', name, ...(version === undefined ? {} : { version }),
     skills: skills.map(s => s.id), servers: mcpServers.map(s => ({ name: s.name, host: new URL(s.url).hostname })),
   };
 }
