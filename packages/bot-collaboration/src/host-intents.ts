@@ -45,7 +45,7 @@ import { admitUserInput, type CoalescePolicy } from './coalesce.js';
 import type { ChannelOptions } from './channel.js';
 import { enablePush, promoteStaged, queueDelivery, resendUnknown, revokePush } from './delivery-routing.js';
 import type { WatchContext } from './rules/watches.js';
-import type { BotExecutionTemplate } from './providers.js';
+import type { BotExecutionTemplate, ThreadProviderSelection } from './providers.js';
 import type {
   AgentMessageInput,
   BotOptions,
@@ -167,7 +167,7 @@ export interface BotOutcomeContext {
     ports: Omit<CommandPorts, 'now'>,
   ) => CommitResult;
   readonly deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
-  readonly providersFor: (ledger: LedgerState, state: CollaborationState, botId: string, now?: number, limit?: number) => readonly { key: string }[];
+  readonly selectProviders: (state: CollaborationState, botId: string, now?: number) => ThreadProviderSelection<{ readonly key: string }>;
   readonly schedulerFacts: (s: LedgerState, thread: Thread) => ThreadRuntimeFacts;
   readonly watchContext: () => WatchContext | undefined;
 }
@@ -203,7 +203,11 @@ export function commitBotOutcomeInHost(
         taskId,
         routines: tx.routines,
         manage: (turn, outcome, managed) => applyManagement(state, turn.botId, taskId, outcome, managed),
-        providerAvailable: (botId, providerKey) => ctx.providersFor(committed, state, botId, ctx.now(), Infinity).some(provider => provider.key === providerKey),
+        resolveProvider: (botId, providerKey) => {
+          const { providers, fallback } = ctx.selectProviders(state, botId, ctx.now());
+          if (!providers.some(provider => provider.key === providerKey)) return undefined;
+          return fallback && fallback.picked !== providerKey ? { fallback } : {};
+        },
         rootBudget: ctx.rootBudget,
       }),
       threadRuntime: threadId => state.threads[threadId] && ctx.schedulerFacts(committed, state.threads[threadId]!),

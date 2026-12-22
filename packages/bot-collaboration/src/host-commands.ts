@@ -28,7 +28,7 @@ import { refuseExported } from './switch.js';
 import { recoverDelivery } from './delivery.js';
 import type { WatchOptions } from './watches.js';
 import { recordWatchHits, type Watch } from './rules/watches.js';
-import { validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration } from './providers.js';
+import { validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration, type ThreadProviderSelection } from './providers.js';
 import { inputCommandId, turnOf, valueOf } from './host-intents.js';
 import type { BotOptions } from './host.js';
 
@@ -42,13 +42,11 @@ export interface HostCommandContext {
   readonly snapshot: () => CollaborationState;
   readonly write: <T>(apply: (state: LedgerState, rows: ApplicationRows) => T) => T;
   readonly checkHostInstructions: (models: Readonly<Record<string, BotExecutionTemplate>>) => void;
-  readonly providersFor: (
-    ledger: LedgerState,
+  readonly selectProviders: (
     state: CollaborationState,
     botId: string,
     now?: number,
-    limit?: number,
-  ) => readonly { key: string }[];
+  ) => ThreadProviderSelection<{ readonly key: string }>;
   readonly commitOwner: (
     commandId: string,
     command: Command,
@@ -115,7 +113,12 @@ export async function openHostThread(
       title: input.title,
       ...(input.provider === undefined ? {} : { provider: input.provider }),
     },
-    (ledger, state) => ({ threadProviders: id => ctx.providersFor(ledger, state, id, ctx.now(), Infinity).map(provider => provider.key) }),
+    (_ledger, state) => ({
+      threadProviders: id => {
+        const { providers, fallback } = ctx.selectProviders(state, id, ctx.now());
+        return fallback ? { providers: providers.map(provider => provider.key), fallback } : { providers: providers.map(provider => provider.key) };
+      },
+    }),
   );
   ctx.pinThreadSessions();
   return valueOf<string>(result);

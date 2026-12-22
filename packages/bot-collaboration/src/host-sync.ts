@@ -42,12 +42,13 @@ import {
   assignThreadProviders,
   availableProviderModels,
   availableProviders,
+  boundThreadProvider,
   coordinatorAccounts,
   markQuotaFailure,
   providerExhaustion,
   quotaDue,
   resolveTurnExecution,
-  threadChoices,
+  selectThreadProviders,
   type BotExecutionTemplate,
 } from './providers.js';
 import type { BotOptions, MessageServer } from './host.js';
@@ -292,7 +293,7 @@ export function syncCollaborationLedger(
   const models = ctx.models(), modelKeys = Object.keys(models), runtime = ctx.options.runtime;
   const bound = (deviceId: string) => deviceRefusal(state, deviceId) === undefined;
   const providersFor = (botId: string) => availableProviderModels(state, botId, models, runtime, now, bound);
-  assignThreadProviders(state, botId => threadChoices(state, botId, models, providersFor(botId)));
+  assignThreadProviders(state, botId => selectThreadProviders(state, botId, models, runtime, now, bound));
   let cachedWatchFacts: ReturnType<NonNullable<BotOptions['watches']>['facts']> | undefined;
   let watchFactsRead = false;
   const statusOfThread = (thread: Thread): ThreadStatus => {
@@ -333,9 +334,9 @@ export function syncCollaborationLedger(
       draftChoices: ctx.options.draftChoices,
       ...(watch ? { watch } : {}),
       anotherAccount: failed => main ? coordinatorAccounts(state, failed.botId, models, runtime, now).length > 0
-        : failed.provider !== undefined && providersFor(failed.botId).some(provider => provider.key === failed.provider),
+        : failed.provider !== undefined && boundThreadProvider(state, failed.botId, failed.provider, models, runtime, now, bound) !== undefined,
       rootBudget: ctx.rootBudget(),
-    }, candidate => resolveTurnExecution(state, candidate, models, runtime, providersFor, now)) || materialized;
+    }, candidate => resolveTurnExecution(state, candidate, models, runtime, providersFor, now, bound)) || materialized;
   }
   // After the Turns of this pass, so a dream queues behind them.
   const dreamed = syncDreams(s, {

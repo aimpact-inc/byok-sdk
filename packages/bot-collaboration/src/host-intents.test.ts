@@ -1335,3 +1335,237 @@ it('opens new threads on the owner\'s composer pick with its effort, and threads
   await expect(bot.setProviderConfiguration({ ...options.providers, bots: { main: { threadModel: { model: 'missing' } } } }))
     .rejects.toThrow('Invalid thread model: missing');
 });
+
+it('runs a picked model whose quota read failed, handles a real quota refusal, and keeps unpicked models requiring a read (#3464)', async () => {
+  const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+  const read = vi.fn(async (_device: string, runtimeId: string) => runtimeId === 'claude'
+    ? { kind: 'read_failed' as const }
+    : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] });
+  const models = {
+    'claude:opus': model('opus', 'claude'),
+    'claude:haiku': model('haiku', 'claude'),
+    'claude:sonnet': model('sonnet', 'claude'),
+    'codex:sol': model('sol', 'codex'),
+  };
+  bot = openBot({}, {
+    models,
+    runtime: { describe: (_device, id) => ({ ...adapter, id }), turnAdmitted: () => true, accountUsage: read },
+    providers: {
+      coordinator: 'claude:opus',
+      overlays: { 'claude:opus': { enabled: false }, 'codex:sol': { priority: 0 }, 'claude:haiku': { priority: 1 }, 'claude:sonnet': { priority: 2 } },
+      bots: { main: { threadModel: { model: 'claude:haiku' } } },
+    },
+  });
+  expect(bot.threadProviders('main')).toEqual(['claude:haiku']);
+  const { threadId, turnId } = await threadInput(bot, 'main', 'picked-read-failed');
+  expect(bot.snapshot().threads[threadId]).toMatchObject({ provider: 'claude:haiku' });
+  expect(bot.snapshot().threads[threadId]?.providerFallback).toBeUndefined();
+  expect(bot.threadStatus(threadId).providerFallback).toBeUndefined();
+  expect(bot.core.intent(turnId)?.phase).toBe('inflight');
+  expect(bot.core.intent(turnId)?.execution.payload.target).toMatchObject({ harnessId: 'claude' });
+
+  // Clearing the pick restores automatic selection, which still requires a successful quota read.
+  await bot.setProviderConfiguration({
+    coordinator: 'claude:opus',
+    overlays: { 'claude:opus': { enabled: false }, 'codex:sol': { priority: 0 }, 'claude:haiku': { priority: 1 }, 'claude:sonnet': { priority: 2 } },
+  });
+  expect(bot.threadProviders('main')).toEqual(['codex:sol']);
+
+  // A real quota failure on the picked model marks it exhausted and surfaces provider_exhausted.
+  botTerminals.set(bot.core.intent(turnId)!.taskId, { type: 'task.fail', payload: { failure: { class: 'quota', scope: 'model' }, reason: 'Quota limit' } });
+  await bot.drain();
+  expect(bot.threadStatus(threadId)).toMatchObject({ status: 'needs_you', reason: { kind: 'provider_exhausted', provider: 'claude:haiku' } });
+});
+
+it('falls back and records picked model + reauth_required when the picked model is signed out, across main open_thread, Host-filled owner thread, and assignThreadProviders (#3464)', async () => {
+  const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+  const read = vi.fn(async (_device: string, runtimeId: string) => runtimeId === 'claude'
+    ? { kind: 'reauth_required' as const }
+    : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] });
+  const models = {
+    'claude:opus': model('opus', 'claude'),
+    'claude:haiku': model('haiku', 'claude'),
+    'codex:sol': model('sol', 'codex'),
+  };
+  bot = openBot({}, {
+    models,
+    runtime: { describe: (_device, id) => ({ ...adapter, id }), turnAdmitted: () => true, accountUsage: read },
+    providers: {
+      coordinator: 'claude:opus',
+      overlays: { 'claude:opus': { enabled: false } },
+      bots: { main: { threadModel: { model: 'claude:haiku' } } },
+    },
+  });
+
+  // 1. main Bot opens a thread naming the fallback provider.
+  const mainTurn = await bot.input('ask-main', 'Run a task', { threadId: bot.mainThreadId() });
+  const mainTask = bot.core.intent(mainTurn)!;
+  expect(bot.snapshot().schemas[mainTurn]!.properties!.open_thread!.items!.properties!.provider!.enum).toEqual(['codex:sol']);
+  botDocument = id => id === mainTask.taskId ? {
+    open_thread: [{ localId: 'new_thread_1', title: 'Bot work', request: 'Do work', provider: 'codex:sol', reason: 'Only available' }],
+  } : undefined;
+  await bot.drain();
+  const botThread = bot.threads('main').find(t => t.origin === 'bot')!;
+  expect(botThread).toMatchObject({
+    provider: 'codex:sol',
+    providerFallback: { picked: 'claude:haiku', reason: 'reauth_required' },
+  });
+  expect(bot.threadStatus(botThread.id).providerFallback).toEqual({ picked: 'claude:haiku', reason: 'reauth_required' });
+  const botThreadTurn = Object.values(bot.snapshot().turns).find(t => t.threadId === botThread.id)!;
+  expect(bot.core.intent(botThreadTurn.id)?.execution.payload.target).toMatchObject({ harnessId: 'codex' });
+
+  // 2. Owner opens a thread without naming a provider (Host fills from list) -> fallback recorded.
+  const hostFilled = await bot.openThread('main', { requestId: 'owner-auto', title: 'Owner auto' });
+  expect(bot.snapshot().threads[hostFilled]).toMatchObject({
+    provider: 'codex:sol',
+    providerFallback: { picked: 'claude:haiku', reason: 'reauth_required' },
+  });
+  expect(bot.threadStatus(hostFilled).providerFallback).toEqual({ picked: 'claude:haiku', reason: 'reauth_required' });
+
+  // 3. Owner opens a thread explicitly choosing a provider -> nothing was replaced, no fallback recorded.
+  const explicit = await bot.openThread('main', { requestId: 'owner-explicit', title: 'Owner explicit', provider: 'codex:sol' });
+  expect(bot.snapshot().threads[explicit]?.provider).toBe('codex:sol');
+  expect(bot.snapshot().threads[explicit]?.providerFallback).toBeUndefined();
+  expect(bot.threadStatus(explicit).providerFallback).toBeUndefined();
+
+  // 4. Routine thread (provider filled by assignThreadProviders) -> fallback recorded.
+  botDocument = undefined;
+  const routineTurn = await bot.input('ask-routine', 'Schedule daily', { threadId: bot.mainThreadId() });
+  const routineTask = bot.core.intent(routineTurn)!;
+  botDocument = id => id === routineTask.taskId ? {
+    create_routine: [{ localId: 'new_routine_1', schedule: { hour: 9, minute: 0, tz: 'UTC' }, prompt: 'Check status' }],
+  } : undefined;
+  await bot.drain();
+  const routineThread = bot.threads('main').find(t => t.origin === 'routine')!;
+  expect(routineThread).toMatchObject({
+    provider: 'codex:sol',
+    providerFallback: { picked: 'claude:haiku', reason: 'reauth_required' },
+  });
+  expect(bot.threadStatus(routineThread.id).providerFallback).toEqual({ picked: 'claude:haiku', reason: 'reauth_required' });
+});
+
+it('falls back and records picked model + provider_exhausted when the picked model quota is used up (polled or marked) (#3464)', async () => {
+  const now = Date.parse('2026-12-08T00:30:00Z');
+  const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> = {
+    kind: 'available', rateLimited: false, windows: [{ label: 'week', usedRatio: 1, resetsAt: '2026-12-08T02:00:00Z' }],
+  };
+  const models = {
+    'claude:opus': model('opus', 'claude'),
+    'claude:haiku': model('haiku', 'claude'),
+    'codex:sol': model('sol', 'codex'),
+  };
+  bot = openBot({}, {
+    now: () => now,
+    models,
+    runtime: {
+      describe: (_device, id) => ({ ...adapter, id }),
+      turnAdmitted: () => true,
+      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
+        ? claudeUsage
+        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] },
+    },
+    providers: {
+      coordinator: 'claude:opus',
+      overlays: { 'claude:opus': { enabled: false } },
+      bots: { main: { threadModel: { model: 'claude:haiku' } } },
+    },
+  });
+
+  // Polled exhaustion: falls back to codex:sol with reason provider_exhausted.
+  const polled = await threadInput(bot, 'main', 'polled-exhausted');
+  expect(bot.snapshot().threads[polled.threadId]).toMatchObject({
+    provider: 'codex:sol',
+    providerFallback: { picked: 'claude:haiku', reason: 'provider_exhausted' },
+  });
+  expect(bot.threadStatus(polled.threadId).providerFallback).toEqual({ picked: 'claude:haiku', reason: 'provider_exhausted' });
+  expect(bot.core.intent(polled.turnId)?.execution.payload.target).toMatchObject({ harnessId: 'codex' });
+
+  // Live QuotaMark exhaustion after running on read_failed: subsequent new thread falls back with provider_exhausted.
+  claudeUsage = { kind: 'read_failed' };
+  let clock = now + 3_600_000;
+  await bot.close(); ledger!.close(); bot = ledger = undefined;
+  bot = openBot({}, {
+    now: () => clock,
+    models,
+    runtime: {
+      describe: (_device, id) => ({ ...adapter, id }),
+      turnAdmitted: () => true,
+      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
+        ? claudeUsage
+        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] },
+    },
+    providers: {
+      coordinator: 'claude:opus',
+      overlays: { 'claude:opus': { enabled: false } },
+      bots: { main: { threadModel: { model: 'claude:haiku' } } },
+    },
+  });
+  const first = await threadInput(bot, 'main', 'hits-quota');
+  expect(bot.snapshot().threads[first.threadId]?.provider).toBe('claude:haiku');
+  botTerminals.set(bot.core.intent(first.turnId)!.taskId, { type: 'task.fail', payload: { failure: { class: 'quota', scope: 'model' } } });
+  await bot.drain();
+
+  const second = await threadInput(bot, 'main', 'after-mark');
+  expect(bot.snapshot().threads[second.threadId]).toMatchObject({
+    provider: 'codex:sol',
+    providerFallback: { picked: 'claude:haiku', reason: 'provider_exhausted' },
+  });
+  expect(bot.threadStatus(second.threadId).providerFallback).toEqual({ picked: 'claude:haiku', reason: 'provider_exhausted' });
+  expect(bot.core.intent(second.turnId)?.execution.payload.target).toMatchObject({ harnessId: 'codex' });
+});
+
+it('keeps a bound automatic thread running on its model when the next quota read fails (#3464)', async () => {
+  let clock = Date.parse('2026-12-08T00:00:00Z');
+  const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> = {
+    kind: 'available', rateLimited: false, windows: [{ label: 'week', usedRatio: 0.2 }],
+  };
+  const models = {
+    'claude:opus': model('opus', 'claude'),
+    'claude:haiku': model('haiku', 'claude'),
+    'codex:sol': model('sol', 'codex'),
+  };
+  bot = openBot({}, {
+    now: () => clock,
+    models,
+    runtime: {
+      describe: (_device, id) => ({ ...adapter, id }),
+      turnAdmitted: () => true,
+      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
+        ? claudeUsage
+        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.5 }] },
+    },
+    providers: {
+      coordinator: 'claude:opus',
+      overlays: { 'claude:opus': { enabled: false }, 'claude:haiku': { priority: 0 }, 'codex:sol': { priority: 1 } },
+    },
+  });
+
+  // Automatic choice binds claude:haiku while its quota read succeeds.
+  const { threadId, turnId: firstTurn } = await threadInput(bot, 'main', 'auto-first');
+  expect(bot.snapshot().threads[threadId]?.provider).toBe('claude:haiku');
+  botDocument = id => id === bot!.core.intent(firstTurn)!.taskId ? {} : undefined;
+  await bot.drain();
+  expect(bot.snapshot().turns[firstTurn]?.conclusion).toBe('succeeded');
+
+  // Next hourly read fails: automatic choice for new threads drops claude:haiku, but the bound thread keeps running on it.
+  claudeUsage = { kind: 'read_failed' };
+  clock += 3_600_000;
+  botDocument = undefined;
+  const secondTurn = await bot.input('auto-second', 'Continue on bound model', { threadId });
+  expect(bot.threadProviders('main')).toEqual(['codex:sol']);
+  expect(bot.core.intent(secondTurn)?.phase).toBe('inflight');
+  expect(bot.core.intent(secondTurn)?.execution.payload.target).toMatchObject({ harnessId: 'claude' });
+  expect(bot.snapshot().turns[secondTurn]?.blockedReason).toBeUndefined();
+
+  // Real sign-out still blocks the bound thread.
+  botDocument = id => id === bot!.core.intent(secondTurn)!.taskId ? {} : undefined;
+  await bot.drain();
+  claudeUsage = { kind: 'reauth_required' };
+  clock += 3_600_000;
+  botDocument = undefined;
+  const blocked = await bot.input('auto-reauth', 'After sign out', { threadId });
+  expect(bot.core.intent(blocked)).toBeUndefined();
+  expect(bot.snapshot().turns[blocked]).toMatchObject({ status: 'blocked', blockedReason: 'Provider unavailable' });
+});
