@@ -30,8 +30,8 @@ export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact
   THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH,
   THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadStatus, type QueueItem, type SessionResetReason,
   type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry,
-  type ThreadOverviewMeta, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason,
+  type ThreadOverviewMeta, type ThreadProviderFallback, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason,
   type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
 export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups,
-  type ProviderAvailable } from './thread-actions.js';
+  type ResolveProvider } from './thread-actions.js';
 export { applyStandingRule } from './standing-rules.js';
