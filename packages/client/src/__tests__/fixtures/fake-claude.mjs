@@ -421,6 +421,11 @@ function runProbeOrTurnFlow() {
     process.exit(0);
   }
 
+  if (argv.includes('--help')) {
+    process.stdout.write('Usage: claude [options]\n  --safe-mode  safe mode\n');
+    process.exit(0);
+  }
+
   if (process.env.FAKE_CLAUDE_CRASH_WITH_STDERR) {
     exitWithStderr(process.env.FAKE_CLAUDE_CRASH_WITH_STDERR);
     return;
@@ -452,6 +457,7 @@ function runProbeOrTurnFlow() {
     '--strict-mcp-config': false,
     '--settings': true,
     '--no-session-persistence': false,
+    '--safe-mode': false,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -556,6 +562,28 @@ function runProbeOrTurnFlow() {
       send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {
         models: [{ value: 'sonnet', resolvedModel: 'fixture-model', supportedEffortLevels: ['low', 'high'], supportsFastMode: true },
           { value: 'blocked', disabled: true, description: 'Update required' }],
+      } } });
+      return;
+    }
+    if (msg.type === 'control_request' && msg.request?.subtype === 'initialize' && argv.includes('--safe-mode')) {
+      send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {
+        account: { email: 'fake@example.com' },
+      } } });
+      return;
+    }
+    if (msg.type === 'control_request' && msg.request?.subtype === 'get_usage') {
+      if (!argv.includes('--safe-mode') || !argv.includes('--no-session-persistence')
+        || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_USE_BEDROCK) process.exit(2);
+      if (process.env.FAKE_CLAUDE_USAGE_PID_FILE) writeFileSync(process.env.FAKE_CLAUDE_USAGE_PID_FILE, String(process.pid));
+      if (process.env.FAKE_CLAUDE_USAGE_HANG === '1') return;
+      if (process.env.FAKE_CLAUDE_USAGE_ERROR) {
+        send({ type: 'control_response', response: { subtype: 'error', request_id: msg.request_id, error: process.env.FAKE_CLAUDE_USAGE_ERROR } });
+        return;
+      }
+      send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {
+        rate_limits_available: true,
+        subscription_type: process.env.CLAUDE_CONFIG_DIR ? 'account-plan' : 'max',
+        rate_limits: { five_hour: { utilization: 25 }, seven_day: { utilization: 10 } },
       } } });
       return;
     }

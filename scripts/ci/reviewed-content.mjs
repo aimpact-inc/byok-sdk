@@ -52,20 +52,37 @@ function privateDistTarget(value) {
     privateImportConditions.has(condition) && privateDistTarget(target));
 }
 
-// Built outputs need not exist during selection. Admit only new exact aliases
-// whose targets stay lexically in dist. The build gate resolves the targets.
+const privateDistKey = key => key.startsWith('#byok-') && key.slice('#byok-'.length).split('/').every(safeSegment);
+
+// Built outputs need not exist during selection. Admit adding or removing exact
+// `#byok-*` aliases whose targets stay lexically in dist, never retargeting one.
+// The build gate resolves remaining targets.
 function admitPrivateDistImports(before, after) {
-  if ((before.imports !== undefined && !plain(before.imports)) || !plain(after.imports)) return;
-  const entries = Object.entries(after.imports);
+  if ((before.imports !== undefined && !plain(before.imports))
+    || (after.imports !== undefined && !plain(after.imports))) return false;
   let admitted = false;
-  for (const [key, value] of entries) {
-    if (key.startsWith('#byok-') && key.slice('#byok-'.length).split('/').every(safeSegment)
-      && !Object.hasOwn(before.imports ?? {}, key) && privateDistTarget(value)) {
-      delete after.imports[key];
-      admitted = true;
+  if (after.imports !== undefined) {
+    for (const [key, value] of Object.entries(after.imports)) {
+      if (privateDistKey(key) && !Object.hasOwn(before.imports ?? {}, key) && privateDistTarget(value)) {
+        delete after.imports[key];
+        admitted = true;
+      }
     }
   }
-  if (admitted && before.imports === undefined && Object.keys(after.imports).length === 0) delete after.imports;
+  if (before.imports !== undefined) {
+    for (const [key, value] of Object.entries(before.imports)) {
+      if (privateDistKey(key) && !Object.hasOwn(after.imports ?? {}, key) && privateDistTarget(value)) {
+        delete before.imports[key];
+        admitted = true;
+      }
+    }
+  }
+  if (admitted && before.imports === undefined && after.imports !== undefined && Object.keys(after.imports).length === 0) {
+    delete after.imports;
+  }
+  if (admitted && after.imports === undefined && before.imports !== undefined && Object.keys(before.imports).length === 0) {
+    delete before.imports;
+  }
   return admitted;
 }
 

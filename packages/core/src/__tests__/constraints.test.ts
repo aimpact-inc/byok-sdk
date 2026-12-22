@@ -446,6 +446,7 @@ describe('public API surface', () => {
       'parseCapabilityDeclaration',
       'parseDeviceAssertionEnvelope',
       'parseDeviceProofEnvelope',
+      'parseLocalSkillEntry',
       'parseProviderProvisioningRequest',
       'parseSkillFrontmatter',
       'parseSkillPackManifest',

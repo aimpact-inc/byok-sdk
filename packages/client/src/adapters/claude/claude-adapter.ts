@@ -48,7 +48,6 @@ import { ClaudeFailureEvidence } from './failure-evidence.js';
 import { requireImageInput } from '../input-images.js';
 import { claudeServiceTierSettings, claudeSessionCapabilities } from '../../runtime/claude-session-runtime.js';
 import { sessionCredentialRedactor, type CredentialRedactor } from '../../runtime/credential-redactor.js';
-import { withOarReaderHost } from '../../runtime/oar-reader-host.js';
 import { ClaudeStreamSession } from './stream-session.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import type { spawn } from 'node:child_process';
@@ -265,10 +264,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
   }
 
   accountUsage(options: RuntimeAccountUsageOptions = {}): Promise<RuntimeAccountUsage> {
-    return this.readers.accountUsage(options, async (installation, reader) => {
-      const { claudeAccountUsage } = await import('#byok-oar-readers');
-      return withOarReaderHost(reader, () => claudeAccountUsage(installation, reader));
-    });
+    return this.readers.accountUsage(options, (installation, reader) => readNpmRuntime('claude.usage', installation, reader, this.options.spawnFn));
   }
 
   readonly descriptor;
