@@ -13,7 +13,7 @@ import {
   validateHostCompositionExtensions, type HostConfirmableActionDeclaration, type HostReadOperationDeclaration,
   type HostReportDeclaration, type SnapshotSource,
 } from '../host-extensions.js';
-import { GRANTABLE_MCP_SERVER_NAME } from '../mcp-names.js';
+import { GRANTABLE_MCP_SERVER_NAME, GRANTABLE_TOOL_NAME } from '../mcp-names.js';
 import type { HostMcpToolRule } from '../tool-authorization.js';
 import type { SkillSource } from '../types.js';
 import { PluginIssueSink, pointerOf } from './issues.js';
@@ -558,7 +558,9 @@ function stageFour(plans: readonly Plan[], policy: HostPluginPolicy): Failure | 
     (manifest.operations ?? []).forEach((operation, index) => {
       const pointer = pointerOf('operations', index);
       if (skipped.has(pointer)) return;
-      claim('tool', `${pluginToolsetId(id, operation.toolset)}\0${operation.tool}`, { pluginId: id, pointer: `${pointer}/tool` }, undefined);
+      // The daemon declines a Turn whose MCP server reports a tool name outside its grant rule.
+      if (!GRANTABLE_TOOL_NAME.test(operation.tool)) add(id, 'manifest_invalid_derived_id', `${pointer}/tool`, `${operation.tool} is not a tool name the daemon can grant`);
+      else claim('tool', `${pluginToolsetId(id, operation.toolset)}\0${operation.tool}`, { pluginId: id, pointer: `${pointer}/tool` }, undefined);
       if (operation.effect === 'write') {
         const action = pluginActionId(id, operation.id);
         if (action.length > 128) add(id, 'manifest_invalid_derived_id', pointer, `${action} is longer than 128 characters`);

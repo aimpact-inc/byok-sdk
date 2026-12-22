@@ -239,6 +239,18 @@ describe('compilePluginProfile', () => {
     expect(profile.hostDeclarations.mcpToolRules.map(rule => rule.server)).toEqual([key]);
   });
 
+  it.each(['quotes.get', 't'.repeat(65)])('refuses the tool name %s, which the daemon cannot grant', async (tool) => {
+    const snapshot = await renewals(manifest => {
+      manifest.operations[0].tool = tool;
+    }, directory => {
+      const tools = path.join(directory, 'fixtures', 'tools', 'renewals');
+      renameSync(path.join(tools, 'renewals_due.json'), path.join(tools, `${tool}.json`));
+    });
+    const result = compilePluginProfile([{ snapshot, approvalGrant: grantFor(snapshot), priority: 0 }], policyFor(tmp.root));
+    expect(result).toMatchObject({ ok: false, status: 'invalid', failedPluginId: RENEWALS });
+    expect(issuesOf(result)).toEqual([{ code: 'manifest_invalid_derived_id', pointer: '/operations/0/tool' }]);
+  });
+
   it('reads only the grant\'s own entries for a toolset ID such as constructor', async () => {
     const snapshot = await renewals(manifest => {
       manifest.toolsets[0].id = 'constructor';
