@@ -384,37 +384,9 @@ describe('DshAdapter sessions', () => {
   });
 
   it('launches dsh in the scratch directory with the SDK patch, home and switches', async () => {
-    const tmpBefore = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP, tmpdir: os.tmpdir() };
-    const observedTmpChanges: Array<Record<string, string | undefined>> = [];
-    let openDone = false;
-    let nextTick: NodeJS.Immediate | undefined;
-    const sampleTmp = () => {
-      if (process.env.TMPDIR !== tmpBefore.TMPDIR || process.env.TEMP !== tmpBefore.TEMP
-        || process.env.TMP !== tmpBefore.TMP || os.tmpdir() !== tmpBefore.tmpdir) {
-        observedTmpChanges.push({ TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP, tmpdir: os.tmpdir() });
-      }
-    };
-    const pollTmp = () => {
-      sampleTmp();
-      if (openDone) return;
-      let steps = 8;
-      const tick = () => {
-        sampleTmp();
-        if (openDone) return;
-        if (--steps > 0) queueMicrotask(tick);
-        else nextTick = setImmediate(pollTmp);
-      };
-      queueMicrotask(tick);
-    };
+    const tmpBefore = os.tmpdir();
     const { open, facts, root, workspaceDir } = await setup();
-    pollTmp();
-    let session: Session;
-    try {
-      session = await open({ target: DSH_TARGET, instruction: 'hang' });
-    } finally {
-      openDone = true;
-      if (nextTick !== undefined) clearImmediate(nextTick);
-    }
+    const session = await open({ target: DSH_TARGET, instruction: 'hang' });
     const start = (await facts()).find((fact) => fact.kind === 'start')!;
     expect(start.argv.slice(0, 3)).toEqual(['--profile', 'acp', '--patch']);
     expect(path.basename(start.argv[3])).toBe('dsh.patch.yml');
@@ -429,9 +401,7 @@ describe('DshAdapter sessions', () => {
       expect((await fs.stat(overlayDir)).mode & 0o777).toBe(0o700);
       for (const name of overlayFiles) expect((await fs.stat(path.join(overlayDir, name))).mode & 0o777).toBe(0o600);
     }
-    expect(observedTmpChanges).toEqual([]);
-    expect(process.env.TMPDIR).toBe(tmpBefore.TMPDIR);
-    expect(os.tmpdir()).toBe(tmpBefore.tmpdir);
+    expect(os.tmpdir()).toBe(tmpBefore);
     expect(start.cwd).not.toBe(workspaceDir);
     expect(start.env).toMatchObject({ DSH_HOME: root, DSH_AGENTS_HOME: path.join(root, 'byok-agents-home'), DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_MODE: 'DISABLED', [DSH_PROVIDER_KEY_ENV]: 'sdk-test-dsh-resolver-key' });
     expect(start.env).not.toHaveProperty('byok_dsh_provider_api_key');

@@ -113,40 +113,17 @@ export async function openSession(
     { kind: 'available', via: 'executable', command: relay.script ?? process.execPath, version: installation.version },
     { ...options, env },
   );
-  if (signal === undefined) return await opening as unknown as RawDshSession;
-
-  let abandoned = false;
-  const settled = opening.then(
-    session => {
-      if (abandoned) {
-        void session.dispose().catch(() => {});
-        return undefined;
-      }
-      return session;
-    },
-    error => {
-      if (abandoned) return undefined;
-      throw error;
-    },
-  );
   let onAbort!: () => void;
-  const aborted = new Promise<never>((_, reject) => {
-    onAbort = () => {
-      abandoned = true;
-      reject(cancelled());
-    };
-  });
-  signal.addEventListener('abort', onAbort, { once: true });
+  const aborted = new Promise<never>((_, reject) => { onAbort = () => reject(cancelled()); });
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    const session = await Promise.race([settled, aborted]);
-    if (signal.aborted || session === undefined) {
-      abandoned = true;
-      if (session !== undefined) await session.dispose().catch(() => {});
-      throw cancelled();
-    }
-    return session as unknown as RawDshSession;
+    return await Promise.race([opening, aborted]) as unknown as RawDshSession;
+  } catch (error) {
+    // OAR's open takes no signal, so a session that still opens after the abort is closed here.
+    if (signal?.aborted) void opening.then(session => session.dispose()).catch(() => {});
+    throw error;
   } finally {
-    signal.removeEventListener('abort', onAbort);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 
