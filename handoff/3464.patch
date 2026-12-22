@@ -1,0 +1,369 @@
+diff --git a/api-surface/bot-collaboration.d.ts b/api-surface/bot-collaboration.d.ts
+index 0216f1f42..7f3c7d9b5 100644
+--- a/api-surface/bot-collaboration.d.ts
++++ b/api-surface/bot-collaboration.d.ts
+@@ -157,6 +157,7 @@
+ //   ThreadError -> dist/rules/threads.d.ts
+ //   ThreadNeedsYouNotice -> dist/channel.d.ts
+ //   ThreadOrigin -> dist/rules/threads.d.ts
++//   ThreadProviderSelection -> dist/providers.d.ts
+ //   TombstoneRecord -> dist/migration.d.ts
+ //   Turn -> dist/rules/turn.d.ts
+ //   TurnAction -> dist/rules/schema.d.ts
+@@ -198,6 +199,7 @@
+ //   botOutcomePorts -> dist/adapter-steps.d.ts
+ //   botRoutines -> dist/routines.d.ts
+ //   botTurnInstruction -> dist/host-kit.d.ts
++//   boundThreadProvider -> dist/providers.d.ts
+ //   checkDreamInstruction -> dist/dream.d.ts
+ //   checkHomeReadback -> dist/team.d.ts
+ //   classifyInbound -> dist/channel.d.ts
+@@ -266,6 +268,7 @@
+ //   sealSwitchExport -> dist/migration.d.ts
+ //   sealedDefinition -> dist/routines.d.ts
+ //   sealedTemplate -> dist/routines.d.ts
++//   selectThreadProviders -> dist/providers.d.ts
+ //   settleDelivery -> dist/delivery.d.ts
+ //   startDelivery -> dist/delivery.d.ts
+ //   stateOf -> dist/model.d.ts
+@@ -337,7 +340,6 @@
+ //   MailboxTurnState -> dist/rules/mailbox.d.ts
+ //   OFFER_WAIT_MS -> dist/rules/sync.d.ts
+ //   PeerResourceSummary -> dist/rules/context-scope.d.ts
+-//   ProviderAvailable -> dist/rules/thread-actions.d.ts
+ //   QuestionAnsweredBy -> dist/rules/turn.d.ts
+ //   QuestionState -> dist/rules/questions.d.ts
+ //   QueueItem -> dist/rules/threads.d.ts
+@@ -346,6 +348,7 @@
+ //   ROOT_CONTINUATION_LIMIT -> dist/rules/budget.d.ts
+ //   RUN_DEADLINE_MAX_MS -> dist/rules/cards.d.ts
+ //   RUN_DEADLINE_MIN_MS -> dist/rules/cards.d.ts
++//   ResolveProvider -> dist/rules/thread-actions.d.ts
+ //   RootBudgetPolicy -> dist/rules/budget.d.ts
+ //   RosterBotInput -> dist/rules/context-scope.d.ts
+ //   RosterEntry -> dist/rules/context-scope.d.ts
+@@ -377,6 +380,7 @@
+ //   ThreadMemoryWarning -> dist/rules/threads.d.ts
+ //   ThreadOverviewEntry -> dist/rules/threads.d.ts
+ //   ThreadOverviewMeta -> dist/rules/threads.d.ts
++//   ThreadProviderFallback -> dist/rules/threads.d.ts
+ //   ThreadQuestionFact -> dist/rules/threads.d.ts
+ //   ThreadReport -> dist/rules/mailbox.d.ts
+ //   ThreadRuntimeFacts -> dist/rules/threads.d.ts
+@@ -525,11 +529,11 @@ export declare function routeTerminal(state: CollaborationState, key: string, ha
+ };
+ export declare function runHostIntentHandler(key: string, name: string, run: (() => unknown) | undefined): void;
+ export declare function outcomeFailure(key: string, cause: unknown): IntentOutcomeError;
+-export declare function botOutcomePorts({ taskId, routines, manage, providerAvailable, rootBudget }: {
++export declare function botOutcomePorts({ taskId, routines, manage, resolveProvider, rootBudget }: {
+     taskId: string;
+     routines: RoutineCommands;
+     manage: OutcomePorts['manage'];
+-    providerAvailable?: OutcomePorts['providerAvailable'];
++    resolveProvider?: OutcomePorts['resolveProvider'];
+     rootBudget?: OutcomePorts['rootBudget'];
+ }): OutcomePorts;
+ export declare function syncHead(state: CollaborationState, coalesce: CoalescePolicy | undefined, now: number, emit: Publish): boolean;
+@@ -943,7 +947,7 @@ export { sealLedger } from './switch.js';
+ export { applyHomeTerminal, applyManagement, applyModels, checkHomeReadback, failHomeFlush, homeEnqueued, homeHead, homeRequests, planHomeRetry, updateBot, writeSnapshotBot, type BotProfileUpdate, type HomeReadback } from './team.js';
+ export { clearFreshReaderSession, executionStartedAt, failureOfTerminal, memoryWarningOfTerminal, retryDeclinedResume, retryOnAnotherAccount, usageOfExecution } from './rules/terminal-facts.js';
+ export { turnForIntent, turnIntentKey } from './rules/turn.js';
+-export { assignThreadProviders, availableProviderModels, availableProviders, resolveTurnExecution, runtimeIdOf, threadChoices, type BotProviderRuntimeAccess } from './providers.js';
++export { assignThreadProviders, availableProviderModels, availableProviders, boundThreadProvider, resolveTurnExecution, runtimeIdOf, selectThreadProviders, threadChoices, type BotProviderRuntimeAccess, type ThreadProviderSelection } from './providers.js';
+ export { threadHead } from './thread-scheduling.js';
+ // ==== @byok-sdk/bot-collaboration dist/host.d.ts ====
+ import { type HandoffPackBudgets, type UpdateRoutineAction } from '@byok-sdk/protocol';
+@@ -1067,6 +1071,7 @@ export declare class BotCollaboration {
+     clearProviderExhaustion(deviceId: string, provider: string, ...by: PrincipalArg): Promise<void>;
+     readonly resolveOfferOptions: NonNullable<DaemonConfig['resolveOfferOptions']>;
+     private providersFor;
++    private selectProviders;
+     setOffer(offer: OutcomeOffer): Promise<void>;
+     setRootBudget(policy: RootBudgetPolicy): Promise<void>;
+     setRootLimit(root: string, policy: RootBudgetPolicy | null): Promise<void>;
+@@ -1590,6 +1595,7 @@ import type { ExecutionTemplate, LedgerState } from '@byok-sdk/server/execution-
+ import { type CollaborationState, type Turn } from './model.js';
+ import type { ProviderSummary } from './rules/schema.js';
+ import type { ResolveTurnExecution } from './rules/sync.js';
++import { type ThreadProviderFallback } from './rules/threads.js';
+ import type { TurnFailure } from './rules/turn.js';
+ export type BotExecutionTemplate = ExecutionTemplate & {
+     readonly logicalModelId?: string;
+@@ -1678,11 +1684,17 @@ export declare function threadChoices<P extends {
+     key: string;
+ }>(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, providers: readonly P[]): P[];
+ export declare function availableProviderModels(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): AvailableProvider[];
++export interface ThreadProviderSelection<P = AvailableProvider> {
++    readonly providers: readonly P[];
++    readonly fallback?: ThreadProviderFallback;
++}
++export declare function selectThreadProviders(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): ThreadProviderSelection;
++export declare function boundThreadProvider(state: CollaborationState, botId: string, key: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): AvailableProvider | undefined;
+ export declare function availableProviders(ledger: LedgerState, state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean, limit?: number): Array<AvailableProvider & {
+     summary: ProviderSummary;
+ }>;
+-export declare function assignThreadProviders(state: CollaborationState, providersFor: (botId: string) => readonly Provider[]): void;
+-export declare function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotRuntimeAccess | undefined, providersFor: (botId: string) => readonly AvailableProvider[], now: number): ReturnType<ResolveTurnExecution<ExecutionTemplate>>;
++export declare function assignThreadProviders(state: CollaborationState, selectionFor: (botId: string) => ThreadProviderSelection<Provider>): void;
++export declare function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotRuntimeAccess | undefined, boundProvider: (botId: string, key: string) => AvailableProvider | undefined, now: number): ReturnType<ResolveTurnExecution<ExecutionTemplate>>;
+ // ==== @byok-sdk/bot-collaboration dist/retention-vectors.test-support.d.ts ====
+ import type { VectorTestApi } from './vector-test-api.js';
+ import { type Json } from '@byok-sdk/server/execution-core';
+@@ -2050,6 +2062,7 @@ import { type InputFields } from './coalesce.js';
+ import { type OutcomePorts, type OutcomeState } from './outcome.js';
+ import { type MessageDisposition, type MessageFields } from './message.js';
+ import type { Autonomy } from './autonomy.js';
++import { type ThreadProviderFallback } from './threads.js';
+ import type { MessageRef } from './turn.js';
+ import { type CommandRecord, type CommitRequest, type CommitResult, type CommitState } from './commit.js';
+ // support
+@@ -2215,7 +2228,10 @@ export type CommandState = OutcomeState & CommitState & TeamRows;
+ export type CommandScopeState = Pick<CommandState, 'turns' | 'questions' | 'cards' | 'team' | 'threads'>;
+ export declare function commandBots(state: CommandScopeState, command: Command): string[];
+ export interface CommandPorts {
+-    threadProviders?(botId: string): readonly string[];
++    threadProviders?(botId: string): {
++        readonly providers: readonly string[];
++        readonly fallback?: ThreadProviderFallback;
++    };
+     now(): number;
+     admit?(command: Command): void;
+     publish: Publish;
+@@ -2482,8 +2498,8 @@ export { admitDeviceSlot, autonomousIntentIds, BOT_THREAD_CONCURRENCY, DEVICE_CO
+ export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, syncTurn, type ExecutionUsageFact, type SealedRoutineTemplate, type SyncFacts, type SyncOptions, type SyncRefusal, type SyncStep } from './sync.js';
+ export { inactive, requireMain } from './team.js';
+ export { addTurn, stampTurnEnded, type ActiveBudgetRun, type CardRunEnd, type QuestionAnsweredBy, type TurnFailure } from './turn.js';
+-export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadStatus, type QueueItem, type SessionResetReason, type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
+-export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ProviderAvailable } from './thread-actions.js';
++export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadStatus, type QueueItem, type SessionResetReason, type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadProviderFallback, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
++export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ResolveProvider } from './thread-actions.js';
+ export { applyStandingRule } from './standing-rules.js';
+ // ==== @byok-sdk/bot-collaboration dist/rules/mailbox.d.ts ====
+ import type { Authority } from './coalesce.js';
+@@ -2555,7 +2571,7 @@ import { type Card, type Json, type Publish, type Question, type Rejection, type
+ import type { RootBudgetPolicy } from './budget.js';
+ import { type Autonomy, type AutonomyState } from './autonomy.js';
+ import { type ThreadRuntimeFacts } from './threads.js';
+-import { type ProviderAvailable, type ThreadActionState } from './thread-actions.js';
++import { type ResolveProvider, type ThreadActionState } from './thread-actions.js';
+ import { type WatchContext, type WatchesState } from './watches.js';
+ import { type MatchStandingRule } from './standing-rules.js';
+ // support
+@@ -2595,7 +2611,7 @@ export interface OutcomePorts {
+     deliver?(turn: Turn, key: string, text: string): void;
+     validateDraft?(action: string, draft: Json): string | undefined;
+     watch?: WatchContext;
+-    providerAvailable?: ProviderAvailable;
++    resolveProvider?: ResolveProvider;
+     threadRuntime?(threadId: string): ThreadRuntimeFacts | undefined;
+     rootBudget?: RootBudgetPolicy;
+     matchStandingRule?: MatchStandingRule;
+@@ -2983,7 +2999,7 @@ export declare function clearFreshReaderSession(state: SessionState, turn: Turn,
+ } | undefined): void;
+ // ==== @byok-sdk/bot-collaboration dist/rules/thread-actions.d.ts ====
+ import { type AcceptedReply, type Card, type IntentFact, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
+-import { type StateThreadFactsSlice, type Thread, type ThreadCleanupIntent, type ThreadSession, type ThreadStatus, type ThreadsState } from './threads.js';
++import { type StateThreadFactsSlice, type Thread, type ThreadCleanupIntent, type ThreadProviderFallback, type ThreadSession, type ThreadStatus, type ThreadsState } from './threads.js';
+ // support
+ export interface ThreadActionState extends TurnsState, ThreadsState {
+     team: {
+@@ -3002,7 +3018,9 @@ export interface ThreadActionState extends TurnsState, ThreadsState {
+         }>>;
+     };
+ }
+-export type ProviderAvailable = (botId: string, providerKey: string) => boolean;
++export type ResolveProvider = (botId: string, providerKey: string) => {
++    readonly fallback?: ThreadProviderFallback;
++} | undefined;
+ export declare function addRoutineThread(state: Pick<ThreadsState, 'threads'>, botId: string, routineId: string, prompt: string | undefined, now: number): Thread;
+ // support
+ export interface CloseFacts {
+@@ -3036,6 +3054,10 @@ export interface ThreadSession {
+     readonly profileRevision: string;
+     readonly sessionRef: string;
+ }
++export interface ThreadProviderFallback {
++    readonly picked: string;
++    readonly reason: 'reauth_required' | 'unavailable' | 'provider_exhausted';
++}
+ export interface Thread {
+     id: string;
+     botId: string;
+@@ -3044,6 +3066,7 @@ export interface Thread {
+     state: 'open' | 'closed';
+     lastTurnOrdinal: number;
+     provider?: string;
++    providerFallback?: ThreadProviderFallback;
+     account?: string | null;
+     reason?: string;
+     session?: ThreadSession;
+@@ -3293,6 +3316,7 @@ export interface ThreadStatus {
+     unread?: true;
+     memoryWarning?: ThreadMemoryWarning;
+     sessionReset?: ThreadSessionReset;
++    providerFallback?: ThreadProviderFallback;
+ }
+ export declare function latestEndedTurn(turns: readonly ThreadTurnFact[]): ThreadTurnFact | undefined;
+ export declare function threadStatus(thread: Thread, facts: ThreadFacts): ThreadStatus;
+diff --git a/docs/releases/next/3464.json b/docs/releases/next/3464.json
+index 7a83b7411..426d5eeb9 100644
+--- a/docs/releases/next/3464.json
++++ b/docs/releases/next/3464.json
+@@ -5,6 +5,8 @@
+     "summary": "@byok-sdk/bot-collaboration treats unknown quota (read_failed or unread) as runnable for a Bot's picked thread model and for all already-bound threads (picked or automatic), records real pick fallbacks as optional Thread.providerFallback / ThreadStatus.providerFallback (ThreadProviderFallback, K8_FORMAT = 11 unchanged), replaces OutcomePorts.providerAvailable / ProviderAvailable with resolveProvider / ResolveProvider, updates CommandPorts.threadProviders and assignThreadProviders to carry { providers, fallback? }, adds boundThreadProvider, selectThreadProviders and ThreadProviderSelection on ./host-kit, and gives resolveTurnExecution a boundProvider(botId, key) lookup in place of providersFor.",
+     "migration": "docs/releases/next/3464.md#picked-thread-model-unknown-quota-and-fallback-recording",
+     "items": [
++      "export:@byok-sdk/bot-collaboration#BotCollaboration",
++      "export:@byok-sdk/bot-collaboration#BotOptions",
+       "export:@byok-sdk/bot-collaboration/host-kit#CommandPorts",
+       "export:@byok-sdk/bot-collaboration/host-kit#Thread",
+       "export:@byok-sdk/bot-collaboration/host-kit#ThreadProviderSelection",
+diff --git a/examples/hosted-bot-collaboration/src/sync.test.ts b/examples/hosted-bot-collaboration/src/sync.test.ts
+index 5621c82a5..2258461bb 100644
+--- a/examples/hosted-bot-collaboration/src/sync.test.ts
++++ b/examples/hosted-bot-collaboration/src/sync.test.ts
+@@ -8,7 +8,7 @@ import { tenantId } from '@byok-sdk/core';
+ import type { DeviceTerminal } from '@byok-sdk/cloud';
+ import { DEFAULT_RETRY, enqueue, hash, HostLedger, project, taskId, type ExecutionTemplate, type FrozenInput } from '@byok-sdk/server/execution-core';
+ import { template } from '@byok-sdk/example-host-execution-core/test-support';
+-import { availableProviderModels, availableProviders, type CollaborationState, resolveTurnExecution, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
++import { availableProviders, boundThreadProvider, type CollaborationState, resolveTurnExecution, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+ import { syncTurn } from '@byok-sdk/bot-collaboration/rules';
+ import { type CardSubject, cardVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, type SyncSubject, syncVectors } from '@byok-sdk/bot-collaboration/testing';
+ import { freezeIntent, type IntentFreeze } from './intents';
+@@ -84,7 +84,7 @@ it('freezes a hosted main Turn using the Bot model without provider settings or
+   const { models: { default: template } } = testHostConfig();
+   const models = { default: template!, 'bot-model': template! };
+   const step = syncTurn(state, turn, { intent: () => undefined, executionStarted: () => false, retired: () => undefined },
+-    { ...SYNC_OPTIONS, providers: undefined }, () => {}, candidate => resolveTurnExecution(state, candidate, models, undefined, () => [], SYNC_OPTIONS.now));
++    { ...SYNC_OPTIONS, providers: undefined }, () => {}, candidate => resolveTurnExecution(state, candidate, models, undefined, () => undefined, SYNC_OPTIONS.now));
+   expect(step).toMatchObject({ kind: 'freeze', input: { execution: { payload: { coordinator: true } } } });
+   expect(turn).toMatchObject({ provider: 'bot-model', status: 'processing' });
+ });
+@@ -248,12 +248,12 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793
+         queueTurns(state);
+         // Hosted reads the settings from scope config; the L resolver reads them from state.
+         const providerState = { ...state, providers: { configuration: providers } };
+-        const providersFor = (botId: string) => availableProviderModels(providerState, botId, models, runtime, SYNC_OPTIONS.now, () => true);
++        const boundProvider = (botId: string, key: string) => boundThreadProvider(providerState, botId, key, models, runtime, SYNC_OPTIONS.now, () => true);
+         for (const turn of Object.values(state.turns)) {
+           const choices = availableProviders(s, providerState, turn.botId, models, runtime, SYNC_OPTIONS.now, () => true);
+           const step = syncTurn(state, turn, { intent: () => undefined, executionStarted: () => false, retired: () => undefined },
+             { ...SYNC_OPTIONS, providers: choices.map(choice => choice.key), providerSummaries: choices.map(choice => choice.summary) },
+-            (id, value) => project(s, id, value), candidate => resolveTurnExecution(providerState, candidate, models, undefined, providersFor, SYNC_OPTIONS.now));
++            (id, value) => project(s, id, value), candidate => resolveTurnExecution(providerState, candidate, models, undefined, boundProvider, SYNC_OPTIONS.now));
+           if (step?.kind === 'freeze') enqueue(s, ledger.tenant, step.input);
+         }
+       });
+diff --git a/packages/bot-collaboration/src/host-intents.test.ts b/packages/bot-collaboration/src/host-intents.test.ts
+index 224aca2df..2c82340ee 100644
+--- a/packages/bot-collaboration/src/host-intents.test.ts
++++ b/packages/bot-collaboration/src/host-intents.test.ts
+@@ -1338,9 +1338,10 @@ it('opens new threads on the owner\'s composer pick with its effort, and threads
+ 
+ it('runs a picked model whose quota read failed, handles a real quota refusal, and keeps unpicked models requiring a read (#3464)', async () => {
+   const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+-  const read = vi.fn(async (_device: string, runtimeId: string) => runtimeId === 'claude'
+-    ? { kind: 'read_failed' as const }
+-    : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] });
++  const read = vi.fn(async (_device: string, runtimeId: string) => {
++    if (runtimeId === 'claude') throw new Error('quota read failed');
++    return { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] };
++  });
+   const models = {
+     'claude:opus': model('opus', 'claude'),
+     'claude:haiku': model('haiku', 'claude'),
+@@ -1447,7 +1448,7 @@ it('falls back and records picked model + reauth_required when the picked model
+ it('falls back and records picked model + provider_exhausted when the picked model quota is used up (polled or marked) (#3464)', async () => {
+   const now = Date.parse('2026-12-08T00:30:00Z');
+   const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+-  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> = {
++  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> | Error = {
+     kind: 'available', rateLimited: false, windows: [{ label: 'week', usedRatio: 1, resetsAt: '2026-12-08T02:00:00Z' }],
+   };
+   const models = {
+@@ -1461,9 +1462,11 @@ it('falls back and records picked model + provider_exhausted when the picked mod
+     runtime: {
+       describe: (_device, id) => ({ ...adapter, id }),
+       turnAdmitted: () => true,
+-      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
+-        ? claudeUsage
+-        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] },
++      accountUsage: async (_device, runtimeId) => {
++        if (runtimeId !== 'claude') return { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] };
++        if (claudeUsage instanceof Error) throw claudeUsage;
++        return claudeUsage;
++      },
+     },
+     providers: {
+       coordinator: 'claude:opus',
+@@ -1482,7 +1485,7 @@ it('falls back and records picked model + provider_exhausted when the picked mod
+   expect(bot.core.intent(polled.turnId)?.execution.payload.target).toMatchObject({ harnessId: 'codex' });
+ 
+   // Live QuotaMark exhaustion after running on read_failed: subsequent new thread falls back with provider_exhausted.
+-  claudeUsage = { kind: 'read_failed' };
++  claudeUsage = new Error('quota read failed');
+   let clock = now + 3_600_000;
+   await bot.close(); ledger!.close(); bot = ledger = undefined;
+   bot = openBot({}, {
+@@ -1491,9 +1494,11 @@ it('falls back and records picked model + provider_exhausted when the picked mod
+     runtime: {
+       describe: (_device, id) => ({ ...adapter, id }),
+       turnAdmitted: () => true,
+-      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
+-        ? claudeUsage
+-        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] },
++      accountUsage: async (_device, runtimeId) => {
++        if (runtimeId !== 'claude') return { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] };
++        if (claudeUsage instanceof Error) throw claudeUsage;
++        return claudeUsage;
++      },
+     },
+     providers: {
+       coordinator: 'claude:opus',
+@@ -1518,7 +1523,7 @@ it('falls back and records picked model + provider_exhausted when the picked mod
+ it('keeps a bound automatic thread running on its model when the next quota read fails (#3464)', async () => {
+   let clock = Date.parse('2026-12-08T00:00:00Z');
+   const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+-  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> = {
++  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> | Error = {
+     kind: 'available', rateLimited: false, windows: [{ label: 'week', usedRatio: 0.2 }],
+   };
+   const models = {
+@@ -1532,9 +1537,11 @@ it('keeps a bound automatic thread running on its model when the next quota read
+     runtime: {
+       describe: (_device, id) => ({ ...adapter, id }),
+       turnAdmitted: () => true,
+-      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
+-        ? claudeUsage
+-        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.5 }] },
++      accountUsage: async (_device, runtimeId) => {
++        if (runtimeId !== 'claude') return { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.5 }] };
++        if (claudeUsage instanceof Error) throw claudeUsage;
++        return claudeUsage;
++      },
+     },
+     providers: {
+       coordinator: 'claude:opus',
+@@ -1550,7 +1557,7 @@ it('keeps a bound automatic thread running on its model when the next quota read
+   expect(bot.snapshot().turns[firstTurn]?.conclusion).toBe('succeeded');
+ 
+   // Next hourly read fails: automatic choice for new threads drops claude:haiku, but the bound thread keeps running on it.
+-  claudeUsage = { kind: 'read_failed' };
++  claudeUsage = new Error('quota read failed');
+   clock += 3_600_000;
+   botDocument = undefined;
+   const secondTurn = await bot.input('auto-second', 'Continue on bound model', { threadId });
+diff --git a/packages/bot-collaboration/src/providers.ts b/packages/bot-collaboration/src/providers.ts
+index 1698cddf3..74da4d190 100644
+--- a/packages/bot-collaboration/src/providers.ts
++++ b/packages/bot-collaboration/src/providers.ts
+@@ -341,7 +341,7 @@ function refusalReason(state: CollaborationState, botId: string, key: string,
+   return reads.some(read => read?.kind === 'reauth_required') ? 'reauth_required' : 'unavailable';
+ }
+ 
+-export interface ThreadProviderSelection<P extends { key: string } = AvailableProvider> {
++export interface ThreadProviderSelection<P = AvailableProvider> {
+   readonly providers: readonly P[];
+   readonly fallback?: ThreadProviderFallback;
+ }
