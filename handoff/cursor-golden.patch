@@ -1,0 +1,294 @@
+diff --git a/api-surface/client.d.ts b/api-surface/client.d.ts
+index 1970faf4d..810bd7dd3 100644
+--- a/api-surface/client.d.ts
++++ b/api-surface/client.d.ts
+@@ -114,8 +114,6 @@
+ //   CopySdkNativeAssetsOptions -> dist/sdk-native-assets.d.ts
+ //   CreateServiceLifecycleOptions -> dist/lifecycle/create-service-lifecycle.d.ts
+ //   CreateStoredDeviceProofSignerOptions -> dist/daemon/device-proof-signer.d.ts
+-//   CursorAdapter -> dist/adapters/cursor/cursor-adapter.d.ts
+-//   CursorAdapterOptions -> dist/adapters/cursor/cursor-adapter.d.ts
+ //   DAEMON_CONFIG_SCHEMA_VERSION -> dist/daemon/config-schema/schema.generated.d.ts
+ //   DAEMON_HALT_REASONS -> dist/daemon/daemon-lifecycle.d.ts
+ //   DAEMON_LOG_LIMITS -> dist/lifecycle/service-log.d.ts
+@@ -702,8 +700,6 @@
+ //   CodexAdapter -> dist/adapters/codex/codex-adapter.d.ts
+ //   CodexAdapterOptions -> dist/adapters/codex/codex-adapter.d.ts
+ //   CodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
+-//   CursorAdapter -> dist/adapters/cursor/cursor-adapter.d.ts
+-//   CursorAdapterOptions -> dist/adapters/cursor/cursor-adapter.d.ts
+ //   DshAdapter -> dist/adapters/dsh/dsh-adapter.d.ts
+ //   DshAdapterOptions -> dist/adapters/dsh/dsh-adapter.d.ts
+ //   DshModelSelection -> dist/adapters/dsh/dsh-adapter.d.ts
+@@ -804,9 +800,6 @@
+ //   CodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
+ //   assertCodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
+ //   codexProbeTimeouts -> dist/adapters/codex/codex-adapter.d.ts
+-// entry @byok-sdk/client/adapters/cursor
+-//   CursorAdapter -> dist/adapters/cursor/cursor-adapter.d.ts
+-//   CursorAdapterOptions -> dist/adapters/cursor/cursor-adapter.d.ts
+ // entry @byok-sdk/client/adapters/dsh
+ //   DshAdapter -> dist/adapters/dsh/dsh-adapter.d.ts
+ //   DshAdapterOptions -> dist/adapters/dsh/dsh-adapter.d.ts
+@@ -1195,39 +1188,6 @@ export interface ResolvedBin {
+     command: string;
+     source: 'env' | 'path';
+ }
+-// ==== @byok-sdk/client dist/adapters/cursor/cursor-adapter.d.ts ====
+-import type { spawn as nodeSpawn } from 'node:child_process';
+-import { type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+-import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
+-import { type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '../../types.js';
+-import type { ResolvedBin } from '../codex/resolve-bin.js';
+-export interface CursorAdapterOptions {
+-    model?: string;
+-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
+-    versionPolicy?: RuntimeVersionPolicy;
+-    resolveBin?: () => ResolvedBin;
+-    nativeAssetRoot?: string;
+-    spawnFn?: typeof nodeSpawn;
+-    maxRetainedBytes?: number;
+-    interruptTimeoutMs?: number;
+-}
+-export declare class CursorAdapter implements RuntimeAdapter {
+-    #private;
+-    private readonly options;
+-    private readonly environment;
+-    private readonly policy?;
+-    private readonly maxRetainedBytes;
+-    private readonly interruptTimeoutMs;
+-    constructor(options?: CursorAdapterOptions);
+-    get descriptor(): import("../index.js").RuntimeAdapterDescriptor;
+-    runtimeEnvironment(): Promise<import("../index.js").RuntimeEnvironment>;
+-    private resolveCommand;
+-    listModels(options?: RuntimeListModelsOptions): Promise<RuntimeModelCatalog>;
+-    detect(signal?: AbortSignal): Promise<RuntimeDetectResult>;
+-    private probe;
+-    prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
+-    private start;
+-}
+ // ==== @byok-sdk/client dist/adapters/dsh/dsh-adapter.d.ts ====
+ import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
+ import { type spawn as nodeSpawn } from 'node:child_process';
+@@ -1345,7 +1305,6 @@ export type { RuntimeEnvironment, RuntimeEnvironmentConflictRule, RuntimeEnviron
+ export { createExecutionScratch, ScratchRootPathError } from '../daemon/retention/scratch.js';
+ export type { ExecutionScratch } from '../daemon/retention/scratch.js';
+ export { OpenCodeAdapter, type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
+-export { CursorAdapter, type CursorAdapterOptions } from './cursor/cursor-adapter.js';
+ export { assignOwnedProcessToJob, Win32JobObjectFailure } from './win32-job-object.js';
+ export type { OwnedTreeJob } from './win32-job-object.js';
+ // ==== @byok-sdk/client dist/adapters/managed-runtime-path.d.ts ====
+@@ -1526,7 +1485,6 @@ export interface CopyPiRuntimeAssetsOptions {
+ }
+ export declare function copyPiRuntimeAssets(options: CopyPiRuntimeAssetsOptions): Promise<readonly string[]>;
+ // ==== @byok-sdk/client dist/adapters/runtime-adapters.d.ts ====
+-import { type CursorAdapterOptions } from './cursor/cursor-adapter.js';
+ import { type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
+ import type { RuntimeAdapter, RuntimeVersionPolicy } from '../types.js';
+ import { type RuntimeEnvironmentPolicy } from '../runtime/environment.js';
+@@ -1579,12 +1537,6 @@ export interface RuntimeAdaptersRuntimes {
+         versionPolicy?: RuntimeVersionPolicy;
+         runtimeEnvironment?: RuntimeEnvironmentPolicy;
+     };
+-    cursor?: {
+-        model?: CursorAdapterOptions['model'];
+-        executable?: string;
+-        versionPolicy?: RuntimeVersionPolicy;
+-        runtimeEnvironment?: RuntimeEnvironmentPolicy;
+-    };
+     agy?: {
+         home?: AgyAdapterOptions['home'];
+         resolveKey?: AgyAdapterOptions['resolveKey'];
+@@ -4053,7 +4005,6 @@ export declare function resolveStorageConfig(storeDir: string, input?: StorageCo
+         "agy-session-store": number;
+         "codex-session-store": number;
+         "confirmed-journal": number;
+-        "cursor-session-store": number;
+         "daemon-temp": number;
+         "durable-replica": number;
+         "exec-runtime": number;
+@@ -4075,7 +4026,7 @@ export declare class LocalStorageEmergencyError extends Error {
+ }
+ // ==== @byok-sdk/client dist/daemon/retention/registry.d.ts ====
+ // support
+-export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'skill-pack-old', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store', 'cursor-session-store'];
++export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'skill-pack-old', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
+ // support
+ export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'skill-pack-current', 'store-authority', 'runtime-session-external'];
+ export type ExpiringClassId = typeof EXPIRING_CLASS_IDS[number];
+@@ -4945,7 +4896,6 @@ export { classifyToolCall, createAutoToolAuthorizationGate, parseToolAuthorizati
+ export { mcpToolApprovalSummary } from './daemon/task-runner/host-mcp-permissions.js';
+ export type { ToolAuthorizationDenialCode, ToolAuthorizationGate, ToolAuthorizationHomeAccess, ToolAuthorizationLane, ToolAuthorizationMode, ToolAuthorizationTask, ToolAuthorizationVerdict, ToolCall, ToolReminder, ToolRisk, ToolRiskReason, HostMcpToolRule, ToolAuthorizationDecision, ToolAuthorizationPolicy, ToolAuthorizationReason, ToolAuthorizationRules, ToolRule, } from './tool-authorization.js';
+ export { OpenCodeAdapter, type OpenCodeAdapterOptions } from './adapters/opencode/opencode-adapter.js';
+-export { CursorAdapter, type CursorAdapterOptions } from './adapters/cursor/cursor-adapter.js';
+ export { RuntimeAccounts, claudeKeychainService, type RuntimeAccountsOptions, type RuntimeAccountsView, type SignInTarget, } from './accounts/runtime-accounts.js';
+ export { RuntimeAccountStoreError, ACCOUNT_LABEL_MAX, type RuntimeAccount, type RuntimeAccountIdentity } from './accounts/account-store.js';
+ export { SIGN_IN_ARGS, SIGN_IN_ORIGINS, SIGN_IN_TIMEOUT_MS, signInUrl, type SignInChange, type SignInError, type SignInPhase, type SignInProcess, type SignInSpawn, type SignInView, } from './accounts/account-sign-in.js';
+diff --git a/api-surface/entries.json b/api-surface/entries.json
+index 5daaf5794..265e77362 100644
+--- a/api-surface/entries.json
++++ b/api-surface/entries.json
+@@ -53,7 +53,6 @@
+         "async_hooks",
+         "crypto",
+         "fs",
+-        "node:async_hooks",
+         "node:child_process",
+         "node:crypto",
+         "node:events",
+@@ -75,7 +74,6 @@
+         "zod"
+       ],
+       "lazyImports": [
+-        "#byok-acp-runtime",
+         "#byok-mcp-hub-runtime",
+         "#byok-npm-acp",
+         "#byok-npm-child",
+@@ -110,7 +108,6 @@
+           "async_hooks",
+           "crypto",
+           "fs",
+-          "node:async_hooks",
+           "node:child_process",
+           "node:crypto",
+           "node:events",
+@@ -327,7 +324,6 @@
+         "fs/promises",
+         "hono",
+         "http",
+-        "node:async_hooks",
+         "node:child_process",
+         "node:crypto",
+         "node:events",
+@@ -351,7 +347,6 @@
+         "zod"
+       ],
+       "lazyImports": [
+-        "#byok-acp-runtime",
+         "#byok-mcp-hub-runtime",
+         "#byok-npm-acp",
+         "#byok-npm-child",
+@@ -392,7 +387,6 @@
+           "fs",
+           "fs/promises",
+           "http",
+-          "node:async_hooks",
+           "node:child_process",
+           "node:crypto",
+           "node:events",
+@@ -647,7 +641,6 @@
+         "fs/promises",
+         "hono",
+         "http",
+-        "node:async_hooks",
+         "node:child_process",
+         "node:crypto",
+         "node:events",
+@@ -672,7 +665,6 @@
+         "zod"
+       ],
+       "lazyImports": [
+-        "#byok-acp-runtime",
+         "#byok-mcp-hub-runtime",
+         "#byok-npm-acp",
+         "#byok-npm-child",
+@@ -713,7 +705,6 @@
+           "fs",
+           "fs/promises",
+           "http",
+-          "node:async_hooks",
+           "node:child_process",
+           "node:crypto",
+           "node:events",
+@@ -815,7 +806,6 @@
+         "@modelcontextprotocol/client",
+         "@modelcontextprotocol/client/validators/cf-worker",
+         "fs",
+-        "node:async_hooks",
+         "node:child_process",
+         "node:crypto",
+         "node:events",
+@@ -837,7 +827,6 @@
+         "zod"
+       ],
+       "lazyImports": [
+-        "#byok-acp-runtime",
+         "#byok-mcp-hub-runtime",
+         "#byok-npm-acp",
+         "#byok-npm-child",
+@@ -870,7 +859,6 @@
+       "nodeBuiltins": {
+         "workspace": [
+           "fs",
+-          "node:async_hooks",
+           "node:child_process",
+           "node:crypto",
+           "node:events",
+@@ -946,7 +934,6 @@
+         "@byok-sdk/core/system-tool",
+         "@byok-sdk/protocol/constants",
+         "fs",
+-        "node:async_hooks",
+         "node:child_process",
+         "node:crypto",
+         "node:events",
+@@ -965,7 +952,6 @@
+         "path"
+       ],
+       "lazyImports": [
+-        "#byok-acp-runtime",
+         "#byok-npm-acp",
+         "#byok-npm-claude",
+         "#byok-npm-codex",
+@@ -981,7 +967,6 @@
+       "nodeBuiltins": {
+         "workspace": [
+           "fs",
+-          "node:async_hooks",
+           "node:child_process",
+           "node:crypto",
+           "node:events",
+@@ -4916,7 +4901,6 @@
+         "@modelcontextprotocol/client",
+         "@modelcontextprotocol/client/validators/cf-worker",
+         "fs",
+-        "node:async_hooks",
+         "node:child_process",
+         "node:crypto",
+         "node:events",
+@@ -4938,7 +4922,6 @@
+         "zod"
+       ],
+       "lazyImports": [
+-        "#byok-acp-runtime",
+         "#byok-npm-acp",
+         "#byok-npm-claude",
+         "#byok-npm-codex",
+@@ -4968,7 +4951,6 @@
+       "nodeBuiltins": {
+         "workspace": [
+           "fs",
+-          "node:async_hooks",
+           "node:child_process",
+           "node:crypto",
+           "node:events",
+diff --git a/docs/api-surface.md b/docs/api-surface.md
+index 0c583339e..73df98c2e 100644
+--- a/docs/api-surface.md
++++ b/docs/api-surface.md
+@@ -22,7 +22,6 @@ Third-party dependencies and code-generation evidence follow static dependency e
+ | `@byok-sdk/client/adapters/agy` | Antigravity runtime adapter; private hosts load lazily | — | forbidden | 245715 B |
+ | `@byok-sdk/client/adapters/claude` | Claude runtime adapter; private hosts load lazily | — | forbidden | 373201 B |
+ | `@byok-sdk/client/adapters/codex` | Codex runtime adapter; private hosts load lazily | — | forbidden | 447122 B |
+-| `@byok-sdk/client/adapters/cursor` | Cursor runtime adapter; private hosts load lazily | — | forbidden | 208612 B |
+ | `@byok-sdk/client/adapters/dsh` | DSH runtime adapter; private hosts load lazily | — | forbidden | 389068 B |
+ | `@byok-sdk/client/adapters/grok` | Grok runtime adapter; private hosts load lazily | — | forbidden | 231774 B |
+ | `@byok-sdk/client/adapters/opencode` | OpenCode runtime adapter; private hosts load lazily | — | forbidden | 134165 B |
+@@ -35,7 +34,6 @@ Third-party dependencies and code-generation evidence follow static dependency e
+ | `@byok-sdk/client/package.json` | Package metadata | — | forbidden | 7982 B |
+ | `@byok-sdk/client/packaging` | Single-file Host build: esbuild packaging plugin and SDK asset copy | — | forbidden | 38704 B |
+ | `@byok-sdk/client/testing` | Runtime adapter and device credential test doubles and runtime-environment source setters | — | forbidden | 890904 B |
+-| `@byok-sdk/client#byok-acp-runtime` | Private ACP runtime stack (Grok, agy, OpenCode, Cursor) | `@agentclientprotocol/sdk`, `zod` | allowed | 199579 B |
+ | `@byok-sdk/client#byok-mcp-hub-runtime` | Private MCP hub runtime for SDK helper dispatch | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 79338 B |
+ | `@byok-sdk/client#byok-mcp-server` | Private subpath sharing the tools-only MCP server core across root and gateway entries | — | forbidden | 14999 B |
+ | `@byok-sdk/client#byok-mcp-server-http` | Private subpath sharing the MCP Streamable HTTP framing with the loopback gateway | — | forbidden | 31861 B |
