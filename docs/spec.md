@@ -6405,7 +6405,7 @@ show.
 ## Desktop Host connection, usage, and permissions bridge (ADR-065)
 
 Desktop Host bridge version 29 introduced `connect.*`, `usage.*`, and
-`permissions.*`; current main uses `BRIDGE_VERSION` 32.
+`permissions.*`; current main uses `BRIDGE_VERSION` 36 (including `plugins.*`).
 Activity cards expose `turnOrdinal` for threaded Turns. The Host reports
 `undoability` on inline approvals and confirmation cards (#2847).
 The public desktop Host has no product account adapter, inbound MCP catalog, or
