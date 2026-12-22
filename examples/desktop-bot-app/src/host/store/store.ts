@@ -1160,15 +1160,13 @@ export class HostStore {
     });
   }
 
-  detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[], options?: { readonly clearMarkers?: boolean }): Roster | undefined {
+  detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[]): Roster | undefined {
     const droppedS = new Set(skillIds), droppedT = new Set(toolsetIds);
     if (droppedS.size === 0 && droppedT.size === 0) return undefined;
     return this.transaction(() => {
-      if (options?.clearMarkers) {
-        const del = this.db.prepare('DELETE FROM meta WHERE key = ?');
-        for (const id of droppedS) del.run(`plugin_default_skills:${id}`);
-        for (const id of droppedT) del.run(`plugin_default_toolsets:${id}`);
-      }
+      const del = this.db.prepare('DELETE FROM meta WHERE key = ?');
+      for (const id of droppedS) del.run(`plugin_default_skills:${id}`);
+      for (const id of droppedT) del.run(`plugin_default_toolsets:${id}`);
       const update = this.db.prepare('UPDATE bots SET toolsets = ?, skills = ? WHERE id = ?');
       let changed = false;
       for (const bot of this.db.prepare('SELECT * FROM bots WHERE archived = 0').all() as BotRecord[]) {

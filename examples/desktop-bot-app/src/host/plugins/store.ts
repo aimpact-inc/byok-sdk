@@ -48,6 +48,8 @@ export interface OpenedPluginsStore {
   readonly current: PluginsFile;
   /** Off or not installed: nothing of such a plugin is served, and nothing new is saved for it. */
   readonly isDisabled: (plugin: string) => boolean;
+  /** True when any installed plugin's record names an MCP server with this id. */
+  readonly hasPluginServer: (name: string) => boolean;
   save(next: PluginsFile): Promise<void>;
 }
 
@@ -67,6 +69,7 @@ export async function openPluginsStore(file: string): Promise<OpenedPluginsStore
     file,
     get current() { return current; },
     isDisabled: plugin => current.plugins[plugin]?.enabled !== true,
+    hasPluginServer: name => Object.values(current.plugins).some(p => p.servers.some(s => s.name === name)),
     async save(next: PluginsFile): Promise<void> {
       await writeJsonAtomically(file, next);
       current = next;

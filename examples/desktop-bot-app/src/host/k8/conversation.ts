@@ -585,23 +585,20 @@ export class Conversation {
     }));
   }
 
-  async detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[], clearMarkers = false): Promise<void> {
-    const next = this.options.store.detachBotEntries(skillIds, toolsetIds, { clearMarkers });
+  async detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[]): Promise<void> {
+    const next = this.options.store.detachBotEntries(skillIds, toolsetIds);
     if (next !== undefined) await this.applyRoster(next);
   }
 
-  async seedPluginEntries(
+  /** Seeds unmarked plugin entries and pushes the filtered roster to K8 at a raised revision. */
+  async syncPluginBots(
     entries: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] },
     canTake: (kind: 'skills' | 'toolsets', bot: BotProfile, id: string, current: readonly string[]) => boolean,
   ): Promise<void> {
-    const next = this.options.store.seedPluginDefaults(entries, canTake);
-    if (next !== undefined) await this.applyRoster(next);
-  }
-
-  async syncRosterForDisabled(skillIds: readonly string[], toolsetIds: readonly string[]): Promise<void> {
-    const s = new Set(skillIds), t = new Set(toolsetIds), current = this.options.store.roster();
-    if (!current.bots.some(b => b.skills?.some(id => s.has(id)) || b.toolsets?.some(id => t.has(id)))) return;
-    // K8 rejects a changed TeamSnapshot at the same revision (`identity_conflict`), so advance team_revision first.
+    const seeded = this.options.store.seedPluginDefaults(entries, canTake);
+    if (seeded !== undefined) { await this.applyRoster(seeded); return; }
+    const current = this.options.store.roster();
+    if (current.revision === 0) return;
     await this.applyRoster(this.options.store.raiseRevision(current.revision));
   }
 

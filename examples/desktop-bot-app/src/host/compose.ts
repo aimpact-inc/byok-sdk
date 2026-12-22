@@ -637,7 +637,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       throw error;
     }
     const started = daemon;
-    const mcpToolsets = new McpToolsetsController(started, toolsetStore, toolsets, changed, pluginStore.isDisabled,
+    const mcpToolsets = new McpToolsetsController(started, toolsetStore, toolsets, changed, pluginStore,
       [
         ...(options.widgetServer ? [WIDGET_TOOLSET_ID] : []),
         ...(options.pageServer ? [PAGE_TOOLSET_ID] : []),

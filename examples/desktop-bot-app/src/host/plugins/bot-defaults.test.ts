@@ -62,7 +62,7 @@ describe('HostStore plugin Bot defaults (GO-3: no skip rows, single eligibility 
     expect(reopened.bots().find(b => b.id === 'bot-drop')).toMatchObject({ skills: ['s2'], toolsets: ['t2'] });
 
     // Remove clears entries and markers; re-seeding starts fresh.
-    reopened.detachBotEntries(['s1', 's2'], ['t1', 't2'], { clearMarkers: true });
+    reopened.detachBotEntries(['s1', 's2'], ['t1', 't2']);
     expect(reopened.bots().find(b => b.id === 'bot-ok')?.skills).toBeUndefined();
     reopened.seedPluginDefaults({ skillIds: ['s1'], toolsetIds: ['t1'] }, canTake);
     expect(reopened.bots().find(b => b.id === 'bot-drop')).toMatchObject({ skills: ['s1'], toolsets: ['t1'] });

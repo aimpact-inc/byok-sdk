@@ -16,6 +16,7 @@ describe('openPluginsStore', () => {
     const store = await openPluginsStore(file);
     expect(store.current).toEqual({ schemaVersion: PLUGINS_SCHEMA_VERSION, plugins: {} });
     expect(store.isDisabled('demo')).toBe(true);
+    expect(store.hasPluginServer('docs')).toBe(false);
 
     const saved: PluginsFile = {
       schemaVersion: PLUGINS_SCHEMA_VERSION,
@@ -32,6 +33,8 @@ describe('openPluginsStore', () => {
     };
     await store.save(saved);
     expect(store.isDisabled('demo')).toBe(true);
+    expect(store.hasPluginServer('docs')).toBe(true);
+    expect(store.hasPluginServer('other')).toBe(false);
 
     const reopened = await openPluginsStore(file);
     expect(reopened.current).toEqual(saved);

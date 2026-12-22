@@ -550,7 +550,7 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
       },
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
     const empty: McpToolsetsFile = { schemaVersion: 2, toolsets: {} };
-    const controller = new McpToolsetsController(daemon, store, empty, vi.fn(), () => false, []);
+    const controller = new McpToolsetsController(daemon, store, empty, vi.fn(), { isDisabled: () => false, hasPluginServer: () => false }, []);
     controller.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
 
     let view = await controller.toolsets();
@@ -597,7 +597,7 @@ describe('Settings › MCP observed tools', () => {
       status: () => ({ toolsets: { revision, toolsets: [row] } }),
       reloadMcpToolsets: () => ({ previousRevision: revision, revision, changed: false, toolsets: [row] }),
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
-    const controller = new McpToolsetsController(daemon, store, file, vi.fn(), () => false, []);
+    const controller = new McpToolsetsController(daemon, store, file, vi.fn(), { isDisabled: () => false, hasPluginServer: () => false }, []);
     controller.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
 
     expect((await controller.toolsets()).toolsets[0]).toMatchObject({ lifecycle: 'unobserved', observedTools: null });

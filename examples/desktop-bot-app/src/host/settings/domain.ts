@@ -24,6 +24,7 @@ import { daemonToolsets, isRecord, MCP_TOOLSETS_SCHEMA_VERSION, McpToolsetsDamag
 import type { DesktopMcpToolsetEntry, McpToolsetsFile, PluginEntrySource, SaveToolsetParams, ToolsetBot, ToolsetReferenceRefusal } from './types.ts';
 import { DAMAGED_SKILLS_MESSAGE } from './skills-controller.ts';
 import { SkillsDamagedError } from './skills-store.ts';
+import type { OpenedPluginsStore } from '../plugins/store.ts';
 import { settingsFile, settingsStore, type DreamingSetting, type NextPromptSetting } from './store.ts';
 
 /** Validates optional `settings.device` params once at the Host boundary (`null` arrives from FFI when omitted). */
@@ -260,7 +261,7 @@ export class McpToolsetsController {
     private readonly store: ReturnType<typeof mcpToolsetsStore>,
     private current: McpToolsetsFile,
     private readonly changed: () => void,
-    private readonly isPluginDisabled: (plugin: string) => boolean,
+    private readonly plugins: Pick<OpenedPluginsStore, 'isDisabled' | 'hasPluginServer'>,
     /** The ids of `DaemonConfig.hostReservedToolsets`, which every model template requires. They are never in the file. */
     readonly reservedIds: readonly string[],
     private readonly selectableProducts: readonly { id: string; label: string; description?: string }[] = [],
@@ -272,11 +273,15 @@ export class McpToolsetsController {
   }
 
   private isEntryDisabled(entry: DesktopMcpToolsetEntry | undefined): boolean {
-    return entry?.source !== undefined && this.isPluginDisabled(entry.source.plugin);
+    return entry?.source !== undefined && this.plugins.isDisabled(entry.source.plugin);
   }
   hasToolset(id: string): boolean { return Object.hasOwn(this.current.toolsets, id); }
   isLockedName(name: string): boolean { return this.lockedNames.includes(name); }
-  isDisabledPluginToolset(id: string): boolean { return this.isEntryDisabled(this.current.toolsets[id]); }
+  /** True when `id` belongs to a plugin that is off, or names an installed plugin's server not currently in the library. */
+  isPluginToolsetUnavailable(id: string): boolean {
+    const entry = this.current.toolsets[id];
+    return entry !== undefined ? this.isEntryDisabled(entry) : this.plugins.hasPluginServer(id);
+  }
 
   ownedByPlugin(plugin: string): readonly { readonly id: string; readonly connectionId?: string }[] {
     return Object.entries(this.current.toolsets)
@@ -298,7 +303,7 @@ export class McpToolsetsController {
   }
 
   syncDisabledPluginsLocked(): void {
-    const receipt = this.daemon.reloadMcpToolsets(daemonToolsets(this.current, this.isPluginDisabled), this.daemon.status().toolsets.revision);
+    const receipt = this.daemon.reloadMcpToolsets(daemonToolsets(this.current, this.plugins.isDisabled), this.daemon.status().toolsets.revision);
     this.publish(this.current, receipt);
   }
 
@@ -346,7 +351,7 @@ export class McpToolsetsController {
 
   /** Committed custom user MCP toolsets for binding-digest and dry-run evaluation. */
   savedToolsets(): Readonly<Record<string, McpToolsetConfig>> {
-    return daemonToolsets(this.current, this.isPluginDisabled);
+    return daemonToolsets(this.current, this.plugins.isDisabled);
   }
 
   /** Validate the effective selection while holding the registry mutex. */
@@ -354,7 +359,9 @@ export class McpToolsetsController {
     const conflict = this.revisionConflict(expectedRevision, this.daemon.status().toolsets.revision);
     if (conflict) return conflict;
     for (const id of ids) {
-      if (!this.selectableProducts.some(product => product.id === id) && !Object.hasOwn(this.current.toolsets, id)) {
+      if (!this.selectableProducts.some(product => product.id === id)
+        && !Object.hasOwn(this.current.toolsets, id)
+        && !this.isPluginToolsetUnavailable(id)) {
         throw new Error(`MCP toolset ${id} is not available for Bots`);
       }
     }
@@ -438,8 +445,15 @@ export class McpToolsetsController {
           message: `MCP toolset ${JSON.stringify(id)} is managed by plugin ${JSON.stringify(existingOwner.plugin)}`,
         };
       }
+      // A new non-plugin toolset cannot take the name of an installed plugin's server (prevents id reuse onto Bots).
+      if (source === undefined && !Object.hasOwn(this.current.toolsets, id) && this.plugins.hasPluginServer(id)) {
+        return {
+          ok: false, code: 'mcp_toolset_reserved_server',
+          message: `MCP toolset ${JSON.stringify(id)} uses a server name reserved by an installed plugin`,
+        };
+      }
       // Its plugin can be turned off or removed while a sign-in is being saved.
-      if (source !== undefined && this.isPluginDisabled(source.plugin)) {
+      if (source !== undefined && this.plugins.isDisabled(source.plugin)) {
         return { ok: false, code: 'mcp_toolset_owned_by_plugin', message: `Plugin ${JSON.stringify(source.plugin)} is off or not installed` };
       }
       const entry: DesktopMcpToolsetEntry = source === undefined ? { config } : { config, source };
@@ -509,12 +523,12 @@ export class McpToolsetsController {
     // Identify only what changed: every toolset already installed passed this check at start or when it was saved.
     const externalEffect = await externalEffectRefusal(changed);
     if (externalEffect) throw externalEffect;
-    const receipt = this.daemon.reloadMcpToolsets(daemonToolsets(next, this.isPluginDisabled), sdkRevision);
+    const receipt = this.daemon.reloadMcpToolsets(daemonToolsets(next, this.plugins.isDisabled), sdkRevision);
     try {
       if (persist) await this.store.write(next);
     } catch (error) {
       try {
-        this.daemon.reloadMcpToolsets(daemonToolsets(this.current, this.isPluginDisabled), receipt.revision);
+        this.daemon.reloadMcpToolsets(daemonToolsets(this.current, this.plugins.isDisabled), receipt.revision);
       } catch (rollbackError) {
         throw methodFailed(`MCP toolsets commit failed: ${errorMessage(error)}. Rollback failed: ${errorMessage(rollbackError)}`);
       }

@@ -16,9 +16,8 @@ import type {
 } from './types.ts';
 
 export interface PluginBotHooks {
-  detachEntries(input: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[]; readonly clearMarkers: boolean }): Promise<void>;
-  syncDisabledEntries(input: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] }): Promise<void>;
-  seedBots(): Promise<void>;
+  detachEntries(input: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] }): Promise<void>;
+  syncBots(): Promise<void>;
   notAddedTo(kind: 'skills' | 'toolsets', id: string): readonly string[];
 }
 
@@ -85,7 +84,7 @@ export class PluginsService {
     return { skillIds: skillIds.sort(byCodeUnit), toolsetIds: toolsetIds.sort(byCodeUnit) };
   }
 
-  seedBots(): Promise<void> { return this.exclusive(() => this.hooks().seedBots()); }
+  syncBots(): Promise<void> { return this.exclusive(() => this.hooks().syncBots()); }
 
   list(): Promise<PluginsListView> {
     return this.exclusive(async () => {
@@ -161,26 +160,18 @@ export class PluginsService {
         }
       }
 
+      const otherPluginServers = new Set(
+        Object.entries(this.options.store.current.plugins)
+          .filter(([other]) => other !== pluginName)
+          .flatMap(([, record]) => record.servers.map(s => s.name)),
+      );
       const prevServers = new Map((existing?.servers ?? []).map(s => [s.name, s] as const));
-      const servers: InstalledPluginServer[] = [];
-      const keptServerNames = new Set<string>();
-      for (const server of pkg.mcpServers) {
-        if (Object.keys(server.headers).length > 0) { problems.push(serverIssue(server.name, 'mcp_unsupported_headers')); continue; }
-        if (!isValidServerId(server.name)) { problems.push(serverIssue(server.name, 'name_invalid')); continue; }
-        const prev = prevServers.get(server.name);
-        if (prev?.url === server.url) {
-          keptServerNames.add(server.name);
-          servers.push({ name: server.name, url: server.url, ...(prev.auth === undefined ? {} : { auth: prev.auth }) });
-        } else {
-          servers.push({ name: server.name, url: server.url });
-        }
-      }
-
       const { displayName, version, description } = pkg.manifest;
       const refusal = await this.options.mcpToolsets.exclusive(() => this.options.skills.exclusive(async () => {
         this.options.toolConnections.cancelPlugin(pluginName);
         const ownedSkills = this.options.skills.ownedByPlugin(pluginName);
         const ownedToolsets = this.options.mcpToolsets.ownedByPlugin(pluginName).map(entry => entry.id);
+        const ownedToolsetSet = new Set(ownedToolsets);
         const otherSkillsCount = this.options.skills.totalSavedCountLocked() - ownedSkills.length;
         const acceptedSkills: { id: string; path: string }[] = [];
         const acceptedSet = new Set<string>();
@@ -201,9 +192,34 @@ export class PluginsService {
           acceptedSkills.push(skill);
         }
 
-        const droppedSkillIds = ownedSkills.filter(id => !acceptedSet.has(id));
-        const droppedToolsetIds = ownedToolsets.filter(id => !keptServerNames.has(id));
-        const busy = [...this.options.mcpToolsets.openTurnUsersOfLocked(droppedToolsetIds), ...this.options.skills.openTurnUsersOfLocked(droppedSkillIds)];
+        const servers: InstalledPluginServer[] = [];
+        const keptServerNames = new Set<string>();
+        for (const server of pkg.mcpServers) {
+          if (Object.keys(server.headers).length > 0) { problems.push(serverIssue(server.name, 'mcp_unsupported_headers')); continue; }
+          if (!isValidServerId(server.name)) { problems.push(serverIssue(server.name, 'name_invalid')); continue; }
+          if (otherPluginServers.has(server.name)
+            || this.options.mcpToolsets.isLockedName(server.name)
+            || (this.options.mcpToolsets.hasToolset(server.name) && !ownedToolsetSet.has(server.name))) {
+            problems.push(serverIssue(server.name, 'tool_id_taken'));
+            continue;
+          }
+          const prev = prevServers.get(server.name);
+          if (prev?.url === server.url) {
+            keptServerNames.add(server.name);
+            servers.push({ name: server.name, url: server.url, ...(prev.auth === undefined ? {} : { auth: prev.auth }) });
+          } else {
+            servers.push({ name: server.name, url: server.url });
+          }
+        }
+        const nextServerNames = new Set(servers.map(s => s.name));
+
+        // Left: entries no longer in the accepted package (detach from Bots + clear markers).
+        // Moved: servers still in the package with a different URL (remove from library only; Bots keep selections).
+        const leftSkillIds = ownedSkills.filter(id => !acceptedSet.has(id));
+        const prevServerNames = new Set([...ownedToolsets, ...(existing?.servers.map(s => s.name) ?? [])]);
+        const leftToolsetIds = [...prevServerNames].filter(id => !nextServerNames.has(id));
+        const removeFromLibraryIds = ownedToolsets.filter(id => !keptServerNames.has(id));
+        const busy = [...this.options.mcpToolsets.openTurnUsersOfLocked(removeFromLibraryIds), ...this.options.skills.openTurnUsersOfLocked(leftSkillIds)];
         if (busy.length > 0) {
           await rm(copyDir, { recursive: true, force: true }).catch(() => {});
           return {
@@ -220,17 +236,17 @@ export class PluginsService {
           ...(description === undefined ? {} : { description }),
           directory: copyDir, enabled, servers, problems,
         });
-        if (droppedSkillIds.length > 0 || droppedToolsetIds.length > 0) {
-          await this.hooks().detachEntries({ skillIds: droppedSkillIds, toolsetIds: droppedToolsetIds, clearMarkers: false });
-        }
-        if (droppedToolsetIds.length > 0) await this.options.mcpToolsets.removePluginToolsetsLocked(pluginName, droppedToolsetIds);
+        if (removeFromLibraryIds.length > 0) await this.options.mcpToolsets.removePluginToolsetsLocked(pluginName, removeFromLibraryIds);
         await this.options.skills.replacePluginSkillsLocked(pluginName, acceptedSkills);
+        if (leftSkillIds.length > 0 || leftToolsetIds.length > 0) {
+          await this.hooks().detachEntries({ skillIds: leftSkillIds, toolsetIds: leftToolsetIds });
+        }
         return undefined;
       }));
       if (refusal !== undefined) return refusal;
 
       if (enabled) await this.connectServers(pluginName);
-      await this.hooks().seedBots();
+      await this.hooks().syncBots();
       await prunePluginCopies(this.options.copyRoot, pluginName, copyDir);
       this.options.changed();
       return { ok: true, plugin: this.viewOf(pluginName, await this.options.toolConnections.addresses()), updated: existing !== undefined };
@@ -281,10 +297,7 @@ export class PluginsService {
       this.options.mcpToolsets.syncDisabledPluginsLocked();
       this.options.skills.syncDisabledPluginsLocked();
     }));
-    await this.hooks().syncDisabledEntries({
-      skillIds: this.options.skills.ownedByPlugin(name),
-      toolsetIds: this.options.mcpToolsets.ownedByPlugin(name).map(entry => entry.id),
-    });
+    await this.hooks().syncBots();
   }
 
   setEnabled(name: string, enabled: boolean): Promise<PluginsSetEnabledResult> {
@@ -305,11 +318,7 @@ export class PluginsService {
           this.options.skills.syncDisabledPluginsLocked();
         }));
         await this.connectServers(name);
-        await this.hooks().syncDisabledEntries({
-          skillIds: this.options.skills.ownedByPlugin(name),
-          toolsetIds: this.options.mcpToolsets.ownedByPlugin(name).map(entry => entry.id),
-        });
-        await this.hooks().seedBots();
+        await this.hooks().syncBots();
       }
       this.options.changed();
       return { ok: true, plugin: this.viewOf(name, await this.options.toolConnections.addresses()) };
@@ -324,23 +333,25 @@ export class PluginsService {
 
       const refusal = await this.options.mcpToolsets.exclusive(() => this.options.skills.exclusive(async () => {
         this.options.toolConnections.cancelPlugin(name);
-        const toolsetIds = this.options.mcpToolsets.ownedByPlugin(name).map(entry => entry.id);
+        const ownedToolsets = this.options.mcpToolsets.ownedByPlugin(name).map(entry => entry.id);
+        const allServerIds = [...new Set([...ownedToolsets, ...record.servers.map(s => s.name)])];
         const skillIds = this.options.skills.ownedByPlugin(name);
-        const busyToolsets = this.options.mcpToolsets.openTurnUsersOfLocked(toolsetIds);
+        const busyToolsets = this.options.mcpToolsets.openTurnUsersOfLocked(ownedToolsets);
         if (busyToolsets.length > 0) return { ok: false as const, code: 'mcp_toolset_in_use' as const, message: `Plugin ${JSON.stringify(name)} has MCP tools in use by an active Turn`, bots: busyToolsets };
         const busySkills = this.options.skills.openTurnUsersOfLocked(skillIds);
         if (busySkills.length > 0) return { ok: false as const, code: 'skill_in_use' as const, message: `Plugin ${JSON.stringify(name)} has Skills in use by an active Turn`, bots: busySkills };
 
-        if (skillIds.length > 0 || toolsetIds.length > 0) {
-          await this.hooks().detachEntries({ skillIds, toolsetIds, clearMarkers: true });
-        }
         await this.options.mcpToolsets.removePluginToolsetsLocked(name);
         await this.options.skills.replacePluginSkillsLocked(name, []);
+        if (skillIds.length > 0 || allServerIds.length > 0) {
+          await this.hooks().detachEntries({ skillIds, toolsetIds: allServerIds });
+        }
         return undefined;
       }));
       if (refusal !== undefined) return refusal;
 
       await this.savePlugin(name, undefined);
+      await this.hooks().syncBots();
       await prunePluginCopies(this.options.copyRoot, name);
       this.options.changed();
       return { ok: true };

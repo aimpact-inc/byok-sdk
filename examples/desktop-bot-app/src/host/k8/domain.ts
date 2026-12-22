@@ -167,7 +167,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         newBotId: randomUUID,
       }, port, live),
       standingRules: context.standingRules,
-      isToolsetDisabled: id => toolsets.isDisabledPluginToolset(id),
+      isToolsetDisabled: id => toolsets.isPluginToolsetUnavailable(id),
       isSkillDisabled: id => skills.isDisabledPluginSkill(id),
       ...(context.remoteOnboarding === undefined ? {} : { remoteOnboarding: context.remoteOnboarding }),
       ...(confirmableExtensions.length === 0 ? {} : {
@@ -238,13 +238,10 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     openTurns: () => conversation.openTurnSkillUses(),
   });
   context.plugins.bindBotHooks({
-    detachEntries: async ({ skillIds, toolsetIds, clearMarkers }) => {
-      await conversation.detachBotEntries(skillIds, toolsetIds, clearMarkers);
+    detachEntries: async ({ skillIds, toolsetIds }) => {
+      await conversation.detachBotEntries(skillIds, toolsetIds);
     },
-    syncDisabledEntries: async ({ skillIds, toolsetIds }) => {
-      await conversation.syncRosterForDisabled(skillIds, toolsetIds);
-    },
-    seedBots: () => conversation.seedPluginEntries(context.plugins.enabledEntries(), canTake),
+    syncBots: () => conversation.syncPluginBots(context.plugins.enabledEntries(), canTake),
     notAddedTo: (kind, id) => store.roster().bots
       .filter(bot => {
         const list = (kind === 'toolsets' ? bot.toolsets : bot.skills) ?? [];

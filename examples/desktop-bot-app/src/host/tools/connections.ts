@@ -276,7 +276,7 @@ export class ToolConnections {
   /** Checks a typed address and asks the server how it signs in. Nothing is stored until `connect` succeeds. */
   async prepareAddress(
     { name, address }: ToolsPrepareAddressParams,
-    controller: Pick<McpToolsetsController, 'hasToolset' | 'isLockedName'>,
+    controller: Pick<McpToolsetsController, 'hasToolset' | 'isLockedName' | 'isPluginToolsetUnavailable'>,
     options?: PrepareAddressOptions,
   ): Promise<ToolsPrepareAddressResult> {
     if (this.pending) return { ok: false, code: 'busy' };
@@ -304,7 +304,10 @@ export class ToolConnections {
       };
       return { ok: true, connection: this.preparedConnection(key)! };
     }
-    if (id === BRAVE || controller.hasToolset(id) || controller.isLockedName(id)) return { ok: false, code: 'tool_id_taken' };
+    if (id === BRAVE || controller.hasToolset(id) || controller.isLockedName(id)
+      || (options?.source === undefined && controller.isPluginToolsetUnavailable(id))) {
+      return { ok: false, code: 'tool_id_taken' };
+    }
     const signal = AbortSignal.any([this.ports.shutdown, AbortSignal.timeout(30_000)]);
     let auth: RemoteAuth;
     let connected = false;

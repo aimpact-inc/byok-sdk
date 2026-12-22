@@ -20,7 +20,7 @@ const prepareAddressParams = z.strictObject({ name: z.string().max(200), address
 const uninstallParams = z.strictObject({ kind: z.enum(catalogInstallKinds) });
 
 type ToolsContext = Pick<HostContext, 'mcpToolsets' | 'skills' | 'changed' | 'daemon' | 'toolConnections'> & {
-  readonly plugins?: Pick<HostContext['plugins'], 'seedBots'>;
+  readonly plugins?: Pick<HostContext['plugins'], 'syncBots'>;
 };
 
 async function savedTools(context: ToolsContext): Promise<SavedTools> {
@@ -276,7 +276,7 @@ export function toolsDomain(
           const rows = key.startsWith('catalog:') ? await connections.catalog() : await scan();
           return rows.find(row => row.connection?.key === key)?.connection;
         }, context.mcpToolsets);
-        if (result.ok) await context.plugins?.seedBots();
+        if (result.ok) await context.plugins?.syncBots();
         return result;
       },
       'tools.catalog': async () => ({ entries: (await catalog()).views }),
