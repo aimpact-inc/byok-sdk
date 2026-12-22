@@ -160,7 +160,8 @@ const lastMessage = (request: ProviderRequest): { role?: string; text: string } 
   return { role: message?.role, text: JSON.stringify(message?.content ?? '') };
 };
 /** Grok's title and summary requests quote the conversation back; they are not turns and Grok bills them to none. */
-const auxiliary = (text: string) => text.includes('<agent_reply>') || text.includes('Generate a session title');
+const auxiliary = (request: ProviderRequest) => request.tools.some(tool => tool.name === 'session_title')
+  || /<agent_reply>|Generate a session title/u.test(lastMessage(request).text);
 
 /**
  * Grok's own turn (OAR 0.99 native turns, Grok 1.0.70 and later): the task
@@ -175,7 +176,7 @@ const ownTurn = once(async () => {
     ({ kind: 'tool', tool: { name: 'run_terminal_command' }, args: { command, block_until_ms: blockUntilMs, description: 'runtime contract' } });
   const provider = await startLoopbackProvider('openai-chat', request => {
     const { role, text } = lastMessage(request);
-    if (auxiliary(text)) return { kind: 'text', chunks: ['runtime contract title'] };
+    if (auxiliary(request)) return { kind: 'text', chunks: ['runtime contract title'] };
     if (role === 'user' && text.includes('Start the background command')) return terminal('sleep 2', 0);
     if (role === 'user' && text.includes('completed (exit code')) return terminal('sleep 4; echo own-turn-done', 20_000);
     return { kind: 'text', chunks: [text.includes(FOLLOW_UP) ? 'follow-up reply' : 'runtime contract reply'] };
@@ -200,7 +201,7 @@ const ownTurn = once(async () => {
       clearTimeout(deadline);
       await session.close();
     }
-    return { events, requests: provider.requests.filter(request => request.model).map(lastMessage).filter(message => !auxiliary(message.text)) };
+    return { events, requests: provider.requests.filter(request => request.model && !auxiliary(request)).map(lastMessage) };
   } finally {
     await provider.close();
   }
