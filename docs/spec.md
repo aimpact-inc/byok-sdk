@@ -4342,9 +4342,16 @@ plugin off closes its connections and cancels its calls at once, and the
 change is saved before success is reported, so it holds after a restart. A
 write with an unknown outcome is reconciled by read-back under the original
 connection and target, never resent. Removing a plugin keeps conversations
-readable; the person chooses whether to delete its keys and records. Plugin
-routines stay off until the routine store can change several routines at
-once.
+readable; the person chooses whether to delete its keys and records. A key an
+http toolset needs is entered, replaced and removed on the plugin's row
+(#3419). It goes to the custody child only, never over the Host bridge, and is
+stored for one plugin ID, install source (the Creator lineage, if any),
+toolset origin and declared secret, so an update that moves to another origin
+asks for it again and a draft of another lineage never reads it. The install
+record keeps the names of every key entry it has used, so deleting the
+plugin's data removes them all, also when the plugin is off or its files are
+damaged. Plugin routines stay off until the routine store can change several
+routines at once.
 
 **Plugin tool results in the conversation (#3406).** On the desktop, a
 plugin tool result that matches a `chat.toolview` binding is drawn as that

@@ -111,9 +111,10 @@ export interface CreatorPreviewsOptions {
   readonly policy: () => HostPluginPolicy;
   /**
    * The Host's opener and gateway for plugin http toolsets (#3404), which checks the server against the manifest and
-   * each call's arguments against the declared schema. Absent when this Host has no plugin service.
+   * each call's arguments against the declared schema. `lineageId` is the draft's: it names the stored keys the draft
+   * may use. Absent when this Host has no plugin service.
    */
-  readonly connectLive?: (toolset: CompiledUserPluginToolset, signal: AbortSignal) => Promise<McpRemoteClient>;
+  readonly connectLive?: (toolset: CompiledUserPluginToolset, lineageId: string, signal: AbortSignal) => Promise<McpRemoteClient>;
   readonly now: () => number;
 }
 
@@ -377,6 +378,7 @@ export class CreatorPreviews {
         source: 'live' as const,
         connect,
         toolset: this.#liveToolset(snapshot, preview, grant, [read.operationId]),
+        lineageId: preview.lineageId,
         until: grant.expiresAt,
         signal: preview.ended.signal,
       };
@@ -386,7 +388,7 @@ export class CreatorPreviews {
     // The network call runs outside the conversation's queue; ending the preview stops it.
     let client: McpRemoteClient;
     try {
-      client = await prepared.connect(prepared.toolset, prepared.signal);
+      client = await prepared.connect(prepared.toolset, prepared.lineageId, prepared.signal);
     } catch (error) {
       if (prepared.signal.aborted) throw new PreviewRefusal('not_found', 'The preview ended');
       throw new PreviewRefusal('unavailable', error instanceof PluginBindingError ? BINDING_REFUSALS[error.reason] : 'The service could not be reached.');

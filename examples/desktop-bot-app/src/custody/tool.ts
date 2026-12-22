@@ -18,6 +18,8 @@ const KEY_ABSENT = 3;
 const SCOPE = 'tool-mcp-' + createHash('sha256').update(brand.productId).digest('hex');
 /** Access tokens for MCP servers added by address, keyed by connection id. The Host reads them to send them as `Bearer`. */
 export const TOOL_TOKEN_SCOPE = 'tool-token-' + createHash('sha256').update(brand.productId).digest('hex');
+/** Keys of plugin http toolsets, by the Host's `pluginSecretName`. Custody writes them; only the Host reads or deletes them. */
+export const PLUGIN_SECRET_SCOPE = 'plugin-secret-' + createHash('sha256').update(brand.productId).digest('hex');
 const unavailable = () => new CustodyError('tool_store_unavailable', 'Could not access the tool key in the OS store.');
 
 function checkedRevision(revision: unknown): string {
@@ -44,12 +46,21 @@ export async function storeToolKey(store: SecretStore, revision: string, secret:
 }
 
 /** The Host checks the token against the server before it saves the tool, and removes it on a failed add. */
-export async function storeToolToken(store: SecretStore, revision: string, secret: string): Promise<ToolCredentialStored> {
+export function storeToolToken(store: SecretStore, revision: string, secret: string): Promise<ToolCredentialStored> {
+  return storeEntry(store, TOOL_TOKEN_SCOPE, revision, secret);
+}
+
+/** The Host opens the plugin's connections once the key is stored; a key the service refuses stays until replaced or removed. */
+export function storePluginSecret(store: SecretStore, revision: string, secret: string): Promise<ToolCredentialStored> {
+  return storeEntry(store, PLUGIN_SECRET_SCOPE, revision, secret);
+}
+
+async function storeEntry(store: SecretStore, scope: string, revision: string, secret: string): Promise<ToolCredentialStored> {
   const entry = checkedRevision(revision);
   try {
-    const tokens = store.scope(TOOL_TOKEN_SCOPE);
-    await tokens.set(entry, secret);
-    if (!(await tokens.has(entry))) throw unavailable();
+    const entries = store.scope(scope);
+    await entries.set(entry, secret);
+    if (!(await entries.has(entry))) throw unavailable();
     return { revision: entry, stored: true };
   } catch {
     throw unavailable();

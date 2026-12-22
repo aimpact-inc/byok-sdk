@@ -2313,14 +2313,14 @@ describe("runtimeStatus shared vocabulary (#2543)", () => {
 
 describe("Settings › Plugins (#3411)", () => {
   const EMPTY = { state: "ready", plugins: [], writes: [], bundled: [], drafts: [] };
-  const RENEWALS = { pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false, status: "on", bots: ["bot-1"] };
+  const RENEWALS = { pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false, status: "on", bots: ["bot-1"], keys: [] };
   const CARD = {
     pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false,
     consequences: [{ kind: "reads", source: "contracts.example.com" }],
     details: { hosts: ["contracts.example.com"], skills: [], slots: [] }, choosesBots: true, chosenBots: [], partial: false,
   };
 
-  /** App.tsx on Settings › Plugins, with `answer` taking the plugins methods and the folder picker; every call lands in `calls`. */
+  /** App.tsx on Settings › Plugins, with `answer` taking the plugins methods, the folder picker and custody; every call lands in `calls`. */
   async function openPlugins(calls: Call[], answer: (method: string, params: any) => unknown) {
     const base = settingsShell(calls)["byok-nsh-adapter"];
     const app = await open("../../../App.tsx", {
@@ -2329,7 +2329,7 @@ describe("Settings › Plugins (#3411)", () => {
         "byok-nsh-adapter": {
           ...base,
           "ByokShell.call": (method: string, params: any) => {
-            if (!method.startsWith("plugins.") && method !== "shell.pickFolder") return base["ByokShell.call"](method, params);
+            if (!method.startsWith("plugins.") && method !== "shell.pickFolder" && method !== "keys.submit") return base["ByokShell.call"](method, params);
             calls.push({ method, params });
             return answer(method, params);
           },
@@ -2408,6 +2408,54 @@ describe("Settings › Plugins (#3411)", () => {
     expect(app.shows("id:plugins-notice >> text:Contract renewals is updated.")).toBe(true);
     expect(app.shows("id:plugins-drafts")).toBe(false);
     expect(params(calls, "plugins.upgrade")).toEqual([{ pluginId: RENEWALS.pluginId }]);
+  });
+
+  test("a missing key is entered in a dialog that names its host, goes to custody only, and is then checked, replaced or removed (#3419)", async () => {
+    const calls: Call[] = [];
+    const key = { entry: "d".repeat(64), title: "Contracts API key", host: "contracts.example.com", stored: false };
+    const listed = (stored: boolean) => ({
+      ...EMPTY, plugins: [{ ...RENEWALS, ...(stored ? {} : { attention: "secret" }), keys: [{ ...key, stored }] }],
+    });
+    let view: unknown = listed(false);
+    let submits = 0;
+    const app = await openPlugins(calls, (method) => {
+      if (method === "plugins.list") return view;
+      if (method === "plugins.checkKeys") return { ok: true, view: (view = listed(true)) };
+      if (method === "plugins.removeKey") return { ok: true, view: (view = listed(false)) };
+      if (method === "keys.submit") {
+        if (++submits === 1) throw Object.assign(new Error("keychain said fixture-only"), { code: "tool_store_unavailable" });
+        return { stored: true, revision: key.entry };
+      }
+      return null;
+    });
+    const row = `id:plugin-key-${key.entry}`;
+    await app.waitFor(`${row}-enter`);
+    expect(app.accessibility(`${row}-enter`)?.label).toBe("Enter Contracts API key for Contract renewals");
+    expect(app.shows(`${row}-remove`)).toBe(false);
+    await app.press(`${row}-enter`);
+    await app.waitFor("id:plugin-key-value");
+    expect(app.shows("id:plugin-key-host >> text:Sent to contracts.example.com")).toBe(true);
+    expect(app.enabled("id:plugin-key-save")).toBe(false);
+
+    // A refusal keeps the dialog open with the typed value cleared, and never shows what the key store said.
+    await app.type("id:plugin-key-value", "fixture-only");
+    await app.press("id:plugin-key-save");
+    await app.waitFor("id:plugin-key-error");
+    expect(app.texts().join("\n")).not.toContain("fixture-only");
+    expect(app.enabled("id:plugin-key-save")).toBe(false);
+    expect(count(calls, "plugins.checkKeys")).toBe(0);
+
+    await app.type("id:plugin-key-value", "fixture-only");
+    await app.press("id:plugin-key-save");
+    await app.waitFor("id:plugin-key", { state: "gone" });
+    await app.waitFor(`${row}-remove`);
+    expect(params(calls, "keys.submit").at(-1)).toEqual({ op: "plugin_secret", revision: key.entry, secret: "fixture-only" });
+    expect(params(calls, "plugins.checkKeys")).toEqual([{ pluginId: RENEWALS.pluginId }]);
+    expect(app.accessibility(`${row}-enter`)?.label).toBe("Replace Contracts API key for Contract renewals");
+
+    await app.press(`${row}-remove`);
+    await app.waitUntil(() => !app.shows(`${row}-remove`));
+    expect(params(calls, "plugins.removeKey")).toEqual([{ pluginId: RENEWALS.pluginId, entry: key.entry }]);
   });
 
   test("a turn-off that could not be saved says so in plain words and reads the list again", async () => {

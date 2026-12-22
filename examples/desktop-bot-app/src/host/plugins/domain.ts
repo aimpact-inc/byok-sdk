@@ -7,6 +7,7 @@ import type { HostContext, HostDomain } from '../domains.ts';
 import type { PluginService } from './service.ts';
 
 const pluginId = z.strictObject({ pluginId: z.string().min(1).max(256) });
+const removeKey = z.strictObject({ pluginId: z.string().min(1).max(256), entry: z.string().regex(/^[0-9a-f]{64}$/u) });
 const writeId = z.strictObject({ writeId: z.uuid() });
 const source = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('folder'), path: z.string().min(1).max(4096).refine(value => path.isAbsolute(value)) }),
@@ -32,6 +33,11 @@ export function pluginsDomain(plugins: PluginService): HostDomain<PluginsMethods
       'plugins.upgrade': async raw => plugins.upgrade(parse(pluginId, raw, 'plugins.upgrade').pluginId),
       'plugins.revoke': async raw => plugins.revoke(parse(pluginId, raw, 'plugins.revoke').pluginId),
       'plugins.uninstall': async raw => plugins.uninstall(parse(uninstall, raw, 'plugins.uninstall')),
+      'plugins.checkKeys': async raw => plugins.checkKeys(parse(pluginId, raw, 'plugins.checkKeys').pluginId),
+      'plugins.removeKey': async raw => {
+        const key = parse(removeKey, raw, 'plugins.removeKey');
+        return plugins.removeKey(key.pluginId, key.entry);
+      },
       'plugins.checkAgain': async raw => plugins.checkAgain(parse(writeId, raw, 'plugins.checkAgain').writeId),
       'plugins.dismissWrite': async raw => plugins.dismissWrite(parse(writeId, raw, 'plugins.dismissWrite').writeId),
       'plugins.metrics': () => plugins.metrics(),

@@ -10,6 +10,7 @@ import { refusalReceipt, runCustody } from './child.ts';
 import { runKeysCommand } from '../host/keys/commands.ts';
 import * as stores from '../host/keys/secret-store.ts';
 import * as programs from './tool-program.ts';
+import { pluginSecrets } from '../host/plugins/toolsets.ts';
 import { remoteSecrets } from '../host/tools/connections.ts';
 import { deleteToolKey, runToolLauncher, toolCustodyEnvironment, toolKeyPresent, toolLauncherArgs } from './tool.ts';
 
@@ -110,5 +111,23 @@ describe('tool custody', () => {
     expect(answer).toEqual({ status: { revision, stored: true } });
     expect(await remoteSecrets(keys as unknown as InMemorySecretStore<string>).token(revision)).toBe(secret);
     await expect(submit({ ...request, op: 'tool_token', secret: 'two\nlines' })).rejects.toMatchObject({ code: 'custody_request_invalid' });
+  });
+
+  it('stores a plugin key where the Host reads plugin keys, and refuses a malformed entry, a multi-line key or a backend error', async () => {
+    const plugin = { ...request, op: 'plugin_secret' };
+    for (const change of [{ ...plugin, revision: 'B'.repeat(64) }, { ...plugin, secret: 'two\nlines' }, { ...plugin, host: 'elsewhere' }]) {
+      await expect(submit(change)).rejects.toMatchObject({ code: 'custody_request_invalid' });
+    }
+    const host = keys as unknown as InMemorySecretStore<string>;
+    expect(await pluginSecrets(host).has(revision)).toBe(false);
+    expect(await submit(plugin)).toEqual({ status: { revision, stored: true } });
+    expect(await pluginSecrets(host).get(revision)).toBe(secret);
+    // An access token of the same name is another entry.
+    expect(await remoteSecrets(host).token(revision)).toBeUndefined();
+
+    vi.spyOn(keys, 'scope').mockImplementation(() => { throw new Error(secret); });
+    const refusal = await submit(plugin).catch(refusalReceipt);
+    expect(refusal).toMatchObject({ ok: false, code: 'tool_store_unavailable' });
+    expect(JSON.stringify(refusal)).not.toContain(secret);
   });
 });

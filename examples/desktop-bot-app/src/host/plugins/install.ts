@@ -13,7 +13,8 @@ import {
   parsePluginManifest, type ByokPluginManifest, type PluginManifestIssue, type PluginTrustDomain,
 } from '@byok-sdk/protocol/plugin-manifest';
 import type { InstalledPlugin, InstalledPluginSource, PluginInstallApproval } from './store.ts';
-import type { PluginBlock, PluginCard, PluginConsequence } from './types.ts';
+import { pluginSecretName } from './toolsets.ts';
+import type { PluginBlock, PluginCard, PluginConsequence, PluginKeyView } from './types.ts';
 
 /** Plugins whose ID starts with this come from the official index; every other bundled or chosen one is local. */
 const OFFICIAL_PREFIX = 'com.aimpact.';
@@ -112,6 +113,25 @@ export function approvalOf(manifest: ByokPluginManifest, revision: string, appro
 export function writeConfirmationsOf(snapshot: PluginBundleSnapshot, manifest: ByokPluginManifest, confirmedAt: number): InstalledPlugin['writeConfirmations'] {
   return Object.fromEntries((manifest.operations ?? []).filter(operation => operation.effect === 'write')
     .map(operation => [pluginOperationReviewKey(snapshot, operation), { operationId: operation.id, confirmedAt }]));
+}
+
+/** The keys the http toolsets of `manifest` need, installed from `source`: one for each secret and origin. */
+export function pluginKeysOf(manifest: ByokPluginManifest, source: InstalledPluginSource): Omit<PluginKeyView, 'stored'>[] {
+  const keys = new Map<string, Omit<PluginKeyView, 'stored'>>();
+  for (const toolset of manifest.toolsets ?? []) {
+    if (toolset.transport !== 'http' || toolset.auth.kind !== 'bearer-secret' || toolset.auth.secretKey === undefined) continue;
+    const { secretKey } = toolset.auth;
+    const entry = pluginSecretName({ pluginId: manifest.id, lineageId: lineageOf(source), url: toolset.url, secretKey });
+    keys.set(entry, {
+      entry, title: (manifest.secrets ?? []).find(secret => secret.key === secretKey)?.title ?? secretKey, host: new URL(toolset.url).host,
+    });
+  }
+  return [...keys.values()];
+}
+
+/** Every key entry an install has used, with those of the version `manifest` describes. */
+export function keyEntriesOf(existing: InstalledPlugin | undefined, manifest: ByokPluginManifest, source: InstalledPluginSource): string[] {
+  return [...new Set([...(existing?.keyEntries ?? []), ...pluginKeysOf(manifest, source).map(key => key.entry)])];
 }
 
 /** The record of an approved snapshot. */

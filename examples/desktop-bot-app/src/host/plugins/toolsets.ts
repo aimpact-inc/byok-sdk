@@ -17,9 +17,10 @@ import type {
   McpToolsetConnection, McpToolsetConnectionResolver, ToolAuthorizationVerdict,
 } from '@byok-sdk/client';
 import type {
-  CompiledPluginWriteBinding, CompiledUserPluginToolset, CompositionGenerationParticipant,
+  CompiledPluginProfile, CompiledPluginWriteBinding, CompiledUserPluginToolset, CompositionGenerationParticipant,
 } from '@byok-sdk/client/plugin-profile';
 import type { SecretStore } from '@byok-sdk/keys';
+import { PLUGIN_SECRET_SCOPE } from '../../custody/tool.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import { bindPluginToolset, PluginBindingError, pluginToolRules, readBackRequest, type PluginBindingBlock } from './gateway.ts';
 import { journaledClient, type PluginWriteJournal } from './reconcile.ts';
@@ -30,25 +31,29 @@ type HttpToolset = CompiledUserPluginToolset & { readonly launchSpec: HttpLaunch
 
 const isHttp = (toolset: CompiledUserPluginToolset): toolset is HttpToolset => toolset.launchSpec.transport === 'http';
 
-/** The OS store namespace of plugin secrets. The Host settings page writes them; only the Host reads them. */
-export function pluginSecretScope(productId: string): string {
-  return 'plugin-secret-' + createHash('sha256').update(productId).digest('hex');
+/** What a stored key belongs to: one declared secret of one plugin, from one install source, for one origin. */
+export interface PluginSecretRef {
+  readonly pluginId: string;
+  /** The Creator lineage the plugin comes from; absent for a folder or a plugin this app ships. */
+  readonly lineageId: string | undefined;
+  /** The toolset URL the key is sent to; only its origin counts. */
+  readonly url: string;
+  readonly secretKey: string;
 }
 
-/** The entry of one declared secret of one plugin. It survives upgrades: the reference, not the version, names it. */
-export function pluginSecretName(pluginId: string, secretKey: string): string {
-  return createHash('sha256').update(JSON.stringify([pluginId, secretKey])).digest('hex');
+/**
+ * The entry a plugin key is stored under. This name is what keeps a key with the origin and the install source it was
+ * typed for: a draft of another lineage that takes the same plugin ID, or an update that moves the toolset to another
+ * origin, names another entry and finds no key. A new version of the same source and origin finds the same one.
+ */
+export function pluginSecretName({ pluginId, lineageId, url, secretKey }: PluginSecretRef): string {
+  return createHash('sha256').update(JSON.stringify([pluginId, lineageId ?? null, new URL(url).origin, secretKey])).digest('hex');
 }
 
-/** Reads a plugin's secrets from the Host's own store. A manifest never carries a secret value. */
-export interface PluginSecrets {
-  secret(pluginId: string, secretKey: string): Promise<string | undefined>;
-}
+/** Reads, checks and deletes stored plugin keys by entry name. Only the custody child writes one. */
+export type PluginSecrets = Pick<SecretStore<string>, 'get' | 'has' | 'delete'>;
 
-export function pluginSecrets(store: SecretStore<string>, productId: string): PluginSecrets {
-  const scope = store.scope(pluginSecretScope(productId));
-  return { secret: (pluginId, secretKey) => scope.get(pluginSecretName(pluginId, secretKey)) };
-}
+export const pluginSecrets = (store: SecretStore<string>): PluginSecrets => store.scope(PLUGIN_SECRET_SCOPE);
 
 /** What the plugin's page shows for one toolset: not yet bound, bound, or blocked and why. */
 export type PluginToolsetStatus =
@@ -59,7 +64,9 @@ export interface PluginToolsetPorts {
   /** The Host's remote MCP OAuth: Settings signs in, a binding only uses an existing grant. */
   readonly oauth: Pick<McpRemoteOAuth, 'status' | 'connect'>;
   readonly connectHttp: typeof connectMcpHttp;
-  readonly secrets: PluginSecrets;
+  readonly secrets: Pick<PluginSecrets, 'get'>;
+  /** The Creator lineage each plugin of a compiled profile was installed from, if any. It names the keys it may read. */
+  readonly lineage: (profile: CompiledPluginProfile, pluginId: string) => string | undefined;
   readonly shutdown: AbortSignal;
   /** Records each write before it is sent, so one whose outcome is unknown is read back, never sent again. */
   readonly journal: PluginWriteJournal;
@@ -190,12 +197,13 @@ export class PluginHttpToolsets {
    * A checked client for a Creator preview's live reads (#3410): the same opener and gateway an installed toolset's
    * binding uses, outside any generation. The toolset holds only reads the person allowed for now, so nothing is
    * journaled, and no Bot can reach the connection: `resolve` never knows it. `signal` ends every call it forwards.
+   * `lineageId` is the draft's own, so it reads a stored key only when the installed plugin is this same draft.
    */
-  async connectPreview(toolset: CompiledUserPluginToolset, signal: AbortSignal): Promise<McpRemoteClient> {
+  async connectPreview(toolset: CompiledUserPluginToolset, lineageId: string, signal: AbortSignal): Promise<McpRemoteClient> {
     if (!isHttp(toolset) || toolset.bots.length > 0 || toolset.tools.some(tool => tool.effect !== 'read')) {
       throw new TypeError('A preview connects only an http toolset of reads that no Bot holds');
     }
-    const upstream = await this.#open(toolset, signal);
+    const upstream = await this.#open(toolset, lineageId, signal);
     try {
       return await bindPluginToolset(toolset, upstream, signal);
     } catch (error) {
@@ -204,14 +212,31 @@ export class PluginHttpToolsets {
     }
   }
 
-  async #open(toolset: HttpToolset, signal: AbortSignal): Promise<McpRemoteClient> {
+  /**
+   * Open each http connection of one plugin's current generation once and close it again, so its status says what it
+   * needs now. A binding reads its key and sign-in on every open, so this needs no new generation.
+   */
+  async check(pluginId: string, signal: AbortSignal): Promise<void> {
+    // A key store waiting for an unlock ignores the signal. The answer does not wait for it, and a client opened late
+    // still closes.
+    const ended = new Promise<void>(resolve => { signal.addEventListener('abort', () => resolve(), { once: true }); });
+    await Promise.all([...this.#committed.toolsets.values()].filter(binding => binding.toolset.pluginId === pluginId).map(async binding => {
+      const before = binding.status;
+      await Promise.race([binding.connection.connect(signal).then(client => client.close()).catch(() => {}), ended]);
+      // An aborted open leaves the status as it was, but a service that did not answer in time is not what it said before.
+      if (binding.status === before && !binding.connection.signal.aborted) binding.status = { state: 'blocked', reason: 'unreachable' };
+    }));
+  }
+
+  async #open(toolset: HttpToolset, lineageId: string | undefined, signal: AbortSignal): Promise<McpRemoteClient> {
     const { url, auth } = toolset.launchSpec;
     if (auth.kind === 'oauth-dcr') {
       if (await this.ports.oauth.status(url) !== 'connected') throw new PluginBindingError('sign_in_required');
       return this.ports.oauth.connect(url, signal);
     }
     if (auth.kind === 'bearer-secret') {
-      const secret = auth.secretKey === undefined ? undefined : await this.ports.secrets.secret(toolset.pluginId, auth.secretKey);
+      const secret = auth.secretKey === undefined ? undefined
+        : await this.ports.secrets.get(pluginSecretName({ pluginId: toolset.pluginId, lineageId, url, secretKey: auth.secretKey }));
       if (!secret) throw new PluginBindingError('secret_missing');
       return this.ports.connectHttp({ url, headers: { authorization: `Bearer ${secret}` } }, signal);
     }
@@ -250,9 +275,10 @@ export class PluginHttpToolsets {
           // The publisher carries a signal over only for a connection the current generation keeps: then it is the
           // same connection. Any other candidate connection is new, even under an ID an older generation still holds.
           const live = this.#bindings.get(toolset.connectionId);
+          const lineageId = this.ports.lineage(next.profile, toolset.pluginId);
           const binding = live?.generationSignal === signal ? live : new Binding(
             toolset, next.profile.writeBindings.filter(write => write.connectionId === toolset.connectionId),
-            signal, this.ports, (target, opened) => this.#open(target, opened),
+            signal, this.ports, (target, opened) => this.#open(target, lineageId, opened),
           );
           if (binding !== live) staged.set(toolset.connectionId, binding);
           toolsets.set(toolset.toolsetId, binding);

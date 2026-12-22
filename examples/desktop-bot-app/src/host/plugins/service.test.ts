@@ -12,6 +12,7 @@ import { InMemorySecretStore } from '@byok-sdk/keys';
 import type { ByokPluginManifest } from '@byok-sdk/protocol/plugin-manifest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import nshPin from '../../../scripts/nsh-pin.json' with { type: 'json' };
+import { PLUGIN_SECRET_SCOPE } from '../../custody/tool.ts';
 import {
   BOT, PLUGIN_ID, pluginToolsetKey, registry, renewalsManifest, startToolServer, TOOLSET_ID, type ToolServer,
 } from './http-toolsets.test-support.ts';
@@ -20,7 +21,6 @@ import { installPilot, PILOTS_ROOT, snapshotPilot, startPilotMcpServer } from '.
 import { desktopPluginPolicy, pluginSnapshotStoreRoot } from './policy.ts';
 import { PluginService } from './service.ts';
 import { installedPluginsFile, installedPluginsStore } from './store.ts';
-import { pluginSecretName, pluginSecretScope } from './toolsets.ts';
 
 const PRODUCT = 'desktop-test';
 const OTHER_ID = 'local.creator.other-renewals';
@@ -122,7 +122,6 @@ async function boot(options: BootOptions = {}) {
       reservedToolsetIds: [], reservedReportKinds: [], ...(options.genUi === true ? { genUi: ANY_GEN_UI } : {}),
     }),
     ...(options.bundled === true ? { bundledRoot: PILOTS_ROOT } : {}),
-    productId: PRODUCT,
     secretStore: options.secrets ?? new InMemorySecretStore<string>(),
     oauth: { status: async url => (options.signedIn?.has(url) ? 'connected' : 'none'), connect: () => Promise.reject(new Error('no grant')) },
     connectHttp,
@@ -506,13 +505,14 @@ describe('plugin service', () => {
 
   it('removes a plugin and keeps or deletes its keys and write records as the person chooses', async () => {
     const secrets = new InMemorySecretStore<string>();
-    const scope = secrets.scope(pluginSecretScope(PRODUCT));
+    const scope = secrets.scope(PLUGIN_SECRET_SCOPE);
     const auth = { kind: 'bearer-secret', secretKey: 'NOTES_TOKEN' } as const;
     const host = await boot({ secrets, lose: new Set(['create_note']) });
     const directory = await folder('renewals', renewalsManifest(server.url, { auth }));
-    const { card } = await install(host, directory);
+    const { card, view } = await install(host, directory);
+    const entry = view.plugins[0]!.keys[0]!.entry;
     expect(card.consequences).toContainEqual({ kind: 'secret', title: 'Notes token' });
-    await scope.set(pluginSecretName(PLUGIN_ID, 'NOTES_TOKEN'), 'notes-secret');
+    await scope.set(entry, 'notes-secret');
     const client = await host.service.toolsets.resolve(ref(host.connection()))!.connect(AbortSignal.timeout(5_000));
     await expect(client.callTool('create_note', { key: 'renewal-1', text: 'Renew' })).rejects.toThrow();
     await client.close();
@@ -522,18 +522,67 @@ describe('plugin service', () => {
       ok: true, view: { plugins: [], writes: [{ state: 'answered', answer: 'stored renewal-1' }] },
     });
     expect((await host.service.view()).writes[0]).not.toHaveProperty('plugin');
-    expect(await scope.get(pluginSecretName(PLUGIN_ID, 'NOTES_TOKEN'))).toBe('notes-secret');
+    expect(await scope.get(entry)).toBe('notes-secret');
     expect(host.connection()).toBeUndefined();
 
+    // An update to another origin needs its own key; both go with the data, also once the plugin is off.
     await install(host, directory);
+    await folder('renewals', renewalsManifest(server.url.replace('127.0.0.1', 'localhost'), { auth, version: '0.2.0' }));
+    const update = await host.service.upgrade(PLUGIN_ID);
+    if (!update.ok || update.outcome !== 'review') throw new Error('the update did not ask');
+    const moved = await host.service.approve({ reviewId: update.reviewId, bots: [BOT] });
+    if (!moved.ok) throw new Error(`approve refused: ${moved.code}`);
+    const [second] = moved.view.plugins[0]!.keys;
+    expect(second).toMatchObject({ host: `localhost:${new URL(server.url).port}`, stored: false });
+    await scope.set(second!.entry, 'moved-secret');
+    expect(await host.service.revoke(PLUGIN_ID)).toMatchObject({ ok: true, view: { plugins: [{ status: 'off', keys: [] }] } });
     expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: true })).toMatchObject({ ok: true, view: { plugins: [], writes: [] } });
-    expect(await scope.get(pluginSecretName(PLUGIN_ID, 'NOTES_TOKEN'))).toBeUndefined();
+    expect([await scope.has(entry), await scope.has(second!.entry)]).toEqual([false, false]);
     expect(await host.service.uninstall({ pluginId: PLUGIN_ID, deleteData: true })).toEqual({ ok: false, code: 'not_installed' });
 
     // Its copy in the snapshot store goes at the next start.
     await host.stop();
     await boot();
     expect(await readdir(pluginSnapshotStoreRoot(root))).toEqual([]);
+  });
+
+  it('lists the key a plugin needs, checks its connection once a key is stored, and removes only its own keys', async () => {
+    const secrets = new InMemorySecretStore<string>();
+    const scope = secrets.scope(PLUGIN_SECRET_SCOPE);
+    const auth = { kind: 'bearer-secret', secretKey: 'NOTES_TOKEN' } as const;
+    const host = await boot({ secrets });
+    const { view } = await install(host, await folder('renewals', renewalsManifest(server.url, { auth })));
+    const [key] = view.plugins[0]!.keys;
+    expect(key).toEqual({ entry: expect.stringMatching(/^[0-9a-f]{64}$/u), title: 'Notes token', host: new URL(server.url).host, stored: false });
+    const missing = await host.service.checkKeys(PLUGIN_ID);
+    expect(missing).toMatchObject({ ok: true, view: { plugins: [{ attention: 'secret', keys: [{ stored: false }] }] } });
+
+    await scope.set(key!.entry, 'notes-secret');
+    const ready = await host.service.checkKeys(PLUGIN_ID);
+    if (!ready.ok) throw new Error(`check refused: ${ready.code}`);
+    expect(ready.view.plugins[0]!.keys).toEqual([{ ...key, stored: true }]);
+    expect(ready.view.plugins[0]).not.toHaveProperty('attention');
+    expect(server.seen.authorizations).toContain('Bearer notes-secret');
+
+    const other = await install(host, await folder('other', { ...renewalsManifest(server.url, { auth }), id: OTHER_ID, name: 'Other renewals' } as ByokPluginManifest));
+    const otherKey = other.view.plugins.find(plugin => plugin.pluginId === OTHER_ID)!.keys[0]!;
+    await scope.set(otherKey.entry, 'other-secret');
+    expect(await host.service.removeKey(PLUGIN_ID, otherKey.entry)).toEqual({ ok: false, code: 'key_unknown' });
+    expect(await scope.has(otherKey.entry)).toBe(true);
+    const removed = await host.service.removeKey(PLUGIN_ID, key!.entry);
+    if (!removed.ok) throw new Error(`remove refused: ${removed.code}`);
+    expect(await scope.has(key!.entry)).toBe(false);
+    expect(removed.view.plugins.find(plugin => plugin.pluginId === PLUGIN_ID)).toMatchObject({ attention: 'secret', keys: [{ stored: false }] });
+
+    // A key store that cannot answer leaves the rest of the list as it is.
+    vi.spyOn(InMemorySecretStore.prototype, 'has').mockRejectedValue(new Error('locked'));
+    try {
+      expect((await host.service.view()).plugins.find(plugin => plugin.pluginId === OTHER_ID)!.keys).toEqual([
+        { entry: otherKey.entry, title: 'Notes token', host: new URL(server.url).host },
+      ]);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('leaves out a plugin whose saved files changed, and loads the others', async () => {

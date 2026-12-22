@@ -97,7 +97,7 @@ it('calls the contract renewals pilot through the daemon, and revoking it ends t
       hostStorageRoot: root, reviewedReadBindings: reviewed, reviewedSnapshotBindings: [], reservedSkillIds: [],
       reservedToolsetIds: controller.reservedPluginToolsetNames(), reservedReportKinds: [], genUi: DEV_GEN_UI,
     }),
-    productId: PRODUCT, secretStore: new InMemorySecretStore<string>(),
+    secretStore: new InMemorySecretStore<string>(),
     oauth: { status: async () => 'none', connect: () => Promise.reject(new Error('no grant')) },
     connectHttp: connectMcpHttp, shutdown: shutdown.signal, log: () => {}, changed: () => {},
     metrics: await PluginMetrics.open(pluginMetricsFile(root), { log: () => {} }),

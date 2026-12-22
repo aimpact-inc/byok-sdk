@@ -96,7 +96,11 @@ export type PluginRefusal =
   /** Another plugin with the same ID, not made from this draft, is installed: the draft needs another ID. */
   | 'taken'
   /** The change could not be saved. Its connections are closed; it may be back after a restart. */
-  | 'not_saved';
+  | 'not_saved'
+  /** The key is not one of this plugin's. */
+  | 'key_unknown'
+  /** The key store did not confirm that the key was removed. */
+  | 'key_not_removed';
 
 export type PluginStatus =
   /** Approved and in use. */
@@ -126,6 +130,18 @@ export interface PluginWriteView {
   readonly answer?: string;
 }
 
+/** One key a plugin's http toolsets need. The value itself never comes here: it goes from the dialog to custody. */
+export interface PluginKeyView {
+  /** The entry custody stores it under: the `revision` of a `plugin_secret` change. */
+  readonly entry: string;
+  /** The plugin's own title for it. */
+  readonly title: string;
+  /** The host it is sent to, with the port when it is not the default one. */
+  readonly host: string;
+  /** Absent when the key store did not answer. */
+  readonly stored?: boolean;
+}
+
 export interface InstalledPluginView {
   readonly pluginId: string;
   readonly name: string;
@@ -135,6 +151,8 @@ export interface InstalledPluginView {
   readonly attention?: PluginAttention;
   /** The Bots the person chose for its tools. */
   readonly bots: readonly string[];
+  /** The keys it needs, while it is approved and its files are intact. */
+  readonly keys: readonly PluginKeyView[];
 }
 
 /**

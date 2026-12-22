@@ -3883,7 +3883,7 @@ if (process.argv[2] === 'byok-desktop-custody') {
   for await (const chunk of process.stdin) raw += chunk;
   const { op, revision, secret } = JSON.parse(raw);
   const fixture = 'synthetic-tool-key';
-  if (secret !== fixture || !['tool_credential', 'tool_token'].includes(op) ||
+  if (secret !== fixture || !['tool_credential', 'tool_token', 'plugin_secret'].includes(op) ||
       JSON.stringify([process.argv, process.env]).includes(fixture)) process.exit(2);
   if (revision.startsWith('a')) send({ ok: true, status: { revision, stored: true } });
   if (revision.startsWith('b')) send({ ok: true, status: { revision: 'a'.repeat(64), stored: true } });
@@ -3925,9 +3925,11 @@ if (process.argv[2] === 'byok-desktop-custody') {
     let submit = |revision: &str| submit_op("tool_credential", revision);
     let revision = "a".repeat(64);
     assert_eq!(submit(&revision).unwrap(), json!({"revision":revision,"stored":true}));
-    // A server's access token takes the same receipt check and no provider refresh.
-    assert_eq!(submit_op("tool_token", &revision).unwrap(), json!({"revision":revision,"stored":true}));
-    assert_eq!(submit_op("tool_token", &"c".repeat(64)).unwrap_err().code, "custody_failed");
+    // A server's access token and a plugin's key take the same receipt check and no provider refresh.
+    for op in ["tool_token", "plugin_secret"] {
+        assert_eq!(submit_op(op, &revision).unwrap(), json!({"revision":revision,"stored":true}));
+        assert_eq!(submit_op(op, &"c".repeat(64)).unwrap_err().code, "custody_failed");
+    }
     for (revision, code) in [
         ("b".repeat(64), "custody_failed"),
         ("c".repeat(64), "custody_failed"),

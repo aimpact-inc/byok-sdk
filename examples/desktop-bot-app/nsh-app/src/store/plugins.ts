@@ -40,6 +40,15 @@ export function uninstallPlugin(params: PluginUninstallParams): Promise<PluginsM
   return bridge.call("plugins.uninstall", params);
 }
 
+/** Opens the plugin's connections once after a key was saved, and returns what they need now. */
+export function checkPluginKeys(pluginId: string): Promise<PluginsMutationResult> {
+  return bridge.call("plugins.checkKeys", { pluginId });
+}
+
+export function removePluginKey(pluginId: string, entry: string): Promise<PluginsMutationResult> {
+  return bridge.call("plugins.removeKey", { pluginId, entry });
+}
+
 /** Reads an unknown write back again. The write itself is never sent again. */
 export function checkPluginWrite(writeId: string): Promise<PluginsMutationResult> {
   return bridge.call("plugins.checkAgain", { writeId });

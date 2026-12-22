@@ -5,6 +5,7 @@ import type {
   PluginCard,
   PluginConsequence,
   PluginDraftView,
+  PluginKeyView,
   PluginRefusal,
   PluginStatus,
   PluginsView,
@@ -32,10 +33,11 @@ import {
 } from "../../ui/index.ts";
 
 /**
- * The one action that runs, and what it runs on: a plugin ID, a shipped plugin's name, a draft's lineage ID, a write
- * ID, or "" for a folder.
+ * The one action that runs, and what it runs on: a plugin ID, a shipped plugin's name, a draft's lineage ID, a key's
+ * entry, a write ID, or "" for a folder.
  */
-export type PluginsAction = "install" | "inspect" | "approve" | "upgrade" | "revoke" | "uninstall" | "check" | "dismiss";
+export type PluginsAction =
+  | "install" | "inspect" | "approve" | "upgrade" | "revoke" | "uninstall" | "key" | "removeKey" | "check" | "dismiss";
 export interface PluginsRunning {
   readonly action: PluginsAction;
   readonly target: string;
@@ -78,6 +80,9 @@ export interface PluginsPanelProps {
   onTurnOff: (plugin: InstalledPluginView) => void;
   onTurnOn: (plugin: InstalledPluginView) => void;
   onRemove: (plugin: InstalledPluginView) => void;
+  /** Enter or replace one key: the owner opens the dialog, which is the only place that holds the value. */
+  onEnterKey: (plugin: InstalledPluginView, key: PluginKeyView) => void;
+  onRemoveKey: (plugin: InstalledPluginView, key: PluginKeyView) => void;
   onBotChange: (botId: string, on: boolean) => void;
   onApprove: () => void;
   onCancelReview: () => void;
@@ -132,7 +137,50 @@ function failureText(failure: PluginsFailure): string {
 
 const attentionText = (attention: PluginAttention) => t(`plugins.attention.${attention}`);
 
-/** One installed plugin: its name, its state, and the actions its state allows. */
+/** One key a plugin needs: Enter while none is stored, Replace and Remove once one is. */
+function KeyRow(props: {
+  keyView: PluginKeyView;
+  plugin: string;
+  disabled: boolean;
+  running: PluginsRunning | null;
+  onEnter: () => void;
+  onRemove: () => void;
+}) {
+  const id = () => `plugin-key-${props.keyView.entry}`;
+  const busy = (action: PluginsAction) => props.running?.action === action && props.running.target === props.keyView.entry;
+  const names = () => ({ title: props.keyView.title, name: props.plugin });
+  return (
+    <View testID={id()} class="flex-row flex-wrap items-center gap-2">
+      <Text class="flex-1 min-w-40 text-xs text-muted-foreground">{props.keyView.title}</Text>
+      <Button
+        testID={`${id()}-enter`}
+        size="sm"
+        variant="outline"
+        loading={busy("key")}
+        disabled={props.disabled}
+        accessibilityLabel={t(props.keyView.stored === true ? "plugins.key.replaceNamed" : "plugins.key.enterNamed", names())}
+        onPress={props.onEnter}
+      >
+        {t(props.keyView.stored === true ? "plugins.key.replace" : "plugins.key.enter")}
+      </Button>
+      <If when={props.keyView.stored === true}>
+        <Button
+          testID={`${id()}-remove`}
+          size="sm"
+          variant="ghost"
+          loading={busy("removeKey")}
+          disabled={props.disabled}
+          accessibilityLabel={t("plugins.key.removeNamed", names())}
+          onPress={props.onRemove}
+        >
+          {t("plugins.key.remove")}
+        </Button>
+      </If>
+    </View>
+  );
+}
+
+/** One installed plugin: its name, its state, the actions its state allows, and the keys it needs. */
 function PluginRow(props: {
   plugin: InstalledPluginView;
   bots: PluginsPanelProps["bots"];
@@ -142,6 +190,8 @@ function PluginRow(props: {
   onTurnOff: () => void;
   onTurnOn: () => void;
   onRemove: () => void;
+  onEnterKey: (key: PluginKeyView) => void;
+  onRemoveKey: (key: PluginKeyView) => void;
 }) {
   const id = () => `plugin-${props.plugin.pluginId}`;
   const badge = () => STATUS_BADGE[props.plugin.status];
@@ -228,6 +278,22 @@ function PluginRow(props: {
           {t("plugins.remove")}
         </Button>
       </View>
+      <If when={props.plugin.keys.length > 0}>
+        <View class="w-full gap-2">
+          <Each of={props.plugin.keys} key={(key) => key.entry}>
+            {(key) => (
+              <KeyRow
+                keyView={key()}
+                plugin={props.plugin.name}
+                disabled={props.disabled}
+                running={props.running}
+                onEnter={() => props.onEnterKey(key())}
+                onRemove={() => props.onRemoveKey(key())}
+              />
+            )}
+          </Each>
+        </View>
+      </If>
     </View>
   );
 }
@@ -585,6 +651,8 @@ export function PluginsPanel(props: PluginsPanelProps) {
                         onTurnOff={() => props.onTurnOff(plugin())}
                         onTurnOn={() => props.onTurnOn(plugin())}
                         onRemove={() => props.onRemove(plugin())}
+                        onEnterKey={(key) => props.onEnterKey(plugin(), key)}
+                        onRemoveKey={(key) => props.onRemoveKey(plugin(), key)}
                       />
                     )}
                   </Each>

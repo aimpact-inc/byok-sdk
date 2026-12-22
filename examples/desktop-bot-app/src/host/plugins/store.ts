@@ -63,6 +63,11 @@ const installed = z.strictObject({
   }).optional(),
   /** The Bot selection: which Bots may call each of the plugin's toolsets, by its local toolset ID. */
   bots: z.record(id, ids),
+  /**
+   * The OS store entries of every key this install has used (`pluginSecretName`), names only. Not part of the approval:
+   * they outlive a revocation, damaged files and an update to another origin, so removing the plugin's data finds them all.
+   */
+  keyEntries: z.array(digest).max(1024),
   /** The write confirmations, by `pluginOperationReviewKey`: the person accepted that this write asks each time. */
   writeConfirmations: z.record(digest, z.strictObject({ operationId: id, confirmedAt: time })),
 });

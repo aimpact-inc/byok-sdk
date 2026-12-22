@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { PLUGINS_DOMAIN } from '../../bridge/domains/plugins.ts';
 import { BRIDGE_VERSION, buildBridgeContract } from '../../bridge/protocol.ts';
 import type { BoardView } from '../conversation/types.ts';
 import type { ThreadSummary } from '../threads/project.ts';
@@ -232,11 +233,13 @@ describe('PHONE_REMOTE_METHODS gate & thread.act restriction', () => {
         setupHint: expect.any(String),
       });
     }
-    // The plugin metrics stay on this device (#3412).
-    await expect(phone.call('plugins.metrics', undefined)).resolves.toMatchObject({
-      ok: false, code: 'remote_method_forbidden', setupHint: 'settings.plugins',
-    });
-    expect(REMOTE_BRIDGE_METHODS).not.toContain('plugins.metrics');
+    // Plugins, their keys and their metrics stay on this device (#3411, #3412, #3419).
+    for (const method of PLUGINS_DOMAIN.renderer) {
+      await expect(phone.call(method, undefined)).resolves.toMatchObject({
+        ok: false, code: 'remote_method_forbidden', setupHint: 'settings.plugins',
+      });
+      expect(REMOTE_BRIDGE_METHODS).not.toContain(method);
+    }
     expect(REMOTE_BRIDGE_METHODS.filter(method => !phoneAllowed.has(method))).toHaveLength(31);
     await expect(phone.call('constructor', undefined)).resolves.toMatchObject({ ok: false, code: 'unknown_method' });
     expect(handler).not.toHaveBeenCalled();

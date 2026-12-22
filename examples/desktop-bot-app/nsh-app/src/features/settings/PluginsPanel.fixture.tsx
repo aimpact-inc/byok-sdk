@@ -9,17 +9,17 @@ import { Button } from "../../ui/index.ts";
 type Case = Partial<Pick<PluginsPanelProps, "view" | "running" | "failure" | "notice" | "review" | "removing" | "deleteData">>;
 
 const RENEWALS: InstalledPluginView = {
-  pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false, status: "on", bots: ["b1", "b2"],
+  pluginId: "local.creator.renewals", name: "Contract renewals", version: "1.2.0", official: false, status: "on", bots: ["b1", "b2"], keys: [],
 };
 const CALENDAR: InstalledPluginView = {
   pluginId: "com.aimpact.calendar", name: "Team calendar", version: "2.0.0", official: true, status: "partial",
-  attention: "sign_in", bots: [],
+  attention: "sign_in", bots: [], keys: [],
 };
 const NOTES: InstalledPluginView = {
-  pluginId: "local.creator.notes", name: "Meeting notes", version: "0.3.0", official: false, status: "off", bots: ["b1"],
+  pluginId: "local.creator.notes", name: "Meeting notes", version: "0.3.0", official: false, status: "off", bots: ["b1"], keys: [],
 };
 const BROKEN: InstalledPluginView = {
-  pluginId: "local.creator.broken", name: "Old exporter", version: "0.1.0", official: false, status: "unavailable", bots: [],
+  pluginId: "local.creator.broken", name: "Old exporter", version: "0.1.0", official: false, status: "unavailable", bots: [], keys: [],
 };
 
 const UNKNOWN: PluginWriteView = {
@@ -152,6 +152,8 @@ mount(() => (
         onTurnOff={(plugin) => record(`off ${plugin.pluginId}`)}
         onTurnOn={(plugin) => record(`on ${plugin.pluginId}`)}
         onRemove={(plugin) => record(`remove ${plugin.pluginId}`)}
+        onEnterKey={(plugin, key) => record(`enter ${key.title} for ${plugin.pluginId}`)}
+        onRemoveKey={(plugin, key) => record(`remove ${key.title} from ${plugin.pluginId}`)}
         onBotChange={(botId, on) => record(`bot ${botId} ${on}`)}
         onApprove={() => record("approve")}
         onCancelReview={() => record("cancel card")}

@@ -210,11 +210,13 @@ export {
 
 export {
   approvePlugin,
+  checkPluginKeys,
   checkPluginWrite,
   dismissPluginWrite,
   inspectPlugin,
   installPlugin,
   readPlugins,
+  removePluginKey,
   revokePlugin,
   uninstallPlugin,
   upgradePlugin,

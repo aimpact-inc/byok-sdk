@@ -8,11 +8,12 @@ import { connectMcpHttp } from '@byok-sdk/client';
 import { InMemorySecretStore } from '@byok-sdk/keys';
 import type { Json } from '@byok-sdk/server/execution-core';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PLUGIN_SECRET_SCOPE } from '../../custody/tool.ts';
 import { createGenUiRuntime, type GenUiRuntime } from '../genui/config.ts';
 import { DEV_GENUI_CATALOG } from '../genui/dev-assembly.ts';
 import { createFinanceGenUiConfig } from '../genui/finance-assembly.ts';
 import { startToolServer, type ToolServer } from '../plugins/http-toolsets.test-support.ts';
-import { pluginSecretName, pluginSecretScope, pluginSecrets, PluginHttpToolsets } from '../plugins/toolsets.ts';
+import { pluginSecretName, pluginSecrets, PluginHttpToolsets } from '../plugins/toolsets.ts';
 import { CREATOR_STAGING_DIR, creatorSessionId, type DraftAnswer } from './drafts.ts';
 import { pluginGenUiValidator } from './genui.ts';
 import { recordedCreatorPlugins, type RecordedCreatorPlugins } from './plugins.test-support.ts';
@@ -68,7 +69,7 @@ async function harness(plugins: RecordedCreatorPlugins = recordedCreatorPlugins(
   const secrets = new InMemorySecretStore<string>();
   const toolsets = new PluginHttpToolsets({
     oauth: { status: async () => 'none', connect: () => Promise.reject(new Error('no sign-in')) },
-    connectHttp: connectMcpHttp, secrets: pluginSecrets(secrets, PRODUCT), shutdown: shutdown.signal,
+    connectHttp: connectMcpHttp, secrets: pluginSecrets(secrets), lineage: () => undefined, shutdown: shutdown.signal,
     journal: { begin: async () => { throw new Error('a preview journals nothing'); }, answered: async () => {}, unanswered: async () => {} },
     pin: () => { throw new Error('a preview holds no generation'); },
   });
@@ -80,7 +81,7 @@ async function harness(plugins: RecordedCreatorPlugins = recordedCreatorPlugins(
     genui,
     genUi: pluginGenUiValidator(genui),
     facts: { productId: PRODUCT, hostStorageRoot: root, reservedSkillIds: () => [], reservedToolsetIds: () => [], reservedReportKinds: [] },
-    connectLive: (toolset, signal) => toolsets.connectPreview(toolset, signal),
+    connectLive: (toolset, lineageId, signal) => toolsets.connectPreview(toolset, lineageId, signal),
     plugins: plugins.port,
     now: () => now,
   });
@@ -356,9 +357,16 @@ describe('Creator session preview', () => {
     expect(await preview(h, 'task-a', 'call_draft_tool', { ...DUE, arguments: { days: 4 }, live: true })).toMatchObject({ ok: false, failure: { code: 'not_allowed' } });
 
     expect(await decide(h, 'thread-a', asked.draft)).toMatchObject({ result: { operations: ['renewals-due'] } });
-    // The key is the one saved for this plugin, and it is sent only to this toolset's host.
+    // A key saved for this plugin ID from a folder, from another conversation's draft or for another origin is not this draft's.
+    const keys = h.secrets.scope(PLUGIN_SECRET_SCOPE);
+    const own = { pluginId: RENEWALS, lineageId: asked.draft.lineageId, url: h.server.url, secretKey: 'RENEWALS_TOKEN' };
+    for (const other of [
+      { ...own, lineageId: undefined }, { ...own, lineageId: '7d2a9c10-3e4b-4f6a-8c5d-1b2e3f4a5b6c' }, { ...own, url: 'https://renewals.example.com/mcp' },
+    ]) await keys.set(pluginSecretName(other), 'not-for-this-draft');
     expect(await preview(h, 'task-a', 'call_draft_tool', { ...DUE, arguments: { days: 4 }, live: true })).toMatchObject({ ok: false, failure: { code: 'unavailable' } });
-    await h.secrets.scope(pluginSecretScope(PRODUCT)).set(pluginSecretName(RENEWALS, 'RENEWALS_TOKEN'), 'renewals-key');
+    expect(h.server.seen.authorizations).not.toContain('Bearer not-for-this-draft');
+    // The key saved for this same draft, once installed, is; it goes only to this toolset's host.
+    await keys.set(pluginSecretName(own), 'renewals-key');
     expect(await previewValue(h, 'task-a', 'call_draft_tool', { ...DUE, arguments: { days: 4 }, live: true })).toMatchObject({ source: 'live' });
     expect(h.server.seen.authorizations.filter(value => value !== undefined)).toContain('Bearer renewals-key');
   });

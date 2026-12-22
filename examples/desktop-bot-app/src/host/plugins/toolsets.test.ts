@@ -4,15 +4,15 @@ import {
 import { CompositionGenerationPublisher, type CompiledPluginProfile } from '@byok-sdk/client/plugin-profile';
 import { InMemorySecretStore } from '@byok-sdk/keys';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PLUGIN_SECRET_SCOPE } from '../../custody/tool.ts';
 import {
   BOT, fixture, PLUGIN_ID, registry, remoteTools, renewalsManifest, startToolServer, TOOLSET_ID,
   type Fixture, type ToolServer,
 } from './http-toolsets.test-support.ts';
 import {
-  pluginSecrets, pluginSecretName, pluginSecretScope, PluginHttpToolsets, type PluginToolsetPorts,
+  pluginSecrets, pluginSecretName, PluginHttpToolsets, type PluginToolsetPorts,
 } from './toolsets.ts';
 
-const PRODUCT = 'desktop-test';
 let server: ToolServer;
 let f: Fixture;
 const cleanups: (() => Promise<unknown>)[] = [];
@@ -39,7 +39,7 @@ function host(options: { oauth?: PluginToolsetPorts['oauth']; secrets?: InMemory
   });
   const toolsets = new PluginHttpToolsets({
     oauth: options.oauth ?? { status: async () => 'none', connect: () => Promise.reject(new Error('no grant')) },
-    connectHttp, secrets: pluginSecrets(options.secrets ?? new InMemorySecretStore<string>(), PRODUCT), shutdown: shutdown.signal,
+    connectHttp, secrets: pluginSecrets(options.secrets ?? new InMemorySecretStore<string>()), lineage: () => undefined, shutdown: shutdown.signal,
     journal: { begin: async () => crypto.randomUUID(), answered: async () => {}, unanswered: async () => {} },
     pin: () => () => {},
   });
@@ -277,7 +277,9 @@ describe('plugin http toolsets', () => {
     expect(h.toolsets.status(TOOLSET_ID)).toEqual({ state: 'blocked', reason: 'secret_missing' });
     expect(h.connectHttp).not.toHaveBeenCalled();
 
-    await secrets.scope(pluginSecretScope(PRODUCT)).set(pluginSecretName(PLUGIN_ID, 'NOTES_TOKEN'), 'notes-secret');
+    await secrets.scope(PLUGIN_SECRET_SCOPE).set(
+      pluginSecretName({ pluginId: PLUGIN_ID, lineageId: undefined, url: server.url, secretKey: 'NOTES_TOKEN' }), 'notes-secret',
+    );
     const model = await (await task(h.toolsets.resolve(ref(connectionOf(profile))))).model();
     const note = { key: 'renewal-42', text: 'Renew with the new price' };
     expect((await model.callTool('create_note', note)).isError).toBeFalsy();

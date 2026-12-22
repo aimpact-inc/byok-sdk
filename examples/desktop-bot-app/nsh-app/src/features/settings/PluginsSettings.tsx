@@ -1,6 +1,7 @@
 import { cleanup, resource, signal } from "nsh";
 import type {
   InstalledPluginView,
+  PluginKeyView,
   PluginRefusal,
   PluginReviewResult,
   PluginsMutationResult,
@@ -10,6 +11,7 @@ import { bridgeErrorText } from "../../statusCopy.ts";
 import {
   approvePlugin,
   boardView,
+  checkPluginKeys,
   checkPluginWrite,
   dismissPluginWrite,
   hostReady,
@@ -17,11 +19,13 @@ import {
   installPlugin,
   pickFolder,
   readPlugins,
+  removePluginKey,
   revokePlugin,
   stateHintCount,
   uninstallPlugin,
   upgradePlugin,
 } from "../../store.ts";
+import { PluginKeyDialog } from "./PluginKeyDialog.tsx";
 import { PluginsPanel, type PluginsAction, type PluginsPanelProps, type PluginsReview, type PluginsRunning } from "./PluginsPanel.tsx";
 
 /**
@@ -41,6 +45,7 @@ export function PluginsSettings() {
   const detailsOpen = signal(false);
   const removing = signal<InstalledPluginView | null>(null);
   const deleteData = signal(false);
+  const enteringKey = signal<{ readonly plugin: InstalledPluginView; readonly key: PluginKeyView } | null>(null);
   let mounted = true;
   cleanup(() => {
     mounted = false;
@@ -131,61 +136,90 @@ export function PluginsSettings() {
     });
   };
 
+  // The key is stored now, so the plugin's connections can say whether it is what they needed.
+  const keySaved = (plugin: InstalledPluginView, key: PluginKeyView) => {
+    enteringKey.set(null);
+    void run("key", key.entry, async () => {
+      apply("key", await checkPluginKeys(plugin.pluginId));
+    });
+  };
+
   return (
-    <PluginsPanel
-      view={view()}
-      running={running()}
-      failure={failure()}
-      notice={notice()}
-      bots={(boardView()?.bots ?? []).filter((bot) => !bot.archived).map(({ id, name }) => ({ id, name }))}
-      review={review()}
-      removing={removing()}
-      deleteData={deleteData()}
-      detailsOpen={detailsOpen()}
-      onDetailsOpenChange={(open) => detailsOpen.set(open)}
-      onInstallFolder={installFolder}
-      onInstallShipped={(name) => void install({ kind: "bundled", name }, name)}
-      onInstallDraft={(draft) => void install({ kind: "creator", lineageId: draft.lineageId }, draft.lineageId)}
-      onUpdateDraft={(draft) => update(draft, draft.lineageId)}
-      onUpdate={(plugin) => update(plugin, plugin.pluginId)}
-      onTurnOff={(plugin) => void run("revoke", plugin.pluginId, async () => {
-        apply("revoke", await revokePlugin(plugin.pluginId));
-      })}
-      onTurnOn={(plugin) => void run("inspect", plugin.pluginId, async () => {
-        openCard("inspect", "turnOn", await inspectPlugin(plugin.pluginId));
-      })}
-      onRemove={(plugin) => {
-        if (running() !== null) return;
-        refusal.set(null);
-        thrown.set(null);
-        deleteData.set(false);
-        removing.set(plugin);
-      }}
-      onBotChange={(botId, on) => review.update((current) => current && {
-        ...current,
-        bots: on ? [...new Set([...current.bots, botId])] : current.bots.filter((id) => id !== botId),
-      })}
-      onApprove={approve}
-      onCancelReview={() => {
-        if (running()?.action === "approve") return;
-        refusal.set(null);
-        thrown.set(null);
-        review.set(null);
-      }}
-      onDeleteDataChange={(on) => deleteData.set(on)}
-      onConfirmRemove={confirmRemove}
-      onCancelRemove={() => {
-        if (running()?.action === "uninstall") return;
-        refusal.set(null);
-        thrown.set(null);
-        removing.set(null);
-      }}
-      onCheckWrite={(write) => void run("check", write.id, async () => {
-        apply("check", await checkPluginWrite(write.id));
-      })}
-      onDismissWrite={(write) => void run("dismiss", write.id, async () => {
-        apply("dismiss", await dismissPluginWrite(write.id));
-      })}
-    />
+    <>
+      <PluginsPanel
+        view={view()}
+        running={running()}
+        failure={failure()}
+        notice={notice()}
+        bots={(boardView()?.bots ?? []).filter((bot) => !bot.archived).map(({ id, name }) => ({ id, name }))}
+        review={review()}
+        removing={removing()}
+        deleteData={deleteData()}
+        detailsOpen={detailsOpen()}
+        onDetailsOpenChange={(open) => detailsOpen.set(open)}
+        onInstallFolder={installFolder}
+        onInstallShipped={(name) => void install({ kind: "bundled", name }, name)}
+        onInstallDraft={(draft) => void install({ kind: "creator", lineageId: draft.lineageId }, draft.lineageId)}
+        onUpdateDraft={(draft) => update(draft, draft.lineageId)}
+        onUpdate={(plugin) => update(plugin, plugin.pluginId)}
+        onTurnOff={(plugin) => void run("revoke", plugin.pluginId, async () => {
+          apply("revoke", await revokePlugin(plugin.pluginId));
+        })}
+        onTurnOn={(plugin) => void run("inspect", plugin.pluginId, async () => {
+          openCard("inspect", "turnOn", await inspectPlugin(plugin.pluginId));
+        })}
+        onRemove={(plugin) => {
+          if (running() !== null) return;
+          refusal.set(null);
+          thrown.set(null);
+          deleteData.set(false);
+          removing.set(plugin);
+        }}
+        onEnterKey={(plugin, key) => {
+          if (running() === null) enteringKey.set({ plugin, key });
+        }}
+        onRemoveKey={(plugin, key) => void run("removeKey", key.entry, async () => {
+          apply("removeKey", await removePluginKey(plugin.pluginId, key.entry));
+        })}
+        onBotChange={(botId, on) => review.update((current) => current && {
+          ...current,
+          bots: on ? [...new Set([...current.bots, botId])] : current.bots.filter((id) => id !== botId),
+        })}
+        onApprove={approve}
+        onCancelReview={() => {
+          if (running()?.action === "approve") return;
+          refusal.set(null);
+          thrown.set(null);
+          review.set(null);
+        }}
+        onDeleteDataChange={(on) => deleteData.set(on)}
+        onConfirmRemove={confirmRemove}
+        onCancelRemove={() => {
+          if (running()?.action === "uninstall") return;
+          refusal.set(null);
+          thrown.set(null);
+          removing.set(null);
+        }}
+        onCheckWrite={(write) => void run("check", write.id, async () => {
+          apply("check", await checkPluginWrite(write.id));
+        })}
+        onDismissWrite={(write) => void run("dismiss", write.id, async () => {
+          apply("dismiss", await dismissPluginWrite(write.id));
+        })}
+      />
+      <If when={enteringKey()}>
+        {(entering) => (
+          <PluginKeyDialog
+            name={entering().plugin.name}
+            keyView={entering().key}
+            onSaved={() => keySaved(entering().plugin, entering().key)}
+            onClose={(refresh) => {
+              enteringKey.set(null);
+              if (refresh) view.refetch();
+            }}
+          />
+        )}
+      </If>
+    </>
   );
 }

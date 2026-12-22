@@ -21,8 +21,8 @@ import type { SecretStore } from '@byok-sdk/keys';
 import type { ByokPluginManifest } from '@byok-sdk/protocol/plugin-manifest';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import {
-  approvalOf, blockOf, botSelectionOf, bundledPlugins, capturePlugin, cardOf, grantOf, lineageOf, manifestOf, signInUrlsOf, snapshotRecordOf,
-  toolsetSourceOf, writeConfirmationsOf, type CaptureResult,
+  approvalOf, blockOf, botSelectionOf, bundledPlugins, capturePlugin, cardOf, grantOf, keyEntriesOf, lineageOf, manifestOf, pluginKeysOf,
+  signInUrlsOf, snapshotRecordOf, toolsetSourceOf, writeConfirmationsOf, type CaptureResult,
 } from './install.ts';
 import { STILL_ENABLED_AFTER_MS, type PluginMetric, type PluginMetrics } from './metrics.ts';
 import { reconcileWrite, writeKey, type PluginWriteJournal } from './reconcile.ts';
@@ -30,17 +30,19 @@ import type {
   InstalledPlugin, InstalledPluginsFile, InstalledPluginSource, InstalledPluginsStore, PluginWriteAttempt,
 } from './store.ts';
 import { CREATOR_INSTALLS_MAX, EMPTY_INSTALLED_PLUGINS } from './store.ts';
-import {
-  pluginSecretName, pluginSecrets, pluginSecretScope, PluginHttpToolsets, type PluginToolsetPorts,
-} from './toolsets.ts';
+import { pluginSecrets, PluginHttpToolsets, type PluginSecrets, type PluginToolsetPorts } from './toolsets.ts';
 import type {
-  BotPluginToolset, InstalledPluginView, PluginApproveParams, PluginAttention, PluginMetricsView, PluginRefusal,
+  BotPluginToolset, InstalledPluginView, PluginApproveParams, PluginAttention, PluginKeyView, PluginMetricsView, PluginRefusal,
   PluginReviewResult, PluginsMutationResult, PluginSourceParams, PluginStatus, PluginsView, PluginUninstallParams,
   PluginUpgradeResult, PluginWriteView,
 } from './types.ts';
 
 /** How long one read-back of an unknown write may take. */
 const READ_BACK_TIMEOUT_MS = 30_000;
+/** How long opening a plugin's connections after a key change may take. */
+const KEY_CHECK_TIMEOUT_MS = 15_000;
+/** How long the plugins page waits for the key store to say whether it holds a key. */
+const KEY_STORED_TIMEOUT_MS = 5_000;
 /** Cards kept for an answer; an older one is answered with `review_expired`. */
 const REVIEWS_KEPT = 16;
 /** Unknown writes the record holds; past this a new write is refused rather than sent unrecorded. */
@@ -70,7 +72,6 @@ export interface PluginServicePorts {
   readonly policy: () => HostPluginPolicy;
   /** Absolute folder of the plugins this app ships, when it ships any. */
   readonly bundledRoot?: string;
-  readonly productId: string;
   readonly secretStore: SecretStore<string>;
   readonly oauth: PluginToolsetPorts['oauth'];
   readonly connectHttp: PluginToolsetPorts['connectHttp'];
@@ -163,6 +164,9 @@ function describePublish(result: Extract<PublishGenerationResult, { ok: false }>
 export class PluginService {
   /** Resolves plugin connections for the daemon and the routine checks, and authorizes plugin tool calls. */
   readonly toolsets: PluginHttpToolsets;
+  readonly #secrets: PluginSecrets;
+  /** The Creator lineage of each plugin in a compiled profile. Set as it compiles: a publish runs before its record is saved. */
+  readonly #lineages = new WeakMap<CompiledPluginProfile, ReadonlyMap<string, string | undefined>>();
   #publisher: CompositionGenerationPublisher | undefined;
   #state: 'stopped' | 'ready' | 'damaged' = 'stopped';
   /** The saved record, as last written. */
@@ -185,8 +189,14 @@ export class PluginService {
   readonly #background = new Set<Promise<void>>();
 
   constructor(private readonly ports: PluginServicePorts) {
+    this.#secrets = pluginSecrets(ports.secretStore);
     this.toolsets = new PluginHttpToolsets({
-      oauth: ports.oauth, connectHttp: ports.connectHttp, secrets: pluginSecrets(ports.secretStore, ports.productId),
+      oauth: ports.oauth, connectHttp: ports.connectHttp, secrets: this.#secrets,
+      lineage: (profile, pluginId) => {
+        const lineages = this.#lineages.get(profile);
+        if (lineages === undefined || !lineages.has(pluginId)) throw new Error(`The install source of ${pluginId} is not known`);
+        return lineages.get(pluginId);
+      },
       shutdown: ports.shutdown, journal: this.#journal, pin: this.#pin,
     });
   }
@@ -316,13 +326,18 @@ export class PluginService {
   /** Compile the approved plugins of `record` whose files are in `loaded`, leaving out `excluded`. */
   #compile(record: InstalledPluginsFile, loaded: ReadonlyMap<string, Loaded>, excluded: ReadonlySet<string>): CompilePluginProfileResult {
     const inputs: PluginBundleInput[] = [];
+    const lineages = new Map<string, string | undefined>();
     for (const [pluginId, entry] of Object.entries(record.plugins)) {
       const plugin = loaded.get(pluginId);
       if (plugin === undefined || excluded.has(pluginId)) continue;
       const approvalGrant = grantOf(entry, plugin.snapshot, plugin.manifest);
-      if (approvalGrant !== undefined) inputs.push({ snapshot: plugin.snapshot, approvalGrant, priority: entry.priority });
+      if (approvalGrant === undefined) continue;
+      inputs.push({ snapshot: plugin.snapshot, approvalGrant, priority: entry.priority });
+      lineages.set(pluginId, lineageOf(entry.source));
     }
-    return compilePluginProfile(inputs, this.ports.policy());
+    const result = compilePluginProfile(inputs, this.ports.policy());
+    if (result.ok) this.#lineages.set(result.profile, lineages);
+    return result;
   }
 
   /** Run one change at a time: a card, an approval, an update, a revocation or a removal. */
@@ -428,7 +443,7 @@ export class PluginService {
     const provisional: InstalledPlugin = {
       source, trustDomain: snapshot.trustDomain, priority: entry?.priority ?? this.#nextPriority(),
       snapshot: snapshotRecordOf(snapshot, manifest), approval: approvalOf(manifest, randomUUID(), 0),
-      bots: botSelectionOf(manifest, []), writeConfirmations: {},
+      bots: botSelectionOf(manifest, []), keyEntries: [], writeConfirmations: {},
     };
     const result = this.#compile(withPlugin(this.#record, manifest.id, provisional), this.#withLoaded(manifest.id, plugin), this.#excluded(manifest.id));
     if (!result.ok) this.ports.log(`plugins: ${manifest.id} cannot be installed: ${describeFailure(result)}`);
@@ -514,6 +529,7 @@ export class PluginService {
         snapshot: snapshotRecordOf(snapshot, manifest),
         approval: approvalOf(manifest, randomUUID(), now),
         bots: botSelectionOf(manifest, params.bots),
+        keyEntries: keyEntriesOf(existing, manifest, review.source),
         writeConfirmations: writeConfirmationsOf(snapshot, manifest, now),
       };
       // A Creator draft's first install is noted with the install, by lineage, and starts its 7-day check. An update, a
@@ -581,6 +597,7 @@ export class PluginService {
       const upgraded: InstalledPlugin = {
         ...entry,
         snapshot: snapshotRecordOf(snapshot, manifest),
+        keyEntries: keyEntriesOf(entry, manifest, entry.source),
         writeConfirmations: Object.fromEntries(Object.entries(writeConfirmationsOf(snapshot, manifest, this.#now()))
           .map(([key, confirmation]) => [key, { ...confirmation, confirmedAt: before.get(confirmation.operationId) ?? confirmation.confirmedAt }])),
       };
@@ -608,7 +625,7 @@ export class PluginService {
       if (entry === undefined) return { ok: false, code: 'not_installed' };
       const off: InstalledPlugin = {
         source: entry.source, trustDomain: entry.trustDomain, priority: entry.priority, snapshot: entry.snapshot,
-        bots: entry.bots, writeConfirmations: {},
+        bots: entry.bots, keyEntries: entry.keyEntries, writeConfirmations: {},
       };
       let saved = true;
       try {
@@ -639,27 +656,70 @@ export class PluginService {
       const { pluginId, deleteData } = params;
       const entry = this.#record.plugins[pluginId];
       if (entry === undefined) return { ok: false, code: 'not_installed' };
-      const manifest = this.#loaded.get(pluginId)?.manifest;
       const refusal = await this.#switch(record => ({
         ...withPlugin(record, pluginId, undefined),
         writes: deleteData ? record.writes.filter(attempt => attempt.pluginId !== pluginId) : record.writes,
       }), this.#withLoaded(pluginId, undefined), pluginId);
       if (refusal !== undefined) return { ok: false, code: refusal };
-      if (deleteData) await this.#deleteSecrets(pluginId, entry, manifest);
+      if (deleteData) await this.#deleteKeys(pluginId, entry.keyEntries);
       return { ok: true, view: await this.view() };
     });
   }
 
-  async #deleteSecrets(pluginId: string, entry: InstalledPlugin, manifest: Readonly<ByokPluginManifest> | undefined): Promise<void> {
-    const keys = new Set([
-      ...(manifest?.secrets ?? []).map(secret => secret.key),
-      ...Object.values(entry.approval?.secretRefsByToolset ?? {}).flat(),
-    ]);
-    const scope = this.ports.secretStore.scope(pluginSecretScope(this.ports.productId));
-    for (const key of keys) {
-      await scope.delete(pluginSecretName(pluginId, key))
-        .catch(error => this.ports.log(`plugins: a key of ${pluginId} could not be deleted: ${detail(error)}`));
+  /** Whether the key store confirmed that none of `entries` is left. */
+  async #deleteKeys(pluginId: string, entries: readonly string[]): Promise<boolean> {
+    let deleted = true;
+    for (const entry of entries) {
+      await this.#secrets.delete(entry).catch(error => {
+        deleted = false;
+        this.ports.log(`plugins: a key of ${pluginId} could not be deleted: ${detail(error)}`);
+      });
     }
+    return deleted;
+  }
+
+  // --- Keys (#3419) -----------------------------------------------------------------------------------------------------
+
+  /**
+   * The person entered or replaced a key, which custody stored: open the plugin's connections once, so the list shows
+   * what they need now. The key itself never comes here.
+   */
+  async checkKeys(pluginId: string): Promise<PluginsMutationResult> {
+    const refused = this.#refusal();
+    if (refused !== undefined) return { ok: false, code: refused };
+    if (this.#record.plugins[pluginId] === undefined) return { ok: false, code: 'not_installed' };
+    await this.toolsets.check(pluginId, AbortSignal.any([this.ports.shutdown, AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)]));
+    this.ports.changed();
+    return { ok: true, view: await this.view() };
+  }
+
+  /** Delete one stored key of a plugin, named by its entry. A connection a task already opened with it closes with that task. */
+  async removeKey(pluginId: string, entry: string): Promise<PluginsMutationResult> {
+    const refused = this.#refusal();
+    if (refused !== undefined) return { ok: false, code: refused };
+    const plugin = this.#record.plugins[pluginId];
+    if (plugin === undefined) return { ok: false, code: 'not_installed' };
+    if (!plugin.keyEntries.includes(entry)) return { ok: false, code: 'key_unknown' };
+    if (!await this.#deleteKeys(pluginId, [entry])) return { ok: false, code: 'key_not_removed' };
+    return this.checkKeys(pluginId);
+  }
+
+  /**
+   * The keys an approved plugin whose files loaded needs, and whether each is stored. A key store that fails or waits
+   * for an unlock leaves that unsaid.
+   */
+  #keysView(pluginId: string, entry: InstalledPlugin): Promise<PluginKeyView[]> {
+    const plugin = this.#loaded.get(pluginId);
+    if (plugin === undefined || entry.approval === undefined || this.#revoked.has(pluginId)) return Promise.resolve([]);
+    return Promise.all(pluginKeysOf(plugin.manifest, entry.source).map(async key => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stored = await Promise.race([
+        this.#secrets.has(key.entry).catch(() => undefined),
+        new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), KEY_STORED_TIMEOUT_MS); }),
+      ]);
+      clearTimeout(timer);
+      return { ...key, ...(stored === undefined ? {} : { stored }) };
+    }));
   }
 
   // --- Creator drafts (#3412) --------------------------------------------------------------------------------------------
@@ -902,9 +962,9 @@ export class PluginService {
       };
     }
     const profile = publisher.current?.profile;
-    const plugins = Object.entries(this.#record.plugins)
-      .map(([pluginId, entry]) => this.#pluginView(pluginId, entry, profile))
-      .sort((a, b) => a.name.localeCompare(b.name) || a.pluginId.localeCompare(b.pluginId));
+    const plugins = await Promise.all(Object.entries(this.#record.plugins)
+      .map(async ([pluginId, entry]) => ({ ...this.#pluginView(pluginId, entry, profile), keys: await this.#keysView(pluginId, entry) })));
+    plugins.sort((a, b) => a.name.localeCompare(b.name) || a.pluginId.localeCompare(b.pluginId));
     const writes: PluginWriteView[] = this.#record.writes.map(attempt => {
       const plugin = this.#record.plugins[attempt.pluginId];
       return {
@@ -924,7 +984,7 @@ export class PluginService {
     };
   }
 
-  #pluginView(pluginId: string, entry: InstalledPlugin, profile: CompiledPluginProfile | undefined): InstalledPluginView {
+  #pluginView(pluginId: string, entry: InstalledPlugin, profile: CompiledPluginProfile | undefined): Omit<InstalledPluginView, 'keys'> {
     const published = profile?.plugins.some(plugin => plugin.pluginId === pluginId) === true ? profile : undefined;
     let status: PluginStatus;
     if (entry.approval === undefined || this.#revoked.has(pluginId)) status = 'off';

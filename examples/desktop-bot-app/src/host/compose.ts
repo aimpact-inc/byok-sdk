@@ -686,7 +686,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         genUi: pluginGenUi(),
       }),
       ...(options.bundledPlugins === undefined ? {} : { bundledRoot: options.bundledPlugins }),
-      productId: options.productId, secretStore: secrets, oauth, connectHttp: connectMcpHttp, shutdown: shutdown.signal,
+      secretStore: secrets, oauth, connectHttp: connectMcpHttp, shutdown: shutdown.signal,
       log, changed, ...(options.now === undefined ? {} : { now: options.now }),
     });
     plugins = pluginService;

@@ -22,6 +22,7 @@ const RECORD: InstalledPluginsFile = {
         secretRefsByToolset: { renewals: [] }, slotIds: [],
       },
       bots: { renewals: ['bot-1'] },
+      keyEntries: [KEY],
       writeConfirmations: { [KEY]: { operationId: 'create-note', confirmedAt: 1 } },
     },
   },

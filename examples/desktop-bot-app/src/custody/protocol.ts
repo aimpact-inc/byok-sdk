@@ -22,6 +22,11 @@ export type CustodyChange =
   | { readonly op: 'tool_credential'; readonly revision: string; readonly secret: string }
   /** An access token for an MCP server the person added by address (#3265). The Host sends it as `Bearer` to that server only. */
   | { readonly op: 'tool_token'; readonly revision: string; readonly secret: string }
+  /**
+   * The key an installed plugin's http toolset needs (#3419). `revision` is the entry name the Host lists with the
+   * plugin; it binds the key to that plugin, its install source and the origin it is sent to.
+   */
+  | { readonly op: 'plugin_secret'; readonly revision: string; readonly secret: string }
   /** A data-source API secret for watches (ADR-058 D5): stored in the OS store and read only by the Cloudflare custody role. */
   | { readonly op: 'watch_credential'; readonly credential: WatchCredential; readonly secret: string };
 
@@ -38,7 +43,7 @@ export type ProviderWrite = Extract<CustodyChange, { readonly op: 'configure' | 
 
 /** The status a change answers with: a watch credential's receipt, a removal's receipt, or the provider profile's status. */
 export type CustodyStatusOf<C extends CustodyChange> = C extends { readonly op: 'watch_credential' } ? WatchCredentialStored
-  : C extends { readonly op: 'tool_credential' | 'tool_token' } ? ToolCredentialStored
+  : C extends { readonly op: 'tool_credential' | 'tool_token' | 'plugin_secret' } ? ToolCredentialStored
   : C extends { readonly op: 'remove' } ? ProviderRemoved : ProviderStatus;
 
 /**

@@ -100,7 +100,7 @@ export interface CreatorServiceOptions {
    * Opens a preview's live reads through the installed plugin toolsets' opener and gateway (#3404). Absent: previews
    * replay fixtures only.
    */
-  readonly connectLive?: (toolset: CompiledUserPluginToolset, signal: AbortSignal) => Promise<McpRemoteClient>;
+  readonly connectLive?: (toolset: CompiledUserPluginToolset, lineageId: string, signal: AbortSignal) => Promise<McpRemoteClient>;
   /** The installed plugins' side of Creator (#3412): the person's install offers, and the counts-only metrics. */
   readonly plugins: CreatorPlugins;
   readonly now?: () => number;
