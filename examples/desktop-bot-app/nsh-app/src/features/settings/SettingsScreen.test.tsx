@@ -919,27 +919,37 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
 
   test("Plugins: a missing key and a sign-in are done in the row, one server after the other; a rejected key says so and asks again", async () => {
     const calls: Call[] = [];
-    const waiting = [{ name: "crm", toolsetId: null, state: "needs_key" }, { name: "mail", toolsetId: null, state: "needs_sign_in" }];
-    let servers = waiting;
-    let connects = 0;
+    let servers = [{ name: "crm", toolsetId: null, state: "needs_key" }, { name: "mail", toolsetId: null, state: "needs_sign_in" }];
+    let prepared = "";
+    let key: "missing" | "stored" = "missing";
     const app = await openSkills(calls, (method, params) => {
       if (method === "settings.skills") return { revision: "r1", skills: [] };
       if (method === "settings.toolsets") return { revision: "t1", toolsets: [] };
       if (method === "plugins.list") {
-        const state = servers.some((server) => server.state === "needs_sign_in") ? "needs_sign_in" : servers.length > 0 ? servers[0]!.state : "usable";
+        const state = ["needs_sign_in", "needs_key"].find((value) => servers.some((server) => server.state === value)) ?? "usable";
         return { plugins: [plugin("clients", { state, servers })] };
       }
-      if (method === "plugins.prepareServer") return { ok: true, connection: pluginConnection(params.server === "crm" ? "token" : "oauth") };
-      if (method === "keys.submit") return { stored: true, revision: "rev-1" };
+      if (method === "plugins.prepareServer") {
+        prepared = params.server;
+        return { ok: true, connection: pluginConnection(prepared === "crm" ? "token" : "oauth") };
+      }
+      if (method === "keys.submit") {
+        key = params.secret === "right" ? "stored" : "missing";
+        return { stored: true, revision: "rev-1" };
+      }
       if (method === "tools.connect") {
-        if (++connects === 1) return { ok: false, code: "token_rejected" };
-        servers = servers.map((server, index) => (index === connects - 2 ? { ...server, toolsetId: server.name, state: "usable" } : server));
-        return { ok: true, id: "crm" };
+        if (prepared === "crm" && key === "missing") return { ok: false, code: "token_rejected" };
+        servers = servers.map((server) => (server.name === prepared ? { ...server, state: "usable" } : server));
+        return { ok: true, id: prepared };
       }
       return null;
     });
+    await app.waitFor("id:plugin-clients-sign-in");
+    expect(app.shows("text:Needs sign-in")).toBe(true);
+    expect(app.shows("id:plugin-clients-key")).toBe(false);
+    await app.press("id:plugin-clients-sign-in");
     await app.waitFor("id:plugin-clients-key");
-    expect(app.shows("id:plugin-clients-sign-in")).toBe(false);
+    expect(app.shows("text:Needs a key")).toBe(true);
     await app.type("id:plugin-clients-key", "wrong");
     await app.press("id:plugin-clients-key-save");
     await app.waitFor("id:plugin-clients-error");
@@ -947,15 +957,12 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.waitUntil(() => app.enabled("id:plugin-clients-key"));
     await app.type("id:plugin-clients-key", "right");
     await app.press("id:plugin-clients-key-save");
-    await app.waitFor("id:plugin-clients-sign-in");
-    expect(app.shows("id:plugin-clients-error")).toBe(false);
-    expect(app.shows("id:plugin-clients-state >> text:Needs sign-in")).toBe(true);
-    await app.press("id:plugin-clients-sign-in");
     await app.waitFor("id:plugin-clients-state", { state: "gone" });
+    expect(app.shows("id:plugin-clients-error")).toBe(false);
     expect(skillParams(calls, "keys.submit")).toEqual([
       { op: "tool_token", revision: "rev-1", secret: "wrong" }, { op: "tool_token", revision: "rev-1", secret: "right" },
     ]);
-    expect(skillParams(calls, "plugins.prepareServer").map(({ server }: { server: string }) => server)).toEqual(["crm", "crm", "mail"]);
+    expect(skillParams(calls, "plugins.prepareServer").map(({ server }: { server: string }) => server)).toEqual(["mail", "crm", "crm"]);
   });
 
   test("Plugins: Add installs the picked folder; a folder that is no plugin says so, and Try again reconnects a server that was down", async () => {
@@ -981,7 +988,8 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     });
     await app.waitUntil(() => app.enabled("id:plugins-add"));
     await app.press("id:plugins-add");
-    await app.waitFor("id:plugins-error >> text:This folder isn’t a plugin.");
+    await app.waitFor("id:plugins-error");
+    expect(app.shows("text:This folder isn’t a plugin.")).toBe(true);
     await app.press("id:plugins-add");
     await app.waitFor("id:plugin-weather-retry");
     expect(app.shows("id:plugins-error")).toBe(false);

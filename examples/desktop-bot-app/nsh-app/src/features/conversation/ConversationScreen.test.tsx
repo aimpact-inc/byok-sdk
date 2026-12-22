@@ -1562,7 +1562,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     await app.press("id:bot-settings-tab-tools");
     await app.waitFor("id:bot-plugin-stocks");
     await app.waitFor("id:conv-toolset-docs");
-    expect(app.shows("id:bot-plugin-stocks-state >> text:Needs a key")).toBe(true);
+    expect(app.shows("id:bot-plugin-stocks >> text:Needs a key")).toBe(true);
     expect(app.shows("id:bot-plugin-off")).toBe(false);
     expect(app.shows("id:conv-toolset-quotes")).toBe(false);
     expect(app.shows("id:conv-skill-earnings")).toBe(false);

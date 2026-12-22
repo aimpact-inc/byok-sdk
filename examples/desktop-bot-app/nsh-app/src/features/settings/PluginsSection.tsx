@@ -79,9 +79,10 @@ function PluginRow(props: {
     if (running !== null && running !== true && running.kind === "oauth") void cancelToolConnection(running).catch(() => {});
     typed.set("");
   });
-  // One server at a time: the next one that waits shows once this one is done.
+  // One server at a time, in the order of the state line: the next one that waits shows once this one is done.
   const waiting = () => (props.plugin.enabled
-    ? props.plugin.servers.find(({ state }) => state === "needs_sign_in" || state === "needs_key") : undefined);
+    ? props.plugin.servers.find(({ state }) => state === "needs_sign_in") ?? props.plugin.servers.find(({ state }) => state === "needs_key")
+    : undefined);
   const asks = (state: "needs_sign_in" | "needs_key") => (waiting()?.state === state ? waiting() : undefined);
 
   const connect = async (server: string, secret?: Parameters<typeof finishToolConnection>[1]) => {
