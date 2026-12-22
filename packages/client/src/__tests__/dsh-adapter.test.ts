@@ -1,24 +1,30 @@
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/protocol';
+import { UnsupportedOptionError } from '@botiverse/oar/browser';
 import { DshAdapter, type DshAdapterOptions, type DshModelSelection } from '../adapters/dsh/dsh-adapter';
 import { dshPatch, DSH_PROVIDER_KEY_ENV } from '../adapters/dsh/dsh-profile';
 import { DSH_RUNTIME_CAPABILITIES } from '../adapters/dsh/dsh-capabilities';
 import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version';
+import { assertDshSessionModel, minVersion as OAR_DSH_MIN_VERSION } from '../adapters/dsh/npm-driver';
 import { PolicyUnsupportedError, type MessageDraftDelta, type RuntimeTaskInput, type Session } from '../types';
 import { RuntimeExecutionFailure } from '../runtime-failure';
-import { UnsupportedOptionError } from '../runtime/dsh-session-runtime';
 import * as processTree from '../adapters/process-tree';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { testExecutionScratch } from './fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
-import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
-import { acquireDshProfile } from '../../vendor/oar/runtimes/dsh/profile-startup.js';
-import { dshBridgeSource } from '../../vendor/oar/runtimes/dsh/bridge.js';
+
+async function holdDshProfileLock(root: string): Promise<() => void> {
+  const dir = path.join(root, 'profiles', 'acp');
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path.join(dir, '.oar-startup.sqlite'));
+  db.exec('BEGIN IMMEDIATE');
+  return () => { if (db.isOpen) db.close(); };
+}
 
 const DSH_TARGET = { lane: 'harness', harnessId: 'dsh', selection: { mode: 'byok', providerId: 'openai', modelId: 'byok-custom/loop-model' } } as const;
 
@@ -151,6 +157,28 @@ describe('DshAdapter detect and prepare', () => {
       kind: 'available',
       version: '0.2.2',
       versionVerdict: { state: 'allow', minimumVersion: MINIMUM_DSH_VERSION },
+    });
+  });
+
+  it('refuses an unreadable version without echoing native text and enforces OAR minVersion below a lowered Host floor', async () => {
+    const { adapter } = await setup({ versionPolicy: { minimumVersion: '0.1.0' } });
+    setAmbient('FAKE_DSH_VERSION', 'unreadable-secret-native-banner');
+    const unreadable = await adapter.detect();
+    expect(unreadable).toEqual({
+      kind: 'refused',
+      reason: 'version_unsupported',
+      unsupportedVersion: { requiredVersion: OAR_DSH_MIN_VERSION },
+    });
+    expect(JSON.stringify(unreadable)).not.toContain('unreadable-secret-native-banner');
+    const rejected = await adapter.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: adapter.descriptor, requiredToolsetIds: [] });
+    expect(rejected).toMatchObject({ kind: 'reject', retryable: false });
+    expect(JSON.stringify(rejected)).not.toContain('unreadable-secret-native-banner');
+
+    setAmbient('FAKE_DSH_VERSION', '0.2.1-rc.4');
+    expect(await adapter.detect()).toEqual({
+      kind: 'refused',
+      reason: 'version_unsupported',
+      unsupportedVersion: { installedVersion: '0.2.1-rc.4', requiredVersion: OAR_DSH_MIN_VERSION },
     });
   });
 
@@ -355,6 +383,7 @@ describe('DshAdapter sessions', () => {
   });
 
   it('launches dsh in the scratch directory with the SDK patch, home and switches', async () => {
+    const tmpBefore = os.tmpdir();
     const { open, facts, root, workspaceDir } = await setup();
     const session = await open();
     await turn(session);
@@ -365,6 +394,8 @@ describe('DshAdapter sessions', () => {
     expect(start.env.TMPDIR).toBeTruthy();
     expect(start.env.TMPDIR).not.toBe(os.tmpdir());
     expect(path.dirname(start.argv[3])).toBe(start.cwd);
+    expect(path.dirname(path.dirname(start.argv[5]))).toBe(start.cwd);
+    expect(os.tmpdir()).toBe(tmpBefore);
     expect(start.cwd).not.toBe(workspaceDir);
     expect(start.env).toMatchObject({ DSH_HOME: root, DSH_AGENTS_HOME: path.join(root, 'byok-agents-home'), DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_MODE: 'DISABLED', [DSH_PROVIDER_KEY_ENV]: 'sdk-test-dsh-resolver-key' });
     expect(start.env).not.toHaveProperty('byok_dsh_provider_api_key');
@@ -417,14 +448,17 @@ describe('DshAdapter sessions', () => {
 
   it('ends a start queued behind a held cold profile on abort and spawns nothing after the holder releases', async () => {
     const { open, facts, root } = await setup();
-    const release = await acquireDshProfile({ DSH_HOME: root }, root);
+    const release = await holdDshProfileLock(root);
     const scratch = await testExecutionScratch();
     const controller = new AbortController();
     const outcome = open(undefined, { scratch, signal: controller.signal }).then(() => 'started', (error: unknown) => error);
-    // launchDsh writes its patch file right before it waits for the profile.
-    await vi.waitFor(() => fs.stat(path.join(scratch.sdkDir, 'oar-dsh-bridge.patch.json')));
+    // start() writes dsh.patch.yml right before waiting on the profile lock.
+    await vi.waitFor(() => fs.stat(path.join(scratch.sdkDir, 'dsh.patch.yml')));
     controller.abort('private cancellation value');
-    expect(await outcome).toBeInstanceOf(Error);
+    const error = await outcome;
+    expect(error).toBeInstanceOf(Error);
+    expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('private cancellation value');
+    await expect(fs.stat(scratch.sdkDir)).rejects.toMatchObject({ code: 'ENOENT' });
     release();
     await new Promise(resolve => setTimeout(resolve, 100));
     expect((await facts()).some(row => row.kind === 'start')).toBe(false);
@@ -434,7 +468,7 @@ describe('DshAdapter sessions', () => {
     const resolveKey = vi.fn(async () => 'sdk-test-dsh-resolver-key');
     const { adapter, facts, log, root } = await setup({ resolveKey });
     setAmbient('FAKE_DSH_LOG', log);
-    const release = await acquireDshProfile({ DSH_HOME: root }, root);
+    const release = await holdDshProfileLock(root);
     const controller = new AbortController();
     const listing = adapter.listModels({ signal: controller.signal }).then(() => 'listed', (error: unknown) => error);
     await vi.waitFor(() => expect(resolveKey).toHaveBeenCalledOnce());
@@ -444,36 +478,6 @@ describe('DshAdapter sessions', () => {
     release();
     await new Promise(resolve => setTimeout(resolve, 100));
     expect((await facts()).some(row => row.kind === 'start')).toBe(false);
-  });
-
-  it('opens through the bridge with a rejecting persistence.stat and reports no session file', async () => {
-    const dir = await tempDir('bdb-');
-    const bridge = path.join(dir, 'bridge.mjs');
-    await fs.writeFile(bridge, dshBridgeSource);
-    const harness = path.join(dir, 'harness.mjs');
-    await fs.writeFile(harness, `
-      const { apply } = await import(${JSON.stringify(pathToFileURL(bridge).href)});
-      const services = {
-        loader: { await: async () => {} },
-        agents: { create: async ({ sessionId, meta }) => ({ agent: { session: { id: sessionId, header: { id: sessionId, cwd: meta.cwd } }, status: 'idle', inbox: { nextTurn: [], nextStep: [] } }, dispose: async () => {} }) },
-        sessionPersistence: { stat: async () => { throw new Error('stat failed'); }, flush: async () => {} },
-      };
-      apply({ get: (name) => services[name], on: () => {}, effect: () => {} }, {});
-    `);
-    const child = spawn(process.execPath, [harness], { stdio: ['pipe', 'pipe', 'inherit'] });
-    try {
-      const lines = createInterface({ input: child.stdout! })[Symbol.asyncIterator]();
-      const next = async () => JSON.parse((await lines.next()).value as string);
-      expect(await next()).toEqual({ type: 'profile-loaded' });
-      expect(await next()).toMatchObject({ type: 'ready' });
-      child.stdin!.write(`${JSON.stringify({ id: 'o1', method: 'open', sessionId: 's1', cwd: dir })}\n`);
-      const opened = await next();
-      expect(opened).toMatchObject({ type: 'response', id: 'o1', result: { sessionId: 's1' } });
-      expect(opened.result).not.toHaveProperty('sessionFile');
-      expect(opened.result).not.toHaveProperty('sessionFileStat');
-      child.stdin!.write(`${JSON.stringify({ id: 'd1', method: 'dispose' })}\n`);
-      expect(await next()).toEqual({ type: 'response', id: 'd1', result: {} });
-    } finally { child.kill(); }
   });
 
   it('redacts echoed key bytes from an early native exit', async () => {
@@ -530,9 +534,24 @@ describe('DshAdapter sessions', () => {
   it('checks the native route when the resolved key matches the model name', async () => {
     const key = 'example-model-and-key-name';
     const { open } = await setup({ model: { ...MODEL, model: key }, resolveKey: async () => key });
-    const events = await turn(await open());
+    const events = await turn(await open({ target: { ...DSH_TARGET, selection: { ...DSH_TARGET.selection, modelId: `byok-custom/${key}` } }, instruction: 'hello' }));
     expect(events.at(-1)).toEqual({ type: 'turn_end' });
     expect(JSON.stringify(events)).not.toContain(key);
+  });
+
+  it('keeps a credential-bearing model value out of opening diagnostics', async () => {
+    const secret = 'sk-credential-bearing-model-value-9999';
+    let caught: unknown;
+    try { assertDshSessionModel(secret); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(UnsupportedOptionError);
+    expect(JSON.stringify(caught, Object.getOwnPropertyNames(caught))).not.toContain(secret);
+
+    const { open } = await setup({ model: { ...MODEL, model: secret }, resolveKey: async () => secret }, { FAKE_DSH_OPEN_MODEL: 'deepseek-official/other-model' });
+    const mismatch = await open({ target: { ...DSH_TARGET, selection: { ...DSH_TARGET.selection, modelId: `byok-custom/${secret}` } }, instruction: 'hello' }).catch(error => error);
+    expect(mismatch).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'model_unavailable' } });
+    const serialized = JSON.stringify(mismatch, Object.getOwnPropertyNames(mismatch))
+      + JSON.stringify((mismatch as Error).cause, Object.getOwnPropertyNames((mismatch as Error).cause ?? {}));
+    expect(serialized).not.toContain(secret);
   });
 
   it('opens the session in the canonical workspace with the task MCP servers', async () => {

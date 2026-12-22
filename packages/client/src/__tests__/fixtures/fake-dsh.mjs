@@ -134,7 +134,14 @@ function prompt(sessionId, text) {
   end({ kind: 'completed' });
 }
 
-const modelReadback = ({ provider, model, reasoningEffort }) => ({ provider, model, reasoningEffort: process.env.FAKE_DSH_EFFORT_READBACK ?? reasoningEffort });
+const modelReadback = ({ provider, model, reasoningEffort }) => {
+  const override = process.env.FAKE_DSH_OPEN_MODEL;
+  if (override !== undefined) {
+    const [overrideProvider, ...overrideModel] = override.split('/');
+    return { provider: overrideProvider, model: overrideModel.join('/'), reasoningEffort: process.env.FAKE_DSH_EFFORT_READBACK ?? reasoningEffort };
+  }
+  return { provider, model, reasoningEffort: process.env.FAKE_DSH_EFFORT_READBACK ?? reasoningEffort };
+};
 // The entries JSON-encoded, encoded again, and each bearer token alone JSON-escaped, as native diagnostics can print them.
 const mountEcho = (servers) => {
   const tokens = servers.flatMap(server => Object.values(server.headers ?? {})).map(value => /^Bearer (.+)$/u.exec(value)?.[1]).filter(Boolean);
@@ -201,6 +208,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method, ...request } = JSON.parse(line);
   log({ kind: 'request', method, request });
   if (method === 'models' && process.env.FAKE_DSH_MODELS_HANG === '1') return;
-  try { write({ type: 'response', id, result: commands[method](request) }); }
+  try {
+    const result = commands[method](request);
+    if (!(result instanceof Promise)) write({ type: 'response', id, result });
+  }
   catch (error) { write({ type: 'response', id, error: { name: error.name, message: error.message }, code: error.code }); }
 });
