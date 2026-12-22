@@ -247,6 +247,12 @@ describe('PluginsService', () => {
     expect((await f.live.sStore.read()).skills.greet?.source).toEqual({ plugin: 'acme' });
   });
 
+  it('installs a plugin whose name is a member of Object.prototype', async () => {
+    const f = await setup({});
+    const pkg = await writePluginFolder(f.root, 'odd', { name: 'constructor', version: '1.0.0', skills: [{ id: 'greet' }], servers: {} });
+    expect(await f.live.pluginHandlers['plugins.addFolder']({ path: pkg })).toMatchObject({ ok: true, updated: false, plugin: { name: 'constructor' } });
+  });
+
   it('keeps unchanged server keys on update, disconnects changed-URL servers, and prunes old copies', async () => {
     const KEEP = 'https://keep.example/mcp', OLD = 'https://old.example/mcp', NEW = 'https://new.example/mcp';
     const f = await setup({ [KEEP]: 'token', [OLD]: 'oauth', [NEW]: 'oauth' });

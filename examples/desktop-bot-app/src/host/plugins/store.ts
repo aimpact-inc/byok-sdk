@@ -53,15 +53,19 @@ export interface OpenedPluginsStore {
   save(next: PluginsFile): Promise<void>;
 }
 
+/** Names are data: without a prototype, a plugin named `constructor` that is not installed reads as `undefined`. */
+const byName = (file: PluginsFile): PluginsFile =>
+  ({ ...file, plugins: Object.assign(Object.create(null) as Record<string, InstalledPluginRecord>, file.plugins) });
+
 export async function openPluginsStore(file: string): Promise<OpenedPluginsStore> {
-  let current: PluginsFile = { schemaVersion: PLUGINS_SCHEMA_VERSION, plugins: {} };
+  let current = byName({ schemaVersion: PLUGINS_SCHEMA_VERSION, plugins: {} });
   try {
     const text = await readFile(file, 'utf8');
     let raw: unknown;
     try { raw = JSON.parse(text); } catch (error) { throw new PluginsDamagedError(file, 'not valid JSON', error); }
     const parsed = PluginsFileSchema.safeParse(raw);
     if (!parsed.success) throw new PluginsDamagedError(file, parsed.error.issues[0]?.message ?? 'invalid schema');
-    current = parsed.data;
+    current = byName(parsed.data);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
@@ -72,7 +76,7 @@ export async function openPluginsStore(file: string): Promise<OpenedPluginsStore
     hasPluginServer: name => Object.values(current.plugins).some(p => p.servers.some(s => s.name === name)),
     async save(next: PluginsFile): Promise<void> {
       await writeJsonAtomically(file, next);
-      current = next;
+      current = byName(next);
     },
   };
 }
