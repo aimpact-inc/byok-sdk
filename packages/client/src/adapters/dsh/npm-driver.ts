@@ -35,7 +35,6 @@ export interface DshControl {
 
 export interface RawDshSession {
   readonly id: string;
-  readonly capabilities: { readonly images?: boolean };
   prompt(input: string): Promise<DshControl>;
   steer?(input: string): Promise<DshControl>;
   queue(input: string): Promise<DshControl>;
@@ -59,11 +58,6 @@ export interface DshOpenOptions {
   readonly retainedBytes: number;
   readonly sessionLogUpload: 'off';
   readonly appendSystemPrompt?: string;
-}
-
-export function sessionCapabilities(installation: { readonly kind: 'available'; readonly via: 'executable'; readonly command: string; readonly version: string }): { readonly images: boolean } {
-  const declared = runtime.sessionCapabilities!(installation) as { readonly images?: boolean };
-  return { images: declared.images === true };
 }
 
 /**

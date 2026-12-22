@@ -85,6 +85,7 @@ const VERSION_TIMEOUT_MS = 5_000;
 /** `dsh --profile acp --help` boots the launcher and, on a new root, writes the acp profile: about 1.7 s measured. */
 const PROFILE_PROBE_TIMEOUT_MS = 30_000;
 const PATCH_FILE = 'dsh.patch.yml';
+const DSH_SESSION_CAPABILITIES = Object.freeze({ images: false } as const);
 
 export interface DshAdapterOptions {
   /** SDK install root in which to find a managed runtime. */
@@ -318,10 +319,9 @@ export class DshAdapter implements RuntimeAdapter {
       if (!await probeAcpProfile(command, this.root, env, signal)) return { kind: 'refused', reason: 'acp_unavailable' };
       const fields = runtimeExecutableFields(resolved, command);
       const installation: DshInstallation = { command, version: token, executableSource: fields.executableSource };
-      const sessionCapabilities = (await dshDriver()).sessionCapabilities({ kind: 'available', via: 'executable', command, version: token });
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities,
+        sessionCapabilities: DSH_SESSION_CAPABILITIES,
         version: token,
         ...fields,
         ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
@@ -597,7 +597,7 @@ export class DshAdapter implements RuntimeAdapter {
       driver.observe(raw, record => session.record(record), () => session.exited());
       if (session.halted !== undefined) throw session.halted;
       if (input.signal?.aborted) throw infrastructure('dsh start was aborted');
-      requireImageInput(input.images, raw.capabilities.images === true);
+      requireImageInput(input.images, session.capabilities.images);
       await session.prompt(input.instruction);
     }, (thrown) => {
       const errors = driver?.errors;
@@ -630,6 +630,7 @@ class DshSession extends AcpBaseSession<AgentEvent, RawDshSession> {
   private projection?: DshProjection;
   private channel?: Awaited<ReturnType<typeof openCommandPipe>>;
   private turnClosed = false;
+  override get capabilities() { return DSH_SESSION_CAPABILITIES; }
 
   constructor(
     scratch: ExecutionScratch,

@@ -15,6 +15,7 @@
 // FAKE_DSH_NO_STEER=1: `open` reports no native steer.
 // FAKE_DSH_SESSION_LOG_UNMOUNTED=1: the bridge refuses the requested session-log check, as it does when dsh mounts no session-log plugin.
 // FAKE_DSH_READY_GATE=<path>: wait for <path> to exist before writing `ready`, holding OAR's startup profile lock.
+// FAKE_DSH_IMAGE_TYPES=<csv>: `open`/`resume` report those image media types (e.g. `image/png`).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -171,7 +172,8 @@ const commands = {
     route = `${request.agentOptions.provider}/${request.agentOptions.model}`;
     mkdirSync(sessions, { recursive: true });
     writeFileSync(path.join(sessions, request.sessionId), request.cwd);
-    return { sessionId: request.sessionId, model: modelReadback(request.agentOptions), methods: { followup: true, steer: process.env.FAKE_DSH_NO_STEER !== '1', cancel: true }, inboxMethods: { remove: true } };
+    const imageTypes = process.env.FAKE_DSH_IMAGE_TYPES ? process.env.FAKE_DSH_IMAGE_TYPES.split(',').filter(Boolean) : undefined;
+    return { sessionId: request.sessionId, model: modelReadback(request.agentOptions), methods: { followup: true, steer: process.env.FAKE_DSH_NO_STEER !== '1', cancel: true }, inboxMethods: { remove: true }, ...(imageTypes ? { imageTypes } : {}) };
   },
   peek(request) {
     const file = path.join(sessions, request.sessionId);
@@ -180,7 +182,8 @@ const commands = {
   },
   resume(request) {
     route = `${request.agentOptions.provider}/${request.agentOptions.model}`;
-    return { sessionId: request.sessionId, model: modelReadback(request.agentOptions), methods: { followup: true, steer: true, cancel: true }, inboxMethods: { remove: true } };
+    const imageTypes = process.env.FAKE_DSH_IMAGE_TYPES ? process.env.FAKE_DSH_IMAGE_TYPES.split(',').filter(Boolean) : undefined;
+    return { sessionId: request.sessionId, model: modelReadback(request.agentOptions), methods: { followup: true, steer: true, cancel: true }, inboxMethods: { remove: true }, ...(imageTypes ? { imageTypes } : {}) };
   },
   prompt(request) {
     setImmediate(() => prompt(request.sessionId, request.text));

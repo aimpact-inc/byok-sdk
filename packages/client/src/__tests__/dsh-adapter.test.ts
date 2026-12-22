@@ -821,6 +821,16 @@ describe('DshAdapter sessions', () => {
     await expect(session.steer('late')).rejects.toMatchObject({ message: 'runtime exited' });
   });
 
+  it('refuses a steer with an image instead of delivering text only', async () => {
+    const { open, facts } = await setup({}, { FAKE_DSH_IMAGE_TYPES: 'image/png' });
+    const session = await open({ target: DSH_TARGET, instruction: 'hang' });
+    expect(session.capabilities).toEqual({ images: false });
+    await expect.poll(async () => (await facts()).some((fact) => fact.method === 'prompt')).toBe(true);
+    await expect(session.steer('look at this', { images: [{ path: '/tmp/sample.png', mediaType: 'image/png' }] }))
+      .rejects.toMatchObject({ retry: 'non-retryable', failure: { class: 'invalid_request' }, message: expect.stringMatching(/image input/) });
+    expect((await facts()).some((fact) => fact.method === 'steer')).toBe(false);
+  });
+
   it('fails a turn dsh rejects as a non-retryable semantic failure with its native class', async () => {
     const { open } = await setup();
     const session = await open({ target: DSH_TARGET, instruction: 'fail' });
