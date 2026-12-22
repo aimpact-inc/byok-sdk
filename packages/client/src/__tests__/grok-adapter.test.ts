@@ -210,7 +210,8 @@ describe('GrokAdapter public OAR reads', () => {
       windows: [{ usedRatio: 0.25 }],
     });
     const starts = facts(log).filter(row => row.kind === 'start');
-    expect(starts).toHaveLength(2);
+    expect(starts).toHaveLength(3);
+    expect(starts.filter(start => start.env.GROK_DEFAULT_MODEL === 'default')).toHaveLength(1);
     for (const start of starts) {
       expect(start.env).not.toHaveProperty('BYOK_GROK_AMBIENT_SECRET');
       expect(start.env.GROK_DISABLE_AUTOUPDATER).toBe('1');
@@ -219,16 +220,47 @@ describe('GrokAdapter public OAR reads', () => {
     expect(facts(log).some(row => row.kind === 'open')).toBe(false);
   });
 
+  it('merges account models when the default belongs to another provider and keeps default only from the first read', async () => {
+    const { client, log } = await reader({ FAKE_ACP_FOREIGN_DEFAULT_MODEL: 'glm-5.3-flash' });
+    const catalog = await client.listModels();
+    expect(catalog).toEqual({
+      kind: 'ok',
+      models: [
+        { id: 'glm-5.3-flash', displayName: 'Foreign Default', default: true },
+        { id: 'grok-4', displayName: 'Grok 4' },
+        { id: 'composer-2.5', displayName: 'Composer 2.5' },
+      ],
+    });
+    if (catalog.kind !== 'ok') throw new Error('expected ok catalog');
+    expect('default' in catalog.models[1]!).toBe(false);
+    const starts = facts(log).filter(row => row.kind === 'start');
+    expect(starts).toHaveLength(2);
+    expect(starts.map(start => start.env.GROK_DEFAULT_MODEL).sort()).toEqual(['default', undefined]);
+    for (const start of starts) expectProcessNotLive(start.pid);
+  });
+
+  it('returns the first catalog when only the second account-model read fails', async () => {
+    const { client, log } = await reader({ FAKE_ACP_FOREIGN_DEFAULT_MODEL: 'glm-5.3-flash', FAKE_ACP_ACCOUNT_MODELS_ERROR: '1' });
+    expect(await client.listModels()).toEqual({
+      kind: 'ok',
+      models: [{ id: 'glm-5.3-flash', displayName: 'Foreign Default', default: true }],
+    });
+    const starts = facts(log).filter(row => row.kind === 'start');
+    expect(starts).toHaveLength(2);
+    for (const start of starts) expectProcessNotLive(start.pid);
+  });
+
   it('cancels a pending Grok catalog read and reaps the CLI', async () => {
     const { client, log } = await reader({ FAKE_ACP_INITIALIZE_GATE: path.join(await tempDir(), 'held') });
     const controller = new AbortController();
     const rejected = expect(client.listModels({ signal: controller.signal })).rejects.toThrow('runtime read cancelled');
     try {
-      await vi.waitFor(() => expect(facts(log).some(row => row.kind === 'initialize')).toBe(true), { timeout: 5000 });
+      await vi.waitFor(() => expect(facts(log).filter(row => row.kind === 'initialize')).toHaveLength(2), { timeout: 5000 });
     } finally { controller.abort(); }
     await rejected;
-    const pid = facts(log).find(row => row.kind === 'start')!.pid;
-    await vi.waitFor(() => expectProcessNotLive(pid), { timeout: 5000 });
+    const starts = facts(log).filter(row => row.kind === 'start');
+    expect(starts).toHaveLength(2);
+    for (const start of starts) await vi.waitFor(() => expectProcessNotLive(start.pid), { timeout: 5000 });
   });
 });
 
