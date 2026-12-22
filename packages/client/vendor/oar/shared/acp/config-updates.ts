@@ -6,7 +6,7 @@ import { AcpError } from "./errors.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 
 /** Resolves with the `config_option_update` that reported the requested value. */
-type WaitForConfirmation = (signal: AbortSignal) => Promise<JsonRecord>;
+export type WaitForConfirmation = (signal: AbortSignal) => Promise<JsonRecord>;
 
 export interface AcpConfigUpdates {
   observe(notification: unknown): void;
@@ -21,7 +21,7 @@ export function createAcpConfigUpdates(redact?: CredentialRedactor["redactValue"
       const params = asRecord(notification), update = asRecord(params?.update);
       if (typeof params?.sessionId !== "string" || update?.sessionUpdate !== "config_option_update") { return; }
       const safe = redact === undefined ? update : asRecord(asRecord(redact(params))?.update);
-      for (const listener of listeners) listener(params.sessionId, update, safe);
+      for (const listener of listeners) { listener(params.sessionId, update, safe); }
     },
     async confirm(sessionId, configId, value, run) {
       const state: { observed: boolean; current: unknown; reported: unknown; update?: JsonRecord; effort?: string | null; changed?: () => void } = { observed: false, current: null, reported: null };

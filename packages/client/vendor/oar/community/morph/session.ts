@@ -54,6 +54,7 @@ export const morphRefusedSessionOptions: RefusedSessionOptions = {
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
 };
 
 interface Held {
@@ -83,7 +84,7 @@ export function morphSessionWith(acquire: AcquireConsole): StartSession {
       throw error;
     });
 
-    const kernel = createSessionKernel(topicId);
+    const kernel = createSessionKernel(topicId, undefined, options.retainedBytes, options.retainedRecords);
     const held: Held[] = [];
     let dispatching = false;
     let submitting = 0;

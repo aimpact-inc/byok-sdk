@@ -112,7 +112,7 @@ With no `runtimeAllowlist`, the daemon enables Claude Code, Codex, Antigravity, 
 | --- | --- | --- | --- |
 | Claude Code | `claude` | `2.1.336` | Default |
 | Codex | `codex` | `0.175.0` | Default |
-| Antigravity CLI | `agy` | `1.5.25` | Default |
+| Antigravity CLI | `agy` | `1.6.1` | Default |
 | Pi | `pi` | `1.9.1` (bundled pin) | Default |
 | Grok | `grok` | `1.0.112` | Opt-in |
 | OpenCode | `opencode` | `1.19.5` for 1.x, `2.0.26` for 2.x (CI uses `2.3.0` for 2.x) | Opt-in |

@@ -23,7 +23,7 @@ import { sessionCredentialRedactor, type CredentialRedactor } from "../../shared
 import { createSessionKernel } from "../../shared/session-kernel.js";
 import { dshCompaction } from "./compaction.js";
 import { DSH_READY_TIMEOUT_MS, DshCommandError, dshControl, isDshExitedError, type DshControl } from "./control.js";
-import { isBackgroundShellJob } from "./jobs.js";
+import { createBackgroundShellJobTracker, isBackgroundShellJob } from "./jobs.js";
 import { runWithByokOarHost } from "../../shared/byok-host.js";
 import { launchDsh, type DshLaunch } from "./launch.js";
 import { dshMcpConfigs } from "./mcp.js";
@@ -129,6 +129,7 @@ async function open(command: string, options: DshSessionOptions, hooks: DshSessi
   }, options.retainedBytes);
   if (hooks.onRecord !== undefined) { kernel.rawEvents(hooks.onRecord); }
   hooks.onReady?.(sessionId);
+  const backgroundJobs = createBackgroundShellJobTracker(sessionId);
   let projection = initialDshProjection(sessionId);
   const { child, profileLoaded } = await runWithByokOarHost(
     { dshLaunch: { directory: options.launch.directory, patches: options.launch.patches } },
@@ -147,6 +148,7 @@ async function open(command: string, options: DshSessionOptions, hooks: DshSessi
       hooks.onRouteMismatch();
       return;
     }
+    backgroundJobs.observe(frame.body.events, frame.sessionId ?? sessionId);
     kernel.frame(frame.body, frame.sessionId === undefined ? undefined : { sessionId: frame.sessionId });
     if (frame.sessionId === undefined && frame.body.events.some((event) => event.kind === "turn_ended")) { fallback.clear(); }
   }, credentials.redact, profileLoaded);
@@ -239,7 +241,7 @@ async function open(command: string, options: DshSessionOptions, hooks: DshSessi
     } : {}),
     ...(jobMethods?.get === true && jobMethods.kill === true && jobMethods.wait === true ? {
       stopTask: guard(async (taskId: string): Promise<ControlResult> => kernel.control({ kind: "stop_task", taskId }, async () =>
-        isBackgroundShellJob(kernel.records(), sessionId, taskId) ? send("stopTask", { taskId })
+        (backgroundJobs.has(taskId) || isBackgroundShellJob(kernel.records(), sessionId, taskId)) ? send("stopTask", { taskId })
           : { kind: "rejected", code: "unsupported", reason: "DSH stops only this session's explicitly backgrounded shell jobs" })),
     } : {}),
     abort: guard(async (): Promise<ControlResult> => kernel.control({ kind: "abort" }, async () => {

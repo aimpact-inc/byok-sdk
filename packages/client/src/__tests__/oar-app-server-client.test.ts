@@ -243,23 +243,19 @@ it('accounts for every vendored file and the maintained source deltas', () => {
     if (row.path.endsWith('.ts')) expect(row.sourcePath).toBe(`packages/oar/src/${row.path}`);
   }
   expect(manifest.release).toEqual({
-    ecosystem: 'npm', name: '@botiverse/oar', version: '0.155.2',
-    integrity: 'sha512-3pC1IGzbqOC+RGeBR6Rqgcpb5Pbg126IvDw0bUIUXCiPp0r3399j3X/IZWhzNUi35ZJodp4DPvW2X96UTabBKA==',
-    gitCommit: '5322142ab4e51a7ea11bbd2514370d81f2e600da',
-    provenance: 'https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.155.2',
+    ecosystem: 'npm', name: '@botiverse/oar', version: '0.156.0',
+    integrity: 'sha512-MpReX/xr3ZrxQnG0lAg1zuesODc/dOTPMf4EYYqZtANqvQvVN/4iwBCtG9F/XTGwuw8pxejXjkk2oNx5uwiEVQ==',
+    gitCommit: 'b653157df49ef15ed3f4add42db9fed4099fe230',
+    provenance: 'https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.156.0',
   });
   expect(manifest.packageVersion).toBe(manifest.release.version);
   expect(manifest.commit).toBe(manifest.release.gitCommit);
-  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.155.2', commit: 'd42e872203fbd5f1e5826e06cf8cd080297a9f12' });
+  expect(manifest.fork).toEqual({ repository: 'https://github.com/Ancienttwo/oar', branch: 'byok/0.156.0', commit: '4b714b59e8c354d3fb9f47fb090e8985d6bf57e3' });
   expect(manifest.files.filter(row => row.delta).map(row => row.path).sort()).toEqual([
     'contracts/failure.ts',
     'contracts/records.ts',
     'contracts/session-options.ts',
-    'observe/events.ts',
-    'runtimes/antigravity/account-usage.ts',
-    'runtimes/antigravity/auth-status.ts',
     'runtimes/antigravity/environment.ts',
-    'runtimes/antigravity/version.ts',
     'runtimes/claude/global-config.ts',
     'runtimes/claude/projection.ts',
     'runtimes/codex/app-server-client.ts',
@@ -278,21 +274,14 @@ it('accounts for every vendored file and the maintained source deltas', () => {
     'runtimes/dsh/projection.ts',
     'runtimes/dsh/session.ts',
     'runtimes/dsh/version.ts',
-    'runtimes/grok/session.ts',
-    'runtimes/opencode/inline-prompt-config.ts',
-    'runtimes/opencode/session.ts',
-    'runtimes/opencode/startup-gate.ts',
     'shared/acp/client-app.ts',
     'shared/acp/config-updates.ts',
     'shared/acp/effort.ts',
-    'shared/acp/errors.ts',
     'shared/acp/failure.ts',
     'shared/acp/initialize.ts',
-    'shared/acp/opening.ts',
     'shared/acp/process.ts',
     'shared/acp/profile.ts',
     'shared/acp/projection.ts',
-    'shared/acp/records.ts',
     'shared/acp/session.ts',
     'shared/acp/steer-request.ts',
     'shared/acp/terminal.ts',

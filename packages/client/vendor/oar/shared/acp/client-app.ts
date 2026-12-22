@@ -20,9 +20,20 @@ import { currentByokHost } from "../byok-host.js";
 import type { JsonRecord } from "../json.js";
 import type { AcpTerminalHost } from "./terminal.js";
 
+export type { RequestPermissionRequest } from "@agentclientprotocol/sdk";
+
+/**
+ * What the session records about the runtime→app traffic the SDK routes to
+ * this client: every request (permission, terminal) with its id and params,
+ * oar's answer to it, every `session/update`, and every vendor extension
+ * notification the profile subscribed to. The terminal host stays pure.
+ */
 export interface AcpClientHooks {
   /** Scoped to the owning session, including its routed children. */
   readonly nativePermissions?: SessionOptions["nativePermissions"];
+  readonly approvals?: SessionOptions["approvals"];
+  readonly approvalRequest?: (id: string, request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
+  readonly approvalCancelled?: (id: string, request?: RequestPermissionRequest) => void;
   readonly update: (notification: SessionNotification, receivedAt?: number) => void;
   /** A runtime→app request arrived. */
   readonly requested: (id: string, method: string, params: unknown, receivedAt?: number) => void;
@@ -39,8 +50,16 @@ export function cancelPermission(_request: RequestPermissionRequest): RequestPer
   return { outcome: { outcome: "cancelled" } };
 }
 
-/** Exported under the upstream name as well so every caller inherits fail-closed cancellation. */
-export function answerPermission(request: RequestPermissionRequest, _policy?: SessionOptions["nativePermissions"]): RequestPermissionResponse {
+/** Never save a rejection or auto-allow for the user. An ambiguous ID could also select a grant. */
+export function answerPermission(request: RequestPermissionRequest, policy?: SessionOptions["nativePermissions"]): RequestPermissionResponse {
+  if (policy === "inherit") {
+    const rejects = request.options.filter(option => option.kind === "reject_once" && option.optionId.trim() !== "");
+    const reject = rejects[0];
+    if (rejects.length !== 1 || reject === undefined || request.options.filter(option => option.optionId === reject.optionId).length !== 1) {
+      return { outcome: { outcome: "cancelled" } };
+    }
+    return { outcome: { outcome: "selected", optionId: reject.optionId } };
+  }
   return cancelPermission(request);
 }
 
@@ -54,11 +73,15 @@ function requestIdOf(context: { readonly requestId: JsonRpcId }): string {
   return String(context.requestId);
 }
 
+// Keep the decoded object's identity so its wire arrival phase survives the
+// SDK's asynchronous handler chain. Redaction still runs before recording.
 function isParamsRecord(params: unknown): params is JsonRecord {
   return params !== null && typeof params === "object" && !Array.isArray(params);
 }
 const passthrough = (params: unknown): JsonRecord => isParamsRecord(params) ? params : {};
 
+// The SDK's built-in session router has already validated this notification.
+// Its second schema parse would clone params and lose private wire metadata.
 function originalNotification(params: unknown): SessionNotification {
   if (!isParamsRecord(params) || typeof params.sessionId !== "string" || !isParamsRecord(params.update)) {
     throw new TypeError("Invalid ACP session notification");
@@ -121,7 +144,32 @@ export function createRoutedAcpClientApp(routing: {
     }
   };
   let app = createClient({ name: "oar" })
-    .onRequest(methods.client.session.requestPermission, observed(methods.client.session.requestPermission, (params: RequestPermissionRequest, _terminal, hooks) => (hooks.permission ?? hostPermission ?? cancelPermission)(params)))
+    .onRequest(methods.client.session.requestPermission, async (context): Promise<RequestPermissionResponse> => {
+      const id = requestIdOf(context);
+      const { hooks, receivedAt, active } = await routing.target(methods.client.session.requestPermission, context.params, context.requestId);
+      hooks.requested(id, methods.client.session.requestPermission, context.params, receivedAt);
+      let wasCancelled = false;
+      const cancelled = (): void => { if (!wasCancelled && hooks.approvalCancelled !== undefined) { wasCancelled = true; hooks.approvalCancelled(id, context.params); } };
+      const approvalRequest = hooks.approvalRequest;
+      context.signal.addEventListener("abort", cancelled, { once: true });
+      try {
+        if (context.signal.aborted) { cancelled(); context.signal.throwIfAborted(); }
+        if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
+        if (hooks.approvals === "host") {
+          if (approvalRequest === undefined) { throw new Error("approval handler is not ready"); }
+          return await approvalRequest(id, context.params);
+        }
+        const reply = hooks.approvals === "decline"
+          ? answerPermission(context.params, "inherit")
+          : (hooks.permission ?? hostPermission ?? cancelPermission)(context.params);
+        hooks.answered(id, reply);
+        return reply;
+      } catch (error) {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- The abort callback can mutate this state while approvalRequest awaits.
+        if (!wasCancelled) { hooks.answered(id, { error: error instanceof Error ? error.message : String(error) }); }
+        throw error;
+      } finally { context.signal.removeEventListener("abort", cancelled); }
+    })
     .onRequest(methods.client.terminal.create, observed(methods.client.terminal.create, (params: CreateTerminalRequest, terminal) => terminal.create(params), redactTerminalCreateParams))
     .onRequest(methods.client.terminal.output, observed(methods.client.terminal.output, (params: TerminalOutputRequest, terminal) => terminal.output(params)))
     .onRequest(methods.client.terminal.waitForExit, observed(methods.client.terminal.waitForExit, (params: WaitForTerminalExitRequest, terminal) => terminal.waitForExit(params)))

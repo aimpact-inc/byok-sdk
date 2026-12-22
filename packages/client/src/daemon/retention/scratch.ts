@@ -49,7 +49,7 @@ export function validateScratchRoot(root: string, platform: NodeJS.Platform = pr
   const resolved = path.resolve(root);
   const { bytes, maximumBytes } = scratchRootSocketBudget(resolved, platform);
   if (maximumBytes !== undefined && bytes > maximumBytes) {
-    throw new ScratchRootPathError(`is too long for runtime Unix sockets: ${bytes} bytes, ${platform} allows at most ${maximumBytes}; configure a shorter private root with no symbolic-link ancestors`);
+    throw new ScratchRootPathError(`(${resolved}) is too long for runtime Unix sockets: ${bytes} bytes, ${platform} allows at most ${maximumBytes}; configure a shorter private root with no symbolic-link ancestors`);
   }
   return resolved;
 }
@@ -121,13 +121,84 @@ export async function privateDirectory(directory: string, options: { ownedLeaf?:
       if (error.code === 'ENOENT') return undefined;
       throw error;
     });
-    if (stat !== undefined && (!stat.isDirectory() || stat.isSymbolicLink())) throw new ScratchRootPathError('contains a non-directory or symbolic link');
+    if (stat !== undefined && (!stat.isDirectory() || stat.isSymbolicLink())) {
+      throw new ScratchRootPathError(`(${absolute}) contains a non-directory or symbolic link`);
+    }
   }
   if (options.ownedLeaf && process.geteuid !== undefined) {
     await ensureOwnedPrivateDirectory(absolute, (code, _ownerUid, cause) => code === 'private_dir_mode' ? new SecureDirModeError(absolute, cause)
-      : new ScratchRootPathError(code === 'private_dir_foreign_owner' ? 'is owned by another user' : 'contains a non-directory or symbolic link'));
+      : new ScratchRootPathError(code === 'private_dir_foreign_owner' ? `(${absolute}) is owned by another user` : `(${absolute}) contains a non-directory or symbolic link`));
   }
   await ensureSecureDir(absolute);
+}
+
+const STORE_SCRATCH_CLAIM_FILENAME = 'scratch-owner.json';
+const EXECUTION_TOKEN = /^[a-f0-9]{12}$/u;
+
+interface StoreScratchClaim {
+  readonly version: 1;
+  readonly store: string;
+  readonly root: string;
+}
+
+async function readStoreScratchClaim(store: string, scratchRoot: string): Promise<StoreScratchClaim | undefined> {
+  const file = path.join(store, STORE_SCRATCH_CLAIM_FILENAME);
+  const stat = await fs.lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (stat === undefined) return undefined;
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4096) {
+    throw new ScratchRootPathError(`(${scratchRoot}) has invalid store ownership record at ${file}`);
+  }
+  let parsed: unknown;
+  try { parsed = JSON.parse(await fs.readFile(file, 'utf8')); }
+  catch { throw new ScratchRootPathError(`(${scratchRoot}) has malformed store ownership record at ${file}`); }
+  if (parsed === null || typeof parsed !== 'object') {
+    throw new ScratchRootPathError(`(${scratchRoot}) has invalid store ownership record at ${file}`);
+  }
+  const record = parsed as { version?: unknown; store?: unknown; root?: unknown };
+  if (record.version !== 1 || typeof record.store !== 'string' || typeof record.root !== 'string') {
+    throw new ScratchRootPathError(`(${scratchRoot}) has invalid store ownership record at ${file}`);
+  }
+  return { version: 1, store: record.store, root: record.root };
+}
+
+async function writeStoreScratchClaim(store: string, root: string): Promise<void> {
+  await atomicWriteFile(
+    path.join(store, STORE_SCRATCH_CLAIM_FILENAME),
+    JSON.stringify({ version: 1, store, root }),
+    { mode: 0o600, fsync: true },
+  );
+}
+
+async function assertRecoverableExecDirectory(root: string): Promise<void> {
+  const execDir = path.join(root, 'exec');
+  const execStat = await fs.lstat(execDir);
+  if (!execStat.isDirectory() || execStat.isSymbolicLink()) {
+    throw new ScratchRootPathError(`(${root}) contains a non-directory or symbolic link`);
+  }
+  const uid = process.geteuid?.();
+  if (uid !== undefined && execStat.uid !== uid) {
+    throw new ScratchRootPathError(`(${root}) is owned by another user`);
+  }
+  const directory = await fs.opendir(execDir);
+  try {
+    for (let entry = await directory.read(); entry !== null; entry = await directory.read()) {
+      const childStat = await fs.lstat(path.join(execDir, entry.name));
+      if (childStat.isSymbolicLink()) {
+        throw new ScratchRootPathError(`(${root}) contains a non-directory or symbolic link`);
+      }
+      if (uid !== undefined && childStat.uid !== uid) {
+        throw new ScratchRootPathError(`(${root}) is owned by another user`);
+      }
+      if (!childStat.isDirectory() || !EXECUTION_TOKEN.test(entry.name)) {
+        throw new ScratchRootPathError(`(${root}) contains unowned artifacts`);
+      }
+    }
+  } finally {
+    await directory.close();
+  }
 }
 
 /** Internal lifecycle owner; the daemon protects it with its store lease. */
@@ -153,32 +224,70 @@ export class ScratchRoot {
     try {
       const file = path.join(this.root, 'owner.json');
       const stat = await fs.lstat(file).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
+      const realRoot = owner.kind === 'store' ? await fs.realpath(this.root) : undefined;
+      const isShortRoot = realRoot !== undefined && shortScratchRoot(owner.identity, process.platform) === realRoot;
       if (stat !== undefined) {
-        if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4096) throw new ScratchRootPathError('has invalid ownership metadata');
+        if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4096) {
+          throw new ScratchRootPathError(`(${this.root}) has invalid ownership metadata`);
+        }
         let existing: { version?: unknown; kind?: unknown; identity?: unknown };
         try { existing = JSON.parse(await fs.readFile(file, 'utf8')); }
-        catch { throw new ScratchRootPathError('has malformed ownership metadata'); }
-        if (existing === null || typeof existing !== 'object') throw new ScratchRootPathError('has invalid ownership metadata');
-        if (existing.version !== 1 || existing.kind !== owner.kind || existing.identity !== owner.identity) throw new ScratchRootPathError('belongs to another owner');
+        catch { throw new ScratchRootPathError(`(${this.root}) has malformed ownership metadata`); }
+        if (existing === null || typeof existing !== 'object') {
+          throw new ScratchRootPathError(`(${this.root}) has invalid ownership metadata`);
+        }
+        if (existing.version !== 1 || existing.kind !== owner.kind || existing.identity !== owner.identity) {
+          throw new ScratchRootPathError(`(${this.root}) belongs to another owner`);
+        }
+        if (isShortRoot) {
+          const claim = await readStoreScratchClaim(owner.identity, this.root);
+          if (claim?.store !== owner.identity || claim?.root !== realRoot) {
+            await writeStoreScratchClaim(owner.identity, realRoot);
+          }
+        }
       } else {
         // The store lease already proves ownership of its own tmp namespace.
-        // An external root without provenance must be empty before it can be claimed.
-        const relativeToStore = owner.kind === 'store'
-          ? path.relative(owner.identity, await fs.realpath(this.root)) : undefined;
-        if (relativeToStore !== undefined && (relativeToStore === '' || relativeToStore === '..'
-          || relativeToStore.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToStore))) {
+        // An external root without provenance must be empty before it can be claimed,
+        // unless this store recorded a claim to its canonical short root and only
+        // owned SDK execution directories remain after OS temp cleanup reaped owner.json.
+        const relativeToStore = realRoot === undefined ? undefined : path.relative(owner.identity, realRoot);
+        const externalToStore = relativeToStore !== undefined && (relativeToStore === '' || relativeToStore === '..'
+          || relativeToStore.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToStore));
+        const storeClaim = isShortRoot ? await readStoreScratchClaim(owner.identity, this.root) : undefined;
+        let recoverExec = false;
+        if (externalToStore) {
           const directory = await fs.opendir(this.root);
-          try { if (await directory.read() !== null) throw new ScratchRootPathError('contains unowned artifacts'); }
-          finally { await directory.close(); }
+          let firstName: string | undefined;
+          let hasSecond = false;
+          try {
+            const first = await directory.read();
+            if (first !== null) {
+              firstName = first.name;
+              hasSecond = await directory.read() !== null;
+            }
+          } finally {
+            await directory.close();
+          }
+          if (firstName !== undefined) {
+            if (!isShortRoot || storeClaim?.store !== owner.identity || storeClaim?.root !== realRoot || hasSecond || firstName !== 'exec') {
+              throw new ScratchRootPathError(`(${this.root}) contains unowned artifacts`);
+            }
+            await assertRecoverableExecDirectory(this.root);
+            recoverExec = true;
+          }
         }
+        if (recoverExec) await privateDirectory(path.join(this.root, 'exec'), { ownedLeaf: true });
         await atomicWriteFile(file, JSON.stringify({ version: 1, ...owner }), { mode: 0o600, fsync: true });
+        if (isShortRoot && (storeClaim?.store !== owner.identity || storeClaim?.root !== realRoot)) {
+          await writeStoreScratchClaim(owner.identity, realRoot);
+        }
       }
     } finally { await gate.release(); }
   }
   abandon(token: string): void { this.live.delete(token); }
   async create(): Promise<ExecutionScratch> {
     await this.claim(this.store === undefined ? { kind: 'standalone', identity: standaloneOwner } : { kind: 'store', identity: this.store });
-    await privateDirectory(path.join(this.root, 'exec'));
+    await privateDirectory(path.join(this.root, 'exec'), { ownedLeaf: true });
     const token = randomBytes(6).toString('hex');
     const directory = path.join(this.root, 'exec', token);
     await fs.mkdir(directory, { mode: 0o700 });

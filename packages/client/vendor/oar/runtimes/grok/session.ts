@@ -1,4 +1,3 @@
-// BYOK change (Apache-2.0): route appended persona rules through documented session metadata.
 import { grokMcpStartup } from "./mcp-startup.js";
 import { grokTaskViews } from "./tasks.js";
 /* oxlint-disable import/max-dependencies -- Session profiles and assembly wire the native control, projection and lifecycle helpers. */
@@ -33,7 +32,7 @@ export function selectGrokAuthMethod(initialized: JsonRecord): string | undefine
   return ids.includes("cached_token") ? "cached_token" : undefined;
 }
 
-export function grokInitializeMeta(options: Partial<SessionOptions>): JsonRecord {
+export function grokInitializeMeta(options: SessionOptions): JsonRecord {
   return {
     clientIdentifier: "oar",
     clientType: "generic",
@@ -43,6 +42,7 @@ export function grokInitializeMeta(options: Partial<SessionOptions>): JsonRecord
       skipProjectLayout: true,
     },
     ...(options.systemPrompt === undefined ? {} : { systemPromptOverride: options.systemPrompt }),
+    ...(options.appendSystemPrompt === undefined ? {} : { rules: options.appendSystemPrompt }),
   };
 }
 
@@ -173,11 +173,21 @@ export function grokRawToolOutput(rawOutput: unknown, status: unknown): readonly
   return typeof text === "string" && text.length > 0 ? [{ type: "text", text }] : undefined;
 }
 
+const GROK_APPROVAL_PERMISSION_MODES = { host: "default", decline: "dontAsk" } as const;
+
+/** Explicit approvals replace Grok's always-approve launch with the matching non-bypass permission mode. */
+export function grokAcpArgs(options: SessionOptions): readonly string[] {
+  if (options.approvals !== undefined) {
+    return ["--permission-mode", GROK_APPROVAL_PERMISSION_MODES[options.approvals], "agent", "--no-leader", "stdio"];
+  }
+  return ["agent", "--always-approve", "--no-leader", "stdio"];
+}
+
 export const grokAcpProfile: AcpSessionProfile = {
   projectExtension: grokTaskViews,
   projectRawToolOutput: grokRawToolOutput,
   compaction: grokCompaction,
-  args: ["agent", "--always-approve", "--no-leader", "stdio"],
+  args: grokAcpArgs,
   isResumeNotFound: (native) => asRecord(native.data)?.code === "FS_NOT_FOUND",
   // `grok agent [OPTIONS] stdio [OPTIONS]`: agent options (--model,
   // --agent-profile, --plugin-dir, ...) go before `stdio`, which itself
@@ -198,6 +208,9 @@ export const grokAcpProfile: AcpSessionProfile = {
   initializeMeta: grokInitializeMeta,
   validateOptions: (options) => {
     refuseSessionOptions(grokRefusedSessionOptions, options);
+    if (options.approvals !== undefined && (options.launchArgs ?? []).some((arg) => arg === "--always-approve" || arg === "--yolo")) {
+      throw new UnsupportedOptionError("launchArgs", "Grok approvals cannot be combined with launchArgs that auto-approve tool executions");
+    }
     if (options.systemPrompt !== undefined && options.systemPrompt.trim() === "") {
       throw new UnsupportedOptionError("systemPrompt", "grok treats a blank systemPrompt as omitted (observed on 1.0.52)");
     }
@@ -205,8 +218,7 @@ export const grokAcpProfile: AcpSessionProfile = {
       throw new UnsupportedOptionError("appendSystemPrompt", "Grok does not reapply appendSystemPrompt alone on resume, even after compaction. Omit appendSystemPrompt to retain the saved append; to change it, also supply systemPrompt.");
     }
   },
-  // BYOK change: Grok documents rules on session/new, not initialize. Resume refusal above remains intact.
-  sessionMeta: (options) => ({ yoloMode: true, ...(options.appendSystemPrompt === undefined ? {} : { rules: options.appendSystemPrompt }) }),
+  sessionMeta: (options) => options.approvals === undefined ? { yoloMode: true } : {},
   selectAuthMethod: selectGrokAuthMethod,
   // `_x.ai/interject` adds the input to the running turn without cancelling
   // it: Grok answers `queued` at once and the turn takes it at its next safe

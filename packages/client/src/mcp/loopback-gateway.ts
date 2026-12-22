@@ -63,6 +63,7 @@ export interface McpLoopbackGateway {
 }
 
 const DEFAULT_CALL_TIMEOUT_MS = 120_000;
+const UPSTREAM_CANCEL_DRAIN_TIMEOUT_MS = 500;
 const PATH_PREFIX = '/mcp/';
 
 interface RouteState {
@@ -72,13 +73,34 @@ interface RouteState {
   readonly stateless: boolean;
   readonly upstream: McpLoopbackGatewayUpstream;
   readonly activeCalls: Set<AbortController>;
+  readonly activeUpstreamCalls: Set<Promise<void>>;
   revoked: boolean;
+  revoking?: Promise<void>;
   frontLease?: McpLoopbackFrontLease;
   client?: McpRemoteClient;
   unsubscribe?: () => void;
   connectAbort?: AbortController;
   httpServer?: McpHttpServer;
   preparing?: Promise<McpHttpServer>;
+}
+
+async function waitForSettledWithTimeout(
+  pending: readonly Promise<void>[],
+  timeoutMs: number,
+): Promise<void> {
+  if (pending.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.all(pending),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 function refuse(response: ServerResponse, status: number, message = ''): void {
@@ -273,7 +295,14 @@ export async function startMcpLoopbackGateway(
             throw new McpServerToolError(-32000, 'Tool authorization unavailable');
           }
           signal.throwIfAborted();
-          return await invokeUpstream(request);
+          const upstreamCall = invokeUpstream(request);
+          if (route.upstream.kind !== 'custom') {
+            let settled!: Promise<void>;
+            const remove = () => { route.activeUpstreamCalls.delete(settled); };
+            settled = upstreamCall.then(remove, remove);
+            route.activeUpstreamCalls.add(settled);
+          }
+          return await upstreamCall;
         } finally {
           route.activeCalls.delete(callAbort);
         }
@@ -296,8 +325,8 @@ export async function startMcpLoopbackGateway(
     return route.preparing;
   }
 
-  async function revokeRoute(route: RouteState, preserveFront = false): Promise<void> {
-    if (route.revoked) return;
+  function revokeRoute(route: RouteState, preserveFront = false): Promise<void> {
+    if (route.revoking !== undefined) return route.revoking;
     route.revoked = true;
     route.unsubscribe?.();
     if (preserveFront) route.frontLease?.detach();
@@ -310,7 +339,17 @@ export async function startMcpLoopbackGateway(
     route.httpServer = undefined;
     const client = route.client;
     route.client = undefined;
-    if (client !== undefined) await client.close().catch(() => {});
+    const pendingCalls = [...route.activeUpstreamCalls];
+    route.revoking = (async () => {
+      if (client === undefined) return;
+      // Host-side abort and downstream HTTP teardown already ran synchronously above;
+      // wait briefly for in-flight upstream abort settlement before closing the client.
+      if (pendingCalls.length > 0) {
+        await waitForSettledWithTimeout(pendingCalls, UPSTREAM_CANCEL_DRAIN_TIMEOUT_MS);
+      }
+      await client.close().catch(() => {});
+    })();
+    return route.revoking;
   }
 
   const handleRouteRequest = async (
@@ -422,6 +461,7 @@ export async function startMcpLoopbackGateway(
         stateless: front !== undefined,
         upstream,
         activeCalls: new Set(),
+        activeUpstreamCalls: new Set(),
         revoked: false,
       };
       routesByName.set(name, state);

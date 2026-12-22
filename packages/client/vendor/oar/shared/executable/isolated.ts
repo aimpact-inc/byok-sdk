@@ -13,6 +13,7 @@ export interface IsolatedRunOptions {
   readonly env: NodeJS.ProcessEnv;
   readonly timeoutMs: number;
   readonly stdinFd?: number;
+  readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
 }
 
 export async function runIsolated(command: string, args: readonly string[], options: IsolatedRunOptions): Promise<IsolatedResult> {

@@ -171,8 +171,8 @@ export interface TopicFileRow {
  * One transcript entry, in commit order (`seq`), under its K8 thread (ADR-057).
  * - `input`: a user send to the thread it names, keyed by the renderer's action id. `turnId` is absent until K8 committed the input.
  * - `reply`: an accepted reply body, written only after its Turn's outcome committed `succeeded` (#1499 R1); its Turn's thread.
- *   The store keeps the body as accepted and reads it as `text` without its last-line next-message marker, which is
- *   `suggestion` (`splitReply`).
+ *   `text` keeps the verbatim bytes accepted against K8's `contentHash`; display and prompt projections strip any trailing
+ *   next-message marker with `splitReply`.
  * - `clear`: the thread's context epoch marker, keyed by its action id. Later ContextPacks of the thread omit every row before it.
  */
 export type TranscriptEntry =
@@ -184,7 +184,7 @@ export type TranscriptEntry =
   }
   | {
     readonly seq: number; readonly kind: 'reply'; readonly botId: string; readonly threadId: string; readonly turnId: string; readonly taskId: string;
-    readonly text: string; readonly suggestion?: string; readonly at: number;
+    readonly text: string; readonly at: number;
   }
   | { readonly seq: number; readonly kind: 'clear'; readonly botId: string; readonly threadId: string; readonly actionId: string; readonly at: number };
 
@@ -211,7 +211,7 @@ export interface TurnExecutionFacts {
   readonly todoProgress?: TodoProgress;
 }
 
-/** The Host's record of one Turn: its latest projection, execution facts, and, once accepted, the reply that the user saw. */
+/** The Host's record of one Turn: its latest projection, execution facts, and, once accepted, its accepted reply body. */
 export interface TurnRecord {
   readonly turnId: string;
   readonly botId: string;
@@ -221,7 +221,7 @@ export interface TurnRecord {
   /** Position in the transcript order: the input's `seq` for an input Turn. History after a clear compares it with the epoch. */
   readonly seq: number;
   readonly projection: TurnProjection;
-  /** The reply body written to the transcript; absent for a Turn that ended without a visible reply. */
+  /** The accepted reply body written to the transcript; absent for a Turn that ended without a visible reply. */
   readonly reply?: string;
   readonly taskId?: string;
   readonly terminalAt?: number;

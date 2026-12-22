@@ -3,7 +3,7 @@ import type { ModelReader } from './oar-reader-contract.js';
 export declare const cursorListModels: ModelReader;
 // Self-contained: the build copies this declaration to dist for the private `#byok-acp-runtime` import.
 export declare class AcpError extends Error {
-  readonly kind: 'timeout' | 'process_exited' | 'startup_directory';
+  readonly kind: 'timeout' | 'process_exited';
   readonly exitCode: number | null;
   readonly method: string | null;
   readonly timeoutMs: number | null;

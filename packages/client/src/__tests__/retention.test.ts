@@ -139,7 +139,7 @@ it.skipIf(process.getuid===undefined)('refuses a different reported UID before c
   console.log(JSON.stringify({error,chmodCalls,mode:(await fs.lstat(root)).mode&0o777}));
  `;
  const {stdout}=await promisify(execFile)(process.execPath,['--import',new URL('./fixtures/ts-source-resolve-hook.mjs',import.meta.url).href,'--input-type=module','-e',script]);
- expect(JSON.parse(stdout)).toEqual({error:{name:'ScratchRootPathError',message:'DaemonConfig.storage.scratchRoot is owned by another user'},chmodCalls:0,mode:0o755});
+ expect(JSON.parse(stdout)).toEqual({error:{name:'ScratchRootPathError',message:`DaemonConfig.storage.scratchRoot (${root}) is owned by another user`},chmodCalls:0,mode:0o755});
  expect((await fs.lstat(root)).mode&0o777).toBe(0o755);expect(await exists(path.join(root,'owner.json'))).toBe(false);
 });
 it.skipIf(process.platform==='win32')('an owned scratch root whose mode cannot be set to 0700 is refused with secure_dir_mode',async()=>{
@@ -369,6 +369,139 @@ it('a daemon store with a long path claims and uses its short default scratch ro
  const scratch=new ScratchRoot(config.scratchRoot);await scratch.open(store);const s=await scratch.create();
  expect(s.runtimeDir.startsWith(config.scratchRoot+path.sep)).toBe(true);await s.release();
  await new ScratchRoot(resolveStorageConfig(store).scratchRoot).open(store);
+});
+it.skipIf(process.platform==='win32')('restores lost short-root owner.json on restart and create from the store claim without losing execution residue',async()=>{
+ const store=path.join(testScratchRoot(),'Application Support','Product','Local Agent','b'.repeat(64),'device');await fs.mkdir(store,{recursive:true});
+ const realStore=await fs.realpath(store),clock=()=>new Date('2026-10-14T00:00:00Z');
+ const config=resolveStorageConfig(store),scratch=new ScratchRoot(config.scratchRoot,clock);
+ cleanups.push(()=>fs.rm(config.scratchRoot,{recursive:true,force:true}));
+ await scratch.open(store);
+ const claimPath=path.join(realStore,'scratch-owner.json'),ownerPath=path.join(config.scratchRoot,'owner.json');
+ expect(JSON.parse(await fs.readFile(claimPath,'utf8'))).toEqual({version:1,store:realStore,root:config.scratchRoot});
+ expect((await fs.lstat(claimPath)).mode&0o777).toBe(0o600);
+ const released=await scratch.create(),abandoned=await scratch.create();
+ await fs.writeFile(path.join(released.runtimeDir,'out'),'keep');await released.release();
+ await fs.writeFile(path.join(abandoned.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(abandoned.runtimeDir,'res'),'keep');scratch.abandon(abandoned.token);
+ // Simulate OS temp cleanup reaping owner.json while non-empty exec/ remains.
+ await fs.rm(ownerPath);
+ const restart=new ScratchRoot(config.scratchRoot,clock);await restart.open(store);
+ expect(JSON.parse(await fs.readFile(ownerPath,'utf8'))).toEqual({version:1,kind:'store',identity:realStore});
+ const registry=createRetentionRegistry({storeDir:store,scratch:restart,config,clock,journal:()=>undefined,identity:()=>undefined,preparation:()=>undefined});
+ const sweeper=new RetentionSweeper({registry,config,clock,pressure:new StoragePressure(),freeBytes:async()=>1_000_000_000,jitter:(_s,ms)=>ms});cleanups.push(()=>sweeper.stop());
+ expect((await sweeper.runPass('startup')).failures).toBe(0);
+ expect(await exists(abandoned.sdkDir)).toBe(false);expect(await exists(abandoned.runtimeDir)).toBe(true);expect(await exists(released.runtimeDir)).toBe(true);
+ // Simulate midnight reap while the daemon is still running: next create() restores owner.json too.
+ await fs.rm(ownerPath);
+ const next=await restart.create();expect(JSON.parse(await fs.readFile(ownerPath,'utf8'))).toEqual({version:1,kind:'store',identity:realStore});
+ await next.release();
+});
+it.skipIf(process.platform==='win32')('backfills the store claim when reopening an existing short root that still has owner.json',async()=>{
+ const store=path.join(testScratchRoot(),'Application Support','Product','Local Agent','c'.repeat(64),'device');await fs.mkdir(store,{recursive:true});
+ const realStore=await fs.realpath(store),config=resolveStorageConfig(store),scratch=new ScratchRoot(config.scratchRoot);
+ cleanups.push(()=>fs.rm(config.scratchRoot,{recursive:true,force:true}));
+ await scratch.open(store);const s=await scratch.create();await s.release();
+ // Simulate an upgraded deployment that predates scratch-owner.json.
+ const claimPath=path.join(realStore,'scratch-owner.json'),ownerPath=path.join(config.scratchRoot,'owner.json');
+ await fs.rm(claimPath);
+ await new ScratchRoot(config.scratchRoot).open(store);
+ expect(JSON.parse(await fs.readFile(claimPath,'utf8'))).toEqual({version:1,store:realStore,root:config.scratchRoot});
+ await fs.rm(ownerPath);
+ await new ScratchRoot(config.scratchRoot).open(store);
+ expect(JSON.parse(await fs.readFile(ownerPath,'utf8'))).toEqual({version:1,kind:'store',identity:realStore});
+});
+it.skipIf(process.platform==='win32')('refuses unclaimed, relocated, or non-short external roots with unowned artifacts and names the scratch root path',async()=>{
+ // Unclaimed short root pre-populated before this store ever claimed it.
+ const freshStore=path.join(testScratchRoot(),'Application Support','Product','Local Agent','d'.repeat(64),'device');await fs.mkdir(freshStore,{recursive:true});
+ const freshConfig=resolveStorageConfig(freshStore);cleanups.push(()=>fs.rm(freshConfig.scratchRoot,{recursive:true,force:true}));
+ const preexisting=path.join(freshConfig.scratchRoot,'exec','0123456789ab');await fs.mkdir(preexisting,{recursive:true});
+ await expect(new ScratchRoot(freshConfig.scratchRoot).open(freshStore)).rejects.toThrow(
+  new ScratchRootPathError(`(${freshConfig.scratchRoot}) contains unowned artifacts`),
+ );
+ expect(await exists(path.join(freshConfig.scratchRoot,'owner.json'))).toBe(false);expect(await exists(preexisting)).toBe(true);
+ // Copied/relocated store claim pointing to a different store path does not authorize recovery.
+ const copiedClaim=path.join(await fs.realpath(freshStore),'scratch-owner.json');
+ await fs.writeFile(copiedClaim,JSON.stringify({version:1,store:'/other/store',root:freshConfig.scratchRoot}),{mode:0o600});
+ await expect(new ScratchRoot(freshConfig.scratchRoot).open(freshStore)).rejects.toThrow(
+  new ScratchRootPathError(`(${freshConfig.scratchRoot}) contains unowned artifacts`),
+ );
+ expect(await exists(path.join(freshConfig.scratchRoot,'owner.json'))).toBe(false);
+ // Explicit non-short external scratch root stays fail-closed without owner.json.
+ const explicitStore=testScratchRoot(),explicitRoot=testScratchRoot();
+ const explicit=new ScratchRoot(explicitRoot);await explicit.open(explicitStore);const ex=await explicit.create();await ex.release();
+ await fs.rm(path.join(explicitRoot,'owner.json'));
+ await expect(new ScratchRoot(explicitRoot).open(explicitStore)).rejects.toThrow(
+  new ScratchRootPathError(`(${explicitRoot}) contains unowned artifacts`),
+ );
+ expect(await exists(path.join(explicitRoot,'owner.json'))).toBe(false);
+ // Ownership mismatch, malformed metadata, and invalid metadata all name this.root.
+ await fs.writeFile(path.join(explicitRoot,'owner.json'),'{bad');
+ await expect(new ScratchRoot(explicitRoot).open(explicitStore)).rejects.toThrow(
+  new ScratchRootPathError(`(${explicitRoot}) has malformed ownership metadata`),
+ );
+ await fs.writeFile(path.join(explicitRoot,'owner.json'),JSON.stringify({version:1,kind:'store',identity:'/some/other/store'}));
+ await expect(new ScratchRoot(explicitRoot).open(explicitStore)).rejects.toThrow(
+  new ScratchRootPathError(`(${explicitRoot}) belongs to another owner`),
+ );
+});
+it.skipIf(process.platform==='win32')('short-root recovery fails closed on unknown artifacts, symlinks, foreign-owned exec, and invalid store claims',async()=>{
+ const store=path.join(testScratchRoot(),'Application Support','Product','Local Agent','e'.repeat(64),'device');await fs.mkdir(store,{recursive:true});
+ const realStore=await fs.realpath(store),config=resolveStorageConfig(store),scratch=new ScratchRoot(config.scratchRoot);
+ cleanups.push(()=>fs.rm(config.scratchRoot,{recursive:true,force:true}));
+ await scratch.open(store);const s=await scratch.create();await s.release();
+ const ownerPath=path.join(config.scratchRoot,'owner.json'),execDir=path.join(config.scratchRoot,'exec'),claimPath=path.join(realStore,'scratch-owner.json');
+ const outside=testScratchRoot();await fs.writeFile(path.join(outside,'keep'),'safe');
+ // 1. Unknown file beside exec/
+ await fs.rm(ownerPath);const stray=path.join(config.scratchRoot,'stray.txt');await fs.writeFile(stray,'x');
+ await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
+  new ScratchRootPathError(`(${config.scratchRoot}) contains unowned artifacts`),
+ );
+ expect(await exists(ownerPath)).toBe(false);expect(await exists(stray)).toBe(true);await fs.rm(stray);
+ // 2. Unknown non-token entry inside exec/
+ const odd=path.join(execDir,'not-a-token');await fs.mkdir(odd);
+ await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
+  new ScratchRootPathError(`(${config.scratchRoot}) contains unowned artifacts`),
+ );
+ expect(await exists(ownerPath)).toBe(false);await fs.rm(odd,{recursive:true});
+ // 3. Symlink inside exec/
+ const execLink=path.join(execDir,'0123456789ab');await fs.symlink(outside,execLink);
+ await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
+  new ScratchRootPathError(`(${config.scratchRoot}) contains a non-directory or symbolic link`),
+ );
+ expect(await exists(ownerPath)).toBe(false);expect(await fs.readFile(path.join(outside,'keep'),'utf8')).toBe('safe');await fs.unlink(execLink);
+ // 4. Foreign-owned exec/ is refused before chmod
+ if (process.geteuid!==undefined) {
+  const realLstat=fs.lstat.bind(fs),chmodSpy=vi.spyOn(fs,'chmod');
+  const lstatSpy=vi.spyOn(fs,'lstat').mockImplementation(async(target,...rest)=>{
+   const result=await realLstat(target,...rest);
+   if (String(target)===execDir) return Object.assign(Object.create(Object.getPrototypeOf(result)),result,{uid:process.geteuid!()+1});
+   return result;
+  });
+  try {
+   await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
+    new ScratchRootPathError(`(${config.scratchRoot}) is owned by another user`),
+   );
+   expect(chmodSpy).not.toHaveBeenCalled();expect(await exists(ownerPath)).toBe(false);
+  } finally { lstatSpy.mockRestore();chmodSpy.mockRestore(); }
+ }
+ // 5. Symlinked store claim record is refused
+ const savedClaim=await fs.readFile(claimPath,'utf8');
+ await fs.rm(claimPath);await fs.symlink(path.join(outside,'keep'),claimPath);
+ await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
+  new ScratchRootPathError(`(${config.scratchRoot}) has invalid store ownership record at ${claimPath}`),
+ );
+ expect(await exists(ownerPath)).toBe(false);await fs.unlink(claimPath);
+ // 6. Malformed store claim record is refused
+ await fs.writeFile(claimPath,'{broken',{mode:0o600});
+ await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
+  new ScratchRootPathError(`(${config.scratchRoot}) has malformed store ownership record at ${claimPath}`),
+ );
+ expect(await exists(ownerPath)).toBe(false);await fs.writeFile(claimPath,savedClaim,{mode:0o600});
+ // 7. exec itself replaced by a symlink is refused
+ await fs.rm(execDir,{recursive:true});await fs.symlink(outside,execDir);
+ await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
+  new ScratchRootPathError(`(${config.scratchRoot}) contains a non-directory or symbolic link`),
+ );
+ expect(await exists(ownerPath)).toBe(false);expect(await fs.readFile(path.join(outside,'keep'),'utf8')).toBe('safe');
 });
 
 it('production retention limits keep their reviewed values',()=>{

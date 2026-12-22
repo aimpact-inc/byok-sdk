@@ -379,6 +379,15 @@ export async function checkNonOarVersions(errors, root, authorities = NON_OAR_AU
   }
 }
 
+export function checkOarVersionAlignment(errors, root) {
+  const vendored = readJson(root, 'packages/client/vendor/oar/source-manifest.json').release.version;
+  const npm = readJson(root, 'packages/client/package.json').dependencies['@botiverse/oar'];
+  if (npm !== vendored) {
+    errors.push(`OAR version mismatch: packages/client/package.json pins @botiverse/oar@${npm}, but packages/client/vendor/oar/source-manifest.json release.version is ${vendored}`);
+  }
+  return vendored;
+}
+
 export async function run(argv, out = console) {
   const { root } = parseArgs(argv);
   const releaseVersion = readVersion(root, 'packages/core/package.json');
@@ -390,6 +399,7 @@ export async function run(argv, out = console) {
 
   const spec = readFile(root, 'docs/spec.md');
   checkSpecPhrase(errors, 'docs/spec.md', spec, SPEC_RELEASE, releaseVersion, 'current aligned release');
+  const oarVersion = checkOarVersionAlignment(errors, root);
   await checkOarVersions(errors, root);
   await checkNonOarVersions(errors, root);
 
@@ -401,6 +411,7 @@ export async function run(argv, out = console) {
   out.log(
     `version-authority: README.md, README.zh-CN.md and docs/spec.md agree with the release train ${releaseVersion} (packages/core/package.json)`,
   );
+  out.log(`version-authority: @botiverse/oar and vendored source-manifest.json agree on ${oarVersion}`);
   out.log('version-authority: SDK minimum versions meet the mapped OAR accepted and minimum versions');
   return 0;
 }

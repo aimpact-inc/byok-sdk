@@ -167,7 +167,7 @@ describe('resolveRuntimeVersionPolicy (#1103 O5, #2772)', () => {
 
 describe('default policies accept >= minimum and block < minimum (#2772)', () => {
   it.each([
-    ['agy', AGY_VERSION_POLICY, MINIMUM_AGY_VERSION, '1.5.25', '1.5.21'],
+    ['agy', AGY_VERSION_POLICY, MINIMUM_AGY_VERSION, '1.6.1', '1.5.21'],
     ['claude', CLAUDE_VERSION_POLICY, MINIMUM_CLAUDE_VERSION, '2.1.400', '2.1.335'],
     ['codex', CODEX_VERSION_POLICY, MINIMUM_CODEX_VERSION, '0.180.0', '0.174.0'],
     ['dsh', DSH_VERSION_POLICY, MINIMUM_DSH_VERSION, '0.2.2', '0.2.1-rc.5'],

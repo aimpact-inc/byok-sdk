@@ -1152,7 +1152,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Codex runtime adapter; private hosts load lazily",
-      "budgetBytes": 403080,
+      "budgetBytes": 447122,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -1278,7 +1278,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "DSH runtime adapter; private hosts load lazily",
-      "budgetBytes": 353208,
+      "budgetBytes": 389068,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -2004,7 +2004,7 @@
     "kind": "imports",
     "policy": {
       "purpose": "Private ACP runtime stack (Grok, agy, OpenCode, Cursor)",
-      "budgetBytes": 149751,
+      "budgetBytes": 199579,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -2032,6 +2032,7 @@
         "node:path",
         "node:stream",
         "node:string_decoder",
+        "node:timers/promises",
         "node:url"
       ],
       "lazyImports": [],
@@ -2049,6 +2050,7 @@
           "node:path",
           "node:stream",
           "node:string_decoder",
+          "node:timers/promises",
           "node:url"
         ],
         "thirdParty": []
@@ -2315,6 +2317,7 @@
           "node:path",
           "node:stream",
           "node:string_decoder",
+          "node:util",
           "path"
         ]
       },
@@ -2501,6 +2504,7 @@
           "node:stream",
           "node:string_decoder",
           "node:timers/promises",
+          "node:util",
           "path"
         ]
       },

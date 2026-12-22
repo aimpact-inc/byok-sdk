@@ -67,7 +67,7 @@ checks the running model's image support before delivery.
 <!-- generated:capability-matrix:start -->
 | Capability | Wire field | agy | Claude | Codex | dsh | Grok | Cursor | OpenCode | Pi | Pi (`durableLane`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Minimum version | — | `1.5.25` | `2.1.336` | `0.175.0` | `0.2.2-rc.1` | `1.0.112` | `none (fake-CLI)` | `1.19.5` | `1.9.1` | `1.9.1` |
+| Minimum version | — | `1.6.1` | `2.1.336` | `0.175.0` | `0.2.2-rc.1` | `1.0.112` | `none (fake-CLI)` | `1.19.5` | `1.9.1` | `1.9.1` |
 | Resume a known native session | `resume` | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | Redirect the active turn | `steer` | yes | no | yes | yes | no | no | no | yes | no |
 | Image input declared by descriptor | `images` | no | no | no | no | no | no | no | yes | no |
@@ -1418,7 +1418,7 @@ dependency.
   unchanged: no usage is lost or counted twice. This is reopened on a Host
   report of own-turn text inside a task's reply, or a Grok wire capture that
   shows own-turn output inside the publication of a completed task turn.
-- Minimum version: 1.0.112, the version OAR 0.155.2 accepts for its native
+- Minimum version: 1.0.112, the version OAR 0.156.0 accepts for its native
   ACP contracts. Grok gates its own turns at 1.0.70, and OAR 0.99's native-turn
   wire evidence is 1.0.77. The 1.0.52 probes recorded elsewhere on this page
   were not repeated on 1.0.112 unless they say so; the runtime contract runs on
@@ -1668,7 +1668,7 @@ constructor.
   Attempt fails as non-retryable `semantic`. `run_command` is never asked.
   `auto` is declined before claim.
 - Detection: `agy --version` must satisfy the default minimum version
-  (`MINIMUM_AGY_VERSION`, currently `1.5.25`, and the OAR native ACP floor
+  (`MINIMUM_AGY_VERSION`, currently `1.6.1`, and the OAR native ACP floor
   `1.5.0`); lower versions are refused as `version_unsupported`. When the caller
   asks for an auth check (`detect()`), the adapter probes native Google sign-in
   via the public OAR `authStatus` reader (`agy models`) without calling any BYOK

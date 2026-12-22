@@ -2,29 +2,29 @@
   "format": "byok.vendor-source",
   "version": 1,
   "package": "@botiverse/oar",
-  "packageVersion": "0.155.2",
+  "packageVersion": "0.156.0",
   "repository": "https://github.com/botiverse/oar",
-  "commit": "5322142ab4e51a7ea11bbd2514370d81f2e600da",
+  "commit": "b653157df49ef15ed3f4add42db9fed4099fe230",
   "fork": {
     "repository": "https://github.com/Ancienttwo/oar",
-    "branch": "byok/0.155.2",
-    "commit": "d42e872203fbd5f1e5826e06cf8cd080297a9f12"
+    "branch": "byok/0.156.0",
+    "commit": "4b714b59e8c354d3fb9f47fb090e8985d6bf57e3"
   },
   "release": {
     "ecosystem": "npm",
     "name": "@botiverse/oar",
-    "version": "0.155.2",
-    "integrity": "sha512-3pC1IGzbqOC+RGeBR6Rqgcpb5Pbg126IvDw0bUIUXCiPp0r3399j3X/IZWhzNUi35ZJodp4DPvW2X96UTabBKA==",
-    "gitCommit": "5322142ab4e51a7ea11bbd2514370d81f2e600da",
-    "provenance": "https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.155.2"
+    "version": "0.156.0",
+    "integrity": "sha512-MpReX/xr3ZrxQnG0lAg1zuesODc/dOTPMf4EYYqZtANqvQvVN/4iwBCtG9F/XTGwuw8pxejXjkk2oNx5uwiEVQ==",
+    "gitCommit": "b653157df49ef15ed3f4add42db9fed4099fe230",
+    "provenance": "https://registry.npmjs.org/-/npm/v1/attestations/@botiverse%2foar@0.156.0"
   },
   "license": "Apache-2.0",
   "files": [
     {
       "path": ".github/runtime-versions.json",
       "sourcePath": ".github/runtime-versions.json",
-      "upstreamSha256": "8ab5e82965ebdfa5d4b3b51cd048d8d7717bcb301eb2378547869b7687e0ca88",
-      "vendoredSha256": "8ab5e82965ebdfa5d4b3b51cd048d8d7717bcb301eb2378547869b7687e0ca88"
+      "upstreamSha256": "b856b883ce60c2268e2cbbed2a1f6559d8a96f16172385a3441f89818eadc27d",
+      "vendoredSha256": "b856b883ce60c2268e2cbbed2a1f6559d8a96f16172385a3441f89818eadc27d"
     },
     {
       "path": "LICENSE",
@@ -125,8 +125,8 @@
     {
       "path": "community/bub/options.ts",
       "sourcePath": "packages/oar/src/community/bub/options.ts",
-      "upstreamSha256": "179a0676558e8c2f0000440f94d0a9a3bcba2c0042316563e6efdcd7928f5a26",
-      "vendoredSha256": "179a0676558e8c2f0000440f94d0a9a3bcba2c0042316563e6efdcd7928f5a26"
+      "upstreamSha256": "f253b6fbea65a062c84fbae82e26ec0ab94336dc9fc5e42b66811fae654978a8",
+      "vendoredSha256": "f253b6fbea65a062c84fbae82e26ec0ab94336dc9fc5e42b66811fae654978a8"
     },
     {
       "path": "community/bub/session.ts",
@@ -161,14 +161,14 @@
     {
       "path": "community/cybion/refused-options.ts",
       "sourcePath": "packages/oar/src/community/cybion/refused-options.ts",
-      "upstreamSha256": "0455c0c9af9d7227b4289f7ace7f34447a1686456c6ba1a8b26fd95be85fdf4b",
-      "vendoredSha256": "0455c0c9af9d7227b4289f7ace7f34447a1686456c6ba1a8b26fd95be85fdf4b"
+      "upstreamSha256": "33ecf591cc9ad8f2c757809ef52c466564ddaf45760f376a6477a51c87f8b48a",
+      "vendoredSha256": "33ecf591cc9ad8f2c757809ef52c466564ddaf45760f376a6477a51c87f8b48a"
     },
     {
       "path": "community/cybion/session.ts",
       "sourcePath": "packages/oar/src/community/cybion/session.ts",
-      "upstreamSha256": "d9370d78e964470c5933415d5134c64f26520df00204477f7af32c40369dfa07",
-      "vendoredSha256": "d9370d78e964470c5933415d5134c64f26520df00204477f7af32c40369dfa07"
+      "upstreamSha256": "bc7e0d88d36112ce5c5c8199fc20c94d264bb3ded45231aafd95cae91ed92ea5",
+      "vendoredSha256": "bc7e0d88d36112ce5c5c8199fc20c94d264bb3ded45231aafd95cae91ed92ea5"
     },
     {
       "path": "community/cybion/thread.ts",
@@ -203,14 +203,14 @@
     {
       "path": "community/dim/install.ts",
       "sourcePath": "packages/oar/src/community/dim/install.ts",
-      "upstreamSha256": "75dcff90f06a73ed79f22417bbc23f40bfdcf8c877f23fede93d2dff2f4ecd1c",
-      "vendoredSha256": "75dcff90f06a73ed79f22417bbc23f40bfdcf8c877f23fede93d2dff2f4ecd1c"
+      "upstreamSha256": "a652f25f7d15004fc2b283c4eeda6481c2eaf443dc8a06ff3ed17d7397cc6325",
+      "vendoredSha256": "a652f25f7d15004fc2b283c4eeda6481c2eaf443dc8a06ff3ed17d7397cc6325"
     },
     {
       "path": "community/dim/installation.ts",
       "sourcePath": "packages/oar/src/community/dim/installation.ts",
-      "upstreamSha256": "bc29c17a3d564db52b5d065c47094abd394271cb94f7fa0a2c590384754ce951",
-      "vendoredSha256": "bc29c17a3d564db52b5d065c47094abd394271cb94f7fa0a2c590384754ce951"
+      "upstreamSha256": "df773e524d573a5b8d33b839370b45e57102ba88d1ce1a9e072441ed7afda5e7",
+      "vendoredSha256": "df773e524d573a5b8d33b839370b45e57102ba88d1ce1a9e072441ed7afda5e7"
     },
     {
       "path": "community/dim/model.ts",
@@ -221,8 +221,8 @@
     {
       "path": "community/dim/options.ts",
       "sourcePath": "packages/oar/src/community/dim/options.ts",
-      "upstreamSha256": "270d97dfeb1fe70689b038adc94fe7cb98265768a8a5297f47c6425e9c2b7240",
-      "vendoredSha256": "270d97dfeb1fe70689b038adc94fe7cb98265768a8a5297f47c6425e9c2b7240"
+      "upstreamSha256": "dedff3165e8e180759f9c00e3ca8e27d6403898dc7d172912f351f1274810d91",
+      "vendoredSha256": "dedff3165e8e180759f9c00e3ca8e27d6403898dc7d172912f351f1274810d91"
     },
     {
       "path": "community/dim/session.ts",
@@ -257,8 +257,8 @@
     {
       "path": "community/fx/options.ts",
       "sourcePath": "packages/oar/src/community/fx/options.ts",
-      "upstreamSha256": "92f164a8070ab9583c78f32424244666889dfce3cbe79fab830dc7b105696d80",
-      "vendoredSha256": "92f164a8070ab9583c78f32424244666889dfce3cbe79fab830dc7b105696d80"
+      "upstreamSha256": "2cab6c5ef5532c6fa7966f7b7f6506eda68815251bfabf06f35c0072d6f40e06",
+      "vendoredSha256": "2cab6c5ef5532c6fa7966f7b7f6506eda68815251bfabf06f35c0072d6f40e06"
     },
     {
       "path": "community/fx/session.ts",
@@ -299,14 +299,14 @@
     {
       "path": "community/minimax-code/install.ts",
       "sourcePath": "packages/oar/src/community/minimax-code/install.ts",
-      "upstreamSha256": "ca968b2950875c0f920404df4a327a57dc5a2b3ccaed318f9a78b5766267066c",
-      "vendoredSha256": "ca968b2950875c0f920404df4a327a57dc5a2b3ccaed318f9a78b5766267066c"
+      "upstreamSha256": "c1991dd0a624643a182e796724fac60d1a90f4c94298948aa33ab136bb449cbd",
+      "vendoredSha256": "c1991dd0a624643a182e796724fac60d1a90f4c94298948aa33ab136bb449cbd"
     },
     {
       "path": "community/minimax-code/installation.ts",
       "sourcePath": "packages/oar/src/community/minimax-code/installation.ts",
-      "upstreamSha256": "c6d043f1861ca3878b70cf29c7a10a9b179770bac2736f853567d2c034f662b7",
-      "vendoredSha256": "c6d043f1861ca3878b70cf29c7a10a9b179770bac2736f853567d2c034f662b7"
+      "upstreamSha256": "114b84766927d813adf860e8fb2aa9fc27c2a4424f55e65009b69d33faeb5eb5",
+      "vendoredSha256": "114b84766927d813adf860e8fb2aa9fc27c2a4424f55e65009b69d33faeb5eb5"
     },
     {
       "path": "community/minimax-code/list-models.ts",
@@ -323,8 +323,8 @@
     {
       "path": "community/minimax-code/options.ts",
       "sourcePath": "packages/oar/src/community/minimax-code/options.ts",
-      "upstreamSha256": "159aef958eaccbff6d5dfaff6210644b5321f852ff12aad278c66a084da226d3",
-      "vendoredSha256": "159aef958eaccbff6d5dfaff6210644b5321f852ff12aad278c66a084da226d3"
+      "upstreamSha256": "28b5ca7b3c64450f7facf552c29c813a3876f8df33436f6a556e8b0439802c85",
+      "vendoredSha256": "28b5ca7b3c64450f7facf552c29c813a3876f8df33436f6a556e8b0439802c85"
     },
     {
       "path": "community/minimax-code/session.ts",
@@ -365,8 +365,8 @@
     {
       "path": "community/morph/session.ts",
       "sourcePath": "packages/oar/src/community/morph/session.ts",
-      "upstreamSha256": "991c4c76cae7b4c73469af745e2a69a96cd2206ab779735b0d3c1526935467f4",
-      "vendoredSha256": "991c4c76cae7b4c73469af745e2a69a96cd2206ab779735b0d3c1526935467f4"
+      "upstreamSha256": "9bc0b42ead1494110494eaeac2f126e723949d542f06f27abf12be2df6f7ad4d",
+      "vendoredSha256": "9bc0b42ead1494110494eaeac2f126e723949d542f06f27abf12be2df6f7ad4d"
     },
     {
       "path": "community/morph/topic.ts",
@@ -407,8 +407,8 @@
     {
       "path": "community/oi/options.ts",
       "sourcePath": "packages/oar/src/community/oi/options.ts",
-      "upstreamSha256": "86c68b6df0089b1fe22e4f2d79ce34d3d283a48dce55f89ffd14fb5f090f035f",
-      "vendoredSha256": "86c68b6df0089b1fe22e4f2d79ce34d3d283a48dce55f89ffd14fb5f090f035f"
+      "upstreamSha256": "75830bc34a53e56918043e19ba7681fb63e92fe50e4a7e85f6d8833b31f0f981",
+      "vendoredSha256": "75830bc34a53e56918043e19ba7681fb63e92fe50e4a7e85f6d8833b31f0f981"
     },
     {
       "path": "community/oi/session.ts",
@@ -461,8 +461,8 @@
     {
       "path": "community/vibe/options.ts",
       "sourcePath": "packages/oar/src/community/vibe/options.ts",
-      "upstreamSha256": "ad15380bc4c8fa9d66f15d5200148733473b7e423cbcd01ab46723cb7ba7ff5c",
-      "vendoredSha256": "ad15380bc4c8fa9d66f15d5200148733473b7e423cbcd01ab46723cb7ba7ff5c"
+      "upstreamSha256": "731a4bc622152a5879ac21830d9e46c7538a9dbe598f9009c2478f08b55ff61e",
+      "vendoredSha256": "731a4bc622152a5879ac21830d9e46c7538a9dbe598f9009c2478f08b55ff61e"
     },
     {
       "path": "community/vibe/session.ts",
@@ -477,6 +477,12 @@
       "vendoredSha256": "881b16d841d6ca79075171775c7f1c6fe03608570b304601dca1c00f31010f3b"
     },
     {
+      "path": "contracts/approvals.ts",
+      "sourcePath": "packages/oar/src/contracts/approvals.ts",
+      "upstreamSha256": "4ebbc20c286fe271254ba090f4ca41bd175a08d6ae83766a23bf4e9f12778dcf",
+      "vendoredSha256": "4ebbc20c286fe271254ba090f4ca41bd175a08d6ae83766a23bf4e9f12778dcf"
+    },
+    {
       "path": "contracts/brand.ts",
       "sourcePath": "packages/oar/src/contracts/brand.ts",
       "upstreamSha256": "2fb5d087f79b387b3122526996a878c6548bd816ea7d420505a11988febc63f6",
@@ -487,6 +493,12 @@
       "sourcePath": "packages/oar/src/contracts/compaction.ts",
       "upstreamSha256": "9821a9148db7e1b386c1d903e555e7a17774c423633709c97b5858ad104a4f82",
       "vendoredSha256": "9821a9148db7e1b386c1d903e555e7a17774c423633709c97b5858ad104a4f82"
+    },
+    {
+      "path": "contracts/configure.ts",
+      "sourcePath": "packages/oar/src/contracts/configure.ts",
+      "upstreamSha256": "1c7b96f609c7f224b9d5ab9105a7d941d85f1b0703387d06f9434422a83eaf50",
+      "vendoredSha256": "1c7b96f609c7f224b9d5ab9105a7d941d85f1b0703387d06f9434422a83eaf50"
     },
     {
       "path": "contracts/context-breakdown.ts",
@@ -552,8 +564,8 @@
     {
       "path": "contracts/index.ts",
       "sourcePath": "packages/oar/src/contracts/index.ts",
-      "upstreamSha256": "03c3efe4c3ddadfa8cc43c9cadf2474373816be9d568d4434bb3741e41f06552",
-      "vendoredSha256": "03c3efe4c3ddadfa8cc43c9cadf2474373816be9d568d4434bb3741e41f06552"
+      "upstreamSha256": "b46808a0608a001ad174b43d9a84b86fa60f5fef88c995d7fc068db0cad5d565",
+      "vendoredSha256": "b46808a0608a001ad174b43d9a84b86fa60f5fef88c995d7fc068db0cad5d565"
     },
     {
       "path": "contracts/input.ts",
@@ -564,8 +576,8 @@
     {
       "path": "contracts/install.ts",
       "sourcePath": "packages/oar/src/contracts/install.ts",
-      "upstreamSha256": "96284d552fb27881235d217fcd2aab49243da60d2e5f58925985ba4f2cd49f62",
-      "vendoredSha256": "96284d552fb27881235d217fcd2aab49243da60d2e5f58925985ba4f2cd49f62"
+      "upstreamSha256": "2add019bc9ae9e7cb6cbe4612ea0f3222508e5e2b8bb78212f823374da78ea43",
+      "vendoredSha256": "2add019bc9ae9e7cb6cbe4612ea0f3222508e5e2b8bb78212f823374da78ea43"
     },
     {
       "path": "contracts/installation.ts",
@@ -630,8 +642,8 @@
     {
       "path": "contracts/records.ts",
       "sourcePath": "packages/oar/src/contracts/records.ts",
-      "upstreamSha256": "3aef1f030d78cf171a0f7366bc2b694b6b98ecd0466ee5892261d4c42e14c0b1",
-      "vendoredSha256": "9e3f46165f54c87cc3f43f01f7748c6462ff89efd065344bebcb25a1ae86bafa",
+      "upstreamSha256": "124707b0dc3acde29466ffb82b1789a0b96413e59f244f858aa9b632f13dbcb9",
+      "vendoredSha256": "e3a932560fc30570c32e3bbf0837dfa33676c1ceff7bbd0c90057a4207eacdca",
       "delta": "Add elided marker on request/response records for retention bounds"
     },
     {
@@ -649,8 +661,8 @@
     {
       "path": "contracts/runtime.ts",
       "sourcePath": "packages/oar/src/contracts/runtime.ts",
-      "upstreamSha256": "95e09325d08b21f8ffef5632d95d86c0268087af25b42f7bb46a43588872c723",
-      "vendoredSha256": "95e09325d08b21f8ffef5632d95d86c0268087af25b42f7bb46a43588872c723"
+      "upstreamSha256": "cb0a5cd7b1f7aa1aa191a104997b8a8e832a3c50a3d15c5bad2a7c45d7acc3a7",
+      "vendoredSha256": "cb0a5cd7b1f7aa1aa191a104997b8a8e832a3c50a3d15c5bad2a7c45d7acc3a7"
     },
     {
       "path": "contracts/session-not-found-error.ts",
@@ -661,8 +673,8 @@
     {
       "path": "contracts/session-options.ts",
       "sourcePath": "packages/oar/src/contracts/session-options.ts",
-      "upstreamSha256": "7610697b6b976458df94a171ccc3c882fecaf9ee057916b3e608a99af56bea83",
-      "vendoredSha256": "f2ba309bd97b7779dc79e30f0367642b3b3a38ebc893781eb4c190e471e15b4f",
+      "upstreamSha256": "ffffb3bab483a943abedfa5fcfed730de67746b36c1982a03eb15edbf28975b3",
+      "vendoredSha256": "37dea6a82ef1ae59387d4f68368470112a7cd497d92e963076f2abc8a6f4f72a",
       "delta": "Document retainedBytes coverage across frame, request, and response payloads"
     },
     {
@@ -674,8 +686,8 @@
     {
       "path": "contracts/session.ts",
       "sourcePath": "packages/oar/src/contracts/session.ts",
-      "upstreamSha256": "576569c4d727c2ebf74014deb603af676e6e94c9c8267b0938366d14a35cf871",
-      "vendoredSha256": "576569c4d727c2ebf74014deb603af676e6e94c9c8267b0938366d14a35cf871"
+      "upstreamSha256": "a147d2e0bddc162ab3afede6eca5cc393f9ed5c2364e0355b670f896e5afbf5b",
+      "vendoredSha256": "a147d2e0bddc162ab3afede6eca5cc393f9ed5c2364e0355b670f896e5afbf5b"
     },
     {
       "path": "contracts/shell-environment.ts",
@@ -812,8 +824,14 @@
     {
       "path": "observe/app-requests.ts",
       "sourcePath": "packages/oar/src/observe/app-requests.ts",
-      "upstreamSha256": "8d0cef02b5ea803adfaf18422c64e7e151d98c6318c80728b1f4e5d26d107cd5",
-      "vendoredSha256": "8d0cef02b5ea803adfaf18422c64e7e151d98c6318c80728b1f4e5d26d107cd5"
+      "upstreamSha256": "0bac86bc7e6de779ef31f8c951ee43447ab26541fff55a16229308ccd386c2cf",
+      "vendoredSha256": "0bac86bc7e6de779ef31f8c951ee43447ab26541fff55a16229308ccd386c2cf"
+    },
+    {
+      "path": "observe/approvals.ts",
+      "sourcePath": "packages/oar/src/observe/approvals.ts",
+      "upstreamSha256": "61f0450d57e6f094dc88adc754b451426595f9dc5735fbbf63dda1d387e47dfb",
+      "vendoredSha256": "61f0450d57e6f094dc88adc754b451426595f9dc5735fbbf63dda1d387e47dfb"
     },
     {
       "path": "observe/conversation.ts",
@@ -830,15 +848,14 @@
     {
       "path": "observe/display-text.ts",
       "sourcePath": "packages/oar/src/observe/display-text.ts",
-      "upstreamSha256": "05cb3e718e1bc2aa99adc6fdba261bf7ec0ab2800c6741e2b6acc570e55c2c96",
-      "vendoredSha256": "05cb3e718e1bc2aa99adc6fdba261bf7ec0ab2800c6741e2b6acc570e55c2c96"
+      "upstreamSha256": "46bbec0eaf5e2d0c4f00aff8b016194c5fb7535ea19b15d7b77e71336ea78a62",
+      "vendoredSha256": "46bbec0eaf5e2d0c4f00aff8b016194c5fb7535ea19b15d7b77e71336ea78a62"
     },
     {
       "path": "observe/events.ts",
       "sourcePath": "packages/oar/src/observe/events.ts",
       "upstreamSha256": "11787cfa1127a707b2ae1ad368a78a3d5d55c8ebc4f93703f18e9b5466389261",
-      "vendoredSha256": "be05bdece5d53e037aef4863a2ef37af3007bf585b2ac1494a1a104e36fc396d",
-      "delta": "Project typed event bodies directly"
+      "vendoredSha256": "11787cfa1127a707b2ae1ad368a78a3d5d55c8ebc4f93703f18e9b5466389261"
     },
     {
       "path": "observe/failure-advice.ts",
@@ -855,8 +872,8 @@
     {
       "path": "observe/index.ts",
       "sourcePath": "packages/oar/src/observe/index.ts",
-      "upstreamSha256": "8ab880633070c12db4c46bb472f6d2f39584b55ab2191ca2ab09dfbccab1e9a8",
-      "vendoredSha256": "8ab880633070c12db4c46bb472f6d2f39584b55ab2191ca2ab09dfbccab1e9a8"
+      "upstreamSha256": "d03eb1e765d6fa796a59ebd8e05ce1935aeb838f54d6dc89ac90bd46d0f9d795",
+      "vendoredSha256": "d03eb1e765d6fa796a59ebd8e05ce1935aeb838f54d6dc89ac90bd46d0f9d795"
     },
     {
       "path": "observe/input-admission.ts",
@@ -879,8 +896,8 @@
     {
       "path": "observe/input-wait.ts",
       "sourcePath": "packages/oar/src/observe/input-wait.ts",
-      "upstreamSha256": "afe7dcc6eb1d903163e1919eb3677a328bc1783ba9ceea5c64a0291c07dce506",
-      "vendoredSha256": "afe7dcc6eb1d903163e1919eb3677a328bc1783ba9ceea5c64a0291c07dce506"
+      "upstreamSha256": "011cf476187e056e9f715d1980e31edf04fc98d3d7d1a97666b3f9e6d65c1340",
+      "vendoredSha256": "011cf476187e056e9f715d1980e31edf04fc98d3d7d1a97666b3f9e6d65c1340"
     },
     {
       "path": "observe/legacy.ts",
@@ -897,8 +914,8 @@
     {
       "path": "observe/observe-agent.ts",
       "sourcePath": "packages/oar/src/observe/observe-agent.ts",
-      "upstreamSha256": "2cac006ceddf88e0d8ca7ca3344e6c00385e4d03e535d78c928d25f9a4dfc8be",
-      "vendoredSha256": "2cac006ceddf88e0d8ca7ca3344e6c00385e4d03e535d78c928d25f9a4dfc8be"
+      "upstreamSha256": "3a4e3c9f7335529aab63688dbdca2476ec7a178a1c09037272e0f68cac452689",
+      "vendoredSha256": "3a4e3c9f7335529aab63688dbdca2476ec7a178a1c09037272e0f68cac452689"
     },
     {
       "path": "observe/redact-record.ts",
@@ -945,14 +962,14 @@
     {
       "path": "observe/stall-observer.ts",
       "sourcePath": "packages/oar/src/observe/stall-observer.ts",
-      "upstreamSha256": "94a99daf702d904ab9c4188f6ea17eb224868bd63dd4a1166986a29891e42464",
-      "vendoredSha256": "94a99daf702d904ab9c4188f6ea17eb224868bd63dd4a1166986a29891e42464"
+      "upstreamSha256": "88bd2083483391641478f3f34c50c7e4b884425431194f2ecca3b1c83b2b2b49",
+      "vendoredSha256": "88bd2083483391641478f3f34c50c7e4b884425431194f2ecca3b1c83b2b2b49"
     },
     {
       "path": "observe/status-fold.ts",
       "sourcePath": "packages/oar/src/observe/status-fold.ts",
-      "upstreamSha256": "ada154b77598d5a3e24d7d14de58715114b28c188db022f60546d83ed34e613c",
-      "vendoredSha256": "ada154b77598d5a3e24d7d14de58715114b28c188db022f60546d83ed34e613c"
+      "upstreamSha256": "caa322bc80a56daf8f5e00cb131e48699c1d3d5c935e4f4013e9cedb86519b22",
+      "vendoredSha256": "caa322bc80a56daf8f5e00cb131e48699c1d3d5c935e4f4013e9cedb86519b22"
     },
     {
       "path": "observe/status-state.ts",
@@ -969,8 +986,8 @@
     {
       "path": "observe/tool-activity.ts",
       "sourcePath": "packages/oar/src/observe/tool-activity.ts",
-      "upstreamSha256": "bec5f0ffe46ff689e1765e5075cba0abb876c7a8192894bad0f6aa75e8602431",
-      "vendoredSha256": "bec5f0ffe46ff689e1765e5075cba0abb876c7a8192894bad0f6aa75e8602431"
+      "upstreamSha256": "28f520ad16eb9a1291b28213f83f8d921838e5acd8f5e3a51edef6ed886b89e0",
+      "vendoredSha256": "28f520ad16eb9a1291b28213f83f8d921838e5acd8f5e3a51edef6ed886b89e0"
     },
     {
       "path": "observe/tool-groups.ts",
@@ -991,6 +1008,12 @@
       "vendoredSha256": "f2081d4587486645ebeb34f6a9271167db7a1e13e8119d1cb94ecdb6657d98aa"
     },
     {
+      "path": "observe/turn-reader.ts",
+      "sourcePath": "packages/oar/src/observe/turn-reader.ts",
+      "upstreamSha256": "4f21f12550a321725925ff22fc85650881e2a4430f82e7ad7b072e8305698c5a",
+      "vendoredSha256": "4f21f12550a321725925ff22fc85650881e2a4430f82e7ad7b072e8305698c5a"
+    },
+    {
       "path": "observe/turn-stop.ts",
       "sourcePath": "packages/oar/src/observe/turn-stop.ts",
       "upstreamSha256": "caa217e2764798ebff65d680d447f90f34aaf23a6c2f8ea9a67d04859f5366cc",
@@ -999,8 +1022,8 @@
     {
       "path": "observe/turns.ts",
       "sourcePath": "packages/oar/src/observe/turns.ts",
-      "upstreamSha256": "d987356d89c7764939dfaca9810cda8ef7751d5f924f9b5d0a514cded2e1d09a",
-      "vendoredSha256": "d987356d89c7764939dfaca9810cda8ef7751d5f924f9b5d0a514cded2e1d09a"
+      "upstreamSha256": "6a1ad586bec3298e8f32da7d4313a11481e78e4d8c14c7aab9ca4022a3234953",
+      "vendoredSha256": "6a1ad586bec3298e8f32da7d4313a11481e78e4d8c14c7aab9ca4022a3234953"
     },
     {
       "path": "observe/usage-totals.ts",
@@ -1036,8 +1059,7 @@
       "path": "runtimes/antigravity/account-usage.ts",
       "sourcePath": "packages/oar/src/runtimes/antigravity/account-usage.ts",
       "upstreamSha256": "eb0bd5b5bceabe821a2c8063633d2158b23a5e885a28825dd7543eaf4168a2ea",
-      "vendoredSha256": "8f1ef26b8a403b4e9b86c4acce87188085c80fe617a4d36ab8b8caadf420e7c5",
-      "delta": "Import auth-status directly without login/ACP dependencies and omit token-file account probes"
+      "vendoredSha256": "eb0bd5b5bceabe821a2c8063633d2158b23a5e885a28825dd7543eaf4168a2ea"
     },
     {
       "path": "runtimes/antigravity/account.ts",
@@ -1049,14 +1071,13 @@
       "path": "runtimes/antigravity/auth-status.ts",
       "sourcePath": "packages/oar/src/runtimes/antigravity/auth-status.ts",
       "upstreamSha256": "6064644157921e351c30e5f27bb2ea772928aaa8d63a11f3162234703386c183",
-      "vendoredSha256": "10a4eb63f53419a7324d4e6c988047d0a699ab9174ee40d116766e4b74f1808f",
-      "delta": "Keep Antigravity auth status read-only over agy models without token-file reads or ACP tier probes"
+      "vendoredSha256": "6064644157921e351c30e5f27bb2ea772928aaa8d63a11f3162234703386c183"
     },
     {
       "path": "runtimes/antigravity/auth.ts",
       "sourcePath": "packages/oar/src/runtimes/antigravity/auth.ts",
-      "upstreamSha256": "c63422bda618fd054de35cd247bc6e23df2acad9038231181e8f857b6d46cc59",
-      "vendoredSha256": "c63422bda618fd054de35cd247bc6e23df2acad9038231181e8f857b6d46cc59"
+      "upstreamSha256": "b72cb95b6213bbb53610c7dd3c5fa7fbf5b444956379504e8faf3dec78d2d051",
+      "vendoredSha256": "b72cb95b6213bbb53610c7dd3c5fa7fbf5b444956379504e8faf3dec78d2d051"
     },
     {
       "path": "runtimes/antigravity/conversation-cleanup.ts",
@@ -1128,8 +1149,8 @@
     {
       "path": "runtimes/antigravity/options.ts",
       "sourcePath": "packages/oar/src/runtimes/antigravity/options.ts",
-      "upstreamSha256": "c53356197d258b9342466feef6622b55df325633e6079075396071a7884f7e65",
-      "vendoredSha256": "c53356197d258b9342466feef6622b55df325633e6079075396071a7884f7e65"
+      "upstreamSha256": "de8586f0d8c3d931a3df1bbc1662b4e52ae37f6cd2cd3faec488442167e90119",
+      "vendoredSha256": "de8586f0d8c3d931a3df1bbc1662b4e52ae37f6cd2cd3faec488442167e90119"
     },
     {
       "path": "runtimes/antigravity/quota.ts",
@@ -1146,8 +1167,8 @@
     {
       "path": "runtimes/antigravity/skill-files.ts",
       "sourcePath": "packages/oar/src/runtimes/antigravity/skill-files.ts",
-      "upstreamSha256": "a2a6327c0f53de9e87f018537eac2dec83a7ab5f6f775c7dfc452ee435ea6780",
-      "vendoredSha256": "a2a6327c0f53de9e87f018537eac2dec83a7ab5f6f775c7dfc452ee435ea6780"
+      "upstreamSha256": "c597446ed603238bdc68b949bae3c42a3e9aaf300d1a1e8345a6a89fc61f3add",
+      "vendoredSha256": "c597446ed603238bdc68b949bae3c42a3e9aaf300d1a1e8345a6a89fc61f3add"
     },
     {
       "path": "runtimes/antigravity/skill-manifests.ts",
@@ -1189,8 +1210,7 @@
       "path": "runtimes/antigravity/version.ts",
       "sourcePath": "packages/oar/src/runtimes/antigravity/version.ts",
       "upstreamSha256": "a1008deefeec2f7c496d973d66153e346df0f99c9c579b28e8a95db686516cf3",
-      "vendoredSha256": "1f0cc36cba82b3318e4071d6667146a9d269ca3862930e47e0884dd5873b742c",
-      "delta": "Sanitize unrecognized version text and require requiredVersion on refusal"
+      "vendoredSha256": "a1008deefeec2f7c496d973d66153e346df0f99c9c579b28e8a95db686516cf3"
     },
     {
       "path": "runtimes/bottega/control.ts",
@@ -1213,14 +1233,14 @@
     {
       "path": "runtimes/bottega/install.ts",
       "sourcePath": "packages/oar/src/runtimes/bottega/install.ts",
-      "upstreamSha256": "5d45053f722a04b7af914868570196ccc32d129f76b6885af99f4bac28ce3797",
-      "vendoredSha256": "5d45053f722a04b7af914868570196ccc32d129f76b6885af99f4bac28ce3797"
+      "upstreamSha256": "a3c57fe8e2350981d0a2e3c98c9bd0a9999fc156d0137f55361a068c5e7fd8f0",
+      "vendoredSha256": "a3c57fe8e2350981d0a2e3c98c9bd0a9999fc156d0137f55361a068c5e7fd8f0"
     },
     {
       "path": "runtimes/bottega/installation.ts",
       "sourcePath": "packages/oar/src/runtimes/bottega/installation.ts",
-      "upstreamSha256": "88bac7558662eec63dcf69b9e321abffa47685d28ec3c33131ce9516f667d86a",
-      "vendoredSha256": "88bac7558662eec63dcf69b9e321abffa47685d28ec3c33131ce9516f667d86a"
+      "upstreamSha256": "67ab3b8c2e46f82c7fe97a0d43ea075e3d643ec8e9e98be8cb249ae85bb16155",
+      "vendoredSha256": "67ab3b8c2e46f82c7fe97a0d43ea075e3d643ec8e9e98be8cb249ae85bb16155"
     },
     {
       "path": "runtimes/bottega/launch.ts",
@@ -1237,8 +1257,8 @@
     {
       "path": "runtimes/bottega/options.ts",
       "sourcePath": "packages/oar/src/runtimes/bottega/options.ts",
-      "upstreamSha256": "019c6df8dbbc2963440797328ea5f95ff2b718ad96b700902e9a018c4392802f",
-      "vendoredSha256": "019c6df8dbbc2963440797328ea5f95ff2b718ad96b700902e9a018c4392802f"
+      "upstreamSha256": "fd88e26df6a39364c339d52460f46b4b08c18e0eebbd013bcace311d98a782eb",
+      "vendoredSha256": "fd88e26df6a39364c339d52460f46b4b08c18e0eebbd013bcace311d98a782eb"
     },
     {
       "path": "runtimes/bottega/projection.ts",
@@ -1249,8 +1269,8 @@
     {
       "path": "runtimes/bottega/session.ts",
       "sourcePath": "packages/oar/src/runtimes/bottega/session.ts",
-      "upstreamSha256": "620f7b05eace5a4f9a0f5635893c7977988b66fd7b23a8050b44aad1215b5909",
-      "vendoredSha256": "620f7b05eace5a4f9a0f5635893c7977988b66fd7b23a8050b44aad1215b5909"
+      "upstreamSha256": "ffa586eb31dd57131aad18acfe885cb37eb23af684e5640a5cb11925f1dffbc1",
+      "vendoredSha256": "ffa586eb31dd57131aad18acfe885cb37eb23af684e5640a5cb11925f1dffbc1"
     },
     {
       "path": "runtimes/bottega/update.ts",
@@ -1334,8 +1354,8 @@
     {
       "path": "runtimes/claude/index.ts",
       "sourcePath": "packages/oar/src/runtimes/claude/index.ts",
-      "upstreamSha256": "8594fdfc28a08c2974ba9973461bbaec92cf421146f48c85a01c74739e69895f",
-      "vendoredSha256": "8594fdfc28a08c2974ba9973461bbaec92cf421146f48c85a01c74739e69895f"
+      "upstreamSha256": "ae9e6e401979d59d0ea370bd402f84200177a756965c8ee02f2448911153a66d",
+      "vendoredSha256": "ae9e6e401979d59d0ea370bd402f84200177a756965c8ee02f2448911153a66d"
     },
     {
       "path": "runtimes/claude/install.ts",
@@ -1364,14 +1384,14 @@
     {
       "path": "runtimes/claude/launch-args.ts",
       "sourcePath": "packages/oar/src/runtimes/claude/launch-args.ts",
-      "upstreamSha256": "2dd3ffcdcfce05f42d8a8254765fba6d64d2308213093043ab6317a2e02bd74d",
-      "vendoredSha256": "2dd3ffcdcfce05f42d8a8254765fba6d64d2308213093043ab6317a2e02bd74d"
+      "upstreamSha256": "ef382061a8c0d4967df07d76b0f21f7e2fce8b8b20fec5ce6d894bd515926650",
+      "vendoredSha256": "ef382061a8c0d4967df07d76b0f21f7e2fce8b8b20fec5ce6d894bd515926650"
     },
     {
       "path": "runtimes/claude/launch.ts",
       "sourcePath": "packages/oar/src/runtimes/claude/launch.ts",
-      "upstreamSha256": "eb5a3083e58bd4f5590588f4d2db55cb5ce90756c644eaab7a7812b28c4ed0af",
-      "vendoredSha256": "eb5a3083e58bd4f5590588f4d2db55cb5ce90756c644eaab7a7812b28c4ed0af"
+      "upstreamSha256": "35e55c4339da092cc219e32670502ad1c9c5de01cf17c8f79dcf38cf24ca4e51",
+      "vendoredSha256": "35e55c4339da092cc219e32670502ad1c9c5de01cf17c8f79dcf38cf24ca4e51"
     },
     {
       "path": "runtimes/claude/limit-reset/driver.ts",
@@ -1418,8 +1438,8 @@
     {
       "path": "runtimes/claude/login.ts",
       "sourcePath": "packages/oar/src/runtimes/claude/login.ts",
-      "upstreamSha256": "a080fde6caafc5344b6e2e32d9d405b978ac832304def521b228b2675c034bae",
-      "vendoredSha256": "a080fde6caafc5344b6e2e32d9d405b978ac832304def521b228b2675c034bae"
+      "upstreamSha256": "e8ebd20105c4acf0890295742c27a14a4cd994b5024220bc7da836ce6e660243",
+      "vendoredSha256": "e8ebd20105c4acf0890295742c27a14a4cd994b5024220bc7da836ce6e660243"
     },
     {
       "path": "runtimes/claude/logout.ts",
@@ -1460,8 +1480,8 @@
     {
       "path": "runtimes/claude/options.ts",
       "sourcePath": "packages/oar/src/runtimes/claude/options.ts",
-      "upstreamSha256": "4428e69c4d0f58967169a4aedce3bd37aed7e67ef5a8fb08fd3a3121baeed8ba",
-      "vendoredSha256": "4428e69c4d0f58967169a4aedce3bd37aed7e67ef5a8fb08fd3a3121baeed8ba"
+      "upstreamSha256": "76ab7b39a405046f71000c4b36130337b050bb162e0a1989022fe8cb2658d441",
+      "vendoredSha256": "76ab7b39a405046f71000c4b36130337b050bb162e0a1989022fe8cb2658d441"
     },
     {
       "path": "runtimes/claude/projection.ts",
@@ -1479,8 +1499,8 @@
     {
       "path": "runtimes/claude/session.ts",
       "sourcePath": "packages/oar/src/runtimes/claude/session.ts",
-      "upstreamSha256": "f9ff3b3daf0a4fb775441222bcf790298134c47f391139000f795145500926c1",
-      "vendoredSha256": "f9ff3b3daf0a4fb775441222bcf790298134c47f391139000f795145500926c1"
+      "upstreamSha256": "fbbe8f5e02af1e38e82c97e7d3882cda9d808e16284c6da04b30aed48c153d94",
+      "vendoredSha256": "fbbe8f5e02af1e38e82c97e7d3882cda9d808e16284c6da04b30aed48c153d94"
     },
     {
       "path": "runtimes/claude/side-question.ts",
@@ -1557,14 +1577,14 @@
     {
       "path": "runtimes/codebuddy/install.ts",
       "sourcePath": "packages/oar/src/runtimes/codebuddy/install.ts",
-      "upstreamSha256": "5c9ae7749c8c50b007d11f1923f9b86a91ee91cb8bf654a1af84359ced5dfbbd",
-      "vendoredSha256": "5c9ae7749c8c50b007d11f1923f9b86a91ee91cb8bf654a1af84359ced5dfbbd"
+      "upstreamSha256": "e9f0c5905bc0d0acf8ef21cde9830c8fb77b39b04ad21ebdbd9f13ef8430e065",
+      "vendoredSha256": "e9f0c5905bc0d0acf8ef21cde9830c8fb77b39b04ad21ebdbd9f13ef8430e065"
     },
     {
       "path": "runtimes/codebuddy/installation.ts",
       "sourcePath": "packages/oar/src/runtimes/codebuddy/installation.ts",
-      "upstreamSha256": "7e00ac81a2f04d84ad87cfad90d095fcabf8c0457bbe5da3666fb5a5df2a6a48",
-      "vendoredSha256": "7e00ac81a2f04d84ad87cfad90d095fcabf8c0457bbe5da3666fb5a5df2a6a48"
+      "upstreamSha256": "c32b231e710275f9b2361fea58148dcc7b959b252a4f1d4395eed631a746fa7f",
+      "vendoredSha256": "c32b231e710275f9b2361fea58148dcc7b959b252a4f1d4395eed631a746fa7f"
     },
     {
       "path": "runtimes/codebuddy/list-models.ts",
@@ -1599,8 +1619,8 @@
     {
       "path": "runtimes/codebuddy/session.ts",
       "sourcePath": "packages/oar/src/runtimes/codebuddy/session.ts",
-      "upstreamSha256": "68cf2446cb35a8993f534665f33f7770532f3edd3458411a76df56990dee0d86",
-      "vendoredSha256": "68cf2446cb35a8993f534665f33f7770532f3edd3458411a76df56990dee0d86"
+      "upstreamSha256": "4bd91de3479668f9d62e724b7f14a6a688375b6a7ae64918022d7546e52cc967",
+      "vendoredSha256": "4bd91de3479668f9d62e724b7f14a6a688375b6a7ae64918022d7546e52cc967"
     },
     {
       "path": "runtimes/codex/account-id.ts",
@@ -1628,10 +1648,22 @@
       "delta": "Route spawn through byok-host with sticky terminal error and typed server-request replies"
     },
     {
+      "path": "runtimes/codex/approvals.ts",
+      "sourcePath": "packages/oar/src/runtimes/codex/approvals.ts",
+      "upstreamSha256": "5bb7b713838a3af5c1c884fa6cdbaabda447334c796bb6652fefab6436f740b6",
+      "vendoredSha256": "5bb7b713838a3af5c1c884fa6cdbaabda447334c796bb6652fefab6436f740b6"
+    },
+    {
       "path": "runtimes/codex/compaction.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/compaction.ts",
       "upstreamSha256": "b3d34a9ff30a4f2efd81140013b6e948456117bbfe2fefbe10549639fb16e57e",
       "vendoredSha256": "b3d34a9ff30a4f2efd81140013b6e948456117bbfe2fefbe10549639fb16e57e"
+    },
+    {
+      "path": "runtimes/codex/configure.ts",
+      "sourcePath": "packages/oar/src/runtimes/codex/configure.ts",
+      "upstreamSha256": "00d01a8b83dfe41d9ccfbd11c4ca9b49657d2baed1a70708ca99cf7a5705799f",
+      "vendoredSha256": "00d01a8b83dfe41d9ccfbd11c4ca9b49657d2baed1a70708ca99cf7a5705799f"
     },
     {
       "path": "runtimes/codex/desktop-builds.ts",
@@ -1667,14 +1699,14 @@
     {
       "path": "runtimes/codex/index.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/index.ts",
-      "upstreamSha256": "4a8870b393d779237246a0c88ee79275e06c89024b00403c86f9b2278740fd5b",
-      "vendoredSha256": "4a8870b393d779237246a0c88ee79275e06c89024b00403c86f9b2278740fd5b"
+      "upstreamSha256": "19448e125ed898ed37a7325d668055917cf8cd99198d406d3f610c6bb2c62c1d",
+      "vendoredSha256": "19448e125ed898ed37a7325d668055917cf8cd99198d406d3f610c6bb2c62c1d"
     },
     {
       "path": "runtimes/codex/input-delivery.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/input-delivery.ts",
-      "upstreamSha256": "8650ead978ec04d5291c2c813ea16d54b82fe1b31cd232b04d855f86edcc9c5e",
-      "vendoredSha256": "8650ead978ec04d5291c2c813ea16d54b82fe1b31cd232b04d855f86edcc9c5e"
+      "upstreamSha256": "cd5ae06a5052a8428985faaa083d54bd394209dcbdda8581d2d97ee900666fb6",
+      "vendoredSha256": "cd5ae06a5052a8428985faaa083d54bd394209dcbdda8581d2d97ee900666fb6"
     },
     {
       "path": "runtimes/codex/install.ts",
@@ -1737,6 +1769,18 @@
       "vendoredSha256": "d1a9f5c77ea2fdc0ae7be9e6254fbf83a23676384b5701cf212d7b6c8f0b7de5"
     },
     {
+      "path": "runtimes/codex/native-query.ts",
+      "sourcePath": "packages/oar/src/runtimes/codex/native-query.ts",
+      "upstreamSha256": "ada3b1b66e2af6465e0e3442b69e7b7c2057c0e073fb05e795d6a64f6b356385",
+      "vendoredSha256": "ada3b1b66e2af6465e0e3442b69e7b7c2057c0e073fb05e795d6a64f6b356385"
+    },
+    {
+      "path": "runtimes/codex/native-session.ts",
+      "sourcePath": "packages/oar/src/runtimes/codex/native-session.ts",
+      "upstreamSha256": "cec6a7470288858e5faebd882b7401b69c2f55a21599b55ac7592869f91373fe",
+      "vendoredSha256": "cec6a7470288858e5faebd882b7401b69c2f55a21599b55ac7592869f91373fe"
+    },
+    {
       "path": "runtimes/codex/open-config.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/open-config.ts",
       "upstreamSha256": "9bc2dfd45bfe7db3ce99f7d7d78513df694bf8a7f26a5876a15954436b8ed05b",
@@ -1745,15 +1789,15 @@
     {
       "path": "runtimes/codex/open.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/open.ts",
-      "upstreamSha256": "1a1a3429dc808f83400fad7fb81500bbacd69f78d8e0365612c5e2a334f786bb",
-      "vendoredSha256": "247f785fe1a766902932330da60fb003e581d9a1999b6d823ef38198aaad485c",
+      "upstreamSha256": "b3112f4aeddb4cc5f4fdee5638c5982ab595b500d04b37a5d3276add2681f907",
+      "vendoredSha256": "189de35ad059208eaf6138ccc9ff27c239f9b6afae6a04232e7b95f6ea95fa25",
       "delta": "Support explicit approvalPolicy, redacted readback checks, and typed effort refusals"
     },
     {
       "path": "runtimes/codex/options.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/options.ts",
-      "upstreamSha256": "3710fe047ad3a40a016e27a8f2136bd52df3e656fd18a9e3f67d9cd199447627",
-      "vendoredSha256": "8b6bef0d217adcc64037ebcef82dba09fd8fa536db6aa328c8b22e0a54bdf420",
+      "upstreamSha256": "2df422bd085b935d6c96debe38b565e9fae3d41d74de471b682822e0d1fbc559",
+      "vendoredSha256": "4bc47f5f76c3603a6fef17c029b46416824b1c957fb99f336e5219b98ad5e3f1",
       "delta": "Default sandbox env lookup to empty explicit map via shared/byok-host.ts"
     },
     {
@@ -1801,21 +1845,21 @@
     {
       "path": "runtimes/codex/rpc-control.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/rpc-control.ts",
-      "upstreamSha256": "9f8f492dab085be53fb71bf268cd61030a77377a065c9fb3b45554500898b501",
-      "vendoredSha256": "0aab57e69b7b85636f4f4465f3de324403f1ea631dce19e0a844414446a7177c",
+      "upstreamSha256": "c511893cf9b40660984fb19318bf7fb8d2965ad97ab230d430c33aea0ea2624f",
+      "vendoredSha256": "7d8f9dbb8b9b68c43443bcd50630858a706f118d58ced50b9a34b314521af7e4",
       "delta": "Surface native resume effort refusals as UnsupportedOptionError"
     },
     {
       "path": "runtimes/codex/runtime-requests.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/runtime-requests.ts",
-      "upstreamSha256": "9c7b4ec82c7db329dba522e5f5807d3d506f6209af407bc446e0dfdcaaeed13e",
-      "vendoredSha256": "9c7b4ec82c7db329dba522e5f5807d3d506f6209af407bc446e0dfdcaaeed13e"
+      "upstreamSha256": "a008fb006117ac3203a8f7ed347e7db761e17b6139caf75e51aeac10d56b6bf7",
+      "vendoredSha256": "a008fb006117ac3203a8f7ed347e7db761e17b6139caf75e51aeac10d56b6bf7"
     },
     {
       "path": "runtimes/codex/session.ts",
       "sourcePath": "packages/oar/src/runtimes/codex/session.ts",
-      "upstreamSha256": "85db858bdd7ab8d2f01c41821371c9021ce124a785414b4c54617ae0db86146b",
-      "vendoredSha256": "b0a7573132fcdb1b65c4a7d67dd264a029509f6c42af8d4b63999ec98c1f56ac",
+      "upstreamSha256": "037bf57d42da0e965d12be9684dacdb825f7169dde55b61f513877871b7fbcbf",
+      "vendoredSha256": "07dc51afbc68516e2f20b080e9acb7e6d84c3ac74f2649d6d04ecd2da1278bf8",
       "delta": "Route app-server via byok-host with beforeOpen/afterOpen/onServerRequest hooks and secret-answer scrubbing"
     },
     {
@@ -1829,6 +1873,30 @@
       "sourcePath": "packages/oar/src/runtimes/codex/tasks.ts",
       "upstreamSha256": "6699b97ff152c621155705fa447a023aa8bbbfe1a7a5a177256b87813ffa86fe",
       "vendoredSha256": "6699b97ff152c621155705fa447a023aa8bbbfe1a7a5a177256b87813ffa86fe"
+    },
+    {
+      "path": "runtimes/codex/thread-items.ts",
+      "sourcePath": "packages/oar/src/runtimes/codex/thread-items.ts",
+      "upstreamSha256": "37e3d553b3f7cf96db5c49f4c5bcb01a06514cea65d11a7a3f10a043ae70bb19",
+      "vendoredSha256": "37e3d553b3f7cf96db5c49f4c5bcb01a06514cea65d11a7a3f10a043ae70bb19"
+    },
+    {
+      "path": "runtimes/codex/thread-list.ts",
+      "sourcePath": "packages/oar/src/runtimes/codex/thread-list.ts",
+      "upstreamSha256": "5112ca0ab27165a25b44d4e23976c266e3d4763f12c6ce2cf9d6d3d5db4e427e",
+      "vendoredSha256": "5112ca0ab27165a25b44d4e23976c266e3d4763f12c6ce2cf9d6d3d5db4e427e"
+    },
+    {
+      "path": "runtimes/codex/thread-read.ts",
+      "sourcePath": "packages/oar/src/runtimes/codex/thread-read.ts",
+      "upstreamSha256": "1a3fe1993c0c5c119b5373142afee49887e122e70cf47a5a4f5b1693c5690b1a",
+      "vendoredSha256": "1a3fe1993c0c5c119b5373142afee49887e122e70cf47a5a4f5b1693c5690b1a"
+    },
+    {
+      "path": "runtimes/codex/thread-turns.ts",
+      "sourcePath": "packages/oar/src/runtimes/codex/thread-turns.ts",
+      "upstreamSha256": "9e14f46ce539b68b0656360ae99b6d140bcf69237d2474fc5941afea47528049",
+      "vendoredSha256": "9e14f46ce539b68b0656360ae99b6d140bcf69237d2474fc5941afea47528049"
     },
     {
       "path": "runtimes/codex/token-usage.ts",
@@ -1930,8 +1998,8 @@
     {
       "path": "runtimes/cursor/model.ts",
       "sourcePath": "packages/oar/src/runtimes/cursor/model.ts",
-      "upstreamSha256": "42fc10851ae235685cbd4e4705660abbcba270e9e032f255c8c39f2e4aee42ef",
-      "vendoredSha256": "42fc10851ae235685cbd4e4705660abbcba270e9e032f255c8c39f2e4aee42ef"
+      "upstreamSha256": "9b2bb3a6933bcf0c53c7e58d963d932c005b11caea14111b7ecf8e524f097479",
+      "vendoredSha256": "9b2bb3a6933bcf0c53c7e58d963d932c005b11caea14111b7ecf8e524f097479"
     },
     {
       "path": "runtimes/cursor/native-environment.ts",
@@ -1948,8 +2016,8 @@
     {
       "path": "runtimes/cursor/run.ts",
       "sourcePath": "packages/oar/src/runtimes/cursor/run.ts",
-      "upstreamSha256": "a8c7b0951e4d83f8e6ba0331a8d13918cf3b7c1d6e281bf7e4d0087a232c9362",
-      "vendoredSha256": "a8c7b0951e4d83f8e6ba0331a8d13918cf3b7c1d6e281bf7e4d0087a232c9362"
+      "upstreamSha256": "3e468ca00b494b996cb6d9d44aa5b236abe24c0e8401978198945a75de6d0c46",
+      "vendoredSha256": "3e468ca00b494b996cb6d9d44aa5b236abe24c0e8401978198945a75de6d0c46"
     },
     {
       "path": "runtimes/cursor/sdk-version.ts",
@@ -1966,8 +2034,8 @@
     {
       "path": "runtimes/cursor/session-process.ts",
       "sourcePath": "packages/oar/src/runtimes/cursor/session-process.ts",
-      "upstreamSha256": "0428b3fe0a4b6e542862f5798e284ce0844dfd1da0d29596ae3466af98aa31b8",
-      "vendoredSha256": "0428b3fe0a4b6e542862f5798e284ce0844dfd1da0d29596ae3466af98aa31b8"
+      "upstreamSha256": "00860e9065dea1e5f9197ef6fae6ea5b4205d729fc036343a9b83deb819a015a",
+      "vendoredSha256": "00860e9065dea1e5f9197ef6fae6ea5b4205d729fc036343a9b83deb819a015a"
     },
     {
       "path": "runtimes/cursor/session.ts",
@@ -2008,8 +2076,8 @@
     {
       "path": "runtimes/cursor/subprocess/child-script.ts",
       "sourcePath": "packages/oar/src/runtimes/cursor/subprocess/child-script.ts",
-      "upstreamSha256": "747412052add62cfe306e3f28caddc61a5fdac09e2744d5f569c7bcb50dac996",
-      "vendoredSha256": "747412052add62cfe306e3f28caddc61a5fdac09e2744d5f569c7bcb50dac996"
+      "upstreamSha256": "bd27663f14deedd2c809f9e449f8b5146f079b2e3f306e6b247ea085377e44c8",
+      "vendoredSha256": "bd27663f14deedd2c809f9e449f8b5146f079b2e3f306e6b247ea085377e44c8"
     },
     {
       "path": "runtimes/cursor/subprocess/proxy.ts",
@@ -2056,14 +2124,14 @@
     {
       "path": "runtimes/devin/login.ts",
       "sourcePath": "packages/oar/src/runtimes/devin/login.ts",
-      "upstreamSha256": "8ac12a97ed6470086276c1af8c9e263764d4a8d9c9e3063b13436f5bbfae4fbf",
-      "vendoredSha256": "8ac12a97ed6470086276c1af8c9e263764d4a8d9c9e3063b13436f5bbfae4fbf"
+      "upstreamSha256": "bf8dfdd0b4fc22c6312a67f7fae03556c30431fb6cad022000b1960c3338f6bc",
+      "vendoredSha256": "bf8dfdd0b4fc22c6312a67f7fae03556c30431fb6cad022000b1960c3338f6bc"
     },
     {
       "path": "runtimes/devin/options.ts",
       "sourcePath": "packages/oar/src/runtimes/devin/options.ts",
-      "upstreamSha256": "e49390002acc3153379c5d8261306127981342f7e8f1c541a93ead4b2d5a7938",
-      "vendoredSha256": "e49390002acc3153379c5d8261306127981342f7e8f1c541a93ead4b2d5a7938"
+      "upstreamSha256": "d622788b7a5bcd01ce5560d3d2fadafa513abcb833f4e4566b12d9c2fdd65f80",
+      "vendoredSha256": "d622788b7a5bcd01ce5560d3d2fadafa513abcb833f4e4566b12d9c2fdd65f80"
     },
     {
       "path": "runtimes/devin/session.ts",
@@ -2136,8 +2204,8 @@
     {
       "path": "runtimes/dsh/dictation.ts",
       "sourcePath": "packages/oar/src/runtimes/dsh/dictation.ts",
-      "upstreamSha256": "d976005bddcf5675dec55aa67c37a6db07f2c85f6610e61dff466d3d5ae5322d",
-      "vendoredSha256": "d976005bddcf5675dec55aa67c37a6db07f2c85f6610e61dff466d3d5ae5322d"
+      "upstreamSha256": "cc3ef1a38d949c499b22b9f006f9749a24bff36579bffd232036b6fa9961d7e1",
+      "vendoredSha256": "cc3ef1a38d949c499b22b9f006f9749a24bff36579bffd232036b6fa9961d7e1"
     },
     {
       "path": "runtimes/dsh/goal.ts",
@@ -2154,20 +2222,20 @@
     {
       "path": "runtimes/dsh/install.ts",
       "sourcePath": "packages/oar/src/runtimes/dsh/install.ts",
-      "upstreamSha256": "5504ee669b394532c8ad94d56a11ed7f9cd519893108f8fb097edfde5e67cd38",
-      "vendoredSha256": "5504ee669b394532c8ad94d56a11ed7f9cd519893108f8fb097edfde5e67cd38"
+      "upstreamSha256": "8defd0daed3ad390ac01bee560f297b5021245258b6e0b435e8c2f0d2f933956",
+      "vendoredSha256": "8defd0daed3ad390ac01bee560f297b5021245258b6e0b435e8c2f0d2f933956"
     },
     {
       "path": "runtimes/dsh/installation.ts",
       "sourcePath": "packages/oar/src/runtimes/dsh/installation.ts",
-      "upstreamSha256": "78b44c36c3ca0b1148497ca1458ace2f0f5743d76d82296b499c1ed62b24120e",
-      "vendoredSha256": "78b44c36c3ca0b1148497ca1458ace2f0f5743d76d82296b499c1ed62b24120e"
+      "upstreamSha256": "8d2fe93527766d5ccc101818e09782b900683231b2e92638f4dc1ef4aff11d06",
+      "vendoredSha256": "8d2fe93527766d5ccc101818e09782b900683231b2e92638f4dc1ef4aff11d06"
     },
     {
       "path": "runtimes/dsh/jobs.ts",
       "sourcePath": "packages/oar/src/runtimes/dsh/jobs.ts",
-      "upstreamSha256": "7f9ef04aa96fc5f9a8c406b62fe7e1e4657defe73721189896530381287d581d",
-      "vendoredSha256": "7f9ef04aa96fc5f9a8c406b62fe7e1e4657defe73721189896530381287d581d"
+      "upstreamSha256": "a0585f7908b21bf5184638031488ef8862c374f085ec5c31bb3f7f537840806a",
+      "vendoredSha256": "a0585f7908b21bf5184638031488ef8862c374f085ec5c31bb3f7f537840806a"
     },
     {
       "path": "runtimes/dsh/launch.ts",
@@ -2192,8 +2260,8 @@
     {
       "path": "runtimes/dsh/options.ts",
       "sourcePath": "packages/oar/src/runtimes/dsh/options.ts",
-      "upstreamSha256": "a69497efbbf45bac440eaa0a02f73f41827ed74d5aa9f232f95af6858394d8b9",
-      "vendoredSha256": "a730b413c7fdd1797ed716019a8b9de28e6e027e09966da106588c6025853a09",
+      "upstreamSha256": "d31f28051f06a44c89b9e575e808887e6f2c0c7576786deff1f00fed5f6d0f45",
+      "vendoredSha256": "c95615f23c87622e2022fac4ce3098865e528761dd5e2723ab03717195e2152e",
       "delta": "Omit credential-bearing model values from opening diagnostics"
     },
     {
@@ -2213,8 +2281,8 @@
     {
       "path": "runtimes/dsh/session.ts",
       "sourcePath": "packages/oar/src/runtimes/dsh/session.ts",
-      "upstreamSha256": "6003d842de09e025861ec1477592b7fd824f8448060f21e07b5a1bdbbf166efc",
-      "vendoredSha256": "33b584ba4d28b635cae75b78305bab1a6f5ade286d9d6087f641fc854def50c9",
+      "upstreamSha256": "484139fd80b42800f18fceaab595d1d3b9da53cfc9b8c24fb86e408d08b5bab8",
+      "vendoredSha256": "f0d1c61e6fd032a511b443cf177ac398571d034015f8cc1fb4f3a58b35740712",
       "delta": "Route DSH session through byok-host with record consumer, route-mismatch hook, and byokRoot marker"
     },
     {
@@ -2229,6 +2297,12 @@
       "upstreamSha256": "c3543d377be7cd6bb3995cb3b00e6fe41728737a18f58f50bff4b28708aac304",
       "vendoredSha256": "56620a185033117cabd5a002ffafe2b47400aeef5a28591ec02798c421f7bff1",
       "delta": "Omit untrusted unreadable version text and require requiredVersion on refusal"
+    },
+    {
+      "path": "runtimes/dsh/wav.ts",
+      "sourcePath": "packages/oar/src/runtimes/dsh/wav.ts",
+      "upstreamSha256": "f46d063dbd711020d3dc8ab18415c09ffc737e1500630a854cdfefff2fb2a659",
+      "vendoredSha256": "f46d063dbd711020d3dc8ab18415c09ffc737e1500630a854cdfefff2fb2a659"
     },
     {
       "path": "runtimes/factory/account-credential.ts",
@@ -2299,8 +2373,8 @@
     {
       "path": "runtimes/factory/options.ts",
       "sourcePath": "packages/oar/src/runtimes/factory/options.ts",
-      "upstreamSha256": "0921f0ff63e117b0d9c676de2cd84772910b0ce5b5b5362fe909fea86017863c",
-      "vendoredSha256": "0921f0ff63e117b0d9c676de2cd84772910b0ce5b5b5362fe909fea86017863c"
+      "upstreamSha256": "8253277d6159327a478af4092b1917bcce2d505ef51c3cf15059c1bf91c24de6",
+      "vendoredSha256": "8253277d6159327a478af4092b1917bcce2d505ef51c3cf15059c1bf91c24de6"
     },
     {
       "path": "runtimes/factory/projection.ts",
@@ -2407,8 +2481,8 @@
     {
       "path": "runtimes/grok/native-turns.ts",
       "sourcePath": "packages/oar/src/runtimes/grok/native-turns.ts",
-      "upstreamSha256": "0d50dc799ad33a1c9325a5c6b68e78b339eae0693b73300c78ebbae45d29fc01",
-      "vendoredSha256": "0d50dc799ad33a1c9325a5c6b68e78b339eae0693b73300c78ebbae45d29fc01"
+      "upstreamSha256": "d757bb55b43afd4d0e30633de8e2e0aceeb729db7fe35ab9d65be68b16f527f9",
+      "vendoredSha256": "d757bb55b43afd4d0e30633de8e2e0aceeb729db7fe35ab9d65be68b16f527f9"
     },
     {
       "path": "runtimes/grok/options.ts",
@@ -2419,9 +2493,8 @@
     {
       "path": "runtimes/grok/session.ts",
       "sourcePath": "packages/oar/src/runtimes/grok/session.ts",
-      "upstreamSha256": "351bfa82fd3011345356825e8f8db24b8efe6c79e844568d707fabb5d1562e39",
-      "vendoredSha256": "eae7ca14eac5e4fe6b5bdcf063a3e614e9b200c7fd4ea6be88a2d4dd91692c5a",
-      "delta": "Route appendSystemPrompt rules through session/new _meta.rules"
+      "upstreamSha256": "2cb6b8dd716a2837f8c9523afc017e82f5b70da0ec38a39ff853134ca7537b9e",
+      "vendoredSha256": "2cb6b8dd716a2837f8c9523afc017e82f5b70da0ec38a39ff853134ca7537b9e"
     },
     {
       "path": "runtimes/grok/shared-session.ts",
@@ -2510,8 +2583,8 @@
     {
       "path": "runtimes/kimi/kap-controls.ts",
       "sourcePath": "packages/oar/src/runtimes/kimi/kap-controls.ts",
-      "upstreamSha256": "2a6716d33b1d543707b0a94dd9756d1e4afd1b8e3a1a67819d5bc90a44ac9dd8",
-      "vendoredSha256": "2a6716d33b1d543707b0a94dd9756d1e4afd1b8e3a1a67819d5bc90a44ac9dd8"
+      "upstreamSha256": "9ba0a80c06d94768912ad7b90f1a69223cfec4e7c63ef0749cd332d472e189f0",
+      "vendoredSha256": "9ba0a80c06d94768912ad7b90f1a69223cfec4e7c63ef0749cd332d472e189f0"
     },
     {
       "path": "runtimes/kimi/kap-dispatch.ts",
@@ -2624,8 +2697,8 @@
     {
       "path": "runtimes/kimi/options.ts",
       "sourcePath": "packages/oar/src/runtimes/kimi/options.ts",
-      "upstreamSha256": "66841c3edb0432e8afaae23ac388d49bd7738a875391aa82e7a654dad5575e95",
-      "vendoredSha256": "66841c3edb0432e8afaae23ac388d49bd7738a875391aa82e7a654dad5575e95"
+      "upstreamSha256": "6a8d74e5e7109ccd7f000f41ed26975a6d02a38885295605e7836a3993dee557",
+      "vendoredSha256": "6a8d74e5e7109ccd7f000f41ed26975a6d02a38885295605e7836a3993dee557"
     },
     {
       "path": "runtimes/kimi/profile.ts",
@@ -2636,8 +2709,8 @@
     {
       "path": "runtimes/kimi/session.ts",
       "sourcePath": "packages/oar/src/runtimes/kimi/session.ts",
-      "upstreamSha256": "445108fc3a5da6626a4875cd379eaa7b87c904a6ebd5906f965307288c40a1bb",
-      "vendoredSha256": "445108fc3a5da6626a4875cd379eaa7b87c904a6ebd5906f965307288c40a1bb"
+      "upstreamSha256": "9a018eb80eec50e96266cfdc8227656d7cd3aa74a5195ff4950894468ceb1617",
+      "vendoredSha256": "9a018eb80eec50e96266cfdc8227656d7cd3aa74a5195ff4950894468ceb1617"
     },
     {
       "path": "runtimes/kimi/skills.ts",
@@ -2690,8 +2763,8 @@
     {
       "path": "runtimes/muse/approvals.ts",
       "sourcePath": "packages/oar/src/runtimes/muse/approvals.ts",
-      "upstreamSha256": "031d214d243b3fcc751bf3ac88abc6308d6d24b4e5f5d029c16ef6b1327cbc1f",
-      "vendoredSha256": "031d214d243b3fcc751bf3ac88abc6308d6d24b4e5f5d029c16ef6b1327cbc1f"
+      "upstreamSha256": "cdc36026c44e94b631ba22b0dbf47b5f3e7055c40b09ef8fe5c7a095307a9b00",
+      "vendoredSha256": "cdc36026c44e94b631ba22b0dbf47b5f3e7055c40b09ef8fe5c7a095307a9b00"
     },
     {
       "path": "runtimes/muse/auth.ts",
@@ -2762,14 +2835,14 @@
     {
       "path": "runtimes/muse/open-apply.ts",
       "sourcePath": "packages/oar/src/runtimes/muse/open-apply.ts",
-      "upstreamSha256": "830dacfa49b26b6ae167385ddedb479954a445256c953b9a2b6111b60b629d51",
-      "vendoredSha256": "830dacfa49b26b6ae167385ddedb479954a445256c953b9a2b6111b60b629d51"
+      "upstreamSha256": "a8ab4fd6818ea0d32af891ea9b1c222c0d763b51e3dd5535a6a63941343bd7d2",
+      "vendoredSha256": "a8ab4fd6818ea0d32af891ea9b1c222c0d763b51e3dd5535a6a63941343bd7d2"
     },
     {
       "path": "runtimes/muse/options.ts",
       "sourcePath": "packages/oar/src/runtimes/muse/options.ts",
-      "upstreamSha256": "96c8d57a8c7ffaa7ff8fac6afde3a2587ab8a256b6e2ba523cbfbeed0292477d",
-      "vendoredSha256": "96c8d57a8c7ffaa7ff8fac6afde3a2587ab8a256b6e2ba523cbfbeed0292477d"
+      "upstreamSha256": "736e96d499aa62879585b1c70728357e985b7d1bacdf7e7ff312829b3e1dcce8",
+      "vendoredSha256": "736e96d499aa62879585b1c70728357e985b7d1bacdf7e7ff312829b3e1dcce8"
     },
     {
       "path": "runtimes/muse/projection.ts",
@@ -2780,14 +2853,14 @@
     {
       "path": "runtimes/muse/rpc-control.ts",
       "sourcePath": "packages/oar/src/runtimes/muse/rpc-control.ts",
-      "upstreamSha256": "b2b6a04c881ed4545a8ee35ea94612548acc3d99a9981548c14d36f38be212d3",
-      "vendoredSha256": "b2b6a04c881ed4545a8ee35ea94612548acc3d99a9981548c14d36f38be212d3"
+      "upstreamSha256": "eb762906b88e876df77b69a0920e2c3de90c4414ccf082ba8be66427aa96e685",
+      "vendoredSha256": "eb762906b88e876df77b69a0920e2c3de90c4414ccf082ba8be66427aa96e685"
     },
     {
       "path": "runtimes/muse/session.ts",
       "sourcePath": "packages/oar/src/runtimes/muse/session.ts",
-      "upstreamSha256": "e099e6efa20a5472ae355dbdf018df578c1410eadbd14116dc510a0460b62d74",
-      "vendoredSha256": "e099e6efa20a5472ae355dbdf018df578c1410eadbd14116dc510a0460b62d74"
+      "upstreamSha256": "a842e9f2eb114cb7c53499695beeb729511f6aab7766300a81c5616468936a9b",
+      "vendoredSha256": "a842e9f2eb114cb7c53499695beeb729511f6aab7766300a81c5616468936a9b"
     },
     {
       "path": "runtimes/muse/skills.ts",
@@ -2822,8 +2895,8 @@
     {
       "path": "runtimes/opencode/compaction.ts",
       "sourcePath": "packages/oar/src/runtimes/opencode/compaction.ts",
-      "upstreamSha256": "f75a7b8a17363b953efadd0d4ae79ac55b6dc327354b7caa6c3cd81bf960f6ea",
-      "vendoredSha256": "f75a7b8a17363b953efadd0d4ae79ac55b6dc327354b7caa6c3cd81bf960f6ea"
+      "upstreamSha256": "4b385fe064ffbf811a0b4dc7c04b6890337659a9c6b00c61ce657a2703510e7c",
+      "vendoredSha256": "4b385fe064ffbf811a0b4dc7c04b6890337659a9c6b00c61ce657a2703510e7c"
     },
     {
       "path": "runtimes/opencode/discovery-server.ts",
@@ -2840,15 +2913,14 @@
     {
       "path": "runtimes/opencode/index.ts",
       "sourcePath": "packages/oar/src/runtimes/opencode/index.ts",
-      "upstreamSha256": "c549fe0b35e28a40dfe7ebcb7201cab69f7baf07ca85c9441fb70bb2c0eb25d8",
-      "vendoredSha256": "c549fe0b35e28a40dfe7ebcb7201cab69f7baf07ca85c9441fb70bb2c0eb25d8"
+      "upstreamSha256": "05b4e962da40be6b619d6a6509fa84b311ef325ae492cb0e7344d63dd3c8c0ef",
+      "vendoredSha256": "05b4e962da40be6b619d6a6509fa84b311ef325ae492cb0e7344d63dd3c8c0ef"
     },
     {
       "path": "runtimes/opencode/inline-prompt-config.ts",
       "sourcePath": "packages/oar/src/runtimes/opencode/inline-prompt-config.ts",
       "upstreamSha256": "f95990ddbbf75dea246e6397f1a84195aa04821f501748a38e371001da4066c6",
-      "vendoredSha256": "a2e5faa6d1e1f897b47652c73c8e3e8f7df2ea78c986ee147444d16768965d97",
-      "delta": "Reject preset OPENCODE_CONFIG_CONTENT and serialize prompt config without jsonc-parser"
+      "vendoredSha256": "f95990ddbbf75dea246e6397f1a84195aa04821f501748a38e371001da4066c6"
     },
     {
       "path": "runtimes/opencode/install.ts",
@@ -2877,8 +2949,8 @@
     {
       "path": "runtimes/opencode/options.ts",
       "sourcePath": "packages/oar/src/runtimes/opencode/options.ts",
-      "upstreamSha256": "d9ac66ceb21931911c6de6cbaef84c511f21a8d291c4e33f99a180250d37dd4b",
-      "vendoredSha256": "d9ac66ceb21931911c6de6cbaef84c511f21a8d291c4e33f99a180250d37dd4b"
+      "upstreamSha256": "107211028a239c8795e72b0e96e1acb9de4c5802338e9fc2ad9d71f94aa1751e",
+      "vendoredSha256": "107211028a239c8795e72b0e96e1acb9de4c5802338e9fc2ad9d71f94aa1751e"
     },
     {
       "path": "runtimes/opencode/prompt-config-v2.ts",
@@ -2941,11 +3013,16 @@
       "vendoredSha256": "5d56b2d01c558cb673917243ef2f6066f3d52267d5c2af44f47725610250190c"
     },
     {
+      "path": "runtimes/opencode/session-list.ts",
+      "sourcePath": "packages/oar/src/runtimes/opencode/session-list.ts",
+      "upstreamSha256": "21f916ebfbf5f4295fb8346a546d76f1e71dc2c2e8a781a3277700f26e239597",
+      "vendoredSha256": "21f916ebfbf5f4295fb8346a546d76f1e71dc2c2e8a781a3277700f26e239597"
+    },
+    {
       "path": "runtimes/opencode/session.ts",
       "sourcePath": "packages/oar/src/runtimes/opencode/session.ts",
       "upstreamSha256": "c94912c6c3b00acab6efe294d195e0c6b25a02a65f711da10e921ba5f08b7c92",
-      "vendoredSha256": "e9706728b747fede1b9e34ce1403dad548eeaa91710a359daaad14977338bde6",
-      "delta": "Keep failed prompt cleanup disposal retryable while sharing in-flight release"
+      "vendoredSha256": "c94912c6c3b00acab6efe294d195e0c6b25a02a65f711da10e921ba5f08b7c92"
     },
     {
       "path": "runtimes/opencode/shared-session.ts",
@@ -2993,8 +3070,7 @@
       "path": "runtimes/opencode/startup-gate.ts",
       "sourcePath": "packages/oar/src/runtimes/opencode/startup-gate.ts",
       "upstreamSha256": "2d33bdd9e246d9a3e6153107e156bb51b30e4a5b9ee26b09c24ee7146505a974",
-      "vendoredSha256": "e9fb704171a1b886e73609d9c9fc86e7fe78859ace2e9e3b549ac3247dc54ce2",
-      "delta": "Report unreadable startup directory as typed AcpError and read host startupSignal"
+      "vendoredSha256": "2d33bdd9e246d9a3e6153107e156bb51b30e4a5b9ee26b09c24ee7146505a974"
     },
     {
       "path": "runtimes/opencode/steering.ts",
@@ -3035,8 +3111,8 @@
     {
       "path": "runtimes/pi-durable/options.ts",
       "sourcePath": "packages/oar/src/runtimes/pi-durable/options.ts",
-      "upstreamSha256": "bf816621be3ecda16b2e795d435af34881837fdc2e5aa903f2997cbd0956434c",
-      "vendoredSha256": "bf816621be3ecda16b2e795d435af34881837fdc2e5aa903f2997cbd0956434c"
+      "upstreamSha256": "ba4591a297efb194886ba261927f829de3a1e128c9e5c7f3e3592d70ab244ab9",
+      "vendoredSha256": "ba4591a297efb194886ba261927f829de3a1e128c9e5c7f3e3592d70ab244ab9"
     },
     {
       "path": "runtimes/pi-durable/projection.ts",
@@ -3047,8 +3123,8 @@
     {
       "path": "runtimes/pi-durable/session.ts",
       "sourcePath": "packages/oar/src/runtimes/pi-durable/session.ts",
-      "upstreamSha256": "0df84c56482956ce6408ea8c8cee08c05220f8213f0562092260fe905f4f4b75",
-      "vendoredSha256": "0df84c56482956ce6408ea8c8cee08c05220f8213f0562092260fe905f4f4b75"
+      "upstreamSha256": "9be4dab123e2268ec5e7bc03bc42be9b983b072286834bf3cc1324ea3e821f52",
+      "vendoredSha256": "9be4dab123e2268ec5e7bc03bc42be9b983b072286834bf3cc1324ea3e821f52"
     },
     {
       "path": "runtimes/pi/auth.ts",
@@ -3143,14 +3219,14 @@
     {
       "path": "runtimes/pi/install.ts",
       "sourcePath": "packages/oar/src/runtimes/pi/install.ts",
-      "upstreamSha256": "c18d2cececfb52bafc67c230c82393e4a6366762557ea566ccd468ec565c08a3",
-      "vendoredSha256": "c18d2cececfb52bafc67c230c82393e4a6366762557ea566ccd468ec565c08a3"
+      "upstreamSha256": "ea2d5d788611ce47a63f6d11a2d7c6dc0f1b348aa9da2638015cd41aed0bba3b",
+      "vendoredSha256": "ea2d5d788611ce47a63f6d11a2d7c6dc0f1b348aa9da2638015cd41aed0bba3b"
     },
     {
       "path": "runtimes/pi/installation.ts",
       "sourcePath": "packages/oar/src/runtimes/pi/installation.ts",
-      "upstreamSha256": "00eb494a11e58fc3e030ebcfe294c9a7429692b013b8f7bb6c89cd68360f875f",
-      "vendoredSha256": "00eb494a11e58fc3e030ebcfe294c9a7429692b013b8f7bb6c89cd68360f875f"
+      "upstreamSha256": "8ce31d8799e697ead6725c26442034259c1ade4b4bbaf89b7b2ca2060b89ba3f",
+      "vendoredSha256": "8ce31d8799e697ead6725c26442034259c1ade4b4bbaf89b7b2ca2060b89ba3f"
     },
     {
       "path": "runtimes/pi/inventory.ts",
@@ -3191,8 +3267,8 @@
     {
       "path": "runtimes/pi/open.ts",
       "sourcePath": "packages/oar/src/runtimes/pi/open.ts",
-      "upstreamSha256": "1962baa91c137dc3e4d0f170cd536580a16cd52e7dd3405b68167062c61c0485",
-      "vendoredSha256": "1962baa91c137dc3e4d0f170cd536580a16cd52e7dd3405b68167062c61c0485"
+      "upstreamSha256": "f11c070b998a9704a75f4bdac440a9a1992809b7688d4efa0c760556cb06d99d",
+      "vendoredSha256": "f11c070b998a9704a75f4bdac440a9a1992809b7688d4efa0c760556cb06d99d"
     },
     {
       "path": "runtimes/pi/options.ts",
@@ -3239,14 +3315,20 @@
     {
       "path": "runtimes/pi/rpc/credentials.ts",
       "sourcePath": "packages/oar/src/runtimes/pi/rpc/credentials.ts",
-      "upstreamSha256": "e5e9c7c566652c7a04415e52355dae252fae4da9d42055eaf06dd2f20af65295",
-      "vendoredSha256": "e5e9c7c566652c7a04415e52355dae252fae4da9d42055eaf06dd2f20af65295"
+      "upstreamSha256": "53118c1530bc1eea846689df00aac5dc140676fc910bb8526681c808d2fa810f",
+      "vendoredSha256": "53118c1530bc1eea846689df00aac5dc140676fc910bb8526681c808d2fa810f"
     },
     {
       "path": "runtimes/pi/rpc/extension.ts",
       "sourcePath": "packages/oar/src/runtimes/pi/rpc/extension.ts",
-      "upstreamSha256": "4b046389e821c7ef4c83303b496e0204990a62eb8b13f894e8915757e4b0043b",
-      "vendoredSha256": "4b046389e821c7ef4c83303b496e0204990a62eb8b13f894e8915757e4b0043b"
+      "upstreamSha256": "a5576d0fcf3bdfc7c8b4fffb8df43457f867b97e3b08fcae9ccc05bf0ef5da61",
+      "vendoredSha256": "a5576d0fcf3bdfc7c8b4fffb8df43457f867b97e3b08fcae9ccc05bf0ef5da61"
+    },
+    {
+      "path": "runtimes/pi/rpc/ipc.ts",
+      "sourcePath": "packages/oar/src/runtimes/pi/rpc/ipc.ts",
+      "upstreamSha256": "943d9bdf1a3e1dbb45a3f7112bb85b2f5259263f90f42470b3d19f1a77895ffe",
+      "vendoredSha256": "943d9bdf1a3e1dbb45a3f7112bb85b2f5259263f90f42470b3d19f1a77895ffe"
     },
     {
       "path": "runtimes/pi/rpc/launch.ts",
@@ -3257,8 +3339,8 @@
     {
       "path": "runtimes/pi/rpc/open.ts",
       "sourcePath": "packages/oar/src/runtimes/pi/rpc/open.ts",
-      "upstreamSha256": "40b617f6d31bf0bc995d0f09f136e5ec5c099655e95c7815ddeee2aa1c8ccd17",
-      "vendoredSha256": "40b617f6d31bf0bc995d0f09f136e5ec5c099655e95c7815ddeee2aa1c8ccd17"
+      "upstreamSha256": "bb6afbea59d5ac2d1e27e8a5839b275ca2072db73aa2e8f1db01dee94342b447",
+      "vendoredSha256": "bb6afbea59d5ac2d1e27e8a5839b275ca2072db73aa2e8f1db01dee94342b447"
     },
     {
       "path": "runtimes/pi/rpc/prompt-files.ts",
@@ -3329,8 +3411,8 @@
     {
       "path": "runtimes/pi/update.ts",
       "sourcePath": "packages/oar/src/runtimes/pi/update.ts",
-      "upstreamSha256": "239cd3f838a8c673ffd3fa1048dca917625c8872b3daebe9f7e6f99ddc40d297",
-      "vendoredSha256": "239cd3f838a8c673ffd3fa1048dca917625c8872b3daebe9f7e6f99ddc40d297"
+      "upstreamSha256": "78e8b88a1ca694b6226456a5a46e1b65dbb01546e96485b85019b9a26da0c449",
+      "vendoredSha256": "78e8b88a1ca694b6226456a5a46e1b65dbb01546e96485b85019b9a26da0c449"
     },
     {
       "path": "runtimes/qoder/auth-status.ts",
@@ -3401,8 +3483,8 @@
     {
       "path": "runtimes/qoder/options.ts",
       "sourcePath": "packages/oar/src/runtimes/qoder/options.ts",
-      "upstreamSha256": "0ad08690691ed19bd275e35ae670f6afc658fc04ec9a6bafc9a185ebf47989c5",
-      "vendoredSha256": "0ad08690691ed19bd275e35ae670f6afc658fc04ec9a6bafc9a185ebf47989c5"
+      "upstreamSha256": "9de53f2df98855335fff8c38eba45bc457746e0b6115861d11c0548ef06e9815",
+      "vendoredSha256": "9de53f2df98855335fff8c38eba45bc457746e0b6115861d11c0548ef06e9815"
     },
     {
       "path": "runtimes/qoder/permission.ts",
@@ -3455,8 +3537,8 @@
     {
       "path": "runtimes/qwen/control.ts",
       "sourcePath": "packages/oar/src/runtimes/qwen/control.ts",
-      "upstreamSha256": "5046274ae0cc0a6fd6ee96e7f1fed0b8c036b2d2ead667984e8037ba33163aee",
-      "vendoredSha256": "5046274ae0cc0a6fd6ee96e7f1fed0b8c036b2d2ead667984e8037ba33163aee"
+      "upstreamSha256": "20b937c88db12ea91c7da6009d5104efcb648f955b38addb4fe11bb7af665d8d",
+      "vendoredSha256": "20b937c88db12ea91c7da6009d5104efcb648f955b38addb4fe11bb7af665d8d"
     },
     {
       "path": "runtimes/qwen/credentials.ts",
@@ -3467,8 +3549,8 @@
     {
       "path": "runtimes/qwen/index.ts",
       "sourcePath": "packages/oar/src/runtimes/qwen/index.ts",
-      "upstreamSha256": "56603d64cc41ad358052fc52704fd11a2e0abca7c136d1e9cea2f53740fe47d4",
-      "vendoredSha256": "56603d64cc41ad358052fc52704fd11a2e0abca7c136d1e9cea2f53740fe47d4"
+      "upstreamSha256": "ee053266871bfe184ccf5d5ea3507e510f14f9260b4f5c1b6dd4d78545be121c",
+      "vendoredSha256": "ee053266871bfe184ccf5d5ea3507e510f14f9260b4f5c1b6dd4d78545be121c"
     },
     {
       "path": "runtimes/qwen/install-paths.ts",
@@ -3491,8 +3573,8 @@
     {
       "path": "runtimes/qwen/launch.ts",
       "sourcePath": "packages/oar/src/runtimes/qwen/launch.ts",
-      "upstreamSha256": "25f1f497f7850c0b4676687bed4a60bba35a40f85e6baec6718860af27db7008",
-      "vendoredSha256": "25f1f497f7850c0b4676687bed4a60bba35a40f85e6baec6718860af27db7008"
+      "upstreamSha256": "bc73b44a32484bbf83fa1c2b6826ece547d143a24911f24daa444a7aefd4ac6c",
+      "vendoredSha256": "bc73b44a32484bbf83fa1c2b6826ece547d143a24911f24daa444a7aefd4ac6c"
     },
     {
       "path": "runtimes/qwen/list-models.ts",
@@ -3509,8 +3591,8 @@
     {
       "path": "runtimes/qwen/options.ts",
       "sourcePath": "packages/oar/src/runtimes/qwen/options.ts",
-      "upstreamSha256": "eda45e613d2bbc580461351e8984ef2d9b36c1c3bd9c00d6ea79e1d414689c05",
-      "vendoredSha256": "eda45e613d2bbc580461351e8984ef2d9b36c1c3bd9c00d6ea79e1d414689c05"
+      "upstreamSha256": "5856abdab11be6be72cf926df4520125f74490753632a3bc36f0caa2f6bc10e6",
+      "vendoredSha256": "5856abdab11be6be72cf926df4520125f74490753632a3bc36f0caa2f6bc10e6"
     },
     {
       "path": "runtimes/qwen/projection.ts",
@@ -3533,8 +3615,8 @@
     {
       "path": "runtimes/qwen/session.ts",
       "sourcePath": "packages/oar/src/runtimes/qwen/session.ts",
-      "upstreamSha256": "aa9b70f4f64a0cdd09f1f50e1747309fd560b77467532e76550130dd9026b688",
-      "vendoredSha256": "aa9b70f4f64a0cdd09f1f50e1747309fd560b77467532e76550130dd9026b688"
+      "upstreamSha256": "2c6ac6aedb1cab6b3f155a9a48b2ad9958079e394322c27c056ed532059a1308",
+      "vendoredSha256": "2c6ac6aedb1cab6b3f155a9a48b2ad9958079e394322c27c056ed532059a1308"
     },
     {
       "path": "runtimes/qwen/skills.ts",
@@ -3561,6 +3643,12 @@
       "vendoredSha256": "f8c5d6ea21e938d87217b8e3dd31f5bcc999df8e9137b9ec97720b256747f72b"
     },
     {
+      "path": "shared/acp/approvals.ts",
+      "sourcePath": "packages/oar/src/shared/acp/approvals.ts",
+      "upstreamSha256": "e9446ed4ce59d4c2d55a752bb76682914703ab6986ee206dff64cd63124041cb",
+      "vendoredSha256": "e9446ed4ce59d4c2d55a752bb76682914703ab6986ee206dff64cd63124041cb"
+    },
+    {
       "path": "shared/acp/auth-query.ts",
       "sourcePath": "packages/oar/src/shared/acp/auth-query.ts",
       "upstreamSha256": "f01d7ced5a4f28d1edab43ffe607e4eaf55343e393fdaa23abd4e08e512cf7d3",
@@ -3569,15 +3657,15 @@
     {
       "path": "shared/acp/client-app.ts",
       "sourcePath": "packages/oar/src/shared/acp/client-app.ts",
-      "upstreamSha256": "6942723a8f799f2aff8f28650aa35b8db515517c502b6adfee79a01f468c69ee",
-      "vendoredSha256": "f489bbf844e5e37bd6fb74f00a8566aeb0ff911bb4820231cc1e25dc7e9cea54",
+      "upstreamSha256": "a598451c4f658423f78848b6001664073ad8b660363a4e38699a09dc4085cdb8",
+      "vendoredSha256": "4766c54c39399ca64134a5eb5806b94cbecf470371339d39c0e9b86030835a93",
       "delta": "Fail closed on permission requests and redact terminal/create env values before recording"
     },
     {
       "path": "shared/acp/config-updates.ts",
       "sourcePath": "packages/oar/src/shared/acp/config-updates.ts",
-      "upstreamSha256": "28469825058d6b59b950fe12af5321c86fdc21d06683ba7aa7f69876962f3689",
-      "vendoredSha256": "53ccfff90242943c4b61a9aa0d3b9d44e51b651440a55b217f616e554069d4b3",
+      "upstreamSha256": "3267244a0a20dde51da27d8c2f4dfb6a1271113a137c0f53343f9d0b4f23bc22",
+      "vendoredSha256": "a81321a712caab66d5e51cacefd5046db380071b0128085870af97c0d75e74c0",
       "delta": "Redact reported config values and throw UnsupportedOptionError on effort mismatch"
     },
     {
@@ -3603,8 +3691,7 @@
       "path": "shared/acp/errors.ts",
       "sourcePath": "packages/oar/src/shared/acp/errors.ts",
       "upstreamSha256": "22845e60408b947d8c27d0f9118903ad6d01c8bd81f3919a66c4c8c097f25d07",
-      "vendoredSha256": "5eb5c49347d4b8d6f339806e0eba92d56b5b3ac987c498af96746da306b12307",
-      "delta": "Add startup_directory AcpErrorKind"
+      "vendoredSha256": "22845e60408b947d8c27d0f9118903ad6d01c8bd81f3919a66c4c8c097f25d07"
     },
     {
       "path": "shared/acp/failure.ts",
@@ -3616,8 +3703,8 @@
     {
       "path": "shared/acp/initialize.ts",
       "sourcePath": "packages/oar/src/shared/acp/initialize.ts",
-      "upstreamSha256": "afd5e739984ad618df013dc47805bfe2c00fe21e4f9438cf3a507c262bd8f37a",
-      "vendoredSha256": "d0f43acb079d3b84b02897c80a9ede40e176b0e3a95ff0c34f1c528630c79ed3",
+      "upstreamSha256": "2c2038d363cfda1a10a37d2713d36f7b0580fbaca77b4db31ad922a52eba2aaa",
+      "vendoredSha256": "576f387be8498071bf3e3fd7813fe1732f2fa38c7ed047bb560e835702e6fe7c",
       "delta": "Allow ACP profiles to opt out of advertising clientCapabilities.terminal"
     },
     {
@@ -3653,8 +3740,8 @@
     {
       "path": "shared/acp/native-turns.ts",
       "sourcePath": "packages/oar/src/shared/acp/native-turns.ts",
-      "upstreamSha256": "56fab58233d1b3ef23876fef25c3cadc91b318b9f929ea83b5775c3da7bc3cc1",
-      "vendoredSha256": "56fab58233d1b3ef23876fef25c3cadc91b318b9f929ea83b5775c3da7bc3cc1"
+      "upstreamSha256": "e2478e99d1b030881b60ebc05307d1cb09b19549b63cf8f33fca8886d9a9a66b",
+      "vendoredSha256": "e2478e99d1b030881b60ebc05307d1cb09b19549b63cf8f33fca8886d9a9a66b"
     },
     {
       "path": "shared/acp/open-readiness.ts",
@@ -3671,23 +3758,22 @@
     {
       "path": "shared/acp/opening.ts",
       "sourcePath": "packages/oar/src/shared/acp/opening.ts",
-      "upstreamSha256": "b57be839d67d9c7117c2a18347a4391892226ed7c8e1c0f2588124448e42becf",
-      "vendoredSha256": "bcb57c791efb0a3251e51077cdbfa4655fa9b43d28adac5b2df12ef965ccb377",
-      "delta": "Track whether notifications arrived while a prompt awaited its answer"
+      "upstreamSha256": "fb789317445518f8ff69a9b491864924fc7eedafa1861a6753caa73a5a8df53f",
+      "vendoredSha256": "fb789317445518f8ff69a9b491864924fc7eedafa1861a6753caa73a5a8df53f"
     },
     {
       "path": "shared/acp/process.ts",
       "sourcePath": "packages/oar/src/shared/acp/process.ts",
-      "upstreamSha256": "6da4316585d134393d93141b8ecc93bc70cf776ac1de44706406aac968339db2",
-      "vendoredSha256": "050daf6c513ac498b633ed0672784bd5ee6cb697d547d2c42966e8dd28e123a9",
+      "upstreamSha256": "d3dac8ddc89c5c8df5e096188b38559a5627a5e95dc3e9015f65fd47f8c598b7",
+      "vendoredSha256": "8b7ee375e8079ead8343bb499ccaebfef8c930daa22e2e008680017522f2239e",
       "delta": "Route ACP stdio process through byok-host with acknowledged writes and descendant capture"
     },
     {
       "path": "shared/acp/profile.ts",
       "sourcePath": "packages/oar/src/shared/acp/profile.ts",
-      "upstreamSha256": "58ee3ffe3c8050603cb7493e0ba8fe6394b55e1f87de9479d59a19c8a1ea67b0",
-      "vendoredSha256": "259bde77dcf5fbc73dc6776e95e33c19f29d09132639735271c419535e60c1e6",
-      "delta": "Add optional terminalCapability flag and startup AbortSignal parameter"
+      "upstreamSha256": "003c86c76ab9aab7f9eb2c24bda6365fe61a59c5f0de5302a51f4d7075ed3da7",
+      "vendoredSha256": "ca74776d1e0f3536d9b533f00ce66f0ee10ace1ea7c1d5f9372cf14098d03cf1",
+      "delta": "Add optional terminalCapability flag"
     },
     {
       "path": "shared/acp/projection.ts",
@@ -3699,8 +3785,8 @@
     {
       "path": "shared/acp/prompt.ts",
       "sourcePath": "packages/oar/src/shared/acp/prompt.ts",
-      "upstreamSha256": "a3165b6f24ea1ffc57922a467c919e97f8e5831dbfb028ece3a7dfae68f7adfa",
-      "vendoredSha256": "a3165b6f24ea1ffc57922a467c919e97f8e5831dbfb028ece3a7dfae68f7adfa"
+      "upstreamSha256": "c04c249da8c4a9df715e2efae84f934ba703f1e2f8b54cde89e163091b765708",
+      "vendoredSha256": "c04c249da8c4a9df715e2efae84f934ba703f1e2f8b54cde89e163091b765708"
     },
     {
       "path": "shared/acp/protocol-error.ts",
@@ -3711,9 +3797,8 @@
     {
       "path": "shared/acp/records.ts",
       "sourcePath": "packages/oar/src/shared/acp/records.ts",
-      "upstreamSha256": "19225b4407bc687b6348bcfdb4173a34d8d42b6d9e86a3a01c5f74cd8fd58db5",
-      "vendoredSha256": "c8e714fd7681317584029cf3d78dddc26a7400f95e1dd6f60237d4278e699835",
-      "delta": "Gate child updates on whilePromptAwaited and isolate child token ledgers"
+      "upstreamSha256": "2aacf28a31ecf56e84ee78759b9f424784277fdbfa9914690000857bea580ac9",
+      "vendoredSha256": "2aacf28a31ecf56e84ee78759b9f424784277fdbfa9914690000857bea580ac9"
     },
     {
       "path": "shared/acp/resume-cwd.ts",
@@ -3734,23 +3819,35 @@
       "vendoredSha256": "81dedebc5b845292f623d08b7284877073ddb63b717f761606492c2a0cfd9b00"
     },
     {
+      "path": "shared/acp/session-list-query.ts",
+      "sourcePath": "packages/oar/src/shared/acp/session-list-query.ts",
+      "upstreamSha256": "59667dc306656f0d636cb49da3d0002dc1a37c34a57a3d3861572d9f88a7d973",
+      "vendoredSha256": "59667dc306656f0d636cb49da3d0002dc1a37c34a57a3d3861572d9f88a7d973"
+    },
+    {
       "path": "shared/acp/session-state.ts",
       "sourcePath": "packages/oar/src/shared/acp/session-state.ts",
-      "upstreamSha256": "cf455a4b30a8bc79853670d77d8256bd69e58d317b591d6287bee595b0fa4e02",
-      "vendoredSha256": "cf455a4b30a8bc79853670d77d8256bd69e58d317b591d6287bee595b0fa4e02"
+      "upstreamSha256": "0d60db06c8e445d8741393ea4141aa0298e9cf205491efeeb2ec6bae32aa6de6",
+      "vendoredSha256": "0d60db06c8e445d8741393ea4141aa0298e9cf205491efeeb2ec6bae32aa6de6"
+    },
+    {
+      "path": "shared/acp/session-stream.ts",
+      "sourcePath": "packages/oar/src/shared/acp/session-stream.ts",
+      "upstreamSha256": "15c26dbecf90f93bc982e906d2b7f4c6c911e1ae2ceea51430d5b96d71b06077",
+      "vendoredSha256": "15c26dbecf90f93bc982e906d2b7f4c6c911e1ae2ceea51430d5b96d71b06077"
     },
     {
       "path": "shared/acp/session.ts",
       "sourcePath": "packages/oar/src/shared/acp/session.ts",
-      "upstreamSha256": "fd5df83a7644c9bac8c01c41203bcdedcf50120e09c7f0ce6d519bfbd36d3dde",
-      "vendoredSha256": "59211710d7e79e8df8c87128f2c5a0a2deaa92a6c90f40f8e2b7dcd50eeb02ab",
+      "upstreamSha256": "2a27d8ab71b22197ce9760458b7644357a49bc546c953d91332a5a81b83e7574",
+      "vendoredSha256": "db005917ff3491b6a4520c25c290a011b359eb11e1bac743429825295ebe434c",
       "delta": "Protocol-aware ACP record redaction, byokRoot marker, and host-scoped observation/hooks"
     },
     {
       "path": "shared/acp/shared-session.ts",
       "sourcePath": "packages/oar/src/shared/acp/shared-session.ts",
-      "upstreamSha256": "90fb4b9bf0170f45ffa9f36ef15cd80b423d26911b4c481340561ae3777b21c2",
-      "vendoredSha256": "90fb4b9bf0170f45ffa9f36ef15cd80b423d26911b4c481340561ae3777b21c2"
+      "upstreamSha256": "5efb3641fb29aafe90f0c6b8fa35e5964e56a55b6b4f1d977b75d47a3b2c5468",
+      "vendoredSha256": "5efb3641fb29aafe90f0c6b8fa35e5964e56a55b6b4f1d977b75d47a3b2c5468"
     },
     {
       "path": "shared/acp/shared-wire.ts",
@@ -3794,8 +3891,8 @@
     {
       "path": "shared/acp/turns.ts",
       "sourcePath": "packages/oar/src/shared/acp/turns.ts",
-      "upstreamSha256": "467cbf4e01b1edf437eb665d05cafeed89d2cf92861b15669c4e86e0b642545e",
-      "vendoredSha256": "97f3adb11e3944251dc9a13b5f0a43eea889a8255c1039b967de8349930846b2",
+      "upstreamSha256": "e11816fc24eb52115edeef7cae4a48304b9d8655ce1257a49f2d1188828b3d48",
+      "vendoredSha256": "c3d4e566d32797b3f805e874c9cdcb0615a831ac1932470e88706b95d3196a13",
       "delta": "Synchronously observe descendants before cancel, bound cancel writes, and drain microtasks before failure classification"
     },
     {
@@ -3820,8 +3917,8 @@
     {
       "path": "shared/control-input.ts",
       "sourcePath": "packages/oar/src/shared/control-input.ts",
-      "upstreamSha256": "da2009e9227e234ccdc1c754be92562a18e0ccf4c2b42f020a106dd61971c839",
-      "vendoredSha256": "da2009e9227e234ccdc1c754be92562a18e0ccf4c2b42f020a106dd61971c839"
+      "upstreamSha256": "fbce382399d50e57f81c73598cb12ffef66a148e789c6b7d1398332f72aef337",
+      "vendoredSha256": "fbce382399d50e57f81c73598cb12ffef66a148e789c6b7d1398332f72aef337"
     },
     {
       "path": "shared/credential-http.ts",
@@ -3851,8 +3948,8 @@
     {
       "path": "shared/deliver-interrupt.ts",
       "sourcePath": "packages/oar/src/shared/deliver-interrupt.ts",
-      "upstreamSha256": "5fd5876aa590685df46aae0f65197b08f4c4e470bd7c37a22831e438802d5313",
-      "vendoredSha256": "5fd5876aa590685df46aae0f65197b08f4c4e470bd7c37a22831e438802d5313"
+      "upstreamSha256": "b9375d81c79c4a37d1091bd1120eeaf37ade03beb24b4e28779bf52e324bcd05",
+      "vendoredSha256": "b9375d81c79c4a37d1091bd1120eeaf37ade03beb24b4e28779bf52e324bcd05"
     },
     {
       "path": "shared/deliver.ts",
@@ -3882,8 +3979,8 @@
     {
       "path": "shared/executable/child-guards.ts",
       "sourcePath": "packages/oar/src/shared/executable/child-guards.ts",
-      "upstreamSha256": "778cf9b88eb87ab8b4df24d8b99107d44b2c13a357335c30137e871cfe5f9258",
-      "vendoredSha256": "778cf9b88eb87ab8b4df24d8b99107d44b2c13a357335c30137e871cfe5f9258"
+      "upstreamSha256": "080a24eeb5397ecd45721bb50426a60de05cd5e7cf2f23c1d2a01b5054324190",
+      "vendoredSha256": "080a24eeb5397ecd45721bb50426a60de05cd5e7cf2f23c1d2a01b5054324190"
     },
     {
       "path": "shared/executable/close.ts",
@@ -3904,6 +4001,12 @@
       "vendoredSha256": "1774a27df92e306945f0060d2d406dae4fcaebf52b04169e58e6e844a39e4918"
     },
     {
+      "path": "shared/executable/host-exit-guard.ts",
+      "sourcePath": "packages/oar/src/shared/executable/host-exit-guard.ts",
+      "upstreamSha256": "8e40f0b50e72d5b8afbe03bed08988cebae8e9b80173e36f24246a179fec89e5",
+      "vendoredSha256": "8e40f0b50e72d5b8afbe03bed08988cebae8e9b80173e36f24246a179fec89e5"
+    },
+    {
       "path": "shared/executable/host-watchdog.ts",
       "sourcePath": "packages/oar/src/shared/executable/host-watchdog.ts",
       "upstreamSha256": "860c587864d4d15fb550f36614236e42267b6fed954f10df9ae913970b0333bf",
@@ -3918,8 +4021,8 @@
     {
       "path": "shared/executable/isolated.ts",
       "sourcePath": "packages/oar/src/shared/executable/isolated.ts",
-      "upstreamSha256": "69efd226f24d10bd8e3cc7ee00b8325472efd0985fb2052551be6650987571af",
-      "vendoredSha256": "b018897c8e6b54f78480aabadd726d8caa510f4dd3e701b0aca821d8ea273d7d",
+      "upstreamSha256": "cc7e7482591f3745c2781626536eb37d98b8884f66545a307e0308c2387148df",
+      "vendoredSha256": "6e90c28b035a690150b49070f626a59ec078d7811186aea757a7ed8553bc88cf",
       "delta": "Delegate runIsolated fail-closed through shared/byok-host.ts without cross-spawn"
     },
     {
@@ -4034,7 +4137,7 @@
     {
       "path": "shared/executable/process.ts",
       "sourcePath": "packages/oar/src/shared/executable/process.ts",
-      "upstreamSha256": "4296c0f6eac243bdf47adcfd03ba12611b5019c90f002a0562286c8b58a74469",
+      "upstreamSha256": "6426ea1b495ec9250214c1ae25153f91fe34cd6dd874c892931bbea26e1f7a5f",
       "vendoredSha256": "7a95bad304a0b8d48bf35a90631f32acab457b7311e4279caf1943a9fb721ed4",
       "delta": "Delegate spawnLineProcess fail-closed through shared/byok-host.ts without cross-spawn"
     },
@@ -4048,8 +4151,8 @@
     {
       "path": "shared/executable/reported-stderr.ts",
       "sourcePath": "packages/oar/src/shared/executable/reported-stderr.ts",
-      "upstreamSha256": "47ea6e9d79ca59c6c996c9719cec4f657d49a5cdeac28ec95b041b254c197d81",
-      "vendoredSha256": "47ea6e9d79ca59c6c996c9719cec4f657d49a5cdeac28ec95b041b254c197d81"
+      "upstreamSha256": "cc96e6c47962d2febe9ffb0a8d5bb467bb9899c9ed859eee6e0b5f2e6e519f3b",
+      "vendoredSha256": "cc96e6c47962d2febe9ffb0a8d5bb467bb9899c9ed859eee6e0b5f2e6e519f3b"
     },
     {
       "path": "shared/executable/resolve.ts",
@@ -4094,8 +4197,8 @@
     {
       "path": "shared/executable/windows-shim.ts",
       "sourcePath": "packages/oar/src/shared/executable/windows-shim.ts",
-      "upstreamSha256": "a4bba00edf8393f9964cde454a4759f0b686ddbc9275d64995a5514eef3f57f2",
-      "vendoredSha256": "4f565dd6d67644edda42522ba1d363c48c0e284999ce405fd0f287fd3752c9ad",
+      "upstreamSha256": "ecf27946ff5ad80b1d6fc0494a3d4903170a4b4b7a96cbecfd8cdd50fcd25cc1",
+      "vendoredSha256": "a3926d0105ab013f3b7e4ad7ab61242711cc56481b199cd96c793282f6814230",
       "delta": "Fail closed on unbridged Windows shim resolution without external which dependency"
     },
     {
@@ -4124,22 +4227,64 @@
       "vendoredSha256": "bc789ad8e1b456d58410c6ebae3bf88d7c8da13f3533e945fda71bce10939f3a"
     },
     {
+      "path": "shared/install-managed-paths.ts",
+      "sourcePath": "packages/oar/src/shared/install-managed-paths.ts",
+      "upstreamSha256": "a61ffdd4c8d7847989fd3ed5202feac2c2ac6027bac107817424f3f6c83bbd8a",
+      "vendoredSha256": "a61ffdd4c8d7847989fd3ed5202feac2c2ac6027bac107817424f3f6c83bbd8a"
+    },
+    {
+      "path": "shared/install-node-archive.ts",
+      "sourcePath": "packages/oar/src/shared/install-node-archive.ts",
+      "upstreamSha256": "7773d4aa0fb269187fd78e528c8af58e69e9f7087fae0be88ea11336c12ddc4d",
+      "vendoredSha256": "7773d4aa0fb269187fd78e528c8af58e69e9f7087fae0be88ea11336c12ddc4d"
+    },
+    {
+      "path": "shared/install-node-toolchain.ts",
+      "sourcePath": "packages/oar/src/shared/install-node-toolchain.ts",
+      "upstreamSha256": "98446db3d7bc11c41c1bb291d5e1b478f217cc4ba52ef7ce5adfb6e881def408",
+      "vendoredSha256": "98446db3d7bc11c41c1bb291d5e1b478f217cc4ba52ef7ce5adfb6e881def408"
+    },
+    {
+      "path": "shared/install-npm-run.ts",
+      "sourcePath": "packages/oar/src/shared/install-npm-run.ts",
+      "upstreamSha256": "735ea39987af22cacecc2b441620b3504f3adeff7efc228a4b652887303ebeaf",
+      "vendoredSha256": "735ea39987af22cacecc2b441620b3504f3adeff7efc228a4b652887303ebeaf"
+    },
+    {
       "path": "shared/install-npm.ts",
       "sourcePath": "packages/oar/src/shared/install-npm.ts",
-      "upstreamSha256": "1acca5982d003ab576dead7845066b882d85ae671b0d671eda575f7a613d8952",
-      "vendoredSha256": "1acca5982d003ab576dead7845066b882d85ae671b0d671eda575f7a613d8952"
+      "upstreamSha256": "845455f03d89b7519af3185b8488ed3f069ec4da5e04480a16fa59b217b5c935",
+      "vendoredSha256": "845455f03d89b7519af3185b8488ed3f069ec4da5e04480a16fa59b217b5c935"
+    },
+    {
+      "path": "shared/install-progress.ts",
+      "sourcePath": "packages/oar/src/shared/install-progress.ts",
+      "upstreamSha256": "91877cf83bdb69d6f4225e000bef29e64825af36419f4d757bf683f798d2f8cf",
+      "vendoredSha256": "91877cf83bdb69d6f4225e000bef29e64825af36419f4d757bf683f798d2f8cf"
     },
     {
       "path": "shared/install-script.ts",
       "sourcePath": "packages/oar/src/shared/install-script.ts",
-      "upstreamSha256": "004197586e84a983f6d4dfaaedfa7ee2150783adb772aaf4f091f8d6f458eb72",
-      "vendoredSha256": "004197586e84a983f6d4dfaaedfa7ee2150783adb772aaf4f091f8d6f458eb72"
+      "upstreamSha256": "ac0261959ddc3aca5bb53e1860f78ccfed45f17df02ff828025e8673b9550f49",
+      "vendoredSha256": "ac0261959ddc3aca5bb53e1860f78ccfed45f17df02ff828025e8673b9550f49"
+    },
+    {
+      "path": "shared/install-steps.ts",
+      "sourcePath": "packages/oar/src/shared/install-steps.ts",
+      "upstreamSha256": "84af66898351626dd709c554ba319daabba2ccc54598bffa46d17bc62350bf23",
+      "vendoredSha256": "84af66898351626dd709c554ba319daabba2ccc54598bffa46d17bc62350bf23"
     },
     {
       "path": "shared/install.ts",
       "sourcePath": "packages/oar/src/shared/install.ts",
-      "upstreamSha256": "9e3b095a229beefb36877d2899a151de223087079d543e222bc16657646c0a22",
-      "vendoredSha256": "9e3b095a229beefb36877d2899a151de223087079d543e222bc16657646c0a22"
+      "upstreamSha256": "8fce2335a1af5f41841767122ab50e054e5dff0cc90eae7f12d5967387c204d8",
+      "vendoredSha256": "8fce2335a1af5f41841767122ab50e054e5dff0cc90eae7f12d5967387c204d8"
+    },
+    {
+      "path": "shared/installation-cache.ts",
+      "sourcePath": "packages/oar/src/shared/installation-cache.ts",
+      "upstreamSha256": "c1bf39ab57c194e620c816d32f795428872558893bde502b894c8d30a681e161",
+      "vendoredSha256": "c1bf39ab57c194e620c816d32f795428872558893bde502b894c8d30a681e161"
     },
     {
       "path": "shared/installation-timeout.ts",
@@ -4150,8 +4295,8 @@
     {
       "path": "shared/installation.ts",
       "sourcePath": "packages/oar/src/shared/installation.ts",
-      "upstreamSha256": "d41a2c68618eaa55ef7b038d75fb038e759ae3c35c390b584fcc963377a41471",
-      "vendoredSha256": "d41a2c68618eaa55ef7b038d75fb038e759ae3c35c390b584fcc963377a41471"
+      "upstreamSha256": "9beaed1979dcd2124a19ffd255a97a70256b2fcef602270e539352b87c7cb899",
+      "vendoredSha256": "9beaed1979dcd2124a19ffd255a97a70256b2fcef602270e539352b87c7cb899"
     },
     {
       "path": "shared/instant.ts",
@@ -4271,8 +4416,8 @@
     {
       "path": "shared/private-temp.ts",
       "sourcePath": "packages/oar/src/shared/private-temp.ts",
-      "upstreamSha256": "08ec24968bea7d7a56950f2c127e7db8f3fbc099e49aa8ffab029512340b59bb",
-      "vendoredSha256": "08ec24968bea7d7a56950f2c127e7db8f3fbc099e49aa8ffab029512340b59bb"
+      "upstreamSha256": "b5e22d7b3e9f799759ba2008ca6f0aa3048df1a9937306c645ec517aabb1d485",
+      "vendoredSha256": "b5e22d7b3e9f799759ba2008ca6f0aa3048df1a9937306c645ec517aabb1d485"
     },
     {
       "path": "shared/process-pool.ts",
@@ -4283,8 +4428,8 @@
     {
       "path": "shared/process-session.ts",
       "sourcePath": "packages/oar/src/shared/process-session.ts",
-      "upstreamSha256": "58d773dc55951a789eb528e68c58a3ffe8d471731e1449146530fe0a92cff584",
-      "vendoredSha256": "58d773dc55951a789eb528e68c58a3ffe8d471731e1449146530fe0a92cff584"
+      "upstreamSha256": "bda814cfd0de3d36fd949f1696ebae46497f716168607ce2f23f8702151e3384",
+      "vendoredSha256": "bda814cfd0de3d36fd949f1696ebae46497f716168607ce2f23f8702151e3384"
     },
     {
       "path": "shared/prompt-files.ts",
@@ -4295,8 +4440,8 @@
     {
       "path": "shared/record-retention.ts",
       "sourcePath": "packages/oar/src/shared/record-retention.ts",
-      "upstreamSha256": "e9e09d26dfdf38f226c033696a616a7562d37fe4c32601422f22068f39b0e432",
-      "vendoredSha256": "7db31e524663a98bbf053466cfe4301868f24ef9eaa52157da02f6aa24067193",
+      "upstreamSha256": "bca82263b114bcf66f781e7fc2d86df37e02f65c36d997b73fbd19d764cb4557",
+      "vendoredSha256": "0e218bdaec55d5f5461bb7353a2d792f2b3a99a217e66448366fc3c1521e8f27",
       "delta": "Bound request/reply native payloads and enforce separate 16 MiB text retention budget"
     },
     {
@@ -4313,6 +4458,12 @@
       "vendoredSha256": "a5287a49636c96d40b875102c19ff0c3cbda51e4345900f36400e4c7697778ea"
     },
     {
+      "path": "shared/retained-inputs.ts",
+      "sourcePath": "packages/oar/src/shared/retained-inputs.ts",
+      "upstreamSha256": "5abd290f2eecc7b11450ce712ef004789ef57ba0f05502034e0092c53be01755",
+      "vendoredSha256": "5abd290f2eecc7b11450ce712ef004789ef57ba0f05502034e0092c53be01755"
+    },
+    {
       "path": "shared/runtime.ts",
       "sourcePath": "packages/oar/src/shared/runtime.ts",
       "upstreamSha256": "e84477fd980e98d9ca808b3f4051f04888ce721bb26ca243c25d2955d7d7da97",
@@ -4327,8 +4478,8 @@
     {
       "path": "shared/seal-session.ts",
       "sourcePath": "packages/oar/src/shared/seal-session.ts",
-      "upstreamSha256": "d3d5668fdd107cae6a436e4760a4280d9bb457969a62bb2fce27951d1119ccaa",
-      "vendoredSha256": "d3d5668fdd107cae6a436e4760a4280d9bb457969a62bb2fce27951d1119ccaa"
+      "upstreamSha256": "0f75d08d45653f3b7043f561bd2181a2e4e4860bc362c7f54c4f9438e677b623",
+      "vendoredSha256": "0f75d08d45653f3b7043f561bd2181a2e4e4860bc362c7f54c4f9438e677b623"
     },
     {
       "path": "shared/semver.ts",
@@ -4339,15 +4490,15 @@
     {
       "path": "shared/session-credentials.ts",
       "sourcePath": "packages/oar/src/shared/session-credentials.ts",
-      "upstreamSha256": "cdbc3969d3797b12732e55b4bb924c5bdb71a0d0150661b6cdb7e5742510df67",
-      "vendoredSha256": "6a268278a295aab7bc515d3834d7049b7df8be5d22e91fb7954789b5adc15d4b",
+      "upstreamSha256": "3026f21e78f388b502799aa45ebebdf177330909dd42695f6217fedc337979ce",
+      "vendoredSha256": "d31327085f8edde64a7408eb2a209506ce5f27e101aceeeffc755ecbcdeadb53",
       "delta": "Forward extended CredentialRedactor methods from sessionCredentialRedactor"
     },
     {
       "path": "shared/session-kernel.ts",
       "sourcePath": "packages/oar/src/shared/session-kernel.ts",
-      "upstreamSha256": "6e042708ded782ee524bbcd5e1650a7c333fde720998972e7fadc5bd5225628d",
-      "vendoredSha256": "6e042708ded782ee524bbcd5e1650a7c333fde720998972e7fadc5bd5225628d"
+      "upstreamSha256": "d739719acbce73ef3abc094b39698aad1bae2545e9809ee5982f29f6522dfc3a",
+      "vendoredSha256": "d739719acbce73ef3abc094b39698aad1bae2545e9809ee5982f29f6522dfc3a"
     },
     {
       "path": "shared/session-links.ts",
@@ -4358,8 +4509,14 @@
     {
       "path": "shared/session-options.ts",
       "sourcePath": "packages/oar/src/shared/session-options.ts",
-      "upstreamSha256": "7edfb35aedf27d44d8c82a1b659825efc73ca2f889812003d5270f44eaf01211",
-      "vendoredSha256": "7edfb35aedf27d44d8c82a1b659825efc73ca2f889812003d5270f44eaf01211"
+      "upstreamSha256": "58ae685fad8079764a290fc8b9409ab955b4e2eb68bbbea1617f8a49da57ed33",
+      "vendoredSha256": "58ae685fad8079764a290fc8b9409ab955b4e2eb68bbbea1617f8a49da57ed33"
+    },
+    {
+      "path": "shared/session-projections.ts",
+      "sourcePath": "packages/oar/src/shared/session-projections.ts",
+      "upstreamSha256": "cf4a038c4f8cce70661b52455c7487d34c58cc0604dcd29ff465a9dd3a95a07d",
+      "vendoredSha256": "cf4a038c4f8cce70661b52455c7487d34c58cc0604dcd29ff465a9dd3a95a07d"
     },
     {
       "path": "shared/shell-environment-capture.ts",
@@ -4372,6 +4529,12 @@
       "sourcePath": "packages/oar/src/shared/shell-environment.ts",
       "upstreamSha256": "5f9008d353f6e2cbc74b4b3b94701d77ca4652c93c763556ef4dfcba02b67906",
       "vendoredSha256": "5f9008d353f6e2cbc74b4b3b94701d77ca4652c93c763556ef4dfcba02b67906"
+    },
+    {
+      "path": "shared/stream-json/approvals.ts",
+      "sourcePath": "packages/oar/src/shared/stream-json/approvals.ts",
+      "upstreamSha256": "dba69d20e0dfdcd0ef362946b58e3004435d87b0e1c0e745e32fbe16e81fd965",
+      "vendoredSha256": "dba69d20e0dfdcd0ef362946b58e3004435d87b0e1c0e745e32fbe16e81fd965"
     },
     {
       "path": "shared/stream-json/compaction.ts",
@@ -4400,34 +4563,34 @@
     {
       "path": "shared/stream-json/permission.ts",
       "sourcePath": "packages/oar/src/shared/stream-json/permission.ts",
-      "upstreamSha256": "ce5b845cf054007bffe583891dd893f932465f1ea8e2100abb35d284fc53d76b",
-      "vendoredSha256": "f062c680b332253ef9cde65e8a7dfdc8cf7387c11e4f6ec726b964cc8d0b6f6c",
+      "upstreamSha256": "16199d252eee77366e82ceaf196141efd3225d1770b7e7b8dba238a32d25a5f6",
+      "vendoredSha256": "ba4ea29937269eaab6c15ed29f0f573b34c51f61af8131ecee36ab434a9449ea",
       "delta": "Fail closed against automatic stream-json appRequestResponse allows"
     },
     {
       "path": "shared/stream-json/profile.ts",
       "sourcePath": "packages/oar/src/shared/stream-json/profile.ts",
-      "upstreamSha256": "be929a50e25b50907479bd88470074dcb98ff1cbfee52e177825d4a64a6f1511",
-      "vendoredSha256": "be929a50e25b50907479bd88470074dcb98ff1cbfee52e177825d4a64a6f1511"
+      "upstreamSha256": "4c68c348dcf30ce7c24a464f325dcf00bdc324679a7da3ace12604b4b628bd35",
+      "vendoredSha256": "4c68c348dcf30ce7c24a464f325dcf00bdc324679a7da3ace12604b4b628bd35"
     },
     {
       "path": "shared/stream-json/projection.ts",
       "sourcePath": "packages/oar/src/shared/stream-json/projection.ts",
-      "upstreamSha256": "e4f2806b8ba4712ce12abdaf860831cae8753280ea7c5eb5ba00d648caa9328c",
-      "vendoredSha256": "6e1c3101561501ff54d91209f441b0fb11836c4a4c401916335deb5b4ce2f9c3",
+      "upstreamSha256": "8b5f925852a5ff30378ce09ea44e22b4d0ac02bd61d78dfb99311efa69901559",
+      "vendoredSha256": "382a0f8df0499cd22f518248ef8b09573bc25a484f7d11c307174d2b039a9d4f",
       "delta": "Reset reused root tool_use attribution and preserve root abortRequested across child results"
     },
     {
       "path": "shared/stream-json/result-readback.ts",
       "sourcePath": "packages/oar/src/shared/stream-json/result-readback.ts",
-      "upstreamSha256": "abd11030bbbf90e66edbe840838747fa385467b4d915d63cbe8af477a20cf61f",
-      "vendoredSha256": "abd11030bbbf90e66edbe840838747fa385467b4d915d63cbe8af477a20cf61f"
+      "upstreamSha256": "ffa9be2eb6d2c821e088962211a1b9d0443ad5f09b1fee08c375424d6bbf9617",
+      "vendoredSha256": "ffa9be2eb6d2c821e088962211a1b9d0443ad5f09b1fee08c375424d6bbf9617"
     },
     {
       "path": "shared/stream-json/session.ts",
       "sourcePath": "packages/oar/src/shared/stream-json/session.ts",
-      "upstreamSha256": "b9fb85da7bf5765efe92ab30b010b630f0ca65f3db8b224ef68f09d457ca4731",
-      "vendoredSha256": "0cdb00a8aeb4f9d7fab3e6f7bf4349c568cce1a93267b8d58fdb95499976a9e0",
+      "upstreamSha256": "e0904c801f54298daeda2dea161075c90024d8a1f3b067d3febeacc50363ca04",
+      "vendoredSha256": "21227bea2d140e09ba29025de2fddea7ad93af8118f9e457bbb983fb6ba1d86b",
       "delta": "Support owned LineProcess, acknowledged interrupt barrier, caller-owned app requests, and protocol-aware redaction"
     },
     {
@@ -4499,14 +4662,14 @@
     {
       "path": "shared/user-questions.ts",
       "sourcePath": "packages/oar/src/shared/user-questions.ts",
-      "upstreamSha256": "99d7302d05e584d25031c83fcc6a8d41af0c971271c8fc937b4d425afdde5bc0",
-      "vendoredSha256": "99d7302d05e584d25031c83fcc6a8d41af0c971271c8fc937b4d425afdde5bc0"
+      "upstreamSha256": "b60c1d28d1320935f410e24e8b9bf949acf7072c2ad764b0e599da86f189cd9c",
+      "vendoredSha256": "b60c1d28d1320935f410e24e8b9bf949acf7072c2ad764b0e599da86f189cd9c"
     },
     {
       "path": "shared/version-range.ts",
       "sourcePath": "packages/oar/src/shared/version-range.ts",
-      "upstreamSha256": "795c2d3ea45d7a90323e78039eaaf14e722d2577d73b97802ced2b04e4a220e5",
-      "vendoredSha256": "795c2d3ea45d7a90323e78039eaaf14e722d2577d73b97802ced2b04e4a220e5"
+      "upstreamSha256": "5a10aef296717cfa9d2566001e05d9c4f0d1749dbe272d60ba238e81d10af473",
+      "vendoredSha256": "5a10aef296717cfa9d2566001e05d9c4f0d1749dbe272d60ba238e81d10af473"
     },
     {
       "path": "suggested-versions.generated.ts",
@@ -4529,8 +4692,8 @@
     {
       "path": "testing/scripted-runtime.ts",
       "sourcePath": "packages/oar/src/testing/scripted-runtime.ts",
-      "upstreamSha256": "c878800ac55a2b67d613e478ab21f2f8baf0c2be9f325e8da2ec924e384cfd33",
-      "vendoredSha256": "c878800ac55a2b67d613e478ab21f2f8baf0c2be9f325e8da2ec924e384cfd33"
+      "upstreamSha256": "15fee0b9f4ac887c0009c29174666f37f88a52aaa6f33fb39742cbfe9705cda2",
+      "vendoredSha256": "15fee0b9f4ac887c0009c29174666f37f88a52aaa6f33fb39742cbfe9705cda2"
     },
     {
       "path": "testing/scripted-tasks.ts",

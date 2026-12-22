@@ -29,6 +29,7 @@ import type { ConversationBrand, ModelChoice, RolePreset } from './catalog.ts';
 import { saveBotRecord, selectedSkills, selectedToolsets } from './create-bot.ts';
 import { DraftFollowers, type DraftTarget } from './drafts.ts';
 import { memoryFilePath, readMemoryFiles, readMemoryNote } from './memory.ts';
+import { splitReply } from './next-prompt.ts';
 import { forwardParts } from '../threads/forward.ts';
 import { threadReportParts } from '../threads/report.ts';
 import {
@@ -952,8 +953,10 @@ function prompts(turns: readonly Turn[], index: ThreadIndex): Map<string, Omit<P
     if (turn.forwardedFrom !== undefined) {
       const parts = forwardParts(turn.request);
       const source = index.thread(index.threadOf(turn.forwardedFrom.turnId) ?? '');
+      // Forwarded Bot replies carry their accepted bytes in K8 so contentHash matched; strip the next-prompt marker for display.
+      const text = parts === undefined ? turn.request : parts.author === 'bot' ? splitReply(parts.text).text : parts.text;
       result.set(turn.id, {
-        kind: 'prompt', origin: 'forward', text: parts?.text ?? turn.request,
+        kind: 'prompt', origin: 'forward', text,
         forward: {
           author: parts?.author ?? (turn.authority === 'owner' ? 'owner' : 'bot'),
           ...(source === undefined ? {} : { from: { botId: source.botId, threadId: source.id, title: source.title } }),

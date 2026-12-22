@@ -14,10 +14,13 @@ import type {
   InputOptions,
   RawEvent,
   RequestRecord,
+  ResponseBody,
   RuntimeEventBody,
   AdapterSession,
+  Session,
   SessionOptions,
 } from "../../contracts/session.js";
+import type { SessionConfiguration } from "../../contracts/configure.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { acceptCodexSteer, codexUserInput, codexQueueRefusal } from "./input-delivery.js";
 import { inputImagesRefusal } from "../../shared/input-images.js";
@@ -36,7 +39,11 @@ import { foldCodexNotification, initialCodexProjection, type CodexProjectionStat
 import { prepareCodexOpenParams } from "./open-config.js";
 import { missingDirectoryError, nameThread, openThread, rpcControl, updateThreadEffort, type RpcControlPlan } from "./rpc-control.js";
 import { codexControlRefusal, codexVersion } from "./refusal.js";
+import { semverAtLeast } from "../../shared/semver.js";
+import { CODEX_CONFIGURE_SINCE, configureAlreadyConfirmed, configureConfirmation, configureCurrent, configureRequest } from "./configure.js";
+import { projectionsForKernel } from "../../shared/session-projections.js";
 import { createCodexRealtime, type CodexRealtimeSession } from "./realtime.js";
+import { registerCodexNativeSession } from "./native-session.js";
 
 /*
  * App-server v2: RPC replies answer controls; notifications carry facts.
@@ -144,7 +151,7 @@ export async function codexSession(
   installation: AvailableInstallation,
   // BYOK change: the caller passes the complete filtered environment, so a value is never a null removal.
   // BYOK change: no ephemeral threads; the SDK resumes Codex threads, and upstream's ephemeral queue is not carried.
-  options: Omit<SessionOptions, "env" | "goals" | "fork" | "ephemeral"> & {
+  options: Omit<SessionOptions, "env" | "goals" | "fork" | "ephemeral" | "approvals"> & {
     readonly env?: Readonly<Record<string, string>>;
     readonly approvalPolicy?: "never" | "on-request"; // BYOK change: explicit local interactive opt-in.
     // BYOK change: the caller passes OAR_CODEX_SANDBOX semantics explicitly.
@@ -468,13 +475,16 @@ async function openCodexSession(
   const realtime = createCodexRealtime(client, threadId, redactValue);
   const nativeBusy = (): boolean => state.active !== null || state.spontaneous;
   let compactOperation: ReturnType<typeof codexCompaction> | null = null;
-  const compaction = manualCompaction(kernel, { busy: codexCompactionBusy(kernel, nativeBusy), busyReason: "Codex manual compaction requires an idle session without an active goal or queued input", create: () => { compactOperation = codexCompaction(client, threadId); return compactOperation; } });
-  const busy = (): boolean => nativeBusy() || compaction.busy();
+  let configuring = false;
+  const idleBusy = codexCompactionBusy(kernel, nativeBusy);
+  const compaction = manualCompaction(kernel, { busy: (): boolean => idleBusy() || configuring, busyReason: "Codex manual compaction requires an idle session without an active goal, queued input or another configure", create: () => { compactOperation = codexCompaction(client, threadId); return compactOperation; } });
+  const activityBusy = (): boolean => nativeBusy() || compaction.busy();
+  const busy = (): boolean => activityBusy() || configuring;
   const abortFallback = createAbortFallback(() => { client.kill(); });
   const turnProcesses = codexTurnProcesses(kernel, options.endTurnProcessesOnAbort === true ? hooks.turnProcessReader : undefined);
-  // A resume's effort update in flight: codex's thread/settings/updated answers it.
+  // A resume or configure waiting for codex's thread/settings/updated answer.
   type SettingsReadback = { readonly params: JsonRecord; readonly visible: boolean };
-  let settingsWaiter: ((readback: SettingsReadback) => void) | null = null;
+  let settingsWaiter: ((readback: SettingsReadback | null) => void) | null = null;
 
   recordOpen = (): void => {
     kernel.frame({ type: openMethod, native: started, events: readback.events });
@@ -562,7 +572,7 @@ async function openCodexSession(
     if (isRoot && method === "turn/started") {
       state.queuePausedAfterInterrupt = false;
       const startedTurn = asRecord(params.turn)?.id;
-      if (!busy()) {
+      if (!activityBusy()) {
         // A turn we did not prompt (a drained queue submission): adopt it.
         state.spontaneous = true;
       }
@@ -705,6 +715,9 @@ async function openCodexSession(
     state.active = null;
     state.spontaneous = false;
     state.codexTurnId = null;
+    const waiter = settingsWaiter;
+    settingsWaiter = null;
+    waiter?.(null);
   });
   if (readback.resumeEffort !== null) {
     // The resumed thread runs another level: set it on the loaded thread and
@@ -731,6 +744,74 @@ async function openCodexSession(
       const result = await rpcControl(kernel, client, plan(...args));
       return result;
     };
+  const configureControl = async (configuration: SessionConfiguration): Promise<ControlResult> => {
+    const prepared = configureRequest(configuration);
+    const preBlocked = kernel.unreachable()
+      ?? ("refusal" in prepared ? { kind: "rejected", code: "unsupported", reason: prepared.refusal } as const : null)
+      ?? (busy() || idleBusy() || state.queuePausedAfterInterrupt
+        ? { kind: "rejected", code: "busy", reason: "Codex configure requires an idle session without a turn, queued input, goal, compaction or another configure in progress" } as const
+        : null);
+    if (preBlocked === null) { configuring = true; }
+    const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+    const postBlocked = preBlocked ?? kernel.unreachable();
+    if (postBlocked !== null || "refusal" in prepared) {
+      if (preBlocked === null) { configuring = false; }
+      const refusal = postBlocked ?? { kind: "rejected", code: "unsupported", reason: "refusal" in prepared ? prepared.refusal : "unsupported" };
+      return { request: issued, response: kernel.respond(issued.id, refusal) };
+    }
+    const { promise: reported, resolve } = Promise.withResolvers<SettingsReadback | null>();
+    const answered: { pushed: SettingsReadback | null } = { pushed: null };
+    const receive = (readback: SettingsReadback | null): void => {
+      if (readback !== null) { answered.pushed = readback; }
+      resolve(readback);
+    };
+    settingsWaiter = receive;
+    const timer = setTimeout(() => { resolve(null); }, CODEX_SETTINGS_REPORT_MS);
+    const settleDecision = async (): Promise<ResponseBody> => {
+      let reply: JsonRecord = {};
+      try {
+        reply = await client.request("thread/settings/update", prepared.params(threadId));
+      } catch (error) {
+        const unavailable = kernel.unreachable();
+        if (unavailable !== null) { return unavailable; }
+        const message = error instanceof Error ? error.message : String(error);
+        const cause = asRecord(error instanceof Error ? error.cause : undefined);
+        const native = cause?.method === "thread/settings/update" ? asRecord(cause.native) : null;
+        return codexControlRefusal(message, native ?? undefined);
+      }
+      // Codex suppresses the push when the thread already runs the requested selection.
+      const kernelProjections = projectionsForKernel(kernel);
+      const currentSelection = kernelProjections === undefined
+        ? configureCurrent(kernel.records(), kernel.sessionId)
+        : { model: kernelProjections.model().value, effort: kernelProjections.effort().value };
+      if (answered.pushed === null && configureAlreadyConfirmed(configuration, currentSelection)) {
+        return { kind: "accepted", native: reply };
+      }
+      const confirmed = await reported;
+      if (confirmed === null) {
+        return kernel.unreachable() ?? { kind: "rejected", code: "error", reason: `codex reported no thread/settings/updated within ${String(CODEX_SETTINGS_REPORT_MS)} ms, so configure cannot be confirmed` };
+      }
+      const mismatch = configureConfirmation(configuration, confirmed.params);
+      if (mismatch === null) { return { kind: "accepted", native: reply }; }
+      return {
+        kind: "rejected",
+        code: "runtime_refused",
+        reason: confirmed.visible ? mismatch : "codex thread/settings/updated did not confirm the configured selection",
+      };
+    };
+    try {
+      const decided = await settleDecision();
+      clearTimeout(timer);
+      if (settingsWaiter === receive) { settingsWaiter = null; }
+      configuring = false;
+      return { request: issued, response: kernel.respond(issued.id, decided) };
+    } catch (error) {
+      clearTimeout(timer);
+      if (settingsWaiter === receive) { settingsWaiter = null; }
+      configuring = false;
+      return { request: issued, response: kernel.respond(issued.id, { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) }) };
+    }
+  };
   const capabilities = { queue: { durable: true }, attribution: "nested", images: true } as const;
   const promptPlan = (input: string, inputOptions?: InputOptions): RpcControlPlan => ({
     body: { kind: "prompt", input, ...inputOptions },
@@ -778,7 +859,7 @@ async function openCodexSession(
   // The reply carries the runtime's submission id; it is retained on the response.
   const queuePlan = (input: string, inputOptions?: InputOptions): RpcControlPlan => ({
     body: { kind: "queue", input, ...inputOptions },
-    gate: () => codexQueueRefusal({ compacting: compaction.busy(), interrupted: state.queuePausedAfterInterrupt, hasSchema: options.outputSchema !== undefined, images: inputOptions?.images }),
+    gate: () => codexQueueRefusal({ compacting: compaction.busy(), configuring, interrupted: state.queuePausedAfterInterrupt, hasSchema: options.outputSchema !== undefined, images: inputOptions?.images }),
     method: "thread/queue/add",
     params: () => ({ threadId, input: codexUserInput(input, inputOptions?.images), clientUserMessageId: inputOptions?.inputId ?? randomUUID() }),
     onReply: (reply) => ({ kind: "accepted", native: reply }),
@@ -827,6 +908,7 @@ async function openCodexSession(
     // No withdraw: the queue is codex's own, and thread/queue/delete is experimental and not live-verified (docs/runtimes/input-cancellation.md).
     abort: guard(via(turnProcesses.aborting(abortPlan))),
     stopTask: guard(tasks.stop),
+    ...(version !== null && semverAtLeast(version, CODEX_CONFIGURE_SINCE) ? { configure: guard(configureControl) } : {}),
     rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
     records: () => kernel.records(),
     graph: () => kernel.graph(),
@@ -838,6 +920,7 @@ async function openCodexSession(
       try { await client.exited; } finally { secretAnswers.clear(); }
     })),
   };
+  registerCodexNativeSession(session as unknown as Session, kernel, client);
   return session;
   } catch (error) {
     // BYOK change: No Session can dispose a failed open; the adapter's close owns the

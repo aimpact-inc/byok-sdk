@@ -11,10 +11,10 @@ import { currentByokHost } from "../byok-host.js";
 import { spawnLineProcess } from "../executable/index.js";
 import type { CancellationObservation } from "../executable/process-cancellation.js";
 import type { ProcessDiagnostics } from "../executable/diagnostics.js";
-import type { SessionResources } from "../../contracts/session.js";
 import { AcpError, acpProcessExitedError, acpRequestTimeoutError } from "./errors.js";
 import { nativeErrorCause } from "../native-error.js";
-import { observeAcpOpening, type AcpOpening } from "./opening.js";
+import type { SessionResources } from "../../contracts/session.js";
+import { observeAcpSession, type AcpOpening } from "./session-stream.js";
 import { acpEofInput, drainingAcpInput } from "./input.js";
 
 export { client as createAcpClient, methods } from "@agentclientprotocol/sdk";
@@ -46,7 +46,7 @@ export interface AcpProcessOptions {
   readonly outgoing?: (message: AnyMessage) => void;
   readonly cwd?: string;
   readonly env?: NodeJS.ProcessEnv;
-  /** Retained for upstream signature compatibility; BYOK owns child diagnostics outside OAR. */
+  /** Only session processes publish exit observations. Shared stderr belongs to the process diagnostic sink. */
   readonly sessionExit?: "isolated" | ((diagnostics: ProcessDiagnostics) => void);
   /** Authentication queries keep all native diagnostics private. */
   readonly inheritStderr?: boolean;
@@ -60,6 +60,8 @@ export interface AcpProcessOptions {
 export interface AcpProcess {
   readonly pid?: number;
   readonly connection: ClientConnection;
+  /** Session transports only. Release after recording the answer, even on failure. */
+  readonly holdPromptResponse?: (params: object) => () => void;
   readonly spawned: Promise<void>;
   readonly exited: Promise<number | null>;
   readonly closed: boolean;
@@ -69,10 +71,15 @@ export interface AcpProcess {
   kill(): void;
   /** BYOK change: synchronous descendant capture on the owned process before native cancel. */
   observeDescendants(): void;
+  /** Only immediately before stopping: memoizes capture before native cancel/close can orphan tools. */
   prepareShutdown(): Promise<void>;
+  /** Record the actual native stop attempt, immediately before sending cancel/close. */
   markNativeStop(): void;
+  /** Observe before isolated user cancellation; never use for a shared root. */
   observeCancellation(): Promise<CancellationObservation>;
+  /** Bounded native diagnostics for session error reporting. */
   diagnostics(): ProcessDiagnostics;
+  /** The agent's memory with everything it started (`LineProcess.resources`). */
   readonly resources: () => Promise<SessionResources | null>;
 }
 
@@ -195,10 +202,18 @@ export function startAcpProcess(
       },
     })),
   };
-  const observed = options.opening === undefined ? stream : observeAcpOpening(stream, options.opening);
-  const { readable, eof } = acpEofInput(observed.readable);
-  const connection = app.connect({ writable: observed.writable, readable });
-  const disconnected = (): void => { if (connection.signal.reason !== eof) { child.kill(); } };
+  const session = options.opening === undefined && options.sessionExit === undefined ? undefined : observeAcpSession(stream, options.opening);
+  const transport = session ?? stream;
+  const { readable, eof } = acpEofInput(transport.readable);
+  const connection = app.connect({ writable: transport.writable, readable });
+  // A protocol or stream failure can close the SDK without a host dispose.
+  // Draining stdout must not leave that disconnected agent running forever.
+  // Normal EOF preserves the native shutdown lifetime, including hooks that
+  // continue after stdout closes. It never starts an OAR cleanup on its own.
+  const disconnected = (): void => {
+    session?.close();
+    if (connection.signal.reason !== eof) { child.kill(); }
+  };
   connection.signal.addEventListener("abort", disconnected, { once: true });
   if (connection.signal.aborted) { disconnected(); }
   let ended = false;
@@ -211,6 +226,7 @@ export function startAcpProcess(
   return {
     ...(child.pid === undefined ? {} : { pid: child.pid }),
     connection,
+    ...(session === undefined ? {} : { holdPromptResponse: session.hold }),
     ...(redact === undefined ? {} : { redact }),
     spawned: child.spawned,
     exited: child.exited,

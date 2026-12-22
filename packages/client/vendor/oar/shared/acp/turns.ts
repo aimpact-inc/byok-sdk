@@ -1,4 +1,4 @@
-// BYOK change: Modified from OAR bc1b2ac so a failed prompt reads its turn frames only after earlier notifications are recorded, and a native cancel follows a read of the agent's descendants (Apache-2.0).
+// BYOK change: Modified so a failed prompt reads its turn frames only after earlier notifications are recorded, and a native cancel follows a read of the agent's descendants with a bounded cancel write (Apache-2.0).
 import type {
   InputImage, InputOptions, RawEvent, RuntimeEventBody, RequestRecord,
   ResponseBody, SessionCapabilities, TurnOutcome,
@@ -12,11 +12,7 @@ import { AcpError, acpProcessExitedError } from "./errors.js";
 import { type AcpSessionProfile, type UsageUpdateGate } from "./profile.js";
 import { acpPrompt, promptAcp } from "./prompt.js";
 import { methods, type AcpProcess } from "./process.js";
-import {
-  acpErrorNative,
-  acpFailureOutcome,
-  defaultAcpPromptOutcome,
-} from "./projection.js";
+import { acpErrorNative, acpFailureOutcome, defaultAcpPromptOutcome } from "./projection.js";
 
 /**
  * Owns the active turn, replies, queue and cancellation. Native replies end
@@ -39,6 +35,8 @@ export interface ActiveTurn {
   readonly pending: Set<number>;
   /** Replies received before the SDK notification flush and final record publication. */
   readonly answered: Set<number>;
+  readonly turnRecords: RawEvent[];
+  priorToolRecord?: RawEvent | undefined;
   abortRequested: boolean;
   /** BYOK change: the answer of the cancel write in flight, shared by an abort that arrives meanwhile. */
   cancelWrite?: Promise<ResponseBody> | undefined;
@@ -82,12 +80,13 @@ export function createAcpTurns(deps: {
   readonly protectImage: (data: string) => void;
   readonly fallback?: (request: RequestRecord) => Promise<void>;
   readonly operationBusy?: () => boolean;
+  readonly onTurnClose?: () => void;
   /** Native turns (`nativeTurns`): params naming a prompt from its input id, and what a closing turn hands on (native-turns.ts). */ readonly native?: { readonly promptParams: (inputId: string | undefined) => JsonRecord; readonly afterClose: () => readonly RuntimeEventBody[] } | undefined;
 }): AcpTurns {
   const { kernel, runtime, profile, usageGate, capabilities, promptUsage, promptMeta } = deps;
   const rootId = kernel.sessionId;
   const protectedPrompt: typeof acpPrompt = (input, images) => {
-    for (const image of images ?? []) deps.protectImage(image.data);
+    for (const image of images ?? []) { deps.protectImage(image.data); }
     return acpPrompt(input, images);
   };
   const held: { readonly inputId: string | undefined; readonly input: string; readonly images: readonly InputImage[] | undefined; readonly request: RequestRecord; readonly prompt: JsonRecord[]; accepted: boolean }[] = [];
@@ -95,15 +94,30 @@ export function createAcpTurns(deps: {
   let spawned = false;
   // oxlint-disable-next-line promise/prefer-await-to-then, promise/always-return -- Drain once the child comes up without delaying queue admission.
   void runtime.spawned.then(() => { spawned = true; drainHeld(); }, () => {});
+  const MAX_ACTIVE_TURN_RECORDS = 64;
+  const needsTurnEvidence = profile.promptOutcome !== undefined || profile.failureOutcome !== undefined;
+  let active: ActiveTurn | null = null;
   kernel.rawEvents((record) => {
+    if (needsTurnEvidence && active !== null && record.seq > active.since && record.sessionId === rootId && record.agentPath.length === 0) {
+      active.turnRecords.push(record);
+      if (active.turnRecords.length > MAX_ACTIVE_TURN_RECORDS) {
+        const shifted = active.turnRecords.shift();
+        if (shifted?.kind === "frame" && (shifted.body.type === "tool_call" || shifted.body.type === "tool_call_update")) {
+          active.priorToolRecord = shifted;
+        } else if (shifted?.kind === "frame" && shifted.body.type === "session/prompt") {
+          active.priorToolRecord = undefined;
+        }
+      }
+    }
     if (record.kind !== "response" || record.body.kind !== "accepted" || record.body.queued !== "adapter") { return; }
     const entry = held.find(value => value.request.id === record.requestId);
     if (entry !== undefined) { entry.accepted = true; queueMicrotask(drainHeld); }
   });
-  let active: ActiveTurn | null = null;
   let nextRequest = 0;
-
   const closeTurn = (state: ActiveTurn): readonly RuntimeEventBody[] => {
+    state.turnRecords.length = 0;
+    state.priorToolRecord = undefined;
+    deps.onTurnClose?.();
     if (state.fallback !== null) {
       clearTimeout(state.fallback);
       state.fallback = null;
@@ -145,16 +159,18 @@ export function createAcpTurns(deps: {
     const requestNumber = nextRequest;
     // An unsent steer must not keep its original turn open while awaiting dispatch.
     if (steered === undefined) { state.pending.add(requestNumber); }
-    const dispatch = { sent: false };
+    const dispatch: { sent: boolean; release?: (() => void) | undefined } = { sent: false };
     void (async (): Promise<void> => {
       try {
         // oxlint-disable-next-line eslint/no-underscore-dangle -- `_meta` is the native ACP extension envelope.
         const params = promptMeta === undefined ? extraParams : { ...extraParams, _meta: { ...promptMeta, ...asRecord(extraParams._meta) } };
         const result = await promptAcp(runtime, rootId, prompt, params, {
-          beforeSend: () => {
+          beforeSend: (requestParams) => {
             if (steered !== undefined && (active !== state || state.abortRequested)) { throw staleSteer; }
             state.pending.add(requestNumber);
             usageGate.arm();
+            // Kimi and Dim must receive the following usage update before turn end.
+            if (profile.usageUpdateAfterPrompt !== true) { dispatch.release = runtime.holdPromptResponse?.(requestParams); }
           },
           sent: () => { dispatch.sent = true; steered?.respond({ kind: "accepted" }); },
           received: () => { if (dispatch.sent) { state.answered.add(requestNumber); } },
@@ -164,8 +180,11 @@ export function createAcpTurns(deps: {
         if (state.cancelWrite !== undefined) { await state.cancelWrite; } // BYOK change: see the failure branch.
         await usageGate.settleAfterPrompt(profile, state.abortRequested);
         const usage = promptUsage(result);
-        const rootTurnRecords = (): readonly RawEvent[] => kernel.records().filter(record =>
-          record.seq > state.since && record.sessionId === rootId && record.agentPath.length === 0);
+        const capturedTurnRecords = (): readonly RawEvent[] =>
+          state.priorToolRecord === undefined ? state.turnRecords : [state.priorToolRecord, ...state.turnRecords];
+        const rootTurnRecords = (): readonly RawEvent[] => needsTurnEvidence
+          ? capturedTurnRecords()
+          : kernel.records().filter(record => record.seq > state.since && record.sessionId === rootId && record.agentPath.length === 0);
         finishRequest(state, requestNumber, {
           type: methods.agent.session.prompt,
           native: result,
@@ -199,7 +218,8 @@ export function createAcpTurns(deps: {
         // BYOK change: an abort whose cancel write is still pending decides
         // whether this failure is the abort's; a rejected write clears the mark.
         if (state.cancelWrite !== undefined) { await state.cancelWrite; }
-        const turnFrames = kernel.records().flatMap((record) => (record.kind === "frame" && record.seq > state.since ? [record.body] : []));
+        const sourceRecords = needsTurnEvidence ? state.turnRecords : kernel.records();
+        const turnFrames = sourceRecords.flatMap((record) => (record.kind === "frame" && record.seq > state.since ? [record.body] : []));
         const outcome = state.abortRequested ? { kind: "aborted" as const } : acpFailureOutcome(error, turnFrames, profile.failureOutcome, receivedAt);
         const refused = steered !== undefined && (profile.isSteerRefusal?.(error) === true || profile.steerOutcomeIsLatest !== true
           || [...state.pending].some(number => number < requestNumber && !state.answered.has(number)));
@@ -210,7 +230,7 @@ export function createAcpTurns(deps: {
           steered: steered !== undefined,
           ...(refused ? { dropped: steered.inputId } : {}),
         }, refused ? null : outcome);
-      }
+      } finally { dispatch.release?.(); }
     })();
   };
   const gone = (): ResponseBody => ({ kind: "rejected", code: "runtime_exited", reason: acpProcessExitedError(runtime.exitCode).message });
@@ -229,6 +249,7 @@ export function createAcpTurns(deps: {
       outcomes: new Map(),
       pending: new Set(),
       answered: new Set(),
+      turnRecords: [],
       abortRequested: false,
       fallback: null,
     };
@@ -257,7 +278,6 @@ export function createAcpTurns(deps: {
       } finally { dispatching = false; }
     }
   }
-
   return {
     active: () => active,
     queued: () => dispatching || held.length > 0,
@@ -314,7 +334,7 @@ export function createAcpTurns(deps: {
         const write = (async (): Promise<ResponseBody> => {
           let timer: NodeJS.Timeout | undefined;
           const bound = new Promise<{ readonly timedOut: true }>((resolve) => {
-            timer = setTimeout(() => resolve({ timedOut: true }), abortTimeoutMs);
+            timer = setTimeout(() => { resolve({ timedOut: true }); }, abortTimeoutMs);
             timer.unref();
           });
           const sent = runtime.connection.agent.notify(methods.agent.session.cancel, { sessionId: rootId })
@@ -331,15 +351,17 @@ export function createAcpTurns(deps: {
           }
           // A stalled shared prompt releases only this root; isolated fallback
           // stops its own process and records the observed exit.
-          state.fallback = setTimeout(() => {
-            if (active === state) {
-              if (deps.fallback !== undefined && request !== undefined) {
-                closeTurn(state); held.splice(0);
-                void deps.fallback(request);
-              } else { runtime.kill(); }
-            }
-          }, abortTimeoutMs);
-          state.fallback.unref();
+          if (active === state) {
+            state.fallback = setTimeout(() => {
+              if (active === state) {
+                if (deps.fallback !== undefined && request !== undefined) {
+                  closeTurn(state); held.splice(0);
+                  void deps.fallback(request);
+                } else { runtime.kill(); }
+              }
+            }, abortTimeoutMs);
+            state.fallback.unref();
+          }
           return { kind: "accepted" };
         })();
         state.cancelWrite = write;
