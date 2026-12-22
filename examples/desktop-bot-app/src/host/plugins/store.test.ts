@@ -35,6 +35,8 @@ describe('openPluginsStore', () => {
     expect(store.isDisabled('demo')).toBe(true);
     expect(store.hasPluginServer('docs')).toBe(true);
     expect(store.hasPluginServer('other')).toBe(false);
+    expect(store.serverUrl('demo', 'docs')).toBe('https://docs.example/mcp');
+    expect(store.serverUrl('demo', 'other')).toBeUndefined();
 
     const reopened = await openPluginsStore(file);
     expect(reopened.current).toEqual(saved);

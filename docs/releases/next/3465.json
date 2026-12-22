@@ -1,0 +1,12 @@
+[
+  {
+    "id": "grantable-mcp-name-patterns",
+    "impact": "additive",
+    "summary": "@byok-sdk/client exports GRANTABLE_MCP_SERVER_NAME and GRANTABLE_TOOL_NAME from its main entry so Hosts share the daemon's MCP server and tool name rules.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3465",
+    "items": [
+      "export:@byok-sdk/client#GRANTABLE_MCP_SERVER_NAME",
+      "export:@byok-sdk/client#GRANTABLE_TOOL_NAME"
+    ]
+  }
+]

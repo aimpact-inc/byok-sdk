@@ -5,6 +5,7 @@ import {
   SkillRegistry, type Daemon, type McpRemoteAuthRequirement, type McpRemoteClient, type McpToolsetConfig,
 } from '@byok-sdk/client';
 import { InMemorySecretStore } from '@byok-sdk/keys';
+import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS } from '@byok-sdk/protocol';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { storeToolToken } from '../../custody/tool.ts';
 import { saveBotRecord } from '../conversation/create-bot.ts';
@@ -58,7 +59,10 @@ const MODELS = [
   { id: 'basic', label: 'Basic', runtime: 'pi', keyProfile: false, mcpToolsets: false, skills: false, resources: false },
 ] as const;
 
-async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'> = {}, options: { failNextSkillsWrite?: { fail: boolean } } = {}) {
+async function setup(
+  authByUrl: Record<string, McpRemoteAuthRequirement | 'down'> = {},
+  options: { failNextSkillsWrite?: { fail: boolean }; failNextToolsetsWrite?: { fail: boolean } } = {},
+) {
   const root = await mkdtemp(path.join(tmpdir(), 'plugin-service-'));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const dataDir = path.join(root, 'daemon');
@@ -100,7 +104,17 @@ async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'
 
   const boot = async (currentStore: HostStore) => {
     const pStore = await openPluginsStore(pluginsFile(root));
-    const tStore = mcpToolsetsStore(mcpToolsetsFile(root));
+    const rawToolsetsStore = mcpToolsetsStore(mcpToolsetsFile(root));
+    const tStore = {
+      ...rawToolsetsStore,
+      async write(next: Parameters<typeof rawToolsetsStore.write>[0]) {
+        if (options.failNextToolsetsWrite?.fail) {
+          options.failNextToolsetsWrite.fail = false;
+          throw new Error('simulated mcp-toolsets.json write failure');
+        }
+        await rawToolsetsStore.write(next);
+      },
+    };
     const initialToolsets = await tStore.read();
     const connections = new ToolConnections(ports, initialToolsets);
 
@@ -144,7 +158,7 @@ async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'
     };
 
     const changed = vi.fn();
-    const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections.disconnect);
+    const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections);
     const skills = new SkillsController(skillsDaemon, sStore, initialLibrary, changed, pStore.isDisabled);
     mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), active: () => openToolsets, openTurns: () => openToolsets });
     skills.bindPolicy({ bots: () => currentStore.bots(), active: () => openSkills, openTurns: () => openSkills });
@@ -162,7 +176,7 @@ async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'
       }]));
     };
     const syncBots = () => {
-      currentStore.seedPluginDefaults(service.enabledEntries(), (kind, bot, id, cur) => canBotTakeEntry(eligibility, kind, bot.model, cur, id));
+      currentStore.seedPluginDefaults(service.entries('enabled'), (kind, bot, id, cur) => canBotTakeEntry(eligibility, kind, bot.model, cur, id));
       pushToK8();
     };
     service.bindBotHooks({
@@ -186,7 +200,7 @@ async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'
       saveBotRecord({
         conversation: { saveBot: async profile => { currentStore.saveBot(profile, () => {}); pushToK8(); }, setBotAutonomy: async () => {} },
         store: currentStore, models: () => MODELS, checkToolsets: (ids, rev) => mcpToolsets.checkBotToolsets(ids, rev),
-        checkSkills, newBotDefaults: (modelId, picked) => newBotDefaults(eligibility, [], service.enabledEntries(), modelId, picked), hasResources: () => false, changed,
+        checkSkills, newBotDefaults: (modelId, picked) => newBotDefaults(eligibility, [], service.entries('all'), modelId, picked), hasResources: () => false, changed,
       }, input)));
 
     return {
@@ -199,7 +213,7 @@ async function setup(authByUrl: Record<string, McpRemoteAuthRequirement | 'down'
 
   let live = await boot(hostStore);
   return {
-    root, secrets, grants, openToolsets, openSkills,
+    root, secrets, grants, ports, openToolsets, openSkills,
     get store() { return hostStore; },
     get live() { return live; },
     async restart() {
@@ -691,5 +705,140 @@ describe('PluginsService', () => {
     } });
     expect(changed).toHaveBeenCalledTimes(1);
     expect((await f.live.pluginHandlers['plugins.list'](undefined)).plugins.map(p => p.name)).toEqual(['gamma']);
+  });
+
+  it('hides a moved server after an interrupted toolset write and removes the old connection on the next update', async () => {
+    const OLD = 'https://old-move.example/mcp', NEW = 'https://new-move.example/mcp';
+    const failNextToolsetsWrite = { fail: false };
+    const f = await setup({ [OLD]: 'token', [NEW]: 'none' }, { failNextToolsetsWrite });
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+
+    const v1 = await writePluginFolder(f.root, 'move-v1', { name: 'acme', version: '1.0.0', servers: { docs: { url: OLD } } });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: v1 });
+    const oldConn = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'docs' })) as { ok: true; connection: { key: string; revision: string } }).connection;
+    await storeToolToken(f.secrets, oldConn.revision, 'good-token');
+    expect(await f.live.toolHandlers['tools.connect']({ key: oldConn.key, revision: oldConn.revision })).toEqual({ ok: true, id: 'docs' });
+    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual(['docs']);
+
+    const v2 = await writePluginFolder(f.root, 'move-v2', { name: 'acme', version: '2.0.0', servers: { docs: { url: NEW } } });
+    failNextToolsetsWrite.fail = true;
+    await expect(f.live.pluginHandlers['plugins.addFolder']({ path: v2 })).rejects.toThrow('simulated mcp-toolsets.json write failure');
+    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual([]);
+
+    // After restart, the stale library entry (pointing to OLD) is hidden from Bots and shown as unconnected.
+    await f.restart();
+    expect(f.live.mcpToolsets.isPluginToolsetUnavailable('docs')).toBe(true);
+    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual([]);
+    expect((await f.live.pluginHandlers['plugins.list'](undefined)).plugins[0]?.servers)
+      .toEqual([{ name: 'docs', toolsetId: null, state: 'error' }]);
+
+    // Next update removes the stale OLD connection (token/definition/binding) and connects NEW.
+    expect(await f.live.pluginHandlers['plugins.addFolder']({ path: v2 })).toMatchObject({
+      ok: true, updated: true,
+      plugin: { servers: [{ name: 'docs', toolsetId: 'docs', state: 'usable' }] },
+    });
+    expect(await remoteSecrets(f.secrets).token(oldConn.revision)).toBeUndefined();
+    expect(await remoteSecrets(f.secrets).definition(oldConn.revision)).toBeUndefined();
+    expect(f.live.connections.resolve({ toolsetId: 'docs', serverName: 'docs', connectionId: oldConn.revision })).toBeUndefined();
+    const savedServer = (await f.live.tStore.read()).toolsets.docs?.config.mcpServers.docs;
+    expect(savedServer && 'connectionId' in savedServer ? savedServer.connectionId : undefined).not.toBe(oldConn.revision);
+    expect(f.live.k8Filtered()['bot-1']?.toolsets).toEqual(['docs']);
+  });
+
+  it('finishes every disconnect, Skills, syncBots, record and copy cleanup when one server sign-out fails', async () => {
+    const A1 = 'https://a1.example/mcp', A2 = 'https://a2.example/mcp', B = 'https://b.example/mcp';
+    const f = await setup({ [A1]: 'oauth', [A2]: 'none', [B]: 'token' });
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+
+    const v1 = await writePluginFolder(f.root, 'so-v1', {
+      name: 'acme', version: '1.0.0', skills: [{ id: 'greet', body: 'v1' }], servers: { a: { url: A1 }, b: { url: B } },
+    });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: v1 });
+    const aConn = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'a' })) as { ok: true; connection: { key: string; revision: string } }).connection;
+    await f.live.toolHandlers['tools.connect']({ key: aConn.key, revision: aConn.revision });
+    const bConn = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'b' })) as { ok: true; connection: { key: string; revision: string } }).connection;
+    await storeToolToken(f.secrets, bConn.revision, 'good-token');
+    await f.live.toolHandlers['tools.connect']({ key: bConn.key, revision: bConn.revision });
+
+    // Update moving `a` when `a` sign-out fails: still replaces Skills, syncs Bots, connects A2, prunes old copy, then throws.
+    const v1Dir = f.live.pStore.current.plugins.acme!.directory;
+    vi.mocked(f.ports.oauth.disconnect).mockRejectedValueOnce(new Error('offline'));
+    const v2 = await writePluginFolder(f.root, 'so-v2', {
+      name: 'acme', version: '2.0.0', skills: [{ id: 'greet2', body: 'v2' }], servers: { a: { url: A2 }, b: { url: B } },
+    });
+    await expect(f.live.pluginHandlers['plugins.addFolder']({ path: v2 })).rejects.toThrow('Could not confirm sign-out');
+    expect(f.live.daemonSkills()).toEqual(['greet2']);
+    expect(f.live.k8Filtered()['bot-1']).toEqual({ skills: ['greet2'], toolsets: ['a', 'b'] });
+    await expect(access(v1Dir)).rejects.toThrow();
+
+    // Re-connect `a` on OAuth, then remove when `a` disconnect rejects: `b`'s key is deleted, record & libraries are clean, error still thrown, second remove says not installed.
+    const v3 = await writePluginFolder(f.root, 'so-v3', {
+      name: 'acme', version: '3.0.0', skills: [{ id: 'greet2' }], servers: { a: { url: A1 }, b: { url: B } },
+    });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: v3 });
+    const a3Conn = ((await f.live.pluginHandlers['plugins.prepareServer']({ name: 'acme', server: 'a' })) as { ok: true; connection: { key: string; revision: string } }).connection;
+    await f.live.toolHandlers['tools.connect']({ key: a3Conn.key, revision: a3Conn.revision });
+    const copyDir = f.live.pStore.current.plugins.acme!.directory;
+
+    vi.mocked(f.ports.oauth.disconnect).mockRejectedValueOnce(new Error('offline'));
+    await expect(f.live.pluginHandlers['plugins.remove']({ name: 'acme' })).rejects.toThrow('Could not confirm sign-out');
+    expect(await remoteSecrets(f.secrets).token(bConn.revision)).toBeUndefined();
+    expect(await remoteSecrets(f.secrets).definition(bConn.revision)).toBeUndefined();
+    expect((await f.live.tStore.read()).toolsets).toEqual({});
+    expect((await f.live.sStore.read()).skills).toEqual({});
+    expect(f.live.pStore.current.plugins).toEqual({});
+    await expect(access(copyDir)).rejects.toThrow();
+    expect(await f.live.pluginHandlers['plugins.remove']({ name: 'acme' }))
+      .toMatchObject({ ok: false, code: 'plugin_not_installed' });
+  });
+
+  it('stops copying Skills at CONFIGURED_SKILLS_MAX_ITEMS and caps servers at CONFIGURED_TOOLSETS_MAX_ITEMS', async () => {
+    const f = await setup();
+    const outside = path.join(f.root, 'outside-secret.txt');
+    await writeFile(outside, 'secret');
+    const skills = Array.from({ length: CONFIGURED_SKILLS_MAX_ITEMS + 2 }, (_, i) => ({ id: `sk-${String(i).padStart(2, '0')}` }));
+    const servers = Object.fromEntries(
+      Array.from({ length: CONFIGURED_TOOLSETS_MAX_ITEMS + 2 }, (_, i) => [`srv-${String(i).padStart(2, '0')}`, { url: `https://s${i}.example/mcp` }]),
+    );
+    const pkg = await writePluginFolder(f.root, 'capped', { name: 'capped', skills, servers });
+    // Skill #65 has an outside-root symlink: if copying stopped at 64, it is reported as skill_library_full (never copied).
+    await symlink(outside, path.join(pkg, 'skills', `sk-${String(CONFIGURED_SKILLS_MAX_ITEMS).padStart(2, '0')}`, 'leak.txt'));
+
+    const res = await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.plugin.skills).toHaveLength(CONFIGURED_SKILLS_MAX_ITEMS);
+    expect(res.plugin.servers).toHaveLength(CONFIGURED_TOOLSETS_MAX_ITEMS);
+    expect(vi.mocked(f.ports.oauth.probe)).toHaveBeenCalledTimes(CONFIGURED_TOOLSETS_MAX_ITEMS);
+    expect(res.plugin.problems).toEqual(expect.arrayContaining([
+      expect.objectContaining({ component: 'skills', id: `sk-${String(CONFIGURED_SKILLS_MAX_ITEMS).padStart(2, '0')}`, code: 'skill_library_full' }),
+      expect.objectContaining({ component: 'skills', id: `sk-${String(CONFIGURED_SKILLS_MAX_ITEMS + 1).padStart(2, '0')}`, code: 'skill_library_full' }),
+      expect.objectContaining({ component: 'mcp', id: `srv-${String(CONFIGURED_TOOLSETS_MAX_ITEMS).padStart(2, '0')}`, code: 'mcp_toolset_limit_exceeded' }),
+      expect.objectContaining({ component: 'mcp', id: `srv-${String(CONFIGURED_TOOLSETS_MAX_ITEMS + 1).padStart(2, '0')}`, code: 'mcp_toolset_limit_exceeded' }),
+    ]));
+  });
+
+  it('gives a Bot created while a plugin is off its entries hidden by K8 until the plugin is turned on', async () => {
+    const URL = 'https://off-bot.example/mcp';
+    const f = await setup({ [URL]: 'none' });
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+
+    const pkg = await writePluginFolder(f.root, 'off-pkg', {
+      name: 'acme', skills: [{ id: 'greet' }], servers: { open: { url: URL } },
+    });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+    // Existing Bot manually drops the entries; markers are already set.
+    f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
+
+    await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: false });
+    expect(await f.live.saveBot({ profile: { id: 'bot-new', name: 'New', role: 'H', persona: 'Hi', model: 'full' }, autonomy: 'auto' })).toBeNull();
+    expect(f.store.bots().find(b => b.id === 'bot-new')).toMatchObject({ skills: ['greet'], toolsets: ['open'] });
+    expect(f.live.k8Filtered()['bot-new']).toEqual({ skills: [], toolsets: [] });
+
+    await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true });
+    expect(f.live.k8Filtered()['bot-new']).toEqual({ skills: ['greet'], toolsets: ['open'] });
+    // Existing Bot seeding stayed untouched.
+    expect(f.store.bots().find(b => b.id === 'bot-drop')?.skills).toBeUndefined();
+    expect(f.store.bots().find(b => b.id === 'bot-drop')?.toolsets).toBeUndefined();
   });
 });

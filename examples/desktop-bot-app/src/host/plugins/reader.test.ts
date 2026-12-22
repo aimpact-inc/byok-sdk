@@ -3,14 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  GRANTABLE_MCP_SERVER_NAME,
   MCP_SCHEMA_1_1_0,
   PLUGIN_SCHEMA_1_1_0,
   readPluginPackage,
 } from './reader.ts';
 
 const FIXTURES_DIR = path.resolve(import.meta.dirname, '__fixtures__');
-const OBSERVATION_SOURCE = path.resolve(import.meta.dirname, '../../../../../packages/client/src/mcp/observation.ts');
 
 const tmpDirs: string[] = [];
 
@@ -45,13 +43,6 @@ afterEach(async () => {
 });
 
 describe('readPluginPackage', () => {
-  it('keeps GRANTABLE_MCP_SERVER_NAME identical to packages/client/src/mcp/observation.ts', async () => {
-    const source = await fsp.readFile(OBSERVATION_SOURCE, 'utf8');
-    const match = /^export const GRANTABLE_MCP_SERVER_NAME = (\/.+\/[a-z]*);$/mu.exec(source);
-    expect(match?.[1]).toBeDefined();
-    expect(GRANTABLE_MCP_SERVER_NAME.toString()).toBe(match![1]);
-  });
-
   it('loads both standard sample packages with Skill and streamable-http server', async () => {
     const equity = await readPluginPackage(path.join(FIXTURES_DIR, 'cn-equity-research'));
     expect(equity.ok).toBe(true);

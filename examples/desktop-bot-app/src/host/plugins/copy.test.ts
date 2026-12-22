@@ -76,4 +76,22 @@ describe('copySkillFolder & prunePluginCopies', () => {
     await expect(copySkillFolder(manyPkg, path.join(manyPkg, 'skills', 's1'), path.join(copyRoot, 'many', 'v1', 's1')))
       .rejects.toMatchObject({ code: 'file_limit_exceeded' });
   });
+
+  it('counts directories in SKILL_PACK_MAX_FILES to stop symlink-DAG directory explosions', async () => {
+    const root = await tempDir('plugin-copy-dag-');
+    const pkg = path.join(root, 'pkg');
+    const copyRoot = path.join(root, 'copies');
+    await mkdir(path.join(pkg, 'skills', 'dag'), { recursive: true });
+    for (let i = 0; i <= 8; i += 1) await mkdir(path.join(pkg, 'dag-nodes', `d${i}`), { recursive: true });
+    for (let i = 0; i < 8; i += 1) {
+      await symlink(path.join(pkg, 'dag-nodes', `d${i + 1}`), path.join(pkg, 'dag-nodes', `d${i}`, 'a'));
+      await symlink(path.join(pkg, 'dag-nodes', `d${i + 1}`), path.join(pkg, 'dag-nodes', `d${i}`, 'b'));
+    }
+    await symlink(path.join(pkg, 'dag-nodes', 'd0'), path.join(pkg, 'skills', 'dag', 'tree'));
+
+    const dst = path.join(copyRoot, 'dag', 'v1', 'dag');
+    await expect(copySkillFolder(pkg, path.join(pkg, 'skills', 'dag'), dst))
+      .rejects.toMatchObject({ code: 'file_limit_exceeded' });
+    await expect(access(dst)).rejects.toThrow();
+  });
 });

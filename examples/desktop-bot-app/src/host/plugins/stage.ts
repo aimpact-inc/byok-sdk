@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { isReservedMcpServerName } from '@byok-sdk/client';
-import { SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/protocol';
+import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/client';
+import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS, SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/protocol';
 import { BRAVE } from '../tools/connections.ts';
 import { copySkillFolder, PluginCopyError, type CopiedFileDigest } from './copy.ts';
-import { GRANTABLE_MCP_SERVER_NAME, readPluginPackage, type PluginMcpServer, type PluginPackage } from './reader.ts';
+import { readPluginPackage, type PluginMcpServer, type PluginPackage } from './reader.ts';
 import type { PluginInstallProblem, PluginProblemComponent } from './types.ts';
 
 const isValidServerId = (name: string): boolean =>
@@ -39,6 +39,10 @@ export async function stagePluginPackage(folderPath: string, createCopyDir: (plu
       problems.push(pluginIssue('skills', skill.id, 'invalid_skill_id', `Skill ${JSON.stringify(skill.id)} does not match the Skill id rules`));
       continue;
     }
+    if (copiedSkills.length >= CONFIGURED_SKILLS_MAX_ITEMS) {
+      problems.push(pluginIssue('skills', skill.id, 'skill_library_full', `The Skills library already holds ${CONFIGURED_SKILLS_MAX_ITEMS} skills`));
+      continue;
+    }
     const files: CopiedFileDigest[] = [];
     try {
       copiedSkills.push({ id: skill.id, path: await copySkillFolder(pkg.root, skill.dir, path.join(copyDir, skill.id), files) });
@@ -49,11 +53,14 @@ export async function stagePluginPackage(folderPath: string, createCopyDir: (plu
       throw error;
     }
   }
-  const servers = pkg.mcpServers.filter(server => {
-    const code = Object.keys(server.headers).length > 0 ? 'mcp_unsupported_headers' : isValidServerId(server.name) ? undefined : 'name_invalid';
-    if (code !== undefined) problems.push(serverIssue(server.name, code));
-    return code === undefined;
-  });
+  const servers: PluginMcpServer[] = [];
+  for (const server of pkg.mcpServers) {
+    const code = Object.keys(server.headers).length > 0 ? 'mcp_unsupported_headers'
+      : !isValidServerId(server.name) ? 'name_invalid'
+        : servers.length >= CONFIGURED_TOOLSETS_MAX_ITEMS ? 'mcp_toolset_limit_exceeded' : undefined;
+    if (code === undefined) servers.push(server);
+    else problems.push(serverIssue(server.name, code));
+  }
   const { name, displayName, version, description } = pkg.manifest;
   const canonical = JSON.stringify({
     manifest: { name, displayName: displayName ?? null, version: version ?? null, description: description ?? null },

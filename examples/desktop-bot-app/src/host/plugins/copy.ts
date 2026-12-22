@@ -47,12 +47,13 @@ async function copyTree(
     });
     if (stats.isDirectory()) {
       if (ancestors.has(realPath)) throw new PluginCopyError('symlink_cycle', `${rel} creates a symlink cycle`);
+      if ((counters.files += 1) > SKILL_PACK_MAX_FILES) throw new PluginCopyError('file_limit_exceeded', `skill exceeds ${SKILL_PACK_MAX_FILES} entries`);
       await fsp.mkdir(dstPath, { mode: 0o700 });
       await copyTree(packageRealRoot, realPath, dstPath, rel, new Set([...ancestors, realPath]), counters, copied);
       continue;
     }
     if (!stats.isFile()) throw new PluginCopyError('wrong_file_kind', `${rel} must be a regular file or directory`);
-    if ((counters.files += 1) > SKILL_PACK_MAX_FILES) throw new PluginCopyError('file_limit_exceeded', `skill exceeds ${SKILL_PACK_MAX_FILES} files`);
+    if ((counters.files += 1) > SKILL_PACK_MAX_FILES) throw new PluginCopyError('file_limit_exceeded', `skill exceeds ${SKILL_PACK_MAX_FILES} entries`);
     if (stats.size > SKILL_PACK_FILE_MAX_BYTES) throw new PluginCopyError('size_limit_exceeded', `${rel} exceeds ${SKILL_PACK_FILE_MAX_BYTES} bytes`);
     const bytes = await fsp.readFile(realPath).catch(e => {
       throw new PluginCopyError('unreadable', `${rel} cannot be read (${fsCode(e)})`, e);
