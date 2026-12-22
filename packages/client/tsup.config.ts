@@ -21,7 +21,9 @@ export default defineConfig({
     'src/host-layout.ts',
     'src/adapters/index.ts',
     'src/adapters/claude/claude-adapter.ts',
+    'src/adapters/claude/npm-driver.ts',
     'src/adapters/codex/codex-adapter.ts',
+    'src/adapters/codex/npm-driver.ts',
     'src/adapters/pi/pi-adapter.ts',
     'src/adapters/antigravity/agy-adapter.ts',
     'src/adapters/opencode/opencode-adapter.ts',
@@ -30,6 +32,7 @@ export default defineConfig({
     'src/adapters/npm-child-roles.ts',
     'src/adapters/opencode/relay-entry.mjs',
     'src/adapters/dsh/dsh-adapter.ts',
+    'src/adapters/dsh/npm-driver.ts',
     'src/adapters/grok/grok-adapter.ts',
     'src/adapters/npm-acp/driver.ts',
     'src/adapters/npm-acp/relay-entry.ts',
@@ -123,7 +126,7 @@ export default defineConfig({
   // non-win32 install (where the addon may be absent) never has it inlined,
   // and so the win32 branch loads the host's own prebuilt addon.
   external: [
-    'koffi', '#byok-mcp-hub-runtime', '#byok-npm-acp', '#byok-npm-child', '#byok-npm-opencode', '#byok-pi-runtime-host', '#byok-pi-todo-runtime',
+    'koffi', '#byok-mcp-hub-runtime', '#byok-npm-acp', '#byok-npm-child', '#byok-npm-claude', '#byok-npm-codex', '#byok-npm-dsh', '#byok-npm-opencode', '#byok-pi-runtime-host', '#byok-pi-todo-runtime',
     /^typebox(?:\/|$)/,
     'undici',
   ],

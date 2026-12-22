@@ -405,34 +405,39 @@ defineRuntimeCases(`claude runtime contract: claude cases (${target.mode} ${targ
     const secret = 'claude-contract-fake-key';
     const stream = new ClaudeStreamSession(cli.child as never, sessionCredentialRedactor({ env: { ANTHROPIC_API_KEY: secret } }));
     const replies: Promise<void>[] = [];
-    await stream.open({ maxRetainedBytes: 64 * 1024,
-      onFrame: () => {}, onExit: () => {},
-      onAppRequest: (_request, respond) => { replies.push(respond({ type: 'control_response', response: { request_id: 'permission', subtype: 'success', response: { secret } } })); },
-    });
-    expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
-    cli.send({ type: 'control_request', request_id: 'permission', request: { subtype: 'can_use_tool', secret } });
-    expect(replies).toHaveLength(1);
-    await replies[0];
-    expect(JSON.stringify(cli.written)).toContain(secret);
-    expect(JSON.stringify(stream.raw.records())).toContain('[redacted]');
-    expect(JSON.stringify(stream.raw.records())).not.toContain(secret);
+    try {
+      await stream.open({ maxRetainedBytes: 64 * 1024,
+        onFrame: () => {}, onExit: () => {},
+        onAppRequest: (_request, respond) => { replies.push(respond({ type: 'control_response', response: { request_id: 'permission', subtype: 'success', response: { secret } } })); },
+      });
+      expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+      cli.send({ type: 'control_request', request_id: 'permission', request: { subtype: 'can_use_tool', secret } });
+      expect(replies).toHaveLength(1);
+      await replies[0];
+      expect(JSON.stringify(cli.written)).toContain(secret);
+      await vi.waitFor(() => expect(JSON.stringify(stream.raw.records())).toContain('[redacted]'));
+      expect(JSON.stringify(stream.raw.records())).not.toContain(secret);
 
-    const result = { type: 'result', subtype: 'success', is_error: false, usage: {} };
-    const first = stream.raw.abort();
-    cli.send(result);
-    expect(stream.raw.records().some(record => JSON.stringify(record.body).includes('turn_ended'))).toBe(false);
-    cli.send({ type: 'control_response', response: { request_id: 'interrupt-1', subtype: 'success', response: {} } });
-    expect((await first).response.body.kind).toBe('accepted');
-    expect(stream.raw.records().some(record => JSON.stringify(record.body).includes('turn_ended'))).toBe(true);
+      const result = { type: 'result', subtype: 'success', is_error: false, usage: {} };
+      const first = stream.raw.abort();
+      cli.send(result);
+      expect(stream.raw.records().some(record => JSON.stringify(record.body).includes('turn_ended'))).toBe(false);
+      cli.send({ type: 'control_response', response: { request_id: 'interrupt-1', subtype: 'success', response: {} } });
+      expect((await first).response.body.kind).toBe('accepted');
+      await vi.waitFor(() => expect(stream.raw.records().some(record => JSON.stringify(record.body).includes('turn_ended'))).toBe(true));
 
-    expect((await stream.raw.prompt('again')).response.body.kind).toBe('accepted');
-    const second = stream.raw.abort();
-    cli.send(result);
-    const beforeExit = stream.raw.records().length;
-    cli.exit(1);
-    expect((await second).response.body.kind).toBe('rejected');
-    const tail = stream.raw.records().slice(beforeExit).map(record => record.body as { kind?: string });
-    expect(tail.map(body => body.kind)).toEqual([undefined, 'exited', 'rejected']);
+      expect((await stream.raw.prompt('again')).response.body.kind).toBe('accepted');
+      const second = stream.raw.abort();
+      cli.send(result);
+      await vi.waitFor(() => expect(cli.written.some(frame => frame.request?.subtype === 'interrupt' && frame.request_id === 'interrupt-2')).toBe(true));
+      const beforeExit = stream.raw.records().length;
+      cli.exit(1);
+      expect((await second).response.body.kind).toBe('rejected');
+      const tail = stream.raw.records().slice(beforeExit).map(record => record.body as { kind?: string });
+      expect(tail.map(body => body.kind)).toEqual([undefined, 'exited', 'rejected']);
+    } finally {
+      await stream.dispose();
+    }
   })],
   ownTurn: ['a follow-up sent during a turn Claude runs on its own is held until that turn ends, and adds no turn end of its own', check(async () => {
     const { events, followUpAt, requests } = await ownTurn();

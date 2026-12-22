@@ -1,5 +1,5 @@
 import { t } from "../../i18n.ts";
-import { cleanup, effect, keymap, reduceMotion, resource, signal, Text, untracked, View, type InputRef } from "nsh";
+import { cleanup, computed, effect, keymap, reduceMotion, resource, signal, Text, untracked, View, type InputRef } from "nsh";
 import { shortcutLabel, voiceSettingsSystem } from "../../desktop.ts";
 import { headerCommand, openSettings, openThread, openVoiceSettings, readSkills, reopenThread, sendMessage, setComposerFocused, stopSelectedTurn } from "../../store.ts";
 import { threadErrorText } from "../threads/copy.ts";
@@ -128,9 +128,12 @@ export function Composer(props: ComposerProps) {
     text.set(next);
     field?.focus();
   };
+  // Memoize boolean keymap gates so boardView refreshes and query edits do not
+  // unbind and rebind with new IDs while active; the platform matches IDs asynchronously.
+  const suggestionActive = computed(() => offered() !== null && focused());
   // Tab or → takes the suggestion while the field has the focus; elsewhere both keys keep their own work.
   effect(() => {
-    if (offered() === null || !focused()) return;
+    if (!suggestionActive()) return;
     const unbind = keymap.bind({ tab: accept, right: accept }, { when: "always", overFocused: true });
     cleanup(unbind);
   });
@@ -186,7 +189,8 @@ export function Composer(props: ComposerProps) {
   // to offer, only a bare `@` does: typing on means the `@` was just text.
   const mentioning = () => focused() && completion()?.kind === "thread"
     && (props.mentionTargets.length > 0 || threadQuery(text())?.query === "");
-  const completing = () => focused() && matches().length > 0;
+  const completing = computed(() => focused() && matches().length > 0);
+  const emptyCompletion = computed(() => !completing() && (slashing() || mentioning()));
   trackOverlay(completing);
   effect(() => {
     // A new query starts at its first row.
@@ -240,7 +244,7 @@ export function Composer(props: ComposerProps) {
   });
   // A list with nothing to pick still closes with Escape; Return sends as usual.
   effect(() => {
-    if (completing() || !(slashing() || mentioning())) return;
+    if (!emptyCompletion()) return;
     const unbind = keymap.bind({ escape: () => dismissedAt.set(text()) }, { when: "always", overFocused: true });
     cleanup(unbind);
   });

@@ -67,7 +67,6 @@
         "node:path",
         "node:stream",
         "node:string_decoder",
-        "node:timers/promises",
         "node:url",
         "node:util",
         "node:worker_threads",
@@ -80,6 +79,9 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-claude",
+        "#byok-npm-codex",
+        "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
@@ -122,7 +124,6 @@
           "node:path",
           "node:stream",
           "node:string_decoder",
-          "node:timers/promises",
           "node:url",
           "node:util",
           "node:worker_threads",
@@ -340,7 +341,6 @@
         "node:path",
         "node:stream",
         "node:string_decoder",
-        "node:timers/promises",
         "node:url",
         "node:util",
         "node:worker_threads",
@@ -355,6 +355,9 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-claude",
+        "#byok-npm-codex",
+        "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
@@ -403,7 +406,6 @@
           "node:path",
           "node:stream",
           "node:string_decoder",
-          "node:timers/promises",
           "node:url",
           "node:util",
           "node:worker_threads",
@@ -659,7 +661,6 @@
         "node:path",
         "node:stream",
         "node:string_decoder",
-        "node:timers/promises",
         "node:url",
         "node:util",
         "node:worker_threads",
@@ -675,6 +676,9 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-claude",
+        "#byok-npm-codex",
+        "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
@@ -723,7 +727,6 @@
           "node:path",
           "node:stream",
           "node:string_decoder",
-          "node:timers/promises",
           "node:url",
           "node:util",
           "node:worker_threads",
@@ -826,7 +829,6 @@
         "node:path",
         "node:stream",
         "node:string_decoder",
-        "node:timers/promises",
         "node:url",
         "node:util",
         "node:worker_threads",
@@ -839,6 +841,9 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-claude",
+        "#byok-npm-codex",
+        "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
@@ -879,7 +884,6 @@
           "node:path",
           "node:stream",
           "node:string_decoder",
-          "node:timers/promises",
           "node:url",
           "node:util",
           "node:worker_threads",
@@ -956,7 +960,6 @@
         "node:path",
         "node:stream",
         "node:string_decoder",
-        "node:timers/promises",
         "node:url",
         "node:util",
         "path"
@@ -964,6 +967,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-npm-acp",
+        "#byok-npm-claude",
+        "#byok-npm-codex",
+        "#byok-npm-dsh",
         "#byok-npm-opencode",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
@@ -989,7 +995,6 @@
           "node:path",
           "node:stream",
           "node:string_decoder",
-          "node:timers/promises",
           "node:url",
           "node:util",
           "path"
@@ -1100,21 +1105,22 @@
         "@byok-sdk/core/system-tool",
         "@byok-sdk/protocol/constants",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
+        "node:events",
         "node:fs",
         "node:fs/promises",
         "node:http",
         "node:module",
+        "node:net",
         "node:os",
         "node:path",
-        "node:stream",
         "node:string_decoder",
         "node:util",
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-claude",
         "koffi"
       ],
       "thirdParty": [],
@@ -1123,16 +1129,16 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
+          "node:events",
           "node:fs",
           "node:fs/promises",
           "node:http",
           "node:module",
+          "node:net",
           "node:os",
           "node:path",
-          "node:stream",
           "node:string_decoder",
           "node:util",
           "path"
@@ -1169,19 +1175,20 @@
         "@byok-sdk/core/system-tool",
         "@byok-sdk/protocol/constants",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
+        "node:events",
         "node:fs",
         "node:module",
+        "node:net",
         "node:os",
         "node:path",
-        "node:stream",
         "node:string_decoder",
         "node:util",
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-codex",
         "koffi"
       ],
       "thirdParty": [],
@@ -1190,14 +1197,14 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
+          "node:events",
           "node:fs",
           "node:module",
+          "node:net",
           "node:os",
           "node:path",
-          "node:stream",
           "node:string_decoder",
           "node:util",
           "path"
@@ -1234,25 +1241,21 @@
         "@byok-sdk/core/system-tool",
         "@byok-sdk/protocol/constants",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
         "node:fs",
-        "node:fs/promises",
         "node:http",
         "node:module",
         "node:net",
         "node:os",
         "node:path",
-        "node:stream",
         "node:string_decoder",
-        "node:timers/promises",
-        "node:url",
         "node:util",
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-dsh",
         "koffi"
       ],
       "thirdParty": [],
@@ -1261,21 +1264,16 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
           "node:fs",
-          "node:fs/promises",
           "node:http",
           "node:module",
           "node:net",
           "node:os",
           "node:path",
-          "node:stream",
           "node:string_decoder",
-          "node:timers/promises",
-          "node:url",
           "node:util",
           "path"
         ],
@@ -1812,7 +1810,6 @@
         "@byok-sdk/core/system-tool",
         "@byok-sdk/protocol/constants",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -1826,13 +1823,15 @@
         "node:path",
         "node:stream",
         "node:string_decoder",
-        "node:timers/promises",
         "node:url",
         "node:util",
         "path"
       ],
       "lazyImports": [
         "#byok-npm-acp",
+        "#byok-npm-claude",
+        "#byok-npm-codex",
+        "#byok-npm-dsh",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
         "node:http"
@@ -1843,7 +1842,6 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
@@ -1857,7 +1855,6 @@
           "node:path",
           "node:stream",
           "node:string_decoder",
-          "node:timers/promises",
           "node:url",
           "node:util",
           "path"
@@ -2210,6 +2207,232 @@
           "rule": "Function reference"
         }
       ]
+    }
+  },
+  "@byok-sdk/client#byok-npm-claude": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions for Claude, loaded on first use",
+      "budgetBytes": 2734,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/claude/npm-driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/claude/npm-driver.d.ts"
+      ],
+      "bareImports": [
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/claude",
+        "node:fs",
+        "node:module",
+        "node:path"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:fs",
+          "node:module",
+          "node:path"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:buffer",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:timers/promises",
+          "node:util",
+          "path"
+        ]
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client#byok-npm-codex": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions for Codex, loaded on first use",
+      "budgetBytes": 2714,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/codex/npm-driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/codex/npm-driver.d.ts"
+      ],
+      "bareImports": [
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/codex",
+        "node:fs",
+        "node:module",
+        "node:path"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:fs",
+          "node:module",
+          "node:path"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ]
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/client#byok-npm-dsh": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions for DSH, loaded on first use",
+      "budgetBytes": 16384,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/dsh/npm-driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/dsh/npm-driver.d.ts"
+      ],
+      "bareImports": [
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/dsh",
+        "node:fs",
+        "node:module",
+        "node:path",
+        "node:timers/promises"
+      ],
+      "lazyImports": [
+        "node:sqlite"
+      ],
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:fs",
+          "node:module",
+          "node:path",
+          "node:sqlite",
+          "node:timers/promises"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ]
+      },
+      "codegen": []
     }
   },
   "@byok-sdk/client#byok-npm-opencode": {
@@ -4708,7 +4931,6 @@
         "node:readline/promises",
         "node:stream",
         "node:string_decoder",
-        "node:timers/promises",
         "node:url",
         "node:util",
         "node:worker_threads",
@@ -4718,6 +4940,9 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-npm-acp",
+        "#byok-npm-claude",
+        "#byok-npm-codex",
+        "#byok-npm-dsh",
         "#byok-npm-opencode",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
@@ -4758,7 +4983,6 @@
           "node:readline/promises",
           "node:stream",
           "node:string_decoder",
-          "node:timers/promises",
           "node:url",
           "node:util",
           "node:worker_threads",

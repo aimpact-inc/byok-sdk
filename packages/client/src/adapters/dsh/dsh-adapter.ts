@@ -1,17 +1,15 @@
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
 import { openCommandPipe } from '../npm-acp/transport.js';
 import { readNpmRuntime } from '../npm-reader.js';
-import type { OwnedReaderOptions, ReaderInstallation } from '../../runtime/oar-reader-contract.js';
+import type { OwnedReaderOptions, ReaderInstallation, VersionRefusal } from '../../runtime/oar-reader-contract.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
-import { dshVersionUnsupported } from '../../runtime/oar-version-floors.js';
 import { type spawn as nodeSpawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { requireImageInput } from '../input-images.js';
 import type { RuntimeExecutableSource, RuntimeInputOptions } from '../../types.js';
-import * as dshRuntime from '../../runtime/dsh-session-runtime.js';
 import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
 import type { AgentEvent, TaskFailure } from '@byok-sdk/protocol';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
@@ -26,12 +24,10 @@ import {
   type RuntimeVersionPolicy,
   type Session,
 } from '../../types.js';
-import { RuntimeExecutionFailure } from '../../runtime-failure.js';
+import { isRuntimeExecutionFailure, RuntimeExecutionFailure } from '../../runtime-failure.js';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
-import { dshMcpConfigs, dshSession, type DshRecord, type RawDshSession } from '../../runtime/dsh-session-runtime.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
-import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
-import { runWithByokOarHost } from '../../runtime/oar-host.js';
+import { sessionCredentialRedactor, type CredentialRedactor } from '../../runtime/credential-redactor.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 import { comparablePath } from '../../util/comparable-path.js';
@@ -42,16 +38,22 @@ import { resolveManagedRuntime } from '../managed-runtime-path.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
 import { mcpEventIdentities, type McpEventIdentities } from '../../mcp/event-identity.js';
 import { AcpBaseSession, startSessionWithCleanup } from '../acp-dialect.js';
-import { haltGate } from '../session-kit.js';
-import { toOarMcpServers } from '../shared-rules.js';
+import { objectRecord, toOarMcpServers } from '../shared-rules.js';
 import { agentPersona } from '../agent-persona.js';
+import { redactDshBridgeMessage, sanitizeDshOpenResponse, validateDshMcpServers, type RequestedDshOpen } from './bridge-redaction.js';
 import { DSH_RUNTIME_CAPABILITIES } from './dsh-capabilities.js';
 import { assertDshModelSelection, assertDshSandboxMode, dshAgentsHome, dshEnvironment, dshPatch, dshRoute, DSH_PROVIDER_KEY_ENV } from './dsh-profile.js';
-import { DSH_VERSION_POLICY, dshVersionToken } from './dsh-version.js';
-import { DshProjection, type DshTurnOutcome } from './projection.js';
+import { DSH_VERSION_POLICY, dshVersionRefusalForFloor, dshVersionToken } from './dsh-version.js';
+import type { RawDshSession } from './npm-driver.js';
+import { DshProjection, type DshRecord, type DshTurnOutcome } from './projection.js';
 import { resolveDshBin } from './resolve-bin.js';
 import { PI_PROVIDER_ENV_KEYS } from '../pi/pi-provider-env.generated.js';
 import { offerSelection } from '../../types.js';
+
+const dshDriver = () => import('#byok-npm-dsh');
+
+const dshVersionUnsupported = async (version: string | undefined): Promise<VersionRefusal | null> =>
+  dshVersionRefusalForFloor(version, (await dshDriver()).minVersion);
 
 /** DSH uses pi-ai catalog ids verbatim except for its own DeepSeek plugin. */
 const DSH_PROVIDER_CATALOG_IDS = new Map([
@@ -83,6 +85,7 @@ const VERSION_TIMEOUT_MS = 5_000;
 /** `dsh --profile acp --help` boots the launcher and, on a new root, writes the acp profile: about 1.7 s measured. */
 const PROFILE_PROBE_TIMEOUT_MS = 30_000;
 const PATCH_FILE = 'dsh.patch.yml';
+const DSH_SESSION_CAPABILITIES = Object.freeze({ images: false } as const);
 
 export interface DshAdapterOptions {
   /** SDK install root in which to find a managed runtime. */
@@ -136,13 +139,14 @@ async function probeAcpProfile(command: string, root: string, env: Record<string
 }
 
 /**
- * DeepSeek Harness through the vendored OAR dsh runtime: a private plugin
- * loaded into `dsh --profile acp`, with the ACP protocol plugin off. Each
- * session runs one dsh process in an SDK-owned `DSH_HOME`, with a per-execution
- * `--patch` overlay that names the provider route and its key variable. The
- * process starts in the execution scratch directory, not the workspace, so dsh
- * does not load a workspace `.env`; the workspace is the session cwd. The SDK
- * owns the process, the environment and the record budget.
+ * DeepSeek Harness through the published `@botiverse/oar` DSH runtime: a
+ * private plugin loaded into `dsh --profile acp`, with the ACP protocol plugin
+ * off. Each session runs one SDK-owned dsh process behind the private relay in
+ * an SDK-owned `DSH_HOME`, with a per-execution `--patch` overlay that names
+ * the provider route and its key variable. The process starts in the execution
+ * scratch directory, not the workspace, so dsh does not load a workspace
+ * `.env`; the workspace is the session cwd. The SDK owns the process, the
+ * environment, credential redaction and the record budget.
  *
  * `dsh` is not a frozen wire runtime id, so a task reaches this adapter by the
  * custom-harness identity (`harnessId: 'dsh'`).
@@ -150,6 +154,11 @@ async function probeAcpProfile(command: string, root: string, env: Record<string
 /** The relay closed its end. `EOF` is the write error of a closed pipe on Windows. */
 const relayHungUp = (error: unknown): boolean =>
   ['EPIPE', 'ECONNRESET', 'EOF'].includes((error as NodeJS.ErrnoException | undefined)?.code ?? '');
+
+function isDshRelayArgs(args: string[]): args is ['--profile', 'acp', '--patch', string] {
+  return args.length === 4 && args[0] === '--profile' && args[1] === 'acp' && args[2] === '--patch'
+    && args[3] !== undefined && path.isAbsolute(args[3]);
+}
 
 /**
  * OAR owns DSH catalog parsing and startup lock coordination; the SDK injects
@@ -174,7 +183,7 @@ async function dshModels(
     await fs.writeFile(patch, dshPatch(model), { mode: 0o600 });
     channel = await openCommandPipe((socket, args) => {
       signal.throwIfAborted();
-      if (args.length !== 4 || args[0] !== '--profile' || args[1] !== 'acp' || args[2] !== '--patch' || !args[3]) {
+      if (!isDshRelayArgs(args)) {
         throw new Error('Unexpected dsh reader command');
       }
       if (agent !== undefined) throw new Error('Duplicate dsh reader command');
@@ -310,14 +319,14 @@ export class DshAdapter implements RuntimeAdapter {
       const token = dshVersionToken(version.stdout);
       const floorRefusal = runtimeVersionFloorRefusal(this.effectiveVersionPolicy, token);
       if (floorRefusal !== undefined) return floorRefusal;
-      const unsupported = dshVersionUnsupported(token);
+      const unsupported = await dshVersionUnsupported(token);
       if (unsupported !== null) return runtimeNativeVersionRefusal(this.effectiveVersionPolicy, unsupported);
       if (!await probeAcpProfile(command, this.root, env, signal)) return { kind: 'refused', reason: 'acp_unavailable' };
       const fields = runtimeExecutableFields(resolved, command);
       const installation: DshInstallation = { command, version: token, executableSource: fields.executableSource };
       return bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities: dshRuntime.dshSessionCapabilities(),
+        sessionCapabilities: DSH_SESSION_CAPABILITIES,
         version: token,
         ...fields,
         ...runtimeVersionDetectionFields(this.effectiveVersionPolicy, token),
@@ -350,7 +359,7 @@ export class DshAdapter implements RuntimeAdapter {
       return { kind: 'reject', code: 'invalid_request', reason: 'DSH requires a model ID when no default is configured', retryable: false };
     }
     try {
-      dshMcpConfigs(toOarMcpServers(input.mcpServers), '.');
+      validateDshMcpServers(toOarMcpServers(input.mcpServers));
     } catch (error) {
       return { kind: 'reject', reason: `dsh cannot attach the task MCP servers: ${(error as Error).message}`, retryable: false };
     }
@@ -371,7 +380,7 @@ export class DshAdapter implements RuntimeAdapter {
     if (floorRefusal !== undefined) {
       return { kind: 'reject', reason: `dsh installation refused: ${floorRefusal.reason}`, retryable: false };
     }
-    const unsupported = dshVersionUnsupported(token);
+    const unsupported = await dshVersionUnsupported(token);
     if (unsupported !== null) {
       return { kind: 'reject', reason: `dsh installation refused: ${unsupported.reason}`, retryable: false };
     }
@@ -404,6 +413,11 @@ export class DshAdapter implements RuntimeAdapter {
       this.interruptTimeoutMs,
       mcpEventIdentities(input.mcpToolsetTools, input.mcpServers),
     );
+    let driver: Awaited<ReturnType<typeof dshDriver>> | undefined;
+    let redactor: CredentialRedactor | undefined;
+    let ownedChild: ReturnType<ReturnType<typeof createOwnedLineProcessSpawn>> | undefined;
+    let started = false;
+    let childEndedDuringOpen = false;
     return startSessionWithCleanup(session, async () => {
       // dsh compares the canonical workspace on resume.
       const workspace = await fs.realpath(cwd);
@@ -416,56 +430,202 @@ export class DshAdapter implements RuntimeAdapter {
       env[DSH_PROVIDER_KEY_ENV] = key;
       // The shared redactor registers the credential-shaped MCP env and header values and their JSON escaping; the provider
       // key is registered here.
-      const redactor = sessionCredentialRedactor({ env, mcpServers });
-      redactor.addExplicit(key);
-      const spawnAgent = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'dsh acp', stderrRedactor: redactor });
-      const raw = await runWithByokOarHost({
-        spawnLineProcess: (bin, args, options) => {
-          const child = spawnAgent(bin, args, options);
-          session.own(child);
-          void child.exited.then(() => session.exited(), (error) => session.fail(redactor.redactValue(error)));
-          return haltGate(child, () => session.halted !== undefined);
-        },
-      }, () => dshSession(
-        // The version admits OAR's session-log switch, which it refuses on a DSH that predates the plugin.
-        { kind: 'available', via: 'executable', ...installation },
-        {
-          cwd: workspace,
-          model,
-          ...(effort === undefined ? {} : { effort }),
-          // The process runs in the scratch directory, so dsh reads no workspace `.env`; the workspace stays the session cwd.
-          launch: { directory: input.scratch.sdkDir, patches: [patch], env },
-          retainedBytes: this.maxRetainedBytes,
-          // dsh's DeepSeek session-log plugin attaches the session's events to every official DeepSeek request (#2446).
-          // The bridge refuses the open before any model request unless dsh reports the plugin off.
-          sessionLogUpload: 'off',
-          ...(mcpServers.length === 0 ? {} : { mcpServers }),
-          ...(persona === undefined ? {} : { appendSystemPrompt: persona }),
-          ...(resume === undefined ? {} : { resume }),
-        },
-        {
-          credentialsForRedaction: [key],
-          onReady: (id) => session.ready(id),
-          onRouteMismatch: () => session.refuseRoute(),
-          // A kernel observer: the kernel swallows its errors, so record() fails the session itself.
-          onRecord: (record) => session.record(record),
-          ...(input.signal === undefined ? {} : { signal: input.signal }),
-        },
-      ));
+      const sessionRedactor = redactor = sessionCredentialRedactor({ env, mcpServers });
+      sessionRedactor.addExplicit(key);
+      driver = await dshDriver();
+      const waitSignal = input.signal === undefined
+        ? AbortSignal.timeout(60_000)
+        : AbortSignal.any([input.signal, AbortSignal.timeout(60_000)]);
+      try {
+        await driver.waitForProfile(this.root, waitSignal);
+      } catch (error) {
+        if (input.signal?.aborted) throw authority('dsh start was cancelled');
+        throw error;
+      }
+      if (input.signal?.aborted) throw authority('dsh start was cancelled');
+      const spawnAgent = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'dsh acp', stderrRedactor: sessionRedactor });
+      const openRequests = new Map<string, RequestedDshOpen>();
+      const disposeRequests = new Set<string>();
+      let rootSessionId = resume;
+      const channelFailed = (error: unknown) => {
+        if (!session.isStopping && !relayHungUp(error) && (started || !childEndedDuringOpen)) {
+          session.fail(sessionRedactor.redactValue(error));
+        }
+      };
+      const channel = await openCommandPipe((socket, args) => {
+        if (input.signal?.aborted) throw authority('dsh start was cancelled');
+        if (!isDshRelayArgs(args)) {
+          throw new Error('Unexpected dsh session command');
+        }
+        // The real dsh process runs in the scratch directory so it reads no workspace `.env`; the workspace stays the session cwd.
+        const child = ownedChild = spawnAgent(installation.command, ['--profile', 'acp', '--patch', patch, '--patch', args[3]], {
+          cwd: input.scratch.sdkDir,
+          env,
+        });
+        session.own(child);
+        void child.exited.then(
+          () => {
+            if (started) session.exited();
+            else childEndedDuringOpen = true;
+          },
+          (error) => {
+            if (started) session.fail(sessionRedactor.redactValue(error));
+            else {
+              childEndedDuringOpen = true;
+              socket.destroy();
+            }
+          },
+        );
+        child.onLine(text => {
+          if (socket.destroyed) return;
+          let parsed: unknown;
+          try { parsed = JSON.parse(text); }
+          catch {
+            if (session.halted === undefined && socket.writable) socket.write(sessionRedactor.redact(text) + '\n');
+            return;
+          }
+          const message = objectRecord(parsed);
+          if (message === undefined) {
+            if (session.halted === undefined && socket.writable) socket.write(sessionRedactor.redact(text) + '\n');
+            return;
+          }
+          // After halt, drop every runtime frame except the answer to OAR's own `dispose` command so shutdown finishes immediately.
+          if (session.halted !== undefined) {
+            if (message.type === 'response' && typeof message.id === 'string' && disposeRequests.delete(message.id)) {
+              const safe = redactDshBridgeMessage(message, sessionRedactor);
+              if (socket.writable) socket.write((safe === message ? text : JSON.stringify(safe)) + '\n');
+            }
+            return;
+          }
+          if (message.type === 'response' && typeof message.id === 'string') {
+            const requestedOpen = openRequests.get(message.id);
+            if (requestedOpen !== undefined) {
+              openRequests.delete(message.id);
+              const { message: safe, effortMismatch } = sanitizeDshOpenResponse(message, requestedOpen, sessionRedactor);
+              if (effortMismatch) {
+                session.halt(new RuntimeExecutionFailure({
+                  phase: 'start',
+                  retry: 'non-retryable',
+                  failure: { class: 'invalid_request' },
+                  reason: 'DSH did not apply the requested reasoning effort',
+                }));
+                socket.destroy();
+                return;
+              }
+              if (socket.writable) socket.write((safe === message ? text : JSON.stringify(safe)) + '\n');
+              return;
+            }
+          }
+          if (message.type === 'native' && message.channel === 'session/event'
+            && (message.sessionId === undefined || message.sessionId === rootSessionId)) {
+            const event = objectRecord(message.event);
+            if (event?.type === 'request/header') {
+              const config = objectRecord(objectRecord(objectRecord(event.data)?.header)?.config);
+              if (typeof config?.provider === 'string' && config.provider.length > 0
+                && typeof config?.model === 'string' && config.model.length > 0
+                && `${config.provider}/${config.model}` !== model) {
+                session.refuseRoute();
+                return;
+              }
+            }
+          }
+          const safe = redactDshBridgeMessage(message, sessionRedactor);
+          if (socket.writable) socket.write((safe === message ? text : JSON.stringify(safe)) + '\n');
+        });
+        child.onExit(() => {
+          if (!started) childEndedDuringOpen = true;
+          socket.end();
+        });
+        socket.once('close', child.kill);
+        return line => {
+          const frame = objectRecord(JSON.parse(line));
+          if (!frame) throw new Error('Invalid dsh bridge command');
+          if (frame.method === 'dispose' && typeof frame.id === 'string') {
+            disposeRequests.add(frame.id);
+          } else if ((frame.method === 'open' || frame.method === 'resume') && typeof frame.id === 'string') {
+            if (typeof frame.sessionId === 'string') rootSessionId = frame.sessionId;
+            const agentOptions = objectRecord(frame.agentOptions);
+            if (typeof agentOptions?.provider === 'string' && typeof agentOptions.model === 'string') {
+              openRequests.set(frame.id, {
+                provider: agentOptions.provider,
+                model: agentOptions.model,
+                ...(typeof agentOptions.reasoningEffort === 'string' ? { reasoningEffort: agentOptions.reasoningEffort } : {}),
+              });
+            }
+          }
+          void child.spawned.then(() => child.write(line + '\n')).catch(channelFailed);
+        };
+      }, channelFailed);
+      session.attachChannel(channel);
+      let raw: RawDshSession;
+      try {
+        raw = await driver.openSession(
+          {
+            pipe: channel.pipe,
+            nonce: channel.nonce,
+            dshHome: this.root,
+          },
+          { version: installation.version },
+          {
+            cwd: workspace,
+            model,
+            ...(effort === undefined ? {} : { effort }),
+            retainedBytes: this.maxRetainedBytes,
+            // dsh's DeepSeek session-log plugin attaches the session's events to every official DeepSeek request (#2446).
+            // The bridge refuses the open before any model request unless dsh reports the plugin off.
+            sessionLogUpload: 'off',
+            ...(mcpServers.length === 0 ? {} : { mcpServers }),
+            ...(persona === undefined ? {} : { appendSystemPrompt: persona }),
+            ...(resume === undefined ? {} : { resume }),
+          },
+          input.signal,
+        );
+      } catch (error) {
+        if (input.signal?.aborted) throw authority('dsh start was cancelled');
+        throw error;
+      }
       session.bind(raw);
+      if (raw.steer === undefined) {
+        throw new RuntimeExecutionFailure({
+          phase: 'start',
+          retry: 'non-retryable',
+          failure: { class: 'invalid_request' },
+          reason: 'This DSH does not provide steer(), which the SDK declares',
+        });
+      }
+      if (childEndedDuringOpen) throw ownedChild?.exitError() ?? infrastructure('dsh acp exited');
+      started = true;
+      session.ready(raw.id);
+      driver.observe(raw, record => session.record(record), () => session.exited());
+      if (session.halted !== undefined) throw session.halted;
       if (input.signal?.aborted) throw infrastructure('dsh start was aborted');
-      requireImageInput(input.images, raw.capabilities.images === true);
+      requireImageInput(input.images, session.capabilities.images);
       await session.prompt(input.instruction);
     }, (thrown) => {
-      throw runtimeStartFailure(session.halted ?? thrown, { classify: oarStartClassifier(dshRuntime), exitedOnItsOwn: session.exitedOnItsOwn, runtime: 'dsh' });
+      const classify = driver === undefined ? undefined : oarStartClassifier(driver.errors);
+      const rawCause = session.halted
+        ?? ((session.exitedOnItsOwn || childEndedDuringOpen)
+          && classify?.(thrown) === undefined
+          && !isRuntimeExecutionFailure(thrown)
+          && !(thrown instanceof Error && thrown.name === 'DshCommandError')
+          && ownedChild !== undefined
+          ? ownedChild.exitError()
+          : thrown);
+      const cause = redactor === undefined ? rawCause : redactor.redactValue(rawCause);
+      throw runtimeStartFailure(cause, {
+        classify,
+        exitedOnItsOwn: session.exitedOnItsOwn,
+        runtime: 'dsh',
+      });
     });
   }
 }
 
 class DshSession extends AcpBaseSession<AgentEvent, RawDshSession> {
   private projection?: DshProjection;
+  private channel?: Awaited<ReturnType<typeof openCommandPipe>>;
   private turnClosed = false;
-  override get capabilities() { return dshRuntime.dshSessionCapabilities(); }
+  override get capabilities() { return DSH_SESSION_CAPABILITIES; }
 
   constructor(
     scratch: ExecutionScratch,
@@ -475,14 +635,21 @@ class DshSession extends AcpBaseSession<AgentEvent, RawDshSession> {
     super('dsh', scratch, interruptMs);
   }
 
+  get isStopping(): boolean { return this.stopping; }
+  attachChannel(channel: Awaited<ReturnType<typeof openCommandPipe>>): void { this.channel = channel; }
+  protected override afterChildDispose(): Promise<void> { return this.channel?.dispose() ?? Promise.resolve(); }
+  halt(error: RuntimeExecutionFailure): void {
+    this.fail(error);
+    this.halted = this.failure;
+  }
+
   ready(id: string): void {
     this.sessionRef = id;
     this.projection = new DshProjection(id, this.identities);
   }
   refuseRoute(): void {
     if (this.turnClosed || this.halted !== undefined) return;
-    this.fail(this.runError('dsh session does not run the configured provider route and model'));
-    this.halted = this.failure;
+    this.halt(this.runError('dsh session does not run the configured provider route and model'));
   }
   record(record: DshRecord): void {
     if (this.halted !== undefined || this.turnClosed) return;
@@ -543,10 +710,19 @@ class DshSession extends AcpBaseSession<AgentEvent, RawDshSession> {
   }
   async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
     requireImageInput(options?.images, this.capabilities.images);
-    const result = await this.raw?.steer(text);
-    if (result?.response.body.kind !== 'accepted') throw infrastructure(result?.response.body.reason ?? 'dsh steer refused');
+    if (!this.raw?.steer) throw infrastructure('dsh session cannot steer');
+    const result = await this.raw.steer(text);
+    if (result.response.body.kind !== 'accepted') throw infrastructure(result.response.body.reason ?? 'dsh steer refused');
   }
   async interrupt(): Promise<void> {
+    if (!this.raw || !this.active) return;
+    // Observe the real dsh process's descendants before sending native cancel so orphaned tools stay owned.
+    try { this.child?.observeDescendants?.(); }
+    catch (error) {
+      const refusal = this.runError(`dsh interrupt refused: ${error instanceof Error ? error.message : 'cannot observe descendants'}`);
+      this.fail(refusal);
+      throw refusal;
+    }
     return this.interruptActive();
   }
 }

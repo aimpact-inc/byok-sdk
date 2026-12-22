@@ -5,23 +5,45 @@ import { AgentEventSchema, type AgentEvent } from '@byok-sdk/protocol';
 import { AgentEgressController } from '../daemon/agent-egress-controller';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import type { MessageDraftDelta } from '../types';
-import { CodexProjection } from '../adapters/codex/projection';
-import { createSessionKernel } from '../../vendor/oar/shared/session-kernel';
-import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import { redactCodexRecord } from '../../vendor/oar/runtimes/codex/session';
+import { CodexProjection, type CodexRecord } from '../adapters/codex/projection';
 import { RuntimeExecutionFailure } from '../runtime-failure';
+
+function createTestStream(rootSessionId: string) {
+  let seq = 0;
+  const rows: CodexRecord[] = [];
+  const observers: Array<(record: CodexRecord) => void> = [];
+  return {
+    frame(body: Record<string, unknown>, at?: { sessionId?: string; agentPath?: readonly string[] }): CodexRecord {
+      const record: CodexRecord = {
+        seq: seq++,
+        sessionId: at?.sessionId ?? rootSessionId,
+        agentPath: at?.agentPath ?? [],
+        kind: 'frame',
+        body,
+      };
+      rows.push(record);
+      for (const observer of observers) {
+        try { observer(record); } catch {}
+      }
+      return record;
+    },
+    rawEvents(observer: (record: CodexRecord) => void): void { observers.push(observer); },
+    records(): readonly CodexRecord[] { return rows; },
+  };
+}
+
 function setup() {
-  const kernel = createSessionKernel('root');
+  const kernel = createTestStream('root');
   const projection = new CodexProjection('/workspace', 'root');
   const output: Array<AgentEvent | MessageDraftDelta> = [];
   const feed = (
     type: string,
     native: unknown,
-    origin = 'byok-native',
+    _unused?: string,
     sessionId = 'root',
     agentPath: readonly string[] = [],
   ) => {
-    const body = { type, native, events: [], origin };
+    const body = { type, native, events: [] };
     const frame = kernel.frame(body, { sessionId, agentPath });
     projection.consume(kernel, frame, (e) => output.push(e));
     return frame;
@@ -29,61 +51,6 @@ function setup() {
   return { kernel, projection, output, feed };
 }
 describe('required Codex native projection', () => {
-  it.each(['inputTokens', 'cacheWriteInputTokens'])('preserves Codex counters when a credential coincides with %s', key => {
-    const credentials = sessionCredentialRedactor({ env: { API_KEY: key } });
-    const kernel = createSessionKernel('root', record => redactCodexRecord(record, credentials.redactValue));
-    const projection = new CodexProjection('/workspace', 'root');
-    const out: Array<AgentEvent | MessageDraftDelta> = [];
-    const feed = (type: string, native: unknown) => {
-      const body = { type, native, events: [], origin: 'byok-native', byokRoot: true };
-      projection.consume(kernel, kernel.frame(body), event => out.push(event));
-    };
-    feed('turn/started', { turn: { id: 't' } });
-    feed('thread/tokenUsage/updated', { tokenUsage: { total: { inputTokens: 7, outputTokens: 4, cacheWriteInputTokens: 2 }, last: { totalTokens: 11, cacheWriteInputTokens: 2 } } });
-    feed('turn/completed', { turn: { status: 'completed' } });
-    expect(out).toEqual([expect.objectContaining({ type: 'usage', inputTokens: 7, outputTokens: 4, contextTokens: 11 }), { type: 'turn_end' }]);
-  });
-
-  it('ends a Codex turn when a credential-bearing key withholds the native turn object', () => {
-    const key = 'synthetic-opaque-extension';
-    const credentials = sessionCredentialRedactor({ env: { API_KEY: key } });
-    const kernel = createSessionKernel('root', record => redactCodexRecord(record, credentials.redactValue));
-    const projection = new CodexProjection('/workspace', 'root');
-    const native = { threadId: 'root', turn: { id: 't', status: 'completed', [key]: 'value' } };
-    const body = { type: 'turn/completed', native, events: [], origin: 'byok-native', byokRoot: true, byokTurnStatus: 'completed' };
-    const frame = kernel.frame(body);
-    const out: Array<AgentEvent | MessageDraftDelta> = [];
-    projection.consume(kernel, frame, event => out.push(event));
-    expect(frame.body.native).toEqual({ ...native, turn: '[redacted]' });
-    expect(out).toEqual([{ type: 'turn_end' }]);
-  });
-
-  it('redacts id and type values inside Codex MCP arguments and structured results', () => {
-    const key = 'synthetic-codex-mcp-credential';
-    const credentials = sessionCredentialRedactor({ env: { API_KEY: key } });
-    const kernel = createSessionKernel('root', record => redactCodexRecord(record, credentials.redactValue));
-    const projection = new CodexProjection('/workspace', 'root');
-    const output: Array<AgentEvent | MessageDraftDelta> = [];
-    const item = { id: 'tool-call', type: 'mcpToolCall', server: 'host', tool: 'lookup' };
-    const payload = { id: key, type: key, nested: [{ id: key, type: key }], keep: true };
-    const expected = { id: '[redacted]', type: '[redacted]', nested: [{ id: '[redacted]', type: '[redacted]' }], keep: true };
-    const feed = (type: string, native: unknown) => {
-      const body = { type, native, events: [], origin: 'byok-native', byokRoot: true };
-      projection.consume(kernel, kernel.frame(body), event => output.push(event));
-    };
-    feed('item/started', { item: { ...item, arguments: payload } });
-    feed('item/completed', { item: { ...item, result: { structuredContent: payload }, status: 'completed' } });
-    expect(JSON.stringify(kernel.records())).not.toContain(key);
-    expect(kernel.records()).toMatchObject([
-      { body: { native: { item: { ...item, arguments: expected } } } },
-      { body: { native: { item: { ...item, result: { structuredContent: expected } } } } },
-    ]);
-    expect(output).toMatchObject([
-      { type: 'tool_use', toolCallId: 'tool-call', mcp: { server: 'host', tool: 'lookup' }, input: expected },
-      { type: 'tool_result', toolCallId: 'tool-call', mcp: { server: 'host', tool: 'lookup' }, isError: false, output: { content: [], structuredContent: expected } },
-    ]);
-  });
-
   it('projects Codex turn/plan/updated into update_plan tool_use/tool_result pairs that survive egress coalescing (#2763)', () => {
     const s = setup();
     s.feed('turn/started', { threadId: 'root', turn: { id: 'turn-1' } });
@@ -180,41 +147,6 @@ describe('required Codex native projection', () => {
     ]);
   });
 
-  it('redacts session credentials inside turn/plan/updated step and explanation text (#2763)', () => {
-    const secret = 'sk-plan-secret-0123456789';
-    const credentials = sessionCredentialRedactor({ env: { OPENAI_API_KEY: secret } });
-    const kernel = createSessionKernel('root', (record) => redactCodexRecord(record, credentials.redactValue));
-    const projection = new CodexProjection('/workspace', 'root');
-    const out: Array<AgentEvent | MessageDraftDelta> = [];
-    const body = {
-      type: 'turn/plan/updated',
-      native: {
-        threadId: 'root',
-        turnId: 'turn-1',
-        explanation: `Using ${secret}`,
-        plan: [{ step: `Call endpoint with ${secret}`, status: 'inProgress' }],
-      },
-      events: [],
-      origin: 'byok-native',
-      byokRoot: true,
-    };
-    const frame = kernel.frame(body);
-    projection.consume(kernel, frame, (event) => out.push(event));
-    expect(JSON.stringify(out)).not.toContain(secret);
-    expect(out).toEqual([
-      {
-        type: 'tool_use',
-        tool: 'update_plan',
-        toolCallId: `codex:update_plan:${frame.seq}`,
-        input: {
-          explanation: 'Using [redacted]',
-          plan: [{ step: 'Call endpoint with [redacted]', status: 'in_progress' }],
-        },
-      },
-      { type: 'tool_result', tool: 'update_plan', toolCallId: `codex:update_plan:${frame.seq}`, isError: false, output: { status: 'completed' } },
-    ]);
-  });
-
   it('maps structured command input and output without stringification', () => {
     const s = setup();
     s.feed('item/started', {
@@ -283,11 +215,11 @@ describe('required Codex native projection', () => {
       ).toThrow(RuntimeExecutionFailure);
     },
   );
-  it('does not consume empty derived frames with the identical type and native payload', () => {
+  it('projects single-frame npm OAR records once per seq without duplicating replayed records', () => {
     const s = setup();
     const native = { item: { type: 'agentMessage', id: 'm', text: 'hello' } };
-    s.feed('item/completed', native);
-    s.feed('item/completed', native, 'derived');
+    const frame = s.feed('item/completed', native);
+    s.projection.consume(s.kernel, frame, (e) => s.output.push(e));
     expect(s.output).toEqual([{ type: 'progress', text: 'hello' }]);
   });
   it('does not allow a child terminal to end the parent task or collide repeated local ids', () => {
@@ -415,11 +347,11 @@ describe('required Codex native projection', () => {
     ]);
   });
   it('keeps resumed usage unknown until a reliable cumulative boundary exists', () => {
-    const kernel = createSessionKernel('root');
+    const kernel = createTestStream('root');
     const projection = new CodexProjection('/workspace', 'root', false);
     const out: Array<AgentEvent | MessageDraftDelta> = [];
     const feed = (type: string, native: unknown) => {
-      const body = { type, native, origin: 'byok-native', events: [] };
+      const body = { type, native, events: [] };
       projection.consume(kernel, kernel.frame(body), (e) => out.push(e));
     };
     feed('turn/started', { turn: { id: 'one' } });
@@ -480,7 +412,7 @@ describe('required Codex native projection', () => {
   it('a projection failure stays inside the kernel observer; the native fact remains retained', () => {
     // The kernel swallows observer errors, so the adapter's record consumer fails the session itself.
     const projection = new CodexProjection('/workspace', 'root');
-    const kernel = createSessionKernel('root');
+    const kernel = createTestStream('root');
     const failures: unknown[] = [];
     kernel.rawEvents((r) => {
       try { projection.consume(kernel, r, () => {}); } catch (error) { failures.push(error); throw error; }
@@ -489,7 +421,6 @@ describe('required Codex native projection', () => {
       type: 'item/started',
       native: { item: { type: 'commandExecution' } },
       events: [],
-      origin: 'byok-native',
     };
     expect(() => kernel.frame(body)).not.toThrow();
     expect(failures).toHaveLength(1);

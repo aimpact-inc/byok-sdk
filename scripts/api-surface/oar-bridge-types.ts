@@ -1,17 +1,14 @@
 import type { OarStartErrorClasses } from '../../packages/client/src/adapters/runtime-start-failure';
-type ErrorExports<M> = Extract<keyof M, `${string}Error`>;
 // Check source types across the private JS/declaration boundary.
 // The bridge exposes a smaller surface than the full OAR adapter.
 import type * as HostBridge from '../../packages/client/src/runtime/oar-host.js';
 import type * as VendorHost from '../../packages/client/vendor/oar/shared/byok-host.js';
-import type * as Bridge from '../../packages/client/src/runtime/codex-session-runtime.js';
-import type { codexSession as vendorSession, CodexAdapterSession } from '../../packages/client/vendor/oar/runtimes/codex/session.js';
 import type { AdapterSession, ControlResult, RawEvent, Session, StartSession } from '../../packages/client/vendor/oar/contracts/session.js';
-import type { AppServerClient } from '../../packages/client/vendor/oar/runtimes/codex/app-server-client.js';
 import type { spawnOwnedLineProcess } from '../../packages/client/src/runtime/owned-line-process.js';
 import type { spawnOwnedTerminalProcess } from '../../packages/client/src/runtime/owned-terminal-process.js';
 import type { buildRuntimeEnvironment } from '../../packages/client/src/runtime/environment.js';
 import type { CodexProjection, CodexRecord } from '../../packages/client/src/adapters/codex/projection.js';
+import type * as NpmCodexDriver from '../../packages/client/src/adapters/codex/npm-driver.js';
 import type { SessionNotFoundError as VendorSessionNotFoundError } from '../../packages/client/vendor/oar/contracts/session-not-found-error.js';
 import type { SessionUnavailableError as VendorSessionUnavailableError } from '../../packages/client/vendor/oar/contracts/session-unavailable-error.js';
 
@@ -35,20 +32,6 @@ export type CheckHostExitError = Assert<Equal<
   ReturnType<ReturnType<typeof spawnOwnedLineProcess>['exitError']>,
   ReturnType<NonNullable<VendorHost.ByokLineProcess['exitError']>>
 >>;
-
-type VendorArgs = Parameters<typeof vendorSession>;
-type BridgeArgs = Parameters<typeof Bridge.codexSession>;
-
-// Keep the executable-only input and the explicit env requirement.
-type Executable = Extract<VendorArgs[0], { via: 'executable' }>;
-type BridgeInstallation = Mutable<Pick<Executable, 'kind' | 'via' | 'command'>>;
-type BridgeOptions = Mutable<
-  Pick<VendorArgs[1], 'cwd' | 'resume' | 'model' | 'effort' | 'serviceTier' | 'serviceTierFallback' | 'approvalPolicy' | 'sandboxMode' | 'launchArgs' | 'mcpServers' | 'endTurnProcessesOnAbort'> & Required<Pick<VendorArgs[1], 'env' | 'retainedBytes'>>
->;
-type VendorHooks = NonNullable<VendorArgs[3]>;
-type BridgeHooks = Mutable<Omit<VendorHooks, 'onRecord'>> & {
-  onRecord?: (record: CodexRecord) => void;
-};
 
 // The control view omits record metadata and widens string discriminators.
 // Numeric and null exit codes must still come from the vendor response union.
@@ -76,59 +59,8 @@ type BridgeRecord = Pick<RawEvent, 'seq' | 'sessionId' | 'agentPath'> & {
 type BridgeInput<T extends (...args: never[]) => unknown> = [input: Parameters<T>[0], options?: Pick<NonNullable<Parameters<T>[1]>, 'inputId' | 'images'>];
 import type { RuntimeInputOptions } from '../../packages/client/src/types.js';
 export type CheckInputOptions = Assert<Equal<RuntimeInputOptions, NonNullable<BridgeInput<AdapterSession['prompt']>[1]>>>;
-type BridgeSession = {
-  readonly capabilities: Pick<AdapterSession['capabilities'], 'images'>;
-  readonly id: CodexAdapterSession['id'];
-  prompt(...args: BridgeInput<CodexAdapterSession['prompt']>): Promise<Bridge.CodexControl>;
-  steer(...args: BridgeInput<CodexAdapterSession['steer']>): Promise<Bridge.CodexControl>;
-  queue(...args: BridgeInput<CodexAdapterSession['queue']>): Promise<Bridge.CodexControl>;
-  abort(...args: Parameters<CodexAdapterSession['abort']>): Promise<Bridge.CodexControl>;
-  records(): readonly CodexRecord[];
-  dispose: CodexAdapterSession['dispose'];
-};
-
-// Exact checks catch removed members, extra members, and wider local types.
-// Named aliases identify the failed seam in compiler output.
-export type CheckFunctionExports = Assert<Equal<keyof typeof Bridge, 'codexSession' | 'codexSessionCapabilities' | 'startAppServerClient' | keyof OarStartErrorClasses>>;
-export type CheckAppServerClient = Assert<Assignable<AppServerClient, ReturnType<typeof Bridge.startAppServerClient>>>;
-export type CheckNotFoundInstance = Assert<Equal<Bridge.SessionNotFoundError, VendorSessionNotFoundError>>;
-export type CheckNotFoundConstructor = Assert<Equal<
-  ConstructorParameters<typeof Bridge.SessionNotFoundError>,
-  ConstructorParameters<typeof VendorSessionNotFoundError>
->>;
-export type CheckInstallation = Assert<Equal<BridgeArgs[0], BridgeInstallation>>;
-export type CheckOptions = Assert<Equal<BridgeArgs[1], BridgeOptions>>;
-export type CheckTimeout = Assert<Equal<BridgeArgs[2], VendorArgs[2]>>;
-export type CheckHooks = Assert<Equal<Mutable<NonNullable<BridgeArgs[3]>>, Mutable<BridgeHooks>>>;
-export type CheckParameters = Assert<Equal<BridgeArgs, [
-  installation: BridgeInstallation,
-  options: BridgeOptions,
-  timeout?: VendorArgs[2],
-  hooks?: Mutable<BridgeHooks>,
-]>>;
-export type CheckControl = Assert<Equal<Bridge.CodexControl, BridgeControl>>;
-export type CheckRecord = Assert<Equal<CodexRecord, Flatten<BridgeRecord>>>;
-export type CheckSession = Assert<Equal<Bridge.RawCodexSession, BridgeSession>>;
-// Name each intentional omission so new vendor members fail this check.
-export type CheckSessionMembers = Assert<Equal<
-  Exclude<keyof CodexAdapterSession, 'goal' | 'withdraw' | 'rawEvents' | 'graph' | 'resources' | 'contextBreakdown' | 'compact' | 'stopTask' | 'nativeSessionFile' | 'lastModelRequest' | 'answerQuestion' | 'answerApproval' | 'configure' | 'realtime'>,
-  keyof Bridge.RawCodexSession
->>;
-export type CheckReturn = Assert<Equal<ReturnType<typeof Bridge.codexSession>, Promise<Bridge.RawCodexSession>>>;
-export type CheckVendorReturn = Assert<Equal<ReturnType<typeof vendorSession>, Promise<CodexAdapterSession>>>;
-export type CheckVendorFunction = Assert<Assignable<typeof vendorSession, typeof Bridge.codexSession>>;
-export type CheckVendorSession = Assert<Assignable<CodexAdapterSession, Bridge.RawCodexSession>>;
-export type CheckPromptControl = Assert<Equal<Awaited<ReturnType<CodexAdapterSession['prompt']>>, ControlResult>>;
-export type CheckSteerControl = Assert<Equal<Awaited<ReturnType<CodexAdapterSession['steer']>>, ControlResult>>;
-export type CheckAbortControl = Assert<Equal<Awaited<ReturnType<CodexAdapterSession['abort']>>, ControlResult>>;
-export type CheckVendorRecords = Assert<Equal<ReturnType<CodexAdapterSession['records']>, readonly RawEvent[]>>;
-export type CheckVendorHook = Assert<Equal<NonNullable<VendorHooks['onRecord']>, (record: RawEvent) => void>>;
-
-export type CheckEnv = Assert<Equal<Readonly<Awaited<ReturnType<typeof buildRuntimeEnvironment>>['env']>, BridgeArgs[1]['env']>>;
-export type CheckVendorEnv = Assert<Assignable<Awaited<ReturnType<typeof buildRuntimeEnvironment>>['env'], VendorArgs[1]['env']>>;
 export type CheckProjectionRecord = Assert<Equal<Parameters<CodexProjection['consume']>[1], CodexRecord>>;
 export type CheckProjectionInput = Assert<Assignable<RawEvent, Parameters<CodexProjection['consume']>[1]>>;
-export type CheckHookRecord = Assert<Assignable<RawEvent, Parameters<NonNullable<NonNullable<BridgeArgs[3]>['onRecord']>>[0]>>;
 
 // The ACP structural SPI shared by Grok, Antigravity and OpenCode, plus OAR start-error shapes.
 import type * as AcpBridge from '../../packages/client/src/adapters/acp-types.js';
@@ -174,122 +106,45 @@ export type CheckAcpPermissionHook = Assert<Assignable<
 export type CheckAcpHookRecord = Assert<Assignable<RawEvent, AcpBridge.AcpRecord>>;
 export type CheckAcpEnv = Assert<Equal<Readonly<Awaited<ReturnType<typeof buildRuntimeEnvironment>>['env']>, AcpBridgeArgs[1]['env']>>;
 
-// The failure bridge mirrors OAR. The SDK normalizes vendor classes at the wire boundary.
-import type * as FailureBridge from '../../packages/client/src/runtime/oar-failure-runtime.js';
-import type { failureFromStatus as vendorFailureFromStatus } from '../../packages/client/vendor/oar/shared/failure-class.js';
+// The SDK normalizes OAR's failure classes at the wire boundary.
 import type { FailureClass } from '../../packages/client/vendor/oar/contracts/failure.js';
 import type { RuntimeFailureClass } from '../../packages/protocol/src/index.js';
 
 export type CheckRuntimeFailureClass = Assert<Equal<RuntimeFailureClass, Exclude<FailureClass, 'model_refused'>>>;
-export type CheckFailureBridgeClass = Assert<Equal<FailureBridge.OarFailureClass, FailureClass>>;
-export type CheckFailureExports = Assert<Equal<keyof typeof FailureBridge, 'failureFromStatus'>>;
-export type CheckFailureFromStatus = Assert<Equal<typeof FailureBridge.failureFromStatus, typeof vendorFailureFromStatus>>;
 
-// The dsh bridge: the vendored native runtime, narrowed to what the SDK calls.
-import type * as DshBridge from '../../packages/client/src/runtime/dsh-session-runtime.js';
-import type { dshSession as vendorDshSession, DshSessionHooks } from '../../packages/client/vendor/oar/runtimes/dsh/session.js';
-import type { dshMcpConfigs as vendorDshMcpConfigs } from '../../packages/client/vendor/oar/runtimes/dsh/mcp.js';
-
-type VendorDshArgs = Parameters<typeof vendorDshSession>;
-type DshBridgeArgs = Parameters<typeof DshBridge.dshSession>;
-type DshBridgeOptions = { cwd: string; model: string; effort?: string; resume?: string; mcpServers?: VendorDshArgs[1]['mcpServers']; launch: { directory: string; patches: readonly string[]; env: Readonly<Record<string, string>> }; retainedBytes: number; sessionLogUpload: 'off'; appendSystemPrompt?: string };
-type DshVendorSession = Awaited<ReturnType<typeof vendorDshSession>>;
-type DshBridgeSession = {
-  readonly capabilities: Pick<AdapterSession['capabilities'], 'images'>;
-  readonly id: AdapterSession['id'];
-  prompt(...args: BridgeInput<AdapterSession['prompt']>): Promise<DshBridge.DshControl>;
-  steer(...args: BridgeInput<DshVendorSession['steer']>): Promise<DshBridge.DshControl>;
-  queue(...args: BridgeInput<DshVendorSession['queue']>): Promise<DshBridge.DshControl>;
-  abort(...args: Parameters<AdapterSession['abort']>): Promise<DshBridge.DshControl>;
-  records(): readonly DshBridge.DshRecord[];
-  dispose: AdapterSession['dispose'];
-};
-export type CheckDshExports = Assert<Equal<keyof typeof DshBridge, 'dshSession' | 'dshSessionCapabilities' | 'dshMcpConfigs' | keyof OarStartErrorClasses>>;
-export type CheckDshMcpConfigs = Assert<Equal<typeof DshBridge.dshMcpConfigs, typeof vendorDshMcpConfigs>>;
-export type CheckDshOptions = Assert<Equal<Mutable<DshBridgeArgs[1]>, DshBridgeOptions>>;
-export type CheckDshVendorOptions = Assert<Assignable<DshBridgeArgs[1], VendorDshArgs[1]>>;
-type DshPrivateHookKeys = 'credentialsForRedaction' | 'onRouteMismatch' | 'signal';
-export type CheckDshHooks = Assert<Equal<Pick<NonNullable<DshHooksFromBridge>, DshPrivateHookKeys>, Pick<DshSessionHooks, DshPrivateHookKeys>>>;
-export type CheckDshVendorHooks = Assert<Assignable<DshHooksFromBridge, Partial<Mutable<DshSessionHooks>> | undefined>>;
-type DshHooksFromBridge = DshBridgeArgs[2];
-export type CheckDshControl = Assert<Equal<DshBridge.DshControl, BridgeControl>>;
-export type CheckDshRecord = Assert<Equal<DshBridge.DshRecord, Flatten<BridgeRecord>>>;
-export type CheckDshSession = Assert<Equal<DshBridge.RawDshSession, DshBridgeSession>>;
-export type CheckDshSessionMembers = Assert<Equal<
-  Exclude<keyof DshVendorSession, 'goal' | 'withdraw' | 'rawEvents' | 'graph' | 'resources' | 'contextBreakdown' | 'compact' | 'stopTask' | 'nativeSessionFile' | 'lastModelRequest' | 'answerQuestion' | 'answerApproval' | 'configure'>,
-  keyof DshBridge.RawDshSession
->>;
-export type CheckDshVendorSession = Assert<Assignable<DshVendorSession, DshBridge.RawDshSession>>;
-export type CheckDshNotFound = Assert<Equal<DshBridge.SessionNotFoundError, VendorSessionNotFoundError>>;
-
-export type CheckCodexUnavailable = Assert<Equal<Bridge.SessionUnavailableError, VendorSessionUnavailableError>>;
 export type CheckAcpUnavailable = Assert<Equal<OarStartErrors.OarSessionUnavailableError, VendorSessionUnavailableError>>;
-export type CheckDshUnavailable = Assert<Equal<DshBridge.SessionUnavailableError, VendorSessionUnavailableError>>;
-export type CheckCodexRuntimeFailure = Assert<Equal<Bridge.RuntimeFailureError, VendorRuntimeFailureError>>;
-export type CheckCodexUnsupportedOption = Assert<Equal<Bridge.UnsupportedOptionError, VendorUnsupportedOptionError>>;
-export type CheckCodexStartErrors = Assert<Equal<ErrorExports<typeof Bridge>, keyof OarStartErrorClasses>>;
-export type CheckDshStartErrors = Assert<Equal<ErrorExports<typeof DshBridge>, keyof OarStartErrorClasses>>;
-export type CheckCodexModelConfirmation = Assert<Equal<Bridge.ModelConfirmationError, VendorModelConfirmationError>>;
 export type CheckAcpModelConfirmation = Assert<Equal<OarStartErrors.OarModelConfirmationError, VendorModelConfirmationError>>;
-export type CheckDshModelConfirmation = Assert<Equal<DshBridge.ModelConfirmationError, VendorModelConfirmationError>>;
 
-// The Claude bridge: the vendored stream-json session and the Claude projection profile.
-import type * as ClaudeBridge from '../../packages/client/src/runtime/claude-session-runtime.js';
+// Claude sessions run on published `@botiverse/oar/runtimes/claude` via `#byok-npm-claude`.
 import type { ClaudeStreamSessionOptions } from '../../packages/client/src/adapters/claude/stream-session.js';
 type ClaudeExecutionOptions = 'effort' | 'serviceTier' | 'serviceTierFallback';
-export type CheckClaudeExecutionOptions = Assert<Equal<Pick<ClaudeStreamSessionOptions, ClaudeExecutionOptions>, Mutable<Pick<VendorArgs[1], ClaudeExecutionOptions>>>>;
-import type { streamJsonSession as vendorStreamJsonSession, StreamJsonSessionHooks } from '../../packages/client/vendor/oar/shared/stream-json/session.js';
-import type { StreamJsonSessionProfile } from '../../packages/client/vendor/oar/shared/stream-json/profile.js';
-import type { claudeProjectionProfile as vendorClaudeProfile, ClaudeProjectionState as VendorClaudeState } from '../../packages/client/vendor/oar/runtimes/claude/projection.js';
-
-type ClaudeVendorArgs = Parameters<typeof vendorStreamJsonSession<VendorClaudeState>>;
-type ClaudeVendorProfile = StreamJsonSessionProfile<VendorClaudeState>;
-type ClaudeBridgeArgs = Parameters<typeof ClaudeBridge.streamJsonSession>;
-type ClaudeVendorSession = Awaited<ReturnType<typeof vendorStreamJsonSession>>;
-type ClaudeBridgeSession = {
-  readonly capabilities: Pick<AdapterSession['capabilities'], 'images'>;
-  readonly id: AdapterSession['id'];
-  prompt(...args: BridgeInput<AdapterSession['prompt']>): Promise<ClaudeBridge.ClaudeControl>;
-  queue(...args: BridgeInput<AdapterSession['queue']>): Promise<ClaudeBridge.ClaudeControl>;
-  withdraw?(...args: Parameters<NonNullable<AdapterSession['withdraw']>>): Promise<ClaudeBridge.ClaudeControl>;
-  abort(...args: Parameters<AdapterSession['abort']>): Promise<ClaudeBridge.ClaudeControl>;
-  records(): readonly ClaudeBridge.ClaudeRecord[];
-  dispose: AdapterSession['dispose'];
-};
-type ClaudeSharedProfileKeys = 'capabilities' | 'steer' | 'consume' | 'open' | 'exited' | 'disposing';
-export type CheckClaudeExports = Assert<Equal<keyof typeof ClaudeBridge,
-  'streamJsonSession' | 'claudeSessionCapabilities' | 'claudeProjectionProfile' | 'initialClaudeProjection' | 'resumedClaudeProjection'
-  | keyof typeof ClaudeTier>>;
-import type * as ClaudeTier from '../../packages/client/vendor/oar/runtimes/claude/service-tier.js';
-export type CheckClaudeTierHelpers = Assert<Assignable<typeof ClaudeTier, Pick<typeof ClaudeBridge, keyof typeof ClaudeTier>>>;
-export type CheckClaudeControl = Assert<Equal<ClaudeBridge.ClaudeControl, BridgeControl>>;
-export type CheckClaudeRecord = Assert<Equal<ClaudeBridge.ClaudeRecord, Flatten<BridgeRecord>>>;
-export type CheckClaudeSession = Assert<Equal<ClaudeBridge.RawClaudeSession, ClaudeBridgeSession>>;
-export type CheckClaudeVendorSession = Assert<Assignable<ClaudeVendorSession, ClaudeBridge.RawClaudeSession>>;
-export type CheckClaudeSpawn = Assert<Assignable<ClaudeBridgeArgs[0], ClaudeVendorArgs[0]>>;
-export type CheckClaudeProfileValue = Assert<Assignable<typeof vendorClaudeProfile, ClaudeBridge.ClaudeProjectionProfile>>;
-export type CheckClaudeStateValue = Assert<Assignable<VendorClaudeState, ClaudeBridge.ClaudeProjectionState>>;
-export type CheckClaudeProfile = Assert<Assignable<Pick<ClaudeBridge.ClaudeSessionProfile, ClaudeSharedProfileKeys>, Pick<ClaudeVendorProfile, ClaudeSharedProfileKeys>>>;
-export type CheckClaudeHooks = Assert<Assignable<ClaudeBridge.ClaudeSessionHooks, Partial<Mutable<StreamJsonSessionHooks>>>>;
-export type CheckClaudeRetention = Assert<Equal<ClaudeBridgeArgs[5], ClaudeVendorArgs[5]>>;
+export type CheckClaudeExecutionOptions = Assert<Equal<
+  Mutable<Pick<ClaudeStreamSessionOptions, ClaudeExecutionOptions>>,
+  Mutable<Pick<Parameters<typeof claudeRuntime.session>[1], ClaudeExecutionOptions>>
+>>;
 
 import type { Runtime as VendorRuntime } from '../../packages/client/vendor/oar/contracts/runtime.js';
 export type CheckRuntimeMinVersionOmitted = Assert<Equal<VendorRuntime['minVersion'], string | undefined>>;
 export type CheckRuntimeSessionCapabilitiesOmitted = Assert<Equal<VendorRuntime['sessionCapabilities'], ((installation: import('../../packages/client/vendor/oar/contracts/installation.js').AvailableInstallation) => import('../../packages/client/vendor/oar/contracts/runtime.js').SessionCapabilityDeclaration) | undefined>>;
 
-// Published npm OAR readers and remaining vendored version floor checks.
-import type * as VersionFloors from '../../packages/client/src/runtime/oar-version-floors.js';
+// Published npm OAR readers and npm DSH session contract.
 import type { ListModelsResult } from '../../packages/client/vendor/oar/contracts/list-models.js';
 import type { AccountUsageSnapshot } from '../../packages/client/vendor/oar/contracts/account-usage.js';
 import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../../packages/client/src/runtime/runtime-reader-types.js';
+import type { RawDshSession } from '../../packages/client/src/adapters/dsh/npm-driver.js';
 import type { antigravityRuntime, claudeRuntime, codexRuntime, dshRuntime, grokRuntime, PublishedSuggestions } from '../../packages/client/src/__tests__/support/oar-npm-types.js';
 export type CheckClaudeListModels = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.listModels>>, RuntimeModelCatalog>>;
 export type CheckClaudeAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.accountUsage>>, RuntimeAccountUsage>>;
 export type CheckCodexListModels = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.listModels>>, RuntimeModelCatalog>>;
 export type CheckCodexAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.accountUsage>>, RuntimeAccountUsage>>;
+type NpmCodexSession = Awaited<ReturnType<typeof codexRuntime.session>>;
+export type CheckCodexSession = Assert<Assignable<NpmCodexSession & Required<Pick<NpmCodexSession, 'steer'>>, NpmCodexDriver.RawCodexSession>>;
+export type CheckCodexOpenOptions = Assert<Assignable<NpmCodexDriver.CodexOpenOptions, Parameters<typeof codexRuntime.session>[1]>>;
+export type CheckCodexRecord = Assert<Assignable<ReturnType<Awaited<ReturnType<typeof codexRuntime.session>>['records']>[number], CodexRecord>>;
+export type CheckCodexStartErrors = Assert<Equal<keyof typeof NpmCodexDriver.errors, keyof OarStartErrorClasses>>;
 export type CheckDshListModels = Assert<Assignable<Awaited<ReturnType<typeof dshRuntime.listModels>>, RuntimeModelCatalog>>;
-import type { dshVersionUnsupported as V_dshVersionUnsupported } from '../../packages/client/vendor/oar/runtimes/dsh/version.js';
-export type Check_dshVersionUnsupported = Assert<Assignable<typeof V_dshVersionUnsupported, typeof VersionFloors.dshVersionUnsupported>>;
+export type CheckDshSession = Assert<Assignable<Awaited<ReturnType<typeof dshRuntime.session>>, RawDshSession>>;
+export type CheckDshMinVersion = Assert<Assignable<typeof dshRuntime.minVersion, string>>;
 export type CheckAntigravityListModels = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.listModels>>, RuntimeModelCatalog>>;
 import type { ReaderResults } from '../../packages/client/src/adapters/npm-reader.js';
 export type CheckAntigravityAuth = Assert<Equal<Awaited<ReturnType<typeof antigravityRuntime.authStatus>>['kind'], ReaderResults['agy.auth']>>;

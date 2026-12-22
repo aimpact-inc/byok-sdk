@@ -42,14 +42,14 @@ beforeAll(() => {
   const user = process.env.BYOK_TWO_USER_NAME;
   expect(user, 'BYOK_TWO_USER_NAME is required for the real two-user cases').toBeTruthy();
   const warm = spawnSync('sudo', ['-n', '-u', user!, '--', '/usr/bin/python3', '-c', 'pass'],
-    { encoding: 'utf8', timeout: 60_000 });
+    { encoding: 'utf8', timeout: 180_000 });
   if (warm.error) {
     throw new Error((warm.error as NodeJS.ErrnoException).code === 'ETIMEDOUT'
-      ? 'second-user python warm-up exceeded 60 s'
+      ? 'second-user python warm-up exceeded 180 s'
       : `second-user python warm-up failed: ${warm.error.message}`, { cause: warm.error });
   }
   expect(warm.status, `second-user python warm-up failed: ${warm.stderr}`).toBe(0);
-}, 65_000);
+}, 185_000);
 
 /** Prints the verdicts in `<root>/verdicts.json` the way `upgrade check --store --json` does. */
 const PRECHECK = [

@@ -443,10 +443,12 @@ describe('no local listener for provisioning', () => {
     ]);
   });
 
-  it('confines the single-use private pipe to owned ACP sessions, agy reads and DSH catalog reads', () => {
+  it('confines the single-use private pipe to owned runtime relays, agy reads and DSH catalog reads', () => {
     expect(matchingSources(/\bopenPrivatePipe\s*\(/u)).toEqual(['client/src/adapters/npm-acp/transport.ts', 'client/src/util/private-unix-socket.ts']);
     expect(matchingSources(/\bopenCommandPipe\s*\(/u)).toEqual([
       'client/src/adapters/antigravity/readers.ts',
+      'client/src/adapters/claude/stream-session.ts',
+      'client/src/adapters/codex/transport.ts',
       'client/src/adapters/dsh/dsh-adapter.ts',
       'client/src/adapters/npm-acp/transport.ts',
     ]);

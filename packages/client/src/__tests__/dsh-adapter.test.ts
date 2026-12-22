@@ -1,24 +1,31 @@
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { promises as fs } from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentEvent } from '@byok-sdk/protocol';
+import { UnsupportedOptionError } from '@botiverse/oar/browser';
 import { DshAdapter, type DshAdapterOptions, type DshModelSelection } from '../adapters/dsh/dsh-adapter';
 import { dshPatch, DSH_PROVIDER_KEY_ENV } from '../adapters/dsh/dsh-profile';
 import { DSH_RUNTIME_CAPABILITIES } from '../adapters/dsh/dsh-capabilities';
 import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version';
+import { minVersion as OAR_DSH_MIN_VERSION } from '../adapters/dsh/npm-driver';
 import { PolicyUnsupportedError, type MessageDraftDelta, type RuntimeTaskInput, type Session } from '../types';
 import { RuntimeExecutionFailure } from '../runtime-failure';
-import { UnsupportedOptionError } from '../runtime/dsh-session-runtime';
 import * as processTree from '../adapters/process-tree';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { testExecutionScratch } from './fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
-import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
-import { acquireDshProfile } from '../../vendor/oar/runtimes/dsh/profile-startup.js';
-import { dshBridgeSource } from '../../vendor/oar/runtimes/dsh/bridge.js';
+
+async function holdDshProfileLock(root: string): Promise<() => void> {
+  const dir = path.join(root, 'profiles', 'acp');
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path.join(dir, '.oar-startup.sqlite'));
+  db.exec('BEGIN IMMEDIATE');
+  return () => { if (db.isOpen) db.close(); };
+}
 
 const DSH_TARGET = { lane: 'harness', harnessId: 'dsh', selection: { mode: 'byok', providerId: 'openai', modelId: 'byok-custom/loop-model' } } as const;
 
@@ -151,6 +158,28 @@ describe('DshAdapter detect and prepare', () => {
       kind: 'available',
       version: '0.2.2',
       versionVerdict: { state: 'allow', minimumVersion: MINIMUM_DSH_VERSION },
+    });
+  });
+
+  it('refuses an unreadable version without echoing native text and enforces OAR minVersion below a lowered Host floor', async () => {
+    const { adapter } = await setup({ versionPolicy: { minimumVersion: '0.1.0' } });
+    setAmbient('FAKE_DSH_VERSION', 'unreadable-secret-native-banner');
+    const unreadable = await adapter.detect();
+    expect(unreadable).toEqual({
+      kind: 'refused',
+      reason: 'version_unsupported',
+      unsupportedVersion: { requiredVersion: OAR_DSH_MIN_VERSION },
+    });
+    expect(JSON.stringify(unreadable)).not.toContain('unreadable-secret-native-banner');
+    const rejected = await adapter.prepare({ offer: { target: DSH_TARGET, instruction: 'x' }, descriptor: adapter.descriptor, requiredToolsetIds: [] });
+    expect(rejected).toMatchObject({ kind: 'reject', retryable: false });
+    expect(JSON.stringify(rejected)).not.toContain('unreadable-secret-native-banner');
+
+    setAmbient('FAKE_DSH_VERSION', '0.2.1-rc.4');
+    expect(await adapter.detect()).toEqual({
+      kind: 'refused',
+      reason: 'version_unsupported',
+      unsupportedVersion: { installedVersion: '0.2.1-rc.4', requiredVersion: OAR_DSH_MIN_VERSION },
     });
   });
 
@@ -355,9 +384,9 @@ describe('DshAdapter sessions', () => {
   });
 
   it('launches dsh in the scratch directory with the SDK patch, home and switches', async () => {
+    const tmpBefore = os.tmpdir();
     const { open, facts, root, workspaceDir } = await setup();
-    const session = await open();
-    await turn(session);
+    const session = await open({ target: DSH_TARGET, instruction: 'hang' });
     const start = (await facts()).find((fact) => fact.kind === 'start')!;
     expect(start.argv.slice(0, 3)).toEqual(['--profile', 'acp', '--patch']);
     expect(path.basename(start.argv[3])).toBe('dsh.patch.yml');
@@ -365,6 +394,14 @@ describe('DshAdapter sessions', () => {
     expect(start.env.TMPDIR).toBeTruthy();
     expect(start.env.TMPDIR).not.toBe(os.tmpdir());
     expect(path.dirname(start.argv[3])).toBe(start.cwd);
+    const overlayDir = path.dirname(start.argv[5]);
+    const overlayFiles = (await fs.readdir(overlayDir)).sort();
+    expect(overlayFiles).toEqual(['bridge.mjs', 'patch.json']);
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(overlayDir)).mode & 0o777).toBe(0o700);
+      for (const name of overlayFiles) expect((await fs.stat(path.join(overlayDir, name))).mode & 0o777).toBe(0o600);
+    }
+    expect(os.tmpdir()).toBe(tmpBefore);
     expect(start.cwd).not.toBe(workspaceDir);
     expect(start.env).toMatchObject({ DSH_HOME: root, DSH_AGENTS_HOME: path.join(root, 'byok-agents-home'), DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_MODE: 'DISABLED', [DSH_PROVIDER_KEY_ENV]: 'sdk-test-dsh-resolver-key' });
     expect(start.env).not.toHaveProperty('byok_dsh_provider_api_key');
@@ -372,6 +409,8 @@ describe('DshAdapter sessions', () => {
     expect(start.env).not.toHaveProperty('DSH_STRAY');
     expect(start.env).not.toHaveProperty('DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS');
     expect(start.patch).toEqual(JSON.parse(dshPatch(MODEL)));
+    await session.close();
+    await expect(fs.stat(overlayDir)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it.each([
@@ -417,24 +456,103 @@ describe('DshAdapter sessions', () => {
 
   it('ends a start queued behind a held cold profile on abort and spawns nothing after the holder releases', async () => {
     const { open, facts, root } = await setup();
-    const release = await acquireDshProfile({ DSH_HOME: root }, root);
+    const release = await holdDshProfileLock(root);
     const scratch = await testExecutionScratch();
     const controller = new AbortController();
     const outcome = open(undefined, { scratch, signal: controller.signal }).then(() => 'started', (error: unknown) => error);
-    // launchDsh writes its patch file right before it waits for the profile.
-    await vi.waitFor(() => fs.stat(path.join(scratch.sdkDir, 'oar-dsh-bridge.patch.json')));
+    // start() writes dsh.patch.yml right before waiting on the profile lock.
+    await vi.waitFor(() => fs.stat(path.join(scratch.sdkDir, 'dsh.patch.yml')));
     controller.abort('private cancellation value');
-    expect(await outcome).toBeInstanceOf(Error);
+    const error = await outcome;
+    expect(error).toBeInstanceOf(Error);
+    expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('private cancellation value');
+    await expect(fs.stat(scratch.sdkDir)).rejects.toMatchObject({ code: 'ENOENT' });
     release();
     await new Promise(resolve => setTimeout(resolve, 100));
     expect((await facts()).some(row => row.kind === 'start')).toBe(false);
+  });
+
+  it('cancels a start blocked on OAR profile lock after passing waitForProfile and leaves no late child or lock', async () => {
+    const readyGate = path.join(await tempDir('bdg-'), 'ready.gate');
+    const { open, facts, root } = await setup({}, { FAKE_DSH_READY_GATE: readyGate });
+    const scratch2 = await testExecutionScratch();
+    const controller = new AbortController();
+    const secondPassedPreflight = Promise.withResolvers<void>();
+    const allowSecondOpen = Promise.withResolvers<void>();
+    const secondEnteredOpen = Promise.withResolvers<void>();
+    const realListen = net.Server.prototype.listen;
+    let pipeCalls = 0;
+    vi.spyOn(net.Server.prototype, 'listen').mockImplementation((function (this: net.Server, ...args: unknown[]) {
+      if (typeof args[0] === 'string' && args[0].includes('byok-ipc-')) {
+        pipeCalls += 1;
+        if (pipeCalls === 1) {
+          secondPassedPreflight.resolve();
+          void allowSecondOpen.promise.then(() => {
+            realListen.apply(this, args as Parameters<net.Server['listen']>);
+            this.once('listening', () => secondEnteredOpen.resolve());
+          });
+          return this;
+        }
+      }
+      return realListen.apply(this, args as Parameters<net.Server['listen']>);
+    }) as typeof net.Server.prototype.listen);
+
+    let first: Promise<Session> | undefined;
+    try {
+      const secondOutcome = open({ target: DSH_TARGET, instruction: 'second' }, { scratch: scratch2, signal: controller.signal })
+        .then(() => 'started' as const, (error: unknown) => error);
+      await secondPassedPreflight.promise;
+
+      first = open({ target: DSH_TARGET, instruction: 'first' });
+      await vi.waitFor(async () => expect((await facts()).filter(row => row.kind === 'start')).toHaveLength(1), { timeout: 5_000 });
+      const probe = new DatabaseSync(path.join(root, 'profiles', 'acp', '.oar-startup.sqlite'));
+      try {
+        expect(() => probe.exec('BEGIN IMMEDIATE')).toThrow();
+      } finally {
+        if (probe.isOpen) probe.close();
+      }
+
+      allowSecondOpen.resolve();
+      await secondEnteredOpen.promise;
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      controller.abort('private cancellation value');
+      const result = await Promise.race([
+        secondOutcome,
+        new Promise<'timed-out'>(resolve => setTimeout(() => resolve('timed-out'), 1_500)),
+      ]);
+      expect(result).not.toBe('timed-out');
+      expect(result).toBeInstanceOf(RuntimeExecutionFailure);
+      expect(JSON.stringify(result, Object.getOwnPropertyNames(result))).not.toContain('private cancellation value');
+      await expect(fs.stat(scratch2.sdkDir)).rejects.toMatchObject({ code: 'ENOENT' });
+
+      await fs.writeFile(readyGate, '1');
+      const firstSession = await first;
+      await turn(firstSession);
+      await firstSession.close();
+
+      await new Promise(resolve => setTimeout(resolve, 150));
+      await vi.waitFor(async () => {
+        const releaseLock = await holdDshProfileLock(root);
+        releaseLock();
+      }, { timeout: 5_000 });
+      expect((await facts()).filter(row => row.kind === 'start')).toHaveLength(1);
+      await turn(await open({ target: DSH_TARGET, instruction: 'third' }));
+      expect((await facts()).filter(row => row.kind === 'start')).toHaveLength(2);
+    } finally {
+      allowSecondOpen.resolve();
+      if (!controller.signal.aborted) controller.abort();
+      await fs.writeFile(readyGate, '1').catch(() => {});
+      await first?.then(session => session.close().catch(() => {}), () => {});
+      await scratch2.release().catch(() => {});
+    }
   });
 
   it('ends a model listing queued behind a held cold profile on abort and spawns nothing after the holder releases', async () => {
     const resolveKey = vi.fn(async () => 'sdk-test-dsh-resolver-key');
     const { adapter, facts, log, root } = await setup({ resolveKey });
     setAmbient('FAKE_DSH_LOG', log);
-    const release = await acquireDshProfile({ DSH_HOME: root }, root);
+    const release = await holdDshProfileLock(root);
     const controller = new AbortController();
     const listing = adapter.listModels({ signal: controller.signal }).then(() => 'listed', (error: unknown) => error);
     await vi.waitFor(() => expect(resolveKey).toHaveBeenCalledOnce());
@@ -444,36 +562,6 @@ describe('DshAdapter sessions', () => {
     release();
     await new Promise(resolve => setTimeout(resolve, 100));
     expect((await facts()).some(row => row.kind === 'start')).toBe(false);
-  });
-
-  it('opens through the bridge with a rejecting persistence.stat and reports no session file', async () => {
-    const dir = await tempDir('bdb-');
-    const bridge = path.join(dir, 'bridge.mjs');
-    await fs.writeFile(bridge, dshBridgeSource);
-    const harness = path.join(dir, 'harness.mjs');
-    await fs.writeFile(harness, `
-      const { apply } = await import(${JSON.stringify(pathToFileURL(bridge).href)});
-      const services = {
-        loader: { await: async () => {} },
-        agents: { create: async ({ sessionId, meta }) => ({ agent: { session: { id: sessionId, header: { id: sessionId, cwd: meta.cwd } }, status: 'idle', inbox: { nextTurn: [], nextStep: [] } }, dispose: async () => {} }) },
-        sessionPersistence: { stat: async () => { throw new Error('stat failed'); }, flush: async () => {} },
-      };
-      apply({ get: (name) => services[name], on: () => {}, effect: () => {} }, {});
-    `);
-    const child = spawn(process.execPath, [harness], { stdio: ['pipe', 'pipe', 'inherit'] });
-    try {
-      const lines = createInterface({ input: child.stdout! })[Symbol.asyncIterator]();
-      const next = async () => JSON.parse((await lines.next()).value as string);
-      expect(await next()).toEqual({ type: 'profile-loaded' });
-      expect(await next()).toMatchObject({ type: 'ready' });
-      child.stdin!.write(`${JSON.stringify({ id: 'o1', method: 'open', sessionId: 's1', cwd: dir })}\n`);
-      const opened = await next();
-      expect(opened).toMatchObject({ type: 'response', id: 'o1', result: { sessionId: 's1' } });
-      expect(opened.result).not.toHaveProperty('sessionFile');
-      expect(opened.result).not.toHaveProperty('sessionFileStat');
-      child.stdin!.write(`${JSON.stringify({ id: 'd1', method: 'dispose' })}\n`);
-      expect(await next()).toEqual({ type: 'response', id: 'd1', result: {} });
-    } finally { child.kill(); }
   });
 
   it('redacts echoed key bytes from an early native exit', async () => {
@@ -530,9 +618,19 @@ describe('DshAdapter sessions', () => {
   it('checks the native route when the resolved key matches the model name', async () => {
     const key = 'example-model-and-key-name';
     const { open } = await setup({ model: { ...MODEL, model: key }, resolveKey: async () => key });
-    const events = await turn(await open());
+    const events = await turn(await open({ target: { ...DSH_TARGET, selection: { ...DSH_TARGET.selection, modelId: `byok-custom/${key}` } }, instruction: 'hello' }));
     expect(events.at(-1)).toEqual({ type: 'turn_end' });
     expect(JSON.stringify(events)).not.toContain(key);
+  });
+
+  it('keeps a credential-bearing model value out of opening diagnostics', async () => {
+    const secret = 'sk-credential-bearing-model-value-9999';
+    const { open } = await setup({ model: { ...MODEL, model: secret }, resolveKey: async () => secret }, { FAKE_DSH_OPEN_MODEL: 'deepseek-official/other-model' });
+    const mismatch = await open({ target: { ...DSH_TARGET, selection: { ...DSH_TARGET.selection, modelId: `byok-custom/${secret}` } }, instruction: 'hello' }).catch(error => error);
+    expect(mismatch).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'model_unavailable' } });
+    const serialized = JSON.stringify(mismatch, Object.getOwnPropertyNames(mismatch))
+      + JSON.stringify((mismatch as Error).cause, Object.getOwnPropertyNames((mismatch as Error).cause ?? {}));
+    expect(serialized).not.toContain(secret);
   });
 
   it('opens the session in the canonical workspace with the task MCP servers', async () => {
@@ -689,6 +787,16 @@ describe('DshAdapter sessions', () => {
     await session.interrupt();
     await events;
     await expect(session.steer('late')).rejects.toMatchObject({ message: 'runtime exited' });
+  });
+
+  it('refuses a steer with an image instead of delivering text only', async () => {
+    const { open, facts } = await setup({}, { FAKE_DSH_IMAGE_TYPES: 'image/png' });
+    const session = await open({ target: DSH_TARGET, instruction: 'hang' });
+    expect(session.capabilities).toEqual({ images: false });
+    await expect.poll(async () => (await facts()).some((fact) => fact.method === 'prompt')).toBe(true);
+    await expect(session.steer('look at this', { images: [{ path: '/tmp/sample.png', mediaType: 'image/png' }] }))
+      .rejects.toMatchObject({ retry: 'non-retryable', failure: { class: 'invalid_request' }, message: expect.stringMatching(/image input/) });
+    expect((await facts()).some((fact) => fact.method === 'steer')).toBe(false);
   });
 
   it('fails a turn dsh rejects as a non-retryable semantic failure with its native class', async () => {

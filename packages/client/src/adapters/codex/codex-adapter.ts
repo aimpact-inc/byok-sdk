@@ -14,8 +14,6 @@ import { CodexNativeInteractions } from './native-interactions.js';
 import { type spawn as nodeSpawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import * as codexRuntime from '../../runtime/codex-session-runtime.js';
-import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
 import type {
   AgentEvent,
   HarnessSelection,
@@ -44,14 +42,15 @@ import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEn
 import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
 import { bindVerifiedDetection, registerAdmissionDetect, takeVerifiedDetection } from '../../runtime-detection.js';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
-import { runWithByokOarHost } from '../../runtime/oar-host.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
-import { readProcessTable } from '../../runtime/process-table.js';
 import { objectRecord as recordOf, toOarMcpServers } from '../shared-rules.js';
 import { CodexProjection, type CodexRecord } from './projection.js';
 import { AsyncQueue } from '../../util/async-queue.js';
-import { haltGate, SettleWaiters, raceDeadline, RetryableOnce } from '../session-kit.js';
+import { SettleWaiters, raceDeadline, RetryableOnce } from '../session-kit.js';
+import { probeCodexAppServerAccount } from './app-server-rpc.js';
+import type { RawCodexSession } from './npm-driver.js';
+import { CodexAppServerTransport, codexSessionCapabilities } from './transport.js';
 import { resolveCodexBin, type ResolvedBin } from './resolve-bin.js';
 import { findRuntimeCommandOnPath, resolveRuntimeInvocation, runtimeInvocationHost, type RuntimeInvocation } from '../runtime-invocation.js';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
@@ -311,7 +310,7 @@ export class CodexAdapter implements RuntimeAdapter {
       const verified: VerifiedCodexInstallation = { invocation, version: text };
       return { ...verified, detected: bindVerifiedDetection(this, {
         kind: 'available' as const,
-        sessionCapabilities: codexRuntime.codexSessionCapabilities(),
+        sessionCapabilities: await codexSessionCapabilities(command),
         version: text,
         ...(authPresent === undefined ? {} : { authPresent }),
         ...(subscriptionAuth === undefined ? {} : { subscriptionAuth }),
@@ -424,36 +423,17 @@ export class CodexAdapter implements RuntimeAdapter {
 
   async #readSubscription(invocation: RuntimeInvocation, env: Readonly<Record<string, string>>, cwd: string | undefined,
     launchArgs: readonly string[], signal?: AbortSignal): Promise<boolean | undefined> {
-    const timeout = AbortSignal.timeout(codexProbeTimeouts.of(this).authStatus);
-    const deadline = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
-    deadline.throwIfAborted();
-    const redactor = sessionCredentialRedactor({ env });
-    const spawn = createOwnedLineProcessSpawn({ nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'codex account read', stderrRedactor: redactor });
-    let child: ReturnType<typeof spawn> | undefined;
-    try {
-      const client = runWithByokOarHost({
-        spawnLineProcess: (bin, args, options) => {
-          child = spawn(bin, [...invocation.args, ...args], options);
-          return child;
-        },
-      }, () => codexRuntime.startAppServerClient(invocation.command, env, {}, cwd, { launchArgs, redact: redactor.redact }));
-      client.handle({ onNotification() {}, onServerRequest() {} });
-      const stop = () => client.kill();
-      deadline.addEventListener('abort', stop, { once: true });
-      try {
-        deadline.throwIfAborted();
-        await client.spawned;
-        deadline.throwIfAborted();
-        await client.request('initialize', { clientInfo: { name: 'byok-sdk', version: '0.0.0' } });
-        deadline.throwIfAborted();
-        client.notify('initialized', {});
-        return subscriptionAuthOf(await client.request('account/read', {}));
-      } finally {
-        deadline.removeEventListener('abort', stop);
-      }
-    } finally {
-      await child?.dispose();
-    }
+    const account = await probeCodexAppServerAccount({
+      invocation,
+      env,
+      cwd,
+      launchArgs,
+      timeoutMs: codexProbeTimeouts.of(this).authStatus,
+      signal,
+      nativeAssetRoot: this.options.nativeAssetRoot,
+      spawnFn: this.options.spawnFn,
+    });
+    return subscriptionAuthOf(account);
   }
 
   private async start(
@@ -498,10 +478,7 @@ export class CodexAdapter implements RuntimeAdapter {
       this.options.operationTimeoutMs ?? DEFAULT_OPERATION_MS,
       input.manifest.sessionRef === undefined,
       this.options.nativeInteractions,
-      input.manifest.sessionRef,
     );
-    let rootPid: number | undefined;
-    const cleanupOnAbort = process.platform !== 'win32';
     try {
       await skills.stage();
       const launch = admittedLaunch ?? await this.#appServerLaunch({
@@ -521,85 +498,57 @@ export class CodexAdapter implements RuntimeAdapter {
         // Codex 0.176.0 omits skill descriptions by default; include them when Host skills are staged.
         ...(input.skills?.length ? INCLUDE_SKILL_DESCRIPTIONS_ARGS : []),
         ...launch.launchArgs,
+        // Outside plan mode Codex refuses request_user_input unless this feature is on (Codex >= 0.107.0 asks and resolves).
+        ...(this.options.nativeInteractions === undefined ? [] : DEFAULT_MODE_USER_INPUT_ARGS),
       ];
       const redactor = sessionCredentialRedactor({ env: launch.env, mcpServers });
       const spawned = createOwnedLineProcessSpawn({
         nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, stderrRedactor: redactor,
       });
       // The open deadline covers spawn, initialize, the thread open and its read-back.
-      const raw = await session.within('open', retryable, runWithByokOarHost({
-        spawnLineProcess: (bin, args, options) => {
-          const child = spawned(bin, [...invocation.args, ...args], options);
-          rootPid = child.pid;
-          session.own(child);
-          void child.exited.then(
-            () => session.exited(),
-            (error) => session.fail(error),
+      await session.within('open', retryable, session.transport.start({
+        cwd: launch.cwd,
+        codexHome: launch.env.CODEX_HOME,
+        expectedSessionRef: input.manifest.sessionRef,
+        redactor,
+        spawnAppServer: args => spawned(invocation.command, [...invocation.args, ...args], { cwd: launch.cwd, env: launch.env }),
+        beforeOpen: async (request, params) => {
+          const inspectUserMcp = excludeUserMcp || taskServers.length > 0;
+          const effective = inspectUserMcp || excludeUserContext ? await request('config/read', { cwd, includeLayers: false }) : undefined;
+          if (model !== undefined && subscriptionAuthOf(await request('account/read', {})) !== true) {
+            throw codexSubscriptionRequired();
+          }
+          if (excludeUserContext) assertCodexFileCredentials(effective!);
+          const userServerNames = inspectUserMcp ? codexUserMcpServerNames(effective!, taskServers) : [];
+          // Scoped sandboxes apply on both start and resume; resume also sets sandbox so persisted rollout permissions never override CLI `-c sandbox_mode=...`.
+          const rpcSandbox = scopedSandbox ?? (input.manifest.sessionRef !== undefined && sandbox !== 'inherit' ? sandbox : undefined);
+          const scoped = rpcSandbox === undefined ? params : { ...params, sandbox: rpcSandbox };
+          return withCodexMcpToolGrants(
+            excludeUserMcp ? withCodexUserMcpServersExcluded(scoped, userServerNames) : scoped,
+            taskServers,
+            input.mcpToolApprovals,
+            input.mediatedMcpServers,
           );
-          return haltGate(child, () => session.halted !== undefined);
         },
-      }, () => codexRuntime.codexSession(
-        { kind: 'available', via: 'executable', command: invocation.command },
-        {
-          cwd: launch.cwd,
-          env: launch.env,
-          retainedBytes: this.maxRetainedBytes,
-          endTurnProcessesOnAbort: cleanupOnAbort,
-          ...(model === undefined ? {} : { model }),
-          ...(effort === undefined ? {} : { effort }),
-          ...(serviceTier === undefined ? {} : { serviceTier }),
-          ...(serviceTierFallback === undefined ? {} : { serviceTierFallback }),
-          // Keep the process sandbox from launchArgs. Scoped threads also override saved permissions in beforeOpen.
-          sandboxMode: 'inherit',
-          ...(input.resourceFolders === undefined ? {} : { additionalDirectories: input.resourceFolders }),
-          ...(mcpServers.length === 0 ? {} : { mcpServers }),
-          // Outside plan mode Codex refuses request_user_input unless this feature is on (Codex >= 0.107.0 asks and resolves).
-          launchArgs: this.options.nativeInteractions === undefined ? launchArgs : [...launchArgs, ...DEFAULT_MODE_USER_INPUT_ARGS],
-          ...(input.manifest.sessionRef === undefined
-            ? {}
-            : { resume: input.manifest.sessionRef }),
-        },
-        1000,
-        {
-          ...(cleanupOnAbort ? { turnProcessReader: {
-            rootPid: () => rootPid,
-            readProcessTable: () => readProcessTable('ps'),
-          } } : {}),
-          onReady: (id) => session.ready(id),
-          beforeOpen: async (request, params) => {
-            const inspectUserMcp = excludeUserMcp || taskServers.length > 0;
-            const effective = inspectUserMcp || excludeUserContext ? await request('config/read', { cwd, includeLayers: false }) : undefined;
-            if (model !== undefined && subscriptionAuthOf(await request('account/read', {})) !== true) {
-              throw codexSubscriptionRequired();
-            }
-            if (excludeUserContext) assertCodexFileCredentials(effective!);
-            const userServerNames = inspectUserMcp ? codexUserMcpServerNames(effective!, taskServers) : [];
-            // The session may resume a rollout with different persisted permissions.
-            const scoped = scopedSandbox === undefined ? params : { ...params, sandbox: scopedSandbox };
-            return withCodexMcpToolGrants(
-              excludeUserMcp ? withCodexUserMcpServersExcluded(scoped, userServerNames) : scoped,
-              taskServers,
-              input.mcpToolApprovals,
-              input.mediatedMcpServers,
-            );
-          },
-          ...(excludeUserMcp ? {
-            afterOpen: (request, threadId) => verifyCodexUserMcpServersExcluded(request, threadId, taskServers),
-          } : {}),
-          ...(this.options.nativeInteractions === undefined ? {} : {
-            onServerRequest: session.serverRequest.bind(session),
-            onNativeIdentity: (method: string, identity: Record<string, unknown>) => session.nativeIdentity(method, identity),
-          }),
-          // A kernel observer: the kernel swallows its errors, so record() fails the session itself.
-          onRecord: (record) => session.record(record),
-        },
-      )));
-      session.bind(raw);
-      if (
-        input.manifest.sessionRef !== undefined &&
-        raw.id !== input.manifest.sessionRef
-      )
-        throw authority('codex resume returned a different thread id');
+        ...(excludeUserMcp ? {
+          afterOpen: (request, threadId) => verifyCodexUserMcpServersExcluded(request, threadId, taskServers),
+        } : {}),
+        ...(this.options.nativeInteractions === undefined ? {} : {
+          onServerRequest: session.serverRequest.bind(session),
+          onNativeIdentity: (method: string, identity: Record<string, unknown>) => session.nativeIdentity(method, identity),
+        }),
+        failed: error => session.fail(error),
+      }, {
+        retainedBytes: this.maxRetainedBytes,
+        ...(model === undefined ? {} : { model }),
+        ...(effort === undefined ? {} : { effort }),
+        ...(serviceTier === undefined ? {} : { serviceTier }),
+        ...(serviceTierFallback === undefined ? {} : { serviceTierFallback }),
+        ...(input.resourceFolders === undefined ? {} : { additionalDirectories: input.resourceFolders }),
+        ...(mcpServers.length === 0 ? {} : { mcpServers }),
+        launchArgs,
+        ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
+      }, session));
       if (input.signal?.aborted)
         throw infrastructure('codex start was aborted');
       await session.prompt(input.instruction, input.images);
@@ -612,25 +561,10 @@ export class CodexAdapter implements RuntimeAdapter {
           cause: disposal,
         });
       }
-      const classify = oarStartClassifier(codexRuntime);
-      throw runtimeStartFailure(session.halted ?? thrown, {
-        classify: error => {
-          const typed = classify(error);
-          if (typed !== undefined || serviceTier === undefined || !(error instanceof Error)) return typed;
-          const method = input.manifest.sessionRef === undefined ? 'thread/start' : 'thread/resume';
-          const cause = recordOf(error.cause);
-          const native = recordOf(cause?.native);
-          const unknownTier = cause?.method === method && native?.code === -32_600 && typeof native.message === 'string'
-            && native.message.startsWith(`Invalid request: unknown variant \`${serviceTier}\`, expected `);
-          // OAR uses a plain Error for a successful reply with unacceptable readback.
-          const readbackMismatch = error.message.startsWith(`codex ${method} reports serviceTier `)
-            && error.message.endsWith(' was requested');
-          if (unknownTier || readbackMismatch) {
-            return { retry: 'non-retryable', failure: { class: 'invalid_request' } };
-          }
-          return undefined;
-        },
-        exitedOnItsOwn: session.exitedOnItsOwn, runtime: 'codex',
+      throw session.transport.startFailure(session.halted ?? thrown, {
+        exitedOnItsOwn: session.exitedOnItsOwn,
+        serviceTier,
+        resume: input.manifest.sessionRef,
       });
     }
   }
@@ -679,8 +613,9 @@ const retryable = (reason: string) =>
     reason,
   });
 class CodexSession implements Session {
+  readonly transport = new CodexAppServerTransport();
   sessionRef = '';
-  private raw?: codexRuntime.RawCodexSession;
+  private raw?: RawCodexSession;
   private child?: { dispose(): Promise<void>; kill(): void };
   private exit?: { readonly exitedOnItsOwn: boolean };
   private projection?: CodexProjection;
@@ -704,7 +639,6 @@ class CodexSession implements Session {
     private readonly operationMs: number,
     private readonly fresh: boolean,
     interactions?: NativeInteractionHostOptions,
-    private readonly expectedSessionRef?: string,
   ) {
     if (interactions) {
       this.native = new CodexNativeInteractions(() => this.sessionRef, interactions, () => this.fail(infrastructure('codex native interaction transport failed')));
@@ -747,43 +681,49 @@ class CodexSession implements Session {
     }
   }
   ready(id: string): void {
-    if (this.expectedSessionRef !== undefined && id !== this.expectedSessionRef) throw authority('codex resume returned a different thread id');
     this.sessionRef = id;
     this.projection = new CodexProjection(this.workspace, id, this.fresh);
   }
-  bind(raw: codexRuntime.RawCodexSession): void {
+  bind(raw: RawCodexSession): void {
     this.raw = raw;
   }
   record(record: CodexRecord): void {
     if (this.halted !== undefined) return;
     try {
       const body = recordOf(record.body);
-      const rootRecord = typeof body?.byokRoot === 'boolean' ? body.byokRoot : record.sessionId === this.sessionRef;
-      if (record.kind === 'frame' && rootRecord && body?.type === 'turn/completed' && body.origin !== 'byok-native' && Array.isArray(body.events)) {
+      const params = recordOf(body?.native);
+      const sessionId = typeof params?.threadId === 'string' ? params.threadId : record.sessionId;
+      const rootRecord = record.agentPath.length === 0 && sessionId === this.sessionRef;
+      let terminalFailure: RuntimeExecutionFailure | undefined;
+      if (record.kind === 'frame' && rootRecord && body?.type === 'turn/completed' && Array.isArray(body.events)) {
         const ended = body.events.map(recordOf).find(event => event?.kind === 'turn_ended');
         const outcome = recordOf(ended?.outcome);
         if (outcome === undefined) return;
         this.active = false;
         this.turnWaiters.settleAll();
-        const nativeTurn = recordOf(recordOf(body.native)?.turn);
-        if (outcome.kind === 'failed' && (body.byokTurnStatus ?? nativeTurn?.status) === 'failed') {
-          // Establish the typed terminal before a required SDK record consumer can throw.
-          const nativeError = recordOf(nativeTurn?.error);
+        const nativeTurn = recordOf(params?.turn);
+        if (outcome.kind === 'failed' && nativeTurn?.status === 'failed') {
+          const nativeError = recordOf(nativeTurn.error);
           const reason = typeof nativeError?.message === 'string' ? nativeError.message
             : typeof outcome.reason === 'string' ? outcome.reason : 'codex turn failed';
-          const failure = outcome.fromText === true ? 'unknown' : runtimeFailureClassOf(outcome.failure);
-          this.fail(new RuntimeExecutionFailure({
+          const failure = isTextDerivedCodexFailure(nativeError, outcome.failure)
+            ? 'unknown'
+            : runtimeFailureClassOf(outcome.failure);
+          terminalFailure = new RuntimeExecutionFailure({
             phase: 'run',
             retry: 'non-retryable',
             reason,
             failure: failure === 'quota' && typeof outcome.resetsAt === 'string'
               ? { class: 'quota', resetsAt: outcome.resetsAt } : { class: failure },
-          }));
+          });
+          // Establish the typed terminal before a required SDK record consumer can throw.
+          this.failure ??= terminalFailure;
         }
       }
       this.projection?.consume(this.stream, record, (event) =>
         this.queue.push(event),
       );
+      if (terminalFailure !== undefined) this.fail(terminalFailure);
     } catch (error) {
       // After an exit the app-server made on its own, a failing record is one that exit produced
       // (its exit record, or a control it settled as exited): the exit stays the class.
@@ -795,6 +735,7 @@ class CodexSession implements Session {
     }
   }
   fail(error: unknown): void {
+    if (this.stopping) return;
     this.native?.close("process-exited");
     this.failure ??= isRuntimeExecutionFailure(error)
       ? error
@@ -857,10 +798,11 @@ class CodexSession implements Session {
     await this.prompt(task.instruction, task.images);
   }
   async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
-    const result = this.raw === undefined ? undefined : await this.within('steer', infrastructure, this.raw.steer(text, options));
-    if (result?.response.body.kind !== 'accepted')
+    if (!this.raw) throw infrastructure('codex session is not open');
+    const result = await this.within('steer', infrastructure, this.raw.steer(text, options));
+    if (result.response.body.kind !== 'accepted')
       throw infrastructure(
-        result?.response.body.reason ?? 'codex steer refused',
+        result.response.body.reason ?? 'codex steer refused',
       );
   }
   async interrupt(): Promise<void> {
@@ -886,6 +828,7 @@ class CodexSession implements Session {
   async close(): Promise<void> {
     this.native?.close();
     this.stopping = true;
+    this.transport.stop();
     await this.closeOnce.run(async () => {
       try {
         try {
@@ -893,7 +836,11 @@ class CodexSession implements Session {
         } catch (error) {
           if (!this.failure) throw error;
         } finally {
-          await this.child?.dispose();
+          try {
+            await this.child?.dispose();
+          } finally {
+            await this.transport.dispose();
+          }
           await this.scratch.release();
         }
       } finally {
@@ -912,6 +859,31 @@ class CodexSession implements Session {
     if (usage) this.queue.push(usage);
   }
 }
+const STRUCTURAL_ERROR_CODES = new Set([
+  'invalid_api_key', 'model_not_found', 'rate_limit_exceeded', 'insufficient_quota',
+  'organization_usage_limit_exceeded', 'usage_limit_reached', 'usage_not_included',
+  'credit_balance_exhausted', 'context_length_exceeded', 'server_is_overloaded',
+  'authentication_error', 'not_found_error', 'rate_limit_error', 'billing_error',
+  'overloaded_error', 'api_error', 'server_error', 'invalid_request_error',
+]);
+
+/**
+ * Published OAR maps `codexErrorInfo: "other"` `invalid_request_error` bodies to `invalid_request`
+ * structurally and only overrides them to `input_too_large` / `billing` / `quota` via text rules.
+ * Text-derived failure classes must be emitted as `unknown`.
+ */
+function isTextDerivedCodexFailure(nativeError: Record<string, unknown> | undefined, outcomeFailure: unknown): boolean {
+  if (nativeError?.codexErrorInfo !== 'other' || typeof nativeError.message !== 'string') return false;
+  const prefix = 'Error running remote compact task: ';
+  const raw = nativeError.message.startsWith(prefix) ? nativeError.message.slice(prefix.length) : nativeError.message;
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return false; }
+  const providerError = recordOf(recordOf(parsed)?.error);
+  if (providerError === undefined) return false;
+  if (typeof providerError.code === 'string' && STRUCTURAL_ERROR_CODES.has(providerError.code)) return false;
+  return providerError.type === 'invalid_request_error' && outcomeFailure !== 'invalid_request';
+}
+
 function subscriptionModel(
   selection: HarnessSelection | undefined,
 ): string | undefined {
