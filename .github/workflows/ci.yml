@@ -2513,15 +2513,15 @@ jobs:
     # lane builds its own Rust profile, so each keeps its own target cache. On
     # Windows one serial job took 40-66 min (main 94093ba, d253ca4); a cold
     # Windows package or nsh-test lane takes about 33 min and a warm one rebuilds
-    # only the app's own crates. The NSH headless step keeps its own 45-min bound
+    # only the app's own crates. The NSH headless step keeps its own bound
     # so a hang still fails before the job timeout.
     name: desktop ${{ matrix.lane }} (${{ matrix.os }})
     # #2844: build the Linux payload on the oldest supported Ubuntu LTS to retain
     # its glibc and GTK baseline. Smoke the same AppImage on Ubuntu 26.04 below.
     # The app and nsh-test lanes pick their macOS runner as execution-recovery-native does; the package lane builds the arm64 app.
     runs-on: ${{ matrix.lane == 'package' && matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.lane != 'package' && matrix.os == 'macos-latest' && (github.event_name == 'pull_request' || github.event_name == 'push') && 'macos-26-intel' || matrix.os }}
-    # nsh-test takes about 30 minutes on arm64 macOS, and Intel runners can need twice that without a build cache.
-    timeout-minutes: 90
+    # A cold nsh-test build takes about 80 min on Intel macOS, and only the first run after an NSH version change is cold.
+    timeout-minutes: ${{ matrix.lane == 'nsh-test' && matrix.os == 'macos-latest' && 120 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -2942,7 +2942,7 @@ jobs:
       - name: NSH headless tests (QuickJS + Keys + 30-vector model-route parity)
         if: matrix.lane == 'nsh-test'
         shell: bash
-        timeout-minutes: 45
+        timeout-minutes: ${{ matrix.os == 'macos-latest' && 100 || 45 }}
         env:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_DEV_DEBUG: '0'
