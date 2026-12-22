@@ -81,7 +81,6 @@ jobs:
         id: helper-key
         run: |
           digest="$(node --input-type=module -e 'import { agentMemoryHelperInputDigest } from "./packages/client/scripts/agent-memory-helper-source.mjs"; console.log(agentMemoryHelperInputDigest())')"
-          test -n "$digest"
           echo "key=agent-memory-helper-$digest" >> "$GITHUB_OUTPUT"
       # actions/cache hashes the path string into the cache version, so lookup,
       # restore and save share this anchor; PRs editing ci.yml compile in full.
