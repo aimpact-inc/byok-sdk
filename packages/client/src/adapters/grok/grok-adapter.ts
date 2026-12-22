@@ -1,7 +1,7 @@
 import { resolveInterruptTimeoutMs, resolveMaxRetainedBytes } from '../session-limits.js';
 import { readNpmRuntime } from '../npm-reader.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
-import type { RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeModelEntry, RuntimeReadOptions, RuntimeAccountUsage } from '../../runtime/runtime-reader-types.js';
+import type { RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions, RuntimeAccountUsage } from '../../runtime/runtime-reader-types.js';
 import { spawn, type spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { requireImageInput } from '../input-images.js';
@@ -154,32 +154,20 @@ export class GrokAdapter implements RuntimeAdapter {
 
   listModels(options: RuntimeListModelsOptions = {}): Promise<RuntimeModelCatalog> {
     return this.readers.listModels(options, async (installation, reader) => {
-      const accountAbort = new AbortController();
-      const accountSignal = AbortSignal.any([reader.signal, accountAbort.signal]);
-      // GROK_DEFAULT_MODEL is not in Grok's public docs.
-      const accountEnv = { ...reader.env, GROK_DEFAULT_MODEL: 'default' };
-      const primary = readNpmRuntime('grok.models', installation, reader, this.options.spawnFn);
-      let account: Promise<RuntimeModelCatalog | undefined>;
-      try {
-        account = readNpmRuntime('grok.models', installation, { ...reader, env: accountEnv, signal: accountSignal }, this.options.spawnFn)
-          .catch(() => undefined);
-      } catch {
-        account = Promise.resolve(undefined);
-      }
-      try {
-        const first = await primary;
-        if (first.kind !== 'ok') {
-          accountAbort.abort();
-          await account;
-          return first;
-        }
-        const second = await account;
-        return second?.kind === 'ok' ? mergeGrokModelCatalogs(first, second) : first;
-      } catch (error) {
-        accountAbort.abort();
-        await account;
-        throw error;
-      }
+      // Grok lists only the models of its default model's provider. GROK_DEFAULT_MODEL, which its docs
+      // do not describe, selects the account's provider; half the time keeps a slow one from failing the read.
+      const [configured, account] = await Promise.allSettled([
+        readNpmRuntime('grok.models', installation, reader, this.options.spawnFn),
+        readNpmRuntime('grok.models', installation, {
+          ...reader, env: { ...reader.env, GROK_DEFAULT_MODEL: 'default' }, timeoutMs: reader.timeoutMs / 2,
+        }, this.options.spawnFn),
+      ]);
+      if (configured.status === 'rejected') throw configured.reason;
+      const catalog = configured.value;
+      if (catalog.kind !== 'ok' || account.status === 'rejected' || account.value.kind !== 'ok') return catalog;
+      const listed = new Set(catalog.models.map(model => model.id));
+      const added = account.value.models.filter(model => !listed.has(model.id)).map(({ default: _default, ...model }) => model);
+      return { kind: 'ok', models: [...catalog.models, ...added] };
     });
   }
 
@@ -352,25 +340,6 @@ export class GrokAdapter implements RuntimeAdapter {
 function grokAuthPresent(env: NodeJS.ProcessEnv): boolean {
   const home = env.GROK_HOME || path.join(homedir(), '.grok');
   return existsSync(path.join(home, 'auth.json'));
-}
-
-function mergeGrokModelCatalogs(
-  first: Extract<RuntimeModelCatalog, { readonly kind: 'ok' }>,
-  second: Extract<RuntimeModelCatalog, { readonly kind: 'ok' }>,
-): RuntimeModelCatalog {
-  const seen = new Set(first.models.map(model => model.id));
-  const extra: RuntimeModelEntry[] = [];
-  for (const model of second.models) {
-    if (seen.has(model.id)) continue;
-    seen.add(model.id);
-    if (model.default === undefined) {
-      extra.push(model);
-    } else {
-      const { default: _omitted, ...entry } = model;
-      extra.push(entry);
-    }
-  }
-  return { kind: 'ok', models: [...first.models, ...extra] };
 }
 
 const authority = (reason: string) =>
