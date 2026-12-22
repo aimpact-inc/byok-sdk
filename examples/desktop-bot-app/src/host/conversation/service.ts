@@ -24,7 +24,7 @@ import type { BotProfile, ReportRecord, TranscriptEntry, TurnRecord, WidgetRecor
 import { compareNewestFirst, newestFirst, type ArtifactPlace } from '../threads/artifacts.ts';
 import type { PendingApprovals } from '../task-links.ts';
 import type { ConversationBrand, ModelChoice, RolePreset } from './catalog.ts';
-import { saveBotRecord, selectedSkills, selectedToolsets } from './create-bot.ts';
+import { saveBotRecord, selectedSkills, selectedToolsets, type NewBotDefaults } from './create-bot.ts';
 import { DraftFollowers, type DraftTarget } from './drafts.ts';
 import { memoryFilePath, readMemoryFiles, readMemoryNote } from './memory.ts';
 import { splitReply } from './next-prompt.ts';
@@ -97,11 +97,7 @@ export class ConversationService {
   readonly #changed: () => void;
   readonly #agentHomes: string;
   readonly #checkToolsets: CheckToolsets;
-  readonly #defaultToolsets: readonly string[];
-  readonly #pluginDefaultToolsets?: () => readonly string[];
-  readonly #pluginDefaultSkills?: () => readonly string[];
-  readonly #isDisabledToolset?: (id: string) => boolean;
-  readonly #isDisabledSkill?: (id: string) => boolean;
+  readonly #newBotDefaults?: (modelId: string) => NewBotDefaults;
   readonly #archived: (botId: string) => Promise<void>;
   readonly #deviceName: string;
   readonly #desktopQueueReason?: (threadId: string) => string | undefined;
@@ -126,11 +122,7 @@ export class ConversationService {
     /** The directory of the Agent homes, one per Bot id. */
     agentHomes: string;
     checkToolsets: CheckToolsets;
-    defaultToolsets?: readonly string[];
-    pluginDefaultToolsets?: () => readonly string[];
-    pluginDefaultSkills?: () => readonly string[];
-    isDisabledToolset?: (id: string) => boolean;
-    isDisabledSkill?: (id: string) => boolean;
+    newBotDefaults?: (modelId: string) => NewBotDefaults;
     /** The pending approvals of the activity domain's tracked tasks (`TaskLinks.approvals`). */
     pendingApprovals: () => Promise<PendingApprovals>;
     /** Whether the Bot has resources (#2713): such a Bot keeps a model that can take them. */
@@ -182,11 +174,7 @@ export class ConversationService {
     this.#server = options.server;
     this.#roles = options.brand.roles;
     this.#checkToolsets = options.checkToolsets;
-    this.#defaultToolsets = options.defaultToolsets ?? [];
-    this.#pluginDefaultToolsets = options.pluginDefaultToolsets;
-    this.#pluginDefaultSkills = options.pluginDefaultSkills;
-    this.#isDisabledToolset = options.isDisabledToolset;
-    this.#isDisabledSkill = options.isDisabledSkill;
+    this.#newBotDefaults = options.newBotDefaults;
     this.#models = options.models;
     this.#providers = options.providers ?? (() => []);
     this.#drafts = new DraftFollowers(options.server, () => this.changed(), options.onDraft);
@@ -399,11 +387,7 @@ export class ConversationService {
       store: this.#store,
       models: this.#models,
       checkToolsets: this.#checkToolsets,
-      defaultToolsets: this.#defaultToolsets,
-      ...(this.#pluginDefaultToolsets ? { pluginDefaultToolsets: this.#pluginDefaultToolsets } : {}),
-      ...(this.#pluginDefaultSkills ? { pluginDefaultSkills: this.#pluginDefaultSkills } : {}),
-      ...(this.#isDisabledToolset ? { isDisabledToolset: this.#isDisabledToolset } : {}),
-      ...(this.#isDisabledSkill ? { isDisabledSkill: this.#isDisabledSkill } : {}),
+      ...(this.#newBotDefaults ? { newBotDefaults: this.#newBotDefaults } : {}),
       checkSkills,
       hasResources: this.#hasResources,
       changed: () => this.changed(),

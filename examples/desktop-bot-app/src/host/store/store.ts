@@ -374,6 +374,24 @@ export const USER_BOT_TOOLSETS_MAX = 16;
 export const USER_BOT_SKILLS_MAX = 16;
 export const UserBotToolsetsSchema = RequiredToolsetsSchema.max(USER_BOT_TOOLSETS_MAX);
 
+export interface BotEntryEligibility {
+  readonly supports: (kind: 'toolsets' | 'skills', model: string) => boolean;
+  readonly canAddToolset: (current: readonly string[], id: string) => boolean;
+}
+
+/** Single rule for whether a Bot on `model` with `current` selections can take one more Skill or toolset `id`. */
+export function canBotTakeEntry(
+  eligibility: BotEntryEligibility,
+  kind: 'toolsets' | 'skills',
+  model: string,
+  current: readonly string[],
+  id: string,
+): boolean {
+  if (current.includes(id) || !eligibility.supports(kind, model)) return false;
+  if (kind === 'skills') return current.length < USER_BOT_SKILLS_MAX;
+  return current.length < USER_BOT_TOOLSETS_MAX && eligibility.canAddToolset(current, id);
+}
+
 /** A keyed command that was already committed with other arguments. Nothing changes. */
 export class StoreConflictError extends Error {
   constructor(message: string) {
@@ -1034,9 +1052,6 @@ export class HostStore {
           preset = excluded.preset, toolsets = excluded.toolsets, skills = excluded.skills, dreaming = excluded.dreaming`)
         .run(next.id, next.name, next.role, next.persona, next.model, preset ?? null, this.now(), JSON.stringify(toolsets ?? []), JSON.stringify(skills ?? []),
           next.dreaming === false ? 0 : 1);
-      const clearSkip = this.db.prepare('DELETE FROM meta WHERE key = ?');
-      for (const id of toolsets ?? []) clearSkip.run(`plugin_skip_toolsets:${id}:${next.id}`);
-      for (const id of skills ?? []) clearSkip.run(`plugin_skip_skills:${id}:${next.id}`);
       this.bumpRevision();
       return this.roster();
     });
@@ -1086,57 +1101,35 @@ export class HostStore {
     });
   }
 
-  /**
-   * Seeds newly available plugin Skills or MCP toolsets onto all eligible unarchived Bots once, reusing the `meta`
-   * marker mechanism from `syncDefaultToolsets`. Entries already marked are never re-added; Bots skipped because their
-   * list is full, their model lacks capability, or an MCP server name collides get a skip marker for `notAddedTo`.
-   */
   seedPluginDefaults(
-    kind: 'toolsets' | 'skills',
-    ids: readonly string[],
-    options?: {
-      readonly supports?: (bot: BotProfile) => boolean;
-      readonly canAdd?: (bot: BotProfile, id: string, current: readonly string[]) => boolean;
-    },
+    entries: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] },
+    canTake: (kind: 'skills' | 'toolsets', bot: BotProfile, id: string, current: readonly string[]) => boolean,
   ): Roster | undefined {
-    const uniqueIds = [...new Set(ids)];
-    if (uniqueIds.length === 0) return undefined;
-    const defaultPrefix = `plugin_default_${kind}:`;
-    const skipPrefix = `plugin_skip_${kind}:`;
-    const maxItems = kind === 'toolsets' ? USER_BOT_TOOLSETS_MAX : USER_BOT_SKILLS_MAX;
+    const skills = [...new Set(entries.skillIds)];
+    const toolsets = [...new Set(entries.toolsetIds)];
+    if (skills.length === 0 && toolsets.length === 0) return undefined;
     return this.transaction(() => {
-      const hasMarker = this.db.prepare('SELECT 1 FROM meta WHERE key = ?');
-      const toSeed = uniqueIds.filter(id => hasMarker.get(defaultPrefix + id) === undefined);
-      if (toSeed.length === 0) return undefined;
+      const has = this.db.prepare('SELECT 1 FROM meta WHERE key = ?');
       const mark = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = 1');
-      const unmark = this.db.prepare('DELETE FROM meta WHERE key = ?');
-      for (const id of toSeed) mark.run(defaultPrefix + id);
-
-      const bots = this.db.prepare('SELECT * FROM bots WHERE archived = 0 ORDER BY created, id').all() as BotRecord[];
-      const update = this.db.prepare(`UPDATE bots SET ${kind} = ? WHERE id = ?`);
+      const pick = (kind: 'skills' | 'toolsets', ids: readonly string[]) => ids.filter(id => {
+        const key = `plugin_default_${kind}:${id}`;
+        if (has.get(key) !== undefined) return false;
+        mark.run(key);
+        return true;
+      });
+      const addSkills = pick('skills', skills);
+      const addToolsets = pick('toolsets', toolsets);
+      if (addSkills.length === 0 && addToolsets.length === 0) return undefined;
+      const update = this.db.prepare('UPDATE bots SET toolsets = ?, skills = ? WHERE id = ?');
       let changed = false;
-      for (const row of bots) {
+      for (const row of this.db.prepare('SELECT * FROM bots WHERE archived = 0 ORDER BY created, id').all() as BotRecord[]) {
         const profile = profileOf(row);
-        const current = decodeIds(row, kind) ?? [];
-        const next = [...current];
-        for (const id of toSeed) {
-          const skipKey = `${skipPrefix}${id}:${row.id}`;
-          if (next.includes(id)) {
-            unmark.run(skipKey);
-            continue;
-          }
-          const supported = options?.supports ? options.supports(profile) : true;
-          const fits = next.length < maxItems;
-          const allowed = supported && fits && (options?.canAdd ? options.canAdd(profile, id, next) : true);
-          if (!allowed) {
-            mark.run(skipKey);
-            continue;
-          }
-          next.push(id);
-          unmark.run(skipKey);
-        }
-        if (sameList(current, next)) continue;
-        update.run(JSON.stringify([...next].sort()), row.id);
+        const curT = decodeIds(row, 'toolsets') ?? [], curS = decodeIds(row, 'skills') ?? [];
+        const nextT = [...curT], nextS = [...curS];
+        for (const id of addToolsets) if (canTake('toolsets', profile, id, nextT)) nextT.push(id);
+        for (const id of addSkills) if (canTake('skills', profile, id, nextS)) nextS.push(id);
+        if (sameList(curT, nextT) && sameList(curS, nextS)) continue;
+        update.run(JSON.stringify(nextT.sort()), JSON.stringify(nextS.sort()), row.id);
         changed = true;
       }
       if (!changed) return undefined;
@@ -1145,78 +1138,22 @@ export class HostStore {
     });
   }
 
-  /** Records plugin entries skipped when creating a new Bot (full list, unsupported model, or name collision). */
-  recordPluginDefaultSkips(
-    botId: string,
-    skips: { readonly toolsets?: readonly string[]; readonly skills?: readonly string[] },
-  ): void {
-    const toolsets = skips.toolsets ?? [];
-    const skills = skips.skills ?? [];
-    if (toolsets.length === 0 && skills.length === 0) return;
-    this.transaction(() => {
-      const mark = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = 1');
-      for (const id of toolsets) mark.run(`plugin_skip_toolsets:${id}:${botId}`);
-      for (const id of skills) mark.run(`plugin_skip_skills:${id}:${botId}`);
-    });
-  }
-
-  /** Unarchived Bot ids skipped when `id` was automatically seeded (excludes Bots whose owner manually removed it). */
-  pluginDefaultSkippedBots(kind: 'toolsets' | 'skills', id: string): readonly string[] {
-    const prefix = `plugin_skip_${kind}:${id}:`;
-    const rows = this.db.prepare('SELECT key FROM meta WHERE substr(key, 1, ?) = ?')
-      .all(prefix.length, prefix) as { key: string }[];
-    if (rows.length === 0) return [];
-    const activeBots = new Map(this.roster().bots.map(bot => [bot.id, bot] as const));
-    const skipped: string[] = [];
-    for (const { key } of rows) {
-      const botId = key.slice(prefix.length);
-      const bot = activeBots.get(botId);
-      if (!bot) continue;
-      const list = kind === 'toolsets' ? bot.toolsets : bot.skills;
-      if (list?.includes(id)) continue;
-      skipped.push(botId);
-    }
-    return skipped.sort();
-  }
-
-  /** Detaches dropped or removed plugin entries from unarchived Bots; deletes default/skip markers when `clearMarkers` is true. */
-  detachBotEntries(
-    skillIds: readonly string[],
-    toolsetIds: readonly string[],
-    options?: { readonly clearMarkers?: boolean },
-  ): Roster | undefined {
-    const droppedSkills = new Set(skillIds);
-    const droppedToolsets = new Set(toolsetIds);
-    if (droppedSkills.size === 0 && droppedToolsets.size === 0) return undefined;
+  detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[], options?: { readonly clearMarkers?: boolean }): Roster | undefined {
+    const droppedS = new Set(skillIds), droppedT = new Set(toolsetIds);
+    if (droppedS.size === 0 && droppedT.size === 0) return undefined;
     return this.transaction(() => {
       if (options?.clearMarkers) {
-        const delKey = this.db.prepare('DELETE FROM meta WHERE key = ?');
-        const delPrefix = this.db.prepare('DELETE FROM meta WHERE substr(key, 1, ?) = ?');
-        for (const id of droppedSkills) {
-          delKey.run(`plugin_default_skills:${id}`);
-          const prefix = `plugin_skip_skills:${id}:`;
-          delPrefix.run(prefix.length, prefix);
-        }
-        for (const id of droppedToolsets) {
-          delKey.run(`plugin_default_toolsets:${id}`);
-          const prefix = `plugin_skip_toolsets:${id}:`;
-          delPrefix.run(prefix.length, prefix);
-        }
+        const del = this.db.prepare('DELETE FROM meta WHERE key = ?');
+        for (const id of droppedS) del.run(`plugin_default_skills:${id}`);
+        for (const id of droppedT) del.run(`plugin_default_toolsets:${id}`);
       }
-      const bots = this.db.prepare('SELECT * FROM bots WHERE archived = 0').all() as BotRecord[];
       const update = this.db.prepare('UPDATE bots SET toolsets = ?, skills = ? WHERE id = ?');
       let changed = false;
-      for (const bot of bots) {
-        const currentToolsets = decodeIds(bot, 'toolsets') ?? [];
-        const currentSkills = decodeIds(bot, 'skills') ?? [];
-        const nextToolsets = droppedToolsets.size > 0
-          ? currentToolsets.filter(id => !droppedToolsets.has(id))
-          : currentToolsets;
-        const nextSkills = droppedSkills.size > 0
-          ? currentSkills.filter(id => !droppedSkills.has(id))
-          : currentSkills;
-        if (sameList(currentToolsets, nextToolsets) && sameList(currentSkills, nextSkills)) continue;
-        update.run(JSON.stringify(nextToolsets), JSON.stringify(nextSkills), bot.id);
+      for (const bot of this.db.prepare('SELECT * FROM bots WHERE archived = 0').all() as BotRecord[]) {
+        const curT = decodeIds(bot, 'toolsets') ?? [], curS = decodeIds(bot, 'skills') ?? [];
+        const nextT = curT.filter(id => !droppedT.has(id)), nextS = curS.filter(id => !droppedS.has(id));
+        if (sameList(curT, nextT) && sameList(curS, nextS)) continue;
+        update.run(JSON.stringify(nextT), JSON.stringify(nextS), bot.id);
         changed = true;
       }
       if (!changed) return undefined;
@@ -1232,12 +1169,6 @@ export class HostStore {
       if (!row) throw new StoreConflictError(`Unknown Bot ${id}`);
       if (row.archived === 1) return this.roster();
       this.db.prepare(`UPDATE bots SET archived = 1 WHERE id = ?`).run(id);
-      const skipRows = this.db.prepare(`SELECT key FROM meta WHERE substr(key, 1, 12) = 'plugin_skip_'`).all() as { key: string }[];
-      const suffix = `:${id}`;
-      const delSkip = this.db.prepare('DELETE FROM meta WHERE key = ?');
-      for (const { key } of skipRows) {
-        if (key.endsWith(suffix)) delSkip.run(key);
-      }
       this.bumpRevision();
       return this.roster();
     });

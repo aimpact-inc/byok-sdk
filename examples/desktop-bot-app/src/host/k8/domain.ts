@@ -45,8 +45,7 @@ import {
 } from '../routines/grants.ts';
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { BotResources } from '../resources/service.ts';
-import { StoreConflictError } from '../store/store.ts';
-import type { BotProfile } from '../store/types.ts';
+import { canBotTakeEntry, StoreConflictError, type BotEntryEligibility } from '../store/store.ts';
 import { OUTLOOK_AGENDA_ROUTE, OUTLOOK_CREATE_DRAFT_ROUTE } from '../outlook/protocol.ts';
 import { OutlookService } from '../outlook/service.ts';
 import { PAGE_CREATE_ROUTE, PAGE_READ_ROUTE, PAGE_UPDATE_ROUTE } from '../pages/protocol.ts';
@@ -116,23 +115,32 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     nextPrompt = settings.nextPrompt.enabled;
     profiles = await context.profiles.load();
     catalog = catalogOf();
-    const supportsSkills = (bot: BotProfile) =>
-      catalog.choices.some(choice => choice.id === bot.model && choice.skills === true);
-    const supportsToolsets = (bot: BotProfile) =>
-      catalog.choices.some(choice => choice.id === bot.model && choice.mcpToolsets === true);
-    const canAddToolset = (_bot: BotProfile, id: string, current: readonly string[]) => {
-      try {
-        return toolsets.checkBotToolsets([...current, id]) === undefined;
-      } catch {
-        return false;
+    const eligibility: BotEntryEligibility = {
+      supports: (kind, modelId) => catalog.choices.some(c => c.id === modelId && (kind === 'skills' ? c.skills : c.mcpToolsets)),
+      canAddToolset: (current, id) => {
+        try { return toolsets.checkBotToolsets([...current, id]) === undefined; } catch { return false; }
+      },
+    };
+    const newBotDefaults = (modelId: string) => {
+      const { skillIds, toolsetIds } = context.plugins.enabledEntries();
+      const defaultTools = [...toolsets.defaultToolsetIds];
+      for (const id of toolsetIds) {
+        if (canBotTakeEntry(eligibility, 'toolsets', modelId, defaultTools, id)) defaultTools.push(id);
       }
+      const defaultSkills: string[] = [];
+      for (const id of skillIds) {
+        if (canBotTakeEntry(eligibility, 'skills', modelId, defaultSkills, id)) defaultSkills.push(id);
+      }
+      return {
+        ...(defaultTools.length > 0 ? { toolsets: defaultTools } : {}),
+        ...(defaultSkills.length > 0 ? { skills: defaultSkills } : {}),
+      };
     };
     store.syncDefaultToolsets(toolsets.defaultToolsetIds, toolsets.selectableProductIds);
-    store.seedPluginDefaults('skills', context.plugins.enabledSkillIds(), { supports: supportsSkills });
-    store.seedPluginDefaults('toolsets', context.plugins.enabledConnectedToolsetIds(), {
-      supports: supportsToolsets,
-      canAdd: canAddToolset,
-    });
+    store.seedPluginDefaults(
+      context.plugins.enabledEntries(),
+      (kind, bot, id, current) => canBotTakeEntry(eligibility, kind, bot.model, current, id),
+    );
     conversation = opened = await Conversation.open({
       server: context.server, turnUsageSink: context.usage?.turnUsageSink, productId: context.daemonConfig.productId, ledgerFile: path.join(hostDir, 'k8.sqlite'), store,
       execution: catalog.execution, models: catalog.models, dreaming: dreamingOption(settings.dreaming),
@@ -165,9 +173,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         store,
         models: () => catalog.choices,
         toolsets,
-        defaultToolsets: toolsets.defaultToolsetIds,
-        pluginDefaultToolsets: () => context.plugins.enabledConnectedToolsetIds(),
-        pluginDefaultSkills: () => context.plugins.enabledSkillIds(),
+        newBotDefaults,
         skills,
         hasResources: botId => resources.has(botId),
         changed: context.changed,
@@ -252,24 +258,26 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     syncDisabledEntries: async ({ skillIds, toolsetIds }) => {
       await conversation.syncRosterForDisabled(skillIds, toolsetIds);
     },
-    seedEntries: async ({ skillIds, toolsetIds }) => {
+    seedBots: async () => {
       await conversation.seedPluginEntries(
-        { skillIds, toolsetIds },
-        { supportsSkills, supportsToolsets, canAddToolset },
+        context.plugins.enabledEntries(),
+        (kind, bot, id, current) => canBotTakeEntry(eligibility, kind, bot.model, current, id),
       );
     },
-    notAddedTo: (kind, id) => store.pluginDefaultSkippedBots(kind, id),
+    notAddedTo: (kind, id) => store.roster().bots
+      .filter(bot => {
+        const list = (kind === 'toolsets' ? bot.toolsets : bot.skills) ?? [];
+        return !list.includes(id) && !canBotTakeEntry(eligibility, kind, bot.model, list, id);
+      })
+      .map(bot => bot.id)
+      .sort(),
   });
   const reportExtensions = context.reportExtensions;
   const genui = genUiRuntimeOf(reportExtensions);
   const service = new ConversationService({
     conversation, store, server: context.server, brand, models: () => catalog.choices, providers: () => catalog.providers, changed: context.changed,
     onDraft: context.onDraft,
-    defaultToolsets: toolsets.defaultToolsetIds,
-    pluginDefaultToolsets: () => context.plugins.enabledConnectedToolsetIds(),
-    pluginDefaultSkills: () => context.plugins.enabledSkillIds(),
-    isDisabledToolset: id => toolsets.isDisabledPluginToolset(id),
-    isDisabledSkill: id => skills.isDisabledPluginSkill(id),
+    newBotDefaults,
     agentHomes: agentHomesDir(context), checkToolsets: (ids, revision) => toolsets.checkBotToolsets(ids, revision),
     pendingApprovals: () => context.tasks.approvals(), archived: botId => effects.botArchived(botId),
     desktopQueueReason: threadId => effects.desktopQueueReason({ threadId }),

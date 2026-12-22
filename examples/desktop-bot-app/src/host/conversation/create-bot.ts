@@ -87,17 +87,19 @@ export function selectedSkills(input: unknown): readonly string[] {
 
 export type BotSaveRefusal = BotToolsetRefusal | BotSkillRefusal | BotResourceModelRefusal;
 
+export interface NewBotDefaults {
+  readonly toolsets?: readonly string[];
+  readonly skills?: readonly string[];
+}
+
 export interface BotSaveDeps {
   readonly conversation: Pick<Conversation, 'saveBot' | 'setBotAutonomy'>;
   readonly store: HostStore;
   readonly models: () => readonly ModelChoice[];
   readonly checkToolsets: (ids: readonly string[], revision?: string) => BotToolsetRefusal | undefined;
   readonly checkSkills: CheckBotSkills;
-  readonly defaultToolsets?: readonly string[];
-  readonly pluginDefaultToolsets?: () => readonly string[];
-  readonly pluginDefaultSkills?: () => readonly string[];
-  readonly isDisabledToolset?: (id: string) => boolean;
-  readonly isDisabledSkill?: (id: string) => boolean;
+  /** Product defaults plus enabled plugin entries that fit `modelId`; applied when the caller omits `toolsets`/`skills`. */
+  readonly newBotDefaults?: (modelId: string) => NewBotDefaults;
   readonly hasResources: (botId: string) => boolean;
   readonly changed: () => void;
 }
@@ -125,89 +127,35 @@ export async function saveBotRecord(deps: BotSaveDeps, input: BotSaveInput): Pro
     throw new BridgeError('invalid_params', 'autonomy is required when creating a Bot (auto or observe)');
   }
   const model = deps.models().find(choice => choice.id === profile.model);
-  const isNew = existing === undefined;
-  const baseToolsets = input.toolsets ?? (isNew && deps.defaultToolsets?.length ? deps.defaultToolsets : undefined);
-  const effectiveBaseToolsets = baseToolsets ?? prior?.toolsets ?? [];
-  if (effectiveBaseToolsets.length > 0 && model?.mcpToolsets !== true) {
+  const defaults = existing === undefined ? deps.newBotDefaults?.(profile.model) : undefined;
+  const selected = input.toolsets ?? defaults?.toolsets;
+  const effectiveToolsets = selected ?? prior?.toolsets ?? [];
+  if (effectiveToolsets.length > 0 && model?.mcpToolsets !== true) {
     return { ok: false, code: 'mcp_toolset_model_unsupported', message: `Model ${profile.model} does not support MCP toolsets` };
   }
-  const priorToolsets = new Set(prior?.toolsets ?? []);
-  const checkableBaseToolsets = effectiveBaseToolsets.filter(id => !(priorToolsets.has(id) && deps.isDisabledToolset?.(id)));
-  if (checkableBaseToolsets.length > 0 || input.toolsetsRevision !== undefined) {
-    const refusal = deps.checkToolsets(checkableBaseToolsets, input.toolsetsRevision);
+  if (effectiveToolsets.length > 0 || input.toolsetsRevision !== undefined) {
+    const refusal = deps.checkToolsets(effectiveToolsets, input.toolsetsRevision);
     if (refusal) return refusal;
   }
-  const effectiveBaseSkills = input.skills ?? prior?.skills ?? [];
-  if (effectiveBaseSkills.length > 0 && model?.skills !== true) {
+  const selectedSkillList = input.skills ?? defaults?.skills;
+  const effectiveSkills = selectedSkillList ?? prior?.skills ?? [];
+  if (effectiveSkills.length > 0 && model?.skills !== true) {
     return { ok: false, code: 'skill_model_unsupported', message: `Model ${profile.model} does not support skills` };
   }
-  const priorSkills = new Set(prior?.skills ?? []);
-  const checkableBaseSkills = effectiveBaseSkills.filter(id => !(priorSkills.has(id) && deps.isDisabledSkill?.(id)));
-  if (checkableBaseSkills.length > 0 || input.skillsRevision !== undefined) {
-    const refusal = deps.checkSkills(checkableBaseSkills, input.skillsRevision);
+  if (effectiveSkills.length > 0 || input.skillsRevision !== undefined) {
+    const refusal = deps.checkSkills(effectiveSkills, input.skillsRevision);
     if (refusal) return refusal;
   }
   if (prior && model?.resources !== true && deps.hasResources(profile.id)) {
     return { ok: false, code: 'resource_model_unsupported', message: `Model ${profile.model} cannot use this Bot's folders and files` };
   }
-
-  let finalToolsets = baseToolsets;
-  let finalSkills = input.skills;
-  const skippedToolsets: string[] = [];
-  const skippedSkills: string[] = [];
-  if (isNew) {
-    const pluginToolsets = deps.pluginDefaultToolsets?.() ?? [];
-    if (pluginToolsets.length > 0) {
-      const merged = [...effectiveBaseToolsets];
-      for (const id of pluginToolsets) {
-        if (merged.includes(id)) continue;
-        if (model?.mcpToolsets !== true || merged.length >= USER_BOT_TOOLSETS_MAX) {
-          skippedToolsets.push(id);
-          continue;
-        }
-        let allowed = false;
-        try {
-          allowed = deps.checkToolsets([...merged, id]) === undefined;
-        } catch {
-          allowed = false;
-        }
-        if (!allowed) {
-          skippedToolsets.push(id);
-          continue;
-        }
-        merged.push(id);
-      }
-      if (merged.length > effectiveBaseToolsets.length) finalToolsets = merged;
-    }
-    const pluginSkills = deps.pluginDefaultSkills?.() ?? [];
-    if (pluginSkills.length > 0) {
-      const merged = [...effectiveBaseSkills];
-      for (const id of pluginSkills) {
-        if (merged.includes(id)) continue;
-        if (model?.skills !== true || merged.length >= USER_BOT_SKILLS_MAX) {
-          skippedSkills.push(id);
-          continue;
-        }
-        if (deps.checkSkills([...merged, id]) !== undefined) {
-          skippedSkills.push(id);
-          continue;
-        }
-        merged.push(id);
-      }
-      if (merged.length > effectiveBaseSkills.length) finalSkills = merged;
-    }
-  }
-
   const dreaming = input.dreaming ?? prior?.dreaming;
   await deps.conversation.saveBot({
     ...profile,
-    ...(finalToolsets === undefined ? {} : { toolsets: finalToolsets }),
-    ...(finalSkills === undefined ? {} : { skills: finalSkills }),
+    ...(selected === undefined ? {} : { toolsets: selected }),
+    ...(selectedSkillList === undefined ? {} : { skills: selectedSkillList }),
     ...(dreaming === false ? { dreaming: false as const } : {}),
   });
-  if (skippedToolsets.length > 0 || skippedSkills.length > 0) {
-    deps.store.recordPluginDefaultSkips(profile.id, { toolsets: skippedToolsets, skills: skippedSkills });
-  }
   if (input.autonomy !== undefined) {
     await deps.conversation.setBotAutonomy(profile.id, input.autonomy);
   }
@@ -219,9 +167,7 @@ export interface CreateBotConnectorDeps {
   readonly store: HostStore;
   readonly models: () => readonly ModelChoice[];
   readonly toolsets: Pick<McpToolsetsController, 'exclusive' | 'checkBotToolsets'>;
-  readonly defaultToolsets?: readonly string[];
-  readonly pluginDefaultToolsets?: () => readonly string[];
-  readonly pluginDefaultSkills?: () => readonly string[];
+  readonly newBotDefaults?: (modelId: string) => NewBotDefaults;
   readonly skills: Pick<SkillsController, 'exclusive'>;
   readonly hasResources: (botId: string) => boolean;
   readonly changed: () => void;
@@ -260,20 +206,19 @@ export function createBotConnector(
       return deps.toolsets.exclusive(() => deps.skills.exclusive(async checkSkills => {
         if (deps.closed() || signal.aborted) return { error: 'cancelled: Card was cancelled before Bot creation' };
         const botId = deps.newBotId();
+        const defaults = deps.newBotDefaults?.(draft.model);
         const refusal = await saveBotRecord({
           conversation: conversation(),
           store: deps.store,
           models: deps.models,
           checkToolsets: (ids, revision) => deps.toolsets.checkBotToolsets(ids, revision),
           checkSkills,
-          ...(deps.pluginDefaultToolsets ? { pluginDefaultToolsets: deps.pluginDefaultToolsets } : {}),
-          ...(deps.pluginDefaultSkills ? { pluginDefaultSkills: deps.pluginDefaultSkills } : {}),
           hasResources: deps.hasResources,
           changed: deps.changed,
         }, {
           profile: { id: botId, name: draft.name, role: draft.role, persona: draft.persona, model: draft.model },
-          toolsets: [...new Set([...tools, ...(deps.defaultToolsets ?? [])])].slice(0, USER_BOT_TOOLSETS_MAX),
-          skills,
+          toolsets: [...new Set([...tools, ...(defaults?.toolsets ?? [])])].slice(0, USER_BOT_TOOLSETS_MAX),
+          skills: [...new Set([...skills, ...(defaults?.skills ?? [])])].slice(0, USER_BOT_SKILLS_MAX),
           autonomy: draft.autonomy,
         });
         if (refusal) return { error: `${refusal.code}: ${refusal.message}` };

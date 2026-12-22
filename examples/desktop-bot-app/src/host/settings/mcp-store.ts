@@ -51,7 +51,7 @@ function parse(file: string, text: string): McpToolsetsFile {
 
 export function daemonToolsets(
   { toolsets }: McpToolsetsFile,
-  isPluginDisabled: (plugin: string) => boolean = () => false,
+  isPluginDisabled: (plugin: string) => boolean,
 ): Record<string, McpToolsetConfig> {
   return Object.fromEntries(
     Object.entries(toolsets)

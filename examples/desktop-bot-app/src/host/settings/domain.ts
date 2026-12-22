@@ -215,8 +215,8 @@ type PolicyBot = ToolsetBot & { readonly archived: boolean; readonly toolsets?: 
 interface ToolsetUsePolicy {
   bots(): readonly PolicyBot[];
   active(): readonly { readonly botId: string; readonly toolsets: readonly string[] }[];
-  /** Open Turns only (excluding idle Bot selections); defaults to `active()`. */
-  openTurns?(): readonly { readonly botId: string; readonly toolsets: readonly string[] }[];
+  /** Open Turns only (excluding idle Bot selections). */
+  openTurns(): readonly { readonly botId: string; readonly toolsets: readonly string[] }[];
 }
 
 class ToolsetReferenceError extends Error {
@@ -260,13 +260,13 @@ export class McpToolsetsController {
     private readonly store: ReturnType<typeof mcpToolsetsStore>,
     private current: McpToolsetsFile,
     private readonly changed: () => void,
+    private readonly isPluginDisabled: (plugin: string) => boolean,
     /** The ids of `DaemonConfig.hostReservedToolsets`, which every model template requires. They are never in the file. */
     readonly reservedIds: readonly string[],
     private readonly selectableProducts: readonly { id: string; label: string; description?: string }[] = [],
     private readonly lockedNames: readonly string[] = reservedIds,
     readonly defaultToolsetIds: readonly string[] = [],
     private readonly onDisconnect?: (id: string, revision: string) => Promise<void>,
-    private readonly isPluginDisabled: (plugin: string) => boolean = () => false,
   ) {
     this.committedStatus = daemon.status().toolsets;
   }
@@ -274,22 +274,9 @@ export class McpToolsetsController {
   private isEntryDisabled(entry: DesktopMcpToolsetEntry | undefined): boolean {
     return entry?.source !== undefined && this.isPluginDisabled(entry.source.plugin);
   }
-
-  hasToolset(id: string): boolean {
-    return Object.hasOwn(this.current.toolsets, id);
-  }
-
-  isLockedName(name: string): boolean {
-    return this.lockedNames.includes(name);
-  }
-
-  ownerOf(id: string): PluginEntrySource | undefined {
-    return this.current.toolsets[id]?.source;
-  }
-
-  isDisabledPluginToolset(id: string): boolean {
-    return this.isEntryDisabled(this.current.toolsets[id]);
-  }
+  hasToolset(id: string): boolean { return Object.hasOwn(this.current.toolsets, id); }
+  isLockedName(name: string): boolean { return this.lockedNames.includes(name); }
+  isDisabledPluginToolset(id: string): boolean { return this.isEntryDisabled(this.current.toolsets[id]); }
 
   ownedByPlugin(plugin: string): readonly { readonly id: string; readonly connectionId?: string }[] {
     return Object.entries(this.current.toolsets)
@@ -297,59 +284,29 @@ export class McpToolsetsController {
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([id, { config }]) => {
         const server = config.mcpServers[id];
-        const connectionId = server && 'connectionId' in server ? server.connectionId : undefined;
-        return connectionId === undefined ? { id } : { id, connectionId };
+        return server && 'connectionId' in server ? { id, connectionId: server.connectionId } : { id };
       });
-  }
-
-  totalSavedCountLocked(): number {
-    return Object.keys(this.current.toolsets).length;
   }
 
   openTurnUsersOfLocked(ids: readonly string[]): ToolsetBot[] {
     const target = new Set(ids);
     if (target.size === 0) return [];
     const policy = this.usePolicy();
-    const bots = policy.bots();
-    const uses = (selected: readonly string[]) => selected.some(id => target.has(id));
-    const users = new Set<string>();
-    for (const { botId, toolsets } of (policy.openTurns ?? policy.active)()) {
-      if (uses(toolsets)) users.add(botId);
-    }
-    const names = new Map(bots.map(({ id, name }) => [id, name]));
+    const names = new Map(policy.bots().map(({ id, name }) => [id, name]));
+    const users = new Set(policy.openTurns().filter(({ toolsets }) => toolsets.some(id => target.has(id))).map(({ botId }) => botId));
     return [...users].map(id => ({ id, name: names.get(id) ?? id }));
   }
 
-  /** Re-applies the disabled-plugin filter to the daemon without modifying `mcp-toolsets.json` or disconnecting keys. */
-  syncDisabledPlugins(): Promise<void> {
-    return this.exclusive(() => this.syncDisabledPluginsLocked());
-  }
-
   syncDisabledPluginsLocked(): void {
-    const sdkRevision = this.daemon.status().toolsets.revision;
-    const receipt = this.daemon.reloadMcpToolsets(daemonToolsets(this.current, this.isPluginDisabled), sdkRevision);
+    const receipt = this.daemon.reloadMcpToolsets(daemonToolsets(this.current, this.isPluginDisabled), this.daemon.status().toolsets.revision);
     this.publish(this.current, receipt);
   }
 
-  /** Removes toolsets owned by `plugin` (all, or `onlyIds`), disconnecting and deleting their keys. Caller holds `exclusive`. */
   async removePluginToolsetsLocked(plugin: string, onlyIds?: readonly string[]): Promise<void> {
     const filter = onlyIds ? new Set(onlyIds) : undefined;
-    const toolsets: Record<string, DesktopMcpToolsetEntry> = {};
-    let removed = false;
-    for (const [id, entry] of Object.entries(this.current.toolsets)) {
-      if (entry.source?.plugin === plugin && (!filter || filter.has(id))) {
-        removed = true;
-        continue;
-      }
-      toolsets[id] = entry;
-    }
-    if (!removed) return;
-    await this.install(
-      { schemaVersion: MCP_TOOLSETS_SCHEMA_VERSION, toolsets },
-      this.daemon.status().toolsets.revision,
-      true,
-      { skipUnusedCheck: true },
-    );
+    const entries = Object.entries(this.current.toolsets).filter(([id, entry]) => !(entry.source?.plugin === plugin && (!filter || filter.has(id))));
+    if (entries.length === Object.keys(this.current.toolsets).length) return;
+    await this.install({ schemaVersion: MCP_TOOLSETS_SCHEMA_VERSION, toolsets: Object.fromEntries(entries) }, this.daemon.status().toolsets.revision, true, { skipUnusedCheck: true });
   }
 
   bindPolicy(policy: ToolsetUsePolicy): void {
@@ -397,8 +354,7 @@ export class McpToolsetsController {
     const conflict = this.revisionConflict(expectedRevision, this.daemon.status().toolsets.revision);
     if (conflict) return conflict;
     for (const id of ids) {
-      const entry = this.current.toolsets[id];
-      if (!this.selectableProducts.some(product => product.id === id) && (!entry || this.isEntryDisabled(entry))) {
+      if (!this.selectableProducts.some(product => product.id === id) && !Object.hasOwn(this.current.toolsets, id)) {
         throw new Error(`MCP toolset ${id} is not available for Bots`);
       }
     }

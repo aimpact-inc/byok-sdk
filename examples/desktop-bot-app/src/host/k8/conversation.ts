@@ -310,26 +310,14 @@ export class ReplyReadbackError extends Error {
   }
 }
 
-function teamSnapshot(
-  roster: Roster,
-  filter?: Pick<ConversationOptions, 'isToolsetDisabled' | 'isSkillDisabled'>,
-): TeamSnapshot {
+function teamSnapshot(roster: Roster, filter?: Pick<ConversationOptions, 'isToolsetDisabled' | 'isSkillDisabled'>): TeamSnapshot {
   return {
     revision: roster.revision,
     // K8 has no preset field; strip it at the snapshot boundary and omit disabled plugin entries.
     bots: roster.bots.map(({ preset: _preset, toolsets, skills, ...bot }) => {
-      const activeToolsets = toolsets && filter?.isToolsetDisabled
-        ? toolsets.filter(id => !filter.isToolsetDisabled!(id))
-        : toolsets;
-      const activeSkills = skills && filter?.isSkillDisabled
-        ? skills.filter(id => !filter.isSkillDisabled!(id))
-        : skills;
-      return {
-        ...bot,
-        ...(activeToolsets && activeToolsets.length > 0 ? { toolsets: activeToolsets } : {}),
-        ...(activeSkills && activeSkills.length > 0 ? { skills: activeSkills } : {}),
-        mainBot: false,
-      };
+      const t = filter?.isToolsetDisabled ? toolsets?.filter(id => !filter.isToolsetDisabled!(id)) : toolsets;
+      const s = filter?.isSkillDisabled ? skills?.filter(id => !filter.isSkillDisabled!(id)) : skills;
+      return { ...bot, ...(t?.length ? { toolsets: t } : {}), ...(s?.length ? { skills: s } : {}), mainBot: false };
     }),
   };
 }
@@ -597,47 +585,22 @@ export class Conversation {
     }));
   }
 
-  /** Detaches dropped or removed plugin entries from unarchived Bots and sends the updated roster to K8. */
-  async detachBotEntries(
-    skillIds: readonly string[],
-    toolsetIds: readonly string[],
-    clearMarkers = false,
-  ): Promise<void> {
+  async detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[], clearMarkers = false): Promise<void> {
     const next = this.options.store.detachBotEntries(skillIds, toolsetIds, { clearMarkers });
     if (next !== undefined) await this.applyRoster(next);
   }
 
-  /** Seeds newly available plugin entries onto eligible unarchived Bots once and sends the updated roster to K8. */
   async seedPluginEntries(
-    input: { readonly skillIds?: readonly string[]; readonly toolsetIds?: readonly string[] },
-    policy: {
-      readonly supportsSkills: (bot: BotProfile) => boolean;
-      readonly supportsToolsets: (bot: BotProfile) => boolean;
-      readonly canAddToolset: (bot: BotProfile, id: string, current: readonly string[]) => boolean;
-    },
+    entries: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] },
+    canTake: (kind: 'skills' | 'toolsets', bot: BotProfile, id: string, current: readonly string[]) => boolean,
   ): Promise<void> {
-    const skillRoster = input.skillIds?.length
-      ? this.options.store.seedPluginDefaults('skills', input.skillIds, { supports: policy.supportsSkills })
-      : undefined;
-    const toolsetRoster = input.toolsetIds?.length
-      ? this.options.store.seedPluginDefaults('toolsets', input.toolsetIds, {
-          supports: policy.supportsToolsets,
-          canAdd: policy.canAddToolset,
-        })
-      : undefined;
-    const next = toolsetRoster ?? skillRoster;
+    const next = this.options.store.seedPluginDefaults(entries, canTake);
     if (next !== undefined) await this.applyRoster(next);
   }
 
-  /** Re-projects K8's roster after a plugin is toggled on or off without altering Bots' stored selection lists. */
   async syncRosterForDisabled(skillIds: readonly string[], toolsetIds: readonly string[]): Promise<void> {
-    const skillSet = new Set(skillIds);
-    const toolsetSet = new Set(toolsetIds);
-    const current = this.options.store.roster();
-    const affected = current.bots.some(bot =>
-      (bot.skills?.some(id => skillSet.has(id)) ?? false)
-      || (bot.toolsets?.some(id => toolsetSet.has(id)) ?? false));
-    if (!affected) return;
+    const s = new Set(skillIds), t = new Set(toolsetIds), current = this.options.store.roster();
+    if (!current.bots.some(b => b.skills?.some(id => s.has(id)) || b.toolsets?.some(id => t.has(id)))) return;
     // K8 rejects a changed TeamSnapshot at the same revision (`identity_conflict`), so advance team_revision first.
     await this.applyRoster(this.options.store.raiseRevision(current.revision));
   }

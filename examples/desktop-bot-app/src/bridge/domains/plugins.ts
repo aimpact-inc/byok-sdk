@@ -1,37 +1,12 @@
 import type { BridgeDomain } from '../domain.ts';
 import type {
-  PluginsAddFolderParams,
-  PluginsAddFolderResult,
-  PluginsListView,
-  PluginsPrepareServerParams,
-  PluginsPrepareServerResult,
-  PluginsRemoveParams,
-  PluginsRemoveResult,
-  PluginsSetEnabledParams,
-  PluginsSetEnabledResult,
+  PluginsAddFolderParams, PluginsAddFolderResult, PluginsListView,
+  PluginsPrepareServerParams, PluginsPrepareServerResult,
+  PluginsRemoveParams, PluginsRemoveResult,
+  PluginsSetEnabledParams, PluginsSetEnabledResult,
 } from '../../host/plugins/types.ts';
 
-export type {
-  PluginBusyBot,
-  PluginInstallProblem,
-  PluginProblemComponent,
-  PluginServerAuth,
-  PluginServerState,
-  PluginServerView,
-  PluginSkillView,
-  PluginState,
-  PluginView,
-  PluginsAddFolderParams,
-  PluginsAddFolderResult,
-  PluginsListView,
-  PluginsPrepareServerParams,
-  PluginsPrepareServerRefusal,
-  PluginsPrepareServerResult,
-  PluginsRemoveParams,
-  PluginsRemoveResult,
-  PluginsSetEnabledParams,
-  PluginsSetEnabledResult,
-} from '../../host/plugins/types.ts';
+export type * from '../../host/plugins/types.ts';
 
 /** Settings › Plugins (#3400): install, update, toggle, remove, and prepare MCP servers from Agent Plugins packages. */
 export interface PluginsMethods {
