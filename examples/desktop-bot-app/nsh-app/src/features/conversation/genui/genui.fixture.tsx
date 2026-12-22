@@ -4,7 +4,8 @@ import { saveLanguagePreference, savePriceConventionPreference } from "../../../
 import { dropWidgetDetail, noteWindowWidth, openWidgetDetail, submitAction, widgetDetailInInspector, type DetailItem } from "../../../store.ts";
 import { Button } from "../../../ui/index.ts";
 import { ReportDetails, WidgetDetailPane, WidgetDetailSheet } from "./Details.tsx";
-import { registerFinanceUiPlugin } from "./finance-assembly.tsx";
+import { registerDevUiPlugin } from "./dev-assembly.tsx";
+import { FINANCE_CATALOG_ID, registerFinanceUiPlugin } from "./finance-assembly.tsx";
 import { logSurfaceDiagnostic, openSurfaceLink, readerState, registryOf, renderSurfaceFallback, standardStrings, UpgradeRequired } from "./renderer.tsx";
 import { CHOICE, CONNECTION, FAILED, READY, REVISED, STATEMENT, progress, surfaceOf, tabbed, widgetRow, type WidgetFixture } from "./fixtures.ts";
 import { ReportChip } from "./ReportChip.tsx";
@@ -12,6 +13,7 @@ import { contentOf, surfaceMessageOf } from "./surface.ts";
 import { WidgetCard, widgetProjection } from "./WidgetCard.tsx";
 
 registerFinanceUiPlugin();
+registerDevUiPlugin();
 
 /** Test entry for gen-ui items: one case at a time, chosen by its `show-<name>` button. */
 const BOT = "fixture";
@@ -45,17 +47,21 @@ function Stage(props: { item: DetailItem; card: JSX.Element }) {
   );
 }
 
-/** The app's catalogs, with fin-ui's statement chart replaced by one that throws while it draws. */
+/** The app's catalogs, with fin-ui's statement chart replaced by one that throws while it draws; the others as they are. */
 function FailingChart() {
-  const registry = registryOf("en", (finance) => ({
-    ...finance,
-    components: {
-      ...finance.components,
-      StatementChart: () => {
-        throw new Error("chart failed");
-      },
-    },
-  }));
+  const registry = registryOf("en", (catalog) =>
+    catalog.definition.catalogId !== FINANCE_CATALOG_ID
+      ? catalog
+      : {
+          ...catalog,
+          components: {
+            ...catalog.components,
+            StatementChart: () => {
+              throw new Error("chart failed");
+            },
+          },
+        },
+  );
   const projection = widgetProjection(() => STATEMENT);
   return (
     <GenUiSurface

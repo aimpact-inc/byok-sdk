@@ -4,8 +4,8 @@
  * Markdown source renderer. Zero `fin-ui` imports.
  */
 import type {
-  DomainComponentAdapter, NumberCheckScope, NumberComparatorConfig, NumberExemptionPredicate, RerunBlockContext,
-  RerunResult,
+  DomainComponentAdapter, HostItemRecord, NumberCheckScope, NumberComparatorConfig, NumberExemptionPredicate,
+  RendererReadEnvelope, RerunBlockContext, RerunResult,
 } from '@aimpact-inc/gen-ui-host';
 import type { JsonValue } from '@byok-sdk/core';
 import type { ReportSourceSpec } from '@byok-sdk/protocol/report-layout';
@@ -120,6 +120,12 @@ export interface ReportDomainAdapter extends DomainComponentAdapter {
   readonly headline?: (snapshot: unknown) => object | undefined;
 }
 
+/** A stored card record prepared for `HostSurfaceItem.restore` and its matching renderer surface projection. */
+export interface PreparedStoredCard {
+  readonly record: HostItemRecord;
+  projectSurface(envelope: RendererReadEnvelope): RendererReadEnvelope;
+}
+
 /** A domain-owned A2UI catalog and its Host-bound component adapters registered alongside the core desktop catalogs. */
 export interface ReportDomainCatalog {
   /** A2UI catalog JSON document registered via `registerCatalog(catalog, { profileEnabled: true })`. */
@@ -134,6 +140,12 @@ export interface ReportDomainCatalog {
   readonly subjectExemption?: (subjects: readonly string[]) => NumberExemptionPredicate;
   /** Optional per-scope exemption hook (e.g. `#3148` bound finance series period count in own_binding titles). */
   readonly scopeExemption?: (scope: NumberCheckScope) => NumberExemptionPredicate | undefined;
+  /**
+   * Optional hook for restoring stored `card` records whose components need a domain-defined read degradation before
+   * `HostSurfaceItem.restore` validates the record (for example, summarizing a stored over-cap `CodeSample` without
+   * mutating the stored record). Returns `undefined` when the record needs no change.
+   */
+  readonly prepareStoredCard?: (record: HostItemRecord) => PreparedStoredCard | undefined;
 }
 
 /** Optional gen-ui report configuration supplied by a product assembly (optional finance or custom domain catalogs). */

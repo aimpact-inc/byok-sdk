@@ -1,13 +1,14 @@
 import {
-  createNumberComparator, createPresentationPolicy, DEFAULT_LAYOUT_COMPONENTS, createReportNumberCheckHook, registerCatalog,
-  snapshotValidatorKey,
-  type BindingResolver, type CheckTextHook, type DomainComponentAdapter, type HostItemConfig, type NumberCheckScope,
-  type NumberComparator, type NumberExemptionPredicate, type Presentation, type PresentationPolicy, type RegisteredCatalog,
+  createNumberComparator, createPresentationPolicy, DEFAULT_LAYOUT_COMPONENTS, createReportNumberCheckHook,
+  HostSurfaceItem, registerCatalog, snapshotValidatorKey,
+  type BindingResolver, type CheckTextHook, type DomainComponentAdapter, type HostItemConfig, type HostItemRecord,
+  type NumberCheckScope, type NumberComparator, type NumberExemptionPredicate, type Presentation,
+  type PresentationPolicy, type RegisteredCatalog, type RendererReadEnvelope,
 } from '@aimpact-inc/gen-ui-host';
 import { redactSecrets } from '@byok-sdk/protocol';
 import { REPORT_LIMITS } from '@byok-sdk/protocol/report-layout';
 import { WIDGET_LIMITS } from '../../widgets/limits.ts';
-import type { ReportGenUiConfig } from '../reports/extensions.ts';
+import type { PreparedStoredCard, ReportGenUiConfig } from '../reports/extensions.ts';
 import { CORE_DESKTOP_CATALOGS, STANDARD_CATALOG_ID } from './catalogs.ts';
 import { DATA_CATALOG_ID, DATA_TABLE_ADAPTER, DATA_TABLE_COMPONENT } from './data-catalog.ts';
 import { CORE_RENDERER_CATALOG_IDS } from './wire.ts';
@@ -126,6 +127,14 @@ export interface ItemConfigOptions {
   readonly requireReadyBlock?: boolean;
 }
 
+export type RestoreCardResult =
+  | {
+      readonly ok: true;
+      readonly item: HostSurfaceItem;
+      readForRenderer(catalogIds?: ReadonlySet<string>): RendererReadEnvelope;
+    }
+  | Extract<ReturnType<typeof HostSurfaceItem.restore>, { readonly ok: false }>;
+
 export interface GenUiRuntime {
   readonly comparator: NumberComparator;
   readonly rendererCatalogIds: ReadonlySet<string>;
@@ -134,6 +143,8 @@ export interface GenUiRuntime {
   /** The bound snapshot's one headline figure, if its domain adapter gives one (ADR-0090 D5). */
   headline(catalogId: string, component: string, snapshot: unknown): object | undefined;
   itemConfig(itemId: string, presentation: Presentation, resolver: BindingResolver, options?: ItemConfigOptions): HostItemConfig;
+  /** Restores a stored card record through `HostSurfaceItem.restore`, applying any catalog read-degradation hooks. */
+  restoreCard(itemId: string, record: unknown, resolver: BindingResolver): RestoreCardResult;
 }
 
 /**
@@ -150,6 +161,7 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
   const cardComponents = new Set<string>(CORE_CARD_COMPONENTS);
   const subjectExemptionBuilders: { readonly catalogId: string; readonly build: (subjects: readonly string[]) => NumberExemptionPredicate }[] = [];
   const scopeExemptionHooks: ((scope: NumberCheckScope) => NumberExemptionPredicate | undefined)[] = [];
+  const cardRestorePreparers: ((record: HostItemRecord) => PreparedStoredCard | undefined)[] = [];
 
   for (const entry of config?.catalogs ?? []) {
     const registered = registerCatalog(entry.catalog, { profileEnabled: true });
@@ -168,6 +180,13 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
     if (entry.scopeExemption !== undefined) {
       scopeExemptionHooks.push(entry.scopeExemption);
     }
+    if (entry.prepareStoredCard !== undefined) {
+      cardRestorePreparers.push(entry.prepareStoredCard);
+    }
+    // Every component of a card-supported catalog, also a leaf without an adapter (dev-ui's passive cards bind no snapshot).
+    if (entry.cardSupported === true) {
+      for (const component of catalog.components.keys()) cardComponents.add(`${catalog.catalogId}#${component}`);
+    }
     for (const [component, adapter] of Object.entries(entry.adapters)) {
       const key = snapshotValidatorKey(catalog.catalogId, component);
       adapters.set(key, {
@@ -178,7 +197,6 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
       if (adapter.subjectCodes !== undefined) subjectExtractors.set(key, adapter.subjectCodes);
       if (adapter.boundIdentifiers !== undefined) identifierExtractors.set(key, adapter.boundIdentifiers);
       if (adapter.headline !== undefined) headlines.set(key, adapter.headline);
-      if (entry.cardSupported === true) cardComponents.add(`${catalog.catalogId}#${component}`);
     }
   }
 
@@ -228,30 +246,55 @@ export function createGenUiRuntime(config?: ReportGenUiConfig): GenUiRuntime {
     : cardPolicy(cardComponents);
   const defaultRequireReadyBlock = config?.requireReadyBlock ?? true;
 
+  const buildItemConfig: GenUiRuntime['itemConfig'] = (itemId, presentation, resolver, options) => {
+    const policy = presentation === 'card'
+      ? resolvedCardPolicy
+      : (options?.requireReadyBlock ?? defaultRequireReadyBlock)
+        ? REPORT_POLICY_REQUIRED
+        : REPORT_POLICY_OPTIONAL;
+    return {
+      itemId,
+      defaultCatalogId: STANDARD_CATALOG_ID,
+      standardCatalogId: STANDARD_CATALOG_ID,
+      catalogs,
+      adapters,
+      policy,
+      profileEnabled: true,
+      resolver,
+      trustedSources: new Set([TASK_OBSERVATION_SOURCE]),
+      checkText,
+      numberComparator: numberCheck,
+    };
+  };
+
   return {
     comparator,
     rendererCatalogIds,
     subjectCodes,
     boundIdentifiers,
     headline,
-    itemConfig(itemId, presentation, resolver, options) {
-      const policy = presentation === 'card'
-        ? resolvedCardPolicy
-        : (options?.requireReadyBlock ?? defaultRequireReadyBlock)
-          ? REPORT_POLICY_REQUIRED
-          : REPORT_POLICY_OPTIONAL;
+    itemConfig: buildItemConfig,
+    restoreCard(itemId, record, resolver) {
+      let current = record;
+      const projectors: ((envelope: RendererReadEnvelope) => RendererReadEnvelope)[] = [];
+      if (cardRestorePreparers.length > 0 && typeof current === 'object' && current !== null) {
+        for (const prepare of cardRestorePreparers) {
+          const prepared = prepare(current as HostItemRecord);
+          if (prepared !== undefined) {
+            current = prepared.record;
+            projectors.push(prepared.projectSurface);
+          }
+        }
+      }
+      const restored = HostSurfaceItem.restore(buildItemConfig(itemId, 'card', resolver), current);
+      if (!restored.ok) return restored;
       return {
-        itemId,
-        defaultCatalogId: STANDARD_CATALOG_ID,
-        standardCatalogId: STANDARD_CATALOG_ID,
-        catalogs,
-        adapters,
-        policy,
-        profileEnabled: true,
-        resolver,
-        trustedSources: new Set([TASK_OBSERVATION_SOURCE]),
-        checkText,
-        numberComparator: numberCheck,
+        ok: true,
+        item: restored.item,
+        readForRenderer(catalogIds = rendererCatalogIds) {
+          const envelope = restored.item.readForRenderer(catalogIds);
+          return projectors.reduce((surface, project) => project(surface), envelope);
+        },
       };
     },
   };
