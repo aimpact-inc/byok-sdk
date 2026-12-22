@@ -1,0 +1,88 @@
+diff --git a/examples/desktop-bot-app/nsh-app/locales/en.json b/examples/desktop-bot-app/nsh-app/locales/en.json
+index 44523d1c0..89b10a45d 100644
+--- a/examples/desktop-bot-app/nsh-app/locales/en.json
++++ b/examples/desktop-bot-app/nsh-app/locales/en.json
+@@ -970,6 +970,9 @@
+   "threads.closedNotice": "Closed. Sending a message reopens it.",
+   "threads.create": "Create",
+   "threads.fact.memoryWarning": "It changed the Bot's memory",
++  "threads.fact.picked.provider_exhausted": "%{picked} is out of usage, so %{ai} works on it",
++  "threads.fact.picked.reauth_required": "%{picked} needs you to sign in again, so %{ai} works on it",
++  "threads.fact.picked.unavailable": "%{picked} isn’t available, so %{ai} works on it",
+   "threads.fact.provider": "%{ai} works on it",
+   "threads.from": "From %{bot}",
+   "threads.list": "Tasks",
+diff --git a/examples/desktop-bot-app/nsh-app/locales/zh-Hans.json b/examples/desktop-bot-app/nsh-app/locales/zh-Hans.json
+index 70ea06132..4fbd830ca 100644
+--- a/examples/desktop-bot-app/nsh-app/locales/zh-Hans.json
++++ b/examples/desktop-bot-app/nsh-app/locales/zh-Hans.json
+@@ -970,6 +970,9 @@
+   "threads.closedNotice": "已关闭。发送消息会重新打开它。",
+   "threads.create": "创建",
+   "threads.fact.memoryWarning": "它改动了 Bot 的记忆",
++  "threads.fact.picked.provider_exhausted": "%{picked} 的额度用完了，由 %{ai} 来做",
++  "threads.fact.picked.reauth_required": "%{picked} 要重新登录，由 %{ai} 来做",
++  "threads.fact.picked.unavailable": "%{picked} 现在用不了，由 %{ai} 来做",
+   "threads.fact.provider": "由 %{ai} 来做",
+   "threads.from": "来自 %{bot}",
+   "threads.list": "任务",
+diff --git a/examples/desktop-bot-app/nsh-app/locales/zh-Hant.json b/examples/desktop-bot-app/nsh-app/locales/zh-Hant.json
+index 739ec47d9..10c0f61ca 100644
+--- a/examples/desktop-bot-app/nsh-app/locales/zh-Hant.json
++++ b/examples/desktop-bot-app/nsh-app/locales/zh-Hant.json
+@@ -970,6 +970,9 @@
+   "threads.closedNotice": "已關閉。傳送訊息會重新開啟它。",
+   "threads.create": "建立",
+   "threads.fact.memoryWarning": "它改動了 Bot 的記憶",
++  "threads.fact.picked.provider_exhausted": "%{picked} 的額度用完了，由 %{ai} 來做",
++  "threads.fact.picked.reauth_required": "%{picked} 要重新登入，由 %{ai} 來做",
++  "threads.fact.picked.unavailable": "%{picked} 現在用不了，由 %{ai} 來做",
+   "threads.fact.provider": "由 %{ai} 來做",
+   "threads.from": "來自 %{bot}",
+   "threads.list": "任務",
+diff --git a/examples/desktop-bot-app/nsh-app/src/features/threads/copy.test.ts b/examples/desktop-bot-app/nsh-app/src/features/threads/copy.test.ts
+index 090dd9d91..1bca3c743 100644
+--- a/examples/desktop-bot-app/nsh-app/src/features/threads/copy.test.ts
++++ b/examples/desktop-bot-app/nsh-app/src/features/threads/copy.test.ts
+@@ -53,3 +53,12 @@ test("the facts beside a status name the AI, a fresh start and a memory change,
+   expect(threadFacts({ provider: "unknown-key", sessionReset: { reason: "retarget" }, memoryWarning: { turnId: "t", paths: ["MEMORY.md"] } }))
+     .toEqual(["an AI works on it", "Started over with another AI", "It changed the Bot's memory"]);
+ });
++
++test("a task that could not run on the picked model says why, beside the AI that runs it (#3464)", () => {
++  expect(threadFacts({ provider: "p", providerFallback: { picked: "q", reason: "provider_exhausted" } }))
++    .toEqual(["an AI is out of usage, so an AI works on it"]);
++  expect(threadFacts({ provider: "p", providerFallback: { picked: "q", reason: "reauth_required" } }))
++    .toEqual(["an AI needs you to sign in again, so an AI works on it"]);
++  expect(threadFacts({ provider: "p", providerFallback: { picked: "q", reason: "unavailable" } }))
++    .toEqual(["an AI isn’t available, so an AI works on it"]);
++});
+diff --git a/examples/desktop-bot-app/nsh-app/src/features/threads/copy.ts b/examples/desktop-bot-app/nsh-app/src/features/threads/copy.ts
+index f8ccde51f..b80a74b14 100644
+--- a/examples/desktop-bot-app/nsh-app/src/features/threads/copy.ts
++++ b/examples/desktop-bot-app/nsh-app/src/features/threads/copy.ts
+@@ -137,13 +137,20 @@ export function threadErrorText(error: { readonly code: string; readonly message
+ export const sessionResetText = (reset: NonNullable<ThreadSummary["sessionReset"]>): string =>
+   t(`threads.sessionReset.${reset.reason}`);
+ 
++function providerFact(provider: string, fallback: ThreadSummary["providerFallback"]): string {
++  const ai = providerLabel(provider);
++  return fallback === undefined
++    ? t("threads.fact.provider", { ai })
++    : t(`threads.fact.picked.${fallback.reason}`, { picked: providerLabel(fallback.picked), ai });
++}
++
+ /**
+- * The facts beside a thread's status, in words: which AI works on it, that it started over, and that it changed the
+- * Bot's memory. Each is a fact, never a status.
++ * The facts beside a thread's status, in words: which AI works on it and why it is not the picked one, that it started
++ * over, and that it changed the Bot's memory. Each is a fact, never a status.
+  */
+-export function threadFacts(thread: Pick<ThreadSummary, "provider" | "sessionReset" | "memoryWarning">): string[] {
++export function threadFacts(thread: Pick<ThreadSummary, "provider" | "providerFallback" | "sessionReset" | "memoryWarning">): string[] {
+   return [
+-    ...(thread.provider === undefined ? [] : [t("threads.fact.provider", { ai: providerLabel(thread.provider) })]),
++    ...(thread.provider === undefined ? [] : [providerFact(thread.provider, thread.providerFallback)]),
+     ...(thread.sessionReset === undefined ? [] : [sessionResetText(thread.sessionReset)]),
+     ...(thread.memoryWarning === undefined ? [] : [t("threads.fact.memoryWarning")]),
+   ];
