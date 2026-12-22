@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Version-authority gate for the release train and OAR runtime minimums.
+// Version-authority gate for the release train and @botiverse/oar runtime minimums.
 //
 // `packages/core/package.json` is the release train version — the same
 // authority `scripts/release/check-package-graph.mjs` already derives every
 // manifest assertion from. Since 0.28.2 keys carries that version too.
 // Manifest alignment stays owned by `check:release-graph`. This check proves
 // that both READMEs and `docs/spec.md` advertise the release train version
-// and that SDK runtime minimum versions meet the vendored OAR policy.
+// and that SDK runtime minimum versions meet the installed `@botiverse/oar`
+// package's declared `minVersion` floors and valid `assets/suggested-versions.json`.
 //
 // A README train mention is `@byok-sdk/<name>@x.y.z` for any published
 // (non-private) workspace package, keys included, so the set of names is
@@ -16,12 +17,12 @@
 // mention is an error rather than a train mention.
 //
 // Usage:
-//   node scripts/api-surface/check-version-authority.mjs [--root <dir>]
+//   node scripts/api-surface/check-version-authority.mjs [--root <dir>] [--checkout-only]
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OAR_RUNTIME_IDS } from '../../packages/client/src/runtime/oar-runtime-ids.ts';
 import { minimumVersions } from '../ci/runtime-contract-install.mjs';
 
@@ -35,7 +36,7 @@ const RETIRED_UMBRELLA_MENTION = new RegExp(`(?<![\\w/-])byok-sdk@(${SEMVER})`, 
 const SPEC_RELEASE = /current\s+aligned\s+release\s+is\s+`([^`]+)`/;
 
 export function parseArgs(argv) {
-  const options = { root: defaultRoot };
+  const options = { root: defaultRoot, checkoutOnly: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--root') {
@@ -43,6 +44,8 @@ export function parseArgs(argv) {
       index += 1;
     } else if (arg.startsWith('--root=')) {
       options.root = path.resolve(arg.slice('--root='.length));
+    } else if (arg === '--checkout-only') {
+      options.checkoutOnly = true;
     } else {
       throw new Error(`unknown argument: ${arg}`);
     }
@@ -128,8 +131,8 @@ function checkSpecPhrase(errors, relative, source, pattern, expected, label) {
   }
 }
 
-const minimumPins = Object.fromEntries(
-  [...OAR_RUNTIME_IDS.values()].flatMap(({ qualification }) => Object.entries(qualification)),
+const runtimeMinimums = Object.fromEntries(
+  [...OAR_RUNTIME_IDS.values()].flatMap(({ runtime, minimums }) => minimums.map(key => [key, runtime])),
 );
 
 function versionParts(version) {
@@ -159,42 +162,140 @@ function isOlder(version, floor) {
   return a.prerelease.length < b.prerelease.length;
 }
 
-export async function checkOarVersions(errors, root, mapping = minimumPins) {
-  const relative = 'packages/client/vendor/oar/.github/runtime-versions.json';
-  const { runtimes } = readJson(root, relative);
-  const minimums = await minimumVersions(root);
-  const mapped = new Set(Object.values(mapping));
-  for (const runtime of Object.keys(minimums)) {
-    if (!mapped.has(runtime)) errors.push(`${runtime}: SDK minimum version has no OAR runtime mapping`);
+function installedOarDir(root) {
+  for (const relative of ['packages/client/node_modules/@botiverse/oar', 'node_modules/@botiverse/oar']) {
+    const candidate = path.join(root, relative);
+    if (existsSync(path.join(candidate, 'package.json'))) return candidate;
   }
-  for (const [key, runtime] of Object.entries(mapping)) {
-    const entry = runtimes?.[key];
-    if (typeof entry?.policy !== 'string') {
-      errors.push(`${relative}: missing policy for mapped OAR runtime ${key} (${runtime})`);
+  throw new Error('packages/client/node_modules/@botiverse/oar/package.json: file not found (install dependencies before running check:version-authority)');
+}
+
+async function checkSuggestedVersions(errors, oarDir) {
+  const assetPath = path.join(oarDir, 'assets/suggested-versions.json');
+  if (!existsSync(assetPath)) {
+    errors.push('@botiverse/oar/assets/suggested-versions.json: file not found');
+    return;
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(assetPath, 'utf8'));
+  } catch (error) {
+    errors.push(`@botiverse/oar/assets/suggested-versions.json: invalid JSON (${error.message})`);
+    return;
+  }
+  if (manifest?.schemaVersion !== 1 || typeof manifest.updatedAt !== 'string' || manifest.updatedAt.length === 0
+    || !manifest.runtimes || typeof manifest.runtimes !== 'object' || Array.isArray(manifest.runtimes)) {
+    errors.push('@botiverse/oar/assets/suggested-versions.json: malformed manifest');
+    return;
+  }
+  for (const [runtimeId, entry] of Object.entries(manifest.runtimes)) {
+    if (typeof entry?.version !== 'string' || typeof entry?.reason !== 'string' || entry.reason.length === 0) {
+      errors.push(`@botiverse/oar/assets/suggested-versions.json: malformed entry for ${runtimeId}`);
       continue;
     }
-    if (entry.policy !== 'accepted' && entry.policy !== 'minimum') continue;
     try {
-      if (isOlder(minimums[runtime], entry.version)) {
-        errors.push(`${runtime} SDK minimum version ${minimums[runtime]} is below OAR ${entry.policy} version ${entry.version} (${relative}: ${key})`);
-      }
+      versionParts(entry.version);
     } catch (error) {
-      errors.push(`${runtime}: ${error.message} (${relative}: ${key})`);
+      errors.push(`@botiverse/oar/assets/suggested-versions.json (${runtimeId}): ${error.message}`);
+    }
+  }
+  const modulePath = path.join(oarDir, 'dist/suggested-versions.js');
+  if (existsSync(modulePath)) {
+    const mod = await import(pathToFileURL(modulePath).href);
+    const bundled = mod?.suggestedVersions?.runtimes;
+    if (!bundled || typeof bundled !== 'object') {
+      errors.push('@botiverse/oar/suggested-versions: missing bundled suggestedVersions export');
+      return;
+    }
+    const assetKeys = Object.keys(manifest.runtimes).sort();
+    const bundledKeys = Object.keys(bundled).sort();
+    if (assetKeys.join(',') !== bundledKeys.join(',')) {
+      errors.push(`@botiverse/oar/suggested-versions: runtime keys (${bundledKeys.join(', ')}) disagree with assets/suggested-versions.json (${assetKeys.join(', ')})`);
+      return;
+    }
+    for (const key of assetKeys) {
+      if (bundled[key]?.version !== manifest.runtimes[key]?.version) {
+        errors.push(`@botiverse/oar/suggested-versions (${key}): bundled version ${bundled[key]?.version} disagrees with assets/suggested-versions.json (${manifest.runtimes[key]?.version})`);
+      }
     }
   }
 }
 
-export function checkOarVersionAlignment(errors, root) {
-  const vendored = readJson(root, 'packages/client/vendor/oar/source-manifest.json').release.version;
-  const npm = readJson(root, 'packages/client/package.json').dependencies['@botiverse/oar'];
-  if (npm !== vendored) {
-    errors.push(`OAR version mismatch: packages/client/package.json pins @botiverse/oar@${npm}, but packages/client/vendor/oar/source-manifest.json release.version is ${vendored}`);
+export async function checkOarVersions(errors, root, mapping = runtimeMinimums, { checkoutOnly = false } = {}) {
+  const minimums = await minimumVersions(root);
+  for (const [runtime, minimum] of Object.entries(minimums)) {
+    if (!Object.hasOwn(mapping, runtime)) errors.push(`${runtime}: SDK minimum version has no OAR runtime mapping`);
+    try {
+      versionParts(minimum);
+    } catch (error) {
+      errors.push(`${runtime}: ${error.message}`);
+    }
   }
-  return vendored;
+  if (checkoutOnly) return;
+
+  const oarDir = installedOarDir(root);
+  await checkSuggestedVersions(errors, oarDir);
+
+  const loaded = new Map();
+  for (const [sdkRuntime, oarRuntime] of Object.entries(mapping)) {
+    if (!Object.hasOwn(minimums, sdkRuntime)) {
+      errors.push(`${sdkRuntime}: mapped OAR runtime ${oarRuntime} has no SDK minimum version`);
+      continue;
+    }
+    let exported = loaded.get(oarRuntime);
+    if (!loaded.has(oarRuntime)) {
+      const entry = path.join(oarDir, 'dist/runtimes', oarRuntime, 'index.js');
+      if (!existsSync(entry)) {
+        errors.push(`@botiverse/oar/runtimes/${oarRuntime}: runtime module not found (${sdkRuntime})`);
+        loaded.set(oarRuntime, null);
+        continue;
+      }
+      const mod = await import(pathToFileURL(entry).href);
+      exported = Object.values(mod).find(value => value !== null && typeof value === 'object' && value.id === oarRuntime) ?? null;
+      loaded.set(oarRuntime, exported);
+      if (exported === null) {
+        errors.push(`@botiverse/oar/runtimes/${oarRuntime}: missing runtime export with id ${JSON.stringify(oarRuntime)} (${sdkRuntime})`);
+        continue;
+      }
+    }
+    if (exported === null || exported.minVersion === undefined) continue;
+    if (typeof exported.minVersion !== 'string') {
+      errors.push(`@botiverse/oar/runtimes/${oarRuntime}: minVersion must be a string (${sdkRuntime})`);
+      continue;
+    }
+    try {
+      if (isOlder(minimums[sdkRuntime], exported.minVersion)) {
+        errors.push(`${sdkRuntime} SDK minimum version ${minimums[sdkRuntime]} is below @botiverse/oar minVersion ${exported.minVersion} (${oarRuntime})`);
+      }
+    } catch (error) {
+      errors.push(`${sdkRuntime}: ${error.message} (@botiverse/oar/runtimes/${oarRuntime})`);
+    }
+  }
+}
+
+export function checkOarVersionAlignment(errors, root, { checkoutOnly = false } = {}) {
+  const pinned = readJson(root, 'packages/client/package.json').dependencies?.['@botiverse/oar'];
+  if (typeof pinned !== 'string' || pinned.length === 0) {
+    errors.push('packages/client/package.json: dependencies["@botiverse/oar"] must be an exact semver pin');
+    return undefined;
+  }
+  try {
+    versionParts(pinned);
+  } catch (error) {
+    errors.push(`packages/client/package.json: @botiverse/oar pin is not an exact semver (${error.message})`);
+    return pinned;
+  }
+  if (checkoutOnly) return pinned;
+  const oarDir = installedOarDir(root);
+  const installed = JSON.parse(readFileSync(path.join(oarDir, 'package.json'), 'utf8'));
+  if (installed.name !== '@botiverse/oar' || installed.version !== pinned) {
+    errors.push(`OAR version mismatch: packages/client/package.json pins @botiverse/oar@${pinned}, but installed package is ${installed.name}@${installed.version}`);
+  }
+  return pinned;
 }
 
 export async function run(argv, out = console) {
-  const { root } = parseArgs(argv);
+  const { root, checkoutOnly } = parseArgs(argv);
   const releaseVersion = readVersion(root, 'packages/core/package.json');
   const errors = [];
 
@@ -204,8 +305,8 @@ export async function run(argv, out = console) {
 
   const spec = readFile(root, 'docs/spec.md');
   checkSpecPhrase(errors, 'docs/spec.md', spec, SPEC_RELEASE, releaseVersion, 'current aligned release');
-  const oarVersion = checkOarVersionAlignment(errors, root);
-  await checkOarVersions(errors, root);
+  const oarVersion = checkOarVersionAlignment(errors, root, { checkoutOnly });
+  await checkOarVersions(errors, root, runtimeMinimums, { checkoutOnly });
 
   if (errors.length > 0) {
     for (const error of errors) out.error(error);
@@ -215,8 +316,12 @@ export async function run(argv, out = console) {
   out.log(
     `version-authority: README.md, README.zh-CN.md and docs/spec.md agree with the release train ${releaseVersion} (packages/core/package.json)`,
   );
-  out.log(`version-authority: @botiverse/oar and vendored source-manifest.json agree on ${oarVersion}`);
-  out.log('version-authority: SDK minimum versions meet the mapped OAR accepted and minimum versions');
+  if (checkoutOnly) {
+    out.log(`version-authority: packages/client/package.json pins @botiverse/oar@${oarVersion} (checkout-only mode)`);
+  } else {
+    out.log(`version-authority: packages/client/package.json and installed @botiverse/oar agree on ${oarVersion}`);
+    out.log('version-authority: SDK minimum versions meet installed @botiverse/oar minVersion floors and assets/suggested-versions.json is valid');
+  }
   return 0;
 }
 

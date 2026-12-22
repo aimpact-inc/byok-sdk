@@ -611,6 +611,13 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     const prefix = 'node --test --test-concurrency=1 ';
     if (!oldCommand?.startsWith(prefix) || !newCommand?.startsWith(prefix)) throw new Error('Unreviewed test command');
     const oldTests = oldCommand.slice(prefix.length).split(' '), newTests = newCommand.slice(prefix.length).split(' ');
+    // Admit renaming the retired OAR bridge test to the published-npm type check while the old name is in CI_BASE.
+    const retiredBridgeTest = 'scripts/api-surface/check-oar-bridge.test.mjs';
+    const npmOarTest = 'scripts/api-surface/check-oar-npm.test.mjs';
+    if (oldTests.includes(retiredBridgeTest) && !newTests.includes(retiredBridgeTest)
+      && !existsSync(resolve(cwd, retiredBridgeTest)) && existsSync(resolve(cwd, npmOarTest))) {
+      oldTests[oldTests.indexOf(retiredBridgeTest)] = npmOarTest;
+    }
     let index = 0;
     for (const test of newTests) {
       if (test === oldTests[index]) { index++; continue; }

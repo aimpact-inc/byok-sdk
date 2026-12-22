@@ -1,7 +1,6 @@
 // Keep this check at root, outside package source and declaration build roots.
-// It compares the private JS/declaration bridge with vendor and SDK source types.
+// It compares the published @botiverse/oar package types with BYOK runtime consumers.
 // The SDK projection imports built protocol types, so run after `bun run build`.
-// The bridge is outside the API golden. New type exports need explicit checks.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -14,21 +13,6 @@ import { parse } from 'acorn';
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
 
-test('OAR host seam JS bridge re-exports the checked vendored host scope API', () => {
-  const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/oar-host.js'), 'utf8');
-  const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  assert.deepEqual(body.map(statement => {
-    assert.equal(statement.type, 'ExportNamedDeclaration');
-    return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
-  }), [
-    ['../../vendor/oar/shared/byok-host.js', [
-      ['runWithByokOarHost', 'runWithByokOarHost'],
-      ['currentByokHost', 'currentByokHost'],
-      ['requireByokHost', 'requireByokHost'],
-    ]],
-  ]);
-});
-
 test('the runtime SemVer comparator loads in strip-only Node', () => {
   const result = spawnSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e',
     "import { compareRuntimeSemver } from './packages/client/src/runtime/compare-runtime-semver.js'; " +
@@ -38,7 +22,7 @@ test('the runtime SemVer comparator loads in strip-only Node', () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('OAR suggested-versions bridge re-exports the public npm API', () => {
+test('OAR suggested-versions re-export exposes the public npm API', () => {
   const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/oar-suggested-versions.js'), 'utf8');
   const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
   assert.deepEqual(body.map(statement => {
@@ -54,14 +38,14 @@ test('OAR suggested-versions bridge re-exports the public npm API', () => {
   ]);
 });
 
-test('OAR declaration bridge matches the vendor types and BYOK consumers', () => {
+test('published @botiverse/oar types match BYOK consumers', () => {
   const result = spawnSync(process.execPath, [
     path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc'),
-    '--project', 'scripts/api-surface/tsconfig.oar-bridge.json',
+    '--project', 'scripts/api-surface/tsconfig.oar-npm.json',
     '--pretty', 'false',
   ], { cwd: repoRoot, encoding: 'utf8' });
   assert.equal(result.status, 0, [
-    'OAR declaration bridge drift: check scripts/api-surface/oar-bridge-types.ts.',
+    'Published OAR type drift: check scripts/api-surface/oar-npm-types.ts.',
     result.error?.message,
     result.stdout,
     result.stderr,

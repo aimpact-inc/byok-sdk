@@ -55,14 +55,24 @@ const SEPARATE_KEYS_SPEC = [
 // Builds a fixture repo root; every part can be overridden per test.
 function makeRoot(t, {
   release = '0.12.0', keys = release, readme = README, readmeZh = readme, spec = SPEC,
-  claude = '2.1.326', codex = '0.169.0', agy = '1.5.18', dsh = '0.2.2-rc.1',
-  oar = '0.156.0', npmOar = oar,
+  claude = '2.1.336', codex = '0.175.0', agy = '1.6.1', dsh = '0.2.2-rc.1',
+  oar = '0.156.0', npmOar = oar, installOar = true,
+  suggested = {
+    schemaVersion: 1,
+    updatedAt: '2026-12-12',
+    runtimes: {
+      codex: { version: '0.177.3', reason: 'Supports newer model' },
+      claude: { version: '2.1.321', reason: 'Built-in catalog recognition' },
+    },
+  },
+  bundledSuggested = suggested,
+  minVersions = { antigravity: '1.5.0', dsh: '0.2.1-rc.5' },
 } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'version-authority-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const manifest of [
     { name: '@byok-sdk/core', version: release },
-    { name: '@byok-sdk/client', version: release, byok: { piRuntimePin: '1.6.0' }, dependencies: { '@botiverse/oar': npmOar } },
+    { name: '@byok-sdk/client', version: release, byok: { piRuntimePin: '1.9.1' }, dependencies: { '@botiverse/oar': npmOar } },
     { name: '@byok-sdk/server', version: release },
     { name: '@byok-sdk/keys', version: keys },
     { name: '@byok-sdk/testkit', version: '0.0.0', private: true },
@@ -78,30 +88,24 @@ function makeRoot(t, {
   writeFileSync(path.join(root, 'README.zh-CN.md'), readmeZh);
   mkdirSync(path.join(root, 'docs'), { recursive: true });
   writeFileSync(path.join(root, 'docs', 'spec.md'), spec);
-  const vendor = path.join(root, 'packages/client/vendor/oar/.github');
-  mkdirSync(vendor, { recursive: true });
-  writeFileSync(
-    path.join(root, 'packages/client/vendor/oar/source-manifest.json'),
-    JSON.stringify({ release: { version: oar } }),
-  );
-  writeFileSync(path.join(vendor, 'runtime-versions.json'), JSON.stringify({
-    schemaVersion: 1,
-    runtimes: {
-      'claude-aimock': { policy: 'accepted', version: '2.1.326' },
-      'codex-aimock': { policy: 'accepted', version: '0.169.0' },
-      'grok-aimock': { policy: 'accepted', version: '1.0.70' },
-      'antigravity-aimock': { policy: 'accepted', version: '1.5.18' },
-      'dsh-aimock': { policy: 'minimum', version: '0.2.1-rc.5' },
-      'pi-rpc-minimum': { policy: 'minimum', version: '1.4.0' },
-      'opencode-aimock': { policy: 'helper', version: '9.0.0' },
-      'opencode-cleanup': { policy: 'helper', version: '9.0.0' },
-      'qwen-aimock': { policy: 'accepted', version: '9.0.0' },
-    },
-  }));
+  if (installOar) {
+    const oarDir = path.join(root, 'packages/client/node_modules/@botiverse/oar');
+    mkdirSync(path.join(oarDir, 'assets'), { recursive: true });
+    mkdirSync(path.join(oarDir, 'dist'), { recursive: true });
+    writeFileSync(path.join(oarDir, 'package.json'), JSON.stringify({ name: '@botiverse/oar', version: oar, type: 'module' }));
+    writeFileSync(path.join(oarDir, 'assets/suggested-versions.json'), JSON.stringify(suggested));
+    writeFileSync(path.join(oarDir, 'dist/suggested-versions.js'), `export const suggestedVersions = ${JSON.stringify(bundledSuggested)};\n`);
+    for (const name of ['claude', 'codex', 'antigravity', 'grok', 'dsh', 'pi', 'opencode']) {
+      const dir = path.join(oarDir, 'dist/runtimes', name);
+      mkdirSync(dir, { recursive: true });
+      const runtime = Object.hasOwn(minVersions, name) ? { id: name, minVersion: minVersions[name] } : { id: name };
+      writeFileSync(path.join(dir, 'index.js'), `export const ${name}Runtime = ${JSON.stringify(runtime)};\n`);
+    }
+  }
   for (const [file, definitions] of Object.entries({
     'claude/claude-version.ts': { MINIMUM_CLAUDE_VERSION: claude },
     'codex/codex-version.ts': { MINIMUM_CODEX_VERSION: codex },
-    'grok/grok-version.ts': { MINIMUM_GROK_VERSION: '1.0.77' },
+    'grok/grok-version.ts': { MINIMUM_GROK_VERSION: '1.0.112' },
     'antigravity/agy-version.ts': { MINIMUM_AGY_VERSION: agy },
     'dsh/dsh-version.ts': { MINIMUM_DSH_VERSION: dsh },
     'opencode/opencode-version.ts': { MINIMUM_OPENCODE_VERSION: '1.19.5', CONTRACT_OPENCODE_V2_VERSION: '2.3.0' },
@@ -113,8 +117,8 @@ function makeRoot(t, {
   return root;
 }
 
-const runCheck = (root) =>
-  spawnSync(process.execPath, [script, '--root', root], { encoding: 'utf8' });
+const runCheck = (root, extra = []) =>
+  spawnSync(process.execPath, [script, '--root', root, ...extra], { encoding: 'utf8' });
 
 test('passes when README and spec agree with the release train', (t) => {
   const result = runCheck(makeRoot(t));
@@ -122,38 +126,61 @@ test('passes when README and spec agree with the release train', (t) => {
   assert.match(result.stdout, /release train 0\.12\.0 \(packages\/core\/package\.json\)$/m);
 });
 
-test('allows equal and newer minimum versions, and skips other policies and unsupported runtimes', (t) => {
+test('allows equal and newer minimum versions against installed @botiverse/oar minVersion floors', (t) => {
   const result = runCheck(makeRoot(t));
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /@botiverse\/oar and vendored source-manifest\.json agree on 0\.156\.0/);
-  assert.match(result.stdout, /SDK minimum versions meet the mapped OAR accepted and minimum versions/);
+  assert.match(result.stdout, /packages\/client\/package\.json and installed @botiverse\/oar agree on 0\.156\.0/);
+  assert.match(result.stdout, /SDK minimum versions meet installed @botiverse\/oar minVersion floors and assets\/suggested-versions\.json is valid/);
 });
 
-test('fails closed when @botiverse/oar in client package.json differs from vendored source-manifest.json', (t) => {
+test('fails closed when installed @botiverse/oar version differs from packages/client/package.json', (t) => {
   const result = runCheck(makeRoot(t, { oar: '0.156.0', npmOar: '0.155.4' }));
   assert.equal(result.status, 1);
   assert.match(
     result.stderr,
-    /OAR version mismatch: packages\/client\/package\.json pins @botiverse\/oar@0\.155\.4, but packages\/client\/vendor\/oar\/source-manifest\.json release\.version is 0\.156\.0/,
+    /OAR version mismatch: packages\/client\/package\.json pins @botiverse\/oar@0\.155\.4, but installed package is @botiverse\/oar@0\.156\.0/,
   );
 });
 
-for (const [runtime, drifted, policy, floor] of [
-  ['agy', '1.5.9', 'accepted', '1.5.18'],
-  ['dsh', '0.2.1-rc.4', 'minimum', '0.2.1-rc.5'],
+test('fails closed when @botiverse/oar is not installed unless --checkout-only is passed', (t) => {
+  const root = makeRoot(t, { installOar: false });
+  const strict = runCheck(root);
+  assert.equal(strict.status, 1);
+  assert.match(strict.stderr, /@botiverse\/oar\/package\.json: file not found/);
+  const checkout = runCheck(root, ['--checkout-only']);
+  assert.equal(checkout.status, 0, checkout.stderr);
+  assert.match(checkout.stdout, /checkout-only mode/);
+});
+
+test('fails closed when assets/suggested-versions.json is malformed or disagrees with bundled export', (t) => {
+  const bad = runCheck(makeRoot(t, {
+    suggested: { schemaVersion: 1, updatedAt: '2026-12-12', runtimes: { codex: { version: 'not-semver', reason: 'bad' } } },
+  }));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /assets\/suggested-versions\.json \(codex\): invalid runtime version/);
+  const drift = runCheck(makeRoot(t, {
+    bundledSuggested: { schemaVersion: 1, updatedAt: '2026-12-12', runtimes: { codex: { version: '0.176.0', reason: 'old' }, claude: { version: '2.1.321', reason: 'ok' } } },
+  }));
+  assert.equal(drift.status, 1);
+  assert.match(drift.stderr, /disagrees with assets\/suggested-versions\.json/);
+});
+
+for (const [runtime, drifted, oarRuntime, floor] of [
+  ['agy', '1.4.9', 'antigravity', '1.5.0'],
+  ['dsh', '0.2.1-rc.4', 'dsh', '0.2.1-rc.5'],
 ]) {
-  test(`reports both versions when the ${runtime} minimum is below the OAR ${policy} version`, (t) => {
+  test(`reports both versions when the ${runtime} minimum is below the @botiverse/oar minVersion`, (t) => {
     const result = runCheck(makeRoot(t, { [runtime]: drifted }));
     assert.equal(result.status, 1);
-    assert.ok(result.stderr.includes(`${runtime} SDK minimum version ${drifted} is below OAR ${policy} version ${floor}`), result.stderr);
+    assert.ok(result.stderr.includes(`${runtime} SDK minimum version ${drifted} is below @botiverse/oar minVersion ${floor} (${oarRuntime})`), result.stderr);
   });
 }
 
 test('rejects minimum versions missing from the explicit OAR mapping', async (t) => {
   const errors = [];
   const mapping = {
-    'claude-aimock': 'claude', 'codex-aimock': 'codex', 'grok-aimock': 'grok',
-    'dsh-aimock': 'dsh', 'pi-rpc-minimum': 'pi', 'opencode-aimock': 'opencode1', 'opencode-cleanup': 'opencode2',
+    claude: 'claude', codex: 'codex', grok: 'grok',
+    dsh: 'dsh', pi: 'pi', opencode1: 'opencode', opencode2: 'opencode',
   };
   await checkOarVersions(errors, makeRoot(t), mapping);
   assert.deepEqual(errors, ['agy: SDK minimum version has no OAR runtime mapping']);

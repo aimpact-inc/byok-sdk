@@ -40,7 +40,7 @@ test('reader inventory includes copied fixtures, native identity and built cross
     ['packages/client/native/agent-memory-fs/src/main.rs', 'scripts/release/agent-memory-helper-source.test.mjs'],
     ['packages/client/native/agent-memory-fs/Cargo.lock', 'scripts/release/agent-memory-helper-source.test.mjs'],
     ['packages/client/src/util/agent-memory-helper-release-pin.ts', 'scripts/release/agent-memory-helper-source.test.mjs'],
-    ['packages/client/src/runtime/oar-suggested-versions.d.ts', 'scripts/api-surface/check-oar-bridge.test.mjs'],
+    ['packages/client/src/runtime/oar-suggested-versions.d.ts', 'scripts/api-surface/check-oar-npm.test.mjs'],
     ['packages/protocol/src/provisioning.ts', 'scripts/api-surface/check-provisioning-code-alignment.test.mjs'],
     ['packages/client/src/adapters/pi/official-pi-closure.json', 'scripts/release/beta-release.test.mjs'],
     ['packages/core/README.md', 'scripts/release/pack-and-smoke.test.mjs'],

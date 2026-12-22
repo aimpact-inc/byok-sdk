@@ -191,9 +191,8 @@ export const knownFamilies = Object.freeze([
   'release-pack-migrate', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit',
   'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop',
 ]);
-// The process, terminal, redaction and query helpers every runtime shares (ADR-051 D5). The vendored
-// runtimes import them, so a family that the vendored shared sources select also owns these.
-const sharedRuntimeHelpers = /^packages\/client\/src\/runtime\/(?:acp-terminal(?:-host)?|credential-redactor|json-record|oar-reader-host|pipe-close|process-table|query-deadline|redact-text)\.ts$/;
+// The process, terminal, redaction and query helpers every runtime shares (ADR-0092).
+const sharedRuntimeHelpers = /^packages\/client\/src\/runtime\/(?:acp-terminal(?:-host)?|credential-redactor|json-record|pipe-close|process-table|query-deadline|redact-text)\.ts$/;
 
 // A routine PR selects a platform family only when it changes a path that the
 // family owns: its tests, smoke scripts and the source they qualify. Package
@@ -235,12 +234,10 @@ export const familyOwners = Object.freeze({
     // `bun build --compile`, and the test-side modules they or the test import,
     // feed the compiled execution-recovery job, so changing them selects it too.
     /^packages\/client\/src\/__tests__\/(?:fixtures\/(?:execution-recovery-daemon|execution-recovery-cloud|lifecycle-barrier|runtime-env|execution-scratch)|support\/cleanup-retry)\.ts$/,
-    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
     sharedRuntimeHelpers,
   ],
   'adapter-lifecycle-smoke': [
     /^packages\/client\/src\/(?:adapters|runtime)\//,
-    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
     /^packages\/client\/scripts\/adapter-task-smoke\.mjs$/,
     /^examples\/host-execution-core\//,
     /^packages\/bot-collaboration\//,
@@ -278,7 +275,6 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/adapters\/(?:antigravity\/|agent-persona\.ts$)/,
     /^packages\/client\/src\/adapters\/acp-types\.ts$/,
     /^packages\/client\/src\/__tests__\/runtime-contract\/(?:agy\.contract|contract|loopback)\.ts$/,
-    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes\/antigravity|shared\/acp)\//,
     sharedRuntimeHelpers,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
   ],
@@ -294,7 +290,6 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/(?:runtime-failure|runtime-version-policy|login-shell-environment|windows-logon-registry)\.ts$/,
     /^packages\/client\/src\/util\/(?:async-queue|jsonl-lines)\.ts$/,
     /^packages\/client\/src\/__tests__\/runtime-contract\/(?:opencode[12]\.contract|opencode-contract|contract|loopback)\.ts$/,
-    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes\/opencode|shared\/acp)\//,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
   ],
   'packageability-smoke': [
@@ -359,7 +354,6 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/(?:adapters|runtime|mcp)\//,
     /^packages\/client\/src\/(?:tool-authorization[a-z-]*|runtime-detection|types)\.ts$/,
     /^packages\/client\/src\/bin\/pi-[a-z-]+\.ts$/,
-    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
     /^packages\/client\/src\/__tests__\/runtime-contract\//,
     /^scripts\/ci\/runtime-contract-install(?:\.test)?\.mjs$/,
     /^scripts\/ci\/vendor\/npm-runtimes\//,
@@ -368,7 +362,6 @@ export const familyOwners = Object.freeze({
   ],
   'credential-isolation-audit': [
     /^packages\/client\/src\/adapters\//,
-    /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes|shared)\//,
     sharedRuntimeHelpers,
     /^packages\/client\/scripts\/(?:credential-audit-core|credential-audit-positive-control|linux-credential-audit|adapter-task-smoke)\.mjs$/,
     /^packages\/keys\/src\//,
@@ -407,8 +400,8 @@ export const reviewedScripts = Object.freeze({
   'scripts/api-surface/entry-closure.mjs': { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['npm-release-pack'] },
   'scripts/api-surface/module-scan.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'release-pack-migrate'] },
   'scripts/api-surface/entry-closure.test.mjs': { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true },
-  'scripts/api-surface/check-version-authority.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
-  'scripts/api-surface/check-version-authority.test.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
+  'scripts/api-surface/check-version-authority.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'], install: true },
+  'scripts/api-surface/check-version-authority.test.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'], install: true },
   'scripts/release/beta-release.test.mjs': { tests: ['scripts/release/beta-release.test.mjs'] },
   // pack-and-smoke.mjs runs this check after building in each of its 4 family
   // jobs; #702 selects npm-release-pack alone. With the install, the targeted
@@ -492,11 +485,12 @@ export const scriptChecksForPaths = paths => {
   return resolved;
 };
 
-// An OAR or rpiv-todo re-vendor adds one snapshot directory and deletes the
-// previous one. A snapshot path is reviewed only when that snapshot's
-// source-manifest.json lists it (or is that manifest or its PROVENANCE.md):
-// read from the checkout, or from the exact comparison base for a deleted
-// snapshot. Any other path under those vendor roots still refuses.
+// An rpiv-todo re-vendor adds one snapshot directory and deletes the previous
+// one; a retired vendor snapshot can also be deleted in full. A snapshot path
+// is reviewed only when that snapshot's source-manifest.json lists it (or is
+// that manifest or its PROVENANCE.md): read from the checkout, or from the
+// exact comparison base for a deleted snapshot. Any other path under those
+// vendor roots still refuses.
 function readBaseFile(path, { base, cwd = process.cwd() } = {}) {
   if (!/^[a-f0-9]{40}$/.test(base ?? '') || /^0+$/.test(base)) return undefined;
   try {
@@ -513,11 +507,14 @@ function vendorSnapshotListed(path, pattern, packageName, { base, cwd = process.
   return manifest.format === 'byok.vendor-source' && manifest.package === packageName && Array.isArray(manifest.files)
     && (manifest.files.some(row => row.path === match[2]) || match[2] === 'source-manifest.json' || match[2] === 'PROVENANCE.md');
 }
-function oarSnapshotListed(path, context) {
-  // Fixed path packages/client/vendor/oar/<file> verified against its source-manifest.json;
-  // also checks base git commit for a deleted legacy <7sha> snapshot during migration.
-  return vendorSnapshotListed(path, /^(packages\/client\/vendor\/oar)\/(.+)$/, '@botiverse/oar', context)
-    || vendorSnapshotListed(path, /^(packages\/client\/vendor\/oar\/[a-f0-9]{7,40})\/(.+)$/, '@botiverse/oar', context);
+function deletedVendorSnapshotListed(path, context) {
+  const match = /^(packages\/client\/vendor\/[a-z0-9-]+)\/(.+)$/.exec(path);
+  if (!match || existsSync(resolve(context.cwd ?? process.cwd(), path))) return false;
+  const text = readBaseFile(`${match[1]}/source-manifest.json`, context);
+  if (text === undefined) return false;
+  const manifest = JSON.parse(text);
+  return manifest.format === 'byok.vendor-source' && Array.isArray(manifest.files)
+    && (manifest.files.some(row => row.path === match[2]) || match[2] === 'source-manifest.json' || match[2] === 'PROVENANCE.md');
 }
 function todoSnapshotListed(path, context) {
   return vendorSnapshotListed(path, /^(packages\/client\/vendor\/rpiv-todo\/\d+\.\d+\.\d+)\/(.+)$/, '@juicesharp/rpiv-todo', context);
@@ -797,16 +794,19 @@ export function selectImpact(paths, context = {}) {
       if (!checks.some(check => path === check.source || path === check.test)) requireMapping(path);
       scripts = true; continue;
     }
-    if (oarSnapshotListed(path, context)) { dirs.add('packages/client'); continue; }
     // The private todo build bundles the vendored rpiv-todo snapshot and packs its locale assets.
     if (todoSnapshotListed(path, context)) { dirs.add('packages/client'); families.add('npm-release-pack'); continue; }
-    // The client build copies vendor notices and OAR provenance into dist.
+    if (deletedVendorSnapshotListed(path, context)) { dirs.add('packages/client'); continue; }
+    // The client build copies vendor notices into dist.
     if (path === 'packages/client/scripts/build-todo-assets.mjs' || path === 'packages/client/vendor/THIRD-PARTY.md' || path === 'packages/client/vendor/third-party-manifest.json') {
       dirs.add('packages/client'); families.add('npm-release-pack'); continue;
     }
-    // The OAR bridge contract: run-targeted runs check-oar-bridge.test.mjs
-    // (it typechecks oar-bridge-types.ts) against the installed client.
-    if (/^scripts\/api-surface\/(?:check-oar-bridge\.test\.mjs|oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/.test(path)) {
+    // The published @botiverse/oar type contract: run-targeted runs check-oar-npm.test.mjs
+    // (it typechecks oar-npm-types.ts) against the installed client.
+    if (/^scripts\/api-surface\/(?:check-oar-npm\.test\.mjs|oar-npm-types\.ts|tsconfig\.oar-npm\.json)$/.test(path)
+      || (/^scripts\/api-surface\/(?:check-oar-bridge\.test\.mjs|oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/.test(path)
+        && !existsSync(resolve(context.cwd ?? process.cwd(), path))
+        && readBaseFile(path, context) !== undefined)) {
       dirs.add('packages/client'); continue;
     }
     // #2040: the operator-only OpenCode native canary imports the built client.

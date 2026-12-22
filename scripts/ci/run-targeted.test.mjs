@@ -71,7 +71,7 @@ test('dependent-only changes run every selected workspace check without the pack
       // #1387: the CLI entry-guard scan reads every packages/*/src script.
       'scripts/ci/permanent-skips.test.mjs',
       ...(changed.startsWith('packages/client/')
-        ? ['scripts/api-surface/check-oar-bridge.test.mjs']
+        ? ['scripts/api-surface/check-oar-npm.test.mjs']
         : ['scripts/release/check-upgrade-manifest.test.mjs', 'scripts/api-surface/check-provisioning-code-alignment.test.mjs']),
     ].sort(), changed);
     const expected = plan.dirs.flatMap(dir => {
