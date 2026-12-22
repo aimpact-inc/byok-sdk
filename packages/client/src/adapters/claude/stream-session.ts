@@ -358,6 +358,7 @@ export class ClaudeStreamSession {
         claudeConfigDir: options.claudeConfigDir,
       }, oarOptions);
     } catch (cause) {
+      if (this.#ownedChild === undefined) await this.#endpoint?.dispose().catch(() => {});
       throw await this.#classifyOpenFailure(cause, npm.errors, options);
     }
 
@@ -1010,6 +1011,7 @@ export class ClaudeStreamSession {
     if (record.kind === 'response' && body?.kind === 'exited') {
       this.#pendingTextTails.assistant.length = 0;
       this.#pendingTextTails.result.length = 0;
+      void this.#endpoint?.dispose().catch(() => {});
       this.#rejectRef(this.terminalError);
       this.frames.end();
       return;

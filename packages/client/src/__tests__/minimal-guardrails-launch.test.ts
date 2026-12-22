@@ -93,7 +93,9 @@ describe('Claude launch', () => {
     });
     sessions.push(session);
     const args = argv[0]!;
-    expect(args[args.indexOf('--disallowedTools') + 1]!.split(',')).toEqual(expect.arrayContaining(['Write', 'Edit', 'Bash', 'Agent']));
+    const disallowedIndex = args.indexOf('--disallowed-tools');
+    expect(disallowedIndex).toBeGreaterThanOrEqual(0);
+    expect(args.slice(disallowedIndex + 1)).toEqual(expect.arrayContaining(['Write', 'Edit', 'Bash', 'Agent']));
     expect(args).toContain('--strict-mcp-config');
   });
 

@@ -122,22 +122,26 @@ describe('Claude mcp_status control request', () => {
   it('returns the body, and undefined on an error answer or the process exit', async () => {
     const claude = memoryClaude();
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
-    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
-    const respond = (index: number, subtype: string, response?: unknown) =>
-      claude.send({ type: 'control_response', response: { subtype, request_id: claude.written[index]!.request_id, response } });
-    const body = status({ name: 'market', tools: ['quote'] });
-    const lookup = stream.mcpStatus();
-    respond(0, 'success', body);
-    expect(await lookup).toEqual(body);
-    const failed = stream.mcpStatus();
-    respond(1, 'error', status());
-    expect(await failed).toBeUndefined();
-    const open = stream.mcpStatus();
-    claude.exit(0);
-    expect(await open).toBeUndefined();
-    expect(claude.written.map(frame => frame.request.subtype)).toEqual(['mcp_status', 'mcp_status', 'mcp_status']);
-    // The consumed answers never reach the session records.
-    expect(stream.raw.records().some(record => (record.body as { type?: unknown }).type === 'control_response')).toBe(false);
+    try {
+      await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+      const respond = (index: number, subtype: string, response?: unknown) =>
+        claude.send({ type: 'control_response', response: { subtype, request_id: claude.written[index]!.request_id, response } });
+      const body = status({ name: 'market', tools: ['quote'] });
+      const lookup = stream.mcpStatus();
+      respond(0, 'success', body);
+      expect(await lookup).toEqual(body);
+      const failed = stream.mcpStatus();
+      respond(1, 'error', status());
+      expect(await failed).toBeUndefined();
+      const open = stream.mcpStatus();
+      claude.exit(0);
+      expect(await open).toBeUndefined();
+      expect(claude.written.map(frame => frame.request.subtype)).toEqual(['mcp_status', 'mcp_status', 'mcp_status']);
+      // The consumed answers never reach the session records.
+      expect(stream.raw.records().some(record => (record.body as { type?: unknown }).type === 'control_response')).toBe(false);
+    } finally {
+      await stream.dispose();
+    }
   });
 });
 

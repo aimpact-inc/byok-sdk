@@ -592,7 +592,7 @@ function runProbeOrTurnFlow() {
       return;
     }
     if (msg.type === 'control_request' && msg.request?.subtype === 'get_usage') {
-      if (msg.request?.skip_behaviors === true) {
+      if (msg.request?.skip_behaviors === true && !argv.includes('--safe-mode')) {
         send({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {} } });
         return;
       }

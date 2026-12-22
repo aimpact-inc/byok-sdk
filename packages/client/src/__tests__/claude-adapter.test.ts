@@ -940,11 +940,15 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
   ] as const)('settles %s as not interrupted, so the owner terminates', async (_label, refuse, during) => {
     const claude = memoryClaude(refuse);
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
-    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
-    expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
-    const settled = stream.interruptAndSettle(1_000);
-    during(claude);
-    await expect(settled).resolves.toBe(false);
+    try {
+      await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+      expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+      const settled = stream.interruptAndSettle(1_000);
+      during(claude);
+      await expect(settled).resolves.toBe(false);
+    } finally {
+      await stream.dispose();
+    }
   });
   it('ACK does not synthesize terminal completion; a late real result remains a runtime fact', async () => {
     const ctx=await makeCtx();ctx.env={...ctx.env,FAKE_CLAUDE_HANG_AFTER_TOOL:'1',FAKE_CLAUDE_INTERRUPT_LATE_SUCCESS:'1',FAKE_CLAUDE_INTERRUPT_RESULT_DELAY_MS:'40'};
@@ -1091,7 +1095,7 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
       native.stdin.emit('error', new Error('stdin already failed'));
       const control = await stream.prompt('must not be accepted');
       expect(control.response.body).toMatchObject({ kind: 'rejected', code: 'error', reason: 'stdin already failed' });
-    } finally { await child.dispose(); }
+    } finally { await stream.dispose(); }
   });
 
   it('classifies an exit during the initial prompt receipt as runtime_exited (#1941)', async () => {
