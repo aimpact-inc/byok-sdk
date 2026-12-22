@@ -109,7 +109,6 @@ npm exec --no -- byok-agent start --config device.json
 | Grok | `grok` | `1.0.112` | 显式启用 |
 | OpenCode | `opencode` | 1.x 为 `1.19.5`，2.x 为 `2.0.26`（CI 使用 `2.3.0` 验证 2.x） | 显式启用 |
 | DSH | `dsh` | `0.2.2-rc.1` | 显式启用 |
-| Cursor CLI | `cursor` | 由 Host 设定，SDK 无默认下限 | 显式启用 |
 
 从 0.51.0 起，Host 可以通过 `daemon.accounts` 在同一台设备上管理多个 Claude Code 或 Codex 登录。每个受管理的登录都有独立的运行时主目录，令牌由运行时保存。Host 可以向支持此能力的守护进程指定目标账户。参见[运行时账户升级说明](docs/releases/host-upgrade-0.51.0.md#runtime-accounts-2885)。
 

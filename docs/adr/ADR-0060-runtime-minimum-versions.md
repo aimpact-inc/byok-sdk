@@ -38,7 +38,7 @@ appliesTo:
 | `opencode` | `MINIMUM_OPENCODE_VERSION` | `1.19.5`（1.x 与 2.x 两条线都受支持；2.x 由 `opencode2` 腿在 `CONTRACT_OPENCODE_V2_VERSION` 2.3.0 测试） |
 | `pi` | `MINIMUM_PI_VERSION` | `byok.piRuntimePin`（`packages/client/package.json` 单一权威） |
 
-`CursorAdapter` 现阶段不设默认最低版本，仅在 Host 显式传入 `versionPolicy` 时参与校验。
+`CursorAdapter` 现阶段不设默认最低版本，仅在 Host 显式传入 `versionPolicy` 时参与校验。（修订注，#3438：`CursorAdapter` 及 Cursor CalVer 版本比较已在 #3438 移除，Cursor 订阅改经由 `GrokAdapter` 登录使用。）
 
 ### D2：`RuntimeVersionPolicy` 与 `RuntimeVersionVerdict`（取代 ADR-044 §2.2/§2.3 与 D3）
 

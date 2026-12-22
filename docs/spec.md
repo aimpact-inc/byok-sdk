@@ -1962,40 +1962,13 @@ its run directory, and `allow_once` otherwise. agy ends the turn after
 fails as non-retryable `semantic`. `run_command` is not asked: a reader's shell
 write to its home is reported by `agentHomeMemoryChange`.
 
-### Shared ACP dialect and Cursor runtime
+### Shared ACP dialect
 
 Shared `AcpDialect` helpers in `packages/client/src/adapters/acp-dialect.ts`
 (`AcpProjection`, `AcpBaseSession`, `toAcpTurnOutcome`, `verifyAdapterDetection`,
 and `startSessionWithCleanup`) unify ACP and OAR event projection, verified
 admission reuse, owned process-tree disposal, interrupt settlement, and
-startup and scratch cleanup across `agy`, `opencode`, `cursor`, `grok`, and `dsh`.
-
-`CursorAdapter` is an opt-in harness (`cursor-agent --force acp`, `platforms: ['darwin', 'linux', 'win32']`)
-built on `AcpBaseSession` and `AcpTurnBuffer`. It isolates `CURSOR_CONFIG_DIR`
-and `CURSOR_DATA_DIR` inside `0o700` execution scratch directories (enforcing
-Cursor's 83-character POSIX `CURSOR_DATA_DIR` limit), uses the CLI's existing
-login without sending ACP `authenticate`, and remains `unqualified (fake-CLI)`
-until live authenticated execution is qualified. Windows support uses the shared
-launcher resolver and kill-on-close Job Object and awaits logged-in live
-qualification. `cursor-acp-profile.ts`
-implements three Cursor dialect contracts:
-
-- `CURSOR_SESSIONLESS_REPLIES` intercepts all five ID-bearing sessionless
-  reverse RPC requests. `cursor/create_plan` returns
-  `{ outcome: { outcome: 'rejected' } }` to avoid Cursor's fallback write
-  under `~/.cursor/plans`. `cursor/ask_question` returns
-  `{ outcome: { outcome: 'skipped' } }` to skip the question directly.
-  `cursor/update_todos`, `cursor/task`, and `cursor/generate_image` return `{}`.
-  `CursorSession` still fails the turn closed if `end_turn` follows
-  `cursor/create_plan`, `cursor/ask_question`, or `session/request_permission`.
-- When a `session/request_permission` fallback offers option
-  `CURSOR_ASK_QUESTION_SKIP_OPTION_ID` (`__ask_question_skip__`),
-  `cursorSession` replies with `{ outcome: { outcome: 'selected', optionId: '__ask_question_skip__' } }`.
-  Every other permission request receives `{ outcome: { outcome: 'cancelled' } }`.
-- Model configuration normalizes `'auto'` to `'default'` and effort `'xhigh'`
-  to `'extra-high'` before verifying native readback.
-
-See [Cursor implementation and qualification](adapter-capabilities.md#cursor-implementation-and-qualification-2514).
+startup and scratch cleanup across `agy`, `opencode`, `grok`, and `dsh`.
 
 ### Local runtime probe observation
 
@@ -2991,10 +2964,10 @@ The first protocol slice adds only additive optional observability fields:
 - `tool_use.mcp?` and `tool_result.mcp?` carry `{ server, tool }`, structured
   `tool_use.input`, and canonical `CallToolResult` `tool_result.output`
   (`{ content, structuredContent? }` via `mcpCallToolResultOutput`, preserving
-  `snapshotRef` payloads in `readTaskMcpObservations`) across all eight bundled
+  `snapshotRef` payloads in `readTaskMcpObservations`) across all seven bundled
   adapters when authoritative MCP identity is available:
   - `pi` (ordinary, prepared, and durable lanes), `agy` (`mcp_<server>_<tool>`),
-    `cursor` (`mcp_<server>_<tool>` and `mcp__<server>__<tool>`), `grok`
+    `grok`
     (`<server>__<tool>`, `mcp__<server>__<tool>`, plus explicit
     `use_tool` and `CallMcpTool` `{ server, tool }` envelopes resolved via
     `resolveAdmittedMcpIdentity` and `rawOutput.type === 'MCP'` unwrapping),
@@ -3537,7 +3510,7 @@ parallel as `memory-reader` workers:
   natively by each runtime with no Host turn limit. Only adapters declaring
   `readerResourceFolders: true`, `capabilities.resume: true` and
   `!capabilities.durableLane` (non-durable Pi, Claude Code, Codex, agy)
-  enter the executor whitelist; durable Pi, dsh, Grok, Cursor and OpenCode v2
+  enter the executor whitelist; durable Pi, dsh, Grok and OpenCode v2
   are excluded.
 - **Concurrency, slot reservation and writer projection drain.**
   - K8 enforces per-thread single-active execution (submitting a thread's next
@@ -3921,7 +3894,7 @@ selection and adds no declaration or capability to the wire:
   Codex skips writing native approval grants for that server so the gateway
   lists and authorizes its tools (ADR-058 D1).
 - Runtimes declaring `mcpLoopbackGateway: true` without `mcpToolApprovals: true`
-  (the other seven bundled adapters: `pi`, `claude`, `agy`, `cursor`, `grok`,
+  (the other six bundled adapters: `pi`, `claude`, `agy`, `grok`,
   `opencode`, and `dsh`) mediate direct servers carrying non-empty
   `approveTools` through the per-task `McpLoopbackGateway`: when per-offer Host
   MCP permission mediation is not active, `approveTools` entries become
@@ -3937,7 +3910,7 @@ selection and adds no declaration or capability to the wire:
 
 `startMcpLoopbackGateway` (`packages/client/src/mcp/loopback-gateway.ts`)
 provides per-task Streamable HTTP MCP mediation bound exclusively to
-`127.0.0.1:0`. Every bundled adapter (`pi`, `claude`, `codex`, `agy`, `cursor`,
+`127.0.0.1:0`. Every bundled adapter (`pi`, `claude`, `codex`, `agy`,
 `grok`, `opencode`, and `dsh`) declares `mcpLoopbackGateway: true` on
 `RuntimeAdapterDescriptor`.
 
@@ -3953,9 +3926,7 @@ toolset observation and `adapter.prepare()`.
 
 - **Zero secret exposure.** Upstream stdio `env` and Streamable HTTP `headers`
   stay strictly inside the daemon's gateway process and never enter CLI argv,
-  config files, ACP streams, or runtime session stores. `CursorAdapter` also
-  enforces `cursorMcpHasCredentials` in `prepare()` and `start()` so raw
-  unproxied `env` or `headers` still fail closed.
+  config files, ACP streams, or runtime session stores.
 - **Loopback hardening.** The listener requires a single exact
   `Host: 127.0.0.1:<port>` header and a `/mcp/<token>` path with no `\`,
   refuses `Cookie`, HTTP `upgrade`, and `connect` with `403`, caps request
@@ -6498,7 +6469,7 @@ provider selection without hardcoding any provider in the SDK or Host.
   (`reauth_required` / `unavailable`), `exhausted`, manually marked unavailable,
   failing `turnAdmitted(template)`, or backed by an adapter without
   `readerResourceFolders: true`, `capabilities.resume: true` and
-  `!capabilities.durableLane` (excluding durable Pi, dsh, Grok, Cursor and
+  `!capabilities.durableLane` (excluding durable Pi, dsh, Grok and
   OpenCode v2). ContextPack provides a compact summary per option (template key,
   logical model id, merged tier/tags/`bestFor`/user note with provenance,
   sanitized quota state + read timestamp + known `resetsAt`, active thread count
@@ -7469,7 +7440,7 @@ that called it uses `resolveHostLayout(...).storeDir`.
 
 ### Runtime version policy
 
-`DaemonConfig.runtimes.<id>.versionPolicy` (pi/claude/codex/grok/dsh/agy/opencode/cursor;
+`DaemonConfig.runtimes.<id>.versionPolicy` (pi/claude/codex/grok/dsh/agy/opencode;
 adapters also take it as a constructor option) is a complete `RuntimeVersionPolicy` object:
 a valid semver `minimumVersion` and an optional Host-only `block` list of `exact`
 or component-boundary `prefix` specs ([ADR-060](adr/ADR-0060-runtime-minimum-versions.md)).

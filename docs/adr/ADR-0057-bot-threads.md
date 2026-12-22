@@ -82,7 +82,7 @@ appliesTo:
 - **关闭线程的摘要来源**：关闭的线程保留最近 `contextTurnLimit` 个已结束 Turn（按 `endSeq` 排序）及其源数据，作为重开后首个 ContextPack 的 `threadDigest` 来源；`thread.clear` 清掉的历史不进入摘要。
 - **Routine 会话**：routine 模板按版本冻结，因此每个 routine occurrence Turn 都新开会话（`fresh`），已有会话记录时随附线程摘要，不记录 `session_reset`。
 - **固定保留（Pinning）**：新增 client API `Daemon.pinReaderSessions(agentRef, sessionRefs)`。K8 在线程开启、关闭、重开或切换会话时向 daemon 声明该 Bot 活线程的固定会话集合（上限 `BOT_ACTIVE_THREADS_MAX = 16`，包含全部未结工作线程及按最近活动补足的打开线程；`16 < 32`，不会挤爆每 home 32 个 / 7 天的 reader 清理窗口）。清理器跳过固定集合内的 run 目录，其余按既有策略清理。线程关闭或自动关闭后取消固定；重开线程从新会话开始（`sessionReset: 'reopen'`）。
-- **上下文压缩与 runtime 准入**：会话上下文变长交给各 runtime 原生压缩，Host 不另设轮数上限。只有声明 `readerResourceFolders: true`、`capabilities.resume: true` 且 `!capabilities.durableLane` 的 adapter（非 durable Pi、Claude Code、Codex、agy）进入执行者白名单；durable Pi、dsh、Grok、Cursor、OpenCode v2 不进入执行者白名单。白名单内 runtime 均须通过跨 Turn 续接与四类降级实测。
+- **上下文压缩与 runtime 准入**：会话上下文变长交给各 runtime 原生压缩，Host 不另设轮数上限。只有声明 `readerResourceFolders: true`、`capabilities.resume: true` 且 `!capabilities.durableLane` 的 adapter（非 durable Pi、Claude Code、Codex、agy）进入执行者白名单；durable Pi、dsh、Grok、Cursor（#3438 已移除）、OpenCode v2 不进入执行者白名单。白名单内 runtime 均须通过跨 Turn 续接与四类降级实测。
 
 **D5. `bot-turn-outcome.v4` 动作契约与预算拆分（R1、R3、R4、R6、R8、#2751、#3021）。**
 

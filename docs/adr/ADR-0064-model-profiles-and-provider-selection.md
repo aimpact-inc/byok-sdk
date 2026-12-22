@@ -100,7 +100,7 @@ appliesTo:
   4. 处于 `exhausted` 状态（额度已耗尽）；
   5. 用户手动标为不可用；
   6. 未通过 K8 Turn 门禁；
-  7. 对应 adapter 未同时声明 `readerResourceFolders: true`、`capabilities.resume: true` 与 `!capabilities.durableLane`（排除 durable Pi、dsh、Grok、Cursor、OpenCode v2）。
+  7. 对应 adapter 未同时声明 `readerResourceFolders: true`、`capabilities.resume: true` 与 `!capabilities.durableLane`（排除 durable Pi、dsh、Grok、Cursor（#3438 已移除）、OpenCode v2）。
 - **ContextPack 提示**：Host 向 `main` 的 ContextPack 提供每个可用枚举项的紧凑摘要：模板键、逻辑模型 id、合并后的 `tier` / 能力标签 / `bestFor` / 用户备注（带出处）、额度状态与最近读取时间（及已知 `resetsAt`）、该模板当前在跑的线程数、用户排序位置。
 - **`main` 决策**：
   - `open_thread` 与 `retarget_thread` 每项必填 `provider`（取自上述枚举）与 `reason`（非空白，≤ 80 码位）。
@@ -180,7 +180,7 @@ appliesTo:
 ## 4. 验收要点（#2856 P1）
 
 1. **内置档案与合并**：`@byok-sdk/protocol` 导出全部逻辑模型档案与纯合并函数；用户差异覆写 `tier`、增删能力标签、加备注后，合并结果准确标明出处；档案外未分类模板被排除，补齐分类后立即进入枚举。
-2. **枚举与复核**：登录失效、`exhausted`、用户标不可用、未过门禁及不满足 `readerResourceFolders` / `capabilities.resume` / 非 `durableLane` 的 adapter（durable Pi、dsh、Grok、Cursor、OpenCode v2）均不进入枚举；`applyOutcome` 在模板失效时拒绝 `open_thread` / `retarget_thread`（`provider_unavailable`），不静默回退。
+2. **枚举与复核**：登录失效、`exhausted`、用户标不可用、未过门禁及不满足 `readerResourceFolders` / `capabilities.resume` / 非 `durableLane` 的 adapter（durable Pi、dsh、Grok、Cursor（#3438 已移除）、OpenCode v2）均不进入枚举；`applyOutcome` 在模板失效时拒绝 `open_thread` / `retarget_thread`（`provider_unavailable`），不静默回退。
 3. **额度追踪与耗尽切换**：每小时调用一次 `accountUsage()`，ContextPack 中不含 `email`/`displayName`；线程收到 `failure.class === 'quota'` 后立即标为 `exhausted` 直到 `resetsAt`（无则至下次整点读取），线程进入 `needs_you (provider_exhausted)` 并回报 `main`；`main` 调用 `retarget_thread` 更换 provider 后，下一 Turn 以新会话加摘要恢复执行。
 4. **协调者模型门禁**：按 D6 验证 Claude Code、普通 Pi 的工具关闭，Codex 的只读沙盒，以及 agy 通过协调者提示词、技能与事后记忆审计担任协调者。全路径无写死 provider。
 5. **schema 预算**：16 个打开线程 + 16 个可用 provider 同时进入 `main` 的 offer 时，`composeBotTurnOutcomeSchema` 稳定通过 32 KiB 预算检查。
