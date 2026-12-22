@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { startAppServerClient } from '../../vendor/oar/runtimes/codex/app-server-client.js';
-import type { ByokLineProcess as LineProcess, ByokOarHost } from '../../vendor/oar/shared/byok-host.js';
+import { fileURLToPath } from 'node:url';
+import { probeCodexAppServerAccount } from '../adapters/codex/app-server-rpc.js';
 import { runWithByokOarHost } from '../runtime/oar-host.js';
-import { rpcControl } from '../../vendor/oar/runtimes/codex/rpc-control.js';
 import { createSessionKernel } from '../../vendor/oar/shared/session-kernel.js';
 import { sessionCredentialRedactor } from '../../vendor/oar/shared/credential-redactor.js';
 import { sessionEnvironment } from '../../vendor/oar/shared/environment.js';
@@ -15,165 +15,54 @@ import { runIsolated } from '../../vendor/oar/shared/executable/isolated.js';
 import { resolveExecutable, resolveExecutableAll } from '../../vendor/oar/shared/executable/resolve.js';
 import { spawnLoginProcess } from '../../vendor/oar/shared/login.js';
 import { createAcpTerminalHost } from '../../vendor/oar/shared/acp/terminal.js';
-type SpawnLineProcess = NonNullable<ByokOarHost['spawnLineProcess']>;
 
-function fakeProcess() {
-  const lines: Array<(line: string) => void> = [];
-  const exits: Array<(code: number | null) => void> = [];
-  let resolveExit!: (code: number | null) => void;
-  const child: LineProcess = {
-    spawned: Promise.resolve(),
-    exited: new Promise(resolve => { resolveExit = resolve; }),
-    onLine: handler => { lines.push(handler); },
-    onExit: handler => { exits.push(handler); },
-    write: vi.fn(),
-    writeAcknowledged: text => { child.write(text); return Promise.resolve(); },
-    // Deliberately does not emit exit: client cleanup must not depend on prompt process death.
-    kill: vi.fn(),
-  };
-  const spawn = vi.fn<SpawnLineProcess>(() => child);
-  return {
-    child, spawn,
-    line: (frame: unknown) => { for (const handler of lines) handler(JSON.stringify(frame)); },
-    exit: (code: number | null) => { for (const handler of exits) handler(code); resolveExit(code); },
-  };
-}
-function setup() {
-  const fake = fakeProcess();
-  const client = runWithByokOarHost({ spawnLineProcess: fake.spawn }, () => startAppServerClient('fake-codex', {}, {}, undefined));
-  return { ...fake, client };
-}
+const FAKE_CODEX = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
-describe('OAR injected app-server client', () => {
-  it('passes exactly the filtered environment, command, overrides and cwd', async () => {
+describe('BYOK Codex app-server account RPC probe', () => {
+  it('passes exact filtered env, invocation args, launchArgs, and cwd and reads account/read', async () => {
     vi.stubEnv('BYOK_S1_UNRELATED_SECRET', 'must-not-leak');
-    const fake = fakeProcess();
-    const env = Object.freeze({ HOME: '/fake/home', PATH: '/fake/bin' });
-    const client = runWithByokOarHost({ spawnLineProcess: fake.spawn }, () => startAppServerClient('fake-codex', env, { sandbox_mode: 'danger-full-access' }, '/workspace'));
-    await client.spawned;
-    expect(fake.spawn).toHaveBeenCalledWith('fake-codex', ['app-server', '-c', 'sandbox_mode=danger-full-access', '--listen', 'stdio://'], { cwd: '/workspace', env });
-    expect(fake.spawn.mock.calls[0]![2].env).toStrictEqual({ ...env });
-    expect(fake.spawn.mock.calls[0]![2].env).not.toHaveProperty('BYOK_S1_UNRELATED_SECRET');
-    expect(fake.spawn.mock.calls[0]![2].env).not.toHaveProperty('USER');
-    client.kill();
-  });
-
-  it('preserves numeric and string server request ids in callbacks and result/error frames', () => {
-    const { client, child, line } = setup();
-    const onServerRequest = vi.fn();
-    line({ id: 7, method: 'approval', params: { kind: 'number' } });
-    line({ id: '7', method: 'approval', params: { kind: 'string' } });
-    client.handle({ onNotification: vi.fn(), onServerRequest });
-    expect(onServerRequest.mock.calls.map(call => call[0])).toEqual([7, '7']);
-    client.respond(7, { ok: true }); client.respond('7', { ok: true });
-    client.rejectRequest(7, -32601, 'unsupported'); client.rejectRequest('7', -32601, 'unsupported');
-    const frames = vi.mocked(child.write).mock.calls.map(([text]) => JSON.parse(text));
-    expect(frames).toEqual([
-      { id: 7, result: { ok: true } }, { id: '7', result: { ok: true } },
-      { id: 7, error: { code: -32601, message: 'unsupported' } },
-      { id: '7', error: { code: -32601, message: 'unsupported' } },
-    ]);
-    client.kill();
-  });
-
-  it('preserves notification, request and mark order before registration and synchronous reply settlement', async () => {
-    const { client, line } = setup();
-    const order: string[] = [];
-    line({ method: 'before' });
-    line({ id: 'server', method: 'approval' });
-    const reply = client.request('ordered', {}, () => client.mark(() => { order.push('reply'); }));
-    line({ id: 1, result: {} }); line({ method: 'after' });
-    client.handle({ onNotification: method => { order.push(method); }, onServerRequest: () => { order.push('request'); } });
-    expect(order).toEqual(['before', 'request', 'reply', 'after']);
-    await reply;
-    client.kill();
-  });
-
-  it('rejects pending requests on process exit', async () => {
-    const { client, exit } = setup();
-    const pending = client.request('waiting', {}).catch(error => error);
-    exit(9);
-    expect((await pending).message).toBe('app-server exited');
-    expect(await client.exited).toBe(9);
-  });
-
-  it('rejects a request whose write failed and still settles later error replies', async () => {
-    const { client, child, line } = setup();
-    vi.mocked(child.write).mockImplementationOnce(() => { throw new Error('write failed'); });
-    await expect(client.request('write', {})).rejects.toThrow('write failed');
-    const settled = vi.fn(); const next = client.request('next', {}, settled).catch(error => error);
-    line({ id: 2, error: { message: 'runtime refusal' } });
-    expect((await next).message).toBe('runtime refusal'); expect(settled).toHaveBeenCalledTimes(1);
-    client.kill();
-  });
-
-  it('settles pending and later requests as exited after an exit or a kill, and ignores lines after a kill', async () => {
-    const exited = setup();
-    const onExit = vi.fn();
-    const beforeExit = exited.client.request('waiting', {}, onExit).catch(error => error);
-    exited.exit(9);
-    expect(onExit).toHaveBeenCalledWith({ kind: 'exited', error: await beforeExit });
-    const afterExit = vi.fn();
-    await expect(exited.client.request('later', {}, afterExit)).rejects.toThrow('app-server exited');
-    expect(afterExit.mock.calls[0]![0]).toMatchObject({ kind: 'exited' });
-
-    const killed = setup();
-    const onKill = vi.fn();
-    const beforeKill = killed.client.request('waiting', {}, onKill).catch(error => error);
-    killed.client.kill();
-    expect((await beforeKill).message).toBe('app-server killed');
-    expect(onKill.mock.calls[0]![0]).toMatchObject({ kind: 'exited' });
-    expect(killed.child.kill).toHaveBeenCalledTimes(1);
-    killed.line({ id: 1, result: { late: true } });
-    expect(onKill).toHaveBeenCalledTimes(1);
-    expect(() => killed.client.notify('later', {})).toThrow('app-server killed');
-    expect(() => killed.client.handle({ onNotification: vi.fn(), onServerRequest: vi.fn() })).toThrow('app-server killed');
-  });
-
-  it('passes the redacted native error object with an error reply', async () => {
-    const fake = fakeProcess();
-    const client = runWithByokOarHost({ spawnLineProcess: fake.spawn }, () => startAppServerClient('fake-codex', {}, {}, undefined, { redact: text => text.replaceAll('TOKEN', '[redacted]') }));
-    const settled = vi.fn();
-    const reply = client.request('refused', {}, settled).catch(error => error);
-    fake.line({ id: 1, error: { code: -32000, message: 'bad TOKEN', data: { header: 'Bearer TOKEN', attempts: 2 } } });
-    expect((await reply).message).toBe('bad [redacted]');
-    expect(settled.mock.calls[0]![0]).toMatchObject({
-      kind: 'error', native: { code: -32000, message: 'bad [redacted]', data: { header: 'Bearer [redacted]', attempts: 2 } },
+    const captured: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined; cwd: string | undefined }[] = [];
+    const env = Object.freeze({ PATH: process.env.PATH ?? '', FAKE_CODEX_AUTH: 'chatgpt' });
+    const result = await probeCodexAppServerAccount({
+      invocation: { command: FAKE_CODEX, args: [], executable: FAKE_CODEX },
+      env,
+      cwd: process.cwd(),
+      launchArgs: ['-c', 'sandbox_mode="read-only"'],
+      timeoutMs: 5_000,
+      spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
+        captured.push({ command, args: [...args], env: options?.env, cwd: typeof options?.cwd === 'string' ? options.cwd : undefined });
+        return spawn(command, args, options);
+      }) as typeof spawn,
     });
-    client.kill();
+    expect(result).toMatchObject({ account: { type: 'chatgpt' } });
+    expect(captured).toHaveLength(1);
+    expect(captured[0]!.args).toEqual(['app-server', '-c', 'sandbox_mode="read-only"', '--listen', 'stdio://']);
+    expect(captured[0]!.env).toStrictEqual({ ...env });
+    expect(captured[0]!.env).not.toHaveProperty('BYOK_S1_UNRELATED_SECRET');
   });
 
-  it('records an exited outcome as runtime_exited without the plan error mapper', async () => {
-    const { client, exit } = setup();
-    const kernel = createSessionKernel('test-session'); const onError = vi.fn(() => ({ kind: 'accepted' as const }));
-    const control = rpcControl(kernel, client, {
-      body: { kind: 'steer', input: 'x' }, gate: () => null, method: 'turn/steer', params: () => ({}),
-      onReply: () => ({ kind: 'accepted' }), onError,
-    });
-    exit(1);
-    expect((await control).response.body).toEqual({ kind: 'rejected', code: 'runtime_exited', reason: 'app-server exited' });
-    expect(onError).not.toHaveBeenCalled();
-  });
+  it('fails closed when the app-server exits prematurely or the probe is aborted', async () => {
+    const env = { PATH: process.env.PATH ?? '', FAKE_CODEX_CRASH_WITH_STDERR: '1' };
+    await expect(probeCodexAppServerAccount({
+      invocation: { command: FAKE_CODEX, args: [], executable: FAKE_CODEX },
+      env,
+      cwd: process.cwd(),
+      launchArgs: [],
+      timeoutMs: 5_000,
+    })).rejects.toThrow();
 
-  it('lets a pending fallback accept a control and records the late native reply as a frame', async () => {
-    const { client, line } = setup();
-    const kernel = createSessionKernel('test-session');
-    let takeover: (() => void) | undefined;
-    const control = rpcControl(kernel, client, {
-      body: { kind: 'abort' }, gate: () => null, method: 'turn/interrupt', params: () => ({}),
-      onPending: accept => { takeover = accept; },
-      onReply: () => ({ kind: 'rejected', code: 'runtime_refused', reason: 'second answer' }), onError: () => ({ kind: 'rejected', code: 'runtime_refused', reason: 'second answer' }),
-    });
-    takeover!();
-    line({ id: 1, result: { late: true } });
-    expect((await control).response.body).toEqual({ kind: 'accepted' });
-    const records = kernel.records();
-    expect(records.map(record => record.kind)).toEqual(['request', 'response', 'frame']);
-    expect(records[2]).toMatchObject({ kind: 'frame', body: { type: 'turn/interrupt', native: { late: true }, events: [] } });
-    client.kill();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(probeCodexAppServerAccount({
+      invocation: { command: FAKE_CODEX, args: [], executable: FAKE_CODEX },
+      env: { PATH: process.env.PATH ?? '' },
+      cwd: process.cwd(),
+      launchArgs: [],
+      timeoutMs: 5_000,
+      signal: controller.signal,
+    })).rejects.toThrow('aborted');
   });
-
 });
 
 describe('OAR session kernel record redaction', () => {

@@ -27,7 +27,6 @@ import * as processTree from '../adapters/process-tree';
 import { observationOf } from './fixtures/mcp-observation';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
 import { CodexProjection } from '../adapters/codex/projection';
-import * as vendoredProjection from '../../vendor/oar/runtimes/codex/projection';
 
 const CODEX_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } as const;
 const SUBSCRIPTION_TARGET = { lane: 'harness', harnessId: 'codex', selection: { mode: 'subscription', modelId: 'wanted' } } as const;
@@ -1056,26 +1055,28 @@ describe('Codex persistent app-server adapter', () => {
     const records = (s as unknown as { raw: { records(): readonly { body: { elided?: true } }[] } }).raw.records();
     expect(records.some(record => record.body.elided === true)).toBe(true);
   });
-  it('a failing record consumer fails the session although the kernel swallows observer errors', async () => {
+  it('a failing record consumer fails the session, kills the app-server, and keeps the reason as unknown (#869)', async () => {
     const { pids, spawnFn } = tracked();
     const s = await open(adapter({ spawnFn }), task, await ctx({ FAKE_CODEX_HANG: '1' }));
     vi.spyOn(CodexProjection.prototype, 'consume').mockImplementation(() => { throw new Error('projection failed'); });
     // The fixture keeps writing the hanging turn; any later record reaches the failing consumer.
     await s.steer('next').catch(() => {});
     const failure = await turn(s).then(() => undefined, (error) => error);
-    expect(failure).toMatchObject({ message: 'projection failed' });
-    await s.close();
-    await vi.waitFor(() => expectProcessNotLive(pids[0]!));
-  });
-  it('a vendored fold failure during a turn kills the app-server and keeps the fold reason, unknown (#869)', async () => {
-    const { pids, spawnFn } = tracked();
-    const s = await open(adapter({ spawnFn }), task, await ctx({ FAKE_CODEX_HANG: '1' }));
-    vi.spyOn(vendoredProjection, 'foldCodexNotification').mockImplementation(() => { throw new Error('projection failed'); });
-    await s.steer('next').catch(() => {});
-    const failure = await turn(s).then(() => undefined, (error) => error);
     expect(failure).toMatchObject({ message: 'projection failed', failure: { class: 'unknown' } });
     await s.close();
     await vi.waitFor(() => expectProcessNotLive(pids[0]!));
+  });
+  it('ignores ambient OAR_CODEX_SANDBOX and keeps adapter launchArgs authoritative for sandbox_mode', async () => {
+    vi.stubEnv('OAR_CODEX_SANDBOX', 'read-only');
+    const launches: string[][] = [];
+    const s = await open(adapter({
+      spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
+        launches.push([...args]);
+        return spawn(command, args, options);
+      }) as typeof spawn,
+    }));
+    expect((await turn(s)).at(-1)).toMatchObject({ type: 'turn_end' });
+    expect(launches[0]?.filter(arg => arg.startsWith('sandbox_mode='))).toEqual(['sandbox_mode="danger-full-access"']);
   });
   it('a record consumer that fails on the record of an exit the app-server made on its own keeps runtime_exited (#869)', async () => {
     const consume = CodexProjection.prototype.consume;
@@ -1117,8 +1118,8 @@ describe('Codex persistent app-server adapter', () => {
     vi.spyOn(CodexProjection.prototype, 'consume').mockImplementation(function (this: CodexProjection, ...args: Parameters<CodexProjection['consume']>) {
       if (failedTurnSeen) throw new Error('projection failed');
       const result = consume.apply(this, args);
-      const body = (args[1] as { body?: { origin?: string; type?: string } }).body;
-      if (body?.origin === 'byok-native' && body.type === 'turn/completed') failedTurnSeen = true;
+      const body = (args[1] as { body?: { type?: string } }).body;
+      if (body?.type === 'turn/completed') failedTurnSeen = true;
       return result;
     });
     const error = await open(adapter({ operationTimeoutMs: 3000 }), task, await ctx({

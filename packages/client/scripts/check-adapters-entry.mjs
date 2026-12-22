@@ -175,6 +175,7 @@ assert.doesNotMatch(bundledEntry, /@agentclientprotocol\/sdk/);
 const readerSource = /\/vendor\/oar\/runtimes\/[^/]+\/(?:list-models|account-usage|account-request|model-menus|auth-status)\.ts$/;
 assert.equal(manifest.imports?.['#byok-oar-readers'], undefined, '#byok-oar-readers must be removed from client imports');
 assert.equal(existsSync(new URL('../dist/runtime/oar-readers.js', import.meta.url)), false, 'dist/runtime/oar-readers.js must not be emitted');
+assert.equal(existsSync(new URL('../dist/runtime/codex-session-runtime.js', import.meta.url)), false, 'dist/runtime/codex-session-runtime.js must not be emitted');
 for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js', 'adapters/codex/codex-adapter.js', 'adapters/claude/claude-adapter.js', 'adapters/dsh/dsh-adapter.js']) {
   const url = new URL(`../dist/${target}`, import.meta.url);
   assert.doesNotMatch(readFileSync(url, 'utf8'), /#byok-oar-readers/, `${target} must not reference #byok-oar-readers`);
@@ -189,6 +190,7 @@ for (const target of ['index.js', 'adapters/index.js', 'bin/byok-agent.js', 'ada
 const distRoot = fileURLToPath(new URL('../dist/', import.meta.url));
 // Every entry of a runtime that does not run on the fork is independent of it, including the shared process, terminal and redaction helpers.
 for (const name of [
+  'adapters/codex/codex-adapter', 'adapters/codex/npm-driver',
   'adapters/opencode/opencode-adapter', 'adapters/opencode/npm-driver', 'adapters/opencode/relay-entry', 'adapters/npm-reader-worker',
   'adapters/npm-acp/driver', 'adapters/npm-acp/relay-entry', 'adapters/npm-child-roles', 'adapters/grok/grok-adapter', 'adapters/antigravity/agy-adapter',
   'adapters/pi/pi-adapter', 'bin/pi-runtime-host', 'runtime/acp-terminal',

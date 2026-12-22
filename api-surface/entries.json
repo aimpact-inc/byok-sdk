@@ -80,6 +80,7 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-codex",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
@@ -355,6 +356,7 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-codex",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
@@ -675,6 +677,7 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-codex",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "./input-image-upload.js",
@@ -839,6 +842,7 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-codex",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
         "@earendil-works/chord/context",
@@ -964,6 +968,7 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-npm-acp",
+        "#byok-npm-codex",
         "#byok-npm-opencode",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
@@ -1169,19 +1174,20 @@
         "@byok-sdk/core/system-tool",
         "@byok-sdk/protocol/constants",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
+        "node:events",
         "node:fs",
         "node:module",
+        "node:net",
         "node:os",
         "node:path",
-        "node:stream",
         "node:string_decoder",
         "node:util",
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-codex",
         "koffi"
       ],
       "thirdParty": [],
@@ -1190,14 +1196,14 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
+          "node:events",
           "node:fs",
           "node:module",
+          "node:net",
           "node:os",
           "node:path",
-          "node:stream",
           "node:string_decoder",
           "node:util",
           "path"
@@ -1895,6 +1901,7 @@
       ],
       "lazyImports": [
         "#byok-npm-acp",
+        "#byok-npm-codex",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
         "node:http"
@@ -2346,6 +2353,79 @@
           "rule": "Function reference"
         }
       ]
+    }
+  },
+  "@byok-sdk/client#byok-npm-codex": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions for Codex, loaded on first use",
+      "budgetBytes": 2714,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/codex/npm-driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/codex/npm-driver.d.ts"
+      ],
+      "bareImports": [
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/codex",
+        "node:fs",
+        "node:module",
+        "node:path"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:fs",
+          "node:module",
+          "node:path"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:util",
+          "path"
+        ]
+      },
+      "codegen": []
     }
   },
   "@byok-sdk/client#byok-npm-opencode": {
@@ -4854,6 +4934,7 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-npm-acp",
+        "#byok-npm-codex",
         "#byok-npm-opencode",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai",
