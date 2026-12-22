@@ -341,7 +341,7 @@ function refusalReason(state: CollaborationState, botId: string, key: string,
   return reads.some(read => read?.kind === 'reauth_required') ? 'reauth_required' : 'unavailable';
 }
 
-export interface ThreadProviderSelection<P extends { key: string } = AvailableProvider> {
+export interface ThreadProviderSelection<P = AvailableProvider> {
   readonly providers: readonly P[];
   readonly fallback?: ThreadProviderFallback;
 }

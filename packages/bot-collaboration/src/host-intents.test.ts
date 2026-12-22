@@ -1338,9 +1338,10 @@ it('opens new threads on the owner\'s composer pick with its effort, and threads
 
 it('runs a picked model whose quota read failed, handles a real quota refusal, and keeps unpicked models requiring a read (#3464)', async () => {
   const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
-  const read = vi.fn(async (_device: string, runtimeId: string) => runtimeId === 'claude'
-    ? { kind: 'read_failed' as const }
-    : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] });
+  const read = vi.fn(async (_device: string, runtimeId: string) => {
+    if (runtimeId === 'claude') throw new Error('quota read failed');
+    return { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] };
+  });
   const models = {
     'claude:opus': model('opus', 'claude'),
     'claude:haiku': model('haiku', 'claude'),
@@ -1447,7 +1448,7 @@ it('falls back and records picked model + reauth_required when the picked model 
 it('falls back and records picked model + provider_exhausted when the picked model quota is used up (polled or marked) (#3464)', async () => {
   const now = Date.parse('2026-12-08T00:30:00Z');
   const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
-  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> = {
+  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> | Error = {
     kind: 'available', rateLimited: false, windows: [{ label: 'week', usedRatio: 1, resetsAt: '2026-12-08T02:00:00Z' }],
   };
   const models = {
@@ -1461,9 +1462,11 @@ it('falls back and records picked model + provider_exhausted when the picked mod
     runtime: {
       describe: (_device, id) => ({ ...adapter, id }),
       turnAdmitted: () => true,
-      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
-        ? claudeUsage
-        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] },
+      accountUsage: async (_device, runtimeId) => {
+        if (runtimeId !== 'claude') return { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] };
+        if (claudeUsage instanceof Error) throw claudeUsage;
+        return claudeUsage;
+      },
     },
     providers: {
       coordinator: 'claude:opus',
@@ -1482,7 +1485,7 @@ it('falls back and records picked model + provider_exhausted when the picked mod
   expect(bot.core.intent(polled.turnId)?.execution.payload.target).toMatchObject({ harnessId: 'codex' });
 
   // Live QuotaMark exhaustion after running on read_failed: subsequent new thread falls back with provider_exhausted.
-  claudeUsage = { kind: 'read_failed' };
+  claudeUsage = new Error('quota read failed');
   let clock = now + 3_600_000;
   await bot.close(); ledger!.close(); bot = ledger = undefined;
   bot = openBot({}, {
@@ -1491,9 +1494,11 @@ it('falls back and records picked model + provider_exhausted when the picked mod
     runtime: {
       describe: (_device, id) => ({ ...adapter, id }),
       turnAdmitted: () => true,
-      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
-        ? claudeUsage
-        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] },
+      accountUsage: async (_device, runtimeId) => {
+        if (runtimeId !== 'claude') return { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] };
+        if (claudeUsage instanceof Error) throw claudeUsage;
+        return claudeUsage;
+      },
     },
     providers: {
       coordinator: 'claude:opus',
@@ -1518,7 +1523,7 @@ it('falls back and records picked model + provider_exhausted when the picked mod
 it('keeps a bound automatic thread running on its model when the next quota read fails (#3464)', async () => {
   let clock = Date.parse('2026-12-08T00:00:00Z');
   const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
-  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> = {
+  let claudeUsage: Awaited<ReturnType<NonNullable<BotRuntimeAccess['accountUsage']>>> | Error = {
     kind: 'available', rateLimited: false, windows: [{ label: 'week', usedRatio: 0.2 }],
   };
   const models = {
@@ -1532,9 +1537,11 @@ it('keeps a bound automatic thread running on its model when the next quota read
     runtime: {
       describe: (_device, id) => ({ ...adapter, id }),
       turnAdmitted: () => true,
-      accountUsage: async (_device, runtimeId) => runtimeId === 'claude'
-        ? claudeUsage
-        : { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.5 }] },
+      accountUsage: async (_device, runtimeId) => {
+        if (runtimeId !== 'claude') return { kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.5 }] };
+        if (claudeUsage instanceof Error) throw claudeUsage;
+        return claudeUsage;
+      },
     },
     providers: {
       coordinator: 'claude:opus',
@@ -1550,7 +1557,7 @@ it('keeps a bound automatic thread running on its model when the next quota read
   expect(bot.snapshot().turns[firstTurn]?.conclusion).toBe('succeeded');
 
   // Next hourly read fails: automatic choice for new threads drops claude:haiku, but the bound thread keeps running on it.
-  claudeUsage = { kind: 'read_failed' };
+  claudeUsage = new Error('quota read failed');
   clock += 3_600_000;
   botDocument = undefined;
   const secondTurn = await bot.input('auto-second', 'Continue on bound model', { threadId });
