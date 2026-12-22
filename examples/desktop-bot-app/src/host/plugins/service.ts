@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
+import { rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { isReservedMcpServerName } from '@byok-sdk/client';
-import { CONFIGURED_SKILLS_MAX_ITEMS, SkillIdSchema, ToolsetIdSchema } from '@byok-sdk/protocol';
+import { CONFIGURED_SKILLS_MAX_ITEMS, ToolsetIdSchema } from '@byok-sdk/protocol';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { SkillsController } from '../settings/skills-controller.ts';
 import { BRAVE, type ToolConnections } from '../tools/connections.ts';
-import { copySkillFolder, PluginCopyError, prunePluginCopies } from './copy.ts';
-import { GRANTABLE_MCP_SERVER_NAME, readPluginPackage } from './reader.ts';
+import { prunePluginCopies, stagePluginPackage } from './copy.ts';
+import { GRANTABLE_MCP_SERVER_NAME } from './reader.ts';
 import { PLUGINS_SCHEMA_VERSION, type InstalledPluginRecord, type InstalledPluginServer, type OpenedPluginsStore } from './store.ts';
 import type {
   PluginInstallProblem, PluginProblemComponent, PluginServerState, PluginServerView, PluginSkillView, PluginState,
@@ -132,35 +132,21 @@ export class PluginsService {
     };
   }
 
-  install(folderPath: string): Promise<PluginsAddFolderResult> {
+  install(folderPath: string, expectedDigest?: string): Promise<PluginsAddFolderResult> {
     return this.exclusive(async () => {
-      const sourceRead = await readPluginPackage(folderPath);
-      if (!sourceRead.ok) {
-        return { ok: false, code: 'invalid_package', message: sourceRead.problems[0]?.message ?? 'Invalid plugin package', problems: sourceRead.problems };
+      const staged = await stagePluginPackage(folderPath, name => path.join(this.options.copyRoot, name, randomUUID()));
+      if (!staged.ok) {
+        return { ok: false, code: 'invalid_package', message: staged.problems[0]?.message ?? 'Invalid plugin package', problems: staged.problems };
       }
-      const pkg = sourceRead.plugin;
+      const { plugin: pkg, copyDir, copiedSkills, problems, digest } = staged;
+      if (expectedDigest !== undefined && digest !== expectedDigest) {
+        await rm(copyDir, { recursive: true, force: true }).catch(() => {});
+        await rmdir(path.join(this.options.copyRoot, pkg.manifest.name)).catch(() => {});
+        return { ok: false, code: 'plugin_changed', message: 'Plugin folder changed since it was checked' };
+      }
       const pluginName = pkg.manifest.name;
       const existing = this.options.store.current.plugins[pluginName];
       const enabled = existing?.enabled ?? true;
-      const problems: PluginInstallProblem[] = [...pkg.problems];
-
-      // Copy only Skill folders under per-Skill limits into a fresh version directory.
-      const copyDir = path.join(this.options.copyRoot, pluginName, randomUUID());
-      await mkdir(copyDir, { recursive: true, mode: 0o700 });
-      const copiedSkills: { readonly id: string; readonly path: string }[] = [];
-      for (const skill of pkg.skills) {
-        if (!SkillIdSchema.safeParse(skill.id).success) {
-          problems.push(issue('skills', skill.id, 'invalid_skill_id', `Skill ${JSON.stringify(skill.id)} does not match the Skill id rules`));
-          continue;
-        }
-        try {
-          copiedSkills.push({ id: skill.id, path: await copySkillFolder(pkg.root, skill.dir, path.join(copyDir, skill.id)) });
-        } catch (error) {
-          if (error instanceof PluginCopyError) { problems.push(issue('skills', skill.id, error.code, error.message)); continue; }
-          await rm(copyDir, { recursive: true, force: true }).catch(() => {});
-          throw error;
-        }
-      }
 
       const otherPluginServers = new Set(
         Object.entries(this.options.store.current.plugins)

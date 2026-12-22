@@ -9,10 +9,11 @@ import { logicalId } from '@byok-sdk/protocol/extension-preview';
 import { WATCH_ACTIONS, type WatchAction } from '@byok-sdk/protocol/watch';
 import { WATCH_CATALOG } from '../../watch/sources.ts';
 import { REMOTE_SETUP_ACTION, type RemoteSetupDraft } from '../connect/remote-onboarding-guidance.ts';
+import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
 import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 import type {
   CardActivity, CardItem, CardLabelledId, CardPhase, CardSubject, ExtensionCardField, ExtensionCardReportRef,
-  ExtensionCardRisk, ExtensionCardSubject,
+  ExtensionCardRisk, ExtensionCardSubject, PluginInstallSubject,
 } from './card-types.ts';
 import type { CreateBotDraft } from './create-bot.ts';
 import { CREATE_BOT_ACTION } from './create-bot-guidance.ts';
@@ -61,6 +62,8 @@ export type ExtensionCardValidationResult =
 
 /** Host-side lookup resolving a registered extension card into its sanitized subject and undoability. */
 export type ExtensionCardResolver = (card: Card) => ExtensionCardValidationResult | undefined;
+/** Host-side lookup resolving an `install_plugin` card at view time without exposing local paths. */
+export type PluginCardResolver = (card: Card) => PluginInstallSubject | undefined;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -221,7 +224,7 @@ export function sanitizeExtensionCardPreview(input: {
  * The subject of a card, from the action the Host offered. K8 checked the draft against that action's frozen schema.
  * Unregistered actions or invalid extension previews fail closed to `{ kind: 'unknown', action }` with zero raw draft.
  */
-export function cardSubject(card: Card, labels: CardCatalogLabels, resolveExtension?: ExtensionCardResolver): CardSubject {
+export function cardSubject(card: Card, labels: CardCatalogLabels, resolveExtension?: ExtensionCardResolver, resolvePlugin?: PluginCardResolver): CardSubject {
   const { action, draft } = card.action;
   if (isWatchAction(action) && card.watch) {
     const source = WATCH_CATALOG.find(entry => entry.id === card.watch!.config.source.id);
@@ -243,6 +246,9 @@ export function cardSubject(card: Card, labels: CardCatalogLabels, resolveExtens
       skills: parsed.skills.map(id => labelOf(labels.skills, id)),
       autonomy: parsed.autonomy,
     };
+  }
+  if (action === INSTALL_PLUGIN_ACTION) {
+    return resolvePlugin?.(card) ?? { kind: 'plugin_install', gone: true };
   }
   if (action === PROPOSE_RULE_ACTION) {
     const parsed = draft as unknown as ProposeRuleDraft;
@@ -275,7 +281,7 @@ export function cardPhase(card: Card): CardPhase {
 }
 
 function undoability(subject: CardSubject, extensionUndoability?: Undoability): Undoability {
-  if (subject.kind === 'secret') return 'not-undoable';
+  if (subject.kind === 'secret' || subject.kind === 'plugin_install') return 'not-undoable';
   // A created Bot can be archived afterwards; a standing rule can be removed; remote access can be turned off.
   if (subject.kind === 'bot' || subject.kind === 'rule_proposal' || subject.kind === 'remote_setup') return 'undoable';
   if (subject.kind === 'extension') return extensionUndoability ?? 'not-undoable';
@@ -290,7 +296,7 @@ function undoability(subject: CardSubject, extensionUndoability?: Undoability): 
 }
 
 /** One card as its thread shows it, without its placement (the view folds it with its Turn). */
-export function cardItem(card: Card, labels: CardCatalogLabels, resolveExtension?: ExtensionCardResolver): Omit<CardItem, 'folded'> {
+export function cardItem(card: Card, labels: CardCatalogLabels, resolveExtension?: ExtensionCardResolver, resolvePlugin?: PluginCardResolver): Omit<CardItem, 'folded'> {
   let extensionUndoability: Undoability | undefined;
   const trackingResolver: ExtensionCardResolver | undefined = resolveExtension
     ? candidate => {
@@ -299,15 +305,15 @@ export function cardItem(card: Card, labels: CardCatalogLabels, resolveExtension
       return result;
     }
     : undefined;
-  const subject = cardSubject(card, labels, trackingResolver);
+  const subject = cardSubject(card, labels, trackingResolver, resolvePlugin);
   const summary = subject.kind === 'extension'
     ? (sanitizeCardDisplayText(card.action.summary, 240) ?? subject.title)
-    : subject.kind === 'unknown'
+    : subject.kind === 'unknown' || subject.kind === 'plugin_install'
       ? (sanitizeCardDisplayText(card.action.summary, 240) ?? '')
       : card.action.summary;
   const error = card.error === undefined
     ? undefined
-    : ((subject.kind === 'extension' || subject.kind === 'unknown') && containsLocalFilesystemPath(card.error)
+    : ((subject.kind === 'extension' || subject.kind === 'unknown' || subject.kind === 'plugin_install') && containsLocalFilesystemPath(card.error)
         ? redactLocalFilesystemPaths(card.error, 500)
         : card.error);
   return {
@@ -324,10 +330,14 @@ export function cardItem(card: Card, labels: CardCatalogLabels, resolveExtension
   };
 }
 
-export function cardActivity(card: Card, resolveExtension?: ExtensionCardResolver): CardActivity {
+export function cardActivity(card: Card, resolveExtension?: ExtensionCardResolver, resolvePlugin?: PluginCardResolver): CardActivity {
   const { action, draft } = card.action;
   if (isWatchAction(action) && card.watch) return { subject: 'watch', target: card.watch.config.title };
   if (action === CREATE_BOT_ACTION) return { subject: 'bot', target: (draft as unknown as CreateBotDraft).name };
+  if (action === INSTALL_PLUGIN_ACTION) {
+    const subject = resolvePlugin?.(card);
+    return { subject: 'plugin_install', target: subject && !subject.gone ? subject.name : 'plugin' };
+  }
   if (action === PROPOSE_RULE_ACTION) return { subject: 'rule_proposal', target: (draft as unknown as ProposeRuleDraft).action };
   if (action === REMOTE_SETUP_ACTION) {
     const parsed = draft as unknown as RemoteSetupDraft;

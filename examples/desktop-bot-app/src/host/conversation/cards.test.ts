@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { PROPOSE_RULE_ACTION, type Card, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
 import type { WatchConfig } from '@byok-sdk/protocol/watch';
+import { inspectPluginInstallCard } from '../plugins/creator.ts';
+import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '../plugins/reader.ts';
 import {
   cardActivity, cardItem, cardPhase, cardSubject, containsLocalFilesystemPath, sanitizeExtensionCardPreview,
   type CardCatalogLabels, type ExtensionCardPreview,
@@ -243,5 +248,34 @@ describe('confirmation cards (DESIGN.md §26)', () => {
     expect(leakyItem.summary).toBe('Save renewal report locally');
     expect(leakyItem.error).toBe('local_save_failed: EACCES opening <local-path>');
     expect(JSON.stringify(leakyItem)).not.toContain('/Users/alice');
+  });
+
+  it('projects install_plugin cards with server host names only, not-undoable, and gone state when missing', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'plugin-card-'));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const agentHomes = path.join(root, 'agents');
+    const pkgDir = path.join(agentHomes, 'bot-1', '.byok', 'runs', 'r1', 'demo');
+    await mkdir(path.join(pkgDir, 'skills', 'alpha'), { recursive: true });
+    await writeFile(path.join(pkgDir, 'plugin.json'), JSON.stringify({ $schema: PLUGIN_SCHEMA_1_1_0, name: 'demo', version: '0.2.0' }));
+    await writeFile(path.join(pkgDir, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha\ndescription: Alpha skill\n---\n\nRun.\n');
+    await writeFile(path.join(pkgDir, 'mcp.json'), JSON.stringify({
+      $schema: MCP_SCHEMA_1_1_0,
+      mcpServers: { docs: { type: 'streamable-http', url: 'https://mcp.example.com:8443/v1/sse?secret=1' } },
+    }));
+
+    const scope = { botId: 'bot-1', agentHomes, resources: [] };
+    const subject = await inspectPluginInstallCard(pkgDir, scope);
+    expect(subject).toEqual({
+      kind: 'plugin_install', name: 'demo', version: '0.2.0', skills: ['alpha'], servers: [{ name: 'docs', host: 'mcp.example.com' }],
+    });
+    const installCard = card('install_plugin', { folder: pkgDir, digest: `sha256:${'a'.repeat(64)}` });
+    const item = cardItem(installCard, EMPTY_LABELS, undefined, () => subject);
+    expect(item.undoability).toBe('not-undoable');
+    expect(JSON.stringify(item)).not.toContain(pkgDir);
+    expect(JSON.stringify(item)).not.toContain('/v1/sse');
+    expect(cardActivity(installCard, undefined, () => subject)).toEqual({ subject: 'plugin_install', target: 'demo' });
+
+    await rm(pkgDir, { recursive: true, force: true });
+    expect(await inspectPluginInstallCard(pkgDir, scope)).toEqual({ kind: 'plugin_install', gone: true });
   });
 });

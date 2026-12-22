@@ -94,10 +94,16 @@ export interface UnknownCardSubject {
   readonly action: string;
 }
 
+/** A proposed plugin install (`install_plugin` card), read at view time with no local paths. */
+export type PluginInstallSubject =
+  | { readonly kind: 'plugin_install'; readonly gone: true }
+  | { readonly kind: 'plugin_install'; readonly gone?: false; readonly name: string; readonly version?: string; readonly skills: readonly string[]; readonly servers: readonly { readonly name: string; readonly host: string }[] };
+
 /** What a card would do, parsed from its draft by the action the Host offered. */
 export type CardSubject =
   | WatchSubject
   | BotSubject
+  | PluginInstallSubject
   | RuleProposalSubject
   | RemoteSetupSubject
   /** `cloudflare_put_secret`: the data key's name, never its value (ADR-058 D5). */

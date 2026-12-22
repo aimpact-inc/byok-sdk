@@ -179,6 +179,27 @@ function codedCreateBotError(error: unknown): string {
   return `create_bot_failed: ${message}`;
 }
 
+/** Runs one built-in confirmation card and settles it unless the Host closed or the card was aborted. */
+export function runCardAction(
+  port: CardPort,
+  card: CardStart,
+  signal: AbortSignal,
+  hooks: { readonly changed: () => void; readonly closed: () => boolean },
+  label: string,
+  run: () => Promise<{ result: Json } | { error: string }>,
+  formatError: (error: unknown) => string,
+): true {
+  void run()
+    .catch((error: unknown): { error: string } => ({ error: formatError(error) }))
+    .then(async outcome => {
+      if (hooks.closed() || signal.aborted) return;
+      await port.settle(card.id, outcome);
+      hooks.changed();
+    })
+    .catch((error: unknown) => { console.error(`${label} card ${card.id} could not settle:`, error); });
+  return true;
+}
+
 /**
  * Bot-roster card connector for `create_bot` cards. Runs under the same toolset/skill locks and shared write path as
  * `bot.save`, mints a fresh Bot id, applies autonomy, and settles with `{ botId }` or a coded error.
@@ -217,14 +238,6 @@ export function createBotConnector(
         return { result: { botId } };
       }));
     };
-    void run()
-      .catch((error: unknown): { error: string } => ({ error: codedCreateBotError(error) }))
-      .then(async outcome => {
-        if (deps.closed() || signal.aborted) return;
-        await port.settle(card.id, outcome);
-        deps.changed();
-      })
-      .catch((error: unknown) => { console.error(`Bot creation card ${card.id} could not settle:`, error); });
-    return true;
+    return runCardAction(port, card, signal, deps, 'Bot creation', run, codedCreateBotError);
   };
 }

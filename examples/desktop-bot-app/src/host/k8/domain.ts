@@ -48,6 +48,8 @@ import { BotResources } from '../resources/service.ts';
 import { canBotTakeEntry, newBotDefaults, StoreConflictError, type BotEntryEligibility, type NewBotDefaults } from '../store/store.ts';
 import { OUTLOOK_AGENDA_ROUTE, OUTLOOK_CREATE_DRAFT_ROUTE } from '../outlook/protocol.ts';
 import { OutlookService } from '../outlook/service.ts';
+import { PLUGIN_CHECK_TOOLSET_ID } from '../plugins/creator-protocol.ts';
+import { createPluginCheckService, installPluginConnector } from '../plugins/creator.ts';
 import { PAGE_CREATE_ROUTE, PAGE_READ_ROUTE, PAGE_UPDATE_ROUTE } from '../pages/protocol.ts';
 import { PageService } from '../pages/service.ts';
 import { REPORT_PATCH_ROUTE, REPORT_READ_ROUTE, REPORT_ROUTE, WIDGET_ROUTE } from '../widgets/protocol.ts';
@@ -78,7 +80,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   const catalogOf = () =>
     executionCatalog(
       brand, deviceId, context.adapters, profiles,
-      context.mcpToolsets.reservedIds.filter(id => !(EFFECTS_READER_TOOLSET_IDS as readonly string[]).includes(id)),
+      context.mcpToolsets.reservedIds.filter(id => id !== PLUGIN_CHECK_TOOLSET_ID && !(EFFECTS_READER_TOOLSET_IDS as readonly string[]).includes(id)),
       { remoteSetup: context.remoteOnboarding !== undefined, nextPrompt, ...(extraGuidance.length === 0 ? {} : { extraGuidance }) },
     );
   let catalog: ReturnType<typeof executionCatalog>;
@@ -166,6 +168,9 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         closed: () => closed,
         newBotId: randomUUID,
       }, port, live),
+      pluginInstaller: port => installPluginConnector({
+        plugins: context.plugins, store, agentHomes: agentHomesDir(context), changed: context.changed, closed: () => closed,
+      }, port),
       standingRules: context.standingRules,
       isToolsetDisabled: id => toolsets.isPluginToolsetUnavailable(id),
       isSkillDisabled: id => skills.isDisabledPluginSkill(id),
@@ -509,6 +514,11 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     [OUTLOOK_CREATE_DRAFT_ROUTE]: outlookService.createDraft,
     [OUTLOOK_AGENDA_ROUTE]: outlookService.agenda,
   });
+  const pluginCheckService = createPluginCheckService({
+    server: context.server, serverUrl: context.daemonConfig.serverUrl, agentHomes: agentHomesDir(context), store,
+    callerOf: (taskId, agentRef) => conversation.widgetCaller(taskId, agentRef), shutdownSignal: context.shutdownSignal,
+  });
+  context.pluginCheck?.bind(pluginCheckService.check);
   const routineAuth = new RoutineAuthorizationService({
     store,
     productToolsetSpecs: context.productToolsetSpecs,
@@ -742,6 +752,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       await widgets.close();
       await pages.close();
       await outlookService.close();
+      await pluginCheckService.close();
       // Every runner ends before K8 closes; a card cut by it ends unknown at the next start (ADR-058 D4). The inbox reader
       // stops first: an unacked page is read again at the next start and deduped (ADR-059 D6).
       await watches?.close();

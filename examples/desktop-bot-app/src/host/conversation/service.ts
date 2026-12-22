@@ -18,6 +18,9 @@ import {
   OWNER_PRINCIPAL, RESERVED_CONFIRMABLE_ACTIONS, validateConfirmableExtensions, type ConfirmableExtension, type Conversation,
 } from '../k8/conversation.ts';
 import { addRuleParams, isStandingRuleAllowedAction, StandingRulesService } from '../rules/service.ts';
+import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
+import { inspectPluginInstallCard } from '../plugins/creator.ts';
+import type { PluginInstallSubject } from './card-types.ts';
 import type { CheckBotSkills } from '../settings/skills-controller.ts';
 import { StoreConflictError, WidgetActionInputError, type HostStore, type NewBotDefaults } from '../store/store.ts';
 import type { BotProfile, ReportRecord, TranscriptEntry, TurnRecord, WidgetRecord } from '../store/types.ts';
@@ -219,13 +222,24 @@ export class ConversationService {
     const records = new Map(rows.map(row => [row.id, this.#store.turns(row.id)] as const));
     const progressByTurn = await this.#progressByTurn(ledger, state, rows.map(row => row.id), records);
     const resolveExtension = (card: Card) => this.#resolveExtensionCard(card, state);
+    const pluginSubjects = new Map<string, PluginInstallSubject>();
+    await Promise.all((Object.values(state.cards) as Card[])
+      .filter(card => card.action.action === INSTALL_PLUGIN_ACTION)
+      .map(async card => {
+        const turn = state.turns[card.turnId];
+        const folder = (card.action.draft as { folder?: unknown } | undefined)?.folder;
+        pluginSubjects.set(card.id, turn && typeof folder === 'string'
+          ? await inspectPluginInstallCard(folder, { botId: turn.botId, agentHomes: this.#agentHomes, resources: this.#store.resources(turn.botId) })
+          : { kind: 'plugin_install', gone: true });
+      }));
+    const resolvePlugin = (card: Card) => pluginSubjects.get(card.id);
     const index = new ThreadIndex({
       bots: rows, ledger, state, viewer: OWNER_PRINCIPAL, records, times: this.#store.threadTimes(),
       approvals: approvalsByTurn, progress: progressByTurn, watches: this.#watchFacts?.(),
-      cardActivity: cardId => Object.hasOwn(state.cards, cardId) ? cardActivity(state.cards[cardId]!, resolveExtension) : undefined,
+      cardActivity: cardId => Object.hasOwn(state.cards, cardId) ? cardActivity(state.cards[cardId]!, resolveExtension, resolvePlugin) : undefined,
       cardAsk: cardId => {
         if (!Object.hasOwn(state.cards, cardId)) return undefined;
-        const { summary, undoability } = cardItem(state.cards[cardId]!, cardLabels, resolveExtension);
+        const { summary, undoability } = cardItem(state.cards[cardId]!, cardLabels, resolveExtension, resolvePlugin);
         return { summary, undoability };
       },
       statusOf: id => statuses.get(id),
@@ -329,7 +343,7 @@ export class ConversationService {
         questions: Object.values(state.questions).filter(question => mine(question.turnId)),
         drafts: this.#drafts.drafts(), taskReasons, tasks, cards: index.cards(thread.id),
         confirmations: Object.values(state.cards).filter(card => mine(card.turnId))
-          .map(card => ({ turnId: card.turnId, item: cardItem(card, cardLabels, resolveExtension) })),
+          .map(card => ({ turnId: card.turnId, item: cardItem(card, cardLabels, resolveExtension, resolvePlugin) })),
         prompts: prompts([...ended.map(record => record.projection), ...open], index),
         forwardTargets: forwardTargets(index, thread.id, selected.id, listed),
         liveTurns: new Set(Object.keys(state.turns)),
@@ -608,7 +622,7 @@ export class ConversationService {
     const botId = turn.botId;
     const action = card.action.action;
     const isBuiltIn = RESERVED_CONFIRMABLE_ACTIONS.has(action) || (WATCH_ACTIONS as readonly string[]).includes(action);
-    if (!isBuiltIn && isRemoteBridgeCaller()) {
+    if ((!isBuiltIn || action === INSTALL_PLUGIN_ACTION) && isRemoteBridgeCaller()) {
       throw new RemoteMethodForbiddenError('desktop');
     }
     const ruleInput = always ? addRuleParams({ botId, action }) : undefined;
