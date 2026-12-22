@@ -429,13 +429,13 @@ describe('settings domain', () => {
     await mkdir(folder);
     await writeFile(path.join(folder, 'SKILL.md'), '---\nname: review\ndescription: Review changes\n---\nReview changes.\n');
     await store.write({ schemaVersion: 1, skills: { missing: { path: missing } } });
-    const library = await readSkillsLibrary(store);
+    const library = await readSkillsLibrary(store, () => false);
     const registry = new SkillRegistry(library.verified, { dataDir: hostStorageRoot });
     const skills = new SkillsController({
       status: () => ({ skills: registry.status() }),
       reloadSkills: (config, revision) => registry.reload(config, revision),
-    }, store, library, vi.fn());
-    skills.bindPolicy({ bots: () => [], active: () => [] });
+    }, store, library, vi.fn(), () => false);
+    skills.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
     const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [], skills } as unknown as HostContext);
     const input = new PassThrough(), output = new PassThrough();
     const lines = createInterface({ input: output });
@@ -550,8 +550,8 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
       },
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
     const empty: McpToolsetsFile = { schemaVersion: 2, toolsets: {} };
-    const controller = new McpToolsetsController(daemon, store, empty, vi.fn(), []);
-    controller.bindPolicy({ bots: () => [], active: () => [] });
+    const controller = new McpToolsetsController(daemon, store, empty, vi.fn(), () => false, []);
+    controller.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
 
     let view = await controller.toolsets();
     for (const name of EXTERNAL_EFFECT_SERVER_NAMES) {
@@ -597,8 +597,8 @@ describe('Settings › MCP observed tools', () => {
       status: () => ({ toolsets: { revision, toolsets: [row] } }),
       reloadMcpToolsets: () => ({ previousRevision: revision, revision, changed: false, toolsets: [row] }),
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
-    const controller = new McpToolsetsController(daemon, store, file, vi.fn(), []);
-    controller.bindPolicy({ bots: () => [], active: () => [] });
+    const controller = new McpToolsetsController(daemon, store, file, vi.fn(), () => false, []);
+    controller.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
 
     expect((await controller.toolsets()).toolsets[0]).toMatchObject({ lifecycle: 'unobserved', observedTools: null });
     const observedTools = { observedAt: '2026-12-05T07:01:00.000Z', servers: { main: ['get_doc', 'list_docs'] } };

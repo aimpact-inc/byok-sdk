@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_MAX_FILES } from '@byok-sdk/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { copyPluginPackage, PluginCopyError } from './copy.ts';
+import { copySkillFolder, PluginCopyError, prunePluginCopies } from './copy.ts';
 
 async function tempDir(prefix: string): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
@@ -12,86 +12,68 @@ async function tempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-describe('copyPluginPackage', () => {
-  it('copies into a brand-new directory on every call and dereferences in-package symlinks into regular files', async () => {
+describe('copySkillFolder & prunePluginCopies', () => {
+  it('copies one Skill folder dereferencing in-package symlinks into regular files and prunes older copies', async () => {
     const root = await tempDir('plugin-copy-');
-    const src = path.join(root, 'src');
+    const pkg = path.join(root, 'pkg');
     const copyRoot = path.join(root, 'copies');
-    await mkdir(path.join(src, 'skills', 'alpha'), { recursive: true });
-    await writeFile(path.join(src, 'plugin.json'), '{"name":"demo"}');
-    await writeFile(path.join(src, 'shared.txt'), 'hello');
-    await symlink(path.join(src, 'shared.txt'), path.join(src, 'skills', 'alpha', 'linked.txt'));
+    await mkdir(path.join(pkg, 'skills', 'alpha'), { recursive: true });
+    await writeFile(path.join(pkg, 'shared.txt'), 'hello');
+    await symlink(path.join(pkg, 'shared.txt'), path.join(pkg, 'skills', 'alpha', 'linked.txt'));
 
-    const first = await copyPluginPackage(src, copyRoot, 'demo');
-    const second = await copyPluginPackage(src, copyRoot, 'demo');
-    expect(first).not.toBe(second);
+    const v1 = path.join(copyRoot, 'demo', 'v1');
+    const v2 = path.join(copyRoot, 'demo', 'v2');
+    await copySkillFolder(pkg, path.join(pkg, 'skills', 'alpha'), path.join(v1, 'alpha'));
+    const copied = await copySkillFolder(pkg, path.join(pkg, 'skills', 'alpha'), path.join(v2, 'alpha'));
 
-    const linkedCopy = path.join(first, 'skills', 'alpha', 'linked.txt');
-    const stat = await lstat(linkedCopy);
+    const stat = await lstat(path.join(copied, 'linked.txt'));
     expect(stat.isFile()).toBe(true);
     expect(stat.isSymbolicLink()).toBe(false);
     expect(stat.nlink).toBe(1);
-    expect(await readFile(linkedCopy, 'utf8')).toBe('hello');
+    expect(await readFile(path.join(copied, 'linked.txt'), 'utf8')).toBe('hello');
+
+    await prunePluginCopies(copyRoot, 'demo', v2);
+    await expect(access(v1)).rejects.toThrow();
+    await expect(access(v2)).resolves.toBeUndefined();
   });
 
-  it('refuses a symlink leading outside the package root and leaves no staged directory behind', async () => {
-    const root = await tempDir('plugin-copy-escape-');
+  it('refuses outside-package symlinks, symlink cycles, non-regular files, and per-Skill limits', async () => {
+    const root = await tempDir('plugin-copy-bad-');
+    const copyRoot = path.join(root, 'copies');
     const outside = path.join(root, 'secret.txt');
-    const src = path.join(root, 'src');
-    const copyRoot = path.join(root, 'copies');
-    await writeFile(outside, 'top-secret');
-    await mkdir(path.join(src, 'skills', 'alpha'), { recursive: true });
-    await writeFile(path.join(src, 'plugin.json'), '{"name":"demo"}');
-    await symlink(outside, path.join(src, 'skills', 'alpha', 'leak.txt'));
+    await writeFile(outside, 'secret');
 
-    await expect(copyPluginPackage(src, copyRoot, 'demo')).rejects.toMatchObject({
-      name: 'PluginCopyError',
-      code: 'path_escape',
-    });
-    const entries = await readdir(path.join(copyRoot, 'demo')).catch(() => []);
-    expect(entries).toEqual([]);
-  });
+    const escPkg = path.join(root, 'esc');
+    await mkdir(path.join(escPkg, 'skills', 's1'), { recursive: true });
+    await symlink(outside, path.join(escPkg, 'skills', 's1', 'leak.txt'));
+    const escDst = path.join(copyRoot, 'esc', 'v1', 's1');
+    await expect(copySkillFolder(escPkg, path.join(escPkg, 'skills', 's1'), escDst)).rejects.toMatchObject({ code: 'path_escape' });
+    await expect(access(escDst)).rejects.toThrow();
 
-  it('refuses symlink cycles and non-regular files', async () => {
-    const root = await tempDir('plugin-copy-kind-');
-    const copyRoot = path.join(root, 'copies');
-
-    const cyclic = path.join(root, 'cyclic');
-    await mkdir(path.join(cyclic, 'sub'), { recursive: true });
-    await symlink(cyclic, path.join(cyclic, 'sub', 'loop'));
-    await expect(copyPluginPackage(cyclic, copyRoot, 'cyclic')).rejects.toMatchObject({
-      code: 'symlink_cycle',
-    });
+    const cycPkg = path.join(root, 'cyc');
+    await mkdir(path.join(cycPkg, 'skills', 's1', 'sub'), { recursive: true });
+    await symlink(path.join(cycPkg, 'skills', 's1'), path.join(cycPkg, 'skills', 's1', 'sub', 'loop'));
+    await expect(copySkillFolder(cycPkg, path.join(cycPkg, 'skills', 's1'), path.join(copyRoot, 'cyc', 'v1', 's1')))
+      .rejects.toMatchObject({ code: 'symlink_cycle' });
 
     if (process.platform !== 'win32') {
       const fifoPkg = path.join(root, 'fifo');
-      await mkdir(fifoPkg, { recursive: true });
-      execFileSync('mkfifo', [path.join(fifoPkg, 'pipe')]);
-      await expect(copyPluginPackage(fifoPkg, copyRoot, 'fifo')).rejects.toMatchObject({
-        code: 'wrong_file_kind',
-      });
+      await mkdir(path.join(fifoPkg, 'skills', 's1'), { recursive: true });
+      execFileSync('mkfifo', [path.join(fifoPkg, 'skills', 's1', 'pipe')]);
+      await expect(copySkillFolder(fifoPkg, path.join(fifoPkg, 'skills', 's1'), path.join(copyRoot, 'fifo', 'v1', 's1')))
+        .rejects.toMatchObject({ code: 'wrong_file_kind' });
     }
-  });
 
-  it('enforces the Skill library per-file byte limit and file-count limit', async () => {
-    const root = await tempDir('plugin-copy-limits-');
-    const copyRoot = path.join(root, 'copies');
+    const bigPkg = path.join(root, 'big');
+    await mkdir(path.join(bigPkg, 'skills', 's1'), { recursive: true });
+    await writeFile(path.join(bigPkg, 'skills', 's1', 'big.bin'), Buffer.alloc(SKILL_PACK_FILE_MAX_BYTES + 1));
+    await expect(copySkillFolder(bigPkg, path.join(bigPkg, 'skills', 's1'), path.join(copyRoot, 'big', 'v1', 's1')))
+      .rejects.toBeInstanceOf(PluginCopyError);
 
-    const tooBig = path.join(root, 'too-big');
-    await mkdir(tooBig, { recursive: true });
-    await writeFile(path.join(tooBig, 'big.bin'), Buffer.alloc(SKILL_PACK_FILE_MAX_BYTES + 1));
-    await expect(copyPluginPackage(tooBig, copyRoot, 'too-big')).rejects.toBeInstanceOf(PluginCopyError);
-    await expect(copyPluginPackage(tooBig, copyRoot, 'too-big')).rejects.toMatchObject({
-      code: 'size_limit_exceeded',
-    });
-
-    const tooMany = path.join(root, 'too-many');
-    await mkdir(tooMany, { recursive: true });
-    for (let i = 0; i <= SKILL_PACK_MAX_FILES; i += 1) {
-      await writeFile(path.join(tooMany, `f${i}.txt`), 'x');
-    }
-    await expect(copyPluginPackage(tooMany, copyRoot, 'too-many')).rejects.toMatchObject({
-      code: 'file_limit_exceeded',
-    });
+    const manyPkg = path.join(root, 'many');
+    await mkdir(path.join(manyPkg, 'skills', 's1'), { recursive: true });
+    for (let i = 0; i <= SKILL_PACK_MAX_FILES; i += 1) await writeFile(path.join(manyPkg, 'skills', 's1', `f${i}.txt`), 'x');
+    await expect(copySkillFolder(manyPkg, path.join(manyPkg, 'skills', 's1'), path.join(copyRoot, 'many', 'v1', 's1')))
+      .rejects.toMatchObject({ code: 'file_limit_exceeded' });
   });
 });
