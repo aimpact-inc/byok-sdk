@@ -606,7 +606,7 @@ unknown. See the
 
 **Landed additive minor: `task.fail.failure` (#869).** `task.fail`, and so
 its sealed branch, gains an OPTIONAL strict `failure: { class, resetsAt? }`.
-`class` is a `RuntimeFailureClass` value: the vendored OAR
+`class` is a `RuntimeFailureClass` value: OAR's
 `FailureClass` (`auth`, `quota`, `rate_limited`, `billing`,
 `model_unavailable`, `input_too_large`, `invalid_request`, `overloaded`,
 `provider`, `runtime_exited`, `limit_reached`, `output_schema`, `unknown`).

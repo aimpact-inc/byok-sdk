@@ -63,7 +63,7 @@ The Bot mode PRD (`docs/adr/ADR-0039-bot-mode-product-prd.md`) does not change. 
 | --- | --- | --- | --- |
 | `oar mcp` | `packages/cli/src/{mcp-command,mcp-tools,mcp}.ts` | stdio MCP server for subagents. Tools `runtimes`, `run` (blocking), `spawn`, `send`, `wait`, `list`, `interrupt`, `close`. Flags `--runtimes`, `--max-running` (default 4), `--max-depth`, `--cwd`, `--log-dir`. "Subagents run with full permissions in their working directory." Built on `@botiverse/oar/agents` `createSubagents`. | **Design reference only.** The async split (start, wait, interrupt, list) and the concurrency cap carry over. Not embedded: its subagents are children of the MCP process, it has no per-caller auth, and it bypasses the SDK daemon (process tree, egress, outcome validation). |
 | Host-served tools over HTTP | `packages/oar/src/mcp/{serve-tools,http}.ts` | Streamable HTTP subset on 127.0.0.1, bearer compared with `timingSafeEqual`, 4 MiB body cap, Origin check, SSE keep-alive. | **Reference** for the HTTP framing (§3.2). Not vendored; the SDK core stays the authority. |
-| Coding-agent runtimes | SDK vendors the Codex session (`packages/client/vendor/oar/c264f17`) | The daemon's `CodexAdapter` runs it. | Coding work reaches OAR through the daemon, as today. |
+| Coding-agent runtimes | SDK ran a vendored Codex session (`c264f17` at the time; now published `@botiverse/oar` per [ADR-0092](./ADR-0092-runtimes-from-published-oar.md)) | The daemon's `CodexAdapter` runs it. | Coding work reaches OAR through the daemon, as today. |
 
 ### 1.4 herdr and external Bot facts
 

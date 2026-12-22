@@ -126,7 +126,8 @@ prerelease (`0.2.1-rc.5`) as an exact version.
   `MINIMUM_DSH_VERSION`, `MINIMUM_GROK_VERSION`, or `MINIMUM_OPENCODE_VERSION`.
   Pi's `MINIMUM_PI_VERSION` is bundled from `byok.piRuntimePin`.
   `check:version-authority` enforces that each SDK minimum is `>=` the mapped
-  `accepted` or `minimum` entry in the vendored OAR `.github/runtime-versions.json`.
+  runtime's `minVersion` in the installed `@botiverse/oar` package whenever
+  upstream declares one, and validates `assets/suggested-versions.json`.
   These loopback legs exercise the SDK-owned behavior and isolation on top of
   the OAR native adapters.
 - **Nightly** (`runtime-contract-nightly.yml`, also `workflow_dispatch`): the
