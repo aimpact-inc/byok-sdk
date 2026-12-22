@@ -1,0 +1,12 @@
+[
+  {
+    "id": "local-skill-frontmatter-fields",
+    "impact": "additive",
+    "summary": "@byok-sdk/core adds parseLocalSkillEntry and LocalSkillEntry: they read the SKILL.md of a local skill folder that also declares compatibility, metadata or allowed-tools, and return its text without those fields. parseSkillFrontmatter and published skill packs stay strict.",
+    "migration": "docs/spec.md#local-skill-registry-and-bytes-locked-snapshot",
+    "items": [
+      "export:@byok-sdk/core#LocalSkillEntry",
+      "export:@byok-sdk/core#parseLocalSkillEntry"
+    ]
+  }
+]
