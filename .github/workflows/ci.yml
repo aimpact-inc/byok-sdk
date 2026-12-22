@@ -720,14 +720,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            target: darwin-arm64
-          - os: macos-15-intel
-            target: darwin-x64
-          # Windows x64 admits recall and save without B (#605 W3b).
-          - os: windows-latest
-            target: win32-x64
+        # A PR that reuses the helpers main verified runs no arm64 macOS lane: that binary is the one main already
+        # tested, and Intel macOS runs the same suite. Every other run keeps it.
+        # Windows x64 admits recall and save without B (#605 W3b).
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && needs.select.outputs.helper_reuse == 'true'
+              && '[{"os":"macos-15-intel","target":"darwin-x64"},{"os":"windows-latest","target":"win32-x64"}]'
+              || '[{"os":"macos-latest","target":"darwin-arm64"},{"os":"macos-15-intel","target":"darwin-x64"},{"os":"windows-latest","target":"win32-x64"}]') }}
     env:
       BYOK_HELPER_TARGET: ${{ matrix.target }}
     defaults:

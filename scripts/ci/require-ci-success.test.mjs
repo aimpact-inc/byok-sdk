@@ -127,3 +127,17 @@ test('PR helper cache lookup, ubuntu reuse path and main-only save stay wired cl
   const mainOnly = `if: \\$\\{\\{ github\\.ref == 'refs/heads/main' && github\\.event_name != 'pull_request' \\}\\}`;
   assert.match(pin, new RegExp(`${mainOnly}\\n        env: \\*helper-input\\n        run: node packages/client/scripts/check-agent-memory-helper-build\\.mjs --check-pin\\n      - name: Save verified Agent memory helper outputs for pull requests\\n        ${mainOnly}\\n        uses: actions/cache/save@[0-9a-f]{40}[^\\n]*\\n        with:\\n          path: \\*helper-cache-path\\n          key: \\$\\{\\{ needs\\.select\\.outputs\\.helper_cache_key \\}\\}\\s*$`));
 });
+
+test('only a PR that reuses the helpers main verified leaves out the arm64 macOS helper lane', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = workflow.split('\n  agent-memory-helper:\n')[1].split(/\n  [a-z][a-z0-9-]+:/)[0];
+  const include = /include: >-\n\s+\$\{\{ (fromJSON\([\s\S]*?\)) \}\}/.exec(job)[1];
+  // The expression uses only operators that mean the same in JavaScript.
+  const targets = (event_name, helper_reuse) => new Function('github', 'needs', 'fromJSON', `return ${include}`)(
+    { event_name }, { select: { outputs: { helper_reuse } } }, JSON.parse).map(({ os, target }) => `${os} ${target}`);
+  const intelAndWindows = ['macos-15-intel darwin-x64', 'windows-latest win32-x64'];
+  const all = ['macos-latest darwin-arm64', ...intelAndWindows];
+  assert.deepEqual(targets('pull_request', 'true'), intelAndWindows);
+  assert.deepEqual(targets('pull_request', 'false'), all);
+  assert.deepEqual(targets('push', 'false'), all);
+});
