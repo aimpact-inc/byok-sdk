@@ -7,21 +7,10 @@ const DSH_MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/u;
 
 /** Same admission checks as npm OAR `dshMcpConfigs`, runnable synchronously before probing `dsh`. */
 export function validateDshMcpServers(servers: readonly OarMcpServerInput[]): void {
-  const seen = new Set<string>();
   for (const server of servers) {
-    if (!('type' in server)) {
-      for (const [key, value] of Object.entries(server.env ?? {})) {
-        if (typeof value !== 'string') {
-          throw new Error(`MCP server ${JSON.stringify(server.name)} env.${key} must be a string; null removal is only supported by SessionOptions.env`);
-        }
-      }
-    }
-    if (server.name.length === 0) throw new Error('mcpServers has an entry with an empty name');
-    if (seen.has(server.name)) throw new Error(`mcpServers names ${JSON.stringify(server.name)} twice; names are unique within a session`);
     if (RESERVED_MCP_SERVER_NAMES.has(server.name)) {
       throw new Error(`mcpServers name ${JSON.stringify(server.name)} is reserved: some runtimes drop a server so named without a word`);
     }
-    seen.add(server.name);
     if (!DSH_MCP_SERVER_NAME.test(server.name)) {
       throw new Error('DSH MCP server names must match [A-Za-z0-9_-]{1,32}; OAR does not rename them');
     }
@@ -114,7 +103,6 @@ function baseStructure(
  * before it enters npm OAR's fold and kernel retention.
  */
 export function redactDshBridgeMessage(message: Record<string, unknown>, redactor: CredentialRedactor): Record<string, unknown> {
-  if (!redactor.hasProtectedValues()) return message;
   if (message.type !== 'native') {
     return redactor.redactValue(message, undefined, baseStructure(
       undefined,

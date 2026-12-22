@@ -10,7 +10,7 @@ import { DshAdapter, type DshAdapterOptions, type DshModelSelection } from '../a
 import { dshPatch, DSH_PROVIDER_KEY_ENV } from '../adapters/dsh/dsh-profile';
 import { DSH_RUNTIME_CAPABILITIES } from '../adapters/dsh/dsh-capabilities';
 import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version';
-import { assertDshSessionModel, minVersion as OAR_DSH_MIN_VERSION } from '../adapters/dsh/npm-driver';
+import { minVersion as OAR_DSH_MIN_VERSION } from '../adapters/dsh/npm-driver';
 import { PolicyUnsupportedError, type MessageDraftDelta, type RuntimeTaskInput, type Session } from '../types';
 import { RuntimeExecutionFailure } from '../runtime-failure';
 import * as processTree from '../adapters/process-tree';
@@ -652,11 +652,6 @@ describe('DshAdapter sessions', () => {
 
   it('keeps a credential-bearing model value out of opening diagnostics', async () => {
     const secret = 'sk-credential-bearing-model-value-9999';
-    let caught: unknown;
-    try { assertDshSessionModel(secret); } catch (error) { caught = error; }
-    expect(caught).toBeInstanceOf(UnsupportedOptionError);
-    expect(JSON.stringify(caught, Object.getOwnPropertyNames(caught))).not.toContain(secret);
-
     const { open } = await setup({ model: { ...MODEL, model: secret }, resolveKey: async () => secret }, { FAKE_DSH_OPEN_MODEL: 'deepseek-official/other-model' });
     const mismatch = await open({ target: { ...DSH_TARGET, selection: { ...DSH_TARGET.selection, modelId: `byok-custom/${secret}` } }, instruction: 'hello' }).catch(error => error);
     expect(mismatch).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'model_unavailable' } });

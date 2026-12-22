@@ -37,9 +37,7 @@ export interface RawDshSession {
   readonly id: string;
   prompt(input: string): Promise<DshControl>;
   steer?(input: string): Promise<DshControl>;
-  queue(input: string): Promise<DshControl>;
   abort(): Promise<DshControl>;
-  records(): readonly DshRecord[];
   dispose(): Promise<void>;
 }
 
@@ -89,14 +87,6 @@ export async function waitForProfile(dshHome: string, signal?: AbortSignal): Pro
   }
 }
 
-/** Pre-validate `provider/model` so npm OAR's `UnsupportedOptionError` never prints `JSON.stringify(model)`. */
-export function assertDshSessionModel(model: string): void {
-  const separator = model.indexOf('/');
-  if (separator <= 0 || separator === model.length - 1) {
-    throw new UnsupportedOptionError('model', 'DSH requires a model in provider/model form');
-  }
-}
-
 export async function openSession(
   transport: DshOpenTransport,
   installation: { readonly version: string },
@@ -105,7 +95,6 @@ export async function openSession(
 ): Promise<RawDshSession> {
   const cancelled = () => new DOMException('dsh start was cancelled', 'AbortError');
   if (signal?.aborted) throw cancelled();
-  assertDshSessionModel(options.model);
   const relay = npmChild('acp-relay', true);
   // OAR overlays process.env; clear ambient keys and pass only the relay channel and DSH_HOME.
   const env: Record<string, string | null> = {

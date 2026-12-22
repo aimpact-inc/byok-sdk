@@ -155,6 +155,11 @@ async function probeAcpProfile(command: string, root: string, env: Record<string
 const relayHungUp = (error: unknown): boolean =>
   ['EPIPE', 'ECONNRESET', 'EOF'].includes((error as NodeJS.ErrnoException | undefined)?.code ?? '');
 
+function isDshRelayArgs(args: string[]): args is ['--profile', 'acp', '--patch', string] {
+  return args.length === 4 && args[0] === '--profile' && args[1] === 'acp' && args[2] === '--patch'
+    && args[3] !== undefined && path.isAbsolute(args[3]);
+}
+
 /**
  * OAR owns DSH catalog parsing and startup lock coordination; the SDK injects
  * its `--patch dsh.patch.yml`, temp cwd and authenticated env by owning the
@@ -178,7 +183,7 @@ async function dshModels(
     await fs.writeFile(patch, dshPatch(model), { mode: 0o600 });
     channel = await openCommandPipe((socket, args) => {
       signal.throwIfAborted();
-      if (args.length !== 4 || args[0] !== '--profile' || args[1] !== 'acp' || args[2] !== '--patch' || !args[3]) {
+      if (!isDshRelayArgs(args)) {
         throw new Error('Unexpected dsh reader command');
       }
       if (agent !== undefined) throw new Error('Duplicate dsh reader command');
@@ -442,7 +447,6 @@ export class DshAdapter implements RuntimeAdapter {
       const openRequests = new Map<string, RequestedDshOpen>();
       const disposeRequests = new Set<string>();
       let rootSessionId = resume;
-      let spawned = false;
       const channelFailed = (error: unknown) => {
         if (!session.isStopping && !relayHungUp(error) && (started || !childEndedDuringOpen)) {
           session.fail(sessionRedactor.redactValue(error));
@@ -450,11 +454,9 @@ export class DshAdapter implements RuntimeAdapter {
       };
       const channel = await openCommandPipe((socket, args) => {
         if (input.signal?.aborted) throw authority('dsh start was cancelled');
-        if (args.length !== 4 || args[0] !== '--profile' || args[1] !== 'acp' || args[2] !== '--patch' || !args[3]) {
+        if (!isDshRelayArgs(args)) {
           throw new Error('Unexpected dsh session command');
         }
-        if (spawned) throw new Error('Duplicate dsh session command');
-        spawned = true;
         // The real dsh process runs in the scratch directory so it reads no workspace `.env`; the workspace stays the session cwd.
         const child = ownedChild = spawnAgent(installation.command, ['--profile', 'acp', '--patch', patch, '--patch', args[3]], {
           cwd: input.scratch.sdkDir,
@@ -600,17 +602,10 @@ export class DshAdapter implements RuntimeAdapter {
       requireImageInput(input.images, session.capabilities.images);
       await session.prompt(input.instruction);
     }, (thrown) => {
-      const errors = driver?.errors;
-      const isTypedOarError = errors !== undefined && (
-        thrown instanceof errors.SessionNotFoundError
-        || thrown instanceof errors.SessionUnavailableError
-        || thrown instanceof errors.UnsupportedOptionError
-        || thrown instanceof errors.ModelConfirmationError
-        || thrown instanceof errors.RuntimeFailureError
-      );
+      const classify = driver === undefined ? undefined : oarStartClassifier(driver.errors);
       const rawCause = session.halted
         ?? ((session.exitedOnItsOwn || childEndedDuringOpen)
-          && !isTypedOarError
+          && classify?.(thrown) === undefined
           && !isRuntimeExecutionFailure(thrown)
           && !(thrown instanceof Error && thrown.name === 'DshCommandError')
           && ownedChild !== undefined
@@ -618,7 +613,7 @@ export class DshAdapter implements RuntimeAdapter {
           : thrown);
       const cause = redactor === undefined ? rawCause : redactor.redactValue(rawCause);
       throw runtimeStartFailure(cause, {
-        classify: errors === undefined ? undefined : oarStartClassifier(errors),
+        classify,
         exitedOnItsOwn: session.exitedOnItsOwn,
         runtime: 'dsh',
       });
