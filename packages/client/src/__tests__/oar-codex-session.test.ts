@@ -3,7 +3,7 @@ import type { Socket } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SessionNotFoundError, SessionUnavailableError, UnsupportedOptionError } from '@botiverse/oar/browser';
+import { ModelConfirmationError, SessionNotFoundError, SessionUnavailableError, UnsupportedOptionError } from '@botiverse/oar/browser';
 import * as npmAcpTransport from '../adapters/npm-acp/transport';
 import { CodexAppServerTransport, type CodexAppServerChild, type CodexRelayHost } from '../adapters/codex/transport';
 import type { CodexOpenOptions, RawCodexSession } from '../adapters/codex/npm-driver';
@@ -265,6 +265,55 @@ describe('Codex app-server relay on published npm OAR', () => {
     expect(error).toBeInstanceOf(UnsupportedOptionError);
     expect(error).toMatchObject({ name: 'UnsupportedOptionError', option: 'effort' });
     expect(fake.child.kill).toHaveBeenCalled();
+  });
+
+  it('preserves classified model and tier open refusals when effort also mismatches', async () => {
+    const modelFake = fakeServer({ model: 'model', reasoningEffort: 'low' });
+    const modelTransport = new CodexAppServerTransport();
+    activeTransports.push(modelTransport);
+    const modelCwd = await makeWorkspace();
+    const modelError = await modelTransport.start(
+      {
+        cwd: modelCwd,
+        redactor: sessionCredentialRedactor({ env: {} }),
+        spawnAppServer: modelFake.spawnAppServer,
+        failed: () => {},
+      },
+      { model: 'other', effort: 'high' },
+      { own: () => {}, bind: () => {}, ready: () => {}, record: () => {}, exited: () => {} },
+    ).catch(caught => caught);
+    expect(modelError).toBeInstanceOf(ModelConfirmationError);
+    expect(modelError).not.toBeInstanceOf(UnsupportedOptionError);
+    expect(modelTransport.startFailure(modelError, { exitedOnItsOwn: false })).toMatchObject({
+      phase: 'start',
+      retry: 'non-retryable',
+      failure: { class: 'model_unavailable' },
+      message: 'model_rejected',
+    });
+
+    const tierFake = fakeServer({ serviceTier: 'flex', reasoningEffort: 'low' });
+    const tierTransport = new CodexAppServerTransport();
+    activeTransports.push(tierTransport);
+    const tierCwd = await makeWorkspace();
+    const tierError = await tierTransport.start(
+      {
+        cwd: tierCwd,
+        redactor: sessionCredentialRedactor({ env: {} }),
+        spawnAppServer: tierFake.spawnAppServer,
+        failed: () => {},
+      },
+      { serviceTier: 'priority', effort: 'high' },
+      { own: () => {}, bind: () => {}, ready: () => {}, record: () => {}, exited: () => {} },
+    ).catch(caught => caught);
+    expect(tierError).toBeInstanceOf(Error);
+    expect(tierError).not.toBeInstanceOf(UnsupportedOptionError);
+    expect((tierError as Error).message).toContain('serviceTier flex although priority was requested');
+    expect(tierTransport.startFailure(tierError, { exitedOnItsOwn: false, serviceTier: 'priority' })).toMatchObject({
+      phase: 'start',
+      retry: 'non-retryable',
+      failure: { class: 'invalid_request' },
+      message: expect.stringContaining('serviceTier flex although priority was requested'),
+    });
   });
 
   it.each([{ resume: undefined }, { resume: 'thread-root' }])('sends additionalDirectories as cwd-first runtimeWorkspaceRoots with resume=$resume', async ({ resume }) => {

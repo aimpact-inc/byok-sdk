@@ -51,6 +51,22 @@ function effortIn(value: JsonRecord | null): string | null {
 }
 
 /**
+ * Only npm OAR's untyped effort refusals translate to `UnsupportedOptionError('effort', ...)`.
+ * Classified errors (`ModelConfirmationError`, `RuntimeFailureError`, ...) and earlier readback
+ * refusals (`serviceTier`, `additionalDirectories`, ...) stay as they are.
+ */
+function isCodexEffortRefusal(error: unknown, requestedEffort: string | undefined): error is Error {
+  if (requestedEffort === undefined || !(error instanceof Error)) return false;
+  if (Object.getPrototypeOf(error) !== Error.prototype) return false;
+  const { message } = error;
+  return (
+    (message.startsWith('codex thread/start ') && message.endsWith(` although effort ${requestedEffort} was requested`))
+    || message.startsWith(`codex thread/settings/update effort=${requestedEffort} failed: `)
+    || (message.startsWith('codex thread/settings/update left effort ') && message.endsWith(` although ${requestedEffort} was requested`))
+  );
+}
+
+/**
  * Private-pipe JSON-RPC relay keeping the real `codex app-server` under BYOK's process owner
  * while published `@botiverse/oar` drives the session protocol.
  *
@@ -580,9 +596,8 @@ export class CodexAppServerTransport {
       }
       await this.disposeEndpoint(endpoint).catch(() => {});
       if (this.openStepError !== undefined) throw this.openStepError;
-      if (this.refusedEffort && !(error instanceof npm.errors.RuntimeFailureError)) {
-        const message = error instanceof Error ? safeRedact(error.message) : 'codex refused requested effort';
-        throw new npm.errors.UnsupportedOptionError('effort', message);
+      if (this.refusedEffort && isCodexEffortRefusal(error, options.effort)) {
+        throw new npm.errors.UnsupportedOptionError('effort', safeRedact(error.message));
       }
       throw redactDiagnosticValue(host.redactor, error);
     }
