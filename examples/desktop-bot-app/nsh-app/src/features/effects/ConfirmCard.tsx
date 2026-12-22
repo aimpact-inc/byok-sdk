@@ -62,7 +62,7 @@ export function ConfirmCard(props: { item: () => CardItem }) {
             {cardTitle(item().subject)}
           </Text>
         </View>
-        <Subject subject={item().subject} testID={testID()} />
+        <Subject subject={item().subject} pending={pending()} testID={testID()} />
         <If when={item().summary.trim() !== ""}>
           <View testID={`${testID()}-note`} class="border-l-2 border-border pl-3">
             <Text class="text-sm text-foreground">{item().summary}</Text>
@@ -140,7 +140,7 @@ export function ConfirmCard(props: { item: () => CardItem }) {
 }
 
 /** The subject in words: what the card would do, from the Host's parsed draft. */
-function Subject(props: { subject: CardSubject; testID: string }) {
+function Subject(props: { subject: CardSubject; pending: boolean; testID: string }) {
   return (
     <View testID={`${props.testID}-subject`} class="gap-2">
       <If when={props.subject.kind === "watch" ? props.subject : undefined}>
@@ -150,7 +150,7 @@ function Subject(props: { subject: CardSubject; testID: string }) {
         {(subject) => <BotFacts subject={subject()} testID={props.testID} />}
       </If>
       <If when={props.subject.kind === "plugin_install" ? props.subject : undefined}>
-        {(subject) => <PluginInstallFacts subject={subject()} testID={props.testID} />}
+        {(subject) => <PluginInstallFacts subject={subject()} pending={props.pending} testID={props.testID} />}
       </If>
       <If when={props.subject.kind === "rule_proposal" ? props.subject : undefined}>
         {(subject) => (
@@ -239,7 +239,7 @@ function ExtensionFacts(props: { subject: ExtensionCardSubject; testID: string }
   );
 }
 
-function PluginInstallFacts(props: { subject: PluginInstallSubject; testID: string }) {
+function PluginInstallFacts(props: { subject: PluginInstallSubject; pending: boolean; testID: string }) {
   const present = () => (props.subject.gone ? undefined : props.subject);
   const facts = (subject: Exclude<PluginInstallSubject, { gone: true }>) => {
     const sep = t("effects.bot.listSeparator"), none = t("effects.bot.none");
@@ -250,7 +250,7 @@ function PluginInstallFacts(props: { subject: PluginInstallSubject; testID: stri
   };
   return (
     <View testID={`${props.testID}-plugin`} class="gap-2.5">
-      <If when={props.subject.gone === true}>
+      <If when={props.pending && props.subject.gone === true}>
         <Text testID={`${props.testID}-plugin-gone`} class="text-xs text-muted-foreground">{t("effects.plugin.gone")}</Text>
       </If>
       <If when={present()}>

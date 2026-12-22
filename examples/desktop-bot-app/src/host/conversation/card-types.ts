@@ -94,7 +94,10 @@ export interface UnknownCardSubject {
   readonly action: string;
 }
 
-/** A proposed plugin install (`install_plugin` card), read at view time with no local paths. */
+/**
+ * A proposed plugin install (`install_plugin` card), with no local paths. `gone`: its folder cannot be read, or the card
+ * ended without an install.
+ */
 export type PluginInstallSubject =
   | { readonly kind: 'plugin_install'; readonly gone: true }
   | { readonly kind: 'plugin_install'; readonly gone?: false; readonly name: string; readonly version?: string; readonly skills: readonly string[]; readonly servers: readonly { readonly name: string; readonly host: string }[] };

@@ -19,7 +19,7 @@ import {
 } from '../k8/conversation.ts';
 import { addRuleParams, isStandingRuleAllowedAction, StandingRulesService } from '../rules/service.ts';
 import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
-import { inspectPluginInstallCard } from '../plugins/creator.ts';
+import { pluginInstallSubject } from '../plugins/creator.ts';
 import type { PluginInstallSubject } from './card-types.ts';
 import type { CheckBotSkills } from '../settings/skills-controller.ts';
 import { StoreConflictError, WidgetActionInputError, type HostStore, type NewBotDefaults } from '../store/store.ts';
@@ -34,7 +34,7 @@ import { splitReply } from './next-prompt.ts';
 import { forwardParts } from '../threads/forward.ts';
 import { threadReportParts } from '../threads/report.ts';
 import {
-  cardActivity, cardItem, sanitizeExtensionCardPreview, type CardCatalogLabels, type ExtensionCardValidationResult,
+  cardActivity, cardItem, cardPhase, sanitizeExtensionCardPreview, type CardCatalogLabels, type ExtensionCardValidationResult,
 } from './cards.ts';
 import { groupThreads, progressTurn, ThreadIndex, type ThreadApproval } from '../threads/project.ts';
 import type { TopicNeedsYou } from '../groups/budget.ts';
@@ -226,11 +226,11 @@ export class ConversationService {
     await Promise.all((Object.values(state.cards) as Card[])
       .filter(card => card.action.action === INSTALL_PLUGIN_ACTION)
       .map(async card => {
-        const turn = state.turns[card.turnId];
-        const folder = (card.action.draft as { folder?: unknown } | undefined)?.folder;
-        pluginSubjects.set(card.id, turn && typeof folder === 'string'
-          ? await inspectPluginInstallCard(folder, { botId: turn.botId, agentHomes: this.#agentHomes, resources: this.#store.resources(turn.botId) })
-          : { kind: 'plugin_install', gone: true });
+        const botId = state.turns[card.turnId]?.botId;
+        if (botId === undefined) return;
+        pluginSubjects.set(card.id, await pluginInstallSubject(card, cardPhase(card), {
+          botId, agentHomes: this.#agentHomes, resources: this.#store.resources(botId),
+        }));
       }));
     const resolvePlugin = (card: Card) => pluginSubjects.get(card.id);
     const index = new ThreadIndex({

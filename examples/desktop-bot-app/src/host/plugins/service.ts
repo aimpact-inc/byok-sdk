@@ -1,16 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
-import { isReservedMcpServerName } from '@byok-sdk/client';
-import { CONFIGURED_SKILLS_MAX_ITEMS, ToolsetIdSchema } from '@byok-sdk/protocol';
+import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { SkillsController } from '../settings/skills-controller.ts';
-import { BRAVE, type ToolConnections } from '../tools/connections.ts';
-import { prunePluginCopies, stagePluginPackage } from './copy.ts';
-import { GRANTABLE_MCP_SERVER_NAME } from './reader.ts';
+import type { ToolConnections } from '../tools/connections.ts';
+import { prunePluginCopies } from './copy.ts';
+import { pluginIssue, serverIssue, stagePluginPackage } from './stage.ts';
 import { PLUGINS_SCHEMA_VERSION, type InstalledPluginRecord, type InstalledPluginServer, type OpenedPluginsStore } from './store.ts';
 import type {
-  PluginInstallProblem, PluginProblemComponent, PluginServerState, PluginServerView, PluginSkillView, PluginState,
+  PluginInstallProblem, PluginServerState, PluginServerView, PluginSkillView, PluginState,
   PluginView, PluginsAddFolderResult, PluginsListView, PluginsPrepareServerParams, PluginsPrepareServerResult,
   PluginsRemoveResult, PluginsSetEnabledResult,
 } from './types.ts';
@@ -31,14 +30,6 @@ export interface PluginsServiceOptions {
 }
 
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const isValidServerId = (name: string): boolean =>
-  name !== BRAVE && ToolsetIdSchema.safeParse(name).success && GRANTABLE_MCP_SERVER_NAME.test(name) && !isReservedMcpServerName(name);
-const issue = (component: PluginProblemComponent, id: string | null, code: string, message: string): PluginInstallProblem =>
-  ({ component, id, code, message });
-const serverIssue = (name: string, code: string): PluginInstallProblem => issue(
-  'mcp', name, code,
-  `Server ${JSON.stringify(name)} ${code === 'mcp_unsupported_headers' ? 'declares static HTTP headers, which are not supported yet' : `could not be prepared (${code})`}`,
-);
 
 function pluginStateOf(skills: readonly PluginSkillView[], servers: readonly PluginServerView[], problems: readonly PluginInstallProblem[]): PluginState {
   if (servers.some(s => s.state === 'error') || skills.some(s => s.status === 'missing' || s.status === 'invalid')) return 'error';
@@ -138,7 +129,7 @@ export class PluginsService {
       if (!staged.ok) {
         return { ok: false, code: 'invalid_package', message: staged.problems[0]?.message ?? 'Invalid plugin package', problems: staged.problems };
       }
-      const { plugin: pkg, copyDir, copiedSkills, problems, digest } = staged;
+      const { plugin: pkg, copyDir, copiedSkills, servers: stagedServers, problems, digest } = staged;
       if (expectedDigest !== undefined && digest !== expectedDigest) {
         await rm(copyDir, { recursive: true, force: true }).catch(() => {});
         await rmdir(path.join(this.options.copyRoot, pkg.manifest.name)).catch(() => {});
@@ -167,12 +158,12 @@ export class PluginsService {
         for (const skill of copiedSkills) {
           let bad: PluginInstallProblem | undefined;
           if (this.options.skills.hasSkill(skill.id) && this.options.skills.ownerOf(skill.id)?.plugin !== pluginName) {
-            bad = issue('skills', skill.id, 'skill_id_taken', `Skill ${JSON.stringify(skill.id)} conflicts with an existing Skill`);
+            bad = pluginIssue('skills', skill.id, 'skill_id_taken', `Skill ${JSON.stringify(skill.id)} conflicts with an existing Skill`);
           } else {
             const probe = this.options.skills.probePluginSkill(skill.id, skill.path);
-            if (!probe.ok) bad = issue('skills', skill.id, probe.code, probe.message);
+            if (!probe.ok) bad = pluginIssue('skills', skill.id, probe.code, probe.message);
             else if (otherSkillsCount + acceptedSkills.length >= CONFIGURED_SKILLS_MAX_ITEMS) {
-              bad = issue('skills', skill.id, 'skill_library_full', `The Skills library already holds ${CONFIGURED_SKILLS_MAX_ITEMS} skills`);
+              bad = pluginIssue('skills', skill.id, 'skill_library_full', `The Skills library already holds ${CONFIGURED_SKILLS_MAX_ITEMS} skills`);
             }
           }
           if (bad) { problems.push(bad); await rm(skill.path, { recursive: true, force: true }).catch(() => {}); continue; }
@@ -182,9 +173,7 @@ export class PluginsService {
 
         const servers: InstalledPluginServer[] = [];
         const keptServerNames = new Set<string>();
-        for (const server of pkg.mcpServers) {
-          if (Object.keys(server.headers).length > 0) { problems.push(serverIssue(server.name, 'mcp_unsupported_headers')); continue; }
-          if (!isValidServerId(server.name)) { problems.push(serverIssue(server.name, 'name_invalid')); continue; }
+        for (const server of stagedServers) {
           if (otherPluginServers.has(server.name)
             || this.options.mcpToolsets.isLockedName(server.name)
             || (this.options.mcpToolsets.hasToolset(server.name) && !ownedToolsetSet.has(server.name))) {

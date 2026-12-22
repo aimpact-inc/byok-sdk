@@ -15,6 +15,12 @@ export const CHECK_PLUGIN_FOLDER_INPUT_SCHEMA = z.toJSONSchema(checkPluginFolder
 
 export interface PluginCheckServerCommand { readonly command: string; readonly args: readonly string[] }
 export interface InstallPluginDraft { readonly folder: string; readonly digest: string }
+/** What an installed card keeps for its thread and tells the Bot; `problems` are the parts that were not installed. */
+export interface InstallPluginResult {
+  readonly name: string; readonly version?: string; readonly skills: readonly string[];
+  readonly servers: readonly { readonly name: string; readonly host: string }[];
+  readonly updated: boolean; readonly problems: readonly Pick<PluginInstallProblem, 'component' | 'id' | 'code'>[];
+}
 export interface PluginCheckValue {
   readonly ok: boolean; readonly name: string | null; readonly version: string | null;
   readonly skills: readonly string[]; readonly servers: readonly { readonly name: string; readonly url: string }[];
@@ -30,8 +36,9 @@ export const pluginCheckToolset = ({ command, args }: PluginCheckServerCommand, 
 });
 
 export const INSTALL_PLUGIN_BRANCH: ConfirmableSpec = {
-  action: INSTALL_PLUGIN_ACTION, runDeadlineMs: 60_000,
+  // Each server that needs no sign-in is probed for up to 30 s, one after the other.
+  action: INSTALL_PLUGIN_ACTION, runDeadlineMs: 300_000,
   draft: { type: 'object', additionalProperties: false, required: ['folder', 'digest'], properties: { folder: { type: 'string', minLength: 1, maxLength: 4096 }, digest: { type: 'string', minLength: 1, maxLength: 128 } } },
 };
 
-export const INSTALL_PLUGIN_GUIDANCE = `Creating plugins: on main, when the owner asks to create, package, or install a plugin, open a thread with open_thread. In a thread, build the plugin folder in your run directory (not inside .byok-resource-worktrees), check it with ${CHECK_PLUGIN_FOLDER_TOOL}, and propose a confirmable_action card with action ${INSTALL_PLUGIN_ACTION} carrying { folder, digest } from the check. Never say the plugin is installed before the card succeeds.`;
+export const INSTALL_PLUGIN_GUIDANCE = `Creating plugins: on main, when the owner asks to create, package, or install a plugin, open a thread with open_thread. In a thread, build the plugin folder in your run directory (not inside .byok-resource-worktrees), check it with ${CHECK_PLUGIN_FOLDER_TOOL}, and propose a confirmable_action card with action ${INSTALL_PLUGIN_ACTION} carrying { folder, digest } from the check. Never say the plugin is installed before the card succeeds, and name any problems in its result.`;

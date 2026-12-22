@@ -2,9 +2,6 @@ import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES } from '@byok-sdk/core';
-import { SkillIdSchema } from '@byok-sdk/protocol';
-import { readPluginPackage, type PluginPackage } from './reader.ts';
-import type { PluginInstallProblem } from './types.ts';
 
 export type PluginCopyErrorCode =
   | 'path_escape' | 'symlink_cycle' | 'wrong_file_kind' | 'size_limit_exceeded' | 'file_limit_exceeded' | 'unreadable';
@@ -20,10 +17,10 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
 const fsCode = (error: unknown): string =>
   typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string'
     ? (error as { code: string }).code : 'EIO';
-const withinRoot = (root: string, candidate: string): boolean =>
+export const withinRoot = (root: string, candidate: string): boolean =>
   candidate === root || candidate.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
 
-interface CopiedFileDigest { readonly path: string; readonly sha256: string }
+export interface CopiedFileDigest { readonly path: string; readonly sha256: string }
 
 async function copyTree(
   packageRealRoot: string,
@@ -86,44 +83,6 @@ export async function copySkillFolder(
     await fsp.rm(dstDir, { recursive: true, force: true }).catch(() => {});
     throw error;
   }
-}
-
-export type StagePluginResult =
-  | { readonly ok: true; readonly plugin: PluginPackage; readonly copyDir: string; readonly copiedSkills: readonly { readonly id: string; readonly path: string }[]; readonly problems: PluginInstallProblem[]; readonly digest: string }
-  | { readonly ok: false; readonly problems: readonly PluginInstallProblem[] };
-
-/** Reads one plugin folder, copies valid Skills into `createCopyDir(name)`, and hashes what install will use. */
-export async function stagePluginPackage(folderPath: string, createCopyDir: (pluginName: string) => string | Promise<string>): Promise<StagePluginResult> {
-  const sourceRead = await readPluginPackage(folderPath);
-  if (!sourceRead.ok) return { ok: false, problems: sourceRead.problems };
-  const pkg = sourceRead.plugin;
-  const problems: PluginInstallProblem[] = [...pkg.problems];
-  const copyDir = await createCopyDir(pkg.manifest.name);
-  await fsp.mkdir(copyDir, { recursive: true, mode: 0o700 });
-  const copiedSkills: { readonly id: string; readonly path: string }[] = [];
-  const skillDigests: { readonly id: string; readonly files: readonly (readonly [string, string])[] }[] = [];
-  for (const skill of pkg.skills) {
-    if (!SkillIdSchema.safeParse(skill.id).success) {
-      problems.push({ component: 'skills', id: skill.id, code: 'invalid_skill_id', message: `Skill ${JSON.stringify(skill.id)} does not match the Skill id rules` });
-      continue;
-    }
-    const files: CopiedFileDigest[] = [];
-    try {
-      copiedSkills.push({ id: skill.id, path: await copySkillFolder(pkg.root, skill.dir, path.join(copyDir, skill.id), files) });
-      skillDigests.push({ id: skill.id, files: files.map(f => [f.path, f.sha256] as const) });
-    } catch (error) {
-      if (error instanceof PluginCopyError) { problems.push({ component: 'skills', id: skill.id, code: error.code, message: error.message }); continue; }
-      await fsp.rm(copyDir, { recursive: true, force: true }).catch(() => {});
-      throw error;
-    }
-  }
-  const { name, displayName, version, description } = pkg.manifest;
-  const canonical = JSON.stringify({
-    manifest: { name, displayName: displayName ?? null, version: version ?? null, description: description ?? null },
-    servers: pkg.mcpServers.map(s => ({ name: s.name, url: s.url, headers: Object.keys(s.headers).sort(byCodeUnit) })),
-    skills: skillDigests,
-  });
-  return { ok: true, plugin: pkg, copyDir, copiedSkills, problems, digest: `sha256:${createHash('sha256').update(canonical).digest('hex')}` };
 }
 
 /** Deletes every directory under `<copyRoot>/<pluginName>` except `keepDir` (or removes the plugin dir when omitted). */

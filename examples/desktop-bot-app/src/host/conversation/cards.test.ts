@@ -5,7 +5,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { PROPOSE_RULE_ACTION, type Card, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
 import type { WatchConfig } from '@byok-sdk/protocol/watch';
-import { inspectPluginInstallCard } from '../plugins/creator.ts';
+import { inspectPluginInstallCard, pluginInstallSubject } from '../plugins/creator.ts';
 import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '../plugins/reader.ts';
 import {
   cardActivity, cardItem, cardPhase, cardSubject, containsLocalFilesystemPath, sanitizeExtensionCardPreview,
@@ -277,5 +277,9 @@ describe('confirmation cards (DESIGN.md §26)', () => {
 
     await rm(pkgDir, { recursive: true, force: true });
     expect(await inspectPluginInstallCard(pkgDir, scope)).toEqual({ kind: 'plugin_install', gone: true });
+    // An installed card keeps its facts after its folder is cleaned up.
+    const { kind: _kind, ...facts } = subject;
+    const installed = { ...installCard, result: { ...facts, updated: false, problems: [] } } as unknown as Card;
+    expect(await pluginInstallSubject(installed, 'succeeded', scope)).toEqual(subject);
   });
 });

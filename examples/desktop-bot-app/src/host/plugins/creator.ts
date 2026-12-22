@@ -1,20 +1,22 @@
 import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { CardStart } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Card, CardStart } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Json } from '@byok-sdk/server/execution-core';
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion, type ByokServer } from '@byok-sdk/server';
-import type { PluginInstallSubject } from '../conversation/card-types.ts';
+import type { CardPhase, PluginInstallSubject } from '../conversation/card-types.ts';
 import { runCardAction } from '../conversation/create-bot.ts';
 import type { CardPort } from '../k8/conversation.ts';
 import type { HostStore } from '../store/store.ts';
 import type { BotResource } from '../store/types.ts';
-import { stagePluginPackage } from './copy.ts';
+import { withinRoot } from './copy.ts';
 import {
   checkPluginFolderInputSchema, INSTALL_PLUGIN_ACTION, PLUGIN_CHECK_ROUTE, PLUGIN_CHECK_TOOLSET_AUDIENCE,
-  PLUGIN_CHECK_TOOLSET_ID, type InstallPluginDraft, type PluginCheckOutcome, type PluginCheckValue,
+  PLUGIN_CHECK_TOOLSET_ID, type InstallPluginDraft, type InstallPluginResult, type PluginCheckOutcome, type PluginCheckValue,
 } from './creator-protocol.ts';
 import { readPluginPackage } from './reader.ts';
 import type { PluginsService } from './service.ts';
+import { stagePluginPackage } from './stage.ts';
 
 export type PluginCheckHandler = (request: Request) => Promise<Response>;
 export interface PluginFolderScope { readonly botId: string; readonly agentHomes: string; readonly resources: readonly BotResource[] }
@@ -25,11 +27,10 @@ export type PluginFolderScopeResult =
 const RESOURCE_WORKTREES = '.byok-resource-worktrees';
 const refused = (status: number, error: string): Response => Response.json({ error }, { status });
 const fail = (error: string, message: string): Response => Response.json({ ok: false, failure: { error, message } } satisfies PluginCheckOutcome);
-const withinDir = (root: string, target: string): boolean => { const rel = path.relative(root, target); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
 
 /** Single scope check (after `realpath`): allows this Bot's run dirs (`<home>/.byok/runs/<run>/...`) or linked folders; refuses `.byok-resource-worktrees`, other Bots, runs root/parents, and `host/**`. */
 export async function resolveBotPluginFolder(rawFolder: string, scope: PluginFolderScope): Promise<PluginFolderScopeResult> {
-  if (typeof rawFolder !== 'string' || rawFolder.trim() === '' || /[\0\r\n]/u.test(rawFolder) || !path.isAbsolute(rawFolder)) {
+  if (!path.isAbsolute(rawFolder)) {
     return { ok: false, code: 'folder_out_of_scope', message: 'Plugin folder must be an absolute path inside this Bot run directory or a linked folder' };
   }
   let realTarget: string;
@@ -45,18 +46,12 @@ export async function resolveBotPluginFolder(rawFolder: string, scope: PluginFol
   if (realTarget.split(path.sep).includes(RESOURCE_WORKTREES)) {
     return { ok: false, code: 'resource_worktree_refused', message: 'Paths inside .byok-resource-worktrees are temporary and may be removed before confirmation. Build the plugin in your run directory instead.' };
   }
-  const botHome = path.join(scope.agentHomes, scope.botId);
-  if (path.dirname(botHome) === scope.agentHomes) {
-    const realRuns = await fsp.realpath(path.join(botHome, '.byok', 'runs')).catch(() => undefined);
-    if (realRuns !== undefined) {
-      const rel = path.relative(realRuns, realTarget);
-      if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return { ok: true, path: realTarget };
-    }
-  }
+  const realRuns = await fsp.realpath(path.join(scope.agentHomes, scope.botId, '.byok', 'runs')).catch(() => undefined);
+  if (realRuns !== undefined && realTarget !== realRuns && withinRoot(realRuns, realTarget)) return { ok: true, path: realTarget };
   for (const r of scope.resources) {
     if (r.kind !== 'folder') continue;
     const realLinked = await fsp.realpath(r.path).catch(() => undefined);
-    if (realLinked !== undefined && withinDir(realLinked, realTarget)) return { ok: true, path: realTarget };
+    if (realLinked !== undefined && withinRoot(realLinked, realTarget)) return { ok: true, path: realTarget };
   }
   return { ok: false, code: 'folder_out_of_scope', message: 'Plugin folder must be inside this Bot run directory or a folder linked to this Bot' };
 }
@@ -72,6 +67,16 @@ export async function inspectPluginInstallCard(folder: string, scope: PluginFold
     kind: 'plugin_install', name: manifest.name, ...(manifest.version === undefined ? {} : { version: manifest.version }),
     skills: skills.map(s => s.id), servers: mcpServers.map(s => ({ name: s.name, host: new URL(s.url).hostname })),
   };
+}
+
+/** An ended card reads no folder: an installed one shows what its run recorded, any other one shows no facts. */
+export async function pluginInstallSubject(card: Card, phase: CardPhase, scope: PluginFolderScope): Promise<PluginInstallSubject> {
+  if (phase === 'succeeded') {
+    const { name, version, skills, servers } = card.result as unknown as InstallPluginResult;
+    return { kind: 'plugin_install', name, ...(version === undefined ? {} : { version }), skills, servers };
+  }
+  if (phase !== 'pending' && phase !== 'starting' && phase !== 'running') return { kind: 'plugin_install', gone: true };
+  return inspectPluginInstallCard((card.action.draft as unknown as InstallPluginDraft).folder, scope);
 }
 
 export function latePluginCheckRoute() {
@@ -117,7 +122,7 @@ export function createPluginCheckService(options: {
     try {
       const staged = await stagePluginPackage(scoped.path, async () => (copyDir = await fsp.mkdtemp(path.join(tmpdir(), 'byok-plugin-check-'))));
       const value: PluginCheckValue = staged.ok
-        ? { ok: staged.problems.every(p => p.code === 'unknown_field'), name: staged.plugin.manifest.name, version: staged.plugin.manifest.version ?? null, skills: staged.copiedSkills.map(s => s.id), servers: staged.plugin.mcpServers.map(s => ({ name: s.name, url: s.url })), problems: staged.problems, digest: staged.digest }
+        ? { ok: staged.problems.every(p => p.code === 'unknown_field'), name: staged.plugin.manifest.name, version: staged.plugin.manifest.version ?? null, skills: staged.copiedSkills.map(s => s.id), servers: staged.servers.map(s => ({ name: s.name, url: s.url })), problems: staged.problems, digest: staged.digest }
         : { ok: false, name: null, version: null, skills: [], servers: [], problems: staged.problems, digest: null };
       return Response.json({ ok: true, value } satisfies PluginCheckOutcome);
     } finally {
@@ -144,10 +149,15 @@ export function installPluginConnector(
     const owner = port.owner(card.id);
     if (!owner) return { error: 'bot_archived: Bot is archived' };
     const { folder, digest } = card.draft as unknown as InstallPluginDraft;
-    const scoped = await resolveBotPluginFolder(folder, { botId: owner.botId, agentHomes: deps.agentHomes, resources: deps.store.resources(owner.botId) });
+    const scope = { botId: owner.botId, agentHomes: deps.agentHomes, resources: deps.store.resources(owner.botId) };
+    const scoped = await resolveBotPluginFolder(folder, scope);
     if (!scoped.ok) return { error: `${scoped.code}: ${scoped.message}` };
+    const shown = await inspectPluginInstallCard(scoped.path, scope);
+    if (shown.gone) return { error: 'plugin_gone: Plugin folder cannot be read' };
     const res = await deps.plugins.install(scoped.path, digest);
     if (!res.ok) return { error: `${res.code}: ${res.message}` };
-    return { result: { name: res.plugin.name, ...(res.plugin.version === undefined ? {} : { version: res.plugin.version }), updated: res.updated } };
+    const { kind: _kind, gone: _gone, ...facts } = shown;
+    const problems = res.plugin.problems.map(({ component, id, code }) => ({ component, id, code }));
+    return { result: { ...facts, updated: res.updated, problems } satisfies InstallPluginResult as unknown as Json };
   }, error => `install_plugin_failed: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`);
 }
