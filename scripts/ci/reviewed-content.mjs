@@ -690,7 +690,6 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       './adapters/opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
       './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
       './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
-      './adapters/cursor': { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' },
     };
     if (path === 'packages/client/package.json') {
       let admitted = false;

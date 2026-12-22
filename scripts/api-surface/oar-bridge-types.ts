@@ -130,9 +130,9 @@ export type CheckProjectionRecord = Assert<Equal<Parameters<CodexProjection['con
 export type CheckProjectionInput = Assert<Assignable<RawEvent, Parameters<CodexProjection['consume']>[1]>>;
 export type CheckHookRecord = Assert<Assignable<RawEvent, Parameters<NonNullable<NonNullable<BridgeArgs[3]>['onRecord']>>[0]>>;
 
-// The ACP bridge: upstream StartSession signature over runWithByokOarHost.
-import type * as AcpBridge from '../../packages/client/src/runtime/acp-session-runtime.js';
-import type { AcpError as VendorAcpError } from '../../packages/client/vendor/oar/shared/acp/errors.js';
+// The ACP structural SPI shared by Grok, Antigravity and OpenCode, plus OAR start-error shapes.
+import type * as AcpBridge from '../../packages/client/src/adapters/acp-types.js';
+import type * as OarStartErrors from '../../packages/client/src/adapters/runtime-start-failure.js';
 import type { RuntimeFailureError as VendorRuntimeFailureError } from '../../packages/client/vendor/oar/contracts/runtime-failure-error.js';
 import type { UnsupportedOptionError as VendorUnsupportedOptionError } from '../../packages/client/vendor/oar/contracts/errors.js';
 import type { ModelConfirmationError as VendorModelConfirmationError } from '../../packages/client/vendor/oar/contracts/model-confirmation-error.js';
@@ -153,23 +153,14 @@ type AcpBridgeSession = {
   dispose: Session['dispose'];
 };
 
-export type CheckAcpExports = Assert<Equal<keyof typeof AcpBridge, keyof OarStartErrorClasses | 'AcpError' | 'cursorSession' | 'cursorListModels'>>;
-import type { cursorSession as CursorSessionImplementation } from '../../packages/client/src/runtime/cursor-acp-profile.js';
-import type { cursorListModels as CursorListModelsImplementation } from '../../packages/client/src/runtime/cursor-list-models.js';
-export type CheckCursorSessionBridge = Assert<Assignable<typeof CursorSessionImplementation, AcpBridge.StartAcpSession>>;
-export type CheckCursorListModelsBridge = Assert<Equal<typeof CursorListModelsImplementation, typeof AcpBridge.cursorListModels>>;
-export type CheckAcpRuntimeFailure = Assert<Assignable<VendorRuntimeFailureError, AcpBridge.RuntimeFailureError>>;
-export type CheckAcpRuntimeFailureFields = Assert<Equal<Pick<VendorRuntimeFailureError, 'name'>, Pick<AcpBridge.RuntimeFailureError, 'name'>>>;
-export type CheckAcpUnsupportedOption = Assert<Assignable<VendorUnsupportedOptionError, AcpBridge.UnsupportedOptionError>>;
-export type CheckAcpUnsupportedOptionName = Assert<Equal<Pick<VendorUnsupportedOptionError, 'name'>, Pick<AcpBridge.UnsupportedOptionError, 'name'>>>;
+export type CheckAcpRuntimeFailure = Assert<Assignable<VendorRuntimeFailureError, OarStartErrors.OarRuntimeFailureError>>;
+export type CheckAcpRuntimeFailureFields = Assert<Equal<Pick<VendorRuntimeFailureError, 'name'>, Pick<OarStartErrors.OarRuntimeFailureError, 'name'>>>;
+export type CheckAcpUnsupportedOption = Assert<Assignable<VendorUnsupportedOptionError, OarStartErrors.OarUnsupportedOptionError>>;
+export type CheckAcpUnsupportedOptionName = Assert<Equal<Pick<VendorUnsupportedOptionError, 'name'>, Pick<OarStartErrors.OarUnsupportedOptionError, 'name'>>>;
 export type CheckGrokVendor = Assert<Equal<typeof vendorGrokSession, StartSession>>;
 export type CheckAntigravityVendor = Assert<Equal<typeof vendorAntigravitySession, StartSession>>;
 export type CheckAntigravityBridge = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.session>>, AcpBridge.RawAcpSession>>;
-export type CheckAcpNotFound = Assert<Equal<AcpBridge.SessionNotFoundError, VendorSessionNotFoundError>>;
-export type CheckAcpNotFoundConstructor = Assert<Equal<
-  ConstructorParameters<typeof AcpBridge.SessionNotFoundError>,
-  ConstructorParameters<typeof VendorSessionNotFoundError>
->>;
+export type CheckAcpNotFound = Assert<Equal<OarStartErrors.OarSessionNotFoundError, VendorSessionNotFoundError>>;
 export type CheckAcpControl = Assert<Equal<AcpBridge.AcpControl, AcpBridgeControl>>;
 export type CheckAcpRecord = Assert<Equal<AcpBridge.AcpRecord, Flatten<BridgeRecord>>>;
 export type CheckAcpSession = Assert<Equal<AcpBridge.RawAcpSession, AcpBridgeSession>>;
@@ -232,16 +223,14 @@ export type CheckDshVendorSession = Assert<Assignable<DshVendorSession, DshBridg
 export type CheckDshNotFound = Assert<Equal<DshBridge.SessionNotFoundError, VendorSessionNotFoundError>>;
 
 export type CheckCodexUnavailable = Assert<Equal<Bridge.SessionUnavailableError, VendorSessionUnavailableError>>;
-export type CheckAcpUnavailable = Assert<Equal<AcpBridge.SessionUnavailableError, VendorSessionUnavailableError>>;
+export type CheckAcpUnavailable = Assert<Equal<OarStartErrors.OarSessionUnavailableError, VendorSessionUnavailableError>>;
 export type CheckDshUnavailable = Assert<Equal<DshBridge.SessionUnavailableError, VendorSessionUnavailableError>>;
 export type CheckCodexRuntimeFailure = Assert<Equal<Bridge.RuntimeFailureError, VendorRuntimeFailureError>>;
 export type CheckCodexUnsupportedOption = Assert<Equal<Bridge.UnsupportedOptionError, VendorUnsupportedOptionError>>;
 export type CheckCodexStartErrors = Assert<Equal<ErrorExports<typeof Bridge>, keyof OarStartErrorClasses>>;
-export type CheckAcpStartErrors = Assert<Equal<ErrorExports<typeof AcpBridge>, keyof OarStartErrorClasses | 'AcpError'>>;
-export type CheckAcpTransportError = Assert<Equal<AcpBridge.AcpError, VendorAcpError>>;
 export type CheckDshStartErrors = Assert<Equal<ErrorExports<typeof DshBridge>, keyof OarStartErrorClasses>>;
 export type CheckCodexModelConfirmation = Assert<Equal<Bridge.ModelConfirmationError, VendorModelConfirmationError>>;
-export type CheckAcpModelConfirmation = Assert<Equal<AcpBridge.ModelConfirmationError, VendorModelConfirmationError>>;
+export type CheckAcpModelConfirmation = Assert<Equal<OarStartErrors.OarModelConfirmationError, VendorModelConfirmationError>>;
 export type CheckDshModelConfirmation = Assert<Equal<DshBridge.ModelConfirmationError, VendorModelConfirmationError>>;
 
 // The Claude bridge: the vendored stream-json session and the Claude projection profile.

@@ -814,7 +814,6 @@ test('client admits only the exact per-runtime adapter subpath export shapes', t
     './adapters/opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
     './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
     './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
-    './adapters/cursor': { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' },
   };
   f.write(clientPath, { ...clientBase, exports: { ...clientBase.exports, ...adapterExports } });
   assert.ok(selectImpact([clientPath], f).dirs.includes('packages/client'));
