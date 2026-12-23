@@ -160,7 +160,10 @@ export function installPluginConnector(
     if (shown.gone) return { error: 'plugin_gone: Plugin folder cannot be read' };
     const res = await deps.plugins.install(scoped.path, digest);
     if (!res.ok) return { error: `${res.code}: ${res.message}` };
-    const { kind: _kind, gone: _gone, ...facts } = shown;
+    // The folder may offer more than the install accepted; the card keeps only what is installed.
+    const installed = { skills: new Set(res.plugin.skills.map(s => s.id)), servers: new Set(res.plugin.servers.map(s => s.name)) };
+    const { kind: _kind, gone: _gone, ...shownFacts } = shown;
+    const facts = { ...shownFacts, skills: shown.skills.filter(id => installed.skills.has(id)), servers: shown.servers.filter(s => installed.servers.has(s.name)) };
     const problems = res.plugin.problems.map(({ component, id, code }) => ({ component, id, code }));
     return { result: { ...facts, updated: res.updated, problems } satisfies InstallPluginResult as unknown as Json };
   }, error => `install_plugin_failed: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`);
