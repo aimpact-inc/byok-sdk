@@ -2545,8 +2545,8 @@ jobs:
         lane: [app, package, nsh-test]
         # #2928: PRs skip macOS packaging to reduce queues for capped runners.
         # Windows packaging is the longest PR job (13-17 min warm, about 33 min cold).
-        # Main pushes, nightly and release validation still run both package lanes.
-        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","lane":"package"},{"os":"windows-latest","lane":"package"}]') || fromJSON('[]') }}
+        # Main pushes skip macOS packaging too: it needs an arm64 runner. Nightly and release validation run both package lanes.
+        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","lane":"package"},{"os":"windows-latest","lane":"package"}]') || github.event_name == 'push' && fromJSON('[{"os":"macos-latest","lane":"package"}]') || fromJSON('[]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
