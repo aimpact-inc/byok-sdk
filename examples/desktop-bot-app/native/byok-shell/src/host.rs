@@ -361,7 +361,7 @@ impl HostSupervisor {
         state = self
             .inner
             .cv
-            .wait_timeout_while(state, grace, |state| {
+            .wait_timeout_while(state, self.inner.config.start_timeout, |state| {
                 let replacement_exited = state.run_seq > previous_run && !state.active_run;
                 !quitting.load(Ordering::Acquire)
                     && !state.destroyed

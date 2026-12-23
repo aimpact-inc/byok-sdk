@@ -60,6 +60,18 @@ const ADAPTERS: Array<[string, AdapterFactory]> = [
   ['pi', async (runtimeEnvironment) => new PiAdapter(runtimeEnvironment === undefined ? {} : { runtimeEnvironment })],
 ];
 
+it('captures the login shell again after a failed capture, and keeps the first complete one', async () => {
+  const source = vi.fn(async () => captured).mockResolvedValueOnce({ status: { source: 'unavailable', code: 'timeout' } });
+  setLoginShellSnapshotSource(source);
+  const adapter = new ClaudeAdapter();
+  const cold = await Promise.allSettled([adapter.runtimeEnvironment(), adapter.runtimeEnvironment()]);
+  expect(cold.map(result => result.status)).toEqual(['rejected', 'rejected']);
+  expect(source).toHaveBeenCalledTimes(1);
+  expect((await adapter.runtimeEnvironment()).env.SHELL_ONLY_SENTINEL).toBe('from-rc');
+  await adapter.runtimeEnvironment();
+  expect(source).toHaveBeenCalledTimes(2);
+});
+
 describe.each(ADAPTERS)('%s adapter constructed directly', (_id, create) => {
   it('default: the snapshot, without the Host variables', async () => {
     useSnapshot(captured);
