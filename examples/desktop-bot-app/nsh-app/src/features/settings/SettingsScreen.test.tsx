@@ -760,14 +760,17 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       toolset("docs", ["docs"], { observedAt: "2026-12-05T07:01:00.000Z", servers: { docs: ["get_doc", "list_docs"] } }),
       toolset("crm", ["leads", "mail"], { observedAt: "2026-12-05T07:02:00.000Z", servers: { leads: ["find_leads"], mail: ["send"] } }),
       toolset("later", ["later"], null),
+      toolset("decided", ["decided"], null),
     ];
+    const allowed = { server: "decided", tool: "send", family: "connected", toolsetId: "decided", defaultDecision: "ask", decision: "allow" };
     const app = await open("../../../App.tsx", {
       platform: "macos", width: 1280, height: 1200, locale: "en-US",
       modules: {
         "byok-nsh-adapter": {
           ...base,
           "ByokShell.call": (method: string, params: any) =>
-            method === "settings.toolsets" ? { revision: "revision-1", toolsets } : base["ByokShell.call"](method, params),
+            method === "settings.toolsets" ? { revision: "revision-1", toolsets }
+            : method === "permissions.view" ? { revision: 1, productToolsets: [], tools: [allowed] } : base["ByokShell.call"](method, params),
         },
       },
     });
@@ -791,6 +794,11 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:mcp-toolset-later");
     await app.waitFor("id:mcp-detail-tools-none");
     expect(app.shows("id:mcp-detail-tools-none >> text:Not listed yet")).toBe(true);
+
+    // Not probed since the Host started, but a tool has a decision: it can be taken back.
+    await app.press("id:mcp-toolset-decided");
+    await app.waitFor("id:permissions-tool-decided-send-decision");
+    expect(app.shows("id:mcp-detail-tools-listed")).toBe(false);
   });
 
   const SKILL_METHODS = new Set([

@@ -10,7 +10,7 @@ import { Button, Icon, type IconName, Input, Spinner, Switch } from "../../ui/in
 import { ADDRESS_REFUSAL } from "./AddToolDialog.tsx";
 import { Section, settingsLook } from "./SettingsLayout.tsx";
 import { finishToolConnection } from "./ToolConnectionDialog.tsx";
-import { ConnectedToolChoice, RulesError } from "./ToolRules.tsx";
+import { ConnectedToolChoice, connectedToolNames, RulesError } from "./ToolRules.tsx";
 
 export const pluginTitle = (plugin: PluginView) => plugin.displayName ?? plugin.name;
 
@@ -44,14 +44,14 @@ interface Entry {
   readonly server?: string;
 }
 
-/** What is in the plugin: its skills, then each server's tools once a task has listed them, else the server. */
+/** What is in the plugin: its skills, then each server's known tools, else the server. */
 function entriesOf(plugin: PluginView, tools: ReadonlyMap<string, readonly string[]>): readonly Entry[] {
   const skills = plugin.skills.map((skill): Entry => ({
     key: `skill-${skill.id}`, icon: "sparkles", name: skill.id, unavailable: skill.status === "missing" || skill.status === "invalid",
   }));
   const servers = plugin.servers.flatMap((server): readonly Entry[] => {
-    const listed = tools.get(server.name);
-    return listed === undefined || server.toolsetId === null
+    const listed = connectedToolNames(server.name, tools.get(server.name));
+    return listed.length === 0 || server.toolsetId === null
       ? [{ key: `server-${server.name}`, icon: "plug", name: server.name, unavailable: server.state === "error" }]
       : listed.map((name) => ({ key: `tool-${server.name}-${name}`, icon: "wrench", name, unavailable: false, server: server.name }));
   });

@@ -148,6 +148,12 @@ function DecisionSelect(props: { row: HostToolView; name: string }) {
   );
 }
 
+/** The tools a server last listed, and those with a decision, which can be taken back before a task lists them again. */
+export function connectedToolNames(server: string, observed: readonly string[] | undefined): readonly string[] {
+  const decided = (permissionsView()?.tools ?? []).filter((row) => row.family === "connected" && row.server === server).map((row) => row.tool);
+  return [...new Set([...(observed ?? []), ...decided])].sort();
+}
+
 /** Allow / Ask me / Don't allow for one tool of a plugin or of a server added by address, beside its name. */
 export function ConnectedToolChoice(props: { server: string; tool: string }) {
   const row = () => permissionsView()?.tools.find((entry) =>
