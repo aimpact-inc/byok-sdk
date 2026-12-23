@@ -82,11 +82,20 @@ jobs:
         run: |
           digest="$(node --input-type=module -e 'import { agentMemoryHelperInputDigest } from "./packages/client/scripts/agent-memory-helper-source.mjs"; console.log(agentMemoryHelperInputDigest())')"
           echo "key=agent-memory-helper-$digest" >> "$GITHUB_OUTPUT"
+      # The input digest does not cover the jobs that build and verify the helper, so a PR that
+      # edits them compiles in full. A pull_request checkout is a merge commit: its first parent is the base.
+      - name: Compare the Agent memory helper jobs with the base
+        id: helper-jobs
+        if: github.event_name == 'pull_request'
+        run: |
+          jobs() { git show "$1:.github/workflows/ci.yml" | awk '/^  [a-z]/ { on = /^  agent-memory-helper-(artifacts|pin):$/ } on'; }
+          base="$(jobs HEAD^1)"
+          if [[ -n "$base" && "$base" == "$(jobs HEAD)" ]]; then echo 'unchanged=true' >> "$GITHUB_OUTPUT"; fi
       # actions/cache hashes the path string into the cache version, so lookup,
-      # restore and save share this anchor; PRs editing ci.yml compile in full.
+      # restore and save share this anchor.
       - name: Probe cached Agent memory helper outputs
         id: helper-cache
-        if: ${{ github.event_name == 'pull_request' && !contains(fromJSON(steps.plan.outputs.plan).files, '.github/workflows/ci.yml') }}
+        if: steps.helper-jobs.outputs.unchanged == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &helper-cache-path ${{ runner.temp }}/byok-memory-helper-input
