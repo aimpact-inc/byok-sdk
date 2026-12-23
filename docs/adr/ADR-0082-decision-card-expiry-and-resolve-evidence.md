@@ -19,6 +19,7 @@ appliesTo:
 - `bot-turn-outcome-contract` 在 `validateBotTurnOutcomeContract` 中增加 `default-not-option` 校验（位于 `/ask_user/expires/default`），要求 `expires.default` 必须是 `options[].id` 之一，与 `recommended-not-option` 同源校验。
 - K8 在记录带 `expires` 的问题时，按 Host 时钟在 `Question` 上写入 `expiresAt = now + minutes * 60_000`。
 - 回答写入（无论 owner 主动回答还是到期自动回答）统一走 `recordQuestionAnswer`：在 `Question` 上同时记录 `answer`、`answeredBy: 'owner' | 'expiry'` 与 `answeredAt: number`（Host 时钟 `now`），插入同 `id = hash(['answer', question.id])` 的 `answer` Turn（`request` JSON 携带 `answeredBy`），并发布 `question:<id>:answered` 投影。
+- owner 本人的回答是一次 owner 输入：`answer` Turn 自成新 root，带 owner authority。到期默认是提问那个 Turn 的延续：`answer` Turn 沿用它的 root（含预算）与 authority，不算 owner 输入，也不按 owner 输入排队优先。
 - 到期自动回答复用 K8 既有的定时与恢复路径：`questionDue` 并入 `collaborationDue`，`expireQuestions` 在 `syncHead` 中于 Turn freeze 之前执行。Host 重启后 `recover()` 会立即补答已逾期的问题。Owner 在到期前的回答获胜；到期回答幂等，后续相同回答不覆盖 `answeredBy` 与 `answeredAt`，不同回答按既有规则拒绝（`Answer identity conflict`）。已关闭问题/线程及已归档/挂起 Bot 的问题不参与到期调度，避免空转。
 - 确认卡（`confirmable_action` `Card`）在 `decide` 转为 `confirmed` 或 `rejected` 时记录 `decidedAt: number`（Host 时钟 `now`），重复同决定保持原时间戳不变，逾期/拒绝的决定不写 `decidedAt`。
 
