@@ -55,6 +55,19 @@ test('release bookkeeping runs independently of affected workspace checks', () =
   assert.match(targeted, /run-targeted\.mjs[\s\S]*outcome == 'success'[^\n]*\n        run: bun run check:api-surface[\s\S]*outcome == 'success'[^\n]*\n        run: bun run check:release-graph/);
 });
 
+test('native recovery reserves time for the kill test and evidence after the build', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = workflow.split('\n  execution-recovery-native:\n')[1].split(/\n  [a-z][a-z0-9-]+:/)[0];
+  const [settings, ...steps] = job.split('\n      - ');
+  const minutes = block => Number(block?.match(/^ +timeout-minutes: (\d+)$/m)?.[1]);
+  const build = minutes(steps.find(step => step.includes('bun ci && bun run build')));
+  const recovery = minutes(steps.find(step => step.includes('execution-recovery-kill.test.ts')));
+  assert.ok(build > 0, 'install and build need their own timeout');
+  assert.ok(recovery >= 15, 'the native test needs its full 15 minutes');
+  assert.ok(minutes(settings) > build + recovery, 'leave time for setup and evidence upload');
+  assert.ok(steps.some(step => step.includes('actions/upload-artifact@') && step.includes('if: always()')));
+});
+
 test('main pushes cannot cancel the scheduled full matrix', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(workflow, /^  group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-/m);
