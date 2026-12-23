@@ -43,7 +43,7 @@ function ports(state: CollaborationState, publish: CommandPorts['publish'], comm
   return { now: () => VECTOR_NOW, publish, admitInput: fields => admitUserInput(state, fields, undefined, VECTOR_NOW),
     teamBot: row => writeSnapshotBot(state, row, { default: template('device', 'main') }, VECTOR_NOW),
     ...(command?.kind === 'outcome' ? { outcome: botOutcomePorts({
-      taskId: command.taskId, manage: () => {}, providerAvailable: (_b, key) => key === 'default',
+      taskId: command.taskId, manage: () => {}, resolveProvider: (_b, key) => key === 'default' ? {} : undefined,
       routines: { create: () => {}, update: () => {}, lifecycle: () => {}, list: () => [] },
     }) } : {}) };
 }

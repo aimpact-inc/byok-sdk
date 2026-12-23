@@ -54,9 +54,9 @@ export function outcomeFailure(key: string, cause: unknown): IntentOutcomeError 
 }
 
 /** The outcome ports shared by L, H and their vector subjects. */
-export function botOutcomePorts({ taskId, routines, manage, providerAvailable, rootBudget }: {
+export function botOutcomePorts({ taskId, routines, manage, resolveProvider, rootBudget }: {
   taskId: string; routines: RoutineCommands; manage: OutcomePorts['manage'];
-  providerAvailable?: OutcomePorts['providerAvailable'];
+  resolveProvider?: OutcomePorts['resolveProvider'];
   rootBudget?: OutcomePorts['rootBudget'];
 }): OutcomePorts {
   return {
@@ -68,7 +68,7 @@ export function botOutcomePorts({ taskId, routines, manage, providerAvailable, r
     },
     updateRoutine: (turn, action) => routines.update(updateDefinition(routines.list(), turn.botId, action)),
     cancelRoutine: (turn, action) => routines.lifecycle(owned(routines.list(), turn.botId, action.routineId).definition.id, 'completed'),
-    ...(providerAvailable ? { providerAvailable } : {}),
+    ...(resolveProvider ? { resolveProvider } : {}),
     ...(rootBudget ? { rootBudget } : {}),
   };
 }

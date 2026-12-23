@@ -1358,8 +1358,12 @@ dependency.
 
 - Identity: the descriptor id is `grok`. It is not a frozen wire runtime id,
   so a task selects it with the custom-harness identity (`harnessId: 'grok'`,
-  server capability `custom-harness`). It takes no dispatch selection. The
-  model is the `model` adapter option (`session/set_model`).
+  server capability `custom-harness`), with `device-default` or `adapter-model`
+  selection. When a model is selected (via `adapter-model` or the adapter's
+  `model` option), the adapter passes `--model <id>` before `stdio` through
+  OAR's `launchArgs` and confirms it via `session/set_model` on both fresh and
+  resumed sessions; under `device-default` with no adapter default, `--model`
+  is omitted so the user's Grok default stays in force.
 - Ownership: the SDK spawns, adopts and reaps the agent process and every
   `terminal/create` command Grok asks the client to run. Each gets the explicit
   task environment. Retained records follow the one rule in

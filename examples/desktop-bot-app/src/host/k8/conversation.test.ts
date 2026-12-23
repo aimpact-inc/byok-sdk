@@ -103,7 +103,7 @@ function newDaemon(fx: Pick<Fixture, 'root' | 'listener' | 'adapter' | 'deviceCr
   }, [fx.adapter], { deviceCredentials: fx.deviceCredentials });
 }
 const openConversation = (fx: Pick<Fixture, 'root' | 'server' | 'store' | 'execution' | 'runtime'>, dreaming: { models: string[] } | false = false,
-  extra?: Partial<Pick<Parameters<typeof Conversation.open>[0], 'models' | 'providers' | 'runtime' | 'resourceFolders' | 'turnUsageSink' | 'draftChoices' | 'botCreator' | 'watches'>>) => {
+  extra?: Partial<Pick<Parameters<typeof Conversation.open>[0], 'models' | 'providers' | 'runtime' | 'resourceFolders' | 'turnUsageSink' | 'draftChoices' | 'botCreator' | 'watches' | 'isSkillDisabled' | 'hasPlugins'>>) => {
   const models = extra?.models ?? { default: fx.execution };
   const modelIds = Object.keys(models);
   return Conversation.open({ server: fx.server, productId, ledgerFile: path.join(fx.root, 'host', 'k8.sqlite'), store: fx.store, execution: fx.execution,
@@ -112,6 +112,8 @@ const openConversation = (fx: Pick<Fixture, 'root' | 'server' | 'store' | 'execu
     draftChoices: extra?.draftChoices ?? (() => createBotDraftChoices({ models: modelIds, tools: [], skills: [] })),
     botCreator: extra?.botCreator ?? defaultBotCreator(fx.store, modelIds),
     ...(extra?.watches ? { watches: extra.watches } : {}),
+    ...(extra?.isSkillDisabled ? { isSkillDisabled: extra.isSkillDisabled } : {}),
+    ...(extra?.hasPlugins ? { hasPlugins: extra.hasPlugins } : {}),
     turnUsageSink: extra?.turnUsageSink, dreaming, timeZones: ['UTC'] });
 };
 const openDreams = (fx: Fixture) => Object.values(fx.conversation.bot.ledger.snapshot().routines)
@@ -1063,6 +1065,24 @@ it('refuses a created or re-pointed Bot whose model is not in the catalog before
   await refused(fx, { ...WRITER, model: 'missing' }, /Unavailable model: missing/);
   await fx.conversation.saveBot(WRITER);
   await refused(fx, { ...WRITER, model: 'missing' }, /Unavailable model: missing/);
+});
+
+it('opens again when a plugin was turned off but its roster was not sent', async () => {
+  const fx = await open();
+  let off = false;
+  const plugins = { isSkillDisabled: (id: string) => off && id === 'greet', hasPlugins: () => true };
+  const restart = async () => {
+    await fx.conversation.close();
+    fx.conversation = await openConversation(fx, false, plugins);
+  };
+  await restart();
+  await fx.conversation.saveBot({ ...WRITER, skills: ['greet'] });
+  const payload = () => fx.conversation.bot.snapshot().team.bots[WRITER.id]!.execution.payload;
+  expect(payload()).toMatchObject({ requiredSkills: ['greet'] });
+  off = true;
+  await restart();
+  expect(payload()).not.toHaveProperty('requiredSkills');
+  expect(fx.store.bots().find(bot => bot.id === WRITER.id)?.skills).toEqual(['greet']);
 });
 
 /** A composed adapter with the descriptor fields that the catalog reads. */

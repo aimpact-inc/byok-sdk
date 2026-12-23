@@ -6,7 +6,7 @@ import { inactive } from './team.js';
 import { autonomyGate, observes, type Autonomy, type AutonomyState } from './autonomy.js';
 import { isMainThread, ThreadError, type ThreadRuntimeFacts } from './threads.js';
 import { addRoutineThread, applyBotForward, applyBotReact, applyContinueThread, applyMessageThread, applyOpenThread, applyResolveThread,
-  applyRetargetThread, applyRetitleThread, refuseClosedThread, type ProviderAvailable, type ThreadActionState } from './thread-actions.js';
+  applyRetargetThread, applyRetitleThread, refuseClosedThread, type ResolveProvider, type ThreadActionState } from './thread-actions.js';
 import { isWatchAction, proposeWatch, WatchError, type WatchContext, type WatchesState } from './watches.js';
 import { applyStandingRule, PROPOSE_RULE_ACTION, type MatchStandingRule } from './standing-rules.js';
 
@@ -47,10 +47,11 @@ export interface OutcomePorts {
    */
   watch?: WatchContext;
   /**
-   * ADR-057 D5 / ADR-064 D4: rechecks whether `providerKey` is currently available for `botId`. Absent or false refuses
-   * `open_thread` and `retarget_thread` with `provider_unavailable` (never substitutes another provider).
+   * ADR-057 D5 / ADR-064 D4, D6: rechecks whether `providerKey` is currently available for `botId`. Absent or `undefined`
+   * refuses `open_thread` and `retarget_thread` with `provider_unavailable` (never substitutes another provider); a
+   * returned `fallback` is recorded on newly opened threads.
    */
-  providerAvailable?: ProviderAvailable;
+  resolveProvider?: ResolveProvider;
   threadRuntime?(threadId: string): ThreadRuntimeFacts | undefined;
   /** User-adjustable per-root duration/cost/token budget policy (ADR-0083, ADR-0085). Absent uses `DEFAULT_ROOT_BUDGET`. */
   rootBudget?: RootBudgetPolicy;
@@ -203,11 +204,11 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     recordAskUser(state, turn, hash([taskId, 'ask_user']), outcome.ask_user, ports);
   }
   // D5 / D7 / #2751 / ADR-0083: thread actions, reactions, the refused resolve_thread, then continue_thread.
-  applyOpenThread(state, turn, taskId, outcome, ports.now(), accept, gate, ports.providerAvailable, ports.threadRuntime, ports.rootBudget);
+  applyOpenThread(state, turn, taskId, outcome, ports.now(), accept, gate, ports.resolveProvider, ports.threadRuntime, ports.rootBudget);
   applyMessageThread(state, turn, taskId, outcome, accept, ports.now(), ports.rootBudget);
   applyBotForward(state, turn, outcome, accept, ports.now(), ports.rootBudget);
   applyRetitleThread(state, turn, outcome, accept);
-  applyRetargetThread(state, turn, outcome, accept, ports.providerAvailable);
+  applyRetargetThread(state, turn, outcome, accept, ports.resolveProvider);
   applyBotReact(state, turn, outcome, accept);
   applyResolveThread(outcome, accept);
   applyContinueThread(state, turn, taskId, outcome, ports.now(), accept, ports.rootBudget);

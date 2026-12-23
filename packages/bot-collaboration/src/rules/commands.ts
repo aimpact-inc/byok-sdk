@@ -10,7 +10,7 @@ import { cancelCardRun, expireCard } from './cards.js';
 import { questionDue, recordQuestionAnswer } from './questions.js';
 import { admitWatchDecision, applyWatchWrite, WatchError } from './watches.js';
 import type { Autonomy } from './autonomy.js';
-import { mainThreadId, openThreadOf, ThreadError } from './threads.js';
+import { mainThreadId, openThreadOf, ThreadError, type ThreadProviderFallback } from './threads.js';
 import { applyThreadReview, closeThread, markThreadViewed, openOwnerThread, ownerForward, renameThread, reopenThread } from './thread-actions.js';
 import type { MessageRef } from './turn.js';
 import { commit, revisionOf, type CommandRecord, type CommitRequest, type CommitResult, type CommitState, type Disposition, type OutboxIntent } from './commit.js';
@@ -119,7 +119,7 @@ export function commandBots(state: CommandScopeState, command: Command): string[
   }
 }
 export interface CommandPorts {
-  threadProviders?(botId: string): readonly string[];
+  threadProviders?(botId: string): { readonly providers: readonly string[]; readonly fallback?: ThreadProviderFallback };
   /** The Host clock. A command reads it when it needs a time. */
   now(): number;
   /**
@@ -426,12 +426,19 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
     case 'open_thread': {
       activeBot(state.team, command.botId);
       refuseSuspended(state.team, command.botId);
-      const available = ports.threadProviders?.(command.botId) ?? [];
+      const choice = ports.threadProviders?.(command.botId);
+      const available = choice?.providers ?? [];
       if (command.provider !== undefined && !available.includes(command.provider)) {
         throw new ThreadError('provider_unavailable', 'The selected provider is not available');
       }
       const provider = command.provider ?? available[0];
-      return accepted(openOwnerThread(state, command.botId, { ...command, provider }, ports.now()));
+      // A provider that the owner names for this thread replaces nothing.
+      const providerFallback = command.provider === undefined && provider !== undefined ? choice?.fallback : undefined;
+      return accepted(openOwnerThread(state, command.botId, {
+        ...command,
+        provider,
+        ...(providerFallback === undefined ? {} : { providerFallback }),
+      }, ports.now()));
     }
     case 'forward': {
       activeBot(state.team, command.botId);

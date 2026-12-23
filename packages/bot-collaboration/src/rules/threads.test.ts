@@ -36,7 +36,7 @@ function setup() {
   return { state, owner, refused, accept };
 }
 const opens = (...ids: string[]): BotTurnOutcome => ({ open_thread: ids.map((localId, n) => ({ localId, title: `Thread ${n}`, request: `Work ${n}`, provider: 'default', reason: `Reason ${n}` })) }) as never;
-const allowDefault = (_botId: string, providerKey: string) => providerKey === 'default';
+const allowDefault = (_botId: string, providerKey: string) => providerKey === 'default' ? {} : undefined;
 /** The Host's `contentDigest`. The rules import no Node module, so the test uses Web Crypto. */
 const digest = async (text: string) => `sha256:${Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString('hex')}`;
 
@@ -77,6 +77,20 @@ it('D3 / D5: a root opens at most four threads, stores provider and reason, and 
   // A replayed outcome opens nothing new and spends nothing.
   applyOpenThread(state, owner, 'task-1', opens('new_thread_1'), 3, accept, auto, allowDefault);
   expect(state.budgets[owner.root]!.thread).toBe(THREAD_OPEN_LIMIT);
+
+  // A fallback returned by resolveProvider is stored on the opened thread and surfaced by threadStatus (open and closed).
+  const fbState = setup();
+  const withFallback = (_b: string, key: string) => key === 'default'
+    ? { fallback: { picked: 'claude:haiku', reason: 'reauth_required' as const } } : undefined;
+  applyOpenThread(fbState.state, fbState.owner, 'task-fb', opens('new_thread_1'), 5, fbState.accept, auto, withFallback);
+  const fbThread = Object.values(fbState.state.threads).find(t => t.origin === 'bot')!;
+  expect(fbThread.providerFallback).toEqual({ picked: 'claude:haiku', reason: 'reauth_required' });
+  expect(threadStatus(fbThread, stateThreadFacts(fbState.state, fbThread.id)).providerFallback)
+    .toEqual({ picked: 'claude:haiku', reason: 'reauth_required' });
+  fbThread.state = 'closed';
+  fbThread.closedAt = 10;
+  expect(threadStatus(fbThread, stateThreadFacts(fbState.state, fbThread.id)).providerFallback)
+    .toEqual({ picked: 'claude:haiku', reason: 'reauth_required' });
 });
 
 it('D9: a Bot has at most 16 active threads with open work; idle threads do not count, and the 17th active is refused with bot_active_thread_limit', () => {
@@ -169,12 +183,18 @@ it('D5: retitle_thread and retarget_thread accept on main, keep the previous ses
   applyRetitleThread(state, owner, { retitle_thread: [{ threadId: target, title: '   ' }] }, accept);
 
   // Retarget refuses unavailable provider without mutating provider or session
-  const available = (_b: string, key: string) => key === 'deep';
+  const available = (_b: string, key: string) => key === 'deep' ? {} : undefined;
+  state.threads[target]!.providerFallback = { picked: 'picked-old', reason: 'reauth_required' };
   applyRetargetThread(state, owner, { retarget_thread: [{ threadId: target, provider: 'offline', reason: 'switch' }] }, accept, available);
-  expect(state.threads[target]).toMatchObject({ provider: 'fast', session: { provider: 'fast', runtimeId: 'claude', profileRevision: '1', sessionRef: 'sess-1' } });
-  // Retarget accepts available provider, updates provider + reason and retains the identity of the previous session
+  expect(state.threads[target]).toMatchObject({
+    provider: 'fast',
+    providerFallback: { picked: 'picked-old', reason: 'reauth_required' },
+    session: { provider: 'fast', runtimeId: 'claude', profileRevision: '1', sessionRef: 'sess-1' },
+  });
+  // Retarget accepts available provider, updates provider + reason, clears creation-time fallback and retains session identity
   applyRetargetThread(state, owner, { retarget_thread: [{ threadId: target, provider: 'deep', reason: 'needs deep reasoning' }] }, accept, available);
   expect(state.threads[target]).toMatchObject({ provider: 'deep', reason: 'needs deep reasoning' });
+  expect(state.threads[target]!.providerFallback).toBeUndefined();
   expect(state.threads[target]!.session?.provider).toBe('fast');
   // Executor cannot retarget, main thread cannot be retargeted
   applyRetargetThread(state, execTurn, { retarget_thread: [{ threadId: target, provider: 'deep', reason: 'nope' }] }, accept, available);

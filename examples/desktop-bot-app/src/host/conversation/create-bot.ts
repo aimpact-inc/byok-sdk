@@ -9,7 +9,7 @@ import { BridgeError } from '../../bridge/protocol.ts';
 import type { CardPort, Conversation } from '../k8/conversation.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { CheckBotSkills, SkillsController } from '../settings/skills-controller.ts';
-import { StoreConflictError, USER_BOT_TOOLSETS_MAX, UserBotToolsetsSchema, type HostStore } from '../store/store.ts';
+import { StoreConflictError, USER_BOT_TOOLSETS_MAX, UserBotToolsetsSchema, type HostStore, type NewBotDefaults } from '../store/store.ts';
 import type { BotProfile } from '../store/types.ts';
 import type { ModelChoice } from './catalog.ts';
 import { CREATE_BOT_ACTION } from './create-bot-guidance.ts';
@@ -93,7 +93,8 @@ export interface BotSaveDeps {
   readonly models: () => readonly ModelChoice[];
   readonly checkToolsets: (ids: readonly string[], revision?: string) => BotToolsetRefusal | undefined;
   readonly checkSkills: CheckBotSkills;
-  readonly defaultToolsets?: readonly string[];
+  /** Applied to a new Bot when the caller omits `toolsets` or `skills`. */
+  readonly newBotDefaults?: NewBotDefaults;
   readonly hasResources: (botId: string) => boolean;
   readonly changed: () => void;
 }
@@ -121,7 +122,8 @@ export async function saveBotRecord(deps: BotSaveDeps, input: BotSaveInput): Pro
     throw new BridgeError('invalid_params', 'autonomy is required when creating a Bot (auto or observe)');
   }
   const model = deps.models().find(choice => choice.id === profile.model);
-  const selected = input.toolsets ?? (existing === undefined && deps.defaultToolsets?.length ? deps.defaultToolsets : undefined);
+  const defaults = existing === undefined ? deps.newBotDefaults?.(profile.model) : undefined;
+  const selected = input.toolsets ?? (defaults?.toolsets.length ? defaults.toolsets : undefined);
   const effectiveToolsets = selected ?? prior?.toolsets ?? [];
   if (effectiveToolsets.length > 0 && model?.mcpToolsets !== true) {
     return { ok: false, code: 'mcp_toolset_model_unsupported', message: `Model ${profile.model} does not support MCP toolsets` };
@@ -130,7 +132,8 @@ export async function saveBotRecord(deps: BotSaveDeps, input: BotSaveInput): Pro
     const refusal = deps.checkToolsets(effectiveToolsets, input.toolsetsRevision);
     if (refusal) return refusal;
   }
-  const effectiveSkills = input.skills ?? prior?.skills ?? [];
+  const selectedSkillList = input.skills ?? (defaults?.skills.length ? defaults.skills : undefined);
+  const effectiveSkills = selectedSkillList ?? prior?.skills ?? [];
   if (effectiveSkills.length > 0 && model?.skills !== true) {
     return { ok: false, code: 'skill_model_unsupported', message: `Model ${profile.model} does not support skills` };
   }
@@ -145,7 +148,7 @@ export async function saveBotRecord(deps: BotSaveDeps, input: BotSaveInput): Pro
   await deps.conversation.saveBot({
     ...profile,
     ...(selected === undefined ? {} : { toolsets: selected }),
-    ...(input.skills === undefined ? {} : { skills: input.skills }),
+    ...(selectedSkillList === undefined ? {} : { skills: selectedSkillList }),
     ...(dreaming === false ? { dreaming: false as const } : {}),
   });
   if (input.autonomy !== undefined) {
@@ -159,7 +162,7 @@ export interface CreateBotConnectorDeps {
   readonly store: HostStore;
   readonly models: () => readonly ModelChoice[];
   readonly toolsets: Pick<McpToolsetsController, 'exclusive' | 'checkBotToolsets'>;
-  readonly defaultToolsets?: readonly string[];
+  readonly newBotDefaults?: NewBotDefaults;
   readonly skills: Pick<SkillsController, 'exclusive'>;
   readonly hasResources: (botId: string) => boolean;
   readonly changed: () => void;
@@ -193,8 +196,7 @@ export function createBotConnector(
       if (draft.name.trim() === '' || draft.role.trim() === '' || draft.persona.trim() === '') {
         return { error: 'invalid_bot_draft: name, role and persona must not be blank' };
       }
-      const tools = selectedToolsets(draft.tools);
-      const skills = selectedSkills(draft.skills);
+      const picked = { toolsets: selectedToolsets(draft.tools), skills: selectedSkills(draft.skills) };
       return deps.toolsets.exclusive(() => deps.skills.exclusive(async checkSkills => {
         if (deps.closed() || signal.aborted) return { error: 'cancelled: Card was cancelled before Bot creation' };
         const botId = deps.newBotId();
@@ -208,8 +210,7 @@ export function createBotConnector(
           changed: deps.changed,
         }, {
           profile: { id: botId, name: draft.name, role: draft.role, persona: draft.persona, model: draft.model },
-          toolsets: [...new Set([...tools, ...(deps.defaultToolsets ?? [])])].slice(0, USER_BOT_TOOLSETS_MAX),
-          skills,
+          ...(deps.newBotDefaults?.(draft.model, picked) ?? picked),
           autonomy: draft.autonomy,
         });
         if (refusal) return { error: `${refusal.code}: ${refusal.message}` };

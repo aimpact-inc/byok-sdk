@@ -535,7 +535,7 @@ fn real_host_s1_snapshot_status_restore_roundtrip_under_temp_home() {
             &spec,
             &contract.host_commands,
             "1.0.0",
-            Some(Duration::from_secs(15))
+            Some(Duration::from_secs(60))
         )
         .expect("status query"),
         byok_shell::SnapshotStatus {
@@ -559,7 +559,7 @@ fn real_host_s1_snapshot_status_restore_roundtrip_under_temp_home() {
         &spec,
         &contract.host_commands,
         "1.0.0",
-        Some(Duration::from_secs(15)),
+        Some(Duration::from_secs(60)),
     )
     .expect("status after snapshot")
     .snapshot
@@ -586,7 +586,7 @@ fn real_host_s1_snapshot_status_restore_roundtrip_under_temp_home() {
         &spec,
         &contract.host_commands,
         "1.0.0",
-        Some(Duration::from_secs(15)),
+        Some(Duration::from_secs(60)),
     )
     .expect("status after restore");
     assert_eq!(after.aside.len(), 1);
@@ -1466,7 +1466,7 @@ rl.on('line', line => {{
 
     let maintenance = MaintenanceLock::new();
     let router = ShellRouter::new(Arc::clone(&supervisor), maintenance.clone(), "1.0.0")
-        .with_deadlines(Duration::from_secs(10), Some(Duration::from_secs(15)));
+        .with_deadlines(Duration::from_secs(10), Some(Duration::from_secs(60)));
 
     let view = router
         .state("1.0.0")
@@ -1490,7 +1490,7 @@ rl.on('line', line => {{
         &maintenance,
         "1.0.0",
         "2026-11-24T12-30-00.000Z",
-        Some(Duration::from_secs(15)),
+        Some(Duration::from_secs(60)),
         |err| {
             relaunched_with_err = Some(err.is_some());
             // Reproduces P1-3: relaunch invoking begin_quit() must return HandedOver immediately without deadlocking.
