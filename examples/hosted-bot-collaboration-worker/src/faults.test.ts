@@ -82,7 +82,8 @@ describe.skipIf(!RUN)('H Worker faults on local workerd (#794 D3)', () => {
     expect(await h.mailbox(task)).toEqual([{ type: 'task.offer', session: 'fresh', egress: true }]);
     expect(await h.intent(turnId)).toMatchObject({ tries: 1, conclusion: null });
     expect((await h.intent(turnId))?.submission).not.toBe('delivered');
-    worker = await h.restart();
+    // The default lease is as long as the wait below, so a try that is cut off here too must not hold the row for it.
+    worker = await h.restart({ vars: { H_SUBMIT_LEASE_MS: '2000' } });
     // The new try waits out the dead try's lease, then the K4 frozen submit reads the offer back instead of submitting.
     await until(async () => (await worker.passes(), (await h.intent(turnId))?.submission === 'delivered' || undefined));
     expect(await h.mailbox(task)).toEqual([{ type: 'task.offer', session: 'fresh', egress: true }]);

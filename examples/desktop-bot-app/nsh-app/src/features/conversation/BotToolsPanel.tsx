@@ -27,7 +27,9 @@ export function BotToolsPanel(props: {
   onManage: () => void;
 }) {
   const products = () => props.registry?.productToolsets ?? [];
-  const hasTools = () => products().length > 0 || (props.registry?.toolsets.length ?? 0) > 0;
+  // A plugin's tools go on and off with the plugin (`BotPluginsPanel.tsx`).
+  const toolsets = () => (props.registry?.toolsets ?? []).filter((toolset) => toolset.source === undefined);
+  const hasTools = () => products().length > 0 || toolsets().length > 0;
   return (
     <SheetSection
       testID="conv-profile-tools"
@@ -79,7 +81,7 @@ export function BotToolsPanel(props: {
                   </View>
                 )}
               </Each>
-              <Each of={props.registry?.toolsets ?? []} key={(toolset) => toolset.id}>
+              <Each of={toolsets()} key={(toolset) => toolset.id}>
                 {(toolset) => {
                   const attention = () => ATTENTION[toolset().lifecycle];
                   return (

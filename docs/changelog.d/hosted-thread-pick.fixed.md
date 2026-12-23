@@ -1,0 +1,1 @@
+- **Fixed (hosted example, #3464).** `open_thread` in `examples/hosted-bot-collaboration` binds the model that the Bot names, or a recorded fallback. It no longer binds the first model in the Host config.

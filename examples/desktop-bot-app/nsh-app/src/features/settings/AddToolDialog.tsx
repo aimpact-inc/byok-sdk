@@ -10,7 +10,7 @@ import { ToolConnectionDialog, toolRefusal } from "./ToolConnectionDialog.tsx";
 /** Opens the Add dialog with an address someone else found, such as a catalog shortcut or the person's own Claude. */
 export type AddToolAddress = (name: string, address: string) => void;
 
-const REFUSAL: Record<ToolsPrepareAddressRefusal, string> = {
+export const ADDRESS_REFUSAL: Record<ToolsPrepareAddressRefusal, string> = {
   busy: "tools.connect.busy",
   address_invalid: "tools.address.refusal.address_invalid",
   name_invalid: "tools.address.refusal.name_invalid",
@@ -44,7 +44,7 @@ export function AddToolDialog(props: { address?: string; name?: string; onClose:
       const prepared = await prepareToolAddress({ name: name(), address: address() });
       if (!mounted) return;
       if (!prepared.ok) {
-        failure.set(REFUSAL[prepared.code] ?? "tools.connect.failed");
+        failure.set(ADDRESS_REFUSAL[prepared.code] ?? "tools.connect.failed");
         return;
       }
       if (!prepared.connection.connected) {

@@ -15,7 +15,7 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   type SealedRoutineAction, sealedTemplate, sealSwitchExport, settleDelivery, startDelivery, stateOf, type SwitchExport, SwitchExportedError,
   SwitchExportError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, supersededDeliveryIds, syncHead, syncTail, type Turn, type TurnCancelResult,
   unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, runDeadlineOf, supersedeWaitingRoutine,
-  runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer } from '@byok-sdk/bot-collaboration/host-kit';
+  runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, completeThreadCleanup, consumeRootReports,
   defaultReportSummary, endCardRun, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
   type IntentCancelResult, isMainThread, readyThreadCleanups, recordThreadTurnReport, reportCardDecisions, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
@@ -421,10 +421,17 @@ export class HostedCollaborationStore {
       const submitted = closing ? await submittedIntents(client, scope, state.turns, Object.keys(state.turns)) : undefined;
       // Read before the commit, thrown by `admit` after its replay lookup.
       const refusal = entry && await switchRefusal(client, key, commandDevices(state, request.command));
+      const opened = request.command.kind === 'open_thread' ? state.team.bots[request.command.botId] : undefined;
+      const select = opened && this.threadSelection(config, state, clock, opened.execution.deviceId,
+        await deviceRefusals(client, key, [opened.execution.deviceId]));
       const base = { ...own, ...extra?.(state, { ...own, manage, ...(resolveProvider ? { resolveProvider } : {}), ...(rootBudget ? { rootBudget } : {}) }),
         admitInput: (fields: InputFields) => admitUserInput(state, fields, this.coalesce, own.now()),
         routines: commands && { end: (id: string) => commands.lifecycle(endable(commands.list(), id).definition.id, 'completed') },
         ...(submitted ? { submitted: (id: string) => submitted.has(id) } : {}),
+        ...(select ? { threadProviders: (botId: string) => {
+          const { providers, fallback } = select(botId);
+          return { providers: providers.map(provider => provider.key), ...(fallback ? { fallback } : {}) };
+        } } : {}),
         ...(slice && closing
           ? { routineOpen: (threadId: string) => botRoutines(Object.values(slice.state.routines)).some(r => r.lifecycle !== 'completed' && routineThreadId(r.owner, r.id) === threadId) } : {}),
         ...(entry ? { admit: () => { if (refusal) throw refusal; } } : {}) };
@@ -452,6 +459,14 @@ export class HostedCollaborationStore {
     });
   }
 
+  /** The model choices for a new thread, from the scope's provider settings. `deviceId` is the one device that `refusals` covers. */
+  private threadSelection(config: Awaited<ReturnType<HostedStoreOptions['host']>>, state: CollaborationState, clock: () => number, deviceId: string,
+    refusals: Map<string, unknown>): (botId: string) => ThreadProviderSelection {
+    const providerState = { ...state, providers: { ...state.providers, configuration: config.providers } };
+    return botId => selectThreadProviders(providerState, botId, config.models, config.runtime, clock(),
+      id => id === deviceId && !refusals.has(id));
+  }
+
   /**
    * The command ports of one transaction on `state`, from the scope's Host config.
    * The route ports exist only with a channel.
@@ -460,7 +475,6 @@ export class HostedCollaborationStore {
     const { models } = config;
     return { now, publish,
       contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
-      threadProviders: () => ({ providers: Object.keys(models) }),
       resolveProvider: (_botId, key) => Object.hasOwn(models, key) ? {} : undefined,
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models),
       teamBot: row => writeSnapshotBot(state, row, models, now()),
@@ -837,13 +851,12 @@ export class HostedCollaborationStore {
     return this.transaction(client => this.decideIn(client, key, evidence.terminal.envelope.task_id, async (state, publish) => {
       const turn = turnForIntent(state.turns, turnId);
       const bot = turn && state.team.bots[turn.botId];
-      const refusals = bot && evidence.terminal.envelope.type === 'task.complete'
-        ? await deviceRefusals(client, key, [bot.execution.deviceId]) : undefined;
-      const providerState = { ...state, providers: { ...state.providers, configuration: config.providers } };
+      const select = bot && evidence.terminal.envelope.type === 'task.complete'
+        ? this.threadSelection(config, state, clock, bot.execution.deviceId, await deviceRefusals(client, key, [bot.execution.deviceId])) : undefined;
       const ports = this.ports(config, state, publish, clock);
       ports.resolveProvider = (botId, provider) => {
-        const { providers, fallback } = selectThreadProviders(providerState, botId, config.models, config.runtime, clock(),
-          deviceId => refusals !== undefined && deviceId === bot?.execution.deviceId && !refusals.has(deviceId));
+        if (!select) return undefined;
+        const { providers, fallback } = select(botId);
         if (!providers.some(choice => choice.key === provider)) return undefined;
         return fallback ? { fallback } : {};
       };
