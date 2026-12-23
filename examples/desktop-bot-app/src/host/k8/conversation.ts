@@ -519,10 +519,12 @@ export class Conversation {
   }
 
   /** Sends a stored input to K8 once; a refusal of its thread is recorded on the entry and thrown. */
-  private async sendInput({ actionId, threadId, text, turnId: bound, refused }: InputEntry, rootBudget?: RootBudgetPolicy): Promise<string> {
+  private async sendInput({ actionId, botId, threadId, text, turnId: bound, refused }: InputEntry, rootBudget?: RootBudgetPolicy): Promise<string> {
     if (bound !== undefined) return bound;
     if (refused !== undefined) throw new ThreadError(refused as ThreadError['code'], 'K8 refused this input');
-    const target = { threadId, ...(rootBudget === undefined ? {} : { rootBudget }) };
+    // The Host wrote the text of a hidden root itself, so it is not the owner's word.
+    const hidden = this.options.store.botHiddenInputs(botId).some(input => input.actionId === actionId);
+    const target = { threadId, ...(hidden ? { authority: 'bot' as const } : {}), ...(rootBudget === undefined ? {} : { rootBudget }) };
     let turnId: string;
     try {
       turnId = this.bot.inputRoot(actionId, target) ?? await this.bot.input(actionId, text, target);

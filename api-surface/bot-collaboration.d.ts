@@ -1090,6 +1090,7 @@ export declare class BotCollaboration {
     private exclusive;
     input(key: string, input: string | Pick<InputFields, 'request' | 'images'>, target: {
         threadId: string;
+        authority?: 'bot';
         rootBudget?: RootBudgetPolicy;
     }, ...by: PrincipalArg): Promise<string>;
     mainThreadId(botId?: string): string;
@@ -2069,6 +2070,7 @@ import { type CommandRecord, type CommitRequest, type CommitResult, type CommitS
 export type KeyedCommand =
 ({
     kind: 'input';
+    authority?: 'bot';
 } & Pick<InputFields, 'threadId' | 'key' | 'request' | 'images' | 'sender'>)
  | {
     kind: 'receive';

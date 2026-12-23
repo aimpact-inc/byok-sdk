@@ -1,0 +1,11 @@
+[
+  {
+    "id": "host-input-authority",
+    "impact": "additive",
+    "summary": "@byok-sdk/bot-collaboration: BotCollaboration.input and the input Command take the optional authority 'bot', for text that the Host wrote itself. Without it, an input keeps owner authority.",
+    "migration": "docs/spec.md#k8-bot-threads-2712",
+    "items": [
+      "export:@byok-sdk/bot-collaboration/host-kit#Command"
+    ]
+  }
+]
