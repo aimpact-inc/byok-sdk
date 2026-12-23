@@ -4,7 +4,7 @@ import type { AgentEvent, HarnessTodoTool } from '@byok-sdk/protocol';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import type { MessageDraftDelta } from '../../types.js';
 
-/** Structural SPI: complete kernel records enter here; only the explicit BYOK native origin is interpreted. */
+/** Structural SPI: complete kernel records enter here from the published npm OAR Codex session. */
 export interface CodexRecord {
   readonly seq: number;
   readonly sessionId: string;
@@ -127,17 +127,20 @@ export class CodexProjection {
   ): readonly CodexEvent[] {
     const body = record(input.body);
     if (input.kind !== 'frame' || body === undefined) return [];
-    if (body.origin !== 'byok-native') {
-      const tier = input.agentPath.length === 0 && input.sessionId === this.rootThreadId && body.byokRoot !== false
-        ? projectedServiceTier(body.events) : undefined;
-      return tier === undefined ? [] : [tier];
-    }
     const params = record(body.native) ?? {};
     const method = body.type;
     const sessionId =
       typeof params.threadId === 'string' ? params.threadId : input.sessionId;
-    const isRoot = input.agentPath.length === 0 && (typeof body.byokRoot === 'boolean'
-      ? body.byokRoot : sessionId === this.rootThreadId);
+    const isRoot = input.agentPath.length === 0 && sessionId === this.rootThreadId;
+    if (
+      method === 'thread/start'
+      || method === 'thread/resume'
+      || method === 'thread/fork'
+      || method === 'thread/settings/updated'
+    ) {
+      const tier = isRoot ? projectedServiceTier(body.events) : undefined;
+      return tier === undefined ? [] : [tier];
+    }
     // Child terminal/usage/plan belong to the child thread, not the parent task; child tool identities are qualified below.
     if (
       !isRoot &&
@@ -152,8 +155,7 @@ export class CodexProjection {
       if (typeof turnId === 'string') state.activeTurnId = turnId;
       return [];
     }
-    if (isRoot && (typeof body.byokStaleTurn === 'boolean' ? body.byokStaleTurn
-      : typeof params.turnId === 'string' && state.activeTurnId !== undefined && params.turnId !== state.activeTurnId)) return [];
+    if (isRoot && typeof params.turnId === 'string' && state.activeTurnId !== undefined && params.turnId !== state.activeTurnId) return [];
     const attribution = input.agentPath.length > 0 ? { agentPath: [...input.agentPath] } : !isRoot ? { agentPath: [sessionId] } : {};
     if (method === 'item/agentMessage/delta') {
       if (!isRoot || typeof params.delta !== 'string') return [];
@@ -233,7 +235,7 @@ export class CodexProjection {
     }
     if (method === 'turn/completed') {
       const turn = record(params.turn);
-      const status = body.byokTurnStatus ?? turn?.status;
+      const status = turn?.status;
       const events: AgentEvent[] = [];
       if (status === 'interrupted') {
         for (const active of state.active.values())

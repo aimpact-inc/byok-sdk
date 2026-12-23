@@ -14,14 +14,14 @@ const { tmpdir } = await import('node:os');
 const { join } = await import('node:path');
 const { execFile } = await import('node:child_process');
 const { promisify } = await import('node:util');
-const { codexSession } = await import(
-  '../vendor/oar/runtimes/codex/session.ts'
-);
-const { runWithByokOarHost } = await import(
-  '../vendor/oar/shared/byok-host.ts'
-);
 const { spawnOwnedLineProcess } = await import(
   '../src/runtime/owned-line-process.ts'
+);
+const { sessionCredentialRedactor } = await import(
+  '../src/runtime/credential-redactor.ts'
+);
+const { CodexAppServerTransport } = await import(
+  '../src/adapters/codex/transport.ts'
 );
 const { CodexProjection } = await import('../src/adapters/codex/projection.ts');
 const { CodexAdapter } = await import('../src/adapters/codex/codex-adapter.ts');
@@ -79,6 +79,8 @@ for (const entry of configuredServers)
     overrides[`mcp_servers.${entry.name}.enabled`] = 'false';
   }
 const { env } = await adapter.runtimeEnvironment();
+const launchArgs = Object.entries(overrides).flatMap(([key, value]) => ['-c', `${key}=${value}`]);
+const transport = new CodexAppServerTransport();
 let raw;
 let projection;
 let complete;
@@ -88,41 +90,46 @@ let current = [];
 let native = [];
 const records = [];
 try {
-  raw = await runWithByokOarHost({
-    spawnLineProcess: (command, args, opts) => {
-      const extra = Object.entries(overrides).flatMap(([key, value]) => [
-        '-c',
-        `${key}=${value}`,
-      ]);
-      child = spawnOwnedLineProcess(command, [...args, ...extra], opts);
-      return child;
-    },
-  }, () => codexSession(
-    { kind: 'available', via: 'executable', command: 'codex' },
-    { cwd: workspace, env },
-    1000,
+  raw = await transport.start(
     {
-      onReady: (id) => {
+      cwd: workspace,
+      codexHome: env.CODEX_HOME,
+      redactor: sessionCredentialRedactor({ env }),
+      spawnAppServer: (args) => {
+        child = spawnOwnedLineProcess('codex', args, { cwd: workspace, env });
+        return child;
+      },
+      onRefusedServerRequest: (method) => {
+        report.serverRequests.push(method);
+      },
+      failed: (error) => {
+        report.error ??= error instanceof Error ? error.message : String(error);
+      },
+    },
+    { launchArgs, retainedBytes: 16 * 1024 * 1024 },
+    {
+      own: () => {},
+      bind: () => {},
+      ready: (id) => {
         projection = new CodexProjection(workspace, id);
       },
-      onRecord: (record) => {
+      record: (record) => {
         records.push(record);
-        if (record.kind === 'request' && record.direction === 'toApp')
-          report.serverRequests.push(record.body.type);
         projection?.consume(stream, record, (event) => current.push(event));
-        if (record.kind === 'frame' && record.body.origin === 'byok-native') {
-          if (record.body.type === 'thread/tokenUsage/updated')
+        if (record.kind === 'frame') {
+          const body = record.body;
+          if (body.type === 'thread/tokenUsage/updated')
             report.tokenUsageNotification = true;
           if (
-            record.body.type === 'item/completed' &&
-            record.body.native.item?.type === 'mcpToolCall'
+            body.type === 'item/completed' &&
+            body.native?.item?.type === 'mcpToolCall'
           )
-            native.push(record.body.native.item);
-          if (record.body.type === 'turn/completed')
-            complete?.(record.body.native.turn.status);
+            native.push(body.native.item);
+          if (body.type === 'turn/completed')
+            complete?.(body.native?.turn?.status);
         }
       },
-      maxBytes: 16 * 1024 * 1024,
+      exited: () => {},
     },
   );
   for (const [name, prompt] of [
@@ -219,6 +226,9 @@ try {
   } catch (error) {
     report.disposalError = String(error);
   } finally {
+    await transport.dispose().catch((error) => {
+      report.disposalError = String(error);
+    });
     await child?.dispose().catch((error) => {
       report.disposalError = String(error);
     });

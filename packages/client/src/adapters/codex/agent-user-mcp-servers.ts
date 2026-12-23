@@ -1,6 +1,6 @@
 import { objectRecord as record } from '../shared-rules.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
-import type { CodexOpenStepRequest } from '../../runtime/codex-session-runtime.js';
+import type { CodexOpenStepRequest } from './transport.js';
 
 type JsonRecord = Record<string, unknown>;
 
