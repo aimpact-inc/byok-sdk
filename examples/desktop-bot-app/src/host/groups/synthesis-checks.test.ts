@@ -516,6 +516,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       const run1 = await checker.checkNow();
       expect(run1).toMatchObject({ checked: true, activeTopics: 2, turnId: expect.any(String) });
       const ccTurn1 = run1.turnId!;
+      expect(fx.conversation.bot.snapshot().turns[ccTurn1]).toMatchObject({ source: 'user', authority: 'bot', root: ccTurn1 });
       const ccPrompt1 = fx.conversation.bot.snapshot().turns[ccTurn1]!.request;
       expect(ccPrompt1).toContain('Refactor auth module to JWT cookies');
       expect(ccPrompt1).toContain('Fix login bug using bearer header tokens');
@@ -587,6 +588,7 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
       await fx.conversation.bot.answer(qId, 'Finish Refactor auth module first.');
       const answerTurn = Object.values(fx.conversation.bot.snapshot().turns)
         .find(t => t.source === 'answer' && t.botId === MAIN.id)!;
+      expect(answerTurn).toMatchObject({ authority: 'owner', root: answerTurn.id });
       await running(fx, answerTurn.id);
       expect(JSON.stringify(historyOf(fx, answerTurn.id))).toContain('Refactor auth module');
       await (await running(fx, answerTurn.id)).finish({}, true, 'Understood, prioritizing Refactor auth module.');
