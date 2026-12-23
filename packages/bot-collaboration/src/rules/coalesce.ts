@@ -75,10 +75,14 @@ function coalesceKey({ botId, threadId, sender, authority }: InputFields, bot: B
 function busyAfterSeal(bot: BotFacts | undefined): BotFacts | undefined {
   return bot && { ...bot, busy: true };
 }
-/** One input stays raw text. Several inputs are framed once each, in arrival order, after one notice line. */
+/**
+ * One input stays raw text. Several inputs are framed once each, in arrival order, after one notice line. A batch has one
+ * authority, so the notice names its author: the owner, or the Host for its own text.
+ */
 export function batchRequest(inputs: readonly UserInput[]): string {
   if (inputs.length === 1) return inputs[0]!.request;
-  return [`The owner sent ${inputs.length} messages while you were busy. Read them in order and answer them together.`,
+  const author = inputs[0]!.authority === 'owner' ? 'owner' : 'Host';
+  return [`The ${author} sent ${inputs.length} messages while you were busy. Read them in order and answer them together.`,
     ...inputs.map((input, index) => frame(`message ${index + 1}/${inputs.length}`, { inputId: input.id, receivedAt: input.receivedAt }, input.request)),
   ].join('\n');
 }
