@@ -30,7 +30,7 @@ describe('dev-ui catalog pin (#3405)', () => {
   it('matches the pinned sha256 byte for byte and keeps nsh.lock on the same version', async () => {
     const bytes = await readFile(path.join(import.meta.dirname, 'dev-ui.catalog.json'));
     expect(pin).toEqual({
-      package: 'dev-ui', version: '0.8.0', path: 'src/catalog.json',
+      package: 'dev-ui', version: '0.9.0', path: 'src/catalog.json',
       sha256: createHash('sha256').update(bytes).digest('hex'),
     });
     const lock: unknown = JSON.parse(await readFile(path.join(desktopRoot, 'nsh-app/nsh.lock'), 'utf8'));
