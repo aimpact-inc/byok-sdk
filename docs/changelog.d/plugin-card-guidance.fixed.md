@@ -1,0 +1,1 @@
+- **Fixed (bot-collaboration).** A thread's prompt now says that a confirmation card is a `confirmable_action` item in the `submit_result` call, and that a card written as text does nothing. Small models such as Haiku used to write the card as text.
