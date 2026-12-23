@@ -1,0 +1,1 @@
+- **Fixed (desktop).** A Host that needs more than 10 s to start, for example on an older Mac, is no longer ended and started again in a loop. `HostSupervisorConfig` has its own `start_timeout` (60 s); before, the start used `shutdown_grace`. A finished plugin install card lists only the skills and servers that were installed.
