@@ -19,6 +19,7 @@ import { createAgentsDomain } from './agents/domain.ts';
 import type { ToolConnections } from './tools/connections.ts';
 import { createToolsDomain } from './tools/domain.ts';
 import { createPluginsDomain } from './plugins/domain.ts';
+import type { latePluginCheckRoute } from './plugins/creator.ts';
 import type { PluginsService } from './plugins/service.ts';
 import { createEffectsDomain } from './effects/domain.ts';
 import { createConnectDomain, type ConnectOptions } from './connect/domain.ts';
@@ -185,6 +186,8 @@ export interface HostContext {
   readonly pages?: Pick<ReturnType<typeof latePageRoute>, 'bind'>;
   /** The Outlook toolset's routes, when this Host has the toolset. They answer 503 until the k8 domain binds them. */
   readonly outlookTools?: { bind(handlers: OutlookToolsetHandlers): void };
+  /** The plugin-check toolset's route, when configured. Answers 503 until the k8 domain binds it. */
+  readonly pluginCheck?: Pick<ReturnType<typeof latePluginCheckRoute>, 'bind'>;
   /** The report extension points (ADR-056 D12), resolved once after `composeDomains` opens the Host store. */
   readonly reportExtensions: ReportExtensions;
   /** Optional pure-data read-only extension operation declarations (0.54 P0-0). */

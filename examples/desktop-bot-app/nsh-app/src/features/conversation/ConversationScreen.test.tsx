@@ -1527,6 +1527,59 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
     await app.waitFor("text:Selected by Bot a");
   });
 
+  test("Tools: one switch turns a whole plugin on or off for the Bot, and its skills and tools are not listed again below", async () => {
+    const calls: Call[] = [];
+    const entry = { exposure: "direct", lifecycle: "unobserved", definitionRevision: "d", observedTools: null, usedByBots: [] };
+    const app = await openConversation(conversationShell(calls,
+      (params) => snapshot([bot("a", { toolsets: ["docs", "quotes"], skills: ["earnings"] })], params.botId === null ? undefined : { botId: "a", items: [] }),
+      (method) => {
+        if (method === "settings.toolsets") {
+          return { revision: "t1", toolsets: [
+            { ...entry, id: "docs", servers: [{ name: "docs", command: "/opt/mcp", args: [], approveTools: [] }] },
+            { ...entry, id: "quotes", source: { plugin: "stocks" }, servers: [{ name: "quotes", command: "", args: [], approveTools: [] }] },
+          ] };
+        }
+        if (method === "settings.skills") {
+          return { revision: "s1", skills: [{ id: "earnings", plugin: "stocks", source: { path: "/copy" }, name: "earnings", description: "", contentHash: "sha256:a", status: "verified", usedByBots: [] }] };
+        }
+        if (method === "plugins.list") {
+          return { plugins: [
+            {
+              name: "stocks", displayName: "Stocks", enabled: true, state: "needs_key", problems: [],
+              skills: [{ id: "earnings", status: "verified" }, { id: "gone", status: "missing" }],
+              servers: [{ name: "news", toolsetId: null, state: "needs_key" }, { name: "quotes", toolsetId: "quotes", state: "usable" }],
+            },
+            { name: "off", enabled: false, state: "usable", skills: [], servers: [], problems: [] },
+          ] };
+        }
+        return null;
+      },
+    ));
+    await app.press("id:conv-bot-a");
+    await app.press("id:conv-more");
+    await app.press("id:conv-edit-profile");
+    await app.waitFor("id:bot-settings");
+    await app.press("id:bot-settings-tab-tools");
+    await app.waitFor("id:bot-plugin-stocks");
+    await app.waitFor("id:conv-toolset-docs");
+    expect(app.shows("id:bot-plugin-stocks >> text:Needs a key")).toBe(true);
+    expect(app.shows("id:bot-plugin-off")).toBe(false);
+    expect(app.shows("id:conv-toolset-quotes")).toBe(false);
+    expect(app.shows("id:conv-skill-earnings")).toBe(false);
+
+    const saves = () => calls.filter(({ method }) => method === "bot.save").map(({ params }) => params);
+    await app.waitUntil(() => app.enabled("id:bot-plugin-stocks-switch"));
+    await app.press("id:bot-plugin-stocks-switch");
+    await app.waitUntil(() => saves().length === 1 && app.enabled("id:bot-plugin-stocks-switch"));
+    await app.press("id:bot-plugin-stocks-switch");
+    await app.waitUntil(() => saves().length === 2);
+    const revisions = { toolsetsRevision: "t1", skillsRevision: "s1" };
+    expect(saves()).toMatchObject([
+      { toolsets: ["docs"], skills: [], ...revisions },
+      { toolsets: ["docs", "news", "quotes"], skills: ["earnings"], ...revisions },
+    ]);
+  });
+
   test("Tools: a model without MCP or skills support still opens Tools for its connectors, and each section says what it can't take", async () => {
     const calls: Call[] = [];
     const app = await openConversation(conversationShell(calls, (params) => ({

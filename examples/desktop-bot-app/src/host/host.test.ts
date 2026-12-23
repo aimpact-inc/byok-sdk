@@ -50,6 +50,7 @@ import { HostStore, inspectHostStore } from './store/store.ts';
 import { EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
 import { effectsMcpToolRules } from './effects/mcp-endpoint.ts';
 import { OUTLOOK_TOOLSET_AUDIENCE } from './outlook/protocol.ts';
+import { PLUGIN_CHECK_TOOLSET_AUDIENCE } from './plugins/creator-protocol.ts';
 import { PAGE_TOOLSET_AUDIENCE } from './pages/protocol.ts';
 import { REPORT_ROUTE, WIDGET_ROUTE, WIDGET_TOOLSET_AUDIENCE, WIDGET_TOOLSET_ID } from './widgets/protocol.ts';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
@@ -682,8 +683,9 @@ describe('desktop Host composition', () => {
     expect(WIDGET_TOOLSET_AUDIENCE).toBe('byok-desktop-widgets');
     expect(PAGE_TOOLSET_AUDIENCE).toBe('byok-desktop-pages');
     expect(OUTLOOK_TOOLSET_AUDIENCE).toBe('byok-desktop-outlook');
+    expect(PLUGIN_CHECK_TOOLSET_AUDIENCE).toBe('byok-desktop-plugins');
     expect(daemonConfig.deviceAssertion).toEqual({
-      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE],
+      audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE],
     });
     expect(daemonConfig.toolAuthorization?.rules?.allowWithoutAsking).toContainEqual({
       id: 'pi-todo',

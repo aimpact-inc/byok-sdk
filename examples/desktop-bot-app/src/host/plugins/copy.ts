@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES } from '@byok-sdk/core';
@@ -16,8 +17,10 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
 const fsCode = (error: unknown): string =>
   typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string'
     ? (error as { code: string }).code : 'EIO';
-const withinRoot = (root: string, candidate: string): boolean =>
+export const withinRoot = (root: string, candidate: string): boolean =>
   candidate === root || candidate.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
+
+export interface CopiedFileDigest { readonly path: string; readonly sha256: string }
 
 async function copyTree(
   packageRealRoot: string,
@@ -26,6 +29,7 @@ async function copyTree(
   relPrefix: string,
   ancestors: ReadonlySet<string>,
   counters: { files: number; bytes: number },
+  copied?: CopiedFileDigest[],
 ): Promise<void> {
   const entries = (await fsp.readdir(srcDir, { withFileTypes: true }).catch(e => {
     throw new PluginCopyError('unreadable', `${relPrefix || '.'} cannot be read (${fsCode(e)})`, e);
@@ -45,7 +49,7 @@ async function copyTree(
       if (ancestors.has(realPath)) throw new PluginCopyError('symlink_cycle', `${rel} creates a symlink cycle`);
       if ((counters.files += 1) > SKILL_PACK_MAX_FILES) throw new PluginCopyError('file_limit_exceeded', `skill exceeds ${SKILL_PACK_MAX_FILES} entries`);
       await fsp.mkdir(dstPath, { mode: 0o700 });
-      await copyTree(packageRealRoot, realPath, dstPath, rel, new Set([...ancestors, realPath]), counters);
+      await copyTree(packageRealRoot, realPath, dstPath, rel, new Set([...ancestors, realPath]), counters, copied);
       continue;
     }
     if (!stats.isFile()) throw new PluginCopyError('wrong_file_kind', `${rel} must be a regular file or directory`);
@@ -59,11 +63,14 @@ async function copyTree(
     }
     // Fresh regular file (nlink === 1) so SkillRegistry sees no symlinks or hard links.
     await fsp.writeFile(dstPath, bytes, { mode: 0o600, flag: 'wx' });
+    copied?.push({ path: rel, sha256: createHash('sha256').update(bytes).digest('hex') });
   }
 }
 
 /** Copies one Skill folder into `dstDir` under one Skill's limits, refusing outside-package links, cycles, and non-regular files. */
-export async function copySkillFolder(packageRealRoot: string, skillSrcDir: string, dstDir: string): Promise<string> {
+export async function copySkillFolder(
+  packageRealRoot: string, skillSrcDir: string, dstDir: string, copiedFiles?: CopiedFileDigest[],
+): Promise<string> {
   const realRoot = await fsp.realpath(packageRealRoot);
   const realSkill = await fsp.realpath(skillSrcDir).catch(e => {
     throw new PluginCopyError('unreadable', `skill folder cannot be resolved (${fsCode(e)})`, e);
@@ -71,7 +78,7 @@ export async function copySkillFolder(packageRealRoot: string, skillSrcDir: stri
   if (!withinRoot(realRoot, realSkill)) throw new PluginCopyError('path_escape', 'skill folder resolves outside the plugin root');
   await fsp.mkdir(dstDir, { recursive: true, mode: 0o700 });
   try {
-    await copyTree(realRoot, realSkill, dstDir, '', new Set([realSkill]), { files: 0, bytes: 0 });
+    await copyTree(realRoot, realSkill, dstDir, '', new Set([realSkill]), { files: 0, bytes: 0 }, copiedFiles);
     return await fsp.realpath(dstDir);
   } catch (error) {
     await fsp.rm(dstDir, { recursive: true, force: true }).catch(() => {});

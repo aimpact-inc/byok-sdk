@@ -657,6 +657,14 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   the button as it was. No Toast: the confirmation stays next to the control that caused it.
 - **Pi API keys**: breadcrumb Agents › Pi › API keys with Reload and Add key; the providers list on the left, the
   provider form on the right; the secret rules of ADR-052 D2 option A are unchanged.
+- **Plugins** (first section of Tools library, #3400): one row per installed plugin: tile, name, a warning state line only
+  while something is missing (Needs sign-in, Needs a key, Partly unavailable), and one `Switch` for every Bot. What is
+  missing is done in the row, one server at a time: Sign in, or a key field with Save, or Try again for a server that
+  could not be reached. A chevron opens the row to its skills and tools (a server's name until a task has listed its
+  tools) and Remove, which asks nothing more. Add picks a folder; the same plugin picked again is updated. A plugin's
+  skills and tools show only here, not again under Added or Custom tools. In the Bot's settings the Tools section starts
+  with the plugins that are on, one `Switch` each for the whole plugin (`BotPluginsPanel.tsx`); the New Bot sheet leaves
+  them out, since a new Bot gets every plugin that is on.
 - **Skills** (Tools library): the catalog (a filled search field and category chips, no status filter; flat rows, two
   side by side when each gets `320` pt, else one: a neutral category tile, title, one line of description, publisher and
   its one action, with the hairline under the text; Add is a ghost `+`, always visible, and an install keeps its words
