@@ -285,7 +285,7 @@ export interface DaemonConfig {
    * bundled adapter set FROM this list (unset = `DEFAULT_RUNTIME_IDS` —
    * pi, claude, codex and agy; set = exactly the listed runtime ids, unknown
    * ids ignored — see `buildRuntimeAdapters`; the other custom harnesses,
-   * such as `cursor`, are built only when listed), and `TaskRunner.pickAdapter`
+   * such as `grok` or `opencode`, are built only when listed), and `TaskRunner.pickAdapter`
    * (`task-runner.ts`) separately fail-closed-rejects any `task.offer`
    * naming a runtime outside this list regardless of which adapters were
    * constructed. `createDaemonWithAdapters` callers supply their own

@@ -1,41 +1,10 @@
-import type { RuntimeInputOptions } from '../types';
-import type { ModelReader } from './oar-reader-contract.js';
-export declare const cursorListModels: ModelReader;
-// Self-contained: the build copies this declaration to dist for the private `#byok-acp-runtime` import.
-export declare class AcpError extends Error {
-  readonly kind: 'timeout' | 'process_exited';
-  readonly exitCode: number | null;
-  readonly method: string | null;
-  readonly timeoutMs: number | null;
-}
-/** A resume of a missing native session: the vendored typed error, never matched by name or message. */
-export declare class SessionNotFoundError extends Error {
-  readonly name: 'SessionNotFoundError';
-  readonly sessionId: string;
-  readonly cause: { readonly method: string; readonly native: Readonly<Record<string, unknown>> };
-  constructor(sessionId: string, message: string, cause: { readonly method: string; readonly native: Readonly<Record<string, unknown>> });
-}
-/** The open failed because the runtime refused the login (`auth`) or the model (`model_unavailable`): the vendored typed error, never matched by name or message. */
-export declare class RuntimeFailureError extends Error {
-  readonly name: 'RuntimeFailureError';
-  readonly failure: string;
-}
-/** The runtime refused a session option at open: the vendored typed error, never matched by name or message. */
-export declare class UnsupportedOptionError extends Error {
-  readonly name: string;
-  readonly option: string;
-}
-/** The open could not confirm the requested model from the runtime's readback: the vendored typed error. */
-export declare class ModelConfirmationError extends Error {
-  readonly name: 'ModelConfirmationError';
-  readonly requested: string;
-  readonly reported: string | null;
-  readonly catalogSelectorIds?: readonly string[];
-}
+import type { RuntimeInputOptions } from '../types.js';
+
 export interface AcpControl {
   // ControlResult/ControlOutcome also permits an exit response with a numeric or null code.
   response: { body: { kind: string; code?: string | number | null; reason?: string; failure?: string } };
 }
+
 /** Structural SPI: one complete kernel record of an ACP session. */
 export interface AcpRecord {
   readonly seq: number;
@@ -45,7 +14,7 @@ export interface AcpRecord {
   readonly body: unknown;
 }
 
-/** Common ACP surface consumed by both published and vendored sessions. */
+/** Common ACP surface consumed by published ACP sessions. */
 export interface RawAcpSession {
   readonly id: string;
   readonly capabilities: { readonly images: boolean };
@@ -53,13 +22,14 @@ export interface RawAcpSession {
   prompt(input: string, options?: RuntimeInputOptions): Promise<AcpControl>;
   /** Held by the session until the active turn (also the runtime's own) closes, then sent as a prompt carrying `inputId`. */
   queue(input: string, options?: RuntimeInputOptions): Promise<AcpControl>;
-  /** Takes held input back before it is sent; `not_queued` once the drain sent it. Every vendored ACP session has it. */
+  /** Takes held input back before it is sent; `not_queued` once the drain sent it. */
   withdraw?(inputId: string): Promise<AcpControl>;
   steer?(input: string, options?: RuntimeInputOptions): Promise<AcpControl>;
   abort(): Promise<AcpControl>;
   records(): readonly AcpRecord[];
   dispose(): Promise<void>;
 }
+
 /** Structural SPI: the parts of one `session/request_permission` the SDK reads. */
 export interface AcpPermissionRequest {
   readonly toolCall: {
@@ -70,10 +40,12 @@ export interface AcpPermissionRequest {
   };
   readonly options: readonly { readonly optionId: string; readonly kind: string }[];
 }
+
 export interface AcpPermissionResponse {
   readonly outcome: { readonly outcome: 'selected'; readonly optionId: string } | { readonly outcome: 'cancelled' };
 }
-/** Every vendored ACP runtime start: runs inside `runWithByokOarHost` so the SDK owns processes, terminals, permissions, and env. */
+
+/** Structural signature shared by ACP runtime session launchers. */
 export type StartAcpSession = (
   installation: { kind: 'available'; via: 'executable'; command: string; version?: string },
   options: {
@@ -95,13 +67,3 @@ export type StartAcpSession = (
     )[];
   },
 ) => Promise<RawAcpSession>;
-/** BYOK's Cursor profile uses existing CLI login and refuses hosted terminals. */
-export declare const cursorSession: StartAcpSession;
-
-export declare class SessionUnavailableError extends Error {
-  readonly name: 'SessionUnavailableError';
-  readonly sessionId: string;
-  readonly reason: 'archived' | 'in_use';
-  readonly cause: { readonly method: string; readonly native: Readonly<Record<string, unknown>> };
-  constructor(sessionId: string, message: string, details: { readonly reason: 'archived' | 'in_use'; readonly method: string; readonly native: Readonly<Record<string, unknown>> });
-}

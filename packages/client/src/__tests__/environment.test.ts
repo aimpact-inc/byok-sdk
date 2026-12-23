@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { agyEnvironment } from '../adapters/antigravity/agy-profile';
+import { dshEnvironment } from '../adapters/dsh/dsh-profile';
+import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
+import { CURSOR_AUTH_ENV_NAMES } from '../adapters/provider-credential-environment';
 import {
   assertRuntimeEnvironmentPolicy, buildAllowlistedEnv, buildRuntimeEnvironment, composeRuntimeEnvironment,
   type RuntimeEnvironmentPolicy,
@@ -215,6 +219,22 @@ describe('buildAllowlistedEnv', () => {
       allow: ['SOME_OTHER_KEY'],
     });
     expect(result).toEqual({ PATH: '/bin' });
+  });
+
+  it('drops malformed variable names containing separators even when matched by allow', () => {
+    const result = buildAllowlistedEnv({
+      ambient: { 'OPENAI_API_KEY=alias': 'dummy', 'SAFE_VAR\0tail': 'dummy', SAFE_OK: 'keep' },
+      allow: ['OPENAI_*', 'SAFE_*'],
+    });
+    expect(result).toEqual({ SAFE_OK: 'keep' });
+  });
+
+  it('keeps Cursor credentials and endpoints from every runtime, whatever lists them', () => {
+    const ambient = Object.fromEntries(CURSOR_AUTH_ENV_NAMES.flatMap(name => [[name, 'dummy'], [name.toLowerCase(), 'dummy']]));
+    for (const filtered of [buildAllowlistedEnv({ ambient, allow: ['CURSOR_*', 'cursor_*'] }), agyEnvironment(ambient, '/agent'),
+      dshEnvironment(ambient, '/agent', 'read-only'), projectPiMcpEnvironment(ambient)]) {
+      expect(Object.keys(filtered).filter(name => Object.hasOwn(ambient, name))).toEqual([]);
+    }
   });
 });
 

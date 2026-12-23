@@ -1203,7 +1203,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `storage.retention.ttlMs.agy-session-store` | advanced | number |
 | `storage.retention.ttlMs.codex-session-store` | advanced | number |
 | `storage.retention.ttlMs.confirmed-journal` | advanced | number |
-| `storage.retention.ttlMs.cursor-session-store` | advanced | number |
 | `storage.retention.ttlMs.daemon-temp` | advanced | number |
 | `storage.retention.ttlMs.durable-replica` | advanced | number |
 | `storage.retention.ttlMs.exec-runtime` | advanced | number |
@@ -1324,13 +1323,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `runtimes.opencode.versionPolicy.minimumVersion` | required when parent is set | string |
 | `runtimes.opencode.versionPolicy.block` | advanced | array |
 | `runtimes.opencode.runtimeEnvironment` | advanced | union |
-| `runtimes.cursor` | advanced | object |
-| `runtimes.cursor.model` | advanced | string |
-| `runtimes.cursor.executable` | advanced | string |
-| `runtimes.cursor.versionPolicy` | advanced | object |
-| `runtimes.cursor.versionPolicy.minimumVersion` | required when parent is set | string |
-| `runtimes.cursor.versionPolicy.block` | advanced | array |
-| `runtimes.cursor.runtimeEnvironment` | advanced | union |
 | `runtimes.agy` | advanced | object |
 | `runtimes.agy.home` | advanced | string |
 | `runtimes.agy.resolveKey` | embedded-only | embedded-only |

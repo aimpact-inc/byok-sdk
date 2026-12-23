@@ -77,7 +77,7 @@ for (const name of ['LICENSE', 'PROVENANCE.md', 'source-manifest.json']) {
 }
 await copyFile(new URL('src/bin/pi-todo-runtime.d.ts', root), new URL('dist/bin/pi-todo-runtime.d.ts', root));
 // Hand-written declarations for the OAR bridges reached by the distribution.
-for (const declaration of ['acp-session-runtime.d.ts', 'oar-suggested-versions.d.ts']) {
+for (const declaration of ['oar-suggested-versions.d.ts']) {
   await copyFile(new URL(`src/runtime/${declaration}`, root), new URL(`dist/runtime/${declaration}`, root));
 }
 for (const name of ['THIRD-PARTY.md', 'third-party-manifest.json']) {

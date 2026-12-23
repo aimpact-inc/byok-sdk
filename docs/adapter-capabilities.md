@@ -62,31 +62,31 @@ adapter option, such as Claude's and Pi's `agentUserContext: 'excluded'`,
 `yes` describes Agent tasks with that option set.
 
 The image row shows the static adapter descriptor. Runtime detection also
-projects OAR declarations for Codex, Claude, Grok and DSH. Antigravity, Cursor and
+projects OAR declarations for Codex, Claude, Grok and DSH. Antigravity and
 OpenCode negotiate image input when the ACP session opens. Ordinary Pi
 checks the running model's image support before delivery.
 
 <!-- generated:capability-matrix:start -->
-| Capability | Wire field | agy | Claude | Codex | dsh | Grok | Cursor | OpenCode | Pi | Pi (`durableLane`) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Minimum version | — | `1.6.1` | `2.1.336` | `0.175.0` | `0.2.2-rc.1` | `1.0.112` | `none (fake-CLI)` | `1.19.5` | `1.9.1` | `1.9.1` |
-| Resume a known native session | `resume` | yes | yes | yes | yes | yes | yes | yes | yes | no |
-| Redirect the active turn | `steer` | yes | no | yes | yes | no | no | no | yes | no |
-| Image input declared by descriptor | `images` | no | no | no | no | no | no | no | yes | no |
-| Display-only message draft | `messageDraft` | yes | yes | yes | no | yes | yes | no | yes | yes |
-| Task-scoped MCP toolsets | `mcpToolsets` | yes | yes | yes | yes | yes | yes | yes | yes | yes |
-| Task-scoped Host skills | `skills` | yes | yes | yes | no | no | no | no | yes | no |
-| Interactive approval channel | `approvalInteractive` | no | no | no | no | no | no | no | no | no |
-| Tool authorization `auto` | `toolAuthorizationAuto` | no | yes | no | no | no | no | no | yes | yes |
-| Prepared lane | `preparedLane` | no | no | no | no | no | no | no | yes | no |
-| Durable worker lane | `durableLane` | no | no | no | no | no | no | no | no | yes |
-| Keeps user-level instructions out | `isolation.userInstructions` | no | yes | yes | yes | yes | no | no | yes | no |
-| Keeps the user output style out | `isolation.userOutputStyle` | yes (no source) | yes | no | yes | no | no | no | yes (no source) | no |
-| Keeps user-level memory out | `isolation.userMemory` | no | yes | yes | yes (no source) | no | no | no | yes (no source) | no |
-| Keeps user skills out | `isolation.userSkills` | no | no | no | yes | no | no | no | yes | no |
-| Keeps user hook context out | `isolation.userHookContext` | no | no | no | no | no | no | no | yes | no |
-| Keeps user MCP servers out | `isolation.userMcpServers` | no | yes | yes | yes | yes | no | no | no | no |
-| Turns off the transcript store | `isolation.sessionPersistence` | no | yes | no | no | no | no | no | no | no |
+| Capability | Wire field | agy | Claude | Codex | dsh | Grok | OpenCode | Pi | Pi (`durableLane`) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Minimum version | — | `1.6.1` | `2.1.336` | `0.175.0` | `0.2.2-rc.1` | `1.0.112` | `1.19.5` | `1.9.1` | `1.9.1` |
+| Resume a known native session | `resume` | yes | yes | yes | yes | yes | yes | yes | no |
+| Redirect the active turn | `steer` | yes | no | yes | yes | no | no | yes | no |
+| Image input declared by descriptor | `images` | no | no | no | no | no | no | yes | no |
+| Display-only message draft | `messageDraft` | yes | yes | yes | no | yes | no | yes | yes |
+| Task-scoped MCP toolsets | `mcpToolsets` | yes | yes | yes | yes | yes | yes | yes | yes |
+| Task-scoped Host skills | `skills` | yes | yes | yes | no | no | no | yes | no |
+| Interactive approval channel | `approvalInteractive` | no | no | no | no | no | no | no | no |
+| Tool authorization `auto` | `toolAuthorizationAuto` | no | yes | no | no | no | no | yes | yes |
+| Prepared lane | `preparedLane` | no | no | no | no | no | no | yes | no |
+| Durable worker lane | `durableLane` | no | no | no | no | no | no | no | yes |
+| Keeps user-level instructions out | `isolation.userInstructions` | no | yes | yes | yes | yes | no | yes | no |
+| Keeps the user output style out | `isolation.userOutputStyle` | yes (no source) | yes | no | yes | no | no | yes (no source) | no |
+| Keeps user-level memory out | `isolation.userMemory` | no | yes | yes | yes (no source) | no | no | yes (no source) | no |
+| Keeps user skills out | `isolation.userSkills` | no | no | no | yes | no | no | yes | no |
+| Keeps user hook context out | `isolation.userHookContext` | no | no | no | no | no | no | yes | no |
+| Keeps user MCP servers out | `isolation.userMcpServers` | no | yes | yes | yes | yes | no | no | no |
+| Turns off the transcript store | `isolation.sessionPersistence` | no | yes | no | no | no | no | no | no |
 <!-- generated:capability-matrix:end -->
 
 ### MCP toolset search
@@ -99,7 +99,7 @@ adapter's support for task-scoped toolsets.
 | --- | --- |
 | dsh | `0.2.2-rc.1` on macOS arm64, SDK-built, `sandbox: 'danger-full-access'`, `BYOK_DSH_BIN` executable source, Node distribution helper and SDK authorization `all` |
 | Pi | `1.9.1` on macOS arm64, SDK-built, `agentUserContext: 'inherit'`, default SDK launcher and bundled Pi entry, Node distribution helper and SDK authorization `auto` or `all` |
-| Claude, Codex, Grok, agy, Cursor, OpenCode 1.x and 2.x | Closed |
+| Claude, Codex, Grok, agy, OpenCode 1.x and 2.x | Closed |
 
 The [runtime evidence](researches/2026-11-19-mcp-search-runtime-qualification.md)
 records the exact launch conditions and the unavailable combinations.
@@ -134,114 +134,6 @@ Bun workflows keep upstream's VM restrictions without Node's permission layer.
 G1 and required child extensions remain; those tool-event checks do not police
 arbitrary JavaScript APIs after a VM escape. Installed-package Node workflows
 retain upstream's permission model. See [Pi subagents](spec.md#pi-subagents).
-
-## Cursor implementation and qualification (#2514)
-
-Enable the opt-in `cursor` harness by listing it in `runtimeAllowlist` or
-by supplying a `CursorAdapter` to an embedded Host. Install Cursor Agent CLI
-and run `cursor-agent login` as the device user. The SDK looks for a Host
-executable override, then `BYOK_CURSOR_BIN`, `cursor-agent` on the runtime
-`PATH`, and the installer location (`~/.local/bin/cursor-agent` on macOS and
-Linux, `%LOCALAPPDATA%\cursor-agent\cursor-agent.exe` on Windows). It starts
-`cursor-agent --force acp` with provider credentials and Cursor auth and
-endpoint overrides stripped, including `CURSOR_WEBSITE_URL`. It uses the CLI's existing login and
-never sends the ACP `authenticate` request. The `device-default` and
-`adapter-model` selections use CLI model configuration and native effort
-readback. Images are negotiated at session open. An unauthenticated model
-read returns `{ kind: 'unauthenticated' }`. Cursor refuses Host-selected
-service tiers and fallback in phase 1.
-
-Phase 1 covers macOS and Linux with a fake Cursor CLI. The
-[2026-12-05 pre-auth probe](researches/2026-11-30-cursor-agent-macos-arm64.md#2026-12-05-pre-auth-probe-and-shipped-cursor-fixes)
-also verified `--version`, ACP `initialize`, `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` isolation,
-fail-closed unauthenticated `session/new`, and owned process-tree disposal against the
-installed `2026.09.18-9a7762b` binary on macOS arm64. Cursor stays `unqualified (fake-CLI)`
-until an authenticated live model turn completes. Windows support is
-implemented and awaits logged-in live qualification. The SDK launches the
-native `.exe` directly or resolves a recognized npm `.cmd` shim without a
-shell. A staged-promotion `.cmd` that requires `cmd.exe` is refused by the
-shared launcher resolver.
-Each execution isolates `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` inside the
-SDK execution scratch directory (`0o700`, stripping ambient overrides while
-keeping ambient CLI login discovery); model catalog reads (`listModels`) use an
-isolated private temporary directory removed after child exit. When a sealed
-canonical Agent home is present, `acp-sessions` is linked into
-`<Agent home>/.byok/cursor/acp-sessions` so persisted sessions survive across
-executions, and `sessionRef` resume validates the session segment and canonical
-session directory before launch (failing closed without a sealed home). User rules,
-skills, hooks, and MCP isolation flags remain false in phase 1, and CLI
-configuration governs auto-update.
-
-`CursorSession` builds on the shared `AcpDialect` (`AcpBaseSession` and
-`AcpTurnBuffer`). Model configuration normalizes `'auto'` to `'default'` and
-effort `'xhigh'` to `'extra-high'` before verifying native readback. Only tool
-authorization `all` is admitted. Cursor runs shell tools in its CLI process
-tree. Reverse terminal requests cannot start an SDK-hosted process.
-
-`CursorAdapter` declares `mcpLoopbackGateway: true` and
-`requiresMcpToolsetToolObservation: true`. Plain stdio task MCP servers with no
-`env` or `approveTools` are forwarded directly on session creation and resume.
-Any `McpHttpServerConfig` server, `HostReservedToolsetConfig` server with
-`env`, or server with `approveTools` is wrapped by the daemon's per-task
-`McpLoopbackGateway` (`127.0.0.1:0`, `/mcp/<256-bit-token>`), so Cursor
-receives only zero-secret `{ type: 'http', url }` capability URLs.
-`CursorAdapter` keeps its fail-closed `cursorMcpHasCredentials` check in
-`prepare()` and `start()` to reject raw unproxied `env` or `headers`. MCP
-events project `{ server, tool }`, structured `input`, and canonical
-`CallToolResult` `output` (`{ content, structuredContent? }`) via
-`mcpEventIdentities(..., 'cursor')`. MCP search remains unavailable.
-
-`CURSOR_SESSIONLESS_REPLIES` in `cursor-acp-profile.ts` intercepts all five
-ID-bearing sessionless reverse RPC requests. `cursor/create_plan` receives
-`{ outcome: { outcome: 'rejected' } }` to avoid Cursor's fallback write under
-`~/.cursor/plans`. `cursor/ask_question` receives
-`{ outcome: { outcome: 'skipped' } }` to skip the question directly.
-`cursor/update_todos`, `cursor/task`, and `cursor/generate_image` receive `{}`
-because Cursor ignores their response bodies. Blocking `cursor/create_plan`
-and `cursor/ask_question` requests (and unexpected
-`session/request_permission` requests) still fail the turn closed if it ends
-cleanly, even during an interrupt. When a
-`session/request_permission` fallback offers option
-`CURSOR_ASK_QUESTION_SKIP_OPTION_ID` (`__ask_question_skip__`), `cursorSession`
-selects that skip option; all other permission requests receive `cancelled`.
-
-The SDK owns the ACP process group and observes live descendants before
-cancellation and disposal. On POSIX, Cursor can put shell tool processes
-in separate groups. A detached background process can outlive cleanup if
-it reparents before observation, or if the Host is killed abruptly before
-it observes the process.
-On Windows, the SDK assigns the ACP process to a kill-on-close Job Object
-and disposes the owned tree when an active turn is interrupted or the session
-closes.
-
-### Logged-in Cursor qualification (#2579)
-
-From a built checkout, run this with an installed Cursor Agent CLI and an
-existing CLI login on the target device. Keep `node` on `PATH` for the shell
-canary. On Windows, use the native `.exe` or a supported npm shim.
-
-```sh
-bun --no-env-file packages/client/src/__tests__/runtime-contract/cursor-live.ts
-```
-
-The command uses the SDK's allowlisted environment for status, admission, and
-ACP execution. It runs up to three device-default prompts in a private
-temporary workspace. It checks for an authenticated reply, an actual
-`cursor/ask_question` request with a matching skip reply and a failed turn,
-and disposal of the CLI and a shell canary observed alive before close.
-On Windows the ACP session uses the SDK's Job Object path. The command also
-checks that admission and startup refuse raw credentialed stdio and HTTP task
-MCP configs before launch.
-
-The JSON report includes the platform, architecture, parsed CLI version, and
-check statuses. Cursor's ACP handshake exposes no model tool catalog. If the
-question probe reaches ACP `end_turn` and the SDK emits `turn_end` without an
-ask-question tool update, an ask-question request, or a permission request,
-the report records `not offered by backend (Cursor CLI <version>)` for that
-probe. This status leaves live question handling unverified. An observed
-question requires the matching skip reply and a refused SDK turn. Any failed
-or unrun check returns exit code 1. Record the report alongside the checkout
-revision for each tested host.
 
 ## OpenCode implementation and qualification (#1538)
 
@@ -396,7 +288,7 @@ second registry.
   read, fails the start as non-retryable, class `invalid_request`, with Codex's
   version and the first release that has the method, or Codex's own words.
 - Message drafts come from Claude's `--include-partial-messages` text deltas,
-  Codex `item/agentMessage/delta`, agy / Cursor / Grok ACP `text_delta` and Pi
+  Codex `item/agentMessage/delta`, agy / Grok ACP `text_delta` and Pi
   `text_delta` progress.
 - Tool authorization `auto`: Claude gates through the SDK `PreToolUse`
   callback, confirmed by `hooks_applied`; Pi gates on the ordinary RPC lane
@@ -413,8 +305,8 @@ second registry.
   structured question IDs only, keeps `approvalPolicy: never` and refuses
   approval requests; Grok answers every permission request `cancelled`; dsh has
   no client for them, see the dsh section; Pi has none.
-- Per-task loopback MCP gateway (`mcpLoopbackGateway: true`): all eight bundled
-  adapters (`pi`, `claude`, `codex`, `agy`, `cursor`, `grok`, `opencode`, and
+- Per-task loopback MCP gateway (`mcpLoopbackGateway: true`): all seven bundled
+  adapters (`pi`, `claude`, `codex`, `agy`, `grok`, `opencode`, and
   `dsh`) declare `mcpLoopbackGateway: true`. For ordinary tasks, the daemon
   wraps `McpHttpServerConfig` servers, `HostReservedToolsetConfig` stdio
   servers with `env`, servers carrying non-empty `approveTools` on runtimes
@@ -444,13 +336,13 @@ second registry.
   `verifyAdapterDetection`, and `startSessionWithCleanup`
   (`packages/client/src/adapters/acp-dialect.ts`) unify ACP and OAR projection,
   verified detection reuse, owned process-tree disposal, interrupt settlement,
-  and startup and scratch cleanup across `agy`, `OpenCode`, `Cursor`, `Grok`, and
+  and startup and scratch cleanup across `agy`, `OpenCode`, `Grok`, and
   `dsh`.
-- MCP identity and `CallToolResult` projection across all eight bundled
+- MCP identity and `CallToolResult` projection across all seven bundled
   adapters (`tool_use.mcp`, `tool_use.input`, `tool_result.mcp`,
   `tool_result.output`):
   - `Pi` (ordinary, prepared, and durable lanes), `agy` (`mcp_<server>_<tool>`),
-    `Cursor` (`mcp_<server>_<tool>` and `mcp__<server>__<tool>`), `Grok`
+    `Grok`
     (`<server>__<tool>`, `mcp__<server>__<tool>`, and explicit
     `use_tool` and `CallMcpTool` `{ server, tool }` envelopes via
     `resolveAdmittedMcpIdentity`), `OpenCode` (`<server>_<tool>` and
@@ -462,7 +354,7 @@ second registry.
     configured stdio `command` and `args` or HTTP `url`) without an admission probe.
   - `Codex` projects native `mcpToolCall` `server` and `tool` for every server
     it runs, SDK helpers included.
-  - All eight bundled adapters project MCP `tool_result.output` through
+  - All seven bundled adapters project MCP `tool_result.output` through
     `mcpCallToolResultOutput` into the canonical `CallToolResult` envelope
     `{ content, structuredContent? }`, preserving `snapshotRef` payloads in
     `readTaskMcpObservations`.
@@ -1607,8 +1499,8 @@ included; `dsh.sigkill` runs in CI. The design and probes are in
 `AgyAdapter` (id `agy`, #1469, #2808) runs the Antigravity CLI over its native
 ACP (`agy acp --dangerously-skip-permissions --process-per-session --disable-telemetry`,
 plus `--gemini-dir <home>/.gemini` on the keyed BYOK lane) — one process per
-Attempt, driven by the vendored OAR Antigravity profile, which loads lazily
-through the private `#byok-acp-runtime` entry. `createDaemon` and
+Attempt, driven by `@botiverse/oar`'s Antigravity runtime, which loads lazily
+through the private `#byok-npm-acp` entry. `createDaemon` and
 `createRuntimeAdapters` build it by default (and when `runtimeAllowlist` lists
 `agy`). By default it runs on the user's own Google sign-in under native
 `~/.gemini` and advertises `selectionModes: ['device-default', 'subscription']`
@@ -1788,8 +1680,7 @@ advertises `device-default`, `taskRuntimeTarget(descriptor)` from
 `{ lane: 'harness', harnessId: descriptor.id, selection: { mode: 'device-default' } }`.
 For other advertised modes, the Host supplies the matching selection.
 `descriptor.platforms` lists the supported `process.platform` values:
-Claude, Codex, Pi, agy and Cursor declare macOS, Linux and Windows. Cursor on
-Windows awaits logged-in live qualification. Grok, dsh and durable Pi declare
+Claude, Codex, Pi and agy declare macOS, Linux and Windows. Grok, dsh and durable Pi declare
 macOS and Linux. A descriptor without `platforms` has no platform
 restriction. `observeRuntimeDetection` refuses an unsupported platform with
 `platform_unsupported` before `detect()` runs, and `projectRuntimeObservation`
@@ -2019,7 +1910,7 @@ built-in runtime name does not inherit them.
     does not receive `disableNativeWriteTools: true` from the daemon.
   - Omitted (`undefined`): the daemon declines a `coordinator: true` offer
     before claim with non-retryable `coordinator_unsupported`. This applies to
-    durable `PiAdapter`, `DshAdapter`, `GrokAdapter`, `CursorAdapter` and
+    durable `PiAdapter`, `DshAdapter`, `GrokAdapter` and
     `OpenCodeAdapter`.
 - `RuntimeAdapterDescriptor.readerResourceFolders: boolean`: declares whether
   ordinary `memory-reader` offers on this adapter admit
@@ -2035,8 +1926,8 @@ built-in runtime name does not inherit them.
   non-Git folders decline before claim with `unsupported_input` /
   `resource_folder_requires_git_on_agy`) and ordinary `PiAdapter` (writable
   roots in its internal Pi reader home guard while keeping the Agent home
-  read-only) declare `true`. Durable `PiAdapter`, `DshAdapter`, `GrokAdapter`,
-  `CursorAdapter` and `OpenCodeAdapter` declare `false`. Non-empty
+  read-only) declare `true`. Durable `PiAdapter`, `DshAdapter`, `GrokAdapter`
+  and `OpenCodeAdapter` declare `false`. Non-empty
   `resourceFolders` on a non-reader, prepared, or `readerResourceFolders: false`
   offer declines before claim with `unsupported_input`.
 - `RuntimeAdapterDescriptor.providerProfileBinding: true`: the adapter runs an
@@ -2074,7 +1965,7 @@ directory before claim:
 | Codex | yes |
 | agy | yes |
 | Pi prepared, durable and memory-only | no |
-| dsh, Grok, Cursor and OpenCode | no |
+| dsh, Grok and OpenCode | no |
 
 The adapter declares `skills: true` after the
 [runtime contract suite](runtime-contract.md) proves that a selected Host skill

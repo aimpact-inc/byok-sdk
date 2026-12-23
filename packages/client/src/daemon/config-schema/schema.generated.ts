@@ -222,9 +222,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
                 "confirmed-journal": {
                   "type": "number"
                 },
-                "cursor-session-store": {
-                  "type": "number"
-                },
                 "daemon-temp": {
                   "type": "number"
                 },
@@ -1231,112 +1228,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
               "items": {
                 "type": "string"
               }
-            },
-            "executable": {
-              "type": "string"
-            },
-            "versionPolicy": {
-              "type": "object",
-              "properties": {
-                "minimumVersion": {
-                  "type": "string"
-                },
-                "block": {
-                  "type": "array",
-                  "items": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "kind": {
-                            "const": "exact"
-                          },
-                          "version": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "kind": {
-                            "const": "prefix"
-                          },
-                          "prefix": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "prefix"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  }
-                }
-              },
-              "required": [
-                "minimumVersion"
-              ],
-              "additionalProperties": false
-            },
-            "runtimeEnvironment": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "base": {
-                      "const": "login-shell"
-                    },
-                    "pass": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "base": {
-                      "const": "allowlist"
-                    },
-                    "allow": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "pass": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "base"
-                  ],
-                  "additionalProperties": false
-                }
-              ]
-            }
-          },
-          "additionalProperties": false
-        },
-        "cursor": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string"
             },
             "executable": {
               "type": "string"

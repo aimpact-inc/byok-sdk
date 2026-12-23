@@ -66,7 +66,6 @@ export { createExecutionScratch, ScratchRootPathError } from '../daemon/retentio
 export type { ExecutionScratch } from '../daemon/retention/scratch.js';
 
 export { OpenCodeAdapter, type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
-export { CursorAdapter, type CursorAdapterOptions } from './cursor/cursor-adapter.js';
 
 export { assignOwnedProcessToJob, Win32JobObjectFailure } from './win32-job-object.js';
 export type { OwnedTreeJob } from './win32-job-object.js';

@@ -814,7 +814,6 @@ test('client admits only the exact per-runtime adapter subpath export shapes', t
     './adapters/opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
     './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
     './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
-    './adapters/cursor': { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' },
   };
   f.write(clientPath, { ...clientBase, exports: { ...clientBase.exports, ...adapterExports } });
   assert.ok(selectImpact([clientPath], f).dirs.includes('packages/client'));
@@ -826,6 +825,26 @@ test('client admits only the exact per-runtime adapter subpath export shapes', t
     f.write(clientPath, { ...clientBase, exports: badExports });
     assert.throws(() => selectImpact([clientPath], f), /changes more than the reviewed fields/);
   }
+});
+
+test('#3438: only removing the published Cursor entry qualifies the client', t => {
+  const f = fixture(t), path = 'packages/client/package.json';
+  const kept = { '.': './dist/index.js', './adapters/grok': './dist/adapters/grok/grok-adapter.js' };
+  const cursor = { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' };
+  const write = entries => f.write(path, { ...f.manifest, exports: entries });
+  write({ ...kept, './adapters/cursor': cursor });
+  rebase(f, 'published Cursor entry');
+  write(kept);
+  const plan = selectImpact([path], f);
+  assert.ok(plan.dirs.includes('packages/client'));
+  assert.ok(plan.families.includes('npm-release-pack'));
+  write({ '.': kept['.'] });
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  write({ ...kept, './adapters/cursor': { ...cursor, import: kept['./adapters/grok'] } });
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  rebase(f, 'a different Cursor entry');
+  write(kept);
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
 test('#3081: watch-worker admits only adding the workspace core dependency', t => {

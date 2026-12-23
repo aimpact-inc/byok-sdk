@@ -286,8 +286,8 @@ it('a daemon runs a jittered retention timer and reports path-free classes in st
  const config={localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:testScratchRoot(),storage:{scratchRoot:testScratchRoot()}};
  const daemon=createDaemonWithAdapters(config,[new StubRuntimeAdapter()],{retention:{timers:{setTimeout:(h,ms)=>{handler=h;delays.push(ms);return 'timer';},clearTimeout:()=>{}}}});
  cleanups.push(()=>daemon.stop());await daemon.pair('pairing-code');await daemon.start();expect(delays[0]).toBeGreaterThanOrEqual(675_000);expect(delays[0]).toBeLessThanOrEqual(1_125_000);
- expect(daemon.status().storage.classes).toHaveLength(27);handler!();await vi.waitFor(()=>expect(daemon.status().storage.lastSweep?.trigger).toBe('periodic'));
- const bundle=await createSupportBundle(config,config.storeDir);expect(bundle.storage.classes).toHaveLength(27);expect(bundle.storage.lastSweep?.trigger).toBe('periodic');
+ expect(daemon.status().storage.classes).toHaveLength(26);handler!();await vi.waitFor(()=>expect(daemon.status().storage.lastSweep?.trigger).toBe('periodic'));
+ const bundle=await createSupportBundle(config,config.storeDir);expect(bundle.storage.classes).toHaveLength(26);expect(bundle.storage.lastSweep?.trigger).toBe('periodic');
  expect(JSON.stringify(bundle.storage)).not.toContain(config.storeDir);expect(JSON.stringify(bundle.storage)).not.toContain(config.storage.scratchRoot);
 });
 it('uses newly measured pressure for maintenance even when the timer fired as periodic',async()=>{
@@ -784,74 +784,29 @@ it('Grok session cleanup cut after each unlink finishes one folder before it sta
  for(let pass=0;pass<20&&(await Promise.all(expired.map(exists))).some(Boolean);pass++){cut=false;await f.sweeper.runPass('periodic');expect(await partial()).toBeLessThanOrEqual(1);if(pass===2)f=await fixture({home,store,limits:RETENTION_LIMITS});}
  expect(await Promise.all(expired.map(exists))).toEqual([false,false,false]);expect(await exists(grokSession(directory,'cwd-b','s-kept'))).toBe(true);expect(f.failures).toEqual([]);
 });
-const cursorSessionDir=(directory:string,id:string)=>path.join(directory,'.byok','cursor','acp-sessions',id);
-async function cursorStore(directory:string,sessions:Record<string,string>){
- for(const [session,time] of Object.entries(sessions)){
-  const dir=cursorSessionDir(directory,session);const db=path.join(dir,'store.db');const wal=path.join(dir,'store.db-wal');
-  await fs.mkdir(dir,{recursive:true});await fs.writeFile(db,'{}');await fs.writeFile(wal,'{}');await stamp(db,time);await stamp(wal,time);await stamp(dir,time);
- }
-}
-it('Cursor session folders expire by their newest write unless a live ledger names them; a held home, links and stray entries stay',async()=>{
- const {home,binding,directory}=await idleHome();
- await cursorStore(directory,{'s-old':EXPIRED,'s-new':FRESH,'s-named':EXPIRED});
- const sessionTemp=path.join(cursorSessionDir(directory,'s-new'),'.byok-memory-00000000-0000-0000-0000-000000000000.tmp');
- await fs.writeFile(sessionTemp,'tmp');await stamp(sessionTemp,FRESH);
- const sessions=path.join(directory,'.byok','cursor','acp-sessions'),stray=path.join(sessions,'stray.txt'),configFile=path.join(directory,'.byok','cursor','acp-config.json');
- const strayTemp=path.join(sessions,'.byok-memory-11111111-1111-1111-1111-111111111111.tmp');
- await fs.writeFile(stray,'x');await stamp(stray,EXPIRED);
- await fs.writeFile(strayTemp,'str4');await stamp(strayTemp,EXPIRED);
- await fs.writeFile(configFile,'{"model":"auto"}');await stamp(configFile,EXPIRED);
- const ledger=path.join(directory,'.byok','runtime-sessions',sessionFileName('cursor','s-named'));await fs.mkdir(path.dirname(ledger),{recursive:true});await fs.writeFile(ledger,'');
- const outside=testScratchRoot(),escaped=path.join(outside,'s-out','store.db');await fs.mkdir(path.dirname(escaped),{recursive:true});await fs.writeFile(escaped,'{}');await stamp(escaped,EXPIRED);await stamp(path.dirname(escaped),EXPIRED);
- if(process.platform!=='win32'){await fs.symlink(outside,path.join(sessions,'s-link'));const link=path.join(cursorSessionDir(directory,'s-old'),'linked');await fs.symlink(escaped,link);await fs.lutimes(link,new Date(EXPIRED),new Date(EXPIRED));await stamp(cursorSessionDir(directory,'s-old'),EXPIRED);}
- const f=await fixture({home});
- expect(f.registry.classes.find(entry=>entry.id==='cursor-session-store')!.authority).toEqual(expect.objectContaining({scope:'agent-home',bound:{kind:'ttl',ttlMs:31*DAY}}));
- const kept=()=>Promise.all(['s-old','s-new','s-named'].map(id=>exists(cursorSessionDir(directory,id))));
- await f.sweeper.runPass('periodic');expect(await kept()).toEqual([true,true,true]);
- await binding.lease.release();await f.sweeper.runPass('periodic');
- expect(await kept()).toEqual([false,true,true]);expect(await exists(stray)).toBe(true);expect(await exists(strayTemp)).toBe(true);expect(await exists(configFile)).toBe(true);expect(await exists(escaped)).toBe(true);
- await stamp(ledger,EXPIRED);await f.sweeper.runPass('periodic');expect(await kept()).toEqual([false,true,false]);
- await f.sweeper.runPass('periodic');
- expect(await exists(stray)).toBe(true);expect(await exists(strayTemp)).toBe(true);expect(await exists(sessionTemp)).toBe(true);expect(await exists(configFile)).toBe(true);expect(await exists(escaped)).toBe(true);
- expect(usage(f,'cursor-session-store')).toMatchObject({protected:false,measured:true,truncated:false,entries:3,bytes:7});
- expect(usage(f,'home-temp')).toMatchObject({entries:0,bytes:0});
- expect(usage(f,'byok-authority').bytes).toBeGreaterThanOrEqual(Buffer.byteLength('{"model":"auto"}')+1+4);
- expect(f.failures).toEqual([]);
-});
-it.skipIf(process.platform==='win32')('Cursor session cleanup never reads or deletes through a linked acp-sessions root',async()=>{
- const outside=testScratchRoot(),escaped=path.join(outside,'s-out','store.db');await fs.mkdir(path.dirname(escaped),{recursive:true});await fs.writeFile(escaped,'{}');await stamp(escaped,EXPIRED);await stamp(path.dirname(escaped),EXPIRED);
+it.skipIf(process.platform==='win32')('Grok session cleanup never reads or deletes through a linked sessions root',async()=>{
+ const outside=testScratchRoot(),escaped=path.join(outside,'cwd-a','s-out','events.jsonl');await fs.mkdir(path.dirname(escaped),{recursive:true});await fs.writeFile(escaped,'{}');await stamp(escaped,EXPIRED);await stamp(path.dirname(escaped),EXPIRED);
  const {home,binding,directory}=await idleHome();await binding.lease.release();
- const cursorRoot=path.join(directory,'.byok','cursor');await fs.mkdir(cursorRoot,{recursive:true});await fs.symlink(outside,path.join(cursorRoot,'acp-sessions'));
+ const grokRoot=path.join(directory,'.byok','grok');await fs.mkdir(grokRoot,{recursive:true});await fs.symlink(outside,path.join(grokRoot,'sessions'));
  const f=await fixture({home});await f.sweeper.runPass('periodic');
- expect(await exists(escaped)).toBe(true);expect(f.failures).toEqual(['cursor-session-store:sweep_failed']);
+ expect(await exists(escaped)).toBe(true);expect(f.failures).toEqual(['grok-session-store:sweep_failed']);
 });
-it.skipIf(process.platform==='win32')('Cursor session cleanup resuming after a cut fails before lstat or measureTree when acp-sessions becomes a symlink between passes',async()=>{
+it.skipIf(process.platform==='win32')('Grok session cleanup resuming after a cut fails before lstat or measureTree when sessions becomes a symlink between passes',async()=>{
  const {home,binding,directory}=await idleHome();await binding.lease.release();
- const store=testScratchRoot(),outside=testScratchRoot(),escaped=path.join(outside,'s-1','store.db');
+ const store=testScratchRoot(),outside=testScratchRoot(),escaped=path.join(outside,'cwd-a','s-1','events.jsonl');
  await fs.mkdir(path.dirname(escaped),{recursive:true});await fs.writeFile(escaped,'{}');await stamp(escaped,EXPIRED);await stamp(path.dirname(escaped),EXPIRED);
- await cursorStore(directory,{'s-1':EXPIRED});
- const extra=path.join(cursorSessionDir(directory,'s-1'),'extra');await fs.writeFile(extra,'{}');await stamp(extra,EXPIRED);await stamp(cursorSessionDir(directory,'s-1'),EXPIRED);
+ await grokStore(directory,{'cwd-a/s-1':EXPIRED});
+ const extra=path.join(grokSession(directory,'cwd-a','s-1'),'extra');await fs.writeFile(extra,'{}');await stamp(extra,EXPIRED);await stamp(grokSession(directory,'cwd-a','s-1'),EXPIRED);
  let cut=false;const now=performance.now.bind(performance),unlink=fs.unlink.bind(fs);
  vi.spyOn(performance,'now').mockImplementation(()=>now()+(cut?60_000:0));
- vi.spyOn(fs,'unlink').mockImplementation((async(...args:Parameters<typeof fs.unlink>)=>{await unlink(...args);if(String(args[0]).includes(`${path.sep}cursor${path.sep}`))cut=true;}) as typeof fs.unlink);
+ vi.spyOn(fs,'unlink').mockImplementation((async(...args:Parameters<typeof fs.unlink>)=>{await unlink(...args);if(String(args[0]).includes(`${path.sep}grok${path.sep}`))cut=true;}) as typeof fs.unlink);
  const f=await fixture({home,store,limits:RETENTION_LIMITS});
- await f.sweeper.runPass('periodic');expect(await exists(cursorSessionDir(directory,'s-1'))).toBe(true);
- await fs.rm(path.join(directory,'.byok','cursor','acp-sessions'),{recursive:true,force:true});
- await fs.symlink(outside,path.join(directory,'.byok','cursor','acp-sessions'));
+ await f.sweeper.runPass('periodic');expect(await exists(grokSession(directory,'cwd-a','s-1'))).toBe(true);
+ await fs.rm(path.join(directory,'.byok','grok','sessions'),{recursive:true,force:true});
+ await fs.symlink(outside,path.join(directory,'.byok','grok','sessions'));
  const lstatSpy=vi.spyOn(fs,'lstat');cut=false;await f.sweeper.runPass('periodic');
- expect(lstatSpy.mock.calls.some(([target])=>String(target)===cursorSessionDir(directory,'s-1'))).toBe(false);
- expect(await exists(escaped)).toBe(true);expect(f.failures).toEqual(['cursor-session-store:sweep_failed']);
-});
-it('Cursor session cleanup cut after each unlink finishes one folder before it starts another, across passes and a restart',async()=>{
- const {home,binding,directory}=await idleHome();await binding.lease.release();
- const store=testScratchRoot(),expired=['s-1','s-2','s-3'].map(id=>cursorSessionDir(directory,id));
- await cursorStore(directory,{'s-1':EXPIRED,'s-2':EXPIRED,'s-3':EXPIRED,'s-kept':FRESH});
- let cut=false;const now=performance.now.bind(performance),unlink=fs.unlink.bind(fs);vi.spyOn(performance,'now').mockImplementation(()=>now()+(cut?60_000:0));
- vi.spyOn(fs,'unlink').mockImplementation((async(...args:Parameters<typeof fs.unlink>)=>{await unlink(...args);if(String(args[0]).includes(`${path.sep}cursor${path.sep}`))cut=true;}) as typeof fs.unlink);
- const partial=async()=>(await Promise.all(expired.map(async dir=>await exists(dir)&&!await exists(path.join(dir,'store.db'))))).filter(Boolean).length;
- let f=await fixture({home,store,limits:RETENTION_LIMITS});
- for(let pass=0;pass<20&&(await Promise.all(expired.map(exists))).some(Boolean);pass++){cut=false;await f.sweeper.runPass('periodic');expect(await partial()).toBeLessThanOrEqual(1);if(pass===2)f=await fixture({home,store,limits:RETENTION_LIMITS});}
- expect(await Promise.all(expired.map(exists))).toEqual([false,false,false]);expect(await exists(cursorSessionDir(directory,'s-kept'))).toBe(true);expect(f.failures).toEqual([]);
+ expect(lstatSpy.mock.calls.some(([target])=>String(target)===grokSession(directory,'cwd-a','s-1'))).toBe(false);
+ expect(await exists(escaped)).toBe(true);expect(f.failures).toEqual(['grok-session-store:sweep_failed']);
 });
 it('session ledgers and terminal evidence expire by last append; other names, directories and symlinks stay',async()=>{
  const {home,binding,directory}=await idleHome();await binding.lease.release();
@@ -1067,8 +1022,5 @@ it('Pi session TTL defaults to 31 days and must outlive the session-ledger TTL b
  expect(resolveStorageConfig(store).ttlMs['grok-session-store']).toBe(31*DAY);
  expect(resolveStorageConfig(store,{retention:{ttlMs:{'session-ledger':45*DAY,'pi-session-dir':46*DAY}}}).ttlMs['grok-session-store']).toBe(46*DAY);
  expect(()=>resolveStorageConfig(store,{retention:{ttlMs:{'grok-session-store':30*DAY}}})).toThrow("DaemonConfig.storage.retention.ttlMs.grok-session-store must be at least retention.ttlMs['session-ledger'] plus one day");
- expect(resolveStorageConfig(store).ttlMs['cursor-session-store']).toBe(31*DAY);
- expect(resolveStorageConfig(store,{retention:{ttlMs:{'session-ledger':45*DAY,'pi-session-dir':46*DAY}}}).ttlMs['cursor-session-store']).toBe(46*DAY);
- expect(()=>resolveStorageConfig(store,{retention:{ttlMs:{'cursor-session-store':30*DAY}}})).toThrow("DaemonConfig.storage.retention.ttlMs.cursor-session-store must be at least retention.ttlMs['session-ledger'] plus one day");
  expect(resolveStorageConfig(store,{retention:{ttlMs:{'terminal-evidence':0}}}).ttlMs['terminal-evidence']).toBe(0);
 });

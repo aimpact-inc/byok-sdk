@@ -46,7 +46,6 @@ test('reader inventory includes copied fixtures, native identity and built cross
     ['packages/core/README.md', 'scripts/release/pack-and-smoke.test.mjs'],
     ['scripts/api-surface/module-scan.mjs', 'scripts/release/pack-and-smoke.test.mjs'],
     ['scripts/api-surface/module-scan.mjs', 'scripts/api-surface/check-api-surface.test.mjs'],
-    ['packages/client/src/adapters/cursor/cursor-version.ts', 'scripts/api-surface/check-version-authority.test.mjs'],
     ['packages/client/src/runtime/oar-runtime-ids.ts', 'scripts/api-surface/check-version-authority.test.mjs'],
     ['scripts/ci/runtime-contract-install.mjs', 'scripts/api-surface/check-version-authority.test.mjs'],
     ['scripts/api-surface/check-version-authority.mjs', 'scripts/api-surface/check-version-authority.test.mjs'],

@@ -535,7 +535,7 @@ it('assigns OpenCode no MCP identity from v1 tool names or v2 sandbox execute ca
   for (const event of events) expect(event).not.toHaveProperty('mcp');
 });
 
-it('projects observed MCP identity and CallToolResult across Cursor, Grok, OpenCode, and DSH', () => {
+it('projects observed MCP identity and CallToolResult across Grok, OpenCode, and DSH', () => {
   const observation = {
     market__feed: {
       toolsetId: 'market', serverName: 'market__feed',
@@ -544,30 +544,6 @@ it('projects observed MCP identity and CallToolResult across Cursor, Grok, OpenC
     },
   };
   const content = [{ type: 'text', text: '{"snapshotRef":"snap-1"}' }];
-
-  // Cursor: mcp_<server>_<tool> (and mcp__<server>__<tool>)
-  const cursorEvents: AgentEvent[] = [];
-  const cursorProjection = new AcpProjection('root', { runtime: 'cursor', identities: mcpEventIdentities(observation, undefined, 'cursor') });
-  cursorProjection.consume({
-    seq: 1, sessionId: 'root', agentPath: [], kind: 'frame',
-    body: {
-      byokRoot: true,
-      native: { update: { toolCallId: 'c1', status: 'in_progress', rawInput: { symbol: 'NVDA' } } },
-      events: [{ kind: 'tool_call_started', callId: 'c1', tool: 'mcp_market__feed_get__quote' }],
-    },
-  }, e => cursorEvents.push(e), () => {});
-  cursorProjection.consume({
-    seq: 2, sessionId: 'root', agentPath: [], kind: 'frame',
-    body: {
-      byokRoot: true,
-      native: { update: { toolCallId: 'c1', status: 'completed', rawOutput: { content, isError: false } } },
-      events: [{ kind: 'tool_call_ended', callId: 'c1', result: 'completed', content }],
-    },
-  }, e => cursorEvents.push(e), () => {});
-  expect(cursorEvents).toStrictEqual([
-    { type: 'tool_use', tool: 'mcp_market__feed_get__quote', toolCallId: 'c1', mcp, input: { symbol: 'NVDA' } },
-    { type: 'tool_result', tool: 'mcp_market__feed_get__quote', toolCallId: 'c1', mcp, output: { content }, isError: false },
-  ]);
 
   // Grok: use_tool / CallMcpTool envelope with rawOutput.type === 'MCP' OkayOutput
   const grokEvents: AgentEvent[] = [];

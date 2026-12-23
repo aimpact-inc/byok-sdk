@@ -1,10 +1,9 @@
-import { chmod, copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgyAdapter } from '../adapters/antigravity/agy-adapter';
-import { CursorAdapter } from '../adapters/cursor/cursor-adapter';
 import { connectMcpHttp } from '../daemon/remote-mcp-oauth';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import { McpStdioClient } from '../mcp/client';
@@ -15,7 +14,6 @@ import { createMcpHttpServer } from '../mcp-server/http';
 
 const FIXTURE_SERVER = path.resolve(import.meta.dirname, 'fixtures/mcp-fixture-server.mjs');
 const FAKE_GROK = path.resolve(import.meta.dirname, 'fixtures/fake-acp-agent.mjs');
-const FAKE_CURSOR = path.resolve(import.meta.dirname, 'fixtures/fake-cursor-agent.mjs');
 
 const gateways: McpLoopbackGateway[] = [];
 const frontHosts: McpLoopbackFrontHost[] = [];
@@ -769,7 +767,7 @@ describe('McpLoopbackFrontHost cross-restart handoff', () => {
 });
 
 describe('Adapter and registry boundaries with gateway capability URLs', () => {
-  it('AgyAdapter and CursorAdapter accept zero-secret HTTP capability URLs while Cursor rejects raw env/headers in prepare', async () => {
+  it('AgyAdapter accepts zero-secret HTTP capability URLs', async () => {
     const agyHome = await mkdtemp(path.join(os.tmpdir(), 'byok-agy-gw-'));
     tempDirs.push(agyHome);
     const agy = new AgyAdapter({
@@ -779,18 +777,8 @@ describe('Adapter and registry boundaries with gateway capability URLs', () => {
       runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_ACP_*', 'PATH'] },
     });
     vi.stubEnv('FAKE_ACP_VERSION', agy.descriptor.versionPolicy?.minimumVersion ?? '1.6.1');
-    const fakeCursorBin = path.join(agyHome, 'cursor-agent');
-    await copyFile(FAKE_CURSOR, fakeCursorBin);
-    await chmod(fakeCursorBin, 0o755);
-    vi.stubEnv('FAKE_CURSOR_LOG', path.join(agyHome, 'cursor.jsonl'));
-    const cursor = new CursorAdapter({
-      resolveBin: () => ({ command: fakeCursorBin, source: 'path' }),
-      runtimeEnvironment: { base: 'allowlist', pass: ['FAKE_CURSOR_*', 'PATH'] },
-    });
     const agyDetected = await agy.detect();
     expect(agyDetected.kind).toBe('available');
-    const cursorDetected = await cursor.detect();
-    expect(cursorDetected.kind).toBe('available');
     const agyPrepared = await agy.prepare({
       signal: new AbortController().signal,
       offer: {
@@ -803,36 +791,7 @@ describe('Adapter and registry boundaries with gateway capability URLs', () => {
       mcpServers: { crm: { type: 'http', url: 'http://127.0.0.1:41234/mcp/capability-token' } },
     });
     expect(agyPrepared.kind).toBe('prepared');
-
-    const cursorBase = {
-      signal: new AbortController().signal,
-      offer: {
-        target: { lane: 'harness' as const, harnessId: 'cursor', selection: { mode: 'device-default' as const } },
-        instruction: 'hello',
-      },
-      descriptor: cursor.descriptor,
-      detected: cursorDetected,
-      requiredToolsetIds: ['crm'],
-    };
-    const cursorRawHeaders = await cursor.prepare({
-      ...cursorBase,
-      mcpServers: { crm: { type: 'http', url: 'https://mcp.example.com', headers: { Authorization: 'Bearer x' } } },
-    });
-    expect(cursorRawHeaders.kind).toBe('reject');
-
-    const cursorRawEnv = await cursor.prepare({
-      ...cursorBase,
-      mcpServers: { crm: { command: '/opt/mcp', env: { API_KEY: 'secret' } } },
-    });
-    expect(cursorRawEnv.kind).toBe('reject');
-
-    const cursorGatewayUrl = await cursor.prepare({
-      ...cursorBase,
-      mcpServers: { crm: { type: 'http', url: 'http://127.0.0.1:41234/mcp/capability-token' } },
-    });
-    expect(cursorGatewayUrl.kind).toBe('prepared');
     expect(agy.descriptor.mcpLoopbackGateway).toBe(true);
-    expect(cursor.descriptor.mcpLoopbackGateway).toBe(true);
   });
 
   it('McpToolsetRegistry admits HTTP and stdio env on hostReservedToolsets while preserving mcpToolsets restrictions and digests', () => {

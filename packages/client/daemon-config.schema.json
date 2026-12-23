@@ -237,9 +237,6 @@
                 "confirmed-journal": {
                   "type": "number"
                 },
-                "cursor-session-store": {
-                  "type": "number"
-                },
                 "daemon-temp": {
                   "type": "number"
                 },
@@ -791,7 +788,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Restricts which runtimes this daemon will ever use — enforced in two\nplaces that must stay consistent: `createDaemon` (this file) builds its\nbundled adapter set FROM this list (unset = `DEFAULT_RUNTIME_IDS` —\npi, claude, codex and agy; set = exactly the listed runtime ids, unknown\nids ignored — see `buildRuntimeAdapters`; the other custom harnesses,\nsuch as `cursor`, are built only when listed), and `TaskRunner.pickAdapter`\n(`task-runner.ts`) separately fail-closed-rejects any `task.offer`\nnaming a runtime outside this list regardless of which adapters were\nconstructed. `createDaemonWithAdapters` callers supply their own\n`adapters` array directly, so for them this field is enforcement-only,\nunchanged from M1/M2."
+      "description": "Restricts which runtimes this daemon will ever use — enforced in two\nplaces that must stay consistent: `createDaemon` (this file) builds its\nbundled adapter set FROM this list (unset = `DEFAULT_RUNTIME_IDS` —\npi, claude, codex and agy; set = exactly the listed runtime ids, unknown\nids ignored — see `buildRuntimeAdapters`; the other custom harnesses,\nsuch as `grok` or `opencode`, are built only when listed), and `TaskRunner.pickAdapter`\n(`task-runner.ts`) separately fail-closed-rejects any `task.offer`\nnaming a runtime outside this list regardless of which adapters were\nconstructed. `createDaemonWithAdapters` callers supply their own\n`adapters` array directly, so for them this field is enforcement-only,\nunchanged from M1/M2."
     },
     "runtimeInstallRoot": {
       "type": "string",
@@ -1404,117 +1401,6 @@
           },
           "additionalProperties": false,
           "description": "Optional OpenCode settings. Native user configuration is inherited."
-        },
-        "cursor": {
-          "type": "object",
-          "properties": {
-            "model": {
-              "type": "string",
-              "description": "Host default model selector."
-            },
-            "executable": {
-              "type": "string",
-              "description": "Executable override, resolved before PATH."
-            },
-            "versionPolicy": {
-              "type": "object",
-              "properties": {
-                "minimumVersion": {
-                  "type": "string",
-                  "description": "The lowest normalized semver token accepted, for example `0.175.0`; any token >= this is accepted unless listed in `block`."
-                },
-                "block": {
-                  "type": "array",
-                  "items": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "kind": {
-                            "const": "exact"
-                          },
-                          "version": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "version"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "kind": {
-                            "const": "prefix"
-                          },
-                          "prefix": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "prefix"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  },
-                  "description": "Known-bad releases this Host refuses before claim. Host layer only."
-                }
-              },
-              "required": [
-                "minimumVersion"
-              ],
-              "additionalProperties": false
-            },
-            "runtimeEnvironment": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "base": {
-                      "const": "login-shell"
-                    },
-                    "pass": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "base": {
-                      "const": "allowlist"
-                    },
-                    "allow": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "pass": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "base"
-                  ],
-                  "additionalProperties": false
-                }
-              ]
-            }
-          },
-          "additionalProperties": false,
-          "description": "Optional settings for the user-installed Cursor Agent CLI."
         },
         "agy": {
           "type": "object",

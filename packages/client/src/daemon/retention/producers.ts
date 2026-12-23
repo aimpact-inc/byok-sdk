@@ -48,12 +48,11 @@ interface ProducerOptions {
 const inside = (root: string, target: string): boolean => target === root || target.startsWith(`${root}${path.sep}`);
 const TOKEN = /^[a-f0-9]{12}$/u;
 const HOME_TEMP = /^\.byok-(?:memory|agent-memory)-[a-f0-9-]{36}\.tmp$/u;
-type SessionStoreClassId = 'codex-session-store' | 'grok-session-store' | 'cursor-session-store';
+type SessionStoreClassId = 'codex-session-store' | 'grok-session-store';
 /** Each runtime's own session store under `<agentHome>/.byok/`. */
 const SESSION_STORE_DIRECTORY: Readonly<Record<SessionStoreClassId, string>> = {
   'codex-session-store': 'codex',
   'grok-session-store': 'grok',
-  'cursor-session-store': 'cursor',
 };
 
 /** Concrete producers, not a table that a Host must remember to populate. */
@@ -303,7 +302,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     if (manager === undefined) return;
     const root = path.join(manager.layout.hostRootInput(), 'agents');
     // A removed Agent home drops its walk.
-    if (id === 'codex-session-store' || id === 'grok-session-store' || id === 'cursor-session-store') {
+    if (id === 'codex-session-store' || id === 'grok-session-store') {
       for (const key of [...storeWalks.keys()]) {
         const [walkId, home] = key.split('\0') as [SessionStoreClassId, string];
         if (walkId === id && !await existingDirectory(home)) await dropStoreWalk(id, home);
@@ -348,7 +347,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
             nowMs: budget.now.getTime(), maxAgeMs: config.ttlMs['agent-result'],
             remove: async file => { if (!homeBudget.available()) return false; await remove(home, file, budget); return true; },
           });
-        } else if (id === 'codex-session-store' || id === 'grok-session-store' || id === 'cursor-session-store') {
+        } else if (id === 'codex-session-store' || id === 'grok-session-store') {
           // An execution holds its home lease from admission to the end of the session, so the idle-home
           // lease rules out a running or resuming task, and each age is read under it.
           const ledgers = path.join(home, '.byok', 'runtime-sessions');
@@ -371,12 +370,8 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
             });
           } else {
             // Grok keeps one folder per session under sessions/<encoded cwd>/<session id>/ (next to its
-            // untouched index sessions/session_search.sqlite); Cursor keeps one folder per session under acp-sessions/<session id>/.
-            const runtimeId = id === 'grok-session-store' ? 'grok' : 'cursor';
-            const rootDirName = id === 'grok-session-store' ? 'sessions' : 'acp-sessions';
-            const sessionDepth = id === 'grok-session-store' ? 1 : 0;
-            const sessions = path.join(home, '.byok', runtimeId, rootDirName);
-            const ownsPending = (target: string): boolean => (id === 'grok-session-store' ? path.dirname(path.dirname(target)) : path.dirname(target)) === sessions;
+            // untouched index sessions/session_search.sqlite).
+            const sessions = path.join(home, '.byok', 'grok', 'sessions');
             async function canonicalSessionParent(target: string): Promise<boolean> {
               const parent = path.dirname(target);
               if (parent !== sessions && !await existingDirectory(sessions)) return false;
@@ -389,19 +384,19 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
               const stat = await fs.lstat(target).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
               if (stat?.isDirectory() !== true) return false;
               const newest = Math.max(stat.mtimeMs, (await measureTree(target, budget.now, limits.treeScanEntries)).newestMtimeMs ?? 0);
-              return budget.now.getTime() - newest >= ttlMs && !await ledgerHolds(runtimeId, path.basename(target));
+              return budget.now.getTime() - newest >= ttlMs && !await ledgerHolds('grok', path.basename(target));
             }
-            const reclaim = (target: string): Promise<boolean> => reclaimTree(sessions, target, async () => !await ledgerHolds(runtimeId, path.basename(target)), budget, homeBudget.available);
+            const reclaim = (target: string): Promise<boolean> => reclaimTree(sessions, target, async () => !await ledgerHolds('grok', path.basename(target)), budget, homeBudget.available);
             try {
               // A removal cut short by the budget resumes first: the walk's cursor has already passed it.
               for (const target of [...pendingTrees.keys()]) {
-                if (!ownsPending(target)) continue;
+                if (path.dirname(path.dirname(target)) !== sessions) continue;
                 if (!await expired(target)) { pendingTrees.delete(target); continue; }
                 if (!await reclaim(target)) return;
               }
-              await walkStore(id, home, [rootDirName], homeBudget, async (directory, depth, child) => {
+              await walkStore(id, home, ['sessions'], homeBudget, async (directory, depth, child) => {
                 if (!child.isDirectory()) return false;
-                if (depth < sessionDepth) return true;
+                if (depth < 1) return true;
                 const target = path.join(directory, child.name);
                 if (await expired(target)) await reclaim(target);
                 return false;
@@ -573,7 +568,6 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     'terminal-evidence': budget => sweepHome('terminal-evidence', budget), 'pi-session-dir': sweepPiSessions,
     'agy-session-store': sweepAgySessions, 'codex-session-store': budget => sweepHome('codex-session-store', budget),
     'grok-session-store': budget => sweepHome('grok-session-store', budget),
-    'cursor-session-store': budget => sweepHome('cursor-session-store', budget),
   };
 
   let measurement: Promise<Map<RetentionClassId, ClassUsage>> | undefined;
@@ -641,7 +635,6 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
         if (relative === '.byok/agent-home.lease') return 'agent-home-lease';
         if (stat.isFile() && relative === `.byok/runtime-sessions/${name}` && isAgentSessionLedgerName(name)) return 'session-ledger';
         if (stat.isFile() && relative === `.byok/runtime-sessions/${name}` && isAgentTaskTerminalName(name)) return 'terminal-evidence';
-        if (parts[0] === '.byok' && parts[1] === 'cursor') return parts[2] === 'acp-sessions' && parts.length >= 5 ? 'cursor-session-store' : 'byok-authority';
         if (HOME_TEMP.test(path.basename(file)) && !relative.startsWith('.byok/runtime-sessions/')) return 'home-temp';
         if (relative.startsWith('.byok/codex/')) return 'codex-session-store';
         if (relative.startsWith('.byok/grok/')) return 'grok-session-store';
@@ -690,7 +683,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
   const measure = async (id: RetentionClassId): Promise<ClassUsage> => (await (measurement ??= collectUsage())).get(id)!;
   function authority(id: RetentionClassId): ClassAuthority {
     const expiring = EXPIRING_CLASS_IDS.includes(id as ExpiringClassId);
-    const homeScoped = ['reader-run','agent-result','home-temp','session-ledger','agent-content','byok-authority','agent-home-lease','terminal-evidence','codex-session-store','grok-session-store','cursor-session-store'].includes(id);
+    const homeScoped = ['reader-run','agent-result','home-temp','session-ledger','agent-content','byok-authority','agent-home-lease','terminal-evidence','codex-session-store','grok-session-store'].includes(id);
     const ttlMs = expiring ? config.ttlMs[id as ExpiringClassId] : undefined;
     const replicaScoped = id === 'durable-replica' || id === 'durable-replica-live';
     const skillScoped = id === 'skill-pack-old' || id === 'skill-pack-current';

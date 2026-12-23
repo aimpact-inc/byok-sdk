@@ -1052,7 +1052,6 @@ adapter classes from per-runtime subpaths instead of the full
 - `@byok-sdk/client/adapters/opencode` (`OpenCodeAdapter`)
 - `@byok-sdk/client/adapters/dsh` (`DshAdapter`)
 - `@byok-sdk/client/adapters/grok` (`GrokAdapter`)
-- `@byok-sdk/client/adapters/cursor` (`CursorAdapter`)
 
 ### Direct adapter environments
 

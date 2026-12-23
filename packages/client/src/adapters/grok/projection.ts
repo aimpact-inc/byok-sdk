@@ -3,7 +3,7 @@ import { toAcpTurnOutcome, type AcpTurnOutcome } from '../acp-dialect.js';
 import { objectRecord as record } from '../shared-rules.js';
 import type { AgentEvent } from '@byok-sdk/protocol';
 import { mcpEventIdentities, resolveAdmittedMcpIdentity, type McpEventIdentities } from '../../mcp/event-identity.js';
-import type { AcpRecord } from '../../runtime/acp-session-runtime.js';
+import type { AcpRecord } from '../acp-types.js';
 import type { McpToolsetToolObservation, MessageDraftDelta } from '../../types.js';
 
 type Usage = Extract<AgentEvent, { type: 'usage' }>;

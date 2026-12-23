@@ -1,7 +1,7 @@
 import path from 'node:path';
 import * as errors from '@botiverse/oar/browser';
 import { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
-import type { AcpRecord, RawAcpSession, StartAcpSession } from '../../runtime/acp-session-runtime.js';
+import type { AcpRecord, RawAcpSession, StartAcpSession } from '../acp-types.js';
 import { modelCatalogCache, RUNTIME_READ_TIMEOUT_MS } from '../../runtime/model-catalog.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
 import type { RuntimeAdapter } from '../../types.js';

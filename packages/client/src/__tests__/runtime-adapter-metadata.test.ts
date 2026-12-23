@@ -7,7 +7,7 @@ import { createEnvelope, HarnessIdSchema, RuntimeIdSchema } from '@byok-sdk/prot
 import { RUNTIME_IDS } from '@byok-sdk/protocol/constants';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  AgyAdapter, ClaudeAdapter, CodexAdapter, CursorAdapter, DshAdapter, GrokAdapter, OpenCodeAdapter, PiAdapter,
+  AgyAdapter, ClaudeAdapter, CodexAdapter, DshAdapter, GrokAdapter, OpenCodeAdapter, PiAdapter,
   isWireRuntimeId, observeRuntimeDetection, projectRuntimeObservation, taskRuntimeTarget, validateRuntimeDetectResult,
 } from '../adapters/index';
 import { fakeRuntimeAdapter, type FakeRuntimeAdapterId } from '../testing/index';
@@ -160,7 +160,7 @@ describe('adapter-declared facts the daemon reads instead of the runtime id', ()
     for (const adapter of [claude, codex, pi]) {
       expect(adapter.descriptor.coordinator).toBe('tools-off');
     }
-    for (const adapter of [new PiAdapter({ durableLane: true }), new CursorAdapter(), new OpenCodeAdapter(), grok, dsh]) {
+    for (const adapter of [new PiAdapter({ durableLane: true }), new OpenCodeAdapter(), grok, dsh]) {
       expect(adapter.descriptor).not.toHaveProperty('coordinator');
     }
   });

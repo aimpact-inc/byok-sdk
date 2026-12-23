@@ -54,33 +54,6 @@ test('OAR suggested-versions bridge re-exports the public npm API', () => {
   ]);
 });
 
-test('ACP JS bridge re-exports the checked vendored and BYOK values', () => {
-  const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/acp-session-runtime.js'), 'utf8');
-  const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const imports = body.filter(s => s.type === 'ImportDeclaration').map(s => [
-    s.source.value,
-    s.specifiers.map(({ imported, local }) => [imported.name, local.name]),
-  ]);
-  assert.deepEqual(imports, []);
-  const reexports = body.filter(s => s.type === 'ExportNamedDeclaration' && s.source !== null).map((statement) => [
-    statement.source.value,
-    statement.specifiers.map(({ local, exported }) => [local.name, exported.name]),
-  ]);
-  assert.deepEqual(reexports, [
-    ['../../vendor/oar/shared/acp/errors.js', [['AcpError', 'AcpError']]],
-    ['../../vendor/oar/contracts/session-not-found-error.js', [['SessionNotFoundError', 'SessionNotFoundError']]],
-    ['../../vendor/oar/contracts/runtime-failure-error.js', [['RuntimeFailureError', 'RuntimeFailureError']]],
-    ['../../vendor/oar/contracts/errors.js', [['UnsupportedOptionError', 'UnsupportedOptionError']]],
-    ['../../vendor/oar/contracts/model-confirmation-error.js', [['ModelConfirmationError', 'ModelConfirmationError']]],
-    ['./cursor-acp-profile.js', [['cursorSession', 'cursorSession']]],
-    ['./cursor-list-models.js', [['cursorListModels', 'cursorListModels']]],
-    ['../../vendor/oar/contracts/session-unavailable-error.js', [['SessionUnavailableError', 'SessionUnavailableError']]],
-  ]);
-  const localExports = body.filter(s => s.type === 'ExportNamedDeclaration' && s.source === null)
-    .flatMap(s => s.declaration.declarations.map(d => d.id.name));
-  assert.deepEqual(localExports, []);
-});
-
 test('OAR declaration bridge matches the vendor types and BYOK consumers', () => {
   const result = spawnSync(process.execPath, [
     path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc'),

@@ -1,5 +1,5 @@
 import type { opencodeRuntime } from '@botiverse/oar/runtimes/opencode';
-import type { AcpRecord, RawAcpSession, StartAcpSession } from '../../runtime/acp-session-runtime.js';
+import type { AcpRecord, RawAcpSession, StartAcpSession } from '../acp-types.js';
 
 type SessionOptions = Parameters<StartAcpSession>[1];
 

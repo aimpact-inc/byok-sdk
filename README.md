@@ -117,7 +117,6 @@ With no `runtimeAllowlist`, the daemon enables Claude Code, Codex, Antigravity, 
 | Grok | `grok` | `1.0.112` | Opt-in |
 | OpenCode | `opencode` | `1.19.5` for 1.x, `2.0.26` for 2.x (CI uses `2.3.0` for 2.x) | Opt-in |
 | DSH | `dsh` | `0.2.2-rc.1` | Opt-in |
-| Cursor CLI | `cursor` | Host-defined, with no SDK default | Opt-in |
 
 In 0.51.0, `daemon.accounts` lets a Host manage multiple Claude Code or Codex logins on the same device. Each managed login has an isolated runtime home, and the runtime handles token storage. The Host can target a specific account on a compatible daemon. See the [runtime accounts upgrade notes](docs/releases/host-upgrade-0.51.0.md#runtime-accounts-2885).
 

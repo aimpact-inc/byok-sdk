@@ -276,7 +276,7 @@ export const familyOwners = Object.freeze({
   // The real agy run on Windows, its contract suite and the code it qualifies.
   'agy-real-windows': [
     /^packages\/client\/src\/adapters\/(?:antigravity\/|agent-persona\.ts$)/,
-    /^packages\/client\/src\/runtime\/acp-session-runtime\.(?:js|d\.ts)$/,
+    /^packages\/client\/src\/adapters\/acp-types\.ts$/,
     /^packages\/client\/src\/__tests__\/runtime-contract\/(?:agy\.contract|contract|loopback)\.ts$/,
     /^packages\/client\/vendor\/oar\/(?:[a-f0-9]{7,40}\/)?(?:runtimes\/antigravity|shared\/acp)\//,
     sharedRuntimeHelpers,
@@ -286,7 +286,7 @@ export const familyOwners = Object.freeze({
   'opencode-real-windows': [
     /^packages\/client\/src\/adapters\/opencode\//,
     /^packages\/client\/src\/adapters\/agent-persona\.ts$/,
-    /^packages\/client\/src\/runtime\/acp-session-runtime\.(?:js|d\.ts)$/,
+    /^packages\/client\/src\/adapters\/acp-types\.ts$/,
     // The shared spawn, environment, ownership and cleanup code the adapter runs on.
     /^packages\/client\/src\/runtime\/(?:environment|owned-line-process|owned-terminal-process)\.ts$/,
     sharedRuntimeHelpers,
