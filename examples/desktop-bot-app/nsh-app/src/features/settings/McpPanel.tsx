@@ -10,6 +10,7 @@ import {
 import { PageIntro, Row, Section } from "./SettingsLayout.tsx";
 import { Badge, type BadgeVariant, Button, Item, ItemActions, ItemContent, ItemTitle, Spinner } from "../../ui/index.ts";
 import { AddToolDialog } from "./AddToolDialog.tsx";
+import { ConnectedToolChoice, RulesError } from "./ToolRules.tsx";
 
 /** StatusGlyphs (DESIGN.md §17): only a toolset that needs the person (warning) or cannot run (danger) is coloured. */
 const LIFECYCLE_BADGE = {
@@ -36,7 +37,8 @@ function ToolsetStatus(props: { toolset: ToolsetView; testID: string }) {
 
 /**
  * What the toolset's servers listed the last time a task probed them (#2704). A toolset with one server
- * shows its tools; with more, each server's tools under its name. Before a task uses it, nothing is listed.
+ * shows its tools; with more, each server's tools under its name. Each tool has its own choice. Before a task uses it,
+ * nothing is listed.
  */
 function ObservedTools(props: { toolset: ToolsetView }) {
   const servers = () => Object.entries(props.toolset.observedTools?.servers ?? {});
@@ -51,14 +53,22 @@ function ObservedTools(props: { toolset: ToolsetView }) {
         <View testID="mcp-detail-tools" class="flex-1 min-w-40 gap-1">
           <Each of={servers()} key={([name]) => name}>
             {(entry) => (
-              <View testID={`mcp-detail-tools-${entry()[0]}`} selectable class="gap-0.5">
+              <View testID={`mcp-detail-tools-${entry()[0]}`} class="gap-1">
                 <If when={servers().length > 1}>
                   <Text class="text-xs font-medium text-foreground">{entry()[0]}</Text>
                 </If>
-                <Text class="text-sm text-muted-foreground">{entry()[1].join(", ")}</Text>
+                <Each of={entry()[1]} key={(tool) => tool}>
+                  {(tool) => (
+                    <View class="flex-row items-center gap-3">
+                      <Text class="min-w-0 flex-1 text-sm text-muted-foreground line-clamp-1">{tool()}</Text>
+                      <ConnectedToolChoice server={entry()[0]} tool={tool()} />
+                    </View>
+                  )}
+                </Each>
               </View>
             )}
           </Each>
+          <RulesError />
           <View testID="mcp-detail-tools-listed">
             <Text class="text-xs text-muted-foreground">
               {t("mcp.toolsListed", { tools: tCount("mcp.toolsCount", count()), date: formatDate(observed().observedAt) })}

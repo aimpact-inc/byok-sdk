@@ -10,6 +10,7 @@ import { Button, Icon, type IconName, Input, Spinner, Switch } from "../../ui/in
 import { ADDRESS_REFUSAL } from "./AddToolDialog.tsx";
 import { Section, settingsLook } from "./SettingsLayout.tsx";
 import { finishToolConnection } from "./ToolConnectionDialog.tsx";
+import { ConnectedToolChoice, RulesError } from "./ToolRules.tsx";
 
 export const pluginTitle = (plugin: PluginView) => plugin.displayName ?? plugin.name;
 
@@ -34,7 +35,14 @@ export function PluginStatus(props: { plugin: PluginView; testID: string }) {
   );
 }
 
-interface Entry { readonly key: string; readonly icon: IconName; readonly name: string; readonly unavailable: boolean }
+interface Entry {
+  readonly key: string;
+  readonly icon: IconName;
+  readonly name: string;
+  readonly unavailable: boolean;
+  /** The server of a tool the owner can allow, be asked about, or turn off. */
+  readonly server?: string;
+}
 
 /** What is in the plugin: its skills, then each server's tools once a task has listed them, else the server. */
 function entriesOf(plugin: PluginView, tools: ReadonlyMap<string, readonly string[]>): readonly Entry[] {
@@ -45,7 +53,7 @@ function entriesOf(plugin: PluginView, tools: ReadonlyMap<string, readonly strin
     const listed = tools.get(server.name);
     return listed === undefined || server.toolsetId === null
       ? [{ key: `server-${server.name}`, icon: "plug", name: server.name, unavailable: server.state === "error" }]
-      : listed.map((name) => ({ key: `tool-${server.name}-${name}`, icon: "wrench", name, unavailable: false }));
+      : listed.map((name) => ({ key: `tool-${server.name}-${name}`, icon: "wrench", name, unavailable: false, server: server.name }));
   });
   const shown = new Set([...plugin.skills.map(({ id }) => `skills/${id}`), ...plugin.servers.map(({ name }) => `mcp/${name}`)]);
   const refused = plugin.problems
@@ -195,13 +203,17 @@ function PluginRow(props: {
             {(entry) => (
               <View testID={`${id()}-${entry().key}`} class="flex-row items-center gap-3">
                 <Icon name={entry().icon} class="size-4 text-muted-foreground" />
-                <Text class="min-w-0 shrink text-sm text-foreground line-clamp-1">{entry().name}</Text>
+                <Text class="min-w-0 flex-1 text-sm text-foreground line-clamp-1">{entry().name}</Text>
                 <If when={entry().unavailable}>
                   <Text class="text-xs text-warning">{t("plugins.entry.unavailable")}</Text>
+                </If>
+                <If when={entry().server}>
+                  {(server) => <ConnectedToolChoice server={server()} tool={entry().name} />}
                 </If>
               </View>
             )}
           </Each>
+          <RulesError />
           <View class="flex-row justify-end">
             <Button
               testID={`${id()}-remove`}

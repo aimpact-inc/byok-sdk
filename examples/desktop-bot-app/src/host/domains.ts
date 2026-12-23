@@ -371,6 +371,7 @@ export async function composeDomains(
         permissions: host.permissions,
         toolDecisions: host.toolDecisions,
         productToolsets: host.productToolsets,
+        connectedServers: () => host.mcpToolsets.connectedServers(),
         hostStorageRoot: host.hostStorageRoot,
         changed: host.changed,
       }),

@@ -21,7 +21,7 @@ import { NOTION_MCP_URL, type ReadNotionPageArtifact } from './notion/service.ts
 import type { UsageOptions } from './usage/types.ts';
 import { permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
 import { productToolsetPolicy } from './permissions/product-toolsets.ts';
-import { productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
+import { connectedToolRules, productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
 import type { ConnectOptions } from './connect/domain.ts';
 import { guardRemoteHandlers } from './connect/mobile-remote.ts';
 import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
@@ -578,7 +578,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       const overrides = toolDecisions.current();
       return Object.freeze([
         ...widgetRules, ...pageRules, ...outlookRules, ...pluginCheckRules, ...effectsMcpToolRules(overrides),
-        ...productToolRules(productToolsets.mcpToolRules, overrides), ...(options.mcpToolRules ?? []),
+        ...productToolRules(productToolsets.mcpToolRules, overrides), ...connectedToolRules(mcpToolsets.connectedServers(), overrides), ...(options.mcpToolRules ?? []),
       ]);
     };
     let boundMcpToolAuthorizer: HostMcpToolAuthorizer | undefined;

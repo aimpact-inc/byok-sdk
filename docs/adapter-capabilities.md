@@ -434,8 +434,9 @@ second registry.
   `approveTools` entries become Host rules (`decision: 'allow'`) that run
   without asking when per-offer `mcpToolRules` are not supplied, and an
   unclassified call follows the Host's `onAsk` policy. On Codex, gateway-mediated
-  servers (`mediatedMcpServers`) skip native `mcpToolApprovals` grants so the
-  gateway lists and authorizes their tools. The gateway also applies bounded
+  servers (`mediatedMcpServers`) skip native `mcpToolApprovals` grants and get
+  `default_tools_approval_mode = "approve"`, so the gateway alone lists and
+  authorizes their tools (`codex.mcp.mediated`). The gateway also applies bounded
   `<= 16 MiB` Gemini JSON Schema normalization on `agy`, and aborts in-flight
   calls with `CREDENTIAL_ENDED` on revocation or teardown. Custom adapters
   lacking `mcpLoopbackGateway: true` decline HTTP MCP offers before claim.

@@ -54,6 +54,7 @@ type Access = (typeof ACCESS_ORDER)[number];
 
 /** A tool's plain name: the app's own words for browser and computer tools, "<toolset> · <tool>" for a product tool. */
 function toolName(row: HostToolView, view: PermissionRulesView): string {
+  if (row.family === "connected") return row.tool;
   if (row.family !== "product") return t(`permissions.tool.${row.server}/${row.tool}`);
   const toolset = view.productToolsets.find((entry) => entry.id === row.toolsetId);
   return `${productToolsetText(row.toolsetId, "label", toolset?.label ?? row.toolsetId)} · ${row.tool}`;
@@ -122,16 +123,7 @@ function ToolGroup(props: { view: PermissionRulesView; testID: string; access: A
                     : t("permissions.tools.changed", { decision: t(`permissions.tools.decision.${row().defaultDecision}`) })
                 }
               >
-                <Select
-                  testID={`permissions-tool-${row().server}-${row().tool}-decision`}
-                  items={DECISIONS.map((decision) => ({ value: decision, title: t(`permissions.tools.decision.${decision}`) }))}
-                  value={row().decision}
-                  disabled={busy()}
-                  accessibilityLabel={t("permissions.tools.choiceLabel", { tool: toolName(row(), props.view) })}
-                  onValueChange={(value) => {
-                    if (value !== null && value !== row().decision) void decide([row()], value as ToolDecision);
-                  }}
-                />
+                <DecisionSelect row={row()} name={toolName(row(), props.view)} />
               </Row>
             )}
           </Each>
@@ -139,6 +131,28 @@ function ToolGroup(props: { view: PermissionRulesView; testID: string; access: A
       </If>
     </View>
   );
+}
+
+function DecisionSelect(props: { row: HostToolView; name: string }) {
+  return (
+    <Select
+      testID={`permissions-tool-${props.row.server}-${props.row.tool}-decision`}
+      items={DECISIONS.map((decision) => ({ value: decision, title: t(`permissions.tools.decision.${decision}`) }))}
+      value={props.row.decision}
+      disabled={busy()}
+      accessibilityLabel={t("permissions.tools.choiceLabel", { tool: props.name })}
+      onValueChange={(value) => {
+        if (value !== null && value !== props.row.decision) void decide([props.row], value as ToolDecision);
+      }}
+    />
+  );
+}
+
+/** Allow / Ask me / Don't allow for one tool of a plugin or of a server added by address, beside its name. */
+export function ConnectedToolChoice(props: { server: string; tool: string }) {
+  const row = () => permissionsView()?.tools.find((entry) =>
+    entry.family === "connected" && entry.server === props.server && entry.tool === props.tool);
+  return <If when={row()}>{(entry) => <DecisionSelect row={entry()} name={props.tool} />}</If>;
 }
 
 /** A refusal or failure of the last rules change. */

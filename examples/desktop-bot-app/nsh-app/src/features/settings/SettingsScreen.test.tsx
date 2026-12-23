@@ -775,7 +775,8 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:settings-nav-mcp");
     await app.waitFor("id:mcp-detail-tools");
     // One server: its tools alone, with how many and when they were listed.
-    expect(app.shows("id:mcp-detail-tools-docs >> text:get_doc, list_docs")).toBe(true);
+    expect(app.shows("id:mcp-detail-tools-docs >> text:get_doc")).toBe(true);
+    expect(app.shows("id:mcp-detail-tools-docs >> text:list_docs")).toBe(true);
     expect(app.shows("id:mcp-detail-tools-docs >> text:docs")).toBe(false);
     expect(app.shows("id:mcp-detail-tools-listed >> text:/^2 tools, listed /")).toBe(true);
 
@@ -796,6 +797,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     "settings.skills", "settings.addSkillFolder", "settings.removeSkill", "settings.reloadSkills", "shell.pickFolder", "tools.scan", "tools.import", "tools.connect", "tools.cancelConnect", "tools.prepareAddress", "keys.submit",
     "tools.catalog", "tools.add", "tools.install", "tools.installCancel", "tools.installed", "tools.uninstall",
     "plugins.list", "plugins.addFolder", "plugins.setEnabled", "plugins.remove", "plugins.prepareServer", "settings.toolsets",
+    "permissions.view", "permissions.setToolDecision",
     "tools.connect", "tools.cancelConnect", "keys.submit",
   ]);
 
@@ -877,6 +879,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
       servers: [{ name: "quotes", toolsetId: "quotes", state: "usable" }],
       problems: [{ component: "skills", id: "too-big", code: "skill_too_large", message: "raw" }],
     })];
+    let quote = { server: "quotes", tool: "get_quote", family: "connected", toolsetId: "quotes", defaultDecision: "ask", decision: "ask" };
     const app = await openSkills(calls, (method, params) => {
       if (method === "settings.skills") {
         return { revision: "r1", skills: [{
@@ -896,6 +899,9 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
         plugins = [];
         return { ok: true };
       }
+      if (method === "permissions.setToolDecision") quote = { ...quote, decision: params.decision };
+      if (method === "permissions.view") return { revision: 4, productToolsets: [], tools: [quote] };
+      if (method === "permissions.setToolDecision") return { ok: true, view: { revision: 5, productToolsets: [], tools: [quote] } };
       return null;
     });
     await app.waitFor("id:plugin-stocks");
@@ -908,6 +914,13 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.waitFor("id:plugin-stocks-skill-earnings");
     await app.waitFor("id:plugin-stocks-tool-quotes-get_quote");
     expect(app.shows("id:plugin-stocks-refused-skills-too-big >> text:Unavailable")).toBe(true);
+
+    // Its tool asks each time until the owner allows it here.
+    await app.waitUntil(() => app.shows("id:permissions-tool-quotes-get_quote-decision >> text:Ask me each time"));
+    await app.press("id:permissions-tool-quotes-get_quote-decision");
+    await app.press("role:option[Allow]");
+    await app.waitUntil(() => app.shows("id:permissions-tool-quotes-get_quote-decision >> text:Allow"));
+    expect(skillParams(calls, "permissions.setToolDecision")).toEqual([{ expectedRevision: 4, server: "quotes", tool: "get_quote", decision: "allow" }]);
 
     await app.press("id:plugin-stocks-switch");
     await app.waitUntil(() => app.accessibility("id:plugin-stocks-switch")?.checked === "false" && app.enabled("id:plugin-stocks-remove"));
