@@ -186,6 +186,7 @@ export function createOwnedLineProcessSpawn(deps: SpawnDependencies = {}) {
     let heldBytes = 0;
     let released = false;
     let adopted = false;
+    let adoption: Promise<void> | undefined;
     let terminationRequested = false;
     let exitedOnItsOwn = false;
     let exitCode: number | null = null;
@@ -253,7 +254,7 @@ export function createOwnedLineProcessSpawn(deps: SpawnDependencies = {}) {
     child.stderr.on('error', fail);
     child.once('error', (error: NodeJS.ErrnoException) => fail(spawnStartError(error)));
     child.once('spawn', () => {
-      void adoptOwnedProcessTree({ child, label, platform: deps.platform, jobObject: deps.jobObject, nativeAssetRoot: deps.nativeAssetRoot, boundOutputPipes: true }).then(() => {
+      adoption = adoptOwnedProcessTree({ child, label, platform: deps.platform, jobObject: deps.jobObject, nativeAssetRoot: deps.nativeAssetRoot, boundOutputPipes: true }).then(() => {
         adopted = true;
         resolveSpawn();
         flush();
@@ -266,8 +267,9 @@ export function createOwnedLineProcessSpawn(deps: SpawnDependencies = {}) {
       owned.markClosed();
       exitedOnItsOwn = !terminationRequested && failure === undefined;
       for (const reject of [...pendingWrites]) reject(failure ?? new Error('owned line process closed during write'));
-      // exited is a tree-quiescence receipt, not merely a root exit event.
-      void cleanup().then(() => undefined, error => { failure ??= error instanceof Error ? error : new Error(String(error)); }).then(() => {
+      // exited is a tree-quiescence receipt, not merely a root exit event. A short command
+      // (`--version`) can end while its adoption is still being recorded: wait for that too.
+      void cleanup().then(() => undefined, error => { failure ??= error instanceof Error ? error : new Error(String(error)); }).then(() => adoption).then(() => {
         released = true;
         if (!adopted) rejectSpawn(failure ?? new Error('owned line process exited before adoption'));
         for (const handler of exitHandlers) {
