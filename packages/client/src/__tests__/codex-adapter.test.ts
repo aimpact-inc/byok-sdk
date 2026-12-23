@@ -746,7 +746,7 @@ describe('Codex persistent app-server adapter', () => {
     });
   });
 
-  it.each(['chatgpt', 'apiKey'])('disables plugins and memories in the inherit subscription probe for a %s account', async accountType => {
+  it.each(['chatgpt', 'apiKey'])('disables plugins, memories and API-key model discovery only in the inherit subscription probe (%s)', async accountType => {
     const userHome = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-codex-inherit-'));
     dirs.push(userHome);
     const resources = await ctx({ CODEX_HOME: userHome, FAKE_CODEX_ACCOUNT_TYPE: accountType });
@@ -758,7 +758,8 @@ describe('Codex persistent app-server adapter', () => {
       return spawn(command, args, options);
     }) as typeof spawn });
     const result = open(a, { ...task, target: SUBSCRIPTION_TARGET }, resources);
-    const executionArgs = ['app-server', '-c', 'sandbox_mode="danger-full-access"', '-c', 'tools.update_plan.enabled=true', '--listen', 'stdio://'];
+    const executionArgs = ['app-server', '-c', 'sandbox_mode="danger-full-access"', '-c', 'features.statsig_gates=false',
+      '-c', 'tools.update_plan.enabled=true', '--listen', 'stdio://'];
     if (accountType === 'chatgpt') {
       await turn(await result);
       expect(launches).toHaveLength(2);
@@ -770,7 +771,8 @@ describe('Codex persistent app-server adapter', () => {
       expect(launches).toHaveLength(1);
     }
     expect(launches[0]?.args).toEqual([
-      ...executionArgs.slice(0, -2), '-c', 'features.plugins=false', '-c', 'features.memories=false', ...executionArgs.slice(-2),
+      ...executionArgs.slice(0, -2), '-c', 'features.plugins=false', '-c', 'features.memories=false',
+      '-c', 'features.api_key_model_discovery=false', ...executionArgs.slice(-2),
     ]);
     expect(launches[0]?.env?.CODEX_HOME).toBe(userHome);
     expect(launches[0]?.cwd).toBe(resources.workspaceDir);
