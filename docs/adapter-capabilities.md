@@ -1068,11 +1068,12 @@ runs on two lanes:
   `agy acp --dangerously-skip-permissions --process-per-session --disable-telemetry`
   with the user's login-shell `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`,
   `XDG_*`, and `DBUS_SESSION_BUS_ADDRESS` intact, with no `GEMINI_HOME`, no
-  `--gemini-dir`, and no Gemini proxy, while stripping ambient provider
-  credentials and `GEMINI_*`/`GOOGLE_*`/`AGY_*`/`ANTIGRAVITY_*` overrides and
-  setting `AGY_CLI_DISABLE_AUTO_UPDATE=true`. agy uses its cached Google
-  sign-in under `~/.gemini/antigravity-cli`. Because OAR has no verified
-  separation of user configuration from agy's native login, user instructions
+  `--gemini-dir` on ordinary starts, and no Gemini proxy, while stripping
+  ambient provider credentials and
+  `GEMINI_*`/`GOOGLE_*`/`AGY_*`/`ANTIGRAVITY_*` overrides and setting
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true`. agy uses its cached Google sign-in under
+  `~/.gemini/antigravity-cli`. Because OAR has no verified separation of user
+  configuration from agy's native login, user instructions
   (`~/.gemini/GEMINI.md`), user skills (`.gemini/config/skills/`), user hooks
   (`.gemini/config/hooks.json`), and user MCP servers
   (`.gemini/config/mcp_config.json`) are inherited. The adapter descriptor
@@ -1080,7 +1081,17 @@ runs on two lanes:
   `userMcpServers` as `false`. Native-lane conversations live in the user's own
   `~/.gemini/antigravity-cli` under the exempt `runtime-session-external`
   retention class: the SDK never brands, measures, or sweeps the user's native
-  store.
+  store. On macOS, a coordinator start (`disableNativeWriteTools: true`) uses
+  `<Agent home>/.byok/agy` (`--gemini-dir`) and rewrites
+  `antigravity-cli/settings.json` on every start with deny rules
+  `write_file(*)` and `command(*)`, keeping the user's Google sign-in while
+  refusing file writes and shell commands (including in subagents, swarm
+  workers and scheduled jobs). Because agy reads that directory instead of
+  `~/.gemini`, the user's `GEMINI.md`, skills, hooks, MCP servers and default
+  model are not read there; agy has no search or folder-listing tool, so a
+  coordinator has only `read_file` and MCP tools. Tested on agy 1.6.3 on macOS
+  arm64 with Google sign-in; Linux and Windows sign-in and the keyed lane
+  against real agy were not tested.
 - **Keyed BYOK lane (optional, `byok`, when `home` and `resolveKey` are both
   configured)**: points `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` and
   `GEMINI_HOME` into the Host's `home` and refuses the user's home and anything
@@ -1889,12 +1900,13 @@ built-in runtime name does not inherit them.
     `Write,Edit,MultiEdit,NotebookEdit,Bash,PowerShell,Task,Agent` plus
     `--strict-mcp-config`), ordinary `PiAdapter` (`byok.pi.rpc-launch` v13
     `disableNativeWriteTools: true`, excluding `write`/`edit`/`bash`/`powershell`,
-    subagents and user extensions) and `CodexAdapter`
-    (`sandbox_mode="read-only"` excluding user MCP servers) declare
-    `'tools-off'`.
-  - `'prompt-only'`: `AgyAdapter` (`agy`) declares `'prompt-only'`
-    (coordinator prompt, skills and post-run memory audit; runtime enforcement
-    tracked in `#2874`) and does not accept `disableNativeWriteTools: true`.
+    subagents and user extensions), `CodexAdapter`
+    (`sandbox_mode="read-only"` excluding user MCP servers) and `AgyAdapter` on
+    macOS (`--gemini-dir <Agent home>/.byok/agy` with `write_file(*)` and
+    `command(*)` deny rules) declare `'tools-off'`.
+  - `'prompt-only'`: `AgyAdapter` (`agy`) on Linux and Windows declares
+    `'prompt-only'` (coordinator prompt, skills and post-run memory audit) and
+    does not receive `disableNativeWriteTools: true` from the daemon.
   - Omitted (`undefined`): the daemon declines a `coordinator: true` offer
     before claim with non-retryable `coordinator_unsupported`. This applies to
     durable `PiAdapter`, `DshAdapter`, `GrokAdapter` and
