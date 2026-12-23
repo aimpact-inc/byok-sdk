@@ -46,7 +46,7 @@ appliesTo:
   - outcome 仅包含调度与沟通动作：`open_thread`、`message_thread`、`forward_to_thread`、`ask_user`、routine 动作（`create_routine`、`update_routine`、`cancel_routine`）、`react`、`retitle_thread`、`retarget_thread`、`status_note`；当该 Bot 是 Main Bot 且处于 owner 权限的 `main` Turn 时，同时提供 `team_note`；协调者 `main` 对 Bot 档案保持只读，不直接提供 `create_bot`、`update_bot`、`delete_bot`（[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021)）。
   - `main` 不提供 `continue_thread`，也不提供 `confirmable_action`。
   - 两种角色都不提供 `resolve_thread`：线程只由 owner 关闭或由 Host 按 D9 空闲自动关闭（[#3144](https://github.com/aimpact-inc/byok-sdk/issues/3144)）。
-  - 工具面：只保留只读能力；长期记忆写入只经 `memory_save`；MCP / 连接器工具仅开放只读工具。只读执行由 adapter 能力 `RuntimeAdapterDescriptor.coordinator: 'tools-off' | 'prompt-only'` 声明，在 runtime 能强制执行的位置强制关闭，在 agy 上走提示词约束（Owner 2026-12-07 决定）：Claude Code 与普通 Pi 声明 `tools-off`（在 `main` offer 关闭原生写文件和 shell 工具），Codex 声明 `tools-off`（对该 offer 启用只读沙盒），agy 声明 `prompt-only`（依靠协调者提示词、技能与事后记忆审计，运行时强制限制由 [#2874](https://github.com/Ancienttwo/byok-sdk/issues/2874) 跟踪）。未声明 `coordinator` 能力的 runtime 不能担任 `main`（[ADR-064](./ADR-0064-model-profiles-and-provider-selection.md) D6）。
+  - 工具面：只保留只读能力；长期记忆写入只经 `memory_save`；MCP / 连接器工具仅开放只读工具。只读执行由 adapter 能力 `RuntimeAdapterDescriptor.coordinator: 'tools-off' | 'prompt-only'` 声明，在 runtime 能强制执行的位置强制关闭，无法强制时走提示词约束（Owner 2026-12-07 决定）：Claude Code 与普通 Pi 声明 `tools-off`（在 `main` offer 关闭原生写文件和 shell 工具），Codex 声明 `tools-off`（对该 offer 启用只读沙盒），agy 在 macOS 上声明 `tools-off`（经 `--gemini-dir <Agent home>/.byok/agy` 拒绝原生写文件与 shell 命令，[#2874](https://github.com/aimpact-inc/byok-sdk/issues/2874)），在 Linux 与 Windows 上声明 `prompt-only`（依靠协调者提示词、技能与事后记忆审计）。未声明 `coordinator` 能力的 runtime 不能担任 `main`（[ADR-064](./ADR-0064-model-profiles-and-provider-selection.md) D6）。
 - **执行者线程 Turn（`owner`、`bot`、`routine`、`watch`）**：
   - outcome 动作：支持单线程续跑 `continue_thread`（[ADR-0083](./ADR-0083-remove-cross-bot-delegate.md)）、`ask_user`、`confirmable_action`、`react`（仅对本线程存活的人类 `user` 输入）、`status_note`。`watch` 命中 Turn 允许 `open_thread`（开启只读分析线程，遵循 [ADR-059](./ADR-0059-watch-triggers.md) 与 [ADR-064](./ADR-0064-model-profiles-and-provider-selection.md)），不提供 `continue_thread`。
   - 执行者线程不提供 `message_thread`、`forward_to_thread`、`retitle_thread`、`retarget_thread`；需要跨线程协作时经回报交给 `main` 调度。
@@ -223,7 +223,7 @@ appliesTo:
    - 下游做法：在 offer 中开放 `react` 片段，界面在人类输入消息行按 `ThreadsState.reactions` 与 `reactionMessageKey` 的顺序只读展示。
 4. **`main` Turn 不开放 `confirmable_action` 与 `continue_thread`，写文件与 shell 按 runtime 的 `coordinator` 能力限制。**
    - 保护的不变量：协调者保持只读、低风险、随时有槽响应用户；所有修改与外部效应都落在带独立工作区和权限边界的执行者线程内。
-   - 下游做法：依据 `RuntimeAdapterDescriptor.coordinator: 'tools-off' | 'prompt-only'` 选用协调者 runtime（Claude Code 与普通 Pi 关闭原生写文件与 shell；Codex 启用只读沙盒；agy 以协调者提示词、技能与事后记忆审计约束，运行时强制限制由 [#2874](https://github.com/Ancienttwo/byok-sdk/issues/2874) 跟踪）；需要修改文件或触发外部操作时，由 `main` 经 `open_thread` / `message_thread` 交给执行者线程执行，进展通过回报自动回到 `main`。
+   - 下游做法：依据 `RuntimeAdapterDescriptor.coordinator: 'tools-off' | 'prompt-only'` 选用协调者 runtime（Claude Code 与普通 Pi 关闭原生写文件与 shell；Codex 启用只读沙盒；agy 在 macOS 上为 `tools-off`，经 `<Agent home>/.byok/agy` 拒绝写文件与 shell，在 Linux 与 Windows 上为 `prompt-only`，以协调者提示词、技能与事后记忆审计约束）；需要修改文件或触发外部操作时，由 `main` 经 `open_thread` / `message_thread` 交给执行者线程执行，进展通过回报自动回到 `main`。
 5. **并发上限由 K8 槽位计数控制，不得把 daemon 的 `agent_home_reader_busy` 拒绝当排队机制。**
    - 保护的不变量：排队状态对用户可见（`waiting: concurrency_full`），且不会触发 K4 的 5 分钟退避与 offer 过期失败。
    - 下游做法：通过配置 `BOT_THREAD_CONCURRENCY` 与设备并发（同步配置 daemon 的 reader 上限与任务并发上限）调节并发度。

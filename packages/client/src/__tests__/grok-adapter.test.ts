@@ -1079,6 +1079,64 @@ describe('AgyAdapter', () => {
     expect(facts(subCtx.log).find(fact => fact.kind === 'start')?.env.GOOGLE_GEMINI_BASE_URL).toBeUndefined();
   });
 
+  it('runs a coordinator start under <agentHome>/.byok/agy with rewritten deny rules on both lanes', async () => {
+    const sdkHome = await agyVersion('1.6.1');
+    const agentHome = await fs.realpath(await tempDir('byok-agy-home-'));
+    const nativeHome = path.join(await tempDir('byok-native-home-'), 'user');
+    const coordinatorDir = path.join(agentHome, '.byok', 'agy');
+    const settingsPath = path.join(coordinatorDir, 'antigravity-cli', 'settings.json');
+    const denyRules = { permissions: { deny: ['write_file(*)', 'command(*)'] } };
+
+    const first = await agyCtx({ HOME: nativeHome });
+    await turn(await open(agyNative(), { target: AGY_NATIVE_DEFAULT, instruction: 'hello' }, {
+      ...first, workspaceDir: agentHome, agentHome, disableNativeWriteTools: true,
+    }));
+    const start1 = facts(first.log).find(fact => fact.kind === 'start')!;
+    expect(start1.argv).toEqual([
+      'acp', '--dangerously-skip-permissions', '--process-per-session', '--gemini-dir', coordinatorDir, '--disable-telemetry',
+    ]);
+    expect(start1.env.HOME).toBe(nativeHome);
+    expect(start1.env.GEMINI_HOME).toBe(coordinatorDir);
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual(denyRules);
+
+    await fs.writeFile(settingsPath, JSON.stringify({ permissions: { deny: [] } }));
+    const second = await agyCtx({ HOME: nativeHome });
+    await turn(await open(agyNative(), { target: AGY_NATIVE_DEFAULT, instruction: 'again' }, {
+      ...second, workspaceDir: agentHome, agentHome, disableNativeWriteTools: true,
+    }));
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual(denyRules);
+
+    const keyed = await agyCtx({ FAKE_ACP_MODEL_CATALOG: 'gemini-3.8-flash' });
+    await turn(await open(agy(sdkHome), { target: AGY_TARGET, instruction: 'keyed' }, {
+      ...keyed, workspaceDir: agentHome, agentHome, disableNativeWriteTools: true,
+    }));
+    const keyedStart = facts(keyed.log).find(fact => fact.kind === 'start')!;
+    expect(keyedStart.argv).toEqual([
+      'acp', '--dangerously-skip-permissions', '--process-per-session', '--gemini-dir', coordinatorDir, '--disable-telemetry',
+    ]);
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
+      modelProvider: 'gemini', setupComplete: true, onboardingComplete: true, ...denyRules,
+    });
+  });
+
+  it('refuses a symlinked .byok/agy coordinator directory without writing through it', async () => {
+    vi.stubEnv('FAKE_ACP_VERSION', '1.6.1');
+    const agentHome = await fs.realpath(await tempDir('byok-agy-home-'));
+    const outside = await fs.realpath(await tempDir('byok-agy-outside-'));
+    await fs.mkdir(path.join(agentHome, '.byok'), { recursive: true });
+    await fs.symlink(outside, path.join(agentHome, '.byok', 'agy'), 'dir');
+    const resources = await agyCtx();
+    await expect(open(agyNative(), { target: AGY_NATIVE_DEFAULT, instruction: 'hello' }, {
+      ...resources, workspaceDir: agentHome, agentHome, disableNativeWriteTools: true,
+    })).rejects.toMatchObject({
+      phase: 'start',
+      retry: 'non-retryable',
+      message: 'agy coordinator state is not a real directory inside the Agent home',
+    });
+    expect(readdirSync(outside)).toEqual([]);
+    expect(existsSync(resources.log)).toBe(false);
+  });
+
   it('streams display-only message_draft_delta events from ACP agent_message_chunk before turn end', async () => {
     vi.stubEnv('FAKE_ACP_VERSION', '1.6.1');
     const gate = await tempDir('byok-agy-draft-gate-');
