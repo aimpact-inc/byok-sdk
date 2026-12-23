@@ -1933,8 +1933,8 @@ supplies the key fresh for each keyed spawn, including resume, an uncached
 catalog read and each command in a quota read, while the real key stays in the
 SDK process behind the per-process loopback proxy. An invalid key or resolver
 failure stops the keyed attempt before authentication with a non-retryable
-`auth` failure. Only the SDK-owned BYOK store is branded and swept by
-`agy-session-store`.
+`auth` failure. `agy-session-store` sweeps only the SDK-owned BYOK
+store and a macOS coordinator's store in an idle Agent home, never `~/.gemini`.
 
 Each agy process gets one proxy, started before agy on an ephemeral `127.0.0.1`
 port and closed when agy exits. If it cannot start, the task fails before agy

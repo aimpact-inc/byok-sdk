@@ -1,0 +1,1 @@
+- **Fixed (client, #2874).** `retention.ttlMs['agy-session-store']` follows `session-ledger` like the Codex and Grok classes on every daemon: left out, it is at least the ledger TTL plus one day; set shorter, the daemon refuses the config. A shorter TTL could delete a conversation that a ledger still names.

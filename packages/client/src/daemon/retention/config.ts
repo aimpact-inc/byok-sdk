@@ -85,9 +85,9 @@ export function resolveStorageConfig(storeDir: string, input: StorageConfig = {}
   if (ttlMs['confirmed-journal'] <= 7 * 86_400_000) throw new LocalStorageConfigError('retention.ttlMs.confirmed-journal');
   // A live session ledger may name a Pi session to resume; that session file must outlive it by a day.
   if (ttlMs['pi-session-dir'] < ttlMs['session-ledger'] + 86_400_000) throw new LocalStorageConfigError('retention.ttlMs.pi-session-dir', "must be at least retention.ttlMs['session-ledger'] plus one day");
-  // The same holds for the Codex and Grok session stores under an Agent home: a live ledger may name a session
+  // The same holds for the agy, Codex and Grok session stores: a live ledger may name a session
   // to resume. An omitted TTL follows a longer ledger TTL, so a config that predates the class still resolves.
-  for (const id of ['codex-session-store', 'grok-session-store'] as const) {
+  for (const id of ['agy-session-store', 'codex-session-store', 'grok-session-store'] as const) {
     if (retention.ttlMs?.[id] === undefined) ttlMs[id] = Math.max(ttlMs[id], ttlMs['session-ledger'] + 86_400_000);
     if (ttlMs[id] < ttlMs['session-ledger'] + 86_400_000) throw new LocalStorageConfigError(`retention.ttlMs.${id}`, "must be at least retention.ttlMs['session-ledger'] plus one day");
   }
