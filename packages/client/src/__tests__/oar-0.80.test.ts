@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { codexThreadOpen } from '../../vendor/oar/runtimes/codex/open';
 import { createSessionKernel } from '../../vendor/oar/shared/session-kernel';
 
 describe('OAR 0.80 upstream behavior at SDK seams', () => {
@@ -24,16 +23,5 @@ describe('OAR 0.80 upstream behavior at SDK seams', () => {
     const result = await kernel.control({ kind: 'prompt', input: 'merged', carries: ['missing'] }, decide);
     expect(result.response.body).toMatchObject({ kind: 'rejected', code: 'unsupported' });
     expect(decide).not.toHaveBeenCalled();
-  });
-
-  it('retains BYOK approval policy on new sessions', () => {
-    expect(codexThreadOpen({ cwd: '/workspace', appendSystemPrompt: 'rules', approvalPolicy: 'on-request' }).params)
-      .toMatchObject({ developerInstructions: 'rules', approvalPolicy: 'on-request' });
-    expect(codexThreadOpen({ cwd: '/workspace', resume: 'saved' }).method).toBe('thread/resume');
-  });
-
-  it('refuses unsupported user-configuration exclusion before opening Codex', () => {
-    expect(() => codexThreadOpen({ cwd: '/workspace', userConfiguration: 'exclude' }))
-      .toThrow('user-configuration exclusion is not supported');
   });
 });

@@ -108,7 +108,7 @@ describe('Codex native interaction prepared-adapter bridge', () => {
       token: { answers: ['[redacted]'] }, choice: { answers: ['[redacted]'] } } });
     const output = format === 'json' || format === 'reused-item' ? json : format === 'parts' ? [{ type: 'input_text', text: json }] : '[redacted]';
     const echo = (output: unknown) => expect.objectContaining({ kind: 'frame', body: expect.objectContaining({
-      type: 'rawResponseItem/completed', origin: 'byok-native',
+      type: 'rawResponseItem/completed',
       native: expect.objectContaining({ item: { type: 'function_call_output', call_id: 'item-1', output } }),
     }) });
     expect(records).toContainEqual(echo(output));

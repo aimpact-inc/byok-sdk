@@ -186,6 +186,10 @@
       "types": "./dist/adapters/claude/npm-driver.d.ts",
       "default": "./dist/adapters/claude/npm-driver.js"
     },
+    "#byok-npm-codex": {
+      "types": "./dist/adapters/codex/npm-driver.d.ts",
+      "default": "./dist/adapters/codex/npm-driver.js"
+    },
     "#byok-npm-dsh": {
       "types": "./dist/adapters/dsh/npm-driver.d.ts",
       "default": "./dist/adapters/dsh/npm-driver.js"
