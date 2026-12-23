@@ -53,7 +53,6 @@
         "async_hooks",
         "crypto",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -75,7 +74,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
@@ -110,7 +108,6 @@
           "async_hooks",
           "crypto",
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
@@ -327,7 +324,6 @@
         "fs/promises",
         "hono",
         "http",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -351,7 +347,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
@@ -392,7 +387,6 @@
           "fs",
           "fs/promises",
           "http",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
@@ -647,7 +641,6 @@
         "fs/promises",
         "hono",
         "http",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -672,7 +665,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
@@ -713,7 +705,6 @@
           "fs",
           "fs/promises",
           "http",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
@@ -815,7 +806,6 @@
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -837,7 +827,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-acp-runtime",
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
@@ -870,7 +859,6 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
@@ -946,7 +934,6 @@
         "@byok-sdk/core/system-tool",
         "@byok-sdk/protocol/constants",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -965,7 +952,6 @@
         "path"
       ],
       "lazyImports": [
-        "#byok-acp-runtime",
         "#byok-npm-acp",
         "#byok-npm-claude",
         "#byok-npm-codex",
@@ -981,7 +967,6 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
@@ -4916,7 +4901,6 @@
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
         "node:events",
@@ -4938,7 +4922,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-acp-runtime",
         "#byok-npm-acp",
         "#byok-npm-claude",
         "#byok-npm-codex",
@@ -4968,7 +4951,6 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
           "node:events",
