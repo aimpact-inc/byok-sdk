@@ -153,7 +153,10 @@ describe('supported platforms', () => {
 describe('adapter-declared facts the daemon reads instead of the runtime id', () => {
   it('declares each built-in coordinator mode', async () => {
     const { agy, claude, codex, dsh, grok, pi } = builtIns(await tempDir());
-    expect(agy.descriptor.coordinator).toBe('prompt-only');
+    expect(await onPlatform('darwin', async () => agy.descriptor.coordinator)).toBe('tools-off');
+    for (const platform of ['linux', 'win32'] as const) {
+      expect(await onPlatform(platform, async () => agy.descriptor.coordinator)).toBe('prompt-only');
+    }
     for (const adapter of [claude, codex, pi]) {
       expect(adapter.descriptor.coordinator).toBe('tools-off');
     }
