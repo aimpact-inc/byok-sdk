@@ -133,17 +133,17 @@ test('workflow separates targeted, nightly and approved release validation', () 
   assert.match(verifier, /run.head_sha !== request.sourceSha/);
 });
 
-test('PR helper cache lookup, ubuntu reuse path and main-only save stay wired cleanly', () => {
+test('the lookup of helpers that main verified, the ubuntu reuse path and the pin check stay wired', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const job = id => workflow.split(`\n  ${id}:\n`)[1].split(/\n  [a-z][a-z0-9-]+:/)[0];
   const select = job('select');
   const build = job('agent-memory-helper-artifacts');
   const pin = job('agent-memory-helper-pin');
 
-  assert.match(select, /helper_cache_key: \$\{\{ steps\.helper-key\.outputs\.key \}\}/);
-  assert.match(select, /helper_reuse: \$\{\{ steps\.helper-cache\.outputs\.cache-hit == 'true' \}\}/);
-  assert.match(select, /agentMemoryHelperInputDigest/);
-  assert.match(select, /if: steps\.helper-jobs\.outputs\.unchanged == 'true'\n        uses: actions\/cache\/restore@[0-9a-f]{40}[^\n]*\n        with:\n          path: &helper-cache-path \$\{\{ runner\.temp \}\}\/byok-memory-helper-input\n          key: \$\{\{ steps\.helper-key\.outputs\.key \}\}\n          lookup-only: true/);
+  assert.match(select, /helper_run: \$\{\{ steps\.helper-run\.outputs\.run \}\}\n      helper_reuse: \$\{\{ steps\.helper-run\.outputs\.run != '' \}\}/);
+  assert.match(select, /id: helper-run\n        if: github\.event_name == 'push' \|\| steps\.helper-jobs\.outputs\.unchanged == 'true'\n[\s\S]*run: node scripts\/ci\/find-verified-helper\.mjs/);
+  assert.match(select, /permissions: &read-artifacts\n      contents: read\n      actions: read\n/);
+  assert.match(build, /permissions: \*read-artifacts\n/);
 
   assert.match(build, /^    runs-on: \$\{\{ needs\.select\.outputs\.helper_reuse == 'true' && 'ubuntu-latest' \|\| matrix\.os \}\}$/m);
   for (const stepName of [
@@ -153,11 +153,10 @@ test('PR helper cache lookup, ubuntu reuse path and main-only save stay wired cl
   ]) {
     assert.match(build, new RegExp(`- name: ${stepName}\\n        if: needs\\.select\\.outputs\\.helper_reuse != 'true'`));
   }
-  assert.match(build, /- name: Restore verified native Agent memory helper outputs\n        if: needs\.select\.outputs\.helper_reuse == 'true'\n        uses: actions\/cache\/restore@[0-9a-f]{40}[^\n]*\n        with:\n          path: \*helper-cache-path\n          key: \$\{\{ needs\.select\.outputs\.helper_cache_key \}\}\n          fail-on-cache-miss: true/);
+  assert.match(build, /- name: Download the build that main verified\n        if: needs\.select\.outputs\.helper_reuse == 'true'\n        uses: &download-helper-action actions\/download-artifact@[0-9a-f]{40}[^\n]*\n        with:\n          name: byok-memory-helper-\$\{\{ matrix\.target \}\}\n[^\n]*\n          run-id: \$\{\{ needs\.select\.outputs\.helper_run \}\}\n/);
 
   assert.match(pin, /BYOK_AGENT_MEMORY_HELPER_REUSED: \$\{\{ needs\.select\.outputs\.helper_reuse \}\}/);
-  const mainOnly = `if: \\$\\{\\{ github\\.ref == 'refs/heads/main' && github\\.event_name != 'pull_request' \\}\\}`;
-  assert.match(pin, new RegExp(`${mainOnly}\\n        env: \\*helper-input\\n        run: node packages/client/scripts/check-agent-memory-helper-build\\.mjs --check-pin\\n      - name: Save verified Agent memory helper outputs for pull requests\\n        ${mainOnly}\\n        uses: actions/cache/save@[0-9a-f]{40}[^\\n]*\\n        with:\\n          path: \\*helper-cache-path\\n          key: \\$\\{\\{ needs\\.select\\.outputs\\.helper_cache_key \\}\\}\\s*$`));
+  assert.match(pin, /if: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request' \}\}\n        env: \*helper-input\n        run: node packages\/client\/scripts\/check-agent-memory-helper-build\.mjs --check-pin\s*$/);
 });
 
 test('a PR reuses the helpers only while the jobs that build and verify them match the base', { skip: process.platform === 'win32' }, () => {
@@ -192,16 +191,15 @@ test('a PR reuses the helpers only while the jobs that build and verify them mat
   }
 });
 
-test('only a PR that reuses the helpers main verified leaves out the arm64 macOS helper lane', () => {
+test('only a run that reuses the helpers main verified leaves out the arm64 macOS helper lane', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const job = workflow.split('\n  agent-memory-helper:\n')[1].split(/\n  [a-z][a-z0-9-]+:/)[0];
   const include = /include: >-\n\s+\$\{\{ (fromJSON\([\s\S]*?\)) \}\}/.exec(job)[1];
   // The expression uses only operators that mean the same in JavaScript.
-  const targets = (event_name, helper_reuse) => new Function('github', 'needs', 'fromJSON', `return ${include}`)(
-    { event_name }, { select: { outputs: { helper_reuse } } }, JSON.parse).map(({ os, target }) => `${os} ${target}`);
+  const targets = helper_reuse => new Function('needs', 'fromJSON', `return ${include}`)(
+    { select: { outputs: { helper_reuse } } }, JSON.parse).map(({ os, target }) => `${os} ${target}`);
   const intelAndWindows = ['macos-15-intel darwin-x64', 'windows-latest win32-x64'];
   const all = ['macos-latest darwin-arm64', ...intelAndWindows];
-  assert.deepEqual(targets('pull_request', 'true'), intelAndWindows);
-  assert.deepEqual(targets('pull_request', 'false'), all);
-  assert.deepEqual(targets('push', 'false'), all);
+  assert.deepEqual(targets('true'), intelAndWindows);
+  assert.deepEqual(targets('false'), all);
 });

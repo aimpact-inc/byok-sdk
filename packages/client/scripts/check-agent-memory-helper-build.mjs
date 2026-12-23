@@ -19,7 +19,7 @@ export function readVerifiedHelperInputs() {
   assert.ok(input && path.isAbsolute(input), `Set ${helperInputVariable} to the absolute directory of verified native helper inputs`);
   // Outputs of an earlier main run: the committed pin replaces the check against this run's id and commit.
   const reused = process.env[helperReusedVariable] === 'true';
-  if (reused) assert.equal(process.env.GITHUB_EVENT_NAME, 'pull_request', 'Reused Agent memory helper inputs are allowed only on pull_request');
+  if (reused) assert.ok(['pull_request', 'push'].includes(process.env.GITHUB_EVENT_NAME), 'Reused Agent memory helper inputs are allowed only on pull_request and push');
   const sourceDigest = agentMemoryHelperSourceDigest();
   const rustToolchain = helperToolchain();
   assert.deepEqual(readdirSync(input).sort(), agentMemoryHelperTargets.map(target => artifactName(target.name)).sort(), 'Agent memory helper input target set differs');
