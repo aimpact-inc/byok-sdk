@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { Socket } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -132,6 +132,68 @@ describe('Codex app-server relay on published npm OAR', () => {
     expect(fake.writes.find(frame => frame.method === 'thread/start')?.params).toMatchObject({ approvalPolicy: 'never' });
     await raw.dispose();
     await transport.dispose();
+  });
+
+  it('keeps prompt and steer text private in OAR records while sending the originals to Codex', async () => {
+    const key = 'synthetic text from the environment';
+    const fake = fakeServer();
+    const { raw, records, cwd } = await startSession(fake, {}, { env: { FIXTURE_TOKEN: key } });
+    const inputId = '11111111-1111-4111-8111-111111111111';
+    const image = path.join(cwd, 'context.png');
+    await writeFile(image, 'fixture');
+    const prompt = await raw.prompt(`use ${key}`, { images: [{ path: image }] });
+    const steer = await raw.steer!(`also ${key}`, { inputId });
+    expect(fake.writes.find(frame => frame.method === 'turn/start')?.params.input).toEqual([
+      { type: 'text', text: `use ${key}` },
+      { type: 'localImage', path: image },
+    ]);
+    expect(fake.writes.find(frame => frame.method === 'turn/steer')?.params).toMatchObject({
+      input: [{ type: 'text', text: `also ${key}` }],
+      clientUserMessageId: inputId,
+    });
+    expect(prompt.request.body).toMatchObject({ input: 'use [redacted]' });
+    expect(steer.request.body).toMatchObject({ input: 'also [redacted]' });
+    expect(JSON.stringify(raw.records())).not.toContain(key);
+    expect(JSON.stringify(records)).not.toContain(key);
+  });
+
+  it('does not mix protected inputs with the same redacted text or retain rejected input', async () => {
+    const fake = fakeServer();
+    const first = 'synthetic first marker';
+    const second = 'synthetic second marker';
+    const { raw } = await startSession(fake, {}, { env: { FIRST_TOKEN: first, SECOND_TOKEN: second } });
+    const inputId = '11111111-1111-4111-8111-111111111111';
+    expect((await raw.steer!(second, { inputId })).response.body.kind).toBe('rejected');
+    await raw.prompt('start');
+    await Promise.all([raw.steer!(first, { inputId }), raw.steer!(second)]);
+    const sent = fake.writes.filter(frame => frame.method === 'turn/steer');
+    expect(sent.map(frame => frame.params.input[0].text)).toEqual([first, second]);
+    expect(JSON.stringify(raw.records())).not.toContain('synthetic');
+  });
+
+  it.each(['reply first', 'notification first'])('steers and interrupts the native turn without retaining a protected ID (%s)', async ordering => {
+    const key = 'turn-root';
+    const fake = fakeServer();
+    const { raw, records } = await startSession(fake, {}, { env: { FIXTURE_TOKEN: key } });
+    const started = () => fake.frame({ method: 'turn/started', params: { threadId: 'thread-root', turn: { id: key } } });
+    if (ordering === 'notification first') {
+      const write = vi.mocked(fake.child.write).getMockImplementation()!;
+      vi.mocked(fake.child.write).mockImplementationOnce(line => { started(); write(line); });
+    }
+    await raw.prompt('start');
+    const inputId = '11111111-1111-4111-8111-111111111111';
+    await raw.steer!('continue', { inputId });
+    if (ordering === 'reply first') started();
+    await vi.waitFor(() => expect(raw.records().some(r => r.kind === 'frame' && r.body.type === 'turn/started')).toBe(true));
+    await raw.abort();
+    fake.frame({ method: 'turn/completed', params: { threadId: 'thread-root', turn: { id: key, status: 'interrupted' } } });
+    await vi.waitFor(() => expect(raw.records().flatMap(r => r.kind === 'frame' ? r.body.events : [])).toContainEqual({
+      kind: 'input_dropped', inputId, reason: 'turn_interrupted',
+    }));
+    expect(fake.writes.find(frame => frame.method === 'turn/steer')?.params.expectedTurnId).toBe(key);
+    expect(fake.writes.find(frame => frame.method === 'turn/interrupt')?.params.turnId).toBe(key);
+    expect(JSON.stringify(raw.records())).not.toContain(key);
+    expect(JSON.stringify(records)).not.toContain(key);
   });
 
   it('keeps wire identities for native interaction while redacting quoted credentials from retained records', async () => {
