@@ -14,6 +14,9 @@ export function agySessionStoreOf(adapter: object): string | undefined {
   return (adapter as Record<symbol, string | undefined>)[AGY_SESSION_STORE];
 }
 
+/** Where a coordinator's agy keeps its state, below the Agent home. */
+export const AGY_COORDINATOR_STORE = '.byok/agy/antigravity-cli';
+
 const CONVERSATION_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.db$/u;
 
 /** agy's own session id is the file stem; `conversation_summaries.db` is the shared index, never a session. */
@@ -21,7 +24,7 @@ export function isAgyConversationFileName(name: string): boolean {
   return CONVERSATION_FILE.test(name);
 }
 
-/** Everything agy keeps per session, below `<home>/.gemini/antigravity-cli`. */
+/** Everything agy keeps per session, below its `antigravity-cli` directory. */
 export function agySessionPaths(store: string, sessionRef: string): readonly string[] {
   const conversation = path.join(store, 'conversations', `${sessionRef}.db`);
   return [conversation, `${conversation}-wal`, `${conversation}-shm`, path.join(store, 'brain', sessionRef), path.join(store, 'annotations', `${sessionRef}.pbtxt`)];
