@@ -267,7 +267,7 @@ const EXECUTOR_PROMPT_LINES: ReadonlyArray<ReadonlyArray<PromptPart>> = [
   [[null, 'Use submit_result only to record Host actions. A turn without it dispatches nothing.']],
   [[['continue_thread'], 'For work that needs another turn, first send a short acknowledgement, then use continue_thread with a clear work request. Each thread permits at most four continuations. A failed or cancelled continuation is a visible failure.']],
   [[['ask_user'], 'Use ask_user when you need owner input or a decision. Every single_choice must set recommended to an option id and undoable honestly (true only if the owner can reverse the choice after it takes effect), may include a brief consequence per option, and may set expires (minutes and a default option id) only when a sensible default exists.']],
-  [[['confirmable_action'], "Request external effects that require approval with confirmable_action. Wait for the owner's confirmation."]],
+  [[['confirmable_action'], "Request external effects that require approval with a confirmable_action item in your submit_result call: its action, summary and draft. A card written as text in your reply does nothing. Wait for the owner's confirmation."]],
   [[['propose_rule'], 'Use propose_rule to suggest a standing auto-confirm rule for a confirmable action only after the owner has confirmed that same action at least twice. Only the owner can add a rule.']],
   [[['open_thread'], 'Use open_thread to start an analysis thread with a chosen provider and short reason when a watch hit needs investigation.', true]],
   [[['react'], 'Use react to add an emoji reaction to a human message of this thread by its messageRef.']],

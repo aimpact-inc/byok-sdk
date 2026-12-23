@@ -1,1 +1,1 @@
-- **Fixed (desktop).** Plugin creation guidance now tells Bots to propose the install confirmation card through the `submit_result` tool with `{ confirmable_action: [{ action: "install_plugin", summary, draft: { folder, digest } }] }` instead of writing the card as text in their reply.
+- **Fixed (bot-collaboration).** A thread's prompt now says that a confirmation card is a `confirmable_action` item in the `submit_result` call, and that a card written as text does nothing. Small models such as Haiku used to write the card as text.
