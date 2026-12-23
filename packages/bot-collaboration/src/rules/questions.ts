@@ -30,7 +30,9 @@ function expirableQuestion(
 }
 
 /**
- * Records an answer on `question` (owner or expiry) and inserts its `answer` Turn in the question's thread.
+ * Records an answer on `question` (owner or expiry) and inserts its `answer` Turn in the question's thread. An owner's
+ * answer is an owner input: it starts its own root with owner authority. An expiry default continues the Turn that asked,
+ * under that Turn's root and authority.
  * Idempotent once answered: a later expiry or retry leaves the first answer intact.
  */
 export function recordQuestionAnswer(
@@ -42,19 +44,19 @@ export function recordQuestionAnswer(
   publish: Publish,
 ): boolean {
   if (question.answer !== undefined) return false;
-  const { botId, threadId } = state.turns[question.turnId]!;
+  const origin = state.turns[question.turnId]!;
   question.answer = answer;
   question.answeredBy = answeredBy;
   question.answeredAt = now;
   const turnId = hash(['answer', question.id]);
   addTurn(state, {
     id: turnId,
-    root: turnId,
+    root: answeredBy === 'owner' ? turnId : origin.root,
     source: 'answer',
     request: JSON.stringify({ question: question.value, answer, answeredBy }),
-    botId,
-    threadId,
-    authority: 'owner',
+    botId: origin.botId,
+    threadId: origin.threadId,
+    authority: answeredBy === 'owner' ? 'owner' : origin.authority ?? 'bot',
   });
   publish(`question:${question.id}:answered`, json(question));
   return true;

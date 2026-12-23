@@ -1,7 +1,7 @@
 import { BOT_TURN_OUTCOME_CONTRACT, BotTurnOutcomeSchemaError, type AgentMemorySelection, type AgentRef, type HostOfferPlainPayload, type ResultSchema, type SessionSelection,
   type TaskOfferSealedPayload, type TaskSealing } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { json, stampTurnEnded, turnIntentKey, type Budget, type IntentRows, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
+import { isOwnerAnswer, json, stampTurnEnded, turnIntentKey, type Budget, type IntentRows, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
 import { releaseRootBudget, reserveRootBudget, rootBudgetExhausted, settleRootBudget, type RootBudgetPolicy } from './budget.js';
 import { CurrentRequestTooLargeError } from './history.js';
 import { outcomeSchema, promptActions, type ContextBot, type ContextRoutine, type ContextState, type CheckedOffer, type DraftChoices, type ProviderSummary } from './schema.js';
@@ -374,7 +374,7 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
   if (turn.source === 'routine') return { kind: 'routine', execution: offer };
   // The wait is frozen with the intent, so the hold counts only for a dream submitted when the Turn freezes.
   const hold = isAutonomous(turn) ? 0 : facts.dreamHold?.(turn.botId) ?? 0;
-  return { kind: 'freeze', input: { key: turnIntentKey(turn), source: turn.source === 'user' || turn.source === 'answer' ? 'user' : 'bot',
+  return { kind: 'freeze', input: { key: turnIntentKey(turn), source: turn.source === 'user' || isOwnerAnswer(turn) ? 'user' : 'bot',
     waitUntil: options.now + hold + OFFER_WAIT_MS, execution: offer } };
 }
 

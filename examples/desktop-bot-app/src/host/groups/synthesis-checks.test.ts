@@ -638,10 +638,10 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     await fx.conversation.bot.drain();
     const expiryAt = fx.conversation.bot.snapshot().questions[expiryQ.id]!.answeredAt!;
 
-    // 2. Inside the child thread's `answer` continuation (its own root `answerRoot`), record a tool approval and a rule-confirmed card.
-    const answerRoot = hash(['answer', expiryQ.id]);
-    const answerSession = await running(fx, answerRoot);
-    const answerTaskId = fx.conversation.bot.core.intent(answerRoot)!.taskId;
+    // 2. Inside the child thread's `answer` continuation (under the topic root), record a tool approval and a rule-confirmed card.
+    const answerTurnId = hash(['answer', expiryQ.id]);
+    const answerSession = await running(fx, answerTurnId);
+    const answerTaskId = fx.conversation.bot.core.intent(answerTurnId)!.taskId;
     const approvalAt = clock + 1_000;
     expect(fx.conversation.recordToolApprovalDecision({
       taskId: answerTaskId,
@@ -670,34 +670,34 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
         },
       }],
     }, true, 'Proposed watcher Bot.');
-    await ended(fx, answerRoot, READER.id);
+    await ended(fx, answerTurnId, READER.id);
 
     // Standing rule auto-confirmed the card immediately and started the connector; wait for its `action_result` Turn.
-    const card = Object.values(fx.conversation.bot.snapshot().cards).find(entry => entry.turnId === answerRoot)!;
+    const card = Object.values(fx.conversation.bot.snapshot().cards).find(entry => entry.turnId === answerTurnId)!;
     expect(card.confirmedBy).toBe('rule');
     const cardAt = card.decidedAt!;
     const cardResultTurnId = await vi.waitFor(async () => {
       await fx.conversation.bot.drain();
       const turn = Object.values(fx.conversation.bot.snapshot().turns)
-        .find(row => row.botId === READER.id && row.source === 'action_result' && row.root === answerRoot);
+        .find(row => row.botId === READER.id && row.source === 'action_result' && row.root === mainTurnId);
       if (!turn) throw new Error('Waiting for action_result Turn');
       return turn.id;
     }, { timeout: 10_000 });
     // Only the owner closes a thread (ADR-057 D7). Closing it while the `action_result` Turn runs leaves no mailbox report on
-    // `answerRoot`, so both roots can be retained.
+    // the topic root, so the root can be retained.
     const cardResultSession = await running(fx, cardResultTurnId);
     await fx.conversation.closeThread(childThreadId);
     await cardResultSession.finish({}, true, 'Watcher created and canary verified.');
     await ended(fx, cardResultTurnId, READER.id);
     // A closed thread keeps its last ended Turn for a reopen's digest (ADR-057 D7), so a later Turn on its own root moves
-    // `answerRoot` out before the thread closes again.
+    // the topic root out before the thread closes again.
     await fx.conversation.reopenThread(childThreadId);
     const later = await fx.conversation.send('dec-ret-later', READER.id, childThreadId, 'Anything left?');
     await (await running(fx, later)).finish({}, true, 'Nothing left.');
     await ended(fx, later, READER.id);
     await fx.conversation.closeThread(childThreadId);
 
-    // 3. Finish any flushed `thread_report` Turn of `mainTurnId`, bump `main` past the compact window, and retain both roots.
+    // 3. Finish any flushed `thread_report` Turn of `mainTurnId`, bump `main` past the compact window, and retain the topic root.
     const reportTurn = Object.values(fx.conversation.bot.snapshot().turns)
       .find(row => row.botId === READER.id && row.source === 'thread_report' && row.root === mainTurnId && row.conclusion === undefined);
     if (reportTurn) {
@@ -709,13 +709,12 @@ describe('BBS synthesis, verification, and cross-topic conflict checks (#3049)',
     await ended(fx, bump, READER.id);
     const retained = retainInLedger(
       fx.conversation.bot.ledger,
-      { acknowledgedRoots: [answerRoot, mainTurnId], now: clock, retentionMs: 7 * 86_400_000 },
+      { acknowledgedRoots: [mainTurnId], now: clock, retentionMs: 7 * 86_400_000 },
       { contextTurnLimit: 1, handoff: { recentBytes: 0, earlyBytes: 0, totalBytes: 1024 } },
     );
-    expect(retained.archivedRoots + retained.alreadyArchivedRoots).toBe(2);
-    expect(retained.archivedRoots).toBeGreaterThanOrEqual(1);
+    expect(retained.archivedRoots + retained.alreadyArchivedRoots).toBe(1);
     const afterRetain = fx.conversation.bot.snapshot();
-    expect(afterRetain.turns[answerRoot]).toBeUndefined();
+    expect(afterRetain.turns[answerTurnId]).toBeUndefined();
     expect(afterRetain.cards[card.id]).toBeUndefined();
     expect(afterRetain.turns[mainTurnId]).toBeUndefined();
     expect(afterRetain.questions[expiryQ.id]).toBeUndefined();

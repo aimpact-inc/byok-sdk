@@ -36,8 +36,8 @@ appliesTo:
 - `Thread` 字段：`id`、`botId`、`title`（非空白，≤ 80 码位）、`origin`（`main` | `owner` | `bot` | `routine` | `watch`）、`state`（`open` | `closed`）、`provider?`（非 `main` 线程绑定的 Host `models` 模板键，见 [ADR-064](./ADR-0064-model-profiles-and-provider-selection.md)）、`reason?`（`open_thread` / `retarget_thread` 的选型理由，≤ 80 码位）、`session?`（`{ provider, runtimeId, profileRevision, sessionRef }`，见 D4）、`parentThreadId?`（`bot` 线程的发起线程）、`createdAt`、`closedAt?`。
 - `Turn` 字段：每个 Turn 在插入时设定不可变 `threadId`；所有终止路径均写入账本提交序号 `endSeq` 与 Host 时钟时间戳 `endedAt`（终态 sync 时写入）。
 - **`root` 继承规则**：一次用户输入、回答或外部触发派生出的全部工作同属一个 root。
-  - 新 root：`user`、`answer`、`routine`、`watch`、owner 转发产生的 Turn。
-  - 继承 root：`continuation`、`action_result`、`thread_open`、`thread_report`（回报 Turn）、`thread_message`（`message_thread` 产生的 Turn）、Bot 转发产生的 Turn。每封回报保留其来源 root；3 秒去抖合并按 root 进行，只有同一 root 的回报会并入同一封待派发的 `thread_report` `main` Turn 并记在该 root 名下，不同 root 的回报分别生成各自的回报 Turn（由 `main` 依次处理）。
+  - 新 root：`user`、owner 本人回答的 `answer`、`routine`、`watch`、owner 转发产生的 Turn。
+  - 继承 root：到期默认的 `answer`（见 [ADR-082](./ADR-0082-decision-card-expiry-and-resolve-evidence.md)）、`continuation`、`action_result`、`thread_open`、`thread_report`（回报 Turn）、`thread_message`（`message_thread` 产生的 Turn）、Bot 转发产生的 Turn。每封回报保留其来源 root；3 秒去抖合并按 root 进行，只有同一 root 的回报会并入同一封待派发的 `thread_report` `main` Turn 并记在该 root 名下，不同 root 的回报分别生成各自的回报 Turn（由 `main` 依次处理）。
 - 每个 Bot 创建时即带 `main` 线程，不可关闭。没有缺省线程：每条输入与转发都必须显式写明 `threadId`。IM 适配器的入站由 Host 路由表显式写到 `main`，桌面端输入框显式带上当前线程。
 
 **D2. 角色分工、可写面与提示词（R1、R2b、R2c）。**
