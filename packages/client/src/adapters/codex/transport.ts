@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import type { CredentialRedactor } from '../../runtime/credential-redactor.js';
@@ -16,6 +17,7 @@ import {
   redactDiagnosticValue,
   redactJsonRpcError,
 } from './redaction.js';
+import { createCodexRelayInputs } from './relay-inputs.js';
 import { CodexTurnProcessTracker } from './turn-processes.js';
 
 const npmCodex = () => import('#byok-npm-codex');
@@ -74,7 +76,6 @@ export class CodexAppServerTransport {
   private childExitError?: Error;
   private refusedEffort = false;
   private rootThreadId?: string;
-  private activeTurnId?: string;
   private openInFlight?: { readonly id: string | number; readonly method: string };
   private effortUpdateId?: string | number;
   private sawEffortUpdate = false;
@@ -111,6 +112,17 @@ export class CodexAppServerTransport {
     const expectedArgs = ['app-server', ...(options.launchArgs ?? []), '--listen', 'stdio://'];
     const serverRequestTimeoutMs = host.serverRequestTimeoutMs ?? DEFAULT_SERVER_REQUEST_TIMEOUT_MS;
     const secretAnswers = createCodexSecretAnswers(host.redactor.add);
+    const inputs = createCodexRelayInputs(host.redactor);
+    let activeTurn: { id: string; alias?: string } | undefined;
+    // Whichever arrives first (turn/start reply or turn/started) establishes the
+    // same private identity for OAR until this root turn completes.
+    const beginTurn = (id: string): string | undefined => {
+      if (activeTurn?.id !== id) {
+        activeTurn = { id, alias: host.redactor.matches(id) ? randomUUID() : undefined };
+        this.turnProcesses.turnStarted(id);
+      }
+      return activeTurn.alias;
+    };
     const safeRedact = (text: string): string => redactDiagnosticText(host.redactor, text);
 
     let outboundChain: Promise<void> = Promise.resolve();
@@ -208,7 +220,7 @@ export class CodexAppServerTransport {
       socket.write(`${JSON.stringify(frame)}\n`);
     };
 
-    const forwardResponseToOar = (socket: Socket, message: JsonRecord): void => {
+    const forwardResponseToOar = (socket: Socket, message: JsonRecord, turnAlias?: string): void => {
       if (message.error !== undefined && message.error !== null) {
         forwardToOar(socket, { id: message.id, error: redactJsonRpcError(host.redactor, message.error) });
         return;
@@ -216,6 +228,10 @@ export class CodexAppServerTransport {
       const cleanFrame = host.redactor.hasProtectedValues()
         ? { ...(asRecord(host.redactor.redactValue(message)) ?? {}), id: message.id }
         : message;
+      if (turnAlias !== undefined) {
+        const result = asRecord(cleanFrame.result);
+        cleanFrame.result = { ...result, turn: { ...asRecord(result?.turn), id: turnAlias } };
+      }
       forwardToOar(socket, cleanFrame);
     };
 
@@ -328,18 +344,9 @@ export class CodexAppServerTransport {
       // 6. Prompt reply (turn/start).
       if (this.turnStartId !== undefined && message.method === undefined && message.id === this.turnStartId) {
         this.turnStartId = undefined;
-        if (message.error !== undefined && message.error !== null) {
-          this.turnProcesses.promptFailed();
-        } else {
-          const turnId = asRecord(asRecord(message.result)?.turn)?.id;
-          if (typeof turnId === 'string') {
-            this.activeTurnId = turnId;
-            this.turnProcesses.turnStarted(turnId);
-          } else {
-            this.turnProcesses.promptFailed();
-          }
-        }
-        forwardResponseToOar(socket, message);
+        const turnId = (message.error === undefined || message.error === null) ? asRecord(asRecord(message.result)?.turn)?.id : undefined;
+        if (typeof turnId !== 'string') this.turnProcesses.promptFailed();
+        forwardResponseToOar(socket, message, typeof turnId === 'string' ? beginTurn(turnId) : undefined);
         return;
       }
 
@@ -363,10 +370,10 @@ export class CodexAppServerTransport {
           ? (typeof wireTurn === 'string' ? wireTurn : undefined)
           : (typeof rawParams.turnId === 'string' ? rawParams.turnId : undefined);
         if (isRoot && method === 'turn/started' && wireTurnId !== undefined) {
-          this.activeTurnId = wireTurnId;
-          this.turnProcesses.turnStarted(wireTurnId);
+          beginTurn(wireTurnId);
         }
-        const isStaleTurn = isRoot && wireTurnId !== undefined && this.activeTurnId !== undefined && wireTurnId !== this.activeTurnId;
+        const isStaleTurn = isRoot && wireTurnId !== undefined && activeTurn !== undefined && wireTurnId !== activeTurn.id;
+        const turnAlias = isRoot && wireTurnId === activeTurn?.id ? activeTurn?.alias : undefined;
         // Retain active turn state if a stale completion arrives late.
         if (isStaleTurn && method === 'turn/completed') return;
 
@@ -389,11 +396,11 @@ export class CodexAppServerTransport {
         const rawStatus = method === 'turn/completed' ? asRecord(rawParams.turn)?.status : undefined;
         if (isRoot && method === 'turn/completed') {
           this.turnProcesses.turnCompleted(wireTurnId, typeof rawStatus === 'string' ? rawStatus : undefined);
-          this.activeTurnId = undefined;
+          activeTurn = undefined;
         }
 
         const scrubbed = secretAnswers.scrubNotification(method, rawParams);
-        const draftTurn = wireTurnId ?? (isRoot ? this.activeTurnId : undefined);
+        const draftTurn = wireTurnId ?? (isRoot ? activeTurn?.id : undefined);
         const draft = this.draftRedactor.process(method, scrubbed, {
           session: rawThreadId ?? this.rootThreadId ?? '',
           turnId: draftTurn,
@@ -421,7 +428,7 @@ export class CodexAppServerTransport {
             method: 'item/agentMessage/delta',
             params: {
               ...buildThreadField(),
-              ...(typeof scrubbed.turnId === 'string' ? { turnId: host.redactor.redact(scrubbed.turnId) } : {}),
+              ...(typeof scrubbed.turnId === 'string' ? { turnId: turnAlias ?? host.redactor.redact(scrubbed.turnId) } : {}),
               ...(typeof itemId === 'string' ? { itemId: host.redactor.redact(itemId) } : {}),
               delta: draft.flushDelta,
             },
@@ -446,6 +453,13 @@ export class CodexAppServerTransport {
         } else {
           const { threadId: _dropped, ...rest } = redacted.params;
           cleanParams = { ...rest, ...buildThreadField() };
+        }
+        if (turnAlias !== undefined) {
+          if (method === 'turn/started' || method === 'turn/completed') {
+            cleanParams.turn = { ...asRecord(cleanParams.turn), id: turnAlias };
+          } else {
+            cleanParams.turnId = turnAlias;
+          }
         }
         forwardToOar(socket, { method, params: cleanParams });
         return;
@@ -519,14 +533,26 @@ export class CodexAppServerTransport {
             this.effortUpdateId = frame.id;
             this.sawEffortUpdate = true;
           }
-          if (frame.method === 'turn/start' && (typeof frame.id === 'number' || typeof frame.id === 'string')) {
-            this.turnStartId = frame.id;
-            this.turnProcesses.beforePrompt();
-          }
-          if (frame.method === 'turn/interrupt' && (typeof frame.id === 'number' || typeof frame.id === 'string')) {
-            const turnId = String(asRecord(frame.params)?.turnId ?? '');
-            this.interruptInFlight = { id: frame.id, turnId };
-            this.turnProcesses.beforeInterrupt(turnId);
+          const { method, id } = frame;
+          if (method === 'turn/start' || method === 'turn/steer' || method === 'turn/interrupt') {
+            const params = asRecord(frame.params) ?? {};
+            if (method !== 'turn/interrupt') inputs.restore(params);
+            if (method !== 'turn/start' && activeTurn?.alias !== undefined) {
+              const field = method === 'turn/steer' ? 'expectedTurnId' : 'turnId';
+              if (params[field] === activeTurn.alias) params[field] = activeTurn.id;
+            }
+            if (typeof id === 'number' || typeof id === 'string') {
+              if (method === 'turn/start') {
+                this.turnStartId = id;
+                this.turnProcesses.beforePrompt();
+              } else if (method === 'turn/interrupt') {
+                const turnId = String(params.turnId ?? '');
+                this.interruptInFlight = { id, turnId };
+                this.turnProcesses.beforeInterrupt(turnId);
+              }
+            }
+            child.write(`${JSON.stringify({ ...frame, params })}\n`);
+            return;
           }
           child.write(`${line}\n`);
         }).catch(error => failTransport(error));
@@ -574,6 +600,7 @@ export class CodexAppServerTransport {
       throw this.openStepError ?? new Error('codex relay disposed during open');
     }
     this.opened = true;
+    raw = inputs.protect(raw);
     session.bind(raw);
     session.ready(raw.id);
     npm.observe(raw, record => session.record(record), () => session.exited());

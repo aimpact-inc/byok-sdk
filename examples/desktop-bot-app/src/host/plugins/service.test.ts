@@ -698,14 +698,14 @@ describe('PluginsService', () => {
     f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
     const agentHomes = path.join(f.root, 'agents');
     const runDir = path.join(agentHomes, 'bot-1', '.byok', 'runs', 'run-1');
-    const pkg = await writePluginFolder(runDir, 'gamma', { name: 'gamma', version: '1.2.0', skills: [{ id: 'helper' }], servers: { keyed: { url: 'https://keyed.example/v1', headers: { 'X-Key': 'v' } } } });
+    const pkg = await writePluginFolder(runDir, 'gamma', { name: 'gamma', version: '1.2.0', skills: [{ id: 'helper' }], servers: { keyed: { url: 'https://keyed.example/v1', headers: { 'X-Key': 'v' } }, open: { url: 'https://open.example/v1' } } });
     const tmpStage = path.join(f.root, 'stage-gamma');
     const staged = await stagePluginPackage(pkg, () => tmpStage);
     await rm(tmpStage, { recursive: true, force: true });
     if (!staged.ok) throw new Error('expected staged');
     // The check already names what the install will leave out.
     const leftOut = { component: 'mcp', id: 'keyed', code: 'mcp_unsupported_headers' };
-    expect(staged.servers).toEqual([]);
+    expect(staged.servers.map(s => s.name)).toEqual(['open']);
     expect(staged.problems).toEqual([expect.objectContaining(leftOut)]);
 
     let settled: unknown;
@@ -722,7 +722,7 @@ describe('PluginsService', () => {
     }, new AbortController().signal)).toBe(true);
     await vi.waitFor(() => expect(settled).toBeDefined());
     expect(settled).toEqual({ result: {
-      name: 'gamma', version: '1.2.0', skills: ['helper'], servers: [{ name: 'keyed', host: 'keyed.example' }], updated: false, problems: [leftOut],
+      name: 'gamma', version: '1.2.0', skills: ['helper'], servers: [{ name: 'open', host: 'open.example' }], updated: false, problems: [leftOut],
     } });
     expect(changed).toHaveBeenCalledTimes(1);
     expect((await f.live.pluginHandlers['plugins.list'](undefined)).plugins.map(p => p.name)).toEqual(['gamma']);

@@ -1,5 +1,6 @@
 import { acquireDaemonOwner, DaemonOwnerActiveError } from '../../util/daemon-owner.js';
 import { DaemonHaltError } from '../daemon-lifecycle.js';
+import { serviceEnvironmentStatus } from '../../login-shell-environment.js';
 import { installationHoldsStart } from '../../util/service-installation-record.js';
 import { AuthRequestAbortedError } from '../auth-manager.js';
 import { DeviceCredentialCommandAbortedError } from '../device-credential-store.js';
@@ -27,6 +28,12 @@ async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal):
     try {
       const scan = await detectRuntimes(adapters, config.runtimeAllowlist, signal);
       if (signal.aborted) return;
+      const environment = serviceEnvironmentStatus();
+      if (environment.source !== daemonState.resolvedEnvironment.source) {
+        daemonState.resolvedEnvironment = { ...environment };
+        daemonState.environmentResolvedAt = new Date().toISOString();
+        scope.observer.noteEnvironmentResolved({ ...environment }, daemonState.environmentResolvedAt);
+      }
       const previous = new Map(daemonState.runtimeObservations.map(observation => [observation.id, observation]));
       daemonState.runtimeObservations = scan.observations.map(observation => {
         const prior = previous.get(observation.id);

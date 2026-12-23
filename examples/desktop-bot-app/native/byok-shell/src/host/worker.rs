@@ -85,7 +85,7 @@ fn reserve_and_spawn(guard: &mut SupervisorState, inner: &SupervisorInner) -> La
     LaunchDecision::Launch(SpawnedLaunch {
         run_id,
         expected_version: inner.config.contract.bridge_version,
-        hello_timeout: inner.config.shutdown_grace,
+        hello_timeout: inner.config.start_timeout,
         spawn_result,
     })
 }

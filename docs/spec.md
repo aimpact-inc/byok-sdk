@@ -1818,7 +1818,8 @@ the top-level one for that runtime; the two are never merged.
 
 - `login-shell` (default): the user's login-shell snapshot, captured once per
   process from a closed seed and a fixed `PATH`, never from the daemon's
-  `process.env`. A failed capture fails closed: `runtimeEnvironment()` rejects
+  `process.env`. A failed capture is not kept, so the next build or runtime
+  scan captures again. Until then it fails closed: `runtimeEnvironment()` rejects
   with `RuntimeEnvironmentUnavailableError`, detection reports `refused` with
   `runtime_environment_unavailable` and the capture `code`, and an offer is
   declined before claim. win32 has no login shell; its base is the platform
