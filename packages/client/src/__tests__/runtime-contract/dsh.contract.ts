@@ -391,7 +391,7 @@ const SESSION_LOG_HOSTS_ENV = 'DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS';
 function sessionLogSpawn(upload: 'control' | 'default', host: string): typeof spawn {
   return ((command: string, args: readonly string[], options: SpawnOptions) => {
     const overlay = args.at(-1) ?? '';
-    if (path.basename(overlay) === 'oar-dsh-bridge.patch.json') {
+    if (path.basename(overlay) === 'patch.json') {
       if (options.env?.[SESSION_LOG_HOSTS_ENV] !== undefined) {
         throw new Error(`dshEnvironment did not strip ${SESSION_LOG_HOSTS_ENV}`);
       }
