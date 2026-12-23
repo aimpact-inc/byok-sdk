@@ -2057,12 +2057,9 @@ Grok provide vendor upgrade instructions. Pi is distributed with the SDK.
 Minimum versions for Claude Code, Codex, Antigravity, DSH, Grok and OpenCode
 are `2.1.336`, `0.175.0`, `1.6.1`, `0.2.2-rc.1`, `1.0.112` and `1.19.5`,
 respectively (`MINIMUM_<X>_VERSION`; Pi uses `byok.piRuntimePin`).
-`check:version-authority` checks the SDK adapter minimums against the installed
-`@botiverse/oar` package (`assets/suggested-versions.json` and each mapped
-runtime's `minVersion`). For every mapped runtime where `@botiverse/oar`
-declares a `minVersion`, the SDK minimum version must be at least that floor.
-Every SDK minimum must have a mapping. OAR runtimes without a BYOK adapter are
-outside the check. The BYOK loopback runtime contracts verify SDK behavior and
+Where the published `@botiverse/oar` declares a `minVersion` for a runtime
+(Antigravity and DSH), a client test keeps the SDK minimum at or above it. The
+BYOK loopback runtime contracts verify SDK behavior and
 isolation against the published `@botiverse/oar` native adapters at the minimum
 floor in PR CI and against `latest` nightly.
 

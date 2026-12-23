@@ -143,19 +143,6 @@ test('reviewed vendor and registry paths map explicitly, siblings still refuse',
   assert.throws(() => selectImpact(['packages/client/vendor/retired/unlisted.ts'], f), /reviewed CI mapping required/i);
 });
 
-test('root test command admits renaming check-oar-bridge.test.mjs to check-oar-npm.test.mjs once retired', t => {
-  const f = fixture(t);
-  const old = 'node --test --test-concurrency=1 scripts/old.test.mjs scripts/api-surface/check-oar-bridge.test.mjs';
-  f.write('package.json', { scripts: { 'test:scripts': old } });
-  f.write('scripts/api-surface/check-oar-bridge.test.mjs', '');
-  commit(f, 'with bridge test');
-  rmSync(join(f.cwd, 'scripts/api-surface/check-oar-bridge.test.mjs'));
-  f.write('scripts/api-surface/check-oar-npm.test.mjs', '');
-  f.write('package.json', { scripts: { 'test:scripts': old.replace('check-oar-bridge.test.mjs', 'check-oar-npm.test.mjs') } });
-  assert.equal(selectImpact(['package.json'], f).reason, 'root-ci-scripts');
-  f.write('package.json', { scripts: { 'test:scripts': old.replace('check-oar-bridge.test.mjs', 'other.test.mjs') } });
-  assert.throws(() => selectImpact(['package.json'], f));
-});
 test('CLI and aggregate revalidate content against the same trusted comparison base', t => {
   const f = fixture(t); f.write('packages/client/package.json', { ...f.manifest, version: '0.28.1' });
   const script = fileURLToPath(new URL('./select-impact.mjs', import.meta.url));

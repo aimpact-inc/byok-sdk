@@ -48,18 +48,16 @@ export const scriptTestInputs = Object.freeze({
     /^packages\/client\/src\/daemon\/(?:setup-error-catalog\.json|daemon-(?:errors|lifecycle)\.ts|config-schema\/(?:validate|errors|removed-fields)\.ts)$/,
     /^scripts\/docs\/device-setup\.mjs$/,
   ] },
-  'scripts/api-surface/check-oar-npm.test.mjs': { install: true, inputs: [
+  'scripts/api-surface/check-oar-bridge.test.mjs': { install: true, inputs: [
     /^packages\/(?:client|core|protocol)\/(?:src\/|package\.json$)/,
     /^bun\.lock$/,
-    /^scripts\/api-surface\/(?:oar-npm-types\.ts|tsconfig\.oar-npm\.json)$/,
+    /^scripts\/api-surface\/(?:oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/,
     /^tsconfig\.json$/,
   ] },
   'scripts/api-surface/check-provisioning-code-alignment.test.mjs': { install: true, inputs: [
     /^packages\/(?:keys|protocol)\/(?:src\/|package\.json$|tsup\.config\.ts$)/,
   ] },
-  'scripts/api-surface/check-version-authority.test.mjs': { install: true, inputs: [
-    /^packages\/client\/src\/runtime\/oar-runtime-ids\.ts$/,
-    /^scripts\/ci\/runtime-contract-install\.mjs$/,
+  'scripts/api-surface/check-version-authority.test.mjs': { inputs: [
     /^scripts\/api-surface\/check-version-authority\.mjs$/,
   ] },
   'scripts/ci/permanent-skips.test.mjs': { inputs: [

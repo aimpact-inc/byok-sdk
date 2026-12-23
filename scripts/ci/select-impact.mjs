@@ -400,8 +400,8 @@ export const reviewedScripts = Object.freeze({
   'scripts/api-surface/entry-closure.mjs': { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['npm-release-pack'] },
   'scripts/api-surface/module-scan.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'release-pack-migrate'] },
   'scripts/api-surface/entry-closure.test.mjs': { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true },
-  'scripts/api-surface/check-version-authority.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'], install: true },
-  'scripts/api-surface/check-version-authority.test.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'], install: true },
+  'scripts/api-surface/check-version-authority.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
+  'scripts/api-surface/check-version-authority.test.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
   'scripts/release/beta-release.test.mjs': { tests: ['scripts/release/beta-release.test.mjs'] },
   // pack-and-smoke.mjs runs this check after building in each of its 4 family
   // jobs; #702 selects npm-release-pack alone. With the install, the targeted
@@ -504,17 +504,12 @@ function vendorSnapshotListed(path, pattern, packageName, { base, cwd = process.
   const text = existsSync(resolve(cwd, manifestPath)) ? readFileSync(resolve(cwd, manifestPath), 'utf8') : readBaseFile(manifestPath, { base, cwd });
   if (text === undefined) return false;
   const manifest = JSON.parse(text);
-  return manifest.format === 'byok.vendor-source' && manifest.package === packageName && Array.isArray(manifest.files)
+  return manifest.format === 'byok.vendor-source' && (packageName === undefined || manifest.package === packageName) && Array.isArray(manifest.files)
     && (manifest.files.some(row => row.path === match[2]) || match[2] === 'source-manifest.json' || match[2] === 'PROVENANCE.md');
 }
 function deletedVendorSnapshotListed(path, context) {
-  const match = /^(packages\/client\/vendor\/[a-z0-9-]+)\/(.+)$/.exec(path);
-  if (!match || existsSync(resolve(context.cwd ?? process.cwd(), path))) return false;
-  const text = readBaseFile(`${match[1]}/source-manifest.json`, context);
-  if (text === undefined) return false;
-  const manifest = JSON.parse(text);
-  return manifest.format === 'byok.vendor-source' && Array.isArray(manifest.files)
-    && (manifest.files.some(row => row.path === match[2]) || match[2] === 'source-manifest.json' || match[2] === 'PROVENANCE.md');
+  return !existsSync(resolve(context.cwd ?? process.cwd(), path))
+    && vendorSnapshotListed(path, /^(packages\/client\/vendor\/[a-z0-9-]+)\/(.+)$/, undefined, context);
 }
 function todoSnapshotListed(path, context) {
   return vendorSnapshotListed(path, /^(packages\/client\/vendor\/rpiv-todo\/\d+\.\d+\.\d+)\/(.+)$/, '@juicesharp/rpiv-todo', context);
@@ -801,12 +796,9 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/client/scripts/build-todo-assets.mjs' || path === 'packages/client/vendor/THIRD-PARTY.md' || path === 'packages/client/vendor/third-party-manifest.json') {
       dirs.add('packages/client'); families.add('npm-release-pack'); continue;
     }
-    // The published @botiverse/oar type contract: run-targeted runs check-oar-npm.test.mjs
-    // (it typechecks oar-npm-types.ts) against the installed client.
-    if (/^scripts\/api-surface\/(?:check-oar-npm\.test\.mjs|oar-npm-types\.ts|tsconfig\.oar-npm\.json)$/.test(path)
-      || (/^scripts\/api-surface\/(?:check-oar-bridge\.test\.mjs|oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/.test(path)
-        && !existsSync(resolve(context.cwd ?? process.cwd(), path))
-        && readBaseFile(path, context) !== undefined)) {
+    // The published @botiverse/oar type contract: run-targeted runs check-oar-bridge.test.mjs
+    // (it typechecks oar-bridge-types.ts) against the installed client.
+    if (/^scripts\/api-surface\/(?:check-oar-bridge\.test\.mjs|oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/.test(path)) {
       dirs.add('packages/client'); continue;
     }
     // #2040: the operator-only OpenCode native canary imports the built client.

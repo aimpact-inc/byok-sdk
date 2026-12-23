@@ -125,9 +125,8 @@ prerelease (`0.2.1-rc.5`) as an exact version.
   `MINIMUM_AGY_VERSION`, `MINIMUM_CLAUDE_VERSION`, `MINIMUM_CODEX_VERSION`,
   `MINIMUM_DSH_VERSION`, `MINIMUM_GROK_VERSION`, or `MINIMUM_OPENCODE_VERSION`.
   Pi's `MINIMUM_PI_VERSION` is bundled from `byok.piRuntimePin`.
-  `check:version-authority` enforces that each SDK minimum is `>=` the mapped
-  runtime's `minVersion` in the installed `@botiverse/oar` package whenever
-  upstream declares one, and validates `assets/suggested-versions.json`.
+  `suggested-runtime-versions.test.ts` keeps the Antigravity and DSH minimums at
+  or above the `minVersion` that the published `@botiverse/oar` declares.
   These loopback legs exercise the SDK-owned behavior and isolation on top of
   the OAR native adapters.
 - **Nightly** (`runtime-contract-nightly.yml`, also `workflow_dispatch`): the

@@ -108,7 +108,7 @@ jobs:
       - name: Upgrade manifest
         run: node scripts/release/check-upgrade-manifest.mjs
       - name: Version authority
-        run: node scripts/api-surface/check-version-authority.mjs --checkout-only
+        run: node scripts/api-surface/check-version-authority.mjs
       - name: Retired package identities
         run: node scripts/release/check-retired-identities.mjs
       - name: Desktop bridge version
@@ -275,9 +275,6 @@ jobs:
       - name: Check API surface goldens
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bun run check:api-surface
-      - name: Check version authority
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: bun run check:version-authority
       - name: Check release dependency graph
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bun run check:release-graph

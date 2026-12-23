@@ -41,11 +41,11 @@ test('OAR suggested-versions re-export exposes the public npm API', () => {
 test('published @botiverse/oar types match BYOK consumers', () => {
   const result = spawnSync(process.execPath, [
     path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc'),
-    '--project', 'scripts/api-surface/tsconfig.oar-npm.json',
+    '--project', 'scripts/api-surface/tsconfig.oar-bridge.json',
     '--pretty', 'false',
   ], { cwd: repoRoot, encoding: 'utf8' });
   assert.equal(result.status, 0, [
-    'Published OAR type drift: check scripts/api-surface/oar-npm-types.ts.',
+    'Published OAR type drift: check scripts/api-surface/oar-bridge-types.ts.',
     result.error?.message,
     result.stdout,
     result.stderr,

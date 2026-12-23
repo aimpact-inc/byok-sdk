@@ -45,13 +45,12 @@ test('release bookkeeping runs independently of affected workspace checks', () =
     assert.match(block, /^    needs: select$/m);
     assert.match(block, /^    if: needs\.select\.outputs\.mode == 'targeted'$/m);
   }
-  for (const check of ['check-upgrade-manifest', 'check-retired-identities']) {
+  for (const check of ['check-upgrade-manifest', 'check-version-authority', 'check-retired-identities']) {
     assert.ok(bookkeeping.includes(`/${check}.mjs`));
     assert.ok(!targeted.includes(check));
   }
-  assert.ok(bookkeeping.includes('/check-version-authority.mjs --checkout-only'));
   assert.doesNotMatch(bookkeeping, /continue-on-error/);
-  assert.match(targeted, /run-targeted\.mjs[\s\S]*outcome == 'success'[^\n]*\n        run: bun run check:api-surface[\s\S]*outcome == 'success'[^\n]*\n        run: bun run check:version-authority[\s\S]*outcome == 'success'[^\n]*\n        run: bun run check:release-graph/);
+  assert.match(targeted, /run-targeted\.mjs[\s\S]*outcome == 'success'[^\n]*\n        run: bun run check:api-surface[\s\S]*outcome == 'success'[^\n]*\n        run: bun run check:release-graph/);
 });
 
 test('main pushes cannot cancel the scheduled full matrix', () => {

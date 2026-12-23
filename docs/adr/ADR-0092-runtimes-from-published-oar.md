@@ -23,11 +23,11 @@ appliesTo:
 
 Claude、Codex、DSH、Grok、Antigravity 与 OpenCode 的协议驱动和只读观测（模型列表、认证状态、账户额度）全部来自 `packages/client/package.json` 钉住的公开 npm 包 `@botiverse/oar`，通过私有子路径（`#byok-npm-*`）按需加载，避免 `@byok-sdk/client/adapters` 入口在导入期携带重型运行时依赖。仓库不再维护 OAR fork 拷贝、同步脚本或 manifest 投影。
 
-版本权威只读已安装的 `@botiverse/oar` 包：`scripts/api-surface/check-version-authority.mjs` 读取包内 `assets/suggested-versions.json` 及各 runtime 导出的 `minVersion`，强制每个声明了 `minVersion` 的映射 runtime 满足 SDK `MINIMUM_*_VERSION >= runtime.minVersion`；不在 SDK 仓库里复制第二份上游版本清单。
+SDK 支持的最低版本由各 adapter 的 `MINIMUM_*_VERSION` 决定。OAR 对 Antigravity 和 DSH 另有自己的 `minVersion`，client 测试 `suggested-runtime-versions.test.ts` 直接读公开包，保证 SDK 的最低版本不低于它。仓库里不复制第二份上游版本清单。
 
 ### D2. 子进程所有权与隔离边界：BYOK 私有中继层
 
-BYOK 不向 `@botiverse/oar` 注入 fork 补丁，而是通过私有中继与命令管道层（`packages/client/src/adapters/npm-child.ts`、`packages/client/src/adapters/npm-acp/transport.ts`、`packages/client/src/adapters/opencode/relay-entry.ts`、`packages/client/src/adapters/npm-reader.ts` 以及各 adapter 的 npm 驱动）持有子进程和隔离不变量：
+BYOK 不向 `@botiverse/oar` 注入 fork 补丁，而是通过私有中继与命令管道层（`packages/client/src/adapters/npm-child.ts`、`packages/client/src/adapters/npm-acp/transport.ts`、`packages/client/src/adapters/opencode/relay-entry.mjs`、`packages/client/src/adapters/npm-reader.ts` 以及各 adapter 的 npm 驱动）持有子进程和隔离不变量：
 
 1. **子进程与进程树归 SDK**：OAR 启动 SDK 提供的私有中继（普通 Node/Bun 宿主运行客户端内置中继脚本；Node SEA 或 Bun 独立可执行宿主通过 `BYOK_SDK_NPM_CHILD` 重入自身可执行文件）。中继经带随机 nonce 鉴权的私有管道（`openCommandPipe`）连回宿主，再由 SDK 通过 `packages/client/src/runtime/owned-line-process.ts` 与 `packages/client/src/adapters/process-tree.ts`（Win32 Job Object + POSIX 进程组）拉起、接管并回收真实 CLI 与 ACP 终端子进程。
 2. **显式环境变量与凭证隔离**：所有真实 CLI 与终端子进程只接收 SDK 显式构造的环境，不继承未过滤的宿主环境；敏感凭证和输出按共享脱敏规则处理，记录留存受 16 MiB 预算约束。
@@ -39,7 +39,7 @@ BYOK 不向 `@botiverse/oar` 注入 fork 补丁，而是通过私有中继与命
 
 当下游 Host 或 SDK 需要改变某个 runtime 的协议行为、新增能力或修复上游驱动缺陷时：
 
-1. **优先上游**：先向 `@botiverse/oar` 提 issue 或 PR，待上游发版后在 `packages/client/package.json` 升级依赖版本并通过 `scripts/api-surface/check-oar-npm.test.mjs`、`check:version-authority` 与 loopback runtime contract 验证。
+1. **优先上游**：先向 `@botiverse/oar` 提 issue 或 PR，待上游发版后在 `packages/client/package.json` 升级依赖版本并通过 `scripts/api-surface/check-oar-bridge.test.mjs` 与 loopback runtime contract 验证。
 2. **在 SDK adapter / 中继层包装**：如果需求属于 BYOK 专属语义、进程隔离、事件投影、配置裁剪或临时防御包装，且可通过中继管道、启动参数、ACP/JSON-RPC 拦截或投影层完成，则实现在 `packages/client/src/adapters/`，不重新引入 OAR fork。
 3. **无法由上游或包装满足时**：只有当 runtime 必须在 SDK 进程内嵌入且上游不存在对应扩展边界时，才允许按 D4 写法由 owner 通过新 ADR 批准带明确不变量的例外。
 
@@ -54,7 +54,7 @@ BYOK 不向 `@botiverse/oar` 注入 fork 补丁，而是通过私有中继与命
 
 - `process-table.ts`、`pipe-close.ts`、`query-deadline.ts`、`acp-terminal-host.ts`、`credential-redactor.ts`、`redact-text.ts`、`owned-line-process.ts`。
 - 它们都是普通 TypeScript 模块，由调用方显式传入 `spawnTerminal`、取消信号与显式凭证，不存在隐藏的全局作用域。
-- `@botiverse/oar` 的建议版本快照与解析函数通过 `packages/client/src/runtime/oar-suggested-versions.js` 直接转发自 `@botiverse/oar/suggested-versions`，并由 `scripts/api-surface/check-oar-npm.test.mjs` 守卫类型与导出一致性。
+- `@botiverse/oar` 的建议版本快照与解析函数通过 `packages/client/src/runtime/oar-suggested-versions.js` 直接转发自 `@botiverse/oar/suggested-versions`，并由 `scripts/api-surface/check-oar-bridge.test.mjs` 守卫类型与导出一致性。
 
 ## 3. 对下游的约束
 
@@ -63,7 +63,7 @@ BYOK 不向 `@botiverse/oar` 注入 fork 补丁，而是通过私有中继与命
 | 不在 SDK 仓库中重新 vendor 或 fork OAR 源码 | runtime 驱动只有一个上游来源，依赖升级可复现且无手工重放漂移 | 先向 `@botiverse/oar` 提上游 issue/PR，或在 `packages/client/src/adapters/` 的 adapter / 私有中继层做包装 |
 | 共用进程、终端、期限与脱敏规则只在 `packages/client/src/runtime/` 修改 | 脱敏规则与进程树归属全运行时统一，一处修正全部生效 | 修改 `packages/client/src/runtime/` 下的共享模块；仅对单一 runtime 成立的行为写在该 runtime 的 adapter 内 |
 | 不在 SDK 内从零另写新 runtime 协议驱动 | 协议驱动随 `@botiverse/oar` 统一维护与升级 | 接入 `@botiverse/oar` 已有 runtime；上游尚未提供时先提上游 issue，或按 D4 由 owner 批准带不变量的 ADR 例外 |
-| 升级 OAR 或新增 adapter 包装不得放宽凭证隔离、审批完整性、`*_RUNTIME_CAPABILITIES` 与 runtime-contract 断言 | 现有 Host 观察到的安全与能力契约不变 | 用 loopback runtime contract 与 `check-oar-npm.test.mjs` 验证；保不住的能力作为显式 boundary issue 上报 |
+| 升级 OAR 或新增 adapter 包装不得放宽凭证隔离、审批完整性、`*_RUNTIME_CAPABILITIES` 与 runtime-contract 断言 | 现有 Host 观察到的安全与能力契约不变 | 用 loopback runtime contract 与 `check-oar-bridge.test.mjs` 验证；保不住的能力作为显式 boundary issue 上报 |
 
 ## 4. 不在本 ADR 内
 
