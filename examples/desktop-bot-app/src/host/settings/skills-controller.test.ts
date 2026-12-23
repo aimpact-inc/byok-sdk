@@ -30,17 +30,17 @@ Example instructions.
   return dir;
 }
 
-const noUsers: SkillsUsePolicy = { bots: () => [], active: () => [] };
+const noUsers: SkillsUsePolicy = { bots: () => [], active: () => [], openTurns: () => [] };
 
 async function start(store: ReturnType<typeof skillsStore>, dataDir: string, policy = noUsers) {
-  const library = await readSkillsLibrary(store);
+  const library = await readSkillsLibrary(store, () => false);
   const registry = new SkillRegistry(library.verified, { dataDir });
   const daemon: SkillsDaemon = {
     status: () => ({ skills: registry.status() }),
     reloadSkills: (skills, revision) => registry.reload(skills, revision),
   };
   const changed = vi.fn();
-  const controller = new SkillsController(daemon, store, library, changed);
+  const controller = new SkillsController(daemon, store, library, changed, () => false);
   controller.bindPolicy(policy);
   return { library, registry, controller, changed };
 }
@@ -110,7 +110,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
     const before = registry.status().revision;
     await store.write({ schemaVersion: 1, skills: sources() });
     const bytes = await readFile(store.file, 'utf8');
-    await expect(readSkillsLibrary(store)).rejects.toBeInstanceOf(SkillsDamagedError);
+    await expect(readSkillsLibrary(store, () => false)).rejects.toBeInstanceOf(SkillsDamagedError);
     await expect(controller.reload()).rejects.toBeInstanceOf(SkillsDamagedError);
     expect(await readFile(store.file, 'utf8')).toBe(bytes);
     expect(await controller.list()).toEqual(initial);
@@ -137,7 +137,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
     const { controller, registry } = await start(store, dataDir, policy);
     await writeFile(path.join(unsafe, 'bad file.md'), 'content');
     const bytes = await readFile(store.file, 'utf8');
-    const loaded = await readSkillsLibrary(store);
+    const loaded = await readSkillsLibrary(store, () => false);
     expect(loaded.verified).toEqual({ ready: { path: ready } });
     expect(loaded.broken).toMatchObject([{ id: 'unsafe', status: 'invalid', code: 'path_unsafe' }]);
     await expect(controller.reload()).resolves.toMatchObject({ ok: true });
@@ -325,7 +325,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
       { id: 'old', name: 'Reviewer', archived: true, skills: ['local'] },
     ];
     const active = [{ botId: 'old', skills: ['local'] }];
-    const { controller } = await start(store, dataDir, { bots: () => bots, active: () => active });
+    const { controller } = await start(store, dataDir, { bots: () => bots, active: () => active, openTurns: () => active });
     const { revision } = await controller.list();
     await expect(controller.remove({ id: 'unknown', expectedRevision: revision }))
       .resolves.toMatchObject({ ok: false, code: 'skill_not_saved' });

@@ -19,7 +19,9 @@ const addParams = z.strictObject({ id: z.string().min(1).max(128) });
 const prepareAddressParams = z.strictObject({ name: z.string().max(200), address: z.string().max(2048) });
 const uninstallParams = z.strictObject({ kind: z.enum(catalogInstallKinds) });
 
-type ToolsContext = Pick<HostContext, 'mcpToolsets' | 'skills' | 'changed' | 'daemon' | 'toolConnections'>;
+type ToolsContext = Pick<HostContext, 'mcpToolsets' | 'skills' | 'changed' | 'daemon' | 'toolConnections'> & {
+  readonly plugins?: Pick<HostContext['plugins'], 'syncBots'>;
+};
 
 async function savedTools(context: ToolsContext): Promise<SavedTools> {
   const [library, registry] = await Promise.all([context.skills.list(), context.mcpToolsets.toolsets()]);
@@ -269,11 +271,13 @@ export function toolsDomain(
         if (!parsed.success) throw new BridgeError('invalid_params', 'Invalid connection parameters');
         if (closing || !connections) return { ok: false, code: 'unavailable' };
         const { key } = parsed.data;
-        return connections.connect(parsed.data, async () => {
+        const result = await connections.connect(parsed.data, async () => {
           if (key.startsWith('address:')) return connections.preparedConnection(key);
           const rows = key.startsWith('catalog:') ? await connections.catalog() : await scan();
           return rows.find(row => row.connection?.key === key)?.connection;
         }, context.mcpToolsets);
+        if (result.ok) await context.plugins?.syncBots();
+        return result;
       },
       'tools.catalog': async () => ({ entries: (await catalog()).views }),
       'tools.add': async raw => add(parseEntry(raw)),
