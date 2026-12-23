@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { requireCiSuccess } from './require-ci-success.mjs';
@@ -111,7 +113,7 @@ test('PR helper cache lookup, ubuntu reuse path and main-only save stay wired cl
   assert.match(select, /helper_cache_key: \$\{\{ steps\.helper-key\.outputs\.key \}\}/);
   assert.match(select, /helper_reuse: \$\{\{ steps\.helper-cache\.outputs\.cache-hit == 'true' \}\}/);
   assert.match(select, /agentMemoryHelperInputDigest/);
-  assert.match(select, /if: \$\{\{ github\.event_name == 'pull_request' && !contains\(fromJSON\(steps\.plan\.outputs\.plan\)\.files, '\.github\/workflows\/ci\.yml'\) \}\}\n        uses: actions\/cache\/restore@[0-9a-f]{40}[^\n]*\n        with:\n          path: &helper-cache-path \$\{\{ runner\.temp \}\}\/byok-memory-helper-input\n          key: \$\{\{ steps\.helper-key\.outputs\.key \}\}\n          lookup-only: true/);
+  assert.match(select, /if: steps\.helper-jobs\.outputs\.unchanged == 'true'\n        uses: actions\/cache\/restore@[0-9a-f]{40}[^\n]*\n        with:\n          path: &helper-cache-path \$\{\{ runner\.temp \}\}\/byok-memory-helper-input\n          key: \$\{\{ steps\.helper-key\.outputs\.key \}\}\n          lookup-only: true/);
 
   assert.match(build, /^    runs-on: \$\{\{ needs\.select\.outputs\.helper_reuse == 'true' && 'ubuntu-latest' \|\| matrix\.os \}\}$/m);
   for (const stepName of [
@@ -126,6 +128,38 @@ test('PR helper cache lookup, ubuntu reuse path and main-only save stay wired cl
   assert.match(pin, /BYOK_AGENT_MEMORY_HELPER_REUSED: \$\{\{ needs\.select\.outputs\.helper_reuse \}\}/);
   const mainOnly = `if: \\$\\{\\{ github\\.ref == 'refs/heads/main' && github\\.event_name != 'pull_request' \\}\\}`;
   assert.match(pin, new RegExp(`${mainOnly}\\n        env: \\*helper-input\\n        run: node packages/client/scripts/check-agent-memory-helper-build\\.mjs --check-pin\\n      - name: Save verified Agent memory helper outputs for pull requests\\n        ${mainOnly}\\n        uses: actions/cache/save@[0-9a-f]{40}[^\\n]*\\n        with:\\n          path: \\*helper-cache-path\\n          key: \\$\\{\\{ needs\\.select\\.outputs\\.helper_cache_key \\}\\}\\s*$`));
+});
+
+test('a PR reuses the helpers only while the jobs that build and verify them match the base', { skip: process.platform === 'win32' }, () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const step = workflow.split('      - name: Compare the Agent memory helper jobs with the base\n')[1].split(/\n      (?:#|- )/)[0];
+  assert.match(step, /^        if: github\.event_name == 'pull_request'$/m);
+  const script = step.split('        run: |\n')[1].replace(/^ {10}/gm, '');
+  const dir = mkdtempSync(join(tmpdir(), 'helper-jobs-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir });
+  const reuse = edited => {
+    writeFileSync(join(dir, '.github/workflows/ci.yml'), edited);
+    git('commit', '--quiet', '--allow-empty', '-am', 'edit');
+    const output = join(dir, 'output');
+    writeFileSync(output, '');
+    execFileSync('bash', ['-e', '-c', script], { cwd: dir, env: { ...process.env, GITHUB_OUTPUT: output } });
+    git('reset', '--quiet', '--hard', 'HEAD^');
+    return readFileSync(output, 'utf8');
+  };
+  try {
+    mkdirSync(join(dir, '.github/workflows'), { recursive: true });
+    writeFileSync(join(dir, '.github/workflows/ci.yml'), workflow);
+    git('init', '--quiet');
+    git('add', '.github');
+    git('commit', '--quiet', '-m', 'base');
+    assert.equal(reuse(workflow), 'unchanged=true\n');
+    assert.equal(reuse(workflow.replace('  execution-recovery-native:\n', '  execution-recovery-native:\n    # edited\n')), 'unchanged=true\n');
+    for (const id of ['agent-memory-helper-artifacts', 'agent-memory-helper-pin']) {
+      assert.equal(reuse(workflow.replace(`\n  ${id}:\n`, `\n  ${id}:\n    # edited\n`)), '', id);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('only a PR that reuses the helpers main verified leaves out the arm64 macOS helper lane', () => {
