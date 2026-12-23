@@ -18,6 +18,8 @@ import { createActivityDomain } from './activity/domain.ts';
 import { createAgentsDomain } from './agents/domain.ts';
 import type { ToolConnections } from './tools/connections.ts';
 import { createToolsDomain } from './tools/domain.ts';
+import { createPluginsDomain } from './plugins/domain.ts';
+import type { PluginsService } from './plugins/service.ts';
 import { createEffectsDomain } from './effects/domain.ts';
 import { createConnectDomain, type ConnectOptions } from './connect/domain.ts';
 import type { RemoteBridgeHost } from './connect/remote-bridge.ts';
@@ -211,6 +213,7 @@ export interface HostContext {
   readonly profiles: ProviderProfiles;
   readonly mcpToolsets: McpToolsetsController;
   readonly skills: SkillsController;
+  readonly plugins: PluginsService;
   /** The external operations (ADR-058): the k8 domain binds K8 and the store to them, the effects domain serves their views. */
   readonly effects: EffectsService;
   /** Watches (ADR-059), when this build ships a watch Worker template: the k8 domain binds K8 to them, the watch domain serves them. */
@@ -393,6 +396,7 @@ export async function composeDomains(
       await open(createRulesDomain),
       await open(createAgentsDomain),
       await open(createToolsDomain),
+      await open(createPluginsDomain),
       await open(createBrowserDomain),
       await open(createProductDomain),
       await open(async ({ notion }) => createNotionDomain(notion)),

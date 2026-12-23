@@ -27,7 +27,7 @@ type FullRuleState = CommandState & ThreadActionState & MailboxTurnState & Conte
 }>;
 
 const AUTO: AutonomyGate = { autonomy: 'auto', record: () => { throw new Error('auto records nothing'); } };
-const ALLOW_DEFAULT = (_botId: string, provider: string) => provider === 'default';
+const ALLOW_DEFAULT = (_botId: string, provider: string) => provider === 'default' ? {} : undefined;
 const POLICY: CoalescePolicy = { ...COALESCE_DEFAULTS };
 const LIMITS = { turnLimit: 12, contextMaxBytes: 32_768, instructionMaxBytes: 65_536 };
 
@@ -497,7 +497,7 @@ export function threadLifecycleVectors({ describe, it, expect }: VectorTestApi, 
         const outcomePorts = (now: number): OutcomePorts => ({
           now: () => now, publish: () => {},
           manage: () => {}, createRoutine: () => 'r', updateRoutine: () => {}, cancelRoutine: () => {},
-          providerAvailable: ALLOW_DEFAULT, rootBudget: budgetPolicy,
+          resolveProvider: ALLOW_DEFAULT, rootBudget: budgetPolicy,
         });
 
         // C proposes an open_thread on main and continue_thread on its executor thread -> charged ONLY to rootC -> SUCCEEDS!

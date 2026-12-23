@@ -55,6 +55,8 @@ import { externalEffectRefusal } from './settings/mcp-identify.ts';
 import { daemonToolsets, McpToolsetsDamagedError, mcpToolsetsFile, mcpToolsetsStore } from './settings/mcp-store.ts';
 import { DAMAGED_SKILLS_MESSAGE, readSkillsLibrary, SkillsController } from './settings/skills-controller.ts';
 import { SkillsDamagedError, skillsFile, skillsStore } from './settings/skills-store.ts';
+import { PluginsService } from './plugins/service.ts';
+import { openPluginsStore, pluginsCopyRoot, PluginsDamagedError, pluginsFile } from './plugins/store.ts';
 import type { WatchTemplate } from '@byok-sdk/watch-worker/custody';
 import { cfCommandOf, requireCloudflareCli, type CloudflareCliProvisioning } from '../watch/cf-cli.ts';
 import { WATCH_CATALOG } from '../watch/sources.ts';
@@ -436,8 +438,12 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
   if (externalEffect) {
     throw new HostStoppedError(`${externalEffect.message} Remove the toolset from ${toolsetStore.file} to start the Host.`, { cause: externalEffect });
   }
+  const pluginStore = await openPluginsStore(pluginsFile(options.hostStorageRoot)).catch((error: unknown) => {
+    if (error instanceof PluginsDamagedError) throw new HostStoppedError(error.message, { cause: error });
+    throw error;
+  });
   const skillStore = skillsStore(skillsFile(options.hostStorageRoot));
-  const library = await readSkillsLibrary(skillStore).catch((error: unknown) => {
+  const library = await readSkillsLibrary(skillStore, pluginStore.isDisabled).catch((error: unknown) => {
     if (error instanceof SkillsDamagedError) throw new HostStoppedError(DAMAGED_SKILLS_MESSAGE, { cause: error });
     throw error;
   });
@@ -577,7 +583,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       return boundMcpToolAuthorizer(call);
     });
     const baseConfig = hostDaemonConfig(options, hosting, listener.serverUrl, {
-      mcpToolsets: daemonToolsets(toolsets),
+      mcpToolsets: daemonToolsets(toolsets, pluginStore.isDisabled),
       skills: library.verified,
       hostReservedToolsets: {
         ...productToolsets.configs,
@@ -631,7 +637,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       throw error;
     }
     const started = daemon;
-    const mcpToolsets = new McpToolsetsController(started, toolsetStore, toolsets, changed,
+    const mcpToolsets = new McpToolsetsController(started, toolsetStore, toolsets, changed, pluginStore,
       [
         ...(options.widgetServer ? [WIDGET_TOOLSET_ID] : []),
         ...(options.pageServer ? [PAGE_TOOLSET_ID] : []),
@@ -639,8 +645,17 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...EFFECTS_READER_TOOLSET_IDS,
         ...productToolsets.requiredIds,
       ],
-      productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults, toolConnections.disconnect);
-    const skills = new SkillsController(started, skillStore, library, changed);
+      productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults,
+      toolConnections);
+    const skills = new SkillsController(started, skillStore, library, changed, pluginStore.isDisabled);
+    const plugins = new PluginsService({
+      store: pluginStore,
+      copyRoot: pluginsCopyRoot(options.hostStorageRoot),
+      mcpToolsets,
+      skills,
+      toolConnections,
+      changed,
+    });
     const runtime = daemonRuntimeAccess(started, adapters, shutdown.signal);
     await started.pairEmbedded(server);
     await started.start();
@@ -684,7 +699,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(options.confirmableExtensions === undefined ? {} : { confirmableExtensions: options.confirmableExtensions }),
       ...(options.productMethods === undefined ? {} : { productMethods: options.productMethods }),
       ...(options.now === undefined ? {} : { now: options.now }),
-      mcpToolsets, skills, toolConnections,
+      mcpToolsets, skills, plugins, toolConnections,
       effects,
       ...(watches ? { watches } : {}),
       changed,
