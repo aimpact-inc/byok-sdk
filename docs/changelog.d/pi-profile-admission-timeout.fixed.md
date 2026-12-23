@@ -1,0 +1,1 @@
+- **Fixed (client).** The check of a Pi provider profile before a task starts has 30 seconds instead of 5. On a slow or busy machine the launcher needed longer, and the task failed without a reason.
