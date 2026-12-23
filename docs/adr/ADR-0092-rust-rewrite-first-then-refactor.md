@@ -14,10 +14,10 @@ appliesTo:
 ## 1. 决定
 
 1. SDK 用 Rust 在独立仓库 `byok-rust` 重写。先替换设备端，再替换协调端，最后接下游：先 Salesko 的 local agent，稳定后再接 AiphaBee 桌面。
-2. 本仓的 TS 版不退役。Rust 版通过下游验收之前，它照常维护和发版；之后按 Rust 版验证过的结构重构，一次一项，行为不变。
+2. 本仓的 TS 版不退役。Rust 版通过下游验收之前，它照常维护和发版；之后按 Rust 版验证过的结构重构，一次一项，行为不变。最后一步是在本仓里重新整理包，边界、名字、职责和依赖方向对齐 Rust 版的 crate。
 3. 两个版本之间只有 wire v9 这一个接触面。不共用数据库、store 目录或 Agent home，也不双写。
 4. 每份数据只有一个来源。wire v9 以本仓的 golden 为准，`byok-rust` 整份引用。状态规则以后由 `byok-rust` 的内核导出数据文件，本仓整份引用。
-5. Salesko 的 Workers 协调端在 Rust 协调端完成之前保留 TS 版，之后再评估。Bot 协作规则先放在 AiphaBee。
+5. Salesko 的 Workers 协调端在 Rust 协调端完成之前保留 TS 版，之后再评估。Bot 协作是 SDK 的核心功能，在 `byok-rust` 里做成独立的 crate，规则以本仓的 `packages/bot-collaboration` 为依据；行情和盯盘是产品功能，不移植。
 
 ## 2. 对本仓改动的要求
 
@@ -25,17 +25,22 @@ appliesTo:
 | --- | --- | --- |
 | 改 wire v9 的 payload 或 golden | 在 `byok-rust` 开 issue，附上提交 | 两边能读同一份字节 |
 | 改任务的状态规则：`packages/protocol/src/task-state.ts`、`packages/cloud/src/inbound.ts`、三套 `task-attempts`、`task-runner/reducer*.ts` | 同上 | 重写依据的规则不过期 |
+| 改 Bot 协作的规则：`packages/bot-collaboration/src/rules` | 同上 | 重写依据的规则不过期 |
 | 升到 wire v10 | 先和 `byok-rust` 商定时间 | Rust 版过设备端里程碑之前换 major，是它的停止条件 |
 
 其他改动照常，不需要等 Rust 版。
 
 ## 3. 用户的数据
 
-下游切到 Rust 版时重新配对，新版不读旧账本。旧数据原样留在磁盘上，新版验证通过后再清理。桌面聊天记录单独做一次性导入。
+下游切到 Rust 版时重新配对，新版不读旧账本。
+
+- **AiphaBee 桌面**：现有数据都来自 owner 的测试账号，切换时不保留，聊天记录也不导入。如果切换前有了真实用户，要重新决定。
+- **Salesko**：旧数据原样留在磁盘上，新版验证通过后再清理。
 
 ## 4. 没有选
 
 - **两边同时重构**：规则还没经过下游验证就写两遍，每次修改要改两处。
+- **另建一个 TS 仓库再搬代码**：本仓每天都在修缺陷和发版，搬的过程中每个修复都要做两遍，CI、发版和 issue 也要重建。
 - **TS 版退役**：现有下游的协调端跑在 Cloudflare Workers 上，还没有替代。
 
 ## 5. 代价
