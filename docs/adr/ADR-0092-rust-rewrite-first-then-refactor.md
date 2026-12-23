@@ -1,0 +1,43 @@
+---
+schemaVersion: archcontext.adr/v1
+title: "先完成 Rust 版，再按它重构 TS 版"
+decidedAt: 2026-12-23
+appliesTo:
+  - capability.sdk.sdk-root
+---
+
+# ADR-0092：先完成 Rust 版，再按它重构 TS 版
+
+> **来源**：owner 在 2026-12-23 的裁定，记录在 [aimpact-inc/byok-sdk#3471](https://github.com/aimpact-inc/byok-sdk/pull/3471)。Rust 版的计划见 [aimpact-inc/byok-rust 的 plan.md](https://github.com/aimpact-inc/byok-rust/blob/main/docs/plan.md)，替换顺序见它的 [ADR-0001](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0001-new-repository-and-replacement-order.md)，带回本仓的做法见 [ADR-0007](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0007-carry-results-back.md)。
+> **修订**：[产品方向](../product-direction.zh-CN.md) S7 “沿用 TypeScript Host” 的建议。它现在只描述 Rust 版通过下游验收之前的 TS 版。
+
+## 1. 决定
+
+1. SDK 用 Rust 在独立仓库 `byok-rust` 重写。先替换设备端，再替换协调端，最后接下游：先 Salesko 的 local agent，稳定后再接 AiphaBee 桌面。
+2. 本仓的 TS 版不退役。Rust 版通过下游验收之前，它照常维护和发版；之后按 Rust 版验证过的结构重构，一次一项，行为不变。
+3. 两个版本之间只有 wire v9 这一个接触面。不共用数据库、store 目录或 Agent home，也不双写。
+4. 每份数据只有一个来源。wire v9 以本仓的 golden 为准，`byok-rust` 整份引用。状态规则以后由 `byok-rust` 的内核导出数据文件，本仓整份引用。
+5. Salesko 的 Workers 协调端在 Rust 协调端完成之前保留 TS 版，之后再评估。Bot 协作规则先放在 AiphaBee。
+
+## 2. 对本仓改动的要求
+
+| 改动 | 要做什么 | 保护什么 |
+| --- | --- | --- |
+| 改 wire v9 的 payload 或 golden | 在 `byok-rust` 开 issue，附上提交 | 两边能读同一份字节 |
+| 改任务的状态规则：`packages/protocol/src/task-state.ts`、`packages/cloud/src/inbound.ts`、三套 `task-attempts`、`task-runner/reducer*.ts` | 同上 | 重写依据的规则不过期 |
+| 升到 wire v10 | 先和 `byok-rust` 商定时间 | Rust 版过设备端里程碑之前换 major，是它的停止条件 |
+
+其他改动照常，不需要等 Rust 版。
+
+## 3. 用户的数据
+
+下游切到 Rust 版时重新配对，新版不读旧账本。旧数据原样留在磁盘上，新版验证通过后再清理。桌面聊天记录单独做一次性导入。
+
+## 4. 没有选
+
+- **两边同时重构**：规则还没经过下游验证就写两遍，每次修改要改两处。
+- **TS 版退役**：现有下游的协调端跑在 Cloudflare Workers 上，还没有替代。
+
+## 5. 代价
+
+两套实现会并存较长时间。TS 版已知的结构性问题要等 Rust 版验证之后才系统处理，期间只修缺陷。

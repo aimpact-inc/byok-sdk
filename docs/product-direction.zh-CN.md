@@ -162,7 +162,7 @@ AiphaBee 金融研究提供真实下游场景。客户续约只做可控的非�
 
 ### 技术选型和验证记录
 
-**建议沿用 TypeScript Host、Hono HTTP 入口和 Rust 原生组件。** [自托管 server](../packages/server/src/index.ts) 将设备请求交给共享协调内核。扩展面向业务操作与类型，HTTP、桌面 Bridge 和 MCP 各自转换输入输出。普通扩展作者无需依赖 Hono 上下文或修改 Rust 外壳。原生窗口、进程监管和依赖平台句柄语义的文件操作沿用 [ADR-0052](adr/ADR-0052-desktop-native-ui-nsh-mixed.md) 与 [ADR-0067](adr/ADR-0067-agent-memory-filesystem-helper-rust.md)。
+**Rust 版通过下游验收之前，沿用 TypeScript Host、Hono HTTP 入口和 Rust 原生组件。** SDK 正在独立仓库用 Rust 重写，之后按它重构 TS 版，见 [ADR-0092](adr/ADR-0092-rust-rewrite-first-then-refactor.md)。[自托管 server](../packages/server/src/index.ts) 将设备请求交给共享协调内核。扩展面向业务操作与类型，HTTP、桌面 Bridge 和 MCP 各自转换输入输出。普通扩展作者无需依赖 Hono 上下文或修改 Rust 外壳。原生窗口、进程监管和依赖平台句柄语义的文件操作沿用 [ADR-0052](adr/ADR-0052-desktop-native-ui-nsh-mixed.md) 与 [ADR-0067](adr/ADR-0067-agent-memory-filesystem-helper-rust.md)。
 
 遇到平台接口缺失、可复现的性能瓶颈或安装体积约束时，先对单个组件做同输入对照。记录启动到首个任务可用时间、峰值内存、P95 延迟、安装体积、构建签名和支持平台数，计入进程通信与跨平台发布成本。缺乏收益证据时沿用原实现。
 
