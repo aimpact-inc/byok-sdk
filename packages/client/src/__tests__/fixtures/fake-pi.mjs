@@ -91,6 +91,7 @@
 //   FAKE_PI_TRAJECTORY=<gap>     -> one trajectory gap for the execution
 //                                    record (Octop T1); the rest of the
 //                                    sequence is unchanged:
+//                                    `exit-before-tool` exits after accepting the prompt.
 //                                    `missing-tool-end` never ends call_1;
 //                                    `stdout-noise` writes one non-JSON stdout
 //                                    line; `killed` answers get_state, writes
@@ -274,6 +275,11 @@ async function handleCommand(msg) {
         });
         break;
       }
+      if (process.env.FAKE_PI_TRAJECTORY === 'exit-before-tool') {
+        // A tool from an extension's earlier run does not belong to this prompt.
+        send({ type: 'tool_execution_start', toolCallId: 'earlier', toolName: 'bash', args: {} });
+        send({ type: 'agent_settled', aborted: false });
+      }
       send({ type: 'response', command: 'prompt', success: true, id: msg.id, data: { disposition: 'started' } });
       // Representative event sequence (shapes verbatim from pi's docs/rpc.md
       // and this task's live probes): a bash tool call, then a streamed
@@ -298,6 +304,10 @@ async function handleCommand(msg) {
         break;
       }
       const trajectory = process.env.FAKE_PI_TRAJECTORY;
+      if (trajectory === 'exit-before-tool') {
+        process.stdout.write('', () => process.exit(1));
+        break;
+      }
       if (trajectory === 'open-calls') {
         for (let index = 0; index < 4097; index++) {
           send({ type: 'tool_execution_start', toolCallId: `open_${index}`, toolName: 'bash', args: {} });
@@ -313,6 +323,10 @@ async function handleCommand(msg) {
         // Boot identity has already been answered; die during the admitted turn.
         process.stdout.write('{"type":"tool_execution_end"', () => process.kill(process.pid, 'SIGKILL'));
 
+        break;
+      }
+      if (process.env.FAKE_PI_BUFFERED_EVENTS) {
+        process.stdout.write('{"type":"turn_start"}\n'.repeat(Number(process.env.FAKE_PI_BUFFERED_EVENTS)), () => process.exit(1));
         break;
       }
       if (trajectory !== 'missing-tool-end') {

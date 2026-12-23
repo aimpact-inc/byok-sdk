@@ -143,6 +143,7 @@ function SignInPanel(props: { signIn: SignInView; testPrefix: string }) {
               <View class="flex-1 min-w-40">
                 <Input
                   testID={`${props.testPrefix}-signin-input`}
+                  autoCorrect={false}
                   size="sm"
                   placeholder={t("agents.signInPanel.pastePlaceholder")}
                   accessibilityLabel={t("agents.signInPanel.pastePlaceholder")}
