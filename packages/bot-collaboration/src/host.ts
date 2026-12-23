@@ -479,13 +479,17 @@ export class BotCollaboration {
     this.chain = next.catch(() => {});
     return next;
   }
-  /** Returns the id of the Turn (or coalesced batch) that answers this owner input (ADR-057 D7). */
-  input(key: string, input: string | Pick<InputFields, 'request' | 'images'>, target: { threadId: string; rootBudget?: RootBudgetPolicy }, ...by: PrincipalArg): Promise<string> {
+  /**
+   * Returns the id of the Turn (or coalesced batch) that answers this input (ADR-057 D7). The input has owner authority;
+   * a Host passes `authority: 'bot'` for text that it wrote itself.
+   */
+  input(key: string, input: string | Pick<InputFields, 'request' | 'images'>, target: { threadId: string; authority?: 'bot'; rootBudget?: RootBudgetPolicy }, ...by: PrincipalArg): Promise<string> {
     return this.exclusive(async () => {
-      const { threadId, rootBudget } = target, principal = this.ownerOnly(by, 'input', threadId);
+      const { threadId, authority, rootBudget } = target, principal = this.ownerOnly(by, 'input', threadId);
       const override = rootBudget === undefined ? undefined : rootBudgetOverride(rootBudget);
       const { request, images } = typeof input === 'string' ? { request: input } : input;
-      const result = this.commitOwner(inputCommandId(key, threadId), { kind: 'input', threadId, key, request, sender: principal.id, ...(images === undefined ? {} : { images }) });
+      const result = this.commitOwner(inputCommandId(key, threadId), { kind: 'input', threadId, key, request, sender: principal.id,
+        ...(authority === undefined ? {} : { authority }), ...(images === undefined ? {} : { images }) });
       const turnId = turnOf(result);
       if (override !== undefined) this.writeRootBudget(this.snapshot().turns[turnId]?.root ?? turnId, override);
       await this.process();

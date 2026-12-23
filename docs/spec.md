@@ -3450,7 +3450,8 @@ parallel as `memory-reader` workers:
   `action_result`, `thread_open`, `thread_report`, `thread_message` and
   Bot-forwarded Turns inherit root (`thread_report` debounce and coalescing are
   strictly per `(botId, root)` so different roots never merge). There is no
-  default thread: `input(key, input, { threadId })`, `inputRoot(key, { threadId })`
+  default thread: `input(key, input, { threadId, authority? })` (owner authority,
+  or `bot` for text that the Host wrote itself), `inputRoot(key, { threadId })`
   and `forward(ref, { botId, threadId, ... })` require an explicit `threadId`
   (IM adapters route to `main` explicitly).
 - **Resource folders and memory isolation.** Bot resource folders are passed per
