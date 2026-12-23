@@ -8,5 +8,14 @@
       "export:@byok-sdk/core#LocalSkillEntry",
       "export:@byok-sdk/core#parseLocalSkillEntry"
     ]
+  },
+  {
+    "id": "loopback-gateway-on-listed",
+    "impact": "additive",
+    "summary": "@byok-sdk/client adds the optional McpLoopbackGatewayUpstream.onListed, called with every tool name an upstream lists. The daemon uses it to record McpToolsetStatus.observedTools for runtimes that list the tools themselves (Claude, Codex).",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3400",
+    "items": [
+      "export:@byok-sdk/client#McpLoopbackGatewayUpstream"
+    ]
   }
 ]

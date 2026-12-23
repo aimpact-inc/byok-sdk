@@ -354,7 +354,7 @@ describe.each(['claude', 'codex', 'pi'] as const)('TaskRunner through native %s 
     // The abort grace for a start that has not returned (runtime-start.ts, 5s) is armed on the same fake clock.
     await vi.advanceTimersByTimeAsync(5_000);
     c.restoreClock();
-    expect(c.terminals()[0]).toMatchObject({ type: 'task.fail', payload: { retryable: false } });
+    expect(c.terminals()[0]).toMatchObject({ type: 'task.fail', payload: { reason: 'runtime startup deadline exceeded', retryable: false } });
     expect(c.sent.some(event => event.type === 'task.started')).toBe(false);
     await c.assertStartupReceiptRetained();
     await expect(c.runner.shutdownActiveTasks('receipt still held')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });

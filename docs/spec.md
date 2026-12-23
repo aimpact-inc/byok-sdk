@@ -4015,9 +4015,11 @@ toolset observation and `adapter.prepare()`.
   (`retryable: false`).
 
 On Codex, when the per-task `McpLoopbackGateway` mediates an injected Host
-server carrying `approveTools` (listed in `mediatedMcpServers`), the SDK writes
+server (listed in `mediatedMcpServers`), with or without `approveTools`, the SDK writes
 no `enabled_tools` or `tools.<exact-name>.approval_mode` grants for that server;
-the gateway lists and authorizes both approved and unclassified tools instead
+it sets `default_tools_approval_mode` to `approve` and a 900-second
+`tool_timeout_sec`, because the gateway lists and authorizes both approved and
+unclassified tools and waits for the owner's approval inside the call
 (ADR-058 D1). Otherwise, `approveTools` is the visible allowlist for each
 injected Host server: for both thread start and resume, the SDK writes those
 exact names to `enabled_tools` and preapproves them via
@@ -6460,7 +6462,10 @@ product meter. Downstream Hosts supply those extensions through
   `permissions.setToolDecision` atomically stores owner overrides in
   `host/permissions.json` (schema 3). The daemon resolves MCP tool rules for
   each offer using those decisions and the Bot's selected toolsets. Tool
-  approvals use the ordinary owner approval path.
+  approvals use the ordinary owner approval path. A tool of a plugin or of a
+  server added by address asks unless the owner decided otherwise. Its decision
+  is stored under the toolset's definition revision, so it never carries over
+  to another address with the same name.
 - [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
   origin from K8 input, batching, Turn projections, offer admission and usage
   reports. K8 ledger format 10, hosted scope version 9 and switch export

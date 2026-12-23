@@ -9,10 +9,29 @@ export type { HostToolView, ToolDecision } from './types.ts';
 
 export const TOOL_DECISIONS = ['allow', 'ask', 'deny'] as const satisfies readonly ToolDecision[];
 
-/** The owner's overrides keyed by `${server}/${tool}`; a tool without one keeps its classified default. */
+/**
+ * The owner's overrides keyed by `${server}/${tool}`; a tool without one keeps its classified default. A connected
+ * tool's key starts with its toolset's definition revision, so a decision ends when that name means another server.
+ */
 export type ToolDecisionOverrides = Readonly<Record<string, ToolDecision>>;
 
 export const toolKey = (server: string, tool: string): string => `${server}/${tool}`;
+
+/** One server of a toolset in the Tools library, with the tools it last listed. */
+export interface ConnectedServer {
+  readonly toolsetId: string;
+  readonly server: string;
+  readonly definitionRevision: string;
+  readonly tools: readonly string[];
+}
+
+const connectedPrefix = ({ definitionRevision, server }: ConnectedServer): string => `${definitionRevision}/${server}/`;
+
+/** The key `row`'s decision is stored under. */
+export function decisionKey(row: Pick<HostToolView, 'family' | 'server' | 'tool'>, connected: readonly ConnectedServer[]): string {
+  const server = row.family === 'connected' ? connected.find(entry => entry.server === row.server) : undefined;
+  return server === undefined ? toolKey(row.server, row.tool) : connectedPrefix(server) + row.tool;
+}
 
 /** The single holder of the owner's overrides, read by every offer's rule list and replaced by `permissions.setToolDecision`. */
 export interface ToolDecisionStore {
@@ -29,7 +48,9 @@ export function toolDecisionStore(initial: ToolDecisionOverrides): ToolDecisionS
 const EFFECTS_DEFAULT: ToolDecision = 'allow';
 
 /** Every Host-known MCP tool the owner can set a decision for, in display order. */
-export function hostToolCatalog(product: Pick<ProductToolsetPolicy, 'rows' | 'mcpToolRules'>, overrides: ToolDecisionOverrides): HostToolView[] {
+export function hostToolCatalog(
+  product: Pick<ProductToolsetPolicy, 'rows' | 'mcpToolRules'>, connected: readonly ConnectedServer[], overrides: ToolDecisionOverrides,
+): HostToolView[] {
   const effects = (family: 'browser' | 'desktop', server: string, specs: Readonly<Record<string, EffectToolSpec>>): HostToolView[] =>
     Object.values(specs).map(spec => ({
       server, tool: spec.name, family, toolsetId: server, access: spec.access, defaultDecision: EFFECTS_DEFAULT,
@@ -50,7 +71,26 @@ export function hostToolCatalog(product: Pick<ProductToolsetPolicy, 'rows' | 'mc
     ...effects('browser', BROWSER_TOOLSET_ID, BROWSER_TOOL_SPECS),
     ...effects('desktop', DESKTOP_TOOLSET_ID, DESKTOP_TOOL_SPECS),
     ...products,
+    ...connectedTools(connected, overrides),
   ];
+}
+
+/** A connected tool asks unless the owner decided otherwise. A decided tool is listed before a task lists its server's tools again. */
+function connectedTools(connected: readonly ConnectedServer[], overrides: ToolDecisionOverrides): HostToolView[] {
+  return connected.flatMap(server => {
+    const prefix = connectedPrefix(server);
+    const decided = Object.keys(overrides).filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length));
+    return [...new Set([...server.tools, ...decided])].sort().map(tool => ({
+      server: server.server, tool, family: 'connected' as const, toolsetId: server.toolsetId,
+      defaultDecision: 'ask' as const, decision: overrides[prefix + tool] ?? 'ask',
+    }));
+  });
+}
+
+/** The owner's decisions on connected tools; the gateway asks for every other one. */
+export function connectedToolRules(connected: readonly ConnectedServer[], overrides: ToolDecisionOverrides): HostMcpToolRule[] {
+  return connectedTools(connected, overrides).filter(row => row.decision !== row.defaultDecision)
+    .map(({ server, tool, decision }) => Object.freeze({ server, tool, decision }));
 }
 
 /** Applies the owner's decisions to the declared product tool rules. */
@@ -74,8 +114,9 @@ export interface ApprovalToolTarget {
 export function approvalToolTarget(
   summary: string,
   product: Pick<ProductToolsetPolicy, 'rows' | 'mcpToolRules'>,
+  connected: readonly ConnectedServer[],
 ): ApprovalToolTarget | undefined {
-  const match = hostToolCatalog(product, {}).find(row =>
+  const match = hostToolCatalog(product, connected, {}).find(row =>
     row.access !== 'high-risk' && mcpToolApprovalSummary(row.server, row.tool) === summary);
   return match ? { server: match.server, tool: match.tool } : undefined;
 }

@@ -23,6 +23,8 @@ export interface PreparedOperationResources {
   env: NodeJS.ProcessEnv;
   mcpServers?: Readonly<Record<string, McpStdioServerConfig>>;
   mcpToolApprovals?: Readonly<Record<string, readonly string[]>>;
+  /** The servers of `mcpServers` whose calls the daemon's gateway authorizes. */
+  mediatedMcpServers?: ReadonlySet<string>;
   /** Stands in for the daemon's `tools/list` observation; required whenever `mcpServers` carries a non-reserved server. */
   mcpToolsetTools?: McpToolsetToolObservation;
   /** The offer's admission observation handed to `prepare()`; omitted, the adapter probes itself. */
@@ -110,6 +112,7 @@ export async function startPreparedOperation(
       env: resources.env,
       ...(resources.mcpServers === undefined ? {} : { mcpServers: resources.mcpServers }),
       ...(resources.mcpToolApprovals === undefined ? {} : { mcpToolApprovals: resources.mcpToolApprovals }),
+      ...(resources.mediatedMcpServers === undefined ? {} : { mediatedMcpServers: resources.mediatedMcpServers }),
       ...(resources.startMcpToolsetTools !== undefined
         ? { mcpToolsetTools: resources.startMcpToolsetTools }
         : resources.mcpToolsetTools === undefined ? {} : { mcpToolsetTools: resources.mcpToolsetTools }),

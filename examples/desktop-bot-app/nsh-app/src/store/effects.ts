@@ -8,14 +8,16 @@ import { route } from "./navigation.ts";
 const permissionsReloadSignal = signal(0);
 const effectsReloadSignal = signal(0);
 
+const PERMISSION_PAGES: readonly string[] = ["abilities", "skills", "mcp"];
+
 /**
- * Settings › What Bots can do (ADR-065 D4): `permissions.view` while the page shows, and again on each Host state hint, so a
- * toolset or effects change made elsewhere shows here.
+ * `permissions.view` while a Settings page with tool choices shows: What Bots can do (ADR-065 D4), the Tools library and
+ * Custom tools. Read again on each Host state hint, so a toolset or effects change made elsewhere shows there.
  */
 export const permissionsView = resource(
   () => {
     const current = route();
-    return hostReady() && current.mode === "settings" && current.page === "abilities"
+    return hostReady() && current.mode === "settings" && PERMISSION_PAGES.includes(current.page)
       ? { tick: stateHintCount() + permissionsReloadSignal() }
       : false;
   },

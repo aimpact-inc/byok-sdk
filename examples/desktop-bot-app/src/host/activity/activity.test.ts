@@ -7,6 +7,7 @@ import type { HostContext } from '../domains.ts';
 import { TaskLinks } from '../task-links.ts';
 import { createActivityDomain } from './domain.ts';
 
+const NO_CONNECTED_SERVERS = { connectedServers: () => [] };
 const NO_PRODUCT_TOOLSETS = { rows: [], mcpToolRules: [] };
 
 type Tasks = ByokServer['tasks'];
@@ -108,7 +109,7 @@ function domain(events: Tasks['events'], options: { taskIds?: readonly string[];
   };
   const server = { events: createdEvents(options.taskIds ?? ['task-0', 'task-1']), tasks } as unknown as ByokServer;
   const links = options.links ?? new TaskLinks();
-  return { changed, approve, links, tasks, created: createActivityDomain({ server, changed, tasks: links, productToolsets: NO_PRODUCT_TOOLSETS } as unknown as HostContext) };
+  return { changed, approve, links, tasks, created: createActivityDomain({ server, changed, tasks: links, productToolsets: NO_PRODUCT_TOOLSETS, mcpToolsets: NO_CONNECTED_SERVERS } as unknown as HostContext) };
 }
 
 describe('activity domain', () => {
@@ -192,12 +193,14 @@ describe('activity domain', () => {
         approvals: async () => approvalSnapshot('task-1', [
           { approvalId: 'ap-mcp', summary: mcpToolApprovalSummary('calendar', 'create_event'), status: 'pending' },
           { approvalId: 'ap-other', summary: 'Run rm -rf?', status: 'pending' },
+          { approvalId: 'ap-plugin', summary: mcpToolApprovalSummary('docs', 'search'), status: 'pending' },
         ]),
         get: async () => undefined,
       },
     } as unknown as ByokServer;
     const { handlers, close } = await createActivityDomain({
       server, changed, tasks: links, productToolsets, permissionsController: { allowTool },
+      mcpToolsets: { connectedServers: () => [{ toolsetId: 'docs', server: 'docs', definitionRevision: 'd', tools: ['search'] }] },
     } as unknown as HostContext);
     try {
       await vi.waitFor(() => expect(changed).toHaveBeenCalled());
@@ -205,6 +208,7 @@ describe('activity domain', () => {
       expect(pending.byTask.get('task-1')).toEqual([
         { approvalId: 'ap-mcp', summary: mcpToolApprovalSummary('calendar', 'create_event'), undoability: 'unknown', tool: { server: 'calendar', tool: 'create_event' } },
         { approvalId: 'ap-other', summary: 'Run rm -rf?', undoability: 'unknown' },
+        { approvalId: 'ap-plugin', summary: mcpToolApprovalSummary('docs', 'search'), undoability: 'unknown', tool: { server: 'docs', tool: 'search' } },
       ]);
       // Non-MCP / high-risk approval fails closed BEFORE calling server.tasks.approve.
       await expect(handlers['activity.approve']({ taskId: 'task-1', approvalId: 'ap-other', always: true }))
@@ -282,7 +286,7 @@ describe('activity domain', () => {
       ['task-empty', { botId: 'writer', turnId: 'turn-0', turnOrdinal: 1 }],
       ['task-live', { botId: 'writer', turnId: 'turn-1', turnOrdinal: 2 }],
     ]));
-    const { handlers, close } = await createActivityDomain({ server, changed, tasks: links, productToolsets: NO_PRODUCT_TOOLSETS } as unknown as HostContext);
+    const { handlers, close } = await createActivityDomain({ server, changed, tasks: links, productToolsets: NO_PRODUCT_TOOLSETS, mcpToolsets: NO_CONNECTED_SERVERS } as unknown as HostContext);
     try {
       const { publicKey } = generateKeyPairSync('ed25519');
       const { code: pairingCode } = await server.pairing.createPairingCode({ productId });

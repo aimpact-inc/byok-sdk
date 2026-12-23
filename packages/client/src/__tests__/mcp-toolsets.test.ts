@@ -600,6 +600,13 @@ describe('McpToolsetRegistry atomic reload and explicit observation authority', 
       observedTools: { servers: { acme: ['b_tool'] } },
     });
 
+    // The per-task gateway records one server at a time.
+    const twoServers = new McpToolsetRegistry({ docs: { mcpServers: { a: { command: '/opt/a-mcp' }, b: { command: '/opt/b-mcp' } } } });
+    const docs = () => twoServers.status().toolsets[0]!;
+    twoServers.recordObservedTools('docs', docs().definitionRevision, { a: ['read'] }, at);
+    twoServers.recordObservedTools('docs', docs().definitionRevision, { b: ['search'] }, at);
+    expect(docs().observedTools!.servers).toEqual({ a: ['read'], b: ['search'] });
+
     // A probe that raced a reload, or of a reserved toolset, records nothing.
     registry.recordObservedTools('crm', `sha256:${'0'.repeat(64)}`, { acme: ['stale'] }, at);
     registry.recordObservedTools('widgets', registry.snapshot().definitionRevisions.get('widgets')!, { widget: ['render'] }, at);

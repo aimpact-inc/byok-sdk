@@ -605,5 +605,17 @@ describe('Settings › MCP observed tools', () => {
     row = { ...row, observedTools };
     // The SDK's tool list says nothing about the Host lifecycle.
     expect((await controller.toolsets()).toolsets[0]).toMatchObject({ lifecycle: 'unobserved', observedTools });
+    expect(controller.connectedServers()).toEqual([
+      { toolsetId: 'docs', server: 'main', definitionRevision: row.definitionRevision, tools: ['get_doc', 'list_docs'] },
+    ]);
+  });
+
+  it('gives no server for a name that two toolsets use', () => {
+    const config = { mcpServers: { main: { command: '/opt/docs-mcp' } } };
+    const rows = ['docs', 'wiki'].map(id => ({ id, serverCount: 1, definitionRevision: `sha256:${'a'.repeat(64)}` }));
+    const daemon = { status: () => ({ toolsets: { revision: 'r', toolsets: rows } }) } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
+    const controller = new McpToolsetsController(daemon, mcpToolsetsStore('/unused'), { schemaVersion: 2, toolsets: { docs: { config }, wiki: { config } } }, vi.fn(),
+      { isDisabled: () => false, hasPluginServer: () => false, serverUrl: () => undefined }, []);
+    expect(controller.connectedServers()).toEqual([]);
   });
 });
