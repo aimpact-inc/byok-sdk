@@ -1,7 +1,7 @@
 import { BOT_TURN_OUTCOME_LIMITS, type BotTurnOutcome } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { cancelCardRun, cardCallDue, cardRunning } from './cards.js';
-import { addTurn, json, newBudget, stampTurnEnded, type AcceptedReply, type Card, type IntentFact, type MessageRef, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
+import { addTurn, isOwnerAnswer, json, newBudget, stampTurnEnded, type AcceptedReply, type Card, type IntentFact, type MessageRef, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
 import { discardThreadBatch, type Authority } from './coalesce.js';
 import { DEFAULT_ROOT_BUDGET, releaseRootBudget, ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, THREAD_CONTINUATION_LIMIT, type RootBudgetPolicy } from './budget.js';
 import { observes, type AutonomyGate } from './autonomy.js';
@@ -51,13 +51,13 @@ export type ProviderAvailable = (botId: string, providerKey: string) => boolean;
  * only on `main` Turns and `watch` hit Turns. Rechecks provider availability via `providerAvailable` (refuses with
  * `provider_unavailable` without substitution). Enforces `BOT_ACTIVE_THREADS_MAX = 16` (open non-`main` threads with
  * `working`/`waiting`/`needs_you`) and per-root `THREAD_OPEN_LIMIT = 4`. In `observe`, owner-input-triggered `open_thread`
- * (`user` or `answer` with `owner` authority) creates directly; autonomous `open_thread` records as would-do.
+ * (`user` or an owner's `answer`, with `owner` authority) creates directly; autonomous `open_thread` records as would-do.
  */
 export function applyOpenThread(state: ThreadActionState, turn: Turn, taskId: string, outcome: BotTurnOutcome, now: number,
   accept: ThreadAccept, gate: AutonomyGate, providerAvailable?: ProviderAvailable,
   runtimeOf?: (threadId: string) => ThreadRuntimeFacts | undefined, rootBudget?: RootBudgetPolicy): void {
   const allowedRole = isMainThread(state, turn.botId, turn.threadId) || turn.source === 'watch';
-  const ownerTriggered = (turn.source === 'user' || turn.source === 'answer') && turn.authority === 'owner';
+  const ownerTriggered = (turn.source === 'user' || isOwnerAnswer(turn)) && turn.authority === 'owner';
   outcome.open_thread?.forEach((action, index) => {
     if (!allowedRole) {
       accept('open_thread', () => { throw new ThreadError('not_main_thread', 'Only main or watch hit Turns can open threads'); });

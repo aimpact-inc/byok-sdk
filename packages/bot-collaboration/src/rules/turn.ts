@@ -35,8 +35,8 @@ export interface AcceptedReply {
  * `thread_report` delivers executor thread reports to `main`; `forward` is a Turn that a Bot's `forward_to_thread` action made
  * (ADR-057 D1, D5, D6). An owner forward is a `user` Turn. `watch` reports the hits of one watch in its standing thread
  * (ADR-059 D7).
- * Root inheritance (ADR-057 D1): `user`, `answer`, `routine`, `watch` and owner forwards start a new root;
- * `continuation`, `action_result`, `thread_open`, `thread_message`, `thread_report` and Bot forwards inherit root.
+ * Root inheritance (ADR-057 D1): `user`, an owner's `answer`, `routine`, `watch` and owner forwards start a new root;
+ * an expiry default's `answer`, `continuation`, `action_result`, `thread_open`, `thread_message`, `thread_report` and Bot forwards inherit root.
  */
 export type TurnSource = 'user' | 'continuation' | 'answer' | 'action_result' | 'routine'
   | 'thread_open' | 'thread_message' | 'thread_report' | 'forward' | 'watch';
@@ -197,6 +197,10 @@ export interface Budget {
 export function newBudget(): Budget { return { continuation: 0, thread: 0, threadMessage: 0, spentDurationMs: 0, spentCost: 0, spentTokens: 0 }; }
 /** The rows that adding a Turn changes. */
 export interface TurnsState extends CoalesceState, Pick<ThreadsState, 'threads'> { turns: Record<string, Turn>; budgets: Record<string, Budget> }
+/** An `answer` Turn that the owner's own answer started. It is the root of its work; an expiry default continues the asking root. */
+export function isOwnerAnswer(turn: Pick<Turn, 'id' | 'root' | 'source'>): boolean {
+  return turn.source === 'answer' && turn.root === turn.id;
+}
 export interface TurnFields {
   id: string; root: string; source: Turn['source']; request: string; images?: readonly InputImageBlobRef[]; botId: string; authority: Authority;
   threadId: string;

@@ -725,7 +725,7 @@ export class Conversation {
       // A forward runs before the Host records it: it belongs to the topic of the reply it forwards.
       const source = turn?.forwardedFrom === undefined ? undefined : turns[turn.forwardedFrom.turnId];
       const topic = turn === undefined ? undefined : topics.get(turn.root) ?? (source && this.topicRoots(source.botId).get(source.root));
-      if (turn?.source === 'answer' && topic !== undefined) {
+      if (turn?.source === 'answer' && turn.root === turn.id && topic !== undefined) {
         this.options.store.recordTopicForward(turn.root, topic, botId, 'answer');
       }
       if (topic !== undefined) {
@@ -968,7 +968,7 @@ export class Conversation {
 
   /**
    * One projection. `question:*:answered` and decided `card:*` projections under a topic root persist into
-   * `topic_decisions` (and answer roots persist into `topic_forwards`) so topic decisions survive K8 retention.
+   * `topic_decisions` (and owner answer roots persist into `topic_forwards`) so topic decisions survive K8 retention.
    * A `bot-turn:` value updates the Turn record; its reply joins the transcript only when the intent concluded
    * `succeeded` with the reply's task id (#1499 R1). A throw keeps the projection for the next flush.
    */
@@ -977,7 +977,8 @@ export class Conversation {
       const question = value as unknown as CollaborationState['questions'][string];
       const owner = this.topicOfTurn(question.turnId);
       if (owner !== undefined) {
-        this.options.store.recordTopicForward(hash(['answer', question.id]), owner.topicId, owner.botId, 'answer');
+        // An owner's answer starts its own root; an expiry default stays under the asking root, which the topic already owns.
+        if (question.answeredBy === 'owner') this.options.store.recordTopicForward(hash(['answer', question.id]), owner.topicId, owner.botId, 'answer');
         this.options.store.recordTopicDecision(questionDecisionRecord(owner.topicId, owner.botId, question));
       }
       return;
@@ -993,7 +994,7 @@ export class Conversation {
     }
     if (!id.startsWith('bot-turn:')) return;
     const turn = value as unknown as TurnProjection;
-    if (turn.source === 'answer') {
+    if (turn.source === 'answer' && turn.root === turn.id) {
       const topicId = this.topicRoots(turn.botId).get(turn.root);
       if (topicId !== undefined) this.options.store.recordTopicForward(turn.root, topicId, turn.botId, 'answer');
     }

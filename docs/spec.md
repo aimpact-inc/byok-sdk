@@ -3460,8 +3460,10 @@ parallel as `memory-reader` workers:
   Turn gets an immutable `threadId` and a 1-based `ordinal` at insert.
   The thread's `lastTurnOrdinal` keeps increasing through retention. Every
   terminal path writes ledger commit sequence `endSeq` and Host clock timestamp
-  `endedAt`. New roots start on `user`, `answer`, `routine`, `watch`,
-  and owner-forwarded Turns; `continuation`,
+  `endedAt`. New roots start on `user`, `routine`, `watch`,
+  owner-forwarded Turns and an `answer` that the owner gave. An `answer` that an
+  expiry default gave keeps the root and the authority of the Turn that asked,
+  and is not an owner input. `continuation`,
   `action_result`, `thread_open`, `thread_report`, `thread_message` and
   Bot-forwarded Turns inherit root (`thread_report` debounce and coalescing are
   strictly per `(botId, root)` so different roots never merge). There is no

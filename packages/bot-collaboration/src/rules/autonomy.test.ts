@@ -67,6 +67,13 @@ it('ADR-057 D10: in observe, owner-input open_thread creates directly while auto
   expect(wouldDoRows(fromAnswer.state)).toEqual([]);
   expect(Object.values(fromAnswer.state.threads).filter(t => t.origin === 'bot')).toHaveLength(1);
 
+  // An expiry default continues the asking root, so it is not an owner input.
+  const fromExpiry = setup('observe', 'task-expiry', { source: 'answer', authority: 'owner' });
+  fromExpiry.turn.root = 'asking';
+  applyTurnOutcome(fromExpiry.state, 't1', 'task-expiry', { open_thread: [openAction] }, fromExpiry.ports);
+  expect(Object.values(fromExpiry.state.threads).filter(t => t.origin === 'bot')).toHaveLength(0);
+  expect(wouldDoRows(fromExpiry.state)).toEqual([expect.objectContaining({ action: 'open_thread', index: 0, detail: openAction })]);
+
   const fromReport = setup('observe', 'task-report', { source: 'thread_report', authority: 'owner' });
   applyTurnOutcome(fromReport.state, 't1', 'task-report', { open_thread: [openAction] }, fromReport.ports);
   expect(Object.values(fromReport.state.threads).filter(t => t.origin === 'bot')).toHaveLength(0);
