@@ -88,6 +88,7 @@ export class PiRpcClient {
   private readonly eventQueue = new AsyncQueue<PiRpcMessage>();
   /** Frames handed to `events` so far, counted in stdout order. */
   private eventFrames = 0;
+  private lastToolStartFrame: number | undefined;
   private closed = false;
   private exitError: Error | undefined;
   private exited = false;
@@ -185,6 +186,11 @@ export class PiRpcClient {
   /** Every non-response, non-`extension_ui_request` line — the latter is answered directly by this client (see `respondToExtensionUiRequest`) and never enqueued. */
   get events(): AsyncIterable<PiRpcMessage> {
     return this.eventQueue;
+  }
+
+  /** Uses the same zero-based positions as the response callback in send(). */
+  sawToolStartSince(firstFrame: number): boolean {
+    return this.lastToolStartFrame !== undefined && this.lastToolStartFrame >= firstFrame;
   }
 
   /** Local transport diagnostic retained when the process closes; consumers must classify it explicitly. */
@@ -325,6 +331,9 @@ export class PiRpcClient {
       else this.respondToExtensionUiRequest(msg.id, msg.method);
       return;
     }
+    // A prepared run may use a tool before get_state returns. Queue overflow
+    // can also prevent a consumer from ever reading this frame.
+    if (msg.type === 'tool_execution_start') this.lastToolStartFrame = this.eventFrames;
     this.eventFrames += 1;
     this.eventQueue.push(msg);
     observePiRpcSettlement(this, msg.type);
