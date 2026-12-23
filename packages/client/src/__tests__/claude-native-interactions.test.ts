@@ -3,6 +3,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const controlledHooks = vi.hoisted(() => ({
+  openSession: undefined as ((channel: any, options: any) => Promise<any>) | undefined,
+}));
+
+vi.mock('#byok-npm-claude', async () => {
+  const real = await import('../adapters/claude/npm-driver');
+  return {
+    get errors() { return real.errors; },
+    sessionCapabilities: real.sessionCapabilities,
+    openSession: (channel: Parameters<typeof real.openSession>[0], options: Parameters<typeof real.openSession>[1]) =>
+      controlledHooks.openSession
+        ? controlledHooks.openSession(channel, options)
+        : real.openSession(channel, options),
+  };
+});
+
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
@@ -10,7 +27,7 @@ import { ClaudeNativeInteractionBridge } from '../adapters/claude/native-interac
 import type { NativeInteractionHostOptions, NativeInteractionReceipt, NativeInteractionRequest } from '../native-interactions';
 import type { Session } from '../types';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import { memoryClaude } from './fixtures/memory-claude';
+import { createControlledClaudeRelay, memoryClaude } from './fixtures/memory-claude';
 
 const CLAUDE_TARGET = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } as const;
 
@@ -354,17 +371,26 @@ describe('Claude native bridge transport fencing', () => {
   });
 
   it('bounds initialization and never takes an unrelated ACK for it', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const claude = memoryClaude();
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
-    const opened = stream.open({ maxRetainedBytes: 16 * 1024 * 1024, initialize: { hooks: null }, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
-    const refused = expect(opened).rejects.toMatchObject({ phase: 'start', message: expect.stringContaining('Claude native control initialization failed') });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(claude.written).toMatchObject([{ type: 'control_request', request: { subtype: 'initialize', hooks: null } }]);
-    claude.send({ type: 'control_response', response: { subtype: 'success', request_id: 'unrelated' } });
-    await vi.advanceTimersByTimeAsync(60_000);
-    await refused;
-    expect(vi.getTimerCount()).toBe(0);
+    try {
+      const opened = stream.open({ maxRetainedBytes: 16 * 1024 * 1024, initialize: { hooks: null }, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+      const refused = expect(opened).rejects.toMatchObject({ phase: 'start', message: expect.stringContaining('Claude native control initialization failed') });
+      const deadline = Date.now() + 5_000;
+      while (claude.written.length === 0) {
+        if (Date.now() > deadline) throw new Error('timed out waiting for initialize frame');
+        await new Promise(resolve => setImmediate(resolve));
+      }
+      expect(claude.written).toMatchObject([{ type: 'control_request', request: { subtype: 'initialize', hooks: null } }]);
+      claude.send({ type: 'control_response', response: { subtype: 'success', request_id: 'unrelated' } });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await refused;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      await stream.dispose();
+    }
   });
 
   it('write rejection invokes owner fatal handling exactly once and settles outstanding requests', async () => {
@@ -386,5 +412,149 @@ describe('Claude native bridge transport fencing', () => {
     await vi.advanceTimersByTimeAsync(20);
     expect(onFatal).toHaveBeenCalledTimes(1);
     native.close();
+  });
+});
+
+describe('Claude native interaction timing (controlled pipes)', () => {
+  const cleanups: Array<() => Promise<void>> = [];
+  afterEach(async () => {
+    controlledHooks.openSession = undefined;
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup().catch(() => {});
+  });
+
+  const singleQuestion = {
+    type: 'control_request',
+    request_id: 'native-request-1',
+    request: {
+      subtype: 'can_use_tool',
+      tool_name: 'AskUserQuestion',
+      tool_use_id: 'tool-use-1',
+      input: {
+        questions: [
+          {
+            question: 'Proceed?',
+            header: 'Proceed',
+            options: [{ label: 'Yes', description: 'Continue' }, { label: 'No', description: 'Stop' }],
+            multiSelect: false,
+          },
+        ],
+      },
+    },
+  };
+
+  async function openHostQuestionSession(options: {
+    onRequest: NativeInteractionHostOptions['onRequest'];
+    onResolved?: NativeInteractionHostOptions['onResolved'];
+  }) {
+    const relay = await createControlledClaudeRelay();
+    cleanups.push(() => relay.cleanup());
+    controlledHooks.openSession = (channel, opts) => relay.openSession(channel, opts);
+    const claude = memoryClaude();
+    const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
+    const onFatal = vi.fn();
+    const native = new ClaudeNativeInteractionBridge({
+      onRequest: options.onRequest,
+      onResolved: options.onResolved,
+      onFatal: error => { onFatal(error); stream.fail(error); },
+    });
+    cleanups.push(async () => { native.close(); await stream.dispose(); });
+
+    const opening = stream.open({
+      maxRetainedBytes: 16 * 1024 * 1024,
+      userQuestions: 'host',
+      installationVersion: '2.1.336',
+      initialize: { hooks: null },
+      onFrame: frame => native.receive(frame),
+      onExit: () => native.close(),
+      onAppRequest: (message, respond) => native.request(message, respond),
+    });
+    await vi.waitFor(() => expect(claude.written.some(f => f.request?.subtype === 'initialize')).toBe(true));
+    const initReq = claude.written.find(f => f.request?.subtype === 'initialize')!;
+    claude.send({ type: 'control_response', response: { subtype: 'success', request_id: initReq.request_id, response: {} } });
+    await opening;
+
+    native.beginTurn();
+    expect((await stream.prompt('ask me')).response.body.kind).toBe('accepted');
+    claude.send({ type: 'system', subtype: 'init', session_id: 'session-1', model: 'sonnet' });
+    expect(await stream.sessionRef).toBe('session-1');
+    const iterator = stream.frames[Symbol.asyncIterator]();
+    expect((await iterator.next()).value?.native.type).toBe('system');
+    return { relay, claude, stream, native, iterator, onFatal };
+  }
+
+  it('finding 8: withdraws a queued answer synchronously when root turn end arrives in the same stdout burst', async () => {
+    let receiptPromise: Promise<NativeInteractionReceipt> | undefined;
+    const { claude, iterator, onFatal } = await openHostQuestionSession({
+      onRequest: (request, channel) => {
+        receiptPromise = channel.respond({
+          kind: 'question',
+          requestId: request.requestId,
+          answers: [{ questionId: '0', selectedOptionIds: ['0'] }],
+        });
+      },
+    });
+
+    claude.sendBurst([
+      singleQuestion,
+      { type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 12, output_tokens: 3 } },
+    ]);
+
+    expect(receiptPromise).toBeDefined();
+    expect(await receiptPromise).toMatchObject({ status: 'cancelled', reason: 'turn-ended' });
+    expect(claude.written.filter(f => f.type === 'control_response')).toEqual([]);
+    expect(onFatal).not.toHaveBeenCalled();
+
+    const resultFrame = await iterator.next();
+    expect(resultFrame.done).toBe(false);
+    expect(resultFrame.value?.native.type).toBe('result');
+    expect(resultFrame.value?.native.usage).toEqual({ input_tokens: 12, output_tokens: 3 });
+  });
+
+  it('finding 8 (child result isolation): a child result does not withdraw a pending root question', async () => {
+    const requests: NativeInteractionRequest[] = [];
+    const { claude, stream, native, iterator, onFatal } = await openHostQuestionSession({
+      onRequest: request => { requests.push(request); },
+    });
+
+    claude.sendBurst([
+      singleQuestion,
+      { type: 'result', subtype: 'success', is_error: false, parent_tool_use_id: 'sub-1', usage: { input_tokens: 5 } },
+    ]);
+
+    expect(requests).toHaveLength(1);
+    expect(native.channel.pending()).toHaveLength(1);
+    const receipt = await native.channel.respond({
+      kind: 'question',
+      requestId: requests[0]!.requestId,
+      answers: [{ questionId: '0', selectedOptionIds: ['0'] }],
+    });
+    expect(receipt).toMatchObject({ status: 'responded' });
+    expect(claude.written.filter(f => f.type === 'control_response')).toHaveLength(1);
+    expect(onFatal).not.toHaveBeenCalled();
+
+    claude.send({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 14, output_tokens: 2 } });
+    const childFrame = await iterator.next();
+    expect(childFrame.value?.agentPath).toEqual(['sub-1']);
+    const rootFrame = await iterator.next();
+    expect(rootFrame.value?.agentPath).toEqual([]);
+    expect(rootFrame.value?.native.usage).toEqual({ input_tokens: 14, output_tokens: 2 });
+    expect(stream.raw.records().some(record => record.kind === 'request' && record.direction === 'toApp')).toBe(false);
+  });
+
+  it('probes the resolved executable version in prepare() when nativeInteractions is set and detection evidence is absent', async () => {
+    const okAdapter = new ClaudeAdapter({
+      resolveBin: () => ({ command: fixture, source: 'path' }),
+      nativeInteractions: { onRequest: () => {} },
+    });
+    const ok = await okAdapter.prepare({ offer: task, descriptor: okAdapter.descriptor, requiredToolsetIds: [] });
+    expect(ok.kind).toBe('prepared');
+
+    const refusedAdapter = new ClaudeAdapter({
+      resolveBin: () => ({ command: fixture, source: 'path' }),
+      versionPolicy: { minimumVersion: '9.9.9' },
+      nativeInteractions: { onRequest: () => {} },
+    });
+    const refused = await refusedAdapter.prepare({ offer: task, descriptor: refusedAdapter.descriptor, requiredToolsetIds: [] });
+    expect(refused).toMatchObject({ kind: 'reject', retryable: false });
   });
 });

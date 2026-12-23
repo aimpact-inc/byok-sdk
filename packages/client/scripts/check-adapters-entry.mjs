@@ -190,6 +190,7 @@ const distRoot = fileURLToPath(new URL('../dist/', import.meta.url));
 // Every entry of a runtime that does not run on the fork is independent of it, including the shared process, terminal and redaction helpers.
 for (const name of [
   'adapters/opencode/opencode-adapter', 'adapters/opencode/npm-driver', 'adapters/opencode/relay-entry', 'adapters/npm-reader-worker',
+  'adapters/claude/claude-adapter', 'adapters/claude/npm-driver',
   'adapters/npm-acp/driver', 'adapters/npm-acp/relay-entry', 'adapters/npm-child-roles', 'adapters/grok/grok-adapter', 'adapters/antigravity/agy-adapter',
   'adapters/dsh/dsh-adapter', 'adapters/dsh/npm-driver',
   'adapters/pi/pi-adapter', 'bin/pi-runtime-host', 'runtime/acp-terminal',

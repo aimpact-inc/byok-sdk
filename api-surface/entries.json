@@ -79,6 +79,7 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-claude",
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
@@ -353,6 +354,7 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-claude",
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
@@ -672,6 +674,7 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-claude",
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
@@ -835,6 +838,7 @@
         "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
+        "#byok-npm-claude",
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "#byok-pi-runtime-host",
@@ -959,6 +963,7 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-npm-acp",
+        "#byok-npm-claude",
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "@earendil-works/pi-ai/providers/model-schema",
@@ -1095,21 +1100,22 @@
         "@byok-sdk/core/system-tool",
         "@byok-sdk/protocol/constants",
         "fs",
-        "node:async_hooks",
         "node:child_process",
         "node:crypto",
+        "node:events",
         "node:fs",
         "node:fs/promises",
         "node:http",
         "node:module",
+        "node:net",
         "node:os",
         "node:path",
-        "node:stream",
         "node:string_decoder",
         "node:util",
         "path"
       ],
       "lazyImports": [
+        "#byok-npm-claude",
         "koffi"
       ],
       "thirdParty": [],
@@ -1118,16 +1124,16 @@
       "nodeBuiltins": {
         "workspace": [
           "fs",
-          "node:async_hooks",
           "node:child_process",
           "node:crypto",
+          "node:events",
           "node:fs",
           "node:fs/promises",
           "node:http",
           "node:module",
+          "node:net",
           "node:os",
           "node:path",
-          "node:stream",
           "node:string_decoder",
           "node:util",
           "path"
@@ -1880,6 +1886,7 @@
       ],
       "lazyImports": [
         "#byok-npm-acp",
+        "#byok-npm-claude",
         "#byok-npm-dsh",
         "@earendil-works/pi-ai/providers/model-schema",
         "koffi",
@@ -2331,6 +2338,81 @@
           "rule": "Function reference"
         }
       ]
+    }
+  },
+  "@byok-sdk/client#byok-npm-claude": {
+    "kind": "imports",
+    "policy": {
+      "purpose": "Private npm OAR sessions for Claude, loaded on first use",
+      "budgetBytes": 2734,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": true
+      },
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ]
+    },
+    "facts": {
+      "target": "packages/client/dist/adapters/claude/npm-driver.js",
+      "conditions": [
+        "default"
+      ],
+      "types": [
+        "packages/client/dist/adapters/claude/npm-driver.d.ts"
+      ],
+      "bareImports": [
+        "@botiverse/oar/browser",
+        "@botiverse/oar/runtimes/claude",
+        "node:fs",
+        "node:module",
+        "node:path"
+      ],
+      "lazyImports": [],
+      "thirdParty": [
+        "@botiverse/oar",
+        "cross-spawn",
+        "isexe",
+        "path-key",
+        "shebang-command",
+        "shebang-regex",
+        "which"
+      ],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "node:fs",
+          "node:module",
+          "node:path"
+        ],
+        "thirdParty": [
+          "child_process",
+          "fs",
+          "node:buffer",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:net",
+          "node:os",
+          "node:path",
+          "node:stream",
+          "node:string_decoder",
+          "node:timers/promises",
+          "node:util",
+          "path"
+        ]
+      },
+      "codegen": []
     }
   },
   "@byok-sdk/client#byok-npm-dsh": {
@@ -4916,6 +4998,7 @@
       "lazyImports": [
         "#byok-acp-runtime",
         "#byok-npm-acp",
+        "#byok-npm-claude",
         "#byok-npm-dsh",
         "#byok-npm-opencode",
         "@earendil-works/chord/context",

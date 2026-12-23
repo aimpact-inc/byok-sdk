@@ -1,10 +1,41 @@
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const controlledHooks = vi.hoisted(() => ({
+  openSession: undefined as ((channel: any, options: any) => Promise<any>) | undefined,
+  openCommandPipe: undefined as ((...args: any[]) => Promise<any>) | undefined,
+}));
+
+vi.mock('#byok-npm-claude', async () => {
+  const real = await import('../adapters/claude/npm-driver');
+  return {
+    get errors() { return real.errors; },
+    sessionCapabilities: real.sessionCapabilities,
+    openSession: (channel: Parameters<typeof real.openSession>[0], options: Parameters<typeof real.openSession>[1]) =>
+      controlledHooks.openSession
+        ? controlledHooks.openSession(channel, options)
+        : real.openSession(channel, options),
+  };
+});
+
+vi.mock('../adapters/npm-acp/transport', async importOriginal => {
+  const actual = await importOriginal<typeof import('../adapters/npm-acp/transport')>();
+  return {
+    ...actual,
+    openCommandPipe: (...args: Parameters<typeof actual.openCommandPipe>) =>
+      controlledHooks.openCommandPipe
+        ? controlledHooks.openCommandPipe(...args)
+        : actual.openCommandPipe(...args),
+  };
+});
+
 import {
   AssistantMessageTracker,
+  ClaudeRawProjection,
   type ToolUseCorrelation,
   mapClaudeMessageToAgentEvents,
   parseClaudeContextWindow,
@@ -14,9 +45,7 @@ import {
 import { RuntimeExecutionFailure } from '../runtime-failure';
 import { ClaudeStreamSession } from '../adapters/claude/stream-session';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import { memoryClaude } from './fixtures/memory-claude';
-import { foldStreamJsonStdout } from '../../vendor/oar/shared/stream-json/projection';
-import { claudeProjectionProfile, initialClaudeProjection } from '../../vendor/oar/runtimes/claude/projection';
+import { createControlledClaudeRelay, memoryClaude } from './fixtures/memory-claude';
 
 async function tmpWorkspace(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-events-test-'));
@@ -578,61 +607,141 @@ describe('Claude context window reserved for S4', () => {
   it('the session reads the window of the root init model, not a subagent init model', async () => {
     const claude = memoryClaude();
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
-    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
-    expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
-    claude.send({ type: 'system', subtype: 'init', model: 'root-model', session_id: 'session-1' });
-    claude.send({ type: 'system', subtype: 'init', model: 'child-model', session_id: 'session-1', parent_tool_use_id: 'toolu_task' });
-    claude.send({ type: 'assistant', message: { model: 'root-model', usage: { input_tokens: 11, cache_read_input_tokens: 23, cache_creation_input_tokens: 7 }, content: [] } });
-    claude.send({ type: 'assistant', parent_tool_use_id: 'toolu_task', message: { model: 'child-model', usage: { input_tokens: 50 }, content: [{ type: 'text', text: 'child text' }] } });
-    claude.send({ type: 'result', subtype: 'success', is_error: false, parent_tool_use_id: 'toolu_task', usage: { input_tokens: 50 } });
-    claude.send({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 200 },
-      modelUsage: { 'child-model': { contextWindow: 200000 }, 'root-model': { contextWindow: 1000000 } } });
-    const iterator = stream.frames[Symbol.asyncIterator]();
-    const frames = [];
-    for (let i = 0; i < 6; i++) frames.push((await iterator.next()).value);
-    const correlation = { toolNameByUseId: new Map() };
-    const events = frames.flatMap(frame => mapClaudeMessageToAgentEvents(frame.native, correlation, {
-      workspaceDir: '/workspace', initModel: stream.initModel, context: frame.context, agentPath: frame.agentPath,
-    }).events);
-    expect(events).toEqual([
-      { type: 'progress', text: 'child text', agentPath: ['toolu_task'] },
-      { type: 'usage', inputTokens: 50, agentPath: ['toolu_task'] },
-      { type: 'usage', inputTokens: 200, contextTokens: 41, contextWindow: 1000000, contextSource: 'provider' },
-      { type: 'turn_end' },
-    ]);
-    expect(await stream.sessionRef).toBe('session-1');
+    try {
+      await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+      expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+      claude.send({ type: 'system', subtype: 'init', model: 'root-model', session_id: 'session-1' });
+      claude.send({ type: 'system', subtype: 'init', model: 'child-model', session_id: 'session-1', parent_tool_use_id: 'toolu_task' });
+      claude.send({ type: 'assistant', message: { model: 'root-model', usage: { input_tokens: 11, cache_read_input_tokens: 23, cache_creation_input_tokens: 7 }, content: [] } });
+      claude.send({ type: 'assistant', parent_tool_use_id: 'toolu_task', message: { model: 'child-model', usage: { input_tokens: 50 }, content: [{ type: 'text', text: 'child text' }] } });
+      claude.send({ type: 'result', subtype: 'success', is_error: false, parent_tool_use_id: 'toolu_task', usage: { input_tokens: 50 } });
+      claude.send({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 200 },
+        modelUsage: { 'child-model': { contextWindow: 200000 }, 'root-model': { contextWindow: 1000000 } } });
+      const iterator = stream.frames[Symbol.asyncIterator]();
+      const frames = [];
+      for (let i = 0; i < 6; i++) frames.push((await iterator.next()).value);
+      const correlation = { toolNameByUseId: new Map() };
+      const events = frames.flatMap(frame => mapClaudeMessageToAgentEvents(frame.native, correlation, {
+        workspaceDir: '/workspace', initModel: stream.initModel, context: frame.context, agentPath: frame.agentPath,
+      }).events);
+      expect(events).toEqual([
+        { type: 'progress', text: 'child text', agentPath: ['toolu_task'] },
+        { type: 'usage', inputTokens: 50, agentPath: ['toolu_task'] },
+        { type: 'usage', inputTokens: 200, contextTokens: 41, contextWindow: 1000000, contextSource: 'provider' },
+        { type: 'turn_end' },
+      ]);
+      expect(await stream.sessionRef).toBe('session-1');
+    } finally {
+      await stream.dispose();
+    }
   });
   it('elides old frame payloads past the retention budget while the session runs and every frame is read whole', async () => {
     const claude = memoryClaude();
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
     const read: number[] = [];
-    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: frame => { read.push(JSON.stringify(frame).length); }, onExit: () => {}, onAppRequest: () => {} });
-    expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
-    const text = 'x'.repeat(7 * 1024 * 1024);
-    for (const id of ['a', 'b', 'c']) claude.send({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text }] } });
-    const frames = stream.raw.records().filter(record => record.kind === 'frame') as unknown as Array<{ body: { native: unknown; elided?: true } }>;
-    expect(frames[0]!.body).toMatchObject({ native: null, elided: true });
-    expect(frames.at(-1)!.body.native).not.toBeNull();
-    expect(read.every(length => length > text.length)).toBe(true);
-    expect((await stream.raw.prompt('busy')).response.body).toMatchObject({ kind: 'rejected', code: 'busy' });
+    try {
+      await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: frame => { read.push(JSON.stringify(frame).length); }, onExit: () => {}, onAppRequest: () => {} });
+      expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+      const text = 'x'.repeat(7 * 1024 * 1024);
+      for (const id of ['a', 'b', 'c']) claude.send({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text }] } });
+      await vi.waitFor(() => expect(stream.raw.records().filter(record => record.kind === 'frame')).toHaveLength(3), { timeout: 10_000 });
+      const frames = stream.raw.records().filter(record => record.kind === 'frame') as unknown as Array<{ body: { native: unknown; elided?: true } }>;
+      expect(frames[0]!.body).toMatchObject({ native: null, elided: true });
+      expect(frames.at(-1)!.body.native).not.toBeNull();
+      expect(read).toHaveLength(3);
+      expect(read.every(length => length > text.length)).toBe(true);
+      expect((await stream.raw.prompt('busy')).response.body).toMatchObject({ kind: 'rejected', code: 'busy' });
+    } finally {
+      await stream.dispose();
+    }
   });
-  it('remembers only tool uses inside an agent, with unchanged attribution (#1940)', () => {
-    let state = initialClaudeProjection;
-    const fold = (message: Record<string, unknown>) => {
-      const folded = foldStreamJsonStdout(claudeProjectionProfile, state, message);
-      state = folded.state;
-      return folded.commands.find(command => command.kind === 'frame')?.agentPath;
-    };
-    const toolUse = (id: string, parent: string | null) => ({ type: 'assistant', parent_tool_use_id: parent, message: { id: `m-${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name: 'Task', input: {} }] } });
-    for (let i = 0; i < 100; i++) fold(toolUse(`root-${i}`, null));
-    expect(state.agents.size).toBe(0);
-    expect(fold(toolUse('nested', 'root-7'))).toEqual(['root-7']);
-    expect([...state.agents]).toEqual([['nested', ['root-7']]]);
-    expect(fold({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-x', role: 'assistant', content: [{ type: 'text', text: 'deep' }] } })).toEqual(['root-7', 'nested']);
-    // A root tool use that reuses the id resets its entry to the root path; the persistent map has no delete.
-    fold(toolUse('nested', null));
-    expect([...state.agents]).toEqual([['nested', []]]);
-    expect(fold({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-y', role: 'assistant', content: [{ type: 'text', text: 'again' }] } })).toEqual(['nested']);
+  it('remembers only tool uses inside an agent and resets attribution on root id reuse (#1940)', () => {
+    const projection = new ClaudeRawProjection();
+    const observe = (message: ClaudeStreamMessage) => projection.observe({
+      seq: 0, sessionId: 's', agentPath: [], kind: 'frame',
+      body: { type: message.type, native: message, events: [] },
+    })?.agentPath;
+    const toolUse = (id: string, parent: string | null): ClaudeStreamMessage => ({
+      type: 'assistant', parent_tool_use_id: parent,
+      message: { id: `m-${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name: 'Task', input: {} }] },
+    });
+    for (let i = 0; i < 100; i++) observe(toolUse(`root-${i}`, null));
+    expect(projection.agents.size).toBe(0);
+    expect(observe(toolUse('nested', 'root-7'))).toEqual(['root-7']);
+    expect([...projection.agents]).toEqual([['nested', ['root-7']]]);
+    expect(observe({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-x', role: 'assistant', content: [{ type: 'text', text: 'deep' }] } })).toEqual(['root-7', 'nested']);
+    // A root tool use that reuses the id resets its attribution to root rather than inheriting the old subagent path.
+    observe(toolUse('nested', null));
+    expect(projection.agents.has('nested')).toBe(false);
+    expect(observe({ type: 'assistant', parent_tool_use_id: 'nested', message: { id: 'm-y', role: 'assistant', content: [{ type: 'text', text: 'again' }] } })).toEqual(['nested']);
+  });
+  it('keeps root context and abortRequested intact across child result frames', () => {
+    const projection = new ClaudeRawProjection();
+    let seq = 0;
+    const frame = (native: ClaudeStreamMessage) => projection.observe({
+      seq: seq++, sessionId: 's', agentPath: [], kind: 'frame',
+      body: { type: native.type, native, events: [] },
+    });
+    // Root turn starts, records root usage, then an abort is accepted.
+    frame({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm-1', role: 'assistant', usage: { input_tokens: 41 } } });
+    projection.observe({ seq: seq++, sessionId: 's', agentPath: [], kind: 'request', direction: 'toRuntime', id: 'interrupt-1', body: { kind: 'abort' } });
+    projection.observe({ seq: seq++, sessionId: 's', agentPath: [], kind: 'response', requestId: 'interrupt-1', body: { kind: 'accepted' } });
+    // A child result carrying its own usage/modelUsage must neither fold/clear root context nor clear root abortRequested.
+    const childResult = frame({
+      type: 'result', subtype: 'success', is_error: false, parent_tool_use_id: 'sub-1',
+      usage: { input_tokens: 999 }, modelUsage: { haiku: { contextWindow: 200_000 } },
+    });
+    expect(childResult?.agentPath).toEqual(['sub-1']);
+    expect(childResult?.context).toBeUndefined();
+    expect(childResult?.outcome).toBe('completed');
+    expect(projection.abortRequested).toBe(true);
+    // The subsequent root result still sees root's context tokens (41) and aborted outcome.
+    const rootResult = frame({
+      type: 'result', subtype: 'error_during_execution', terminal_reason: 'aborted_streaming', is_error: true,
+      usage: { input_tokens: 10 }, modelUsage: { sonnet: { contextWindow: 1_000_000 } },
+    });
+    expect(rootResult?.context).toEqual({ tokens: 41, contextWindow: 1_000_000, percent: 0 });
+    expect(rootResult?.outcome).toBe('aborted');
+    expect(projection.abortRequested).toBe(false);
+  });
+  it('keeps flushed credential-prefix textTail aligned with the switching assistant frame across back-to-back bursts', async () => {
+    const claude = memoryClaude();
+    const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({ env: { ANTHROPIC_API_KEY: 'sk-ant-secret-token-value' } }));
+    try {
+      await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+      expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+      // Emit m1 (ending in a buffered credential prefix) and m2 (flushing m1's tail) in the same stdout burst before the relay returns.
+      claude.send({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'hello sk' }] } });
+      claude.send({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm2', role: 'assistant', content: [{ type: 'text', text: 'next' }] } });
+      claude.send({ type: 'result', subtype: 'success', is_error: false, usage: {} });
+
+      const iterator = stream.frames[Symbol.asyncIterator]();
+      const first = (await iterator.next()).value!;
+      const second = (await iterator.next()).value!;
+      const third = (await iterator.next()).value!;
+      expect(first.textTail).toBeUndefined();
+      expect(second.textTail).toEqual({ text: 'sk', continues: true });
+      expect(third.textTail).toBeUndefined();
+
+      const tracker = new AssistantMessageTracker();
+      const correlation: ToolUseCorrelation = { toolNameByUseId: new Map() };
+      const progress: Array<{ type: 'progress'; text: string }> = [];
+      for (const frame of [first, second]) {
+        const mapped = mapClaudeMessageToAgentEvents(frame.native, correlation, { workspaceDir: '/workspace', agentPath: frame.agentPath });
+        tracker.observe(frame.native, mapped.events);
+        const events = [...mapped.events];
+        if (frame.textTail !== undefined) {
+          const continuation = { type: 'progress' as const, text: frame.textTail.text };
+          if (frame.textTail.continues) tracker.continueMessage(continuation);
+          events.unshift(continuation);
+        }
+        for (const event of events) if (event.type === 'progress') progress.push(event);
+      }
+      expect(progress.map(event => event.text)).toEqual(['hello ', 'sk', 'next']);
+      expect(progress.map(event => tracker.startsMessage(event))).toEqual([true, false, true]);
+    } finally {
+      await stream.dispose();
+    }
   });
   it('traverses values and leaves inconsistent or invalid windows unknown', () => {
     expect(
@@ -731,15 +840,32 @@ describe('Claude context window reserved for S4', () => {
 });
 
 describe('a refused or unwritten interrupt leaves the turn as it was (#2037)', () => {
-  afterEach(() => { vi.useRealTimers(); });
-  const outcome = (stream: ClaudeStreamSession) => (stream.raw.records() as unknown as Array<{ kind: string; body?: { events?: Array<{ kind: string; outcome?: { kind: string } }> } }>)
-    .flatMap(record => record.kind === 'frame' ? record.body?.events ?? [] : []).find(event => event.kind === 'turn_ended')?.outcome?.kind;
+  const streams: ClaudeStreamSession[] = [];
+  afterEach(async () => {
+    vi.useRealTimers();
+    for (const stream of streams.splice(0)) await stream.dispose();
+  });
+  async function nextRootResult(stream: ClaudeStreamSession) {
+    for await (const frame of stream.frames) {
+      if (frame.agentPath.length === 0 && frame.native.type === 'result') return frame;
+    }
+    return undefined;
+  }
+  async function waitUntil(check: () => boolean): Promise<void> {
+    const deadline = Date.now() + 5_000;
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error('timed out waiting for Claude relay delivery');
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  }
   async function opened(...args: Parameters<typeof memoryClaude>) {
-    vi.useFakeTimers();
     const claude = memoryClaude(...args);
     const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
+    streams.push(stream);
     await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
     expect((await stream.raw.prompt('go')).response.body.kind).toBe('accepted');
+    await waitUntil(() => claude.written.some(frame => (frame as { type?: string }).type === 'user'));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     return { claude, stream };
   }
   const answer = (claude: ReturnType<typeof memoryClaude>, n: number, subtype: 'success' | 'error') => {
@@ -752,35 +878,41 @@ describe('a refused or unwritten interrupt leaves the turn as it was (#2037)', (
     ['an interrupt Claude refuses after its result', [], (claude: ReturnType<typeof memoryClaude>) => { answer(claude, 1, 'error'); }],
   ] as const)('%s: the abort is rejected, no fallback kill, and the result that arrived meanwhile completes', async (_label, args, settle) => {
     const { claude, stream } = await opened(...args);
+    const resultFrame = nextRootResult(stream);
+    let deliveredEarly = false;
+    void resultFrame.then(() => { deliveredEarly = true; });
     const abort = stream.raw.abort();
     claude.send(success);
-    expect(outcome(stream)).toBeUndefined();
+    await Promise.resolve();
+    expect(deliveredEarly).toBe(false);
     settle(claude);
-    await vi.advanceTimersByTimeAsync(30_000);
     expect((await abort).response.body.kind).toBe('rejected');
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(claude.kills()).toBe(0);
-    expect(outcome(stream)).toBe('completed');
+    expect((await resultFrame)?.outcome).toBe('completed');
   });
   it('an interrupt never answered after its result is accepted at the fallback and the turn ends aborted (#2094)', async () => {
     const { claude, stream } = await opened();
     const abort = stream.raw.abort();
     claude.send(success);
+    await waitUntil(() => claude.written.some(frame => frame.request?.subtype === 'interrupt'));
     await vi.advanceTimersByTimeAsync(10_000);
     expect((await abort).response.body.kind).toBe('accepted');
     expect(claude.kills()).toBe(1);
     claude.exit(null);
-    expect(outcome(stream)).toBe('aborted');
+    expect((await nextRootResult(stream))?.outcome).toBe('aborted');
   });
   it('a fallback kill with queued input does not dispatch the next turn to the killed process', async () => {
     const { claude, stream } = await opened();
-    expect((await stream.raw.queue('next', { inputId: 'next' })).response.body.kind).toBe('accepted');
+    expect((await stream.raw.queue('next', { inputId: randomUUID() })).response.body.kind).toBe('accepted');
     const abort = stream.raw.abort();
     claude.send(success);
+    await waitUntil(() => claude.written.some(frame => frame.request?.subtype === 'interrupt'));
     await vi.advanceTimersByTimeAsync(10_000);
     expect((await abort).response.body.kind).toBe('accepted');
     expect(claude.kills()).toBe(1);
     claude.exit(null);
-    expect(outcome(stream)).toBe('aborted');
+    expect((await nextRootResult(stream))?.outcome).toBe('aborted');
     expect(claude.written.filter(frame => (frame as { type?: string }).type === 'user')).toHaveLength(1);
   });
   it.each([
@@ -803,6 +935,402 @@ describe('a refused or unwritten interrupt leaves the turn as it was (#2037)', (
     answer(claude, 2, 'error');
     expect((await second).response.body.kind).toBe('rejected');
     claude.send({ type: 'result', subtype: 'error_during_execution', terminal_reason: 'aborted_streaming', is_error: true, usage: {} });
-    expect(outcome(stream)).toBe('aborted');
+    expect((await nextRootResult(stream))?.outcome).toBe('aborted');
+  });
+});
+
+describe('Claude session exit orders (controlled pipes)', () => {
+  const cleanups: Array<() => Promise<void>> = [];
+  afterEach(async () => {
+    vi.useRealTimers();
+    controlledHooks.openSession = undefined;
+    controlledHooks.openCommandPipe = undefined;
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup().catch(() => {});
+  });
+
+  function observePromise<T>(promise: Promise<T>) {
+    const state: { status: 'pending' | 'fulfilled' | 'rejected'; value?: T; error?: unknown } = { status: 'pending' };
+    void promise.then(
+      value => { state.status = 'fulfilled'; state.value = value; },
+      error => { state.status = 'rejected'; state.error = error; },
+    );
+    return state;
+  }
+
+  async function drainFrames(stream: ClaudeStreamSession) {
+    const out = [];
+    for await (const frame of stream.frames) out.push(frame);
+    return out;
+  }
+
+  function waitForRawRecord(
+    session: { rawEvents: (cb: (record: { kind: string; requestId?: string; body?: Record<string, unknown> }) => void, opts?: { sessionId?: string; afterSeq?: number }) => () => void; id: string },
+    predicate: (record: { kind: string; requestId?: string; body?: Record<string, unknown> }) => boolean,
+  ): Promise<void> {
+    return new Promise(resolve => {
+      let unsub: (() => void) | undefined;
+      let done = false;
+      unsub = session.rawEvents(record => {
+        if (!done && predicate(record)) {
+          done = true;
+          unsub?.();
+          resolve();
+        }
+      }, { sessionId: session.id, afterSeq: -1 });
+      if (done) unsub();
+    });
+  }
+
+  async function flushTicks(): Promise<void> {
+    for (let i = 0; i < 4; i += 1) await new Promise(resolve => setImmediate(resolve));
+  }
+
+  it('finding 1a: relay death before handshake rejects open instead of stranding child adoption', async () => {
+    const relay = await createControlledClaudeRelay({ autoConnect: false });
+    cleanups.push(() => relay.cleanup());
+    let exited!: Promise<void>;
+    controlledHooks.openSession = async (channel, options) => {
+      const session = await relay.openSession(channel, options);
+      exited = waitForRawRecord(session as never, r => r.kind === 'response' && r.body?.kind === 'exited');
+      return session;
+    };
+    const spawn = vi.fn(() => { throw new Error('real claude must not spawn before handshake'); });
+    const stream = new ClaudeStreamSession({ spawn }, sessionCredentialRedactor({}));
+    cleanups.push(() => stream.dispose());
+
+    const opening = stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+    const state = observePromise(opening);
+    await relay.waitForEvent(e => e.event === 'started', 'started');
+    await relay.exit(1);
+    await exited;
+    await flushTicks();
+
+    expect(state.status).toBe('rejected');
+    expect(spawn).not.toHaveBeenCalled();
+    expect(await drainFrames(stream)).toEqual([]);
+  });
+
+  it('finding 1b: relay death with an accepted unforwarded prompt rejects prompt, stops owned child and keeps receipt for close', async () => {
+    const relay = await createControlledClaudeRelay();
+    cleanups.push(() => relay.cleanup());
+    controlledHooks.openSession = (channel, options) => relay.openSession(channel, options);
+    const claude = memoryClaude();
+    const releaseDispose = claude.holdDispose();
+    const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
+    cleanups.push(async () => { releaseDispose(); await stream.dispose(); });
+
+    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+    const exited = waitForRawRecord(relay.session! as never, r => r.kind === 'response' && r.body?.kind === 'exited');
+    await relay.setHoldToByok(true);
+
+    const buffered = relay.waitForNewEvent(e => e.event === 'oarLineBuffered');
+    const prompting = stream.prompt('never forwarded');
+    const promptState = observePromise(prompting);
+    await buffered;
+    expect(claude.written).toEqual([]);
+
+    await relay.exit(1);
+    await exited;
+    await flushTicks();
+
+    expect(promptState.status).toBe('rejected');
+    expect(claude.kills()).toBe(1);
+    expect(claude.disposals()).toBe(1);
+
+    const disposing = stream.dispose();
+    const closing = observePromise(disposing);
+    await flushTicks();
+    expect(closing.status).toBe('pending');
+    expect(claude.disposals()).toBe(1);
+
+    releaseDispose();
+    await disposing;
+    expect(claude.disposals()).toBe(1);
+    expect(await drainFrames(stream)).toEqual([]);
+  });
+
+  it('finding 2: relay exit before owned exit delivers the held result and usage through stream.frames exactly once', async () => {
+    const relay = await createControlledClaudeRelay();
+    cleanups.push(() => relay.cleanup());
+    controlledHooks.openSession = (channel, options) => relay.openSession(channel, options);
+    const claude = memoryClaude();
+    const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
+    cleanups.push(() => stream.dispose());
+
+    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+    const exited = waitForRawRecord(relay.session! as never, r => r.kind === 'response' && r.body?.kind === 'exited');
+    expect((await stream.prompt('go')).response.body.kind).toBe('accepted');
+
+    claude.send({
+      type: 'assistant', parent_tool_use_id: null,
+      message: { id: 'm-1', role: 'assistant', content: [{ type: 'text', text: 'working' }], usage: { input_tokens: 41 } },
+    });
+    const iterator = stream.frames[Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(first.done).toBe(false);
+    expect(first.value?.native.type).toBe('assistant');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const abort = stream.raw.abort();
+    claude.send({
+      type: 'result', subtype: 'success', is_error: false,
+      usage: { input_tokens: 41, output_tokens: 7 },
+      modelUsage: { sonnet: { contextWindow: 1_000_000 } },
+    });
+    await vi.waitFor(() => expect(claude.written.some(f => f.request?.subtype === 'interrupt')).toBe(true));
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await abort).response.body.kind).toBe('accepted');
+    expect(claude.kills()).toBe(1);
+
+    // Relay exits BEFORE owned claude exits.
+    await exited;
+    const held = await iterator.next();
+    expect(held.done).toBe(false);
+    expect(held.value?.outcome).toBe('aborted');
+    expect(held.value?.native.usage).toEqual({ input_tokens: 41, output_tokens: 7 });
+    expect(held.value?.context).toEqual({ tokens: 41, contextWindow: 1_000_000, percent: 0 });
+
+    // Owned exit arriving afterward must not duplicate the held frame.
+    claude.exit(null);
+    await flushTicks();
+    expect((await iterator.next()).done).toBe(true);
+  });
+
+  it('finding 2 (timeout disposal): disposing after interrupt timeout delivers the held result and usage once before EOF', async () => {
+    const relay = await createControlledClaudeRelay();
+    cleanups.push(() => relay.cleanup());
+    controlledHooks.openSession = (channel, options) => relay.openSession(channel, options);
+    const claude = memoryClaude();
+    const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
+    cleanups.push(() => stream.dispose());
+
+    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+    expect((await stream.prompt('go')).response.body.kind).toBe('accepted');
+    claude.send({
+      type: 'assistant', parent_tool_use_id: null,
+      message: { id: 'm-1', role: 'assistant', content: [{ type: 'text', text: 'working' }], usage: { input_tokens: 41 } },
+    });
+    const iterator = stream.frames[Symbol.asyncIterator]();
+    expect((await iterator.next()).value?.native.type).toBe('assistant');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const settled = stream.interruptAndSettle(1_000);
+    claude.send({
+      type: 'result', subtype: 'success', is_error: false,
+      usage: { input_tokens: 41, output_tokens: 7 },
+      modelUsage: { sonnet: { contextWindow: 1_000_000 } },
+    });
+    await vi.waitFor(() => expect(claude.written.some(f => f.request?.subtype === 'interrupt')).toBe(true));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await settled).toBe(false);
+
+    vi.useRealTimers();
+    await stream.dispose();
+    const held = await iterator.next();
+    expect(held.done).toBe(false);
+    expect(held.value?.native.usage).toEqual({ input_tokens: 41, output_tokens: 7 });
+    expect(held.value?.context).toEqual({ tokens: 41, contextWindow: 1_000_000, percent: 0 });
+    claude.exit(null);
+    await flushTicks();
+    expect((await iterator.next()).done).toBe(true);
+  });
+
+  it('finding 3: owned exit while result is still in the relay waits for projected root result or drained EOF within deadline', async () => {
+    const relay = await createControlledClaudeRelay();
+    cleanups.push(() => relay.cleanup());
+    controlledHooks.openSession = (channel, options) => relay.openSession(channel, options);
+    const claude = memoryClaude();
+    const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
+    cleanups.push(() => stream.dispose());
+
+    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+    expect((await stream.prompt('go')).response.body.kind).toBe('accepted');
+    claude.send({
+      type: 'assistant', parent_tool_use_id: null,
+      message: { id: 'm-1', role: 'assistant', content: [{ type: 'text', text: 'working' }], usage: { input_tokens: 41 } },
+    });
+    const iterator = stream.frames[Symbol.asyncIterator]();
+    expect((await iterator.next()).value?.native.type).toBe('assistant');
+
+    const abortAccepted = waitForRawRecord(
+      relay.session! as never,
+      r => r.kind === 'response' && r.requestId === 'interrupt-1' && r.body?.kind === 'accepted',
+    );
+    const settled = stream.interruptAndSettle(10_000);
+    const settledState = observePromise(settled);
+    await vi.waitFor(() => expect(claude.written.some(f => f.request?.subtype === 'interrupt')).toBe(true));
+    claude.send({ type: 'control_response', response: { subtype: 'success', request_id: 'interrupt-1', response: {} } });
+    await abortAccepted;
+
+    // Start a private control as well; owned exit must settle private controls without releasing the interrupt waiter.
+    const pendingMcp = stream.mcpStatus();
+    const mcpState = observePromise(pendingMcp);
+    await vi.waitFor(() => expect(claude.written.some(f => f.request?.subtype === 'mcp_status')).toBe(true));
+
+    // Hold relay stdout so the root result stays in transit when owned claude exits.
+    await relay.setHoldToOar(true);
+    const resultBuffered = relay.waitForNewEvent(e => e.event === 'byokLineBuffered');
+    const socketEnded = relay.waitForNewEvent(e => e.event === 'byokSocketEnd');
+    claude.send({
+      type: 'result', subtype: 'error_during_execution', terminal_reason: 'aborted_streaming', is_error: true,
+      usage: { input_tokens: 41, output_tokens: 5 },
+      modelUsage: { sonnet: { contextWindow: 1_000_000 } },
+    });
+    claude.exit(0);
+    await resultBuffered;
+    await socketEnded;
+    await flushTicks();
+
+    // Private control settles immediately on owned exit; interrupt waiter stays pending for in-transit result.
+    expect(mcpState).toEqual({ status: 'fulfilled', value: undefined });
+    expect(settledState.status).toBe('pending');
+
+    // Draining the relay delivers the projected root result and resolves true.
+    await relay.setHoldToOar(false);
+    expect(await settled).toBe(true);
+    const finalFrame = await iterator.next();
+    expect(finalFrame.done).toBe(false);
+    expect(finalFrame.value?.outcome).toBe('aborted');
+    expect(finalFrame.value?.native.usage).toEqual({ input_tokens: 41, output_tokens: 5 });
+    expect(finalFrame.value?.context).toEqual({ tokens: 41, contextWindow: 1_000_000, percent: 0 });
+    expect((await iterator.next()).done).toBe(true);
+  });
+
+  it('finding 3 (drained EOF): owned exit without a result resolves interrupt waiter false once relay drains EOF', async () => {
+    const relay = await createControlledClaudeRelay();
+    cleanups.push(() => relay.cleanup());
+    controlledHooks.openSession = (channel, options) => relay.openSession(channel, options);
+    const claude = memoryClaude();
+    const stream = new ClaudeStreamSession(claude.child as never, sessionCredentialRedactor({}));
+    cleanups.push(() => stream.dispose());
+
+    await stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+    expect((await stream.prompt('go')).response.body.kind).toBe('accepted');
+
+    const abortAccepted = waitForRawRecord(
+      relay.session! as never,
+      r => r.kind === 'response' && r.requestId === 'interrupt-1' && r.body?.kind === 'accepted',
+    );
+    const settled = stream.interruptAndSettle(10_000);
+    const settledState = observePromise(settled);
+    await vi.waitFor(() => expect(claude.written.some(f => f.request?.subtype === 'interrupt')).toBe(true));
+    claude.send({ type: 'control_response', response: { subtype: 'success', request_id: 'interrupt-1', response: {} } });
+    await abortAccepted;
+
+    await relay.setHoldToOar(true);
+    const socketEnded = relay.waitForNewEvent(e => e.event === 'byokSocketEnd');
+    claude.exit(1);
+    await socketEnded;
+    await flushTicks();
+    expect(settledState.status).toBe('pending');
+
+    await relay.setHoldToOar(false);
+    expect(await settled).toBe(false);
+    expect(await drainFrames(stream)).toEqual([]);
+  });
+
+  it('over-defensive cleanup: merges OAR serviceTier with userContext once into 0600 file and refuses unsupported tier or unverified userQuestions', async () => {
+    const dir = await tmpWorkspace();
+    cleanups.push(() => fs.rm(dir, { recursive: true, force: true }));
+    const settingsPath = path.join(dir, 'claude-settings.json');
+    const relay = await createControlledClaudeRelay();
+    cleanups.push(() => relay.cleanup());
+    controlledHooks.openSession = (channel, options) => relay.openSession(channel, options);
+
+    // Unsupported service tier fails closed before spawning Claude.
+    const spawnUnsupported = vi.fn(() => { throw new Error('must not spawn'); });
+    const badTier = new ClaudeStreamSession({ spawn: spawnUnsupported }, sessionCredentialRedactor({}));
+    cleanups.push(() => badTier.dispose());
+    await expect(badTier.open({
+      serviceTier: 'turbo',
+      settings: { path: settingsPath, userContext: { outputStyle: 'default' } },
+      maxRetainedBytes: 16 * 1024 * 1024,
+      onFrame: () => {}, onExit: () => {}, onAppRequest: () => {},
+    })).rejects.toMatchObject({
+      phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' }, message: 'claude_service_tier_unsupported',
+    });
+    expect(spawnUnsupported).not.toHaveBeenCalled();
+
+    // Omitting installationVersion does not fabricate MINIMUM_CLAUDE_VERSION for userQuestions: 'host'.
+    const unverified = new ClaudeStreamSession({ spawn: spawnUnsupported }, sessionCredentialRedactor({}));
+    cleanups.push(() => unverified.dispose());
+    await expect(unverified.open({
+      userQuestions: 'host',
+      maxRetainedBytes: 16 * 1024 * 1024,
+      onFrame: () => {}, onExit: () => {}, onAppRequest: () => {},
+    })).rejects.toMatchObject({
+      phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
+    });
+    expect(spawnUnsupported).not.toHaveBeenCalled();
+
+    // Valid serviceTier + userContext merges once into the 0600 file and emits a single --settings flag.
+    const relay2 = await createControlledClaudeRelay();
+    cleanups.push(() => relay2.cleanup());
+    controlledHooks.openSession = (channel, options) => relay2.openSession(channel, options);
+    const claude = memoryClaude();
+    const spawnedArgs: string[][] = [];
+    const mergedStream = new ClaudeStreamSession({
+      spawn: args => { spawnedArgs.push([...args]); return claude.child as never; },
+    }, sessionCredentialRedactor({}));
+    cleanups.push(() => mergedStream.dispose());
+
+    const opening = mergedStream.open({
+      serviceTier: 'fast',
+      settings: { path: settingsPath, userContext: { outputStyle: 'default', env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } } },
+      maxRetainedBytes: 16 * 1024 * 1024,
+      onFrame: () => {}, onExit: () => {}, onAppRequest: () => {},
+    });
+    await vi.waitFor(() => expect(claude.written.some(f => f.request?.subtype === 'initialize')).toBe(true));
+    const initReq = claude.written.find(f => f.request?.subtype === 'initialize')!;
+    claude.send({ type: 'control_response', response: { subtype: 'success', request_id: initReq.request_id, response: { fast_mode_state: 'on' } } });
+    await opening;
+
+    expect(spawnedArgs).toHaveLength(1);
+    expect(spawnedArgs[0]!.filter(arg => arg === '--settings')).toHaveLength(1);
+    expect(spawnedArgs[0]![spawnedArgs[0]!.indexOf('--settings') + 1]).toBe(settingsPath);
+    if (process.platform !== 'win32') expect((await fs.stat(settingsPath)).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(await fs.readFile(settingsPath, 'utf8'))).toEqual({
+      outputStyle: 'default',
+      env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+      fastMode: true,
+    });
+  });
+
+  it('finding 4: cancelling while openCommandPipe is opening disposes the endpoint and never calls the driver', async () => {
+    let resolvePipe!: (endpoint: { pipe: string; nonce: string; dispose: () => Promise<void> }) => void;
+    const pipePending = new Promise<{ pipe: string; nonce: string; dispose: () => Promise<void> }>(resolve => {
+      resolvePipe = resolve;
+    });
+    const openPipeCalled = Promise.withResolvers<void>();
+    controlledHooks.openCommandPipe = () => {
+      openPipeCalled.resolve();
+      return pipePending;
+    };
+    const openSessionSpy = vi.fn(async () => ({
+      id: 'unexpected', capabilities: { images: true },
+      prompt: vi.fn(), queue: vi.fn(), withdraw: vi.fn(), abort: vi.fn(),
+      records: () => [], rawEvents: () => () => {}, dispose: vi.fn(async () => {}),
+    }));
+    controlledHooks.openSession = openSessionSpy as never;
+
+    const stream = new ClaudeStreamSession({ spawn: () => { throw new Error('must not spawn'); } }, sessionCredentialRedactor({}));
+    const opening = stream.open({ maxRetainedBytes: 16 * 1024 * 1024, onFrame: () => {}, onExit: () => {}, onAppRequest: () => {} });
+    const openingState = observePromise(opening);
+    await openPipeCalled.promise;
+
+    stream.halt(new Error('cancelled during pipe open'));
+    const disposing = observePromise(stream.dispose());
+    await flushTicks();
+
+    const endpointDispose = vi.fn(async () => {});
+    resolvePipe({ pipe: '/tmp/unused-byok-pipe', nonce: 'test-nonce', dispose: endpointDispose });
+    await flushTicks();
+
+    await expect(opening).rejects.toThrow(/cancelled during pipe open/);
+    expect(openingState.status).toBe('rejected');
+    expect(disposing.status).toBe('fulfilled');
+    expect(endpointDispose).toHaveBeenCalled();
+    expect(openSessionSpy).not.toHaveBeenCalled();
   });
 });

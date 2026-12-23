@@ -200,7 +200,8 @@ export async function openPrivatePipe(accept: (peer: net.Socket) => void) {
     socket?.destroy();
     if (server.listening) server.close();
     if (directory) {
-      await fs.rmdir(directory);
+      // Two owners may dispose at once.
+      await fs.rmdir(directory).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
       directory = undefined;
     }
   }

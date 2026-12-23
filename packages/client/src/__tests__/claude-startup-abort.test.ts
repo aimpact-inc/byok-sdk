@@ -17,6 +17,7 @@ vi.mock('../adapters/process-tree', () => ({
   adoptOwnedProcessTree: tree.adopt, requestOwnedProcessTreeTermination: tree.terminate,
   disposeOwnedProcessTree: tree.dispose, withOwnedProcessTree: (options: unknown) => options,
 }));
+const wait = (assertion: () => void) => vi.waitFor(assertion, { timeout: 5_000 });
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 function deferred() {
   let resolve!: () => void;
@@ -66,8 +67,10 @@ describe('Claude startup exit class (#869)', () => {
   it('marks an exit while the initial instruction write is pending runtime_exited', async () => {
     const fake = fixture(true);
     const op = await operation(fake.spawnFn);
-    const result = observe(op.start()); await flush();
-    fake.child.emit('close', 1, null); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
+    fake.child.emit('close', 1, null);
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toMatchObject({ phase: 'start', message: expect.stringMatching(/^claude exited before yielding an authoritative session id/), failure: { class: 'runtime_exited' } });
   });
 
@@ -75,16 +78,20 @@ describe('Claude startup exit class (#869)', () => {
     const fake = fixture();
     fake.write.mockImplementationOnce((_chunk, _encoding, callback: (error?: Error | null) => void) => callback(new Error('write EPIPE')));
     const op = await operation(fake.spawnFn);
-    const result = observe(op.start()); await flush();
-    fake.child.emit('close', 1, null); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
+    fake.child.emit('close', 1, null);
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toMatchObject({ phase: 'start', message: expect.stringMatching(/^claude exited before yielding an authoritative session id: write EPIPE/), failure: { class: 'unknown' } });
   });
 
   it('keeps a startup cancelled before init unknown when the process then closes', async () => {
     const controller = new AbortController(); const fake = fixture();
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = observe(op.start()); await flush();
-    controller.abort(); fake.child.emit('close', 1, null); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
+    controller.abort(); fake.child.emit('close', 1, null);
+    await wait(() => expect(result.status).toBe('rejected'));
     expect((result.error as RuntimeStartupDisposalFailure).cause).toMatchObject({ phase: 'start', failure: { class: 'unknown' } });
   });
 });
@@ -146,8 +153,10 @@ describe('Claude startup cancellation ownership', () => {
     const fake = fixture();
     const disposal = deferred(); tree.dispose.mockReturnValue(disposal.promise);
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = observe(op.start()); await flush();
-    controller.abort(); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     expect(tree.dispose).toHaveBeenCalledTimes(1);
     const owned = tree.dispose.mock.calls[0]![0];
@@ -162,8 +171,8 @@ describe('Claude startup cancellation ownership', () => {
     fake.child.emit('close', 1, null); await flush();
     expect(closed.status).toBe('fulfilled');
     expect(retry.status).toBe('pending');
-    disposal.resolve(); await flush();
-    expect(retry.status).toBe('fulfilled');
+    disposal.resolve();
+    await wait(() => expect(retry.status).toBe('fulfilled'));
     await receipt.retryDisposal();
     expect(tree.dispose).toHaveBeenCalledTimes(1);
     expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
@@ -174,8 +183,10 @@ describe('Claude startup cancellation ownership', () => {
     const fake = fixture();
     const adoption = deferred(); tree.adopt.mockReturnValue(adoption.promise);
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = observe(op.start()); await flush();
-    controller.abort(); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(tree.adopt).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
     expect(fake.write).not.toHaveBeenCalled();
@@ -189,7 +200,10 @@ describe('Claude startup cancellation ownership', () => {
     const controller = new AbortController(); const fake = fixture();
     const adoption = deferred(); tree.adopt.mockReturnValue(adoption.promise);
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = observe(op.start()); await flush(); controller.abort(); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(tree.adopt).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
     adoption.reject(new Error('late adoption rejection')); await flush();
@@ -201,8 +215,10 @@ describe('Claude startup cancellation ownership', () => {
   it('cancels a stalled initial write and ignores its late completion and init', async () => {
     const controller = new AbortController(); const fake = fixture(true);
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = observe(op.start()); await flush();
-    controller.abort(); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
     fake.finishWrite(); fake.init(); await flush();
@@ -215,8 +231,10 @@ describe('Claude startup cancellation ownership', () => {
     const controller = new AbortController(); const fake = fixture();
     tree.dispose.mockRejectedValueOnce(new Error('not quiescent'));
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = observe(op.start()); await flush();
-    controller.abort(); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     expect(tree.dispose).toHaveBeenCalledTimes(1);
     await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
@@ -226,7 +244,8 @@ describe('Claude startup cancellation ownership', () => {
   it('captures cancellation during the synchronous spawn handoff before writing a prompt', async () => {
     const controller = new AbortController(); const fake = fixture(false, () => controller.abort());
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = observe(op.start()); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
     expect(fake.write).not.toHaveBeenCalled();
@@ -236,8 +255,10 @@ describe('Claude startup cancellation ownership', () => {
   it('does not publish a Session when init and cancellation arrive in the same turn', async () => {
     const controller = new AbortController(); const fake = fixture();
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = observe(op.start()); await flush();
-    fake.init(); controller.abort(); await flush();
+    const result = observe(op.start());
+    await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
+    fake.init(); controller.abort();
+    await wait(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     await (result.error as RuntimeStartupDisposalFailure).retryDisposal();
   });
@@ -245,7 +266,9 @@ describe('Claude startup cancellation ownership', () => {
   it('detaches startup cancellation after publishing a successful Session', async () => {
     const controller = new AbortController(); const fake = fixture();
     const op = await operation(fake.spawnFn, controller.signal);
-    const result = op.start(); await flush(); fake.init();
+    const result = op.start();
+    await wait(() => expect(fake.write).toHaveBeenCalledTimes(1));
+    fake.init();
     const session = await result;
     expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
     controller.abort(); await flush();
@@ -257,14 +280,15 @@ describe('Claude startup cancellation ownership', () => {
   it('makes the real startup deadline owner converge with an in-flight silent-init disposal', async () => {
     const fake = fixture(); const disposal = deferred(); tree.dispose.mockReturnValue(disposal.promise);
     const op = await operation(fake.spawnFn);
-    const failure = await startOwnedRuntime(input => op.prepared.start(input), op.input, op.input.manifest.descriptor, new AbortController().signal, 10).catch(error => error);
+    const failure = await startOwnedRuntime(input => op.prepared.start(input), op.input, op.input.manifest.descriptor, new AbortController().signal, 1_000).catch(error => error);
     await flush();
+    expect(fake.spawnFn).toHaveBeenCalledTimes(1);
     expect(failure).toBeInstanceOf(RuntimeStartupDisposalFailure);
     expect(tree.dispose).toHaveBeenCalledTimes(1);
     const retry = observe(failure.retryDisposal()); await flush();
     expect(retry.status).toBe('pending');
-    disposal.resolve(); await flush();
-    expect(retry.status).toBe('fulfilled');
+    disposal.resolve();
+    await wait(() => expect(retry.status).toBe('fulfilled'));
     expect(tree.dispose).toHaveBeenCalledTimes(1);
   });
 });

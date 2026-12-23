@@ -1,7 +1,19 @@
 import type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailure } from '@byok-sdk/protocol';
-import { RuntimeExecutionFailure, runtimeFailureClassOf } from '../../runtime-failure.js';
-import { failureFromStatus } from '../../runtime/oar-failure-runtime.js';
+import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import type { ClaudeStreamMessage } from './projection.js';
+
+function failureFromHttpStatus(status: number): RuntimeFailureClass {
+  switch (status) {
+    case 400: return 'invalid_request';
+    case 401: return 'auth';
+    case 402: return 'billing';
+    case 404: return 'model_unavailable';
+    case 429: return 'rate_limited';
+    case 503:
+    case 529: return 'overloaded';
+    default: return status >= 500 && status < 600 ? 'provider' : 'unknown';
+  }
+}
 
 /**
  * Classes of the public `assistant.error` values of Claude Code 2.1.302
@@ -80,6 +92,6 @@ export class ClaudeFailureEvidence {
       };
     }
     if (error !== undefined) return { class: Object.hasOwn(ASSISTANT_ERROR_CLASSES, error) ? ASSISTANT_ERROR_CLASSES[error]! : 'unknown' };
-    return { class: typeof status === 'number' && Number.isInteger(status) ? runtimeFailureClassOf(failureFromStatus(status)) : 'unknown' };
+    return { class: typeof status === 'number' && Number.isInteger(status) ? failureFromHttpStatus(status) : 'unknown' };
   }
 }

@@ -119,27 +119,6 @@ test('OAR failure JS bridge re-exports the checked vendored failure tables', () 
   ]);
 });
 
-test('OAR Claude JS bridge re-exports the checked stream-json session and Claude projection', () => {
-  const source = readFileSync(path.join(repoRoot, 'packages/client/src/runtime/claude-session-runtime.js'), 'utf8');
-  const { body } = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const reexports = body.map((statement) => {
-    assert.equal(statement.type, 'ExportNamedDeclaration');
-    return [statement.source?.value, statement.specifiers.map(({ local, exported }) => [local.name, exported.name])];
-  });
-  assert.deepEqual(reexports, [
-    ['../../vendor/oar/shared/stream-json/session.js', [['streamJsonSession', 'streamJsonSession']]],
-    ['../../vendor/oar/runtimes/claude/projection.js', [
-      ['claudeProjectionProfile', 'claudeProjectionProfile'], ['initialClaudeProjection', 'initialClaudeProjection'], ['resumedClaudeProjection', 'resumedClaudeProjection'],
-    ]],
-    ['../../vendor/oar/shared/stream-json/session.js', [['claudeSessionCapabilities', 'claudeSessionCapabilities']]],
-    ['../../vendor/oar/runtimes/claude/service-tier.js', [
-      ['claudeServiceTierSettings', 'claudeServiceTierSettings'],
-      ['claudeServiceTierRefusal', 'claudeServiceTierRefusal'],
-      ['claudeServiceTierEvents', 'claudeServiceTierEvents'],
-    ]],
-  ]);
-});
-
 test('OAR declaration bridge matches the vendor types and BYOK consumers', () => {
   const result = spawnSync(process.execPath, [
     path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc'),

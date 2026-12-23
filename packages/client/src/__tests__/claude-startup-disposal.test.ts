@@ -54,12 +54,33 @@ function start(spawnFn: SpawnFn, overrides: Partial<PreparedOperationResources> 
   return startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'hello', sessionRef: 'requested-session' }, { ...resources(), ...overrides });
 }
 
+const realMkdtemp = fs.mkdtemp.bind(fs);
+const realChmod = fs.chmod.bind(fs);
+const realWriteFile = fs.writeFile.bind(fs);
+const realRm = fs.rm.bind(fs);
+let configRm: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<void>>>;
+let configWriteFile: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<void>>>;
+
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.spyOn(fs, 'mkdtemp').mockResolvedValue(configDir);
-  vi.spyOn(fs, 'chmod').mockResolvedValue(undefined);
-  vi.spyOn(fs, 'writeFile').mockResolvedValue(undefined);
-  vi.spyOn(fs, 'rm').mockResolvedValue(undefined);
+  configRm = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+  configWriteFile = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+  vi.spyOn(fs, 'mkdtemp').mockImplementation((prefix, options) => {
+    if (String(prefix).includes('byok-ipc-')) return realMkdtemp(prefix, options as never);
+    return Promise.resolve(configDir);
+  });
+  vi.spyOn(fs, 'chmod').mockImplementation((target, mode) => {
+    if (String(target).startsWith(configDir)) return Promise.resolve(undefined);
+    return realChmod(target, mode);
+  });
+  vi.spyOn(fs, 'writeFile').mockImplementation((target, data, options) => {
+    if (String(target).startsWith(configDir)) return configWriteFile(target, data, options);
+    return realWriteFile(target, data, options as never);
+  });
+  vi.spyOn(fs, 'rm').mockImplementation((target, options) => {
+    if (String(target).startsWith(configDir)) return configRm(target, options);
+    return realRm(target, options);
+  });
 });
 afterEach(() => { for (const child of children.splice(0)) child.emit('close', 1, null); vi.restoreAllMocks(); });
 
@@ -69,17 +90,19 @@ describe('Claude failed-start resource ownership', () => {
     const disposal = deferred();
     tree.dispose.mockReturnValue(disposal.promise);
     const result = observe(start(fixture.spawnFn));
-    await flush(); fixture.init(); await flush();
-    expect(tree.dispose).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fixture.spawnFn).toHaveBeenCalledTimes(1));
+    fixture.init();
+    await vi.waitFor(() => expect(tree.dispose).toHaveBeenCalledTimes(1));
     expect(result.status).toBe('pending');
-    expect(fs.rm).not.toHaveBeenCalled();
+    expect(configRm).not.toHaveBeenCalled();
     fixture.child.emit('close', 1, null);
     await flush(); expect(result.status).toBe('pending');
-    disposal.resolve(); await flush();
+    disposal.resolve();
+    await vi.waitFor(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeExecutionFailure);
     expect(result.error).toMatchObject({ retry: 'non-retryable' });
     expect((result.error as Error).message).toMatch(/different session id/);
-    expect(fs.rm).toHaveBeenCalledWith(configDir, { recursive: true, force: true });
+    expect(configRm).toHaveBeenCalledWith(configDir, { recursive: true, force: true });
   });
 
   it('retains resume mismatch and disposal failure, then coalesces cleanup retries', async () => {
@@ -87,10 +110,12 @@ describe('Claude failed-start resource ownership', () => {
     const failure = new Error('tree still alive');
     tree.dispose.mockRejectedValueOnce(failure);
     const result = observe(start(fixture.spawnFn));
-    await flush(); fixture.init(); await flush();
+    await vi.waitFor(() => expect(fixture.spawnFn).toHaveBeenCalledTimes(1));
+    fixture.init();
+    await vi.waitFor(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     expect(containsCause(result.error, failure)).toBe(true);
-    expect(fs.rm).not.toHaveBeenCalled();
+    expect(configRm).not.toHaveBeenCalled();
     const receipt = result.error as RuntimeStartupDisposalFailure;
     expect(receipt.cause).toBeInstanceOf(AggregateError);
     expect((receipt.cause as AggregateError).errors[0]).toMatchObject({ phase: 'start', message: expect.stringMatching(/different session id/) });
@@ -100,25 +125,27 @@ describe('Claude failed-start resource ownership', () => {
     const second = receipt.retryDisposal();
     await flush();
     expect(tree.dispose).toHaveBeenCalledTimes(2);
-    expect(fs.rm).not.toHaveBeenCalled();
+    expect(configRm).not.toHaveBeenCalled();
     disposal.resolve(); await Promise.all([first, second]);
     await receipt.retryDisposal();
-    expect(fs.rm).toHaveBeenCalledTimes(1);
+    expect(configRm).toHaveBeenCalledTimes(1);
   });
 
   it('retries failed config cleanup without repeating successful process disposal', async () => {
     const fixture = childFixture();
     const cleanupError = new Error('config removal refused');
-    vi.mocked(fs.rm).mockRejectedValueOnce(cleanupError);
+    configRm.mockRejectedValueOnce(cleanupError);
     const result = observe(start(fixture.spawnFn));
-    await flush(); fixture.init(); await flush();
+    await vi.waitFor(() => expect(fixture.spawnFn).toHaveBeenCalledTimes(1));
+    fixture.init();
+    await vi.waitFor(() => expect(result.status).toBe('rejected'));
     expect(result.error).toBeInstanceOf(RuntimeStartupDisposalFailure);
     expect(containsCause(result.error, cleanupError)).toBe(true);
     const receipt = result.error as RuntimeStartupDisposalFailure;
     await Promise.all([receipt.retryDisposal(), receipt.retryDisposal()]);
     await receipt.retryDisposal();
     expect(tree.dispose).toHaveBeenCalledTimes(1);
-    expect(fs.rm).toHaveBeenCalledTimes(2);
+    expect(configRm).toHaveBeenCalledTimes(2);
   });
 
   it('keeps an adapter adoption failure and config owned until a successful disposal retry', async () => {
@@ -131,21 +158,21 @@ describe('Claude failed-start resource ownership', () => {
     expect(failure).toBeInstanceOf(RuntimeStartupDisposalFailure);
     expect(containsCause(failure, adoptionError)).toBe(true);
     expect(containsCause(failure, disposalError)).toBe(true);
-    expect(fs.rm).not.toHaveBeenCalled();
+    expect(configRm).not.toHaveBeenCalled();
     tree.dispose.mockResolvedValue(undefined);
     await (failure as RuntimeStartupDisposalFailure).retryDisposal();
-    expect(fs.rm).toHaveBeenCalledTimes(1);
+    expect(configRm).toHaveBeenCalledTimes(1);
   });
 
   it('cleans allocated config on pre-spawn write failure', async () => {
     const fixture = childFixture();
     const original = new Error('pre-spawn failure');
-    vi.mocked(fs.writeFile).mockRejectedValueOnce(original);
+    configWriteFile.mockRejectedValueOnce(original);
     const failure = await start(fixture.spawnFn).catch(error => error);
     expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
     expect(containsCause(failure, original)).toBe(true);
     expect(fixture.spawnFn).not.toHaveBeenCalled();
-    expect(fs.rm).toHaveBeenCalledWith(configDir, { recursive: true, force: true });
+    expect(configRm).toHaveBeenCalledWith(configDir, { recursive: true, force: true });
   });
 
   it.each(['ENOENT', 'EACCES', undefined])('retains a pre-spawn cleanup failure and sanitized spawn error (code %s) for an idempotent retry', async (code) => {
@@ -156,7 +183,7 @@ describe('Claude failed-start resource ownership', () => {
     expect(inspect(original, { depth: null })).toContain(canary);
     const cleanupError = new Error('config removal refused');
     const spawnFn = (() => { throw original; }) as SpawnFn;
-    vi.mocked(fs.rm).mockRejectedValueOnce(cleanupError);
+    configRm.mockRejectedValueOnce(cleanupError);
     const failure = await start(spawnFn).catch(error => error);
     expect(failure).toBeInstanceOf(RuntimeStartupDisposalFailure);
     expect(failure.cause).toBeInstanceOf(AggregateError);
@@ -168,7 +195,7 @@ describe('Claude failed-start resource ownership', () => {
     expect(inspect(failure, { depth: null })).not.toContain(canary);
     expect(containsCause(failure, cleanupError)).toBe(true);
     await failure.retryDisposal(); await failure.retryDisposal();
-    expect(fs.rm).toHaveBeenCalledTimes(2);
+    expect(configRm).toHaveBeenCalledTimes(2);
     expect(tree.dispose).not.toHaveBeenCalled();
   });
 });
