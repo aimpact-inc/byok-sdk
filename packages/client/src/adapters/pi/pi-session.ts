@@ -2,7 +2,7 @@ import type { AgentEvent, HarnessSelection } from '@byok-sdk/protocol';
 import { boundFailureReason } from '@byok-sdk/protocol/constants';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import type { McpEventIdentities } from '../../mcp/event-identity.js';
-import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '../../runtime-failure.js';
+import { RuntimeExecutionFailure, isRuntimeExecutionFailure, type RuntimeRetryDisposition } from '../../runtime-failure.js';
 import {
   PolicyUnsupportedError,
   offerSelection,
@@ -158,6 +158,12 @@ export class PiSession implements Session {
     while (this.turnStarts[0] !== undefined && this.turnStarts[0] <= index) this.turnStarts.shift();
   }
 
+  private transportRetry(): RuntimeRetryDisposition {
+    // A Host retry starts a new task. Even a delivered tool result cannot prevent
+    // that task from repeating an effect of the interrupted turn.
+    return this.turnToolCalls.size === 0 ? 'retryable' : 'non-retryable';
+  }
+
   get events(): AsyncIterable<AgentEvent> {
     const rpc = this.rpc;
     const hostContextWindow = this.hostContextWindow;
@@ -178,7 +184,7 @@ export class PiSession implements Session {
               } catch (cause) {
                 throw new RuntimeExecutionFailure({
                   phase: 'run',
-                  retry: 'retryable',
+                  retry: session.transportRetry(),
                   reason: 'pi runtime event transport failed',
                 }, { cause });
               }
@@ -194,7 +200,7 @@ export class PiSession implements Session {
               if (done) {
                 throw new RuntimeExecutionFailure({
                   phase: 'run',
-                  retry: 'retryable',
+                  retry: session.transportRetry(),
                   reason: 'pi runtime process ended before agent_settled',
                   failure: { class: rpc.processExited ? 'runtime_exited' : 'unknown' },
                 }, { cause: rpc.terminalError });

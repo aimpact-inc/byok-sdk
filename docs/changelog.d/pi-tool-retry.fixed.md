@@ -1,0 +1,1 @@
+- **Fixed (client).** If Pi RPC disconnects after a tool starts and before the turn settles, the client reports a non-retryable failure. A Host with `retryFailures` enabled could previously repeat a write by starting a new task, even when the first write had already succeeded.

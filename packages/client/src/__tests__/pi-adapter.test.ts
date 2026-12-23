@@ -799,14 +799,17 @@ const __executionScratch = await testExecutionScratch();
     expect((failure as RuntimeExecutionFailure).failure).toEqual({ class: 'unknown' });
   });
 
-  it('marks a Pi process that ends before agent_settled runtime_exited (#869)', async () => {
-    const session = await startAdapter(fakePiAdapter(), baseTask, await makeCtx({ ...process.env, FAKE_PI_TRAJECTORY: 'killed' }));
+  it.each([
+    ['exit-before-tool', 'retryable'],
+    ['killed', 'non-retryable'],
+  ] as const)('classifies a Pi exit before agent_settled with trajectory %s', async (trajectory, retry) => {
+    const session = await startAdapter(fakePiAdapter(), baseTask, await makeCtx({ ...process.env, FAKE_PI_TRAJECTORY: trajectory }));
     openSessions.push(session);
     const failure = await (async () => { for await (const _event of session.events); })().then(() => undefined, (error: unknown) => error);
-    expect(failure).toMatchObject({ failure: { class: 'runtime_exited' } });
+    expect(failure).toMatchObject({ phase: 'run', retry, failure: { class: 'runtime_exited' } });
   });
 
-  it('marks a Pi child error during an admitted turn unknown, since the process did not exit (#869)', async () => {
+  it('does not retry the whole task when the transport fails after a tool result', async () => {
     let child: ReturnType<typeof realSpawn> | undefined;
     const spawnFn = ((command: string, args: string[], options: Parameters<typeof realSpawn>[2]) => {
       child = realSpawn(command, args, options);
@@ -816,9 +819,10 @@ const __executionScratch = await testExecutionScratch();
     const session = await startAdapter(adapter, baseTask, await makeCtx({ ...process.env, FAKE_PI_HANG_AFTER_TOOL: '1' }));
     openSessions.push(session);
     if (!child) throw new Error('pi child was not spawned');
+    expect((await takeEvents(session, 2)).map(event => event.type)).toEqual(['tool_use', 'tool_result']);
     child.emit('error', new Error('simulated pi child error'));
     const failure = await (async () => { for await (const _event of session.events); })().then(() => undefined, (error: unknown) => error);
-    expect(failure).toMatchObject({ failure: { class: 'unknown' } });
+    expect(failure).toMatchObject({ phase: 'run', retry: 'non-retryable', failure: { class: 'unknown' } });
   });
 
   it('marks pi exiting before it answers the initial prompt runtime_exited (#869)', async () => {

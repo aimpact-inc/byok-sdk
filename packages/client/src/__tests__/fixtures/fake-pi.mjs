@@ -91,6 +91,7 @@
 //   FAKE_PI_TRAJECTORY=<gap>     -> one trajectory gap for the execution
 //                                    record (Octop T1); the rest of the
 //                                    sequence is unchanged:
+//                                    `exit-before-tool` exits after accepting the prompt.
 //                                    `missing-tool-end` never ends call_1;
 //                                    `stdout-noise` writes one non-JSON stdout
 //                                    line; `killed` answers get_state, writes
@@ -298,6 +299,10 @@ async function handleCommand(msg) {
         break;
       }
       const trajectory = process.env.FAKE_PI_TRAJECTORY;
+      if (trajectory === 'exit-before-tool') {
+        process.stdout.write('', () => process.exit(1));
+        break;
+      }
       if (trajectory === 'open-calls') {
         for (let index = 0; index < 4097; index++) {
           send({ type: 'tool_execution_start', toolCallId: `open_${index}`, toolName: 'bash', args: {} });
