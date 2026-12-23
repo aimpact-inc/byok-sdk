@@ -803,6 +803,9 @@ async function startAndActivateRuntime(
       }, { taskId });
       let cancellationSettled = false;
       const abortedStart = abortedStartOf(err);
+      // Neither cancelled nor stopping: only the startup deadline aborts a start that still runs.
+      const startFailureReason = (): string => this['stoppingOffers'] ? 'daemon shutting down during runtime startup'
+        : abortedStart !== undefined ? 'runtime startup deadline exceeded' : errorMessage(err);
       this['startupOwnership'].register(taskId, {
         runtimeId: pick.descriptor.id,
         ...(abortedStart === undefined ? {} : { abortedStart }),
@@ -819,7 +822,7 @@ async function startAndActivateRuntime(
         } } : nativeSessions ? { settle: async () => {
           if (disposalFailure) await err.retryDisposal();
           await this['failClaimedAgent'](taskId,
-            this['stoppingOffers'] ? 'daemon shutting down during runtime startup' : errorMessage(err),
+            startFailureReason(),
             this['stoppingOffers'], { binding: agentBinding, runtimeId: pick.descriptor.id });
         } } : {}),
         release: async () => {
@@ -839,7 +842,7 @@ async function startAndActivateRuntime(
         ...(cancelled
           ? (cancelReason === undefined ? {} : { reason: cancelReason })
           : {
-              reason: this['stoppingOffers'] ? 'daemon shutting down during runtime startup' : errorMessage(err),
+              reason: startFailureReason(),
               retryable: this['stoppingOffers'],
             }),
       });
@@ -849,9 +852,7 @@ async function startAndActivateRuntime(
       if (disposalFailure && abortedStart === undefined) this['deps'].onRuntimeDisposalFailure?.({ taskId,
         runtimeId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
       if (!cancelled && !nativeSessions) {
-        const reason = this['stoppingOffers'] ? 'daemon shutting down during runtime startup' : errorMessage(err);
-        const retryable = this['stoppingOffers'];
-        await this['failClaimedAgent'](taskId, reason, retryable, {
+        await this['failClaimedAgent'](taskId, startFailureReason(), this['stoppingOffers'], {
           binding: agentBinding, runtimeId: pick.descriptor.id,
         });
       }

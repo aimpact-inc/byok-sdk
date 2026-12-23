@@ -1,0 +1,1 @@
+- **Fixed (client).** When an AI takes too long to start, the task's failure says `runtime startup deadline exceeded` instead of naming the internal process ownership state.
