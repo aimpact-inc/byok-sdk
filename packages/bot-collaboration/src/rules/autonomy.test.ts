@@ -27,7 +27,7 @@ function setup(autonomy?: Autonomy, taskId = 'task', options: { thread?: 'main' 
   const ports: OutcomePorts = {
     now: () => 1000, publish: key => { published.push(key); }, manage: () => {},
     createRoutine: () => { calls.createRoutine++; return 'routine'; }, updateRoutine: () => { calls.updateRoutine++; }, cancelRoutine: () => {},
-    providerAvailable: (_botId, key) => key === 'default',
+    resolveProvider: (_botId, key) => key === 'default' ? {} : undefined,
   };
   return { state, turn, ports, calls, published, taskId };
 }

@@ -471,6 +471,8 @@ function checkCollaboration(content: SwitchContent): void {
     ensure(optional(thread.session, session => object(session) && text(session.provider) && text(session.runtimeId)
       && optional(session.account, text) && text(session.profileRevision) && text(session.sessionRef)), 'thread session');
     ensure(optional(thread.account, account => account === null || text(account)), 'thread account');
+    ensure(optional(thread.providerFallback, fallback => object(fallback) && text(fallback.picked)
+      && oneOf(['reauth_required', 'unavailable', 'provider_exhausted'])(fallback.reason)), 'thread providerFallback');
     ensure(optional(thread.idleFrom, time) && optional(thread.reopened, value => value === true), 'thread idle clock');
     ensure(optional(thread.review, review => object(review) && time(review.endSeq) && review.endSeq > 0
       && (review.kind === 'park' || (review.kind === 'later' && time(review.until)))), 'thread review');

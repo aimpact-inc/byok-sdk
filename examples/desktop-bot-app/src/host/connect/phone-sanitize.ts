@@ -81,6 +81,9 @@ const THREAD_STATUSES: ReadonlySet<ThreadSummary['status']> = new Set([
 const SESSION_RESET_REASONS = new Set([
   'retarget', 'reopen', 'resume_failed', 'runtime_changed', 'account_changed', 'profile_changed',
 ]);
+const PROVIDER_FALLBACK_REASONS = new Set([
+  'reauth_required', 'unavailable', 'provider_exhausted',
+]);
 const UNDOABILITIES = new Set(['undoable', 'not-undoable', 'unknown']);
 const CARD_PHASES = new Set([
   'pending', 'rejected', 'expired', 'starting', 'running', 'succeeded', 'failed', 'cancelled', 'unknown',
@@ -613,6 +616,15 @@ function projectThreadSummary(raw: unknown): ThreadSummary | undefined {
       reason: raw.sessionReset.reason as NonNullable<ThreadSummary['sessionReset']>['reason'],
     }
     : undefined;
+  const providerFallback = isPlainRecord(raw.providerFallback)
+    && typeof raw.providerFallback.picked === 'string'
+    && typeof raw.providerFallback.reason === 'string'
+    && PROVIDER_FALLBACK_REASONS.has(raw.providerFallback.reason)
+    ? {
+      picked: raw.providerFallback.picked,
+      reason: raw.providerFallback.reason as NonNullable<ThreadSummary['providerFallback']>['reason'],
+    }
+    : undefined;
   const parent = isPlainRecord(raw.parent)
     && typeof raw.parent.threadId === 'string'
     && (typeof raw.parent.title === 'string' || raw.parent.title === null)
@@ -630,6 +642,7 @@ function projectThreadSummary(raw: unknown): ThreadSummary | undefined {
     ...(typeof raw.note === 'string' ? { note: raw.note } : {}),
     ...(typeof raw.provider === 'string' ? { provider: raw.provider } : {}),
     ...(typeof raw.providerReason === 'string' ? { providerReason: raw.providerReason } : {}),
+    ...(providerFallback !== undefined ? { providerFallback } : {}),
     ...(raw.unread === true ? { unread: true as const } : {}),
     ...(memoryWarning !== undefined ? { memoryWarning } : {}),
     ...(sessionReset !== undefined ? { sessionReset } : {}),
