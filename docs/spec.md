@@ -444,8 +444,8 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.57.0`, published on 2026-12-21. All ten public
-packages continue from 0.56.0. The packed
+The current aligned release is `0.57.1` (candidate). The stable npm release is
+`0.57.0`, published on 2026-12-21. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
 
 The owner's 2026-10-22 decision puts keys on the release train version from
@@ -455,6 +455,12 @@ version alignment, not a breaking change. The keys changes in this train are
 in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
+
+0.57.1 is the PATCH candidate after 0.57.0 on `release/0.57`. All ten public
+packages move together and keep wire v9, the public API and every store format.
+An expired question's default continues under the root, the budget and the
+authority of the Turn that asked.
+[0.57.1 candidate notes](releases/v0.57.1.md)
 
 0.57.0 is the published MINOR after 0.56.0. All ten public packages move
 together and keep wire v9 and all local core SDK and hosted Postgres store

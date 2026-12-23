@@ -4,7 +4,7 @@
 
 [English](README.md) | 简体中文
 
-`v0.57.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache-2.0 许可证](LICENSE)
+`v0.57.1` · `Wire v9` · `Node.js >= 24.22.3` · [Apache-2.0 许可证](LICENSE)
 
 ## 概览
 
@@ -27,7 +27,7 @@ Host 应用 ⇄ Server / Cloud 内核 ⇄ 本地守护进程（byok-agent）
 `server` 是共享 `cloud` 内核的 Hono/HTTP 接口，`client` 提供本地守护进程，`keys` 将模型服务商凭证保存在设备上。
 
 ```sh
-npm install @byok-sdk/client@0.57.0 @byok-sdk/server@0.57.0 @byok-sdk/keys@0.57.0
+npm install @byok-sdk/client@0.57.1 @byok-sdk/server@0.57.1 @byok-sdk/keys@0.57.1
 ```
 
 同时安装 `@byok-sdk/cloud`、`@byok-sdk/core` 和 `@byok-sdk/protocol`。
@@ -41,7 +41,7 @@ import { createByokServer } from '@byok-sdk/server';
 `cloud` 提供设备路由和活动/审批时间线折叠，`cloud-dataplane` 提供 Postgres 和 R2 数据层。在 Workers 上，通过 Hyperdrive 使用 `@byok-sdk/cloud-dataplane/runtime`。
 
 ```sh
-npm install @byok-sdk/cloud@0.57.0 @byok-sdk/cloud-dataplane@0.57.0
+npm install @byok-sdk/cloud@0.57.1 @byok-sdk/cloud-dataplane@0.57.1
 ```
 
 同时安装 `@byok-sdk/core` 和 `@byok-sdk/protocol`。
@@ -49,9 +49,9 @@ npm install @byok-sdk/cloud@0.57.0 @byok-sdk/cloud-dataplane@0.57.0
 按需安装扩展包。自托管安装组合已包含 `keys`。
 
 ```sh
-npm install @byok-sdk/bot-collaboration@0.57.0
-npm install @byok-sdk/watch-worker@0.57.0
-npm install @byok-sdk/keys@0.57.0
+npm install @byok-sdk/bot-collaboration@0.57.1
+npm install @byok-sdk/watch-worker@0.57.1
+npm install @byok-sdk/keys@0.57.1
 ```
 
 ### 配对设备并派发任务
@@ -70,7 +70,7 @@ npm exec --no -- byok-agent start --config device.json
 
 ## 软件包
 
-本次发布的 10 个公开包统一为 **0.57.0**。
+本次发布的 10 个公开包统一为 **0.57.1**。
 
 | 软件包 | 用途 |
 | --- | --- |
@@ -141,6 +141,8 @@ npm exec --no -- byok-agent start --config device.json
 - [SDK 规范](docs/spec.md)、[通信协议](docs/protocol.md)与[运行时契约](docs/runtime-contract.md)
 
 ## 发布状态
+
+**0.57.1 正在准备发布**（2026-12-23，UTC），是 `release/0.57` 上覆盖全部 10 个公开软件包的 PATCH。`@byok-sdk/bot-collaboration` 中的提问过期后，按默认答案继续的 Turn 沿用提问那一轮的 root、预算和权限。公开 API、Wire v9 与全部存储格式与 0.57.0 相同。[0.57.1 候选说明](docs/releases/v0.57.1.md)
 
 **0.57.0 已于 2026-12-21 发布**，覆盖全部 10 个公开 `@byok-sdk/*` 软件包。Wire v9 与核心本地 SQLite 及托管 Postgres 存储结构与 0.56.0 保持兼容。`@byok-sdk/protocol` 将 `hydrogen` 替换为 `helium`（`xhigh`，`#3380`）；`@byok-sdk/bot-collaboration` 公开 `./personal-host`（`#3332`）、新增结算后压实与已结算 `schemas` 归档（`#3359`、`#3369`）并拆分 `./testing/host`（`#3381`）；`@byok-sdk/client` 新增各运行时独立适配器子路径、`0600` 私有文件设备凭据托管（`#3332`）、MCP 环回网关复用（`#3374`）并同步 OAR `0.155.2`；桌面参考应用同步升级至 **HostStore Schema 20**（`Start fresh`，`#3361`）与 **Bridge 35**。
 

@@ -3,7 +3,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 local Host: BotCollaboration, persona projection, compaction veto, team snapshot",
-      "budgetBytes": 3930490,
+      "budgetBytes": 3930679,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -162,7 +162,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 modules a Host adapter composes; Worker-loadable, no @byok-sdk/client",
-      "budgetBytes": 789936,
+      "budgetBytes": 790125,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -267,7 +267,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Headless Personal Host composition: loopback server, paired daemon, K8 HostLedger and lifecycle",
-      "budgetBytes": 4492878,
+      "budgetBytes": 4493067,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -449,7 +449,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 pure rules; Worker-safe, no node:sqlite",
-      "budgetBytes": 406542,
+      "budgetBytes": 406731,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {
@@ -513,7 +513,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 shared conformance vectors and K4 fixtures; Worker-loadable, no @byok-sdk/client",
-      "budgetBytes": 797361,
+      "budgetBytes": 797550,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

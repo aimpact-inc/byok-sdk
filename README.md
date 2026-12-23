@@ -4,7 +4,7 @@ Connect your app to coding agents already authenticated on your users' devices.
 
 English | [简体中文](README.zh-CN.md)
 
-`v0.57.0` · `Wire v9` · `Node.js >= 24.22.3` · [Apache License 2.0](LICENSE)
+`v0.57.1` · `Wire v9` · `Node.js >= 24.22.3` · [Apache License 2.0](LICENSE)
 
 ## Overview
 
@@ -31,7 +31,7 @@ Hono/HTTP façade over the shared `cloud` kernel, `client` is the local
 daemon, and `keys` keeps provider credentials on the device.
 
 ```sh
-npm install @byok-sdk/client@0.57.0 @byok-sdk/server@0.57.0 @byok-sdk/keys@0.57.0
+npm install @byok-sdk/client@0.57.1 @byok-sdk/server@0.57.1 @byok-sdk/keys@0.57.1
 ```
 
 Also installed: `@byok-sdk/cloud`, `@byok-sdk/core`, `@byok-sdk/protocol`.
@@ -47,7 +47,7 @@ for the Postgres + R2 data plane (`@byok-sdk/cloud-dataplane/runtime` on
 Workers through Hyperdrive).
 
 ```sh
-npm install @byok-sdk/cloud@0.57.0 @byok-sdk/cloud-dataplane@0.57.0
+npm install @byok-sdk/cloud@0.57.1 @byok-sdk/cloud-dataplane@0.57.1
 ```
 
 Also installed: `@byok-sdk/core`, `@byok-sdk/protocol`.
@@ -57,9 +57,9 @@ Also installed: `@byok-sdk/core`, `@byok-sdk/protocol`.
 Install add-ons as needed. `keys` is already part of the self-hosted install set.
 
 ```sh
-npm install @byok-sdk/bot-collaboration@0.57.0
-npm install @byok-sdk/watch-worker@0.57.0
-npm install @byok-sdk/keys@0.57.0
+npm install @byok-sdk/bot-collaboration@0.57.1
+npm install @byok-sdk/watch-worker@0.57.1
+npm install @byok-sdk/keys@0.57.1
 ```
 
 ### Pair a device and dispatch a task
@@ -78,7 +78,7 @@ In a second terminal, run `npm exec --no -- byok-agent status --config device.js
 
 ## Packages
 
-All ten public packages in this release use **0.57.0**.
+All ten public packages in this release use **0.57.1**.
 
 | Package | Role |
 | --- | --- |
@@ -149,6 +149,8 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 - [SDK specification](docs/spec.md), [wire protocol](docs/protocol.md), and [runtime contract](docs/runtime-contract.md)
 
 ## Release status
+
+**0.57.1 is in preparation** (2026-12-23, UTC) on `release/0.57` as a PATCH for all ten public packages. When a question expires in `@byok-sdk/bot-collaboration`, the Turn that continues with its default keeps the root, the budget and the authority of the Turn that asked. Public API, wire v9 and every store format stay unchanged from 0.57.0. [0.57.1 candidate notes](docs/releases/v0.57.1.md)
 
 **0.57.0 was published on 2026-12-21** across all ten `@byok-sdk/*` packages. Wire v9 and all core local SQLite and hosted Postgres store schemas stay unchanged from 0.56.0. `@byok-sdk/protocol` replaces `hydrogen` with `helium` (`xhigh`) (`#3380`); `@byok-sdk/bot-collaboration` publishes `./personal-host` (`#3332`), adds post-report compaction and `schemas` archival (`#3359`, `#3369`), and splits `./testing/host` (`#3381`); `@byok-sdk/client` adds per-runtime adapter subpaths, `0600` file device credential custody (`#3332`), loopback MCP gateway reuse (`#3374`), and OAR `0.155.2`; Desktop moves to **HostStore Schema 20** (`Start fresh`, `#3361`) and **Bridge 35**.
 
