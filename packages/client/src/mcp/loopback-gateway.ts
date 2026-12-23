@@ -24,6 +24,8 @@ export type McpLoopbackGatewayUpstream =
     readonly env?: Readonly<Record<string, string>>;
     readonly callTimeoutMs?: number;
     readonly exposeTool?: (name: string) => boolean;
+    /** Every tool name the upstream lists, before `exposeTool`, each time the gateway connects to it. */
+    readonly onListed?: (names: readonly string[]) => void;
     readonly authorize?: (call: Parameters<McpServerToolHandler>[0]) => Promise<ToolAuthorizationVerdict>;
   }
   | {
@@ -31,6 +33,8 @@ export type McpLoopbackGatewayUpstream =
     readonly connection: McpToolsetConnection;
     readonly callTimeoutMs?: number;
     readonly exposeTool?: (name: string) => boolean;
+    /** Every tool name the upstream lists, before `exposeTool`, each time the gateway connects to it. */
+    readonly onListed?: (names: readonly string[]) => void;
     readonly authorize: (call: Parameters<McpServerToolHandler>[0]) => Promise<ToolAuthorizationVerdict>;
   }
   | {
@@ -243,6 +247,7 @@ export async function startMcpLoopbackGateway(
         const discovered = await client.listTools(connectAbort.signal);
         connectAbort.signal.throwIfAborted();
         rawTools = discovered;
+        upstream.onListed?.(discovered.map(tool => tool.name));
         serverInfo = client.serverInfo();
         const timeoutMs = upstream.callTimeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
         const connected = client;

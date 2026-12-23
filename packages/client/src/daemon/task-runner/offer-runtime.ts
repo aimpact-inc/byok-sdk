@@ -16,7 +16,7 @@ import type { ExecutionScratch } from '../retention/scratch.js';
 import { AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '../../sdk-reserved-mcp.js';
 import { McpAuthorityError, MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS, probeMcpServer } from '../mcp-tools-probe.js';
 import { recordProbedToolsets } from '../toolset-registry.js';
-import { bindMcpToolsetServerObservation, type McpToolsetServerObservation } from '../../mcp/observation.js';
+import { bindMcpToolsetServerObservation, GRANTABLE_TOOL_NAME, type McpToolsetServerObservation } from '../../mcp/observation.js';
 import type { PickResult, OfferPhaseContext, OfferRuntimeInput, RuntimeRequirements } from './support.js';
 import { outboundErrorMessage } from '../outbound-error.js';
 import { DEFAULT_RUNTIME_PREFERENCE, orderByPreference, unmetRequirements, requirementPhrases, runtimeTaskInput, errorMessage, taskTearingDown } from './support.js';
@@ -307,6 +307,12 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     for (const serverName of gatewayNames) {
       const connection = resolvedMcp.connections.get(serverName);
       const permissions = mediateMcp || gatewayApprovals?.[serverName] !== undefined ? hostMcpPermissions : undefined;
+      const toolsetId = resolvedMcp.toolsetIdByServer.get(serverName);
+      const definitionRevision = toolsetId === undefined ? undefined : resolvedMcp.definitionRevisions[toolsetId];
+      // A runtime that lists the tools itself does it through this gateway, so the names are recorded here.
+      const onListed = needsToolsetObservation || toolsetId === undefined || definitionRevision === undefined ? undefined
+        : (names: readonly string[]) => this['deps'].recordMcpToolsetObservedTools?.(toolsetId, definitionRevision,
+          { [serverName]: names.filter(name => GRANTABLE_TOOL_NAME.test(name)) }, new Date().toISOString());
       const policy = permissions && {
         exposeTool: (name: string) => permissions.expose(serverName, name),
         authorize: async (call: McpServerToolCall): Promise<ToolAuthorizationVerdict> => authorizeActiveMcpCall?.(serverName, call) ?? {
@@ -319,7 +325,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
           decline({ reason: 'Required MCP connection unavailable', retryable: false, code: 'unsupported_input' });
           return undefined;
         }
-        upstreams[serverName] = { kind: 'connection', connection, ...policy };
+        upstreams[serverName] = { kind: 'connection', connection, onListed, ...policy };
       } else {
         const server = gatewayServers[serverName];
         if (server === undefined) continue;
@@ -329,6 +335,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         if (!policy && !warmObservationViaGateway && !isMcpHttpServerConfig(server) && !Object.keys(server.env ?? {}).length) continue;
         upstreams[serverName] = {
           spec: server,
+          onListed,
           ...(privateSearchEnv !== undefined && searchNames.includes(serverName) ? { env: privateSearchEnv } : {}),
           ...policy,
         };

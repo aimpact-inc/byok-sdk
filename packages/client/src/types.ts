@@ -321,8 +321,8 @@ export interface McpToolsetObservation {
 
 /** Redacted status for one configured toolset; executable definitions are absent by construction. */
 /**
- * The tool names the SDK's own `tools/list` probe found on every server of a
- * toolset, sorted by code unit per configured server name. SDK-owned and
+ * The tool names that the servers of a toolset last listed, sorted by code unit
+ * per configured server name; a server that listed none yet is absent. SDK-owned and
  * separate from the Host's lifecycle observation: it says what the servers
  * listed, not whether the toolset is ready.
  */
@@ -338,8 +338,8 @@ export interface McpToolsetStatus {
   observation?: Readonly<McpToolsetObservation>;
   /**
    * Bound to `definitionRevision`: cleared when the definition changes, and
-   * absent until a task's offer or prepared input first probes every server
-   * of the toolset.
+   * absent until one of its servers first lists its tools for a task or a
+   * prepared input.
    */
   observedTools?: Readonly<McpToolsetObservedTools>;
 }

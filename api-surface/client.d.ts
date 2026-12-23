@@ -5913,12 +5913,14 @@ export type McpLoopbackGatewayUpstream = {
     readonly env?: Readonly<Record<string, string>>;
     readonly callTimeoutMs?: number;
     readonly exposeTool?: (name: string) => boolean;
+    readonly onListed?: (names: readonly string[]) => void;
     readonly authorize?: (call: Parameters<McpServerToolHandler>[0]) => Promise<ToolAuthorizationVerdict>;
 } | {
     readonly kind: 'connection';
     readonly connection: McpToolsetConnection;
     readonly callTimeoutMs?: number;
     readonly exposeTool?: (name: string) => boolean;
+    readonly onListed?: (names: readonly string[]) => void;
     readonly authorize: (call: Parameters<McpServerToolHandler>[0]) => Promise<ToolAuthorizationVerdict>;
 } | {
     readonly kind: 'custom';
