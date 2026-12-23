@@ -5,7 +5,7 @@ import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
 import type { ProviderSummary } from './rules/schema.js';
 import type { ResolveTurnExecution } from './rules/sync.js';
-import { isMainThread } from './rules/threads.js';
+import { isMainThread, type ThreadProviderFallback } from './rules/threads.js';
 import type { TurnFailure } from './rules/turn.js';
 import { composeBotExecution } from './team.js';
 import { executorTurn } from './thread-scheduling.js';
@@ -264,16 +264,17 @@ export function providerExhaustion(state: CollaborationState, runtime: BotProvid
   return (marks as QuotaMark[]).reduce((first, mark) => mark.until < first.until ? mark : first);
 }
 
-/** An unread subscription can run main after the read accounts. Executors require a read. */
-function accountLoad(provider: AccountTarget, usage: QuotaRead | undefined, now: number, role: 'main' | 'executor'): number | undefined {
-  if (usage === undefined) return role === 'main' ? Infinity : undefined;
-  if (usage.kind === 'reauth_required' || usage.kind === 'unavailable' || usage.kind === 'read_failed') return undefined;
+/** An unread subscription can run main after read accounts; a picked or bound thread also runs on unknown quota. Unpicked automatic choice requires a read. */
+function accountLoad(provider: AccountTarget, usage: QuotaRead | undefined, now: number, role: 'main' | 'executor' | 'picked'): number | undefined {
+  if (usage === undefined) return role === 'executor' ? undefined : Infinity;
+  if (usage.kind === 'read_failed') return role === 'picked' ? Infinity : undefined;
+  if (usage.kind === 'reauth_required' || usage.kind === 'unavailable') return undefined;
   if (polledExhaustion(provider, usage, now) !== undefined) return undefined;
   return usage.kind === 'available' ? Math.max(0, ...matchingWindows(provider, usage).map(window => window.usedRatio)) : 0;
 }
 
 function rankedAccounts(state: CollaborationState, provider: AccountTarget, runtime: BotProviderRuntimeAccess | undefined,
-  now: number, role: 'main' | 'executor'): ProviderAccount[] {
+  now: number, role: 'main' | 'executor' | 'picked'): ProviderAccount[] {
   const { key, template: { deviceId }, runtimeId } = provider;
   const subscription = usesSubscription(provider);
   const pool = providerAccounts(runtime, provider);
@@ -301,18 +302,66 @@ export function coordinatorAccounts(state: CollaborationState, botId: string, mo
   return provider ? rankedAccounts(state, provider, runtime, now, 'main') : [];
 }
 
+function providerAdmitted(provider: Provider, runtime: BotProviderRuntimeAccess | undefined, bound: (deviceId: string) => boolean): boolean {
+  const { template: { deviceId }, runtimeId, profile } = provider;
+  if (!profile.enabled || profile.unavailable || !bound(deviceId) || !runtime?.turnAdmitted(provider.template)) return false;
+  const descriptor = runtime.describe(deviceId, runtimeId);
+  return !!descriptor?.readerResourceFolders && !!descriptor.capabilities.resume && !descriptor.capabilities.durableLane;
+}
+
+function availableProvider(state: CollaborationState, provider: Provider, runtime: BotProviderRuntimeAccess | undefined,
+  now: number, bound: (deviceId: string) => boolean, role: 'executor' | 'picked'): AvailableProvider | undefined {
+  if (!providerAdmitted(provider, runtime, bound)) return undefined;
+  const accounts = rankedAccounts(state, provider, runtime, now, role);
+  return accounts.length ? { ...provider, accounts } : undefined;
+}
+
 export function availableProviderModels(state: CollaborationState, botId: string,
   models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number,
   bound: (deviceId: string) => boolean): AvailableProvider[] {
+  const pick = threadModelPick(state, botId, models)?.model;
   const selected = modelsOnDevice(state, botId, models, runtime).flatMap((provider): AvailableProvider[] => {
-    const { template: { deviceId }, runtimeId, profile } = provider;
-    if (!profile.enabled || profile.unavailable || !bound(deviceId) || !runtime?.turnAdmitted(provider.template)) return [];
-    const descriptor = runtime.describe(deviceId, runtimeId);
-    if (!descriptor?.readerResourceFolders || !descriptor.capabilities.resume || descriptor.capabilities.durableLane) return [];
-    const accounts = rankedAccounts(state, provider, runtime, now, 'executor');
-    return accounts.length ? [{ ...provider, accounts }] : [];
+    const candidate = availableProvider(state, provider, runtime, now, bound, provider.key === pick ? 'picked' : 'executor');
+    return candidate ? [candidate] : [];
   });
   return selected.sort((a, b) => (a.profile.priority ?? Number.MAX_SAFE_INTEGER) - (b.profile.priority ?? Number.MAX_SAFE_INTEGER));
+}
+
+/** Why the model `key`, which is not in `botId`'s available list, cannot take work. */
+function refusalReason(state: CollaborationState, botId: string, key: string,
+  models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number,
+  bound: (deviceId: string) => boolean): ThreadProviderFallback['reason'] {
+  const provider = modelsOnDevice(state, botId, models, runtime).find(candidate => candidate.key === key);
+  if (!provider || !providerAdmitted(provider, runtime, bound)) return 'unavailable';
+  const { template: { deviceId }, runtimeId } = provider;
+  const accounts = providerAccounts(runtime, provider);
+  const reads = usesSubscription(provider) ? accounts.map(account => state.providers?.usage?.[usageKey(deviceId, runtimeId, account)]) : [];
+  if (accounts.some(account => accountMark(state, deviceId, key, account, now))
+    || reads.some(read => read && polledExhaustion(provider, read, now) !== undefined)) return 'provider_exhausted';
+  return reads.some(read => read?.kind === 'reauth_required') ? 'reauth_required' : 'unavailable';
+}
+
+export interface ThreadProviderSelection<P = AvailableProvider> {
+  readonly providers: readonly P[];
+  readonly fallback?: ThreadProviderFallback;
+}
+
+/** The choices for a new thread of `botId`. `fallback` is set when the owner's pick is not among them. */
+export function selectThreadProviders(state: CollaborationState, botId: string,
+  models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number,
+  bound: (deviceId: string) => boolean): ThreadProviderSelection {
+  const providers = threadChoices(state, botId, models, availableProviderModels(state, botId, models, runtime, now, bound));
+  const picked = threadModelPick(state, botId, models)?.model;
+  if (picked === undefined || providers.some(provider => provider.key === picked)) return { providers };
+  return { providers, fallback: { picked, reason: refusalReason(state, botId, picked, models, runtime, now, bound) } };
+}
+
+/** Resolves an already-bound thread's provider, letting it keep running while its quota stays unknown (ADR-064 D5/D6). */
+export function boundThreadProvider(state: CollaborationState, botId: string, key: string,
+  models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number,
+  bound: (deviceId: string) => boolean): AvailableProvider | undefined {
+  const provider = modelsOnDevice(state, botId, models, runtime).find(candidate => candidate.key === key);
+  return provider && availableProvider(state, provider, runtime, now, bound, 'picked');
 }
 
 export function availableProviders(ledger: LedgerState, state: CollaborationState, botId: string,
@@ -341,19 +390,23 @@ export function availableProviders(ledger: LedgerState, state: CollaborationStat
   });
 }
 
-/** ADR-064 D4: an open executor thread without a provider takes the first available model in user order. */
-export function assignThreadProviders(state: CollaborationState, providersFor: (botId: string) => readonly Provider[]): void {
-  const firstByBot = new Map<string, Provider | undefined>();
+/** ADR-064 D4, D6: an open executor thread without a provider takes the first available model in user order, recording any composer-pick fallback. */
+export function assignThreadProviders(state: CollaborationState, selectionFor: (botId: string) => ThreadProviderSelection<Provider>): void {
+  const byBot = new Map<string, ThreadProviderSelection<Provider>>();
   for (const thread of Object.values(state.threads)) {
     if (thread.state !== 'open' || thread.origin === 'main' || thread.provider !== undefined) continue;
-    if (!firstByBot.has(thread.botId)) firstByBot.set(thread.botId, providersFor(thread.botId)[0]);
-    const first = firstByBot.get(thread.botId);
-    if (first) thread.provider = first.key;
+    let selection = byBot.get(thread.botId);
+    if (!selection) { selection = selectionFor(thread.botId); byBot.set(thread.botId, selection); }
+    const first = selection.providers[0];
+    if (first) {
+      thread.provider = first.key;
+      if (selection.fallback) thread.providerFallback = selection.fallback;
+    }
   }
 }
 
 export function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>,
-  runtime: BotRuntimeAccess | undefined, providersFor: (botId: string) => readonly AvailableProvider[], now: number): ReturnType<ResolveTurnExecution<ExecutionTemplate>> {
+  runtime: BotRuntimeAccess | undefined, boundProvider: (botId: string, key: string) => AvailableProvider | undefined, now: number): ReturnType<ResolveTurnExecution<ExecutionTemplate>> {
   const bot = state.team.bots[turn.botId]!;
   const main = isMainThread(state, bot.id, turn.threadId), reader = !main && executorTurn(turn);
   if (!main && !reader) {
@@ -361,7 +414,7 @@ export function resolveTurnExecution(state: CollaborationState, turn: Turn, mode
   }
   const thread = state.threads[turn.threadId!];
   const key = reader ? thread?.provider : coordinatorKey(state, bot.id);
-  const available = key === undefined || main ? undefined : providersFor(bot.id).find(provider => provider.key === key);
+  const available = key === undefined || main ? undefined : boundProvider(bot.id, key);
   const model = key === undefined ? undefined : main ? own(models, key) : available?.template;
   if (key === undefined || !model) return { reason: main && key !== undefined ? `Unavailable coordinator model: ${key}`
     : main ? 'Unavailable coordinator model' : 'Provider unavailable' };

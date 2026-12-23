@@ -145,3 +145,32 @@ it('ADR-0082: projects QuestionChoice undoable/expiresAt/default and Conversatio
     },
   ]);
 });
+
+it('forwards ThreadStatus.providerFallback onto ThreadSummary (#3464)', () => {
+  const ledger = emptyLedger();
+  const state = stateOf(ledger.application);
+  const mainId = mainThreadId(BOT.id);
+  const workId = ownerThreadId(BOT.id, 'work');
+  state.threads[mainId] = { id: mainId, botId: BOT.id, title: 'Main', origin: 'main', state: 'open', createdAt: 100, lastTurnOrdinal: 0 };
+  state.threads[workId] = {
+    id: workId, botId: BOT.id, title: 'Work', origin: 'owner', state: 'open', createdAt: 100, lastTurnOrdinal: 0,
+    provider: 'codex:sol',
+    providerFallback: { picked: 'claude:haiku', reason: 'reauth_required' },
+  };
+
+  const index = new ThreadIndex({
+    bots: [BOT],
+    ledger,
+    state,
+    viewer: 'owner',
+    records: new Map(),
+    times: new Map([[mainId, 100], [workId, 200]]),
+    approvals: new Map(),
+    cardActivity: () => undefined,
+    cardAsk: () => undefined,
+    progress: new Map(),
+  });
+
+  expect(index.thread(workId)?.providerFallback).toEqual({ picked: 'claude:haiku', reason: 'reauth_required' });
+  expect(index.thread(mainId)?.providerFallback).toBeUndefined();
+});

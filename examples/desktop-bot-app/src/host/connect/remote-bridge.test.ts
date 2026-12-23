@@ -225,11 +225,21 @@ describe('PHONE_REMOTE_METHODS gate & thread.act restriction', () => {
       'usage.view',
       'thread.clear', 'thread.rename', 'thread.close', 'thread.reopen', 'thread.review', 'thread.forward', 'thread.retryReportBlock',
       'keys.submit', 'keys.list', 'settings.get', 'settings.device',
+      'plugins.list', 'plugins.addFolder', 'plugins.setEnabled', 'plugins.remove', 'plugins.prepareServer',
     ]) {
       await expect(phone.call(excluded, {})).resolves.toMatchObject({
         ok: false,
         code: 'remote_method_forbidden',
         setupHint: expect.any(String),
+      });
+    }
+    for (const pluginMethod of [
+      'plugins.list', 'plugins.addFolder', 'plugins.setEnabled', 'plugins.remove', 'plugins.prepareServer',
+    ]) {
+      await expect(host.call(pluginMethod, {})).resolves.toMatchObject({
+        ok: false,
+        code: 'remote_method_forbidden',
+        setupHint: 'settings.tools',
       });
     }
     expect(REMOTE_BRIDGE_METHODS.filter(method => !phoneAllowed.has(method))).toHaveLength(31);
@@ -821,6 +831,35 @@ describe('outbound phone sanitizer', () => {
       expect(reply.result.bot!.groups[0]!.threads[0]).toEqual(sharedThread);
       expect(reply.result.thread!.thread).toEqual(sharedThread);
     }
+  });
+
+  it('forwards valid providerFallback on ThreadSummary and drops invalid reasons or extra fields (#3464)', () => {
+    const validThread = {
+      id: 't-fb', botId: 'b1', origin: 'bot', title: 'Work', state: 'open', status: 'working',
+      provider: 'codex:sol',
+      providerFallback: { picked: 'claude:haiku', reason: 'provider_exhausted', extra: 'leak' },
+      approvals: [], at: 1700000000000,
+    };
+    const invalidThread = {
+      id: 't-bad', botId: 'b1', origin: 'bot', title: 'Bad', state: 'open', status: 'idle',
+      provider: 'codex:sol',
+      providerFallback: { picked: 'claude:haiku', reason: 'invented_reason' },
+      approvals: [], at: 1700000000001,
+    };
+    const reply = sanitizePhoneCallResult('board.view', {
+      ok: true,
+      result: {
+        bots: [], roles: [], models: [], providerLabels: [],
+        groups: [{ status: 'working', threads: [validThread as unknown as ThreadSummary, invalidThread as unknown as ThreadSummary], total: 2 }],
+        needsYou: 0, topicNeedsYou: [], busy: false, deviceName: 'Mac',
+      },
+    });
+    expect(reply.ok).toBe(true);
+    if (reply.ok) {
+      expect(reply.result.groups[0]!.threads[0]?.providerFallback).toEqual({ picked: 'claude:haiku', reason: 'provider_exhausted' });
+      expect(reply.result.groups[0]!.threads[1]?.providerFallback).toBeUndefined();
+    }
+    expect(JSON.stringify(reply)).not.toContain('leak');
   });
 
   it('ADR-0082: preserves QuestionChoice undoable/expiresAt/default, ConversationItem expiresAt/answeredBy/answeredAt, and CardItem decidedAt on board.view', () => {
