@@ -134,7 +134,7 @@ describe.skipIf(!RUN)('the Host clock on local workerd (#794 D3, H4)', () => {
     expect(await h.mailbox(intent!.task)).toEqual([{ type: 'task.offer', session: 'fresh', egress: true }]);
     expect((await h.routineIntents())[0]).toMatchObject({ tries: 1, conclusion: null });
     expect((await h.routineIntents())[0]?.submission).not.toBe('delivered');
-    worker = await h.restart({ fault: 'drop-notify' });
+    worker = await h.restart({ fault: 'drop-notify', vars: { H_SUBMIT_LEASE_MS: '2000' } });
     await until(async () => (await h!.routineIntents())[0]?.submission === 'delivered' || undefined);
     await until(async () => alarmReports(worker).some(report => report.submit.tried > 0) || undefined, 3 * CLOCK_MS);
     expect(alarmReports(worker).some(report => report.submit.tried > 0)).toBe(true);
