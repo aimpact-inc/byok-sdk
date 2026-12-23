@@ -151,6 +151,6 @@
     "nsh-design": { "version": "^0.5.0" },
     "nsh-extra": { "version": "^0.10", "features": ["speech"] },
     "nsh-gen-ui": { "version": "^0.6.0" },
-    "dev-ui": { "github": "aimpact-inc/nsh-dev-ui", "rev": "64ddf72aa06fa8a4dafc0da7544cc36103bb9a30" }
+    "dev-ui": { "version": "^0.8.0" }
   }
 }

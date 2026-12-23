@@ -27,20 +27,16 @@ const devCard = (component: string, props: Readonly<Record<string, unknown>>) =>
 });
 
 describe('dev-ui catalog pin (#3405)', () => {
-  it('matches the pinned sha256 byte for byte and keeps nsh.json and nsh.lock on the same commit', async () => {
+  it('matches the pinned sha256 byte for byte and keeps nsh.lock on the same version', async () => {
     const bytes = await readFile(path.join(import.meta.dirname, 'dev-ui.catalog.json'));
     expect(pin).toEqual({
-      package: 'dev-ui', version: '0.8.0', repository: 'aimpact-inc/nsh-dev-ui',
-      commit: expect.stringMatching(/^[0-9a-f]{40}$/), path: 'src/catalog.json',
+      package: 'dev-ui', version: '0.8.0', path: 'src/catalog.json',
       sha256: createHash('sha256').update(bytes).digest('hex'),
     });
-    const manifest: unknown = JSON.parse(await readFile(path.join(desktopRoot, 'nsh-app/nsh.json'), 'utf8'));
     const lock: unknown = JSON.parse(await readFile(path.join(desktopRoot, 'nsh-app/nsh.lock'), 'utf8'));
-    expect(manifest).toMatchObject({ dependencies: { 'dev-ui': { github: pin.repository, rev: pin.commit } } });
-    expect(lock).toMatchObject({ packages: expect.arrayContaining([{
-      name: pin.package, version: pin.version, source: `git+https://github.com/${pin.repository}?rev=${pin.commit}`,
-      commit: pin.commit, dir: expect.any(String), exports: expect.any(Object), dependencies: expect.any(Array),
-    }]) });
+    expect(lock).toMatchObject({ packages: expect.arrayContaining([
+      expect.objectContaining({ name: pin.package, version: pin.version, source: 'crates.io' }),
+    ]) });
   });
 });
 
