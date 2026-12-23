@@ -27,6 +27,8 @@ pub struct HostSupervisorConfig {
     pub initial_backoff: Duration,
     pub max_backoff: Duration,
     pub backoff_reset: Duration,
+    /// How long a new Host may take to answer `hello` before it is ended and started again.
+    pub start_timeout: Duration,
     pub shutdown_grace: Duration,
     pub hint_window: Duration,
     pub(super) power_backend: Arc<dyn KeepAwakeBackend>,
@@ -45,6 +47,7 @@ impl fmt::Debug for HostSupervisorConfig {
             .field("initial_backoff", &self.initial_backoff)
             .field("max_backoff", &self.max_backoff)
             .field("backoff_reset", &self.backoff_reset)
+            .field("start_timeout", &self.start_timeout)
             .field("shutdown_grace", &self.shutdown_grace)
             .field("hint_window", &self.hint_window)
             .field("power_backend", &"<power_backend>")
@@ -58,7 +61,7 @@ impl fmt::Debug for HostSupervisorConfig {
 }
 
 impl HostSupervisorConfig {
-    /// Standard production timings (`1s..30s`, `60s` reset, `10s` shutdown grace, `50ms` hint window).
+    /// Standard production timings (`1s..30s`, `60s` reset, `60s` start timeout, `10s` shutdown grace, `50ms` hint window).
     pub fn new(command: HostCommandSpec, contract: BridgeContract) -> Self {
         Self {
             command,
@@ -66,6 +69,7 @@ impl HostSupervisorConfig {
             initial_backoff: Duration::from_secs(1),
             max_backoff: Duration::from_secs(30),
             backoff_reset: Duration::from_secs(60),
+            start_timeout: Duration::from_secs(60),
             shutdown_grace: Duration::from_secs(10),
             hint_window: Duration::from_millis(50),
             power_backend: Arc::new(SystemKeepAwakeBackend),
