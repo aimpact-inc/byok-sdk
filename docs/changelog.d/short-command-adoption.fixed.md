@@ -1,0 +1,3 @@
+- **Fixed (client).** Usage, model and sign-in reads no longer fail on macOS and Linux when the AI's command, such as `claude --version`, ends before its process record is written. Before, a Host could find no usable model and refuse to open threads.
+- **Fixed (client).** A failed login-shell capture, such as a cold shell that takes more than 10 s, is taken again at the next read or runtime scan. Before, every AI stayed unavailable until the Host restarted.
+- **Fixed (bot-collaboration).** When no AI model can take a thread, the coordinator tells the owner so. Before, its instructions still named `open_thread`, and it guessed another cause.

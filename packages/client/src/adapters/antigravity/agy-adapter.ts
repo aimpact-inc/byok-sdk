@@ -45,8 +45,9 @@ import { classifyDetectError, probeRuntimeVersion, probeTimeouts } from '../dete
 import { bindVerifiedDetection, registerAdmissionDetect } from '../../runtime-detection.js';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
+import { AgentHomeResolutionError } from '../../agent-home.js';
 import { AGY_RUNTIME_CAPABILITIES } from './agy-capabilities.js';
-import { agyEnvironment, agyNativeEnvironment, agyNativeHome, agyStoreDir, ensureAgyHome } from './agy-profile.js';
+import { agyEnvironment, agyNativeEnvironment, agyNativeHome, agyStoreDir, ensureAgyHome, prepareAgyCoordinatorDir } from './agy-profile.js';
 import { AGY_VERSION_POLICY, agyVersionToken } from './agy-version.js';
 import { AgyProjection, agyMcpEventIdentities, type AgyTurnOutcome } from './projection.js';
 import { resolveAgyBin } from './resolve-bin.js';
@@ -115,8 +116,10 @@ const refused = (body: AcpControl['response']['body'] | undefined, fallback: str
  * the public OAR Antigravity profile. By default it runs on the user's own
  * Google sign-in under native `~/.gemini` (`device-default`, `subscription`).
  * Configuring `home` and `resolveKey` adds the keyed Gemini (`byok`) lane in an
- * SDK-owned home behind a loopback key proxy. The SDK owns the process, record
- * budget and permission policy on both lanes.
+ * SDK-owned home behind a loopback key proxy. On a coordinator start
+ * (`disableNativeWriteTools`), `--gemini-dir` points at `<Agent home>/.byok/agy`
+ * with deny rules for file writes and shell commands on both lanes. The SDK
+ * owns the process, record budget and permission policy on both lanes.
  */
 export class AgyAdapter implements RuntimeAdapter {
   /** When `agy models` last confirmed the native sign-in, for one installation (`command`, version). */
@@ -167,7 +170,8 @@ export class AgyAdapter implements RuntimeAdapter {
       supportsEffort: true,
       requiresMcpToolsetToolObservation: true,
       mcpLoopbackGateway: true,
-      coordinator: 'prompt-only',
+      // Read-only main needs a separate `--gemini-dir`. Only on macOS was the Google sign-in measured to work with one.
+      coordinator: process.platform === 'darwin' ? 'tools-off' : 'prompt-only',
       readerResourceFolders: true,
       platforms: ['darwin', 'linux', 'win32'],
       capabilities: AGY_RUNTIME_CAPABILITIES,
@@ -368,6 +372,18 @@ export class AgyAdapter implements RuntimeAdapter {
       } else {
         env = agyNativeEnvironment(baseEnv);
         credentials = [];
+      }
+      if (input.disableNativeWriteTools) {
+        const coordinatorHome = input.manifest.lease?.canonicalHome;
+        if (!coordinatorHome) throw authority('agy coordinator requires a sealed Agent home');
+        try {
+          env.GEMINI_HOME = await prepareAgyCoordinatorDir(coordinatorHome, selection.mode === 'byok');
+        } catch (error) {
+          if (error instanceof AgentHomeResolutionError) {
+            throw authority('agy coordinator state is not a real directory inside the Agent home');
+          }
+          throw error;
+        }
       }
       if (input.signal?.aborted) throw infrastructure('agy start was aborted');
       const mcpServers = toOarMcpServers(input.mcpServers);

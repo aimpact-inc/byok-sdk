@@ -1,0 +1,1 @@
+- **Added (desktop).** Each tool of a plugin or of a server added by address can be set to Allow, Ask me each time or Don't allow, in the plugin's row and in Custom tools. "Always allow" on the approval card now works for these tools too. A decision belongs to that server's address: the same name on another address asks again.

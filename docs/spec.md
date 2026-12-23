@@ -1818,7 +1818,8 @@ the top-level one for that runtime; the two are never merged.
 
 - `login-shell` (default): the user's login-shell snapshot, captured once per
   process from a closed seed and a fixed `PATH`, never from the daemon's
-  `process.env`. A failed capture fails closed: `runtimeEnvironment()` rejects
+  `process.env`. A failed capture is not kept, so the next build or runtime
+  scan captures again. Until then it fails closed: `runtimeEnvironment()` rejects
   with `RuntimeEnvironmentUnavailableError`, detection reports `refused` with
   `runtime_environment_unavailable` and the capture `code`, and an offer is
   declined before claim. win32 has no login shell; its base is the platform
@@ -1902,7 +1903,10 @@ default (`device-default` and `subscription`): it keeps the user's login-shell
 `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_*` and
 `DBUS_SESSION_BUS_ADDRESS` intact, strips ambient provider credentials and
 `GEMINI_*`/`GOOGLE_*`/`AGY_*`/`ANTIGRAVITY_*` overrides (including
-`GEMINI_HOME`, so no `--gemini-dir` is passed), and sets
+`GEMINI_HOME`, so ordinary starts pass no `--gemini-dir`; on macOS a
+coordinator start sets `GEMINI_HOME` to `<Agent home>/.byok/agy` so
+`--gemini-dir` applies its `write_file(*)` and `command(*)` deny rules while
+keeping the user's Keychain sign-in), and sets
 `AGY_CLI_DISABLE_AUTO_UPDATE=true`. agy is in the default runtime set (#2738)
 and participates in default auto-selection ahead of Pi (`claude`, `codex`,
 `agy`, `pi`). Installation detection (`detect()`) checks native login via the public OAR
@@ -3398,12 +3402,12 @@ parallel as `memory-reader` workers:
     omitting `confirmable_action` and `continue_thread`. Coordinator
     eligibility is declared by `RuntimeAdapterDescriptor.coordinator`.
     For offers carrying `coordinator: true`, `'tools-off'` adapters (Claude
-    Code, ordinary Pi, Codex) disable native
+    Code, ordinary Pi, Codex, and `agy` on macOS) disable native
     file-write/shell tools and restrict MCP/connector servers behind a read-only
-    `McpLoopbackGateway`; `'prompt-only'` adapters (`agy`, runtime enforcement
-    tracked in `#2874`) rely on coordinator prompt, skills and post-run
-    `agentHomeMemoryChange` audit; runtimes without `coordinator` cannot serve
-    as `main` (ADR-057 D2, ADR-064 D6).
+    `McpLoopbackGateway`; `'prompt-only'` adapters (`agy` on Linux and Windows)
+    rely on coordinator prompt, skills and post-run `agentHomeMemoryChange`
+    audit; runtimes without `coordinator` cannot serve as `main` (ADR-057 D2,
+    ADR-064 D6).
   - **Worker threads (non-`main`: `owner`, `bot`, `routine`,
     `watch`)**: one thread per task, running **in parallel** as
     `homeAccess: 'memory-reader'`, resuming sessions across Turns in a pinned
@@ -3980,9 +3984,11 @@ toolset observation and `adapter.prepare()`.
   (`retryable: false`).
 
 On Codex, when the per-task `McpLoopbackGateway` mediates an injected Host
-server carrying `approveTools` (listed in `mediatedMcpServers`), the SDK writes
+server (listed in `mediatedMcpServers`), with or without `approveTools`, the SDK writes
 no `enabled_tools` or `tools.<exact-name>.approval_mode` grants for that server;
-the gateway lists and authorizes both approved and unclassified tools instead
+it sets `default_tools_approval_mode` to `approve` and a 900-second
+`tool_timeout_sec`, because the gateway lists and authorizes both approved and
+unclassified tools and waits for the owner's approval inside the call
 (ADR-058 D1). Otherwise, `approveTools` is the visible allowlist for each
 injected Host server: for both thread start and resume, the SDK writes those
 exact names to `enabled_tools` and preapproves them via
@@ -6164,10 +6170,10 @@ every supported runtime (Claude Code, Codex, agy and Pi).
   writes and Claude Code/Pi native shells go through Host approval). `main`
   coordinator Turns carry `coordinator: true` and follow the selected
   `RuntimeAdapterDescriptor.coordinator`. `'tools-off'` adapters (Claude Code,
-  ordinary Pi, Codex) disable native writes and use a read-only `McpLoopbackGateway`.
-  `'prompt-only'` (`agy`, runtime enforcement tracked in `#2874`) relies on
-  coordinator prompt, skills and post-run memory audit. The `main` action
-  schema excludes `confirmable_action`.
+  ordinary Pi, Codex, and `agy` on macOS) disable native writes and use a
+  read-only `McpLoopbackGateway`. `'prompt-only'` (`agy` on Linux and Windows)
+  relies on coordinator prompt, skills and post-run memory audit. The `main`
+  action schema excludes `confirmable_action`.
   - Read operations default to `allow`; write operations default to `ask`;
     `deny` refuses the tool before execution.
   - **Browser per-site first authorization**: the first access to a site
@@ -6425,7 +6431,10 @@ product meter. Downstream Hosts supply those extensions through
   `permissions.setToolDecision` atomically stores owner overrides in
   `host/permissions.json` (schema 3). The daemon resolves MCP tool rules for
   each offer using those decisions and the Bot's selected toolsets. Tool
-  approvals use the ordinary owner approval path.
+  approvals use the ordinary owner approval path. A tool of a plugin or of a
+  server added by address asks unless the owner decided otherwise. Its decision
+  is stored under the toolset's definition revision, so it never carries over
+  to another address with the same name.
 - [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
   origin from K8 input, batching, Turn projections, offer admission and usage
   reports. K8 ledger format 10, hosted scope version 9 and switch export
@@ -6525,8 +6534,8 @@ provider selection without hardcoding any provider in the SDK or Host.
 - **Coordinator (`main`) model.** Use the first configured Host `models` key
   in this order: Bot override, App default, the Bot's own `model`. The selected
   adapter must declare `RuntimeAdapterDescriptor.coordinator`
-  (`'tools-off'` on Claude Code, ordinary Pi and Codex; `'prompt-only'` on agy,
-  runtime enforcement tracked in `#2874`). The Host checks capability at
+  (`'tools-off'` on Claude Code, ordinary Pi, Codex, and agy on macOS;
+  `'prompt-only'` on agy on Linux and Windows). The Host checks capability at
   configuration and at Turn freeze when runtime descriptors are available.
   Hosted scopes without descriptors rely on device admission. K8 records a
   `coordinator_unsupported` decline as `blocked` with `Unavailable coordinator runtime`.
@@ -7364,11 +7373,12 @@ still reach any file, network or local resource the OS user can.
 
 - **Per-offer write/shell disable for coordinator (`main`) Turns.** The daemon
   reads `coordinator: true` on an ordinary writer offer. For a `'tools-off'`
-  adapter (Claude Code, ordinary Pi, Codex), it disables native file-write and
-  shell tools and puts selected MCP servers behind a read-only `McpLoopbackGateway`.
-  `agy` declares `'prompt-only'` (`#2874`). The daemon declines before claim
-  with non-retryable `coordinator_unsupported` when the selected adapter omits
-  `coordinator` (ADR-057 D2, ADR-064 D6).
+  adapter (Claude Code, ordinary Pi, Codex, and `agy` on macOS), it disables
+  native file-write and shell tools and puts selected MCP servers behind a
+  read-only `McpLoopbackGateway`. `agy` declares `'prompt-only'` on Linux and
+  Windows. The daemon declines before claim with non-retryable
+  `coordinator_unsupported` when the selected adapter omits `coordinator`
+  (ADR-057 D2, ADR-064 D6).
 - **Resource folders and runtime-native sandboxes (ADR-057 D2).** Bot resource
   folders are supplied per reader offer via `DaemonOfferOptions.resourceFolders`
   (up to 32 entries of `{ path, access: 'read' | 'write' }` with absolute paths

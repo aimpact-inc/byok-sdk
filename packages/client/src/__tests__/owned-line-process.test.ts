@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn, type SpawnOptions } from 'node:child_process';
 import { createOwnedLineProcessSpawn, spawnOwnedLineProcess } from '../runtime/owned-line-process';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
-import { __hostExitBackstopForTests } from '../adapters/process-tree';
+import { __hostExitBackstopForTests, attachOwnedProcessGroupLedger } from '../adapters/process-tree';
 import { createOwnedTerminalSpawn } from '../runtime/owned-terminal-process';
 import { PiRpcClient } from '../adapters/pi/rpc-client';
 import { McpStdioClient } from '../mcp/client';
@@ -87,6 +87,22 @@ describe('BYOK owned line process', () => {
     const child = checkedSpawn(process.execPath, ['-e', 'const b=Buffer.from("你好\\n");process.stdout.write(b.subarray(0,2));setTimeout(()=>{process.stdout.write(b.subarray(2));process.exitCode=7},10)'], { env: {} }); live.push(child);
     const line = firstLine(child); const exited = vi.fn(); child.onExit(exited);
     await child.spawned; expect(await line).toBe('你好'); expect(await child.exited).toBe(7); expect(exited).toHaveBeenCalledWith(7);
+  });
+
+  // The ledger records POSIX process groups only.
+  it.skipIf(process.platform === 'win32')('returns the output and exit status of a command that ends while its adoption is still being recorded', async () => {
+    const recorded = Promise.withResolvers<void>();
+    const gone = Promise.withResolvers<void>();
+    const detach = attachOwnedProcessGroupLedger({ adopted: () => recorded.promise, disposed: async () => gone.resolve() });
+    try {
+      const child = checkedSpawn(process.execPath, ['-e', 'console.log("1.2.3")'], { env: {} }); live.push(child);
+      const line = firstLine(child); const onExit = vi.fn(); child.onExit(onExit);
+      await gone.promise; await new Promise(resolve => setImmediate(resolve));
+      expect(onExit).not.toHaveBeenCalled();
+      recorded.resolve();
+      await child.spawned;
+      expect(await line).toBe('1.2.3'); expect(await child.exited).toBe(0); expect(child.exitedOnItsOwn).toBe(true);
+    } finally { recorded.resolve(); detach(); }
   });
 
   it('decodes split stderr bytes and redacts the full credential before limiting and trimming the tail', async () => {

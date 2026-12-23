@@ -469,7 +469,9 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
 
   it('runs a prompt-only coordinator offer without disabling native writes', async () => {
     const agy = new StubRuntimeAdapter('agy');
-    Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().descriptor });
+    Object.defineProperty(agy, 'descriptor', {
+      value: freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'prompt-only' }),
+    });
     await start({}, undefined, [agy]);
     offer('agy-prompt-only', 'coordinator', { runtime: 'agy', coordinator: true });
     await claimed('agy-prompt-only');

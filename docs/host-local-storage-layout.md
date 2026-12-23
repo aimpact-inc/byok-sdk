@@ -33,6 +33,8 @@ owns the only Agent-home composition rule:
         codex/                         Codex agentUserContext 'excluded' only; kept until the Host removes the home
           sessions/                    Codex rollouts of this Agent's threads, linked into each task's CODEX_HOME
           archived_sessions/
+        agy/                           macOS agy coordinator (`tools-off`) only; kept until the Host removes the home
+          antigravity-cli/             rewritten deny-rule settings.json plus coordinator conversations; not swept by the SDK
       ...                             opaque Agent files
 ```
 
@@ -145,7 +147,7 @@ until it has one. TTLs are `storage.retention.ttlMs[<class>]`.
 | `owned-processes` | Exempt: one record per live runtime process; crash residue the SDK could not end stays | Operator (`owned-process-residue`) |
 | `quarantine` | Exempt: the only evidence of a corrupt journal or health file; one entry per corruption event, not per task | Operator, after `byok-agent doctor` |
 | `agent-content` | Exempt: Host product data | Host |
-| `byok-authority` | Exempt: a fixed set of SDK records per home with bounded log tails; grows with Agent count, not task count | Host, with the Agent home |
+| `byok-authority` | Exempt: a fixed set of SDK records per home with bounded log tails, and `.byok/agy/` where agy adds conversations per macOS coordinator session that the SDK does not sweep | Host, with the Agent home |
 | `store-authority` | Exempt: fixed device records and self-bounded logs (`audit.jsonl` rewrites past 10 MiB) | SDK, with the store |
 | `runtime-session-external` | Exempt: Claude, Codex, Grok, native-login agy and Pi-login session records under the runtime's own config directory, mixed with the user's sessions; never measured or deleted | Host: `ClaudeAdapterOptions.agentSessionPersistence: 'disabled'` for Claude, the runtime's own session management otherwise |
 
@@ -191,7 +193,11 @@ resume whose file was already reclaimed fails like a resume of an expired ledger
 `agy-session-store` is `<home>/.gemini/antigravity-cli` of the keyed `AgyAdapter`
 (`home` + `resolveKey`, `byok` lane). Native-lane agy runs use the user's own
 `~/.gemini/antigravity-cli` and belong to `runtime-session-external`: the SDK
-never brands, measures, or sweeps the user's native store. One keyed session
+never brands, measures, or sweeps the user's native store. On macOS, an agy
+coordinator start (`disableNativeWriteTools: true`) puts its rewritten
+`settings.json` and conversations under `<Agent home>/.byok/agy/antigravity-cli`:
+`.byok/agy/` counts as `byok-authority`, the SDK does not sweep those
+conversations, and they go with the Agent home. One keyed session
 goes as a unit once its `conversations/<id>.db` is older than the TTL: that
 file with its `-wal` and `-shm`, `brain/<id>/` and `annotations/<id>.pbtxt`.
 Files in `implicit/` and `log/` go by their own last write. Settings and the

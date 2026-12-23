@@ -570,7 +570,7 @@ function validateObservation(input: McpToolsetObservation): Readonly<McpToolsetO
   });
 }
 
-/** Records one toolset's complete `tools/list` answer against the definition it probed. */
+/** Records the tools that servers of one toolset listed, against the definition they belong to. */
 export type RecordMcpToolsetObservedTools = (
   toolsetId: string,
   expectedDefinitionRevision: string,
@@ -697,9 +697,9 @@ export class McpToolsetRegistry {
   }
 
   /**
-   * Keep the tool names the SDK's own `tools/list` probe found on every server
-   * of one toolset. The probe already admitted only grantable names within its
-   * output bound, so they are kept as they are, sorted. A probe of a definition
+   * Keep the grantable tool names that servers of one toolset listed, sorted: all
+   * servers at once from the SDK's own probe, one at a time from the per-task
+   * gateway. A server keeps its last list. An answer for a definition
    * that has since changed, or of a reserved toolset, records nothing: the
    * reload raced it. The Host-owned lifecycle observation is not touched.
    */
@@ -711,9 +711,11 @@ export class McpToolsetRegistry {
   ): void {
     const definitionRevision = this.state.definitionRevisions.get(toolsetId);
     if (definitionRevision !== expectedDefinitionRevision || this.reserved.resolved.has(toolsetId)) return;
+    const stored = this.observedTools.get(toolsetId);
+    const merged = { ...(stored?.definitionRevision === definitionRevision ? stored.observedTools.servers : {}), ...servers };
     const sorted: Record<string, readonly string[]> = {};
-    for (const serverName of Object.keys(servers).sort(compareCodeUnits)) {
-      sorted[serverName] = Object.freeze([...servers[serverName]!].sort(compareCodeUnits));
+    for (const serverName of Object.keys(merged).sort(compareCodeUnits)) {
+      sorted[serverName] = Object.freeze([...merged[serverName]!].sort(compareCodeUnits));
     }
     this.observedTools.set(toolsetId, {
       definitionRevision,

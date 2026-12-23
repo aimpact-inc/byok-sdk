@@ -1,11 +1,15 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { AGENT_HOME_INTERNAL_DIRECTORY, ensureDirectoryNoSymlink } from '../../agent-home.js';
 import { atomicWriteFile } from '../../util/atomic-write.js';
 import { isCursorAuthEnvironmentName, withoutProviderCredentials } from '../provider-credential-environment.js';
 import type { AgyGeminiProxy } from './agy-gemini-proxy.js';
 
 /** The native settings that select the Gemini provider. They name no auth method. */
-const SETTINGS = `${JSON.stringify({ modelProvider: 'gemini', setupComplete: true, onboardingComplete: true })}\n`;
+const KEYED_SETTINGS = { modelProvider: 'gemini', setupComplete: true, onboardingComplete: true } as const;
+const SETTINGS = `${JSON.stringify(KEYED_SETTINGS)}\n`;
+/** agy also applies these to subagents, swarm workers and scheduled jobs, and `edit_file` falls under `write_file`. */
+const COORDINATOR_RULES = { permissions: { deny: ['write_file(*)', 'command(*)'] } } as const;
 /** Host credentials and switches agy reads natively; only the SDK sets these. */
 const NATIVE_NAMES = /^(?:GEMINI_|GOOGLE_|AGY_|ANTIGRAVITY_)/i;
 // agy keeps `credential-user-scope` below the user config directory and looks for the session bus. Windows has no fallback for its two names, so they are set.
@@ -38,10 +42,24 @@ export async function ensureAgyHome(home: string): Promise<void> {
 }
 
 /**
+ * Prepares `<agentHome>/.byok/agy` and rewrites its `settings.json` on every
+ * start because the Agent can write in its home. Every component must be a real
+ * directory inside `agentHome`.
+ */
+export async function prepareAgyCoordinatorDir(agentHome: string, keyed: boolean): Promise<string> {
+  const dir = path.join(agentHome, AGENT_HOME_INTERNAL_DIRECTORY, 'agy');
+  const storeDir = await ensureDirectoryNoSymlink(agentHome, path.join(dir, 'antigravity-cli'));
+  const settings = keyed ? { ...KEYED_SETTINGS, ...COORDINATOR_RULES } : COORDINATOR_RULES;
+  await atomicWriteFile(path.join(storeDir, 'settings.json'), `${JSON.stringify(settings)}\n`, { mode: 0o600 });
+  return dir;
+}
+
+/**
  * Native-lane environment: keeps the user's login-shell home, XDG and bus
- * variables intact so agy reads its cached login under `~/.gemini`, drops
- * ambient provider credentials and native Gemini/agy overrides (including
- * `GEMINI_HOME`, so OAR passes no `--gemini-dir`), and disables auto-update.
+ * variables intact so agy reads its cached login, drops ambient provider
+ * credentials and native Gemini/agy overrides (including `GEMINI_HOME`, so
+ * ordinary starts pass no `--gemini-dir`; coordinator starts set `GEMINI_HOME`
+ * afterwards), and disables auto-update.
  */
 export function agyNativeEnvironment(base: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const env: Record<string, string> = {};

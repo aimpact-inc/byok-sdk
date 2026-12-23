@@ -226,7 +226,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
   // The owner alone publishes this host-process observation into the event
   // stream. CLI audit persistence uses that same event, with no second writer.
   // The login-shell snapshot every default runtime environment is built from
-  // is taken here, once per process (#1095), before runtimes are detected.
+  // is taken here (#1095), before runtimes are detected.
   await loginShellSnapshot();
   daemonState.resolvedEnvironment = { ...serviceEnvironmentStatus() };
   daemonState.environmentResolvedAt = new Date().toISOString();

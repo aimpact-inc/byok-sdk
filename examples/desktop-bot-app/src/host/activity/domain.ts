@@ -100,7 +100,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
       const count = pendingApprovals(approvals).length;
       if (count === 0) return;
       byBot.set(owner.botId, (byBot.get(owner.botId) ?? 0) + count);
-      byTask.set(taskId, inlineApprovals(approvals, summary => approvalToolTarget(summary, context.productToolsets)));
+      byTask.set(taskId, inlineApprovals(approvals, summary => approvalToolTarget(summary, context.productToolsets, context.mcpToolsets.connectedServers())));
     }));
     return { byBot, byTask };
   });
@@ -163,7 +163,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
         }
         const approvals = await server.tasks.approvals(taskId);
         const item = pendingApprovals(approvals).find(entry => entry.approvalId === approvalId);
-        const target = item?.summary === undefined ? undefined : approvalToolTarget(item.summary, context.productToolsets);
+        const target = item?.summary === undefined ? undefined : approvalToolTarget(item.summary, context.productToolsets, context.mcpToolsets.connectedServers());
         if (!target) {
           throw new BridgeError('invalid_params', 'always is only supported for pending Host MCP tool approvals');
         }

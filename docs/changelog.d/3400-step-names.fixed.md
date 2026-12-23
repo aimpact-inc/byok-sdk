@@ -1,0 +1,1 @@
+- **Fixed (desktop, #3400).** The work card and the approval card name the commands and file edits of Codex and Grok in plain words, as they do for the other AIs.

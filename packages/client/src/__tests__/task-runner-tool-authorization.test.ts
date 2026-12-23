@@ -53,7 +53,7 @@ const NO_AUTO: RuntimeCapabilities = { steer: true, resume: true, approvalIntera
 
 function makeRunner(adapter: RuntimeAdapter, sent: Envelope[], extra: Partial<Pick<TaskRunnerDeps,
   'toolAuthorization' | 'onToolReminder' | 'onToolAuthorizationDecision' | 'approvalTimeoutMs'
-  | 'getMcpToolsetSnapshot' | 'readerToolsetDefaults' | 'resolveOfferOptions'>> = {}) {
+  | 'getMcpToolsetSnapshot' | 'recordMcpToolsetObservedTools' | 'readerToolsetDefaults' | 'resolveOfferOptions'>> = {}) {
   const approvalRegistry = new ApprovalRegistry();
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); },
     advertisedCapabilities: advertiseEveryDeviceFlag, ...freshOfferEgressDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
@@ -483,6 +483,40 @@ describe('daemon tool authorization', () => {
     } finally {
       await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId, seq: 2 }));
       await fs.rm(recordDir, { recursive: true, force: true });
+    }
+  });
+
+  it('records the tools that a runtime with its own discovery lists through the gateway', async () => {
+    const adapter = new GateCapturingAdapter(AUTO_CAPABLE);
+    Object.defineProperty(adapter, 'descriptor', { value: freezeRuntimeAdapterDescriptor({
+      ...adapter.descriptor, mcpLoopbackGateway: true, requiresMcpToolsetToolObservation: false,
+    }) });
+    const registry = new McpToolsetRegistry({ docs: { mcpServers: { docs: {
+      command: process.execPath, args: [path.join(import.meta.dirname, 'fixtures', 'mcp-fixture-server.mjs')],
+    } } } });
+    const observed = () => registry.status().toolsets[0]!.observedTools?.servers;
+    const sent: Envelope[] = [];
+    const { runner } = makeRunner(adapter, sent, {
+      getMcpToolsetSnapshot: () => registry.snapshot(),
+      recordMcpToolsetObservedTools: (...args) => registry.recordObservedTools(...args),
+      resolveOfferOptions: () => ({ mcpToolRules: [] }),
+    });
+    const taskId = 'gateway-observed-tools';
+    try {
+      await runner.handleEnvelope(createEnvelope('task.offer', {
+        target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
+        agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'read docs', requiredToolsets: ['docs'],
+      }, { taskId, seq: 1 }));
+      expect(plainDecline(sent)).toBeFalsy();
+      expect(observed()).toBeUndefined();
+      const client = new McpStdioClient(adapter.inputs[0]!.mcpServers!.docs!, { env: {} });
+      try {
+        await client.connect();
+        expect(await client.listTools()).toHaveLength(2);
+      } finally { await client.close(); }
+      expect(observed()).toEqual({ docs: ['echo', 'find_leads'] });
+    } finally {
+      await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId, seq: 2 }));
     }
   });
 

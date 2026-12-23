@@ -6,13 +6,14 @@ import { BridgeError } from '../../bridge/protocol.ts';
 import { runLocalCommitUnderPhoneFence } from '../connect/commit-fence.ts';
 import type { HostContext, HostDomain } from '../domains.ts';
 import { writeJsonAtomically } from '../settings/atomic-json.ts';
-import { hostToolCatalog, TOOL_DECISIONS, toolKey, type ToolDecisionStore } from './tool-rules.ts';
+import { type ConnectedServer, decisionKey, hostToolCatalog, TOOL_DECISIONS, type ToolDecisionStore } from './tool-rules.ts';
 import type { PermissionMutationResult, PermissionRulesView, SetToolDecisionParams, ToolDecision } from './types.ts';
 
 const expectedRevision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1);
 const decision = z.enum(TOOL_DECISIONS);
 const toolName = z.string().min(1).max(128);
-const tools = z.record(z.string().min(3).max(257), decision);
+/** A connected tool's key adds its toolset's `sha256:` definition revision in front. */
+const tools = z.record(z.string().min(3).max(71 + 1 + 257), decision);
 const SCHEMA_VERSION = 3;
 const disk = z.strictObject({ schemaVersion: z.literal(SCHEMA_VERSION), revision: expectedRevision, tools: tools.optional() });
 const setTool = z.strictObject({ expectedRevision, server: toolName, tool: toolName, decision: decision.nullable() });
@@ -59,6 +60,7 @@ export interface PermissionsControllerDeps {
   readonly permissions: PermissionsStore;
   readonly toolDecisions: ToolDecisionStore;
   readonly productToolsets: Pick<HostContext['productToolsets'], 'rows' | 'mcpToolRules'>;
+  readonly connectedServers: () => readonly ConnectedServer[];
   readonly hostStorageRoot: string;
   changed(): void;
 }
@@ -72,12 +74,12 @@ export interface PermissionsController {
 
 /** Single serialized writer for `permissions.json` and the live `toolDecisions` store. */
 export function createPermissionsController(deps: PermissionsControllerDeps): PermissionsController {
-  const { permissions, toolDecisions, productToolsets, hostStorageRoot } = deps;
+  const { permissions, toolDecisions, productToolsets, connectedServers, hostStorageRoot } = deps;
   let pending = Promise.resolve();
   const view = (): PermissionRulesView => ({
     revision: permissions.current().revision,
     productToolsets: productToolsets.rows,
-    tools: hostToolCatalog(productToolsets, toolDecisions.current()),
+    tools: hostToolCatalog(productToolsets, connectedServers(), toolDecisions.current()),
   });
   const apply = (server: string, tool: string, nextDecision: ToolDecision | null, expected?: number): Promise<PermissionMutationResult> => {
     const work = pending.then(() => runLocalCommitUnderPhoneFence(async (): Promise<PermissionMutationResult> => {
@@ -85,9 +87,10 @@ export function createPermissionsController(deps: PermissionsControllerDeps): Pe
       if (expected !== undefined && expected !== current.revision) {
         return { ok: false, code: 'permission_revision_conflict', message: 'Permission rules changed. Reload them and try again.' };
       }
-      const known = hostToolCatalog(productToolsets, {}).some(row => row.server === server && row.tool === tool);
-      if (!known) return { ok: false, code: 'permission_tool_unknown', message: 'This app has no such tool' };
-      const key = toolKey(server, tool);
+      const connected = connectedServers();
+      const row = hostToolCatalog(productToolsets, connected, toolDecisions.current()).find(entry => entry.server === server && entry.tool === tool);
+      if (!row) return { ok: false, code: 'permission_tool_unknown', message: 'This app has no such tool' };
+      const key = decisionKey(row, connected);
       const { [key]: _old, ...rest } = current.tools ?? {};
       const nextTools = nextDecision === null ? rest : { ...rest, [key]: nextDecision };
       const { tools: _tools, ...base } = current;
