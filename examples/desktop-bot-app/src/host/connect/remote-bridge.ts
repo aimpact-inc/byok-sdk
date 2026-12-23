@@ -87,6 +87,7 @@ const LOCAL_SETUP_HINTS = {
   'shell.openVoiceSettings': 'desktop',
   'tools.scan': 'settings.tools', 'tools.import': 'settings.tools', 'tools.prepareAddress': 'settings.tools', 'tools.connect': 'settings.tools', 'tools.cancelConnect': 'settings.tools', 'tools.catalog': 'settings.tools', 'tools.add': 'settings.tools',
   'tools.install': 'settings.tools', 'tools.installCancel': 'settings.tools', 'tools.installed': 'settings.tools', 'tools.uninstall': 'settings.tools',
+  'plugins.list': 'settings.tools', 'plugins.addFolder': 'settings.tools', 'plugins.setEnabled': 'settings.tools', 'plugins.remove': 'settings.tools', 'plugins.prepareServer': 'settings.tools',
   'google.view': 'settings.connectors', 'google.connect': 'settings.connectors', 'google.cancel': 'settings.connectors',
   'google.disconnect': 'settings.connectors',
   'drive.view': 'settings.connectors', 'drive.save': 'settings.connectors', 'drive.saved': 'settings.connectors',

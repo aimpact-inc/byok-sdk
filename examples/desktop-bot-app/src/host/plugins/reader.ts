@@ -1,13 +1,10 @@
 import { promises as fsp, type Stats } from 'node:fs';
 import path from 'node:path';
-import { isReservedMcpServerName } from '@byok-sdk/client';
-import { parseSkillFrontmatter, SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES } from '@byok-sdk/core';
+import { GRANTABLE_MCP_SERVER_NAME, isReservedMcpServerName } from '@byok-sdk/client';
+import { parseLocalSkillEntry, SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES } from '@byok-sdk/core';
 
 export const PLUGIN_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json';
 export const MCP_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/mcp.schema.json';
-
-/** Must match `GRANTABLE_MCP_SERVER_NAME` in `packages/client/src/mcp/observation.ts`. */
-export const GRANTABLE_MCP_SERVER_NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/u;
 
 const PLUGIN_NAME = /^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/u;
 const MANIFEST_STRINGS = ['displayName', 'version', 'description', 'homepage', 'repository', 'license', 'privacyPolicyUrl', 'termsOfServiceUrl'] as const;
@@ -134,7 +131,7 @@ async function readOneSkill(realRoot: string, id: string, dir: string): Promise<
   if (entry === undefined) fail('unreadable', `${label} disappeared while reading`);
   const bytes = await readBoundedFile(entry.realPath, entry.stats, label, SKILL_PACK_FILE_MAX_BYTES);
   let frontmatter;
-  try { frontmatter = parseSkillFrontmatter(utf8.decode(bytes)); }
+  try { frontmatter = parseLocalSkillEntry(utf8.decode(bytes)).frontmatter; }
   catch (e) { fail('skill_invalid_frontmatter', e instanceof Error ? e.message : String(e)); }
   if (frontmatter.name !== id) {
     fail('skill_invalid_frontmatter', `${SKILL_PACK_ENTRY_PATH} declares name ${JSON.stringify(frontmatter.name)} in folder ${JSON.stringify(id)}`);

@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import {
   SkillRegistry, SkillRegistryError, SkillRevisionConflictError,
-  type Daemon, type SkillEntryStatus, type SkillRegistryErrorCode, type SkillRegistryStatus,
+  type Daemon, type SkillEntryStatus, type SkillRegistryErrorCode, type SkillRegistryStatus, type SkillSource,
 } from '@byok-sdk/client';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
 import { CLOUDFLARE_CLI_SKILL_ID } from '../../watch/cf-cli.ts';
-import { isRecord } from './mcp-store.ts';
-import { SkillsDamagedError, type SkillsFile, type skillsStore } from './skills-store.ts';
-import type { SkillFolderParams, BrokenSkill, RemoveSkillParams, SkillBot,
+import { isPluginEntrySource, isRecord } from './mcp-store.ts';
+import { SkillsDamagedError, type SkillsFile, type StoredSkillEntry, type skillsStore } from './skills-store.ts';
+import type { PluginEntrySource, SkillFolderParams, BrokenSkill, RemoveSkillParams, SkillBot,
   SkillsLibraryView, SkillsMutationResult, SkillsRevisionConflict, SkillsSelectionRefusal,
 } from './types.ts';
 
@@ -17,11 +17,13 @@ type SkillsStore = ReturnType<typeof skillsStore>;
 export interface SkillsUsePolicy {
   bots(): readonly (SkillBot & { readonly archived: boolean; readonly skills?: readonly string[] })[];
   active(): readonly { readonly botId: string; readonly skills: readonly string[] }[];
+  /** Open Turns only (excluding idle Bot selections). */
+  openTurns(): readonly { readonly botId: string; readonly skills: readonly string[] }[];
 }
 
 export interface SkillsLibrary {
   readonly saved: SkillsFile;
-  readonly verified: SkillsFile['skills'];
+  readonly verified: Readonly<Record<string, SkillSource>>;
   readonly broken: readonly BrokenSkill[];
 }
 
@@ -65,9 +67,32 @@ function hasNetworkPathPrefix(source: unknown): boolean {
   return isRecord(source) && typeof source.path === 'string' && /^[\\/]{2}/.test(source.path);
 }
 
+function stripSkillOwner(file: string, id: string, entry: unknown): { readonly sdkSource: unknown; readonly owner?: PluginEntrySource } {
+  if (!isRecord(entry) || !Object.hasOwn(entry, 'source')) return { sdkSource: entry };
+  if (!isPluginEntrySource(entry.source)) {
+    throw new SkillsDamagedError(file, `Skill ${JSON.stringify(id)} has invalid source`);
+  }
+  const { source: owner, ...rest } = entry;
+  return { sdkSource: rest, owner };
+}
+
+function probeSingleSkillFolder(id: string, source: unknown): SkillEntryStatus['source'] {
+  // A network share is not a local folder, and probing it can contact the server.
+  if (hasNetworkPathPrefix(source)) {
+    throw new SkillRegistryError('path_unsafe', 'Choose a local skill folder.', { skillId: id });
+  }
+  // With no pack store configured, the SDK still validates the source but never resolves an installed pack.
+  const entry = new SkillRegistry({ [id]: source as SkillSource }).snapshot().skills.get(id)!;
+  if (entry.sourceKind !== 'directory') {
+    throw new SkillRegistryError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.', { skillId: id });
+  }
+  return entry.source;
+}
+
 function probeLibrary(
   file: string,
   saved: SkillsFile,
+  isPluginDisabled: (plugin: string) => boolean,
   changedId?: string,
 ): SkillsLibrary {
   const ids = Object.keys(saved.skills);
@@ -84,18 +109,10 @@ function probeLibrary(
       if (id === changedId) throw new SkillChangeError('invalid_skill_id', detail);
       throw new SkillsDamagedError(file, detail);
     }
-    const source = saved.skills[id]!;
+    const { sdkSource, owner } = stripSkillOwner(file, id, saved.skills[id]!);
+    if (owner !== undefined && isPluginDisabled(owner.plugin)) continue;
     try {
-      // A network share is not a local folder, and probing it can contact the server.
-      if (hasNetworkPathPrefix(source)) {
-        throw new SkillRegistryError('path_unsafe', 'Choose a local skill folder.', { skillId: id });
-      }
-      // With no pack store configured, the SDK still validates the source but never resolves an installed pack.
-      const entry = new SkillRegistry({ [id]: source }).snapshot().skills.get(id)!;
-      if (entry.sourceKind !== 'directory') {
-        throw new SkillRegistryError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.', { skillId: id });
-      }
-      verified.push([id, entry.source]);
+      verified.push([id, probeSingleSkillFolder(id, sdkSource)]);
     } catch (error) {
       if (!(error instanceof SkillRegistryError)) throw error;
       const status = probeFailure[error.code];
@@ -109,8 +126,11 @@ function probeLibrary(
   return { saved, verified: Object.fromEntries(verified), broken };
 }
 
-export async function readSkillsLibrary(store: SkillsStore): Promise<SkillsLibrary> {
-  return probeLibrary(store.file, await store.read());
+export async function readSkillsLibrary(
+  store: SkillsStore,
+  isPluginDisabled: (plugin: string) => boolean,
+): Promise<SkillsLibrary> {
+  return probeLibrary(store.file, await store.read(), isPluginDisabled);
 }
 
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
@@ -126,6 +146,7 @@ export class SkillsController {
     private readonly store: SkillsStore,
     private current: SkillsLibrary,
     private readonly changed: () => void,
+    private readonly isPluginDisabled: (plugin: string) => boolean,
   ) {
     this.committedStatus = daemon.status().skills;
   }
@@ -166,6 +187,10 @@ export class SkillsController {
       const sdkRevision = this.daemon.status().skills.revision;
       if (this.hasConflict(expectedRevision, sdkRevision)) return revisionConflict;
       if (Object.hasOwn(this.current.saved.skills, id)) {
+        const owner = this.current.saved.skills[id]?.source;
+        if (owner !== undefined) {
+          return { ok: false, code: 'skill_owned_by_plugin', message: `Skill ${JSON.stringify(id)} is managed by plugin ${JSON.stringify(owner.plugin)}` };
+        }
         return { ok: false, code: 'skill_already_saved', message: `Skill ${JSON.stringify(id)} is already saved` };
       }
       const skills = { ...this.current.saved.skills, [id]: { path } };
@@ -181,6 +206,10 @@ export class SkillsController {
       if (!Object.hasOwn(this.current.saved.skills, id)) {
         return { ok: false, code: 'skill_not_saved', message: `Skill ${JSON.stringify(id)} is not saved` };
       }
+      const owner = this.current.saved.skills[id]?.source;
+      if (owner !== undefined) {
+        return { ok: false, code: 'skill_owned_by_plugin', message: `Skill ${JSON.stringify(id)} is managed by plugin ${JSON.stringify(owner.plugin)}` };
+      }
       const skills = { ...this.current.saved.skills, [id]: { path } };
       return this.install({ schemaVersion: 1, skills }, sdkRevision, { kind: 'locate', id });
     });
@@ -192,6 +221,10 @@ export class SkillsController {
       if (this.hasConflict(expectedRevision, sdkRevision)) return revisionConflict;
       if (!Object.hasOwn(this.current.saved.skills, id)) {
         return { ok: false, code: 'skill_not_saved', message: `Skill ${JSON.stringify(id)} is not saved` };
+      }
+      const owner = this.current.saved.skills[id]?.source;
+      if (owner !== undefined) {
+        return { ok: false, code: 'skill_owned_by_plugin', message: `Skill ${JSON.stringify(id)} is managed by plugin ${JSON.stringify(owner.plugin)}` };
       }
       const skills = { ...this.current.saved.skills };
       delete skills[id];
@@ -207,10 +240,77 @@ export class SkillsController {
     });
   }
 
+  hasSkill(id: string): boolean { return Object.hasOwn(this.current.saved.skills, id); }
+  ownerOf(id: string): PluginEntrySource | undefined { return this.current.saved.skills[id]?.source; }
+  ownedByPlugin(plugin: string): readonly string[] {
+    return Object.keys(this.current.saved.skills).filter(id => this.current.saved.skills[id]?.source?.plugin === plugin).sort();
+  }
+  isDisabledPluginSkill(id: string): boolean {
+    const plugin = this.current.saved.skills[id]?.source?.plugin;
+    return plugin !== undefined && this.isPluginDisabled(plugin);
+  }
+  skillStatus(id: string): 'verified' | 'missing' | 'invalid' | 'disabled' {
+    if (this.isDisabledPluginSkill(id)) return 'disabled';
+    return Object.hasOwn(this.current.verified, id) ? 'verified' : (this.current.broken.find(e => e.id === id)?.status ?? 'invalid');
+  }
+  totalSavedCountLocked(): number { return Object.keys(this.current.saved.skills).length; }
+
+  probePluginSkill(id: string, dir: string): { readonly ok: true } | { readonly ok: false; readonly code: SkillRegistryErrorCode; readonly message: string } {
+    if (id === CLOUDFLARE_CLI_SKILL_ID) return { ok: false, code: 'invalid_skill_id', message: `Skill ${JSON.stringify(id)} uses an id that this app reserves` };
+    try { probeSingleSkillFolder(id, { path: dir }); return { ok: true }; }
+    catch (error) { if (error instanceof SkillRegistryError) return { ok: false, code: error.code, message: error.message }; throw error; }
+  }
+
+  openTurnUsersOfLocked(ids: readonly string[]): SkillBot[] {
+    const target = new Set(ids);
+    if (target.size === 0) return [];
+    const policy = this.usePolicy();
+    const names = new Map(policy.bots().map(({ id, name }) => [id, name]));
+    const users = new Set(policy.openTurns().filter(({ skills }) => skills.some(id => target.has(id))).map(({ botId }) => botId));
+    return [...users].map(id => ({ id, name: names.get(id) ?? id }));
+  }
+
+  private publish(candidate: SkillsLibrary, receipt: ReturnType<SkillsDaemon['reloadSkills']>): void {
+    const previousRevision = this.revision();
+    this.current = candidate;
+    this.committedStatus = receipt;
+    if (this.revision() !== previousRevision) this.changed();
+  }
+
+  private async persistAndPublish(candidate: SkillsLibrary, receipt: ReturnType<SkillsDaemon['reloadSkills']>, persist: boolean): Promise<void> {
+    if (persist) {
+      try {
+        await this.store.write(candidate.saved);
+      } catch (writeError) {
+        try { this.daemon.reloadSkills(this.current.verified, receipt.revision); } catch (rollbackError) {
+          throw new AggregateError([writeError, rollbackError],
+            `Skills library write failed: ${errorMessage(writeError)}. Rollback failed: ${errorMessage(rollbackError)}`);
+        }
+        throw writeError;
+      }
+    }
+    this.publish(candidate, receipt);
+  }
+
+  syncDisabledPluginsLocked(): void {
+    const candidate = probeLibrary(this.store.file, this.current.saved, this.isPluginDisabled);
+    this.publish(candidate, this.daemon.reloadSkills(candidate.verified, this.daemon.status().skills.revision));
+  }
+
+  async replacePluginSkillsLocked(plugin: string, nextSkills: readonly { readonly id: string; readonly path: string }[]): Promise<void> {
+    const skills: Record<string, StoredSkillEntry> = {};
+    for (const [id, entry] of Object.entries(this.current.saved.skills)) if (entry.source?.plugin !== plugin) skills[id] = entry;
+    for (const { id, path } of nextSkills) skills[id] = { path, source: { plugin } };
+    const candidate = probeLibrary(this.store.file, { schemaVersion: 1, skills }, this.isPluginDisabled);
+    const receipt = this.daemon.reloadSkills(candidate.verified, this.daemon.status().skills.revision);
+    await this.persistAndPublish(candidate, receipt, true);
+  }
+
   private revision(): string {
-    const { saved, broken } = this.current;
+    const { saved, verified, broken } = this.current;
     const sources = Object.keys(saved.skills).sort().map(id => [id, saved.skills[id]]);
-    const snapshot = JSON.stringify([this.committedStatus.revision, sources, broken]);
+    const active = Object.keys(verified).sort();
+    const snapshot = JSON.stringify([this.committedStatus.revision, sources, active, broken]);
     return `sha256:${createHash('sha256').update(snapshot).digest('hex')}`;
   }
 
@@ -221,7 +321,7 @@ export class SkillsController {
 
   private selectionRefusal: CheckBotSkills = (ids, expectedRevision) => {
     if (this.hasConflict(expectedRevision, this.daemon.status().skills.revision)) return revisionConflict;
-    const unavailable = ids.filter(id => !Object.hasOwn(this.current.verified, id));
+    const unavailable = ids.filter(id => !Object.hasOwn(this.current.verified, id) && !this.isDisabledPluginSkill(id));
     if (unavailable.length === 0) return undefined;
     return { ok: false, code: 'skill_not_verified', ids: unavailable, message: 'The selected skills must verify.' };
   };
@@ -247,18 +347,27 @@ export class SkillsController {
     const { skills } = this.current.saved;
     return {
       revision: this.revision(),
-      skills: Object.keys(skills).sort().map(id => ({
-        ...entries.get(id)!,
-        source: skills[id]!,
-        usedByBots: bots.filter(bot => bot.skills?.includes(id)).map(({ id, name }) => ({ id, name })),
-      })),
+      skills: Object.keys(skills).sort().flatMap(id => {
+        const stored = skills[id]!;
+        const owner = stored.source;
+        if (owner !== undefined && this.isPluginDisabled(owner.plugin)) return [];
+        const entry = entries.get(id);
+        if (entry === undefined) return [];
+        const { source: _owner, ...skillSource } = stored;
+        return [{
+          ...entry,
+          source: skillSource as SkillSource,
+          ...(owner === undefined ? {} : { plugin: owner.plugin }),
+          usedByBots: bots.filter(bot => bot.skills?.includes(id)).map(({ id, name }) => ({ id, name })),
+        }];
+      }),
     };
   }
 
   private async install(next: SkillsFile, sdkRevision: string, operation: InstallOperation): Promise<SkillsMutationResult> {
     let candidate: SkillsLibrary;
     try {
-      candidate = probeLibrary(this.store.file, next, 'id' in operation ? operation.id : undefined);
+      candidate = probeLibrary(this.store.file, next, this.isPluginDisabled, 'id' in operation ? operation.id : undefined);
     } catch (error) {
       if (error instanceof SkillChangeError) return { ok: false, code: error.code, message: error.message };
       throw error;
@@ -279,24 +388,7 @@ export class SkillsController {
       }
       throw error;
     }
-    if (operation.kind !== 'reload') {
-      try {
-        await this.store.write(next);
-      } catch (writeError) {
-        try {
-          this.daemon.reloadSkills(this.current.verified, receipt.revision);
-        } catch (rollbackError) {
-          throw new AggregateError([writeError, rollbackError],
-            `Skills library write failed: ${errorMessage(writeError)}. Rollback failed: ${errorMessage(rollbackError)}`);
-        }
-        throw writeError;
-      }
-    }
-    const previousRevision = this.revision();
-    this.current = candidate;
-    this.committedStatus = receipt;
-    const library = this.view();
-    if (library.revision !== previousRevision) this.changed();
-    return { ok: true, library };
+    await this.persistAndPublish(candidate, receipt, operation.kind !== 'reload');
+    return { ok: true, library: this.view() };
   }
 }
