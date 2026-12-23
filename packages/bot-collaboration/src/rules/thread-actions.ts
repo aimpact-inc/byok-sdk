@@ -10,7 +10,7 @@ import { activeThreads, addThread, BOT_ACTIVE_THREADS_MAX, botThreadId, closeWai
   lowerAuthority, openThreadOf, ownerThreadId, reactRef, REACTION_MAX_PER_MESSAGE, reactionEmoji, reactionMessageKey, routineThreadId,
   stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_MESSAGE_LIMIT, THREAD_OPEN_LIMIT, ThreadError, threadMessageText, threadMessageTurnId,
   threadOf, threadReason, threadStatus, threadTitle, type StateThreadFactsSlice, type Thread, type ThreadCleanupIntent, type ThreadOrigin,
-  type ThreadRuntimeFacts, type ThreadSession, type ThreadStatus, type ThreadsState } from './threads.js';
+  type ThreadProviderFallback, type ThreadRuntimeFacts, type ThreadSession, type ThreadStatus, type ThreadsState } from './threads.js';
 
 /**
  * The thread actions and owner thread commands of ADR-057 as pure rules: `open_thread`, `message_thread`, `forward_to_thread`,
@@ -45,16 +45,22 @@ function spendThreadMessageBudget(state: Pick<ThreadActionState, 'budgets'>, roo
   if (rootBudgetExhausted(state, root, rootBudget, now)) throw new ThreadError('budget_exhausted', 'Root budget exhausted');
   budget.threadMessage++;
 }
-export type ProviderAvailable = (botId: string, providerKey: string) => boolean;
+/**
+ * ADR-057 D5 / ADR-064 D4, D6: rechecks whether `providerKey` is currently available for `botId`. Returns `undefined`
+ * when unavailable (refusing `open_thread` / `retarget_thread` with `provider_unavailable`), else `{ fallback? }`
+ * carrying any composer-pick fallback that allowed this provider.
+ */
+export type ResolveProvider = (botId: string, providerKey: string) => { readonly fallback?: ThreadProviderFallback } | undefined;
 /**
  * D5 / D9 / D10: the `open_thread` items of one outcome, in index order, so a limit refuses from the last index. Allowed
- * only on `main` Turns and `watch` hit Turns. Rechecks provider availability via `providerAvailable` (refuses with
- * `provider_unavailable` without substitution). Enforces `BOT_ACTIVE_THREADS_MAX = 16` (open non-`main` threads with
- * `working`/`waiting`/`needs_you`) and per-root `THREAD_OPEN_LIMIT = 4`. In `observe`, owner-input-triggered `open_thread`
- * (`user` or `answer` with `owner` authority) creates directly; autonomous `open_thread` records as would-do.
+ * only on `main` Turns and `watch` hit Turns. Rechecks provider availability via `resolveProvider` (refuses with
+ * `provider_unavailable` without substitution, and records any returned `fallback` on the new thread). Enforces
+ * `BOT_ACTIVE_THREADS_MAX = 16` (open non-`main` threads with `working`/`waiting`/`needs_you`) and per-root
+ * `THREAD_OPEN_LIMIT = 4`. In `observe`, owner-input-triggered `open_thread` (`user` or `answer` with `owner` authority)
+ * creates directly; autonomous `open_thread` records as would-do.
  */
 export function applyOpenThread(state: ThreadActionState, turn: Turn, taskId: string, outcome: BotTurnOutcome, now: number,
-  accept: ThreadAccept, gate: AutonomyGate, providerAvailable?: ProviderAvailable,
+  accept: ThreadAccept, gate: AutonomyGate, resolveProvider?: ResolveProvider,
   runtimeOf?: (threadId: string) => ThreadRuntimeFacts | undefined, rootBudget?: RootBudgetPolicy): void {
   const allowedRole = isMainThread(state, turn.botId, turn.threadId) || turn.source === 'watch';
   const ownerTriggered = (turn.source === 'user' || turn.source === 'answer') && turn.authority === 'owner';
@@ -70,7 +76,8 @@ export function applyOpenThread(state: ThreadActionState, turn: Turn, taskId: st
       if (Object.hasOwn(state.threads, id)) return;
       const title = threadTitle(action.title);
       const reason = threadReason(action.reason);
-      if (!providerAvailable || !providerAvailable(turn.botId, action.provider)) {
+      const resolved = resolveProvider?.(turn.botId, action.provider);
+      if (!resolved) {
         throw new ThreadError('provider_unavailable', 'The selected provider is not available');
       }
       if (activeThreads(state, turn.botId, runtimeOf).length >= BOT_ACTIVE_THREADS_MAX) {
@@ -78,6 +85,7 @@ export function applyOpenThread(state: ThreadActionState, turn: Turn, taskId: st
       }
       spendThreadBudget(state, turn.root, now, rootBudget);
       addThread(state, { id, botId: turn.botId, title, origin: 'bot', provider: action.provider, reason,
+        ...(resolved.fallback ? { providerFallback: resolved.fallback } : {}),
         ...(turn.threadId === undefined ? {} : { parentThreadId: turn.threadId }), createdAt: now });
       addTurn(state, { id: hash(['thread_open', id]), root: turn.root, source: 'thread_open', request: action.request, botId: turn.botId, threadId: id,
         authority: turn.authority ?? 'bot' });
@@ -152,22 +160,23 @@ export function applyRetitleThread(state: Pick<ThreadActionState, 'threads'>, tu
 }
 /**
  * D5: coordinator `retarget_thread` switches an open non-`main` thread to another available provider after rechecking
- * `providerAvailable` (refuses with `provider_unavailable` without substitution). The next offer compares the old session
- * with the selected provider (D4).
+ * `resolveProvider` (refuses with `provider_unavailable` without substitution). Clears any creation-time fallback, and
+ * the next offer compares the old session with the selected provider (D4).
  */
 export function applyRetargetThread(state: Pick<ThreadActionState, 'threads'>, turn: Turn, outcome: BotTurnOutcome, accept: ThreadAccept,
-  providerAvailable?: ProviderAvailable): void {
+  resolveProvider?: ResolveProvider): void {
   outcome.retarget_thread?.forEach(action => accept('retarget_thread', () => {
     if (!isMainThread(state, turn.botId, turn.threadId)) throw new ThreadError('not_main_thread', 'Only the main thread can retarget threads');
     refuseClosedThread(state, turn);
     const target = openThreadOf(state, action.threadId, turn.botId);
     if (target.origin === 'main') throw new ThreadError('main_thread', 'The main thread cannot be retargeted');
     const reason = threadReason(action.reason);
-    if (!providerAvailable || !providerAvailable(turn.botId, action.provider)) {
+    if (!resolveProvider?.(turn.botId, action.provider)) {
       throw new ThreadError('provider_unavailable', 'The selected provider is not available');
     }
     target.provider = action.provider;
     target.reason = reason;
+    delete target.providerFallback;
   }));
 }
 /**
@@ -301,9 +310,11 @@ export function ownerForward(state: ThreadActionState, ref: MessageRef, target: 
  * D7: the owner opens an `owner` thread. It starts no Turn: its first message goes through `input(..., { threadId })` like
  * every later one, so a thread can exist, close and reopen before any message runs. `requestId` makes it idempotent.
  */
-export function openOwnerThread(state: Pick<ThreadsState, 'threads'>, botId: string, input: { requestId: string; title: string; provider?: string }, now: number): string {
+export function openOwnerThread(state: Pick<ThreadsState, 'threads'>, botId: string,
+  input: { requestId: string; title: string; provider?: string; providerFallback?: ThreadProviderFallback }, now: number): string {
   return addThread(state, { id: ownerThreadId(botId, input.requestId), botId, title: threadTitle(input.title), origin: 'owner', createdAt: now,
-    ...(input.provider === undefined ? {} : { provider: input.provider }) }).id;
+    ...(input.provider === undefined ? {} : { provider: input.provider }),
+    ...(input.providerFallback === undefined ? {} : { providerFallback: input.providerFallback }) }).id;
 }
 /** D8: the thread of one Bot routine, opened when the routine is created. A sealed routine shows no prompt, so its title is fixed. */
 export function addRoutineThread(state: Pick<ThreadsState, 'threads'>, botId: string, routineId: string, prompt: string | undefined, now: number): Thread {

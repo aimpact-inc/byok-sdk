@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CollaborationState } from './model.js';
-import { threadChoices, threadModelPick, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
+import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
+import { hash } from '@byok-sdk/server/execution-core/canonical';
 
 const template = (harnessId: string, modelId: string, deviceId = 'device-1') => ({
   deviceId,
@@ -45,5 +46,45 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
     expect(threadChoices(stateWith(), 'bot-1', models, providers)).toEqual(providers);
     expect(threadChoices(stateWith({ model: 'claude:sonnet' }), 'bot-2', models, providers)).toEqual(providers);
     expect(threadModelPick(stateWith({ model: 'removed' }), 'bot-1', models)).toBeUndefined();
+  });
+
+  it('allows unread/read_failed for the picked model only, reports unavailable/reauth_required/provider_exhausted fallbacks, and records them in assignThreadProviders (#3464)', () => {
+    const classified = {
+      'claude:opus': { ...template('claude', 'opus'), logicalModelId: 'opus' },
+      'claude:sonnet': { ...template('claude', 'sonnet'), logicalModelId: 'sonnet' },
+      'codex:sol': { ...template('codex', 'sol'), logicalModelId: 'sol' },
+    } as Record<string, BotExecutionTemplate>;
+    const rt: BotRuntimeAccess = {
+      turnAdmitted: () => true,
+      describe: () => ({ coordinator: 'native', readerResourceFolders: true, capabilities: { resume: true, durableLane: false } }) as never,
+    };
+    const makeState = (claudeRead: unknown, threadModel?: { model: string }) => ({
+      team: { bots: { 'bot-1': { execution: { deviceId: 'device-1' } } } },
+      threads: {
+        t1: { id: 't1', botId: 'bot-1', title: 'R', origin: 'routine', state: 'open', lastTurnOrdinal: 0, createdAt: 0 },
+      },
+      providers: {
+        configuration: { coordinator: 'claude:opus', bots: threadModel ? { 'bot-1': { threadModel } } : {} },
+        usage: {
+          ...(claudeRead === undefined ? {} : { [hash(['device-1', 'claude', null])]: claudeRead }),
+          [hash(['device-1', 'codex', null])]: { kind: 'available', readAt: 0, rateLimited: false, windows: [{ usedRatio: 0.1 }] },
+        },
+      },
+    }) as unknown as CollaborationState;
+
+    // Unread pick runs; unpicked claude:opus still excluded.
+    const unread = makeState(undefined, { model: 'claude:sonnet' });
+    expect(availableProviderModels(unread, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['claude:sonnet', 'codex:sol']);
+    expect(selectThreadProviders(unread, 'bot-1', classified, rt, 100, () => true).fallback).toBeUndefined();
+
+    // read_failed without pick: both claude models excluded from automatic choice.
+    const autoReadFailed = makeState({ kind: 'read_failed', readAt: 0 });
+    expect(availableProviderModels(autoReadFailed, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['codex:sol']);
+
+    // unavailable pick: falls back with reason 'unavailable' and assignThreadProviders records it.
+    const unavailable = makeState({ kind: 'unavailable', readAt: 0 }, { model: 'claude:sonnet' });
+    expect(selectThreadProviders(unavailable, 'bot-1', classified, rt, 100, () => true).fallback).toEqual({ picked: 'claude:sonnet', reason: 'unavailable' });
+    assignThreadProviders(unavailable, botId => selectThreadProviders(unavailable, botId, classified, rt, 100, () => true));
+    expect(unavailable.threads.t1).toMatchObject({ provider: 'codex:sol', providerFallback: { picked: 'claude:sonnet', reason: 'unavailable' } });
   });
 });

@@ -38,7 +38,7 @@ import { watchContext, type WatchOptions } from './watches.js';
 import { liveWatches, type Watch, type WatchContext } from './rules/watches.js';
 import type { WatchInboxHit } from '@byok-sdk/protocol/watch';
 import type { DaemonConfig, DaemonOfferOptions } from '@byok-sdk/client';
-import { availableProviders, clearQuotaFailure, type BotExecutionTemplate, type BotRuntimeAccess, type ProviderConfiguration } from './providers.js';
+import { availableProviders, clearQuotaFailure, selectThreadProviders, type BotExecutionTemplate, type BotRuntimeAccess, type ProviderConfiguration } from './providers.js';
 import type { InboundDisposition } from './rules/inbound.js';
 import { bootstrapHostLedger, checkedHostOffer, checkHostModelInstructions, createHostExecutionCore, modelsOf, validateHostConfig } from './host-config.js';
 import {
@@ -350,12 +350,13 @@ export class BotCollaboration {
     const process = () => this.process();
     const watchContextFn = () => this.watchContext();
     const providersFor = (l: LedgerState, st: CollaborationState, botId: string, now?: number, limit?: number) => this.providersFor(l, st, botId, now, limit);
+    const selectProviders = (st: CollaborationState, botId: string, now?: number) => this.selectProviders(st, botId, now);
     const commitOwner = (id: string, cmd: Command, extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>) => this.commitOwner(id, cmd, extra);
     const pinThreadSessions = (ledger?: LedgerState) => this.pinThreadSessions(ledger);
     hostContexts.set(this, {
       cmd: {
         ledger, core: this.core, options: this.options, now: this.now, models, offer, snapshot, write,
-        checkHostInstructions: next => this.checkHostInstructions(next), providersFor, commitOwner,
+        checkHostInstructions: next => this.checkHostInstructions(next), selectProviders, commitOwner,
         watchOrThrow: () => this.watchOrThrow(), refreshQuota: () => this.refreshQuota(), pinThreadSessions,
         schedulePass: () => this.schedulePass(),
         sync: (s, rows) => this.sync(s, rows), process,
@@ -421,6 +422,10 @@ export class BotCollaboration {
   private providersFor(ledger: LedgerState, state: CollaborationState, botId: string, now = this.now(), limit = PROVIDER_ENUM_MAX) {
     return availableProviders(ledger, state, botId, this.models(), this.options.runtime, now,
       deviceId => deviceRefusal(state, deviceId) === undefined, limit);
+  }
+  private selectProviders(state: CollaborationState, botId: string, now = this.now()) {
+    return selectThreadProviders(state, botId, this.models(), this.options.runtime, now,
+      deviceId => deviceRefusal(state, deviceId) === undefined);
   }
   /** Replaces the Host's outcome offer at run time. */
   setOffer(offer: OutcomeOffer): Promise<void> {
@@ -500,7 +505,7 @@ export class BotCollaboration {
    */
   threadProviders(botId: string): string[] {
     const ledger = this.ledger.snapshot();
-    return this.providersFor(ledger, stateOf(ledger.application), botId, this.now(), Infinity).map(provider => provider.key);
+    return this.selectProviders(stateOf(ledger.application), botId, this.now()).providers.map(provider => provider.key);
   }
   /** ADR-057 D7: opens an `owner` thread of `botId` and returns its id. */
   openThread(botId: string, input: { requestId: string; title: string; provider?: string }, ...by: PrincipalArg): Promise<string> {
@@ -631,7 +636,7 @@ export class BotCollaboration {
       matchStandingRule: this.options.matchStandingRule,
       commitCallback: (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports),
       deliverPort: (st, id) => this.deliverPort(st, id),
-      providersFor: (l, st, botId, now, limit) => this.providersFor(l, st, botId, now, limit),
+      selectProviders: (st, botId, now) => this.selectProviders(st, botId, now),
       schedulerFacts: (s, thread) => this.schedulerFacts(s, thread),
       watchContext: () => this.watchContext(),
     }, state, key, taskId, document, tx);

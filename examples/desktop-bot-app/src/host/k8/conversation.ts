@@ -104,6 +104,11 @@ export interface ConversationOptions {
   readonly confirmableExtensions?: readonly ConversationConfirmable[];
   /** Standing auto-confirm rules service (ADR-0084); defaults to a service over `store`. */
   readonly standingRules?: StandingRulesService;
+  /** Disabled plugin filters: omit disabled entries from K8's `TeamSnapshot` while preserving Bots' stored lists. */
+  readonly isToolsetDisabled?: (id: string) => boolean;
+  readonly isSkillDisabled?: (id: string) => boolean;
+  /** True when any plugin is installed, on or off: the two filters above then depend on state outside the store. */
+  readonly hasPlugins?: () => boolean;
   /** Signalled after outbox projections reach the store, so views reading it refresh. */
   readonly changed?: () => void;
   readonly now?: () => number;
@@ -307,11 +312,15 @@ export class ReplyReadbackError extends Error {
   }
 }
 
-function teamSnapshot(roster: Roster): TeamSnapshot {
+function teamSnapshot(roster: Roster, filter?: Pick<ConversationOptions, 'isToolsetDisabled' | 'isSkillDisabled'>): TeamSnapshot {
   return {
     revision: roster.revision,
-    // K8 has no preset field; strip it at the snapshot boundary.
-    bots: roster.bots.map(({ preset: _preset, ...bot }) => ({ ...bot, mainBot: false })),
+    // K8 has no preset field; strip it at the snapshot boundary and omit disabled plugin entries.
+    bots: roster.bots.map(({ preset: _preset, toolsets, skills, ...bot }) => {
+      const t = filter?.isToolsetDisabled ? toolsets?.filter(id => !filter.isToolsetDisabled!(id)) : toolsets;
+      const s = filter?.isSkillDisabled ? skills?.filter(id => !filter.isSkillDisabled!(id)) : skills;
+      return { ...bot, ...(t?.length ? { toolsets: t } : {}), ...(s?.length ? { skills: s } : {}), mainBot: false };
+    }),
   };
 }
 /**
@@ -458,7 +467,10 @@ export class Conversation {
     conversation = new Conversation(options, bot);
     options.onBotCreated?.(bot);
     try {
-      await conversation.applyRoster(options.store.roster());
+      // The Host can stop between a plugin change and its roster, and K8 refuses other Bots at a revision it knows.
+      const applied = bot.snapshot().team.external, roster = options.store.roster();
+      await conversation.applyRoster(applied && roster.revision > 0 && options.hasPlugins?.()
+        ? options.store.raiseRevision(applied.revision) : roster);
       await bot.recover();
       for (const input of options.store.unboundInputs()) {
         try {
@@ -573,9 +585,26 @@ export class Conversation {
    */
   async saveBot(profile: BotProfile): Promise<void> {
     await this.applyRoster(this.options.store.saveBot(profile, (candidate, prior) => {
-      checkTeamSnapshot(teamSnapshot(candidate));
+      checkTeamSnapshot(teamSnapshot(candidate, this.options));
       if (prior?.model !== profile.model && !Object.hasOwn(this.models, profile.model)) throw new Error(`Unavailable model: ${profile.model}`);
     }));
+  }
+
+  async detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[]): Promise<void> {
+    const next = this.options.store.detachBotEntries(skillIds, toolsetIds);
+    if (next !== undefined) await this.applyRoster(next);
+  }
+
+  /** Seeds unmarked plugin entries and pushes the filtered roster to K8 at a raised revision. */
+  async syncPluginBots(
+    entries: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] },
+    canTake: (kind: 'skills' | 'toolsets', bot: BotProfile, id: string, current: readonly string[]) => boolean,
+  ): Promise<void> {
+    const seeded = this.options.store.seedPluginDefaults(entries, canTake);
+    if (seeded !== undefined) { await this.applyRoster(seeded); return; }
+    const current = this.options.store.roster();
+    if (current.revision === 0) return;
+    await this.applyRoster(this.options.store.raiseRevision(current.revision));
   }
 
   /** Applies a Bot's autonomy under the owner principal (K8 `setBotAutonomy`). */
@@ -626,35 +655,45 @@ export class Conversation {
     return owners;
   }
 
+  /** Open Turns only (unfinished intents), excluding idle Bot selections. */
+  openTurnToolsetUses(): { botId: string; toolsets: readonly string[] }[] {
+    const { intents, executions } = this.bot.ledger.snapshot();
+    return Object.values(intents).filter(intent => intent.conclusion === undefined).map(({ execution, taskId }) => ({
+      botId: execution.payload.agentRef.agentId,
+      toolsets: [...(execution.payload.requiredToolsets ?? []), ...(executions[taskId]?.input.payload.requiredToolsets ?? [])],
+    }));
+  }
+
   /** K8 can retain a Bot execution when its model disappears, and open work keeps its frozen toolsets. */
   activeToolsetUses(): { botId: string; toolsets: readonly string[] }[] {
-    const { intents, executions } = this.bot.ledger.snapshot();
     const { bots } = this.bot.snapshot().team;
     return [
       ...Object.values(bots).filter(bot => !bot.archived).map(bot => ({
         botId: bot.id,
         toolsets: [...(bot.toolsets ?? []), ...(bot.execution.payload.requiredToolsets ?? [])],
       })),
-      ...Object.values(intents).filter(intent => intent.conclusion === undefined).map(({ execution, taskId }) => ({
-        botId: execution.payload.agentRef.agentId,
-        toolsets: [...(execution.payload.requiredToolsets ?? []), ...(executions[taskId]?.input.payload.requiredToolsets ?? [])],
-      })),
+      ...this.openTurnToolsetUses(),
     ];
+  }
+
+  /** Open Turns only (unfinished intents), excluding idle Bot selections. */
+  openTurnSkillUses(): { botId: string; skills: readonly string[] }[] {
+    const { intents, executions } = this.bot.ledger.snapshot();
+    return Object.values(intents).filter(intent => intent.conclusion === undefined).map(({ execution, taskId }) => ({
+      botId: execution.payload.agentRef.agentId,
+      skills: [...(execution.payload.requiredSkills ?? []), ...(executions[taskId]?.input.payload.requiredSkills ?? [])],
+    }));
   }
 
   /** A retained model or unfinished intent can still use a skill after its saved selection changes. */
   activeSkillUses(): { botId: string; skills: readonly string[] }[] {
-    const { intents, executions } = this.bot.ledger.snapshot();
     const { bots } = this.bot.snapshot().team;
     return [
       ...Object.values(bots).filter(bot => !bot.archived).map(bot => ({
         botId: bot.id,
         skills: [...(bot.skills ?? []), ...(bot.execution.payload.requiredSkills ?? [])],
       })),
-      ...Object.values(intents).filter(intent => intent.conclusion === undefined).map(({ execution, taskId }) => ({
-        botId: execution.payload.agentRef.agentId,
-        skills: [...(execution.payload.requiredSkills ?? []), ...(executions[taskId]?.input.payload.requiredSkills ?? [])],
-      })),
+      ...this.openTurnSkillUses(),
     ];
   }
 
@@ -703,10 +742,10 @@ export class Conversation {
   private async applyRoster(roster: Roster): Promise<void> {
     if (roster.revision === 0) return;
     try {
-      await this.bot.applyTeam(teamSnapshot(roster));
+      await this.bot.applyTeam(teamSnapshot(roster, this.options));
     } catch (error) {
       if (!(error instanceof TeamModeError) || error.code !== 'stale_team') throw error;
-      await this.bot.applyTeam(teamSnapshot(this.options.store.raiseRevision(this.bot.snapshot().team.external!.revision)));
+      await this.bot.applyTeam(teamSnapshot(this.options.store.raiseRevision(this.bot.snapshot().team.external!.revision), this.options));
     }
   }
 

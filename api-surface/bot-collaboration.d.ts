@@ -157,6 +157,7 @@
 //   ThreadError -> dist/rules/threads.d.ts
 //   ThreadNeedsYouNotice -> dist/channel.d.ts
 //   ThreadOrigin -> dist/rules/threads.d.ts
+//   ThreadProviderSelection -> dist/providers.d.ts
 //   TombstoneRecord -> dist/migration.d.ts
 //   Turn -> dist/rules/turn.d.ts
 //   TurnAction -> dist/rules/schema.d.ts
@@ -198,6 +199,7 @@
 //   botOutcomePorts -> dist/adapter-steps.d.ts
 //   botRoutines -> dist/routines.d.ts
 //   botTurnInstruction -> dist/host-kit.d.ts
+//   boundThreadProvider -> dist/providers.d.ts
 //   checkDreamInstruction -> dist/dream.d.ts
 //   checkHomeReadback -> dist/team.d.ts
 //   classifyInbound -> dist/channel.d.ts
@@ -266,6 +268,7 @@
 //   sealSwitchExport -> dist/migration.d.ts
 //   sealedDefinition -> dist/routines.d.ts
 //   sealedTemplate -> dist/routines.d.ts
+//   selectThreadProviders -> dist/providers.d.ts
 //   settleDelivery -> dist/delivery.d.ts
 //   startDelivery -> dist/delivery.d.ts
 //   stateOf -> dist/model.d.ts
@@ -337,7 +340,6 @@
 //   MailboxTurnState -> dist/rules/mailbox.d.ts
 //   OFFER_WAIT_MS -> dist/rules/sync.d.ts
 //   PeerResourceSummary -> dist/rules/context-scope.d.ts
-//   ProviderAvailable -> dist/rules/thread-actions.d.ts
 //   QuestionAnsweredBy -> dist/rules/turn.d.ts
 //   QuestionState -> dist/rules/questions.d.ts
 //   QueueItem -> dist/rules/threads.d.ts
@@ -346,6 +348,7 @@
 //   ROOT_CONTINUATION_LIMIT -> dist/rules/budget.d.ts
 //   RUN_DEADLINE_MAX_MS -> dist/rules/cards.d.ts
 //   RUN_DEADLINE_MIN_MS -> dist/rules/cards.d.ts
+//   ResolveProvider -> dist/rules/thread-actions.d.ts
 //   RootBudgetPolicy -> dist/rules/budget.d.ts
 //   RosterBotInput -> dist/rules/context-scope.d.ts
 //   RosterEntry -> dist/rules/context-scope.d.ts
@@ -377,6 +380,7 @@
 //   ThreadMemoryWarning -> dist/rules/threads.d.ts
 //   ThreadOverviewEntry -> dist/rules/threads.d.ts
 //   ThreadOverviewMeta -> dist/rules/threads.d.ts
+//   ThreadProviderFallback -> dist/rules/threads.d.ts
 //   ThreadQuestionFact -> dist/rules/threads.d.ts
 //   ThreadReport -> dist/rules/mailbox.d.ts
 //   ThreadRuntimeFacts -> dist/rules/threads.d.ts
@@ -525,11 +529,11 @@ export declare function routeTerminal(state: CollaborationState, key: string, ha
 };
 export declare function runHostIntentHandler(key: string, name: string, run: (() => unknown) | undefined): void;
 export declare function outcomeFailure(key: string, cause: unknown): IntentOutcomeError;
-export declare function botOutcomePorts({ taskId, routines, manage, providerAvailable, rootBudget }: {
+export declare function botOutcomePorts({ taskId, routines, manage, resolveProvider, rootBudget }: {
     taskId: string;
     routines: RoutineCommands;
     manage: OutcomePorts['manage'];
-    providerAvailable?: OutcomePorts['providerAvailable'];
+    resolveProvider?: OutcomePorts['resolveProvider'];
     rootBudget?: OutcomePorts['rootBudget'];
 }): OutcomePorts;
 export declare function syncHead(state: CollaborationState, coalesce: CoalescePolicy | undefined, now: number, emit: Publish): boolean;
@@ -943,7 +947,7 @@ export { sealLedger } from './switch.js';
 export { applyHomeTerminal, applyManagement, applyModels, checkHomeReadback, failHomeFlush, homeEnqueued, homeHead, homeRequests, planHomeRetry, updateBot, writeSnapshotBot, type BotProfileUpdate, type HomeReadback } from './team.js';
 export { clearFreshReaderSession, executionStartedAt, failureOfTerminal, memoryWarningOfTerminal, retryDeclinedResume, retryOnAnotherAccount, usageOfExecution } from './rules/terminal-facts.js';
 export { turnForIntent, turnIntentKey } from './rules/turn.js';
-export { assignThreadProviders, availableProviderModels, availableProviders, resolveTurnExecution, runtimeIdOf, threadChoices, type BotProviderRuntimeAccess } from './providers.js';
+export { assignThreadProviders, availableProviderModels, availableProviders, boundThreadProvider, resolveTurnExecution, runtimeIdOf, selectThreadProviders, threadChoices, type BotProviderRuntimeAccess, type ThreadProviderSelection } from './providers.js';
 export { threadHead } from './thread-scheduling.js';
 // ==== @byok-sdk/bot-collaboration dist/host.d.ts ====
 import { type HandoffPackBudgets, type UpdateRoutineAction } from '@byok-sdk/protocol';
@@ -1067,6 +1071,7 @@ export declare class BotCollaboration {
     clearProviderExhaustion(deviceId: string, provider: string, ...by: PrincipalArg): Promise<void>;
     readonly resolveOfferOptions: NonNullable<DaemonConfig['resolveOfferOptions']>;
     private providersFor;
+    private selectProviders;
     setOffer(offer: OutcomeOffer): Promise<void>;
     setRootBudget(policy: RootBudgetPolicy): Promise<void>;
     setRootLimit(root: string, policy: RootBudgetPolicy | null): Promise<void>;
@@ -1590,6 +1595,7 @@ import type { ExecutionTemplate, LedgerState } from '@byok-sdk/server/execution-
 import { type CollaborationState, type Turn } from './model.js';
 import type { ProviderSummary } from './rules/schema.js';
 import type { ResolveTurnExecution } from './rules/sync.js';
+import { type ThreadProviderFallback } from './rules/threads.js';
 import type { TurnFailure } from './rules/turn.js';
 export type BotExecutionTemplate = ExecutionTemplate & {
     readonly logicalModelId?: string;
@@ -1678,11 +1684,17 @@ export declare function threadChoices<P extends {
     key: string;
 }>(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, providers: readonly P[]): P[];
 export declare function availableProviderModels(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): AvailableProvider[];
+export interface ThreadProviderSelection<P = AvailableProvider> {
+    readonly providers: readonly P[];
+    readonly fallback?: ThreadProviderFallback;
+}
+export declare function selectThreadProviders(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): ThreadProviderSelection;
+export declare function boundThreadProvider(state: CollaborationState, botId: string, key: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean): AvailableProvider | undefined;
 export declare function availableProviders(ledger: LedgerState, state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number, bound: (deviceId: string) => boolean, limit?: number): Array<AvailableProvider & {
     summary: ProviderSummary;
 }>;
-export declare function assignThreadProviders(state: CollaborationState, providersFor: (botId: string) => readonly Provider[]): void;
-export declare function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotRuntimeAccess | undefined, providersFor: (botId: string) => readonly AvailableProvider[], now: number): ReturnType<ResolveTurnExecution<ExecutionTemplate>>;
+export declare function assignThreadProviders(state: CollaborationState, selectionFor: (botId: string) => ThreadProviderSelection<Provider>): void;
+export declare function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotRuntimeAccess | undefined, boundProvider: (botId: string, key: string) => AvailableProvider | undefined, now: number): ReturnType<ResolveTurnExecution<ExecutionTemplate>>;
 // ==== @byok-sdk/bot-collaboration dist/retention-vectors.test-support.d.ts ====
 import type { VectorTestApi } from './vector-test-api.js';
 import { type Json } from '@byok-sdk/server/execution-core';
@@ -2050,6 +2062,7 @@ import { type InputFields } from './coalesce.js';
 import { type OutcomePorts, type OutcomeState } from './outcome.js';
 import { type MessageDisposition, type MessageFields } from './message.js';
 import type { Autonomy } from './autonomy.js';
+import { type ThreadProviderFallback } from './threads.js';
 import type { MessageRef } from './turn.js';
 import { type CommandRecord, type CommitRequest, type CommitResult, type CommitState } from './commit.js';
 // support
@@ -2215,7 +2228,10 @@ export type CommandState = OutcomeState & CommitState & TeamRows;
 export type CommandScopeState = Pick<CommandState, 'turns' | 'questions' | 'cards' | 'team' | 'threads'>;
 export declare function commandBots(state: CommandScopeState, command: Command): string[];
 export interface CommandPorts {
-    threadProviders?(botId: string): readonly string[];
+    threadProviders?(botId: string): {
+        readonly providers: readonly string[];
+        readonly fallback?: ThreadProviderFallback;
+    };
     now(): number;
     admit?(command: Command): void;
     publish: Publish;
@@ -2482,8 +2498,8 @@ export { admitDeviceSlot, autonomousIntentIds, BOT_THREAD_CONCURRENCY, DEVICE_CO
 export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, syncTurn, type ExecutionUsageFact, type SealedRoutineTemplate, type SyncFacts, type SyncOptions, type SyncRefusal, type SyncStep } from './sync.js';
 export { inactive, requireMain } from './team.js';
 export { addTurn, stampTurnEnded, type ActiveBudgetRun, type CardRunEnd, type QuestionAnsweredBy, type TurnFailure } from './turn.js';
-export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadStatus, type QueueItem, type SessionResetReason, type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
-export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ProviderAvailable } from './thread-actions.js';
+export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadStatus, type QueueItem, type SessionResetReason, type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadProviderFallback, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
+export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ResolveProvider } from './thread-actions.js';
 export { applyStandingRule } from './standing-rules.js';
 // ==== @byok-sdk/bot-collaboration dist/rules/mailbox.d.ts ====
 import type { Authority } from './coalesce.js';
@@ -2555,7 +2571,7 @@ import { type Card, type Json, type Publish, type Question, type Rejection, type
 import type { RootBudgetPolicy } from './budget.js';
 import { type Autonomy, type AutonomyState } from './autonomy.js';
 import { type ThreadRuntimeFacts } from './threads.js';
-import { type ProviderAvailable, type ThreadActionState } from './thread-actions.js';
+import { type ResolveProvider, type ThreadActionState } from './thread-actions.js';
 import { type WatchContext, type WatchesState } from './watches.js';
 import { type MatchStandingRule } from './standing-rules.js';
 // support
@@ -2595,7 +2611,7 @@ export interface OutcomePorts {
     deliver?(turn: Turn, key: string, text: string): void;
     validateDraft?(action: string, draft: Json): string | undefined;
     watch?: WatchContext;
-    providerAvailable?: ProviderAvailable;
+    resolveProvider?: ResolveProvider;
     threadRuntime?(threadId: string): ThreadRuntimeFacts | undefined;
     rootBudget?: RootBudgetPolicy;
     matchStandingRule?: MatchStandingRule;
@@ -2983,7 +2999,7 @@ export declare function clearFreshReaderSession(state: SessionState, turn: Turn,
 } | undefined): void;
 // ==== @byok-sdk/bot-collaboration dist/rules/thread-actions.d.ts ====
 import { type AcceptedReply, type Card, type IntentFact, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
-import { type StateThreadFactsSlice, type Thread, type ThreadCleanupIntent, type ThreadSession, type ThreadStatus, type ThreadsState } from './threads.js';
+import { type StateThreadFactsSlice, type Thread, type ThreadCleanupIntent, type ThreadProviderFallback, type ThreadSession, type ThreadStatus, type ThreadsState } from './threads.js';
 // support
 export interface ThreadActionState extends TurnsState, ThreadsState {
     team: {
@@ -3002,7 +3018,9 @@ export interface ThreadActionState extends TurnsState, ThreadsState {
         }>>;
     };
 }
-export type ProviderAvailable = (botId: string, providerKey: string) => boolean;
+export type ResolveProvider = (botId: string, providerKey: string) => {
+    readonly fallback?: ThreadProviderFallback;
+} | undefined;
 export declare function addRoutineThread(state: Pick<ThreadsState, 'threads'>, botId: string, routineId: string, prompt: string | undefined, now: number): Thread;
 // support
 export interface CloseFacts {
@@ -3036,6 +3054,10 @@ export interface ThreadSession {
     readonly profileRevision: string;
     readonly sessionRef: string;
 }
+export interface ThreadProviderFallback {
+    readonly picked: string;
+    readonly reason: 'reauth_required' | 'unavailable' | 'provider_exhausted';
+}
 export interface Thread {
     id: string;
     botId: string;
@@ -3044,6 +3066,7 @@ export interface Thread {
     state: 'open' | 'closed';
     lastTurnOrdinal: number;
     provider?: string;
+    providerFallback?: ThreadProviderFallback;
     account?: string | null;
     reason?: string;
     session?: ThreadSession;
@@ -3293,6 +3316,7 @@ export interface ThreadStatus {
     unread?: true;
     memoryWarning?: ThreadMemoryWarning;
     sessionReset?: ThreadSessionReset;
+    providerFallback?: ThreadProviderFallback;
 }
 export declare function latestEndedTurn(turns: readonly ThreadTurnFact[]): ThreadTurnFact | undefined;
 export declare function threadStatus(thread: Thread, facts: ThreadFacts): ThreadStatus;
