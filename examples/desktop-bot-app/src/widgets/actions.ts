@@ -92,13 +92,14 @@ export function checkWidgetAction(record: RecordLike, actions: WidgetActionTable
       lines.push(`Prompt: ${quote(picker.label)}`, ...ordered.map(option => `Selected ${labelAndId(option.label, option.value)}`));
       continue;
     }
-    if (typeof value !== 'string') return refuse(`${key} must be a declared option value`);
-    if (value === '') {
+    // A field starts at '' and holds null once its picked option is pressed again.
+    if (value === '' || value === null) {
       // Only a form field can be left unanswered, and only when the action does not require it.
       if (picker.path === '/ui/choice' || required.has(key)) return refuse(`${quote(key)} is required`);
-      entries.push([key, value]);
+      entries.push([key, '']);
       continue;
     }
+    if (typeof value !== 'string') return refuse(`${key} must be a declared option value`);
     const option = picker.options.find(candidate => candidate.value === value);
     if (option === undefined) return refuse(`${key} must be a declared option value`);
     entries.push([key, value]);

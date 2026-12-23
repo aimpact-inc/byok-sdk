@@ -272,3 +272,10 @@ appliesTo:
 ## 修订（2026-12-21，nsh-design 升至 0.5.3）
 
 - §3 的 `nsh-design` 升至 [v0.5.3](https://github.com/aimpact-inc/nsh-design/releases/tag/v0.5.3)：桌面 `nsh.lock` 锁定 crates.io `0.5.3`，移动端 `nsh.json`/`nsh.lock` 钉死 `v0.5.3` commit `0d3b81eb19fcc91fc86cb088448d84c146da7e5d`。相对 `v0.5.1`，填色按钮在近黑或近白的 `primary` 上也有可见的 hover，深色模式的 `destructive` 按钮有了 hover（[nsh-design#43](https://github.com/aimpact-inc/nsh-design/pull/43)）；字体 token 与宿主 `fontStacks` 改为比较首个字体（[nsh-design#42](https://github.com/aimpact-inc/nsh-design/pull/42)）。
+
+## 修订（2026-12-23，NSH 生产 rev 升至正式版 v0.11.0）
+
+- D1、§3 的生产 pin 升至 [v0.11.0](https://github.com/longbridge/nsh/releases/tag/v0.11.0)。`scripts/nsh-pin.json` 记录 stable tag commit `02c8f4fbae450c705340178e1ce34e49a44961c8`（`02c8f4f`）和六个平台的 CLI 归档 SHA-256；`byok-nsh-adapter`、`byok-keychain` 精确锁定 crates.io `=0.11.0`，桌面 `nsh.json`/`nsh.lock` 同步升至 `nsh-extra 0.11.0`、`nsh-design 0.6.0`、`nsh-gen-ui 0.8.0`、`fin-ui 0.10.0`、`dev-ui 0.9.0`，移动端 `nsh-design` 钉死 `v0.6.0` commit `2980cc07aa91d6987e32f3e00c4d4d6ed15ecf18`。这四个包的旧版只接受 NSH 0.10，必须与 pin 一起升级。
+- crates.io 发布的 `nsh-*@0.11.0` 的 `.cargo_vcs_info.json` 指向 [`02c8f4fb`](https://github.com/longbridge/nsh/commit/02c8f4fbae450c705340178e1ce34e49a44961c8)，`quickjs-jit@0.15.3` 指向 [`fcb78cb2`](https://github.com/longbridge/quickjs-jit/commit/fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f)，两者的许可证原文与此前复核的版本逐字节一致，均已绑定至 `notices.mjs`。新的传递依赖 `alloc-stdlib@0.3.0`（经 `quickjs-jit-stdlib`、`brotli`）没有随包附带 `LICENSE`，按其 VCS commit [`0a81fd69`](https://github.com/dropbox/rust-alloc-no-stdlib/commit/0a81fd6928ea3b33c8cd484aa4575d50ffb98012) 绑定上游原文。
+- NSH 0.11.0 删除 `pick_paths`、`pick_save_path`、`OpenDialog`、`SaveDialog`，接入层的选文件、选文件夹、保存文件改用 `FileDialog`。Bridge 方法和返回值不变。
+- NSH 0.11.0 在 Windows 上默认打开输入框自动更正。凡是必须逐字保留的输入（网址、主机名、技能 id、登录码、模型路由字段）都设置 `autoCorrect={false}`；密码类输入本来就不更正。

@@ -75,6 +75,7 @@ export function AddToolDialog(props: { address?: string; name?: string; onClose:
               <FieldLabel>{t("tools.address.address")}</FieldLabel>
               <Input
                 testID="tool-add-address"
+                autoCorrect={false}
                 value={address()}
                 disabled={busy()}
                 placeholder="https://mcp.example.com/mcp"

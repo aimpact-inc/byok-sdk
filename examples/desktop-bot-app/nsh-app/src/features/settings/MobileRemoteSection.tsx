@@ -330,6 +330,7 @@ export function MobileRemoteSection(props: { view: MobileRemoteSetupView }) {
                 <View class="flex-row items-center gap-2">
                   <Input
                     testID="mobile-remote-cloudflare-hostname"
+                    autoCorrect={false}
                     value={cloudflareHostDraft()}
                     placeholder={t("mobileRemote.cloudflare.hostnamePlaceholder")}
                     onChange={(event) => cloudflareHostDraft.set(event.value)}

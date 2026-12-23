@@ -420,6 +420,7 @@ export function KeysScreen(props: KeysScreenProps) {
         return (
           <Input
             testID={`keys-field-${fieldName}`}
+            autoCorrect={false}
             value={routeDraft()[fieldName]}
             disabled={busy()}
             invalid={Boolean(getField()?.error)}
@@ -513,6 +514,7 @@ export function KeysScreen(props: KeysScreenProps) {
             </If>
             <Input
               testID="keys-field-model"
+              autoCorrect={false}
               value={draft().model}
               disabled={busy()}
               invalid={Boolean(getField()?.error)}
@@ -526,6 +528,7 @@ export function KeysScreen(props: KeysScreenProps) {
         return (
           <Textarea
             testID="keys-field-pi_model"
+            autoCorrect={false}
             value={piModelText()}
             disabled={busy()}
             invalid={Boolean(getField()?.error)}
