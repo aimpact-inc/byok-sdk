@@ -678,6 +678,8 @@ export { AGENT_MEMORY_MCP_SERVER_NAME } from './sdk-reserved-mcp.js';
 export { AGENT_RESULT_MCP_SERVER_NAME, AGENT_RESULT_TOOL_NAME } from './sdk-reserved-mcp.js';
 /** Whether `name` is the name of an MCP server the SDK owns in a task's MCP servers. */
 export { isReservedMcpServerName } from './sdk-reserved-mcp.js';
+/** Valid MCP server and tool names that runtimes can grant without forging qualified tool identifiers. */
+export { GRANTABLE_MCP_SERVER_NAME, GRANTABLE_TOOL_NAME } from './mcp/observation.js';
 
 export { copySdkNativeAssets, sdkNativeAssetTargets, sdkDistributionManifest, sdkPackagingAssetLayout, sdkPackagingFormats, type CopySdkNativeAssetsOptions, type SdkDistributionBin, type SdkDistributionBinRole, type SdkPackagingFormat } from './sdk-native-assets.js';
 export { resolveSdkHosting, SdkHostingAssetsMissingError, type SdkHosting, type SdkHostingOptions } from './sdk-hosting.js';

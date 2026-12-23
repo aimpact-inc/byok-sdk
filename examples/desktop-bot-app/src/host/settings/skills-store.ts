@@ -1,14 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { DaemonConfig } from '@byok-sdk/client';
+import type { SkillSource } from '@byok-sdk/client';
 import { writeJsonAtomically } from './atomic-json.ts';
 import { isRecord } from './mcp-store.ts';
+import type { PluginEntrySource } from './types.ts';
 
 export const skillsFile = (hostStorageRoot: string): string => path.join(hostStorageRoot, 'host', 'skills.json');
 
+export type StoredSkillEntry = SkillSource & { readonly source?: PluginEntrySource };
+
 export interface SkillsFile {
   readonly schemaVersion: 1;
-  readonly skills: NonNullable<DaemonConfig['skills']>;
+  readonly skills: Readonly<Record<string, StoredSkillEntry>>;
 }
 
 export class SkillsDamagedError extends Error {

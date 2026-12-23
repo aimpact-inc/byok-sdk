@@ -371,7 +371,48 @@ export const EFFECT_SHOTS_PER_BOT = 240;
  * toolsets that the shared protocol schema also counts.
  */
 export const USER_BOT_TOOLSETS_MAX = 16;
+export const USER_BOT_SKILLS_MAX = 16;
 export const UserBotToolsetsSchema = RequiredToolsetsSchema.max(USER_BOT_TOOLSETS_MAX);
+
+export interface BotEntryEligibility {
+  readonly supports: (kind: 'toolsets' | 'skills', model: string) => boolean;
+  readonly canAddToolset: (current: readonly string[], id: string) => boolean;
+}
+
+/** Single rule for whether a Bot on `model` with `current` selections can take one more Skill or toolset `id`. */
+export function canBotTakeEntry(
+  eligibility: BotEntryEligibility,
+  kind: 'toolsets' | 'skills',
+  model: string,
+  current: readonly string[],
+  id: string,
+): boolean {
+  if (current.includes(id) || !eligibility.supports(kind, model)) return false;
+  if (kind === 'skills') return current.length < USER_BOT_SKILLS_MAX;
+  return current.length < USER_BOT_TOOLSETS_MAX && eligibility.canAddToolset(current, id);
+}
+
+export interface BotSelection {
+  readonly toolsets: readonly string[];
+  readonly skills: readonly string[];
+}
+
+/** `picked` plus the product's default toolsets, then each enabled plugin entry that still fits a Bot on `modelId`. */
+export type NewBotDefaults = (modelId: string, picked?: BotSelection) => BotSelection;
+
+export function newBotDefaults(
+  eligibility: BotEntryEligibility,
+  productToolsets: readonly string[],
+  plugins: { readonly toolsetIds: readonly string[]; readonly skillIds: readonly string[] },
+  modelId: string,
+  picked: BotSelection = { toolsets: [], skills: [] },
+): BotSelection {
+  const toolsets = [...new Set([...picked.toolsets, ...productToolsets])].slice(0, USER_BOT_TOOLSETS_MAX);
+  const skills = [...picked.skills];
+  for (const id of plugins.toolsetIds) if (canBotTakeEntry(eligibility, 'toolsets', modelId, toolsets, id)) toolsets.push(id);
+  for (const id of plugins.skillIds) if (canBotTakeEntry(eligibility, 'skills', modelId, skills, id)) skills.push(id);
+  return { toolsets, skills };
+}
 
 /** A keyed command that was already committed with other arguments. Nothing changes. */
 export class StoreConflictError extends Error {
@@ -1079,6 +1120,65 @@ export class HostStore {
         changed = true;
       }
       if (changed) this.bumpRevision();
+    });
+  }
+
+  seedPluginDefaults(
+    entries: { readonly skillIds: readonly string[]; readonly toolsetIds: readonly string[] },
+    canTake: (kind: 'skills' | 'toolsets', bot: BotProfile, id: string, current: readonly string[]) => boolean,
+  ): Roster | undefined {
+    const skills = [...new Set(entries.skillIds)];
+    const toolsets = [...new Set(entries.toolsetIds)];
+    if (skills.length === 0 && toolsets.length === 0) return undefined;
+    return this.transaction(() => {
+      const has = this.db.prepare('SELECT 1 FROM meta WHERE key = ?');
+      const mark = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = 1');
+      const pick = (kind: 'skills' | 'toolsets', ids: readonly string[]) => ids.filter(id => {
+        const key = `plugin_default_${kind}:${id}`;
+        if (has.get(key) !== undefined) return false;
+        mark.run(key);
+        return true;
+      });
+      const addSkills = pick('skills', skills);
+      const addToolsets = pick('toolsets', toolsets);
+      if (addSkills.length === 0 && addToolsets.length === 0) return undefined;
+      const update = this.db.prepare('UPDATE bots SET toolsets = ?, skills = ? WHERE id = ?');
+      let changed = false;
+      for (const row of this.db.prepare('SELECT * FROM bots WHERE archived = 0 ORDER BY created, id').all() as BotRecord[]) {
+        const profile = profileOf(row);
+        const curT = decodeIds(row, 'toolsets') ?? [], curS = decodeIds(row, 'skills') ?? [];
+        const nextT = [...curT], nextS = [...curS];
+        for (const id of addToolsets) if (canTake('toolsets', profile, id, nextT)) nextT.push(id);
+        for (const id of addSkills) if (canTake('skills', profile, id, nextS)) nextS.push(id);
+        if (sameList(curT, nextT) && sameList(curS, nextS)) continue;
+        update.run(JSON.stringify(nextT.sort()), JSON.stringify(nextS.sort()), row.id);
+        changed = true;
+      }
+      if (!changed) return undefined;
+      this.bumpRevision();
+      return this.roster();
+    });
+  }
+
+  detachBotEntries(skillIds: readonly string[], toolsetIds: readonly string[]): Roster | undefined {
+    const droppedS = new Set(skillIds), droppedT = new Set(toolsetIds);
+    if (droppedS.size === 0 && droppedT.size === 0) return undefined;
+    return this.transaction(() => {
+      const del = this.db.prepare('DELETE FROM meta WHERE key = ?');
+      for (const id of droppedS) del.run(`plugin_default_skills:${id}`);
+      for (const id of droppedT) del.run(`plugin_default_toolsets:${id}`);
+      const update = this.db.prepare('UPDATE bots SET toolsets = ?, skills = ? WHERE id = ?');
+      let changed = false;
+      for (const bot of this.db.prepare('SELECT * FROM bots WHERE archived = 0').all() as BotRecord[]) {
+        const curT = decodeIds(bot, 'toolsets') ?? [], curS = decodeIds(bot, 'skills') ?? [];
+        const nextT = curT.filter(id => !droppedT.has(id)), nextS = curS.filter(id => !droppedS.has(id));
+        if (sameList(curT, nextT) && sameList(curS, nextS)) continue;
+        update.run(JSON.stringify(nextT), JSON.stringify(nextS), bot.id);
+        changed = true;
+      }
+      if (!changed) return undefined;
+      this.bumpRevision();
+      return this.roster();
     });
   }
 

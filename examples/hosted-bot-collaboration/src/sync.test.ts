@@ -8,7 +8,7 @@ import { tenantId } from '@byok-sdk/core';
 import type { DeviceTerminal } from '@byok-sdk/cloud';
 import { DEFAULT_RETRY, enqueue, hash, HostLedger, project, taskId, type ExecutionTemplate, type FrozenInput } from '@byok-sdk/server/execution-core';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
-import { availableProviderModels, availableProviders, type CollaborationState, resolveTurnExecution, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import { availableProviders, boundThreadProvider, type CollaborationState, resolveTurnExecution, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
 import { syncTurn } from '@byok-sdk/bot-collaboration/rules';
 import { type CardSubject, cardVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, type SyncSubject, syncVectors } from '@byok-sdk/bot-collaboration/testing';
 import { freezeIntent, type IntentFreeze } from './intents';
@@ -84,7 +84,7 @@ it('freezes a hosted main Turn using the Bot model without provider settings or 
   const { models: { default: template } } = testHostConfig();
   const models = { default: template!, 'bot-model': template! };
   const step = syncTurn(state, turn, { intent: () => undefined, executionStarted: () => false, retired: () => undefined },
-    { ...SYNC_OPTIONS, providers: undefined }, () => {}, candidate => resolveTurnExecution(state, candidate, models, undefined, () => [], SYNC_OPTIONS.now));
+    { ...SYNC_OPTIONS, providers: undefined }, () => {}, candidate => resolveTurnExecution(state, candidate, models, undefined, () => undefined, SYNC_OPTIONS.now));
   expect(step).toMatchObject({ kind: 'freeze', input: { execution: { payload: { coordinator: true } } } });
   expect(turn).toMatchObject({ provider: 'bot-model', status: 'processing' });
 });
@@ -248,12 +248,12 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
         queueTurns(state);
         // Hosted reads the settings from scope config; the L resolver reads them from state.
         const providerState = { ...state, providers: { configuration: providers } };
-        const providersFor = (botId: string) => availableProviderModels(providerState, botId, models, runtime, SYNC_OPTIONS.now, () => true);
+        const boundProvider = (botId: string, key: string) => boundThreadProvider(providerState, botId, key, models, runtime, SYNC_OPTIONS.now, () => true);
         for (const turn of Object.values(state.turns)) {
           const choices = availableProviders(s, providerState, turn.botId, models, runtime, SYNC_OPTIONS.now, () => true);
           const step = syncTurn(state, turn, { intent: () => undefined, executionStarted: () => false, retired: () => undefined },
             { ...SYNC_OPTIONS, providers: choices.map(choice => choice.key), providerSummaries: choices.map(choice => choice.summary) },
-            (id, value) => project(s, id, value), candidate => resolveTurnExecution(providerState, candidate, models, undefined, providersFor, SYNC_OPTIONS.now));
+            (id, value) => project(s, id, value), candidate => resolveTurnExecution(providerState, candidate, models, undefined, boundProvider, SYNC_OPTIONS.now));
           if (step?.kind === 'freeze') enqueue(s, ledger.tenant, step.input);
         }
       });

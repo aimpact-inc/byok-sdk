@@ -137,13 +137,20 @@ export function threadErrorText(error: { readonly code: string; readonly message
 export const sessionResetText = (reset: NonNullable<ThreadSummary["sessionReset"]>): string =>
   t(`threads.sessionReset.${reset.reason}`);
 
+function providerFact(provider: string, fallback: ThreadSummary["providerFallback"]): string {
+  const ai = providerLabel(provider);
+  return fallback === undefined
+    ? t("threads.fact.provider", { ai })
+    : t(`threads.fact.picked.${fallback.reason}`, { picked: providerLabel(fallback.picked), ai });
+}
+
 /**
- * The facts beside a thread's status, in words: which AI works on it, that it started over, and that it changed the
- * Bot's memory. Each is a fact, never a status.
+ * The facts beside a thread's status, in words: which AI works on it and why it is not the picked one, that it started
+ * over, and that it changed the Bot's memory. Each is a fact, never a status.
  */
-export function threadFacts(thread: Pick<ThreadSummary, "provider" | "sessionReset" | "memoryWarning">): string[] {
+export function threadFacts(thread: Pick<ThreadSummary, "provider" | "providerFallback" | "sessionReset" | "memoryWarning">): string[] {
   return [
-    ...(thread.provider === undefined ? [] : [t("threads.fact.provider", { ai: providerLabel(thread.provider) })]),
+    ...(thread.provider === undefined ? [] : [providerFact(thread.provider, thread.providerFallback)]),
     ...(thread.sessionReset === undefined ? [] : [sessionResetText(thread.sessionReset)]),
     ...(thread.memoryWarning === undefined ? [] : [t("threads.fact.memoryWarning")]),
   ];

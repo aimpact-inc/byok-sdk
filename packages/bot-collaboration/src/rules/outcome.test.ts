@@ -34,7 +34,7 @@ function setup(authority: 'owner' | 'bot', channel = true, thread: 'main' | 'own
       if (outcome.team_note) managed('team_note', () => { log.push('manage team_note'); });
     },
     createRoutine: () => { throw new Error('No routines'); }, updateRoutine: () => {}, cancelRoutine: () => {},
-    providerAvailable: (_bot, key) => key === 'default',
+    resolveProvider: (_bot, key) => key === 'default' ? {} : undefined,
     ...(channel ? { deliver: (_turn: Turn, key: string, text: string) => { log.push(`deliver ${key}`); delivered.push({ key, text }); } } : {}),
   };
   return { state, ports, log, delivered, threadId };

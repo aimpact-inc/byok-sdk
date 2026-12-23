@@ -19,6 +19,11 @@ export interface ThreadSession {
   readonly profileRevision: string;
   readonly sessionRef: string;
 }
+/** ADR-064 D6: recorded on a new thread when the owner's picked model could not take work and another provider was bound instead. */
+export interface ThreadProviderFallback {
+  readonly picked: string;
+  readonly reason: 'reauth_required' | 'unavailable' | 'provider_exhausted';
+}
 export interface Thread {
   id: string; botId: string;
   /** At most `THREAD_TITLE_MAX_LENGTH` code points, never blank. */
@@ -29,6 +34,8 @@ export interface Thread {
   lastTurnOrdinal: number;
   /** ADR-057 D1 / ADR-064: Host `models` template key bound to this non-main thread. */
   provider?: string;
+  /** ADR-064 D6: recorded when a new thread could not take the owner's picked model and fell back to `provider`. */
+  providerFallback?: ThreadProviderFallback;
   /**
    * ADR-066 D4: the account the thread runs on (null: the runtime's default sign-in), picked by the Host at the first
    * offer and kept while it can take work. Absent until then.
@@ -552,6 +559,8 @@ export interface ThreadStatus {
   memoryWarning?: ThreadMemoryWarning;
   /** ADR-057 D9: side fact exposed alongside status when the thread's session started fresh. */
   sessionReset?: ThreadSessionReset;
+  /** ADR-064 D6: side fact exposed alongside status when a new thread fell back from the owner's picked model. */
+  providerFallback?: ThreadProviderFallback;
 }
 function isOwnerCancelledTurn(turn: Pick<ThreadTurnFact, 'conclusion' | 'cancelReason'>): boolean {
   return turn.conclusion === 'cancelled' && turn.cancelReason !== 'expired';
@@ -599,7 +608,13 @@ export function latestEndedTurn(turns: readonly ThreadTurnFact[]): ThreadTurnFac
  * Nothing stores or caches the result.
  */
 export function threadStatus(thread: Thread, facts: ThreadFacts): ThreadStatus {
-  if (thread.state === 'closed') return { threadId: thread.id, status: 'resolved', reason: { kind: 'closed', closedAt: thread.closedAt! } };
+  const fallback = thread.providerFallback;
+  if (thread.state === 'closed') {
+    return {
+      threadId: thread.id, status: 'resolved', reason: { kind: 'closed', closedAt: thread.closedAt! },
+      ...(fallback ? { providerFallback: fallback } : {}),
+    };
+  }
   const ended = latestEndedTurn(facts.turns);
   const runningTurn = facts.running === undefined ? undefined : facts.turns.find(turn => turn.id === facts.running);
   const unread = thread.origin === 'main' && ended !== undefined && isSucceededTurnConclusion(ended)
@@ -618,6 +633,7 @@ export function threadStatus(thread: Thread, facts: ThreadFacts): ThreadStatus {
     ...(unread ? { unread } : {}),
     ...(memoryWarning ? { memoryWarning } : {}),
     ...(sessionReset ? { sessionReset } : {}),
+    ...(fallback ? { providerFallback: fallback } : {}),
   });
   if (facts.questions.length) return of('needs_you', { kind: 'question', questionId: facts.questions[0]! });
   if (facts.cards.length) return of('needs_you', { kind: 'card', cardId: facts.cards[0]! });

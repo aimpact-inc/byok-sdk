@@ -7,7 +7,7 @@
  */
 import { botRoutines, threadFacts, turnIntentKey, type CollaborationState, type Thread, type Turn, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
 import {
-  threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadSessionReset,
+  threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadProviderFallback, type ThreadSessionReset,
   type ThreadStatus as K8ThreadStatus, type ThreadStatusReason,
 } from '@byok-sdk/bot-collaboration/rules';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
@@ -88,6 +88,8 @@ export interface ThreadSummary {
   readonly provider?: string;
   /** Coordinator's selection rationale for `provider` (ADR-057 D5, ADR-064 D4). */
   readonly providerReason?: string;
+  /** Recorded when a new thread fell back from the owner's picked model (ADR-064 D6). */
+  readonly providerFallback?: ThreadProviderFallback;
   /** `main` has an unviewed completed Turn (ADR-057 D9). */
   readonly unread?: true;
   /** Reader-attributed memory write detected on an executor Turn (ADR-057 D9). */
@@ -221,7 +223,7 @@ export class ThreadIndex {
     };
     for (const thread of threads) {
       const facts = factsByThread.get(thread.id)!;
-      const { status, reason, note, unread, memoryWarning, sessionReset } = sources.statusOf?.(thread.id) ?? threadStatus(thread, facts);
+      const { status, reason, note, unread, memoryWarning, sessionReset, providerFallback } = sources.statusOf?.(thread.id) ?? threadStatus(thread, facts);
       const words = reason === undefined ? undefined : this.#reason(reason, titleOf);
       const parent = thread.parentThreadId;
       const progressOf = progressTurn(facts);
@@ -232,6 +234,7 @@ export class ThreadIndex {
         ...(words === undefined ? {} : { reason: words }), ...(note === undefined ? {} : { note }),
         ...(thread.provider === undefined ? {} : { provider: thread.provider }),
         ...(thread.reason === undefined ? {} : { providerReason: thread.reason }),
+        ...(providerFallback === undefined ? {} : { providerFallback }),
         ...(unread ? { unread } : {}),
         ...(memoryWarning === undefined ? {} : { memoryWarning }),
         ...(sessionReset === undefined ? {} : { sessionReset }),
