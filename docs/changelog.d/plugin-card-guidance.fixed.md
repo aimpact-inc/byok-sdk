@@ -1,0 +1,1 @@
+- **Fixed (desktop).** Plugin creation guidance now tells Bots to propose the install confirmation card through the `submit_result` tool with `{ confirmable_action: [{ action: "install_plugin", summary, draft: { folder, digest } }] }` instead of writing the card as text in their reply.
