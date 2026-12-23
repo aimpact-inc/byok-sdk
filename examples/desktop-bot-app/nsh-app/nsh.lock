@@ -28,7 +28,7 @@
       "name": "fin-ui",
       "version": "0.10.0",
       "source": "crates.io",
-      "checksum": "sha256-8f1a5fe6c728a377ac74063313fab75fceab2f0493c98129bb67999bee933694",
+      "checksum": "sha256-cd402aa44126c4ac54a78c05fd00b55e0eaeab3a34906648e8d4099e1f2b460b",
       "dir": "fin-ui/0.10.0",
       "module": "fin-ui"
     },
