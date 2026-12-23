@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { formatDate, formatNumber, t } from "../../i18n.ts";
 import type {
-  BotSubject, CardItem, CardSubject, ExtensionCardSubject, WatchSubject,
+  BotSubject, CardItem, CardSubject, ExtensionCardSubject, PluginInstallSubject, WatchSubject,
 } from "../../../../src/host/conversation/view.ts";
 import { BotAvatar } from "../../components/bot-avatar.tsx";
 import {
@@ -31,7 +31,10 @@ export function ConfirmCard(props: { item: () => CardItem }) {
   const pending = () => item().phase === "pending";
   const stoppable = () => item().phase === "starting" || item().phase === "running";
   /** Unknown actions have no registered sanitized preview and cannot be confirmed (#3217). */
-  const confirmable = () => item().subject.kind !== "unknown";
+  const confirmable = () => {
+    const subject = item().subject;
+    return subject.kind !== "unknown" && !(subject.kind === "plugin_install" && subject.gone === true);
+  };
   /** Positive allowlist: standing rules never auto-confirm extension, unknown, bot, rule proposal, or remote setup cards (#3214, #3217). */
   const ruleable = () => item().subject.kind === "watch" || item().subject.kind === "secret";
 
@@ -59,7 +62,7 @@ export function ConfirmCard(props: { item: () => CardItem }) {
             {cardTitle(item().subject)}
           </Text>
         </View>
-        <Subject subject={item().subject} testID={testID()} />
+        <Subject subject={item().subject} pending={pending()} testID={testID()} />
         <If when={item().summary.trim() !== ""}>
           <View testID={`${testID()}-note`} class="border-l-2 border-border pl-3">
             <Text class="text-sm text-foreground">{item().summary}</Text>
@@ -112,7 +115,7 @@ export function ConfirmCard(props: { item: () => CardItem }) {
                 disabled={pressed() !== null || !hostReady()}
                 onPress={() => run("confirm", () => decideCard(item().id, "confirmed"))}
               >
-                {t(item().subject.kind === "bot" ? "effects.card.create" : "effects.card.confirm")}
+                {t(item().subject.kind === "bot" ? "effects.card.create" : item().subject.kind === "plugin_install" ? "effects.card.install" : "effects.card.confirm")}
               </Button>
             </If>
           </View>
@@ -137,7 +140,7 @@ export function ConfirmCard(props: { item: () => CardItem }) {
 }
 
 /** The subject in words: what the card would do, from the Host's parsed draft. */
-function Subject(props: { subject: CardSubject; testID: string }) {
+function Subject(props: { subject: CardSubject; pending: boolean; testID: string }) {
   return (
     <View testID={`${props.testID}-subject`} class="gap-2">
       <If when={props.subject.kind === "watch" ? props.subject : undefined}>
@@ -145,6 +148,9 @@ function Subject(props: { subject: CardSubject; testID: string }) {
       </If>
       <If when={props.subject.kind === "bot" ? props.subject : undefined}>
         {(subject) => <BotFacts subject={subject()} testID={props.testID} />}
+      </If>
+      <If when={props.subject.kind === "plugin_install" ? props.subject : undefined}>
+        {(subject) => <PluginInstallFacts subject={subject()} pending={props.pending} testID={props.testID} />}
       </If>
       <If when={props.subject.kind === "rule_proposal" ? props.subject : undefined}>
         {(subject) => (
@@ -186,6 +192,21 @@ function Subject(props: { subject: CardSubject; testID: string }) {
   );
 }
 
+function FactRows(props: { facts: readonly (readonly [string, string])[] }) {
+  return (
+    <View class="gap-1">
+      <Each of={props.facts} key="index">
+        {(fact) => (
+          <View class="flex-row gap-3" accessible accessibilityLabel={t("common.fact", { label: fact()[0], value: fact()[1] })}>
+            <Text class="text-xs basis-1/3 min-w-0 text-muted-foreground">{fact()[0]}</Text>
+            <Text class="text-xs flex-1 min-w-0 text-foreground">{fact()[1]}</Text>
+          </View>
+        )}
+      </Each>
+    </View>
+  );
+}
+
 /** A Host-sanitized extension confirmation card (#3217): target, risk, pinned report revision, fields, and result summary. */
 function ExtensionFacts(props: { subject: ExtensionCardSubject; testID: string }) {
   const facts = () => {
@@ -206,21 +227,43 @@ function ExtensionFacts(props: { subject: ExtensionCardSubject; testID: string }
   };
   return (
     <View testID={`${props.testID}-extension`} class="gap-2">
-      <View class="gap-1">
-        <Each of={facts()} key="index">
-          {(fact) => (
-            <View class="flex-row gap-3" accessible accessibilityLabel={t("common.fact", { label: fact()[0], value: fact()[1] })}>
-              <Text class="text-xs basis-1/3 min-w-0 text-muted-foreground">{fact()[0]}</Text>
-              <Text class="text-xs flex-1 min-w-0 text-foreground">{fact()[1]}</Text>
-            </View>
-          )}
-        </Each>
-      </View>
+      <FactRows facts={facts()} />
       <If when={props.subject.resultSummary}>
         {(summary) => (
           <Text testID={`${props.testID}-extension-result`} class="text-xs text-muted-foreground">
             {summary()}
           </Text>
+        )}
+      </If>
+    </View>
+  );
+}
+
+function PluginInstallFacts(props: { subject: PluginInstallSubject; pending: boolean; testID: string }) {
+  const present = () => (props.subject.gone ? undefined : props.subject);
+  const facts = (subject: Exclude<PluginInstallSubject, { gone: true }>) => {
+    const sep = t("effects.bot.listSeparator"), none = t("effects.bot.none");
+    return [
+      [t("effects.bot.label.skills"), subject.skills.length ? subject.skills.join(sep) : none],
+      [t("effects.plugin.label.servers"), subject.servers.length ? subject.servers.map((s) => `${s.name} (${s.host})`).join(sep) : none],
+    ] as const;
+  };
+  return (
+    <View testID={`${props.testID}-plugin`} class="gap-2.5">
+      <If when={props.pending && props.subject.gone === true}>
+        <Text testID={`${props.testID}-plugin-gone`} class="text-xs text-muted-foreground">{t("effects.plugin.gone")}</Text>
+      </If>
+      <If when={present()}>
+        {(subject) => (
+          <View class="gap-2.5">
+            <View class="gap-0.5">
+              <Text testID={`${props.testID}-plugin-name`} class="text-sm font-semibold text-foreground">{subject().name}</Text>
+              <If when={subject().version}>
+                {(version) => <Text testID={`${props.testID}-plugin-version`} class="text-xs text-muted-foreground">{version()}</Text>}
+              </If>
+            </View>
+            <FactRows facts={facts(subject())} />
+          </View>
         )}
       </If>
     </View>
@@ -249,16 +292,7 @@ function BotFacts(props: { subject: BotSubject; testID: string }) {
         </View>
       </View>
       <Text testID={`${props.testID}-bot-persona`} class="text-sm text-foreground">{props.subject.persona}</Text>
-      <View class="gap-1">
-        <Each of={facts()} key="index">
-          {(fact) => (
-            <View class="flex-row gap-3" accessible accessibilityLabel={t("common.fact", { label: fact()[0], value: fact()[1] })}>
-              <Text class="text-xs basis-1/3 min-w-0 text-muted-foreground">{fact()[0]}</Text>
-              <Text class="text-xs flex-1 min-w-0 text-foreground">{fact()[1]}</Text>
-            </View>
-          )}
-        </Each>
-      </View>
+      <FactRows facts={facts()} />
     </View>
   );
 }
@@ -276,16 +310,7 @@ function WatchFacts(props: { subject: WatchSubject; testID: string }) {
   ] as const).filter((fact): fact is readonly [string, string] => fact[1] !== undefined);
   return (
     <View testID={`${props.testID}-watch`} class="gap-2">
-      <View class="gap-1">
-        <Each of={facts()} key="index">
-          {(fact) => (
-            <View class="flex-row gap-3" accessible accessibilityLabel={t("common.fact", { label: fact()[0], value: fact()[1] })}>
-              <Text class="text-xs basis-1/3 min-w-0 text-muted-foreground">{fact()[0]}</Text>
-              <Text class="text-xs flex-1 min-w-0 text-foreground">{fact()[1]}</Text>
-            </View>
-          )}
-        </Each>
-      </View>
+      <FactRows facts={facts()} />
       <If when={props.subject.preview && "value" in props.subject.preview ? props.subject.preview : undefined}>
         {(preview) => (
           <View class="gap-1">

@@ -110,7 +110,8 @@ function McpRegistry() {
   const pending = signal(false);
   const failure = signal<DesktopMcpToolsetRefusalCode | (() => string) | null>(null);
   const disabled = computed(() => registry.loading() || pending() || isQuitting());
-  const toolsets = () => registry()?.toolsets ?? [];
+  // A plugin's tools are in its row in the Tools library.
+  const toolsets = () => (registry()?.toolsets ?? []).filter((toolset) => toolset.source === undefined);
   const selected = () => toolsets().find(({ id }) => id === settingsToolset()) ?? toolsets()[0];
   let mounted = true;
   cleanup(() => { mounted = false; });
@@ -176,11 +177,11 @@ function McpRegistry() {
             <View class="w-64 shrink-0 gap-4">
               <Section testID="mcp-toolsets" kind="card" title={t("mcp.toolsets")}>
                 <If
-                  when={snapshot().toolsets.length > 0}
+                  when={toolsets().length > 0}
                   else={<Text testID="mcp-empty" class="px-4 py-3 text-sm text-muted-foreground">{t("mcp.empty")}</Text>}
                 >
                   <View role="list" accessibilityLabel={t("mcp.toolsets")} class="p-1 gap-0.5">
-                    <Each of={snapshot().toolsets} key={(toolset) => toolset.id}>
+                    <Each of={toolsets()} key={(toolset) => toolset.id}>
                       {(toolset) => (
                         <Item
                           size="sm"

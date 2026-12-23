@@ -55,6 +55,11 @@ import { externalEffectRefusal } from './settings/mcp-identify.ts';
 import { daemonToolsets, McpToolsetsDamagedError, mcpToolsetsFile, mcpToolsetsStore } from './settings/mcp-store.ts';
 import { DAMAGED_SKILLS_MESSAGE, readSkillsLibrary, SkillsController } from './settings/skills-controller.ts';
 import { SkillsDamagedError, skillsFile, skillsStore } from './settings/skills-store.ts';
+import {
+  CHECK_PLUGIN_FOLDER_TOOL, PLUGIN_CHECK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_ID, pluginCheckToolset,
+  type PluginCheckServerCommand,
+} from './plugins/creator-protocol.ts';
+import { latePluginCheckRoute } from './plugins/creator.ts';
 import { PluginsService } from './plugins/service.ts';
 import { openPluginsStore, pluginsCopyRoot, PluginsDamagedError, pluginsFile } from './plugins/store.ts';
 import type { WatchTemplate } from '@byok-sdk/watch-worker/custody';
@@ -116,6 +121,7 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
    * How to start the Outlook MCP server (ADR-0087). Omitted, the Host has no Outlook toolset and its routes do not exist.
    */
   readonly outlookServer?: OutlookServerCommand;
+  readonly pluginCheckServer?: PluginCheckServerCommand;
   /** Optional runtime account/source/binding evidence resolver for read-only operation dry-run and grant digests. */
   readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
   /** How to start the external-operations runner (ADR-058 D5): this Host's executable under `byok-effects-runner`. */
@@ -362,11 +368,12 @@ function hostDaemonConfig(
           { id: 'desktop-widgets', match: { mcpServer: WIDGET_TOOLSET_ID } },
           { id: 'desktop-pages', match: { mcpServer: PAGE_TOOLSET_ID } },
           { id: 'desktop-outlook', match: { mcpServer: OUTLOOK_TOOLSET_ID } },
+          { id: 'desktop-plugins', match: { mcpServer: PLUGIN_CHECK_TOOLSET_ID } },
           { id: 'pi-todo', match: { toolName: 'todo' } },
         ],
       },
     },
-    deviceAssertion: { audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE] },
+    deviceAssertion: { audiences: [WIDGET_TOOLSET_AUDIENCE, PAGE_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_AUDIENCE, PLUGIN_CHECK_TOOLSET_AUDIENCE, EFFECTS_TOOLSET_AUDIENCE] },
     localAgentRelease: { version: options.releaseVersion },
     ...hosting?.daemon,
     ...deviceCredentials,
@@ -423,7 +430,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     throw error;
   });
   // Product toolsets may not take the id or server name of the Host's own widget, pages, outlook, and external-operations toolsets.
-  const productToolsets = productToolsetPolicy(options.productToolsets ?? [], [WIDGET_TOOLSET_ID, PAGE_TOOLSET_ID, OUTLOOK_TOOLSET_ID, ...EFFECTS_READER_TOOLSET_IDS]);
+  const productToolsets = productToolsetPolicy(options.productToolsets ?? [], [WIDGET_TOOLSET_ID, PAGE_TOOLSET_ID, OUTLOOK_TOOLSET_ID, PLUGIN_CHECK_TOOLSET_ID, ...EFFECTS_READER_TOOLSET_IDS]);
   const conflict = reservedToolsetConflict(toolsets, productToolsets.names);
   if (conflict !== undefined) {
     throw new HostStoppedError(`MCP toolset ${JSON.stringify(conflict)} in ${toolsetStore.file} uses an id or a server name that this app reserves`);
@@ -477,6 +484,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
   const widgets = options.widgetServer && lateWidgetRoute();
   const pages = options.pageServer && latePageRoute();
   const outlookTools = options.outlookServer && lateOutlookRoute();
+  const pluginCheck = options.pluginCheckServer && latePluginCheckRoute();
   const late = lateServerConsumers();
   const server = createByokServer({
     productId: options.productId, storage: { kind: 'sqlite', path: serverDb },
@@ -489,8 +497,9 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       widgets?.matches(request) ? widgets.handle(request)
         : pages?.matches(request) ? pages.handle(request)
           : outlookTools?.matches(request) ? outlookTools.handle(request)
-            : effects.matchesRoute(request) ? effects.handleRoute(request)
-              : server.hono.fetch(request),
+            : pluginCheck?.matches(request) ? pluginCheck.handle(request)
+              : effects.matchesRoute(request) ? effects.handleRoute(request)
+                : server.hono.fetch(request),
   }).catch(async (error: unknown) => {
     await server.close();
     throw error;
@@ -562,10 +571,13 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
           decision: 'allow' as const,
         }))
       : [];
+    const pluginCheckRules = options.pluginCheckServer
+      ? [{ server: PLUGIN_CHECK_TOOLSET_ID, tool: CHECK_PLUGIN_FOLDER_TOOL, access: 'read' as const, decision: 'allow' as const }]
+      : [];
     const offerMcpToolRules = () => {
       const overrides = toolDecisions.current();
       return Object.freeze([
-        ...widgetRules, ...pageRules, ...outlookRules, ...effectsMcpToolRules(overrides),
+        ...widgetRules, ...pageRules, ...outlookRules, ...pluginCheckRules, ...effectsMcpToolRules(overrides),
         ...productToolRules(productToolsets.mcpToolRules, overrides), ...(options.mcpToolRules ?? []),
       ]);
     };
@@ -590,9 +602,10 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...(options.widgetServer ? { [WIDGET_TOOLSET_ID]: widgetToolset(options.widgetServer, listener.serverUrl) } : {}),
         ...(options.pageServer ? { [PAGE_TOOLSET_ID]: pageToolset(options.pageServer, listener.serverUrl) } : {}),
         ...(options.outlookServer ? { [OUTLOOK_TOOLSET_ID]: outlookToolset(options.outlookServer, listener.serverUrl) } : {}),
+        ...(options.pluginCheckServer ? { [PLUGIN_CHECK_TOOLSET_ID]: pluginCheckToolset(options.pluginCheckServer, listener.serverUrl) } : {}),
         ...effectsReservedToolsets(options.effectsRunner, listener.serverUrl),
       },
-      readerToolsetDefaults: [...EFFECTS_READER_TOOLSET_IDS],
+      readerToolsetDefaults: [...EFFECTS_READER_TOOLSET_IDS, ...(options.pluginCheckServer ? [PLUGIN_CHECK_TOOLSET_ID] : [])],
       resolveOfferOptions: offer => {
         // Claude publishes pages with its own tool and the Host keeps the HTML (ADR-0070 D8).
         const resolved = { ...offerOptions.resolve(offer), ...(pages ? { nativeArtifacts: pages.nativeArtifacts(offer) } : {}) };
@@ -642,6 +655,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...(options.widgetServer ? [WIDGET_TOOLSET_ID] : []),
         ...(options.pageServer ? [PAGE_TOOLSET_ID] : []),
         ...(options.outlookServer ? [OUTLOOK_TOOLSET_ID] : []),
+        ...(options.pluginCheckServer ? [PLUGIN_CHECK_TOOLSET_ID] : []),
         ...EFFECTS_READER_TOOLSET_IDS,
         ...productToolsets.requiredIds,
       ],
@@ -692,6 +706,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       snapshotSources: options.snapshotSources ?? [],
       ...(pages ? { pages } : {}),
       ...(outlookTools ? { outlookTools } : {}),
+      ...(pluginCheck ? { pluginCheck } : {}),
       reportExtensions: options.reportExtensions ?? defaultReportExtensions,
       ...(options.readOperations === undefined ? {} : { readOperations: options.readOperations }),
       ...(options.reportDeclarations === undefined ? {} : { reportDeclarations: options.reportDeclarations }),

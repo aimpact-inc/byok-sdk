@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { actionReasonText, cardErrorText, cardTitle } from "./copy.ts";
+import { actionReasonText, cardErrorText, cardTitle, phaseText } from "./copy.ts";
 
 test("a card command's refusal reads the Host's leading code; any other failure reads its bridge code (#2714)", () => {
   expect(cardErrorText({ code: "invalid_params", message: "card_expired: Card expired" })).toBe("This card expired before your answer.");
@@ -29,4 +29,8 @@ test("a thread running a confirmed card says what runs (ADR-058 D2)", () => {
     title: "Save renewal report locally", target: "r1-rev2.md", fields: [], risk: "medium",
   })).toBe("Save renewal report locally");
   expect(cardTitle({ kind: "unknown", action: "removed/action" })).toBe("Unsupported action (removed/action)");
+  expect(cardTitle({ kind: "plugin_install", name: "demo", skills: ["a"], servers: [{ name: "api", host: "mcp.example.com" }] })).toBe("Install a plugin");
+  expect(actionReasonText({ kind: "action", subject: "plugin_install", target: "demo" })).toBe("Running: installing “demo”");
+  expect(phaseText({ phase: "failed", subject: { kind: "plugin_install", gone: true }, error: "plugin_changed: changed" })).toBe("Failed: folder changed");
+  expect(phaseText({ phase: "failed", subject: { kind: "plugin_install", gone: true }, error: "plugin_gone: gone" })).toBe("Failed: folder is gone");
 });
