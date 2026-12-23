@@ -275,6 +275,11 @@ async function handleCommand(msg) {
         });
         break;
       }
+      if (process.env.FAKE_PI_TRAJECTORY === 'exit-before-tool') {
+        // A tool from an extension's earlier run does not belong to this prompt.
+        send({ type: 'tool_execution_start', toolCallId: 'earlier', toolName: 'bash', args: {} });
+        send({ type: 'agent_settled', aborted: false });
+      }
       send({ type: 'response', command: 'prompt', success: true, id: msg.id, data: { disposition: 'started' } });
       // Representative event sequence (shapes verbatim from pi's docs/rpc.md
       // and this task's live probes): a bash tool call, then a streamed
@@ -318,6 +323,10 @@ async function handleCommand(msg) {
         // Boot identity has already been answered; die during the admitted turn.
         process.stdout.write('{"type":"tool_execution_end"', () => process.kill(process.pid, 'SIGKILL'));
 
+        break;
+      }
+      if (process.env.FAKE_PI_BUFFERED_EVENTS) {
+        process.stdout.write('{"type":"turn_start"}\n'.repeat(Number(process.env.FAKE_PI_BUFFERED_EVENTS)), () => process.exit(1));
         break;
       }
       if (trajectory !== 'missing-tool-end') {

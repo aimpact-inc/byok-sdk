@@ -92,6 +92,11 @@ export async function resolveAuthoritativeSessionId(rpc: PiRpcClient, signal: Ab
   });
 }
 
+/** A Host retry creates a new task that can repeat a tool's effects even after its result arrived. */
+export function piTransportRetry(rpc: PiRpcClient, firstFrame: number | undefined): RuntimeRetryDisposition {
+  return firstFrame !== undefined && rpc.sawToolStartSince(firstFrame) ? 'non-retryable' : 'retryable';
+}
+
 /**
  * One Pi process can carry runs this task did not start: an extension may
  * start one from `session_start`, a timer or its own hooks. Pi RPC events
@@ -114,9 +119,7 @@ export class PiSession implements Session {
   readonly capabilities: { readonly images: boolean };
   private pendingTurnEnd: boolean;
   private closeAttempt: Promise<void> | undefined;
-  /** Whether the frames being read belong to one of this task's turns. */
-  private turnOpen = false;
-  /** Index in `rpc.events` of each accepted prompt's first frame, oldest first. */
+  /** Keep each prompt's first frame until settlement so unread events have the same owner. */
   private readonly turnStarts: number[] = [];
   private framesRead = 0;
   /** Tool calls that started inside the current turn. */
@@ -141,27 +144,16 @@ export class PiSession implements Session {
     if (firstTurn !== 'handled') this.turnStarts.push(firstTurn);
   }
 
-  /** Is the frame at `index` this task's? Opens the oldest accepted prompt's turn once its first frame is read. */
+  /** Is the frame at `index` this task's? */
   private owns(index: number): boolean {
     const start = this.turnStarts[0];
-    if (!this.turnOpen && start !== undefined && start <= index) {
-      this.turnStarts.shift();
-      this.turnOpen = true;
-    }
-    return this.turnOpen;
+    return start !== undefined && start <= index;
   }
 
   /** The task's run settled at `index`: prompts accepted before it were queued into that run. */
   private closeTurn(index: number): void {
-    this.turnOpen = false;
     this.turnToolCalls.clear();
     while (this.turnStarts[0] !== undefined && this.turnStarts[0] <= index) this.turnStarts.shift();
-  }
-
-  private transportRetry(): RuntimeRetryDisposition {
-    // A Host retry starts a new task. Even a delivered tool result cannot prevent
-    // that task from repeating an effect of the interrupted turn.
-    return this.turnToolCalls.size === 0 ? 'retryable' : 'non-retryable';
   }
 
   get events(): AsyncIterable<AgentEvent> {
@@ -184,7 +176,7 @@ export class PiSession implements Session {
               } catch (cause) {
                 throw new RuntimeExecutionFailure({
                   phase: 'run',
-                  retry: session.transportRetry(),
+                  retry: piTransportRetry(rpc, session.turnStarts[0]),
                   reason: 'pi runtime event transport failed',
                 }, { cause });
               }
@@ -200,7 +192,7 @@ export class PiSession implements Session {
               if (done) {
                 throw new RuntimeExecutionFailure({
                   phase: 'run',
-                  retry: session.transportRetry(),
+                  retry: piTransportRetry(rpc, session.turnStarts[0]),
                   reason: 'pi runtime process ended before agent_settled',
                   failure: { class: rpc.processExited ? 'runtime_exited' : 'unknown' },
                 }, { cause: rpc.terminalError });

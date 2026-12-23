@@ -563,7 +563,7 @@ describe('the prepared pi launch entry', () => {
     const endpoint = await providerEndpoint();
     const prepared = await prepareOnThisDevice(endpoint);
     await expect(startPrepared(prepared, { spawnFn: exitOnFrame(frame) })).rejects.toMatchObject({
-      phase: 'start', message: expect.stringMatching(reason), failure: { class: 'runtime_exited' },
+      phase: 'start', retry: 'retryable', message: expect.stringMatching(reason), failure: { class: 'runtime_exited' },
     });
   }, 60_000);
 
@@ -695,8 +695,12 @@ describe('the prepared pi launch entry', () => {
     expect(endpoint.bodies).toHaveLength(0);
   }, 60_000);
 
-  it('reaches a real MCP server child in the session cwd', async () => {
+  it.each([
+    ['normal startup', false],
+    ['loss of the state response after the tool runs', true],
+  ] as const)('calls the prepared MCP tool once during %s', async (_scenario, loseState) => {
     const endpoint = await providerEndpoint();
+    const toolFinished = Promise.withResolvers<void>();
     let turn = 0;
     endpoint.respond = (_req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -727,12 +731,19 @@ describe('the prepared pi launch entry', () => {
         ]));
         return;
       }
+      toolFinished.resolve();
       res.end(sse(completion('done')));
     };
     const prepared = await prepareOnThisDevice(endpoint);
-    const session = await startPrepared(prepared);
-    for await (const event of session.events) {
-      if (event.type === 'turn_end') break;
+    if (loseState) {
+      await expect(startPrepared(prepared, { spawnFn: exitOnFrame('get_state', toolFinished.promise) })).rejects.toMatchObject({
+        phase: 'start', retry: 'non-retryable', failure: { class: 'runtime_exited' },
+      });
+    } else {
+      const session = await startPrepared(prepared);
+      for await (const event of session.events) {
+        if (event.type === 'turn_end') break;
+      }
     }
 
     const recorded = (await fs.readFile(prepared.recordPath, 'utf8'))
@@ -747,7 +758,7 @@ describe('the prepared pi launch entry', () => {
     expect(starts.at(-1)?.cwd).toBe(await fs.realpath(prepared.workspaceDir));
     // The SDK's own Pi control variables never reach a toolset server child.
     expect(starts.at(-1)?.byokEnv).toEqual([]);
-    expect(recorded.some((entry) => entry.method === 'tools/call')).toBe(true);
+    expect(recorded.filter((entry) => entry.method === 'tools/call')).toHaveLength(1);
   }, 60_000);
 });
 
@@ -897,13 +908,14 @@ interface LauncherRecord {
  * hands it, and the prepared host it parents.
  */
 /** The real host, killed from outside the client when the client writes a frame of this type. */
-function exitOnFrame(type: string): PiAdapterOptions['spawnFn'] {
+function exitOnFrame(type: string, after?: Promise<void>): PiAdapterOptions['spawnFn'] {
   return ((command: string, args: string[], spawnOptions: Record<string, unknown>) => {
     const child = nodeSpawn(command, args, spawnOptions as never);
     const write = child.stdin.write.bind(child.stdin) as (...parts: unknown[]) => boolean;
     child.stdin.write = ((chunk: unknown, ...rest: unknown[]) => {
       if (!String(chunk).includes(`"type":"${type}"`)) return write(chunk, ...rest);
-      child.kill('SIGKILL');
+      if (after) void after.then(() => child.kill('SIGKILL'));
+      else child.kill('SIGKILL');
       return true;
     }) as typeof child.stdin.write;
     return child;

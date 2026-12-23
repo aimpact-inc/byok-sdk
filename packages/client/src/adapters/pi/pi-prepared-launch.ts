@@ -22,7 +22,7 @@ import {
 } from '../../types.js';
 import { clientPackageRoot } from './client-manifest.js';
 import { authorityFailure, disposePiStartup, errorMessage, startupExit } from './pi-config.js';
-import { PiSession } from './pi-session.js';
+import { PiSession, piTransportRetry } from './pi-session.js';
 import { buildPreparedPromptCommand, PREPARED_PROMPT_COMMAND_ID } from './prepared-prompt-frame.js';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from './rpc-client.js';
 import { serializePiHostConfig } from './runtime-host-binding.js';
@@ -271,7 +271,7 @@ export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Pr
     const failure = startupExit(rpc);
     await disposePiStartup(rpc, scratch);
     throw new RuntimeExecutionFailure({
-      phase: 'start', retry: 'retryable',
+      phase: 'start', retry: piTransportRetry(rpc, 0),
       reason: `pi prepared request transport failed: ${errorMessage(cause)}`, failure,
     }, { cause });
   }
@@ -305,7 +305,7 @@ export async function startPreparedPiOperation(input: PreparedPiLaunchInput): Pr
     const failure = startupExit(rpc);
     await disposePiStartup(rpc, scratch);
     throw new RuntimeExecutionFailure({
-      phase: 'start', retry: 'retryable',
+      phase: 'start', retry: piTransportRetry(rpc, 0),
       reason: `pi transport ended before confirming the prepared session id: ${errorMessage(cause)}`, failure,
     }, { cause });
   }

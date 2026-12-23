@@ -2628,8 +2628,11 @@ OAR start error classification for Grok, agy, Codex, dsh and OpenCode is owned b
   evidence is normally retryable. Once Pi RPC reports a tool start in the
   task's current turn, losing the transport or child before `agent_settled`
   is non-retryable, even if the tool result arrived. A Host retry starts a
-  new task and could repeat the tool's effects. The rule applies to every
-  tool because Pi RPC provides no replay-safety guarantee for a whole task.
+  new task and could repeat the tool's effects. Count starts when the RPC
+  client receives them, even before event consumption or prepared session
+  confirmation. Exclude events before this task's prompt window. This
+  applies to every tool because Pi RPC provides no replay-safety guarantee
+  for a whole task.
 - Session identity mismatch, malformed authoritative frames, or sealed
   operation-manifest drift is non-retryable.
 - A bare throw, wrong-phase typed failure, or Session iterator that ends

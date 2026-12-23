@@ -1,4 +1,5 @@
 import { acquirePiSessionRetention } from '../util/pi-session-retention';
+import { AsyncQueueOverflowError, DEFAULT_ASYNC_QUEUE_CAPACITY } from '../util/async-queue';
 import { PathMutationGateBusyError } from '../util/path-mutation-gate';
 import { PolicyUnsupportedError, type RuntimeTaskInput } from '../types';
 import { testExecutionScratch } from "./fixtures/execution-scratch";
@@ -807,6 +808,24 @@ const __executionScratch = await testExecutionScratch();
     openSessions.push(session);
     const failure = await (async () => { for await (const _event of session.events); })().then(() => undefined, (error: unknown) => error);
     expect(failure).toMatchObject({ phase: 'run', retry, failure: { class: 'runtime_exited' } });
+  });
+
+  it('does not retry when queue overflow hid a tool start from the event consumer', async () => {
+    const closed = Promise.withResolvers<void>();
+    const spawnFn = ((command: string, args: string[], options: Parameters<typeof realSpawn>[2]) => {
+      const child = realSpawn(command, args, options);
+      child.once('close', () => closed.resolve());
+      return child;
+    }) as never;
+    const adapter = new PiAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'env' }), spawnFn });
+    const session = await startAdapter(adapter, baseTask, await makeCtx({
+      ...process.env, FAKE_PI_BUFFERED_EVENTS: String(DEFAULT_ASYNC_QUEUE_CAPACITY),
+    }));
+    openSessions.push(session);
+    await closed.promise;
+    await expect(session.events[Symbol.asyncIterator]().next()).rejects.toMatchObject({
+      phase: 'run', retry: 'non-retryable', cause: expect.any(AsyncQueueOverflowError),
+    });
   });
 
   it('does not retry the whole task when the transport fails after a tool result', async () => {
