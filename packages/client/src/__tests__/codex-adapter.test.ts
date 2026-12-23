@@ -1505,7 +1505,12 @@ describe('CodexAdapter agentUserContext (#1565)', () => {
     if (accountType === 'chatgpt') {
       await turn(await result);
       expect(launches).toHaveLength(2);
-      expect(launches[0]).toEqual(launches[1]);
+      const session = launches[1]!;
+      expect(session.args).not.toContain('features.api_key_model_discovery=false');
+      expect(launches[0]).toEqual({
+        ...session,
+        args: [...session.args.slice(0, -2), '-c', 'features.api_key_model_discovery=false', ...session.args.slice(-2)],
+      });
     } else {
       await expect(result).rejects.toMatchObject({ retry: 'non-retryable', failure: { class: 'invalid_request' } });
       expect(launches).toHaveLength(1);
