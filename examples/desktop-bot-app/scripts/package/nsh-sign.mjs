@@ -57,7 +57,7 @@ async function notarizeAndStaple({ submission, target, notaryProfile, run, sleep
 }
 
 /**
- * Sign the SEA and both SDK helpers before sealing the app. NSH 0.10 leaves macOS packages unsigned
+ * Sign the SEA and both SDK helpers before sealing the app. NSH leaves macOS packages unsigned
  * without `--sign`; this app declares no macOS extensions, and `finishMac` signs the bundle inside-out.
  * Signed builds notarize and staple the app before copying it into the DMG (and before the caller tars
  * it for updates), then sign, notarize and staple the DMG.

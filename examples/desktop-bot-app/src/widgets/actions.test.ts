@@ -150,9 +150,16 @@ describe('form actions', () => {
     expect(check({ component: 'form', props: form }, 'submit', values)).toEqual(accepted(values));
   });
 
+  it('takes a cleared optional select as unanswered', () => {
+    const values = JSON.parse('{"enabled":null,"region":"a","__proto__":"","constructor":null}') as Record<string, unknown>;
+    const unanswered = JSON.parse('{"enabled":"","region":"a","__proto__":"","constructor":""}') as Record<string, string>;
+    expect(check({ component: 'form', props: form }, 'submit', values)).toEqual(accepted(unanswered));
+  });
+
   const invalidForms: { name: string; values: Record<string, unknown> }[] = [
     { name: 'an omitted field', values: JSON.parse('{"enabled":"no","region":"a","__proto__":"b"}') },
     { name: 'an unanswered required select', values: JSON.parse('{"enabled":"no","region":"","__proto__":"b","constructor":"c"}') },
+    { name: 'a cleared required select', values: JSON.parse('{"enabled":"no","region":null,"__proto__":"b","constructor":"c"}') },
     { name: 'an unlisted select value', values: JSON.parse('{"enabled":"no","region":"other","__proto__":"b","constructor":"c"}') },
     { name: 'a value that is not text', values: JSON.parse('{"enabled":true,"region":"a","__proto__":"b","constructor":"c"}') },
     { name: 'an extra key', values: JSON.parse('{"enabled":"no","region":"a","__proto__":"b","constructor":"c","toString":"x"}') },

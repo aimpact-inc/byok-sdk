@@ -51,13 +51,15 @@ const WORKSPACE_NOTICES = new Map([
     '8852b424193ca41602281b3d7540d7c8ed51e49a', 'd7d2fa23ceaa5e6096c923b081040e5d81b3b9df',
     '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b', '8d214f5477365ffcbcbb7de058c86ed9a518efb7']]],
   ['https://github.com/longbridge/quickjs-jit', ['quickjs-jit.txt', [
-    '74bbb879a116dc101e5d64bb81cf6c4b44aec13a', '43132269fd04c91ea79c63e68210e7aff7adb203',
+    'fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f',
   ]]],
   ['https://github.com/erweixin/RaTeX', ['ratex.txt', ['9085bdd60c67d5fa1efeb1f46e9b3dcebebf7e54']]],
-  // LICENSE-APACHE at v0.10.0 (292a3489 / 138a434) and v0.10.1 (b799cb02) is byte-identical to the published crates' source.
+  // LICENSE-APACHE at v0.11.0 (02c8f4fb) is byte-identical to the published crates' source.
   ['https://github.com/longbridge/nsh', ['longbridge-nsh.txt', [
-    '292a3489fbffc1002c8f6b70df44212d704f5316', 'b799cb02bf7b01ffec81b2d2df6b42fee56f9b74',
+    '02c8f4fbae450c705340178e1ce34e49a44961c8',
   ]]],
+  // alloc-stdlib 0.3.0 omits the workspace LICENSE that alloc-no-stdlib ships.
+  ['https://github.com/dropbox/rust-alloc-no-stdlib', ['rust-alloc-no-stdlib.txt', ['0a81fd6928ea3b33c8cd484aa4575d50ffb98012']]],
   // Transitive wgpu 30.0.2 workspace crates that omit their repository LICENSE files on crates.io.
   ['https://github.com/aclysma/profiling', ['profiling.txt', ['8271551172eb6fa4cba47369aedd93790c623df9']]],
   ['https://github.com/gfx-rs/rspirv', ['apache-2.0.txt', ['8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4']]],

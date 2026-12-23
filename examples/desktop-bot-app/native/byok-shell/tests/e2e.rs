@@ -1796,7 +1796,7 @@ if (args[0] === 'byok-desktop-restore') {
   setTimeout(() => {
     process.stdout.write(JSON.stringify({ ok: true, asidePath: '/tmp/aside' }) + '\n');
     process.exit(0);
-  }, 1200);
+  }, 6000);
 } else {
   const rl = readline.createInterface({ input: process.stdin });
   rl.on('close', () => process.exit(0));
@@ -1815,7 +1815,7 @@ if (args[0] === 'byok-desktop-restore') {
     let spec = write_node_script(tmp.path(), "slow-restore.mjs", script);
     let contract = BridgeContract::load().expect("contract loads");
 
-    // 1. P2-4: 800ms recovery_deadline bounds snapshot-status but never kills slower mutating restore (1200ms > 800ms).
+    // 1. P2-4: a 5s recovery_deadline bounds snapshot-status but never kills slower mutating restore (6s > 5s).
     let sup = Arc::new(HostSupervisor::new(
         HostSupervisorConfig::new(spec.clone(), contract.clone()),
         |_| {},
@@ -1827,7 +1827,7 @@ if (args[0] === 'byok-desktop-restore') {
     }));
     let lock = MaintenanceLock::new();
     let router = ShellRouter::new(Arc::clone(&sup), lock, "1.0.0")
-        .with_deadlines(Duration::from_secs(2), Some(Duration::from_millis(800)));
+        .with_deadlines(Duration::from_secs(2), Some(Duration::from_secs(5)));
     let res = router
         .restore("1.0.0", "2026-11-24T12-31-00.000Z", |_| {})
         .expect("mutating restore must finish without being killed by status deadline");
