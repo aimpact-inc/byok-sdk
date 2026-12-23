@@ -1,0 +1,1 @@
+- **Fixed (client, #2874).** The conversations that an agy `main` leaves in `<Agent home>/.byok/agy` on macOS expire with the `agy-session-store` class, 31 days after their last write.

@@ -21,7 +21,7 @@ import { removeReaderResourceWorktrees } from '../task-runner/resource-worktrees
 import { selectReaderRuns } from '../../agent-home-reader-retention.js';
 import { agentSessionFileTtlMs, isAgentSessionLedgerName, isAgentTaskTerminalName, codexThreadIdFromRolloutName, isCodexRolloutFileName, isPiSessionFileName, piSessionRefFromFileName, pruneByLastWrite } from './session-ledgers.js';
 import { existingDirectory, measureTree, removeOwnedPath } from './usage.js';
-import { acquireAgySessionRetention, agySessionPaths, isAgyConversationFileName } from '../../util/agy-session-retention.js';
+import { acquireAgySessionRetention, AGY_COORDINATOR_STORE, agySessionPaths, isAgyConversationFileName } from '../../util/agy-session-retention.js';
 import { acquirePiSessionDiscovery, acquirePiSessionRetention, acquirePiSessionWriter, acquirePiSessionRebinding } from '../../util/pi-session-retention.js';
 
 interface ProducerOptions {
@@ -35,7 +35,7 @@ interface ProducerOptions {
   readonly handoffs?: AgentSessionHandoffStore;
   /** Folded `DaemonConfig.piByokLauncher.sessionDir`: the SDK expires Pi's own session files in it. */
   readonly piSessionDir?: string;
-  /** `<home>/.gemini/antigravity-cli` of `DaemonConfig.runtimes.agy`: the SDK owns that home, so it expires what agy keeps there. */
+  /** `<home>/.gemini/antigravity-cli` of `DaemonConfig.runtimes.agy`: the SDK owns that home, so it expires what agy keeps there, next to each Agent home's `.byok/agy/`. */
   readonly agySessionStore?: string;
   /** Canonical `<dataDir>/skill-packs/<name>/<sha256-hex>` revision directories pinned by the live SkillRegistry snapshot. */
   readonly pinnedSkillPackDirs?: () => ReadonlySet<string>;
@@ -297,7 +297,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       }
     } catch (error) { await dropStoreWalk(id, home); throw error; }
   }
-  async function sweepHome(id: 'reader-run' | 'agent-result' | 'home-temp' | 'session-ledger' | 'terminal-evidence' | SessionStoreClassId, budget: SweepBudget): Promise<void> {
+  async function sweepHome(id: 'reader-run' | 'agent-result' | 'home-temp' | 'session-ledger' | 'terminal-evidence' | 'agy-session-store' | SessionStoreClassId, budget: SweepBudget): Promise<void> {
     const manager = options.home;
     if (manager === undefined) return;
     const root = path.join(manager.layout.hostRootInput(), 'agents');
@@ -403,6 +403,8 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
               });
             } catch (error) { await dropStoreWalk(id, home); throw error; }
           }
+        } else if (id === 'agy-session-store') {
+          await sweepAgyStore(path.join(home, AGY_COORDINATOR_STORE), homeBudget);
         } else if (id === 'session-ledger' || id === 'terminal-evidence') {
           // Every ledger and terminal append holds an execution lease, so the idle-home lease rules out a concurrent writer.
           const ledgers = path.join(home, '.byok', 'runtime-sessions');
@@ -537,27 +539,30 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     if (releaseFailures.length) throw withGateReleaseFailures(releaseFailures[0], releaseFailures.slice(1));
   }
   async function sweepAgySessions(budget: SweepBudget): Promise<void> {
-    if (agySessionStore === undefined) return;
+    if (agySessionStore !== undefined) await sweepAgyStore(agySessionStore, budget);
+    await sweepHome('agy-session-store', budget);
+  }
+  async function sweepAgyStore(store: string, budget: SweepBudget): Promise<void> {
     const nowMs = budget.now.getTime(), maxAgeMs = config.ttlMs['agy-session-store'];
-    const conversations = path.join(agySessionStore, 'conversations');
+    const conversations = path.join(store, 'conversations');
     await pruneByLastWrite({ directory: conversations, entries: entries('agy-session-store', conversations, budget), match: isAgyConversationFileName, nowMs, maxAgeMs,
       remove: async file => {
         const sessionRef = path.basename(file, '.db');
         let lease;
-        try { lease = await acquireAgySessionRetention(agySessionStore, sessionRef); }
+        try { lease = await acquireAgySessionRetention(store, sessionRef); }
         catch (error) { if (error instanceof PathMutationGateBusyError) return true; throw error; }
         await withRelease(async () => {
           // Selection happened before the gate; a turn that finished since may have refreshed the file.
           const stat = await fs.lstat(file).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
-          if (stat !== undefined && nowMs - stat.mtimeMs >= maxAgeMs) for (const target of agySessionPaths(agySessionStore, sessionRef)) await remove(agySessionStore, target, budget);
+          if (stat !== undefined && nowMs - stat.mtimeMs >= maxAgeMs) for (const target of agySessionPaths(store, sessionRef)) await remove(store, target, budget);
         }, () => lease.release());
         return true;
       },
     });
     // Neither names a session: `implicit` is keyed by its own ids and each process writes one log.
-    for (const directory of ['implicit', 'log'].map(name => path.join(agySessionStore, name))) {
+    for (const directory of ['implicit', 'log'].map(name => path.join(store, name))) {
       await pruneByLastWrite({ directory, entries: entries('agy-session-store', directory, budget), match: () => true, nowMs, maxAgeMs,
-        remove: async file => { await remove(agySessionStore, file, budget); return true; } });
+        remove: async file => { await remove(store, file, budget); return true; } });
     }
   }
   const sweep: Record<ExpiringClassId, (budget: SweepBudget) => Promise<void>> = {
@@ -638,6 +643,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
         if (HOME_TEMP.test(path.basename(file)) && !relative.startsWith('.byok/runtime-sessions/')) return 'home-temp';
         if (relative.startsWith('.byok/codex/')) return 'codex-session-store';
         if (relative.startsWith('.byok/grok/')) return 'grok-session-store';
+        if (relative.startsWith(`${AGY_COORDINATOR_STORE}/`)) return 'agy-session-store';
         return relative.startsWith('.byok/') ? 'byok-authority' : 'agent-content';
       }
       return 'store-authority';
@@ -687,12 +693,13 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     const ttlMs = expiring ? config.ttlMs[id as ExpiringClassId] : undefined;
     const replicaScoped = id === 'durable-replica' || id === 'durable-replica-live';
     const skillScoped = id === 'skill-pack-old' || id === 'skill-pack-current';
+    const homeRoots = options.home === undefined ? [] : [path.join(options.home.layout.hostRootInput(), 'agents')];
     const roots = id === 'exec-sdk' || id === 'exec-runtime' ? [execRoot]
       : id === 'daemon-temp' ? [daemonRoot] : replicaScoped ? [replicas]
-      : homeScoped ? (options.home === undefined ? [] : [path.join(options.home.layout.hostRootInput(), 'agents')])
+      : homeScoped ? homeRoots
       : skillScoped ? config.skillPackDataDirs.map(skillPacksRoot)
       : id === 'pi-session-dir' ? (piSessionDir === undefined ? [] : [piSessionDir])
-      : id === 'agy-session-store' ? (agySessionStore === undefined ? [] : [agySessionStore])
+      : id === 'agy-session-store' ? [...(agySessionStore === undefined ? [] : [agySessionStore]), ...homeRoots]
       : id === 'runtime-session-external' ? []
       : id === 'input-preparation' ? [path.join(storeDir, 'input-preparation')]
       : id === 'quarantine' ? [path.join(storeDir, 'quarantine')]

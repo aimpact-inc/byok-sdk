@@ -970,6 +970,18 @@ it('agy cleanup expires one session as a unit, keeps a leased or recent one, and
  expect(await exists(path.join(dir,'settings.json'))).toBe(true);
  await lease.release();await f.sweeper.runPass('periodic');expect(await exists(sessionFiles(leased)[0]!)).toBe(false);
 });
+it('agy cleanup expires coordinator conversations in an idle Agent home',async()=>{
+ const {home,binding,directory}=await idleHome(),store=path.join(directory,'.byok','agy','antigravity-cli');
+ const conversation=(digit:string)=>path.join(store,'conversations',`${digit.repeat(8)}-0000-4000-8000-000000000000.db`);
+ const settings=path.join(store,'settings.json'),oldOne=conversation('1'),recent=conversation('2');
+ await fs.mkdir(path.dirname(oldOne),{recursive:true});
+ for(const file of [oldOne,recent,settings])await fs.writeFile(file,'x');
+ for(const file of [oldOne,settings])await stamp(file,EXPIRED);await stamp(recent,FRESH);
+ const f=await fixture({home});await f.sweeper.runPass('periodic');expect(await exists(oldOne)).toBe(true);
+ await binding.lease.release();await f.sweeper.runPass('periodic');
+ expect(await Promise.all([oldOne,recent,settings].map(exists))).toEqual([false,true,true]);
+ expect(usage(f,'agy-session-store')).toMatchObject({measured:true});expect(f.failures).toEqual([]);
+});
 it('Pi cleanup rechecks last write after selection, and preserves header ids that disagree with filenames',async()=>{
  const dir=testScratchRoot(),refreshed=path.join(dir,piSession('a')),mismatch=path.join(dir,piSession('b'));
  await fs.writeFile(refreshed,'{}\n');await stamp(refreshed,EXPIRED);
