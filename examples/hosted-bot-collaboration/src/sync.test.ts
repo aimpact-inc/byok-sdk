@@ -145,6 +145,43 @@ describe.skipIf(POSTGRES_URL === undefined)('H sync step on real Postgres (#793 
     })]);
   });
 
+  it('an owner opens a thread on the picked model, or on a recorded fallback, never on the first listed model (#3464)', async () => {
+    const config = testHostConfig(), base = config.models.default!;
+    const harness = (harnessId: string, logicalModelId: string): ExecutionTemplate & { logicalModelId: string } => ({ ...base, logicalModelId,
+      payload: { ...base.payload, target: { lane: 'harness', harnessId, selection: { mode: 'subscription', modelId: logicalModelId } } } });
+    const models = { 'claude:opus': harness('claude', 'opus'), 'codex:sol': harness('codex', 'sol'), 'claude:haiku': harness('claude', 'haiku') };
+    const hostedStore = new HostedCollaborationStore(opened!.pool, store().schema, { host: async () => ({ ...config, models,
+      providers: { coordinator: 'claude:opus', bots: { main: { threadModel: { model: 'claude:haiku' } } } },
+      runtime: { turnAdmitted: () => true, describe: () => ({ readerResourceFolders: true, capabilities: { resume: true, durableLane: false } }) } }) });
+    const readAt = SYNC_OPTIONS.now, used = (usedRatio: number) => ({ kind: 'available' as const, readAt, rateLimited: false,
+      windows: [{ usedRatio, resetsAt: new Date(readAt + 3_600_000).toISOString() }] });
+    for (const [claude, provider, providerFallback] of [
+      [used(0.1), 'claude:haiku', undefined],
+      [{ kind: 'read_failed' as const, readAt }, 'claude:haiku', undefined],
+      [used(1), 'codex:sol', { picked: 'claude:haiku', reason: 'provider_exhausted' }],
+    ] as const) {
+      const h = await hosted();
+      await h.change(state => {
+        Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
+        state.providers = { usage: { [hash(['device', 'claude', null])]: claude, [hash(['device', 'codex', null])]: used(0.1) } } as never;
+      });
+      const opening = await hostedStore.commit(h.scope, { scope: h.scope, commandId: 'open',
+        command: { kind: 'open_thread', botId: 'main', requestId: 'open', title: 'Research' } }, vectorClock);
+      if (opening.disposition.outcome !== 'accepted') throw new Error(JSON.stringify(opening.disposition));
+      const threadId = opening.disposition.value as string;
+      expect((await h.state()).threads[threadId]).toMatchObject({ provider });
+      expect((await h.state()).threads[threadId]!.providerFallback).toEqual(providerFallback);
+
+      await h.change(state => {
+        state.turns.work = { id: 'work', root: 'work', botId: 'main', threadId, ordinal: ++state.threads[threadId]!.lastTurnOrdinal,
+          source: 'user', request: 'Research', status: 'queued', authority: 'owner' };
+      });
+      await hostedStore.sync(h.scope, { ...SYNC_OPTIONS, history: undefined });
+      expect((await frozenExecution(h.scope, 'work')).payload.target).toEqual(models[provider].payload.target);
+      expect((await h.state()).threads[threadId]).toMatchObject({ provider });
+    }
+  });
+
   it('keeps the second executor input queued across syncs until the first intent settles', async () => {
     const h = await hosted(), threadId = 'executor';
     await h.change(state => {

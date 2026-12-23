@@ -1,13 +1,14 @@
 import { cleanup, computed, effect, resource, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { collidingMcpToolsetServerName } from "@byok-sdk/protocol/constants";
 import type { BotConnectorView } from "../../../../src/bridge/domains/bot.ts";
+import type { PluginView } from "../../../../src/bridge/domains/plugins.ts";
 import type { ModelChoice } from "../../../../src/host/conversation/catalog.ts";
 import type { BotView } from "../../../../src/host/conversation/view.ts";
 import { t } from "../../i18n.ts";
 import { bridgeErrorText, errorText } from "../../statusCopy.ts";
 import {
   archiveBot, botSettingsSection, closeBotSettings, hostReady, openMcpSettings, openSettings, readBotAutonomy,
-  readBotConnectors, readDevice, readSkills, readToolsets, saveBot, setBotAutonomy, setBotConnector, setBotSettingsSection,
+  readBotConnectors, readDevice, readPlugins, readSkills, readToolsets, saveBot, setBotAutonomy, setBotConnector, setBotSettingsSection,
   type BotSettingsSection,
 } from "../../store.ts";
 import { toBridgeCallError } from "../../bridge.ts";
@@ -17,6 +18,7 @@ import { BotConnectorsPanel } from "./BotConnectorsPanel.tsx";
 import { BotMemoryPanel } from "./BotMemoryPanel.tsx";
 import { BotResourcesPanel } from "./BotResourcesPanel.tsx";
 import { BotSkillsPicker } from "./BotSkillsPicker.tsx";
+import { BotPluginsPanel, selectPlugin } from "./BotPluginsPanel.tsx";
 import { BotToolsPanel } from "./BotToolsPanel.tsx";
 import { fillComposer } from "./messageActions.ts";
 import {
@@ -229,6 +231,22 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
     });
   };
 
+  const plugins = resource(() => (hostReady() && toolsShown() ? botId : false), () => readPlugins());
+  const togglePlugin = (plugin: PluginView, on: boolean) => {
+    const registry = untracked(toolsets), library = untracked(skills), model = untracked(selectedModel);
+    if (registry === undefined || library === undefined) return;
+    const { toolsets: ownToolsets, skills: ownSkills } = untracked(draft);
+    const next = selectPlugin(plugin, on, { toolsets: ownToolsets, skills: ownSkills },
+      { toolsets: model?.mcpToolsets === true, skills: model?.skills === true });
+    draft.update((current) => ({ ...current, ...next }));
+    if (untracked(collision) !== undefined) return;
+    void saveProfile(next, { toolsets: registry.revision, skills: library.revision }).then(() => {
+      if (untracked(state).kind !== "failed") return;
+      toolsets.refetch();
+      skills.refetch();
+    });
+  };
+
   const toggleDreaming = (checked: boolean) => {
     draft.update((current) => ({ ...current, dreaming: checked }));
     void saveProfile({ dreaming: checked });
@@ -424,6 +442,13 @@ export function BotSettingsPane(props: { bot: BotView; models: readonly ModelCho
         </If>
         <If when={section() === "tools"}>
           <View class="gap-4">
+            <BotPluginsPanel
+              plugins={plugins()?.plugins ?? []}
+              selection={draft()}
+              disabled={state().kind === "saving" || toolsets() === undefined || skills() === undefined}
+              onToggle={togglePlugin}
+              onManage={() => openSettings("skills")}
+            />
             <BotConnectorsPanel
               view={connectors()}
               enabled={enabledConnector}

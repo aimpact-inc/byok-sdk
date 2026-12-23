@@ -23,6 +23,7 @@ import { CREATE_BOT_ACTION } from '../conversation/create-bot-guidance.ts';
 import { splitReply } from '../conversation/next-prompt.ts';
 import { cardDecisionRecord, questionDecisionRecord, toolApprovalDecisionRecord } from '../groups/decisions.ts';
 import type { NotionService } from '../notion/service.ts';
+import { INSTALL_PLUGIN_ACTION, INSTALL_PLUGIN_BRANCH } from '../plugins/creator-protocol.ts';
 import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
 import type { HostStore } from '../store/store.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
@@ -98,6 +99,8 @@ export interface ConversationOptions {
   readonly draftChoices: (botId: string) => DraftChoices;
   /** Bot-roster connector chained after the watch connector to handle confirmed `create_bot` cards. */
   readonly botCreator: (port: CardPort, conversation: () => Conversation) => (card: CardStart, signal: AbortSignal) => boolean;
+  /** Optional connector for confirmed `install_plugin` cards. */
+  readonly pluginInstaller?: (port: CardPort) => (card: CardStart, signal: AbortSignal) => boolean;
   /** Optional guided mobile remote-access onboarding controller for confirmed `remote_setup` cards (#3093). */
   readonly remoteOnboarding?: () => RemoteOnboardingService | undefined;
   /** Optional product-supplied K8 `confirmable_action` branches and their isolated connectors. */
@@ -117,6 +120,7 @@ export interface ConversationOptions {
 /** Built-in Host and K8 confirmable action names that product extensions may never claim or shadow. */
 export const RESERVED_CONFIRMABLE_ACTIONS: ReadonlySet<string> = new Set([
   CREATE_BOT_ACTION,
+  INSTALL_PLUGIN_ACTION,
   REMOTE_SETUP_ACTION,
   PROPOSE_RULE_ACTION,
   CLOUDFLARE_PUT_SECRET,
@@ -335,6 +339,7 @@ export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watc
   const watching = options.watches?.connected() === true;
   const confirmable: ConfirmableSpec[] = [
     CREATE_BOT_BRANCH,
+    INSTALL_PLUGIN_BRANCH,
     ...(options.remoteOnboarding === undefined ? [] : [REMOTE_SETUP_BRANCH]),
     ...(watching ? options.watches!.confirmable() : []),
     ...validateConfirmableExtensions(options.confirmableExtensions),
@@ -422,6 +427,7 @@ export class Conversation {
           const chain = [
             ...(options.watches ? [options.watches.connector(port)] : []),
             options.botCreator(port, bound),
+            ...(options.pluginInstaller ? [options.pluginInstaller(port)] : []),
             ...(options.remoteOnboarding
               ? [createRemoteSetupConnector(options.remoteOnboarding, port, () => conversation?.closed ?? true)]
               : []),

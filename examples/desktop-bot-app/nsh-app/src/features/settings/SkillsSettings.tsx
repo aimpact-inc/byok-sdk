@@ -5,6 +5,7 @@ import { bridgeErrorText } from "../../statusCopy.ts";
 import { addSkillFolder, boardView, locateSkill, pickFolder, readSkills, reloadSkills, removeSkill } from "../../store.ts";
 import { AddToolDialog, type AddToolAddress } from "./AddToolDialog.tsx";
 import { ImportFromAgents } from "./ImportFromAgents.tsx";
+import { PluginsSection } from "./PluginsSection.tsx";
 import { SkillsPanel, type Skill } from "./SkillsPanel.tsx";
 import { ToolConnectionDialog, type ReviewTool } from "./ToolConnectionDialog.tsx";
 import { ToolsCatalog } from "./ToolsCatalog.tsx";
@@ -118,6 +119,12 @@ export function SkillsSettings() {
     <SkillsPanel
       discover={
         <View class="gap-6">
+          <PluginsSection
+            onChanged={() => {
+              library.refetch();
+              toolRevision.update((value) => value + 1);
+            }}
+          />
           <ImportFromAgents onImported={() => library.refetch()} onReview={onReview} onAddAddress={onAddAddress} toolRevision={toolRevision()} />
           <ToolsCatalog
             libraryRevision={library()?.revision} onAdded={() => library.refetch()} onReview={onReview} onAddAddress={onAddAddress}

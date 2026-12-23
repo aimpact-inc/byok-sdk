@@ -19,8 +19,10 @@ import {
 import { remoteSecrets, ToolConnections } from '../tools/connections.ts';
 import { toolsDomain } from '../tools/domain.ts';
 import { pluginsDomain } from './domain.ts';
+import { installPluginConnector, resolveBotPluginFolder } from './creator.ts';
 import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from './reader.ts';
 import { PluginsService } from './service.ts';
+import { stagePluginPackage } from './stage.ts';
 import { openPluginsStore, pluginsCopyRoot, pluginsFile } from './store.ts';
 
 async function writePluginFolder(
@@ -261,6 +263,12 @@ describe('PluginsService', () => {
     expect((await f.live.sStore.read()).skills.greet?.source).toEqual({ plugin: 'acme' });
   });
 
+  it('installs a plugin whose name is a member of Object.prototype', async () => {
+    const f = await setup({});
+    const pkg = await writePluginFolder(f.root, 'odd', { name: 'constructor', version: '1.0.0', skills: [{ id: 'greet' }], servers: {} });
+    expect(await f.live.pluginHandlers['plugins.addFolder']({ path: pkg })).toMatchObject({ ok: true, updated: false, plugin: { name: 'constructor' } });
+  });
+
   it('keeps unchanged server keys on update, disconnects changed-URL servers, and prunes old copies', async () => {
     const KEEP = 'https://keep.example/mcp', OLD = 'https://old.example/mcp', NEW = 'https://new.example/mcp';
     const f = await setup({ [KEEP]: 'token', [OLD]: 'oauth', [NEW]: 'oauth' });
@@ -315,6 +323,21 @@ describe('PluginsService', () => {
     expect(f.live.connections.resolve(ref)?.signal.aborted).toBe(false);
     expect(f.live.daemonToolsets()).toEqual(['keyed']);
     expect(f.live.daemonSkills()).toEqual(['greet']);
+  });
+
+  it('turning on a plugin that is already on tries again the server that could not be reached', async () => {
+    const URL = 'https://open.example/mcp';
+    const auth: Parameters<typeof setup>[0] = { [URL]: 'down' };
+    const f = await setup(auth);
+    f.store.saveBot({ id: 'bot-1', name: 'Helper', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', servers: { open: { url: URL } } });
+    expect(await f.live.pluginHandlers['plugins.addFolder']({ path: pkg })).toMatchObject({ ok: true, plugin: { state: 'error' } });
+
+    auth[URL] = 'none';
+    expect(await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true })).toMatchObject({
+      ok: true, plugin: { enabled: true, state: 'usable', problems: [] },
+    });
+    expect(f.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ toolsets: ['open'] });
   });
 
   it('refuses remove when an open Turn holds an entry without detaching Bots or clearing markers, then cleans up after the Turn', async () => {
@@ -593,6 +616,116 @@ describe('PluginsService', () => {
     });
     await f.live.pluginHandlers['plugins.addFolder']({ path: v3 });
     expect(f.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ skills: ['s1', 's2'], toolsets: ['srv1', 'srv2'] });
+  });
+
+  it('matches digest across check staging and install, and refuses changed Skill files or server URLs without leaving copies', async () => {
+    const URL1 = 'https://mcp1.example/v1', URL2 = 'https://mcp2.example/v1';
+    const f = await setup({ [URL1]: 'none', [URL2]: 'none' });
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+
+    const pkg = await writePluginFolder(f.root, 'checked-ok', {
+      name: 'alpha', version: '1.0.0', skills: [{ id: 'greet', body: 'Hello v1.' }], servers: { srv: { url: URL1 } },
+    });
+    const checkCopy = path.join(f.root, 'tmp-check-1');
+    const staged = await stagePluginPackage(pkg, () => checkCopy);
+    await rm(checkCopy, { recursive: true, force: true });
+    expect(staged.ok).toBe(true);
+    if (!staged.ok) throw new Error('expected staged');
+    expect(await f.live.service.install(pkg, staged.digest)).toMatchObject({ ok: true, updated: false, plugin: { name: 'alpha' } });
+
+    const pkgChanged = await writePluginFolder(f.root, 'checked-mut', {
+      name: 'beta', version: '1.0.0', skills: [{ id: 'greet', body: 'Original.' }], servers: { srv: { url: URL1 } },
+    });
+    const check2 = path.join(f.root, 'tmp-check-2');
+    const staged2 = await stagePluginPackage(pkgChanged, () => check2);
+    await rm(check2, { recursive: true, force: true });
+    if (!staged2.ok) throw new Error('expected staged2');
+
+    await writeFile(path.join(pkgChanged, 'skills', 'greet', 'SKILL.md'), '---\nname: greet\ndescription: Skill greet\n---\n\nTampered.\n');
+    expect(await f.live.service.install(pkgChanged, staged2.digest)).toMatchObject({ ok: false, code: 'plugin_changed' });
+    expect((await f.live.pluginHandlers['plugins.list'](undefined)).plugins.map(p => p.name)).toEqual(['alpha']);
+    expect(await access(path.join(pluginsCopyRoot(f.root), 'beta')).then(() => true, () => false)).toBe(false);
+
+    const check3 = path.join(f.root, 'tmp-check-3');
+    const staged3 = await stagePluginPackage(pkgChanged, () => check3);
+    await rm(check3, { recursive: true, force: true });
+    if (!staged3.ok) throw new Error('expected staged3');
+    await writeFile(path.join(pkgChanged, 'mcp.json'), JSON.stringify({
+      $schema: MCP_SCHEMA_1_1_0, mcpServers: { srv: { type: 'streamable-http', url: URL2 } },
+    }));
+    expect(await f.live.service.install(pkgChanged, staged3.digest)).toMatchObject({ ok: false, code: 'plugin_changed' });
+    expect((await f.live.pluginHandlers['plugins.list'](undefined)).plugins.map(p => p.name)).toEqual(['alpha']);
+    expect(await access(path.join(pluginsCopyRoot(f.root), 'beta')).then(() => true, () => false)).toBe(false);
+  });
+
+  it('enforces Bot folder scope after realpath and refuses worktrees, other Bots, host dirs, and escaping symlinks', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'plugin-scope-'));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const agentHomes = path.join(root, 'agents');
+    const botAHome = path.join(agentHomes, 'bot-a');
+    const runDir = path.join(botAHome, '.byok', 'runs', 'run-1');
+    const inRun = path.join(runDir, 'my-plugin');
+    const inWorktree = path.join(runDir, '.byok-resource-worktrees', 'repo', 'my-plugin');
+    const otherBot = path.join(agentHomes, 'bot-b', '.byok', 'runs', 'run-2', 'other-plugin');
+    const hostDir = path.join(root, 'host', 'plugins');
+    const linkedRo = path.join(root, 'linked-ro');
+    const linkedSub = path.join(linkedRo, 'sub');
+    const outside = path.join(root, 'outside');
+    for (const dir of [inRun, inWorktree, otherBot, hostDir, linkedSub, outside]) await mkdir(dir, { recursive: true });
+    const escapeLink = path.join(runDir, 'escape-link');
+    await symlink(outside, escapeLink);
+
+    const scope = {
+      botId: 'bot-a',
+      agentHomes,
+      resources: [{ id: 'r1', kind: 'folder' as const, name: 'linked-ro', path: linkedRo, access: 'read' as const, added: 1 }],
+    };
+    expect((await resolveBotPluginFolder(inRun, scope)).ok).toBe(true);
+    expect((await resolveBotPluginFolder(linkedRo, scope)).ok).toBe(true);
+    expect((await resolveBotPluginFolder(linkedSub, scope)).ok).toBe(true);
+    expect(await resolveBotPluginFolder(path.join(botAHome, '.byok', 'runs'), scope)).toMatchObject({ ok: false, code: 'folder_out_of_scope' });
+    expect(await resolveBotPluginFolder(botAHome, scope)).toMatchObject({ ok: false, code: 'folder_out_of_scope' });
+    expect(await resolveBotPluginFolder(otherBot, scope)).toMatchObject({ ok: false, code: 'folder_out_of_scope' });
+    expect(await resolveBotPluginFolder(hostDir, scope)).toMatchObject({ ok: false, code: 'folder_out_of_scope' });
+    expect(await resolveBotPluginFolder(escapeLink, scope)).toMatchObject({ ok: false, code: 'folder_out_of_scope' });
+    expect(await resolveBotPluginFolder(inWorktree, scope)).toMatchObject({
+      ok: false, code: 'resource_worktree_refused', message: expect.stringContaining('run directory'),
+    });
+  });
+
+  it('installPluginConnector installs an in-scope checked folder and settles the card', async () => {
+    const f = await setup();
+    f.store.saveBot({ id: 'bot-1', name: 'B1', role: 'H', persona: 'Hi', model: 'full' }, () => {});
+    const agentHomes = path.join(f.root, 'agents');
+    const runDir = path.join(agentHomes, 'bot-1', '.byok', 'runs', 'run-1');
+    const pkg = await writePluginFolder(runDir, 'gamma', { name: 'gamma', version: '1.2.0', skills: [{ id: 'helper' }], servers: { keyed: { url: 'https://keyed.example/v1', headers: { 'X-Key': 'v' } } } });
+    const tmpStage = path.join(f.root, 'stage-gamma');
+    const staged = await stagePluginPackage(pkg, () => tmpStage);
+    await rm(tmpStage, { recursive: true, force: true });
+    if (!staged.ok) throw new Error('expected staged');
+    // The check already names what the install will leave out.
+    const leftOut = { component: 'mcp', id: 'keyed', code: 'mcp_unsupported_headers' };
+    expect(staged.servers).toEqual([]);
+    expect(staged.problems).toEqual([expect.objectContaining(leftOut)]);
+
+    let settled: unknown;
+    const changed = vi.fn();
+    const connector = installPluginConnector({
+      plugins: f.live.service, store: f.store, agentHomes, changed, closed: () => false,
+    }, {
+      owner: id => (id === 'c-install' ? { botId: 'bot-1', turnId: 't1' } : undefined),
+      settle: async (_id, outcome) => { settled = outcome; },
+    });
+    expect(connector({ id: 'c-other', action: 'create_bot', draft: {}, deadlineAt: Date.now() + 5_000 }, new AbortController().signal)).toBe(false);
+    expect(connector({
+      id: 'c-install', action: 'install_plugin', draft: { folder: pkg, digest: staged.digest }, deadlineAt: Date.now() + 5_000,
+    }, new AbortController().signal)).toBe(true);
+    await vi.waitFor(() => expect(settled).toBeDefined());
+    expect(settled).toEqual({ result: {
+      name: 'gamma', version: '1.2.0', skills: ['helper'], servers: [{ name: 'keyed', host: 'keyed.example' }], updated: false, problems: [leftOut],
+    } });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect((await f.live.pluginHandlers['plugins.list'](undefined)).plugins.map(p => p.name)).toEqual(['gamma']);
   });
 
   it('hides a moved server after an interrupted toolset write and removes the old connection on the next update', async () => {

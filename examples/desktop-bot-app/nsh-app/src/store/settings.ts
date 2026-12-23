@@ -30,6 +30,10 @@ import type {
   ProviderConfiguration,
   ProvidersView,
 } from "../../../src/host/settings/types.ts";
+import type {
+  PluginsAddFolderResult, PluginsListView, PluginsPrepareServerParams, PluginsPrepareServerResult, PluginsRemoveResult,
+  PluginsSetEnabledParams, PluginsSetEnabledResult,
+} from "../../../src/bridge/domains/plugins.ts";
 import { bridge } from "../bridge.ts";
 import { t } from "../i18n.ts";
 import { hostReady, stateHintCount } from "./host.ts";
@@ -202,6 +206,30 @@ export function readCatalogInstalls(): Promise<{ items: readonly CatalogInstallI
 /** Removes one thing the Tools catalog installed; refused while an install or any Bot task runs. */
 export function removeCatalogInstall(kind: CatalogInstallKind): Promise<{ ok: true } | { ok: false; code: "busy" | "in_use" | "uninstall_failed" }> {
   return bridge.call("tools.uninstall", { kind });
+}
+
+/** Settings › Tools library: the installed plugins (#3400). */
+export function readPlugins(): Promise<PluginsListView> {
+  return bridge.call("plugins.list", undefined);
+}
+
+/** Installs the plugin in a picked folder, or updates the installed one of the same name. */
+export function addPluginFolder(path: string): Promise<PluginsAddFolderResult> {
+  return bridge.call("plugins.addFolder", { path });
+}
+
+/** On also tries again to connect each of the plugin's servers that is not connected yet. */
+export function setPluginEnabled(params: PluginsSetEnabledParams): Promise<PluginsSetEnabledResult> {
+  return bridge.call("plugins.setEnabled", params);
+}
+
+export function removePlugin(name: string): Promise<PluginsRemoveResult> {
+  return bridge.call("plugins.remove", { name });
+}
+
+/** Asks one of a plugin's servers how it signs in; `connectTool` then finishes it. */
+export function preparePluginServer(params: PluginsPrepareServerParams): Promise<PluginsPrepareServerResult> {
+  return bridge.call("plugins.prepareServer", params);
 }
 
 /** Reads the saved library from disk and checks every entry again. */
