@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { BRIDGE_VERSION, buildBridgeContract } from '../../bridge/protocol.ts';
+import { ConversationService } from '../conversation/service.ts';
 import type { BoardView } from '../conversation/types.ts';
 import type { ThreadSummary } from '../threads/project.ts';
 import { currentBridgeCallerOrigin, RemoteMethodForbiddenError } from './caller-origin.ts';
@@ -514,6 +515,24 @@ describe('outbound phone sanitizer', () => {
               error: 'EACCES: open /Users/alice/private/r1.md',
               result: { rawFile: '/Users/alice/private/r1.md' },
             },
+            {
+              kind: 'card',
+              key: 'kc3',
+              id: 'c3',
+              folded: false,
+              subject: {
+                kind: 'plugin_install',
+                name: 'demo',
+                version: '1.0.0',
+                skills: ['alpha', '/Users/alice/bad-skill'],
+                servers: [{ name: 'api', host: 'api.example.com' }, { name: 'bad', host: '/Users/alice/sock' }],
+                folder: '/Users/alice/.byok/runs/r1/demo',
+              },
+              undoability: 'not-undoable',
+              summary: 'Install from /Users/alice/.byok/runs/r1/demo',
+              phase: 'pending',
+              expiresAt: 600,
+            },
           ],
           artifacts: [],
           cancellable: [],
@@ -561,7 +580,48 @@ describe('outbound phone sanitizer', () => {
         expect(extCard.error).toBe('Card action failed');
         expect('result' in extCard).toBe(false);
       }
+      const pluginCard = reply.result.thread!.items[2]!;
+      expect(pluginCard.kind).toBe('card');
+      if (pluginCard.kind === 'card') {
+        expect(pluginCard.subject).toEqual({
+          kind: 'plugin_install', name: 'demo', version: '1.0.0', skills: ['alpha'], servers: [{ name: 'api', host: 'api.example.com' }],
+        });
+        expect('folder' in pluginCard.subject).toBe(false);
+        expect(pluginCard.summary).toBe('');
+      }
     }
+  });
+
+  it('refuses confirming an install_plugin card on the phone bridge via ConversationService.decideCard', async () => {
+    const svc = new ConversationService({
+      conversation: {
+        bot: {
+          snapshot: () => ({
+            cards: {
+              c1: {
+                id: 'c1', turnId: 't1',
+                action: { action: 'install_plugin', summary: 'Install demo', draft: { folder: '/tmp/demo', digest: `sha256:${'a'.repeat(64)}` } },
+                state: 'pending', expiresAt: 9_999,
+              },
+            },
+            turns: { t1: { botId: 'bot-1' } },
+            team: { bots: {} },
+          }),
+        },
+      } as never,
+      store: {} as never, server: {} as never, brand: { roles: [] }, models: () => [], changed: () => {},
+      agentHomes: '/tmp/agents', checkToolsets: () => undefined, pendingApprovals: async () => ({ byTask: new Map(), byBot: new Map() }),
+      hasResources: () => false, archived: async () => {}, deviceName: 'Mac',
+      toolLabels: () => new Map(), skillLabels: () => new Map(),
+    });
+    const handlers = new Proxy({}, {
+      get: (_t, prop) => prop === 'thread.decideCard' ? (params: unknown) => svc.decideCard(params) : () => null,
+    }) as Parameters<typeof createRemoteBridge>[0];
+    const { host } = createRemoteBridge(handlers, runningStatus, new AbortController().signal);
+    const phone = createPhoneRemoteBridge(host);
+    expect(await phone.call('thread.decideCard', { cardId: 'c1', decision: 'confirmed' })).toEqual({
+      ok: false, code: 'remote_method_forbidden', message: 'Use the desktop app for this action.', setupHint: 'desktop',
+    });
   });
 
   it('tracks web and phone caller origins and maps RemoteMethodForbiddenError to remote_method_forbidden for both', async () => {

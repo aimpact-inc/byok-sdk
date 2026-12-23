@@ -7,6 +7,7 @@ import { REMOTE_SETUP_GUIDANCE } from '../connect/remote-onboarding-guidance.ts'
 import { WIDGET_GUIDANCE, WIDGET_TOOLSET_ID } from '../widgets/protocol.ts';
 import { NEXT_PROMPT_GUIDANCE } from './next-prompt.ts';
 import { CREATE_BOT_GUIDANCE } from './create-bot-guidance.ts';
+import { INSTALL_PLUGIN_GUIDANCE } from '../plugins/creator-protocol.ts';
 
 /**
  * The Agent egress policy of this Host. The daemon consumes only an offer carrying exactly its configured policy, so
@@ -112,6 +113,7 @@ export function executionCatalog(
   const instruction = [
     brand.instruction,
     CREATE_BOT_GUIDANCE,
+    INSTALL_PLUGIN_GUIDANCE,
     ...(options?.remoteSetup === true ? [REMOTE_SETUP_GUIDANCE] : []),
     ...(requiredToolsets.includes(WIDGET_TOOLSET_ID) ? [WIDGET_GUIDANCE] : []),
     ...(options?.nextPrompt === true ? [NEXT_PROMPT_GUIDANCE] : []),

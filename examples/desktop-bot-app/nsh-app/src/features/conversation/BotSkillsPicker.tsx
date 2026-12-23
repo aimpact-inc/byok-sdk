@@ -17,6 +17,8 @@ export function BotSkillsPicker(props: {
   onRetry: () => void;
   onLibrary: () => void;
 }) {
+  // A plugin's skills go on and off with the plugin (`BotPluginsPanel.tsx`).
+  const skills = () => (props.library?.skills ?? []).filter((skill) => skill.plugin === undefined);
   return (
     <SheetSection
       testID="conv-profile-skills"
@@ -39,12 +41,12 @@ export function BotSkillsPicker(props: {
             </View>
           )}
         </If>
-        <If when={props.library?.skills.length === 0 && !props.loading}>
+        <If when={props.library !== undefined && skills().length === 0 && !props.loading}>
           <Text class="px-1 text-sm text-muted-foreground">{t("profile.skillsEmpty")}</Text>
         </If>
-        <If when={(props.library?.skills.length ?? 0) > 0}>
+        <If when={skills().length > 0}>
           <Card size="xs">
-            <Each of={props.library?.skills ?? []} key={(skill) => skill.id}>
+            <Each of={skills()} key={(skill) => skill.id}>
               {(skill) => {
                 const selected = () => props.selected.includes(skill().id);
                 const broken = () => {

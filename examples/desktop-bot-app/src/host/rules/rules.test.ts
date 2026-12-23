@@ -69,6 +69,8 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
         { botId: 'bot-a', action: PROPOSE_RULE_ACTION },
         { botId: null, action: 'remote_setup' },
         { botId: 'bot-a', action: 'remote_setup' },
+        { botId: null, action: 'install_plugin' },
+        { botId: 'bot-a', action: 'install_plugin' },
         { botId: null, action: '*' },
         { botId: null, action: 'watch_*' },
         { botId: null, action: 'example-renewals/save_local_report' },
@@ -89,6 +91,7 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       expect(isStandingRuleAllowedAction('example-renewals/save_local_report')).toBe(false);
       expect(isStandingRuleAllowedAction('*')).toBe(false);
       expect(isStandingRuleAllowedAction('remote_setup')).toBe(false);
+      expect(isStandingRuleAllowedAction('install_plugin')).toBe(false);
       expect(STANDING_RULE_ALLOWED_ACTIONS.has('watch_create')).toBe(true);
       for (const badRemove of [{}, { id: '' }, { id: 'r1', extra: 1 }, 'r1']) {
         await expect(Promise.resolve().then(() => handlers['rules.remove'](badRemove as never))).rejects.toMatchObject({ code: 'invalid_params' });
@@ -108,12 +111,16 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
         rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
           'rule-star', null, '*', 502,
         );
+        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
+          'rule-install-plugin', null, 'install_plugin', 503,
+        );
       } finally {
         rawDb.close();
       }
       expect(standingRules.match('bot-a', 'example-renewals/save_local_report')).toBeUndefined();
       expect(standingRules.match('bot-b', 'example-renewals/save_local_report')).toBeUndefined();
       expect(standingRules.match('bot-a', '*')).toBeUndefined();
+      expect(standingRules.match('bot-a', 'install_plugin')).toBeUndefined();
     } finally {
       store.close();
     }

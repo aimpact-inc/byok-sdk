@@ -21,6 +21,7 @@ import { executionCatalog } from '../conversation/catalog.ts';
 import { REMOTE_SETUP_BRANCH } from '../connect/remote-onboarding.ts';
 import { CREATE_BOT_BRANCH, createBotConnector, createBotDraftChoices } from '../conversation/create-bot.ts';
 import { CREATE_BOT_ACTION, CREATE_BOT_GUIDANCE } from '../conversation/create-bot-guidance.ts';
+import { INSTALL_PLUGIN_ACTION, INSTALL_PLUGIN_BRANCH, INSTALL_PLUGIN_GUIDANCE } from '../plugins/creator-protocol.ts';
 import { WIDGET_GUIDANCE } from '../widgets/protocol.ts';
 import { writeRenderedWidget } from '../widgets/service.ts';
 import appBrand from '../../../brand.config.ts';
@@ -1485,7 +1486,7 @@ describe('Bot threads on the desktop (ADR-057, #2712)', () => {
     const execution: ExecutionTemplate = { deviceId: 'watch-view-device', payload: {
       target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, session: { mode: 'fresh' },
       // The app's real base instruction (#2922, #3021): with watches connected, K8 checks its largest bound against it.
-      instruction: `${appBrand.instruction}\n\n${CREATE_BOT_GUIDANCE}\n\n${WIDGET_GUIDANCE}`, agentRef: { agentId: 'host', profileRevision: '1' }, egressPolicy: policy,
+      instruction: `${appBrand.instruction}\n\n${CREATE_BOT_GUIDANCE}\n\n${INSTALL_PLUGIN_GUIDANCE}\n\n${WIDGET_GUIDANCE}`, agentRef: { agentId: 'host', profileRevision: '1' }, egressPolicy: policy,
       terminalProjection: { mode: 'result-document', contract: 'desktop-test-v1', schema: { type: 'object' } },
     } };
     const conversation = await Conversation.open({ server, productId, ledgerFile: path.join(root, 'k8.sqlite'), store, execution,
@@ -2778,16 +2779,16 @@ describe('hostOffer', () => {
     for (const off of [offer(undefined), offer(false)]) {
       expect(off.actions?.turn).toContain('confirmable_action');
       expect(off.actions?.turn).toEqual(expect.arrayContaining(['message_thread', 'retitle_thread', 'retarget_thread']));
-      expect(off.confirmable).toEqual([CREATE_BOT_BRANCH]);
+      expect(off.confirmable).toEqual([CREATE_BOT_BRANCH, INSTALL_PLUGIN_BRANCH]);
       expect(off.timeZones).toEqual(['UTC']);
     }
     const on = offer(true);
     expect(on.actions?.turn).toContain('confirmable_action');
-    expect(on.confirmable).toEqual([CREATE_BOT_BRANCH, cfSecretBranch]);
+    expect(on.confirmable).toEqual([CREATE_BOT_BRANCH, INSTALL_PLUGIN_BRANCH, cfSecretBranch]);
     expect(on.timeZones).toEqual(['UTC']);
 
     const withRemote = hostOffer({ timeZones: ['UTC'], remoteOnboarding: () => undefined });
-    expect(withRemote.confirmable).toEqual([CREATE_BOT_BRANCH, REMOTE_SETUP_BRANCH]);
+    expect(withRemote.confirmable).toEqual([CREATE_BOT_BRANCH, INSTALL_PLUGIN_BRANCH, REMOTE_SETUP_BRANCH]);
   });
 });
 
@@ -3180,6 +3181,6 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
       timeZones: ['UTC'],
       confirmableExtensions: [ext('example-crm', ['example-crm/publish'])],
     });
-    expect(offer.confirmable?.map(spec => spec.action)).toEqual([CREATE_BOT_ACTION, 'example-crm/publish']);
+    expect(offer.confirmable?.map(spec => spec.action)).toEqual([CREATE_BOT_ACTION, INSTALL_PLUGIN_ACTION, 'example-crm/publish']);
   });
 });
