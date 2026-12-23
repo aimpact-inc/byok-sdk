@@ -242,6 +242,13 @@ it('does not merge inputs with another sender, authority, Bot or Bot configurati
   expect(state.inputBatches![e!]).toMatchObject({ state: 'sealed', sealReason: 'key_changed', inputIds: [e] });
 });
 
+it('names the Host in the notice of a batch with bot authority', () => {
+  const state = team(); occupy(state);
+  const a = admitUserInput(state, { ...owner('a', 'first'), authority: 'bot' }, POLICY, 1000);
+  expect(admitUserInput(state, { ...owner('b', 'second'), authority: 'bot' }, POLICY, 1001)).toBe(a);
+  expect(state.inputBatches![a]!.request).toMatch(/^The Host sent 2 messages while you were busy\./);
+});
+
 it('seals the open batch before any other new Turn of its Bot, so the queue keeps arrival order (S5)', () => {
   for (const source of BOUNDARIES) {
     const state = team('other'); occupy(state);
