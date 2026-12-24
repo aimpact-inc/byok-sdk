@@ -39,6 +39,7 @@ import {
   type TaskSealing,
 } from '@byok-sdk/protocol';
 import { BlobHttpError } from './blob-http-error.js';
+import { isFinalRefusal } from './http-client.js';
 import type { AgentMemoryProjectionSealer } from './agent-memory.js';
 import { routineTemplateBinding, routineTemplateExpired, type RoutineRef } from './sealed-routine-template.js';
 import { DAEMON_TASK_FAILURE } from './task-failure.js';
@@ -430,10 +431,11 @@ export class SealedTasks {
       const message = `ciphertext upload failed: ${error instanceof Error ? error.message : String(error)}`;
       // A 4xx other than a timeout or a rate limit (a quota, the blob size
       // limit, a bad request) refuses every later reservation the same way.
-      // A 401 or 403 from the signed content URL is its `sig`/`exp` pair
-      // expiring (`docs/protocol.md` §7.1); the next attempt reserves a new URL.
-      if (error instanceof BlobHttpError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429
-        && !(error.signedUrl && (error.status === 401 || error.status === 403))) {
+      // A 401 is final only as the typed revocation: a proxy, or the signed
+      // content URL whose `sig`/`exp` pair expired (`docs/protocol.md` §7.1),
+      // answers the same status. An external presigned store answers 403 to
+      // an expired URL. The next attempt reserves a new one.
+      if (error instanceof BlobHttpError && (isFinalRefusal(error.status) || error.deviceNotRegistered) && !(error.signedUrl && error.status === 403)) {
         throw new Error(message);
       }
       throw new SealedRetryError(message);
