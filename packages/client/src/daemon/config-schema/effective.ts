@@ -17,7 +17,7 @@ import { scratchRootSocketBudget } from '../retention/scratch.js';
 import { SkillRegistry } from '../skill-registry.js';
 import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';
 import { DAEMON_CONFIG_SCHEMA_VERSION } from './schema.generated.js';
-import { WITHOUT_ASKING_SANDBOX } from '../../adapters/codex/codex-adapter.js';
+import { CODEX_SANDBOX_WITHOUT_ASKING } from '../../adapters/sandbox-option.js';
 import { runtimeEnvironmentFor } from '../../adapters/runtime-adapters.js';
 import type { RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 
@@ -192,7 +192,7 @@ function sdkBuiltIsolation(id: string, config: DaemonConfig): Readonly<Record<st
     case 'codex': return {
       agentUserMcpServers: runtimes?.codex?.agentUserMcpServers ?? 'inherit',
       agentUserContext: runtimes?.codex?.agentUserContext ?? 'inherit',
-      sandbox: config.codexSandbox ?? (withoutAsking ? WITHOUT_ASKING_SANDBOX : 'user-or-workspace-write'),
+      sandbox: config.codexSandbox ?? (withoutAsking ? CODEX_SANDBOX_WITHOUT_ASKING : 'user-or-workspace-write'),
     };
     case 'grok': return {
       compatInstructions: runtimes?.grok?.compatInstructions ?? 'inherit',

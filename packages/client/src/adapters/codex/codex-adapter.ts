@@ -44,7 +44,7 @@ import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js'
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { objectRecord as recordOf, toOarMcpServers } from '../shared-rules.js';
-import { sandboxHint } from '../sandbox-option.js';
+import { CODEX_SANDBOX_WITHOUT_ASKING, sandboxHint } from '../sandbox-option.js';
 import { CodexProjection, type CodexRecord } from './projection.js';
 import { AsyncQueue } from '../../util/async-queue.js';
 import { SettleWaiters, raceDeadline, RetryableOnce } from '../session-kit.js';
@@ -89,9 +89,7 @@ export function assertCodexSandboxSetting(value: unknown, label: string): assert
   }
 }
 
-type CodexSandbox = CodexSandboxSetting | 'danger-full-access';
-/** The sandbox of a user who lets agents run without asking. */
-export const WITHOUT_ASKING_SANDBOX: CodexSandbox = 'danger-full-access';
+type CodexSandbox = CodexSandboxSetting | typeof CODEX_SANDBOX_WITHOUT_ASKING;
 
 export interface CodexAdapterOptions {
   /** SDK install root in which to find a managed runtime. */
@@ -415,7 +413,7 @@ export class CodexAdapter implements RuntimeAdapter {
     const excludeUserContext = this.options.agentUserContext === 'excluded' && agentHome !== undefined;
     const env = withoutProviderCredentials({ ...resources.env, ...scratch.env });
     if (excludeUserContext) env.CODEX_HOME = await createCodexAgentHome(resources.env, scratch.sdkDir, agentHome.canonicalHome);
-    const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? (resources.withoutAsking ? WITHOUT_ASKING_SANDBOX : undefined);
+    const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? (resources.withoutAsking ? CODEX_SANDBOX_WITHOUT_ASKING : undefined);
     const launchArgs = [
       ...DISABLE_STATSIG_ARGS,
       ...(agentHome?.access === 'memory-reader' ? READER_PROJECT_ROOT_ARGS : []),
