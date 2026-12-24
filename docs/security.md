@@ -133,7 +133,7 @@ validation errors include Base URLs or credential values.
   Claude therefore loads no `.claude/` settings, hooks or `.mcp.json` of the home,
   and Codex no `.codex/` configuration, hooks or rules of it. Codex also no longer
   writes trust for the home into the user's `config.toml`; an entry that is there
-  from before has no effect in the home. A `workspaceRoot` that the user chose keeps its own.
+  from before has no effect in the home. Every task of the daemon runs in an Agent home.
   Limits: Pi trusts its session folder (ADR-037, D8), so an extension that another
   agent writes to `.pi/extensions` of the home runs at the next Pi turn, unless
   the Host sets `runtimes.pi.agentUserContext: 'excluded'`; #3559 decides about

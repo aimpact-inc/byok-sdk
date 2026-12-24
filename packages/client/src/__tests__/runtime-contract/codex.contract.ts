@@ -277,7 +277,7 @@ defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion
         await runTurn(new CodexAdapter({ resolveBin, operationTimeoutMs: 60_000 }), 'Reply.', {
           workspaceDir: box.workspace, ...(home ? { agentHome: box.workspace } : {}), env, withoutAsking,
         });
-        expect(spawned(receipt), home ? 'the server of the home stays out' : 'positive control: a folder that the user chose starts its server').toBe(!home);
+        expect(spawned(receipt), home ? 'the server of the home stays out' : 'positive control: a run without an Agent home starts its server').toBe(!home);
         expect((await fs.readFile(path.join(codexHome, 'config.toml'), 'utf8')).includes('trust_level'), 'who trusts the folder').toBe(trusted || !home);
         expect(provider.saw(PROJECT_MARKER)).toBe(true);
       } finally {

@@ -264,7 +264,7 @@ const ownRules = once(async () => {
   }
 });
 
-/** A folder with a hook, a server and an output style, below a CLAUDE.md: the Agent home in both positions of the setting, then a folder that the user chose. */
+/** A folder with a hook, a server and an output style, below a CLAUDE.md: the Agent home in both positions of the setting, then a run without an Agent home. */
 const plantedFolder = once(async () => {
   const result: Array<{ hook: boolean; server: boolean; style: boolean; ancestor: boolean; instructions: boolean }> = [];
   for (const { home, withoutAsking } of [{ home: true, withoutAsking: false }, { home: true, withoutAsking: true }, { home: false, withoutAsking: true }]) {
@@ -453,7 +453,7 @@ defineRuntimeCases(`claude runtime contract: claude cases (${target.mode} ${targ
     const onlyInstructions = { hook: false, server: false, style: false, ancestor: false, instructions: true };
     expect(off).toEqual(onlyInstructions);
     expect(on).toEqual(onlyInstructions);
-    expect(chosen, 'positive control: a folder that the user chose loads all of them').toEqual({ hook: true, server: true, style: true, ancestor: true, instructions: true });
+    expect(chosen, 'positive control: a run without an Agent home loads all of them').toEqual({ hook: true, server: true, style: true, ancestor: true, instructions: true });
   })],
   streamSettlement: ['retains redacted replies, settles interrupts before the result and records exit before refusals', check(async () => {
     const cli = memoryClaude();

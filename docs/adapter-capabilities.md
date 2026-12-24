@@ -405,7 +405,8 @@ Codex tells the model that the earlier `AGENTS.md` no longer applies. A Host tha
 changes the file should start a fresh session, as K8 does for a new
 `profileRevision`.
 
-A `workspaceRoot` that the user chose keeps its settings in both agents.
+Every task of the daemon runs in an Agent home. Only a run without an `agentRef`,
+which a direct user of an adapter can start, keeps the settings of its folder.
 
 A read-only turn (`tools-off` coordinator) is the same in both positions: Claude
 in `default` mode without its write tools, Codex with `approvalPolicy: never` and
