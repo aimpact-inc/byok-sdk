@@ -118,17 +118,25 @@ validation errors include Base URLs or credential values.
   façade over the cloud domain kernel; the daemon remains the execution
   authority in this security model (the SaaS only ever proposes).
 - **The user's own agent is the guardrail. The SDK adds no second layer.**
-  The SDK bridges the Host to the user's own local agents. Sessions run YOLO
-  in the user-specified workspace
-  ([ADR-037](adr/ADR-0037-minimal-guardrails.md)): Claude
-  starts with `--dangerously-skip-permissions`, Codex with
-  `approvalPolicy: never`, and Pi pre-trusts the session cwd. The agent's own
-  configuration applies: Claude's `~/.claude` settings, deny rules, sandbox,
-  MCP servers and hooks; Codex's `config.toml`; Pi's agentDir, extensions and
-  skills. Codex runs with sandbox `danger-full-access` unless
-  `DaemonConfig.codexSandbox` selects `read-only`, `workspace-write`, or
-  `inherit` (the user's `config.toml` applies). An approval gate in an
-  unattended session is a hang, not safety. The offer carries no permission
+  The SDK bridges the Host to the user's own local agents
+  ([ADR-037](adr/ADR-0037-minimal-guardrails.md)). The agent's own
+  configuration applies: Claude's `~/.claude` settings, allow, ask and deny
+  rules, sandbox, MCP servers and hooks; Codex's `config.toml` with its approval
+  policy and sandbox; Pi's agentDir, extensions and skills. Nobody can answer in
+  an unattended session, so what an agent would ask is refused at once and the
+  turn goes on. The device adds only what the user has already given on it:
+  writes in the working folder, reads of the Agent home and the shared folders,
+  web pages, and the MCP servers of the device.
+- **Only the user of the device lets agents run without asking.**
+  `DaemonConfig.runWithoutAsking` is off by default. With it on, Claude starts
+  with `--dangerously-skip-permissions`, Codex with `approvalPolicy: never` and
+  `danger-full-access`, Grok with `--always-approve` and dsh without a sandbox;
+  agy runs only then. The value comes from the config file or from a function of
+  the embedding product. No offer field, no method on the control socket and no
+  `resolveOfferOptions` result can set it, because a Host or a process of the
+  agent could reach those. A read-only turn (the main chat of a Bot) is the same
+  in both positions. The setting does not cover Pi, which has no permission mode
+  and runs its commands either way (#3559). The offer carries no permission
   policy; an adapter still refuses an offer field it cannot honor (for
   example `limits.maxTokens`) instead of dropping it.
 - **The SDK keeps a gate only for an invariant it owns and the agent cannot
@@ -1238,9 +1246,10 @@ The #654 design gives the digest rules for sealed categories (§9.3).
   chain, so an idle device waits for its next sealed task or start. Stated
   in full above ([Scope shred](#scope-shred)).
 - **Agents run with the daemon user's full filesystem and network access.**
-  Sessions run YOLO (ADR-037). Claude and Pi have no SDK-applied sandbox;
-  Codex uses `danger-full-access` unless `DaemonConfig.codexSandbox` selects
-  another mode or `inherit`. Any further restriction comes from the user's own
+  Claude and Pi have no SDK-applied sandbox (ADR-037). Codex has the sandbox of
+  the user, or `workspace-write` if they chose none, and none at all with
+  `DaemonConfig.runWithoutAsking` on. Claude's permission rules decide which
+  calls run, not what a command that runs can reach. Any further restriction comes from the user's own
   agent configuration or from an OS boundary the Host supplies.
 - **Automated test coverage of the control socket's own file-mode bits is
   thinner than the tmpdir-fallback case.** `control-server.test.ts` has an
@@ -1272,12 +1281,16 @@ None of the three bundled runtimes give this SDK a verified kernel-level
 sandbox to rely on as a hard boundary, and the SDK applies none
 ([ADR-037](adr/ADR-0037-minimal-guardrails.md)):
 
-- **claude** starts with `--dangerously-skip-permissions`. Any sandbox, deny
-  rule or hook comes from the user's own `~/.claude` configuration.
-- **codex** uses app-server with `approvalPolicy: never` and sandbox
-  `danger-full-access` by default. `DaemonConfig.codexSandbox` can select
-  `read-only` or `workspace-write`, or `inherit` so the user's `config.toml`
-  applies. That sandbox is Codex's own mechanism, not one this SDK verifies.
+- **claude** starts in `acceptEdits` mode, or with
+  `--dangerously-skip-permissions` while the user lets agents run without asking.
+  Any sandbox, deny rule or hook comes from the user's own `~/.claude`
+  configuration.
+- **codex** uses app-server with the approval policy and sandbox of the user's
+  `config.toml`, or `workspace-write` if it names no sandbox. With
+  `DaemonConfig.runWithoutAsking` on it uses `approvalPolicy: never` and
+  `danger-full-access`. `DaemonConfig.codexSandbox` can select `read-only` or
+  `workspace-write`, or `inherit` to add no sandbox. That sandbox is Codex's own
+  mechanism, not one this SDK verifies.
 - **pi** pre-trusts the session cwd and loads the user's extensions and
   skills. It has no sandbox.
 

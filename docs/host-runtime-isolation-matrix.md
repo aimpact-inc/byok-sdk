@@ -22,16 +22,17 @@ issue text, customer email, scraped pages, third-party tool output).
 
 Source of truth for every cell: `docs/security.md`, sections named inline.
 
-Sessions run YOLO in the user-specified workspace (ADR-037). The SDK sends no
-permission policy and applies no tool, network or filesystem restriction of its
-own. Any restriction comes from the user's own agent configuration or from an
-OS boundary the Host supplies.
+Each agent runs under the user's own rules in the user-specified workspace, and
+what it would ask is refused at once (ADR-037). The SDK sends no permission
+policy. Any restriction comes from the user's own agent configuration or from an
+OS boundary the Host supplies. "On" below means that the user lets agents run
+without asking (`DaemonConfig.runWithoutAsking`, off by default).
 
 | Runtime | Workspace confinement | SDK launch permission | Restrictions that apply | Real OS-level sandbox |
 |---|---|---|---|---|
 | pi | `ctx.workspaceDir` (or the Agent home) as cwd only — a convention, not a chroot/container/seccomp boundary (*Workspace confinement is a convention, not a sandbox*). | Pre-trusts the session cwd, so project `.pi/extensions` load. | The user's own Pi agentDir, extensions and skills. | None. |
-| claude | Same convention-only confinement as above. | `--dangerously-skip-permissions`. Claude refuses it as root unless the environment marks a sandbox. | The user's own `~/.claude` settings, deny rules, sandbox, MCP servers and hooks. Under `ClaudeAdapterOptions.agentUserContext: 'excluded'` an Agent task drops the user's MCP servers, the instruction files outside the Agent home and auto memory, and keeps the rest. | Only what the user's own Claude configuration sets up. |
-| codex | Same convention-only confinement as above. | `approvalPolicy: never`; sandbox `danger-full-access` by default. | `DaemonConfig.codexSandbox` selects `read-only` or `workspace-write`, or `inherit` so the user's `config.toml` applies. | Codex's own sandbox when selected; this SDK does not verify it. |
+| claude | Same convention-only confinement as above. | `--permission-mode acceptEdits --permission-prompts none`, with allow rules for what the device already gives. On: `--dangerously-skip-permissions`, which Claude refuses as root unless the environment marks a sandbox. | The user's own `~/.claude` settings, allow, ask and deny rules, sandbox, MCP servers and hooks. Under `ClaudeAdapterOptions.agentUserContext: 'excluded'` an Agent task drops the user's MCP servers, the instruction files outside the Agent home and auto memory, and keeps the rest. | Only what the user's own Claude configuration sets up. |
+| codex | Same convention-only confinement as above. | `workspace-write` on the working folder, only if the user chose no sandbox. On: `approvalPolicy: never` and `danger-full-access`. | The approval policy and sandbox of the user's `config.toml`. `DaemonConfig.codexSandbox` selects `read-only` or `workspace-write`, or `inherit` to add no sandbox. | Codex's own sandbox, unless the setting is on; this SDK does not verify it. |
 
 ### Cross-cutting facts that apply to all three
 
@@ -61,13 +62,16 @@ not enforce any of them at the mechanism level today.
 **Runtime posture**
 
 - [ ] **Do you require OS confinement for untrusted-input tasks?** Every
-      bundled adapter runs YOLO and the SDK provides no sandbox. Host must
+      agent refuses what it would ask, but the SDK provides no sandbox. Host must
       supply an OS boundary, or rely on the user's own agent sandbox
       configuration, before routing such tasks.
-- [ ] **Which `codexSandbox` value do you set?** The default is
-      `danger-full-access`. `inherit` hands the choice to the user's
-      `config.toml`.
-- [ ] **Does the daemon run as root?** Claude refuses
+- [ ] **Who decides that agents run without asking?** Only the user of the
+      device. `runWithoutAsking` is off by default. A product that offers it
+      passes a function that reads the user's own setting, and says that it does
+      not cover Pi (#3559). agy is not used while it is off.
+- [ ] **Which `codexSandbox` value do you set?** Unset, the user's sandbox
+      applies, or `workspace-write` if they chose none. `inherit` never adds one.
+- [ ] **Does the daemon run as root?** With `runWithoutAsking` on, Claude refuses
       `--dangerously-skip-permissions` as root unless the environment marks a
       sandbox. Verify on the daemon's real OS user.
 - [ ] **Have you pinned `runtimePreference` deliberately?** The default is
@@ -121,7 +125,7 @@ not enforce any of them at the mechanism level today.
 **Approval and blast radius**
 
 - [ ] **Does your task require an interactive approval round-trip?** Bundled
-      adapters run YOLO and never request approval. A local Host can opt in to
+      adapters never request approval. A local Host can opt in to
       Claude or Codex native interactions; the remote approval channel
       requires a custom adapter that declares `approvalInteractive: true`.
 - [ ] **Who can approve?** Both a wire `task.approve` from the SaaS and a

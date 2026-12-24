@@ -273,6 +273,11 @@ and a static tool-authorization policy in `toolAuthorization`:
 }
 ```
 
+- `runWithoutAsking: true` lets the agents of this device change files and run
+  commands without asking you. It is off by default: each agent then follows your
+  own rules for it, and refuses what it would have asked you. The value holds from
+  the next start. `config check`, `runtimes` and `doctor` show it. It does not
+  change Pi, which runs its commands either way.
 - `runtimes.pi.agentUserContext`, `runtimes.pi.packageDir`,
   `runtimes.claude.agentUserContext`,
   `runtimes.claude.agentSessionPersistence`,
@@ -287,7 +292,8 @@ and a static tool-authorization policy in `toolAuthorization`:
   configuration cannot start dsh. dsh runs on macOS and Linux. Configure
   `runtimes.dsh` with an absolute SDK-owned `home` and a `model` with
   `provider`, `model` and `baseUrl` (required for `custom`). `sandbox` defaults
-  to `danger-full-access`. agy is in the default runtime set, runs on macOS,
+  to `workspace-write`. agy is in the default runtime set, but runs only while
+  `runWithoutAsking` is on, except for a main chat on macOS. It runs on macOS,
   Linux and Windows, and uses the user's own Google sign-in under `~/.gemini`
   by default (`device-default` and `subscription`). Setting `runtimes.agy.home`
   (an absolute SDK-owned home) together with `runtimes.agy.resolveKey` (an
@@ -1142,6 +1148,7 @@ linked JSON schema for full array/union shapes and descriptions.
 | `toolAuthorization.rules` | advanced | object |
 | `toolAuthorization.rules.alwaysAsk` | advanced | array |
 | `toolAuthorization.rules.allowWithoutAsking` | advanced | array |
+| `runWithoutAsking` | advanced | boolean |
 | `localToolApproval` | common | "allow" |
 | `deviceCredentials` | advanced | object |
 | `deviceCredentials.macosKeychainPath` | advanced | string |
@@ -1297,7 +1304,7 @@ linked JSON schema for full array/union shapes and descriptions.
 | `branding.displayName` | advanced | string |
 | `branding.supportUrl` | advanced | string |
 | `branding.accent` | advanced | string |
-| `codexSandbox` | advanced | "danger-full-access" / "inherit" / "read-only" / "workspace-write" |
+| `codexSandbox` | advanced | "inherit" / "read-only" / "workspace-write" |
 | `mcpToolsets` | advanced | object |
 | `resolveMcpConnection` | embedded-only | embedded-only |
 | `hostReservedToolsets` | embedded-only | embedded-only |

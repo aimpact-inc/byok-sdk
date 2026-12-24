@@ -339,10 +339,16 @@ settings. `agentUserContext: 'excluded'` excludes user-level resources and the i
 without copying credentials. It isolates context and does not remove tools.
 Prepared and durable Pi reject it.
 
-Codex runs with sandbox `danger-full-access` by default. Set
-`DaemonConfig.codexSandbox` to `read-only` or `workspace-write` for a stricter
-mode, or to `inherit` to apply the user's own `config.toml`. Any other value
-makes `createDaemon` throw a `TypeError`.
+Agents run under the user's own rules: what an agent would ask is refused, and the
+turn goes on. `DaemonConfig.runWithoutAsking` lets them run without asking. It is
+`false` by default, and only the user of the device decides it: a config file
+sets a boolean, and an embedding product passes a function that reads its own
+setting for each offer. While it is off, agy is not used. It does not change Pi.
+
+Codex uses the sandbox of the user's `config.toml`, or `workspace-write` on the
+working folder if they chose none, and none while `runWithoutAsking` is on. Set
+`DaemonConfig.codexSandbox` to `read-only` or `workspace-write` to fix a mode, or
+to `inherit` to add none. Any other value makes `createDaemon` throw a `TypeError`.
 
 Pi `detect()` reports `authPresent` from pi's own login state, with or without
 `sdkHelperHost`. It is `true` when any provider credential env-var name the pinned pi reads is
@@ -436,12 +442,12 @@ classify tools as read-only or mutating here; each tool call follows the
 task's `auto | all` mode and the runtime's own guardrails:
 
 - Claude: the selected servers go into a task-scoped `--mcp-config`, next to
-  the user's own MCP configuration. Claude starts with
-  `--dangerously-skip-permissions`.
+  the user's own MCP configuration, and each gets an allow rule
+  `mcp__<server>__*`.
 - Codex: the selected servers go in the `thread/start` or `thread/resume`
   config (`mcp_servers`, as OAR `mcpServers`), next to the user's `config.toml`. Codex requires 0.175.0 or later (`MINIMUM_CODEX_VERSION`), needs
-  app-server support and uses `approval_policy=never` with sandbox
-  `danger-full-access` by default (`DaemonConfig.codexSandbox`). Detection
+  app-server support. The tools named in `approveTools` run without a question
+  under the user's own approval policy and sandbox. Detection
   refuses an unavailable app-server or a version below the minimum (`version_unsupported`
   with required upgrade advice). Any version `>= 0.175.0` is admitted with an
   `allow` verdict unless matched by a Host `block`.

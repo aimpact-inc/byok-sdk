@@ -22,11 +22,10 @@ is no `--live`, arbitrary executable, workspace, instruction, account, or MCP
 option. No vendor CLI is installed or discovered. The fixed fixture resolver
 ignores `BYOK_CODEX_BIN` and any installed Codex command.
 
-This Host relays structured questions only. Tool permission is the task's
-single SDK `auto | all` decision, so the adapter runs Codex with
-`approvalPolicy: never` and refuses any native approval request before a Host
+This Host relays structured questions only. The adapter runs Codex under the
+user's own approval policy and declines any native approval request before a Host
 sees it. The `approval` scenario demonstrates that refusal: no request is
-rendered and the fixture receives an unsupported-method RPC error.
+rendered and the fixture receives `{ "decision": "decline" }`.
 
 The terminal prints one `request` JSON line with the exact native ID and its
 string/number type, method, session/turn/item identity, SDK generation and request
@@ -89,7 +88,7 @@ bun run typecheck
 
 Tests drive the same terminal input and rendered request output through the
 public built SDK and a real synthetic child process. They verify exact native
-frames for structured answers and cancel; `approvalPolicy: never` and the SDK
+frames for structured answers and cancel; no `approvalPolicy` override and the SDK
 refusal of native approval requests before the Host; independent numeric/string
 IDs; duplicate/conflicting answers; wrong Host/task/request/generation;
 invalid/out-of-schema input; expiry and withdrawal; process end; fresh-generation
@@ -97,15 +96,15 @@ restart; EOF; terminal-control injection; oversized input; secret cancellation; 
 The CLI executable is separately exercised with controlled synthetic stdin.
 
 The fixture is intentionally not a vendor simulator or live certification. In
-particular, question relay under `approvalPolicy: never` has fixture evidence
+particular, question relay has fixture evidence
 only; live Codex behavior is not certified here.
 
 ## Remaining live-Host release gate (NOT RUN)
 
-The current SDK Codex adapter keeps the sandbox that `DaemonConfig.codexSandbox`
-selects (default `danger-full-access`). Codex does not declare the `auto`
-tool-authorization gate, so an `auto` task declines before claim; an `all` task
-runs without per-tool confirmation. Native question callbacks are **not
+The current SDK Codex adapter keeps the sandbox of the user's `config.toml`, or
+`workspace-write` on the working folder if they chose none. Codex does not declare the `auto`
+tool-authorization gate, so an `auto` task declines before claim; in an `all` task
+Codex refuses what it would ask. Native question callbacks are **not
 per-tool confirmation or confinement**. This
 example does not introduce a restricted-launcher shim or provide a live command
 that silently accepts broad authority.
@@ -119,7 +118,7 @@ change. Then bind approval to:
   version, Node version, OS and isolated disposable workspace/home
 - The authorized account/provider/model, data sent, potential costs, test-case
   commands/file paths and resulting side effects, and secure existing login
-- Native approval refusal under `approvalPolicy: never`; exact question answers; repeated answer
+- Native approval refusal; exact question answers; repeated answer
   idempotence; timeout/withdrawal/process-end and fresh-generation stale refusal
 - Stop conditions, retained transport receipts and provider/tool readback,
   explicit cleanup authority, and lack of browser/mobile/SaaS coverage

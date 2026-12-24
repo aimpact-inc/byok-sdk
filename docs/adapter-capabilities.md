@@ -290,9 +290,9 @@ second registry.
   recovery of pending native interactions after a process restart. Browser or
   mobile reconnect is the Host's, not native session resume.
 - Local native interaction opt-in: Claude relays structured AskUserQuestion
-  only and passes other `can_use_tool` requests through as allow; Codex relays
-  structured question IDs only, keeps `approvalPolicy: never` and refuses
-  approval requests; Grok answers every permission request `cancelled`; dsh has
+  only and refuses other `can_use_tool` requests, or allows them while the user
+  lets agents run without asking; Codex relays structured question IDs only and
+  declines approval requests; Grok refuses permission requests; dsh has
   no client for them, see the dsh section; Pi has none.
 - Per-task loopback MCP gateway (`mcpLoopbackGateway: true`): all seven bundled
   adapters (`pi`, `claude`, `codex`, `agy`, `grok`, `opencode`, and
@@ -354,13 +354,26 @@ second registry.
   once-a-second observations saw them while the root ran
   ([#1269](https://github.com/aimpact-inc/byok-sdk/issues/1269)).
 
-By default Claude and Codex run YOLO
-([ADR-037](adr/ADR-0037-minimal-guardrails.md)): Claude with
-`--dangerously-skip-permissions`, Codex with `approvalPolicy: never`. Native
-interaction opt-in relays questions only: Claude uses
-`--permission-prompt-tool stdio --permission-mode acceptEdits` and passes every
-non-question request through as allow; Codex keeps `approvalPolicy: never`.
-Tool permission is solely the task's `auto | all` decision.
+Each agent runs under the user's own rules, and what it would ask is refused at
+once, unless the user lets agents run without asking
+([ADR-037](adr/ADR-0037-minimal-guardrails.md)):
+
+| Agent | `runWithoutAsking` off (default) | On |
+| --- | --- | --- |
+| Claude | `--permission-mode acceptEdits --permission-prompts none`, plus allow rules for the device's MCP servers, web pages and reads of the Agent home and shared folders | `--dangerously-skip-permissions` |
+| Codex | the user's approval policy and sandbox; `workspace-write` on the working folder if they chose no sandbox | `approvalPolicy: never`, `danger-full-access` |
+| Grok | `--permission-mode dontAsk` | `--always-approve` |
+| dsh | `workspace-write` | `danger-full-access` |
+| OpenCode | the user's `permission` rules; a request is refused | the same: it still refuses what it would ask |
+| agy | not used: an offer declines before claim with `tool_authorization_unsupported`, except a main chat on macOS | `--dangerously-skip-permissions` |
+| Pi | no permission mode; the setting does not change it (#3559) | the same |
+
+A read-only turn (`tools-off` coordinator) is the same in both positions: Claude
+in `default` mode without its write tools, Codex with `approvalPolicy: never` and
+`read-only`. Native interaction opt-in relays questions only, and Claude then uses
+`--permission-prompt-tool stdio --permission-mode acceptEdits`. The task's
+`auto | all` decision can only make this stricter: a call that `auto` lets
+through still meets Claude's own rules, unless a person has just approved it.
 
 Every Claude session denies `EnterPlanMode` and `ExitPlanMode` through
 `--disallowedTools`, including when native interactions are enabled. Claude
@@ -453,8 +466,9 @@ for the usual Host layout and removes guardrails:
   of the cwd. For an Agent home under `$HOME`, it then loads `~/CLAUDE.md`,
   `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md` as project files. A local
   probe against a fake endpoint confirmed this.
-- The launch drops the user's permission rules and hooks. Under the default
-  `--dangerously-skip-permissions` these are the remaining guardrails.
+- The launch drops the user's permission rules and hooks. These are the
+  guardrails of the session, and the only ones left under
+  `--dangerously-skip-permissions`.
 - It drops the `env` block and `apiKeyHelper` of the user settings. If the
   provider login or `ANTHROPIC_BASE_URL` lives there, Claude cannot reach the
   provider.
@@ -774,7 +788,9 @@ does not provide a hidden-terminal mode; see the [qualified observation and
 limits](researches/2026-10-28-grok-terminal-capability-boundary.md).
 
 The published `@botiverse/oar` Grok launch profile
-uses `agent --always-approve --no-leader stdio`; the adapter forwards the task
+uses `agent --no-leader stdio` with `--permission-mode dontAsk` before it, or
+`--always-approve` after `agent` while the user lets agents run without asking;
+the adapter forwards the task
 environment. `grok agent` 1.0.52 has no flag for rule loading or folder trust.
 Grok's [Project rules guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md)
 loads these home sources wherever Grok starts:
@@ -1244,8 +1260,9 @@ and adding persona text alone does not establish isolation.
 
 ## Grok
 
-`GrokAdapter` runs Grok Build over ACP: `grok agent --always-approve
---no-leader stdio`, through the published `@botiverse/oar` Grok runtime
+`GrokAdapter` runs Grok Build over ACP: `grok --permission-mode dontAsk agent
+--no-leader stdio`, or `grok agent --always-approve --no-leader stdio` while the
+user lets agents run without asking, through the published `@botiverse/oar` Grok runtime
 and BYOK's private ACP relay. The ACP stack is a private entry that
 loads at session start, so `@byok-sdk/client/adapters` carries no ACP
 dependency.
@@ -1421,9 +1438,10 @@ and `@agentclientprotocol/sdk` does not load. It runs on the custom-harness path
   Admitted MCP calls matching `mcpEventIdentities` (`mcp__<server>__<tool>`)
   project `mcp: { server, tool }`, parsed `input`, and canonical
   `CallToolResult` `tool_result.output`.
-- Permissions: `sandbox` selects `DSH_PERMISSION_MODE`. The default,
-  `danger-full-access`, pairs with dsh approval `never`. `workspace-write` and
-  `read-only` keep dsh's OS sandbox (seatbelt on macOS, bwrap or landlock on
+- Permissions: `sandbox` selects `DSH_PERMISSION_MODE`, `workspace-write` by
+  default. Without that option, a user who lets agents run without asking gets
+  `danger-full-access`, which pairs with dsh approval `never`. `workspace-write`
+  and `read-only` keep dsh's OS sandbox (seatbelt on macOS, bwrap or landlock on
   Linux). The bridge has no approval channel, so nothing waits on a human: a
   command the sandbox blocks fails with the OS error, and dsh refuses every
   escalation (`sandbox_permissions`) and returns it to the model as a tool
@@ -1486,7 +1504,9 @@ included; `dsh.sigkill` runs in CI. The design and probes are in
 
 ## agy adapter
 
-`AgyAdapter` (id `agy`, #1469, #2808) runs the Antigravity CLI over its native
+`AgyAdapter` (id `agy`, #1469, #2808) runs only while the user lets agents run
+without asking (`onlyWithoutAsking`), except for a main chat on macOS. It runs
+the Antigravity CLI over its native
 ACP (`agy acp --dangerously-skip-permissions --process-per-session --disable-telemetry`,
 plus `--gemini-dir <home>/.gemini` on the keyed BYOK lane) — one process per
 Attempt, driven by `@botiverse/oar`'s Antigravity runtime, which loads lazily
@@ -1777,14 +1797,15 @@ read a pending snapshot in that same live process. Restarted/resumed processes
 receive a new generation and cannot answer the old process's requests.
 
 - Claude uses the official stdio initialize/can_use_tool protocol for
-  AskUserQuestion; other requests are allowed at once without a Host prompt. It
+  AskUserQuestion; other requests are refused at once without a Host prompt, or
+  allowed while the user lets agents run without asking. It
   never emits persistent permission updates. Questions preserve exact question text,
   selected labels, multiple selections and free text. MCP elicitation requests
   (`form` and `url`) are declined at once, with or without `nativeInteractions`.
   Other unknown native controls, reused IDs and malformed requests dispose the
   process.
-- Codex 0.160.0 keeps `approvalPolicy: never`; command/file approval requests
-  are refused as unsupported. The adapter launches Codex with
+- Codex keeps the user's own approval policy; command, file and permission
+  approval requests and MCP elicitations are declined at once. The adapter launches Codex with
   `-c features.default_mode_request_user_input=true`, so questions reach the
   Host outside plan mode; that needs Codex 0.107.0 or later (0.106.0 asks but
   never resolves the request, 0.105.0 ignores the flag). With `nativeInteractions`

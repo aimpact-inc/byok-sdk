@@ -53,9 +53,8 @@ appliesTo:
 
 盯盘的规则、状态和类型现在在 `bot-collaboration` 和 `protocol/watch`，随 Bot 协作按行存储那一步整个移进插件。核心只留下“Host 以 `bot` 权限发起一个回合”。命中送到主线程，由主线程决定要不要开线程，所以 [ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 里“命中回合直接开线程”那一条到时作废。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
 
-以下三项权限决定由 owner 单独裁定。在此之前，TS 保留现有规则：
+以下两项权限决定由 owner 单独裁定。在此之前，TS 保留现有规则：
 
-- 无人值守时怎样处理审批，见 [ADR-0037](ADR-0037-minimal-guardrails.md)。
 - 文件范围里能不能用硬链接，见 [ADR-0043](ADR-0043-explicit-file-scope.md)。
 - 用户选了“一直允许”的 MCP 工具，在参数涉及命令或受保护路径时是否仍要询问，以及能否长期禁止单个工具。TS 保留这两项控制，暂不跟随 [Rust ADR-0013 第 5 条](https://github.com/aimpact-inc/byok-rust/blob/56c23532/docs/adr/0013-plugin-package.md)。
 

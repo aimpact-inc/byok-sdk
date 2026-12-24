@@ -1,0 +1,1 @@
+- **Fixed (client, #3557).** A command or file change that Codex refused is now reported with `isError: true`, and a refused file change no longer reports an artifact.

@@ -1839,7 +1839,11 @@ root ran ([#1269](https://github.com/aimpact-inc/byok-sdk/issues/1269)).
 
 ### agy runtime (#1469)
 
-The agy adapter runs `agy acp --dangerously-skip-permissions
+agy cannot refuse a tool call in ACP without ending the turn, so it runs only
+while the user lets agents run without asking (`DaemonConfig.runWithoutAsking`,
+ADR-037). With that off its offers decline before claim with
+`tool_authorization_unsupported`, except a macOS coordinator, which has deny
+rules of its own. The agy adapter runs `agy acp --dangerously-skip-permissions
 --process-per-session --disable-telemetry` on the user's own Google sign-in by
 default (`device-default` and `subscription`): it keeps the user's login-shell
 `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_*` and
@@ -2965,7 +2969,8 @@ or `structuredContent`) and no `is_error` as `isError: false`. It projects
 result with no payload. A non-MCP claude `tool_result` keeps `is_error` as
 observed, so its absence stays absent; the claude `result` frame is a Claude
 Code contract field and a missing `is_error` there stays a fail-closed terminal
-failure. The BYOK fields remain optional so older wire peers and honest custom
+failure. A Codex command or file change with the status `declined` projects
+`true`. The BYOK fields remain optional so older wire peers and honest custom
 adapters can omit observations they do not have. A reader that receives no
 `toolCallId` renders an explicit `unpaired-use` or `unpaired-result`; it never
 pairs by FIFO, tool name, payload content, or time proximity.
@@ -3404,8 +3409,10 @@ parallel as `memory-reader` workers:
   2. **Device-side resume decline (`reader_session_unavailable`)**: when the
      daemon declines a resume offer with non-retryable
      `code: 'reader_session_unavailable'` (`AgentHomeReaderRunMissingError`,
-     `AgentSessionHandoffMismatchError`, or an agy session whose recorded
-     `runtimeCwd` differs from the projected first Git write folder), both local K8 and the hosted example
+     `AgentSessionHandoffMismatchError`, an agy session whose recorded
+     `runtimeCwd` differs from the projected first Git write folder, or a
+     session whose recorded `withoutAsking` differs from the user's present
+     choice), both local K8 and the hosted example
      (`retryDeclinedResume`) clear `Thread.session`, restore consumed rejected
      actions, record `sessionReset: 'resume_failed'` and resubmit the Turn once
      as `fresh` under intent key `<turnId>:fresh` (`turnIntentKey`); sync,
@@ -3877,8 +3884,8 @@ exact names to `enabled_tools` and preapproves them via
 lists. On non-gateway-granted servers, an omitted or empty grant exposes zero
 tools on that server, a misspelled name never exposes the intended tool, tool
 annotations such as `readOnlyHint` do not expand the list, and unlisted tools
-cannot be invoked or opened through an ad hoc approval. The SDK keeps
-`approvalPolicy` at `never`, including when native interactions are enabled.
+cannot be invoked or opened through an ad hoc approval. These grants hold under
+the user's own `approvalPolicy` and sandbox, on a fresh start and on a resume.
 
 A Codex offer with required toolsets needs CLI 0.48.0 or later. The adapter
 declines it before claim if the installed version is older or unreadable.
@@ -4332,7 +4339,11 @@ or missing run directory (`AgentHomeReaderRunMissingError`) is a non-retryable
 decline with `code: 'reader_session_unavailable'` that names the session. So is
 an agy reader resume whose cwd would differ from the one its handoff recorded
 (`AgentSessionHandoff.runtimeCwd`, written on every start): agy resumes only in
-the cwd it saved, and that cwd follows the first Git write folder. While
+the cwd it saved, and that cwd follows the first Git write folder. So is any
+resume, of a writer too, after the user changed `DaemonConfig.runWithoutAsking`:
+Codex keeps the approval policy and sandbox in the session, so each start
+records the value (`AgentSessionHandoff.withoutAsking`), and a record without
+it counts as on. Read-only turns and Pi skip that check. While
 the daemon enforces exact resume fail-closed, K8 sends K8-visible breakpoints
 (`retarget`, `runtime_changed`, `profile_changed`) straight to `fresh`,
 resubmits a device-side `reader_session_unavailable` decline once as `fresh`
@@ -5909,8 +5920,8 @@ it from a wire or local decision (`docs/protocol.md` §5.1). It does not add a d
 wire payload, remote authorization, UI, persistent grant, or Host reconnect
 protocol. Claude and Codex wire this seam only when their local adapter is constructed
 with `nativeInteractions` Host callbacks. With that option absent, neither
-advertises native interaction support, and the session runs YOLO (ADR-037). Pi
-remains unsupported. The `approvalInteractive` declarations stay
+advertises native interaction support, and the agent refuses what it would ask
+(ADR-037). Pi remains unsupported. The `approvalInteractive` declarations stay
 authoritative for the remote task path: every bundled adapter declares `false`
 and is never handed the approval channel. Local capability metadata does not
 assert that every task exposes every tool or will ask an interactive question.
@@ -5965,18 +5976,26 @@ both bridges advertise an empty `approvalDecisions` list.
 Claude uses the official Agent SDK stdio control handshake and
 `--permission-prompt-tool stdio`, which is the transport that carries
 `AskUserQuestion` to the Host. Every other `can_use_tool` request is answered
-by the SDK at once with one-shot `behavior:allow` and the original
-`updatedInput`, without opening a Host request; `updatedPermissions` is never
-sent. Under `auto`, the PreToolUse gate has already decided before Claude
-reaches that callback. `AskUserQuestion` answers retain the native question text and option labels
+by the SDK at once, without opening a Host request: `behavior:deny`, or one-shot
+`behavior:allow` with the original `updatedInput` while the user lets agents run
+without asking; `updatedPermissions` is never sent. Under `auto`, the PreToolUse
+gate has already decided before Claude reaches that callback. `AskUserQuestion` answers retain the native question text and option labels
 inside `updatedInput.answers`; duplicate native text/labels are refused rather
 than overwritten. Cancellation/timeout sends deny plus interrupt, while a
 native `control_cancel_request` writes no answer. An MCP elicitation request
 (`form` or `url`) is declined at once, opted in or not. Other unknown/malformed
 requests or native identity drift dispose the process. Opt-in launches Claude with
-`--permission-prompt-tool stdio --permission-mode acceptEdits` instead of
-`--dangerously-skip-permissions`; the pass-through above keeps that mode from
-becoming a second permission system.
+`--permission-prompt-tool stdio --permission-mode acceptEdits` in both cases.
+
+Without native opt-in Claude starts with `--permission-mode acceptEdits
+--permission-prompts none` and these `permissions.allow` rules in the task's
+settings file: `mcp__<server>__*` for each server that the device adds,
+`WebSearch`, `WebFetch`, and `Read(//<path>/**)` for the Agent home, the shared
+folders and the selected skills. The user's own deny and ask rules win over
+them. A read-only turn starts in `default` mode in both positions of the switch
+and gets plain `Read` and `Skill` in place of the paths. With
+`runWithoutAsking` on, a turn that may write starts with
+`--dangerously-skip-permissions`.
 
 Codex requires CLI 0.175.0 or later (`MINIMUM_CODEX_VERSION`). Versions below
 the minimum are refused during detection as `version_unsupported` with a
@@ -5987,14 +6006,21 @@ declines the offer before claim with
 `runtime_unavailable` / `version_blocked`, non-retryably. Offers that require
 MCP toolsets also need [CLI 0.48.0 or later](#task-scoped-host-mcp-toolsets).
 Managed installation requires an explicit Host operation. Each session,
-including native opt-in, opens or resumes with `approvalPolicy: never`.
-The sandbox is `danger-full-access` by default, as in
-OAR. `DaemonConfig.codexSandbox` selects `read-only` or `workspace-write`, or
-`inherit` to pass no sandbox override so the user's own `config.toml` applies.
+including native opt-in, opens or resumes under the user's own approval policy
+and sandbox (ADR-037). If `config/read` shows neither `sandbox_mode` nor
+`default_permissions`, the SDK asks for `workspace-write` on the working folder.
+A resume names the user's present `sandbox_mode` and `approval_policy` again,
+because Codex otherwise restores the saved ones. With
+`DaemonConfig.runWithoutAsking` on, a session uses `approvalPolicy: never` and
+`danger-full-access`. Shared folders keep `workspace-write` on those folders, and
+a read-only turn keeps `approvalPolicy: never` with `read-only`, in both
+positions. `DaemonConfig.codexSandbox` selects `read-only` or
+`workspace-write`, or `inherit` to add no sandbox.
 With native opt-in the session launches with
 `-c features.default_mode_request_user_input=true`, so Codex 0.107.0 or later
-asks outside plan mode too. Only `item/tool/requestUserInput` is mapped; a command/file approval request
-is refused as an unsupported native interaction and never reaches the Host.
+asks outside plan mode too. Only `item/tool/requestUserInput` is mapped; a command, file or permission
+approval request and an MCP elicitation are declined at once and never reach the
+Host.
 Structured questions keep native question IDs and answer arrays. The SDK scrubs
 secret answers from the matching native function output before recording and
 projection. User-input

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "run-without-asking-default",
+    "impact": "breaking",
+    "summary": "@byok-sdk/client: agents follow the user's own rules by default and refuse what they would ask. DaemonConfig.runWithoutAsking, set only by the user of the device, lets them run without asking. While it is off agy takes no offer (tool_authorization_unsupported), and a session of the other choice is declined on resume with reader_session_unavailable, for writers too. A custom adapter must follow withoutAsking or set onlyWithoutAsking.",
+    "migration": "docs/releases/next/3557-run-without-asking.md#agents-follow-the-users-own-rules-by-default-3557",
+    "items": [
+      "behavior:run-without-asking-default"
+    ]
+  },
+  {
+    "id": "run-without-asking-config",
+    "impact": "additive",
+    "summary": "@byok-sdk/client: DaemonConfig.runWithoutAsking (a boolean, or a function in an embedded Host), the withoutAsking and readOnlyFolders inputs and the onlyWithoutAsking descriptor field of a runtime adapter, the granted field of a tool authorization verdict, and the matching fields of the effective configuration.",
+    "migration": "docs/releases/next/3557-run-without-asking.md#agents-follow-the-users-own-rules-by-default-3557",
+    "items": [
+      "config:runWithoutAsking",
+      "export:@byok-sdk/client#DaemonEffectiveConfig",
+      "export:@byok-sdk/client#DaemonEffectiveRuntime",
+      "export:@byok-sdk/client#PreparedRuntimeOperation",
+      "export:@byok-sdk/client#RuntimeAdapterDescriptor",
+      "export:@byok-sdk/client#RuntimeOperationStartInput",
+      "export:@byok-sdk/client#ToolAuthorizationVerdict",
+      "export:@byok-sdk/client/adapters#PreparedRuntimeOperation",
+      "export:@byok-sdk/client/adapters#RuntimeAdapterDescriptor",
+      "export:@byok-sdk/client/adapters#RuntimeOperationStartInput"
+    ]
+  },
+  {
+    "id": "danger-full-access-removed",
+    "impact": "breaking",
+    "summary": "DaemonConfig.codexSandbox and runtimes.dsh.sandbox no longer take danger-full-access: the configuration is refused and the error names runWithoutAsking. Unset, Codex uses the user's own sandbox, or workspace-write if they chose none, and dsh uses workspace-write.",
+    "migration": "docs/releases/next/3557-run-without-asking.md#agents-follow-the-users-own-rules-by-default-3557",
+    "items": [
+      "config:codexSandbox",
+      "export:@byok-sdk/client#CodexSandboxSetting",
+      "export:@byok-sdk/client#DshSandboxMode",
+      "export:@byok-sdk/client/adapters#CodexSandboxSetting",
+      "export:@byok-sdk/client/adapters#DshSandboxMode",
+      "export:@byok-sdk/client/adapters/codex#CodexSandboxSetting",
+      "export:@byok-sdk/client/adapters/dsh#DshSandboxMode"
+    ]
+  }
+]

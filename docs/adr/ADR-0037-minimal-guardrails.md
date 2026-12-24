@@ -42,13 +42,13 @@ Owner rulings（2026-10-07）：
 1. Agent 版本只读取，不作为 gate（已在 `9acb5c66` 完成）。
 2. 从 task offer 删除 `PermissionPolicy`。协议版本升级。
 3. 删除 `readonly` 与 `plan` task intent。
-4. Session 在用户指定的 workspace 中以 YOLO 运行，与 OAR 相同。
+4. Agent 默认按用户自己的规则运行，没有人回答的请求一律拒绝。只有本机用户能让 agent 不经询问地运行（`DaemonConfig.runWithoutAsking`，默认关）。2026-12-24 修订，原裁定是 YOLO。
 5. 继承用户自己的限制配置：sandbox、allow/deny rules、MCP 配置、extensions、`~/.claude`、`config.toml`、Pi agentDir。SDK 不预设用户 agent 的配置方式。
 6. 最小原则：只有当一个 gate 保护 SDK 拥有、而 agent 看不到的不变量时，才保留它。
 
 Owner 对 open items 的决定（2026-10-07）：
 
-- **D1 Codex sandbox**：跟随 OAR。`approvalPolicy: never`，sandbox 默认 `danger-full-access`。daemon 配置 `codexSandbox` 对应 `OAR_CODEX_SANDBOX`：取一个 sandbox mode，或取 `inherit`，让用户的 `config.toml` 生效。
+- **D1 Codex sandbox**（2026-12-24 修订）：默认沿用用户 `config.toml` 的审批策略与 sandbox；用户两者都没选 sandbox（`sandbox_mode` 与 `default_permissions`）时，给工作目录 `workspace-write`。用户打开 `runWithoutAsking` 后是 `approvalPolicy: never` 加 `danger-full-access`；这一档的 sandbox 还等 [byok-rust#267](https://github.com/aimpact-inc/byok-rust/issues/267) 的 owner 决定。Host 的 `codexSandbox` 只能取 `read-only`、`workspace-write` 或 `inherit`。
 - **D2 环境**：跟随 OAR。继承完整环境，移除 `CLAUDECODE`；#399 owner-approved amendment：最后覆盖 `TMPDIR`/`TEMP`/`TMP` 到该 Execution 的受管 runtime 目录，保留默认 24 小时 disposal 后 TTL，不限制 detached shell 语义。保留 `BYOK_*` deny（SDK key custody）。
 - **D3 API keys**：跟随 OAR。Claude 与 Codex 不剥离 provider key。Pi BYOK lane 保留它的 key custody。
 - **D4 Agent egress**：跟随 OAR（「nothing gated, nothing dropped」）。记录原样发给 Host。删除 egress sanitizer 与默认内容省略。保留 spool 与 backpressure。
@@ -62,11 +62,17 @@ Owner 对 open items 的决定（2026-10-07）：
 | Agent | SDK 设置 | 从用户继承 |
 | --- | --- | --- |
 | Workspace | cwd = 用户指定的 workspace（`workspaceRoot` / task `workspaceDir`）或 Agent home | — |
-| Claude | `--dangerously-skip-permissions` | `~/.claude`（settings、deny rules、sandbox、MCP、hooks） |
-| Codex | `approvalPolicy: never`，`sandbox_mode` 来自 `codexSandbox` | `config.toml`（`codexSandbox: 'inherit'` 时也包括 sandbox） |
+| Claude | 默认 `--permission-mode acceptEdits --permission-prompts none`，加上本机已经给出的 allow rules；`runWithoutAsking` 打开时 `--dangerously-skip-permissions` | `~/.claude`（settings、allow/ask/deny rules、sandbox、MCP、hooks） |
+| Codex | 默认只在用户没选 sandbox 时给 `workspace-write`；`runWithoutAsking` 打开时 `approvalPolicy: never` 加 `danger-full-access` | `config.toml`（审批策略与 sandbox） |
+| Grok | 默认 `--permission-mode dontAsk`；打开时 `--always-approve` | 用户自己的规则 |
+| dsh | 默认 `workspace-write`；打开时 `danger-full-access` | — |
+| OpenCode | 两档相同：它提出的请求都答 `cancelled` | 用户自己的 `permission` 配置 |
+| agy | 只在 `runWithoutAsking` 打开时使用；关闭时 offer 在 claim 前以 `tool_authorization_unsupported` 拒绝 | — |
 | Pi | 预信任 session cwd | agentDir、extensions、skills |
 
-Native-interaction 模式是 Host 显式 opt-in 的本地 seam，不属于 YOLO 默认值：只转发结构化问题。Claude 用 `--permission-prompt-tool stdio --permission-mode acceptEdits`，非 `AskUserQuestion` 的 `can_use_tool` 立即 allow；Codex 仍为 `approvalPolicy: never`，原生 approval 请求按不支持拒绝（不恢复双闸）。
+只读 Turn（Bot 主对话）在两档下完全相同：Claude 用 `default` 模式并去掉写工具，Codex 用 `approvalPolicy: never` 加 `read-only`。
+
+Native-interaction 模式是 Host 显式 opt-in 的本地 seam：只转发结构化问题。Claude 用 `--permission-prompt-tool stdio --permission-mode acceptEdits`，非 `AskUserQuestion` 的 `can_use_tool` 只在 `runWithoutAsking` 打开时 allow，否则 deny；Codex 的原生 approval 请求按该请求自己的 schema 答拒绝（不恢复双闸）。
 
 ## Consequences
 
@@ -82,7 +88,7 @@ Native-interaction 模式是 Host 显式 opt-in 的本地 seam，不属于 YOLO 
 
 **现在由用户与 agent 负责的事项**：
 
-- 文件系统与网络限制。SDK 不再拒绝 `network:false`、`readonly`、`plan` 或 `confirm`，因为这些字段已经不存在。需要隔离的 Host 或用户要使用 agent 自己的 sandbox、deny rules，或者 OS 边界（容器、VM、单独的 OS user）。
+- 文件系统与网络限制，由用户自己的 agent 规则决定。SDK 不再拒绝 `network:false`、`readonly`、`plan` 或 `confirm`，因为这些字段已经不存在。需要隔离的 Host 或用户要使用 agent 自己的 sandbox、deny rules，或者 OS 边界（容器、VM、单独的 OS user）。
 - 用户 MCP 配置、extension、skill 与 hook 的内容。它们按用户的配置加载。
 - 环境中的 secret。task child 继承 daemon 的完整环境（只移除 `CLAUDECODE` 与 `BYOK_*`），包括 provider API key 与 `NODE_OPTIONS`、`LD_*`、`DYLD_*` 等 loader 变量。
 - Agent egress 的内容。SDK 不过滤、不脱敏、不省略。Host 决定保存与展示什么。
@@ -90,7 +96,7 @@ Native-interaction 模式是 Host 显式 opt-in 的本地 seam，不属于 YOLO 
 
 **运维注意事项**：
 
-- 以 root 运行时，Claude 拒绝 `--dangerously-skip-permissions`，除非环境标记了 sandbox。要在 daemon 实际使用的 OS user 上验证。
+- 以 root 运行且 `runWithoutAsking` 打开时，Claude 拒绝 `--dangerously-skip-permissions`，除非环境标记了 sandbox。要在 daemon 实际使用的 OS user 上验证。
 - 协议从 v1 升到 v2，没有 v1 reader。server 与 client 必须一起升级。升级前要排空 v1 mailbox 行。
 - Input-preparation record 升到 version 10。prepared binding 与 surface digest 升到 v3，Pi MCP fingerprint 升到 v2。在此之前准备的 record 会以 `preparation_tool_binding_digest_mismatch` decline，需要重新准备。
 - `createDaemon` 对已删除的配置键抛错：`permissionDefaults`、`mcpLaunchCwd`、`agentEgress.sanitizer`、`toolImplementationAuthority`。
@@ -115,3 +121,14 @@ Native-interaction 模式是 Host 显式 opt-in 的本地 seam，不属于 YOLO 
 ## 修订说明（2026-10-13）
 
 - 来源行引用的计划 `plans/plan-20261007-1340-minimal-guardrails.md` 在 #390 后不再跟踪，来源行已改为纯文本路径。决策以本 ADR 正文为准。
+
+## 修订说明（2026-12-24，#3557）
+
+Owner 决定跟随 Rust：agent 默认不再绕过用户自己的规则，裁定 4、D1 与形态表已按此改写。
+
+- **为什么能改**：Context 里“没有人回答的审批会让 session 挂起”仍然成立，所以默认档从不等人，agent 要问的调用当场拒绝，Turn 继续。
+- **谁能打开**：只有本机用户。Offer 没有这个字段，control socket 没有这个方法，`resolveOfferOptions` 与 `Daemon` 也没有入口。嵌入 daemon 的产品传一个函数，自己的设置文件仍是唯一保存处。值按 offer 读一次，运行中的任务保持开始时的值。
+- **本机已经给出的东西照常可用**：设备加的 MCP server、Agent home 与共享文件夹的读取、网页，以及工作目录里的写入。用户自己的 deny 与 ask 规则优先。
+- **SDK gate 只会更严**：`auto` 放行的调用仍由 Claude 自己的规则决定；有人刚批准的调用、本机 artifact 规则点名的调用才直接放行。
+- **续接**：session handoff 记下开始时的值，换了档的续接在 claim 前以 `reader_session_unavailable` 拒绝，由 Host 开新 session。没有记录的旧 session 按“打开”算。只读 Turn 与 Pi 不检查。
+- **不包含 Pi**：Pi 没有权限模式，它的命令由 [#3559](https://github.com/aimpact-inc/byok-sdk/issues/3559) 处理。
