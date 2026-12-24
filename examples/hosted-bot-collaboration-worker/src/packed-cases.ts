@@ -16,6 +16,7 @@ afterAll(async () => { await h?.close(); });
 async function running() {
   const { token } = await h.bot();
   const { turnId, task } = await h.input(token);
+  await until(async () => (await h.worker.passes(), (await h.intent(turnId))?.submission === 'delivered' || undefined));
   await h.device.waitForStart(task);
   await until(async () => await h.taskStatus(task) === 'running' || undefined);
   return { token, turnId, task };
@@ -57,8 +58,8 @@ it('cancel', async () => {
   const worker = await h.restart();
   const { token, turnId, task } = await running();
   const response = await worker.cancel(token, turnId);
-  expect([response.status, await response.json()]).toEqual([200, { turnId, result: 'cancel_pending' }]);
-  // `cancelled` is the device's own terminal. Until it arrives, the attempt is `cancel_requested`.
+  expect([response.status, await response.json()]).toEqual([200, { turnId, result: 'cancelled' }]);
+  // The answer says that the Host stored the cancel. The attempt is `cancel_requested` until the device ends the task.
   await until(async () => (await worker.passes(), await h.taskStatus(task) === 'cancelled' || undefined));
   await until(async () => (await worker.passes(), (await h.turn(turnId))?.conclusion === 'cancelled' || undefined));
   expect(await h.intent(turnId)).toMatchObject({ conclusion: 'cancelled' });

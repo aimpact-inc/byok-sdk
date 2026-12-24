@@ -375,7 +375,7 @@ async function serveOwner(request: Request, env: Env, ctx: ExecutionContext, rou
       if (route === '/host/cancel') {
         const { turnId } = await request.json() as { turnId: string };
         const cancelled = await entry.cancelTurn(credential, turnId);
-        // An offered Turn is pending: the notified pass sends the cancel to its device.
+        // The commit stored the cancel of an offered Turn. The notified pass sends it to the device; the next alarm pass would too.
         notify();
         return Response.json(cancelled);
       }

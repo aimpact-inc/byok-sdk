@@ -339,6 +339,9 @@ bun run --filter @byok-sdk/example-hosted-bot-collaboration-worker test
 Without the opt-in they skip. CI's `dataplane` job sets `BYOK_REQUIRE_WORKER_DATAPLANE=1`, which turns an unmet gate into
 a failure (`src/ci.test.ts` pins that step). Each run has its own Postgres role and schemas, and drops them.
 
+`src/packed-cases.ts` is not part of these suites: `scripts/release/packed-examples.mjs` runs it on the packed npm
+packages, outside the repository, against the same substrate.
+
 - `worker.test.ts`: one owner Turn through the command entry, a pass, a device process and a pass, with one offer row and
   one command record; a request with no valid owner session writes nothing; a board row written after
   `/byok/board/stream` returned its headers arrives as `event: board` (the stream keeps its pools); requests do not
