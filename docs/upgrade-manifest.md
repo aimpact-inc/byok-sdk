@@ -245,8 +245,8 @@ const report = checkUpgradeFrom('0.32.0', { resolveFrom: hostDir }); // default:
 
 The manifest states what a release does with a store an older release wrote.
 The precheck applies that to the stores actually on a machine: run the
-*candidate* build against the current stores before switching to it (#1097
-does this before a switch). Each store is checked by the package that owns it,
+*candidate* build against the current stores before switching to it (a service
+installation does this before a first install, #1097). Each store is checked by the package that owns it,
 which copies the files to a private temporary directory and runs its own open
 on the copy. The store code therefore stays the only authority on what it
 accepts, and the originals are only read, never opened, locked or changed.
@@ -289,18 +289,15 @@ and exits 0 or 2 by the same rule (#1328). When a store is
 `migration-required`, the installation runs the Host's `migrate` program from
 the staged candidate after the snapshot, then the precheck again, which must
 report every store `accepted` or `absent` (#1577). Without `migrate` the
-upgrade is `store_migration_required`, the store is unchanged, the receipt is
-`failed` and the old version is started again. A `migrate`
+install is `store_migration_required` and the store is unchanged. A `migrate`
 that exits non-zero or throws, or a second precheck that fails or still
 refuses a store, restores the snapshot and is `store_migration_failed`, with
-a thrown or precheck error as its `cause` (#1984). When that restore succeeds the
-receipt is `failed` and the old version is started again. When the restore
-fails too, the stores may be partial: the old version stays stopped, the
-receipt stays `pending`, the snapshot is kept, and the error says to run
-`recover()` (CLI: `byok-agent upgrade recover`) before anything restarts the
-service. A death during the migration also leaves the `pending` receipt, and
-`recover()` restores the snapshot. `ServiceStoreVerdict` is
-`StoreCompatibility` widened for a Host:
+a thrown or precheck error as its `cause` (#1984). When the restore fails too,
+the stores may be partial: nothing is installed or started, the snapshot is
+kept, and the error, `upgrade_pending`, says to run `recover()` (CLI:
+`byok-agent upgrade recover`). A death during the migration is not recorded:
+the next install prechecks the stores as the migration left them.
+`ServiceStoreVerdict` is `StoreCompatibility` widened for a Host:
 
 - `store` is an SDK `LocalStoreId` or a Host store id: 1-64 of `a-z 0-9 -`,
   starting with a letter or digit.
@@ -312,10 +309,10 @@ service. A death during the migration also leaves the `pending` receipt, and
 Output that breaks these rules is `precheck_failed`. The installation then
 snapshots exactly the listed stores, checking each with `lstat` first: a
 `file` store must be a regular file or absent and a `directory` store a real
-directory or absent, never a symlink, or the upgrade is `precheck_failed`. A
+directory or absent, never a symlink, or the install is `precheck_failed`. A
 directory is copied with its symlinks kept as links. A copy that fails (no
 space, a socket in the tree) is `snapshot_failed`: the partial snapshot is
-removed, the receipt is `failed` and the old version is started again. A
+removed and nothing is installed. A
 restore removes a directory store and copies its snapshot back; a store that
 was absent at the snapshot is only removed.
 

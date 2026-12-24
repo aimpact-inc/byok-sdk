@@ -133,7 +133,7 @@ npm exec --no -- byok-agent start --config device.json
 | [外部 Bot MCP](examples/byok-mcp-server/README.md) | 组合 Host 侧授权及任务、例行任务、记忆工具 |
 | [Codex 交互 Host](examples/codex-interaction-host/README.md) | 用离线 app-server 测试夹具演示原生交互 |
 | [打包](examples/packaging/README.md) | 打包守护进程并验证外置 Pi sidecar 的边界 |
-| [服务升级](examples/service-upgrade/README.md) | 安装、升级和回滚后台守护进程 |
+| [服务升级](examples/service-upgrade/README.md) | 安装、停止、启动和卸载后台守护进程 |
 
 - [设备配置](docs/device-setup.md)与[诊断集成](docs/agent-diagnostics-integration.md)
 - [托管 Host 契约](docs/hosted-host-contract.md)与[Host 执行核心](docs/host-execution-core.md)
