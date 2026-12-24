@@ -25,19 +25,23 @@ const RETRY_BASE_MS = 2_000;
  * nothing.
  *
  * The wait ends when the member and the deployment declaration are known, at
- * the task's own time limit, or with the run. An offer past its limit is
- * declined, also when the member came back later in the same moment, as after
- * a computer sleep. Any other offer takes the ordinary admission, which opens
- * or refuses it; nothing here lowers one of its checks.
+ * the task's own time limit, at its cancel, or with the run. An offer past its
+ * limit is declined, also when the member came back later in the same moment,
+ * as after a computer sleep. Any other offer takes the ordinary admission,
+ * which opens or refuses it; nothing here lowers one of its checks.
  */
 export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 'activeJournal' | 'journalIdentity' | 'sealedRun'>) {
   const { config, daemonState, taskSettlement, terminalCommits, runPresenceDiscovery } = daemonScope;
   const { activeJournal, journalIdentity, sealedRun } = run;
   const { signal } = daemonState.blobLifecycleAbort!;
-  const held = new Set<string>();
+  /** Each held task with what wakes its wait. */
+  const held = new Map<string, AbortController>();
 
   const runEnds = (): boolean => signal.aborted || daemonState.shuttingDown
     || daemonState.lifecycle.phase === 'halted' || daemonState.lifecycle.phase === 'crashed';
+
+  /** Nothing more to do for the task here. The settlement registry holds the cancel; {@link wake} only ends a sleep. */
+  const over = (taskId: string): boolean => runEnds() || taskSettlement.isCancelledBeforeAdmission(taskId);
 
   /** Nobody can say yet whether this run opens sealed content. */
   const undecided = (): boolean => {
@@ -47,29 +51,29 @@ export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 
     return daemonState.memberResuming || (daemonState.deviceMember?.session !== undefined && unread);
   };
 
-  /** Waits at most `ms`; `true` when the member, the declaration or the run changed. */
-  const change = (ms: number): Promise<boolean> => new Promise((resolve) => {
+  /** Waits at most `ms`; `true` when the member or the declaration changed, or `woken` aborted. */
+  const change = (ms: number, woken: AbortSignal): Promise<boolean> => new Promise((resolve) => {
     const settle = (changed: boolean): void => {
       clearTimeout(timer);
-      daemonState.capabilitySettlementListeners.delete(wake);
-      signal.removeEventListener('abort', wake);
+      daemonState.capabilitySettlementListeners.delete(settleChanged);
+      woken.removeEventListener('abort', settleChanged);
       resolve(changed);
     };
-    const wake = (): void => settle(true);
+    const settleChanged = (): void => settle(true);
     const timer = setTimeout(() => settle(false), ms);
-    daemonState.capabilitySettlementListeners.add(wake);
-    signal.addEventListener('abort', wake, { once: true });
+    daemonState.capabilitySettlementListeners.add(settleChanged);
+    woken.addEventListener('abort', settleChanged, { once: true });
   });
 
   // A deadline that is no number counts as passed, so a malformed row cannot wait for ever.
   const expired = (deadlineMs: number): boolean => !(Date.now() < deadlineMs);
 
-  const decided = async (deadlineMs: number): Promise<void> => {
-    for (let reads = 0; !runEnds() && undecided() && !expired(deadlineMs);) {
+  const decided = async (taskId: string, deadlineMs: number, woken: AbortSignal): Promise<void> => {
+    for (let reads = 0; !over(taskId) && undecided() && !expired(deadlineMs);) {
       // Only a reconnect reads the declaration again, and an open connection can last for days.
       const pass = daemonState.presenceDiscoveryPass;
       const failed = !daemonState.memberResuming && (pass?.outcome === 'failed' || pass?.outcome === 'timeout') ? pass : undefined;
-      const changed = await change(Math.min(deadlineMs - Date.now(), failed === undefined ? MAX_TIMER_DELAY_MS : backoffCeilingMs(reads++, RETRY_BASE_MS)));
+      const changed = await change(Math.min(deadlineMs - Date.now(), failed === undefined ? MAX_TIMER_DELAY_MS : backoffCeilingMs(reads++, RETRY_BASE_MS)), woken);
       // Several held offers wait here; the first one replaces the failed pass for all.
       if (failed !== undefined && !changed && daemonState.presenceDiscoveryPass === failed) runPresenceDiscovery(failed.generation);
     }
@@ -83,7 +87,7 @@ export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 
     if (daemonState.tenantRebinding) throw new Error('tenant enrollment is being re-paired');
     const task = await activeJournal.readTask(offer.task_id, journalIdentity);
     // From here to the runner's own registration of the task there is no await, so a cancel meets either this check or an owner.
-    if (runEnds() || taskSettlement.isCancelledBeforeAdmission(offer.task_id)) return true;
+    if (over(offer.task_id)) return true;
     if (task?.localState !== 'received' || terminalCommits.hasPending(offer.task_id)) return true;
     if (expired(deadlineMs)) {
       declineExpiredSealedOffer.call(daemonState.runner!, offer);
@@ -94,19 +98,19 @@ export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 
     return true;
   };
 
-  const wait = async ({ offer, receivedAtMs }: HeldOffer): Promise<void> => {
+  const wait = async ({ offer, receivedAtMs }: HeldOffer, woken: AbortSignal): Promise<void> => {
     const limitMs = offer.payload.limits?.maxDurationMs ?? config.defaultMaxDurationMs;
     const deadlineMs = limitMs === undefined ? Infinity : receivedAtMs + limitMs;
     for (let tries = 0; ;) {
-      await decided(deadlineMs);
-      if (runEnds()) return;
+      await decided(offer.task_id, deadlineMs, woken);
+      if (over(offer.task_id)) return;
       try {
         if (await admit(offer, deadlineMs)) return;
       } catch (error) {
-        if (runEnds()) return;
+        if (over(offer.task_id)) return;
         // The mailbox would deliver an unacknowledged offer again; this one is acknowledged.
         console.error(`[byok/client] the held offer of task ${offer.task_id} failed its admission; trying again`, error);
-        await abortableSleep(backoffCeilingMs(tries++, RETRY_BASE_MS), signal);
+        await abortableSleep(backoffCeilingMs(tries++, RETRY_BASE_MS), woken);
       }
     }
   };
@@ -116,8 +120,13 @@ export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 
     hold(offer: HeldOffer): void {
       const taskId = offer.offer.task_id;
       if (held.has(taskId)) return;
-      held.add(taskId);
-      void wait(offer).finally(() => held.delete(taskId));
+      const cancelled = new AbortController();
+      held.set(taskId, cancelled);
+      void wait(offer, AbortSignal.any([signal, cancelled.signal])).finally(() => held.delete(taskId));
+    },
+    /** After the registry recorded the cancel of a task: ends its wait now, if it has one. */
+    wake(taskId: string): void {
+      held.get(taskId)?.abort();
     },
   };
 }

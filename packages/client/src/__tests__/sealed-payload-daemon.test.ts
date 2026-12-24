@@ -357,6 +357,30 @@ describe('a sealed offer while the member resumes', () => {
     expect(server.capabilityRequests).toBe(reads + 2);
   }, 30_000);
 
+  it('ends its wait at a cancel: no further declaration read, no start, and no hold after a restart', async () => {
+    const started = await start();
+    const { server, adapter, deviceId, member } = started;
+    await daemon!.stop();
+    server.failCapabilityReads = Number.MAX_SAFE_INTEGER;
+    const first = server.capabilityRequests + 1;
+    await daemon!.start();
+    await sendHeld(started, await sealedOffer(member, 'cancel-reread', server.nextSeq(), deviceId, 'never runs'));
+    // The held offer repeats the failed read of the connection, 2 s and then 4 s later.
+    await vi.waitFor(() => expect(server.capabilityRequests).toBe(first + 1), BUDGET_MS);
+    server.send(createEnvelope('task.cancel', {}, { taskId: 'cancel-reread', seq: server.nextSeq() }));
+    await expect(daemon!.whenTaskSettled('cancel-reread')).resolves.toEqual({ terminal: 'cancelled', delivery: 'not-required', disposal: 'none' });
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    expect(server.capabilityRequests).toBe(first + 1);
+
+    await daemon!.stop();
+    await daemon!.start();
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    // Only the read of the new connection.
+    expect(server.capabilityRequests).toBe(first + 2);
+    expect(adapter.startCalls).toHaveLength(0);
+    expect(taskEnvelopes('cancel-reread')).toEqual([]);
+  }, 30_000);
+
   it('waits for the declaration of the Host too, and is refused by a Host that answers without one', async () => {
     const started = await start();
     const { server, adapter, deviceId, member } = started;

@@ -137,7 +137,10 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
         // Recheck ownership after the read: its concurrent offer may now be admitted.
         // A pre-cancel for a later offer must retain its ordinary decline path.
         if (task?.localState === 'received' && task.seq < envelope.seq && !offerHasOwner.call(runner, envelope.task_id)
-          && !terminalCommits.hasPending(envelope.task_id)) taskSettlement.cancelledBeforeAdmission(envelope.task_id);
+          && !terminalCommits.hasPending(envelope.task_id)) {
+          taskSettlement.cancelledBeforeAdmission(envelope.task_id);
+          heldOffers.wake(envelope.task_id);
+        }
       }
       if (envelope.type === 'task.cancel' && envelope.task_id !== undefined && resultReplyRecoveryTasks.has(envelope.task_id)) {
         const taskId = envelope.task_id;
