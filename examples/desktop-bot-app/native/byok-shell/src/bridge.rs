@@ -46,6 +46,34 @@ enum HostPush {
     Event(Value),
 }
 
+/// Buffered Host state and push-event stream returned by [`BridgeClient::connect_gated`].
+///
+/// Starting dispatch only after the caller installs the connected client ensures no subscriber
+/// observes Host state transitions before RPC calls can reach the client.
+pub(crate) struct HostPushDispatch {
+    rx: mpsc::Receiver<HostPush>,
+}
+
+impl HostPushDispatch {
+    pub(crate) fn start<F, E>(self, on_state: F, on_event: E)
+    where
+        F: Fn(HostState) + Send + Sync + 'static,
+        E: Fn(Value) + Send + Sync + 'static,
+    {
+        let _ = thread::Builder::new()
+            .name("byok-bridge-state-dispatch".to_owned())
+            .spawn(move || {
+                // Deliver state events off the reader thread so synchronous RPCs inside on_state never deadlock.
+                while let Ok(push) = self.rx.recv() {
+                    match push {
+                        HostPush::State(state) => on_state(state),
+                        HostPush::Event(event) => on_event(event),
+                    }
+                }
+            });
+    }
+}
+
 /// Supervisor view of Host state including restart backoff and permanent failure.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
@@ -280,28 +308,18 @@ impl BridgeClient {
     where
         F: Fn(HostState) + Send + Sync + 'static,
     {
-        Self::connect_gated(
-            child,
-            None,
-            expected_bridge_version,
-            hello_timeout,
-            on_state,
-            |_| {},
-        )
+        let (client, dispatch) =
+            Self::connect_gated(child, None, expected_bridge_version, hello_timeout)?;
+        dispatch.start(on_state, |_| {});
+        Ok(client)
     }
 
-    pub(crate) fn connect_gated<F, E>(
+    pub(crate) fn connect_gated(
         mut child: Child,
         permit: Option<Arc<crate::process_gate::HostProcessPermit>>,
         expected_bridge_version: u32,
         hello_timeout: Option<Duration>,
-        on_state: F,
-        on_event: E,
-    ) -> Result<Self, BridgeError>
-    where
-        F: Fn(HostState) + Send + Sync + 'static,
-        E: Fn(Value) + Send + Sync + 'static,
-    {
+    ) -> Result<(Self, HostPushDispatch), BridgeError> {
         let stdin = child.stdin.take().expect("Host child stdin is piped");
         let stdout = child.stdout.take().expect("Host child stdout is piped");
         let latch = ProcessExitLatch::spawn(child, permit);
@@ -315,17 +333,6 @@ impl BridgeClient {
         });
 
         let (state_tx, state_rx) = mpsc::channel::<HostPush>();
-        let _ = thread::Builder::new()
-            .name("byok-bridge-state-dispatch".to_owned())
-            .spawn(move || {
-                // Deliver state events off the reader thread so synchronous RPCs inside on_state never deadlock.
-                while let Ok(push) = state_rx.recv() {
-                    match push {
-                        HostPush::State(state) => on_state(state),
-                        HostPush::Event(event) => on_event(event),
-                    }
-                }
-            });
 
         // Reader thread decodes NDJSON lines until EOF or framing failure.
         let reader_shared = Arc::clone(&shared);
@@ -403,7 +410,7 @@ impl BridgeClient {
                         ),
                     ));
                 }
-                Ok(client)
+                Ok((client, HostPushDispatch { rx: state_rx }))
             }
             Err(err) => {
                 client.kill();
