@@ -205,7 +205,8 @@ describe('S18-1: aggregate pending MCP output', () => {
   });
 
   it.each(['explicit', 'eof', 'inbound-limit', 'outbound-limit'])('releases a blocked drain waiter on %s close', async (path) => {
-    const h = start({ maxLineBytes: 256, maxOutboundFrameBytes: 256 });
+    // A ping's answer fits in 64 bytes. The short error in place of a large answer does not, so that path still closes.
+    const h = start({ maxLineBytes: 256, maxOutboundFrameBytes: 64 });
     try {
       h.send({ jsonrpc: '2.0', id: 1, method: 'ping' });
       h.send({ jsonrpc: '2.0', id: 2, method: 'ping' });
