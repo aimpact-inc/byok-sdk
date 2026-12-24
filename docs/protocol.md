@@ -1857,11 +1857,13 @@ removes it again when the member is lost.
   offer once it is in its journal, so it holds no other task's cursor, and a
   restart makes it wait again. It has not claimed the task: the Host sees it
   as offered, and a `task.cancel` ends it. The wait ends at the offer's
-  `limits.maxDurationMs` (else the device's default), counted from the receipt,
-  and without a limit it has no end of its own. The run after it has the full
-  limit. When the Host refuses the member for good, answers without a usable
-  declaration, or the time is over, the offer takes the ordinary admission and
-  is declined with `sealed_key_unavailable`.
+  `limits.maxDurationMs` (else the device's default), counted from the first
+  receipt, and without a limit it has no end of its own. The run after it has
+  the full limit. An offer past its limit is declined with
+  `sealed_key_unavailable`, also when the member came back in the meantime,
+  for example after the computer slept. When the Host refuses the member for
+  good or answers without a usable declaration, the offer takes the ordinary
+  admission and is declined for the missing flag.
 - **Usable scope.** The scope must be in the verified chain state (a shred
   removes it), and its latest `scope-policy` must hold the device and no
   other device (design §7.9, requirement 1). Else the offer is declined with

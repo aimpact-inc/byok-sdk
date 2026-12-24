@@ -1,12 +1,13 @@
 import type { Envelope } from '@byok-sdk/protocol';
 import { abortableSleep, MAX_TIMER_DELAY_MS } from '../../util/timer-delay.js';
 import { backoffCeilingMs } from '../deterministic-jitter.js';
+import { declineExpiredSealedOffer } from '../task-runner/offer-admission.js';
 import type { DaemonScope } from './scope.js';
 import type { StartRun } from './start-run.js';
 
 export type TaskOffer = Extract<Envelope, { type: 'task.offer' }>;
 
-/** A sealed offer that an earlier run held, with the time its journal row was written. */
+/** A sealed offer with the time its journal row was written, which every redelivery and restart keeps. */
 export interface HeldOffer {
   readonly offer: TaskOffer;
   readonly receivedAtMs: number;
@@ -24,8 +25,10 @@ const RETRY_BASE_MS = 2_000;
  * nothing.
  *
  * The wait ends when the member and the deployment declaration are known, at
- * the task's own time limit, or with the run. Then the ordinary admission
- * opens or refuses the offer; nothing here lowers one of its checks.
+ * the task's own time limit, or with the run. An offer past its limit is
+ * declined, also when the member came back later in the same moment, as after
+ * a computer sleep. Any other offer takes the ordinary admission, which opens
+ * or refuses it; nothing here lowers one of its checks.
  */
 export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 'activeJournal' | 'journalIdentity' | 'sealedRun'>) {
   const { config, daemonState, taskSettlement, terminalCommits, runPresenceDiscovery } = daemonScope;
@@ -58,41 +61,52 @@ export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 
     signal.addEventListener('abort', wake, { once: true });
   });
 
+  // A deadline that is no number counts as passed, so a malformed row cannot wait for ever.
+  const expired = (deadlineMs: number): boolean => !(Date.now() < deadlineMs);
+
   const decided = async (deadlineMs: number): Promise<void> => {
-    for (let reads = 0; !runEnds() && undecided();) {
-      const left = deadlineMs - Date.now();
-      if (!(left > 0)) return;
+    for (let reads = 0; !runEnds() && undecided() && !expired(deadlineMs);) {
       // Only a reconnect reads the declaration again, and an open connection can last for days.
       const pass = daemonState.presenceDiscoveryPass;
       const failed = !daemonState.memberResuming && (pass?.outcome === 'failed' || pass?.outcome === 'timeout') ? pass : undefined;
-      const changed = await change(Math.min(left, failed === undefined ? MAX_TIMER_DELAY_MS : backoffCeilingMs(reads++, RETRY_BASE_MS)));
+      const changed = await change(Math.min(deadlineMs - Date.now(), failed === undefined ? MAX_TIMER_DELAY_MS : backoffCeilingMs(reads++, RETRY_BASE_MS)));
       // Several held offers wait here; the first one replaces the failed pass for all.
       if (failed !== undefined && !changed && daemonState.presenceDiscoveryPass === failed) runPresenceDiscovery(failed.generation);
     }
   };
 
-  /** The checks of a delivered offer again, because a cancel, a decision or a failed try can lie between. */
-  const admit = async (offer: TaskOffer): Promise<void> => {
+  /**
+   * The checks of a delivered offer again, because a cancel, a decision or a failed try can lie between.
+   * `false`: the connection dropped or the member went during the read, so the offer waits again.
+   */
+  const admit = async (offer: TaskOffer, deadlineMs: number): Promise<boolean> => {
     if (daemonState.tenantRebinding) throw new Error('tenant enrollment is being re-paired');
     const task = await activeJournal.readTask(offer.task_id, journalIdentity);
     // From here to the runner's own registration of the task there is no await, so a cancel meets either this check or an owner.
-    if (runEnds() || taskSettlement.isCancelledBeforeAdmission(offer.task_id)) return;
-    if (task?.localState !== 'received' || terminalCommits.hasPending(offer.task_id)) return;
+    if (runEnds() || taskSettlement.isCancelledBeforeAdmission(offer.task_id)) return true;
+    if (task?.localState !== 'received' || terminalCommits.hasPending(offer.task_id)) return true;
+    if (expired(deadlineMs)) {
+      declineExpiredSealedOffer.call(daemonState.runner!, offer);
+      return true;
+    }
+    if (undecided()) return false;
     await daemonState.runner!.handleEnvelope(offer);
+    return true;
   };
 
   const wait = async ({ offer, receivedAtMs }: HeldOffer): Promise<void> => {
     const limitMs = offer.payload.limits?.maxDurationMs ?? config.defaultMaxDurationMs;
-    for (let tries = 0; ; tries += 1) {
-      await decided(limitMs === undefined ? Infinity : receivedAtMs + limitMs);
+    const deadlineMs = limitMs === undefined ? Infinity : receivedAtMs + limitMs;
+    for (let tries = 0; ;) {
+      await decided(deadlineMs);
       if (runEnds()) return;
       try {
-        return await admit(offer);
+        if (await admit(offer, deadlineMs)) return;
       } catch (error) {
         if (runEnds()) return;
         // The mailbox would deliver an unacknowledged offer again; this one is acknowledged.
         console.error(`[byok/client] the held offer of task ${offer.task_id} failed its admission; trying again`, error);
-        await abortableSleep(backoffCeilingMs(tries, RETRY_BASE_MS), signal);
+        await abortableSleep(backoffCeilingMs(tries++, RETRY_BASE_MS), signal);
       }
     }
   };

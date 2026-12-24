@@ -126,7 +126,7 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
         }
         if (envelope.payload.sealing !== undefined && heldOffers.undecided()) {
           // The journal row above is durable, so the mailbox row may go: every start holds the offer again.
-          heldOffers.hold({ offer: envelope, receivedAtMs: Date.now() });
+          heldOffers.hold({ offer: envelope, receivedAtMs: Date.parse(task.updatedAt) });
           return;
         }
       }
