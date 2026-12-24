@@ -256,7 +256,7 @@ describe('daemon tool authorization', () => {
     expect(() => approvalRegistry.resolve(pending.approvalId, 'approve', undefined, 'control')).toThrow(ApprovalRequiresHostError);
     expect(approvalRegistry.list()).toEqual([pending]);
     await runner.resolveApprovalLocally('task-auto', pending.approvalId, 'approve');
-    await expect(allowed).resolves.toEqual({ decision: 'allow', authorization: { source: 'floor', ruleIds: [] } });
+    await expect(allowed).resolves.toEqual({ decision: 'allow', granted: true, authorization: { source: 'floor', ruleIds: [] } });
 
     // `auto` already asked before execution; the event stream adds no reminder.
     adapter.sessions[0]!.queue.push({ type: 'tool_use', tool: 'bash', toolCallId: 'h1', input: { command: 'sudo rm -rf /var/db' } });
@@ -859,7 +859,7 @@ describe('public tool authorization decisions', () => {
       const approvalId = awaited.payload.approvalId;
       if (entry === 'local') await daemon.approve('public-task', { approvalId });
       else server.send(createEnvelope('task.approve', { approvalId }, { taskId: 'public-task', seq: server.nextSeq() }));
-      await expect(verdict).resolves.toEqual({ decision: 'allow', authorization: { source: 'built-in', ruleIds: [] } });
+      await expect(verdict).resolves.toEqual({ decision: 'allow', granted: true, authorization: { source: 'built-in', ruleIds: [] } });
       expect(adapter.sessions[0]!.interruptCalled).toBe(false);
     });
   });
@@ -915,7 +915,7 @@ describe('control-socket decisions on tool authorization', () => {
       expect(await controlList(storeDir)).toEqual([expect.objectContaining({ approvalId })]);
       expect(server.received.filter(e => e.type === 'task.approval_resolved')).toEqual([]);
       await daemon.approve('public-task', { approvalId });
-      await expect(verdict).resolves.toEqual({ decision: 'allow', authorization: { source: 'built-in', ruleIds: [] } });
+      await expect(verdict).resolves.toEqual({ decision: 'allow', granted: true, authorization: { source: 'built-in', ruleIds: [] } });
     });
   });
 
@@ -935,7 +935,7 @@ describe('control-socket decisions on tool authorization', () => {
       const verdict = dangerousCall(adapter);
       const approvalId = await awaitedApprovalId(server);
       await expect(controlResolve(storeDir, { approvalId, decision: 'approve' })).resolves.toEqual({ resolved: true });
-      await expect(verdict).resolves.toEqual({ decision: 'allow', authorization: { source: 'built-in', ruleIds: [] } });
+      await expect(verdict).resolves.toEqual({ decision: 'allow', granted: true, authorization: { source: 'built-in', ruleIds: [] } });
       await server.waitFor(e => e.type === 'task.approval_resolved');
     }, { localToolApproval: 'allow' });
   });

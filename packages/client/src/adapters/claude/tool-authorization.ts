@@ -19,8 +19,11 @@ export function decodeClaudePreToolUse(value: unknown): ToolCall {
 }
 
 export function encodeClaudePreToolUse(verdict: ToolAuthorizationVerdict): Record<string, unknown> {
-  // An allow leaves the runtime's own permission handling unchanged.
-  return verdict.decision === 'allow' ? {} : {
+  // An allow without a grant leaves the call to Claude's own rules. The user's deny and ask rules win over a grant too.
+  if (verdict.decision === 'allow') {
+    return verdict.granted === true ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } } : {};
+  }
+  return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse', permissionDecision: 'deny',
       permissionDecisionReason: formatToolAuthorizationDenial(verdict),
