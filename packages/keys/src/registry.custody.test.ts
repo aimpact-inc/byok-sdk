@@ -450,6 +450,18 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
     await expect(credentials.has(modelProviderSecretName('openai'))).resolves.toBe(false);
   });
 
+  it('delete clears an interrupted first configure: its key has no profile row, and the base scope stays untouched', async () => {
+    const name = modelProviderSecretName('openai');
+    await profiles.markPending({ profileRef: 'openai', operation: 'configure', since: '2026-09-28T05:00:00.000Z' });
+    await credentials.set(name, NEW_KEY);
+    await secrets.set(name, 'base-decoy');
+    await expect(registry().list()).resolves.toEqual([]);
+    await expect(registry().delete('openai')).resolves.toBe(false);
+    await expect(credentials.has(name)).resolves.toBe(false);
+    await expect(profiles.getPending('openai')).resolves.toBeUndefined();
+    await expect(secrets.get(name)).resolves.toBe('base-decoy');
+  });
+
   it('opens a store with the records of Host requests; an interrupted one stays refused until a new key', async () => {
     await registry().configure(OPENAI, OLD_KEY);
     await profiles.close();
