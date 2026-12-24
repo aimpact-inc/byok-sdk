@@ -48,6 +48,8 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         resume: offered.sessionRef !== undefined,
         preparedInput: preparation !== undefined,
       },
+      descriptor => descriptor.onlyWithoutAsking === true && !localOptions.runWithoutAsking
+        && !(payload.coordinator && descriptor.coordinator === 'tools-off'),
       blobAbort.signal,
     );
   } catch (error) {
@@ -74,6 +76,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     return undefined;
   }
   const disableNativeWriteTools = coordinator === 'tools-off';
+  const withoutAsking = localOptions.runWithoutAsking && !disableNativeWriteTools;
   const { resourceFolders } = localOptions;
   if (resourceFolders.length > 0 && (!readerAttempt || preparation !== undefined || pick.descriptor.readerResourceFolders !== true)) {
     decline({ reason: `runtime ${pick.descriptor.id} cannot run this offer with reader resource folders`,
@@ -446,7 +449,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
   return {
     scratch, offered, pick, env, mcpEnv, taskMcpServers, mcpToolsetTools, projectedSkills, projectedSkillsRoot,
     mcpToolApprovals: pick.descriptor.mcpToolApprovals === true ? mcpToolApprovals : undefined,
-    prepared, disableNativeWriteTools, resourceFolders, mediatedMcpServers,
+    prepared, disableNativeWriteTools, withoutAsking, resourceFolders, mediatedMcpServers,
     bindMcpPermissionContext(waitForLaunch: Promise<void>) {
       const permissions = hostMcpPermissions;
       if (permissions === undefined) return;
@@ -489,10 +492,19 @@ function descriptorSupportsTarget(descriptor: RuntimeAdapterDescriptor, target: 
   } }, target);
 }
 
+function withheldRuntime(id: string): PickResult {
+  return {
+    ok: false, retryable: false, code: 'tool_authorization_unsupported',
+    reason: `runtime "${id}" never asks before a tool call, and the user on this device does not let agents run without asking`,
+  };
+}
+
 export async function pickAdapter(
   this: TaskRunner,
   target: ExecutionTarget,
   requirements: RuntimeRequirements,
+  /** The runtime never asks, and the user on this device does not let agents run without asking. */
+  withheld: (descriptor: RuntimeAdapterDescriptor) => boolean,
   signal: AbortSignal,
 ): Promise<PickResult> {
   const allowlist = this['deps'].runtimeAllowlist;
@@ -538,6 +550,7 @@ export async function pickAdapter(
         retryable: false,
       };
     }
+    if (withheld(descriptor)) return withheldRuntime(requestedRuntime);
     const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
     // A Host-configured block is the one diagnostic verdict that changes
     // admission (#1103): decline this runtime non-retryably before claim.
@@ -587,9 +600,14 @@ export async function pickAdapter(
   // candidate can meet is a capability mismatch, not runtime unavailability
   // (#1103 §3.2), so it keeps the free-text decline without a typed cause.
   let capabilityEligible = 0;
+  let withheldId: string | undefined;
   for (const adapter of candidates) {
     const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
     if (unmetRequirements(descriptor, requirements).length > 0) continue;
+    if (withheld(descriptor)) {
+      withheldId ??= descriptor.id;
+      continue;
+    }
     capabilityEligible += 1;
     const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
     // Auto selection skips a blocked candidate and keeps the candidate order.
@@ -597,6 +615,7 @@ export async function pickAdapter(
       || !this['deps'].advertisedHarnesses().some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target))) continue;
     return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
+  if (capabilityEligible === 0 && withheldId !== undefined) return withheldRuntime(withheldId);
   const phrases = (Object.keys(requirementPhrases) as (keyof RuntimeRequirements)[]).filter((key) => requirements[key]).map((key) => requirementPhrases[key]);
   const capabilityMismatch = phrases.length > 0 && eligible.length > 0 && capabilityEligible === 0;
   return {

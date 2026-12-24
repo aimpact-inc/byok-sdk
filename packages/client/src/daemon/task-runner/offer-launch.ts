@@ -46,7 +46,7 @@ import { hostFor } from './host.js';
 
 export interface OfferManifestInput
   extends Pick<OfferRequest, 'agentRef' | 'agentMemory' | 'preparation' | 'preparedMemorySelected' | 'readerAttempt' | 'sessionRef'>,
-    Pick<OfferRuntime, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'offered' | 'pick' | 'prepared' | 'scratch' | 'projectedSkills' | 'projectedSkillsRoot' | 'disableNativeWriteTools'>,
+    Pick<OfferRuntime, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'offered' | 'pick' | 'prepared' | 'scratch' | 'projectedSkills' | 'projectedSkillsRoot' | 'disableNativeWriteTools' | 'withoutAsking'>,
     Pick<OfferLimits, 'requiredToolsets' | 'resolvedMcp' | 'requiredSkills'>,
     Pick<OfferWorkspace, 'workspaceDir'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
@@ -98,6 +98,7 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
         kind: preparation === undefined ? 'instruction' : 'prepared', cwd: workspaceDir, env,
         scratch, signal: blobAbort.signal,
         ...(input.disableNativeWriteTools ? { disableNativeWriteTools: true } : {}),
+        ...(input.withoutAsking ? { withoutAsking: true } : {}),
         agentHome: { canonicalHome: agentBinding.resolution.canonicalHome, access: homeAccess },
       }));
     } catch (error) {
@@ -528,7 +529,7 @@ export interface OfferStartInput
   extends Pick<OfferRequest, 'ordinaryMemoryMode' | 'ordinaryMemoryMcp' | 'readerAttempt' | 'sessionRef'>,
     Pick<OfferRuntime, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'mcpToolApprovals' | 'pick' | 'prepared' | 'scratch'>,
     Pick<OfferManifest, 'manifest' | 'preparedLaunch' | 'runtimeLaunch' | 'toolAuthorization' | 'projectedSkills' | 'projectedSkillsRoot' | 'scopedReader'>,
-    Pick<OfferRuntime, 'disableNativeWriteTools' | 'mediatedMcpServers' | 'bindMcpPermissionContext'>, Pick<OfferWorkspace, 'resourceFolders'>,
+    Pick<OfferRuntime, 'disableNativeWriteTools' | 'withoutAsking' | 'mediatedMcpServers' | 'bindMcpPermissionContext'>, Pick<OfferWorkspace, 'resourceFolders'>,
     Pick<OfferClaim, 'resolvedInstruction' | 'taskMcpServers' | 'images'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
   readonly sessionLease: OfferWorkspace['sessionLease'];
@@ -692,6 +693,7 @@ async function startAndActivateRuntime(
     ? 'Memory writes are kept only if this task completes successfully.\n'
     : '';
   const writableResourcePaths = input.resourceFolders.filter(folder => folder.access === 'write').map(folder => folder.path);
+  const readOnlyFolders = input.resourceFolders.filter(folder => folder.access === 'read').map(folder => folder.path);
   // A nonempty list enables Codex's workspace-write sandbox. An all-read offer
   // still needs that sandbox with the thread run directory as its sole writable root.
   if (pick.descriptor.id === 'codex' && input.resourceFolders.length > 0 && writableResourcePaths.length === 0) {
@@ -715,8 +717,10 @@ async function startAndActivateRuntime(
     } }),
     mcpEnv,
     ...(input.disableNativeWriteTools ? { disableNativeWriteTools: true } : {}),
+    ...(input.withoutAsking ? { withoutAsking: true } : {}),
     ...(input.nativeArtifacts === undefined ? {} : { nativeArtifacts: input.nativeArtifacts }),
     ...(writableResourcePaths.length === 0 ? {} : { resourceFolders: Object.freeze(writableResourcePaths) }),
+    ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders: Object.freeze(readOnlyFolders) }),
     ...(memoryGrant === undefined ? {} : { memoryLane: memoryGrant }),
     ...(runtimeLaunch === undefined ? {} : { runtimeLaunch }),
     // The two lanes are mutually exclusive authority over the same bytes,

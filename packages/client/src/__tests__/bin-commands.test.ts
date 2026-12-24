@@ -186,7 +186,7 @@ describe('bin/commands/runtimes: runRuntimesCommand', () => {
         new StubRuntimeAdapter('claude', { kind: 'not-found' }),
       ],
     });
-    expect(lines).toEqual([
+    expect(lines.slice(0, 2)).toEqual([
       'pi: present version=1.2.3 authPresent=true capabilities=steer,resume',
       'claude: not-found',
     ]);

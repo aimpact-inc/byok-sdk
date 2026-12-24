@@ -68,6 +68,8 @@ export interface DaemonEffectiveRuntime {
   readonly source: 'sdk-built' | 'injected';
   /** Whether an `auto` tool-authorization offer can run on it. */
   readonly toolAuthorizationAuto: boolean;
+  /** It never asks before a tool call, so it is not used while `runWithoutAsking` is off, except for a read-only main chat where its adapter has one. */
+  readonly onlyWithoutAsking?: true;
   /**
    * The isolation options `createDaemon` gives an SDK-built adapter. Absent
    * for an injected adapter, whose options the Host set when it built it.
@@ -125,6 +127,8 @@ export interface DaemonEffectiveConfig {
   readonly skills: DaemonEffectiveSkills;
   readonly runtimes: readonly DaemonEffectiveRuntime[];
   readonly toolAuthorization: DaemonEffectiveToolAuthorization;
+  /** `DaemonConfig.runWithoutAsking`. `per-offer`: the embedding product answers for each offer. */
+  readonly runWithoutAsking: boolean | 'per-offer';
 }
 
 /**
@@ -292,11 +296,13 @@ export function describeEffectiveDaemonConfig(input: EffectiveDaemonConfigInput)
         id,
         source: input.runtimeSource,
         toolAuthorizationAuto: adapter.descriptor.capabilities.toolAuthorizationAuto === true,
+        ...(adapter.descriptor.onlyWithoutAsking === true ? { onlyWithoutAsking: true as const } : {}),
         ...(isolation === undefined ? {} : { isolation }),
         ...(versionPolicy === undefined ? {} : { versionPolicy }),
         ...(runtimeEnvironment === undefined ? {} : { runtimeEnvironment }),
       };
     }),
     toolAuthorization: effectiveToolAuthorization(config, input.adapters),
+    runWithoutAsking: typeof config.runWithoutAsking === 'function' ? 'per-offer' : config.runWithoutAsking === true,
   };
 }

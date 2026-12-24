@@ -204,6 +204,8 @@ export function admitOfferLimits(
 
   let localOptions;
   try {
+    const consent = this['deps'].runWithoutAsking;
+    const runWithoutAsking = (typeof consent === 'function' ? consent() : consent) === true;
     const options = this['deps'].resolveOfferOptions?.(Object.freeze({
       taskId, agentRef,
     }));
@@ -243,7 +245,7 @@ export function admitOfferLimits(
       if (ordinaryReader) cf = Object.freeze({ binDir, skillId, skillDir });
     }
     localOptions = Object.freeze({
-      resourceFolders: Object.freeze(folders), mcpToolRules, authorizeMcpToolCall, cloudflareCli: cf, nativeArtifacts, ordinaryReader,
+      resourceFolders: Object.freeze(folders), mcpToolRules, authorizeMcpToolCall, cloudflareCli: cf, nativeArtifacts, ordinaryReader, runWithoutAsking,
     });
   } catch {
     decline({ reason: 'Host offer options are invalid or unavailable', retryable: false, code: 'invalid_request' });

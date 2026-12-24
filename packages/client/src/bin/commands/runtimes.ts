@@ -1,5 +1,5 @@
 import { type DaemonConfig, type RuntimeAdapter } from '../../index.js';
-import { formatRuntimeLines } from '../../diagnostics/format.js';
+import { formatRuntimeLines, formatRunWithoutAsking } from '../../diagnostics/format.js';
 import { probeRuntimes } from '../../diagnostics/runtime-probe.js';
 import { buildRuntimeAdapters, resolvePiByokLauncher } from '../../adapters/runtime-adapters.js';
 
@@ -14,4 +14,5 @@ export async function runRuntimesCommand(config: DaemonConfig, deps: RuntimesDep
   const adapters = deps.adapters ?? buildRuntimeAdapters(config, resolvePiByokLauncher(config));
   const runtimes = await probeRuntimes(adapters);
   for (const line of formatRuntimeLines(runtimes)) log(line);
+  for (const line of formatRunWithoutAsking(config.runWithoutAsking === true, adapters.map(adapter => adapter.descriptor))) log(line);
 }

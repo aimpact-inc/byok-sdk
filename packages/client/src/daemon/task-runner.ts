@@ -19,7 +19,7 @@ import type {
 import type { AgentRef } from '../agent-home.js';
 import type { AgentHomeAccessMode } from '../agent-home-readers.js';
 import type { McpLoopbackGateway } from '../mcp/loopback-gateway.js';
-import type { McpServerConfig, RuntimeTaskInput } from '../types.js';
+import type { McpServerConfig, RuntimeAdapterDescriptor, RuntimeTaskInput } from '../types.js';
 import type { AgentMemoryAuditWarning, AgentMemoryTaskContext } from './agent-memory.js';
 import type { AgentMemoryFilesystem } from './agent-memory-filesystem.js';
 import type { AgentMessageOutbox, AgentMessageOutboxRecord } from './agent-message-outbox.js';
@@ -702,8 +702,9 @@ export class TaskRunner {
   private pickAdapter(
     target: ExecutionTarget,
     requirements: RuntimeRequirements,
+    withheld: (descriptor: RuntimeAdapterDescriptor) => boolean,
     signal: AbortSignal,
   ): Promise<PickResult> {
-    return pickAdapter.call(this, target, requirements, signal);
+    return pickAdapter.call(this, target, requirements, withheld, signal);
   }
 }

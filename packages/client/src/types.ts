@@ -547,6 +547,8 @@ export interface RuntimeAdapterDescriptor {
   readonly coordinator?: 'tools-off' | 'prompt-only';
   /** Supports Host-local resource folders on ordinary reader offers. */
   readonly readerResourceFolders?: boolean;
+  /** Never asks before a tool call, so the daemon uses it only while the user lets agents run without asking, or for a `tools-off` coordinator. */
+  readonly onlyWithoutAsking?: boolean;
   /**
    * Runs several sign-ins side by side (ADR-066): the environment variable
    * that moves the runtime's whole configuration and login state to another
@@ -808,6 +810,14 @@ interface RuntimeOperationStartBase {
   readonly resourceFolders?: readonly string[];
   /** Apply the runtime's coordinator restriction for this ordinary writer. */
   readonly disableNativeWriteTools?: boolean;
+  /** Shared folders the task may only read. */
+  readonly readOnlyFolders?: readonly string[];
+  /**
+   * The user on this device lets the agent run without asking. Absent, the
+   * user's own rules for the agent decide, and what the agent would ask is
+   * refused at once. Never set together with `disableNativeWriteTools`.
+   */
+  readonly withoutAsking?: boolean;
   /** Offer the runtime's own artifact tool, where it has one that writes local HTML. */
   readonly nativeArtifacts?: NativeArtifactHost;
   /** Startup cancellation only; rejection must preserve unresolved process ownership. */
@@ -892,6 +902,8 @@ export interface PreparedRuntimeOperation {
     signal?: AbortSignal;
     /** Apply the coordinator restriction to any pre-claim runtime process. */
     disableNativeWriteTools?: boolean;
+    /** The value `start` gets. */
+    withoutAsking?: boolean;
     /** The locally leased Agent home, when this is an Agent task. */
     agentHome?: { readonly canonicalHome: string; readonly access: 'writer' | 'memory-reader' };
   }): Promise<RuntimeLaunchResources>;
@@ -967,6 +979,7 @@ export function freezeRuntimeAdapterDescriptor(descriptor: RuntimeAdapterDescrip
     ...(descriptor.mcpToolApprovals === true ? { mcpToolApprovals: true } : {}),
     ...(coordinator === undefined ? {} : { coordinator }),
     readerResourceFolders: descriptor.readerResourceFolders === true,
+    ...(descriptor.onlyWithoutAsking === true ? { onlyWithoutAsking: true } : {}),
     ...(descriptor.accounts === undefined ? {} : { accounts: Object.freeze({ configDirEnv: accountConfigDirEnvOf(descriptor.accounts.configDirEnv) }) }),
     ...(descriptor.mcpLoopbackGateway === true ? { mcpLoopbackGateway: true } : {}),
     ...(descriptor.progressMessageBoundary === undefined ? {} : { progressMessageBoundary: progressMessageBoundaryOf(descriptor.progressMessageBoundary) }),

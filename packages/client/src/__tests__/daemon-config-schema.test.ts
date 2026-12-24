@@ -76,6 +76,8 @@ describe('generated DaemonConfig schema (#1094)', () => {
     });
     expect(schema.properties.toolAuthorization).not.toHaveProperty('x-byok-surface');
     expect(schema.properties.toolAuthorization).not.toHaveProperty('x-byok-embeddedAlternative');
+    // The device's own consent: a file sets the boolean, and only an embedding product may answer for each offer.
+    expect(schema.properties.runWithoutAsking).toMatchObject({ type: 'boolean', 'x-byok-embeddedAlternative': 'function' });
     expect(schema.properties.runtimes.properties).toMatchObject({
       pi: { properties: { agentUserContext: { enum: ['excluded', 'inherit'] } } },
       claude: { properties: { agentUserContext: { enum: ['excluded', 'inherit'] }, agentSessionPersistence: { enum: ['disabled', 'enabled'] } } },
@@ -123,6 +125,16 @@ describe('validateDaemonConfig', () => {
       const mixed = { ...base, mcpToolsets: { docs: { mcpServers: { srv: { ...server, ...extra } } } } };
       expect(validateDaemonConfig(mixed, { source: 'embedded' }).ok).toBe(false);
     }
+  });
+
+  it('takes runWithoutAsking as a boolean from a config file and as a function from an embedded Host', () => {
+    const issues = (runWithoutAsking: unknown, source: 'cli' | 'embedded') =>
+      validateDaemonConfig({ ...base, runWithoutAsking, ...(source === 'cli' ? {} : { localAgentRelease: { version: '1' } }) }, { source })
+        .issues.map(issue => issue.code);
+    expect(issues(true, 'cli')).toEqual([]);
+    expect(issues(() => true, 'embedded')).toEqual([]);
+    expect(issues(() => true, 'cli')).toHaveLength(1);
+    expect(issues('true', 'cli')).toEqual(['invalid_type']);
   });
 
   it('takes the tool authorization policy from a config file and keeps distribution-owned fields embedded-only', () => {

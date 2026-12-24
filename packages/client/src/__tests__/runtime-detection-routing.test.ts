@@ -54,7 +54,7 @@ it('the runtimes command reports a refused adapter by its finite reason', async 
   const cfg = await config();
   const lines: string[] = [];
   await runRuntimesCommand(cfg, { adapters: [refusingAdapter()], log: line => lines.push(line) });
-  expect(lines).toEqual(['codex: refused:app_server_unavailable']);
+  expect(lines[0]).toBe('codex: refused:app_server_unavailable');
 });
 it('real daemon registration does not advertise a refused runtime', async () => {
   const cfg = await config();

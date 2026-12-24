@@ -225,8 +225,10 @@ export interface TaskRunnerDeps {
    * to supply one — mirrors `onStaleApprovalDecision`'s own contract.
    */
   onApprovalDispatched?: (taskId: string, approvalId: string) => void;
-  /** `DaemonConfig.toolAuthorization`; absent means every task runs in `all`. */
+  /** `DaemonConfig.toolAuthorization`; absent means every task runs in `all`, where the SDK adds no gate. */
   toolAuthorization?: ToolAuthorizationResolver;
+  /** `DaemonConfig.runWithoutAsking`, read once for each offer. */
+  runWithoutAsking?: import('../create-daemon.js').DaemonConfig['runWithoutAsking'];
   resolveOfferOptions?: import('../create-daemon.js').DaemonConfig['resolveOfferOptions'];
   /** Host-reserved effects runner toolsets mounted on ordinary reader offers. */
   readerToolsetDefaults?: readonly string[];

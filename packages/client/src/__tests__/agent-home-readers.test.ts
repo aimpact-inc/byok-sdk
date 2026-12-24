@@ -514,6 +514,19 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(mcpToolsetTools?.reader?.tools.map(tool => tool.name)).toEqual(['echo']);
   });
 
+  it('reads the consent of the user for each offer, and a coordinator never gets it', async () => {
+    let consent = true;
+    const harness = await start({ runWithoutAsking: () => consent });
+    offer('consent-on', 'one', { reader: true });
+    await claimed('consent-on');
+    offer('consent-coordinator', 'two', { coordinator: true });
+    await claimed('consent-coordinator');
+    consent = false;
+    offer('consent-off', 'three', { reader: true });
+    await claimed('consent-off');
+    expect(harness.pi.startCalls.map(call => call.ctx.withoutAsking)).toEqual([true, undefined, undefined]);
+  });
+
   it('runs a prompt-only coordinator offer without disabling native writes', async () => {
     const agy = new StubRuntimeAdapter('agy');
     Object.defineProperty(agy, 'descriptor', {

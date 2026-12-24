@@ -137,6 +137,10 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       ],
       "additionalProperties": false
     },
+    "runWithoutAsking": {
+      "type": "boolean",
+      "x-byok-embeddedAlternative": "function"
+    },
     "localToolApproval": {
       "const": "allow"
     },

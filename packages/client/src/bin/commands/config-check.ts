@@ -1,5 +1,6 @@
 import { checkDaemonConfig, type DaemonConfigCheck } from '../../daemon/config-schema/check.js';
 import type { DaemonEffectiveConfig } from '../../daemon/config-schema/effective.js';
+import { formatRunWithoutAsking } from '../../diagnostics/format.js';
 import { readConfigFile } from '../config.js';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../official-release.js';
 import { assertRuntimeEnvironmentPolicy, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
@@ -88,6 +89,7 @@ function formatEffectiveConfig(effective: DaemonEffectiveConfig): string[] {
       return runtime.runtimeEnvironment === undefined ? [line] : [line, `      environment: ${formatRuntimeEnvironmentPolicy(runtime.runtimeEnvironment)}`];
     }).flat(),
     `  tool authorization: ${toolAuthorization.mode} (local tool approval: ${toolAuthorization.localToolApproval})`,
+    ...formatRunWithoutAsking(effective.runWithoutAsking === true, effective.runtimes).map(line => `  ${line}`),
   ];
   return lines;
 }

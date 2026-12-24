@@ -78,9 +78,9 @@ function validateValue(value: unknown, schema: DaemonConfigJsonSchema, path: str
   }
   const functionAlternative = alternative === 'function';
   if (functionAlternative && typeof value === 'function') {
-    // Embedded construction resolves the function; a config file sets the object form.
+    // Embedded construction resolves the function; a config file sets the value itself.
     if (source === 'cli') {
-      issues.push({ code: 'embedded_only', path, message: `DaemonConfig.${path} as a function is not expressible in a config file; set its object form, or pass the function from an embedded Host` });
+      issues.push({ code: 'embedded_only', path, message: `DaemonConfig.${path} as a function is not expressible in a config file; set the value itself, or pass the function from an embedded Host` });
     }
     return;
   }
@@ -109,7 +109,9 @@ function validateValue(value: unknown, schema: DaemonConfigJsonSchema, path: str
     case 'string':
     case 'number':
     case 'boolean':
-      if (typeof value !== schema.type) issues.push(typeIssue(path, schema.type, value));
+      if (typeof value !== schema.type) {
+        issues.push(typeIssue(path, functionAlternative && source === 'embedded' ? `${schema.type} or a function` : schema.type, value));
+      }
       return;
     case 'null':
       if (value !== null) issues.push(typeIssue(path, 'null', value));

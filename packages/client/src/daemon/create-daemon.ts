@@ -154,7 +154,7 @@ export interface DaemonConfig {
   nativeAssetRoot?: string;
   /**
    * Per-task tool authorization, decided by this Host for every runtime:
-   * `all` (default) never blocks and emits a `tool-reminder` event for each
+   * `all` (default) adds no gate of the SDK and emits a `tool-reminder` event for each
    * high-risk call; `auto` asks the user through the task's approval path
    * before a high-risk call runs and is declined before claim on a runtime
    * without `toolAuthorizationAuto`. `byRuntime` overrides the mode for one
@@ -165,6 +165,15 @@ export interface DaemonConfig {
    * change the wire or native launch.
    */
   toolAuthorization?: ToolAuthorizationPolicy;
+  /**
+   * Whether the user on this device lets agents run without asking. Default
+   * false: the user's own rules for each agent decide, and what an agent would
+   * ask is refused at once. An embedding product may give a function; the
+   * daemon reads it once for each offer, and only `true` counts. Nothing on the
+   * wire or on the control socket can change it. It does not cover the commands
+   * of Pi, which `toolAuthorization` decides.
+   */
+  runWithoutAsking?: boolean | (() => boolean);
   /**
    * Who may approve a `tool-authorization` approval (an `auto` high-risk tool
    * call). Absent (default): only the Host — a wire `task.approve` or an

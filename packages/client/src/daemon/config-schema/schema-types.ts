@@ -22,7 +22,7 @@ export interface DaemonConfigJsonSchema {
   readonly 'x-byok-surface'?: DaemonConfigSurface;
   /**
    * `function`: an embedded Host may pass a function instead of this object
-   * schema. An alternative object schema is restricted to embedded Hosts.
+   * or boolean. An alternative object schema is restricted to embedded Hosts.
    */
   readonly 'x-byok-embeddedAlternative'?: 'function' | DaemonConfigJsonSchema;
   readonly 'x-byok-schemaVersion'?: number;
