@@ -13,9 +13,9 @@
 import { z } from 'zod';
 
 import { canonicalizeJson, canonicalizeJsonBytes, type JsonObject } from '../attestation.js';
-import { CONTENT_HASH_PATTERN } from '../blob.js';
 import { safeParseTotal } from '../total-parse.js';
 import type { WebCryptoKey } from '../webcrypto.js';
+import { WIRE_CONTENT_HASH_PATTERN } from '../wire-scalars.js';
 import {
   base64UrlBytes,
   concat,
@@ -84,7 +84,7 @@ const unsignedEntryShape = {
   v: z.literal(MEMBER_CHAIN_VERSION),
   tenantId: z.string().min(1),
   seq: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  prev: z.union([z.null(), z.string().regex(CONTENT_HASH_PATTERN)]),
+  prev: z.union([z.null(), z.string().regex(WIRE_CONTENT_HASH_PATTERN)]),
   op: z.enum(MEMBER_CHAIN_OPS),
   subject: CanonicalJsonObjectSchema,
   signer: z.string().regex(MEMBER_ID_PATTERN),

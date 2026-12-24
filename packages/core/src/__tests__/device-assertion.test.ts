@@ -29,8 +29,6 @@ import {
   TASK_ASSERTION_DOMAIN_PREFIX,
   TASK_ASSERTION_SCHEMA_ID,
   TaskAssertionClaimsSchema,
-  authenticateDeviceAssertion,
-  authenticateTaskAssertion,
   deviceAssertionCanonicalClaims,
   deviceAssertionCanonicalJson,
   deviceAssertionSigningInput,
@@ -43,11 +41,15 @@ import {
   verifyTaskAssertion,
   type DeviceAssertionClaims,
   type DeviceAssertionEnvelopeV1,
-  type DeviceAssertionReplayAuthority,
   type DeviceAssertionVerifier,
   type TaskAssertionClaims,
   type TaskAssertionEnvelopeV1,
 } from '../device-assertion';
+import {
+  authenticateDeviceAssertion,
+  authenticateTaskAssertion,
+} from '../device-assertion-auth';
+import type { DeviceAssertionReplayAuthority } from '../device-assertion-replay';
 import { DEVICE_PROOF_DOMAIN_PREFIX, deviceProofSigningInput, DeviceProofProtectedClaimsSchema } from '../attestation';
 import { isCoreError } from '../errors';
 import { tenantId } from '../tenant';

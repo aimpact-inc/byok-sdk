@@ -4,8 +4,8 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/core
-//   AuthenticatedDeviceAssertion -> dist/device-assertion.d.ts
-//   AuthenticatedTaskAssertion -> dist/device-assertion.d.ts
+//   AuthenticatedDeviceAssertion -> dist/device-assertion-auth.d.ts
+//   AuthenticatedTaskAssertion -> dist/device-assertion-auth.d.ts
 //   BOARD_STATUSES -> dist/board.d.ts
 //   BoardClaimInput -> dist/board.d.ts
 //   BoardItem -> dist/board.d.ts
@@ -18,7 +18,7 @@
 //   BoardUnclaimInput -> dist/board.d.ts
 //   ByokCoreError -> dist/errors.d.ts
 //   CAPABILITY_NAME_PATTERN -> dist/capabilities.d.ts
-//   CONTENT_HASH_PATTERN -> dist/blob.d.ts
+//   CONTENT_HASH_PATTERN -> dist/digest.d.ts
 //   CORE_PORT_METHODS -> dist/ports-contract.d.ts
 //   CORE_STORE_NAMES -> dist/stores.d.ts
 //   CapabilityDeclaration -> dist/capabilities.d.ts
@@ -28,7 +28,7 @@
 //   CollectExpiredFailure -> dist/retention.d.ts
 //   CollectExpiredInput -> dist/retention.d.ts
 //   CollectExpiredResult -> dist/retention.d.ts
-//   ContentHash -> dist/blob.d.ts
+//   ContentHash -> dist/digest.d.ts
 //   ControlPlanePrincipal -> dist/principals.d.ts
 //   CoreConflictError -> dist/errors.d.ts
 //   CoreErrorCode -> dist/errors.d.ts
@@ -47,9 +47,9 @@
 //   DeviceAssertionClaimsSchema -> dist/device-assertion.d.ts
 //   DeviceAssertionDeviceRow -> dist/device-assertion.d.ts
 //   DeviceAssertionEnvelopeV1 -> dist/device-assertion.d.ts
-//   DeviceAssertionExpectedBinding -> dist/device-assertion.d.ts
-//   DeviceAssertionReplayAuthority -> dist/device-assertion.d.ts
-//   DeviceAssertionReplayConsumeInput -> dist/device-assertion.d.ts
+//   DeviceAssertionExpectedBinding -> dist/device-assertion-auth.d.ts
+//   DeviceAssertionReplayAuthority -> dist/device-assertion-replay.d.ts
+//   DeviceAssertionReplayConsumeInput -> dist/device-assertion-replay.d.ts
 //   DeviceAssertionVerifier -> dist/device-assertion.d.ts
 //   DevicePrincipal -> dist/principals.d.ts
 //   DeviceProofEnvelopeV1 -> dist/attestation.d.ts
@@ -160,12 +160,12 @@
 //   assertCapability -> dist/capabilities.d.ts
 //   assertCollectExpiredInput -> dist/retention.d.ts
 //   assertProviderProvisioningConfigDigest -> dist/sealed-provider-secret.d.ts
-//   authenticateDeviceAssertion -> dist/device-assertion.d.ts
-//   authenticateTaskAssertion -> dist/device-assertion.d.ts
+//   authenticateDeviceAssertion -> dist/device-assertion-auth.d.ts
+//   authenticateTaskAssertion -> dist/device-assertion-auth.d.ts
 //   canonicalizeJson -> dist/attestation.d.ts
 //   canonicalizeJsonBytes -> dist/attestation.d.ts
 //   checkSkillPackFileContent -> dist/local-skill.d.ts
-//   contentHash -> dist/blob.d.ts
+//   contentHash -> dist/digest.d.ts
 //   createMutableClock -> dist/clock.d.ts
 //   deriveSealingKeyId -> dist/sealed-provider-secret.d.ts
 //   deviceAssertionSigningInput -> dist/device-assertion.d.ts
@@ -175,7 +175,7 @@
 //   freezePresenceRuntimeUnavailable -> dist/presence.d.ts
 //   hasCapability -> dist/capabilities.d.ts
 //   isCanonicalTimestamp -> dist/time.d.ts
-//   isContentHash -> dist/blob.d.ts
+//   isContentHash -> dist/digest.d.ts
 //   isCoreConflictError -> dist/errors.d.ts
 //   isCoreError -> dist/errors.d.ts
 //   isLegalBoardTransition -> dist/board.d.ts
@@ -471,13 +471,8 @@ export interface DeviceProofVerifier {
 }
 // ==== @byok-sdk/core dist/blob.d.ts ====
 import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
+import type { ContentHash } from './digest.js';
 import type { TenantId } from './tenant.js';
-export declare const CONTENT_HASH_PATTERN: RegExp;
-export type ContentHash = string & {
-    readonly __byokContentHash: unique symbol;
-};
-export declare function contentHash(value: string): ContentHash;
-export declare function isContentHash(value: unknown): value is ContentHash;
 export declare const OBJECT_KEY_PREFIX_PATTERN: RegExp;
 export type ObjectKeyPrefix = string & {
     readonly __byokObjectKeyPrefix: unique symbol;
@@ -621,11 +616,72 @@ export declare function createMutableClock(start?: Date): MutableClock;
 export { HPKE_AEAD_TAG_BYTES, HPKE_P256_PUBLIC_KEY_BYTES, hpkeOpenBase, hpkeSealBase, } from './hpke.js';
 export { deriveEd25519PublicKeyFromPkcs8, exportEd25519PrivateKeyPkcs8, generateEcdhP256KeyPair, generateEcdhP256PrivateJwk, generateEcdsaP256KeyPair, generateEcdsaP256PrivateJwk, generateEd25519KeyPair, hmacSha256Sign, hmacSha256Verify, importEcdhP256PrivateKeyJwk, importEcdsaP256PrivateKeyJwk, importEd25519PrivateKeyPkcs8, randomBytes, sha256, signEcdsaP256, signEd25519, verifyEcdsaP256, verifyEd25519, } from './webcrypto.js';
 export type { Ed25519KeyPair, P256KeyPair, P256PrivateJwk, P256PublicJwk, WebCryptoKey, } from './webcrypto.js';
-// ==== @byok-sdk/core dist/device-assertion.d.ts ====
-import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
-import { z } from 'zod';
+// ==== @byok-sdk/core dist/device-assertion-auth.d.ts ====
+import { type DeviceAssertionDeviceRow, type DeviceAssertionVerifier, type TaskAssertionAgentRef } from './device-assertion.js';
+import type { DeviceAssertionReplayAuthority } from './device-assertion-replay.js';
 import type { DevicePrincipal } from './principals.js';
 import { type TenantId } from './tenant.js';
+// support
+export interface DeviceAssertionAuthorityRow extends DeviceAssertionDeviceRow {
+    readonly tenantId: TenantId;
+    readonly productId: string;
+    readonly deviceId: string;
+}
+export interface DeviceAssertionExpectedBinding {
+    readonly issuer: string;
+    readonly productId: string;
+    readonly audience: string;
+}
+// support
+export interface AuthenticateDeviceAssertionDeps {
+    readonly verifier: DeviceAssertionVerifier;
+    readonly lookupDevice: (deviceId: string) => Promise<DeviceAssertionAuthorityRow | undefined> | DeviceAssertionAuthorityRow | undefined;
+    readonly replay: DeviceAssertionReplayAuthority;
+    readonly expected: DeviceAssertionExpectedBinding;
+    readonly now: Date;
+    readonly maxLifetimeMs?: number;
+}
+// support
+interface AuthenticatedAssertionBase {
+    readonly device: DevicePrincipal;
+    readonly issuer: string;
+    readonly audience: string;
+    readonly jti: string;
+    readonly issuedAt: string;
+    readonly expiresAt: string;
+}
+export interface AuthenticatedDeviceAssertion extends AuthenticatedAssertionBase {
+    readonly lane: 'device';
+}
+export interface AuthenticatedTaskAssertion extends AuthenticatedAssertionBase {
+    readonly lane: 'task';
+    readonly taskId: string;
+    readonly agentRef: TaskAssertionAgentRef;
+    readonly toolsetId: string;
+}
+export declare function authenticateDeviceAssertion(input: unknown, deps: AuthenticateDeviceAssertionDeps): Promise<AuthenticatedDeviceAssertion | undefined>;
+export declare function authenticateTaskAssertion(input: unknown, deps: AuthenticateDeviceAssertionDeps): Promise<AuthenticatedTaskAssertion | undefined>;
+// ==== @byok-sdk/core dist/device-assertion-replay.d.ts ====
+import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
+import type { TenantId } from './tenant.js';
+// support
+export type DeviceAssertionReplaySchemaId = 'byok-device-assertion-v1' | 'byok-task-assertion-v1';
+export interface DeviceAssertionReplayConsumeInput {
+    readonly schema: DeviceAssertionReplaySchemaId;
+    readonly tenantId: TenantId;
+    readonly issuer: string;
+    readonly productId: string;
+    readonly deviceId: string;
+    readonly audience: string;
+    readonly jti: string;
+    readonly expiresAt: string;
+}
+export interface DeviceAssertionReplayAuthority {
+    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
+    consume(input: DeviceAssertionReplayConsumeInput): Promise<boolean>;
+}
+// ==== @byok-sdk/core dist/device-assertion.d.ts ====
+import { z } from 'zod';
 export declare const DEVICE_ASSERTION_SCHEMA_ID = "byok-device-assertion-v1";
 export declare const DEVICE_ASSERTION_DOMAIN_PREFIX = "byok-device-assertion-v1\n";
 export declare const DEVICE_ASSERTION_VERSION = 1;
@@ -692,55 +748,6 @@ export interface DeviceAssertionVerifyDeps {
     readonly maxLifetimeMs?: number;
 }
 export declare function verifyDeviceAssertion(input: unknown, deps: DeviceAssertionVerifyDeps): Promise<DeviceAssertionClaims | undefined>;
-// support
-export interface DeviceAssertionAuthorityRow extends DeviceAssertionDeviceRow {
-    readonly tenantId: TenantId;
-    readonly productId: string;
-    readonly deviceId: string;
-}
-export interface DeviceAssertionExpectedBinding {
-    readonly issuer: string;
-    readonly productId: string;
-    readonly audience: string;
-}
-// support
-export type DeviceAssertionReplaySchemaId = typeof DEVICE_ASSERTION_SCHEMA_ID | typeof TASK_ASSERTION_SCHEMA_ID;
-export interface DeviceAssertionReplayConsumeInput {
-    readonly schema: DeviceAssertionReplaySchemaId;
-    readonly tenantId: TenantId;
-    readonly issuer: string;
-    readonly productId: string;
-    readonly deviceId: string;
-    readonly audience: string;
-    readonly jti: string;
-    readonly expiresAt: string;
-}
-export interface DeviceAssertionReplayAuthority {
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-    consume(input: DeviceAssertionReplayConsumeInput): Promise<boolean>;
-}
-// support
-export interface AuthenticateDeviceAssertionDeps {
-    readonly verifier: DeviceAssertionVerifier;
-    readonly lookupDevice: (deviceId: string) => Promise<DeviceAssertionAuthorityRow | undefined> | DeviceAssertionAuthorityRow | undefined;
-    readonly replay: DeviceAssertionReplayAuthority;
-    readonly expected: DeviceAssertionExpectedBinding;
-    readonly now: Date;
-    readonly maxLifetimeMs?: number;
-}
-// support
-interface AuthenticatedAssertionBase {
-    readonly device: DevicePrincipal;
-    readonly issuer: string;
-    readonly audience: string;
-    readonly jti: string;
-    readonly issuedAt: string;
-    readonly expiresAt: string;
-}
-export interface AuthenticatedDeviceAssertion extends AuthenticatedAssertionBase {
-    readonly lane: 'device';
-}
-export declare function authenticateDeviceAssertion(input: unknown, deps: AuthenticateDeviceAssertionDeps): Promise<AuthenticatedDeviceAssertion | undefined>;
 export declare const TaskAssertionAgentRefSchema: z.ZodObject<{
     agentId: z.ZodString;
     profileRevision: z.ZodString;
@@ -791,13 +798,13 @@ export type TaskAssertionEnvelopeV1 = z.infer<typeof TaskAssertionEnvelopeV1Sche
 export declare function parseTaskAssertionEnvelope(input: unknown): TaskAssertionEnvelopeV1;
 export declare function taskAssertionSigningInput(claims: TaskAssertionClaims): Uint8Array;
 export declare function verifyTaskAssertion(input: unknown, deps: DeviceAssertionVerifyDeps): Promise<TaskAssertionClaims | undefined>;
-export interface AuthenticatedTaskAssertion extends AuthenticatedAssertionBase {
-    readonly lane: 'task';
-    readonly taskId: string;
-    readonly agentRef: TaskAssertionAgentRef;
-    readonly toolsetId: string;
-}
-export declare function authenticateTaskAssertion(input: unknown, deps: AuthenticateDeviceAssertionDeps): Promise<AuthenticatedTaskAssertion | undefined>;
+// ==== @byok-sdk/core dist/digest.d.ts ====
+export declare const CONTENT_HASH_PATTERN: RegExp;
+export type ContentHash = string & {
+    readonly __byokContentHash: unique symbol;
+};
+export declare function contentHash(value: string): ContentHash;
+export declare function isContentHash(value: unknown): value is ContentHash;
 // ==== @byok-sdk/core dist/direct-channel/codec.d.ts ====
 // support
 export type Bytes = Uint8Array<ArrayBuffer>;
@@ -1332,8 +1339,10 @@ export { TRUTH_RECORD_KINDS } from './truth.js';
 export type { SnapshotWriteInput, TerminalWriteInput, TruthBodyRef, TruthManifestEntry, TruthManifestQuery, TruthRecord, TruthRecordKind, TruthRecordSelector, TruthStore, } from './truth.js';
 export { freezePresenceHarnessFact, freezePresenceRuntimeUnavailable, PRESENCE_LEVELS } from './presence.js';
 export type { PresenceHint, PresenceHintInput, PresenceLevel, PresenceRuntimeCapabilities, PresenceHarnessFact, PresenceRuntimeUnavailableFact, PresenceStore, TenantReadinessDevice, TenantReadinessPresence, TenantReadiness, } from './presence.js';
-export { CONTENT_HASH_PATTERN, OBJECT_KEY_PREFIX_PATTERN, contentHash, isContentHash, isLegalObjectTransition, objectKeyPrefix, tenantObjectKey, } from './blob.js';
-export type { ContentHash, ObjectCommitInput, ObjectKeyPrefix, ObjectListQuery, ObjectManifestEntry, ObjectManifestInput, ObjectReference, ObjectReferenceInput, ObjectState, ObjectStore, } from './blob.js';
+export { CONTENT_HASH_PATTERN, contentHash, isContentHash, } from './digest.js';
+export type { ContentHash } from './digest.js';
+export { OBJECT_KEY_PREFIX_PATTERN, isLegalObjectTransition, objectKeyPrefix, tenantObjectKey, } from './blob.js';
+export type { ObjectCommitInput, ObjectKeyPrefix, ObjectListQuery, ObjectManifestEntry, ObjectManifestInput, ObjectReference, ObjectReferenceInput, ObjectState, ObjectStore, } from './blob.js';
 export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS, } from './quota.js';
 export type { QuotaStore, StorageErrorCode, StorageFinalizeInput, StorageFinalizeResult, StorageReservation, StorageReservationInput, StorageReservationState, StorageStatus, StorageWriteKind, StorageWritePosture, TenantStorageEntitlement, TenantStorageEntitlementInput, TenantStorageUsage, } from './quota.js';
 export { CAPABILITY_NAME_PATTERN, CapabilityDeclarationSchema, assertCapability, hasCapability, parseCapabilityDeclaration, } from './capabilities.js';
@@ -1345,9 +1354,12 @@ export type { Clock, CoreStoreName, CoreStores, MutableClock } from './stores.js
 export { CORE_PORT_METHODS, } from './ports-contract.js';
 export { DEVICE_PROOF_DOMAIN_PREFIX, DEVICE_PROOF_HEADER, DEVICE_PROOF_SCHEMA_ID, DeviceProofProtectedClaimsSchema, canonicalizeJson, canonicalizeJsonBytes, deviceProofCanonicalClaims, deviceProofSigningInput, parseDeviceProofEnvelope, } from './attestation.js';
 export type { DeviceProofEnvelopeV1, DeviceProofProtectedClaims, DeviceProofVerifier, JsonObject, JsonValue, } from './attestation.js';
-export { authenticateDeviceAssertion, DEVICE_ASSERTION_AUDIENCE_MAX_BYTES, DEVICE_ASSERTION_DEFAULT_TTL_MS, DEVICE_ASSERTION_DOMAIN_PREFIX, DEVICE_ASSERTION_MAX_TTL_MS, DEVICE_ASSERTION_SCHEMA_ID, DEVICE_ASSERTION_VERSION, DeviceAssertionClaimsSchema, deviceAssertionSigningInput, parseDeviceAssertionEnvelope, verifyDeviceAssertion, } from './device-assertion.js';
-export { authenticateTaskAssertion, TASK_ASSERTION_DOMAIN_PREFIX, TASK_ASSERTION_SCHEMA_ID, TaskAssertionAgentRefSchema, TaskAssertionClaimsSchema, parseTaskAssertionEnvelope, taskAssertionSigningInput, verifyTaskAssertion, } from './device-assertion.js';
-export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAssertionClaims, DeviceAssertionDeviceRow, DeviceAssertionEnvelopeV1, DeviceAssertionExpectedBinding, DeviceAssertionReplayConsumeInput, DeviceAssertionReplayAuthority, DeviceAssertionVerifier, TaskAssertionAgentRef, TaskAssertionClaims, TaskAssertionEnvelopeV1, } from './device-assertion.js';
+export { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES, DEVICE_ASSERTION_DEFAULT_TTL_MS, DEVICE_ASSERTION_DOMAIN_PREFIX, DEVICE_ASSERTION_MAX_TTL_MS, DEVICE_ASSERTION_SCHEMA_ID, DEVICE_ASSERTION_VERSION, DeviceAssertionClaimsSchema, deviceAssertionSigningInput, parseDeviceAssertionEnvelope, verifyDeviceAssertion, } from './device-assertion.js';
+export { TASK_ASSERTION_DOMAIN_PREFIX, TASK_ASSERTION_SCHEMA_ID, TaskAssertionAgentRefSchema, TaskAssertionClaimsSchema, parseTaskAssertionEnvelope, taskAssertionSigningInput, verifyTaskAssertion, } from './device-assertion.js';
+export type { DeviceAssertionClaims, DeviceAssertionDeviceRow, DeviceAssertionEnvelopeV1, DeviceAssertionVerifier, TaskAssertionAgentRef, TaskAssertionClaims, TaskAssertionEnvelopeV1, } from './device-assertion.js';
+export type { DeviceAssertionReplayConsumeInput, DeviceAssertionReplayAuthority, } from './device-assertion-replay.js';
+export { authenticateDeviceAssertion, authenticateTaskAssertion, } from './device-assertion-auth.js';
+export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAssertionExpectedBinding, } from './device-assertion-auth.js';
 export { PROVIDER_PROVISIONING_MAX_TTL_MS, PROVIDER_PROVISIONING_OPERATIONS, SealingPublicJwkSchema, assertProviderProvisioningConfigDigest, deriveSealingKeyId, openProviderProvisioningSecret, parseProviderProvisioningRequest, providerProvisioningRequestDigest, sealProviderProvisioningRequest, sealingKeyClaimCanonicalBytes, } from './sealed-provider-secret.js';
 export type { ProviderProvisioningExpectedProfile, ProviderProvisioningOperation, ProviderProvisioningRequestV1, SealingPublicJwk, WebCryptoKey, } from './sealed-provider-secret.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
@@ -1358,7 +1370,7 @@ export type { QuotaCollectExpiredInput } from './quota.js';
 export type { ObjectCollectExpiredInput } from './blob.js';
 export type { LocalStoreId, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 // ==== @byok-sdk/core dist/local-skill.d.ts ====
-import type { ContentHash } from './blob.js';
+import type { ContentHash } from './digest.js';
 export declare const SKILL_PACK_FILE_PATH_PATTERN: RegExp;
 export declare const SKILL_PACK_ENTRY_PATH = "SKILL.md";
 export declare const SKILL_PACK_FILE_MAX_BYTES = 262144;
@@ -1403,7 +1415,7 @@ export interface LocalSkillEntry {
 export declare function parseLocalSkillEntry(text: string): LocalSkillEntry;
 // ==== @byok-sdk/core dist/mailbox.d.ts ====
 import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
-import type { ContentHash } from './blob.js';
+import type { ContentHash } from './digest.js';
 import { ByokCoreError } from './errors.js';
 import type { TenantId } from './tenant.js';
 // support
@@ -1640,7 +1652,7 @@ export declare const PI_PROVIDER_MODEL_UNAVAILABLE_EXIT = 79;
 export declare function classifyModelProviderHttpError(status: number, payload: unknown): string;
 // ==== @byok-sdk/core dist/quota.d.ts ====
 import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
-import type { ContentHash } from './blob.js';
+import type { ContentHash } from './digest.js';
 import type { TenantId } from './tenant.js';
 export interface TenantStorageEntitlement {
     tenantId: TenantId;
@@ -2397,7 +2409,7 @@ export declare function tenantKey(tenant: TenantId, ...parts: readonly string[])
 export declare function isCanonicalTimestamp(value: unknown): value is string;
 export declare function assertCanonicalTimestamp(value: string, field: string): string;
 // ==== @byok-sdk/core dist/truth.d.ts ====
-import type { ContentHash } from './blob.js';
+import type { ContentHash } from './digest.js';
 import type { TenantId } from './tenant.js';
 export declare const TRUTH_RECORD_KINDS: readonly ['task.terminal', 'profile', 'memory'];
 export type TruthRecordKind = (typeof TRUTH_RECORD_KINDS)[number];

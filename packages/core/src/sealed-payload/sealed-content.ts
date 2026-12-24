@@ -35,11 +35,10 @@
 import { z } from 'zod';
 
 import { canonicalizeJson, canonicalizeJsonBytes, type JsonObject } from '../attestation.js';
-import { CONTENT_HASH_PATTERN } from '../blob.js';
 import { ByokCoreError } from '../errors.js';
-import { isCanonicalTimestamp } from '../time.js';
 import { safeParseTotal } from '../total-parse.js';
 import { aesGcmDecrypt, aesGcmEncrypt, type WebCryptoKey } from '../webcrypto.js';
+import { WIRE_CONTENT_HASH_PATTERN, isWireCanonicalTimestamp } from '../wire-scalars.js';
 import { MEMBER_ID_PATTERN, deriveMemberId } from './member-chain.js';
 import {
   base64UrlBytes,
@@ -183,7 +182,7 @@ export const SealedContentHeaderV2Schema = z.strictObject({
   }),
   chainHead: z.strictObject({
     seq: PositiveIntegerSchema,
-    hash: z.string().regex(CONTENT_HASH_PATTERN),
+    hash: z.string().regex(WIRE_CONTENT_HASH_PATTERN),
   }),
   sender: z.string().regex(MEMBER_ID_PATTERN),
   salt: base64UrlBytes(SEALED_SALT_BYTES),
@@ -236,7 +235,7 @@ export const SealedBindingSchema = z
     deviceId: z.union([z.null(), NonEmptyStringSchema]),
     agentRef: z.union([z.null(), z.strictObject({ agentId: NonEmptyStringSchema, profileRevision: NonEmptyStringSchema })]),
     categories: z.array(z.enum(SEALED_CATEGORIES)).min(1).refine(isCanonicalCategoryList, 'categories must be unique and in canonical order'),
-    notAfter: z.union([z.null(), z.string().refine(isCanonicalTimestamp, 'must be a canonical UTC instant')]),
+    notAfter: z.union([z.null(), z.string().refine(isWireCanonicalTimestamp, 'must be a canonical UTC instant')]),
   })
   .superRefine((binding, ctx) => {
     const template = binding.family === ROUTINE_TEMPLATE_FAMILY;

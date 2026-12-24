@@ -26,8 +26,8 @@
  * authority (§12.6.2 layer 5). Branding happens after that lookup, not here.
  */
 import { z } from 'zod';
-import { CONTENT_HASH_PATTERN } from './blob.js';
 import { ByokCoreError } from './errors.js';
+import { WIRE_CONTENT_HASH_PATTERN } from './wire-scalars.js';
 
 /** Envelope schema id, self-consistent with the domain prefix below. */
 export const DEVICE_PROOF_SCHEMA_ID = 'byok-device-proof-v1';
@@ -187,7 +187,7 @@ export const DeviceProofProtectedClaimsSchema = z
     method: z.string().regex(HTTP_METHOD_PATTERN).optional(),
     path: z.string().startsWith('/').optional(),
     operationId: z.string().min(1).optional(),
-    bodySha256: z.string().regex(CONTENT_HASH_PATTERN),
+    bodySha256: z.string().regex(WIRE_CONTENT_HASH_PATTERN),
     /** Bound alongside the hash so a truncation attack cannot hide behind a hash collision claim. */
     bodySize: z.number().int().nonnegative(),
     issuedAt: z.iso.datetime(),

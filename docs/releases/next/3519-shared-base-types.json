@@ -1,0 +1,11 @@
+[
+  {
+    "id": "core-device-assertion-replay-port-split",
+    "impact": "additive",
+    "summary": "@byok-sdk/core moves DeviceAssertionReplayConsumeInput and DeviceAssertionReplayAuthority into a store-layer module and expands its support union DeviceAssertionReplaySchemaId to the identical string literals 'byok-device-assertion-v1' | 'byok-task-assertion-v1'; no runtime behavior or assignable type changes.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3519",
+    "items": [
+      "export:@byok-sdk/core#DeviceAssertionReplayConsumeInput"
+    ]
+  }
+]

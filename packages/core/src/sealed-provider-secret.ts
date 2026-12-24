@@ -21,7 +21,6 @@
 import { z } from 'zod';
 
 import { canonicalizeJson, canonicalizeJsonBytes, type JsonObject, type JsonValue } from './attestation.js';
-import { CONTENT_HASH_PATTERN } from './blob.js';
 import { ByokCoreError } from './errors.js';
 import {
   HPKE_AEAD_TAG_BYTES,
@@ -30,9 +29,9 @@ import {
   hpkeSealBase,
   importP256PublicKey,
 } from './hpke.js';
-import { isCanonicalTimestamp } from './time.js';
 import { safeParseTotal } from './total-parse.js';
 import { sha256, type WebCryptoKey } from './webcrypto.js';
+import { WIRE_CONTENT_HASH_PATTERN, isWireCanonicalTimestamp } from './wire-scalars.js';
 
 export type { WebCryptoKey } from './webcrypto.js';
 
@@ -227,7 +226,7 @@ const OpaqueIdSchema = z.string().min(1).max(200).superRefine((value, ctx) => {
   }
 });
 
-const CanonicalTimestampSchema = z.string().refine(isCanonicalTimestamp, 'must be a canonical ISO-8601 UTC instant');
+const CanonicalTimestampSchema = z.string().refine(isWireCanonicalTimestamp, 'must be a canonical ISO-8601 UTC instant');
 
 const ProfileRefSchema = z.string().min(1).max(64).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/u);
 const ProviderKindSchema = z.string().min(1).max(64).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/u);
@@ -277,7 +276,7 @@ export const ProviderProvisioningExpectedProfileSchema = z.union([
   z.strictObject({
     profileRef: ProfileRefSchema,
     profileRevision: z.string().regex(/^(?:0|[1-9][0-9]{0,19})$/u),
-    profileHash: z.string().regex(CONTENT_HASH_PATTERN),
+    profileHash: z.string().regex(WIRE_CONTENT_HASH_PATTERN),
   }),
 ]);
 export type ProviderProvisioningExpectedProfile = z.infer<typeof ProviderProvisioningExpectedProfileSchema>;
@@ -302,7 +301,7 @@ export const ProviderProvisioningHeaderV1Schema = z.strictObject({
   expectedEnrollmentRevision: ProviderProvisioningIdentityRevisionSchema,
   /** The agent placement revision the Host authorized against (F2). */
   expectedPlacementRevision: ProviderProvisioningIdentityRevisionSchema,
-  configDigest: z.string().regex(CONTENT_HASH_PATTERN),
+  configDigest: z.string().regex(WIRE_CONTENT_HASH_PATTERN),
   issuedAt: CanonicalTimestampSchema,
   expiresAt: CanonicalTimestampSchema,
 });
