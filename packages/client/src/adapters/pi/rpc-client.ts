@@ -22,7 +22,7 @@ export interface PiRpcMessage {
 }
 
 export interface PiRpcClientOptions {
-  /** Memory-only IO must drain before process-tree termination can begin. */
+  /** Memory-only IO may drain before process-tree termination begins. Must settle in bounded time and not reject. */
   beforeDispose?: () => Promise<void>;
   nativeAssetRoot?: string;
   command: string;

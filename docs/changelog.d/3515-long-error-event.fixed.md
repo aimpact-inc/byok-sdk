@@ -1,0 +1,1 @@
+- **Fixed (client, #3515).** An error message that is too long for one live progress batch no longer ends the task. The Host receives its start and end with a `…[truncated N bytes]` marker between them, and credentials are masked before the cut. The task's result does not change.

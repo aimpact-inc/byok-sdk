@@ -85,6 +85,7 @@
 //                                    process directly (SIGTERM), so no reply
 //                                    to `abort` is required for the cancel
 //                                    path to complete correctly.
+//   FAKE_PI_ABORT_SILENT=1       -> never answer `abort` and keep running.
 //   FAKE_PI_AUTO_RETRY_FAIL=1    -> emit an exhausted native retry terminal
 //                                    instead of agent_settled.
 //   FAKE_PI_AUTO_RETRY_FINAL_ERROR=<text> -> that terminal's `finalError`.
@@ -443,6 +444,7 @@ async function handleCommand(msg) {
       break;
 
     case 'abort':
+      if (process.env.FAKE_PI_ABORT_SILENT === '1') break;
       send({ type: 'response', command: 'abort', success: true, id: msg.id });
       send({ type: 'agent_end', messages: [], willRetry: false });
       send({ type: 'agent_settled', aborted: true });
