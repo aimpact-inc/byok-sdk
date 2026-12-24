@@ -31,8 +31,8 @@ import {
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
   SKILL_PACK_NAME_MAX_LENGTH,
-  SkillPackManifestSchema,
-} from '../skill-pack';
+} from '../local-skill';
+import { SkillPackManifestSchema } from '../skill-pack';
 import { InMemorySkillPackStore } from '../in-memory/index';
 
 const TENANT = tenantId('tenant-skill-packs');

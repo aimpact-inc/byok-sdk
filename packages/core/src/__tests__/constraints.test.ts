@@ -167,6 +167,7 @@ describe('public API surface', () => {
     './device-assertion.js',
     './pairing.js',
     './capabilities.js',
+    './local-skill.js',
     './skill-pack.js',
     './stores.js',
     './ports-contract.js',

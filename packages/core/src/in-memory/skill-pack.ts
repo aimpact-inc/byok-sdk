@@ -14,8 +14,8 @@
  * device would fetch, verify, reject, and have no way to tell a corrupt
  * publication from a tampered response.
  */
+import { SKILL_PACK_ENTRY_PATH } from '../local-skill.js';
 import {
-  SKILL_PACK_ENTRY_PATH,
   checkSkillPackEntry,
   checkSkillPackManifest,
   type SkillPackFileContent,

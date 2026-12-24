@@ -171,30 +171,32 @@ export {
 } from './capabilities.js';
 export type { CapabilityDeclaration } from './capabilities.js';
 
-// Skill packs (plan `skill-pack-delivery-channel`): the declarative content
-// channel a deployment declares as `skills.pack` (ADR-010) and a paired device
-// installs. Schema, limits, and the evaluation point for every one of them.
+// The rules of a skill folder, shared by the local skill library and a Host that reads one.
 export {
   SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
   SKILL_PACK_FILE_PATH_PATTERN,
-  SKILL_PACK_FORBIDDEN_FIELDS,
   SKILL_PACK_MANIFEST_SCHEMA_ID,
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
-  checkSkillPackEntry,
   checkSkillPackFileContent,
-  checkSkillPackManifest,
   isSkillPackPathSafe,
   parseLocalSkillEntry,
   parseSkillFrontmatter,
-  parseSkillPackManifest,
   skillPackContentHashInput,
+} from './local-skill.js';
+export type { LocalSkillEntry, SkillPackCheck, SkillPackFile } from './local-skill.js';
+
+// Skill packs (plan `skill-pack-delivery-channel`): the declarative content
+// channel a deployment declares as `skills.pack` (ADR-010) and a paired device
+// installs. Schema, limits, and the evaluation point for every one of them.
+export {
+  SKILL_PACK_FORBIDDEN_FIELDS,
+  checkSkillPackEntry,
+  checkSkillPackManifest,
+  parseSkillPackManifest,
 } from './skill-pack.js';
 export type {
-  LocalSkillEntry,
-  SkillPackCheck,
-  SkillPackFile,
   SkillPackFileContent,
   SkillPackListQuery,
   SkillPackManifest,
