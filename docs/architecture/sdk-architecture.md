@@ -1226,7 +1226,7 @@ presence 是设备级最近提示，activity 是 task 级有损尾部。两者�
   也只在下一次重连自愈——除此之外没有任何定时重试。设备吊销导致的永久停止不被
   再发现复活。
 - 心跳节奏必须满足 `minimumIntervalMs < intervalMs < ttlMs`，在 `DaemonConfig.presence` 构造时同步断言。默认 30s 心跳 / 90s TTL / 5s 最小间隔，与 cloud 侧默认和 §12.7.5 建议的 60–120s presence TTL 对齐；快于最小间隔会被 store 判为 `hint_rate_limited`，慢于 TTL 则设备在两次心跳之间闪断。
-- 认证复用 daemon 唯一的 device token lifecycle：401 由 `authedFetch` 续签一次并重试一次；设备被吊销（`DeviceRevokedError`，或续签后仍 401）则永久停止 publisher 并记录，绝不 retry spin。其余失败（429/5xx/网络）只记录，下一拍照常重试。
+- 认证复用 daemon 唯一的 device token lifecycle：401 由 `authedFetch` 续签一次并重试一次；只有设备被吊销（`DeviceRevokedError`）才永久停止 publisher 并记录。其余失败（续签后仍 401、429/5xx/网络）只记录，下一拍照常重试。
 - publisher 不读也不写任务状态，输入只有时钟——presence 永远不参与 execution/coordination 判断。
 
 #### truth record 写入与冲突模型（目标设计）
