@@ -1,16 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isLiteralLikeNode, type Node, type SourceFile } from 'typescript/unstable/ast';
+import { API } from 'typescript/unstable/sync';
 import { expect, it } from 'vitest';
 
 /**
  * byok-rust builds its Bot rules from recorded calls of `src/rules`. It owns the case file and the recorder;
  * `tests/rule-cases/` holds byte-identical copies. This test runs that recorder on the working tree, so a rule whose result
  * changes fails here until byok-rust has the new cases. It sees only the functions in `WATCHED` of record.ts: no prompt text
- * and no outcome schema.
+ * and no outcome schema. For the rest, `RULE_FILES` says that a rule file changed, without saying what it does.
  */
 const PIN = {
   commit: '7af519cd2d2f4f5a2303710368cc9c99f28743da',
@@ -123,4 +125,64 @@ check('gives the results that byok-rust recorded', { timeout: 120_000 }, () => {
       '3. When that is merged, copy the four files into packages/bot-collaboration/tests/rule-cases and update PIN in src/rule-cases.test.ts.',
     ].join('\n'));
   } finally { rmSync(folder, { recursive: true, force: true }); }
+});
+
+/** SHA-256 of the code of each rule file, without comments and white space. */
+const RULE_FILES: Record<string, string> = {
+  'autonomy.ts': '9911dabebc377c22933449767fcfe21747ff79e286738d0114ff449eeec2efed',
+  'budget.ts': '1cb08dc1b44deb72ad995f63c6cd1f138b8aa4db8aa877ded6323966e15af8ff',
+  'cancel.ts': '6813e1db410081444ed1f8d063927ce4457e668050b335a51ce1016e50a813b9',
+  'cards.ts': '696bbc0bc988d13922b4fbcf69cfc72673f510244b5293d233fd88217e82b1a5',
+  'coalesce.ts': 'e3df94c8502bdc635aa3bbe35ce767297836f7bb41aae73a9362e8fafe4c7dff',
+  'commands.ts': '589942cc0ad76ef0598761b30cbbcb325680bdd4043f267ea565a808d3a57117',
+  'commit.ts': '59e2436807f53ddc0b8dbd555f65235887fcd35f67a8496fb376dc51abef1ea6',
+  'compaction.ts': 'b2395242d007130b30be946490956351b02c4f32542801478eb71cffbd3191cd',
+  'context-scope.ts': '492cf6931a468739255c3069e8977145d8ce1268be7e385dc3edda51847b3cb1',
+  'context.ts': '3e8c6ea0be2045071314d771470e88af9cc691260af95b40b052200f2d562fc3',
+  'due.ts': '4c6a8e237b26a50399dd5dc58f2bb84caec79152a6708f9ee285caf76ad4aee0',
+  'frame.ts': '41c2e71f65d52c180dc2daa992895833fc2d5b69a6b7433cde0722f42785a81c',
+  'history.ts': '1e4b801838676c08c9f70bf3eeba4330880d49c3164176cf739024b0baaad5c8',
+  'inbound.ts': 'dc094ca17155b93296f2e0aba70e5c9a0fe0fd78a4a12a3a23ab4e41cfdff0f2',
+  'index.ts': '24fe869b1c1657c4d7d0abfff92718249cec932f6787a57babad1347195ab1bb',
+  'mailbox.ts': '5bc72c91d8a7849c9bdfec4ec58d01619ed6ff1a4ca96c479e9adc5da0e39fcc',
+  'message.ts': 'c1b263c05d102b4f15d176f5aa3c3b21ba9867293291102041d3a1530ba1c6f9',
+  'outcome.ts': 'd6fb1bdafb12a495d8c9e560e8c59d38f6268ebd6e6e2901386d1bb48917ef93',
+  'priority.ts': 'b475ec3c9028a4be901dd0f884ea934b6470090c9ef565d7ee53cfdec2ae0fef',
+  'questions.ts': 'ed483ea1397ac65ae231579dfb50daefdd53cdab42e410d141f42be69ac69f85',
+  'schema.ts': '373736244aa1963aa7b970d8db58a9483a56dc817de8ff9cac1e5b4bde732471',
+  'standing-rules.ts': '73523c0d99787a43681644f1c6902b00fc7c105b1755e073c3b5adf0ae21451d',
+  'sync.ts': '03b67a303aa59a9f46e26f3218a772d28131598f75387203478d7059b1a046f9',
+  'team.ts': '8dbd6243d15ce8e7adf900eea2bafa07ca24909194ff3c62abc138ba111c9962',
+  'terminal-facts.ts': '6536e0d3f8b35f69395775a650e28bc1e3415c72ed2be1748334e64a806ee8cb',
+  'thread-actions.ts': 'e74c67e9b7e5b7e313497bf042cf7c1d86daaf6eb85302840742a9a397f11a34',
+  'threads.ts': '69f8fa9efbcb3b0a998e174038ee42a752d05b69527de2a0187385fd4963509a',
+  'turn.ts': 'b99d1f23a48ab46887a2be3210b3f3d90b1dc44b906baf496b7a63da6df357d1',
+  'watches.ts': '8316404d2d0840fcd0bfacece035f688b6d4deb4ec360a94d371bf22d8f5c0d2', // [price watch] goes with the plugin
+};
+/** The compiler only says where a text, a template or a pattern ends, so that `//` in a prompt is no comment. Its version does not change the hash. */
+function codeHash(file: SourceFile): string {
+  let code = '', end = 0;
+  const gap = (to: number) => { code += file.text.slice(end, to).replace(/\/\*[\s\S]*?\*\/|\/\/.*|\s+/g, ''); };
+  const visit = (node: Node): void => {
+    if (!isLiteralLikeNode(node)) { node.forEachChild(visit); return; }
+    gap(node.getStart(file));
+    code += file.text.slice(node.getStart(file), end = node.end).replaceAll('\r\n', '\n');
+  };
+  visit(file);
+  gap(file.text.length);
+  return createHash('sha256').update(code).digest('hex');
+}
+
+it('knows every rule file that byok-rust has to follow', () => {
+  const folder = fileURLToPath(new URL('./rules/', import.meta.url)), config = fileURLToPath(new URL('../tsconfig.json', import.meta.url));
+  const api = new API({ cwd: ROOT });
+  try {
+    const { program } = api.updateSnapshot({ openProjects: [config] }).getProjects()[0]!;
+    const names = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.ts') && !name.endsWith('.test.ts'));
+    const now = Object.fromEntries(names.map(name => [name.replaceAll('\\', '/'), codeHash(program.getSourceFile(join(folder, name))!)]));
+    const changed = [...new Set([...Object.keys(RULE_FILES), ...Object.keys(now)])].filter(name => now[name] !== RULE_FILES[name]).sort();
+    if (changed.length > 0) throw new Error(['The code of these rule files changed. Open an issue in aimpact-inc/byok-rust that names them and this commit (ADR-0092 §2),',
+      'or say in the PR why Rust needs nothing. Then update their lines of RULE_FILES in src/rule-cases.test.ts:',
+      ...changed.map(name => now[name] ? `  '${name}': '${now[name]}',` : `  remove '${name}'`)].join('\n'));
+  } finally { api.close(); }
 });
