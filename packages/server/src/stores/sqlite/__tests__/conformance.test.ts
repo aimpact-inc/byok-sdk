@@ -7,6 +7,7 @@ import {
   ackAndCollectMailbox,
   conformanceMailbox,
   runActivityConformance,
+  runAgentMessageDraftConformance,
   runApprovalTimelineConformance,
   runCloudConformance,
   runCoreConformance,
@@ -115,6 +116,7 @@ function sqliteStore<T>(pick: (stores: ReturnType<typeof createSqliteEmbeddedSto
   );
   return {
     store: pick(composition),
+    clock,
     advanceTime: (ms: number) => clock.advance(ms),
     dispose: async () => {
       await composition.close();
@@ -131,4 +133,5 @@ if (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') {
   runCloudConformance('server SQLite embedded', cloudFactory);
   runActivityConformance('server SQLite embedded', activityFactory);
   runApprovalTimelineConformance('server SQLite embedded', approvalFactory);
+  runAgentMessageDraftConformance('server SQLite embedded', { create: () => sqliteStore((stores) => stores.cloud.agentMessageDraft) });
 }

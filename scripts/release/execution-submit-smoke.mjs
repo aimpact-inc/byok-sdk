@@ -132,7 +132,7 @@ const CODEX_INVENTORY = [{ id: 'codex', capabilities: { selectionModes: ['device
 
 async function pairCapableDevice(composition, tenant, deviceName) {
   // The pairing route is the supported way to mint a device bearer token; the
-  // harness idiom (packages/cloud/src/__tests__/support/harness.ts) needs a
+  // harness idiom (packages/server/src/__tests__/cloud/support/harness.ts) needs a
   // quota entitlement first. The ed25519 keypair plays the device role.
   await composition.core.quota.writeEntitlement(tenant, {
     version: 1n,

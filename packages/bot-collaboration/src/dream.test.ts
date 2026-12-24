@@ -12,7 +12,7 @@ import { BotCollaboration, type BotOptions } from './host';
 import { stateOf } from './model';
 import { BOT_DREAM, botRoutines, routineCalendar } from './routines';
 import { deliverRoutine, routineOf, seedRoutine } from './routines.test-support';
-import { TENANT_A, createHarness } from '../../../packages/cloud/src/__tests__/support/harness';
+import { TENANT_A, createHarness } from '../../server/src/__tests__/cloud/support/harness';
 import { seedCollaboration } from './commit-vectors.test-support';
 import { historyRowFromTurn } from './rules/context';
 import { OFFER_WAIT_MS } from './rules/sync';

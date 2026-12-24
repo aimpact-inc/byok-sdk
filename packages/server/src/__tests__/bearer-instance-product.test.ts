@@ -102,7 +102,7 @@ describe('S1: a bearer token is only good on the instance serving its product', 
     return { deviceId, accessToken };
   }
 
-  // Cross-product bearer isolation is exercised by packages/cloud/src/__tests__/bearer-instance-product.test.ts.
+  // Cross-product bearer isolation is exercised by packages/server/src/__tests__/cloud/bearer-instance-product.test.ts.
 
   it('leaves a same-product device working on all three routes', async () => {
     const started = await startWith();

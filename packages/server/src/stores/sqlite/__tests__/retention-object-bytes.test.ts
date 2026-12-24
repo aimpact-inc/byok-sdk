@@ -61,6 +61,43 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
       expect(await composition.core.objects.collectExpired(tenant, composition.input)).toMatchObject({ removed: 1, releasedBytes: composition.size });
     } finally { hook.mockRestore(); await composition.close(); }
   });
+  it('gives fresh orphans progress while still retrying a permanent failed tombstone at limit one', async () => {
+    const { core, clock, close, hash: existing } = await setup();
+    await core.objects.collectExpired(tenant, { now: clock.now().toISOString(), orphanBefore: clock.now().toISOString(), limit: 1 });
+    expect(await core.objects.get(tenant, existing)).toMatchObject({ state: 'deleted' });
+    const hashes = [1, 2, 3].map(n => contentHash('sha256:' + String(n).padStart(64, '0')));
+    const calls: string[] = [];
+    let poison = true;
+    const prepare = DatabaseSync.prototype.prepare;
+    const hook = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function(this: DatabaseSync, sql) {
+      const statement = prepare.call(this, sql);
+      if (!sql.startsWith('DELETE FROM blob WHERE tenant_id')) return statement;
+      const run = statement.run.bind(statement);
+      statement.run = ((owner: string, hash: string) => {
+        calls.push(hash);
+        if (hash === hashes[0] && poison) throw new Error('DELETE outage');
+        return run(owner, hash);
+      }) as typeof statement.run;
+      return statement;
+    });
+    try {
+      for (const [n, hash] of hashes.entries()) {
+        await core.quota.reserve(tenant, { reservationId: `orphan-${n}`, kind: 'object', expectedBytes: 10n, contentHash: hash, contentType: 'text/plain', ttlMs: 60_000 });
+        await core.objects.putManifest(tenant, { hash, byteSize: 10n, contentType: 'text/plain' });
+        await core.quota.finalizeReservation(tenant, { reservationId: `orphan-${n}`, observedByteSize: 10n, observedContentType: 'text/plain' });
+      }
+      await core.objects.markDeletePending(tenant, hashes[0]!);
+      clock.advance(1);
+      const input = { now: clock.now().toISOString(), orphanBefore: clock.now().toISOString(), limit: 1 };
+      await expect(core.objects.collectExpired(tenant, input)).rejects.toMatchObject({ committed: { removed: 0, releasedBytes: 0n }, more: true, failedRows: 1 });
+      expect(await core.objects.collectExpired(tenant, input)).toMatchObject({ removed: 1, releasedBytes: 10n, more: true });
+      await expect(core.objects.collectExpired(tenant, input)).rejects.toMatchObject({ failedRows: 1 });
+      expect(await core.objects.collectExpired(tenant, input)).toMatchObject({ removed: 1, releasedBytes: 10n, more: true });
+      expect(calls).toEqual([hashes[0], hashes[1], hashes[0], hashes[2]]);
+      poison = false;
+      expect(await core.objects.collectExpired(tenant, input)).toEqual({ removed: 1, expired: 0, releasedBytes: 10n, more: false });
+    } finally { hook.mockRestore(); await close(); }
+  });
   it('rechecks a tombstone after a concurrent legal revival before deleting bytes', async () => {
     const composition = await setup();
     try {
