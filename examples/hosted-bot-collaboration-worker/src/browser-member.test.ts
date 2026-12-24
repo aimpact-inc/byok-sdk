@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
-import { fullCapabilityDeclaration, tenantId, type DeviceTerminal, type TaskOfferReadback } from '@byok-sdk/cloud';
+import { tenantId, type DeviceTerminal, type TaskOfferReadback } from '@byok-sdk/cloud';
 import { createMutableClock } from '@byok-sdk/core';
 import { computeDevicePairingMac, createMemberKeyBundle, parsePairingInput, memberApprovalCode,
   verifyClientPairingMac, openScopeKeyPackage, openSealedContent, sealContent } from '@byok-sdk/core/sealed-payload';
@@ -24,7 +24,7 @@ afterEach(() => vi.restoreAllMocks());
 async function fixture() {
   const base = await createE2eeComposition(createMutableClock(new Date()));
   const { store } = base;
-  const cloud = base.compose({ capabilities: fullCapabilityDeclaration(undefined, { includeE2eeMember: true }) });
+  const cloud = base.compose();
   const terminals = new Map<string, DeviceTerminal>(), offers = new Map<string, TaskOfferReadback>(), objects = new Map<string, Uint8Array>();
   const taskKey = (t: string, task: string) => `${t}/${task}`;
   const reads = {
